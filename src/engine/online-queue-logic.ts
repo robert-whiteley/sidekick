@@ -22,6 +22,8 @@ export type OnlineJob = {
   url?: string;
   /** 'research': about recent news. */
   news?: boolean;
+  /** 'research': a deep report (deep-research.ts), not the short one. */
+  deep?: boolean;
   /** 'navigate': how to travel. */
   mode?: TravelMode;
   /**

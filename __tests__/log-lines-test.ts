@@ -348,6 +348,20 @@ const REVIEWED: Record<string, string[]> = {
     'searchMs', // time the search took
     "[...new Set(found.map((w) => w.name))].join(', ')", // Wikipedia, DuckDuckGo …: the app's sources
   ],
+  // Deep research: counts, times and the reason it stopped (a fixed word), never the topic.
+  'src/web/deep-research.ts': [
+    'round',
+    'noted',
+    'dropped',
+    'timings.planMs',
+    'timings.searchMs',
+    'timings.readMs',
+    'timings.noteMs',
+    'timings.writeMs',
+    'elapsed()',
+    'used()',
+    'stopped',
+  ],
   'src/web/research.ts': [
     'pagesRead',
     'timings.planMs',

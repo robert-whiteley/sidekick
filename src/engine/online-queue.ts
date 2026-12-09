@@ -120,6 +120,13 @@ function defaultDeps(): Deps {
       // A shared or pasted link: read that page now (throws while still offline).
       if (job?.kind === 'page' && job.url)
         return (await require('./shared-doc').answerPageNow(job.url, q)) as string;
+      if (job?.kind === 'research' && job.deep) {
+        const { deepResearch } =
+          require('@/web/deep-research') as typeof import('@/web/deep-research');
+        const r = await deepResearch(q, {}, undefined, !!job.news);
+        if (r.offline) throw new Error('still offline');
+        return r.text;
+      }
       if (job?.kind === 'research') {
         const { research } = require('@/web/research') as typeof import('@/web/research');
         const r = await research(q, () => {}, undefined, undefined, !!job.news);
@@ -311,7 +318,7 @@ export function queueOnline(
   question: string,
   now = Date.now(),
   url?: string,
-  more: { news?: boolean; mode?: TravelMode } = {},
+  more: { news?: boolean; mode?: TravelMode; deep?: boolean } = {},
 ): string {
   const jobs = d().load();
   const job: OnlineJob = {
@@ -321,6 +328,7 @@ export function queueOnline(
     askedAt: now,
     ...(url ? { url } : {}),
     ...(more.news ? { news: true } : {}),
+    ...(more.deep ? { deep: true } : {}),
     ...(more.mode ? { mode: more.mode } : {}),
     ...(takeOnlineOnceForQueue() ? { once: true } : {}),
   };

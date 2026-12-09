@@ -50,6 +50,10 @@ import {
   wikipediaTitle,
 } from './research-logic';
 
+/** Characters of pages and articles read since the app started (deep research's data budget). */
+let fetched = 0;
+export const bytesFetched = () => fetched;
+
 /**
  * GET a web page's HTML with a timeout; null on any failure, a non-https final address, a
  * non-HTML reply or a body over MAX_PAGE_BYTES. No cookies or credentials are sent.
@@ -74,6 +78,7 @@ export async function fetchPage(
     if (type && !/html|xml/i.test(type)) return null;
     if (Number(res.headers?.get?.('content-length') ?? 0) > MAX_PAGE_BYTES) return null;
     const text = await res.text();
+    fetched += Math.min(text.length, MAX_PAGE_BYTES);
     return text.slice(0, MAX_PAGE_BYTES);
   } catch {
     return null;
@@ -119,12 +124,15 @@ export async function readSource(
   },
 ): Promise<string> {
   const wiki = wikipediaTitle(s.url);
-  if (wiki)
-    return cleanArticle(
+  if (wiki) {
+    const article = cleanArticle(
       parseWikipediaArticle(
         await get.json(wikipediaArticleUrl(wiki.lang, wiki.title), PAGE_TIMEOUT_MS),
       ),
     );
+    fetched += article.length;
+    return article;
+  }
   const html = await get.page(s.url);
   return html ? htmlToText(html) : '';
 }
@@ -191,6 +199,8 @@ export const defaultDeps: ResearchDeps = {
 };
 
 let stopped = 0;
+/** How many times Stop has been pressed: a run that sees it change has been stopped. */
+export const stopCount = () => stopped;
 /** The Stop button: the research ends after the step it is on (the model pass is cancelled too). */
 export function stopResearch() {
   stopped++;

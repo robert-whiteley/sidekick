@@ -1,0 +1,453 @@
+/**
+ * Deep research: rounds of search and reading, a note pass per page, a check for what is missing,
+ * then a report with dated facts and numbered citations (deep-research-logic.ts has the parts and
+ * the reasons). Searches and page reads are research.ts's own (its deps), so only its hosts and
+ * its Wikimedia rate window are used and no new address is named here. It runs as a background
+ * task when the task system is there (deep-handoff.ts), or in the chat when it is not. Bounded in
+ * rounds, pages, time and data (a profile for Wi-Fi, a smaller one for mobile data).
+ */
+import {
+  fallbackQueries,
+  MIN_WIKI_READS,
+  progress,
+  ReadPlan,
+  RESEARCH_NOTHING,
+  RESEARCH_NO_INTERNET,
+  RESEARCH_OFFLINE,
+  searchesWithin,
+  siteName,
+  WIKI_PER_SEARCH,
+} from './research-logic';
+import { isWikimedia, WIKIMEDIA_PER_MIN, wikimedia } from './rate-limit';
+import type { WebSource } from './lookup-logic';
+import {
+  assemble,
+  checkClaims,
+  claimsOf,
+  DETAILS_MAX_TOKENS,
+  detailsPrompt,
+  deepProgress,
+  gapPrompt,
+  GAP_MAX_TOKENS,
+  keepSupported,
+  limitsLine,
+  moreFacts,
+  type Claim,
+  type DeepProfile,
+  type Note,
+  NOTE_MAX_TOKENS,
+  NOTES_UNTIL,
+  notePassages,
+  notePrompt,
+  notesBlock,
+  OVERVIEW_MAX_TOKENS,
+  overviewPrompt,
+  ownQuery,
+  PAGE_RELEVANCE,
+  pageRelevance,
+  pageRelevant,
+  parseGaps,
+  parseNotes,
+  parseSubQuestions,
+  planPrompt,
+  profileFor,
+  type StopReason,
+  timeline,
+} from './deep-research-logic';
+import { bytesFetched, defaultDeps, type ResearchDeps, stopCount } from './research';
+
+export type DeepDeps = ResearchDeps & {
+  /** Wi-Fi or cable (not mobile data): which bounds apply. Not known counts as mobile data. */
+  wifi?: () => Promise<boolean>;
+  /** Characters of pages read so far (research.ts bytesFetched). */
+  bytes?: () => number;
+  /** Milliseconds now (a test's clock). */
+  clock?: () => number;
+  /** The Stop button's count (research.ts stopCount). */
+  stops?: () => number;
+};
+
+export const deepDeps: DeepDeps = {
+  ...defaultDeps,
+  wifi: async () => {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { connection } = require('@/engine/downloads') as typeof import('@/engine/downloads');
+      return (await connection()).wifi;
+    } catch {
+      return false;
+    }
+  },
+  bytes: bytesFetched,
+  stops: stopCount,
+};
+
+export type DeepHooks = {
+  /** The report as far as it is written (set once, when it is). */
+  onText?: (full: string) => void;
+  onStatus?: (line: string) => void;
+  /** A step of the run for a task's checklist: its label, and how far through its items. */
+  onStep?: (label: string, at?: number, of?: number) => void;
+  /** Bounds other than the connection's (the bench's, a test's). */
+  profile?: DeepProfile;
+};
+
+export type DeepResult = {
+  /** The report as shown in the chat (sources without addresses; the links come from [web]). */
+  text: string;
+  /** The same with each source's address, for the saved note and for sharing. */
+  noteText: string;
+  web: WebSource[];
+  queries: string[];
+  ms: number;
+  rounds: number;
+  pagesRead: number;
+  notes: number;
+  dropped: number;
+  stopped: StopReason;
+  timings: { planMs: number; searchMs: number; readMs: number; noteMs: number; writeMs: number };
+  mobile: boolean;
+  bytes: number;
+  local?: boolean;
+  offline?: boolean;
+  off?: boolean;
+};
+
+type Page = { source: WebSource; text: string; query: string };
+
+export async function deepResearch(
+  topic: string,
+  hooks: DeepHooks = {},
+  deps: DeepDeps = deepDeps,
+  news = false,
+): Promise<DeepResult> {
+  const clock = deps.clock ?? Date.now;
+  const t0 = clock();
+  const elapsed = () => clock() - t0;
+  const timings = { planMs: 0, searchMs: 0, readMs: 0, noteMs: 0, writeMs: 0 };
+  const stops0 = deps.stops?.() ?? 0;
+  const cancelled = () => (deps.stops?.() ?? 0) !== stops0;
+  const status = hooks.onStatus ?? (() => {});
+  const step = hooks.onStep ?? (() => {});
+  const empty = (text: string, extra: Partial<DeepResult> = {}): DeepResult => {
+    hooks.onText?.(text);
+    return {
+      text,
+      noteText: text,
+      web: [],
+      queries: [],
+      ms: elapsed(),
+      rounds: 0,
+      pagesRead: 0,
+      notes: 0,
+      dropped: 0,
+      stopped: 'done',
+      timings,
+      mobile: false,
+      bytes: 0,
+      local: true,
+      ...extra,
+    };
+  };
+  if (!deps.enabled()) return empty(RESEARCH_OFFLINE, { off: true });
+  if (!(await deps.online())) return empty(RESEARCH_NO_INTERNET, { offline: true });
+  const wifi = hooks.profile ? true : ((await deps.wifi?.()) ?? false);
+  const profile = hooks.profile ?? profileFor(wifi);
+  const mobile = !wifi && !hooks.profile;
+  const bytes0 = deps.bytes?.() ?? 0;
+  const used = () => (deps.bytes?.() ?? 0) - bytes0;
+  const names = await deps.knownNames().catch(() => [] as string[]);
+  const now = deps.now();
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const wikiLeft = deps.wikiLeft ?? (() => wikimedia.left());
+  const waitFor = deps.wikiWaitMs ?? ((n: number) => wikimedia.waitForMs(n));
+
+  // The model's passes are timed, so a round or a page note starts only if it will end in time.
+  let passMs = 12_000;
+  const ask = async (prompt: string, max: number, onText?: (full: string) => void) => {
+    const a = clock();
+    const r = await deps.ask(prompt, max, onText).catch(() => '');
+    passMs = Math.round((passMs + (clock() - a)) / 2);
+    return r;
+  };
+  const noteTime = () => elapsed() + passMs * 1.3 < profile.ms * NOTES_UNTIL;
+  let stopped: StopReason = 'done';
+
+  // 1. Plan the sub-questions; the request's own words are searched while the model plans.
+  step('Planning');
+  status(deepProgress.planning);
+  const own = ownQuery(topic, names) ?? fallbackQueries(topic, names)[0] ?? null;
+  const queries: string[] = [];
+  const seen = new Set<string>();
+  const pages: Page[] = [];
+  const found: { source: WebSource; query: string }[] = [];
+  const reads = new ReadPlan<{ source: WebSource; query: string }>(profile.pages * 3);
+  let reachedAny = false;
+  const searchOne = async (q: string, qi: number) => {
+    const hits = await deps
+      .search(q, { searx: deps.searxUrl(), news, feeds: deps.feeds(), now })
+      .catch(() => [] as WebSource[]);
+    if (hits.length) reachedAny = true;
+    const fresh: { source: WebSource; query: string }[] = [];
+    for (const s of hits) {
+      const key = (s.url || s.title).replace(/^https?:\/\/(www\.|m\.|en\.m\.)?/, '').toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      fresh.push({ source: s, query: q });
+    }
+    found.push(...fresh);
+    reads.add(fresh, qi, (f) => isWikimedia(f.source.url));
+  };
+  const earlyOk = own && waitFor(WIKI_PER_SEARCH + MIN_WIKI_READS) <= 0;
+  let earlySearch: Promise<void> = Promise.resolve();
+  if (earlyOk && own) {
+    queries.push(own);
+    earlySearch = searchOne(own, 0);
+  }
+  const planReply = await ask(planPrompt(topic, now), 110);
+  timings.planMs = elapsed();
+  if (cancelled()) return empty('', { stopped: 'stopped' });
+  const planned = parseSubQuestions(planReply, names).filter(
+    (q) => !queries.some((e) => e.toLowerCase() === q.toLowerCase()),
+  );
+  // No usable plan: the request's own words, unless they were already searched while planning.
+  let todo = planned.length ? planned : earlyOk || !own ? [] : [own];
+  await earlySearch;
+
+  // 2. Rounds: search, read, take notes, ask what is missing.
+  const notes: Note[] = [];
+  let round = 0;
+  let noted = 0;
+  let wanted = 0;
+  // The first round also runs with nothing new to search when the early search found pages.
+  while ((todo.length || (round === 0 && found.length)) && round < profile.rounds && !cancelled()) {
+    round++;
+    step('Search round', round, profile.rounds);
+    status(deepProgress.searching(round, profile.rounds));
+    const s0 = clock();
+    // Wikimedia's minute: wait for it when short (the notes below take a while anyway), else fewer.
+    const need = Math.min(WIKIMEDIA_PER_MIN, todo.length * WIKI_PER_SEARCH + MIN_WIKI_READS);
+    const wait = waitFor(need);
+    if (wait > 0 && wait <= 25_000) {
+      status(progress.waiting(Math.ceil(wait / 1000)));
+      await sleep(wait);
+    }
+    const these = todo.length
+      ? todo.slice(0, Math.max(1, searchesWithin(todo.length, wikiLeft())))
+      : [];
+    const base = queries.length;
+    queries.push(...these);
+    if (news)
+      for (let i = 0; i < these.length && !cancelled(); i++) await searchOne(these[i], base + i);
+    else await Promise.all(these.map((q, i) => searchOne(q, base + i)));
+    timings.searchMs += clock() - s0;
+    if (cancelled()) break;
+    if (!found.length && round === 1) {
+      // Nothing for the plan's words: the request's own words, as plain keywords, once more.
+      const again = fallbackQueries(topic, names).filter(
+        (q) => !queries.some((e) => e.toLowerCase() === q.toLowerCase()),
+      );
+      for (const q of again.slice(0, 2)) {
+        queries.push(q);
+        await searchOne(q, queries.length - 1);
+      }
+    }
+    if (!found.length) {
+      if (!reachedAny && deps.unreachable?.() && !pages.length)
+        return empty(RESEARCH_NO_INTERNET, { offline: true, queries });
+      if (!pages.length) return empty(RESEARCH_NOTHING, { queries });
+    }
+
+    // Read this round's pages, three at a time.
+    const room = Math.min(profile.perRound, profile.pages - pages.length);
+    const chosen: { source: WebSource; query: string }[] = [];
+    while (chosen.length < room) {
+      const f = reads.next(room, wikiLeft());
+      if (!f) break;
+      // A result that is not about the request is not worth a page of the budget.
+      if (!pageRelevant(f.source, topic) && chosen.length >= 2) continue;
+      chosen.push(f);
+    }
+    wanted += chosen.length;
+    const r0 = clock();
+    const fresh: Page[] = [];
+    let at = 0;
+    let next = 0;
+    const reader = async () => {
+      while (next < chosen.length && !cancelled()) {
+        const f = chosen[next++];
+        if (profile.bytes && used() >= profile.bytes) {
+          stopped = 'data';
+          return;
+        }
+        step('Read pages', ++at, chosen.length);
+        status(progress.reading(at, chosen.length, siteName(f.source)));
+        const text = await deps.read(f.source).catch(() => '');
+        fresh.push({ source: f.source, text: text || f.source.text || '', query: f.query });
+      }
+    };
+    await Promise.all([reader(), reader(), reader()]);
+    timings.readMs += clock() - r0;
+    if (cancelled()) break;
+    // A page that is not about the request is left out before it costs a note pass; the best
+    // one stays when none is (a thin search is better than none).
+    const rated = fresh
+      .map((f) => ({ f, rel: pageRelevance(f, topic) }))
+      .sort((x, y) => y.rel - x.rel);
+    const keep = rated.filter((x) => x.rel >= PAGE_RELEVANCE).map((x) => x.f);
+    if (!keep.length && !pages.length && rated[0]?.rel >= 0.2) keep.push(rated[0].f);
+    pages.push(...fresh.filter((f) => keep.includes(f)));
+    fresh.splice(0, fresh.length, ...fresh.filter((f) => keep.includes(f)));
+
+    // One small model pass per page: the facts it gives, kept only if the page says them.
+    const n0 = clock();
+    let k = 0;
+    for (const p of fresh) {
+      k++;
+      if (!noteTime()) {
+        stopped = stopped === 'done' ? 'time' : stopped;
+        break;
+      }
+      if (cancelled()) break;
+      const idx = pages.indexOf(p);
+      step('Taking notes', k, fresh.length);
+      status(deepProgress.noting(k, fresh.length));
+      const passages = notePassages(p, topic);
+      if (!passages.length) continue;
+      const reply = await ask(notePrompt(topic, p.source, passages, now), NOTE_MAX_TOKENS);
+      const got = keepSupported(parseNotes(reply, idx), p.text || passages.join(' '));
+      if (got.length) {
+        notes.push(...got);
+      }
+      noted++;
+    }
+    timings.noteMs += clock() - n0;
+    if (cancelled()) break;
+    // What is missing? Only when another round fits in the time, the pages and the data.
+    todo = [];
+    const more =
+      round < profile.rounds &&
+      pages.length < profile.pages &&
+      stopped === 'done' &&
+      elapsed() + passMs * (2 + profile.perRound) + 20_000 < profile.ms * NOTES_UNTIL &&
+      !(profile.bytes && used() >= profile.bytes);
+    if (more && notes.length) {
+      step('Checking what is missing');
+      status(deepProgress.checking);
+      const g = await ask(
+        gapPrompt(
+          topic,
+          notes,
+          pages.map((p) => p.source),
+          now,
+        ),
+        GAP_MAX_TOKENS,
+      );
+      todo = parseGaps(g, names, queries);
+    }
+  }
+  if (cancelled()) return empty('', { stopped: 'stopped', queries, rounds: round });
+  if (!notes.length) {
+    // Pages without usable notes: no report can be written that cites anything.
+    if (!pages.length && !reachedAny && deps.unreachable?.())
+      return empty(RESEARCH_NO_INTERNET, { offline: true, queries, rounds: round });
+    return empty(RESEARCH_NOTHING, { queries, rounds: round });
+  }
+  if (stopped === 'done' && wanted > noted && elapsed() > profile.ms * NOTES_UNTIL)
+    stopped = 'time';
+  if (stopped === 'done' && used() >= profile.bytes) stopped = 'data';
+
+  // 3. Write: an overview and the key findings from the notes, the timeline from the notes
+  // directly; each claim checked against the page it cites before it is shown.
+  step('Writing the report');
+  status(deepProgress.writing);
+  const w0 = clock();
+  const sources = pages.map((p) => p.source);
+  // What a claim is checked against: the notes of the page it cites, which are all the model saw
+  // of it (checking against the whole page would let a claim made of common words pass).
+  const evidence = pages.map(
+    (p, i) =>
+      `${p.source.title} ${notes
+        .filter((n) => n.src === i)
+        .map((n) => `${n.date ?? ''} ${n.text}`)
+        .join(' ')}`,
+  );
+  const { text: block } = notesBlock(notes, sources, topic);
+  const left = () => profile.ms - elapsed();
+  let overview: Claim[] = [];
+  let details: Claim[] = [];
+  let dropped = 0;
+  const section = async (prompt: string, max: number, needMs: number): Promise<Claim[] | null> => {
+    if (left() < needMs || cancelled()) return null;
+    const reply = await ask(prompt, max);
+    if (!reply.trim()) return null;
+    const c = checkClaims(claimsOf(reply), evidence);
+    dropped += c.dropped;
+    return c.kept;
+  };
+  overview =
+    (await section(overviewPrompt(topic, block, now), OVERVIEW_MAX_TOKENS, passMs * 1.5)) ?? [];
+  details =
+    (await section(detailsPrompt(topic, block, queries, now), DETAILS_MAX_TOKENS, passMs * 2)) ??
+    [];
+  if (cancelled()) return empty('', { stopped: 'stopped', queries, rounds: round });
+  // The model gave nothing usable (out of time, or only unsupported claims): the notes themselves,
+  // each with its own page, are the findings. Citations then right by construction.
+  if (!overview.length && !details.length) {
+    const own = [...notes].sort((a, b) => a.src - b.src).slice(0, 8);
+    details = own.map((n) => ({
+      text: `${n.date ? `${n.date}: ` : ''}${n.text}`,
+      cites: [n.src + 1],
+      bullet: true,
+    }));
+    if (stopped === 'done') stopped = 'time';
+  }
+  timings.writeMs = clock() - w0;
+  const cited = pages.filter((_, i) => notes.some((n) => n.src === i));
+  const limits = limitsLine({
+    pagesRead: pages.filter((p) => p.text).length,
+    sites: new Set(cited.map((p) => siteName(p.source))).size,
+    rounds: round,
+    secs: Math.round(elapsed() / 1000),
+    dropped,
+    stopped,
+    now,
+    mobile,
+  });
+  const line = timeline(notes);
+  const parts = {
+    topic,
+    overview,
+    details,
+    timeline: line,
+    more: moreFacts(
+      notes,
+      [...overview, ...details].map((c) => c.text).concat(line.map((n) => n.text)),
+      topic,
+    ),
+    sources,
+    limits,
+    now,
+  };
+  const shown = assemble(parts, false);
+  const saved = assemble(parts, true);
+  hooks.onText?.(shown.text);
+  console.log(
+    `[deep] ${round} rounds, ${queries.length} searches, ${pages.length} pages (${noted} noted), ${notes.length} facts, ${shown.web.length} cited, ${dropped} dropped; plan ${timings.planMs} ms, search ${timings.searchMs} ms, read ${timings.readMs} ms, notes ${timings.noteMs} ms, write ${timings.writeMs} ms, total ${elapsed()} ms, ${used()} chars, stopped: ${stopped}`,
+  );
+  return {
+    text: shown.text,
+    noteText: saved.text,
+    web: shown.web,
+    queries,
+    ms: elapsed(),
+    rounds: round,
+    pagesRead: pages.filter((p) => p.text).length,
+    notes: notes.length,
+    dropped,
+    stopped,
+    timings,
+    mobile,
+    bytes: used(),
+  };
+}

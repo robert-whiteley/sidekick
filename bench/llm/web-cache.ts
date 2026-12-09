@@ -33,11 +33,53 @@ fetch(url, { signal: ctl.signal, headers: { 'User-Agent': ua, 'Api-User-Agent': 
   .catch(() => done({ status: 0, body: '' }));
 `;
 
-function nodeFetch(url: string, accept: string): Promise<Kept> {
+/**
+ * BENCH_WEB_FAKE=1: made-up replies instead of the web, to check a bench's own code on a
+ * machine that cannot reach it (nothing about the web is scored then).
+ */
+function fakeWeb(url: string): Kept {
+  const topic = decodeURIComponent(
+    (/srsearch=([^&]+)|[?&]q=([^&]+)|titles=([^&]+)/.exec(url) ?? [])[1] ?? 'topic',
+  ).replace(/\+/g, ' ');
+  const para = `The ${topic} began in 2022 and by October 2025 talks had opened in Doha with mediators present. Officials said the ceasefire collapsed after two days, and by March 2026 aid convoys reached the northern district again. `;
+  if (/list=search/.test(url))
+    return {
+      status: 200,
+      ms: 120,
+      body: JSON.stringify({
+        query: { search: [1, 2, 3].map((i) => ({ title: `Topic ${i}`, snippet: para })) },
+      }),
+    };
+  if (/prop=extracts/.test(url))
+    return {
+      status: 200,
+      ms: 200,
+      body: JSON.stringify({ query: { pages: [{ extract: `${para}\n${para}\n${para}` }] } }),
+    };
+  if (/duckduckgo\.com\/\?q=/.test(url))
+    return {
+      status: 200,
+      ms: 150,
+      body: JSON.stringify({
+        AbstractText: para,
+        AbstractURL: 'https://example.org/a',
+        Heading: 'Topic',
+      }),
+    };
+  if (/\.xml|rss|gdelt/.test(url)) return { status: 0, ms: 0, body: '' };
+  return {
+    status: 200,
+    ms: 300,
+    body: `<html><body><article><p>${para.repeat(4)}</p><p>${para.repeat(3)}</p></article></body></html>`,
+  };
+}
+
+function nodeFetch(url: string, accept: string, limit = LOOKUP_TIMEOUT_MS): Promise<Kept> {
+  if (process.env.BENCH_WEB_FAKE) return Promise.resolve(fakeWeb(url));
   return new Promise((resolve) => {
     execFile(
       process.execPath,
-      ['-e', FETCH_SCRIPT, url, USER_AGENT, accept, String(LOOKUP_TIMEOUT_MS)],
+      ['-e', FETCH_SCRIPT, url, USER_AGENT, accept, String(limit)],
       { env: { ...process.env, NODE_USE_ENV_PROXY: '1' }, maxBuffer: 8 << 20, timeout: 20000 },
       (err, stdout) => {
         try {
@@ -81,7 +123,7 @@ export class WebCache {
     return { value, ms };
   }
 
-  private async fetchOnce(url: string, accept: string): Promise<Kept> {
+  private async fetchOnce(url: string, accept: string, limit?: number): Promise<Kept> {
     const wiki = /wikipedia\.org|wikimedia\.org/.test(url);
     for (let attempt = 0; ; attempt++) {
       if (wiki) {
@@ -92,7 +134,7 @@ export class WebCache {
       }
       try {
         // The request's own time (the child process's start is left out).
-        const res = await nodeFetch(url, accept);
+        const res = await nodeFetch(url, accept, limit);
         if (res.status === 0 && attempt < 1) continue;
         if (res.status === 429 && attempt < 6) {
           await new Promise((r) => setTimeout(r, 4000 * (attempt + 1)));
@@ -106,11 +148,12 @@ export class WebCache {
     }
   }
 
-  async get(url: string, accept = 'application/json'): Promise<Kept> {
+  /** [limit]: the request's time limit in ms (the app's lookup limit unless a page read asks more). */
+  async get(url: string, accept = 'application/json', limit?: number): Promise<Kept> {
     this.touched?.push(url);
     let k = this.kept[url];
     if (!k) {
-      k = await this.fetchOnce(url, accept);
+      k = await this.fetchOnce(url, accept, limit);
       this.live++;
       this.kept[url] = k;
       writeFileSync(this.file, JSON.stringify(this.kept));
