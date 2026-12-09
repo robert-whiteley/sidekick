@@ -65,16 +65,11 @@ const words = (s: string) =>
 export function pickFacts(facts: string[], question: string, n = FACT_LIMIT): string[] {
   const q = words(question);
   const score = (f: string) => [...words(f)].filter((w) => q.has(w)).length;
-  const ranked = facts
-    .map((f, i) => ({ f, i, s: score(f) }))
-    .sort((a, b) => b.s - a.s || a.i - b.i);
-  // The newest fact that shares words with the question always makes the cut: an older saved
-  // memory about the same thing must not push out the latest answer that corrects it.
-  const latest = ranked.filter((x) => x.s > 0).sort((a, b) => a.i - b.i)[0];
-  const top = ranked.slice(0, n);
-  const picked = latest && !top.includes(latest) ? [...top.slice(0, n - 1), latest] : top;
   return (
-    picked
+    facts
+      .map((f, i) => ({ f, i, s: score(f) }))
+      .sort((a, b) => b.s - a.s || a.i - b.i)
+      .slice(0, n)
       // Listed newest first again, so a fact told later (the car moved) is read before the old one.
       .sort((a, b) => a.i - b.i)
       .map((x) => x.f)

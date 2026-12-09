@@ -402,19 +402,4 @@ describe('the lists the next request reads', () => {
     const line: string = referentsLine(list, 6);
     expect(line.indexOf('newer')).toBeLessThan(line.indexOf('older'));
   });
-
-  it('the latest answer about the thing is read before older saved notes that share more words', () => {
-    const { pickFacts } = jest.requireActual('@/engine/prompt-budget');
-    const facts = [
-      'The guitar in the photo is an old stratocaster.',
-      'x1 one',
-      'x2 two',
-      'x3 three',
-      'My gibson guitar is a gibson les paul guitar from the shop guitar.',
-      'Gibson guitar, gibson guitar, gibson guitar.',
-    ];
-    expect(pickFacts(facts, 'is that gibson guitar from the shop the guitar', 2)).toContain(
-      facts[0],
-    );
-  });
 });
