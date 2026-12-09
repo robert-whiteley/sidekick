@@ -3,6 +3,29 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Searches that come up empty try again (9 Dec 2026, branch claude/search-widen)
+
+Replay bench `widen` (bench/llm/widen.ts): 39 cases where the first try finds nothing, 29 of them
+with a wider try that finds it (12 time window, 10 other words, 7 other place), 10 where nothing
+exists and the answer must say so. Code widens the window (a day, a week, a month, everything);
+the model is asked once for other words, code tries them in every place, and a match from those
+words is shown only if the model confirms it is the thing asked (a picture is looked at, a file
+is read against the request; at most two are checked).
+
+|                            | found        | nothing-exists said honestly | median time  | model calls / searches per case |
+| -------------------------- | ------------ | ---------------------------- | ------------ | ------------------------------- |
+| before                     | 0/29         | 10/10                        | 0.08 s       | 0 / 1                           |
+| after, no check            | 25 to 27/29  | 7 to 9/10                    | 0.7 to 1.3 s | 0.69 / 4.3                      |
+| after, with check (2 runs) | 27/29, 27/29 | 10/10, 10/10                 | 1.7 s        | 0.69 / 4.4                      |
+
+By kind after: window 12/12, other words 9/10, other place 6/7. Misses: "the lorry" (the stored
+text matched none of the words) and "pharmacy receipt" (synonyms drifted to prescription).
+
+Lessons: a menu of places found 12/29; asking only for synonyms found 27/29 but let look-alikes
+through (a utility statement for a mortgage statement). A check asked of the whole request, or as
+"exactly what was asked", said no to correct matches (bicycle for "bike": 14/29 found); a check
+about the thing as said, with one yes and one no example, held both numbers.
+
 ## Counting in video, and why no detector (9 Dec 2026, branch claude/video-counting)
 
 **What changed.** A past-tense count ("how many did I pass") looks back over the stretch, the

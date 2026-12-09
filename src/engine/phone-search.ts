@@ -31,7 +31,19 @@ import {
   pickPrompt,
   splitFileText,
 } from '@/memory/gallery-logic';
+import { robustZ, Z_SURE } from '@/memory/fusion-logic';
 import { ftsQuery, fuseRankings } from '@/memory/search-logic';
+import { parseTimeRange } from '@/memory/time-range';
+import {
+  leadText,
+  CHECK_SYSTEM,
+  checkPrompt,
+  isYes,
+  PLAN_SYSTEM,
+  searchWithRetry,
+  windowWords,
+  type SearchFn,
+} from '@/memory/widen-logic';
 import { errorLabel } from './log';
 import { rememberFound } from './found-item';
 import { fromLibrary } from './file-actions';
@@ -70,14 +82,19 @@ async function searchFiles(
 ): Promise<Found[]> {
   const d = await getDb();
   const lists: number[][] = [];
+  // The passages that really match: words found in them, and those the vector puts far above
+  // the others (fusion-logic.ts robustZ); the rest are only the nearest.
+  const sure = new Set<number>();
   if (queryVec) {
     // Files are a small part of memory: a wide search, then only file passages.
     const r = await d.execute(
-      `SELECT v.id AS id FROM (SELECT id, distance FROM moments_vec WHERE embedding MATCH ? AND k = 400) v
+      `SELECT v.id AS id, v.distance AS distance FROM (SELECT id, distance FROM moments_vec WHERE embedding MATCH ? AND k = 400) v
        JOIN moments m ON m.id = v.id WHERE m.kind = 'file' ORDER BY v.distance`,
       [vecParam(queryVec)],
     );
     lists.push(r.rows.map((x) => x.id as number));
+    const z = robustZ(r.rows.map((x) => -(x.distance as number)));
+    r.rows.forEach((x, i) => z[i] >= Z_SURE && sure.add(x.id as number));
   }
   const fq = ftsQuery(query);
   if (fq) {
@@ -87,6 +104,7 @@ async function searchFiles(
       [fq],
     );
     lists.push(r.rows.map((x) => x.id as number));
+    for (const x of r.rows) sure.add(x.id as number);
   }
   const ids = fuseRankings(lists);
   if (!ids.length) return [];
@@ -110,6 +128,7 @@ async function searchFiles(
       at: x.at as number,
       excerpt: body,
       fileKey,
+      weak: !sure.has(id),
     });
   }
   return inRange(out, opts.from, opts.to).slice(0, opts.k);
@@ -179,42 +198,79 @@ export async function findOnPhone(
   const queryVec = await queryVector(what);
   // Only what the user allowed is in the index: photos (library or picked folders) and files.
   const k = 8;
-  const [photos, firstFiles] = await Promise.all([
-    req.type !== 'file'
-      ? searchPhotos(what, { ...range, k, queryVec }).catch(() => [])
-      : Promise.resolve([]),
-    req.type !== 'photo'
-      ? searchFiles(what, queryVec, { ...range, k }).catch(() => [])
-      : Promise.resolve([]),
-  ]);
-  // A date in the request ("my invoice from November") is often the one inside the file, not the
-  // day it was saved (the file's own date): nothing in that range, so the files are searched
-  // again without it (emulator h2h F07: 0 files with a November range, 2 without).
-  const files =
-    !firstFiles.length && req.type !== 'photo' && (range.from || range.to)
-      ? await searchFiles(what, queryVec, { k }).catch(() => [])
-      : firstFiles;
-  const photoFound: Found[] = photos.map((p) => ({
+  const nowMs = Date.now();
+  const toFound = (p: Awaited<ReturnType<typeof searchPhotos>>[number]): Found => ({
     kind: 'photo',
     ref: p.key,
     title: p.name,
     at: p.at,
     place: p.place,
     excerpt: p.text,
-  }));
+    weak: p.weak,
+  });
+  // A search for each kind. The query's vector is made once and kept for the first try; another
+  // way to say it (the model's choice) gets its own.
+  const vecFor = async (q: string) => (q === what ? queryVec : await queryVector(q));
+  const photoSearch: SearchFn<Found> = async (q, w) => {
+    const hits = await searchPhotos(q, { from: w?.from, to: w?.to, k, queryVec: await vecFor(q) });
+    return { items: hits.map(toFound), strong: hits.some((h) => !h.weak) };
+  };
+  const fileSearch: SearchFn<Found> = async (q, w) => {
+    const hits = await searchFiles(q, await vecFor(q), { from: w?.from, to: w?.to, k });
+    return { items: hits, strong: hits.some((h) => !h.weak) };
+  };
   // Both lists are best first: interleave so neither crowds the other out.
-  const mixed: Found[] = [];
-  for (let i = 0; i < Math.max(photoFound.length, files.length); i++) {
-    if (files[i]) mixed.push(files[i]);
-    if (photoFound[i]) mixed.push(photoFound[i]);
-  }
-  const found = orderFound(mixed, req.newest, k);
-  console.log(`[phone-search] ${photos.length} photos, ${files.length} files`);
+  const bothSearch: SearchFn<Found> = async (q, w, ctx) => {
+    const [p, f] = await Promise.all([photoSearch(q, w, ctx), fileSearch(q, w, ctx)]);
+    const mixed: Found[] = [];
+    for (let n = 0; n < Math.max(p.items.length, f.items.length); n++) {
+      if (f.items[n]) mixed.push(f.items[n]);
+      if (p.items[n]) mixed.push(p.items[n]);
+    }
+    return { items: mixed, strong: p.strong || f.strong };
+  };
+  // A time in the request ("my invoice from November") is often the one inside the file, not the
+  // day it was saved: nothing in that range, so the search goes wider (a week, a month,
+  // everything), then the model chooses another way to say it or the other kind (widen-logic.ts).
+  const win =
+    range.from != null || range.to != null
+      ? { from: range.from ?? 0, to: range.to ?? nowMs + 1 }
+      : null;
+  const outcome = await searchWithRetry<Found>({
+    question,
+    query: what,
+    win,
+    now: nowMs,
+    first: req.type === 'file' ? 'files' : 'gallery',
+    sources:
+      req.type === 'any'
+        ? { gallery: bothSearch }
+        : req.type === 'file'
+          ? { files: fileSearch, gallery: photoSearch }
+          : { gallery: photoSearch, files: fileSearch },
+    plan: (prompt) => ask(prompt, PLAN_SYSTEM, 32),
+    // A match from other words is read by the model against the request before it is shown.
+    verify: async (f, _source, word) =>
+      isYes(
+        await ask(
+          checkPrompt(what, `${f.title}. ${(f.excerpt ?? '').slice(0, 240)}`),
+          CHECK_SYSTEM,
+          3,
+        ),
+      ),
+  });
+  const found = orderFound(outcome.items, req.newest, k);
+  console.log(
+    `[phone-search] ${found.length} found, strong=${outcome.strong ? 'yes' : 'no'}, tried ${outcome.tried.length}, ${Math.round(outcome.calls)} model calls`,
+  );
   if (!found.length)
-    return say("I couldn't find that on your phone. It may not be in what I'm allowed to search.", {
-      label: 'Open Phone search',
-      href: SETTINGS,
-    });
+    return say(
+      `I couldn't find that on your phone${outcome.tried.length > 1 ? ', even looking further back and trying other words' : ''}. It may not be in what I'm allowed to search.`,
+      {
+        label: 'Open Phone search',
+        href: SETTINGS,
+      },
+    );
   let i = 0;
   let several: number[] = [];
   if (found.length > 1) {
@@ -246,6 +302,11 @@ export async function findOnPhone(
     return { text, ms: Date.now() - t0 };
   }
   const f = found[i];
+  // What was widened to find it, said first in a few words (written by code, not the model).
+  const lead = outcome.how
+    ? `${leadText({ asked: windowWords(win, nowMs) ?? parseTimeRange(question, new Date(nowMs))?.label ?? null, how: outcome.how, at: f.at, now: nowMs })}\n\n`
+    : '';
+  const emit = (full: string) => onText(lead + full);
   status(f.kind === 'photo' ? 'Reading the photo…' : 'Reading the file…');
   const photoPath = f.kind === 'photo' ? ((await shownCopy(f.ref)) ?? undefined) : undefined;
   if (f.kind === 'photo' && !photoPath) return say('That photo is no longer on your phone.');
@@ -269,13 +330,13 @@ export async function findOnPhone(
         prompt: answerPrompt(question, f, body),
         question: `Question: ${question}`,
         ask: askAbout,
-        onText,
+        onText: emit,
         onStatus: status,
       }));
     } finally {
       if (detail) SidekickNative.deleteFile(detail);
     }
-  } else ({ text } = await askAbout(answerPrompt(question, f, body), [], onText));
+  } else ({ text } = await askAbout(answerPrompt(question, f, body), [], emit));
   // Kept for a follow-on request about it ("share it", "delete that one": file-actions.ts).
   rememberFound({
     kind: f.kind,
@@ -293,7 +354,7 @@ export async function findOnPhone(
           open: f.ref,
         }
       : undefined;
-  return { text, ms: Date.now() - t0, photoPath, link: open };
+  return { text: lead + text, ms: Date.now() - t0, photoPath, link: open };
 }
 
 /**

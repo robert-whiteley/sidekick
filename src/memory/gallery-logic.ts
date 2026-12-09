@@ -189,6 +189,8 @@ export type Found = {
   excerpt: string;
   /** Files: the key prefix of its passages (to read the whole file). */
   fileKey?: string;
+  /** Only the nearest, no real match (widen-logic.ts). */
+  weak?: boolean;
 };
 
 /** Up to [n] results, newest first when the newest one is wanted, else best match first. */
