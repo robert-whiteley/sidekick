@@ -92,11 +92,10 @@ describe('markdown: code and links', () => {
 });
 
 describe('answer actions', () => {
-  test('Copy, Try again, Read aloud and Share under a finished answer', async () => {
+  test('Copy, Read aloud and Share (no Try again) under a finished answer', async () => {
     const onAction = jest.fn();
     await render(<MessageBubble m={answer} theme={LIGHT} redo onAction={onAction} />);
-    await fireEvent.press(screen.getByLabelText('Try again'));
-    expect(onAction).toHaveBeenLastCalledWith(answer, 'retry');
+    expect(screen.queryByLabelText('Try again')).toBeNull();
     await fireEvent.press(screen.getByLabelText('Read aloud'));
     expect(onAction).toHaveBeenLastCalledWith(answer, 'read');
     expect(screen.getByLabelText('Share')).toBeTruthy();
@@ -115,7 +114,7 @@ describe('answer actions', () => {
     expect(screen.getByLabelText('Copy')).toBeTruthy();
   });
 
-  test('Try again only on the last exchange; no row while the answer is written', async () => {
+  test('No Try again anywhere; no row while the answer is written', async () => {
     const r = await render(<MessageBubble m={answer} theme={LIGHT} onAction={jest.fn()} />);
     expect(screen.queryByLabelText('Try again')).toBeNull();
     await r.rerender(
@@ -130,7 +129,6 @@ describe('answer actions', () => {
     const bubble = screen.getByHintText(/Long-press/);
     expect(bubble.props.accessibilityActions.map((a: { label: string }) => a.label)).toEqual([
       'Copy',
-      'Try again',
       'Read aloud',
       'Share',
       'Share as PDF',

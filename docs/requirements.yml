@@ -2738,3 +2738,39 @@ requirements:
     status: needs-device
     device: 'docs/retest/claude-open-and-standard-ux.md: Camera'
     note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+  - id: ux-no-retry-button
+    req: 'No Retry or Try again button on responses: it is one continuous chat, the user simply asks again'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/answer-actions-test.tsx'
+      - 'file: src/features/ask/MessageBubble.tsx'
+    device: 'docs/retest/claude-open-and-standard-ux.md: Messages'
+  - id: ux-speaker-toggle
+    req: 'The speaker icon on a message toggles: tapping it while that message is spoken stops it (it shows a stop state), and tapping again starts it'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/answer-actions-test.tsx'
+      - 'file: src/features/ask/AskScreen.tsx'
+    device: 'docs/retest/claude-open-and-standard-ux.md: Messages'
+  - id: ux-basics-sweep
+    req: 'Basic behaviours are right: no double sends from a double tap, buttons inactive while busy, copy gives feedback (tick and haptic), share carries the message text, and the voice stops when the chat is left'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/answer-actions-test.tsx'
+      - 'file: src/features/ask/AskScreen.tsx'
+    device: 'docs/retest/claude-open-and-standard-ux.md: Messages'
+  - id: ux-earlier-chat-divider
+    req: 'When earlier chat is shown after a pause (scrolling up or Show earlier), a thin rule with a centred label (when the earlier chat ended: "Yesterday, 18:21", "Mon 8 Dec, 16:05", "Today, 14:10", in the phone language) separates it from the current conversation; the day headings stay within the history'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/fresh-view-test.tsx'
+      - 'file: src/features/ask/fresh-view.ts'
+    device: 'docs/retest/claude-open-and-standard-ux.md: A clean chat after a gap'

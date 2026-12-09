@@ -18,3 +18,6 @@ Logic is covered by unit and component tests; the phone checks below need a real
 
 ## Errors
 1. **[DEVICE: errors on the Pixel]** Errors show friendly words only.
+
+## Messages
+1. **[DEVICE: messages on the Pixel]** No retry button anywhere; the speaker icon stops the voice and shows a stop state; leaving the chat stops the voice; a double tap on Send sends once.

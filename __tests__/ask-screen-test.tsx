@@ -36,8 +36,8 @@ jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: jest.fn() }));
 jest.mock('@/features/ask/chat-history', () => ({
   loadChatHistory: async () => [
-    { id: 'h1q', role: 'user', text: 'where did I park?', at: 1 },
-    { id: 'h1a', role: 'assistant', text: 'Level 2, by the lift.', at: 1 },
+    { id: 'h1q', role: 'user', text: 'where did I park?', at: Date.now() - 60_000 },
+    { id: 'h1a', role: 'assistant', text: 'Level 2, by the lift.', at: Date.now() - 60_000 },
   ],
 }));
 jest.mock('@/engine/assistant', () => ({

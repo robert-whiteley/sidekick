@@ -162,6 +162,7 @@ import {
 import { loadChatHistory } from './chat-history';
 import {
   dayHeadings,
+  sessionDivider,
   loadUntilMoment,
   messageOfMoment,
   onJumpRequest,
@@ -463,7 +464,10 @@ export function AskScreen({
    */
   const [freshFrom, setFreshFromState] = useState<number | null>(null);
   const freshFromRef = useRef<number | null>(null);
+  /** Where this conversation began after a pause: a divider marks it once earlier chat is shown. */
+  const [sessionStart, setSessionStart] = useState<number | null>(null);
   const setFreshFrom = (v: number | null) => {
+    if (v !== null) setSessionStart(v);
     freshFromRef.current = v;
     setFreshFromState(v);
   };
@@ -2778,6 +2782,11 @@ export function AskScreen({
     }
     if (busyRef.current) return;
     if (action === 'read') {
+      // The speaker is a toggle: while this message is read out, it stops the voice.
+      if (speakingId === m.id) {
+        mute();
+        return;
+      }
       speaker.current?.stop();
       const sp = new StreamingSpeaker(true);
       speaker.current = sp;
@@ -3077,6 +3086,14 @@ export function AskScreen({
   jumpRef.current = jumpToMoment;
   useEffect(() => onJumpRequest((id) => void jumpRef.current(id)), []);
 
+  // Leaving the chat (another page, the app in the background) stops the voice.
+  useEffect(() => {
+    if (focused) return;
+    speaker.current?.stop();
+    setSpeakingId(null);
+  }, [focused]);
+  useEffect(() => () => speaker.current?.stop(), []);
+
   // The screen stays awake only in live modes (camera, voice chat), not while idle.
   const liveMode = cameraOn || voiceChat;
   useEffect(() => {
@@ -3157,14 +3174,21 @@ export function AskScreen({
     chatBridge.publish(chatTail(messages, busy ? progress : undefined, queue.length));
   }, [messages, progress, busy, queue.length]);
 
+  // Earlier chat is open: a rule marks where it ended and this conversation began.
+  const divider = useMemo(
+    () => (freshFrom === null ? sessionDivider(messages, sessionStart, Date.now()) : null),
+    [messages, freshFrom, sessionStart],
+  );
+
   // Messages and notices in time order: a notice sits where it happened.
   const items = useMemo(
     () =>
       [
         ...visibleFrom(messages, freshFrom).map((m) => ({ at: m.at, key: m.id, m })),
         ...noticeList.map((n) => ({ at: n.at, key: `n:${n.key}`, n })),
+        ...(divider ? [{ at: divider.at, key: 'session-divider', divider: divider.label }] : []),
       ].sort((a, b) => a.at - b.at),
-    [messages, noticeList, freshFrom],
+    [messages, noticeList, freshFrom, divider],
   );
   const headings = useMemo(() => dayHeadings(items), [items]);
 
@@ -3466,6 +3490,19 @@ export function AskScreen({
                       />
                     ) : null}
                   </View>
+                ) : 'divider' in it && it.divider ? (
+                  <View
+                    key={it.key}
+                    style={styles.divider}
+                    accessible
+                    accessibilityLabel={it.divider}
+                  >
+                    <View style={[styles.rule, { backgroundColor: theme.border }]} />
+                    <AppText variant="bodySmall" style={{ color: theme.faint }}>
+                      {it.divider}
+                    </AppText>
+                    <View style={[styles.rule, { backgroundColor: theme.border }]} />
+                  </View>
                 ) : 'n' in it && it.n ? (
                   <NoticeItem key={it.key} n={it.n} theme={theme} />
                 ) : null,
@@ -3655,6 +3692,8 @@ const styles = StyleSheet.create({
     paddingVertical: space.xs,
   },
   day: { textAlign: 'center', paddingVertical: space.sm },
+  divider: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
+  rule: { flex: 1, height: StyleSheet.hairlineWidth },
   marked: { borderRadius: radius.lg },
   greeting: { alignItems: 'center', gap: space.sm, marginTop: space.xxxl },
   chips: {

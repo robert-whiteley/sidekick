@@ -148,7 +148,7 @@ const send = async (text: string) => {
   await fireEvent.press(screen.getByLabelText('Send'));
 };
 
-test('a failed answer says so in its bubble, with Retry; the raw error only in the details', async () => {
+test('a failed answer says so in its bubble, with no Retry; the raw error only in the details', async () => {
   mockAnswer.mockRejectedValueOnce(new Error('LiteRT task failed with state: 13'));
   await render(<AskScreen />);
   await screen.findByText('Level 2, by the lift.');
@@ -156,17 +156,7 @@ test('a failed answer says so in its bubble, with Retry; the raw error only in t
   expect(await screen.findByText(/something went wrong and I couldn't answer/)).toBeTruthy();
   expect(screen.queryByText(/state: 13/)).toBeNull();
   expect(screen.getByText('Copy error details')).toBeTruthy();
-  mockAnswer.mockImplementationOnce(
-    async (_q: string, _p: unknown, onText: (t: string) => void) => {
-      onText('Lima.');
-      return { text: 'Lima.', usedPhoto: null, sources: [], ms: 1, ttftMs: 1 };
-    },
-  );
-  await fireEvent.press(screen.getByText('Retry'));
-  expect(await screen.findByText('Lima.')).toBeTruthy();
-  expect(mockAnswer.mock.calls[1][0]).toBe('capital of Peru?');
-  // The failed exchange is replaced, not kept beside the new one; nothing saved to forget.
-  expect(screen.getAllByText('capital of Peru?')).toHaveLength(1);
+  // No Retry: it is one continuous chat, the user simply asks again.
   expect(screen.queryByText('Retry')).toBeNull();
   expect(mockForget).not.toHaveBeenCalled();
 });

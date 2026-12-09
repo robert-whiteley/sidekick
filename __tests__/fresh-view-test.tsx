@@ -21,6 +21,7 @@ import {
   openingViewOf,
   quoteOf,
   requestJump,
+  sessionDivider,
   snippetAround,
   visibleFrom,
 } from '@/features/ask/fresh-view';
@@ -233,4 +234,21 @@ describe('recall returns the exchange with its id', () => {
 test('messages keep their saved id, so a recalled one is found', () => {
   const m: ChatMessage | undefined = all.find((x) => x.momentId === 60 && x.role === 'user');
   expect(m?.text).toBe('question 60');
+});
+
+describe('the divider between earlier chat and this conversation', () => {
+  const now = at('2026-12-09T15:00:00');
+  test('says when the earlier chat ended, with the day', () => {
+    const start = at('2026-12-09T14:50:00');
+    const d = sessionDivider([{ at: at('2026-12-08T18:21:00') }, { at: start + 1000 }], start, now);
+    expect(d?.at).toBe(start);
+    expect(d?.label).toMatch(/18[:.]21|6[:.]21/);
+    expect(d?.label.startsWith('Yesterday')).toBe(true);
+    const same = sessionDivider([{ at: at('2026-12-09T09:10:00') }], start, now);
+    expect(same?.label.startsWith('Today')).toBe(true);
+  });
+  test('none without a pause or without earlier chat', () => {
+    expect(sessionDivider([{ at: 5 }], null, now)).toBeNull();
+    expect(sessionDivider([{ at: now }], now - 1000, now)).toBeNull();
+  });
 });

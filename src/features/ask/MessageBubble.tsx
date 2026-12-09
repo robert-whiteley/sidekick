@@ -61,9 +61,7 @@ export function messageActions(
   const act = (a: MessageAction) => () => onAction?.(m, a);
   haptic('tap');
   showDialog(user ? 'Your question' : 'Answer', user ? undefined : timingLine(m.timing), [
-    ...(redo && onAction
-      ? [{ text: user ? 'Edit' : 'Try again', onPress: act(user ? 'edit' : 'retry') }]
-      : []),
+    ...(redo && onAction && user ? [{ text: 'Edit', onPress: act('edit') }] : []),
     ...(!user && onAction ? [{ text: 'Read aloud', onPress: act('read') }] : []),
     { text: 'Copy', onPress: () => copyText(m.text) },
     ...(!user && onSelect ? [{ text: 'Select text', onPress: onSelect }] : []),
@@ -130,7 +128,7 @@ const hasVersions = (m: ChatMessage) => m.role === 'assistant' && (m.versions?.l
 
 /**
  * The icon row under a finished answer, as in other chat apps: Copy (a tick shows it worked),
- * Try again (last exchange only), Read aloud (Stop while it is being read) and Share.
+ * Read aloud (Stop while it is being read) and Share.
  */
 function AnswerActions({
   m,
@@ -158,15 +156,6 @@ function AnswerActions({
         onPress={() => copy(m.text)}
         accessibilityLabel={copied ? 'Copied' : 'Copy'}
       />
-      {redo && onAction ? (
-        <IconButton
-          name="retry"
-          size={18}
-          color={theme.faint}
-          onPress={() => onAction(m, 'retry')}
-          accessibilityLabel={t('Try again')}
-        />
-      ) : null}
       {speaking && onMute ? (
         <IconButton
           name="mute"
@@ -250,7 +239,6 @@ const Bubble = memo(function Bubble({
     ? [
         ...versionActions,
         { name: 'copy', label: 'Copy' },
-        ...(redo && onAction ? [{ name: 'retry', label: 'Try again' }] : []),
         ...(onAction ? [{ name: 'read', label: 'Read aloud' }] : []),
         { name: 'share', label: 'Share' },
         { name: 'sharePdf', label: 'Share as PDF' },
@@ -323,7 +311,7 @@ const Bubble = memo(function Bubble({
               : redo
                 ? user
                   ? 'Long-press to edit, copy or share'
-                  : 'Long-press to try again, read aloud, copy or share'
+                  : 'Long-press to read aloud, copy or share'
                 : 'Long-press to copy or share'
           }
           style={user ? [styles.user, { backgroundColor: theme.userBubble }] : styles.assistant}
@@ -367,12 +355,7 @@ const Bubble = memo(function Bubble({
         />
       ) : null}
       {!user && m.failed && !m.pending ? (
-        <ReplyError
-          message={m.failed.message}
-          theme={theme}
-          details={m.failed.details}
-          onRetry={redo && onAction ? () => onAction(m, 'retry') : undefined}
-        />
+        <ReplyError message={m.failed.message} theme={theme} details={m.failed.details} />
       ) : null}
       {versionsOnly ? (
         <View style={styles.actions}>
