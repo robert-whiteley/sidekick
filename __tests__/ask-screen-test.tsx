@@ -542,7 +542,7 @@ test('the first press on Listen explains it once, above the chat; a message sent
     await fireEvent.press(screen.getByLabelText('Hearing'));
     expect(await screen.findByText(/^Listen is on with Instructions only: /)).toBeTruthy();
     // Fixed above the chat, not among the messages.
-    const drawn = JSON.stringify(screen.toJSON());
+    const drawn = JSON.stringify(screen.toJSON(), (k, v) => (k === '_owner' ? undefined : v));
     expect(drawn.indexOf('Listen is on with Instructions only: ')).toBeLessThan(
       drawn.indexOf('Level 2, by the lift.'),
     );
