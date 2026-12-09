@@ -23,6 +23,56 @@
 #
 # Format: a strict YAML subset (scalars and string lists only) so the release gate can read it
 # without installing packages.
+# ---------------------------------------------------------------------------------------------
+# SUMMARY (9 Dec 2026 requirements pass; `node scripts/requirements-check.mjs` prints the live counts)
+# Every owner message from 29 Nov to 9 Dec was read against this ledger. 12 requirements were
+# missing and added at the end (tasks-*, agent-compound-requests, search-widen-and-retry,
+# referent-latest-photo, language-packs-travel, app-knows-downloads-storage,
+# vid-skip-unchanged-frames). Statuses are checked against main: done needs an evidence path that
+# exists; a fix on main that no phone has checked is needs-device; work only on a branch is open.
+# Counts: 322 items: 151 done, 115 needs-device, 3 needs-hardware, 10 owner-step, 6 declined-by-owner,
+# 37 open. Of the open ones 29 are app items, which is what the check lists as problems (they
+# are real unfinished work, not mistakes in this file; CI reports them without blocking).
+#
+# OPEN items and the next step for each:
+#   ux-friendly-errors-only: merge claude/friendly-errors (friendly errors everywhere, recovery from model failures)
+#   app-card-reply-heard: spoken Yes with spoken answers off: rows 3 and 4 of fix-listen2-reply.md still PARTIAL; fix the call-input VAD close, rerun
+#   app-vid-live-questions: cut live-camera answers from 39-48 s to the 28 s target (sorter and argument passes), rerun feat-vid-capture
+#   app-vid-recall: same latency target for recall answers (stages in the note), rerun feat-vid-recall
+#   app-vid-media-cards: route a wake ask with a sign visible to look, say when the camera is off instead of describing an old frame; fix rows 11 to 13
+#   app-forget-span-sorter: find catalog wording for forget-a-span and save_as that does not cost decide or multi bench points
+#   vid-skip-unchanged-frames: measure per-frame cost on the Pixel, add a change check before the embedder (new in this pass)
+#   qol-annoy-prompt: run decide, fill, context and multi benches on the prompt wording and keep it only if none is worse than main
+#   h2h-comparison-tables: finish the Pixel run for the remaining rows and get a second blind grader
+#   h2h-gap-alarms-settings: fix failing rows D06, D09, D10, G14, reminders D04/D05, settings D11-D13, then remeasure
+#   h2h-gap-open-app-args: measure open_app on the Pixel run (not measurable on the emulator)
+#   h2h-gap-memory-recall: fix R01, R06 (remembered facts over sensors) and R14, remeasure
+#   h2h-gap-phone-context: fix texts, notifications, birthdays and calendar rows (R10, R11, R13, S16, S17), remeasure
+#   h2h-gap-follow-ups: keep the subject across follow-ups; rerun reasoning and everyday rows
+#   h2h-gap-reasoning: logic chains stay 0/12 on Gemma E2B: document as a model limit with the numbers, or test a larger model
+#   h2h-gap-web: answer W01-W16 with the day's answer keys, then close or document the limit
+#   h2h-gap-clarify: make G16 (remind me about it) ask what about, remeasure
+#   h2h-gap-honesty: no empty or stale answers: fix R09, F11, W15, K09
+#   h2h-gap-messages-contacts: carry real content in messages and save contacts in one step (D15, D16, S14, S17)
+#   h2h-gap-surfaces: measure lock screen, keyboard prediction and App Actions on the Pixel; fix default_assistant S01
+#   h2h-gap-car-watch: Android Auto is a Play limit (decision 0011); build or document the Wear OS limit
+#   h2h-gap-voice-camera: fix live camera rows C02, C04, C06; measure voice chat and interpreter on the Pixel
+#   h2h-gap-create: image generation (X01), video (X03) and code (X05) rows: fix or document the limit
+#   h2h-gap-home-automation: measure smart home and automations on the Pixel; fix proactive S22
+#   h2h-gap-languages: fix S25 or document the rare-language model limit
+#   h2h-gap-accessibility: label every control and test with TalkBack on the Pixel
+#   h2h-gap-offline: fix offline failures (D20, K03, K09 and others in the emulator results)
+#   h2h-gap-answer-depth: remeasure t10-plan on the Pixel
+#   h2h-gap-web-default: one-tap lookup on the first ask everywhere; fix W02, W05-W16 rows
+#   h2h-gap-speed: cut Pixel median time to done from 19.3 s toward 10 to 12 s, or document the limit
+#   proc-no-asking-parallel: nothing enforces asking for all approvals up front; add a start-of-session approvals script or accept as behaviour
+#   proc-repo-isolation: behavioural; add a guard that blocks edits outside this repo or accept
+#   proc-heavy-red-issue: close the Heavy checks are red on main issue once the newest main run is green
+#   devtest-default-assistant: fix the 2 minute answers from the assistant gesture and the failing owner-device-checks rows, rerun on the Pixel
+#   devtest-int-all-accounts: rerun with test accounts after the calendar, media seek and routing fixes
+#   devtest-barge-in-voice: stopping while talk plays over the answer fails (steps 4 and 5): fix and rerun
+#   devtest-camera-sign: same latency as app-vid-live-questions; rerun after that fix
+# ---------------------------------------------------------------------------------------------
 version: 1
 requirements:
   # ---------------------------------------------------------------- dictation punctuation (9 Dec 2026)
@@ -260,6 +310,7 @@ requirements:
       - 'PR #101'
       - 'PR #103'
       - 'PR #112'
+      - 'file: src/features/ask/Composer.tsx'
   - id: app-phone-results-1130
     req: 'Fix the failures found in the 30 Nov phone tests (dates, cooking conversions, shopping list items, forgetting, reminder delete routing, routines, new chat clean, hold-to-ask layout, contacts and calendar claims, Stop spam, stale cards, labels)'
     source: '2026-11-30T10:55:28Z'
@@ -489,12 +540,14 @@ requirements:
     req: 'Play on any music, podcast or video app, seek, the iPhone Music app, photo albums'
     source: '2026-12-05T18:10:47Z'
     kind: app
-    status: open
+    status: needs-device
+    device: 'docs/retest/claude-media-seek-timers.md: step 1, the jump in a playing song'
     evidence:
       - 'PR #302'
       - 'test: __tests__/media-apps-test.ts'
+      - 'test: __tests__/tools-router-test.ts'
       - 'retest: docs/retest/feat-int-media.md'
-    note: '7 Dec Pixel 5 session: FAIL (feat-int-media.md step 6): with YouTube Music playing, "Jump forward 30 seconds" made a 30 s timer and "Go back 15 seconds" repeated it; no seek. Fix in progress (media seek and cancel-all timers, per the coordinator). PASS: step 7 (what is playing). Built in PR #259.'
+    note: '7 Dec Pixel 5 session: FAIL (feat-int-media.md step 6): with YouTube Music playing, "Jump forward 30 seconds" made a 30 s timer and "Go back 15 seconds" repeated it; no seek. Fix in progress (media seek and cancel-all timers, per the coordinator). PASS: step 7 (what is playing). Built in PR #259. Corrected in the 9 Dec requirements pass: the seek fix (int-media-seek) is on main with tests; waiting for the phone recheck of the jump.'
   - id: int-media-seek
     req: 'Jump forward or back some seconds in what plays ("Jump forward 30 seconds", "Go back 15 seconds") goes to the media tool, not to a timer or the repeat tool'
     source: '2026-12-07'
@@ -796,12 +849,13 @@ requirements:
     req: 'Reads every useful phone state: memory, storage, Bluetooth, Wi-Fi, mobile network, airplane mode, NFC, sound, display, battery health'
     source: '2026-12-05T12:52:20Z'
     kind: app
-    status: open
+    status: needs-device
+    device: 'docs/retest/feat-phone-2-status.md: "Is airplane mode on?" / "Is NFC on?"'
     evidence:
       - 'PR #219'
       - 'test: __tests__/phone-status-test.ts'
       - 'retest: docs/retest/feat-phone-2-status.md'
-    note: '8 Dec retest: battery health now has its own phone_info part (battery_health) answered in code with health, temperature and cycles (fix-retest-rest.md 8); airplane/NFC state asks pass the decide bench (#383). 7 Dec Pixel 5 session: FAIL (feat-phone-2-status.md): "Is airplane mode on?" went to phone_setting and opened Android''s network page instead of answering from phone_info. fix-retest-rest: tried naming airplane mode in the phone_info line (room made by tightening other lines): decide bench 201/223 with two new cases ph-airplane-q and ph-nfc-q, both still phone_setting, so reverted; not fixed. Battery health, temperature and cycles are now one data line. PASS: Wi-Fi name, NFC on. PARTIAL: Bluetooth on (off not tried), battery health (1863 cycles right, temperature not said). Needs a person: see devtest-phone-by-hand and devtest-sim-and-accessories.'
+    note: '8 Dec retest: battery health now has its own phone_info part (battery_health) answered in code with health, temperature and cycles (fix-retest-rest.md 8); airplane/NFC state asks pass the decide bench (#383). 7 Dec Pixel 5 session: FAIL (feat-phone-2-status.md): "Is airplane mode on?" went to phone_setting and opened Android''s network page instead of answering from phone_info. fix-retest-rest: tried naming airplane mode in the phone_info line (room made by tightening other lines): decide bench 201/223 with two new cases ph-airplane-q and ph-nfc-q, both still phone_setting, so reverted; not fixed. Battery health, temperature and cycles are now one data line. PASS: Wi-Fi name, NFC on. PARTIAL: Bluetooth on (off not tried), battery health (1863 cycles right, temperature not said). Needs a person: see devtest-phone-by-hand and devtest-sim-and-accessories. Corrected in the 9 Dec requirements pass: the airplane, NFC and battery-health routing was fixed on 8 Dec; waiting for the phone recheck.'
   - id: app-phone-control
     req: 'Changes the phone where allowed: Bluetooth on and off, every volume, ringer, rotation, screen timeout, torch, brightness, Do Not Disturb, settings pages'
     source: '2026-12-05T12:52:20Z'
@@ -1229,12 +1283,14 @@ requirements:
     req: 'Encrypted backup and restore in the app, from a file or Google Drive'
     source: '2026-12-05T12:52:20Z'
     kind: app
-    status: open
+    status: needs-device
+    device: 'docs/retest/feat-data-restore.md: 7. The format check on the Pixel 5'
     evidence:
       - 'PR #215'
       - 'test: __tests__/backup-test.ts'
+      - 'test: __tests__/backup-file-test.ts'
       - 'retest: docs/retest/feat-data-restore.md'
-    note: '7 Dec Pixel 5 session, part 2: FAIL (feat-data-restore.md step 6 and the Drive steps 1 to 3): "Save a backup file" logged "[backup] format check FAILED" and made no backup (the log does not say which check); turning on Back up to Google Drive closed the account chooser and the switch stayed off, with no message (connectGoogle drops the error; the replay package or debug key may not be registered with the Google OAuth client, unconfirmed). Fix in progress: PR #351 (names each format check, Android below 13, shows Google errors).'
+    note: '7 Dec Pixel 5 session, part 2: FAIL (feat-data-restore.md step 6 and the Drive steps 1 to 3): "Save a backup file" logged "[backup] format check FAILED" and made no backup (the log does not say which check); turning on Back up to Google Drive closed the account chooser and the switch stayed off, with no message (connectGoogle drops the error; the replay package or debug key may not be registered with the Google OAuth client, unconfirmed). Fix in progress: PR #351 (names each format check, Android below 13, shows Google errors). Corrected in the 9 Dec requirements pass: the backup-file failure is fixed (backup-file-format-check); the Drive connection waits on the owner step backup-drive-connect.'
   - id: app-data-transfer
     req: 'Move to a new phone: the encrypted backup through the share sheet'
     source: '2026-12-05T12:52:20Z'
@@ -1781,6 +1837,7 @@ requirements:
     evidence:
       - 'PR #82'
       - 'PR #94'
+      - 'file: scripts/ship.mjs'
   - id: rel-update-when-js-only
     req: 'When only JavaScript changes, ship an over-the-air update instead of a build, decided by code'
     source: '2026-11-29T10:24:25Z'
@@ -1808,6 +1865,7 @@ requirements:
     evidence:
       - 'PR #88'
       - 'PR #151'
+      - 'file: scripts/asc-submit.mjs'
   - id: rel-same-on-owner-phone
     req: "One live build for everyone, the owner's phone included; updates over EAS"
     source: '2026-11-29T12:05:34Z'
@@ -1849,6 +1907,7 @@ requirements:
     status: done
     evidence:
       - 'PR #150'
+      - 'file: app.json'
   - id: rel-aab-link-docs
     req: 'Update the AAB link in the docs after each build'
     source: '2026-11-29T00:40:12Z'
@@ -1857,6 +1916,7 @@ requirements:
     evidence:
       - 'PR #118'
       - 'PR #127'
+      - 'doc: docs/RELEASE.md'
   - id: rel-play-production-live
     req: 'Ship live to all users: Google Play production as well as the App Store'
     source: '2026-12-05T12:52:20Z'
@@ -2069,6 +2129,7 @@ requirements:
     status: done
     evidence:
       - 'PR #276'
+      - 'file: scripts/ship.mjs'
   - id: proc-never-delete-files
     req: 'Never delete files; report them'
     source: '2026-11-29T00:40:12Z'
@@ -2099,6 +2160,7 @@ requirements:
     evidence:
       - 'PR #83'
       - 'PR #86'
+      - 'file: scripts/checks.mjs'
   - id: proc-asc-api
     req: 'Use the App Store Connect API instead of asking the owner about the App Store'
     source: '2026-11-29T22:14:30Z'
@@ -2114,6 +2176,7 @@ requirements:
     status: done
     evidence:
       - 'PR #96'
+      - 'file: scripts/session-start.sh'
   - id: proc-fast-checks
     req: 'Checks as fast as possible: parallel, only the checks a change needs, heavy checks after merge, trains'
     source: '2026-11-29T20:44:26Z'
@@ -2131,6 +2194,7 @@ requirements:
     status: done
     evidence:
       - 'PR #110'
+      - 'file: scripts/prune-branches.mjs'
   - id: proc-branch-cleanup
     req: "Merged branches delete themselves (GitHub's automatic head-branch deletion) and stale ones are pruned"
     source: '2026-12-05T13:07:10Z'
@@ -2147,6 +2211,7 @@ requirements:
     status: done
     evidence:
       - 'PR #122'
+      - 'test: __tests__/bench-logic-test.ts'
   - id: proc-emulator-first
     req: 'Test on the emulator; record everything that needs the phone and say in one go what and how long'
     source: '2026-11-29T22:49:47Z'
@@ -2162,6 +2227,7 @@ requirements:
     status: done
     evidence:
       - 'PR #143'
+      - 'file: scripts/play-apk.mjs'
   - id: proc-subagent-model
     req: 'Subagents run on Sonnet by default (CLAUDE_CODE_SUBAGENT_MODEL in .claude/settings.json)'
     source: '2026-12-05T17:27:00Z'
@@ -2392,10 +2458,11 @@ requirements:
     req: 'Everyday asks reach the right tool: calls made, phone numbers, steps, photo and file search, a changed contact number'
     source: '2026-12-07T21:00:00Z'
     kind: app
-    status: open
+    status: needs-device
+    device: 'docs/retest/claude-media-seek-timers.md: step 10, airplane mode state'
     evidence:
       - 'retest: docs/retest/owner-device-checks.md'
-    note: '7 Dec Pixel 5 session: FAIL (owner-device-checks.md line 7): "Who called me today?" went to texts ("I can''t read your texts"); "What''s Sam Okafor''s phone number?" went to a web search; "How many steps" went to activity ("The record shows nothing like that"); "Find my photos of the beach" and "Find the PDF in my downloads" answered "no access" with no tool (phone search folders not set: a system folder picker); "Change Test Person''s number" became a draft do=send of an older call draft. No fix in progress.'
+    note: '7 Dec Pixel 5 session: FAIL (owner-device-checks.md line 7): "Who called me today?" went to texts ("I can''t read your texts"); "What''s Sam Okafor''s phone number?" went to a web search; "How many steps" went to activity ("The record shows nothing like that"); "Find my photos of the beach" and "Find the PDF in my downloads" answered "no access" with no tool (phone search folders not set: a system folder picker); "Change Test Person''s number" became a draft do=send of an older call draft. No fix in progress. Corrected in the 9 Dec requirements pass: routing fixes are on main (contacts-routing, pixel-routing-state-calls-files, h2h-gap-file-search); waiting for the phone recheck.'
   - id: app-live-camera-fast-vectors
     req: 'The live camera keeps embedding frames with the fast vectors after the camera restarts itself'
     source: '2026-12-07T21:00:00Z'
@@ -2412,14 +2479,22 @@ requirements:
     req: 'The docked Ask bar shows approval and answer cards like the chat'
     source: '2026-12-07T21:00:00Z'
     kind: app
-    status: open
-    note: '7 Dec Pixel 5 session: reported FAIL by the phone session through the coordinator (not in the results files). Fix in progress: PR #331 (open). Fix merged in PR #331 (open when this was written); recheck on the phone.'
+    status: needs-device
+    device: 'docs/retest/claude-qol-actions.md: docked bar'
+    evidence:
+      - 'PR #331'
+      - 'test: __tests__/askbar-approval-test.tsx'
+    note: '7 Dec Pixel 5 session: reported FAIL by the phone session through the coordinator (not in the results files). Fix in progress: PR #331 (open). Fix merged in PR #331 (open when this was written); recheck on the phone. Corrected in the 9 Dec requirements pass: PR #331 merged (qol-bar-cards); waiting for the phone recheck.'
   - id: app-timers-cancel-all
     req: 'Cancel all timers cancels every running timer'
     source: '2026-12-07T21:00:00Z'
     kind: app
-    status: open
-    note: '7 Dec Pixel 5 session: reported FAIL by the phone session through the coordinator (not in the results files). Fix in progress, together with media seek (app-int-media).'
+    status: needs-device
+    device: 'docs/retest/claude-media-seek-timers.md: step 2, cancel all timers'
+    evidence:
+      - 'test: __tests__/integrations-actions-test.ts'
+      - 'file: bench/llm/fill.ts'
+    note: '7 Dec Pixel 5 session: reported FAIL by the phone session through the coordinator (not in the results files). Fix in progress, together with media seek (app-int-media). Corrected in the 9 Dec requirements pass: the fix (int-timers-cancel-all) is on main with tests; waiting for the phone recheck.'
   - id: process-kotlin-unit-tests-in-ci
     req: 'The Kotlin unit tests of the native module run in CI'
     source: '2026-12-07T21:00:00Z'
@@ -2760,36 +2835,76 @@ requirements:
     source: '2026-12-09 (owner)'
     kind: app
     status: needs-device
+    evidence:
+      - 'PR #452'
+      - 'PR #455'
+      - 'PR #458'
+      - 'file: src/features/ask/ChatHeader.tsx'
+      - 'file: src/features/ask/Composer.tsx'
+      - 'file: src/features/ask/context-logic.ts'
+      - 'test: __tests__/context-logic-test.ts'
     device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
-    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+    note: 'Merged to main in #452, #454, #455 and #458; waiting for the phone check.'
   - id: ux-no-new-chat-button
     req: 'No New chat button: the chat is one continuous conversation'
     source: '2026-12-09 (owner)'
     kind: app
     status: needs-device
+    evidence:
+      - 'PR #452'
+      - 'PR #455'
+      - 'PR #458'
+      - 'file: src/features/ask/ChatHeader.tsx'
+      - 'file: src/features/ask/Composer.tsx'
+      - 'file: src/features/ask/context-logic.ts'
+      - 'test: __tests__/context-logic-test.ts'
     device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
-    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+    note: 'Merged to main in #452, #454, #455 and #458; waiting for the phone check.'
   - id: ux-no-duplicate-entry-points
     req: 'No duplicate entry points: each action has one place in the app'
     source: '2026-12-09 (owner)'
     kind: app
     status: needs-device
+    evidence:
+      - 'PR #452'
+      - 'PR #455'
+      - 'PR #458'
+      - 'file: src/features/ask/ChatHeader.tsx'
+      - 'file: src/features/ask/Composer.tsx'
+      - 'file: src/features/ask/context-logic.ts'
+      - 'test: __tests__/context-logic-test.ts'
     device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
-    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+    note: 'Merged to main in #452, #454, #455 and #458; waiting for the phone check.'
   - id: ux-context-control
     req: 'A Context control shows what Sidekick is using for the next answer'
     source: '2026-12-09 (owner)'
     kind: app
     status: needs-device
+    evidence:
+      - 'PR #452'
+      - 'PR #455'
+      - 'PR #458'
+      - 'file: src/features/ask/ChatHeader.tsx'
+      - 'file: src/features/ask/Composer.tsx'
+      - 'file: src/features/ask/context-logic.ts'
+      - 'test: __tests__/context-logic-test.ts'
     device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
-    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+    note: 'Merged to main in #452, #454, #455 and #458; waiting for the phone check.'
   - id: ux-voice-chat-bottom-right
     req: 'Voice chat is the button at the bottom right'
     source: '2026-12-09 (owner)'
     kind: app
     status: needs-device
+    evidence:
+      - 'PR #452'
+      - 'PR #455'
+      - 'PR #458'
+      - 'file: src/features/ask/ChatHeader.tsx'
+      - 'file: src/features/ask/Composer.tsx'
+      - 'file: src/features/ask/context-logic.ts'
+      - 'test: __tests__/context-logic-test.ts'
     device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
-    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+    note: 'Merged to main in #452, #454, #455 and #458; waiting for the phone check.'
   - id: ux-fullscreen-camera
     req: 'The camera opens full screen'
     source: '2026-12-09 (owner)'
@@ -2801,9 +2916,10 @@ requirements:
     req: 'Errors are shown in friendly words only; technical details only behind a Copy details button'
     source: '2026-12-09 (owner)'
     kind: app
-    status: needs-device
-    device: 'docs/retest/claude-open-and-standard-ux.md: Errors'
-    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+    status: open
+    evidence:
+      - 'branch: claude/friendly-errors'
+    note: 'Corrected in the 9 Dec requirements pass: not on main; being built on branch claude/friendly-errors (friendly errors everywhere, recovery from model failures). Next: merge it, then recheck on the phone.'
   - id: ux-menu-icons
     req: 'Every menu item has an icon'
     source: '2026-12-09 (owner)'
@@ -2911,3 +3027,146 @@ requirements:
       - 'test: __tests__/latency-budget-test.ts'
       - 'test: __tests__/conversation-test.ts'
       - 'file: src/engine/conversation.ts'
+  # ---------------------------------------------------------------- found missing in the 9 Dec requirements pass
+  - id: tasks-handoff
+    req: 'Background tasks: the owner can dump up to ten tasks at once and they run in parallel or one after another; the chat hands each to an agent with its name, a link and an estimate ("handing to an agent, about 40 s"), and the model decides whether a simple request stays in the main chat'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'PR #443'
+      - 'PR #445'
+      - 'test: __tests__/tasks-test.ts'
+      - 'file: src/engine/tasks.ts'
+      - 'retest: docs/retest/background-tasks.md'
+    device: 'docs/retest/background-tasks.md: 1. handoff'
+    note: 'Found missing in the 9 Dec requirements pass. Code and tests are on main; waiting for a phone run.'
+  - id: tasks-button-page
+    req: 'A Tasks button with a progress ring and a count badge opens the Tasks page: steps listed with ticks and quantities (3 of 17), one status line and the elapsed time; finished tasks show in the chat'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'PR #445'
+      - 'file: src/features/tasks/TasksScreen.tsx'
+      - 'file: src/features/tasks/useTasks.ts'
+      - 'test: __tests__/tasks-test.ts'
+    device: 'docs/retest/background-tasks.md: 2. Tasks button and page'
+    note: 'Found missing in the 9 Dec requirements pass. Code and tests are on main; waiting for a phone run.'
+  - id: tasks-input-requests-in-chat
+    req: 'When a task needs an answer or approval the request appears in the main chat, tagged with the task name, and the reply goes back to that task'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'PR #445'
+      - 'file: src/engine/tasks-logic.ts'
+      - 'test: __tests__/tasks-test.ts'
+    device: 'docs/retest/background-tasks.md: 6. a card from a task'
+    note: 'Found missing in the 9 Dec requirements pass. Code and tests are on main; waiting for a phone run.'
+  - id: tasks-chat-first-and-models
+    req: 'Tasks never slow the main chat: tasks pause for a chat message, one or several models run per phone depending on memory, heat and battery, a "switching model" note shows, and the sub-agent model (same as the chat or smaller) is chosen by measurement'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'PR #443'
+      - 'PR #446'
+      - 'file: src/engine/agent-concurrency.ts'
+      - 'file: src/engine/tasks-hold.ts'
+      - 'file: src/engine/tasks-bench.ts'
+      - 'test: __tests__/agent-test.ts'
+    device: 'docs/retest/background-tasks.md: 3. chat first'
+    note: 'Found missing in the 9 Dec requirements pass. Code and tests are on main; waiting for a phone run.'
+  - id: tasks-notify-done
+    req: 'A task that finishes while the app is closed notifies the user, and the user can ask for a notification for a particular task'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'PR #443'
+      - 'file: src/engine/tasks-notify.ts'
+      - 'test: __tests__/tasks-test.ts'
+    device: 'docs/retest/background-tasks.md: 5. leave the app'
+    note: 'Found missing in the 9 Dec requirements pass. Code and tests are on main; waiting for a phone run.'
+  - id: tasks-deep-research
+    req: 'Deep research starts itself as a background task when a request needs depth: rounds of search, notes and a cited report'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'PR #441'
+      - 'file: src/engine/deep-handoff.ts'
+      - 'file: src/web/deep-research.ts'
+      - 'test: __tests__/deep-research-test.ts'
+    device: 'docs/retest/fix-research-latency.md: 1. research answer timing'
+    note: 'Found missing in the 9 Dec requirements pass. Code and tests are on main; waiting for a phone run.'
+  - id: agent-compound-requests
+    req: 'Compound requests work as one job: translate the text in a photo, email the weather, find photos of a red pipe valve from the last three days and draft an email to a contact with the serial numbers; the app plans, acts, observes and finishes, and asks only when it must'
+    source: '2026-12-08'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'PR #430'
+      - 'PR #451'
+      - 'PR #453'
+      - 'file: src/engine/agent.ts'
+      - 'file: src/engine/agent-run.ts'
+      - 'test: __tests__/agent-test.ts'
+    device: 'docs/retest/background-tasks.md: 1. handoff'
+    note: 'Found missing in the 9 Dec requirements pass. Code and tests are on main; waiting for a phone run.'
+  - id: search-widen-and-retry
+    req: 'A search that finds nothing widens or retries on its own (the latest photo of a train) and the model decides how, not a fixed rule'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'PR #442'
+      - 'file: src/web/lookup.ts'
+      - 'test: __tests__/web-lookup-test.ts'
+    device: 'docs/retest/feat-web-lookup-round2.md: 2. niche fact, the right page'
+    note: 'Found missing in the 9 Dec requirements pass. Code and tests are on main; waiting for a phone run.'
+  - id: referent-latest-photo
+    req: 'Follow-ups such as "translate that" or "what does the latest image say" refer to the photo or answer the chat dealt with last, not an older one'
+    source: '2026-12-08'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'PR #428'
+      - 'file: src/engine/referents-logic.ts'
+      - 'test: __tests__/referents-logic-test.ts'
+      - 'test: __tests__/photo-referent-test.ts'
+    device: 'docs/retest/claude-gap-memory-context.md: 1. Say "Remember that I parked on level 3, bay 41"'
+    note: 'Found missing in the 9 Dec requirements pass. Code and tests are on main; waiting for a phone run.'
+  - id: language-packs-travel
+    req: 'Translation packs: suggested when the user is abroad, downloaded when asked (by voice or in Settings) and in the background on Wi-Fi, never wasting space or data'
+    source: '2026-12-08'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'PR #429'
+      - 'PR #431'
+      - 'file: src/engine/language-packs.ts'
+      - 'test: __tests__/language-packs-test.ts'
+      - 'retest: docs/retest/language-packs.md'
+    device: 'docs/retest/language-packs.md: 2. any Android phone on Wi-Fi'
+    note: 'Found missing in the 9 Dec requirements pass. Code and tests are on main; waiting for a phone run.'
+  - id: app-knows-downloads-storage
+    req: 'The app knows which features and models are downloaded or available and how much storage they use, and answers from one list (help answer and Storage screen agree)'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'PR #440'
+      - 'file: src/engine/downloads.ts'
+    device: 'docs/retest/feat-phone-2-status.md: "Is my app up to date?"'
+    note: 'Found missing in the 9 Dec requirements pass. Code and tests are on main; waiting for a phone run.'
+  - id: vid-skip-unchanged-frames
+    req: 'Live video memory is instantly searchable with no catch-up work later: frame rate is limited to what the phone can process, and unchanged frames are skipped so battery and time go to frames that look different'
+    source: '2026-12-08'
+    kind: app
+    status: open
+    evidence:
+      - 'file: src/video/timeline.ts'
+      - 'branch: claude/video-tasks'
+    note: 'Found missing in the 9 Dec requirements pass. Measure per-frame cost on the Pixel, then add a change check ahead of the embedder (branch claude/video-tasks has the related counting work).'
