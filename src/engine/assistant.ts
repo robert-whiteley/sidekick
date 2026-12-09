@@ -170,7 +170,15 @@ import {
 import { notices } from './notices';
 import { beginOnlineOnce, endOnlineOnce, onlineAllowed, ONLINE_ONCE_LINE } from './online-access';
 import { splitRequest } from './multi';
-import { askStep, continueSteps, firstStep, judgeStep, planRequest } from './agent';
+import {
+  askStep,
+  continueSteps,
+  endThread,
+  firstStep,
+  judgeStep,
+  planRequest,
+  startThread,
+} from './agent';
 import {
   AGENT_STEPWISE,
   ASK_TOOL,
@@ -1581,10 +1589,13 @@ async function answerRequest(
       // to the independent parts (multi.ts), which cannot be given a photo.
       const guess = several ? guessedTools(reply) : [];
       const sentKind = photoNow ? 'photo' : null;
-      const planned = await (AGENT_STEPWISE ? firstStep : planRequest)(
-        question,
-        sentKind,
-        guess,
+      // One side conversation for the run's passes where the phone can keep one: each pass after
+      // the first sends only what the last step gave (agent.ts, docs/BENCH.md "Compound tasks").
+      const thread = AGENT_STEPWISE ? startThread() : null;
+      const planned = await (
+        AGENT_STEPWISE
+          ? firstStep(question, sentKind, guess, thread)
+          : planRequest(question, sentKind, guess)
       ).catch(() => null);
       if (planned?.plan)
         console.log(`[agent] ${planned.plan.length} first steps in ${planned.ms} ms`);
@@ -1592,6 +1603,7 @@ async function answerRequest(
       // A photo with one action that reads nothing first is one request: the usual path.
       if (planned?.plan && !several && AGENT_STEPWISE && planned.plan[0].tool !== ASK_TOOL)
         planned.plan = null;
+      if (!planned?.plan) endThread(thread);
       if (planned?.plan)
         return answerAgent(
           planned.plan,
@@ -1601,12 +1613,12 @@ async function answerRequest(
           follow ? last : undefined,
           AGENT_STEPWISE
             ? async (done) => {
-                const r = await continueSteps(question, sentKind, guess, done);
+                const r = await continueSteps(question, sentKind, guess, done, thread);
                 console.log(`[agent] next step in ${r.ms} ms`);
                 return r.step;
               }
             : undefined,
-        );
+        ).finally(() => endThread(thread));
       if (!photoNow && !(planned && /^\W*(1|done)\b/i.test(planned.reply))) {
         const split = await splitRequest(question).catch(() => null);
         if (split) console.log(`[multi] ${split.parts.length} part(s) in ${split.ms} ms`);

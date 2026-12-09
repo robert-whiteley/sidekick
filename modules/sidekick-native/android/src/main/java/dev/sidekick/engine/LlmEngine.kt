@@ -58,6 +58,15 @@ data class GenerateOptions(
   val images: List<String> = emptyList(),
   /** Which step of a request this pass is (sorter, arguments, answer), only to label its log line. */
   val pass: String? = null,
+  /**
+   * With [scratch]: a side conversation that stays open between passes with the same id, so a
+   * later pass is read after the earlier ones (their prompts and replies are its history, in its
+   * KV cache) and sends only what is new: a step-by-step plan (agent.ts) sends each step's result,
+   * not the worked examples again. Closed by [LlmEngine.endThread], by another id, or at unload.
+   */
+  val thread: String? = null,
+  /** With [thread]: the earlier passes must still be there (else the pass fails and the caller starts the thread again with its whole prompt). */
+  val threadContinue: Boolean = false,
 )
 
 /**
@@ -117,6 +126,9 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
   @Volatile private var beforeOffRecord = false
   /** The last side task's conversation; closed at the next generate (not inside its own callback). */
   @Volatile private var scratch: Conversation? = null
+  /** A side conversation kept open between passes (see [GenerateOptions.thread]) and its id. */
+  @Volatile private var thread: Conversation? = null
+  @Volatile private var threadId: String? = null
   /** The chat as it was before the last undoable turn (see [undoLast]); dropped at the next chat turn. */
   @Volatile private var before: Conversation? = null
   /** A conversation with only the system prompt read in; fresh questions start from a clone of it. */
@@ -234,7 +246,17 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     val thinking = opts.thinkingBudget?.takeIf { it != 0 }?.let { ThinkingConfig(enableThinking = true, thinkingTokenBudget = it) }
     val conv =
       try {
-        if (opts.scratch) {
+        if (opts.scratch && opts.thread != null) {
+          val kept = thread?.takeIf { it.isAlive && threadId == opts.thread }
+          if (kept == null && opts.threadContinue) throw IllegalStateException("The thread ${opts.thread} is gone")
+          kept ?: run {
+            closeThread()
+            freshConversation(e, opts.system, keepBase = opts.cacheSystem, thinking = thinking).also {
+              thread = it
+              threadId = opts.thread
+            }
+          }
+        } else if (opts.scratch) {
           freshConversation(e, opts.system, keepBase = opts.cacheSystem, thinking = thinking).also { scratch = it }
         } else if (opts.offRecord) {
           (
@@ -581,6 +603,19 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
       else -> null
     }
 
+  private fun closeThread() {
+    val t = thread ?: return
+    thread = null
+    threadId = null
+    dispose(t, "side thread")
+  }
+
+  /** Closes the side thread [id] (a step-by-step plan that is over), if it is still open. */
+  @Synchronized
+  fun endThread(id: String) {
+    if (threadId == id && stopRunning()) closeThread()
+  }
+
   private fun closeScratch() {
     val s = scratch ?: return
     scratch = null
@@ -651,6 +686,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
   fun unload() {
     check(stopRunning()) { "The model is still answering; not unloaded." }
     closeScratch()
+    closeThread()
     closeBefore()
     closeOffRecord()
     dispose(conversation, "chat")

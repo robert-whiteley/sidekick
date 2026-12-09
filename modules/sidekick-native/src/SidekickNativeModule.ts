@@ -37,6 +37,8 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     imagePath: string | null,
     opts?: GenerateOptions,
   ): Promise<LlmStats>;
+  /** Closes a side thread (GenerateOptions.thread) that is over. Android builds after 8 Dec only. */
+  llmEndThread?(id: string): boolean;
   /** Speed knobs (bench). Threads/speculative/maxTokens apply on the next load. */
   llmSetTuning(tuning: LlmTuning): void;
   /**

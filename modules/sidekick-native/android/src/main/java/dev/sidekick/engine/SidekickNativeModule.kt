@@ -40,6 +40,9 @@ class GenerateOptionsRecord : Record {
   @Field val images: List<String>? = null
   /** Which step of a request this is (sorter, arguments, answer): labels its log line. */
   @Field val pass: String? = null
+  /** With scratch: a side conversation kept open between passes (see GenerateOptions.thread). */
+  @Field val thread: String? = null
+  @Field val threadContinue: Boolean = false
 }
 
 class LlmTuningRecord : Record {
@@ -166,7 +169,7 @@ class SidekickNativeModule : Module() {
       imagePath: String?,
       opts: GenerateOptionsRecord?,
       promise: Promise ->
-      val options = GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false, opts?.turns.toTurns(), opts?.images.orEmpty(), opts?.pass)
+      val options = GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false, opts?.turns.toTurns(), opts?.images.orEmpty(), opts?.pass, opts?.thread, opts?.threadContinue ?: false)
       llmCalls.execute {
         try {
           llm.generate(
@@ -196,6 +199,8 @@ class SidekickNativeModule : Module() {
         }
       }
     }
+
+    Function("llmEndThread") { id: String -> llmCalls.execute { runCatching { llm.endThread(id) } }; true }
 
     // Small key/value settings (backend choice, toggles). Not for secrets.
     Function("kvGet") { key: String -> prefs.getString(key, null) }

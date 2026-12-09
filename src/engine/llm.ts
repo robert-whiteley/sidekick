@@ -178,6 +178,26 @@ export function sidePromptState(system: string): 'kept' | 'reading' | 'none' | n
  * its own instead of waiting ~30 s for the sorter's on a Pixel 5). False where side prompts are
  * read with every question anyway (iPhone, builds up to 1.0.3).
  */
+/**
+ * A side thread for a step-by-step plan (askLlm `thread`): a conversation kept open between its
+ * passes, so each later pass sends only what is new. Null where the phone cannot keep one
+ * (iPhone, Android builds before this one).
+ */
+export function newLlmThread(): string | null {
+  if (Platform.OS !== 'android' || !SidekickNative.llmEndThread) return null;
+  return `agent-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/** Closes a side thread that is over (its conversation and the memory it holds). */
+export function endLlmThread(id: string | null): void {
+  if (!id) return;
+  try {
+    SidekickNative.llmEndThread?.(id);
+  } catch {
+    // The model unloaded or the call is missing: nothing is held.
+  }
+}
+
 export function sidePromptCold(system: string): boolean {
   return sidePromptState(system) === 'none';
 }

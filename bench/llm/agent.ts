@@ -19,7 +19,7 @@
 import { CHARS_PER_TOKEN } from '@/engine/conversation';
 import { decideRequest } from '@/engine/decide';
 import { decisionLabel } from '@/engine/decide-logic';
-import { continueSteps, firstStep, planRequest } from '@/engine/agent';
+import { continueSteps, firstStep, planRequest, startThread } from '@/engine/agent';
 import {
   ASK_TOOL,
   guessedTools,
@@ -45,6 +45,13 @@ import { frac, Replay } from './replay';
 
 jest.mock('@/engine/llm', () => ({
   askLlm: jest.fn(),
+  // A thread per run, as on Android: a pass in it sends only what is new and the earlier
+  // prompts and replies are its history (the model is asked with them as its chat).
+  newLlmThread: (() => {
+    let n = 0;
+    return () => `thread${++n}`;
+  })(),
+  endLlmThread: () => {},
   sidePromptCold: () => false,
   sidePromptState: () => null,
 }));
@@ -125,10 +132,19 @@ test('agent', async () => {
     };
   };
   let current = '';
+  const threads: Record<string, [string, string][]> = {};
   let trace: Call[] = [];
   let stage = '';
   jest.mocked(askLlm).mockImplementation(async (prompt, _image, _onText, opts) => {
-    const text = await rp.ask(current)(prompt, opts?.system ?? '', opts?.maxTokens ?? 0);
+    const th = opts?.thread ? (threads[opts.thread] ??= []) : null;
+    if (th && !opts?.threadContinue) th.length = 0;
+    const text = await rp.ask(current)(
+      prompt,
+      opts?.system ?? '',
+      opts?.maxTokens ?? 0,
+      th && th.length ? th.map((t) => [t[0], t[1]] as [string, string]) : undefined,
+    );
+    if (th && text) th.push([prompt, text]);
     trace.push({ stage, read: tokens(prompt.length), wrote: tokens(text.length) });
     return { text } as Awaited<ReturnType<typeof askLlm>>;
   });
@@ -191,7 +207,8 @@ test('agent', async () => {
     trace = [];
     mark(`agent:${c.id}:first`, 'plan');
     const guess = d.several ? guessedTools(d.reply) : [];
-    const first = await firstStep(c.q, c.photo ? 'photo' : null, guess);
+    const stepThread = startThread();
+    const first = await firstStep(c.q, c.photo ? 'photo' : null, guess, stepThread);
     const firstCalls = trace;
     if (!ok()) continue;
 
@@ -285,6 +302,7 @@ test('agent', async () => {
                     items: x.result?.items ?? [],
                     state: x.state,
                   })),
+                  stepThread,
                 );
                 if (!rp.done(`agent:${c.id}:next${turn - 1}`)) stuck = true;
                 return r.step;

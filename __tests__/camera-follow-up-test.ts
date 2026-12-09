@@ -124,6 +124,8 @@ jest.mock('@/engine/agent', () => ({
   planRequest: async () => ({ plan: null, ms: 0, reply: 'no plan' }),
   firstStep: async () => ({ plan: null, ms: 0, reply: 'no plan' }),
   continueSteps: async () => ({ step: null, ms: 0 }),
+  startThread: () => null,
+  endThread: () => {},
   askStep: async () => '',
   judgeStep: async () => true,
 }));

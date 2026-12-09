@@ -120,6 +120,8 @@ jest.mock('@/engine/agent', () => ({
   planRequest: () => mockPlan(),
   firstStep: () => mockPlan(),
   continueSteps: async () => ({ step: null, ms: 0 }),
+  startThread: () => null,
+  endThread: () => {},
   askStep: (request: string, items: Item[]) => mockAskStep(request, items),
   judgeStep: () => mockJudge(),
 }));

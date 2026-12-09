@@ -415,6 +415,15 @@ export function planPrompt(
   ].join('\n')}`;
 }
 
+/**
+ * A later turn of a step-by-step plan in a thread that holds the earlier ones: only what the last
+ * step gave, then the open step line (the worked plans, the request and the steps before are
+ * already read).
+ */
+export function stepDelta(done: Done[]): string {
+  return `-> ${observed(done[done.length - 1])}\nStep ${done.length + 1}:`;
+}
+
 /** What the next-step reply holds: a step, DONE, or something that is neither. */
 export type Next = { kind: 'step'; step: PlanStep } | { kind: 'done' } | { kind: 'bad' };
 

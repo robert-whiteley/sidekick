@@ -4,11 +4,12 @@
  * throwaway chat on the loaded model (one small context, freed after), so a step over six photos
  * never holds six photos or six replies in one context (docs/BENCH.md, "Sub-tasks").
  */
-import { askLlm } from './llm';
+import { askLlm, endLlmThread, newLlmThread } from './llm';
 import {
   AGENT_MAX_TOKENS,
   AGENT_SYSTEM,
   planPrompt,
+  stepDelta,
   parseNext,
   type Done,
   type Next,
@@ -44,31 +45,62 @@ export async function planRequest(
  * what was wrong; two bad replies end the run ("done"), never a half-made step. Each choice is a
  * small one for the model to make, and "DONE" is always one of them.
  */
+export type Thread = { id: string; open: boolean };
+
+/**
+ * A thread for one run, or null where the phone keeps none: the passes then each read the whole
+ * prompt. With one, only the first does (the later send what the last step gave).
+ */
+export function startThread(): Thread | null {
+  const id = newLlmThread();
+  return id ? { id, open: false } : null;
+}
+
+export function endThread(t: Thread | null | undefined): void {
+  endLlmThread(t?.id ?? null);
+}
+
 export async function nextStep(
   question: string,
   sent: 'photo' | 'file' | null,
   guess: string[],
   done: Done[],
+  thread?: Thread | null,
 ): Promise<{ next: Next; ms: number; reply: string }> {
   const t0 = Date.now();
   const soFar = done.map((d) => d.step);
-  const prompt = planPrompt(question, sent, guess, done);
-  const ask = async (p: string) =>
+  const whole = planPrompt(question, sent, guess, done);
+  const ask = async (p: string, again: boolean) =>
     (
       await askLlm(p, null, () => {}, {
         system: AGENT_SYSTEM,
         maxTokens: 90,
         scratch: true,
         cacheSystem: true,
+        ...(thread ? { thread: thread.id, threadContinue: again } : {}),
       })
     ).text.trim();
-  let reply = await ask(prompt);
+  // In a thread that holds the earlier turns only the last step's result is sent; if the phone
+  // lost the thread, this turn sends it all and starts it again.
+  let prompt = thread?.open && done.length ? stepDelta(done) : whole;
+  let reply: string;
+  try {
+    reply = await ask(prompt, prompt !== whole);
+  } catch (e) {
+    if (prompt === whole) throw e;
+    prompt = whole;
+    reply = await ask(whole, false);
+  }
+  if (thread) thread.open = true;
   let next = parseNext(reply, soFar, !!sent);
   if (next.kind === 'bad') {
     // Once more, with the reply begun for it: it can only go on as a step, so it cannot come
     // back as a placeholder or a sentence (the next best thing to a grammar-constrained reply).
     const begun = '{"tool":"';
-    reply = begun + (await ask(`${prompt} ${begun}`));
+    // In a thread the earlier turns are read already: only the begun line is sent.
+    reply =
+      begun +
+      (await ask(thread ? `Step ${done.length + 1}: ${begun}` : `${prompt} ${begun}`, !!thread));
     next = parseNext(reply, soFar, !!sent);
   }
   return { next, ms: Date.now() - t0, reply };
@@ -109,8 +141,9 @@ export async function firstStep(
   question: string,
   sent: 'photo' | 'file' | null,
   guess: string[] = [],
+  thread?: Thread | null,
 ): Promise<{ plan: PlanStep[] | null; ms: number; reply: string }> {
-  const { next, ms, reply } = await nextStep(question, sent, guess, []);
+  const { next, ms, reply } = await nextStep(question, sent, guess, [], thread);
   return { plan: next.kind === 'step' ? [next.step] : null, ms, reply };
 }
 
@@ -125,8 +158,9 @@ export async function continueSteps(
   sent: 'photo' | 'file' | null,
   guess: string[],
   done: Done[],
+  thread?: Thread | null,
 ): Promise<{ step: PlanStep | null; ms: number }> {
   const t0 = Date.now();
-  const { next } = await nextStep(question, sent, guess, done);
+  const { next } = await nextStep(question, sent, guess, done, thread);
   return { step: next.kind === 'step' ? next.step : null, ms: Date.now() - t0 };
 }

@@ -41,6 +41,14 @@ export type GenerateOptions = {
   /** With scratch: keep the system prompt read in for next time (the request sorter). Android. */
   cacheSystem?: boolean;
   /**
+   * With scratch: a side conversation kept open between passes with the same id, so a later pass
+   * sends only what is new (the earlier prompts and replies are its history). Android builds with
+   * llmEndThread only.
+   */
+  thread?: string;
+  /** With thread: the earlier passes must be there, or the pass fails (start the thread again). */
+  threadContinue?: boolean;
+  /**
    * For a chat that starts again (no keepHistory): its earlier turns, oldest first, as whole
    * exchanges (user, model, user, model…). The new chat holds them as real turns after the
    * system prompt, as if they had been said in it.

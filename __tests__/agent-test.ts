@@ -4,6 +4,7 @@ import {
   parseNext,
   pickExamples,
   planPrompt,
+  stepDelta,
   AGENT_SYSTEM,
   agentPrompt,
   guessedTools,
@@ -400,5 +401,10 @@ describe('how many photos are read at once', () => {
     );
     expect(seen).toEqual(['What is on it?|a.jpg', 'What is on it?|b.jpg']);
     expect(out[1].state).toBe('done');
+  });
+
+  it('sends only what the last step gave to a thread that holds the rest', () => {
+    const done = [{ step: { tool: 'weather', do: 'w' }, text: 'Rain', items: [] }];
+    expect(stepDelta(done)).toBe('-> "Rain"\nStep 2:');
   });
 });
