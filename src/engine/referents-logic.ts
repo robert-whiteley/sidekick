@@ -68,7 +68,12 @@ export function frameReferents(lines: string[], style: ReferentStyle = REFERENT_
 
 /** The numbered lines the model reads, newest first; '' when nothing is recent. */
 export function referentsLine(list: Referent[], now = Date.now()): string {
-  const live = list.filter((x) => now - x.at <= REFERENT_LIFE_MS).sort((a, b) => b.at - a.at);
+  // Newest first; the list is kept oldest first, so two things at one instant: the later one first.
+  const live = list
+    .map((x, i) => ({ x, i }))
+    .filter(({ x }) => now - x.at <= REFERENT_LIFE_MS)
+    .sort((a, b) => b.x.at - a.x.at || b.i - a.i)
+    .map(({ x }) => x);
   if (!live.length) return '';
   return frameReferents(
     live

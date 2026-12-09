@@ -68,6 +68,12 @@ export type TaskHost = {
   draftOpen: (id: string) => boolean;
   /** Called when any draft changes (sent, cancelled); returns how to stop listening. */
   onDrafts?: (cb: () => void) => () => void;
+  /**
+   * A step ended with a result (once per step, never per attempt: a step stopped for the chat and
+   * run again ends once): the app keeps it like any answer, so "that" and "how did you know"
+   * after the task work.
+   */
+  kept?: (task: Task, o: StepOutcome<unknown>, request: string) => void;
   /** Stops the model pass running now (a chat answer is waiting for it). */
   cancel?: () => void;
   /** Which model runs steps, for the log. */
@@ -487,6 +493,8 @@ async function runTask(id: string): Promise<void> {
         };
         update(id, (x) => ({ kept: [...x.kept.filter((y) => y.n !== o.n), k] }));
       }
+      if (o.state === 'done' || o.state === 'waiting')
+        h.kept?.(cur(), o, requests[o.n] ?? o.step.do);
       if (o.state === 'waiting') {
         const raw = o.raw?.[0] as { draftId?: string; text?: string } | undefined;
         if (raw?.draftId) drafts.set(id, [...(drafts.get(id) ?? []), raw.draftId]);

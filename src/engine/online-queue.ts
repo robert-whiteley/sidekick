@@ -76,6 +76,8 @@ type Deps = {
   online: () => Promise<boolean>;
   answer: (question: string, job?: OnlineJob) => Promise<string>;
   remember: (question: string, answer: string) => Promise<void>;
+  /** The answer is now in the chat's context ("send that", "how do you know" follow it). */
+  record?: (question: string, answer: string) => void;
   notify: (title: string, body: string, jobId?: string) => Promise<void>;
   active: () => boolean;
   afterOnline: () => Promise<void>;
@@ -145,6 +147,7 @@ function defaultDeps(): Deps {
       return r.text as string;
     },
     remember: (q, a) => require('@/memory/store').rememberExchange(q, a),
+    record: (q, a) => require('./assistant').recordAnswerLater?.(q, a),
     notify: async (title, body, jobId) => {
       const Notifications = require('expo-notifications');
       if (!(await Notifications.getPermissionsAsync()).granted) return;
@@ -433,6 +436,7 @@ export function drainOnlineQueue(now = Date.now()): Promise<void> {
         await d()
           .remember(j.question, text)
           .catch(() => {});
+        d().record?.(j.question, text);
         notices.post({
           key: cardKey(j.id),
           app: true,
