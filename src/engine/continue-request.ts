@@ -28,6 +28,7 @@
  */
 import { actionable, APPROVE_ARM_MS, APPROVE_EXPIRES_MS, dismissLabel, notices } from './notices';
 import { pendingRequests } from './pending-request';
+import { taskTagged } from './task-context';
 
 /** The record of what Sidekick did (activity.ts), loaded on use: logic tests have no settings store. */
 function permissionNote(name: string | undefined, status: 'asked' | 'done' | 'failed') {
@@ -239,7 +240,8 @@ export function continueAfter(c: Continue, now = Date.now()): boolean {
     {
       key,
       kind: 'decision',
-      text: c.text,
+      // A task's request names the task (task-context.ts).
+      text: taskTagged(c.text),
       actions: [{ label: c.label, id: 'go' }],
       ...(c.approval ? { armAt: now + APPROVE_ARM_MS, expiresAt: now + APPROVE_EXPIRES_MS } : {}),
       at: now,

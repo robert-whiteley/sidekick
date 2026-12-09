@@ -226,6 +226,11 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     // thread then uses freed memory and the app dies (SIGSEGV seen on the Pixel 5 when a background
     // task and a question overlapped). Stop the running answer and wait for it to end first; if
     // it will not end, this question fails rather than run beside it.
+    // A side pass (a background task's step runs in its own scratch chat) is never cut short by the
+    // next pass: the JS queue (llm-queue.ts) sends one at a time, and if two ever overlap, this one
+    // waits for the running side pass to end instead of cancelling it and handing the task a
+    // half-written step. A question from the chat still stops it (llmCancel, which does not come here).
+    if (guard.busy && !chatRunning) guard.awaitIdle(SIDE_WAIT_MS)
     if (!stopRunning()) return onFail(IllegalStateException("The previous answer is still stopping. Try again."))
     closeScratch()
     // Gemma's thinking switch is part of the system turn, so a conversation whose system prompt
@@ -683,6 +688,8 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     private const val MAX_BASES = 5
     /** How long a new question or an unload waits for the running answer to stop. */
     private const val STOP_WAIT_MS = 60_000L
+    /** How long a pass waits for a running side pass (a task step) to end before it stops it. */
+    private const val SIDE_WAIT_MS = 120_000L
     private const val STOP_RETRY_MS = 5_000L
   }
 }
