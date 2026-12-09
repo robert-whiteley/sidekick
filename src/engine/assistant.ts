@@ -120,6 +120,7 @@ import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
 import { RESEARCH_OFF_CARD } from '@/web/research-logic';
 import { deepAnswer } from './deep-answer';
+import { deepHandoff } from './deep-handoff';
 import { runPhotoEdit } from './photo-edit';
 import { makePicture } from './picture';
 import { answerLocation } from './location';
@@ -1172,7 +1173,7 @@ async function answerRequest(
       case 'research': {
         // The model chose depth (the tool's `deep`): rounds of searches and notes, in the
         // background when the task system is there (deep-answer.ts).
-        if (o.deep)
+        if (o.deep || deepHandoff()?.mine?.())
           return deepAnswer(o, {
             question,
             asked: opts?.asked ?? question,

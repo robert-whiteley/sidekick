@@ -638,3 +638,6 @@ export function handoffLine(name: string, estimateMs: number, mobile: boolean): 
 /** The note a report is saved as: its title and its text with the addresses. */
 export const reportTitle = (topic: string) =>
   `Research: ${topic.trim().replace(/\s+/g, ' ').slice(0, 70)}`;
+
+/** What a task's estimate for a deep research is, before this phone has timed one (ms). */
+export const DEEP_ESTIMATE_MS = 240_000;
