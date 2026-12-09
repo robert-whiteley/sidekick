@@ -3,6 +3,40 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Counting in video, and why no detector (9 Dec 2026, branch claude/video-counting)
+
+**What changed.** A past-tense count ("how many did I pass") looks back over the stretch, the
+prompts say to count only the named thing, and the picture search for a shared video uses the
+noun the model names, with an even spread of frames as the fallback.
+
+| Check                  | Before                  | After                                                                                            |
+| ---------------------- | ----------------------- | ------------------------------------------------------------------------------------------------ |
+| Fill bench (arguments) | 409/459 (387 first try) | 408/459 (390 first try)                                                                          |
+| Emulator video_count   | 3/9                     | 4/9 (right: sheep and recap now answered; cars, red cars, birds, lamp posts, cones still missed) |
+| Emulator video_files   | 5/7                     | 5/7 (Priya time and gate count still missed)                                                     |
+
+Fill is level (one case, x177:name_voice, the model gives "Person 2" for "the third speaker").
+Counts are still weak: the phone's model says there are no cars or birds when it is shown a few
+stills. This change makes the look-back and the counted noun right; it does not make the count
+right.
+
+**Detectors tried and not shipped** (drawn SK-COUNT-01 fixtures, cloud CPU; truth: cars 7,
+birds 14, sheep 12, lamp posts 5, cones 8).
+
+| Model                                         | Frames/s | Cars | Birds | Sheep | Classes right | ms a frame           |
+| --------------------------------------------- | -------- | ---- | ----- | ----- | ------------- | -------------------- |
+| YOLOX-Nano                                    | 1        | 0    | 13    | 0     | 1/3           | 44                   |
+| YOLOX-Nano                                    | 2        | 0    | 13    | 0     | 1/3           | 62                   |
+| YOLOX-Tiny                                    | 1        | 0    | 14    | 0     | 1/3           | 168                  |
+| YOLOX-Tiny                                    | 2        | 8    | 14    | 0     | 1/3           | 234                  |
+| RT-DETR R18                                   | 1        | 5    | 14    | 0     | 1/3           | 2,074                |
+| RT-DETR R18                                   | 2        | 11   | 14    | 0     | 1/3           | 1,690                |
+| OWL-ViT B/32 int8 (open vocabulary, bar 0.05) |          | 3    | 14    | 19    | 2/5           | ~3,800 for 5 classes |
+
+The COCO detectors have no lamp post, cone or gate class. OWL-ViT reaches 2 of 5 at best, and
+at roughly 12 to 40 s a frame on a Pixel 5 it is slower than a Gemma look (about 6 s). No
+detector is in the app and no licence notice was added.
+
 ## What people expect, end to end (8 Dec 2026, branch claude/expect-e2e)
 
 **Why.** The first expectations bench (above) scores the sorter's pick. People care whether the
