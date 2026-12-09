@@ -33,6 +33,9 @@ import {
   askedPart,
   pickRecalled,
 } from './search-logic';
+import { robustZ, Z_SURE } from './fusion-logic';
+import { parseTimeRange } from './time-range';
+import { widerWindows } from './widen-logic';
 import {
   addEvidence,
   addresseeOf,
@@ -1229,11 +1232,19 @@ export async function searchMemory(
   question: string,
   k = 8,
   now = new Date(),
-  opts: { words?: boolean; chat?: boolean } = {},
+  opts: {
+    words?: boolean;
+    chat?: boolean;
+    /** Told when nothing matched in the time asked and the match is from a wider look (widen-logic.ts). */
+    onWiden?: (w: { asked: string | null; window: string; at: number }) => void;
+  } = {},
 ): Promise<Moment[]> {
   const db = await getDb();
   const win = timeWindow(question, now);
   const lists: number[][] = [];
+  // The ones that really match (a word found in them, or a vector far above the crowd), not
+  // only the nearest: a wider look is made only for those.
+  const sure = new Set<number>();
   // words: exact words only (FTS5), without loading the memory-search model (see assistant.ts).
   if (!opts.words && isDownloaded(EMBEDDER_FILE)) {
     try {
@@ -1248,10 +1259,12 @@ export async function searchMemory(
         EMBED_DIMS,
       );
       const r = await db.execute(
-        'SELECT id FROM moments_vec WHERE embedding MATCH ? AND k = ? ORDER BY distance',
+        'SELECT id, distance FROM moments_vec WHERE embedding MATCH ? AND k = ? ORDER BY distance',
         [vecParam(qv), win ? 200 : k * 3],
       );
       lists.push(r.rows.map((x) => x.id as number));
+      const z = robustZ(r.rows.map((x) => -(x.distance as number)));
+      r.rows.forEach((x, i) => z[i] >= Z_SURE && sure.add(x.id as number));
       // The same question vector against the photos themselves (one shared space).
       const p = await db.execute(
         'SELECT id FROM photos_vec WHERE embedding MATCH ? AND k = ? ORDER BY distance',
@@ -1269,6 +1282,7 @@ export async function searchMemory(
       [fq, k * 3],
     );
     lists.push(r.rows.map((x) => x.id as number));
+    for (const x of r.rows) sure.add(x.id as number);
   }
   console.log(`[memory] search lists (text vec, photo vec, words): ${lists.map((l) => l.length)}`);
   let ids = fuseRankings(lists);
@@ -1279,8 +1293,31 @@ export async function searchMemory(
     ]);
     const inWin = new Set(r.rows.map((x) => x.id as number));
     const ranked = ids.filter((id) => inWin.has(id));
+    let wider: number[] = [];
+    if (!ranked.length && sure.size) {
+      // Nothing matched inside the time asked, but something really matches outside it: the
+      // window is widened in code (a day, a week, a month, everything), narrowest first.
+      const when = await db.execute(
+        `SELECT id, at FROM moments WHERE id IN (${[...sure].map(() => '?').join(',')})`,
+        [...sure],
+      );
+      const at = new Map(when.rows.map((x) => [x.id as number, x.at as number]));
+      for (const rung of widerWindows(win, now.getTime())) {
+        wider = ids.filter(
+          (id) => sure.has(id) && (at.get(id) ?? -1) >= rung.from && (at.get(id) ?? -1) < rung.to,
+        );
+        if (wider.length) {
+          opts.onWiden?.({
+            asked: parseTimeRange(question, now)?.label ?? null,
+            window: rung.label,
+            at: at.get(wider[0]) ?? now.getTime(),
+          });
+          break;
+        }
+      }
+    }
     // Nothing matched by content inside the window: fall back to the window's most recent moments.
-    ids = ranked.length ? ranked : [...inWin];
+    ids = ranked.length ? ranked : wider.length ? wider : [...inWin];
   }
   ids = await narrowByPlaceOrPerson(question, ids);
   ids = ids.slice(0, k * 3);

@@ -96,6 +96,7 @@ import {
   searchMemory,
 } from '@/memory/store';
 import { exchangeText, withoutHeld } from '@/memory/search-logic';
+import { widenedNotesLine } from '@/memory/widen-logic';
 import { ocrPromptLine } from '@/memory/photo-text';
 import { withDistances } from '@/memory/photo-dates';
 import { photoTextOrNull } from './photo-ocr';
@@ -1968,6 +1969,8 @@ async function answerRequest(
   });
   let sources: Moment[] = [];
   let facts: string[] = [];
+  // When nothing matched in the time asked and the notes come from a wider look (widen-logic.ts).
+  let widenedNotes = '';
   if (useMemory) status('Searching memory…');
   try {
     if (useMemory)
@@ -1977,6 +1980,7 @@ async function answerRequest(
           // On a small phone, by meaning only when the model said the answer is in memory: the
           // memory-search model would unload the chat model (residency-logic.ts).
           chat: memoryWanted === true,
+          onWiden: (w) => (widenedNotes = widenedNotesLine(w, Date.now())),
           words: !searchByMeaning({
             evictsChat: embedderEvictsChat(),
             photo: !!photoNow,
@@ -2146,7 +2150,8 @@ async function answerRequest(
   const notes =
     recall?.images.length || chosenImage || aboutApp || (toolData && !toolWithMemory)
       ? ''
-      : memoryContext(
+      : (sources.length ? widenedNotes : '') +
+        memoryContext(
           sources,
           facts,
           toolData ? Math.min(sources.length, 3) : sources.length,
