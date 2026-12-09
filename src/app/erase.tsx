@@ -1,3 +1,4 @@
+import { friendlyMessage } from '@/engine/friendly-error';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -75,7 +76,7 @@ export default function EraseScreen() {
       setStrokes([]);
       setStatus('Done: if it isn’t right, undo or brush a bit wider.');
     } catch (e) {
-      setStatus(e instanceof Error ? e.message : "Sorry, I couldn't erase that.");
+      setStatus(friendlyMessage(e));
     } finally {
       setBusy(false);
     }

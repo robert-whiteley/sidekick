@@ -3,6 +3,7 @@
  * Tested in __tests__/chat-logic-test.ts.
  */
 import type { AnswerSource } from '@/engine/answer-source';
+import { ANSWER_FAILED_TEXT } from '@/engine/friendly-error';
 import { CARD_TYPES, type ResultCard } from '@/engine/cards';
 import type { Draft } from '@/integrations/types';
 import type { ChatMedia } from '@/features/media/answer-media';
@@ -76,10 +77,10 @@ export type ChatMessage = {
   /** What the reply added or found in another app: a button each, opening it there. */
   links?: { label: string; open: string }[];
   /**
-   * The answer failed or stalled: a plain line in the bubble with Retry, and the raw details
-   * (no personal content, error-details-logic.ts) only behind "Copy error details".
+   * The answer failed or stalled: a plain line in the bubble with Retry (friendly-error.ts;
+   * the technical cause only goes to the local log).
    */
-  failed?: { message: string; details?: () => string };
+  failed?: { message: string };
   /**
    * Try again kept the earlier answers: every version of this answer, oldest first, and which
    * one is shown ([version]; the bubble's other fields are that version). ‹ 2/2 › flips them.
@@ -153,8 +154,8 @@ export function withVersion(m: ChatMessage, i: number): ChatMessage {
   return { ...next, ...all[i] };
 }
 
-/** What a failed answer says in its bubble (the raw error is only in Copy error details). */
-export const FAILED_TEXT = "Sorry, something went wrong and I couldn't answer that.";
+/** What a failed answer says in its bubble (friendly-error.ts). */
+export const FAILED_TEXT = ANSWER_FAILED_TEXT;
 
 /** The chat's last question and its answer, when Edit / Try again may replace them. */
 export type Exchange = { question: ChatMessage; reply: ChatMessage };

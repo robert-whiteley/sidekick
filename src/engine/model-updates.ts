@@ -1,3 +1,4 @@
+import { friendlyMessage } from './friendly-error';
 import { Directory } from 'expo-file-system';
 
 import SidekickNative, { type LlmLoadResult } from '../../modules/sidekick-native';
@@ -179,7 +180,7 @@ async function download(active: ActiveChat, want: ChatModelId, soc: string, user
     return setState({
       phase: 'failed',
       target: want,
-      error: e instanceof Error ? e.message : String(e),
+      error: friendlyMessage(e),
     });
   }
   setActive({ id: want, sha: catalogModel(want).generic.sha256, previous: active.id });

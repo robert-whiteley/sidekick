@@ -370,7 +370,6 @@ const Bubble = memo(function Bubble({
         <ReplyError
           message={m.failed.message}
           theme={theme}
-          details={m.failed.details}
           onRetry={redo && onAction ? () => onAction(m, 'retry') : undefined}
         />
       ) : null}

@@ -1,3 +1,4 @@
+import { friendlyMessage } from '@/engine/friendly-error';
 import { router } from 'expo-router';
 import { useState } from 'react';
 
@@ -18,7 +19,7 @@ export function DataSection({ onChanged }: { onChanged: () => void }) {
       const r = await exportAllData();
       setMsg(r ? `Exported ${r.files} files to "${r.folder}".` : '');
     } catch (e) {
-      setMsg(`Export failed: ${e instanceof Error ? e.message : String(e)}`);
+      setMsg(`Export failed. ${friendlyMessage(e)}`);
     }
   };
 

@@ -1,3 +1,4 @@
+import { friendlyMessage } from '@/engine/friendly-error';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
@@ -88,7 +89,7 @@ export default function PhoneSearchScreen() {
       await fn();
       setMsg('');
     } catch (e) {
-      setMsg(`${label} failed: ${e instanceof Error ? e.message : String(e)}`);
+      setMsg(`${label} failed. ${friendlyMessage(e)}`);
     }
     await refresh();
   };

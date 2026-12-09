@@ -66,9 +66,7 @@ export function googleProblem(e: unknown): string {
   if (code === '7' || code === '8')
     return 'Google could not be reached. Check the internet and try again.';
   if (/E_NO_ACTIVITY|Open Sidekick/.test(text)) return 'Open Sidekick on screen, then try again.';
-  return code
-    ? `Google sign-in failed (error ${code}), so it stays off.`
-    : 'Google sign-in failed, so it stays off.';
+  return 'Google sign-in failed, so it stays off.';
 }
 
 export type GoogleConnect = { ok: true } | { ok: false; why: string };

@@ -1,3 +1,4 @@
+import { friendlyMessage } from '@/engine/friendly-error';
 import { useEventListener } from 'expo';
 import * as Sharing from 'expo-sharing';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
@@ -560,7 +561,7 @@ export function SaveShare({
         return setStatus('Saving needs access to your photos');
       setStatus(iphone ? IPHONE.savedToPhotos : `Saved to ${clean}`);
     } catch (e) {
-      setStatus(`Couldn't save: ${String(e).slice(0, 80)}`);
+      setStatus(`Couldn't save. ${friendlyMessage(e)}`);
     }
   };
   return (

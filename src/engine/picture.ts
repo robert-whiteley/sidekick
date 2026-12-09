@@ -5,6 +5,7 @@
  * picture at a time; the chat's Stop button stops it. Pictures are kept in the app's own files
  * and the chat history (store.rememberPicture); Save copies one to the phone's gallery.
  */
+import { friendlyMessage } from './friendly-error';
 import { Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
@@ -96,7 +97,7 @@ export async function downloadPictureModel(): Promise<void> {
       text: '',
       fraction: 0,
       busy: false,
-      error: e instanceof Error ? e.message : String(e),
+      error: friendlyMessage(e),
     });
   }
 }

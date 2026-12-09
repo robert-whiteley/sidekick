@@ -70,7 +70,7 @@ import {
 import { setPreviewGrab } from '@/engine/camera-preview';
 import { notices } from '@/engine/notices';
 import { recordFailure, recordOffers } from '@/engine/shown-state';
-import { errorDetailsFor } from '@/engine/error-details';
+import { answerFailure, friendlyMessage } from '@/engine/friendly-error';
 import {
   AnswerWatch,
   endsWithin,
@@ -810,7 +810,7 @@ export function AskScreen({
       started = true;
       ensureLlm(setStatus)
         .then(() => setStatus(''))
-        .catch((e) => setStatus(`Model failed to load: ${String(e)}`))
+        .catch((e) => setStatus(`The AI didn't load. ${friendlyMessage(e)}`))
         .finally(() => {
           busyRef.current = false;
           setPhase('idle');
@@ -1054,8 +1054,9 @@ export function AskScreen({
           if (!isListening()) setTimeout(() => holdStartRef.current(true, READ_BACK_REPLY_MS), 150);
         }
       }),
-      SidekickNative.addListener('onListenError', (e) =>
-        setStatus(`Listening stopped: ${e.message}`),
+      // The cause is in the phone's log; the native side sends a fixed plain line.
+      SidekickNative.addListener('onListenError', () =>
+        setStatus('Listening paused. Tap to resume.'),
       ),
       { remove: clearBargeWait },
     ];
@@ -1195,7 +1196,7 @@ export function AskScreen({
     const latest = listenTurn.begin();
     setListening(true);
     const err = await startListening()
-      .catch((e) => `Couldn't start listening: ${e instanceof Error ? e.message : String(e)}`)
+      .catch((e) => `Couldn't start listening. ${friendlyMessage(e)}`)
       .finally(() => latest() && (listenStartingRef.current = false));
     if (!latest()) {
       if (!err) {
@@ -1338,7 +1339,7 @@ export function AskScreen({
     } catch (e) {
       // Dictation: what was heard so far stays in the field.
       dictationRef.current = null;
-      setStatus(`Couldn't hear you: ${e instanceof Error ? e.message : String(e)}`);
+      setStatus(`Couldn't hear you. ${friendlyMessage(e)}`);
     } finally {
       dictationSendingRef.current = false;
     }
@@ -1519,9 +1520,7 @@ export function AskScreen({
       setUseCamera(false);
       setCameraReady(false);
     } catch (e) {
-      setStatus(
-        `Couldn't take the ${kind === 'video' ? 'video' : 'photo'}: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      setStatus(`Couldn't take the ${kind === 'video' ? 'video' : 'photo'}. ${friendlyMessage(e)}`);
     } finally {
       setShotCount(null);
       setFilming(false);
@@ -1595,7 +1594,7 @@ export function AskScreen({
       toGallery(path);
       setStatus(note ? `Saved photo with note: "${note}"` : 'Saved photo');
     } catch (e) {
-      setStatus(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`);
+      setStatus(`Couldn't save. ${friendlyMessage(e)}`);
     }
   };
 
@@ -2370,23 +2369,15 @@ export function AskScreen({
         cancelLlm();
         const waitedOn = watch.status;
         console.log(`[ask] no progress for ${STALL_MS / 1000} s (${logLabel(waitedOn)}); stopped`);
-        const stall = Object.assign(new Error(`No progress for ${STALL_MS / 1000} s`), {
-          code: 'answer-timeout',
-        });
         const message = imagePath ? STALLED_PHOTO_TEXT : STALLED_TEXT;
-        recordFailure('it stalled: no progress for a while', () =>
-          errorDetailsFor(imagePath ? 'photo answer' : 'answer', stall),
-        );
+        recordFailure('it stalled: no progress for a while');
         // What was written so far stays; the plain line and Retry follow it in the bubble.
         const id = bubbleId;
         setMessages((m) =>
           patchMessage(m, id, {
             text: written.slice(saidBefore.length),
             pending: false,
-            failed: {
-              message,
-              details: () => errorDetailsFor(imagePath ? 'photo answer' : 'answer', stall),
-            },
+            failed: { message },
           }),
         );
         setProgress('');
@@ -2518,20 +2509,18 @@ export function AskScreen({
       setProgress('');
       const stopped = stopReasonRef.current ? true : undefined;
       // Stopped (Stop, Send now, talking over it): the cancelled pass is no failure to report.
-      // Failed: a plain line with Retry in the bubble; the raw error only in its details.
+      // Failed: a plain line with Retry in the bubble; the technical cause only in the local log.
       const id = bubbleId;
       setMessages((m) =>
         patchMessage(m, id, {
           pending: false,
           stopped,
-          failed: stopped
-            ? undefined
-            : { message: FAILED_TEXT, details: () => errorDetailsFor('answer', e) },
+          failed: stopped ? undefined : { message: answerFailure(e) },
         }),
       );
       console.log(`[ask] ${stopped ? 'stopped' : 'failed'}: ${errorLabel(e)}`);
-      if (!stopped) recordFailure(errorLabel(e), () => errorDetailsFor('answer', e));
-      if (!stopped) announce(FAILED_TEXT);
+      if (!stopped) recordFailure(answerFailure(e));
+      if (!stopped) announce(answerFailure(e));
     } finally {
       setInflight(null);
       if (tick) clearInterval(tick);
@@ -2841,7 +2830,7 @@ export function AskScreen({
       toGallery(path);
       setStatus('Saved photo');
     } catch (e) {
-      setStatus(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`);
+      setStatus(`Couldn't save. ${friendlyMessage(e)}`);
     } finally {
       setUseCamera(false);
       setCameraReady(false);
@@ -2858,7 +2847,7 @@ export function AskScreen({
       await capturePhoto(screen.shot, screenNote(screen.text), screen.at);
       setStatus('Saved screenshot');
     } catch (e) {
-      setStatus(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`);
+      setStatus(`Couldn't save. ${friendlyMessage(e)}`);
     }
   };
 

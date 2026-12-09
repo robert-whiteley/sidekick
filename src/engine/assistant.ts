@@ -28,6 +28,7 @@ import {
   backgroundPreemptions,
   ensureLlm,
   llmLoadCount,
+  reloadOnCpu,
   prepareChat,
   prepareKept,
   setChatStartSource,
@@ -43,7 +44,6 @@ import {
   Conversation,
   historyBudgetTokens,
   IDLE_COMPACT_MS,
-  isContextFull,
   parseSummary,
   startChars,
   summaryPrompt,
@@ -69,6 +69,7 @@ import {
   VIEW_ANSWER_LINE,
 } from './prompts';
 import type { ChatTurn } from '../../modules/sidekick-native';
+import { trimTurns, withRecovery } from './llm-recovery';
 import { keptFile } from '@/memory/media-files';
 import { clipCheckWanted, clipOf, speechClipFor } from './speech-clip';
 import { type AnswerSource, givenNotes, sourceOf, usedNote } from './answer-source';
@@ -202,7 +203,7 @@ import { recordStep, setStepLabel, setTaskHost, startTask, taskById, timings } f
 import { setNotifyDeps } from './tasks-notify';
 import { GATHERED } from '@/integrations/share-logic';
 import { partFailedText, type PartOutcome, partsText, runParts } from './multi-run';
-import { argsLabel, errorLabel, logWord } from './log';
+import { argsLabel, errorLabel, logLabel, logWord } from './log';
 
 export { SYSTEM_PROMPT, memoryContext };
 
@@ -2368,29 +2369,43 @@ async function answerRequest(
         keep = false;
       }
       if (!answerStopped()) reachedModel = true;
-      const ask = () =>
+      const ask = (trim = false) =>
         askLlm(prompt, picture, t, {
           system: start.system,
           // Only a chat that starts again takes them; a kept one already holds its turns. Off
-          // the record, its own exchanges so far follow the main chat's.
-          turns: keep ? undefined : offRecord ? [...start.turns, ...offTurns] : start.turns,
+          // the record, its own exchanges so far follow the main chat's. A retry after a failure
+          // carries fewer.
+          turns: keep
+            ? undefined
+            : (trim ? trimTurns : (x: ChatTurn[]) => x)(
+                offRecord ? [...start.turns, ...offTurns] : start.turns,
+              ),
           keepHistory: keep,
           undoable: o?.undoable,
           offRecord,
           ...(parts.length ? { images: parts } : {}),
           pass: 'answer',
         });
-      let r: Awaited<ReturnType<typeof ask>>;
-      try {
-        r = await ask();
-      } catch (e) {
-        // Fuller than estimated: once more in a fresh chat, or every later question would fail.
-        if (!keep || !isContextFull(e)) throw e;
-        console.log(`[chat] model chat full (${errorLabel(e)}); asking again in a fresh one`);
-        if (!offRecord) conv.restart();
-        keep = false;
-        r = await ask();
-      }
+      // A pass that fails inside the model's runtime never reuses its chat: a fresh chat with
+      // fewer turns, then the CPU or a smaller model, then the plain sentence (llm-recovery.ts).
+      const r = await withRecovery(
+        (a) => {
+          if (a.fresh) {
+            keep = false;
+            if (!offRecord) conv.restart();
+          }
+          return ask(a.trim);
+        },
+        {
+          resetChat: () => {
+            keep = false;
+            if (!offRecord) conv.restart();
+          },
+          switchBackend: reloadOnCpu,
+          stopped: answerStopped,
+          log: (step, cause) => console.log(`[llm] ${logLabel(step)}: ${errorLabel(cause)}`),
+        },
+      );
       // A second pass (after an online lookup) continues the same chat.
       if (!keep) {
         if (offRecord) offRecordStarted = true;

@@ -87,7 +87,7 @@ describe('Google connect', () => {
   test('other refusals', () => {
     expect(googleProblem(new Error('status 12501: cancelled'))).toMatch(/cancelled/);
     expect(googleProblem(new Error('status 7: network'))).toMatch(/internet/);
-    expect(googleProblem(new Error('status 99: odd'))).toMatch(/error 99/);
+    expect(googleProblem(new Error('status 99: odd'))).toMatch(/stays off/);
     expect(googleProblem(new Error('boom'))).toMatch(/failed/);
     mockNative.native = undefined;
     expect(googleProblem(new Error('x'))).toMatch(/not available/);

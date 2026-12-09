@@ -146,14 +146,14 @@ const send = async (text: string) => {
   await fireEvent.press(screen.getByLabelText('Send'));
 };
 
-test('a failed answer says so in its bubble, with Retry; the raw error only in the details', async () => {
+test('a failed answer says so in its bubble, with Retry; no technical text', async () => {
   mockAnswer.mockRejectedValueOnce(new Error('LiteRT task failed with state: 13'));
   await render(<AskScreen />);
   await screen.findByText('Level 2, by the lift.');
   await send('capital of Peru?');
-  expect(await screen.findByText(/something went wrong and I couldn't answer/)).toBeTruthy();
-  expect(screen.queryByText(/state: 13/)).toBeNull();
-  expect(screen.getByText('Copy error details')).toBeTruthy();
+  expect(await screen.findByText(/Something went wrong answering that/)).toBeTruthy();
+  expect(screen.queryByText(/state: 13|LiteRT/)).toBeNull();
+  expect(screen.queryByText('Copy error details')).toBeNull();
   mockAnswer.mockImplementationOnce(
     async (_q: string, _p: unknown, onText: (t: string) => void) => {
       onText('Lima.');

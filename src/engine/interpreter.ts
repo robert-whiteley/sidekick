@@ -1,3 +1,4 @@
+import { friendlyMessage } from './friendly-error';
 import { router } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { Platform } from 'react-native';
@@ -445,7 +446,7 @@ export async function downloadStt(allowMobile = false) {
       warmStt(theirs, true);
     }
   } catch (e) {
-    set({ stt: 'download', sttProgress: null, notice: `Download stopped: ${String(e)}` });
+    set({ stt: 'download', sttProgress: null, notice: `Download stopped. ${friendlyMessage(e)}` });
   }
 }
 
@@ -505,7 +506,7 @@ export async function finishTurn() {
   } catch (e) {
     set({
       busy: null,
-      notice: `Couldn't hear that: ${e instanceof Error ? e.message : String(e)}`,
+      notice: `Couldn't hear that. ${friendlyMessage(e)}`,
     });
     return;
   }
@@ -678,7 +679,7 @@ async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearM
     // What the stream already spoke isn't said again; only the rest (often the last sentence).
     voice.finish(said);
   } catch (e) {
-    set({ busy: null, live: null, notice: `Couldn't translate: ${String(e)}` });
+    set({ busy: null, live: null, notice: `Couldn't translate. ${friendlyMessage(e)}` });
   }
 }
 

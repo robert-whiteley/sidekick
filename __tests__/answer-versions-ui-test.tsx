@@ -194,11 +194,11 @@ test('a failed Try again still flips back to the earlier answer, which is saved 
   await render(<AskScreen />);
   await screen.findByText('Level 2, by the lift.');
   await fireEvent.press(screen.getByLabelText('Try again'));
-  expect(await screen.findByText(/something went wrong/)).toBeTruthy();
+  expect(await screen.findByText(/Something went wrong answering/)).toBeTruthy();
   expect(screen.getByLabelText('Version 2 of 2')).toBeTruthy();
   await fireEvent.press(screen.getByLabelText('Previous version'));
   expect(await screen.findByText('Level 2, by the lift.')).toBeTruthy();
-  expect(screen.queryByText(/something went wrong/)).toBeNull();
+  expect(screen.queryByText(/Something went wrong answering/)).toBeNull();
   await waitFor(() => expect(mockChoose).toHaveBeenCalledTimes(1));
   expect(mockChoose).toHaveBeenLastCalledWith(
     expect.objectContaining({ from: undefined, to: 'Level 2, by the lift.' }),
