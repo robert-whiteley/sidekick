@@ -455,6 +455,35 @@ export async function getPackByName(name: string): Promise<string> {
   }
 }
 
+/**
+ * A request the sorter took for a question was found to ask for a pack (decide.ts packLanguage):
+ * not started on that, a card asks first ("Get Spanish (154 MB) for offline use?"). Download
+ * does what "Download Spanish" does, on the same Wi-Fi rule.
+ */
+export function offerPack(name: string): string {
+  const l = languageFromName(name);
+  const p = l && packOf(allPacks(), l.code);
+  if (!l || !p) return `I don't have an offline pack for ${name.trim() || 'that language'}.`;
+  if (!android())
+    return `Offline ${l.name} on iPhone comes from iOS: add it in Settings → General → Keyboard → Dictation. Text translation needs nothing.`;
+  if (isInstalled(p)) return `${p.name} is already on your phone.`;
+  const text = `Get ${p.name} (${formatBytes(p.bytes)}) for offline use?`;
+  notices.post(
+    {
+      key: `pack-offer:${p.code}`,
+      kind: 'decision',
+      text,
+      href: '/settings/language-packs',
+      actions: [{ label: 'Download', id: 'get' }],
+      at: Date.now(),
+    },
+    (id) => {
+      if (id === 'get') void getPackByName(p.name).catch(() => {});
+    },
+  );
+  return `${text} Tap Download on the card.`;
+}
+
 // --- Travel ---
 
 /** The phone's own languages (language setting), to leave out of a suggestion. */

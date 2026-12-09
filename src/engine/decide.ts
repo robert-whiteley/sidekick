@@ -9,6 +9,9 @@
 import { askLlm, SHORT_PROMPT_WHEN_COLD, sidePromptCold, sidePromptState } from './llm';
 import {
   CARD_SYSTEM,
+  PACK_SYSTEM,
+  packPrompt,
+  parsePackLanguage,
   cardCancelSaid,
   cardPrompt,
   catalogSystem,
@@ -57,6 +60,20 @@ export async function cardAnswer(
 }
 
 /**
+ * The language a request asks to get ready for offline use, asked after the sorter picked an answer
+ * or a lookup (PACK_SYSTEM): the language's name, or null.
+ */
+export async function packLanguage(question: string): Promise<string | null> {
+  const { text } = await askLlm(packPrompt(question), null, () => {}, {
+    system: PACK_SYSTEM,
+    maxTokens: 4,
+    scratch: true,
+    // Not kept read in: the phone keeps three prompts (LlmEngine MAX_BASES). It is short.
+  });
+  return parsePackLanguage(text);
+}
+
+/**
  * What a delete request deletes, asked after the sorter picked delete_event (DELETE_SYSTEM): the
  * tool that deletes that kind of thing, or null to stay with the sorter's pick.
  */
@@ -90,6 +107,8 @@ export async function decideRequest(
      */
     card?: WaitingCard;
     photo?: boolean;
+    /** False when no language pack is left to get (iPhone, all installed): the pack pass is skipped. */
+    packs?: boolean;
     /** A file is attached in the chat (a question about it is an answer). */
     file?: boolean;
     /** Smart home is switched on (the smart_home tool is offered only then). */
@@ -279,6 +298,23 @@ export async function decideRequest(
     if (tool && tool !== 'delete_event' && now.some((t) => t.name === tool)) {
       r.decision = { kind: 'do', tool };
       r.reply = `${r.reply} > ${tool}`;
+    }
+  }
+  // A request the sorter would answer or look up may still be asking for a language pack ("Get the
+  // Italian pack before my trip" read as a trip question): the model says which language, and the
+  // translate tool offers its card. Not with a file or photo, a card waiting, or no pack left to get.
+  if (
+    opts.packs !== false &&
+    !opts.file &&
+    !opts.photo &&
+    !opts.card &&
+    !r.several &&
+    (r.decision.kind === 'answer' || r.decision.kind === 'lookup')
+  ) {
+    const to = await packLanguage(question).catch(() => null);
+    if (to) {
+      r.decision = { kind: 'do', tool: 'translate', args: { to, offline: true, offer: true } };
+      r.reply = `${r.reply} > pack ${to}`;
     }
   }
   if (opts.card) r.reply = `card other > ${r.reply}`;

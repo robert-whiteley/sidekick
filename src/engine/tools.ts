@@ -1169,9 +1169,11 @@ async function toolOutcome(
     case 'translate': {
       // "Download French": the language's offline pack, on Wi-Fi unless the owner says otherwise.
       if (a.offline === true && !ctx.routine) {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const { getPackByName } = require('./language-packs') as typeof import('./language-packs');
-        return { kind: 'reply', text: await getPackByName(str(a.to)) };
+        const lp = // eslint-disable-next-line @typescript-eslint/no-require-imports
+          require('./language-packs') as typeof import('./language-packs');
+        // offer: found by the pack pass in a request the sorter would answer, so a card asks first.
+        if (a.offer === true) return { kind: 'reply', text: lp.offerPack(str(a.to)) };
+        return { kind: 'reply', text: await lp.getPackByName(str(a.to)) };
       }
       if (a.talk === true && !ctx.routine)
         return { kind: 'reply', text: openInterpreter(str(a.to)) };

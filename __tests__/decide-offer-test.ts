@@ -295,7 +295,32 @@ test('a request that stands alone is sorted without the last exchange', async ()
 test('with no recent exchange there is no reply pass', async () => {
   mockAsk.mockClear();
   mockAsk.mockResolvedValueOnce({ text: 'answer' });
-  await decideRequest('yes');
+  await decideRequest('yes', { packs: false });
+  expect(mockAsk).toHaveBeenCalledTimes(1);
+});
+
+test('a request sorted as an answer is read once more for a language pack, and offered', async () => {
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'answer' }).mockResolvedValueOnce({ text: 'Italian' });
+  const r = await decideRequest('Get the Italian pack before my trip');
+  expect(mockAsk).toHaveBeenCalledTimes(2);
+  expect((mockAsk.mock.calls[1][3] as { system: string }).system).toMatch(
+    /language pack|download/i,
+  );
+  expect(r.decision).toEqual({
+    kind: 'do',
+    tool: 'translate',
+    args: { to: 'Italian', offline: true, offer: true },
+  });
+});
+
+test('a pack pass that says none leaves the answer as it was; a tool pick has no pack pass', async () => {
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'lookup' }).mockResolvedValueOnce({ text: 'none' });
+  expect((await decideRequest('Best time to visit Madrid?')).decision).toEqual({ kind: 'lookup' });
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'translate' });
+  await decideRequest('Download French');
   expect(mockAsk).toHaveBeenCalledTimes(1);
 });
 
@@ -507,4 +532,14 @@ test('a pick that cannot act now is asked again with it named, not answered plai
   expect(r.decision).toMatchObject({ kind: 'do', tool: 'message' });
   expect(mockAsk).toHaveBeenCalledTimes(2);
   expect(mockAsk.mock.calls[1][0]).toContain('Not possible now: file_action');
+});
+
+test('the pack pass reads a language we have a pack for, never none, no or English', () => {
+  const { parsePackLanguage } = jest.requireActual('@/engine/decide-logic');
+  expect(parsePackLanguage('Spanish')).toBe('Spanish');
+  expect(parsePackLanguage('"Japanese".')).toBe('Japanese');
+  expect(parsePackLanguage('none')).toBeNull();
+  expect(parsePackLanguage('No')).toBeNull();
+  expect(parsePackLanguage('English')).toBeNull();
+  expect(parsePackLanguage('Klingon')).toBeNull();
 });

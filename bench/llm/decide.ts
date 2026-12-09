@@ -553,6 +553,30 @@ const APP: [
   ['pack-ita', 'Get the Italian pack before my trip', ['do:translate']],
   ['pack-korean', 'Please install Korean for offline translation', ['do:translate']],
   ['pack-spanish', "I'm flying to Madrid, can you grab Spanish ahead of time?", ['do:translate']],
+  // More pack requests, written after the pack pass (decide.ts packLanguage) and not tuned on, and
+  // questions about the same languages that are not requests for a pack.
+  [
+    'pack-lisbon',
+    'Before I land in Lisbon, can you put Portuguese on my phone for offline use?',
+    ['do:translate'],
+  ],
+  [
+    'pack-signal',
+    'Can you make sure German works without a signal this weekend?',
+    ['do:translate'],
+  ],
+  ['pack-polish', 'Grab the Polish files so the interpreter works on the train', ['do:translate']],
+  ['pack-dutch', 'Pre-download Dutch please', ['do:translate']],
+  ['pack-seoul', "I'm off to Seoul tomorrow, set up Korean for no-internet use", ['do:translate']],
+  ['pack-neg-how', 'How do you say thank you in Italian?', ['do:translate', 'answer']],
+  ['pack-neg-trip', 'What is the best month to visit Madrid?', ['answer', 'lookup']],
+  ['pack-neg-learn', 'Teach me a few Japanese greetings', ['answer', 'do:translate']],
+  ['pack-neg-need', 'Do I need to speak Spanish in Barcelona?', ['answer', 'lookup']],
+  [
+    'pack-neg-weather',
+    "What's the weather like in Lisbon in May?",
+    ['answer', 'lookup', 'do:weather'],
+  ],
   // Meeting notes (made up): the recap tool's, as a time span's or a topic's summary is.
   ['meet-notes', 'Give me the notes from that meeting', ['do:recap']],
   ['meet-actions', 'What were the action items from the conversation I just had?', ['do:recap']],

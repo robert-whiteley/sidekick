@@ -7,6 +7,7 @@
  * Measured against the word lists this replaced in docs/BENCH.md ("Rules vs model, thinking").
  * Pure; tested in __tests__/decide-test.ts.
  */
+import { languageFromName } from './interpreter-logic';
 import { TOOLS, type ToolSpec } from './tools-logic';
 import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
 
@@ -204,6 +205,41 @@ export const deletePrompt = (request: string) =>
 export function parseDeleteKind(text: string): string | null {
   const m = /^\W*([A-I])\b/.exec(text.trim());
   return DELETE_KINDS.find(([letter]) => letter === m?.[1])?.[1] ?? null;
+}
+
+/**
+ * The language-pack pass, asked only after the sorter picked an answer or an online lookup: does the
+ * request ask for a language to be got ready on the phone for offline use? The model says which
+ * language (or none); code only checks the name against the packs we have (languageFromName).
+ * Added because the sorter, reading the request as a trip or a question, answered "Get the Italian
+ * pack before my trip" (bench pack-*). Not in the kept sorter prompt: it costs nothing for the
+ * other requests' first read, only this short pass after an answer or a lookup was picked.
+ */
+export const PACK_SYSTEM =
+  'A phone assistant can download a language to the phone so that translating and interpreting ' +
+  'in it work without internet. You do not answer requests. You only say whether a request asks ' +
+  "for that: reply with the language's English name, or none. A question about a language, a " +
+  'place or a trip, or a request to translate or teach something, is none.\n\n' +
+  [
+    ['Download French', 'French'],
+    ['How do I say good morning in German?', 'none'],
+    ['Heading to Rome on Friday, put Italian on my phone for offline use', 'Italian'],
+    ['What is the capital of Brazil?', 'none'],
+    ['Make Turkish work without a connection', 'Turkish'],
+    ['Which languages do you speak?', 'none'],
+  ]
+    .map(([q, x]) => `Request: "${q}"\n${x}`)
+    .join('\n\n');
+
+export const packPrompt = (request: string) =>
+  `Request: "${request.length > 300 ? `${request.slice(0, 300)}…` : request}"`;
+
+/** The pack pass's reply as a language we offer a pack for; null: none, English, or unread. */
+export function parsePackLanguage(text: string): string | null {
+  const t = text.trim().replace(/^["'\s]+/, '');
+  if (!t || /^no(ne)?\b/i.test(t)) return null;
+  const l = languageFromName(t.split(/[\n.,;]/)[0]);
+  return l && l.code !== 'en' ? l.name : null;
 }
 
 /** The sorter's kept system prompt: the same in every state of the chat. */
