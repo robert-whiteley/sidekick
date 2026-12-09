@@ -222,7 +222,7 @@ export async function deepResearch(
   // The first round also runs with nothing new to search when the early search found pages.
   while ((todo.length || (round === 0 && found.length)) && round < profile.rounds && !cancelled()) {
     round++;
-    step('Searching', round, profile.rounds);
+    step('Search round', round, profile.rounds);
     status(deepProgress.searching(round, profile.rounds));
     const s0 = clock();
     // Wikimedia's minute: wait for it when short (the notes below take a while anyway), else fewer.
@@ -280,7 +280,7 @@ export async function deepResearch(
           stopped = 'data';
           return;
         }
-        step('Reading', ++at, chosen.length);
+        step('Read pages', ++at, chosen.length);
         status(progress.reading(at, chosen.length, siteName(f.source)));
         const text = await deps.read(f.source).catch(() => '');
         fresh.push({ source: f.source, text: text || f.source.text || '', query: f.query });

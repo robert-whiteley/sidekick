@@ -60,7 +60,11 @@ export async function deepAnswer(
       .catch(() => null);
     if (started) {
       const wifi = (await deepDeps.wifi?.().catch(() => false)) ?? false;
-      return c.done(handoffLine(started.name, started.estimateMs, !wifi));
+      return {
+        ...c.done(handoffLine(started.name, started.estimateMs, !wifi)),
+        task: { id: started.id, name: started.name },
+        link: { label: 'See the task', href: '/tasks' },
+      };
     }
   }
   const r = await deepResearch(

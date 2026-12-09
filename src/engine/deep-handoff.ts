@@ -6,25 +6,10 @@
  * way: one task step that reports its parts (planning, searching 2/3, reading 4/9, taking notes,
  * writing) through [DeepHooks.onStep], and whose result is the report.
  *
- * Registering, in the task system's own words (a few lines beside setTaskHost in assistant.ts):
- *   const deepTasks = new Set<string>();
- *   setDeepHandoff({
- *     inTask: () => taskContext() !== null,
- *     mine: () => { const c = taskContext(); return !!c && deepTasks.has(c.id); },
- *     start: async ({ question, topic, offTheRecord }) => {
- *       const task = await startTask({
- *         request: question,
- *         plan: [{ tool: 'research', do: topic }],
- *         single: true,
- *         offRecord: offTheRecord,
- *       });
- *       deepTasks.add(task.id);
- *       return { id: task.id, name: task.name, estimateMs: DEEP_ESTIMATE_MS };
- *     },
- *   });
- * and the step's progress (planning, searching 2/3, reading 4/9, taking notes, writing the report)
- * to the task's checklist: setDeepStepSink((label, at, of) => ...). The task's result is the
- * report text the step returns; the note it was saved as is linked from it.
+ * Registered in assistant.ts beside setTaskHost: start() makes a one-step task (single, notify), and
+ * the step sink writes the step's label and count ("Read pages (4/8)") to the task's checklist
+ * through setStepLabel (tasks.ts). The task's result is the report text the step returns; the note
+ * it was saved as is linked from it.
  */
 export type DeepHandoff = {
   /** The research tool is being run by a task's step now: run in place. */

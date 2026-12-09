@@ -1,5 +1,7 @@
+import { AppState, Platform } from 'react-native';
+
 import { AnswerStages } from './answer-stages';
-import { beginApprovalRequest, endApprovalRequest } from '@/engine/approvals';
+import { approvalWaiting, beginApprovalRequest, endApprovalRequest } from '@/engine/approvals';
 import {
   answerReadBack,
   autoSend,
@@ -22,6 +24,7 @@ import {
   answerStopped,
   askLlm,
   askLlmInBackground,
+  askLlmSide,
   backgroundPreemptions,
   ensureLlm,
   llmLoadCount,
@@ -53,7 +56,7 @@ import { getSettings, onSettingsChange } from './settings';
 import { forgetShown, recordReply, shown } from './shown-state';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
 import { currentOs, IPHONE, onIphone, platformText } from './platform-text';
-import { currentLanguage } from '@/i18n';
+import { currentLanguage, t } from '@/i18n';
 import type { Shown } from '@/features/ask/chat-logic';
 import { englishName } from '@/i18n/language-logic';
 import {
@@ -120,7 +123,8 @@ import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
 import { RESEARCH_OFF_CARD } from '@/web/research-logic';
 import { deepAnswer } from './deep-answer';
-import { deepHandoff } from './deep-handoff';
+import { DEEP_ESTIMATE_MS } from '@/web/deep-research-logic';
+import { deepHandoff, setDeepHandoff, setDeepStepSink } from './deep-handoff';
 import { runPhotoEdit } from './photo-edit';
 import { makePicture } from './picture';
 import { answerLocation } from './location';
@@ -184,11 +188,16 @@ import {
   PHOTO_TOOLS,
   type PlanStep,
 } from './agent-logic';
-import { ENGINE_PARALLEL_CHATS, Width } from './agent-concurrency';
+import { decideParallel, ENGINE_PARALLEL_CHATS, Width } from './agent-concurrency';
 import { batteryState } from './battery';
 import { readDeviceProfile, speedTier } from './device-profile';
 import { thermalLevel } from './background-budget';
 import { haltedText, runPlan, type StepOutcome } from './agent-run';
+import { chatEnd, chatEntry, onChatWait, setStepBlockedProbe } from './chat-priority';
+import { taskContext } from './task-context';
+import { handOff, handoffLine, namePrompt, NAME_SYSTEM } from './tasks-logic';
+import { recordStep, setStepLabel, setTaskHost, startTask, taskById, timings } from './tasks';
+import { setNotifyDeps } from './tasks-notify';
 import { GATHERED } from '@/integrations/share-logic';
 import { partFailedText, type PartOutcome, partsText, runParts } from './multi-run';
 import { argsLabel, errorLabel, logWord } from './log';
@@ -199,6 +208,8 @@ export const DEFAULT_PHOTO_QUESTION = 'What am I looking at?';
 
 export type AnswerResult = {
   text: string;
+  /** The request was handed to a background task (tasks.ts): its id and name, for the chat's link. */
+  task?: { id: string; name: string };
   usedPhoto: string | null;
   sources: Moment[];
   ms: number;
@@ -598,7 +609,26 @@ function offerOnline(question: string): string {
 export async function answer(...args: Parameters<typeof answerRequest>): Promise<AnswerResult> {
   const [question, photoNow, , opts] = args;
   if (opts?.routed) return answerRequest(...args);
-  beginRequest(question, !photoNow && !opts?.routine && !opts?.attached && !opts?.callerSaves);
+  // The chat comes first: a task step running now ends before this starts (chat-priority.ts), and
+  // the wait says so when it is more than a second. A step of a request is never made to wait.
+  const counted = !opts?.agentStep;
+  if (counted) {
+    const off = onChatWait((waiting) => {
+      if (waiting) opts?.onStatus?.(t('Finishing a task step, then answering…'));
+    });
+    try {
+      const waited = await chatEntry();
+      if (waited > 0) console.log(`[task] chat waited ${waited} ms for a task step`);
+    } finally {
+      off();
+    }
+  }
+  // A card a task's step asks for does not run the request again in the chat after the tap: the
+  // task is run again from its Tasks list instead (tasks.ts).
+  beginRequest(
+    question,
+    !photoNow && !opts?.routine && !opts?.attached && !opts?.callerSaves && !taskContext(),
+  );
   // A one-off "Just this once" given for this question opens for this request only.
   beginOnlineOnce(opts?.asked ?? question);
   // What the user allows for this request ends with it; a photo sent with it is theirs to share.
@@ -606,6 +636,7 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   try {
     return await keepToolReply(await answerRequest(...args), question, opts);
   } finally {
+    if (counted) chatEnd();
     endRequest();
     endApprovalRequest();
     // Online stayed off: said once, briefly, when the one-off grant was used.
@@ -717,6 +748,193 @@ async function answerParts(
   };
 }
 
+/** Whether compound requests go to the background (tasks.ts); off in a test that wants the loop in place. */
+let onlyTasks = false;
+export function setTasksOn(on: boolean) {
+  onlyTasks = on;
+}
+
+let askedNotify = false;
+/** Once per run, with the first handoff: the notification permission, if tasks may notify. */
+function askTaskNotifications() {
+  if (askedNotify || getSettings().taskNotify === false) return;
+  askedNotify = true;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  void (require('./followup-notify') as typeof import('./followup-notify'))
+    .askNotificationPermission()
+    .catch(() => {});
+}
+
+/**
+ * Hands a request to a background task and says so in one short line with its name and an
+ * estimate from this phone's measured step times. [plan] is the first step(s) the model wrote;
+ * the planner writes the rest, one at a time, as the task runs.
+ */
+async function handOffTask(
+  plan: PlanStep[],
+  question: string,
+  photoNow: string | null,
+  guess: string[],
+  opts: Parameters<typeof answerRequest>[3],
+  onText: (full: string) => void,
+  single = false,
+): Promise<AnswerResult> {
+  const task = await startTask({
+    request: question,
+    plan,
+    sent: photoNow ? 'photo' : null,
+    photo: photoNow,
+    guess,
+    offRecord: opts?.offTheRecord ?? getSettings().offTheRecord ?? false,
+    single,
+  });
+  const line = handoffLine(task.name, task.estimateMs);
+  askTaskNotifications();
+  console.log(`[task] handed off: ${plan.length} first step(s), estimate ${task.estimateMs} ms`);
+  onText(line);
+  return {
+    ...blankAnswer(line),
+    task: { id: task.id, name: task.name },
+    link: { label: t('See the task'), href: '/tasks' },
+  };
+}
+
+// The seam tasks.ts runs through: this app's tools and model; the planner, the judge, the name.
+setStepBlockedProbe(approvalWaiting);
+setNotifyDeps({
+  front: () => AppState.currentState === 'active',
+  on: () => getSettings().taskNotify !== false,
+  send: async (title, body) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const N = require('expo-notifications') as typeof import('expo-notifications');
+    if (!(await N.getPermissionsAsync()).granted) return;
+    if (Platform.OS === 'android')
+      await N.setNotificationChannelAsync('tasks', {
+        name: 'Tasks',
+        importance: N.AndroidImportance.DEFAULT,
+      });
+    await N.scheduleNotificationAsync({
+      content: { title, body },
+      trigger: Platform.OS === 'android' ? { channelId: 'tasks' } : null,
+    });
+  },
+});
+setTaskHost({
+  runStep: (step, request, input) => {
+    const ctx = taskContext();
+    const off = (ctx && taskById(ctx.id)?.offRecord) ?? false;
+    // A step of a task is never spoken and never asks the chat to run it again.
+    return execAgentStep(
+      step,
+      request,
+      input,
+      { offTheRecord: off, spoken: false },
+      () => {},
+      input.previous,
+    );
+  },
+  next: async (task, done) => (await continueSteps(task.request, task.sent, task.guess, done)).step,
+  judge: judgeStep,
+  name: async (request) => await askLlmSide(namePrompt(request), NAME_SYSTEM, 24),
+  width: async () => {
+    const profile = readDeviceProfile();
+    const power = await batteryState();
+    const { n, reason } = decideParallel({
+      engineParallel: ENGINE_PARALLEL_CHATS,
+      tier: speedTier(profile),
+      ramMb: profile.ramMb,
+      thermal: thermalLevel(),
+      batteryLevel: power.batteryLevel,
+      charging: power.charging,
+      lowPower: power.lowPowerMode,
+    });
+    console.log(`[task] width ${n}: ${reason}`);
+    return n;
+  },
+  cards: cardsAsked,
+  draftOpen: (id) => drafts.get(id)?.status === 'draft',
+  onDrafts: (cb) => drafts.subscribe(cb),
+});
+
+// Deep research as a background task: the model's research (deep) becomes a one-step task whose
+// step runs the report in place (deep-handoff.ts). Chat stays free; the done line and the
+// notification come from the task system. The step's own pass of the research tool is read as deep
+// (mine) so it is not downgraded if the model sets deep off the second time.
+const deepTasks = new Set<string>();
+setDeepHandoff({
+  inTask: () => taskContext() !== null,
+  mine: () => {
+    const c = taskContext();
+    return !!c && deepTasks.has(c.id);
+  },
+  start: async ({ question, topic, offTheRecord }) => {
+    const task = await startTask({
+      request: question,
+      plan: [{ tool: 'research', do: topic }],
+      single: true,
+      offRecord: offTheRecord,
+      notify: true,
+    });
+    deepTasks.add(task.id);
+    askTaskNotifications();
+    return {
+      id: task.id,
+      name: task.name,
+      estimateMs: Math.max(task.estimateMs, DEEP_ESTIMATE_MS),
+    };
+  },
+});
+setDeepStepSink((label, at, of) => {
+  const c = taskContext();
+  if (c) setStepLabel(c.id, 1, label, at, of);
+});
+
+const blankAnswer = (text: string): AnswerResult => ({
+  text,
+  usedPhoto: null,
+  sources: [],
+  ms: 0,
+  ttftMs: 0,
+  local: true,
+});
+
+/**
+ * One step (or one item of it) of a compound request, as the app would run a request of its own:
+ * the model's "ask" step in a chat of its own, any other tool through the usual answer path (its
+ * argument step, card, confirmation and permission prompt). Shared by the request answered in
+ * place (answerAgent) and by a background task (tasks.ts), which is why the options come in.
+ */
+async function execAgentStep(
+  step: PlanStep,
+  request: string,
+  input: { items: Item[]; n: number; at: number },
+  opts: Parameters<typeof answerRequest>[3],
+  onText: (full: string) => void,
+  previous?: { q: string; a: string },
+): Promise<{ result: { text: string; items: Item[] }; raw: AnswerResult }> {
+  const p0 = Date.now();
+  let r: AnswerResult;
+  if (step.tool === ASK_TOOL) {
+    const text = await askStep(request, input.items, onText);
+    r = { ...blankAnswer(text), items: step.list ? linesAsItems(text) : undefined };
+  } else {
+    r = await answer(request, null, onText, {
+      ...opts,
+      part: { previous },
+      agentStep: { tool: step.tool, items: input.items },
+    });
+  }
+  console.log(`[agent] step ${input.n}.${input.at} (${step.tool}) in ${Date.now() - p0} ms`);
+  const items =
+    r.items ??
+    (r.media ?? []).flatMap((m) =>
+      m.kind === 'photo' && m.path
+        ? [{ kind: 'photo' as const, text: '', path: m.path, name: m.path.split('/').pop() }]
+        : [],
+    );
+  return { result: { text: r.text, items }, raw: r };
+}
+
 /**
  * A request that takes several steps where a step uses what an earlier one found (agent-logic.ts):
  * each step runs as a request of its own (its own argument step, card, confirmation and
@@ -801,29 +1019,8 @@ async function answerAgent(
         photos[0]?.path,
       );
     },
-    exec: async (step, request, input) => {
-      const p0 = Date.now();
-      let r: AnswerResult;
-      if (step.tool === ASK_TOOL) {
-        const text = await askStep(request, input.items, onText);
-        r = { ...blank(text), items: step.list ? linesAsItems(text) : undefined };
-      } else {
-        r = await answer(request, null, onText, {
-          ...opts,
-          part: { previous: input.previous ?? before },
-          agentStep: { tool: step.tool, items: input.items },
-        });
-      }
-      console.log(`[agent] step ${input.n}.${input.at} (${step.tool}) in ${Date.now() - p0} ms`);
-      const items =
-        r.items ??
-        (r.media ?? []).flatMap((m) =>
-          m.kind === 'photo' && m.path
-            ? [{ kind: 'photo' as const, text: '', path: m.path, name: m.path.split('/').pop() }]
-            : [],
-        );
-      return { result: { text: r.text, items }, raw: r };
-    },
+    exec: (step, request, input) =>
+      execAgentStep(step, request, input, opts, onText, input.previous ?? before),
   });
   console.log(`[agent] ${outcomes.map((o) => o.state).join(', ')}`);
   const parts = outcomes.map((x) => partOutcome(x, requests[x.n] ?? x.step.do, blank));
@@ -1006,7 +1203,8 @@ async function answerRequest(
       const said = beginReadBack(draftId);
       if (said) [text, readBackId] = [said, draftId];
     }
-    if (draftId && !readBackId && !opts?.routine) autoSend(draftId);
+    // A task never sends on a timer: its drafts wait for the user's tap, whatever the setting.
+    if (draftId && !readBackId && !opts?.routine && !taskContext()) autoSend(draftId);
     if (!opts?.routine && !opts?.part) noteAction(question, text);
     onText(text);
     return {
@@ -1166,6 +1364,11 @@ async function answerRequest(
         // camera's "off" reply or an older photo (decide.ts doesn't offer either then).
         lookNow = !!o.look && !photoNow;
         lookWanted = lookArgs(o.look === true ? {} : o.look);
+        // A count with no live camera running looks back over the recorded glances, whatever tense
+        // the model took the question for (emulator video_count: "how many cars crossed" got
+        // earlier=false and a blind "no cars visible").
+        if (lookWanted.count && !lookWanted.earlier && !liveNow())
+          lookWanted = { ...lookWanted, earlier: true };
         lastPhotoWanted = !!o.lastPhoto && !photoNow;
         toolData = o.data ?? '';
         toolWithMemory = !!o.withMemory;
@@ -1626,6 +1829,10 @@ async function answerRequest(
       // A photo with one action that reads nothing first is one request: the usual path.
       if (planned?.plan && !several && AGENT_STEPWISE && planned.plan[0].tool !== ASK_TOOL)
         planned.plan = null;
+      // The model began a plan: more than one step, so it goes to the background and the chat
+      // stays free (tasks.ts). Routines already run in the background and keep the loop.
+      if (planned?.plan && !opts?.routine && onlyTasks)
+        return handOffTask(planned.plan, question, photoNow, guess, opts, onText);
       if (planned?.plan)
         return answerAgent(
           planned.plan,
@@ -1652,6 +1859,28 @@ async function answerRequest(
     // back-online runs are the user's own standing requests: they answer into a notification.
     const locked = !opts?.routine && phoneLocked();
     if (decision.kind === 'do' && !(opts?.routine && NOT_IN_ROUTINES.has(decision.tool))) {
+      // A single tool this phone has measured to take over ~10 s goes to the background like a
+      // compound request; quick actions stay here (the handoff would cost more than it saves).
+      if (
+        onlyTasks &&
+        !decision.args &&
+        !locked &&
+        !opts?.part &&
+        !opts?.agentStep &&
+        !opts?.routine &&
+        !opts?.attached &&
+        !opts?.dryActions &&
+        handOff(false, decision.tool, timings())
+      )
+        return handOffTask(
+          [{ tool: decision.tool, do: question }],
+          question,
+          photoNow,
+          [],
+          opts,
+          onText,
+          true,
+        );
       // Research reads the exchange just before like a lookup does, follow-up or not: its
       // topic ("and its population?" after "Capital of Peru?") is written from it (phone check,
       // 30 Nov: the search lost Peru). Other tools take it only when the sorter said follow.
@@ -1680,6 +1909,8 @@ async function answerRequest(
         // after the arguments were filled (the model never names a file).
         const gathered = opts?.agentStep?.items.filter((i) => i.path);
         if (gathered?.length && toolByName(fill.tool)?.args.attach) fill.args.attach = GATHERED;
+        const ranAt = Date.now();
+        const cardsThen = cardsAsked();
         const outcome = await runTool(fill.tool, fill.args, question, {
           routine: opts?.routine,
           offRecord,
@@ -1689,6 +1920,9 @@ async function answerRequest(
             gathered: gathered?.map((i) => ({ path: i.path!, name: i.name ?? '', mime: i.mime })),
           },
         }).catch(() => null);
+        // Timed for the handoff choice (tasks-logic.ts handOff), unless a person's tap was in it.
+        if (outcome && !opts?.agentStep && cardsAsked() === cardsThen)
+          recordStep(fill.tool, Date.now() - ranAt);
         const r = outcome ? await routed(outcome) : null;
         if (r) return r;
       }

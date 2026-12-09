@@ -819,7 +819,7 @@ export const TOOLS: ToolSpec[] = [
       thing: s('what to find or read, in a few words'),
       earlier: bool(
         true,
-        'true when I ask about the past (what I saw, did, left or passed, what something said or was): where I left something, when I saw it, how many I passed; false only for what is in front of the camera now: what this says, what that is, is it moving, how many are there',
+        'true when I ask about the past (what I saw, did, left or passed, what something said or was): where I left something, when I saw it, how many I passed, how many crossed or were there (said in the past tense); false only for what is in front of the camera now: what this says, what that is, is it moving, how many are there now',
       ),
       when: s(
         'the time words the request says (five minutes ago, this morning); leave out if none',
@@ -1081,7 +1081,7 @@ export const TOOLS: ToolSpec[] = [
         // {about: 'settings', setting: id}.
         values: [...HELP_PARTS, ...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
         required: true,
-        desc: 'features: what it can do, how its buttons and screens work; settings: which setting to change; version: its version, updates, what’s new; resources: models, storage, memory, battery; permissions: allowed, switched on; recent: notes, cards, errors just shown; screen: what is on screen now; or one setting’s id',
+        desc: 'features: what it can do, how its buttons and screens work; settings: which setting to change; version: its version, updates, what’s new; resources: what is downloaded (models, voices, languages), what else could be, space used or free and what to delete, memory, battery; permissions: allowed, switched on; recent: notes, cards, errors just shown; screen: what is on screen now; or one setting’s id',
       },
     },
   },

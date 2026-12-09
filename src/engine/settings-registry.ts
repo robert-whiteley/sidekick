@@ -263,6 +263,14 @@ const STATIC: SettingDef[] = [
     type: 'boolean',
     risk: 'normal',
   }),
+  s('taskNotify', {
+    id: 'task_notify',
+    name: 'Notify me about tasks',
+    desc: 'tell me with a notification when a task finishes or needs me while Sidekick is not open',
+    section: 'assistant',
+    type: 'boolean',
+    risk: 'normal',
+  }),
   {
     id: 'forget_my_voice',
     name: 'Forget my voice',

@@ -18,10 +18,12 @@ import com.facebook.react.jstasks.HeadlessJsTaskConfig
 class RoutineTaskService : HeadlessJsTaskService() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     Routines.ensureChannel(this)
+    // The same short service holds the app for a background task (tasks-hold.ts).
+    val forTask = intent?.getStringExtra("payload")?.contains("\"tasks\"") == true
     val n =
       NotificationCompat.Builder(this, Routines.channel())
         .setSmallIcon(android.R.drawable.ic_popup_reminder)
-        .setContentTitle("Running a routine")
+        .setContentTitle(if (forTask) "Working on a task" else "Running a routine")
         .setPriority(NotificationCompat.PRIORITY_LOW)
         .setSilent(true)
         .build()

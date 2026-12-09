@@ -604,7 +604,7 @@ const phoneDeps: RecallDeps = {
   },
   async count(path, what) {
     const { text } = await askLlm(
-      `How many ${what} are in this image? Answer with one number only.`,
+      `How many ${what} are in this image? Count only ${what}: things that merely look like them are not counted, and none is 0. Answer with one number only.`,
       path,
       () => {},
       { system: SYSTEM_PROMPT, maxTokens: 4, scratch: true },

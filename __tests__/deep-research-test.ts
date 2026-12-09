@@ -322,8 +322,8 @@ describe('deepResearch', () => {
     expect(steps).toEqual(
       expect.arrayContaining([
         'Planning',
-        'Searching',
-        'Reading',
+        'Search round',
+        'Read pages',
         'Taking notes',
         'Writing the report',
       ]),

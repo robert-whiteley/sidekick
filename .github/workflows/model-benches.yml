@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       bench:
-        description: 'Benches: all, or any of decide, webno, sheet, fill, context, multi, honest, facts, followups, vision, lookup, expect, deep (the single-pass research against deep research on the live web, by name only), (by name: agent, the compound tasks; subagents, memory and speed of sub-tasks on one model; designs tried: honest-designs, decide-cold, multi-sorter, multi-shared, multi-designs, gate; by name only: lang; commas or spaces between). video: the answer pass on frames of the generated test videos (bench/video; part of all, and by name alone)'
+        description: 'Benches: all, or any of decide, webno, sheet, fill, context, multi, honest, facts, followups, vision, lookup, expect, deep (the single-pass research against deep research on the live web, by name only) (by name: agent, the compound tasks; subagents, memory and speed of sub-tasks on one model; submodel, the models a task step could use (speed, memory, chat contention, step choice); designs tried: honest-designs, decide-cold, multi-sorter, multi-shared, multi-designs, gate; by name only: lang; commas or spaces between). video: the answer pass on frames of the generated test videos (bench/video; part of all, and by name alone)'
         default: all
       ref:
         description: 'Branch, tag or commit to bench (default: the one the run is on)'
@@ -30,13 +30,16 @@ on:
       recent_style:
         description: 'How the recent-things list is worded in the decide bench: plain, clear, example, object'
         default: ''
+      step_model:
+        description: 'agent bench only: the model that asks the task steps (step choice, fills, reads, checks), the sorter staying on the main model: e4b, or a regular expression of the prompt ids the second model gets (default for e4b: every id but the sorter). Needs bench=agent'
+        default: ''
       parts:
         description: 'Parts per long bench (empty: decide 2, context 4, fill 2; 1: every bench in one job)'
         default: ''
 permissions:
   contents: read
 concurrency:
-  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}
+  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}
   cancel-in-progress: true
 jobs:
   plan:
@@ -55,7 +58,7 @@ jobs:
           python3 - >> "$GITHUB_OUTPUT" <<'EOF'
           import json, os, re, sys
           parts = {'decide': 2, 'decide-cold': 2, 'context': 4, 'webno': 1, 'fill': 2, 'sheet': 1, 'multi': 1, 'agent': 1, 'subagents': 1, 'honest': 1, 'honest-designs': 1,
-                   'multi-sorter': 1, 'multi-shared': 1, 'multi-designs': 1, 'gate': 1, 'facts': 1, 'followups': 1, 'vision': 4, 'lang': 1, 'lookup': 1, 'expect': 2, 'deep': 1}
+                   'multi-sorter': 1, 'multi-shared': 1, 'multi-designs': 1, 'gate': 1, 'submodel': 1, 'facts': 1, 'followups': 1, 'vision': 4, 'lang': 1, 'lookup': 1, 'expect': 2, 'deep': 1}
           # "all": the benches of the app as built; the multi designs tried run only by name.
           every = ['decide', 'context', 'webno', 'fill', 'sheet', 'multi', 'honest', 'facts']
           raw = [b for b in re.split(r'[,\s]+', os.environ['BENCH'].strip()) if b]
@@ -96,7 +99,7 @@ jobs:
       - run: npm ci
       - name: The model, from the app's own list, and LiteRT-LM for Python
         run: |
-          FILES=llm MANIFEST="$RUNNER_TEMP/manifest.json" npx jest --ci --silent --testMatch '<rootDir>/bench/llm/files.ts'
+          FILES=${{ (matrix.bench == 'submodel' || inputs.step_model) && 'llm-step' || 'llm' }} MANIFEST="$RUNNER_TEMP/manifest.json" npx jest --ci --silent --testMatch '<rootDir>/bench/llm/files.ts'
           python3 -I bench/llm/fetch.py "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/models"
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet litert-lm-api==0.20.0
@@ -112,8 +115,17 @@ jobs:
           RUNS: ${{ inputs.runs || '1' }}
           DECIDE_NO_RECENT: ${{ inputs.no_recent && '1' || '' }}
           RECENT_STYLE: ${{ inputs.recent_style }}
+          STEP_MODEL: ${{ inputs.step_model }}
         run: |
-          if [ "$BENCH" = subagents ]; then
+          if [ "$BENCH" = submodel ]; then
+            PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/submodel.sh "$RUNNER_TEMP/models" "$RUNNER_TEMP/out/$BENCH"
+          elif [ "$BENCH" = agent ] && [ -n "$STEP_MODEL" ]; then
+            # The steps on a second model (e4b: everything but the sorter), the sorter on the main one.
+            ids=$([ "$STEP_MODEL" = e4b ] && echo '^(?!.*:sorter#)' || echo "$STEP_MODEL")
+            PYTHON="$RUNNER_TEMP/venv/bin/python" ASK=bench/llm/ask_mixed.py SMALL_IDS="$ids" \
+              SMALL_MODEL="$RUNNER_TEMP/models/gemma-4-E4B-it.litertlm" bash bench/llm/run.sh agent \
+              "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out/$BENCH" --runs "${RUNS:-1}"
+          elif [ "$BENCH" = subagents ]; then
             mkdir -p "$RUNNER_TEMP/out/$BENCH"
             "$RUNNER_TEMP/venv/bin/python" -I bench/llm/subagents.py \
               "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out/$BENCH"

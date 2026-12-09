@@ -1,0 +1,536 @@
+/**
+ * Background tasks: a compound request (agent.ts) handed off so the main chat stays free and
+ * small. The task runs the same step loop (agent-run.ts), each step in its own scratch chat on
+ * the one loaded model, one step at a time unless the phone can do more (agent-concurrency.ts
+ * says; today one). The chat has priority (chat-priority.ts): a step starts only while no chat
+ * answer is being written, and a chat answer waits for the step running, so a task is paused at
+ * its next step boundary by the user asking something and goes on after.
+ *
+ * What a step does is the app's own: it goes through the normal answer path (tool gating, draft
+ * cards, permission cards), so sending, emailing and deleting still wait for the user's tap; a
+ * card a task needs is posted in the main chat with the task's name in front. [TaskHost.runStep]
+ * is the seam a different model can run steps through later. The host (the model and the app's
+ * tools) is set by assistant.ts, so this file imports nothing of them: tested with a fake host
+ * in __tests__/tasks-test.ts.
+ */
+import { t } from '@/i18n';
+import { type Done, type Item, type PlanStep, type StepResult } from './agent-logic';
+import { haltedText, runPlan, type StepInput, type StepOutcome } from './agent-run';
+import { setStepSlots, stepAcquire, stepEnd } from './chat-priority';
+import { errorLabel } from './log';
+import { setTaskContext } from './task-context';
+import {
+  addTiming,
+  cleanName,
+  endingOf,
+  estimateMs,
+  isActive,
+  wantsNotify,
+  PLAN_KIND,
+  resultText,
+  STEPS_KIND,
+  stepsFor,
+  type KeptStep,
+  type Task,
+  type TaskStep,
+  type Timings,
+} from './tasks-logic';
+import { holdForTasks, releaseTasks } from './tasks-hold';
+import { notifyTask } from './tasks-notify';
+import { toolByName } from './tools-logic';
+import { loadTasks, loadTimings, saveTasks, saveTimings } from './tasks-store';
+
+/**
+ * Runs one step (or one item of it). [model] is for a different model to run steps through later
+ * (docs/BENCH.md, "Background tasks"): none today, the loaded one answers.
+ */
+export type RunStep = (
+  step: PlanStep,
+  request: string,
+  input: StepInput,
+  model?: string,
+) => Promise<{ result: StepResult; raw?: unknown }>;
+
+export type TaskHost = {
+  runStep: RunStep;
+  /** The planner's next step given what the steps so far gave (null: done). */
+  next: (task: Task, done: Done[]) => Promise<PlanStep | null>;
+  judge: (text: string, condition: string) => Promise<boolean>;
+  /** A short name for the request. */
+  name: (request: string) => Promise<string>;
+  /** How many tasks may run at once, from the phone's state now. */
+  width: () => number | Promise<number>;
+  /** Cards asked for so far (continue-request.ts). */
+  cards: () => number;
+  /** The draft with this id still waits for the user's tap. */
+  draftOpen: (id: string) => boolean;
+  /** Called when any draft changes (sent, cancelled); returns how to stop listening. */
+  onDrafts?: (cb: () => void) => () => void;
+  /** Which model runs steps, for the log. */
+  model?: string;
+  now?: () => number;
+};
+
+/** Something the main chat shows: a card that needs the user, or the result. */
+export type TaskPost = {
+  id: string;
+  taskId: string;
+  name: string;
+  kind: 'needs' | 'result';
+  /** The compact line after the name ("Draft ready", what the last action said, "Done"). */
+  line: string;
+  /** The task did not finish. */
+  failed?: boolean;
+  /** An answer or report to show with the line ('' when the line says it all). */
+  text: string;
+  /** Where a report's facts came from. */
+  sources?: { title: string; url: string }[];
+  /** The step's own answer (its draft or card), for the chat to draw as it would any answer. */
+  answer?: unknown;
+  at: number;
+};
+
+let host: TaskHost | null = null;
+export function setTaskHost(h: TaskHost | null) {
+  host = h;
+}
+export const taskHost = () => host;
+
+const listeners = new Set<(tasks: Task[]) => void>();
+const posters = new Set<(p: TaskPost) => void>();
+const stops = new Set<string>();
+const running = new Set<string>();
+/** Open drafts of a waiting task, by task. */
+const drafts = new Map<string, string[]>();
+let seq = 0;
+let unsubscribeDrafts: (() => void) | null = null;
+
+const clock = () => host?.now?.() ?? Date.now();
+
+export const tasks = (): Task[] => loadTasks();
+export const taskById = (id: string) => loadTasks().find((x) => x.id === id);
+
+export function onTasks(l: (tasks: Task[]) => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+/** What the main chat shows from tasks (cards that need the user, results). */
+export function onTaskPost(l: (p: TaskPost) => void): () => void {
+  posters.add(l);
+  return () => posters.delete(l);
+}
+
+const emit = () => {
+  const all = loadTasks();
+  listeners.forEach((l) => l(all));
+};
+
+function update(id: string, patch: Partial<Task> | ((x: Task) => Partial<Task>)) {
+  const all = loadTasks();
+  const next = all.map((x) =>
+    x.id === id ? { ...x, ...(typeof patch === 'function' ? patch(x) : patch) } : x,
+  );
+  saveTasks(next);
+  emit();
+}
+
+function post(
+  task: Task,
+  kind: TaskPost['kind'],
+  line: string,
+  text: string,
+  extra: { answer?: unknown; failed?: boolean; sources?: TaskPost['sources'] } = {},
+) {
+  const p: TaskPost = {
+    id: `${task.id}:${kind}:${++seq}`,
+    taskId: task.id,
+    name: task.name,
+    kind,
+    line,
+    text,
+    ...extra,
+    at: clock(),
+  };
+  posters.forEach((l) => l(p));
+  // Away from the app: a notification, if asked for (tasks-notify.ts). Never while it is open.
+  void notifyTask(task, kind, !!extra.failed);
+}
+
+/** The measured times, recorded as steps end (the Pixel's own, never sent anywhere). */
+function record(kind: string, ms: number) {
+  saveTimings(addTiming(loadTimings(), kind, ms));
+}
+export const timings = (): Timings => loadTimings();
+/** A tool that ran as a request of its own took this long (so a slow one is handed off next time). */
+export const recordStep = record;
+
+/** A first model pass the task's steps and planner share: one at a time, behind the chat. */
+async function guarded<T>(fn: () => Promise<T>): Promise<T> {
+  await stepAcquire();
+  try {
+    return await fn();
+  } finally {
+    stepEnd();
+  }
+}
+
+/** Hands a request to the background. Returns the task, queued; the caller says the handoff line. */
+export async function startTask(o: {
+  request: string;
+  plan: PlanStep[];
+  sent?: 'photo' | 'file' | null;
+  photo?: string | null;
+  guess?: string[];
+  offRecord?: boolean;
+  /** One tool, no planner passes after it (a single step that measured slow). */
+  single?: boolean;
+  /** Notify when it ends or needs the user, even with the setting off. */
+  notify?: boolean;
+}): Promise<Task> {
+  const said = await (host?.name(o.request) ?? Promise.resolve('')).catch(() => '');
+  const name = cleanName(said, o.request);
+  const task: Task = {
+    id: `task-${clock().toString(36)}-${++seq}`,
+    name,
+    request: o.request,
+    sent: o.sent ?? null,
+    photo: o.photo ?? null,
+    guess: o.guess ?? [],
+    offRecord: !!o.offRecord,
+    createdAt: clock(),
+    state: 'queued',
+    estimateMs: estimateMs(o.plan, loadTimings()),
+    plan: o.plan,
+    steps: stepsFor(o.plan),
+    kept: [],
+    ...(o.single ? { single: true } : {}),
+    ...(wantsNotify(said) || o.notify ? { notify: true } : {}),
+  };
+  saveTasks([...loadTasks(), task]);
+  emit();
+  holdForTasks();
+  void pump();
+  return task;
+}
+
+export function stopTask(id: string) {
+  const x = taskById(id);
+  if (!x) return;
+  if (running.has(id)) stops.add(id);
+  else if (isActive(x.state) || x.state === 'waiting')
+    update(id, { state: 'failed', error: t('Stopped'), endedAt: clock() });
+}
+
+/** Runs again from the first step not done (an interrupted or failed task). */
+export function resumeTask(id: string) {
+  const x = taskById(id);
+  if (!x || isActive(x.state) || (x.state === 'done' && !x.blocked)) return;
+  update(id, {
+    state: 'queued',
+    error: undefined,
+    needs: undefined,
+    blocked: false,
+    endedAt: undefined,
+    posted: false,
+  });
+  holdForTasks();
+  void pump();
+}
+
+export function removeTask(id: string) {
+  stopTask(id);
+  saveTasks(loadTasks().filter((x) => x.id !== id));
+  emit();
+}
+
+export function markSeen() {
+  const all = loadTasks();
+  if (all.some((x) => !x.seen && !isActive(x.state)))
+    saveTasks(all.map((x) => (isActive(x.state) ? x : { ...x, seen: true })));
+  emit();
+}
+
+/** Tasks that ended and have not been looked at (the Tasks button's dot). */
+export const unseen = () => loadTasks().filter((x) => !x.seen && !isActive(x.state)).length;
+
+/** Starts queued tasks while the phone can run more. */
+let pumping = false;
+let again = false;
+export async function pump(): Promise<void> {
+  if (!host) return;
+  // One pump at a time: asking the phone how wide it can go waits, and two would both start.
+  if (pumping) {
+    again = true;
+    return;
+  }
+  pumping = true;
+  try {
+    do {
+      again = false;
+      await fill();
+    } while (again);
+  } finally {
+    pumping = false;
+  }
+}
+
+async function fill(): Promise<void> {
+  if (!host) return;
+  const width = Math.max(1, await host.width());
+  // Tasks in flight at once, and steps on the model at once: the same number.
+  setStepSlots(width);
+  for (;;) {
+    if (running.size >= width) return;
+    const next = loadTasks()
+      .filter((x) => x.state === 'queued' && !running.has(x.id))
+      .sort((a, b) => a.createdAt - b.createdAt)[0];
+    if (!next) return;
+    running.add(next.id);
+    void runTask(next.id).finally(() => {
+      running.delete(next.id);
+      stops.delete(next.id);
+      if (!anyActive()) releaseTasks();
+      void pump();
+    });
+  }
+}
+
+/** Resolves when no task is queued or running (the background service holds the app until then). */
+export function drained(): Promise<void> {
+  const busy = () => loadTasks().some((x) => isActive(x.state));
+  if (!busy()) return Promise.resolve();
+  return new Promise((res) => {
+    const off = onTasks(() => {
+      if (busy()) return;
+      off();
+      res();
+    });
+  });
+}
+
+export const anyActive = () => loadTasks().some((x) => isActive(x.state));
+
+function stepPatch(x: Task, n: number, patch: Partial<TaskStep>): TaskStep[] {
+  return x.steps.map((s) => (s.n === n ? { ...s, ...patch } : s));
+}
+
+/** A running step says what it is doing now ("Read pages", 4 of 8): the Tasks list shows it. */
+export function setStepLabel(id: string, n: number, label: string, at?: number, of?: number) {
+  update(id, (x) => ({
+    steps: stepPatch(x, n, { label, at: at === undefined ? undefined : at - 1, of }),
+  }));
+}
+
+async function runTask(id: string): Promise<void> {
+  const h = host;
+  const first = taskById(id);
+  if (!h || !first) return;
+  const t0 = clock();
+  update(id, (x) => ({ state: 'running', startedAt: x.startedAt ?? t0, error: undefined }));
+  console.log(`[task] start, ${first.plan.length} step(s) planned, ${first.kept.length} kept`);
+  const sent: Item | null = first.photo
+    ? { kind: 'photo', text: 'the photo sent with the request', path: first.photo, name: 'photo' }
+    : null;
+  const requests: string[] = [];
+  const lastBegin = { at: 0 };
+  let plannerMs = 0;
+  let needsPosted = false;
+  const cur = () => taskById(id)!;
+  const outcomes = await runPlan<unknown>(first.plan, {
+    sent,
+    now: clock,
+    stopped: () => stops.has(id),
+    cards: h.cards,
+    prior: first.kept.map((k) => ({
+      n: k.n,
+      state: k.state,
+      result: { text: k.text, items: k.items },
+    })),
+    judge: (text, cond) => guarded(() => h.judge(text, cond)),
+    next: cur().single
+      ? undefined
+      : async (done, plan) => {
+          const p0 = clock();
+          const step = await guarded(() =>
+            h.next(
+              cur(),
+              done.map((d) => ({
+                step: d.step,
+                text: d.result?.text ?? '',
+                items: d.result?.items ?? [],
+                state: d.state,
+              })),
+            ),
+          );
+          plannerMs = clock() - p0;
+          record(PLAN_KIND, plannerMs);
+          if (step)
+            update(id, (x) => ({
+              plan: [...plan, step],
+              steps: stepsFor([...plan, step], x.steps),
+            }));
+          return step;
+        },
+    begin: (n, _of, _step, request) => {
+      requests[n] = request;
+      lastBegin.at = clock();
+      update(id, (x) => ({ steps: stepPatch(x, n, { state: 'doing' }) }));
+    },
+    // The count is known once the step before it has found its items; "done so far" goes up as each ends.
+    total: (n, of) => update(id, (x) => ({ steps: stepPatch(x, n, { at: 0, of }) })),
+    progress: (n, at, of) => update(id, (x) => ({ steps: stepPatch(x, n, { at: at - 1, of }) })),
+    failed: (_s, e) => console.log(`[task] a step failed: ${errorLabel(e)}`),
+    end: (o: StepOutcome<unknown>) => {
+      const ms = clock() - lastBegin.at;
+      const mark: TaskStep['state'] =
+        o.state === 'done'
+          ? 'done'
+          : o.state === 'waiting'
+            ? 'waiting'
+            : o.state === 'skipped'
+              ? 'skipped'
+              : o.state === 'failed'
+                ? 'failed'
+                : 'todo';
+      update(id, (x) => ({
+        steps: stepPatch(x, o.n, {
+          state: mark,
+          ms,
+          ...(mark === 'done' && x.steps.find((s) => s.n === o.n)?.of
+            ? { at: x.steps.find((s) => s.n === o.n)!.of }
+            : {}),
+        }),
+      }));
+      const raw0 = o.raw?.[0] as { draftId?: string } | undefined;
+      // A card that is no draft (a permission): the step did nothing yet, so it runs again.
+      if (o.state === 'waiting' && !raw0?.draftId) update(id, { blocked: true });
+      else if (o.state === 'done' || o.state === 'waiting' || o.state === 'skipped') {
+        const k: KeptStep = {
+          n: o.n,
+          step: o.step,
+          state: o.state,
+          text: o.result?.text ?? '',
+          items: (o.result?.items ?? []).slice(0, 12),
+        };
+        update(id, (x) => ({ kept: [...x.kept.filter((y) => y.n !== o.n), k] }));
+      }
+      if (o.state === 'waiting') {
+        const raw = o.raw?.[0] as { draftId?: string; text?: string } | undefined;
+        if (raw?.draftId) drafts.set(id, [...(drafts.get(id) ?? []), raw.draftId]);
+        const text = (raw?.text || o.result?.text || '').trim();
+        update(id, { needs: text.split('\n')[0].slice(0, 120) });
+        // A draft is drawn by its own card under the line; a permission is the card (tagged) itself.
+        needsPosted = true;
+        post(
+          cur(),
+          'needs',
+          raw?.draftId ? endingOf(null, () => false, true).line : t('Needs you'),
+          raw?.draftId ? '' : text,
+          {
+            answer: raw,
+          },
+        );
+      }
+    },
+    exec: async (step, request, input) => {
+      await stepAcquire();
+      const s0 = clock();
+      setTaskContext({ id, name: cur().name });
+      try {
+        const r = await h.runStep(step, request, input, h.model);
+        // A step that goes through items is timed per item, so the estimate scales with them.
+        record(step.tool, clock() - s0);
+        console.log(`[task] step ${input.n}.${input.at} (${step.tool}) in ${clock() - s0} ms`);
+        return r;
+      } finally {
+        setTaskContext(null);
+        stepEnd();
+      }
+    },
+  }).catch((e) => {
+    console.log(`[task] run failed: ${errorLabel(e)}`);
+    return null;
+  });
+  const end = clock();
+  const now = cur();
+  if (!outcomes) {
+    update(id, { state: 'failed', error: t('Could not finish'), endedAt: end });
+    return;
+  }
+  if (stops.has(id)) {
+    update(id, { state: 'failed', error: t('Stopped'), endedAt: end });
+    return;
+  }
+  const failed = outcomes.length > 0 && outcomes[outcomes.length - 1].state === 'failed';
+  const text = resultText(
+    outcomes
+      .filter((o) => o.state === 'done' || o.state === 'waiting' || o.state === 'blocked')
+      .map((o) => o.result?.text ?? ''),
+    haltedText(outcomes),
+  );
+  const open = (drafts.get(id) ?? []).filter((d) => h.draftOpen(d));
+  record(STEPS_KIND, outcomes.length);
+  console.log(`[task] ${outcomes.map((o) => o.state).join(', ')} in ${end - t0} ms`);
+  const blocked = !!cur().blocked;
+  const state = failed ? 'failed' : open.length || blocked ? 'waiting' : 'done';
+  update(id, {
+    state,
+    endedAt: end,
+    result: text,
+    needs: open.length ? now.needs : undefined,
+    error: failed ? t('A step did not work') : undefined,
+    posted: true,
+  });
+  const lastDone = [...outcomes].reverse().find((o) => o.state === 'done' || o.state === 'waiting');
+  const ending = endingOf(
+    lastDone ? { tool: lastDone.step.tool, text: lastDone.result?.text ?? '' } : null,
+    (tool) => toolByName(tool)?.kind === 'action',
+    open.length > 0,
+  );
+  const web = (lastDone?.raw?.[0] as { web?: { title?: string; url?: string }[] } | undefined)?.web;
+  const sources = web?.flatMap((w) => (w.url ? [{ title: w.title ?? w.url, url: w.url }] : []));
+  if (sources?.length) update(id, { sources });
+  // A draft already drawn in the chat is not said twice.
+  if (failed || !needsPosted || ending.content)
+    post(
+      cur(),
+      'result',
+      failed ? t('A step did not work') : needsPosted ? t('Done') : ending.line,
+      ending.content,
+      { failed, sources },
+    );
+  if (open.length) watchDrafts();
+}
+
+/** A waiting task is done when its drafts have been sent or cancelled. */
+function watchDrafts() {
+  if (unsubscribeDrafts || !host) return;
+  unsubscribeDrafts = host.onDrafts?.(() => settleWaiting()) ?? null;
+}
+
+export function settleWaiting() {
+  const h = host;
+  if (!h) return;
+  for (const x of loadTasks()) {
+    if (x.state !== 'waiting' || x.blocked) continue;
+    const open = (drafts.get(x.id) ?? []).filter((d) => h.draftOpen(d));
+    if (!open.length) update(x.id, { state: 'done', needs: undefined });
+  }
+  if (!loadTasks().some((x) => x.state === 'waiting')) {
+    unsubscribeDrafts?.();
+    unsubscribeDrafts = null;
+  }
+}
+
+/** Tests. */
+export function resetTasksForTest() {
+  host = null;
+  listeners.clear();
+  posters.clear();
+  stops.clear();
+  running.clear();
+  drafts.clear();
+  unsubscribeDrafts = null;
+  setTaskContext(null);
+}
