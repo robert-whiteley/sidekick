@@ -288,6 +288,7 @@ const REVIEWED: Record<string, string[]> = {
     'clock() - s0',
     "outcomes.map((o) => o.state).join(', ')",
     'end - t0',
+    "stop.map((r) => r.tool).join(', ')",
   ],
   'src/engine/routines.ts': ['r.id'], // "r" + time + random, not what was said
   // src: " · N memories"; voiceMs: a time; why: a fixed reason (notSpokenWhy).
