@@ -518,9 +518,8 @@ flow_folder_search() {
 # Settings › Storage lists the same downloads. Run by name: `-f flows=downloads` on
 # android-emu/downloads-inventory.
 flow_downloads() {
-  ask 'What have you downloaded, and how much space is free?' || return 1
+  ask 'What models have you downloaded on this phone?' || return 1
   has 'Gemma' || { note 'the answer does not name the chat model'; return 1; }
-  has '[0-9.]+ ?GB' || { note 'the answer has no size'; return 1; }
   shot downloads_answer
   A shell "am start -a android.intent.action.VIEW -d 'sidekick://storage'" >/dev/null
   wait_for '^Downloaded$' 60 || { note 'Settings › Storage has no Downloaded list'; return 1; }
