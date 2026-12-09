@@ -401,7 +401,7 @@ const vttSeconds = (t: string) => {
 };
 
 /**
- * Captions as plain text with a time mark about once a minute: WebVTT, YouTube's caption XML
+ * Captions as plain text with a time mark about every 15 seconds (a minute's mark put "when is Priya mentioned" at 0:02, and the speech's own "5 o'clock" was answered instead): WebVTT, YouTube's caption XML
  * (`<text start>` or `<p t>`) and its JSON form. Lines repeated by rolling captions are kept once.
  */
 export function captionsText(raw: string): string {
@@ -453,7 +453,7 @@ export function captionsText(raw: string): string {
     if (!text) continue;
     if (c.at >= nextMark) {
       out.push(`\n[${clock(c.at)}] ${text}`);
-      nextMark = (Math.floor(c.at / 60) + 1) * 60;
+      nextMark = (Math.floor(c.at / 15) + 1) * 15;
     } else out.push(text);
   }
   return out.join(' ').replace(/ ?\n/g, '\n').trim();

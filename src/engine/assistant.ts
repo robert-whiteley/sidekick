@@ -1164,6 +1164,11 @@ async function answerRequest(
         // camera's "off" reply or an older photo (decide.ts doesn't offer either then).
         lookNow = !!o.look && !photoNow;
         lookWanted = lookArgs(o.look === true ? {} : o.look);
+        // A count with no live camera running looks back over the recorded glances, whatever tense
+        // the model took the question for (emulator video_count: "how many cars crossed" got
+        // earlier=false and a blind "no cars visible").
+        if (lookWanted.count && !lookWanted.earlier && !liveNow())
+          lookWanted = { ...lookWanted, earlier: true };
         lastPhotoWanted = !!o.lastPhoto && !photoNow;
         toolData = o.data ?? '';
         toolWithMemory = !!o.withMemory;
