@@ -87,7 +87,7 @@ the context: the first word is what can feel instant; the rest is the model's wr
    (its system prompt does not carry the sentence). The decide bench's referent cases use the short
    header too.
 
-**Scores** (model-benches, this branch against main, one run each): see the PR for the run.
+**Scores** (model-benches run 48384445631, this branch on 9 Dec, one run each, against main's runs the same day, 48381775437 and 48365176679): decide 194/223 (main 196; held out 37/46 against 38; "that"/"it"/"the latest" 30/36 against 29; follow-ups 13/15 both), fill 413/464 (main 414 and 412), context 95/106 (main 92 and 95), agent end to end step by step 23 of 41 (baseline 25; the run-to-run spread of the sampled model is a few cases), gate: the reply pass 11/12 follow-ups and 210/219 unrelated, unchanged. Held; no regression outside that spread.
 
 **Not measured, to do on a phone** (`docs/retest/claude-latency.md`): the three first-word times
 above, and the no-argument tool's `[decide] ... in 0 ms`. Next levers, each needing a bench round:
