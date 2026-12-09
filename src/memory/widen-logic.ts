@@ -227,7 +227,7 @@ export type Outcome<T> = {
 export function checkPrompt(question: string, found: string): string {
   return (
     `Request: ${question.trim().slice(0, 200)}\nFound: ${found.trim().slice(0, 300)}\n` +
-    'Is the found item exactly what the request asks for, not just something alike? Answer only yes or no.'
+    'Is the found item the thing the request is about (the same thing or kind of thing, even if named differently, such as a kitten and a cat, or a CV and a resume)? Answer no if it is a different thing. Answer only yes or no.'
   );
 }
 
