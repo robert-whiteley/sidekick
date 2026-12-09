@@ -9,7 +9,8 @@ import { Platform } from 'react-native';
 
 import type { Item, PlanStep } from '@/engine/agent-logic';
 
-import { answer, conversation, NOTES_MAY_MISS, startNewChat } from '@/engine/assistant';
+import { drained, resetTasksForTest } from '@/engine/tasks';
+import { answer, conversation, NOTES_MAY_MISS, setTasksOn, startNewChat } from '@/engine/assistant';
 import { beginRequest, continueAfter, endRequest } from '@/engine/continue-request';
 import { pendingRequests } from '@/engine/pending-request';
 import { FORGOTTEN_NOTE, FORGOTTEN_NOTE_MS, noteForgotten } from '@/integrations/forget-logic';
@@ -512,6 +513,10 @@ const asTwoParts = () =>
     reply: '2',
   });
 
+// The request's steps and parts run in the chat here; handoff to a task is tested in tasks-test.ts.
+beforeAll(() => setTasksOn(false));
+afterAll(() => setTasksOn(true));
+
 describe('a plan of steps that use each other', () => {
   const plan = (...lines: object[]) =>
     mockPlan.mockResolvedValueOnce({ plan: lines as PlanStep[], ms: 0, reply: 'plan' });
@@ -593,15 +598,18 @@ describe('a plan of steps that use each other', () => {
     expect(mockPlan).not.toHaveBeenCalled();
   });
 
-  it('a reply that is no plan falls back to the independent parts; "1" runs one request', async () => {
+  it('a reply that is no plan falls back to the independent parts', async () => {
     severalWords();
     asTwoParts();
     mockRunTool.mockResolvedValue({ kind: 'reply', text: 'ok' });
     await answer('Set an alarm for 7 and text Sam I am late', null, () => {});
     expect(mockSplit).toHaveBeenCalledTimes(1);
-    mockSplit.mockClear();
-    mockPlan.mockResolvedValueOnce({ plan: null, ms: 0, reply: '1' });
+  });
+
+  it('one word from the sorter is one request: the planner and the split are not asked', async () => {
+    sortedAs('email');
     await answer('Email Jo that Max and I will come', null, () => {});
+    expect(mockPlan).not.toHaveBeenCalled();
     expect(mockSplit).not.toHaveBeenCalled();
   });
 });
@@ -642,6 +650,41 @@ describe('several things in one request', () => {
     expect(mockDecide.mock.calls[2][1].previous).toEqual({ q: two[0], a: 'Alarm set for 07:00.' });
     // A part is never split again.
     expect(mockSplit).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for the parts even when the planner says it is one request, so none is left behind', async () => {
+    mockPlan.mockResolvedValueOnce({ plan: null, ms: 0, reply: '1' });
+    asTwo();
+    sortedSeveral();
+    mockRunTool
+      .mockResolvedValueOnce({ kind: 'reply', text: 'Alarm set for 07:00.' })
+      .mockResolvedValueOnce({ kind: 'reply', text: 'Text to Sam: I am late.' });
+    const r = await answer(`${two[0]} and ${two[1]}`, null, () => {});
+    expect(mockSplit).toHaveBeenCalledTimes(1);
+    expect(r.text).toBe('Alarm set for 07:00.\nText to Sam: I am late.');
+  });
+
+  it('with the real task host: parts run as requests of their own and the task ends, no hang', async () => {
+    setTasksOn(true);
+    try {
+      mockPlan.mockResolvedValueOnce({ plan: null, ms: 0, reply: '1' });
+      asTwo();
+      sortedSeveral();
+      mockRunTool
+        .mockResolvedValueOnce({ kind: 'reply', text: 'Alarm set for 07:00.' })
+        .mockResolvedValueOnce({ kind: 'reply', text: 'Text to Sam: I am late.' });
+      const r = await answer(`${two[0]} and ${two[1]}`, null, () => {});
+      expect(r.task).toBeDefined();
+      // The step holds the model's slot and asks as a request: it must not wait for itself.
+      await Promise.race([
+        drained(),
+        new Promise((_, no) => setTimeout(() => no(new Error('the task hung')), 5000)),
+      ]);
+      expect(mockRunTool).toHaveBeenCalledTimes(2);
+    } finally {
+      resetTasksForTest();
+      setTasksOn(false);
+    }
   });
 
   it('a part that fails is said, and the other still runs', async () => {

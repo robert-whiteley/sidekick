@@ -1,7 +1,7 @@
 # Retest on the Pixel 5: background tasks
 
 Nothing here was tried on a phone. The logic is unit-tested (`__tests__/tasks-test.ts`) and the
-emulator flows `tasks`, `tasks_limits` and `tasks_concurrency` (scripts/android-emu.sh) ran on CPU
+emulator flows `tasks`, `tasks_limits` and `tasks_concurrency` (scripts/android-emu.sh) ran on CPU, where two conversations do not run at once (serial)
 (docs/BENCH.md, "Background tasks"). Each item says what to read in the log (`adb logcat -s
 ReactNativeJS | grep '\[task\]'`).
 

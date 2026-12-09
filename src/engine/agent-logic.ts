@@ -64,6 +64,9 @@ export const ITEM_TOOLS = new Set(['find_on_phone', 'memory_search', 'last_photo
 /** The step that is the model itself: reads photos or text and says what is in it. */
 export const ASK_TOOL = 'ask';
 
+/** A step that is one part of a request that held several things: run as a request of its own. */
+export const PART_TOOL = 'request';
+
 /** More steps than this are never run, and a step runs for at most this many items. */
 export const MAX_STEPS = 6;
 export const MAX_ITEMS = 6;

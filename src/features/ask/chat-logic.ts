@@ -9,6 +9,7 @@ import type { ChatMedia } from '@/features/media/answer-media';
 import type { WebSource } from '@/web/lookup';
 
 import type { SentFile } from './composer-attachments';
+import type { TaskDone } from './TaskLine';
 
 /** A stored moment shown in the chat (the card opens it at `momentAt`); see answer-media.ts. */
 export type { ChatMedia };
@@ -70,6 +71,8 @@ export type ChatMessage = {
   picture?: { prompt: string };
   /** A button under the answer that opens a screen in the app (open: a found original). */
   link?: { label: string; href: string; open?: string };
+  /** A task that ended or needs the user: its compact line above the answer (TaskLine.tsx). */
+  taskDone?: TaskDone;
   /** What the reply added or found in another app: a button each, opening it there. */
   links?: { label: string; open: string }[];
   /**

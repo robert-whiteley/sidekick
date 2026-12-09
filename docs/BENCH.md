@@ -3725,6 +3725,46 @@ only with a file just found, so the pick is turned into a plain answer (decide.t
 tool's `attach` argument would handle it, but the sorter does not pick it. Not changed: a pick that
 cannot act now is not redirected in code, since the sorter's word is the model's decision.
 
+## Background tasks (9 Dec 2026, Android emulator, CPU)
+
+What was measured: `scripts/android-emu.sh` flows `tasks`, `tasks_limits` and `tasks_concurrency`
+(CI run 48339201651), the model on the emulator's CPU, so every number is slower than a Pixel 5 and
+nothing here says anything about heat or battery. Phone numbers: `docs/retest/background-tasks.md`.
+
+| Measure                                                                        | Result                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Handoff of "Work out 18% of 64 and text the answer to Sam"                     | handed off, 2 steps, estimate 63 s (guess before any timing), real 28 to 47 s                                                                                                                           |
+| Ten mixed requests sent at once                                                | 5 of 10 became tasks (the five "work out … and text/message …"), the timer, to-do, reminder, alarm and sum answered in the chat; 447 s from the first send to the last task end, 0 failed, nothing sent |
+| Peak memory over that flow                                                     | 2952 MB (2.9 GB, the model included; 2901 MB before the flow)                                                                                                                                           |
+| Thermal status                                                                 | 0 throughout (an emulator has no heat, to be read on a phone)                                                                                                                                           |
+| Chat first token, no task, chat waits for the step (before) / stops it (after) | 2.9 s / 1.6 s (the second pass is warmer: not an effect of the change)                                                                                                                                  |
+| Chat first token, 1 task running, before                                       | 1.6 s (the answer's own time to first token; the chat waited up to 12.8 s for the step first)                                                                                                           |
+| Chat first token, 3 tasks running, before                                      | 1.7 s (same: the wait came first)                                                                                                                                                                       |
+| Chat waiting for a task step, before                                           | 5 to 13 s                                                                                                                                                                                               |
+| Chat waiting, after: a planner pass is stopped                                 | 15 to 61 ms                                                                                                                                                                                             |
+| Chat waiting, after: a read step (calculate) is stopped                        | 3 to 7 s: the stop lands only when the model finishes the piece it is reading                                                                                                                           |
+| Chat waiting, after: a message step (an action) or a step near its usual time  | not stopped, 5 to 6 s (by design)                                                                                                                                                                       |
+| Two conversations on the one engine, alone / together                          | 2.0 + 2.0 s alone, 4.2 s together: serial. The engine runs one conversation at a time, so the scheduler's width is 1                                                                                    |
+
+Findings and limits:
+
+- The chat first-token numbers above hide the wait: the time before the chat's pass starts is the
+  `[task] chat waited N ms` line. After the change the wait is short only while a planner pass runs
+  (the pass between steps and the namer); a step in the middle of a model pass still takes seconds
+  to stop on this CPU, and an action step is never stopped.
+- The sorter says "several things" for a compound request about half of the time (agent bench: 22 of
+  41 end to end, 18 of 36 compound). When it does not, the request runs as one tool in the chat and the
+  rest is dropped, as before this change. When it does and the planner says one request, the parts
+  are asked for anyway and become the steps of a task.
+- A task step is 4 to 11 s on this CPU (the argument pass of each tool), a planner pass 2 to 3 s; the
+  estimate is the phone's own median of each after three runs (log: `[task] step N.M (tool) in N ms`).
+- The ten-at-once queue ran one task at a time: at width 1 ten two-step tasks take about ten minutes
+  here. No failure was seen up to ten.
+- Android's short foreground service lasts about 3 minutes and iOS gives about 30 s of background
+  time: a longer task is marked interrupted and can be run again from the step that was not done.
+- Prompt budgets: one sorter example was swapped (shorter), and the decide bench stayed at 197/223 and
+  fill at 412/464 (main: 196 to 203 and about 403/452).
+
 ## Deep research (9 Dec 2026, branch claude/deep-research)
 
 What it is: when a request needs depth ("give me a detailed analysis of X"), the model picks

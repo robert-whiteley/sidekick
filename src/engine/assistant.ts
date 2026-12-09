@@ -182,6 +182,7 @@ import { askStep, continueSteps, firstStep, judgeStep, planRequest } from './age
 import {
   AGENT_STEPWISE,
   ASK_TOOL,
+  PART_TOOL,
   type Done,
   guessedTools,
   type Item,
@@ -612,10 +613,15 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   if (opts?.routed) return answerRequest(...args);
   // The chat comes first: a task step running now ends before this starts (chat-priority.ts), and
   // the wait says so when it is more than a second. A step of a request is never made to wait.
-  const counted = !opts?.agentStep;
+  // A step of a task (a part run as a request of its own) holds a step slot: it never waits for
+  // itself behind the chat's gate.
+  const counted = !opts?.agentStep && !opts?.inTask;
   if (counted) {
-    const off = onChatWait((waiting) => {
-      if (waiting) opts?.onStatus?.(t('Finishing a task step, then answering…'));
+    const off = onChatWait((waiting, switching) => {
+      if (waiting)
+        opts?.onStatus?.(
+          switching ? t('Switching to your chat…') : t('Finishing a task step, then answering…'),
+        );
     });
     try {
       const waited = await chatEntry();
@@ -750,7 +756,7 @@ async function answerParts(
 }
 
 /** Whether compound requests go to the background (tasks.ts); off in a test that wants the loop in place. */
-let onlyTasks = false;
+let onlyTasks = true;
 export function setTasksOn(on: boolean) {
   onlyTasks = on;
 }
@@ -821,6 +827,7 @@ setNotifyDeps({
   },
 });
 setTaskHost({
+  cancel: () => SidekickNative.llmCancel(),
   runStep: (step, request, input) => {
     const ctx = taskContext();
     const off = (ctx && taskById(ctx.id)?.offRecord) ?? false;
@@ -915,7 +922,11 @@ async function execAgentStep(
 ): Promise<{ result: { text: string; items: Item[] }; raw: AnswerResult }> {
   const p0 = Date.now();
   let r: AnswerResult;
-  if (step.tool === ASK_TOOL) {
+  if (step.tool === PART_TOOL) {
+    // One part of a request that held several things: a request of its own (sorted, filled and
+    // confirmed as any), given what the part before it said.
+    r = await answer(step.do, null, onText, { ...opts, part: { previous }, inTask: true });
+  } else if (step.tool === ASK_TOOL) {
     const text = await askStep(request, input.items, onText);
     r = { ...blankAnswer(text), items: step.list ? linesAsItems(text) : undefined };
   } else {
@@ -1134,6 +1145,8 @@ async function answerRequest(
      * runs; [items] are the photos and files earlier steps found, for a message or email to carry.
      */
     agentStep?: { tool: string; items: Item[] };
+    /** Run by a task as one of its steps (not a chat answer): the chat gate does not apply. */
+    inTask?: boolean;
     /** A request that held several things: a part starts (the chat opens its own bubble). */
     onPart?: (index: number, of: number, question: string) => void;
     /** That part has ended, with its result. */
@@ -1849,9 +1862,22 @@ async function answerRequest(
               }
             : undefined,
         );
-      if (!photoNow && !(planned && /^\W*(1|done)\b/i.test(planned.reply))) {
+      // The sorter gave a word for each of several things: said "1" by the planner, they are still
+      // asked for as parts, so none is left behind (a calculation with a text after it ran only the sum).
+      if (!photoNow && (several || !(planned && /^\W*(1|done)\b/i.test(planned.reply)))) {
         const split = await splitRequest(question).catch(() => null);
         if (split) console.log(`[multi] ${split.parts.length} part(s) in ${split.ms} ms`);
+        // Several things to do is work for the background too: each part is a step of a task.
+        if (split && split.parts.length > 1 && !opts?.routine && onlyTasks)
+          return handOffTask(
+            split.parts.map((p) => ({ tool: PART_TOOL, do: p })),
+            question,
+            photoNow,
+            guess,
+            opts,
+            onText,
+            true,
+          );
         if (split && split.parts.length > 1)
           return answerParts(split.parts, onText, opts, follow ? last : undefined);
       }

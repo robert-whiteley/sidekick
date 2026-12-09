@@ -16,7 +16,7 @@
 import { t } from '@/i18n';
 import { type Done, type Item, type PlanStep, type StepResult } from './agent-logic';
 import { haltedText, runPlan, type StepInput, type StepOutcome } from './agent-run';
-import { setStepSlots, stepAcquire, stepEnd } from './chat-priority';
+import { setStepPreempt, setStepSlots, stepAcquire, stepEnd } from './chat-priority';
 import { errorLabel } from './log';
 import { setTaskContext } from './task-context';
 import {
@@ -25,6 +25,7 @@ import {
   endingOf,
   estimateMs,
   isActive,
+  measured,
   wantsNotify,
   PLAN_KIND,
   resultText,
@@ -37,6 +38,7 @@ import {
 } from './tasks-logic';
 import { holdForTasks, releaseTasks } from './tasks-hold';
 import { notifyTask } from './tasks-notify';
+import { PART_TOOL } from './agent-logic';
 import { toolByName } from './tools-logic';
 import { loadTasks, loadTimings, saveTasks, saveTimings } from './tasks-store';
 
@@ -66,6 +68,8 @@ export type TaskHost = {
   draftOpen: (id: string) => boolean;
   /** Called when any draft changes (sent, cancelled); returns how to stop listening. */
   onDrafts?: (cb: () => void) => () => void;
+  /** Stops the model pass running now (a chat answer is waiting for it). */
+  cancel?: () => void;
   /** Which model runs steps, for the log. */
   model?: string;
   now?: () => number;
@@ -165,13 +169,81 @@ export const timings = (): Timings => loadTimings();
 /** A tool that ran as a request of its own took this long (so a slow one is handed off next time). */
 export const recordStep = record;
 
-/** A first model pass the task's steps and planner share: one at a time, behind the chat. */
+/** A step running now, for [preemptSteps]. */
+type Running = { tool: string; s0: number; aborts: number; aborted: boolean };
+const active = new Set<Running>();
+let preemptOn = true;
+let preemptTimer: ReturnType<typeof setInterval> | null = null;
+/** A step is stopped for a chat answer at most this many times, then it is let finish. */
+const MAX_ABORTS = 3;
+/** A step this far through its usual time is let finish: stopping it would waste more than it saves. */
+const NEARLY_DONE = 0.7;
+const MIN_USUAL_MS = 2000;
+
+/** Tests and the bench: the chat stops a running step (on), or waits for it to end (off). */
+export function setPreempt(on: boolean) {
+  preemptOn = on;
+}
+
+function mayStop(r: Running): boolean {
+  // An action (a message, a call, a change) may already have started its effect: never stopped.
+  if (r.tool === PART_TOOL || toolByName(r.tool)?.kind === 'action' || r.aborts >= MAX_ABORTS)
+    return false;
+  // A step's usual time counts only when it is a model pass long (a tool timed alone on its own
+  // took a few ms and says nothing of the passes that fill it).
+  const usual = measured(loadTimings(), r.tool);
+  return usual === null || usual < MIN_USUAL_MS || clock() - r.s0 < usual * NEARLY_DONE;
+}
+
+/** A chat answer is waiting: stop the steps that may be stopped (they run again afterwards). */
+function preemptSteps(): boolean {
+  if (!preemptOn) return false;
+  const stop = [...active].filter(mayStop);
+  if (!stop.length) {
+    console.log(
+      `[task] chat first: nothing to stop (${active.size} running, ${[...active].map((r) => r.tool).join(', ') || 'none'})`,
+    );
+    return false;
+  }
+  stop.forEach((r) => (r.aborted = true));
+  console.log(`[task] chat first: stopped ${stop.map((r) => r.tool).join(', ')} to run again`);
+  // Asked again until the step has ended: a stop sent before the pass reached the model is lost.
+  host?.cancel?.();
+  if (!preemptTimer)
+    preemptTimer = setInterval(() => {
+      if (![...active].some((r) => r.aborted)) {
+        clearInterval(preemptTimer!);
+        preemptTimer = null;
+      } else host?.cancel?.();
+    }, 250);
+  return true;
+}
+setStepPreempt(preemptSteps);
+
+/**
+ * A model pass the task's planner and namer share (one at a time, behind the chat). A chat answer
+ * that arrives stops it and it runs again after: it only reads, so nothing is lost but the time.
+ */
 async function guarded<T>(fn: () => Promise<T>): Promise<T> {
-  await stepAcquire();
-  try {
-    return await fn();
-  } finally {
-    stepEnd();
+  let aborts = 0;
+  for (;;) {
+    await stepAcquire();
+    const run: Running = { tool: PLAN_KIND, s0: clock(), aborts, aborted: false };
+    active.add(run);
+    try {
+      const r = await fn();
+      if (run.aborted) {
+        aborts++;
+        continue;
+      }
+      return r;
+    } catch (e) {
+      if (!run.aborted) throw e;
+      aborts++;
+    } finally {
+      active.delete(run);
+      stepEnd();
+    }
   }
 }
 
@@ -434,18 +506,31 @@ async function runTask(id: string): Promise<void> {
       }
     },
     exec: async (step, request, input) => {
-      await stepAcquire();
-      const s0 = clock();
-      setTaskContext({ id, name: cur().name });
-      try {
-        const r = await h.runStep(step, request, input, h.model);
-        // A step that goes through items is timed per item, so the estimate scales with them.
-        record(step.tool, clock() - s0);
-        console.log(`[task] step ${input.n}.${input.at} (${step.tool}) in ${clock() - s0} ms`);
-        return r;
-      } finally {
-        setTaskContext(null);
-        stepEnd();
+      let aborts = 0;
+      for (;;) {
+        await stepAcquire();
+        const s0 = clock();
+        const run: Running = { tool: step.tool, s0, aborts, aborted: false };
+        active.add(run);
+        setTaskContext({ id, name: cur().name });
+        try {
+          const r = await h.runStep(step, request, input, h.model);
+          if (run.aborted) {
+            aborts++;
+            continue;
+          }
+          // A step that goes through items is timed per item, so the estimate scales with them.
+          record(step.tool, clock() - s0);
+          console.log(`[task] step ${input.n}.${input.at} (${step.tool}) in ${clock() - s0} ms`);
+          return r;
+        } catch (e) {
+          if (!run.aborted) throw e;
+          aborts++;
+        } finally {
+          active.delete(run);
+          setTaskContext(null);
+          stepEnd();
+        }
       }
     },
   }).catch((e) => {
@@ -526,6 +611,8 @@ export function settleWaiting() {
 /** Tests. */
 export function resetTasksForTest() {
   host = null;
+  active.clear();
+  preemptOn = true;
   listeners.clear();
   posters.clear();
   stops.clear();

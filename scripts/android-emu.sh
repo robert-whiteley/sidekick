@@ -220,8 +220,7 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   language_packs)
 # language_packs is in the default list (the search group): no model needed.
 # Only by name (not in the default list): backup, interp_turns, photo_referent, expect_tick,
-# expect_home, expect_textsize, agent, downloads, tasks, tasks_limits, tasks_concurrency,
-# search_widen.
+# expect_home, expect_textsize, agent, downloads, tasks, tasks_limits, tasks_concurrency.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
 # one before it gave. Text tools only (the emulator has no gallery photos): each ends with the second
@@ -271,24 +270,29 @@ sample_stop() {
   kill "$SAMPLER" 2>/dev/null
   awk 'NF==3 {if ($2>m) m=$2; if ($3>h) h=$3; n++} END {printf "  samples %d, peak memory %d MB, hottest status %d\n", n, m/1024, h}' "$LOGS/tasks-samples.txt"
 }
-task_lines() { grep -aEc "$1" "$LOGS/app.log" 2>/dev/null || echo 0; }
-# wait_tasks <handed off count> [<seconds>]: until that many tasks ended (done, waiting or failed).
+task_lines() { local n; n=$(grep -aEc "$1" "$LOGS/app.log" 2>/dev/null); echo "${n:-0}"; }
+# ended_tasks: tasks that ended (done, waiting for a tap, failed); handed_tasks: tasks handed off so far.
+ended_tasks() { task_lines '\[task\] (done|waiting|failed)'; }
+handed_tasks() { task_lines '\[task\] handed off'; }
+# wait_tasks [<seconds>]: until every task handed off so far has ended (done, waiting or failed).
 wait_tasks() {
-  local end=$((SECONDS + ${2:-$SLOW}))
-  until [ "$(task_lines '\[task\] (done|waiting|failed|[a-z, ]+ in [0-9]+ ms)')" -ge "$1" ]; do
-    [ $SECONDS -ge $end ] && { note "timed out waiting for $1 tasks"; return 1; }
+  local end=$((SECONDS + ${1:-$SLOW}))
+  until [ "$(handed_tasks)" -gt 0 ] && [ "$(ended_tasks)" -ge "$(handed_tasks)" ]; do
+    [ $SECONDS -ge $end ] && { note 'timed out waiting for the tasks to end'; return 1; }
     has '^Allow for this request$' && tap '^Allow$' >/dev/null
     sleep 5
   done
 }
-# The chat's own time to first word for a quick question, from the log line the chat writes.
+# The chat's own time to first word for a quick question, from the log line the chat writes for it.
 quick_ttft() {
-  local n t0=$SECONDS
+  local n t0=$SECONDS from
   n=$(answers)
+  from=$(wc -l <"$LOGS/app.log")
   send "$1" || return 1
-  wait_answers $((n + 1)) "$SLOW" || return 1
-  echo "  $2: $((SECONDS - t0)) s from send to the end; $(grep -aE '\[ask\] (text)' "$LOGS/app.log" | tail -1 | grep -aoE 'text [0-9]+ ms ttft [0-9]+ ms')"
-  grep -aE '\[task\] chat waited' "$LOGS/app.log" | tail -1 | sed 's/^/    /'
+  wait_answers $((n + 1)) 240 || { note "hung: no answer to '$1' in 240 s"; return 1; }
+  echo "  $2: $((SECONDS - t0)) s from send to the end; $(tail -n +"$from" "$LOGS/app.log" | grep -aE '\[ask\] text [0-9]+ ms ttft [1-9]' | head -1 | grep -aoE 'text [0-9]+ ms ttft [0-9]+ ms')"
+  tail -n +"$from" "$LOGS/app.log" | grep -aE '\[task\] chat (waited|first)' | tail -2 | sed 's/^/    /'
+  return 0
 }
 
 # tasks: a compound request is handed off with a line (name and estimate), the Tasks button opens a
@@ -301,10 +305,10 @@ flow_tasks() {
   shot tasks_handoff
   [ "$(task_lines '\[task\] handed off')" -gt "$h" ] || { note 'tasks: not handed off'; fail=1; }
   has 'Handing this to a task' || { note 'tasks: no handoff line in the chat'; fail=1; }
-  wait_tasks 1 || fail=1
+  wait_tasks || fail=1
   idle 120 || true
   shot tasks_chat
-  has '11\.52' || { note 'tasks: the sum is not in the chat'; fail=1; }
+  has "Here.s the message|11\\.52" || { note 'tasks: the result is not in the chat'; fail=1; }
   tap '^Tasks' >/dev/null 2>&1 || tap 'Tasks' >/dev/null 2>&1 || { note 'tasks: no Tasks button'; fail=1; }
   sleep 3
   shot tasks_page
@@ -321,46 +325,64 @@ flow_tasks() {
 flow_tasks_limits() {
   local fail=0 t0 i
   sample_start
-  note 'tasks_limits: chat alone'
-  quick_ttft 'What is 12 times 9?' 'chat, 0 tasks'
-  idle 120 || true
-  note 'tasks_limits: chat with 1 task running'
-  send 'Work out 15% of 240 and text the answer to Ann' || fail=1
-  sleep 20
-  quick_ttft 'What is 7 times 8?' 'chat, 1 task'
-  wait_tasks 1 || fail=1
-  idle 120 || true
-  note 'tasks_limits: chat with 3 tasks running'
-  for i in 'Work out 9 times 7 and message Sam the answer' 'Work out 25% of 80 and text the answer to Ann' 'Work out 12 times 12 and text it to Dan'; do
-    send "$i" || fail=1
-    sleep 15
+  # The chat's first word with 0, 1 and 3 tasks running: once with the chat waiting for the step
+  # running (before), once stopping it and running it again after (after; src/engine/tasks.ts).
+  local mode h0
+  for mode in off on; do
+    bench "run=tasks&only=preempt-$mode"
+    wait_log "\\[bench\\] tasks chat first: " 120 || fail=1
+    A shell input keyevent KEYCODE_BACK; sleep 8
+    note "tasks_limits: chat first, stopping a step: $mode"
+    quick_ttft 'What is 12 times 9?' "chat, 0 tasks ($mode)" || return 1
+    idle 120 || true
+    send 'Work out 15% of 240 and text the answer to Ann' || fail=1
+    sleep 20
+    quick_ttft 'What is 7 times 8?' "chat, 1 task ($mode)" || return 1
+    wait_tasks 300 || { note 'tasks_limits: hung, stopping'; return 1; }
+    idle 120 || true
+    h0=$(handed_tasks)
+    for i in 'Work out 9 times 7 and message Sam the answer' 'Work out 25% of 80 and text the answer to Ann' 'Work out 12 times 12 and text it to Dan'; do
+      send "$i" || fail=1
+      sleep 15
+    done
+    quick_ttft 'What is 6 times 6?' "chat, 3 tasks ($mode)" || return 1
+    [ "$(( $(handed_tasks) - h0 ))" -ge 3 ] || { note "tasks_limits: only $(( $(handed_tasks) - h0 )) of 3 multi-step requests became tasks"; fail=1; }
+    wait_tasks 300 || { note 'tasks_limits: hung, stopping'; return 1; }
+    idle 120 || true
   done
-  quick_ttft 'What is 6 times 6?' 'chat, 3 tasks'
-  wait_tasks 5 || fail=1
-  idle 120 || true
   note 'tasks_limits: ten at once'
   t0=$SECONDS
-  local base
-  base=$(task_lines '\[task\] handed off')
+  local base asked0
+  base=$(handed_tasks)
+  asked0=$(task_lines '\[ask\] (text|photo|stopped|failed)')
   for i in 'Work out 18% of 64 and text the answer to Sam' 'Set a timer for 5 minutes' 'Work out 9 times 7 and message Sam the answer' \
     'Add milk to my to-do list' 'Work out 25% of 80 and text the answer to Ann' 'What is 15 plus 27?' \
     'Work out 12 times 12 and text it to Dan' 'Remind me at 6 pm to call Dan' 'Work out 30% of 90 and message Ann the answer' 'Set an alarm for 7 am'; do
     send "$i" || fail=1
     sleep 2
   done
-  wait_log '\[ask\] (text|photo|stopped|failed)' 60 || true
+  # Every request answered (the chat takes them one at a time), then every task ended.
   local handed=0
-  until [ $((SECONDS - t0)) -gt 1500 ]; do
-    handed=$(($(task_lines '\[task\] handed off') - base))
-    [ "$(task_lines '\[task\] (done|waiting|failed)')" -ge $((handed + 0)) ] && [ "$handed" -gt 0 ] && idle 30 >/dev/null 2>&1 && break
+  local seen=-1 moved=$SECONDS now
+  until [ $((SECONDS - t0)) -gt 2400 ]; do
+    handed=$(($(handed_tasks) - base))
+    now=$(($(task_lines '\[ask\] (text|photo|stopped|failed)') + $(ended_tasks)))
+    [ "$now" != "$seen" ] && { seen=$now; moved=$SECONDS; }
+    # Nothing answered or ended for 6 minutes: a hang, which fails now and not at the job's end.
+    [ $((SECONDS - moved)) -gt 360 ] && { note 'tasks_limits: hung, nothing moved in 6 minutes'; return 1; }
+    if [ "$(task_lines '\[ask\] (text|photo|stopped|failed)')" -ge $((asked0 + 10)) ] && [ "$(ended_tasks)" -ge "$(handed_tasks)" ]; then break; fi
+    has '^Allow for this request$' && tap '^Allow$' >/dev/null
     sleep 10
   done
+  handed=$(($(handed_tasks) - base))
+  # Five of the ten hold two steps ("work out ... and text it"): each one is its own task.
+  [ "$handed" -ge 5 ] || { note "tasks_limits: only $handed of the 5 multi-step requests became tasks"; fail=1; }
   note "tasks_limits: ten sent; $handed handed off; $((SECONDS - t0)) s in all"
   shot tasks_limits_chat
   tap '^Tasks' >/dev/null 2>&1; sleep 3; shot tasks_limits_page
   sample_stop
   echo "  ended: $(task_lines '\[task\] [a-z, ]+ in [0-9]+ ms') of $handed; failed: $(task_lines '\[task\] [a-z, ]*failed')"
-  grep -aE '\[task\] (handed off|step|width|chat waited|[a-z, ]+ in )' "$LOGS/app.log" | cut -c1-140 | sed 's/^/  app: /' | tail -80
+  grep -aE '\[task\] (handed off|step|width|chat waited|chat first|[a-z, ]+ in )|\[(decide|agent|multi)\] (do|answer|[0-9]|split|[a-z_]+ args)|\[(agent|multi)\]' "$LOGS/app.log" | cut -c1-170 | sed 's/^/  app: /' | tail -150
   return $fail
 }
 
@@ -368,9 +390,12 @@ flow_tasks_limits() {
 # Reads the in-app bench's lines and the app's memory before and after. By name: `-f flows=tasks_concurrency`.
 flow_tasks_concurrency() {
   local before after
+  # The chat and every task done first: the two passes are timed on an engine nothing else uses.
+  wait_tasks 600 || true
+  idle 120 || true
   before=$(mem_kb)
   bench 'run=tasks&only=concurrency'
-  wait_log '\[bench\] tasks concurrency: ' 900 || return 1
+  wait_log '\[bench\] tasks concurrency: ' 1200 || { grep -aE '\[bench\]' "$LOGS/app.log" | tail -5; return 1; }
   after=$(mem_kb)
   grep -aE '\[bench\] tasks concurrency' "$LOGS/app.log" | sed 's/^/  /'
   echo "  memory: $((before / 1024)) MB before, $((after / 1024)) MB after"

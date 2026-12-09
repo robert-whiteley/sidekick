@@ -1,8 +1,9 @@
 /**
  * One model, and the chat comes first. A task step (tasks.ts) runs only while no chat answer is
- * being written, and a chat answer that arrives while a step is running waits for that step to
- * end (a step is one model pass or a few; an each-step is gated per photo, so the wait is one
- * photo's read). The wait says so only when it is longer than [SHOW_WAIT_MS].
+ * being written. A chat answer that arrives while a step is running first asks tasks.ts to stop
+ * that step (setStepPreempt: it does, and runs the step again afterwards, unless the step is an
+ * action or nearly done); otherwise it waits for the step to end (a step is one model pass or a
+ * few). The wait says so only when it is longer than [SHOW_WAIT_MS].
  *
  * A step that waits for the user's tap (a permission, a Send card) does not hold the chat: it
  * is waiting for the person, not using the model. Pure state with injected time; tested in
@@ -20,7 +21,12 @@ export function setStepSlots(n: number) {
 }
 let blocked: () => boolean = () => false;
 const waiters = new Set<() => void>();
-const listeners = new Set<(waiting: boolean) => void>();
+const listeners = new Set<(waiting: boolean, switching: boolean) => void>();
+let preempt: (() => boolean) | null = null;
+/** tasks.ts: stops the steps that may be stopped for a chat answer; true when it stopped any. */
+export function setStepPreempt(f: (() => boolean) | null) {
+  preempt = f;
+}
 
 /** Tests and the app: whether the step running now is only waiting on the user. */
 export function setStepBlockedProbe(f: (() => boolean) | null) {
@@ -47,7 +53,7 @@ export function chatEnd() {
 export const chatBusy = () => chats > 0;
 
 /** Called for a user question's wait: true while "Finishing a task step, then answering…" shows. */
-export function onChatWait(l: (waiting: boolean) => void): () => void {
+export function onChatWait(l: (waiting: boolean, switching: boolean) => void): () => void {
   listeners.add(l);
   return () => listeners.delete(l);
 }
@@ -76,16 +82,17 @@ export async function chatEntry(): Promise<number> {
   chatBegin();
   if (!stepRunning()) return 0;
   const t0 = Date.now();
+  const switching = preempt?.() ?? false;
   let shown = false;
   const timer = setTimeout(() => {
     shown = true;
-    listeners.forEach((l) => l(true));
+    listeners.forEach((l) => l(true, switching));
   }, SHOW_WAIT_MS);
   try {
     await until(() => !stepRunning());
   } finally {
     clearTimeout(timer);
-    if (shown) listeners.forEach((l) => l(false));
+    if (shown) listeners.forEach((l) => l(false, switching));
   }
   return Date.now() - t0;
 }
