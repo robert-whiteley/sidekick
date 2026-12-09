@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
+import { offerNewChat } from '@/engine/new-chat';
 
 import { continueAfter, resetContinue } from '@/engine/continue-request';
 import { notices } from '@/engine/notices';
@@ -1050,8 +1051,11 @@ test('New chat leaves the attachment behind', async () => {
   await fireEvent.press(screen.getByLabelText('Send'));
   expect(await screen.findByText('It is about cats.')).toBeTruthy();
   expect(screen.getByLabelText('Stop asking about this')).toBeTruthy();
-  await fireEvent.press(screen.getByLabelText('Menu'));
-  await fireEvent.press(screen.getByText('New chat'));
+  // New chat is no longer in the menu: it is the card the new_chat tool offers.
+  await act(async () => {
+    offerNewChat();
+  });
+  await fireEvent.press(await screen.findByText('New chat'));
   expect(screen.queryByLabelText('Stop asking about this')).toBeNull();
   expect(screen.queryByText(/notes\.pdf/)).toBeNull();
   mockAnswer.mockClear();

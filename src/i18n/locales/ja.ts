@@ -412,6 +412,7 @@ const table: Record<string, string> = {
     '音声チャット：交互に話します。聞いて、声で答えて、停止をタップするまでまた聞きます。上のコンテキストは別のもので、バックグラウンドで聞いたり見たりします。',
   'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
     '「見る」がオンです。コンテキストでオフにするまで、カメラ越しに見続けて、見たものを覚えます。下のカメラは写真を1枚撮るだけです。',
+  'Close the menu': 'メニューを閉じる',
 };
 
 export default table;

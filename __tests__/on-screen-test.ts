@@ -76,6 +76,7 @@ describe('every banner, sheet, dialog, toast and error text is on the list', () 
     const modals = all.filter((f) => /<Modal\b/.test(code(f.s))).map((f) => f.p);
     expect(modals.sort()).toEqual([
       'features/ask/AskScreen.tsx',
+      'features/ask/ChatHeader.tsx',
       'features/ask/ScreenCrop.tsx',
       'features/media/MomentPlayer.tsx',
       'ui/Dialog.tsx',

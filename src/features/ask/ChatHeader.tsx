@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { type ComponentRef, useRef, useState } from 'react';
+import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
 import { Icon, type IconName } from './Icon';
@@ -11,7 +11,7 @@ import { AppText, IconButton, radius, Sheet, space, SwitchRow, Tappable, useOnSc
 import { contextLabel } from './context-logic';
 
 /**
- * Top bar: menu (New chat, Memory, Live captions, Off the record), online state, then the
+ * Top bar: menu (Memory, Live captions, Off the record), online state, then the
  * continuous modes: spoken answers, live video, the ear (Listen: background wake word and notes),
  * Tasks and Settings. Voice chat (talk back and forth) and the one-off camera and mic are in the
  * composer at the bottom.
@@ -26,7 +26,6 @@ export function ChatHeader({
   webUsed,
   live = false,
   onToggleLive,
-  onNewChat,
   speakOn,
   speaking = false,
   onSpeaker,
@@ -46,8 +45,6 @@ export function ChatHeader({
   live?: boolean;
   /** Seeing: starts or stops live camera memory (continuous video). */
   onToggleLive?: () => void;
-  /** Clears the screen and starts the model on a fresh chat (memories stay). */
-  onNewChat?: () => void;
   /** "Speak answers" (Settings → Listening and voice) is on. */
   speakOn?: boolean;
   /** An answer is being read out now: the button stops it and mutes. */
@@ -60,6 +57,14 @@ export function ChatHeader({
   tasksProgress?: number;
 }) {
   const [menu, setMenu] = useState(false);
+  const [menuTop, setMenuTop] = useState(56);
+  const bar = useRef<ComponentRef<typeof View>>(null);
+  // The menu opens in its own layer under the bar: a tap outside it, Android back or the back
+  // swipe close it (onRequestClose).
+  const openMenu = () => {
+    bar.current?.measureInWindow((_x, y, _w, h) => setMenuTop(y + h));
+    setMenu(true);
+  };
   const [context, setContext] = useState(false);
   // iPhone apps can't listen in the background (ADR 0006): there, Context is seeing only.
   const hearingOk = Platform.OS !== 'ios';
@@ -79,6 +84,10 @@ export function ChatHeader({
     </Tappable>
   );
   useOnScreen(
+    'menu:open',
+    menu && 'Menu open: Memory, Live captions, Off the record (tap outside to close)',
+  );
+  useOnScreen(
     'banner:off-the-record',
     offRecord &&
       'Banner at the top: "Off the record: this chat won’t be saved · Leave" (tap to leave)',
@@ -86,11 +95,11 @@ export function ChatHeader({
   return (
     <View style={styles.wrap}>
       <View style={styles.barBox}>
-        <View style={styles.bar}>
+        <View ref={bar} style={styles.bar}>
           <IconButton
             name="menu"
             color={theme.icon}
-            onPress={() => setMenu((v) => !v)}
+            onPress={openMenu}
             accessibilityLabel={t('Menu')}
           />
           <OnlineBadge used={webUsed} />
@@ -168,19 +177,32 @@ export function ChatHeader({
             />
           </View>
         </View>
-        {menu ? (
+        <Modal
+          visible={menu}
+          transparent
+          animationType="none"
+          statusBarTranslucent
+          onRequestClose={() => setMenu(false)}
+        >
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setMenu(false)}
+            accessibilityLabel={t('Close the menu')}
+          />
           <View
             testID="header-menu"
-            style={[styles.menu, { backgroundColor: theme.card, borderColor: theme.border }]}
+            style={[
+              styles.menu,
+              { top: menuTop, backgroundColor: theme.card, borderColor: theme.border },
+            ]}
           >
-            {onNewChat ? item('New chat', 'edit', onNewChat) : null}
             {item('Memory', 'history', () => router.push('/memory'))}
             {item('Live captions', 'listen', () => router.push('/captions'))}
             {item(offRecord ? 'Leave Off the record' : 'Off the record', 'offRecord', () =>
               onOffRecord(!offRecord),
             )}
           </View>
-        ) : null}
+        </Modal>
       </View>
       <Sheet
         visible={context}
@@ -270,7 +292,6 @@ const styles = StyleSheet.create({
   barBox: { position: 'relative' },
   menu: {
     position: 'absolute',
-    top: '100%',
     left: 12,
     maxWidth: '90%',
     borderWidth: 1,

@@ -426,6 +426,7 @@ const table: Record<string, string> = {
     'Chat de voz: hablamos en ambos sentidos. Escucho, respondo en voz alta y vuelvo a escuchar hasta que toques Detener. El contexto de arriba es distinto: es mi oído y mi vista en segundo plano.',
   'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
     'La vista está activada: sigo mirando por la cámara y recuerdo lo que veo hasta que la desactives en Contexto. La cámara de abajo hace solo una foto.',
+  'Close the menu': 'Cerrar el menú',
 };
 
 export default table;

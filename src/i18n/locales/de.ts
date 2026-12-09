@@ -420,6 +420,7 @@ const table: Record<string, string> = {
     'Sprachchat: Wir sprechen hin und her. Ich höre zu, antworte laut und höre dann wieder zu, bis du auf Stopp tippst. Kontext oben ist etwas anderes: mein Hören und Sehen im Hintergrund.',
   'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
     'Sehen ist an: Ich schaue weiter durch die Kamera und merke mir, was ich sehe, bis du es unter Kontext ausschaltest. Die Kamera unten macht nur ein Foto.',
+  'Close the menu': 'Menü schließen',
 };
 
 export default table;
