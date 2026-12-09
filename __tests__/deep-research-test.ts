@@ -1,5 +1,6 @@
 import {
   assemble,
+  moreFacts,
   checkClaims,
   claimsOf,
   gapPrompt,
@@ -147,6 +148,27 @@ describe('timeline', () => {
   });
 });
 
+describe('more facts', () => {
+  test('notes the sections did not say, at most two a page, none twice', () => {
+    const notes: Note[] = [
+      { src: 0, date: '2025-03', text: 'The ceasefire collapsed after two days of talks in Doha.' },
+      { src: 0, text: 'Talks in Doha ended after two days when the ceasefire collapsed.' },
+      { src: 0, text: 'Mediators from Qatar and Egypt were present at the ceasefire talks.' },
+      { src: 0, text: 'The ceasefire talks resumed in Cairo in the following month.' },
+      { src: 1, text: 'Aid convoys reached the northern district for the first time in April.' },
+    ];
+    const m = moreFacts(
+      notes,
+      ['Aid convoys reached the northern district for the first time in April'],
+      'ceasefire talks',
+      6,
+    );
+    expect(m.filter((n) => n.src === 0).length).toBeLessThanOrEqual(2);
+    expect(m.some((n) => n.src === 1)).toBe(false);
+    expect(m.length).toBe(2);
+  });
+});
+
 describe('notes block and report', () => {
   const sources = [
     src('Ceasefire talks', 'https://news.example/a'),
@@ -175,6 +197,7 @@ describe('notes block and report', () => {
         overview: [{ text: 'It collapsed.', cites: [2], bullet: false }],
         details: [{ text: 'Doha talks failed', cites: [1, 2], bullet: true }],
         timeline: [],
+        more: [],
         sources,
         limits: 'Read 2 pages.',
         now: new Date('2026-12-08T00:00:00Z'),
@@ -242,7 +265,7 @@ describe('deepResearch', () => {
           ? '- 2011: The Sihwa plant in South Korea opened and produces 254 MW of electricity.'
           : '- 2024-05: The Severn estuary scheme was proposed again with a cost of 20 billion pounds.';
       if (prompt.includes('3 or 4 sentences'))
-        return 'Tidal power turns tides into electricity [1]. The UK has a proposed scheme [2]. Invented claim about Mars rovers [7].';
+        return 'The Sihwa plant in South Korea produces 254 MW of electricity [1]. The UK has a proposed scheme [2]. Invented claim about Mars rovers [7].';
       return '- The Sihwa plant opened in 2011 and produces 254 MW [1]\n- A Severn scheme was proposed at 20 billion pounds [2]\n- Tidal plants were first built in the moon [3]';
     }),
     search: jest.fn(async (q: string) => {
@@ -286,7 +309,9 @@ describe('deepResearch', () => {
     );
     expect(r.rounds).toBeGreaterThanOrEqual(2);
     expect(r.queries).toContain('tidal power costs 2026');
-    expect(r.text).toMatch(/Tidal power turns tides into electricity \[\d\]\./);
+    expect(r.text).toMatch(
+      /The Sihwa plant in South Korea produces 254 MW of electricity \[\d\]\./,
+    );
     // [7] points past the sources and the moon claim no page says: neither is shown.
     expect(r.text).not.toMatch(/Mars|moon|\[7\]/);
     expect(r.dropped).toBeGreaterThanOrEqual(1);

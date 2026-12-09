@@ -489,11 +489,36 @@ export function timeline(notes: Note[], max = 8): Note[] {
   return out.slice(out.length - max);
 }
 
+/**
+ * Facts from the notes that the sections and the timeline do not already say, the best matches
+ * for the request first, at most [max] and two from one page: the report's room for what the
+ * model's few lines left out. Each is a note, so its page is its citation by construction.
+ */
+export function moreFacts(notes: Note[], said: string[], topic: string, max = 6): Note[] {
+  const terms = termsOf(topic);
+  const rest = notes
+    .filter((n) => !said.some((t) => similar(t, n.text)))
+    .map((n) => ({ n, s: passageScore(`${n.date ?? ''} ${n.text}`, terms) + (n.date ? 0.4 : 0) }))
+    .sort((a, b) => b.s - a.s);
+  const out: Note[] = [];
+  for (const { n } of rest) {
+    if (out.length >= max) break;
+    if (out.filter((o) => o.src === n.src).length >= 2) continue;
+    if (out.some((o) => similar(o.text, n.text))) continue;
+    out.push(n);
+  }
+  return out.sort((a, b) =>
+    (a.date ? sortKey(a.date) : '9').localeCompare(b.date ? sortKey(b.date) : '9'),
+  );
+}
+
 export type ReportParts = {
   topic: string;
   overview: Claim[];
   details: Claim[];
   timeline: Note[];
+  /** Other facts from the notes, each with its own page. */
+  more: Note[];
   /** Every source read, in the order notes number them. */
   sources: WebSource[];
   limits: string;
@@ -520,6 +545,8 @@ export function assemble(p: ReportParts, urls: boolean): { text: string; web: We
   p.details.forEach((c) => use(c.cites));
   const tl = p.timeline.filter((n) => p.sources[n.src]);
   tl.forEach((n) => use([n.src + 1]));
+  const more = p.more.filter((n) => p.sources[n.src]);
+  more.forEach((n) => use([n.src + 1]));
   const num = (c: number) => order.indexOf(c) + 1;
   const parts: string[] = [];
   if (p.overview.length)
@@ -531,6 +558,12 @@ export function assemble(p: ReportParts, urls: boolean): { text: string; web: We
   if (tl.length >= 3)
     parts.push(
       `**Timeline**\n${tl.map((n) => `- ${n.date}: ${cited(n.text, [num(n.src + 1)])}`).join('\n')}`,
+    );
+  if (more.length)
+    parts.push(
+      `**More from the sources**\n${more
+        .map((n) => `- ${n.date ? `${n.date}: ` : ''}${cited(n.text, [num(n.src + 1)])}`)
+        .join('\n')}`,
     );
   if (p.limits) parts.push(`**Limits**\n${p.limits}`);
   const web = order.map((c, k) => ({ ...p.sources[c - 1], ref: k + 1 }));

@@ -31,6 +31,7 @@ import {
   GAP_MAX_TOKENS,
   keepSupported,
   limitsLine,
+  moreFacts,
   type Claim,
   type DeepProfile,
   type Note,
@@ -342,12 +343,14 @@ export async function deepResearch(
   status(deepProgress.writing);
   const w0 = clock();
   const sources = pages.map((p) => p.source);
+  // What a claim is checked against: the notes of the page it cites, which are all the model saw
+  // of it (checking against the whole page would let a claim made of common words pass).
   const evidence = pages.map(
     (p, i) =>
-      `${notes
+      `${p.source.title} ${notes
         .filter((n) => n.src === i)
-        .map((n) => n.text)
-        .join(' ')} ${p.text.slice(0, 40_000)}`,
+        .map((n) => `${n.date ?? ''} ${n.text}`)
+        .join(' ')}`,
   );
   const { text: block } = notesBlock(notes, sources, topic);
   const left = () => profile.ms - elapsed();
@@ -391,11 +394,17 @@ export async function deepResearch(
     now,
     mobile,
   });
+  const line = timeline(notes);
   const parts = {
     topic,
     overview,
     details,
-    timeline: timeline(notes),
+    timeline: line,
+    more: moreFacts(
+      notes,
+      [...overview, ...details].map((c) => c.text).concat(line.map((n) => n.text)),
+      topic,
+    ),
     sources,
     limits,
     now,

@@ -48,7 +48,7 @@ r = json.load(open(sys.argv[1]))
 for k in ("misses", "wrong"):
     for m in r.get(k, []) if isinstance(r, dict) else []:
         print("miss:", json.dumps(m, ensure_ascii=False)[:400])
-# Lines a bench wants in the log whole (the deep bench: one per report; artefacts can't be fetched from a cloud session).
+# Lines a bench wants in the log whole (the deep bench: one per report, as a cloud session cannot fetch artefacts).
 for line in r.get("log", []) if isinstance(r, dict) else []:
     print(line)
 ' "$OUT/result.json"
