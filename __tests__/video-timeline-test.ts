@@ -1,4 +1,4 @@
-import { pictureMatchLine, pictureMatches } from '@/video/timeline';
+import { pictureMatchLine, pictureMatches, evenMoments, parseThing } from '@/video/timeline';
 
 describe('pictureMatchLine', () => {
   // A unit vector pointing at [i] (a 4-number space is enough for cosine).
@@ -62,4 +62,20 @@ describe('the picture search over small pictures, against a neutral question', (
     const m = pictureMatches(pictures, [1, 0, 0]);
     expect(m.moments.length).not.toBe(5);
   });
+});
+
+test('the thing a question looks for is read from the model, none is nothing', () => {
+  expect(parseThing('gates')).toBe('gates');
+  expect(parseThing('"Traffic cones".')).toBe('Traffic cones');
+  expect(parseThing('none')).toBeNull();
+  expect(parseThing('')).toBeNull();
+});
+
+test('moments spread evenly when none stood out', () => {
+  const pics = Array.from({ length: 45 }, (_, i) => ({ atMs: i * 4000 }));
+  const m = evenMoments(pics, 8);
+  expect(m).toHaveLength(8);
+  expect(m[0]).toBe(0);
+  expect(m[7]).toBe(44 * 4000);
+  expect(evenMoments(pics.slice(0, 3), 8)).toHaveLength(3);
 });

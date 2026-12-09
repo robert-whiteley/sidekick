@@ -165,9 +165,15 @@ export type ResourceReadings = {
   upMs: number | null;
   /** A model download or switch in progress, or waiting, as one plain line (model-updates.ts). */
   update?: string | null;
+  /**
+   * What is downloaded, what could be, the free space and what can be freed (inventory-logic.ts
+   * inventoryLines): given, it says all that in place of the model and storage lines above.
+   */
+  inventory?: string[];
 };
 
-export function resourceLines(r: ResourceReadings): string[] {
+/** The older readings: models installed or not, storage by kind, the phone's free space. */
+function modelAndStorageLines(r: ResourceReadings): string[] {
   const out: string[] = [];
   const inst = r.models.filter((m) => m.installed);
   const model = (m: ModelRow) =>
@@ -189,6 +195,13 @@ export function resourceLines(r: ResourceReadings): string[] {
   );
   if (r.disk.total > 0)
     out.push(`Phone storage: ${bytesText(r.disk.free)} free of ${bytesText(r.disk.total)}`);
+  return out;
+}
+
+export function resourceLines(r: ResourceReadings): string[] {
+  const out: string[] = [];
+  if (r.inventory?.length) out.push(...r.inventory);
+  else out.push(...modelAndStorageLines(r));
   if (r.memoryNow && r.memoryNow > 0) {
     const bits = [`${bytesText(r.memoryNow)} now`];
     if (r.memoryPeak && r.memoryPeak > 0)

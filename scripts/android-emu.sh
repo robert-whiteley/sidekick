@@ -220,7 +220,7 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   language_packs)
 # language_packs is in the default list (the search group): no model needed.
 # Only by name (not in the default list): backup, interp_turns, photo_referent, expect_tick,
-# expect_home, expect_textsize, agent, search_widen.
+# expect_home, expect_textsize, agent, downloads, search_widen.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
 # one before it gave. Text tools only (the emulator has no gallery photos): each ends with the second
@@ -524,6 +524,20 @@ flow_search_widen() {
   ask 'Find my latest invoice from Acme today and tell me the total' 400 || return 1
   has '184[.,]5' || { note 'no 184.50 in the answer'; return 1; }
   shot search_widen
+}
+
+# downloads: "what have you downloaded" is answered from the inventory (src/engine/inventory.ts), and
+# Settings › Storage lists the same downloads. Run by name: `-f flows=downloads` on
+# android-emu/downloads-inventory.
+flow_downloads() {
+  ask 'What models have you downloaded on this phone?' || return 1
+  has 'Gemma' || { note 'the answer does not name the chat model'; return 1; }
+  shot downloads_answer
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://storage'" >/dev/null
+  wait_for '^Downloaded$' 60 || { note 'Settings › Storage has no Downloaded list'; return 1; }
+  has 'Gemma 4 E2B' || { note 'the Downloaded list does not name the chat model'; return 1; }
+  shot downloads_page
+  home || return 1
 }
 
 flow_send_queue() {

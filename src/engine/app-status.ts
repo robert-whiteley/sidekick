@@ -27,6 +27,8 @@ import {
   versionLines,
 } from './app-status-logic';
 import { isDownloaded } from './downloads';
+import { inventoryLines, inventorySummary } from './inventory-logic';
+import { readInventory } from './inventory';
 import { pageSettingLines } from './app-settings';
 import { noticeEntry } from './shown';
 import { screenWhere } from './shown-watch';
@@ -147,6 +149,13 @@ async function versionPart(): Promise<string> {
   );
 }
 
+/** The short downloads and space summary that rides along with the other help answers. Never throws. */
+export async function downloadsSummary(): Promise<string | undefined> {
+  return readInventory()
+    .then(inventorySummary)
+    .catch(() => undefined);
+}
+
 async function resourcesPart(): Promise<string> {
   /* eslint-disable @typescript-eslint/no-require-imports */
   const monitor = require('./storage-monitor') as typeof import('./storage-monitor');
@@ -154,6 +163,11 @@ async function resourcesPart(): Promise<string> {
   sampleMemory();
   const s = attempt(() => SidekickNative.appStatus?.() ?? null, null);
   const usage = await monitor.measureUsageNow().catch(() => null);
+  // What is downloaded, what could be, the free space and what can be freed: the same reading
+  // as Settings › Storage (inventory.ts), so both say the same.
+  const inventory = await readInventory()
+    .then(inventoryLines)
+    .catch(() => undefined);
   const ramMb = attempt(() => SidekickNative.getDeviceInfo().totalRamMb, 0);
   return statusPart(
     'resources',
@@ -173,6 +187,7 @@ async function resourcesPart(): Promise<string> {
       cpuMs: s && s.cpuMs >= 0 ? s.cpuMs : null,
       upMs: s && s.upMs > 0 ? s.upMs : null,
       update: attempt(updateLine, null),
+      inventory,
     }),
   );
 }

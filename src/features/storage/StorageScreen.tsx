@@ -27,6 +27,7 @@ import {
 } from '@/engine/storage-monitor';
 import { daysLabel, hoursLabel } from '@/features/settings/choice-logic';
 import { Page } from '@/features/settings/Page';
+import { DownloadsSection } from './DownloadsSection';
 import { st as row } from '@/features/settings/registry-text';
 import { useSettings } from '@/features/settings/useSettings';
 import { AppText, Button, chart, ChoiceRow, makeStyles, radius, Section, space } from '@/ui';
@@ -187,6 +188,8 @@ export function StorageScreen() {
           <AppText tone="muted">{formatBytes(report.usage[k])}</AppText>
         </View>
       ))}
+
+      <DownloadsSection onChanged={refresh} />
 
       <Section title="Forecast">
         <AppText>{report.forecast.text}</AppText>
