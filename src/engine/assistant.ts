@@ -178,6 +178,7 @@ import { askStep, continueSteps, firstStep, judgeStep, planRequest } from './age
 import {
   AGENT_STEPWISE,
   ASK_TOOL,
+  PART_TOOL,
   type Done,
   guessedTools,
   type Item,
@@ -882,7 +883,11 @@ async function execAgentStep(
 ): Promise<{ result: { text: string; items: Item[] }; raw: AnswerResult }> {
   const p0 = Date.now();
   let r: AnswerResult;
-  if (step.tool === ASK_TOOL) {
+  if (step.tool === PART_TOOL) {
+    // One part of a request that held several things: a request of its own (sorted, filled and
+    // confirmed as any), given what the part before it said.
+    r = await answer(step.do, null, onText, { ...opts, part: { previous } });
+  } else if (step.tool === ASK_TOOL) {
     const text = await askStep(request, input.items, onText);
     r = { ...blankAnswer(text), items: step.list ? linesAsItems(text) : undefined };
   } else {
@@ -1803,6 +1808,17 @@ async function answerRequest(
       if (!photoNow && !(planned && /^\W*(1|done)\b/i.test(planned.reply))) {
         const split = await splitRequest(question).catch(() => null);
         if (split) console.log(`[multi] ${split.parts.length} part(s) in ${split.ms} ms`);
+        // Several things to do is work for the background too: each part is a step of a task.
+        if (split && split.parts.length > 1 && !opts?.routine && onlyTasks)
+          return handOffTask(
+            split.parts.map((p) => ({ tool: PART_TOOL, do: p })),
+            question,
+            photoNow,
+            guess,
+            opts,
+            onText,
+            true,
+          );
         if (split && split.parts.length > 1)
           return answerParts(split.parts, onText, opts, follow ? last : undefined);
       }

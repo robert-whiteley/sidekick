@@ -326,11 +326,11 @@ flow_tasks_limits() {
   sample_start
   # The chat's first word with 0, 1 and 3 tasks running: once with the chat waiting for the step
   # running (before), once stopping it and running it again after (after; src/engine/tasks.ts).
-  local mode
+  local mode h0
   for mode in off on; do
     bench "run=tasks&only=preempt-$mode"
     wait_log "\\[bench\\] tasks chat first: " 120 || fail=1
-    A shell input keyevent KEYCODE_BACK; sleep 3
+    A shell input keyevent KEYCODE_BACK; sleep 8
     note "tasks_limits: chat first, stopping a step: $mode"
     quick_ttft 'What is 12 times 9?' "chat, 0 tasks ($mode)"
     idle 120 || true
@@ -339,11 +339,13 @@ flow_tasks_limits() {
     quick_ttft 'What is 7 times 8?' "chat, 1 task ($mode)"
     wait_tasks || fail=1
     idle 120 || true
+    h0=$(handed_tasks)
     for i in 'Work out 9 times 7 and message Sam the answer' 'Work out 25% of 80 and text the answer to Ann' 'Work out 12 times 12 and text it to Dan'; do
       send "$i" || fail=1
       sleep 15
     done
     quick_ttft 'What is 6 times 6?' "chat, 3 tasks ($mode)"
+    [ "$(( $(handed_tasks) - h0 ))" -ge 3 ] || { note "tasks_limits: only $(( $(handed_tasks) - h0 )) of 3 multi-step requests became tasks"; fail=1; }
     wait_tasks || fail=1
     idle 120 || true
   done
@@ -367,12 +369,14 @@ flow_tasks_limits() {
     sleep 10
   done
   handed=$(($(handed_tasks) - base))
+  # Five of the ten hold two steps ("work out ... and text it"): each one is its own task.
+  [ "$handed" -ge 5 ] || { note "tasks_limits: only $handed of the 5 multi-step requests became tasks"; fail=1; }
   note "tasks_limits: ten sent; $handed handed off; $((SECONDS - t0)) s in all"
   shot tasks_limits_chat
   tap '^Tasks' >/dev/null 2>&1; sleep 3; shot tasks_limits_page
   sample_stop
   echo "  ended: $(task_lines '\[task\] [a-z, ]+ in [0-9]+ ms') of $handed; failed: $(task_lines '\[task\] [a-z, ]*failed')"
-  grep -aE '\[task\] (handed off|step|width|chat waited|[a-z, ]+ in )' "$LOGS/app.log" | cut -c1-140 | sed 's/^/  app: /' | tail -80
+  grep -aE '\[task\] (handed off|step|width|chat waited|chat first|[a-z, ]+ in )|\[(decide|agent|multi)\] (do|answer|[0-9]|split|[a-z_]+ args)|\[(agent|multi)\]' "$LOGS/app.log" | cut -c1-170 | sed 's/^/  app: /' | tail -150
   return $fail
 }
 

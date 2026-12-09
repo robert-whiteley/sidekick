@@ -38,6 +38,7 @@ import {
 } from './tasks-logic';
 import { holdForTasks, releaseTasks } from './tasks-hold';
 import { notifyTask } from './tasks-notify';
+import { PART_TOOL } from './agent-logic';
 import { toolByName } from './tools-logic';
 import { loadTasks, loadTimings, saveTasks, saveTimings } from './tasks-store';
 
@@ -185,7 +186,8 @@ export function setPreempt(on: boolean) {
 
 function mayStop(r: Running): boolean {
   // An action (a message, a call, a change) may already have started its effect: never stopped.
-  if (toolByName(r.tool)?.kind === 'action' || r.aborts >= MAX_ABORTS) return false;
+  if (r.tool === PART_TOOL || toolByName(r.tool)?.kind === 'action' || r.aborts >= MAX_ABORTS)
+    return false;
   const usual = measured(loadTimings(), r.tool);
   return usual === null || clock() - r.s0 < usual * NEARLY_DONE;
 }
@@ -194,7 +196,12 @@ function mayStop(r: Running): boolean {
 function preemptSteps(): boolean {
   if (!preemptOn) return false;
   const stop = [...active].filter(mayStop);
-  if (!stop.length) return false;
+  if (!stop.length) {
+    console.log(
+      `[task] chat first: nothing to stop (${active.size} running, ${[...active].map((r) => r.tool).join(', ') || 'none'})`,
+    );
+    return false;
+  }
   stop.forEach((r) => (r.aborted = true));
   console.log(`[task] chat first: stopped ${stop.map((r) => r.tool).join(', ')} to run again`);
   // Asked again until the step has ended: a stop sent before the pass reached the model is lost.
@@ -210,13 +217,30 @@ function preemptSteps(): boolean {
 }
 setStepPreempt(preemptSteps);
 
-/** A first model pass the task's steps and planner share: one at a time, behind the chat. */
+/**
+ * A model pass the task's planner and namer share (one at a time, behind the chat). A chat answer
+ * that arrives stops it and it runs again after: it only reads, so nothing is lost but the time.
+ */
 async function guarded<T>(fn: () => Promise<T>): Promise<T> {
-  await stepAcquire();
-  try {
-    return await fn();
-  } finally {
-    stepEnd();
+  let aborts = 0;
+  for (;;) {
+    await stepAcquire();
+    const run: Running = { tool: PLAN_KIND, s0: clock(), aborts, aborted: false };
+    active.add(run);
+    try {
+      const r = await fn();
+      if (run.aborted) {
+        aborts++;
+        continue;
+      }
+      return r;
+    } catch (e) {
+      if (!run.aborted) throw e;
+      aborts++;
+    } finally {
+      active.delete(run);
+      stepEnd();
+    }
   }
 }
 

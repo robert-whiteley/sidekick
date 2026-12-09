@@ -698,7 +698,7 @@ const SEVERAL_LINE =
 /** Made up: two things, a question with a thing, and one thing with "and" in it. */
 const SEVERAL_EXAMPLES: [string, string][] = [
   ['Turn on the torch and call Mum', 'phone_setting, call'],
-  ["What's the capital of Peru, and start a 5 minute timer", 'answer, timer'],
+  ['Work out 9 times 7 and text Ana', 'calculate, message'],
   ['Email Jo that Max and I will come on Sunday', 'email'],
   ['Find the photo of the boiler and send it to Pat', 'find_on_phone, message'],
   ['Text Ana the weather for Friday', 'weather, message'],

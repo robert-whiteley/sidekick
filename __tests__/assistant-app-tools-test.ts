@@ -512,9 +512,11 @@ const asTwoParts = () =>
     reply: '2',
   });
 
+// The request's steps and parts run in the chat here; handoff to a task is tested in tasks-test.ts.
+beforeAll(() => setTasksOn(false));
+afterAll(() => setTasksOn(true));
+
 describe('a plan of steps that use each other', () => {
-  beforeAll(() => setTasksOn(false));
-  afterAll(() => setTasksOn(true));
   const plan = (...lines: object[]) =>
     mockPlan.mockResolvedValueOnce({ plan: lines as PlanStep[], ms: 0, reply: 'plan' });
   const severalWords = () =>
