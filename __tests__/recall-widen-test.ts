@@ -65,7 +65,7 @@ test('retry off: the look as it was, nothing today', async () => {
 });
 
 test('another way to say it: the model chooses, and the frames are searched again', async () => {
-  const plan = jest.fn(async () => 'source: camera\nquery: locomotive');
+  const plan = jest.fn(async () => '1 locomotive');
   const d = deps({ plan });
   // The first words find nothing anywhere; the rephrased ones do.
   let q = '';
@@ -84,7 +84,7 @@ test('another way to say it: the model chooses, and the frames are searched agai
 });
 
 test('another place: the phone’s gallery, when the model says so', async () => {
-  const plan = jest.fn(async () => 'source: gallery\nquery: train');
+  const plan = jest.fn(async () => '2 train');
   const gallery = jest.fn(async () => ({ path: '/g/train.jpg', at: train.at, strong: true }));
   const d = deps({ plan, gallery, nearest: async () => crowd, nearestFast: async () => crowd });
   const r = await recallContext(
@@ -97,7 +97,7 @@ test('another place: the phone’s gallery, when the model says so', async () =>
 });
 
 test('nothing anywhere: it says so, with what was tried, and shows no invented match', async () => {
-  const plan = jest.fn(async () => 'source: none\nquery: -');
+  const plan = jest.fn(async () => '3');
   const d = deps({ plan, nearest: async () => crowd, nearestFast: async () => crowd });
   const r = await recallContext(
     'latest photo of a unicorn',
@@ -111,7 +111,7 @@ test('nothing anywhere: it says so, with what was tried, and shows no invented m
 
 test('model checks in a wider look stay inside the budget', async () => {
   const look = jest.fn(async () => 'No');
-  const plan = jest.fn(async () => 'source: camera\nquery: another');
+  const plan = jest.fn(async () => '1 another');
   const d = deps({ plan, look, nearest: async () => crowd, nearestFast: async () => crowd });
   await recallContext('x', lookArgs({ earlier: true, thing: 'zzz', when: 'today' }), d);
   expect(plan.mock.calls.length + look.mock.calls.length).toBeLessThanOrEqual(2 + 3);

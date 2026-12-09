@@ -173,36 +173,72 @@ export const mayAsk = (b: Budget) => b.used < b.calls && b.clock() - b.started <
 /** The model's choice of what to try next. */
 export type Plan = { source: SourceName | 'none'; query: string };
 
+/** The options the model chooses from: the first source said another way, the others, or none. */
+export function planOptions(first: SourceName, open: SourceName[]): (SourceName | 'none')[] {
+  return [first, ...open.filter((s) => s !== first), 'none'];
+}
+
 /**
- * The prompt that asks the model what to try after the searches found nothing. [tried] are the
- * searches made (source and words), [open] the sources it may name. Small: it is only asked
- * when a search came up empty.
+ * The prompt that asks the model what to try after the searches found nothing: a numbered menu
+ * and the words to try (a small model follows "a number, then words" where it ignored a labelled
+ * two-line form: 0 of 10 in the first bench run). [tried] are the searches made. Small: it is
+ * only asked when a search came up empty.
  */
-export function planPrompt(question: string, tried: string[], open: SourceName[]): string {
+export function planPrompt(
+  question: string,
+  tried: string[],
+  open: SourceName[],
+  first: SourceName = open[0],
+): string {
+  const options = planOptions(first, open);
   return (
-    `A search for this request found nothing.\nRequest: ${question.trim().slice(0, 200)}\n` +
+    `Nothing was found for this request.\nRequest: ${question.trim().slice(0, 200)}\n` +
     `Already searched: ${tried.join('; ')}.\n` +
-    `Sources left: ${open.map((s) => `${s} (${SOURCE_WORDS[s]})`).join(', ')}.\n` +
-    'Reply with two lines.\nsource: one of ' +
-    `${[...open, 'none'].join(', ')} (none if it is probably not kept anywhere)\n` +
-    'query: 2 to 4 words that say the same thing another way: a synonym, or what it would show or say.'
+    'What should be tried next? Reply with one line: the number, then 2 to 4 other words for the thing (a synonym, or what it would show or say).\n' +
+    options
+      .map((o, i) =>
+        o === 'none'
+          ? `${i + 1}. nowhere: it is probably not kept`
+          : o === first
+            ? `${i + 1}. ${SOURCE_WORDS[o]}, with other words`
+            : `${i + 1}. ${SOURCE_WORDS[o]}`,
+      )
+      .join('\n') +
+    '\nExample: 2 young sheep'
   );
 }
 
 export const PLAN_SYSTEM =
-  'You help a phone assistant search again. Answer only with the two lines asked for.';
+  'You help a phone assistant search again. Answer with one line: a number, then a few words.';
 
-/** The model's reply as a plan, or null when it did not follow the format. */
-export function parsePlan(reply: string, open: SourceName[]): Plan | null {
-  const source = /^\W*source\W*:\s*([a-z]+)/im.exec(reply)?.[1]?.toLowerCase();
-  const query = /^\W*query\W*:\s*(.+)$/im
-    .exec(reply)?.[1]
-    ?.trim()
-    .replace(/^["'“]|["'”.]+$/g, '');
-  if (source === 'none') return { source: 'none', query: '' };
-  const named = (open as string[]).includes(source ?? '') ? (source as SourceName) : null;
-  if (!named) return null;
-  return { source: named, query: (query ?? '').slice(0, 80) };
+/**
+ * The model's reply as a plan: its number picks the option (planOptions), the rest of the line is
+ * the words. A reply with words and no number is the first source with those words; anything
+ * longer or empty is no plan.
+ */
+export function parsePlan(
+  reply: string,
+  open: SourceName[],
+  first: SourceName = open[0],
+): Plan | null {
+  const line = reply.trim().split('\n')[0]?.trim() ?? '';
+  const options = planOptions(first, open);
+  const m = /^\W*(\d)\b\W*(.*)$/.exec(line);
+  const clean = (t: string) =>
+    t
+      .trim()
+      .replace(/^["'“]+|["'”.]+$/g, '')
+      .slice(0, 80);
+  if (m) {
+    const option = options[Number(m[1]) - 1];
+    if (!option) return null;
+    return option === 'none'
+      ? { source: 'none', query: '' }
+      : { source: option, query: clean(m[2]) };
+  }
+  if (/^\W*(none|nowhere)\b/i.test(line)) return { source: 'none', query: '' };
+  const words = clean(line);
+  return words && words.split(/\s+/).length <= 6 ? { source: first, query: words } : null;
 }
 
 export type Outcome<T> = {
@@ -287,8 +323,8 @@ export async function searchWithRetry<T>(a: {
     const open = (Object.keys(sources) as SourceName[]).filter((s) => sources[s]);
     budget.used++;
     calls++;
-    const reply = await ask(planPrompt(a.question, tried, open)).catch(() => '');
-    const plan = parsePlan(reply, open);
+    const reply = await ask(planPrompt(a.question, tried, open, first)).catch(() => '');
+    const plan = parsePlan(reply, open, first);
     if (!plan || plan.source === 'none') break;
     const query = plan.query || a.query;
     const r = await run(
