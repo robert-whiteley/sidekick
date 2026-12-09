@@ -109,16 +109,15 @@ export const CONTROLS: GuideControl[] = [
   {
     id: 'menu',
     says:
-      'Menu button (top left): New chat (clears the conversation on screen; memories stay), ' +
-      'Memory, Live captions (what people say, as large text) and Off the record (a chat that ' +
-      'is not saved).',
+      'More button (top right): Memory, Live captions (what people say, as large text), ' +
+      'Settings and About. Off the record (a chat that is not saved) is the rounded button ' +
+      'at the top left.',
     file: HEADER,
     marks: [
-      "accessibilityLabel={t('Menu')}",
-      "item('New chat'",
-      "item('Memory'",
-      "item('Live captions'",
-      "'Off the record'",
+      "accessibilityLabel={t('More')}",
+      "accessibilityLabel={t('Off the record')}",
+      "t('Memory')",
+      "t('Live captions')",
     ],
   },
   {
@@ -141,9 +140,9 @@ export const CONTROLS: GuideControl[] = [
   },
   {
     id: 'settings',
-    says: 'Cog button (top right): Settings.',
+    says: 'Settings: in the More button (top right).',
     file: HEADER,
-    marks: ["accessibilityLabel={t('Settings')}"],
+    marks: ["t('Settings')"],
   },
   {
     id: 'live-badge',

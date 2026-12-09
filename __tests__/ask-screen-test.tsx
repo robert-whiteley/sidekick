@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
+import { offerNewChat } from '@/engine/new-chat';
 
 import { continueAfter, resetContinue } from '@/engine/continue-request';
 import { notices } from '@/engine/notices';
@@ -36,8 +37,8 @@ jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: jest.fn() }));
 jest.mock('@/features/ask/chat-history', () => ({
   loadChatHistory: async () => [
-    { id: 'h1q', role: 'user', text: 'where did I park?', at: 1 },
-    { id: 'h1a', role: 'assistant', text: 'Level 2, by the lift.', at: 1 },
+    { id: 'h1q', role: 'user', text: 'where did I park?', at: Date.now() - 60_000 },
+    { id: 'h1a', role: 'assistant', text: 'Level 2, by the lift.', at: Date.now() - 60_000 },
   ],
 }));
 jest.mock('@/engine/assistant', () => ({
@@ -542,7 +543,7 @@ test('the first press on Listen explains it once, above the chat; a message sent
     await fireEvent.press(screen.getByLabelText('Hearing'));
     expect(await screen.findByText(/^Listen is on with Instructions only: /)).toBeTruthy();
     // Fixed above the chat, not among the messages.
-    const drawn = JSON.stringify(screen.toJSON());
+    const drawn = JSON.stringify(screen.toJSON(), (k, v) => (k === '_owner' ? undefined : v));
     expect(drawn.indexOf('Listen is on with Instructions only: ')).toBeLessThan(
       drawn.indexOf('Level 2, by the lift.'),
     );
@@ -1050,8 +1051,11 @@ test('New chat leaves the attachment behind', async () => {
   await fireEvent.press(screen.getByLabelText('Send'));
   expect(await screen.findByText('It is about cats.')).toBeTruthy();
   expect(screen.getByLabelText('Stop asking about this')).toBeTruthy();
-  await fireEvent.press(screen.getByLabelText('Menu'));
-  await fireEvent.press(screen.getByText('New chat'));
+  // New chat is no longer in the menu: it is the card the new_chat tool offers.
+  await act(async () => {
+    offerNewChat();
+  });
+  await fireEvent.press(await screen.findByText('New chat'));
   expect(screen.queryByLabelText('Stop asking about this')).toBeNull();
   expect(screen.queryByText(/notes\.pdf/)).toBeNull();
   mockAnswer.mockClear();

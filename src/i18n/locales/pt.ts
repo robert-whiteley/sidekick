@@ -138,7 +138,6 @@ const table: Record<string, string> = {
   'Maps and directions: Open directions': 'Mapas e rotas: Abrir rotas',
   'Measure the AI chip again': 'Medir o chip de IA de novo',
   Memory: 'Memória',
-  Menu: 'Menu',
   'Messages: Read new messages when asked': 'Mensagens: Ler novas mensagens quando eu pedir',
   'Messages: Read texts and send them directly (when Sidekick is your assistant)':
     'Mensagens: Ler SMS e enviá-los diretamente (quando o Sidekick é seu assistente)',
@@ -423,6 +422,14 @@ const table: Record<string, string> = {
     'Chat de voz: falamos à vez. Ouço, respondo em voz alta e volto a ouvir até tocares em Parar. O contexto no topo é diferente: é a minha audição e visão em segundo plano.',
   'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
     'A visão está ligada: continuo a olhar pela câmara e lembro-me do que vejo, até a desligares em Contexto. A câmara em baixo tira só uma foto.',
+  More: 'Mais',
+  'Live captions': 'Legendas em direto',
+  'What Sidekick remembers: you, people, notes, timeline.':
+    'Do que o Sidekick se lembra: tu, pessoas, notas, cronologia.',
+  'Subtitles of speech or phone sound on screen, right now. Not saved like Context.':
+    'Legendas no ecrã da fala ou do som do telemóvel, agora mesmo. Não são guardadas como o contexto.',
+  'Nothing in this chat is saved while it is on':
+    'Enquanto estiver ligado, nada deste chat é guardado',
 };
 
 export default table;

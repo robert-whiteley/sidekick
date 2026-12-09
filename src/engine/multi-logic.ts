@@ -57,7 +57,7 @@ export const SPLIT_SYSTEM =
   'that names several people, items or details: reply with only 1.\n' +
   'When it asks for two or more things that the phone would do or answer separately, reply ' +
   'with how many, then each thing as its own complete request on its own line, in the order ' +
-  "asked, in the request's own words and language, with the thing named where the request " +
+  "asked (never one it does not ask for), in the request's own words and language, with the thing named where the request " +
   'says "it", "that" or "the same". Nothing else.\n\n' +
   SPLIT_EXAMPLES.map(([q, parts]) => `${splitCase(q)}\n${splitReply(parts)}`).join('\n\n');
 

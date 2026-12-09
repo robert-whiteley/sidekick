@@ -18,8 +18,10 @@ import {
   messageOfMoment,
   onJumpRequest,
   openingView,
+  openingViewOf,
   quoteOf,
   requestJump,
+  sessionDivider,
   snippetAround,
   visibleFrom,
 } from '@/features/ask/fresh-view';
@@ -60,6 +62,12 @@ describe('the gap that opens the chat clean', () => {
     expect(openingView(lastTurnAt(turns), now)).toBe('fresh');
     expect(openingView(lastTurnAt([{ at: now - H / 2 }]), now)).toBe('recent');
     expect(openingView(lastTurnAt([]), now)).toBe('recent');
+  });
+  test('the newest saved message counts when the chat state is empty or stale', () => {
+    expect(openingViewOf(undefined, now - 30 * H, now)).toBe('fresh');
+    expect(openingViewOf(now - 30 * H, now - 10 * 60_000, now)).toBe('recent');
+    expect(openingViewOf(now - 10 * 60_000, now - 30 * H, now)).toBe('recent');
+    expect(openingViewOf(undefined, undefined, now)).toBe('recent');
   });
   test('a clean view hides what came before it and shows what is said after', () => {
     const items = [{ at: 1 }, { at: 5 }, { at: 9 }];
@@ -226,4 +234,21 @@ describe('recall returns the exchange with its id', () => {
 test('messages keep their saved id, so a recalled one is found', () => {
   const m: ChatMessage | undefined = all.find((x) => x.momentId === 60 && x.role === 'user');
   expect(m?.text).toBe('question 60');
+});
+
+describe('the divider between earlier chat and this conversation', () => {
+  const now = at('2026-12-09T15:00:00');
+  test('says when the earlier chat ended, with the day', () => {
+    const start = at('2026-12-09T14:50:00');
+    const d = sessionDivider([{ at: at('2026-12-08T18:21:00') }, { at: start + 1000 }], start, now);
+    expect(d?.at).toBe(start);
+    expect(d?.label).toMatch(/18[:.]21|6[:.]21/);
+    expect(d?.label.startsWith('Yesterday')).toBe(true);
+    const same = sessionDivider([{ at: at('2026-12-09T09:10:00') }], start, now);
+    expect(same?.label.startsWith('Today')).toBe(true);
+  });
+  test('none without a pause or without earlier chat', () => {
+    expect(sessionDivider([{ at: 5 }], null, now)).toBeNull();
+    expect(sessionDivider([{ at: now }], now - 1000, now)).toBeNull();
+  });
 });

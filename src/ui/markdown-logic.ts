@@ -36,7 +36,7 @@ const TASK = /^\[( |x|X)\]\s+(.*)$/;
 const FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([\w+#.-]*)/;
 
 /** Only these open from a tap (in the phone's browser or mail app); anything else stays text. */
-const SAFE_LINK = /^(https?:\/\/|mailto:)/i;
+const SAFE_LINK = /^(https?:\/\/|mailto:|tel:)/i;
 
 /** A bare address: trailing punctuation (end of a sentence, a closing bracket) is not part of it. */
 const trimUrl = (u: string) => {
@@ -53,7 +53,7 @@ const trimUrl = (u: string) => {
 export function parseInline(text: string): Span[] {
   const out: Span[] = [];
   const re =
-    /`([^`]+)`|\[([^\]\n]+)\]\(<?((?:https?:\/\/|mailto:)[^\s<>]+?)>?\)|\b(https?:\/\/[^\s<>`]+)|\*\*(.+?)\*\*|__(.+?)__|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)|(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)/gi;
+    /`([^`]+)`|\[([^\]\n]+)\]\(<?((?:https?:\/\/|mailto:)[^\s<>]+?)>?\)|\b(https?:\/\/[^\s<>`]+)|\*\*(.+?)\*\*|__(.+?)__|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)|(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)|(?<![\w.+-])([\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)|(?<![\w+])(\+\d[\d\s().-]{7,}\d|\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4})(?![\w-])/gi;
   let last = 0;
   let m: RegExpExecArray | null;
   const plain = (s: string) => {
@@ -72,6 +72,11 @@ export function parseInline(text: string): Span[] {
       re.lastIndex = end;
       if (SAFE_LINK.test(url)) out.push({ text: url, href: url });
       else plain(url);
+    } else if (m[9]) out.push({ text: m[9], href: `mailto:${m[9]}` });
+    else if (m[10]) {
+      const digits = m[10].replace(/[^\d+]/g, '');
+      if (digits.replace(/\D/g, '').length >= 7) out.push({ text: m[10], href: `tel:${digits}` });
+      else plain(m[10]);
     } else if (m[5] ?? m[6]) out.push({ text: (m[5] ?? m[6])!, bold: true });
     else out.push({ text: (m[7] ?? m[8])!, italic: true });
     last = end;

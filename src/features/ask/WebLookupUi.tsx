@@ -5,7 +5,7 @@ import { Linking, StyleSheet } from 'react-native';
 import { getSettings, onSettingsChange, updateSettings } from '@/engine/settings';
 import { browserSearchQuery } from '@/web/lookup';
 import { searchUrl, type SearchEngine } from '@/web/search-engine';
-import { AppText, makeStyles, radius, space, Tappable } from '@/ui';
+import { AppText, makeStyles, radius, space, Tappable, TOUCH } from '@/ui';
 
 /**
  * Online/Offline button: tap to turn online lookup on or off (off by default). Shows "Offline"
@@ -27,7 +27,7 @@ export function OnlineBadge({ used }: { used: boolean }) {
     <Tappable
       feedback="dim"
       onPress={() => updateSettings({ webLookup: !enabled })}
-      hitSlop={12}
+      hitSlop={0}
       style={[st.badge, online && st.on, online && used && st.used]}
       accessibilityRole="switch"
       accessibilityState={{ checked: enabled }}
@@ -93,10 +93,12 @@ export function WebSearchLink({
 }
 
 const useStyles = makeStyles((c) => ({
+  // A pill as tall as the header's other buttons (48 dp touch target), the word inside.
   badge: {
-    paddingVertical: space.xxs,
-    paddingHorizontal: space.sm,
-    borderRadius: radius.sm,
+    minHeight: TOUCH,
+    justifyContent: 'center',
+    paddingHorizontal: space.md,
+    borderRadius: radius.full,
     backgroundColor: c.surfaceHigh,
   },
   on: { backgroundColor: c.primary },
