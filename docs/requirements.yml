@@ -2783,7 +2783,7 @@ requirements:
       - 'test: __tests__/latency-budget-test.ts'
       - 'doc: docs/BENCH.md'
     device: 'docs/retest/claude-latency.md: first word, full chat'
-    note: 'Estimated from the app''s real prompts at the Pixel 5''s measured 58 tokens a second read and 7 written; not measured on the phone. The 2 s goal is met at an empty chat only: the reply check (about 2.3 s) and the recent-things list (up to 1.7 s) are what is left.'
+    note: "Estimated from the app's real prompts at the Pixel 5's measured 58 tokens a second read and 7 written; not measured on the phone. The 2 s goal is met at an empty chat only: the reply check (about 2.3 s) and the recent-things list (up to 1.7 s) are what is left."
   - id: latency-empty-chat-first-word
     req: 'Plain question at an empty chat: first word within 3 s of Send on a Pixel 5'
     source: '2026-12-09 (owner)'
@@ -2793,7 +2793,7 @@ requirements:
       - 'test: __tests__/latency-budget-test.ts'
     device: 'docs/retest/claude-latency.md: first word, empty chat'
   - id: latency-no-arg-tool-no-fill-pass
-    req: 'A tool with no arguments is run on the sorter''s pick with no second model pass to fill arguments'
+    req: "A tool with no arguments is run on the sorter's pick with no second model pass to fill arguments"
     source: '2026-12-09 (owner)'
     kind: app
     status: needs-device
