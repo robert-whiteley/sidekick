@@ -430,6 +430,7 @@ const table: Record<string, string> = {
     'Legendas no ecrã da fala ou do som do telemóvel, agora mesmo. Não são guardadas como o contexto.',
   'Nothing in this chat is saved while it is on':
     'Enquanto estiver ligado, nada deste chat é guardado',
+  'Camera in voice chat': 'Câmara no chat de voz',
 };
 
 export default table;

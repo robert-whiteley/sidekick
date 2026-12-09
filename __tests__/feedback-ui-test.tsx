@@ -98,8 +98,8 @@ describe('composer buttons', () => {
     await view.rerender(composer({ value: 'hello' }));
     expect(bg('Send')).toBe(LIGHT.accent);
     expect(bg('Talk')).not.toBe(LIGHT.accent);
-    // Typing leaves room for the words: the camera button waits until the box is empty again.
-    expect(screen.queryByLabelText('Camera')).toBeNull();
+    // The words have the full width now, so the camera button stays beside typing.
+    expect(screen.getByLabelText('Camera')).toBeTruthy();
   });
 
   it('listening shows at once: a red mic, the time so far and how to end it', async () => {

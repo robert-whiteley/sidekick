@@ -436,6 +436,7 @@ const table: Record<string, string> = {
     'Sous-titres à l’écran de la parole ou du son du téléphone, à l’instant. Non conservés comme le contexte.',
   'Nothing in this chat is saved while it is on':
     'Tant que c’est activé, rien de ce chat n’est enregistré',
+  'Camera in voice chat': 'Caméra dans le chat vocal',
 };
 
 export default table;

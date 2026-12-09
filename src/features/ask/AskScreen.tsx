@@ -496,6 +496,10 @@ export function AskScreen({
   const offRecordRef = useRef(false);
   /** The answer being read out (its bubble shows a mute button). */
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const speakingIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    speakingIdRef.current = speakingId;
+  }, [speakingId]);
   /** The header's speaker button shows the "Speak answers" setting, whoever changes it. */
   const [speakOn, setSpeakOn] = useState(() => !!getSettings().speakAnswers);
   useEffect(() => onSettingsChange((s) => setSpeakOn(!!s.speakAnswers)), []);
@@ -714,6 +718,11 @@ export function AskScreen({
     if (!holding) return;
     const t = setInterval(() => {
       if (!pttOnRef.current) return;
+      // Voice chat while the reply is thought or spoken: the silence is the reply, not a pause.
+      if (voiceChatRef.current && (busyRef.current || speakingIdRef.current !== null)) {
+        heardRef.current = { ...heardRef.current, startedAt: Date.now() };
+        return;
+      }
       // A dictation always ends when quiet (the words stay); other taps only with the setting.
       if (dictationRef.current && dictationIdle({ ...heardRef.current, now: Date.now() })) {
         console.log('[listen] dictation end: trigger=idle');
@@ -1013,6 +1022,20 @@ export function AskScreen({
         if (e.source === 'ptt') startTimes.mark('first words heard');
         if (e.source === 'ptt' && e.text !== heardRef.current.text)
           heardRef.current = { ...heardRef.current, lastWordAt: Date.now(), text: e.text };
+        // Voice chat: two words or more spoken over the reply cut it off; the mic is already
+        // listening, so they are the next turn (echo of the phone's own voice: see
+        // docs/retest/feat-voice-chat.md).
+        if (
+          voiceChatRef.current &&
+          e.source === 'ptt' &&
+          (busyRef.current || speakingIdRef.current !== null) &&
+          e.text.trim().split(/\s+/).length >= 2
+        ) {
+          console.log('[voice-chat] barge-in');
+          speaker.current?.stop();
+          setSpeakingId(null);
+          if (busyRef.current) stopRef.current('now');
+        }
         // Dictating: the words so far go straight into the field (the final text replaces them).
         const d = dictationRef.current;
         if (d && e.source === 'ptt') {
@@ -1225,6 +1248,8 @@ export function AskScreen({
     maxMs = HANDS_FREE_MAX_MS,
     dictate = false,
     trigger?: DictationTrigger,
+    /** Voice chat: the reply keeps being spoken while the mic listens (talking over it cuts in). */
+    keepVoice = false,
   ) => {
     if (handsFree.current || holdingRef.current) return;
     // Dictation opens only from a person's own action (the composer's mic).
@@ -1267,8 +1292,10 @@ export function AskScreen({
       // Ended (or pressed again) while the permission was being asked: nothing to start.
       if (holdSeqRef.current !== seq || !holdingRef.current) return;
     }
-    speaker.current?.stop();
-    setSpeakingId(null);
+    if (!keepVoice) {
+      speaker.current?.stop();
+      setSpeakingId(null);
+    }
     markAsk();
     SidekickNative.pttStart();
     pttOnRef.current = true;
@@ -1379,10 +1406,12 @@ export function AskScreen({
     voiceMissRef.current = 0;
     setVoiceChat(true);
   };
-  // Each turn: once nothing is being answered or said, listen (a pause ends the turn). Two turns in
-  // a row with nothing said end the chat, so a forgotten voice chat never listens for ever.
+  // The mic stays open for the whole chat, also while the reply is thought and spoken, so talking
+  // over it cuts in (the partial words handler stops the voice); a pause after your words ends
+  // your turn. Two turns in a row with nothing said end the chat, so a forgotten voice chat never
+  // listens for ever.
   useEffect(() => {
-    if (!voiceChat || holding || phase !== 'idle' || speakingId !== null) return;
+    if (!voiceChat || holding || phase === 'loading') return;
     if (voiceMissRef.current >= 2) {
       voiceChatRef.current = false;
       voiceMissRef.current = 0;
@@ -1392,13 +1421,13 @@ export function AskScreen({
     }
     const timer = setTimeout(() => {
       if (!voiceChatRef.current || holdingRef.current) return;
-      void holdStart(true, MIC_TAP_MAX_MS, false).then(() =>
+      void holdStart(true, MIC_TAP_MAX_MS, false, undefined, true).then(() =>
         setMic((m) => ({ ...m, hint: MIC_HINT.voiceChat })),
       );
     }, 500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- holdStart is recreated each render
-  }, [voiceChat, holding, phase, speakingId]);
+  }, [voiceChat, holding, phase]);
   // The screen goes away or another page opens over it: the chat ends with it.
   useEffect(() => () => void (voiceChatRef.current = false), []);
 
@@ -3533,14 +3562,25 @@ export function AskScreen({
             <View style={styles.voiceBar} accessibilityLiveRegion="polite">
               <View style={[styles.voiceDot, { backgroundColor: theme.danger }]} />
               <AppText variant="bodySmall" style={[styles.flex, { color: theme.text }]}>
-                {holding
-                  ? t('Voice chat: listening')
-                  : phase === 'idle' && speakingId === null
-                    ? t('Voice chat: one moment')
-                    : speakingId !== null
-                      ? t('Voice chat: speaking')
-                      : t('Voice chat: thinking')}
+                {speakingId !== null
+                  ? t('Voice chat: speaking')
+                  : phase === 'thinking' || phase === 'answering'
+                    ? t('Voice chat: thinking')
+                    : holding
+                      ? t('Voice chat: listening')
+                      : t('Voice chat: one moment')}
               </AppText>
+              {/* The live camera, through the same Seeing path as Context: with it on, a question
+                  like "what am I looking at?" is answered from the newest frames. */}
+              <IconButton
+                name="video"
+                size={20}
+                color={theme.icon}
+                selected={live}
+                role="switch"
+                onPress={() => void toggleLive()}
+                accessibilityLabel={t('Camera in voice chat')}
+              />
               <TextButton title={t('Stop voice chat')} onPress={stopVoiceChat} />
             </View>
           ) : null}

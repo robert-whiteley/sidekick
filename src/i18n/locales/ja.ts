@@ -419,6 +419,7 @@ const table: Record<string, string> = {
     '話し声や端末の音を、今この場で画面に字幕表示します。コンテキストのようには保存されません。',
   'Nothing in this chat is saved while it is on':
     'オンの間は、このチャットの内容は何も保存されません',
+  'Camera in voice chat': '音声チャットでカメラを使う',
 };
 
 export default table;

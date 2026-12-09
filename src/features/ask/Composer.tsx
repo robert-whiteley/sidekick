@@ -199,8 +199,25 @@ export function Composer({
   return (
     <View>
       {micOn ? <ListeningLine theme={theme} since={micSince} hint={micHint} /> : null}
+      {/* The words get the whole width and grow with what is typed (six lines, then they
+          scroll); the buttons sit in a row below, as in the Claude and ChatGPT apps. */}
+      <View style={styles.fieldRow}>
+        <View style={[styles.field, { backgroundColor: theme.field, minHeight: size.button }]}>
+          <TextInput
+            ref={input}
+            // The box is drawn and takes typing: the model is not needed for it (start-times.ts).
+            onLayout={() => startTimes.mark('input ready')}
+            style={[styles.input, { color: theme.text }]}
+            value={value}
+            onChangeText={onChange}
+            placeholder={placeholder}
+            placeholderTextColor={theme.faint}
+            multiline
+          />
+        </View>
+      </View>
       <View style={[styles.row, { gap: size.gap }]}>
-        {!hasText && !micOn && !voiceChat ? (
+        {!micOn && !voiceChat ? (
           <Tappable
             feedback="dim"
             hitSlop={0}
@@ -213,37 +230,20 @@ export function Composer({
             <Icon name="camera" size={size.icon} color={theme.icon} />
           </Tappable>
         ) : null}
-        <View
-          style={[
-            styles.field,
-            { backgroundColor: theme.field, minHeight: size.button, borderRadius: size.button / 2 },
-          ]}
-        >
-          <TextInput
-            ref={input}
-            // The box is drawn and takes typing: the model is not needed for it (start-times.ts).
-            onLayout={() => startTimes.mark('input ready')}
-            style={[styles.input, { color: theme.text }]}
-            value={value}
-            onChangeText={onChange}
-            placeholder={placeholder}
-            placeholderTextColor={theme.faint}
-            multiline
-          />
-          {onAttach && !large && !micOn ? (
-            <Tappable
-              feedback="dim"
-              hitSlop={0}
-              onPress={onAttach}
-              style={button}
-              accessibilityRole="button"
-              accessibilityLabel={t('Attach a file')}
-              accessibilityHint="A document, spreadsheet, picture, recording, video or any file to ask about"
-            >
-              <Icon name="attach" size={size.icon} color={theme.icon} />
-            </Tappable>
-          ) : null}
-        </View>
+        {onAttach && !large && !micOn ? (
+          <Tappable
+            feedback="dim"
+            hitSlop={0}
+            onPress={onAttach}
+            style={button}
+            accessibilityRole="button"
+            accessibilityLabel={t('Attach a file')}
+            accessibilityHint="A document, spreadsheet, picture, recording, video or any file to ask about"
+          >
+            <Icon name="attach" size={size.icon} color={theme.icon} />
+          </Tappable>
+        ) : null}
+        <View style={styles.flex} />
         {stop.shown ? (
           <Tappable
             feedback={stopLive ? 'dim' : 'none'}
@@ -359,18 +359,25 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   row: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
   },
   button: { alignItems: 'center', justifyContent: 'center' },
+  fieldRow: { paddingHorizontal: space.md, paddingTop: space.sm },
   field: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'flex-end',
-    paddingLeft: space.lg,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.xl,
   },
-  input: { flex: 1, ...typeScale.chat, maxHeight: 120, paddingVertical: space.sm },
+  // Six lines of the chat text, then it scrolls.
+  input: {
+    flex: 1,
+    ...typeScale.chat,
+    maxHeight: 6 * typeScale.chat.lineHeight + 2 * space.sm,
+    paddingVertical: space.sm,
+  },
   stop: { borderWidth: 2 },
   listening: {
     flexDirection: 'row',

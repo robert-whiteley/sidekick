@@ -2631,3 +2631,14 @@ requirements:
       - 'doc: docs/BENCH.md'
     device: 'docs/retest/claude-quiet-hours-owner-voice.md: owner voice on short replies'
     note: 'Phone, build d00fc85: the owner''s "Sam Lee." after the wake word scored 0.16 against the short-line floor of 0.20 and was dropped. The reply after a lone wake word the owner said now counts as a reply in the owner''s exchange (OwnerReply), and replies up to 2 s (lead-in included) are judged by that exchange, not by their own voiceprint. Pooling the clip with the wake word was measured and rejected (it lets other voices through). Gap: another person whose only words after the owner''s lone wake word are one short word is taken as the owner.'
+  - id: voice-chat-continuous
+    req: 'Voice chat (bottom right, beside the mic): a continuous spoken conversation on the phone (hearing, model, speech) with barge-in, and a camera switch so each turn can use the live camera (what am I looking at?)'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/features/ask/AskScreen.tsx'
+      - 'file: src/features/ask/Composer.tsx'
+      - 'test: __tests__/ask-screen-test.tsx'
+    device: 'docs/retest/feat-voice-chat.md: 3. Barge-in, echo'
+    note: 'Built on the mic path (pttStart, the same ask() and speech): the mic stays open while the reply is spoken and two words heard cut it off. Echo of the phone''s own voice, barge-in latency and the camera in a turn are not testable without a phone: rows 2 to 4 of the retest file.'

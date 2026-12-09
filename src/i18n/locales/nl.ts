@@ -434,6 +434,7 @@ const table: Record<string, string> = {
     'Ondertitels op het scherm van spraak of telefoongeluid, nu meteen. Wordt niet bewaard zoals Context.',
   'Nothing in this chat is saved while it is on':
     'Zolang dit aan staat, wordt niets van deze chat bewaard',
+  'Camera in voice chat': 'Camera in spraakchat',
 };
 
 export default table;

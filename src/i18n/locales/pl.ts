@@ -431,6 +431,7 @@ const table: Record<string, string> = {
     'Napisy na ekranie z mowy lub dźwięku telefonu, teraz. Nie są zapisywane jak Kontekst.',
   'Nothing in this chat is saved while it is on':
     'Dopóki jest włączone, nic z tego czatu nie jest zapisywane',
+  'Camera in voice chat': 'Kamera w czacie głosowym',
 };
 
 export default table;
