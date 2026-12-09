@@ -372,6 +372,23 @@ export function clockOf(ms: number): string {
 export const FILE_MATCH_CHARS = 1_500;
 
 /**
+ * A table has no passage that shares words with a question about it: "How many kilometres did I
+ * run in total?" shares none with "Distance km | 5.2" (the question went to memory and the
+ * attached runs.csv gave nothing, file_types, 8 Dec 2026). So the table goes with the notes as
+ * its overview (each number column with its exact total) and, when they fit the same room, its
+ * rows. Null when it is not a table or the overview does not fit.
+ */
+function tableOverview(
+  a: Pick<Attachment, 'kind' | 'summary'>,
+  rows: string,
+): { text: string; used: number; of: number } | null {
+  const summary = a.kind === 'sheet' ? (a.summary ?? '').trim() : '';
+  if (!summary || summary.length > FILE_MATCH_CHARS) return null;
+  const both = `${summary}\n\n${rows}`;
+  return { text: both.length <= FILE_MATCH_CHARS ? both : summary, used: 1, of: 1 };
+}
+
+/**
  * The attached file's passages that best match a question answered from memory, labelled with the
  * file and what its times are: a question about my own life still has the file in front of it
  * ("When is Priya mentioned?" about a shared video went to memory and was answered "at 5
@@ -380,7 +397,8 @@ export const FILE_MATCH_CHARS = 1_500;
 export function fileMatchesPart(a: Attachment, question: string): string {
   const text = a.kind === 'video' ? videoText(a) : (a.text ?? '');
   if (!text.trim()) return '';
-  const found = lookupPassages([{ label: a.name, text }], question, FILE_MATCH_CHARS);
+  const found =
+    lookupPassages([{ label: a.name, text }], question, FILE_MATCH_CHARS) ?? tableOverview(a, text);
   if (!found) return '';
   const times =
     a.kind === 'video' || a.kind === 'audio'
