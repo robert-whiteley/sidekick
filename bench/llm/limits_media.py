@@ -44,14 +44,19 @@ def garden(dog_x=None, rng=None):
         d.rectangle([x, 150, x + 28, 260], fill=(130, 90, 55))
     d.ellipse([520, 20, 590, 90], fill=(250, 220, 60))
     if dog_x is not None:
-        x, y = dog_x, 330
-        d.ellipse([x, y, x + 150, y + 70], fill=(150, 90, 40))
-        d.ellipse([x + 120, y - 30, x + 190, y + 30], fill=(150, 90, 40))
-        d.polygon([(x + 130, y - 28), (x + 142, y - 60), (x + 152, y - 28)], fill=(100, 60, 25))
-        d.rectangle([x + 15, y + 60, x + 30, y + 120], fill=(130, 75, 30))
-        d.rectangle([x + 115, y + 60, x + 130, y + 120], fill=(130, 75, 30))
-        d.ellipse([x + 165, y - 8, x + 175, y + 2], fill=(0, 0, 0))
-        d.line([x, y + 15, x - 35, y - 10], fill=(150, 90, 40), width=10)
+        x, y = dog_x, 270
+        brown, dark = (150, 90, 40), (95, 55, 22)
+        d.ellipse([x, y, x + 290, y + 140], fill=brown)  # body
+        for lx in (x + 25, x + 70, x + 190, x + 235):  # four legs
+            d.rectangle([lx, y + 100, lx + 28, y + 200], fill=brown)
+            d.ellipse([lx - 4, y + 190, lx + 34, y + 212], fill=dark)
+        d.polygon([(x + 10, y + 40), (x - 60, y - 40), (x - 30, y - 50), (x + 30, y + 10)], fill=brown)  # tail
+        d.ellipse([x + 230, y - 70, x + 370, y + 60], fill=brown)  # head
+        d.ellipse([x + 330, y - 10, x + 410, y + 40], fill=(120, 70, 30))  # snout
+        d.ellipse([x + 395, y - 5, x + 415, y + 15], fill=(10, 10, 10))  # nose
+        d.ellipse([x + 300, y - 35, x + 320, y - 15], fill=(10, 10, 10))  # eye
+        d.ellipse([x + 235, y - 60, x + 285, y + 30], fill=dark)  # floppy ear
+        d.rectangle([x + 238, y + 40, x + 330, y + 60], fill=(200, 30, 30))  # collar
     return img
 
 
@@ -64,10 +69,14 @@ def street(car_x=None):
         d.rectangle([x + 10, 150, x + 90, 250], fill=(180, 140, 110))
     if car_x is not None:
         x = car_x
-        d.rectangle([x, 340, x + 220, 410], fill=(200, 20, 30))
-        d.polygon([(x + 40, 340), (x + 70, 300), (x + 160, 300), (x + 190, 340)], fill=(200, 20, 30))
-        d.ellipse([x + 25, 390, x + 75, 440], fill=(20, 20, 20))
-        d.ellipse([x + 150, 390, x + 200, 440], fill=(20, 20, 20))
+        d.rectangle([x, 330, x + 330, 420], fill=(200, 20, 30))  # body
+        d.polygon([(x + 60, 330), (x + 100, 270), (x + 240, 270), (x + 285, 330)], fill=(200, 20, 30))  # roof
+        d.polygon([(x + 78, 330), (x + 108, 282), (x + 160, 282), (x + 160, 330)], fill=(170, 210, 235))  # windows
+        d.polygon([(x + 172, 330), (x + 172, 282), (x + 235, 282), (x + 268, 330)], fill=(170, 210, 235))
+        for wx in (x + 40, x + 235):
+            d.ellipse([wx, 390, wx + 70, 460], fill=(20, 20, 20))
+            d.ellipse([wx + 22, 412, wx + 48, 438], fill=(170, 170, 170))
+        d.rectangle([x + 312, 350, x + 330, 372], fill=(250, 240, 150))  # light
     return img
 
 
@@ -193,10 +202,10 @@ def main(out_dir):
     t = {}
     # Dog: 24 frames a minute apart; in the garden frames 4-9 and 15-18 (10 frames, two visits).
     dog = set(range(4, 10)) | set(range(15, 19))
-    t["dog"] = timeline(out, "dog", 24, 60, lambda i: garden(60 + 25 * (i % 5) if i in dog else None),
+    t["dog"] = timeline(out, "dog", 24, 60, lambda i: garden(40 + 30 * (i % 5) if i in dog else None),
                         {"frames": sorted(dog), "total_s": 600, "visits": 2})
     car = set(range(6, 14))
-    t["car"] = timeline(out, "car", 20, 30, lambda i: street(40 + 40 * (i - 6) if i in car else None),
+    t["car"] = timeline(out, "car", 20, 30, lambda i: street(20 + 25 * (i - 6) if i in car else None),
                         {"first": 6, "last": 13})
     t["door"] = timeline(out, "door", 20, 60, lambda i: hall(i >= 12), {"open_from": 12, "still_open": True})
     t["room"] = timeline(out, "room", 20, 60, lambda i: room(i >= 11), {"change_at": 11})
@@ -204,8 +213,8 @@ def main(out_dir):
     # Twelve hours of a camera a frame every 15 s: two pictures only, reused (the dog is in view
     # from frame 300 to 2100, 7.5 h).
     save(garden(None), out / "limits/long-empty.jpg")
-    save(garden(200), out / "limits/long-dog.jpg")
-    empty_sig, dog_sig = sig(garden(None)), sig(garden(200))
+    save(garden(60), out / "limits/long-dog.jpg")
+    empty_sig, dog_sig = sig(garden(None)), sig(garden(60))
     long_frames = [{"file": "limits/long-dog.jpg" if 300 <= i < 2100 else "limits/long-empty.jpg",
                     "at_s": i * 15, "sig": dog_sig if 300 <= i < 2100 else empty_sig} for i in range(2880)]
     t["long"] = {"spacing_s": 15, "frames": long_frames, "truth": {"total_s": 1800 * 15}}

@@ -210,6 +210,7 @@ test('limits', async () => {
       const frames = t.frames.map((f, i) => ({ id: i, at: T0 + f.at_s * 1000, path: f.file }));
       let prng = 12345;
       const noise = () => ((prng = (Math.imul(prng, 1103515245) + 12345) >>> 0) / 2 ** 32) * 0.25;
+      const replies: string[] = [];
       const deps: ScanDeps = {
         frames: async () => frames,
         nearest: async () => [
@@ -217,13 +218,15 @@ test('limits', async () => {
         ],
         look: async (path, thing) => {
           rp.reset(`${c.id}@${path}`);
-          return rp.ask(`${c.id}@${path}`)(
+          const reply = await rp.ask(`${c.id}@${path}`)(
             `Does this image show ${thing}? Answer only yes or no.`,
             SYSTEM_PROMPT,
             3,
             undefined,
             { image: path, edge: 768, visual_tokens: 140 },
           );
+          replies.push(reply.replace(/\s+/g, ' ').slice(0, 24));
+          return reply;
         },
         vectors: async (ids) => new Map(ids.map((id) => [id, t.frames[id].sig])),
         now: () => T0,
@@ -237,7 +240,8 @@ test('limits', async () => {
         },
         deps,
       );
-      const [outcome, note] = scoreScan(sc, t, res);
+      const [outcome, note0] = scoreScan(sc, t, res);
+      const note = `${note0}; replies ${[...new Set(replies)].slice(0, 4).join(' | ')}`;
       rows.push({ c, outcome, note, complete: true });
       continue;
     }
