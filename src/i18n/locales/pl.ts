@@ -365,6 +365,7 @@ const table: Record<string, string> = {
   'Apps Sidekick may read': 'Aplikacje, które Sidekick może czytać',
   'Stop filming': 'Zatrzymaj nagrywanie',
   'Delete a stretch of time': 'Usuń okres czasu',
+  'Could be downloaded': 'Można pobrać',
 };
 
 export default table;
