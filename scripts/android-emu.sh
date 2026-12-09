@@ -291,7 +291,8 @@ quick_ttft() {
   send "$1" || return 1
   wait_answers $((n + 1)) 240 || { note "hung: no answer to '$1' in 240 s"; return 1; }
   echo "  $2: $((SECONDS - t0)) s from send to the end; $(tail -n +"$from" "$LOGS/app.log" | grep -aE '\[ask\] text [0-9]+ ms ttft [1-9]' | head -1 | grep -aoE 'text [0-9]+ ms ttft [0-9]+ ms')"
-  tail -n +"$from" "$LOGS/app.log" | grep -aE '\[task\] chat waited' | tail -1 | sed 's/^/    /'
+  tail -n +"$from" "$LOGS/app.log" | grep -aE '\[task\] chat (waited|first)' | tail -2 | sed 's/^/    /'
+  return 0
 }
 
 # tasks: a compound request is handed off with a line (name and estimate), the Tasks button opens a
