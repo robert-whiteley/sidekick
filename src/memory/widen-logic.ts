@@ -223,12 +223,13 @@ export type Outcome<T> = {
   checks: number;
 };
 
-/** The question that checks a match from other words: is it really what was asked for? */
-export function checkPrompt(question: string, found: string): string {
-  return (
-    `Request: ${question.trim().slice(0, 200)}\nFound: ${found.trim().slice(0, 300)}\n` +
-    'Is the found item the thing the request is about (the same thing or kind of thing, even if named differently, such as a kitten and a cat, or a CV and a resume)? Answer no if it is a different thing. Answer only yes or no.'
-  );
+/**
+ * The question that checks a match from other words: does the found item show or mention the
+ * thing asked for ([thing], as the person said it)? Plain and about one thing: a small model
+ * said no to a bicycle for "my bike" when the whole request was put to it.
+ */
+export function checkPrompt(thing: string, found: string): string {
+  return `Found: ${found.trim().slice(0, 300)}\nDoes this show or mention ${thing.trim().slice(0, 80)}, or the same kind of thing under another name? Answer only yes or no.`;
 }
 
 export const CHECK_SYSTEM = 'You check a search result. Answer only yes or no.';

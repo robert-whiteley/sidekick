@@ -109,7 +109,7 @@ test('widen', async () => {
         };
         verify = async (item) => {
           const text = ITEMS.find((i) => i.id === item)?.text ?? '';
-          const r = await model(checkPrompt(cs.request, text), CHECK_SYSTEM, 3);
+          const r = await model(checkPrompt(cs.query, text), CHECK_SYSTEM, 3);
           replies.push(`check ${item}: ${r}`);
           return isYes(r);
         };

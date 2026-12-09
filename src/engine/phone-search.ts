@@ -253,7 +253,7 @@ export async function findOnPhone(
     verify: async (f) =>
       isYes(
         await ask(
-          checkPrompt(question, `${f.title}. ${(f.excerpt ?? '').slice(0, 240)}`),
+          checkPrompt(what, `${f.title}. ${(f.excerpt ?? '').slice(0, 240)}`),
           CHECK_SYSTEM,
           3,
         ),
