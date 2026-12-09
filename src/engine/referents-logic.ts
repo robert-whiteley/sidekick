@@ -38,6 +38,10 @@ export function addReferent(list: Referent[], r: Referent, now = r.at): Referent
     .slice(-REFERENTS_MAX);
 }
 
+/** [list] without what came into the chat in [from, to): that time was deleted. */
+export const dropReferentsIn = (list: Referent[], from: number, to: number): Referent[] =>
+  list.filter((x) => !(x.at >= from && x.at < to));
+
 /** How long ago, in a few words ("just now", "3 min ago", "2 h ago"). */
 export function agoLabel(at: number, now: number): string {
   const m = Math.max(0, Math.round((now - at) / 60_000));

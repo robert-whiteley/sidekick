@@ -79,9 +79,10 @@ import {
 } from '@/web/lookup-logic';
 import type { Moment } from '@/memory/store';
 import { FACT_LIMIT, MEMORY_LIMIT, memoryContext, pickFacts } from './prompt-budget';
-import { scrubChat } from '@/memory/forget-scope-logic';
+import { scrubChat, scrubChatRange } from '@/memory/forget-scope-logic';
 import {
   afterFactsForgotten,
+  afterRangeDeleted,
   deleteMoment,
   rememberExchange,
   rememberPhotoQuestion,
@@ -142,7 +143,7 @@ import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
-import { addReferent, referentsLine, type Referent } from './referents-logic';
+import { addReferent, dropReferentsIn, referentsLine, type Referent } from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
 import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
 import { NO_SCREEN, NO_WORDS, screenNow, screenWords, withScreenText } from './screen-read';
@@ -366,6 +367,21 @@ afterFactsForgotten?.push((needles) => {
   saveChatState(c.state);
   prepareChat(chatPrompt(c.state));
   lastExchange = c.state.turns.at(-1);
+});
+// Deleting a stretch of time ("Delete everything from the last hour") takes its exchanges out of
+// the running chat too: its turns, the last reply a tool gave, and what "that" could mean. Left in,
+// the next request was sorted after the very exchange that had been deleted (emulator, 3 runs).
+afterRangeDeleted?.push((from, to) => {
+  const c = conversation();
+  const before = c.state.turns.length;
+  c.state = scrubChatRange(c.state, from, to);
+  if (c.state.turns.length !== before) {
+    saveChatState(c.state);
+    prepareChat(chatPrompt(c.state));
+  }
+  lastExchange = c.state.turns.at(-1);
+  if (lastAction && lastAction.at >= from && lastAction.at < to) lastAction = undefined;
+  referents = dropReferentsIn(referents, from, to);
 });
 // The sorter's prompt reads the same in every state of the chat (decide-logic.ts keptTools), so
 // it and the reply pass's are read in once after each load, ahead of the first question.

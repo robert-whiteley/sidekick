@@ -64,5 +64,10 @@ export function scrubChat(state: ChatState, needles: string[]): ChatState {
   };
 }
 
+/** The chat as it is kept after [from, to) was deleted: turns of that time go. */
+export function scrubChatRange(state: ChatState, from: number, to: number): ChatState {
+  return { ...state, turns: state.turns.filter((t) => !(t.at >= from && t.at < to)) };
+}
+
 /** A SQL LIKE pattern that matches [needle] anywhere (with % and _ in it taken literally). */
 export const likeOf = (needle: string) => `%${needle.replace(/[\\%_]/g, '\\$&')}%`;
