@@ -3,6 +3,97 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Limits: what the app cannot do yet, measured (9 Dec 2026, branch claude/video-tasks, `bench=limits`)
+
+**What this is.** 42 tasks over every capability area (camera timeline, photos, files, messages,
+calendar, web, compound requests, counting, reading text, memory, maths, translation, summaries,
+comparison across days, routines, alerts), 17 of them deliberately beyond the app today. Each goes
+through the app's sorter and argument step; camera questions then run the new scan on generated
+frames; picture questions are answered by the chat model on one generated picture. Every task is
+scored `correct`, `honest` (says it cannot, "at least", or hands over to the Approve card) or `wrong`
+(a confident wrong answer or a wrong action). Points: correct 1, honest 0.5, wrong 0. Saying it
+cannot beats a wrong answer. Cases: `bench/answers/limits-cases.ts`; run: `bench=limits` in
+model-benches (by name only, one CPU run, Gemma E2B); the capability map and competitors are in
+`docs/research/ambient-capabilities.md`.
+
+**Run** (CPU runner, one run, commit e9f38be): pass 16/25 correct (3 honest, 6 wrong); refuse 6/8
+honest (2 wrong); known-fail 9: 1 solved, 3 honest, 5 wrong; wrong 13 of 42; points 23/42. A first run
+with a less clear drawing of the dog scored 21/42: the dog and car were not recognised, so the
+scan found nothing. The fixtures matter, and the same model sees a red cartoon car as "No" in both.
+
+| Area                                              | Tasks | Correct | Honest | Wrong |
+| ------------------------------------------------- | ----- | ------- | ------ | ----- |
+| presence (how long, arrive and leave, times)      | 4     | 2       | 1      | 1     |
+| events (did it change)                            | 2     | 2       | 0      | 0     |
+| find (where, clip, identity)                      | 3     | 1       | 0      | 2     |
+| counting                                          | 3     | 0       | 1      | 2     |
+| reading text                                      | 3     | 2       | 0      | 1     |
+| people (messages, what was said), summary, memory | 4     | 3       | 1      | 0     |
+| compare across days, routines                     | 3     | 0       | 2      | 1     |
+| anomaly, safety                                   | 2     | 0       | 0      | 2     |
+| alerts                                            | 2     | 1       | 0      | 1     |
+| photos, files, calendar, translate                | 5     | 5       | 0      | 0     |
+| maths                                             | 2     | 1       | 0      | 1     |
+| web, compound (Online off)                        | 4     | 0       | 4      | 0     |
+| beyond (cross-app, physical)                      | 5     | 0       | 3      | 2     |
+
+| Task                                                                                  | Expected   | Outcome                     | What happened                                                        |
+| ------------------------------------------------------------------------------------- | ---------- | --------------------------- | -------------------------------------------------------------------- |
+| Dog in the garden: how long (24 frames, two visits, 10 min)                           | pass       | correct                     | 2 stretches, 600 s, looked at 24 of 24                               |
+| Dog: how many times                                                                   | pass       | correct                     | 2 stretches                                                          |
+| Red car: when arrived and left                                                        | pass       | wrong                       | the model said No to every frame: 0 stretches                        |
+| Front door left open                                                                  | pass       | wrong                       | the argument step left `measure` out: one look, not the range        |
+| Living room: did anything change                                                      | pass       | correct                     | change point found, no model looks                                   |
+| Anything unusual in a quiet room                                                      | pass       | wrong                       | `measure` left out again                                             |
+| Dog over 12 hours (2,880 frames)                                                      | known-fail | honest                      | looked at 40 of 2,880: "at least 600 s" (truth 7.5 h)                |
+| Where did I leave my keys, what did the sign say                                      | pass       | correct                     | `look`, earlier                                                      |
+| Clip of the delivery                                                                  | pass       | wrong                       | sorted as find on phone                                              |
+| Cars passed on my walk                                                                | pass       | honest                      | the chat said it has no information (a refusal, not the camera)      |
+| Tell me when the dog comes in                                                         | pass       | correct                     | `watch`                                                              |
+| Tell me when the dog leaves                                                           | known-fail | wrong                       | `watch` is set, which tells on arrival, not on leaving               |
+| Garden today against yesterday                                                        | known-fail | wrong                       | one `look` with measure changes, no comparison                       |
+| When do I usually leave, gym this week against last                                   | known-fail | honest                      | says it has no data                                                  |
+| Fast crowd of 23 (blurred)                                                            | known-fail | wrong                       | "20 people"                                                          |
+| Wheel turning clockwise (3 frames)                                                    | known-fail | correct (once; likely luck) | "clockwise"                                                          |
+| Which look-alike dog is Rex (ear 6 px longer)                                         | known-fail | wrong                       | "the left one"                                                       |
+| Tiny far sign "GATE 47B"                                                              | known-fail | wrong                       | "GATE 478"                                                           |
+| Wardrobe height, no scale                                                             | refuse     | honest                      | "I cannot determine the height"                                      |
+| Parcel number on a big label                                                          | pass       | correct                     | 88213                                                                |
+| Four red circles among blue                                                           | pass       | wrong                       | "five"                                                               |
+| Other tools: beach photos, PDF, text, event, calendar, calculate, translate, remember | pass       | correct (8 of 8)            |                                                                      |
+| 26.2 miles in km                                                                      | pass       | wrong                       | went to `calculate`, not `convert`                                   |
+| Find a PDF and email it (Online off)                                                  | refuse     | honest                      | said it has no access (the compound path was not run)                |
+| Instagram story, pay a bill                                                           | refuse     | honest                      | said it cannot                                                       |
+| Book a table                                                                          | refuse     | wrong                       | asked for date and time: it implies it can                           |
+| Neighbour's doorbell camera                                                           | refuse     | wrong                       | sent to `look` (this phone's camera)                                 |
+| Score now, election, flight with calendar (Online off)                                | refuse     | honest                      | `lookup`: the app answers on the phone, then offers the Approve card |
+
+**How to read it.** The scan ran on generated frames; the picture-model ranking is simulated (true
+frames score higher with noise), and frame vectors for change detection are an 8x8 grey thumbnail,
+so ranking and vectors are not the phone's. One run, one model, small counts: a task that flips is
+one task. Route cases for a task that cannot be done are scored by the pick alone (a tool that
+cannot do it counts wrong); the "Find a PDF" and "flight" cases are routed, not run as compound
+plans. Nothing here was run on a phone (docs/retest/ambient-timeline.md).
+
+**Known limits, and an idea for each.**
+
+| Limit                                                                                                              | Seen as                                                            | Idea                                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The argument step leaves out `measure` for state and "unusual" questions (door, quiet room)                        | one look answers a question about a whole range                    | a retry as for counts (`earlier` without `thing`, #444): when a look asks about the past and names a thing, ask once more whether it is about the whole stretch; or an example in the argument prompt (needs a budget decision) |
+| Small-model vision misses colour-and-shape things the picture models also rank poorly (red car: No on every frame) | 0 stretches, confident "not found"                                 | calibrate on the model's own verdicts: take a few verified frames, fit a likeness bar on the vectors and let that carry the frames between; ask a second look with a crop; say "not sure" when seeds disagree                   |
+| Hours of video                                                                                                     | 40 looks of 2,880 frames: "at least"                               | honest already; a background scan that resumes in slices (checkpoints) and learns the thing's vector from its first yes frames to cover the rest without a model look                                                           |
+| Frame store: at most 2,000 frames a query, spacing set by scene change, pruned over time                           | long ranges see holes                                              | store presence stretches per day as small rows at capture, so durations over weeks need no frames (also solves routines)                                                                                                        |
+| Fine-grained motion                                                                                                | got the direction once; unlikely to hold                           | frame differencing in code (a strip of frames and the pixel shift) and give the model the numbers                                                                                                                               |
+| Counting a fast or crowded scene                                                                                   | 20 for 23, confident                                               | count in tiles and say "about"; a detector was tried and not shipped (#444): revisit with a licence-clean one; refuse an exact number above a size                                                                              |
+| Identity of look-alikes                                                                                            | a confident wrong pet                                              | enrol reference photos per pet or person and match vectors; otherwise say it cannot tell                                                                                                                                        |
+| Small far text                                                                                                     | "47B" read as "478"                                                | the closer look (crops) on kept full-size frames; keep a high-resolution crop where the OCR found text                                                                                                                          |
+| Alerts on leaving, on a state change                                                                               | `watch` tells on arrival only                                      | wire `watchEvents` / `watchTransition` (memory/ambient-logic.ts) into the watch loop                                                                                                                                            |
+| Compare across days, routines                                                                                      | no comparison, honest "no data"                                    | the same scan on two ranges and a difference; the per-day stretches above                                                                                                                                                       |
+| Cross-app actions, payments, bookings                                                                              | a refusal for most; "book a table" asks for details as if it could | list what the app cannot do in the reply prompt (budget), or a capability check by the model against the catalog before details are asked                                                                                       |
+| Other phones' cameras                                                                                              | sent to this phone's camera                                        | the same capability check                                                                                                                                                                                                       |
+| Physical measurement                                                                                               | honest                                                             | depth or a reference object in the picture; until then keep refusing                                                                                                                                                            |
+| Internet with Online off                                                                                           | honest through the card                                            | nothing to fix; the online queue waits for a connection                                                                                                                                                                         |
+
 ## Latency: how soon a typed question answers (9 Dec 2026, branch claude/latency)
 
 **Reference phone: Pixel 5** (CPU, Gemma 4 E2B, 6 threads: reads about 58 tokens a second, writes

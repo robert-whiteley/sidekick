@@ -180,6 +180,8 @@ const SAFE: RegExp[] = [
  * src/engine/log.ts, or is added here after the same look.
  */
 const REVIEWED: Record<string, string[]> = {
+  // The camera scan: its measure (duration | times | when | state | changes), frames kept and looked at.
+  'src/engine/ambient.ts': ['req.measure', 'r.kept', 'r.looked'],
   'src/engine/store-update.ts': ['state.state'], // newer | current | unknown
   'src/integrations/calendar.ts': ['via', 'loaded.via'], // next | legacy: the API that answered
   'src/engine/long-read.ts': ['read'], // parts read: a count

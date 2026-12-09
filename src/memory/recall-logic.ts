@@ -7,6 +7,7 @@
  */
 
 import { toChatMedia, type ChatMedia } from '@/features/media/answer-media';
+import { MEASURES, type Measure } from './ambient-logic';
 
 /** One stored frame or photo that the question's vector was compared with. */
 export type Candidate = {
@@ -36,6 +37,8 @@ export type LookArgs = {
   show: 'photo' | 'clip';
   /** Which match first when there are several (default: the newest). */
   order: 'newest' | 'oldest';
+  /** Work over the whole range, not one look (ambient-logic.ts): how long, how many times, when, still, changes. */
+  measure: Measure | '';
 };
 
 /** The tool's arguments as the model wrote them → a complete LookArgs (nothing is guessed from words). */
@@ -51,6 +54,7 @@ export function lookArgs(raw: unknown): LookArgs {
     count: flag(o.count),
     show: o.show === 'clip' ? 'clip' : 'photo',
     order: o.order === 'oldest' ? 'oldest' : 'newest',
+    measure: (MEASURES as readonly unknown[]).includes(o.measure) ? (o.measure as Measure) : '',
   };
 }
 

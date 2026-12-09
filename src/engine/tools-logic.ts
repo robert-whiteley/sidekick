@@ -17,6 +17,7 @@ import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logi
 import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-logic';
 import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
 
+import { MEASURES } from '@/memory/ambient-logic';
 import { ACTIVITY_KINDS } from './activity-logic';
 import type { ToolRisk } from './approval-logic';
 import { STATUS_PARTS } from './app-status-logic';
@@ -828,6 +829,11 @@ export const TOOLS: ToolSpec[] = [
       count: bool(false, 'how many'),
       show: oneOf(['photo', 'clip'], false, 'clip when asked for the video'),
       order: oneOf(['newest', 'oldest'], false, 'oldest for the first time, else newest'),
+      measure: oneOf(
+        [...MEASURES],
+        false,
+        'whole range: duration, times (how many), when (arrived, left), state (still), changes',
+      ),
     },
   },
   {
