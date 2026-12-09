@@ -170,75 +170,44 @@ export function newBudget(
 /** Whether another model call may start. */
 export const mayAsk = (b: Budget) => b.used < b.calls && b.clock() - b.started < b.ms;
 
-/** The model's choice of what to try next. */
-export type Plan = { source: SourceName | 'none'; query: string };
-
-/** The options the model chooses from: the first source said another way, the others, or none. */
-export function planOptions(first: SourceName, open: SourceName[]): (SourceName | 'none')[] {
-  return [first, ...open.filter((s) => s !== first), 'none'];
-}
+/** The model's help: other ways to say the thing asked (empty: it thinks nothing is kept). */
+export type Plan = { words: string[] };
 
 /**
- * The prompt that asks the model what to try after the searches found nothing: a numbered menu
- * and the words to try (a small model follows "a number, then words" where it ignored a labelled
- * two-line form: 0 of 10 in the first bench run). [tried] are the searches made. Small: it is
- * only asked when a search came up empty.
+ * The prompt that asks the model for other words after the searches found nothing. A small model
+ * did not follow a menu of places (0 of 17 in the bench), but gives synonyms well; the code then
+ * tries those words in every place it can search. Small: only asked when a search came up empty.
  */
-export function planPrompt(
-  question: string,
-  tried: string[],
-  open: SourceName[],
-  first: SourceName = open[0],
-): string {
-  const options = planOptions(first, open);
+export function planPrompt(question: string, tried: string[]): string {
   return (
     `Nothing was found for this request.\nRequest: ${question.trim().slice(0, 200)}\n` +
     `Already searched: ${tried.join('; ')}.\n` +
-    'What should be tried next? Reply with one line: the number, then 2 to 4 other words for the thing (a synonym, or what it would show or say).\n' +
-    options
-      .map((o, i) =>
-        o === 'none'
-          ? `${i + 1}. nowhere: it is probably not kept`
-          : o === first
-            ? `${i + 1}. ${SOURCE_WORDS[o]}, with other words`
-            : `${i + 1}. ${SOURCE_WORDS[o]}`,
-      )
-      .join('\n') +
-    '\nExample: 2 young sheep'
+    'Give 3 other words or short phrases for the thing asked, as it might be named or described in a note, ' +
+    'a picture caption or a file name, separated by commas. Reply with the words only.\n' +
+    'Example: young sheep -> lamb, lambs, baby sheep'
   );
 }
 
 export const PLAN_SYSTEM =
-  'You help a phone assistant search again. Answer with one line: a number, then a few words.';
+  'You help a phone assistant search again. Answer with a few words separated by commas.';
 
-/**
- * The model's reply as a plan: its number picks the option (planOptions), the rest of the line is
- * the words. A reply with words and no number is the first source with those words; anything
- * longer or empty is no plan.
- */
-export function parsePlan(
-  reply: string,
-  open: SourceName[],
-  first: SourceName = open[0],
-): Plan | null {
-  const line = reply.trim().split('\n')[0]?.trim() ?? '';
-  const options = planOptions(first, open);
-  const m = /^\W*(\d)\b\W*(.*)$/.exec(line);
-  const clean = (t: string) =>
-    t
+/** The model's reply as other words: up to 3 short phrases; none for an empty or long reply. */
+export function parsePlan(reply: string): Plan | null {
+  const line =
+    reply
       .trim()
-      .replace(/^["'“]+|["'”.]+$/g, '')
-      .slice(0, 80);
-  if (m) {
-    const option = options[Number(m[1]) - 1];
-    if (!option) return null;
-    return option === 'none'
-      ? { source: 'none', query: '' }
-      : { source: option, query: clean(m[2]) };
-  }
-  if (/^\W*(none|nowhere)\b/i.test(line)) return { source: 'none', query: '' };
-  const words = clean(line);
-  return words && words.split(/\s+/).length <= 6 ? { source: first, query: words } : null;
+      .split('\n')[0]
+      ?.replace(/^.*->\s*/, '') ?? '';
+  const words = line
+    .split(/,|;/)
+    .map((w) =>
+      w
+        .trim()
+        .replace(/^["'“*\-\d.)\s]+|["'”.]+$/g, '')
+        .slice(0, 40),
+    )
+    .filter((w) => w && w.split(/\s+/).length <= 4);
+  return words.length ? { words: words.slice(0, 3) } : null;
 }
 
 export type Outcome<T> = {
@@ -316,26 +285,28 @@ export async function searchWithRetry<T>(a: {
     if (!weak && r?.items.length) weak = r;
   }
 
-  // Another way to say it, or another source: the model's call, within the budget.
+  // Other words: the model's call, within the budget; the code tries them in every place.
   let calls = 0;
   const ask = a.plan;
-  while (ask && mayAsk(budget)) {
-    const open = (Object.keys(sources) as SourceName[]).filter((s) => sources[s]);
+  if (ask && mayAsk(budget)) {
     budget.used++;
     calls++;
-    const reply = await ask(planPrompt(a.question, tried, open, first)).catch(() => '');
-    const plan = parsePlan(reply, open, first);
-    if (!plan || plan.source === 'none') break;
-    const query = plan.query || a.query;
-    const r = await run(
-      plan.source,
-      query,
-      null,
-      plan.source === first ? 'everything I have' : null,
-      true,
-    );
-    if (r?.strong) return done(r, calls);
-    if (!weak && r?.items.length) weak = r;
+    const reply = await ask(planPrompt(a.question, tried)).catch(() => '');
+    const plan = parsePlan(reply);
+    const open = [first, ...(Object.keys(sources) as SourceName[]).filter((s) => s !== first)];
+    for (const word of plan?.words ?? []) {
+      for (const source of open) {
+        const r = await run(
+          source,
+          word,
+          null,
+          source === first ? 'everything I have' : null,
+          true,
+        );
+        if (r?.strong) return done(r, calls);
+        if (!weak && r?.items.length) weak = r;
+      }
+    }
   }
   // Nothing real: the nearest of what was seen, marked as only that, or nothing.
   return weak

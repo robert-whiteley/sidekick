@@ -245,7 +245,7 @@ export async function findOnPhone(
         : req.type === 'file'
           ? { files: fileSearch, gallery: photoSearch }
           : { gallery: photoSearch, files: fileSearch },
-    plan: (prompt) => ask(prompt, PLAN_SYSTEM, 24),
+    plan: (prompt) => ask(prompt, PLAN_SYSTEM, 32),
   });
   const found = orderFound(outcome.items, req.newest, k);
   console.log(

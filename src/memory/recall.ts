@@ -768,7 +768,7 @@ const phoneDeps: RecallDeps = {
   async plan(prompt) {
     const { text } = await askLlm(prompt, null, () => {}, {
       system: PLAN_SYSTEM,
-      maxTokens: 24,
+      maxTokens: 32,
       scratch: true,
     });
     return text;

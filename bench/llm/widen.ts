@@ -99,7 +99,7 @@ test('widen', async () => {
         rp.reset(id);
         const model = rp.ask(id);
         ask = async (prompt) => {
-          const r = await model(prompt, PLAN_SYSTEM, 24);
+          const r = await model(prompt, PLAN_SYSTEM, 32);
           replies.push(r);
           return r;
         };

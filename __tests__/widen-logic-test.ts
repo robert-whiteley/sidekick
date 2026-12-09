@@ -10,7 +10,6 @@ import {
   widerWindows,
   windowWords,
   type SearchFn,
-  type SourceName,
 } from '@/memory/widen-logic';
 
 const DAY = 86_400_000;
@@ -66,41 +65,22 @@ describe('the budget', () => {
   });
 });
 
-describe('the plan the model writes', () => {
-  const open: SourceName[] = ['camera', 'gallery'];
-  test('a number picks the place, the rest of the line is the words', () => {
-    expect(parsePlan('2 railway locomotive', open)).toEqual({
-      source: 'gallery',
-      query: 'railway locomotive',
+describe('the other words the model writes', () => {
+  test('a comma list, up to three, trimmed', () => {
+    expect(parsePlan('lamb, "lambs", baby sheep, extra')).toEqual({
+      words: ['lamb', 'lambs', 'baby sheep'],
     });
-    expect(parsePlan('1. young sheep', open)).toEqual({ source: 'camera', query: 'young sheep' });
+    expect(parsePlan('young sheep -> lamb, lambs')).toEqual({ words: ['lamb', 'lambs'] });
+    expect(parsePlan('1. lamb')).toEqual({ words: ['lamb'] });
   });
-  test('the last number says it is probably not kept', () => {
-    expect(parsePlan('3', open)).toEqual({ source: 'none', query: '' });
-    expect(parsePlan('none', open)).toEqual({ source: 'none', query: '' });
+  test('nothing usable is no plan', () => {
+    expect(parsePlan('')).toBeNull();
+    expect(parsePlan('I am not able to look that up for you here')).toBeNull();
   });
-  test('the first source is the first option, whatever its name', () => {
-    expect(parsePlan('1 x', ['camera', 'gallery'], 'gallery')?.source).toBe('gallery');
-    expect(parsePlan('2 x', ['camera', 'gallery'], 'gallery')?.source).toBe('camera');
-  });
-  test('words alone are the first source with those words; a number out of range is no plan', () => {
-    expect(parsePlan('Train picture\nPhoto of a locomotive', open)).toEqual({
-      source: 'camera',
-      query: 'Train picture',
-    });
-    expect(parsePlan('9 x', open)).toBeNull();
-    expect(parsePlan('Check your recent photos for a picture of your bike.', open)).toBeNull();
-    expect(parsePlan('', open)).toBeNull();
-  });
-  test('quotes and a final stop are trimmed', () => {
-    expect(parsePlan('1 "locomotive".', open)?.query).toBe('locomotive');
-  });
-  test('the prompt lists what was tried and the numbered places, and stays small', () => {
-    const p = planPrompt('latest train photo', ['camera for "train"'], open);
+  test('the prompt lists what was tried and stays small', () => {
+    const p = planPrompt('latest train photo', ['camera for "train"']);
     expect(p).toContain('camera for "train"');
-    expect(p).toContain('1. what the camera kept, with other words');
-    expect(p).toContain("2. the phone's photos");
-    expect(p).toContain('3. nowhere');
+    expect(p).toContain('lamb, lambs');
     expect(p.length).toBeLessThan(700);
   });
 });
@@ -154,7 +134,7 @@ describe('searchWithRetry', () => {
   });
 
   test('another way to say it is the model’s call, searched through everything', async () => {
-    const plan = jest.fn(async () => '1 locomotive');
+    const plan = jest.fn(async () => 'locomotive, engine');
     const r = await searchWithRetry<Item>({
       question: 'q',
       query: 'train',
@@ -171,7 +151,7 @@ describe('searchWithRetry', () => {
   });
 
   test('another source is the model’s call', async () => {
-    const plan = jest.fn(async () => '2 train');
+    const plan = jest.fn(async () => 'train, rail');
     const r = await searchWithRetry<Item>({
       question: 'q',
       query: 'train',
@@ -187,9 +167,8 @@ describe('searchWithRetry', () => {
     );
   });
 
-  test('at most two model calls, and the third try is never made', async () => {
-    let n = 0;
-    const plan = jest.fn(async () => `1 foo${++n}`);
+  test('one model call, and every word is tried in every place', async () => {
+    const plan = jest.fn(async () => 'foo, bar');
     const r = await searchWithRetry<Item>({
       question: 'q',
       query: 'train',
@@ -199,13 +178,13 @@ describe('searchWithRetry', () => {
       sources: { camera: mk([], () => true) },
       plan,
     });
-    expect(plan).toHaveBeenCalledTimes(2);
+    expect(plan).toHaveBeenCalledTimes(1);
     expect(r.items).toEqual([]);
     expect(r.strong).toBe(false);
   });
 
-  test('the model saying none stops there: nothing is invented', async () => {
-    const plan = jest.fn(async () => '3');
+  test('no usable words: nothing is invented', async () => {
+    const plan = jest.fn(async () => '');
     const r = await searchWithRetry<Item>({
       question: 'q',
       query: 'unicorn',
@@ -221,7 +200,7 @@ describe('searchWithRetry', () => {
 
   test('a repeated try is not made twice', async () => {
     const search = jest.fn(mk([], () => true));
-    const plan = jest.fn(async () => '1 train');
+    const plan = jest.fn(async () => 'train');
     await searchWithRetry<Item>({
       question: 'q',
       query: 'train',
