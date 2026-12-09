@@ -633,7 +633,7 @@ export async function recallContext(
     budget,
   });
   console.log(
-    `[recall] retry strong=${out.strong} calls=${out.calls} tried=${out.tried.length} ${out.how ? `by ${out.how.source}/${out.how.window ?? 'same window'}` : ''}`,
+    `[recall] retry strong=${out.strong ? 'yes' : 'no'} calls=${Math.round(out.calls)} tried=${out.tried.length} widened=${out.how ? 'yes' : 'no'}`,
   );
   if (out.strong && out.items[0]) {
     const r = out.items[0];

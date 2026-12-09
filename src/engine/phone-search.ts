@@ -249,7 +249,7 @@ export async function findOnPhone(
   });
   const found = orderFound(outcome.items, req.newest, k);
   console.log(
-    `[phone-search] ${found.length} found, strong=${outcome.strong}, tried ${outcome.tried.length}, ${outcome.calls} model calls`,
+    `[phone-search] ${found.length} found, strong=${outcome.strong ? 'yes' : 'no'}, tried ${outcome.tried.length}, ${Math.round(outcome.calls)} model calls`,
   );
   if (!found.length)
     return say(
