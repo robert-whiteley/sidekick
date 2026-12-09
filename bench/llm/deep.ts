@@ -365,7 +365,15 @@ test(
         `coverage ${m.coverage}, citations ${m.cited} (${m.citedPct}; lexical ${m.lexical}), recent ${m.recent}, Pixel time median ${m.medianPixelSecs} s max ${m.maxPixelSecs} s, pages ${m.medianPages}`;
       return {
         line: `deep research ${rows.filter((r) => r.way === 'deep').length} cases: lite ${f(sum.lite)} | deep ${f(sum.deep)} | ${routing}`,
-        result: { summary: sum, routing, rows },
+        result: {
+          summary: sum,
+          routing,
+          rows,
+          log: rows.map(
+            (r) =>
+              `deep-row ${JSON.stringify({ ...r, text: r.text.slice(0, 900).replace(/\s+/g, ' ') })}`,
+          ),
+        },
       };
     });
   },
