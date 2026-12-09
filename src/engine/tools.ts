@@ -1207,7 +1207,7 @@ async function toolOutcome(
         setting: str(a.setting) || undefined,
         // What is downloaded and the free space, whichever part the model chose: a small model
         // often picks features for "what have you downloaded?".
-        data: str(a.setting) ? undefined : await downloadsSummary(),
+        data: await downloadsSummary(),
       };
     case 'scan':
       return command({ type: 'scan' });
