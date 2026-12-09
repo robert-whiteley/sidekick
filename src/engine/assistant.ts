@@ -119,6 +119,7 @@ import { urlsIn } from '@/web/link-logic';
 import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
 import { RESEARCH_OFF_CARD } from '@/web/research-logic';
+import { deepAnswer } from './deep-answer';
 import { runPhotoEdit } from './photo-edit';
 import { makePicture } from './picture';
 import { answerLocation } from './location';
@@ -1169,6 +1170,22 @@ async function answerRequest(
         toolWithMemory = !!o.withMemory;
         return null;
       case 'research': {
+        // The model chose depth (the tool's `deep`): rounds of searches and notes, in the
+        // background when the task system is there (deep-answer.ts).
+        if (o.deep)
+          return deepAnswer(o, {
+            question,
+            asked: opts?.asked ?? question,
+            routine: !!opts?.routine,
+            offRecord,
+            saveHere,
+            onText,
+            status,
+            done,
+            offerOnline,
+            queueOnline,
+            remember: rememberExchange,
+          });
         // Several searches, pages read on the phone, one report with numbered sources.
         const r = await research(o.topic, onText, status, undefined, !!o.news);
         // Online lookup is off: the same card as every online tool ("Just this once" runs it).

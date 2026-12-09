@@ -393,11 +393,15 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'research',
-    desc: 'only when I ask you to research a topic: several web searches and a short report with sources',
+    desc: 'only when I ask you to research or analyse a topic: web searches and a report with sources',
     kind: 'info',
     args: {
       topic: req('what to research, as asked'),
       news: { type: 'boolean', desc: 'true if about recent news or events' },
+      deep: {
+        type: 'boolean',
+        desc: 'true if it needs depth: a detailed analysis, an account to date, a comparison or a how-to checked on several pages (a longer report, in the background); false for a short look',
+      },
     },
   },
   {

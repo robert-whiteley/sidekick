@@ -2,7 +2,7 @@
 # Runs one model bench against this checkout: the app's code under jest builds every prompt,
 # ask.py asks the model, and the app's code reads the replies; repeated until nothing is pending
 # (a retry prompt needs the first reply).
-#   bash bench/llm/run.sh decide|decide-cold|webno|sheet|fill|context|multi|agent|honest|facts|followups|vision|lookup|expect MODEL.litertlm OUT_DIR [ask.py options]
+#   bash bench/llm/run.sh decide|decide-cold|webno|sheet|fill|context|multi|agent|honest|facts|followups|vision|lookup|expect|deep MODEL.litertlm OUT_DIR [ask.py options]
 # Needs node_modules (npm ci) and a Python with litert-lm-api (PYTHON, default python3).
 # OUT_DIR gets replies.json, result.json and score.txt (one line).
 #   PART=k/n     ask only this share of the cases (replay.ts inPart): OUT_DIR gets replies.json
@@ -24,7 +24,8 @@ if [ "$BENCH" = vision ] && [ ! -f "$OUT/vision-cases.json" ]; then
   "$PY" -I "$HERE/vision_photos.py" "$OUT"
 fi
 # A chat's question takes several passes in turn (reply, sorter, answer): one round each.
-for round in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do
+# The deep bench's report takes some twenty passes in turn (ROUNDS=60).
+for round in $(seq 1 "${ROUNDS:-24}"); do
   BENCH_DIR="$OUT" npx jest --ci --silent --testMatch "<rootDir>/bench/llm/$BENCH.ts" >"$OUT/jest-$round.log" 2>&1 ||
     { cat "$OUT/jest-$round.log"; exit 1; }
   n=$("$PY" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["items"]))' "$OUT/pending.json")
@@ -33,7 +34,7 @@ for round in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do
   echo "round $round: $n prompts"
   "$PY" -I "${ASK:-$HERE/ask.py}" "$MODEL" "$OUT" "$@"
 done
-[ "$n" = 0 ] || { echo "still pending after 24 rounds" >&2; exit 1; }
+[ "$n" = 0 ] || { echo "still pending after ${ROUNDS:-24} rounds" >&2; exit 1; }
 if [ -n "${PART:-}" ]; then
   [ -f "$OUT/replies.json" ] || echo '{}' >"$OUT/replies.json" # a part with none of the cases
   echo "$BENCH part $PART: $("$PY" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$OUT/replies.json") replies"
