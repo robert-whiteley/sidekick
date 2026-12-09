@@ -42,6 +42,7 @@ import {
   planGallery,
   shownName,
 } from './gallery-logic';
+import { robustZ, Z_SURE } from './fusion-logic';
 import { embedQuery, ftsQuery, fuseRankings } from './search-logic';
 import { scheduleReclaim } from './reclaim';
 import { errorLabel, logLabel } from '@/engine/log';
@@ -581,6 +582,8 @@ export type PhotoHit = {
   at: number;
   place: string | null;
   text: string;
+  /** Only the nearest or the newest in the time asked, no real match (widen-logic.ts). */
+  weak?: boolean;
 };
 
 /**
@@ -595,12 +598,17 @@ export async function searchPhotos(
   const k = opts.k ?? 8;
   const ranged = opts.from != null || opts.to != null;
   const lists: number[][] = [];
+  // The photos that really match: the words read in them, and those the picture vector puts far
+  // above the crowd of the others (fusion-logic.ts robustZ). The rest are only the nearest.
+  const sure = new Set<number>();
   if (opts.queryVec) {
     const r = await d.execute(
-      'SELECT id FROM gallery_vec WHERE embedding MATCH ? AND k = ? ORDER BY distance',
+      'SELECT id, distance FROM gallery_vec WHERE embedding MATCH ? AND k = ? ORDER BY distance',
       [vecParam(opts.queryVec), ranged ? 400 : k * 3],
     );
     lists.push(r.rows.map((x) => x.id as number));
+    const z = robustZ(r.rows.map((x) => -(x.distance as number)));
+    r.rows.forEach((x, i) => z[i] >= Z_SURE && sure.add(x.id as number));
   }
   const fq = ftsQuery(query);
   if (fq) {
@@ -609,6 +617,7 @@ export async function searchPhotos(
       [fq, ranged ? 400 : k * 3],
     );
     lists.push(r.rows.map((x) => x.id as number));
+    for (const x of r.rows) sure.add(x.id as number);
   }
   if (opts.queryVec) {
     // Recent photos with no vector yet can't match by meaning: they join the list, newest first,
@@ -645,6 +654,7 @@ export async function searchPhotos(
       at: x.at as number,
       place: (x.place as string | null) ?? null,
       text: x.text as string,
+      weak: !sure.has(x.id as number),
     }))
     .filter((x) => (opts.from == null || x.at >= opts.from) && (opts.to == null || x.at < opts.to))
     .slice(0, k);

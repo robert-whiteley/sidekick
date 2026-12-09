@@ -654,6 +654,18 @@ flow_folder_search() {
   has '184[.,]5' || { note 'no 184.50 in the answer'; return 1; }
 }
 
+# search_widen: a request that names a time the file is not in ("today") is searched again over
+# wider windows and says so ("Nothing today; this one is from …"): the folder-search file is days
+# old. Run by name: `-f flows=search_widen` on android-emu/search-widen.
+flow_search_widen() {
+  # The search path with the retry in it still finds and answers (the model gives no time here, so
+  # the widening itself is covered by the unit tests and the replay bench).
+  flow_folder_search || return 1
+  ask 'Find my latest invoice from Acme today and tell me the total' 400 || return 1
+  has '184[.,]5' || { note 'no 184.50 in the answer'; return 1; }
+  shot search_widen
+}
+
 # downloads: "what have you downloaded" is answered from the inventory (src/engine/inventory.ts), and
 # Settings › Storage lists the same downloads. Run by name: `-f flows=downloads` on
 # android-emu/downloads-inventory.
