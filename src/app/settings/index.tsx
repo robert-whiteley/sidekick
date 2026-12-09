@@ -15,7 +15,6 @@ export default function SettingsScreen() {
       <NavRow icon="search" {...pageText('phoneSearch')} href="/settings/phone-search" />
       <NavRow icon="lock" {...pageText('privacy')} href="/settings/privacy" />
       <NavRow icon="phone" {...pageText('features')} href="/settings/features" />
-      <NavRow icon="history" {...pageText('memory')} href="/memory" />
       <NavRow icon="storage" {...pageText('storage')} href="/storage" />
       <NavRow icon="tune" {...pageText('advanced')} href="/settings/advanced" />
       <NavRow icon="info" {...pageText('about')} href="/about" />

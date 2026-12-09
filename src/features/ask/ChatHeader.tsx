@@ -7,13 +7,24 @@ import { Icon } from './Icon';
 import { TaskRing } from './TaskRing';
 import type { ChatTheme } from './theme';
 import { OnlineBadge } from './WebLookupUi';
-import { AppText, IconButton, radius, Sheet, space, SwitchRow, Tappable, useOnScreen } from '@/ui';
+import {
+  AppText,
+  IconButton,
+  ListRow,
+  radius,
+  Sheet,
+  TOUCH,
+  space,
+  SwitchRow,
+  Tappable,
+  useOnScreen,
+} from '@/ui';
 import { contextLabel } from './context-logic';
 
 /**
- * Top bar: menu (New chat, Memory, Live captions, Off the record), online state, then the
+ * Top bar: online state and Off the record on the left; then the
  * continuous modes: spoken answers, live video, the ear (Listen: background wake word and notes),
- * Tasks and Settings. Voice chat (talk back and forth) and the one-off camera and mic are in the
+ * Tasks and More (Memory, Live captions, Settings, About). Voice chat (talk back and forth) and the one-off camera and mic are in the
  * composer at the bottom.
  */
 export function ChatHeader({
@@ -26,7 +37,6 @@ export function ChatHeader({
   webUsed,
   live = false,
   onToggleLive,
-  onNewChat,
   speakOn,
   speaking = false,
   onSpeaker,
@@ -46,8 +56,6 @@ export function ChatHeader({
   live?: boolean;
   /** Seeing: starts or stops live camera memory (continuous video). */
   onToggleLive?: () => void;
-  /** Clears the screen and starts the model on a fresh chat (memories stay). */
-  onNewChat?: () => void;
   /** "Speak answers" (Settings → Listening and voice) is on. */
   speakOn?: boolean;
   /** An answer is being read out now: the button stops it and mutes. */
@@ -59,23 +67,17 @@ export function ChatHeader({
   /** How far the open tasks are, 0 to 1 (the ring around the Tasks button). */
   tasksProgress?: number;
 }) {
-  const [menu, setMenu] = useState(false);
+  const [more, setMore] = useState(false);
   const [context, setContext] = useState(false);
   // iPhone apps can't listen in the background (ADR 0006): there, Context is seeing only.
   const hearingOk = Platform.OS !== 'ios';
-  const item = (label: string, run: () => void) => (
-    <Tappable
-      key={label}
-      hitSlop={0}
-      style={styles.item}
-      accessibilityRole="menuitem"
-      onPress={() => {
-        setMenu(false);
-        run();
-      }}
-    >
-      <AppText style={{ color: theme.text }}>{label}</AppText>
-    </Tappable>
+  const go = (run: () => void) => () => {
+    setMore(false);
+    run();
+  };
+  useOnScreen(
+    'sheet:more',
+    more && 'More sheet open: Memory, Live captions, Settings, About (tap outside to close)',
   );
   useOnScreen(
     'banner:off-the-record',
@@ -86,13 +88,23 @@ export function ChatHeader({
     <View style={styles.wrap}>
       <View style={styles.barBox}>
         <View style={styles.bar}>
-          <IconButton
-            name="menu"
-            color={theme.icon}
-            onPress={() => setMenu((v) => !v)}
-            accessibilityLabel={t('Menu')}
-          />
           <OnlineBadge used={webUsed} />
+          {/* A rounded square, not a circle: it is a mode of the chat, not an action. */}
+          <Tappable
+            feedback="dim"
+            hitSlop={0}
+            onPress={() => onOffRecord(!offRecord)}
+            style={[
+              styles.offRecord,
+              { backgroundColor: offRecord ? theme.accent : 'transparent' },
+            ]}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: offRecord }}
+            accessibilityLabel={t('Off the record')}
+            accessibilityHint={t('Nothing in this chat is saved while it is on')}
+          >
+            <Icon name="offRecord" size={22} color={offRecord ? theme.bg : theme.icon} />
+          </Tappable>
           <View style={styles.right}>
             {onSpeaker ? (
               <IconButton
@@ -160,27 +172,49 @@ export function ChatHeader({
               ) : null}
             </View>
             <IconButton
-              name="settings"
+              name="more"
               color={theme.icon}
-              onPress={() => router.push('/settings')}
-              accessibilityLabel={t('Settings')}
+              onPress={() => setMore(true)}
+              accessibilityLabel={t('More')}
             />
           </View>
         </View>
-        {menu ? (
-          <View
-            testID="header-menu"
-            style={[styles.menu, { backgroundColor: theme.card, borderColor: theme.border }]}
-          >
-            {onNewChat ? item('New chat', onNewChat) : null}
-            {item('Memory', () => router.push('/memory'))}
-            {item('Live captions', () => router.push('/captions'))}
-            {item(offRecord ? 'Leave Off the record' : 'Off the record', () =>
-              onOffRecord(!offRecord),
-            )}
-          </View>
-        ) : null}
       </View>
+      <Sheet
+        visible={more}
+        title={t('More')}
+        onClose={() => setMore(false)}
+        summary="Memory, Live captions, Settings, About"
+      >
+        <ListRow
+          icon="history"
+          title={t('Memory')}
+          supporting={t('What Sidekick remembers: you, people, notes, timeline.')}
+          navigates
+          onPress={go(() => router.push('/memory'))}
+        />
+        <ListRow
+          icon="chat"
+          title={t('Live captions')}
+          supporting={t(
+            'Subtitles of speech or phone sound on screen, right now. Not saved like Context.',
+          )}
+          navigates
+          onPress={go(() => router.push('/captions'))}
+        />
+        <ListRow
+          icon="settings"
+          title={t('Settings')}
+          navigates
+          onPress={go(() => router.push('/settings'))}
+        />
+        <ListRow
+          icon="info"
+          title={t('About')}
+          navigates
+          onPress={go(() => router.push('/about'))}
+        />
+      </Sheet>
       <Sheet
         visible={context}
         title={t('Context')}
@@ -267,18 +301,13 @@ const styles = StyleSheet.create({
   },
   // The bar's own height, which grows with the text size (a fixed offset hid the first items).
   barBox: { position: 'relative' },
-  menu: {
-    position: 'absolute',
-    top: '100%',
-    left: 12,
-    maxWidth: '90%',
-    borderWidth: 1,
+  offRecord: {
+    width: TOUCH,
+    height: TOUCH,
     borderRadius: radius.md,
-    paddingVertical: space.xs,
-    minWidth: 200,
-    elevation: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  item: { paddingHorizontal: space.lg, paddingVertical: space.md },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
