@@ -526,6 +526,23 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['look', 'Earlier on my walk, where did I see my keys?', { thing: /keys/i, earlier: true }],
   ['look', 'Which trees did I walk past earlier?', { thing: /tree/i, earlier: true }],
   ['look', 'How many signs did I see?', { thing: /sign/i, earlier: true, count: true }],
+  // Counts of things that went by, asked in the past tense (video_count flow, 9 Dec: four of these
+  // came back earlier=false and were answered from the one live frame: "no cars visible").
+  ['look', 'How many cars crossed the road?', { thing: /car/i, earlier: true, count: true }],
+  ['look', 'How many of the cars were red?', { thing: /car/i, earlier: true, count: true }],
+  ['look', 'How many birds were in the field?', { thing: /bird/i, earlier: true, count: true }],
+  ['look', 'How many traffic cones were there?', { thing: /cone/i, earlier: true, count: true }],
+  ['look', 'How many lorries drove past?', { thing: /lorr|truck/i, earlier: true, count: true }],
+  [
+    'look',
+    'How many bikes were parked outside?',
+    { thing: /bike|bicycle/i, earlier: true, count: true },
+  ],
+  [
+    'look',
+    'How many cars are on the road right now?',
+    { thing: /car/i, earlier: false, count: true },
+  ],
   ['look', 'What did the dentist sign say?', { thing: /dentist/i, earlier: true }],
   ['look', 'What was that number plate I saw?', { thing: /plate/i, earlier: true }],
   ['look', 'What did I see five minutes ago?', { earlier: true, when: /5|five/i }],

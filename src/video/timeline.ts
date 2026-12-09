@@ -178,3 +178,26 @@ export function countAcrossMoments(counts: (number | null)[]): number | null {
   const given = counts.filter((n): n is number => n != null);
   return given.length ? given.reduce((a, b) => a + Math.max(0, b), 0) : null;
 }
+
+/**
+ * The thing a question asks to find or count in a video, as the model said it (one to three
+ * words): null for "none" or an unreadable reply. The picture search looks for this noun, not for
+ * the whole sentence (video_files W4, "How many gates are in this video?": the sentence matched
+ * no picture, best 0.042 under a bar of 0.051, and the answer was "no gates mentioned").
+ */
+export function parseThing(text: string): string | null {
+  const t = text
+    .trim()
+    .split('\n')[0]
+    .replace(/^["'\s]+|["'.\s]+$/g, '');
+  if (!t || t.length > 40 || /^(none|no|nothing|n\/a)\b/i.test(t)) return null;
+  return t;
+}
+
+/** [n] moments spread evenly over the pictures' times, for a count when no moment stood out. */
+export function evenMoments(pictures: { atMs: number }[], n = VIDEO_COUNT_LOOKS): number[] {
+  const sorted = [...pictures].sort((a, b) => a.atMs - b.atMs);
+  if (sorted.length <= n) return sorted.map((p) => p.atMs);
+  const step = (sorted.length - 1) / (n - 1);
+  return Array.from({ length: n }, (_, i) => sorted[Math.round(i * step)].atMs);
+}
