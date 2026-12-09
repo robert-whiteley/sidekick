@@ -146,7 +146,6 @@ export function Composer({
   onMicOut,
   onMicActivate,
   onStopDictating,
-  cameraOn,
   onCamera,
   voiceChat = false,
   onVoiceChat,
@@ -174,7 +173,7 @@ export function Composer({
   /** A screen reader's double tap on the mic (no press and release): start, or end and send. */
   onMicActivate?: () => void;
   onStopDictating?: () => void;
-  cameraOn: boolean;
+  /** The camera button: opens the full-screen camera for one photo. */
   onCamera: () => void;
   /** Voice chat (continuous talk, answers spoken) is running: its button becomes Stop. */
   voiceChat?: boolean;

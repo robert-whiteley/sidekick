@@ -1119,6 +1119,7 @@ export function AskScreen({
   const captureEntry = entry?.kind === 'capture';
   const cameraOn = (useCamera || captureEntry) && permission?.granted === true;
   const busy = phase !== 'idle';
+  useOnScreen('modal:camera', cameraOn && 'Full-screen camera open: shutter, flip and close');
 
   const toggleCamera = async () => {
     if (useCamera) {
@@ -3572,7 +3573,6 @@ export function AskScreen({
               haptic('tap');
               void holdEnd('keep');
             }}
-            cameraOn={cameraOn}
             onCamera={() => void toggleCamera()}
             voiceChat={voiceChat}
             onVoiceChat={toggleVoiceChat}

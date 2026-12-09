@@ -69,7 +69,7 @@ export const MODE_INTRO = {
 /** True the first time `mode` is used only. */
 export function takeModeIntro(mode: 'voice' | 'live', kv: Kv = SidekickNative): boolean {
   try {
-    const key = `${mode}.intro.v1`;
+    const key = mode === 'voice' ? 'voice.intro.v1' : 'live.intro.v1';
     if (kv.kvGet(key)) return false;
     kv.kvSet(key, 'shown');
     return true;

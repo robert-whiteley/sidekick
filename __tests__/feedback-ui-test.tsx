@@ -47,7 +47,6 @@ function composer(props: Partial<Parameters<typeof Composer>[0]> = {}) {
       micOn={false}
       onMicIn={noop}
       onMicOut={noop}
-      cameraOn={false}
       onCamera={noop}
       onAttach={noop}
       {...props}
@@ -67,8 +66,10 @@ describe('composer buttons', () => {
     expect(composerSizes().button).toBeGreaterThanOrEqual(TOUCH_MIN);
     expect(composerSizes().primary).toBeGreaterThanOrEqual(TOUCH_MIN);
     expect(composerSizes().gap).toBeGreaterThanOrEqual(8);
-    await render(composer({ value: 'hello', answering: true, cameraOn: true }));
-    for (const label of ['Camera', 'Attach a file', 'Stop', 'Talk', 'Send']) {
+    const view = await render(composer());
+    expect(target('Camera').width).toBeGreaterThanOrEqual(TOUCH_MIN);
+    await view.rerender(composer({ value: 'hello', answering: true }));
+    for (const label of ['Attach a file', 'Stop', 'Talk', 'Send']) {
       const t = target(label);
       expect(t.width).toBeGreaterThanOrEqual(TOUCH_MIN);
       expect(t.height).toBeGreaterThanOrEqual(TOUCH_MIN);
