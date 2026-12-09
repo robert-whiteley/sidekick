@@ -119,18 +119,18 @@ home() {
   local i
   for i in 1 2 3 4; do
     # The chat's own header button: other pages have an "Ask Sidekick" bar too.
-    has '^Menu$' && return 0
+    has '^More$' && return 0
     A shell input keyevent KEYCODE_BACK
     sleep 1.5
   done
   A shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
-  wait_for '^Menu$' 60 && return 0
+  wait_for '^More$' 60 && return 0
   # Still not the chat (another app kept the front, or the app hung): start the app afresh.
   note "home: restarting the app"
   A shell input keyevent KEYCODE_HOME
   A shell am force-stop "$PKG"
   A shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
-  wait_for '^Menu$' 120
+  wait_for '^More$' 120
 }
 
 # ---------- the app's log ----------
@@ -1196,7 +1196,7 @@ flow_rich_cards() {
   A shell am force-stop "$PKG"
   sleep 2
   A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  wait_for '^Menu$' 120 || fail=1
+  wait_for '^More$' 120 || fail=1
   wait_for '^= 391$' 60 && shot card_after_reload || { note 'the maths card is gone after a restart'; fail=1; }
   return $fail
 }

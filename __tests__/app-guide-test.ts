@@ -70,7 +70,7 @@ describe('the controls', () => {
     expect(part).toMatch(/Microphone button.*tap it to dictate.*hold it while talking/s);
     expect(part).toMatch(/Camera button/);
     expect(part).toMatch(/Paperclip/);
-    expect(part).toMatch(/Menu button.*Memory.*Off the record/s);
+    expect(part).toMatch(/More button.*Memory.*Off the record/s);
     expect(part).toMatch(/Context button.*Hearing/s);
   });
 });

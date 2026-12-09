@@ -1,19 +1,30 @@
 import { router } from 'expo-router';
-import { type ComponentRef, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
-import { Icon, type IconName } from './Icon';
+import { Icon } from './Icon';
 import { TaskRing } from './TaskRing';
 import type { ChatTheme } from './theme';
 import { OnlineBadge } from './WebLookupUi';
-import { AppText, IconButton, radius, Sheet, space, SwitchRow, Tappable, useOnScreen } from '@/ui';
+import {
+  AppText,
+  IconButton,
+  ListRow,
+  radius,
+  Sheet,
+  TOUCH,
+  space,
+  SwitchRow,
+  Tappable,
+  useOnScreen,
+} from '@/ui';
 import { contextLabel } from './context-logic';
 
 /**
- * Top bar: menu (Memory, Live captions, Off the record), online state, then the
+ * Top bar: online state and Off the record on the left; then the
  * continuous modes: spoken answers, live video, the ear (Listen: background wake word and notes),
- * Tasks and Settings. Voice chat (talk back and forth) and the one-off camera and mic are in the
+ * Tasks and More (Memory, Live captions, Settings, About). Voice chat (talk back and forth) and the one-off camera and mic are in the
  * composer at the bottom.
  */
 export function ChatHeader({
@@ -56,36 +67,17 @@ export function ChatHeader({
   /** How far the open tasks are, 0 to 1 (the ring around the Tasks button). */
   tasksProgress?: number;
 }) {
-  const [menu, setMenu] = useState(false);
-  const [menuTop, setMenuTop] = useState(56);
-  const bar = useRef<ComponentRef<typeof View>>(null);
-  // The menu opens in its own layer under the bar: a tap outside it, Android back or the back
-  // swipe close it (onRequestClose).
-  const openMenu = () => {
-    bar.current?.measureInWindow((_x, y, _w, h) => setMenuTop(y + h));
-    setMenu(true);
-  };
+  const [more, setMore] = useState(false);
   const [context, setContext] = useState(false);
   // iPhone apps can't listen in the background (ADR 0006): there, Context is seeing only.
   const hearingOk = Platform.OS !== 'ios';
-  const item = (label: string, icon: IconName, run: () => void) => (
-    <Tappable
-      key={label}
-      hitSlop={0}
-      style={styles.item}
-      accessibilityRole="menuitem"
-      onPress={() => {
-        setMenu(false);
-        run();
-      }}
-    >
-      <Icon name={icon} size={20} color={theme.icon} />
-      <AppText style={{ color: theme.text }}>{label}</AppText>
-    </Tappable>
-  );
+  const go = (run: () => void) => () => {
+    setMore(false);
+    run();
+  };
   useOnScreen(
-    'menu:open',
-    menu && 'Menu open: Memory, Live captions, Off the record (tap outside to close)',
+    'sheet:more',
+    more && 'More sheet open: Memory, Live captions, Settings, About (tap outside to close)',
   );
   useOnScreen(
     'banner:off-the-record',
@@ -95,14 +87,24 @@ export function ChatHeader({
   return (
     <View style={styles.wrap}>
       <View style={styles.barBox}>
-        <View ref={bar} style={styles.bar}>
-          <IconButton
-            name="menu"
-            color={theme.icon}
-            onPress={openMenu}
-            accessibilityLabel={t('Menu')}
-          />
+        <View style={styles.bar}>
           <OnlineBadge used={webUsed} />
+          {/* A rounded square, not a circle: it is a mode of the chat, not an action. */}
+          <Tappable
+            feedback="dim"
+            hitSlop={0}
+            onPress={() => onOffRecord(!offRecord)}
+            style={[
+              styles.offRecord,
+              { backgroundColor: offRecord ? theme.accent : 'transparent' },
+            ]}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: offRecord }}
+            accessibilityLabel={t('Off the record')}
+            accessibilityHint={t('Nothing in this chat is saved while it is on')}
+          >
+            <Icon name="offRecord" size={22} color={offRecord ? theme.bg : theme.icon} />
+          </Tappable>
           <View style={styles.right}>
             {onSpeaker ? (
               <IconButton
@@ -170,40 +172,49 @@ export function ChatHeader({
               ) : null}
             </View>
             <IconButton
-              name="settings"
+              name="more"
               color={theme.icon}
-              onPress={() => router.push('/settings')}
-              accessibilityLabel={t('Settings')}
+              onPress={() => setMore(true)}
+              accessibilityLabel={t('More')}
             />
           </View>
         </View>
-        <Modal
-          visible={menu}
-          transparent
-          animationType="none"
-          statusBarTranslucent
-          onRequestClose={() => setMenu(false)}
-        >
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setMenu(false)}
-            accessibilityLabel={t('Close the menu')}
-          />
-          <View
-            testID="header-menu"
-            style={[
-              styles.menu,
-              { top: menuTop, backgroundColor: theme.card, borderColor: theme.border },
-            ]}
-          >
-            {item('Memory', 'history', () => router.push('/memory'))}
-            {item('Live captions', 'listen', () => router.push('/captions'))}
-            {item(offRecord ? 'Leave Off the record' : 'Off the record', 'offRecord', () =>
-              onOffRecord(!offRecord),
-            )}
-          </View>
-        </Modal>
       </View>
+      <Sheet
+        visible={more}
+        title={t('More')}
+        onClose={() => setMore(false)}
+        summary="Memory, Live captions, Settings, About"
+      >
+        <ListRow
+          icon="history"
+          title={t('Memory')}
+          supporting={t('What Sidekick remembers: you, people, notes, timeline.')}
+          navigates
+          onPress={go(() => router.push('/memory'))}
+        />
+        <ListRow
+          icon="chat"
+          title={t('Live captions')}
+          supporting={t(
+            'Subtitles of speech or phone sound on screen, right now. Not saved like Context.',
+          )}
+          navigates
+          onPress={go(() => router.push('/captions'))}
+        />
+        <ListRow
+          icon="settings"
+          title={t('Settings')}
+          navigates
+          onPress={go(() => router.push('/settings'))}
+        />
+        <ListRow
+          icon="info"
+          title={t('About')}
+          navigates
+          onPress={go(() => router.push('/about'))}
+        />
+      </Sheet>
       <Sheet
         visible={context}
         title={t('Context')}
@@ -290,22 +301,12 @@ const styles = StyleSheet.create({
   },
   // The bar's own height, which grows with the text size (a fixed offset hid the first items).
   barBox: { position: 'relative' },
-  menu: {
-    position: 'absolute',
-    left: 12,
-    maxWidth: '90%',
-    borderWidth: 1,
+  offRecord: {
+    width: TOUCH,
+    height: TOUCH,
     borderRadius: radius.md,
-    paddingVertical: space.xs,
-    minWidth: 200,
-    elevation: 4,
-  },
-  item: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
+    justifyContent: 'center',
   },
   banner: {
     flexDirection: 'row',

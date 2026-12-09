@@ -137,7 +137,6 @@ const table: Record<string, string> = {
   'Maps and directions: Open directions': 'Karten und Routen: Route öffnen',
   'Measure the AI chip again': 'KI-Chip neu messen',
   Memory: 'Gedächtnis',
-  Menu: 'Menü',
   'Messages: Read new messages when asked': 'Nachrichten: Neue Nachrichten auf Nachfrage vorlesen',
   'Messages: Read texts and send them directly (when Sidekick is your assistant)':
     'Nachrichten: SMS lesen und direkt senden (wenn Sidekick dein Assistent ist)',
@@ -420,7 +419,14 @@ const table: Record<string, string> = {
     'Sprachchat: Wir sprechen hin und her. Ich höre zu, antworte laut und höre dann wieder zu, bis du auf Stopp tippst. Kontext oben ist etwas anderes: mein Hören und Sehen im Hintergrund.',
   'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
     'Sehen ist an: Ich schaue weiter durch die Kamera und merke mir, was ich sehe, bis du es unter Kontext ausschaltest. Die Kamera unten macht nur ein Foto.',
-  'Close the menu': 'Menü schließen',
+  More: 'Mehr',
+  'Live captions': 'Live-Untertitel',
+  'What Sidekick remembers: you, people, notes, timeline.':
+    'Woran sich Sidekick erinnert: du, Personen, Notizen, Verlauf.',
+  'Subtitles of speech or phone sound on screen, right now. Not saved like Context.':
+    'Untertitel für Sprache oder Handy-Ton auf dem Bildschirm, jetzt gerade. Wird nicht wie Kontext gespeichert.',
+  'Nothing in this chat is saved while it is on':
+    'Solange es an ist, wird nichts in diesem Chat gespeichert',
 };
 
 export default table;

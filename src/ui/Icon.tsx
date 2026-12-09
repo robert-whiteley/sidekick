@@ -23,6 +23,7 @@ export const ICONS = {
   close: { name: 'close', code: 0xe5cd },
   offRecord: { name: 'visibility_off', code: 0xe8f5 },
   listen: { name: 'hearing', code: 0xe023 },
+  more: { name: 'more_horiz', code: 0xe5d3 },
   context: { name: 'auto_awesome', code: 0xe65f },
   voiceChat: { name: 'graphic_eq', code: 0xe1b8 },
   shutter: { name: 'circle', code: 0xef4a },

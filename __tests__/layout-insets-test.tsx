@@ -97,10 +97,9 @@ describe('large text (accessibility font scale 2)', () => {
         webUsed={false}
       />,
     );
-    await fireEvent.press(screen.getByLabelText('Menu'));
+    await fireEvent.press(screen.getByLabelText('More'));
     expect(screen.getByText('Memory')).toBeTruthy();
     const banner = screen.getByText(/Off the record: this chat/);
     expect(StyleSheet.flatten(banner.props.style).flexShrink).toBe(1);
-    expect(flat('header-menu').top).toBe('100%');
   });
 });
