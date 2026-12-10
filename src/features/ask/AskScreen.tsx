@@ -35,7 +35,6 @@ import {
   space,
   Tappable,
   TextButton,
-  useInsets,
   useKeyboardUp,
   useScheme,
   useOnScreen,
@@ -520,6 +519,8 @@ export function AskScreen({
   const [shotCount, setShotCount] = useState<number | null>(null);
   const [filming, setFilming] = useState(false);
   const [clipMute, setClipMute] = useState(false);
+  // A photo from the shutter waits here for Use photo or Retake (the camera stays open).
+  const [reviewing, setReviewing] = useState<string | null>(null);
   const shootingRef = useRef(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const speaker = useRef<StreamingSpeaker | null>(null);
@@ -741,7 +742,6 @@ export function AskScreen({
   const [listenIntro, setListenIntro] = useState(false);
   /** First use of voice chat or the live camera: what it is, once (listen-intro.ts). */
   const [modeHint, setModeHint] = useState<string | null>(null);
-  const insets = useInsets();
   const noticeList = useNotices();
   const dark = useScheme() === 'dark' || offRecord;
   // The keyboard covers the home indicator / navigation bar, so no room is kept for it then.
@@ -1529,6 +1529,12 @@ export function AskScreen({
         const pic = await camera.current?.takePictureAsync({ quality: 0.9, shutterSound: false });
         const path = stripFile(pic?.uri);
         if (!path) throw new Error('no photo');
+        haptic('tap');
+        // The shutter shows the shot first; a photo asked for by voice goes straight to the message.
+        if (!ask) {
+          setReviewing(path);
+          return;
+        }
         attachPhoto({ path, at: Date.now(), from: 'camera' });
         toGallery(path);
       }
@@ -3255,27 +3261,29 @@ export function AskScreen({
             <View style={styles.cameraBox}>
               <LiveFrame />
               <LiveStatus visible={focused} />
-              <View style={styles.liveToggle}>
-                <View style={styles.liveText}>
-                  <View style={styles.liveTitle}>
-                    <View style={styles.liveDot} />
-                    <AppText variant="label" tone="onMedia">
-                      {platformText('liveSwitch')}
+              <View style={styles.liveBar} pointerEvents="box-none">
+                <IconButton
+                  name="close"
+                  size={22}
+                  color={MEDIA.onMedia}
+                  style={styles.liveClose}
+                  onPress={stopLiveCamera}
+                  accessibilityLabel={t('Live camera on. Tap to stop.')}
+                />
+                <View style={styles.liveToggle}>
+                  <View style={styles.liveText}>
+                    <View style={styles.liveTitle}>
+                      <View style={styles.liveDot} />
+                      <AppText variant="label" tone="onMedia">
+                        {platformText('liveSwitch')}
+                      </AppText>
+                    </View>
+                    <AppText variant="caption" tone="onMedia">
+                      {platformText('liveSwitchHint')}
                     </AppText>
                   </View>
-                  <AppText variant="caption" tone="onMedia">
-                    {platformText('liveSwitchHint')}
-                  </AppText>
                 </View>
               </View>
-              <IconButton
-                name="close"
-                size={22}
-                color={MEDIA.onMedia}
-                style={styles.cameraClose}
-                onPress={stopLiveCamera}
-                accessibilityLabel={t('Live camera on. Tap to stop.')}
-              />
             </View>
           ) : null}
 
@@ -3287,39 +3295,41 @@ export function AskScreen({
             navigationBarTranslucent
             onRequestClose={() => void toggleCamera()}
           >
-            <View
-              style={[styles.cameraFull, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
-            >
+            <View style={styles.cameraFull}>
               <AskCameraView
                 ref={camera}
                 onReady={() => setCameraReady(true)}
                 mute={clipMute}
                 count={shotCount}
                 filming={filming}
-              />
-              <IconButton
-                name="close"
-                size={22}
-                color={MEDIA.onMedia}
-                style={[styles.cameraClose, { top: insets.top + space.xs }]}
-                onPress={() => void toggleCamera()}
-                accessibilityLabel={t('Close camera')}
-              />
-              <Tappable
-                feedback="dim"
-                hitSlop={0}
-                style={[
-                  styles.shutter,
-                  styles.shutterFull,
-                  { bottom: insets.bottom + space.lg },
-                  (capturing || filming) && styles.shutterOn,
-                ]}
-                onPress={() => void takeShot()}
-                onLongPress={filming ? undefined : captureStart}
-                onPressOut={() => void captureEnd()}
-                accessibilityRole="button"
-                accessibilityLabel={filming ? t('Stop filming') : t('Take photo')}
-                accessibilityHint="The photo waits in the message box until you send. Hold to save it to memory with a voice note instead."
+                capturing={capturing}
+                onClose={() => {
+                  if (reviewing) SidekickNative.deleteFile(reviewing);
+                  setReviewing(null);
+                  void toggleCamera();
+                }}
+                onShutter={() => void takeShot()}
+                onShutterHold={captureStart}
+                onShutterRelease={() => void captureEnd()}
+                onGallery={() => {
+                  setUseCamera(false);
+                  setCameraReady(false);
+                  attachFile();
+                }}
+                review={reviewing}
+                onUse={() => {
+                  if (reviewing) {
+                    attachPhoto({ path: reviewing, at: Date.now(), from: 'camera' });
+                    toGallery(reviewing);
+                  }
+                  setReviewing(null);
+                  setUseCamera(false);
+                  setCameraReady(false);
+                }}
+                onRetake={() => {
+                  if (reviewing) SidekickNative.deleteFile(reviewing);
+                  setReviewing(null);
+                }}
               />
             </View>
           </Modal>
@@ -3717,7 +3727,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   cameraFull: { flex: 1, backgroundColor: MEDIA.media },
-  shutterFull: { width: 72, height: 72, borderRadius: 36 },
   voiceBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3725,34 +3734,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
   },
   voiceDot: { width: 10, height: 10, borderRadius: 5 },
-  cameraClose: {
-    position: 'absolute',
-    top: space.xs,
-    right: space.xs,
-    backgroundColor: MEDIA.mediaScrim,
-    borderRadius: radius.full,
-  },
-  shutter: {
-    position: 'absolute',
-    bottom: space.md,
-    alignSelf: 'center',
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    borderWidth: 4,
-    borderColor: MEDIA.onMedia,
-    backgroundColor: MEDIA.mediaScrim,
-  },
-  shutterOn: { backgroundColor: MEDIA.recording },
-  liveToggle: {
+  liveClose: { backgroundColor: MEDIA.mediaScrim, borderRadius: radius.full },
+  liveBar: {
     position: 'absolute',
     top: space.sm,
     left: space.sm,
-    // The flash button sits beside the close button.
-    maxWidth: '65%',
+    right: space.sm,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
+    gap: space.sm,
+  },
+  liveToggle: {
+    flexShrink: 1,
     backgroundColor: MEDIA.mediaScrim,
     borderRadius: radius.md,
     paddingHorizontal: space.md,

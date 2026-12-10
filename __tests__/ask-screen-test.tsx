@@ -992,6 +992,10 @@ test('the shutter puts the photo in the composer and closes the camera; Send ask
   await screen.findByText('Level 2, by the lift.');
   await fireEvent.press(screen.getByLabelText('Camera'));
   await fireEvent.press(screen.getByLabelText('Take photo'));
+  // The shot waits for Use photo or Retake before it goes to the message box.
+  expect(await screen.findByLabelText('Use photo')).toBeTruthy();
+  expect(screen.queryByLabelText('Photo attached')).toBeNull();
+  await fireEvent.press(screen.getByLabelText('Use photo'));
   expect(await screen.findByLabelText('Photo attached')).toBeTruthy();
   expect(screen.queryByLabelText('Close camera')).toBeNull();
   expect(mockAnswer).not.toHaveBeenCalled();
