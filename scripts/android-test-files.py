@@ -169,18 +169,19 @@ except ImportError:
 
 # Three made-up photos for the two_photos flow (the same drawings as bench/llm/twophotos.ts: a
 # skyline at dusk, a red brick house, a door with blue, green, yellow and grey coats).
+import shutil
+import subprocess
+import tempfile
+
 try:
-    import shutil
-    import subprocess
-    import tempfile
     here = os.path.dirname(os.path.abspath(__file__))
     with tempfile.TemporaryDirectory() as tmp:
+        # Not -I: that ignores the Pillow the job installed for the user.
         subprocess.run([sys.executable, os.path.join(here, '..', 'bench', 'llm', 'twophotos_photos.py'), tmp],
                        check=True)
         for name in ('skyline', 'house', 'coats'):
             shutil.copy(os.path.join(tmp, 'photos', f'{name}.jpg'), os.path.join(out, f'sk-test-{name}.jpg'))
 except (ImportError, subprocess.CalledProcessError):
-    # No Pillow for the child (the repo's own script, so it runs with the user's packages): no photos.
     pass
 
 print('\n'.join(sorted(os.listdir(out))))

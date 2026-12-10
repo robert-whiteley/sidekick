@@ -24,3 +24,19 @@ export function followsChatPhoto(o: {
     o.continuesChat && o.usedPicture && o.pictureKept && !o.photoNow && !o.liveCamera && !o.isolated
   );
 }
+
+/**
+ * An attachment that is only pictures (one photo, or a set of photos) stops being what the chat is
+ * about once a newer photo is sent: a follow-up ("Is there a red one?") is about the newest photo,
+ * not the set before it (emulator, two photos then a photo of coats: the colours question was
+ * answered about the earlier house). A file, document, recording, video or page stays attached
+ * until it is closed, whatever else is sent.
+ */
+export function supersededByPhoto(
+  att: { kind: string; at: number; photos?: string[]; sections?: unknown[] } | null,
+  photoSentAt: number,
+): boolean {
+  if (!att || photoSentAt <= att.at) return false;
+  if (att.kind === 'image') return true;
+  return att.kind === 'set' && !!att.photos?.length && att.photos.length === att.sections?.length;
+}
