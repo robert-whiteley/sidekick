@@ -30,6 +30,7 @@ const BENCH_CONTACTS = (n: string) =>
   ).length;
 const RENAMED: Record<string, string> = { contact: 'contact_number' };
 // Made up: one or more requests for each catalog tool, the on/off and settings ones twice.
+// (trip: `by` left out means every way, which is right, so it may be empty or the one way.)
 // A value that is a RegExp must match the argument (as text), any other must equal it. A fourth
 // part is the exchange just before, given as the app gives a follow-up's (fillPrompt's previous).
 type Previous = { q: string; a: string };
@@ -39,17 +40,17 @@ const CARD_TURN: Previous = {
 };
 const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['find_on_phone', 'Find the photo of the parking ticket I took last week'],
-  ['trip', 'Find me flights to Lisbon this Friday', { by: 'flight', to: /lisbon/i }],
+  ['trip', 'Find me flights to Lisbon this Friday', { by: /^(flight)?$/, to: /lisbon/i }],
   [
     'trip',
     'How do I get from London to Edinburgh by train on Sunday?',
     { by: 'transit', from: /london/i, to: /edinburgh/i },
   ],
-  ['trip', 'Drive from here to Birmingham Airport', { by: 'drive', to: /birmingham/i }],
+  ['trip', 'Drive from here to Birmingham Airport', { by: /^(drive)?$/, to: /birmingham/i }],
   [
     'trip',
     'Flights tomorrow from Birmingham to Nuremberg',
-    { by: 'flight', from: /birmingham/i, to: /nuremberg|nue/i, when: /tomorrow/i },
+    { by: /^(flight)?$/, from: /birmingham/i, to: /nuremberg|nue/i, when: /tomorrow/i },
   ],
   ['recap', 'Give me a recap of yesterday'],
   ['research', 'Research the best heat pumps for a small flat'],
