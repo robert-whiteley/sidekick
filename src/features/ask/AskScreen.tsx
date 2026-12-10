@@ -2405,6 +2405,8 @@ export function AskScreen({
         answerQuestion(modelQ, null, onAnswerText, {
           ...opts,
           attached: true,
+          // Sent with this very message: what it is about, whatever the sorter makes of the words.
+          attachedNow: !!manyNow || !!fileNow,
           // A question answered from memory still has the file's best matching parts with it.
           fileMatches: att ? (q: string) => fileMatchesPart(att, q) : undefined,
           // What "send this" attaches: the kept file, or the picture itself (share.ts).
