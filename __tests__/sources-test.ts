@@ -25,6 +25,8 @@ jest.mock('@/engine/llm', () => ({
 
 // eslint-disable-next-line import/first
 import { searchWeb } from '@/web/lookup';
+// eslint-disable-next-line import/first
+import { readSource } from '@/web/research';
 
 const DDG = `
 <div class="result results_links web-result ">
@@ -210,5 +212,79 @@ describe('search filters and the rest of an Instant Answer', () => {
       'DuckDuckGo / meanings',
     ]);
     expect(r[0].text).toContain('Founded: 1954');
+  });
+});
+
+describe('each source is called from searchWeb and research', () => {
+  const base = { searx: '', news: false, feeds: [], now: new Date(2026, 11, 10) };
+  const calls = () => {
+    const urls: string[] = [];
+    const get = {
+      json: async (u: string) => {
+        urls.push(u);
+        if (u.includes('gdeltproject'))
+          return {
+            articles: [
+              {
+                title: 'Markets draw record crowds',
+                url: 'https://news.example.org/a',
+                domain: 'news.example.org',
+                seendate: '20261209T101500Z',
+              },
+            ],
+          };
+        return null;
+      },
+      text: async () => null,
+      html: async (u: string) => {
+        urls.push(u);
+        return DDG;
+      },
+    };
+    return { urls, get };
+  };
+
+  it('DuckDuckGo HTML is asked with the region and time filters the plan wrote', async () => {
+    const { urls, get } = calls();
+    const r = await searchWeb('top guitars site:org when:y region:uk-en', base, get);
+    const ddg = urls.find((u) => u.startsWith('https://html.duckduckgo.com/html/'))!;
+    const p = new URL(ddg).searchParams;
+    expect(p.get('q')).toBe('top guitars site:org');
+    expect([p.get('kl'), p.get('df'), p.get('kp')]).toEqual(['uk-en', 'y', '1']);
+    expect(r.some((s) => s.url === 'https://example.org/plain')).toBe(true);
+  });
+
+  it('GDELT is asked for a news question, over the span the filter names', async () => {
+    const { urls, get } = calls();
+    const r = await searchWeb('christmas markets crowds when:y', { ...base, news: true }, get);
+    const g = urls.find((u) => u.includes('api.gdeltproject.org'))!;
+    expect(new URL(g).searchParams.get('timespan')).toBe('12m');
+    expect(r.some((s) => s.name === 'GDELT')).toBe(true);
+    const none = calls();
+    await searchWeb('christmas markets crowds', base, none.get);
+    expect(none.urls.some((u) => u.includes('gdeltproject'))).toBe(false);
+  });
+
+  it('a result page that is not Wikipedia is fetched and read as text', async () => {
+    const fetched: string[] = [];
+    const text = await readSource(
+      { name: 'x', title: 'Stats', url: 'https://christmaswanders.com/s/', text: '' },
+      {
+        json: async () => null,
+        page: async (u) => {
+          fetched.push(u);
+          return '<html><body><h1>Visitors</h1><p>The Nuremberg Christmas market had 2 million visitors in the last season, the organisers said in their yearly report to the city council.</p></body></html>';
+        },
+      },
+    );
+    expect(fetched).toEqual(['https://christmaswanders.com/s/']);
+    expect(text).toContain('2 million visitors');
+  });
+
+  it('research with nothing found ends on the Google link, and run by run, not elsewhere', () => {
+    const t = researchNothing('guitar sales nobody wrote about', ['a b']);
+    expect(t.match(/google\.com\/search\?q=guitar%20sales%20nobody%20wrote%20about/g)).toHaveLength(
+      1,
+    );
   });
 });
