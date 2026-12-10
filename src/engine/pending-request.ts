@@ -15,6 +15,13 @@
 /** How long after the refusal the setting may be switched on for the request to run again. */
 export const PENDING_WINDOW_MS = 5 * 60_000;
 
+/**
+ * Settings that wait longer than the default: the picture model is a 0.7 GB download, which on a
+ * slow connection outlasts five minutes (picture.ts).
+ */
+export const LONG_WAITS: Record<string, number> = { 'picture-model': 60 * 60_000 };
+const windowOf = (setting: string) => LONG_WAITS[setting] ?? PENDING_WINDOW_MS;
+
 export type PendingRequest = {
   question: string;
   setting: string;
@@ -60,7 +67,7 @@ export class PendingRequests {
 
   /** The latest waiting request still in its window. */
   waiting(now = Date.now()): PendingRequest | null {
-    for (const [k, p] of this.items) if (now - p.at > PENDING_WINDOW_MS) this.items.delete(k);
+    for (const [k, p] of this.items) if (now - p.at > windowOf(k)) this.items.delete(k);
     return [...this.items.values()].at(-1) ?? null;
   }
 

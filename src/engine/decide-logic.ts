@@ -578,7 +578,8 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
  * offered by its name alone.
  */
 const COLD_GLOSS: Record<string, string> = {
-  make_picture: 'draw a new picture (not a chart)',
+  make_picture: 'draw a new picture from nothing (not a chart, not a photo edit)',
+  edit_photo: 'change the photo sent: crop, sticker, sketch or watercolour look, background',
   find_on_phone: "find a photo or file in the phone's gallery or folders",
   last_photo: 'the photo just taken or sent here',
   show_saved: "show Sidekick's saved people, facts, notes, to-dos",
@@ -995,4 +996,17 @@ export function sorterLabel(state: 'kept' | 'reading' | 'none' | null | undefine
   if (state === 'reading') return ' (sorter prompt: waited for its prefill)';
   if (state === 'none') return ' (sorter prompt: miss, prefilled for this request)';
   return '';
+}
+
+/**
+ * With a photo sent, "make a sticker of this" or "turn it into a pencil sketch" is an edit of that
+ * photo, not a new picture (the small model said make_picture for both on the phone).
+ */
+export const PHOTO_LOOK =
+  /\b(stickers?|cut ?out|pencil sketch|sketch of (this|it)|watercolou?r|cartoon)\b/i;
+
+export function photoEditNotPicture(d: Decision, question: string, photo: boolean): Decision {
+  return photo && d.kind === 'do' && d.tool === 'make_picture' && PHOTO_LOOK.test(question)
+    ? { kind: 'do', tool: 'edit_photo' }
+    : d;
 }

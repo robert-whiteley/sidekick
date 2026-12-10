@@ -105,6 +105,14 @@ export type Attachment = {
   about?: string;
   /** A video's speech can't be read on this phone (only its pictures are). */
   noSpeech?: boolean;
+  /** A video's length, its file kept to play on tap, and a small still of it (the chat's chip). */
+  durationMs?: number;
+  playPath?: string;
+  thumbPath?: string;
+  /** A video too long to look at in full: said under its first answer. */
+  longVideo?: boolean;
+  /** The long-video note was said once already. */
+  noteSaid?: boolean;
 };
 
 /**
@@ -147,49 +155,7 @@ export function isJustLink(text: string, subject = ''): boolean {
   return rest.length <= 120 && rest.split(/\s+/).filter(Boolean).length <= 16;
 }
 
-/** Suggested first questions, by kind (buttons above the composer; typing anything works too). */
-export function suggestions(a: Attachment): { label: string; question: string }[] {
-  switch (a.kind) {
-    case 'selection':
-      return [
-        { label: 'Proofread', question: 'Proofread this and fix any mistakes.' },
-        { label: 'Friendlier', question: 'Rewrite this to sound friendlier.' },
-        { label: 'More professional', question: 'Rewrite this to sound more professional.' },
-        { label: 'Shorter', question: 'Make this shorter.' },
-        { label: 'Summarise', question: 'Summarise this.' },
-        { label: 'Draft a reply', question: 'Draft a short reply to this.' },
-      ];
-    case 'sheet':
-      return [
-        { label: "What's in it", question: SHEET_SUMMARY_QUESTION },
-        { label: 'Totals', question: 'What are the totals of the number columns?' },
-        { label: 'Summarise', question: 'Summarise this spreadsheet.' },
-      ];
-    case 'video':
-      return [
-        { label: 'Summarise', question: 'Summarise this video.' },
-        ...(a.text ? [{ label: 'Transcript', question: TRANSCRIPT_QUESTION }] : []),
-      ];
-    case 'audio':
-      return [
-        { label: 'Summarise', question: 'Summarise this recording.' },
-        { label: 'Action points', question: 'List the action points, with who does what.' },
-        { label: 'Transcript', question: TRANSCRIPT_QUESTION },
-      ];
-    case 'page':
-      return [
-        { label: 'Summarise', question: 'Summarise this page.' },
-        { label: 'Key points', question: 'What are the key points?' },
-      ];
-    default:
-      return [
-        { label: 'Summarise', question: 'Summarise this.' },
-        { label: 'Action points', question: 'List the action points.' },
-      ];
-  }
-}
-
-/** The Transcript button shows the transcript itself (no model needed). */
+/** "Show the transcript" shows the transcript itself (no model needed). */
 export const TRANSCRIPT_QUESTION = 'Show the transcript.';
 
 /** A spreadsheet's "What's in it" button: its sheets and columns, worked out in code. */
@@ -402,7 +368,7 @@ export function fileMatchesPart(a: Attachment, question: string): string {
   if (!found) return '';
   const times =
     a.kind === 'video' || a.kind === 'audio'
-      ? ' A time in [m:ss] is how far into the file it is said or seen, not a time of day.'
+      ? ' A time in [m:ss] is how far into the file it is said or seen, not a time of day; say it as "at 0:51", without brackets.'
       : '';
   return `From the attached file "${a.name}" (the parts that best match the question).${times}
 ${found.text}

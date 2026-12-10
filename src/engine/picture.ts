@@ -18,6 +18,7 @@ import {
   PICTURE_GET,
   PICTURE_NOT_HERE,
   PICTURE_STOPPED,
+  pictureStillDownloading,
   PICTURE_CHECK_SYSTEM,
   pictureCheckAllows,
   pictureCheckPrompt,
@@ -28,6 +29,10 @@ import {
   pictureUnavailable,
 } from './picture-logic';
 import { errorLabel, logWord } from './log';
+import { pendingRequests } from './pending-request';
+
+/** The id a request waits under while the picture model is missing (pending-request.ts). */
+export const PICTURE_PENDING = 'picture-model';
 
 export type PictureResult = {
   text: string;
@@ -92,6 +97,8 @@ export async function downloadPictureModel(): Promise<void> {
       wifiOnlyDownloads(),
     );
     setDl({ text: '', fraction: 1, busy: false });
+    // A request that was waiting for the model is asked again, now that it can be drawn.
+    pendingRequests.settingOn(PICTURE_PENDING);
   } catch (e) {
     setDl({
       text: '',
@@ -157,7 +164,14 @@ export async function makePicture(
   if (!SidekickNative.pictureMake) return res(PICTURE_NOT_HERE);
   const cant = pictureUnavailable(pictureAvailability());
   if (cant) return res(cant);
-  if (!pictureFilesReady()) return res(PICTURE_GET, { needsDownload: true });
+  if (!pictureFilesReady()) {
+    // Never dropped: asked again by itself once the model is downloaded (downloadPictureModel).
+    pendingRequests.remember(question, PICTURE_PENDING);
+    const d = pictureDownload();
+    return res(d.busy ? pictureStillDownloading(d.fraction) : PICTURE_GET, {
+      needsDownload: true,
+    });
+  }
   if (running) return res('Already making a picture; one at a time.');
   running = true;
   stopped = false;

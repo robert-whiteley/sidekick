@@ -1755,7 +1755,7 @@ async function answerRequest(
           picture: r.path ? { prompt: r.prompt } : undefined,
           momentId,
           link: r.needsDownload
-            ? { label: 'Open Make pictures', href: '/settings/pictures' }
+            ? { label: 'Read the terms and download', href: '/settings/pictures' }
             : undefined,
         };
       }

@@ -197,6 +197,19 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['note', 'Put eggs on my shopping list note', { do: 'append' }],
   ['camera_app', 'Open the camera so I can take a selfie', { mode: 'selfie' }],
   ['camera_app', 'I want to film a video with my camera app', { mode: 'video' }],
+  // Photo edits (edit_photo is offered with a photo): the edit and its choice.
+  ['edit_photo', 'Remove the background', { op: 'background', mode: 'remove' }],
+  ['edit_photo', 'Blur the background of this', { op: 'background', mode: 'blur' }],
+  [
+    'edit_photo',
+    'Make this photo look like a watercolour',
+    { op: 'style', style: /watercolou?r/i },
+  ],
+  ['edit_photo', 'Turn this into a pencil sketch', { op: 'style', style: 'sketch' }],
+  ['edit_photo', 'Brighten this photo', { op: 'enhance' }],
+  ['edit_photo', 'Make a sticker out of this', { op: 'sticker' }],
+  ['edit_photo', 'Straighten this, the horizon is tilted', { op: 'straighten' }],
+  ['make_picture', 'Draw me a fox reading a book', { prompt: /fox/i }],
   // The phone's state: which part is read.
   ['phone_info', 'Is Bluetooth on?', { what: 'connections' }],
   ['phone_info', 'Which Wi-Fi am I connected to?', { what: 'connections' }],

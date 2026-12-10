@@ -1,5 +1,6 @@
 import { EDIT_TOOL, editCall, editReply, needsSegModel } from '@/engine/photo-edit-logic';
-import { NOT_IN_ROUTINES } from '@/engine/tools-logic';
+import { NOT_IN_ROUTINES, parseFillReply } from '@/engine/tools-logic';
+import { photoEditNotPicture } from '@/engine/decide-logic';
 
 /** The model's {"tool":"edit_photo","args":{…}} → its checked edit. */
 const parseEditReply = (json: string) => {
@@ -63,5 +64,63 @@ describe('parseEditReply', () => {
     expect(editReply({ op: 'crop', args: {} })).toBe('Cropped it to a square.');
     expect(editReply({ op: 'background', args: { mode: 'remove' } })).toContain('PNG');
     expect(editReply({ op: 'grayscale', args: {} })).toBe('Made it black and white.');
+  });
+});
+
+describe('sticker, straighten and style', () => {
+  test('a sticker needs the background model and says what it made', () => {
+    const e = parseEditReply('{"tool":"edit_photo","args":{"op":"sticker"}}')!;
+    expect(e).toEqual({ op: 'sticker', args: {} });
+    expect(needsSegModel(e)).toBe(true);
+    expect(editReply(e)).toMatch(/sticker with a white outline/);
+  });
+  test('straighten keeps a few degrees and never a quarter turn', () => {
+    expect(
+      parseEditReply('{"tool":"edit_photo","args":{"op":"straighten","degrees":3}}')?.args,
+    ).toEqual({ degrees: 3 });
+    expect(
+      parseEditReply('{"tool":"edit_photo","args":{"op":"straighten","degrees":-120}}')?.args,
+    ).toEqual({ degrees: -45 });
+    expect(editReply({ op: 'straighten', args: { degrees: -4 } })).toBe(
+      'Straightened it by 4° and trimmed the edges.',
+    );
+    expect(editReply({ op: 'straighten', args: { degrees: 0 } })).toBe('It looks level already.');
+  });
+  test('a style is one of the known looks, watercolour when unsure, and says it is a filter', () => {
+    expect(
+      parseEditReply('{"tool":"edit_photo","args":{"op":"style","style":"cartoon"}}')?.args,
+    ).toEqual({ style: 'cartoon' });
+    expect(parseEditReply('{"tool":"edit_photo","args":{"op":"style"}}')?.args).toEqual({
+      style: 'watercolour',
+    });
+    expect(editReply({ op: 'style', args: { style: 'sepia' } })).toMatch(/sepia look.*filter/);
+    expect(needsSegModel({ op: 'style', args: { style: 'noir' } })).toBe(false);
+  });
+});
+
+describe('a look named with no op', () => {
+  it('is a style edit', () => {
+    expect(editCall({ style: 'sketch' })).toEqual({ op: 'style', args: { style: 'sketch' } });
+  });
+});
+
+describe('the fill reply for a look', () => {
+  it('gets its op', () => {
+    expect(parseFillReply('{"style": "watercolour"}', 'edit_photo')?.args).toEqual({
+      style: 'watercolour',
+      op: 'style',
+    });
+  });
+});
+
+describe('a photo sent with a look asked for', () => {
+  it('is an edit, not a new picture', () => {
+    const d = { kind: 'do', tool: 'make_picture' } as const;
+    expect(photoEditNotPicture(d, 'make a sticker out of this', true)).toEqual({
+      kind: 'do',
+      tool: 'edit_photo',
+    });
+    expect(photoEditNotPicture(d, 'draw me a fox', true)).toBe(d);
+    expect(photoEditNotPicture(d, 'make a sticker of a fox', false)).toBe(d);
   });
 });

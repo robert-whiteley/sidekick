@@ -8,6 +8,7 @@
  */
 import { type ChatInput, MAX_INPUTS, setName } from '@/engine/many-inputs-logic';
 import type { Attachment } from '@/engine/shared-doc-logic';
+import { durationLabel } from '@/engine/video-attach-logic';
 
 /** A photo waiting in the composer. `from`: the camera on the Ask screen, or a picked picture. */
 export type ComposerPhoto = { path: string; at: number; from: 'camera' | 'picked' };
@@ -29,17 +30,27 @@ export function sentPhoto(
 /** One chip above the composer's field: a thumbnail (photo) or a file's name, with a remove ×. */
 export type ComposerChip = {
   key: string;
-  kind: 'photo' | 'file';
+  kind: 'photo' | 'file' | 'video';
   /** Accessible name and, for a file, the chip's words. */
   label: string;
-  /** A photo's thumbnail. */
+  /** A photo's thumbnail (a video's still). */
   path?: string;
+  /** A video's length, "2:05", under its still. */
+  duration?: string;
   /** A recording or video still being turned into text: its progress. */
   detail?: string;
 };
 
 /** What a sent user message shows above its words for an attached file. */
-export type SentFile = { kind: Attachment['kind']; name: string; label: string };
+export type SentFile = {
+  kind: Attachment['kind'];
+  name: string;
+  label: string;
+  /** A video: its still, its length in ms and the file that plays on tap. */
+  thumbPath?: string;
+  durationMs?: number;
+  playPath?: string;
+};
 
 /** A file's short title: its kind and name. */
 export function attachmentTitle(a: Attachment): string {
@@ -111,7 +122,7 @@ export function composerChips(
   const earlier = more.map((w): ComposerChip =>
     w.input.kind === 'photo'
       ? { key: w.key, kind: 'photo', label: 'Photo', path: w.input.path }
-      : { key: w.key, kind: 'file', label: attachmentTitle(w.input.attachment) },
+      : fileChip(w.key, w.input.attachment),
   );
   return [...earlier, ...newestChips(photo, file)];
 }
@@ -127,18 +138,26 @@ function newestChips(photo: ComposerPhoto | null, file: Attachment | null): Comp
       },
     ];
   if (!file) return [];
-  return [
-    {
-      key: `f${file.at}`,
-      kind: 'file',
+  return [fileChip(`f${file.at}`, file)];
+}
+
+/** A file's chip; a video with a still is shown as that still with its length. */
+function fileChip(key: string, file: Attachment): ComposerChip {
+  const detail = file.error
+    ? file.error
+    : stillReading(file)
+      ? `Reading… ${Math.round((file.progress ?? 0) * 100)}%`
+      : undefined;
+  if (file.kind === 'video' && file.thumbPath && !file.error)
+    return {
+      key,
+      kind: 'video',
       label: attachmentTitle(file),
-      detail: file.error
-        ? file.error
-        : stillReading(file)
-          ? `Reading… ${Math.round((file.progress ?? 0) * 100)}%`
-          : undefined,
-    },
-  ];
+      path: file.thumbPath,
+      duration: file.durationMs ? durationLabel(file.durationMs) : undefined,
+      detail,
+    };
+  return { key, kind: 'file', label: attachmentTitle(file), detail };
 }
 
 /** Asked when several things are sent with no words. */
@@ -164,4 +183,7 @@ export const sentFile = (a: Attachment): SentFile => ({
   kind: a.kind,
   name: a.name,
   label: attachmentTitle(a),
+  ...(a.kind === 'video' && a.thumbPath
+    ? { thumbPath: a.thumbPath, durationMs: a.durationMs, playPath: a.playPath }
+    : {}),
 });
