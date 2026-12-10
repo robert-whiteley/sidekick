@@ -652,7 +652,7 @@ export const TOOLS: ToolSpec[] = [
       from: s('where from, or empty for here'),
       by: {
         ...oneOf(['any', 'flight', 'drive', 'transit', 'walk', 'cycle']),
-        desc: 'flight: search flights; drive, transit, walk or cycle: one route; any: every way',
+        desc: 'flight if flights are asked; transit for a train or bus; drive for a car; any: every way',
       },
       when: s('today, tomorrow or a date, for a flight; empty for now'),
     },
