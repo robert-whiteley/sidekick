@@ -225,7 +225,7 @@ export async function deepResearch(
   if (cancelled()) return empty('', { stopped: 'stopped' });
   // What the request wants as an answer (a list of N by a measure, a comparison, a timeline, one
   // fact): the plan's reading of it, checked against what was read before the report is written.
-  const shape = parseShape(planReply);
+  const shape = parseShape(planReply, topic);
   const planned = parseSubQuestions(planReply, names).filter(
     (q) => !queries.some((e) => e.toLowerCase() === q.toLowerCase()),
   );

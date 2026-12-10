@@ -550,6 +550,19 @@ describe('the answer shape', () => {
   test('anything unusable is an overview, as before', () => {
     expect(parseShape('{"queries":["a","b"]}')).toEqual(OVERVIEW_SHAPE);
     expect(parseShape('not json')).toEqual(OVERVIEW_SHAPE);
+    // An example's subject copied into another request is no shape.
+    expect(
+      parseShape(
+        '{"shape":"list","n":3,"subject":"Christmas markets","measure":"visitors a year"}',
+        'Name the three most visited museums in the world',
+      ),
+    ).toEqual(OVERVIEW_SHAPE);
+    expect(
+      parseShape(
+        '{"shape":"list","n":3,"subject":"museums","measure":"visitors a year"}',
+        'Name the three most visited museums in the world',
+      ).subject,
+    ).toBe('museums');
     expect(parseShape('{"shape":"list","n":1,"subject":"x"}')).toEqual(OVERVIEW_SHAPE);
     expect(parseShape('{"shape":"list","n":5}')).toEqual(OVERVIEW_SHAPE);
     expect(parseShape('{"shape":"poem","n":5,"subject":"x"}')).toEqual(OVERVIEW_SHAPE);

@@ -97,7 +97,7 @@ export function planPrompt(topic: string, now: Date): string {
     'figures; for a comparison, each thing and its numbers; otherwise the background, the ' +
     'latest developments, the options, the numbers. Plain keywords that a news or ' +
     'encyclopedia search would match.\nReply with JSON only: {"shape":"list","n":5,' +
-    '"subject":"Christmas markets","measure":"visitors a year","queries":["...","..."]}' +
+    '"subject":"<what is listed>","measure":"<what it is ranked by>","queries":["...","..."]}' +
     `\nRequest: ${topic.trim()}`
   );
 }
@@ -120,7 +120,19 @@ const shortText = (v: unknown, max: number) =>
   typeof v === 'string' ? v.replace(/\s+/g, ' ').replace(/["{}]/g, '').trim().slice(0, max) : '';
 
 /** The plan reply's shape (JSON keys shape, n, subject, measure); overview when it gave none. */
-export function parseShape(reply: string): AnswerShape {
+/** The subject names something the request is about (a copied example's words do not). */
+function aboutRequest(subject: string, topic: string): boolean {
+  const stem = (w: string) => w.slice(0, 4);
+  const words = (t: string) =>
+    t
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4);
+  const have = new Set(words(topic).map(stem));
+  return words(subject).some((w) => have.has(stem(w)));
+}
+
+export function parseShape(reply: string, topic = ''): AnswerShape {
   const json = /\{[\s\S]*\}/.exec(reply.replace(/```(?:json)?/g, ''))?.[0];
   if (!json) return OVERVIEW_SHAPE;
   let o: Record<string, unknown>;
@@ -134,6 +146,8 @@ export function parseShape(reply: string): AnswerShape {
   const n = Math.round(Number(o.n));
   const subject = shortText(o.subject, 50);
   const measure = shortText(o.measure ?? o.metric, 50);
+  // The prompt's example subject copied into another request ("Christmas markets" for museums).
+  if (topic && subject && !aboutRequest(subject, topic)) return OVERVIEW_SHAPE;
   if (kind === 'list') {
     // A list of one, or a list with nothing to say what it is of, is no list.
     if (!subject || !Number.isFinite(n) || n < 2 || n > 12) return OVERVIEW_SHAPE;
