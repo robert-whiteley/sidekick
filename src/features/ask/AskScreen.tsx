@@ -2588,12 +2588,14 @@ export function AskScreen({
       // Spoken: how long from the question reaching the app to the voice starting (the native
       // log says how long after the speech ended the question arrived).
       const voiceMs = sp.firstSaidAt != null ? sp.firstSaidAt - at : null;
+      const heardToWordMs =
+        voiceChatRef.current && sp.firstSaidAt != null && voiceHeardAtRef.current
+          ? sp.firstSaidAt - voiceHeardAtRef.current
+          : null;
       console.log(
         `[ask] ${imagePath ? 'photo' : 'text'} ${r.ms} ms ttft ${r.ttftMs} ms${src}` +
           (voiceMs != null ? ` · voice after ${voiceMs} ms` : '') +
-          (voiceChatRef.current && sp.firstSaidAt != null && voiceHeardAtRef.current
-            ? ` · [voice] line heard to first word ${sp.firstSaidAt - voiceHeardAtRef.current} ms`
-            : ''),
+          (heardToWordMs != null ? ` · [voice] line heard to first word ${heardToWordMs} ms` : ''),
       );
       startTimes.mark('first answer');
     } catch (e) {
