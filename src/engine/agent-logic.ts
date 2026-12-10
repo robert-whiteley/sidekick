@@ -253,11 +253,9 @@ const LIBRARY: Example[] = [
   ]),
   ex('Remind me to call the bank at 3', ['1']),
   ex('What is the quickest way to get to the Porto Christmas lights from here today', [
-    '{"tool":"location","do":"Where am I now?"}',
-    '{"tool":"ask","do":"Name the nearest airport to {1} with flights to Porto, and the airport at Porto, as: start airport to end airport"}',
-    '{"tool":"trip","do":"Drive from here to the start airport in {2}"}',
-    '{"tool":"trip","do":"Flights today from the start airport to the end airport in {2}"}',
-    '{"tool":"trip","do":"Public transport from the end airport in {2} to the Porto Christmas lights"}',
+    '{"tool":"trip","do":"Drive from here to the nearest airport"}',
+    '{"tool":"trip","do":"Flights today to Porto"}',
+    '{"tool":"trip","do":"Public transport from Porto Airport to the Porto Christmas lights"}',
   ]),
   ex('Get me from the dentist to the station, then to my sister in Leeds by train on Saturday', [
     '{"tool":"trip","do":"Walk from the dentist to the station"}',
@@ -284,13 +282,7 @@ const OBSERVED: string[][] = [
   ['"Tomorrow: windy, 12 C"', '"Draft ready"'],
   ['"Added"', '"Draft ready"'],
   ['"Reminder set"'],
-  [
-    '"You are in Coventry."',
-    '"Birmingham Airport to Porto Airport"',
-    '"Drive: link ready"',
-    '"Flights: links ready"',
-    '"Public transport: link ready"',
-  ],
+  ['"Drive: link ready"', '"Flights: links ready"', '"Public transport: link ready"'],
   ['"Walk: link ready"', '"Public transport: link ready"'],
 ];
 

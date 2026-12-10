@@ -59,7 +59,7 @@ export const AGENT_CASES: AgentCase[] = [
     id: 'trip-now',
     kind: 'travel',
     q: "What's the quickest way I can get to the Nuremberg Christmas market from here right now?",
-    plan: [w('location'), w('trip'), w('trip'), w('trip')],
+    plan: [w('trip'), w('trip'), w('trip')],
     ok: (e) =>
       legs(e) >= 3 &&
       leg(e, /flight/, /nue|nuremberg|nürnberg/i) &&

@@ -716,7 +716,7 @@ const SEVERAL_EXAMPLES: [string, string][] = [
   ['Find the photo of the boiler and send it to Pat', 'find_on_phone, message'],
   ['Text Ana the weather for Friday', 'weather, message'],
   ['If it snows tomorrow remind me to buy salt', 'weather, reminder'],
-  ['Quickest way to the Porto Christmas lights from here today', 'location, trip, trip'],
+  ['Quickest way to the Porto Christmas lights from here today', 'trip, trip, trip'],
 ];
 
 function severalExamples(tools: ToolSpec[]): string {
