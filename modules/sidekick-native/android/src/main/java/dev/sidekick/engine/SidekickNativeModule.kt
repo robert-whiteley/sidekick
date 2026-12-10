@@ -304,6 +304,9 @@ class SidekickNativeModule : Module() {
       OwnerVoice.set(context, centroid?.map { it.toFloat() }?.toFloatArray())
     }
 
+    // Deletes the user's voice learned passively in voice chat (UserVoice); Settings and "delete everything".
+    Function("clearLearnedVoice") { UserVoice.clear(context) }
+
     // --- Places ---
     // Freshest known location (≤ 2 h old) or null; also requests a new fix for next time.
     Function("lastLocation") {

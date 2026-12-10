@@ -20,6 +20,8 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
   private val said = ArrayDeque<String>()
   /** When Sidekick's voice last stopped (-1: it is talking, or has not talked yet). */
   private var voiceEndedAt = -1L
+  /** What Sidekick said and when, for the transcript echo strip (EchoStrip); never cleared by a window closing. */
+  private val spokenLog = ArrayDeque<Pair<Long, String>>()
   /**
    * Voice chat is on: the follow-up window never closes, so every line the user says is the next
    * question, while Sidekick thinks, speaks or is quiet (no wake word, nothing dropped between
@@ -44,6 +46,8 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
     voiceEndedAt = -1L
     said.addLast(sentence)
     while (said.size > MAX_SAID) said.removeFirst()
+    spokenLog.addLast(now to sentence)
+    while (spokenLog.size > 40) spokenLog.removeFirst()
   }
 
   /**
@@ -149,6 +153,15 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
   /** Whether Sidekick said [word] in this exchange (its own voice may then set off the wake word). */
   @Synchronized
   fun hasSaid(word: String): Boolean = said.any { it.lowercase().contains(word.lowercase()) }
+
+  /** What Sidekick said in the last [EchoVoice.TEXT_WINDOW_MS] (all of this answer while it still talks). */
+  @Synchronized
+  fun recentSpoken(now: Long): String {
+    val talking = voiceEndedAt < 0 && state == State.SPEAKING
+    if (voiceEndedAt < 0 && !talking) return ""
+    val from = (if (talking) now else minOf(now, voiceEndedAt + ECHO_TAIL_MS)) - EchoVoice.TEXT_WINDOW_MS
+    return spokenLog.filter { talking || it.first >= from }.joinToString(" ") { it.second }
+  }
 
   /** Whether [transcript] is just Sidekick's own voice picked up by the mic. */
   @Synchronized

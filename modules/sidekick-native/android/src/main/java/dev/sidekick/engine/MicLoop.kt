@@ -445,14 +445,26 @@ object MicLoop {
   private fun openRecorder(conversation: Boolean): Pair<AudioRecord, AcousticEchoCanceler?> {
     val minBuf =
       AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT)
+    val source = if (conversation) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
+    val session = AudioSession.id
+    // In a conversation the mic joins the audio session Sidekick's voice plays in, so the echo
+    // canceller attached to it has that playback as its reference.
     val rec =
-      AudioRecord(
-        if (conversation) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION,
-        SAMPLE_RATE,
-        AudioFormat.CHANNEL_IN_MONO,
-        AudioFormat.ENCODING_PCM_FLOAT,
-        maxOf(minBuf, SAMPLE_RATE * 4),
-      )
+      if (conversation && session != 0)
+        AudioRecord.Builder()
+          .setAudioSource(source)
+          .setAudioFormat(
+            AudioFormat.Builder()
+              .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+              .setSampleRate(SAMPLE_RATE)
+              .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+              .build()
+          )
+          .setBufferSizeInBytes(maxOf(minBuf, SAMPLE_RATE * 4))
+          .setSessionId(session)
+          .build()
+      else
+        AudioRecord(source, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT, maxOf(minBuf, SAMPLE_RATE * 4))
     val aec =
       if (conversation && AcousticEchoCanceler.isAvailable()) {
         runCatching { AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true } }.getOrNull()
@@ -460,7 +472,7 @@ object MicLoop {
     if (conversation)
       Log.i(
         TAG,
-        "mic input: call (platform echo canceller ${if (!AcousticEchoCanceler.isAvailable()) "not offered" else if (aec?.enabled == true) "on" else "failed"})",
+        "mic input: call, audio session ${rec.audioSessionId} (voice plays in ${session}), platform echo canceller ${if (!AcousticEchoCanceler.isAvailable()) "not offered" else if (aec?.enabled == true) "on" else "failed"}",
       )
     // The phone's own noise suppressor on this input too, where it offers one: the plain
     // speech-recognition input has none by default, and in loud noise the wake word was lost
@@ -489,6 +501,7 @@ object MicLoop {
   @SuppressLint("MissingPermission")
   private fun loop(ctx: Context) {
     val turns = Voice.turns
+    AudioSession.get(ctx)
     var conversation = turns.active(System.currentTimeMillis())
     var (rec, aec) = openRecorder(conversation)
     // Push-to-talk alone needs no models here (its text is worked out when it ends).
@@ -1057,6 +1070,51 @@ object MicLoop {
   }
 
   /**
+   * Sidekick's voice in [audio], by its voiceprint (EchoVoice): null when the whole line is its
+   * voice (dropped), the line without its voice at the front when it began with it, else the line.
+   * In voice chat the user's voice is learned from their lines too (UserVoice).
+   */
+  private fun voiceFilter(ctx: Context, engine: SpeechEngine, audio: FloatArray): FloatArray? {
+    val chat = Voice.turns.held()
+    val spoke = Voice.turns.recentSpoken(System.currentTimeMillis()).isNotBlank()
+    if (!chat && !spoke) return audio
+    UserVoice.load(ctx)
+    val tts = TtsPrint.centroid { engine.voiceprint(it) }
+    val user = OwnerVoice.centroid ?: UserVoice.centroid
+    var out = audio
+    if (spoke && tts != null) {
+      val v = EchoVoice.check(audio, tts, user) { engine.voiceprint(it) }
+      if (v.drop) {
+        Log.i(TAG, "line dropped: Sidekick's own voice (${v.note})")
+        return null
+      }
+      if (v.from > 0) {
+        Log.i(TAG, "Sidekick's own voice trimmed off the front of the line (${v.from * 1000L / SAMPLE_RATE} ms, ${v.note})")
+        out = audio.copyOfRange(v.from, audio.size)
+      }
+    }
+    if (chat && OwnerVoice.centroid == null && out.size >= PassiveVoice.MIN_SEC * SAMPLE_RATE) {
+      UserVoice.learn(ctx, engine.voiceprint(out), out.size.toFloat() / SAMPLE_RATE, tts)
+    }
+    return out
+  }
+
+  /**
+   * The last resort for a line whose words were almost all Sidekick's: dropped when the voice says
+   * so too. Without a voiceprint of Sidekick's voice yet, the words alone decide (as before).
+   */
+  private fun echoByVoice(ctx: Context, engine: SpeechEngine, audio: FloatArray, raw: String, now: Long): Boolean {
+    val tts = TtsPrint.centroid { engine.voiceprint(it) } ?: return true
+    UserVoice.load(ctx)
+    val user = OwnerVoice.centroid ?: UserVoice.centroid
+    val line = engine.voiceprint(OwnerAsk.clip(audio, (EchoVoice.WIN_SEC * SAMPLE_RATE).toInt()))
+    val copy = EchoVoice.nearExact(raw, Voice.turns.recentSpoken(now))
+    val who = EchoVoice.who(line, tts, user, textMatch = copy)
+    if (who != EchoVoice.Who.SIDEKICK) Log.i(TAG, "words match what Sidekick said, but the voice is ${who.name.lowercase()}'s: kept")
+    return who == EchoVoice.Who.SIDEKICK
+  }
+
+  /**
    * One line: transcribed here unless [heard] already holds its words (a part of a cut line).
    * [wake]: the line answers a wake word not yet answered (it holds it, or follows it).
    * [ownerHeard]: the barge-in check found the owner's voice in it.
@@ -1064,7 +1122,7 @@ object MicLoop {
   private fun handleLine(
     ctx: Context,
     engine: SpeechEngine,
-    audio: FloatArray,
+    audioIn: FloatArray,
     atMs: Long,
     heard: String? = null,
     wake: WakeCut.Tag? = null,
@@ -1073,6 +1131,10 @@ object MicLoop {
     mayAsk: Boolean = true,
   ) {
     try {
+      // Sidekick's own voice that got past the echo canceller: dropped, or its front trimmed off,
+      // by whose voice it is (EchoVoice), before the line is transcribed. Parts of a cut line
+      // (heard != null) were checked as a whole line already.
+      val audio = if (heard == null) (voiceFilter(ctx, engine, audioIn) ?: return) else audioIn
       val t0 = System.currentTimeMillis()
       val ms = audio.size * 1000L / SAMPLE_RATE
       val likely = wake != null || t0 <= awaitingQuestionUntil || Voice.turns.isFollowUp(atMs, t0)
@@ -1102,7 +1164,9 @@ object MicLoop {
       val now = System.currentTimeMillis()
       val followUp = Voice.turns.isFollowUp(atMs, now)
       // Sidekick's own voice that got past the echo canceller (not a line in the owner's voice).
-      if (followUp && !ownerHeard && Voice.turns.isEcho(raw, atMs)) {
+      // Its words alone never decide it: a user quoting the answer is kept. With Sidekick's
+      // voiceprint known, the voice must say it was Sidekick's too (at a lower bar for a copy).
+      if (followUp && !ownerHeard && Voice.turns.isEcho(raw, atMs) && echoByVoice(ctx, engine, audio, raw, now)) {
         Log.i(TAG, "line dropped: Sidekick's own words coming back (echo, ${raw.split(' ').size} words)")
         return
       }

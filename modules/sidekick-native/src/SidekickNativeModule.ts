@@ -168,6 +168,8 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * interrupt a spoken answer (or anyone saying the wake word); kept natively for the service.
    */
   listenSetOwnerVoice?(centroid: number[] | null): void;
+  /** Android: deletes the voiceprint learned passively in voice chat (never sent anywhere). */
+  clearLearnedVoice?(): void;
   /** Starts the background listening service. Only call while the app is on screen. */
   listenStart(): void;
   /**

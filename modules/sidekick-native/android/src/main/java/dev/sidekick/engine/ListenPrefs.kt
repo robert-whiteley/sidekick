@@ -68,13 +68,20 @@ object OwnerVoice {
 
   private fun prefs(ctx: Context) = ctx.getSharedPreferences("sidekick", Context.MODE_PRIVATE)
 
-  private fun key(): javax.crypto.SecretKey {
+  private val vault = VoiceVault(ALIAS)
+  private fun encrypt(plain: String) = vault.encrypt(plain)
+  private fun decrypt(s: String) = vault.decrypt(s)
+}
+
+/** AES-GCM with a Keystore key under [alias]: how voiceprints are kept on the phone. */
+class VoiceVault(private val alias: String) {
+  fun key(): javax.crypto.SecretKey {
     val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-    (ks.getKey(ALIAS, null) as? javax.crypto.SecretKey)?.let { return it }
+    (ks.getKey(alias, null) as? javax.crypto.SecretKey)?.let { return it }
     val gen = javax.crypto.KeyGenerator.getInstance(android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
     gen.init(
       android.security.keystore.KeyGenParameterSpec
-        .Builder(ALIAS, android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+        .Builder(alias, android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
         .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
         .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
         .build()
@@ -82,7 +89,7 @@ object OwnerVoice {
     return gen.generateKey()
   }
 
-  private fun encrypt(plain: String): String {
+  fun encrypt(plain: String): String {
     val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
     c.init(javax.crypto.Cipher.ENCRYPT_MODE, key())
     val b64 = android.util.Base64.NO_WRAP
@@ -90,10 +97,53 @@ object OwnerVoice {
       android.util.Base64.encodeToString(c.doFinal(plain.toByteArray()), b64)
   }
 
-  private fun decrypt(s: String): String {
+  fun decrypt(s: String): String {
     val (iv, data) = s.split(":").map { android.util.Base64.decode(it, android.util.Base64.NO_WRAP) }
     val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
     c.init(javax.crypto.Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, iv))
     return String(c.doFinal(data))
+  }
+}
+
+/**
+ * The user's voice learned passively in voice chat (PassiveVoice): used where no voice was
+ * enrolled. On the phone only, encrypted, never sent anywhere; [clear] deletes it (Settings, and
+ * with the owner's voiceprint when that is deleted).
+ */
+object UserVoice {
+  private const val KEY = "listen.learnedVoice.enc"
+  private const val ALIAS = "sidekick.learnedVoice"
+  private val vault by lazy { VoiceVault(ALIAS) }
+  @Volatile private var learner: PassiveVoice? = null
+  @Volatile private var loaded = false
+
+  val centroid: FloatArray? get() = learner?.centroid
+
+  @Synchronized
+  fun load(ctx: Context) {
+    if (loaded) return
+    loaded = true
+    val v =
+      ctx.getSharedPreferences("sidekick", Context.MODE_PRIVATE).getString(KEY, null)?.let { s ->
+        runCatching { vault.decrypt(s).split(",").map { it.toFloat() }.toFloatArray() }.getOrNull()
+      }
+    learner = PassiveVoice(v, if (v != null) PassiveVoice.MAX_WEIGHT / 2 else 0)
+  }
+
+  /** A line of [seconds] in [v]: averaged in when it is the user's; saved when the average changed. */
+  @Synchronized
+  fun learn(ctx: Context, v: FloatArray?, seconds: Float, tts: FloatArray?) {
+    load(ctx)
+    val l = learner ?: PassiveVoice().also { learner = it }
+    if (!l.add(v, seconds, tts)) return
+    val enc = l.centroid?.let { runCatching { vault.encrypt(it.joinToString(",")) }.getOrNull() } ?: return
+    ctx.getSharedPreferences("sidekick", Context.MODE_PRIVATE).edit().putString(KEY, enc).apply()
+  }
+
+  @Synchronized
+  fun clear(ctx: Context) {
+    loaded = true
+    learner = PassiveVoice()
+    ctx.getSharedPreferences("sidekick", Context.MODE_PRIVATE).edit().remove(KEY).apply()
   }
 }

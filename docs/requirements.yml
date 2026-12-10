@@ -3334,12 +3334,24 @@ requirements:
     evidence:
       - 'file: src/features/ask/AskScreen.tsx'
     note: 'bargeQuiet left the owed question unanswered. Other lost-input paths still to audit (queued Send now, task preemption, partials); needs tests.'
-  - id: app-live-ring-recall
-    req: 'During the live feed a ~2 minute in-memory ring of recent frames with fast vectors is searchable within ~1 s of capture, never a backlog (scene-change sampling when behind); older frames come from the timeline; "what I just saw" prefers the ring'
+  - id: app-live-one-recall-path
+    req: 'One recall mechanism for all time: every sampled frame is embedded as it arrives and written straight into the timeline index, searchable at once, so "what I just saw" and "the towel yesterday" use the same path; no separate ring buffer. Embedding keeps up in real time (scene-change sampling when it cannot, never a queue); recency is only a ranking signal for "just now"'
     source: '2026-12-10 (owner)'
     kind: app
     status: open
-    note: 'Not built. Native cause found: LiveCapture.embedPending holds all embedding while an answer runs (holdForAnswer) and for 90 s after each wake or push-to-talk, so in voice chat frames wait unembedded and trimQueue drops the most alike.'
+    note: 'Not built. Native cause found: LiveCapture.embedPending holds all embedding while an answer runs (holdForAnswer) and for 90 s after each wake or push-to-talk, so in voice chat frames wait unembedded and trimQueue drops the most alike. The fix is removing those delays, not adding a buffer.'
+  - id: app-voice-chat-no-self-echo
+    req: "Voice chat never posts Sidekick's own spoken answer as the user's next message: (1) its speech plays in the same audio session as the VOICE_COMMUNICATION mic with the echo canceller and noise suppressor attached (availability and enabled state logged); (2) a mic line whose voiceprint matches Sidekick's own synthesized voice, and not the user's, is dropped, and the front of a line that begins with it is trimmed off; speech that matches neither voice, or the user quoting the answer, is never dropped; (3) the user's voice is learned passively (on the phone, encrypted, deletable, in the privacy text); words alone drop a line only as a near-exact copy that the voice check also calls Sidekick"
+    source: '2026-12-10 (owner phone test: "You are looking at a dark red towel hanging on a white doorframe" posted before what the user said)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/EchoVoiceTest.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/EchoVoice.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/AudioSession.kt'
+      - 'doc: PRIVACY.md'
+    device: 'docs/retest/fix-voice-chat-echo.md: step 1'
+    note: "Kotlin tests pass on the laptop with stand-in voiceprints (9 tests, kotlinc and JUnit); the phone classes (MicLoop, Voice, ListenPrefs) were not compiled here: CI builds them. The thresholds (EchoVoice.SIDEKICK_MIN 0.50, 0.35 with a near-exact text copy, lead 0.15) are starting values from the owner-voice similarities already measured (other voices 0.03 to 0.25, owner 0.39 and up): they need the phone retest, which logs the scores. The system voice's voiceprint is taken from the same text synthesized to a file. Barge-in energy relative to the playback level was not added: barge-in already confirms by voiceprint (OwnerBarge)."
   - id: app-latency-budget-per-path
     req: 'Every answer path (chat, tools, memory, files, web, tasks, voice, live camera) has a latency budget test; live "what is this" first word in 8 s or less on a Pixel 5'
     source: '2026-12-10 (owner)'
