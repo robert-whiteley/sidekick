@@ -29,9 +29,25 @@ import {
   deepProgress,
   gapPrompt,
   GAP_MAX_TOKENS,
+  itemQueries,
   keepSupported,
   limitsLine,
   moreFacts,
+  candidatesPrompt,
+  CANDIDATES_MAX_TOKENS,
+  noFactsText,
+  parseCandidates,
+  parseShape,
+  parseTally,
+  rankRows,
+  type Row,
+  shapeStatus,
+  type ShapeStatus,
+  tallyPrompt,
+  TALLY_MAX_TOKENS,
+  PLAN_TOKENS,
+  verifyRows,
+  WRITE_RESERVE_MS,
   type Claim,
   type DeepProfile,
   type Note,
@@ -204,9 +220,12 @@ export async function deepResearch(
     queries.push(own);
     earlySearch = searchOne(own, 0);
   }
-  const planReply = await ask(planPrompt(topic, now), 110);
+  const planReply = await ask(planPrompt(topic, now), PLAN_TOKENS);
   timings.planMs = elapsed();
   if (cancelled()) return empty('', { stopped: 'stopped' });
+  // What the request wants as an answer (a list of N by a measure, a comparison, a timeline, one
+  // fact): the plan's reading of it, checked against what was read before the report is written.
+  const shape = parseShape(planReply, topic);
   const planned = parseSubQuestions(planReply, names).filter(
     (q) => !queries.some((e) => e.toLowerCase() === q.toLowerCase()),
   );
@@ -219,6 +238,10 @@ export async function deepResearch(
   let round = 0;
   let noted = 0;
   let wanted = 0;
+  /** The items a list or comparison names with a figure a note supports, as of the last round. */
+  let tallied: { rows: Row[]; unfigured: string[] } | null = null;
+  let shapeNow: ShapeStatus | null = null;
+  const sitesRead = new Set<string>();
   // The first round also runs with nothing new to search when the early search found pages.
   while ((todo.length || (round === 0 && found.length)) && round < profile.rounds && !cancelled()) {
     round++;
@@ -262,10 +285,12 @@ export async function deepResearch(
     const room = Math.min(profile.perRound, profile.pages - pages.length);
     const chosen: { source: WebSource; query: string }[] = [];
     while (chosen.length < room) {
-      const f = reads.next(room, wikiLeft());
+      // Another site first: one site's pages say the same things, and its mistakes with them.
+      const f = reads.next(room, wikiLeft(), (x) => !sitesRead.has(siteName(x.source)));
       if (!f) break;
       // A result that is not about the request is not worth a page of the budget.
-      if (!pageRelevant(f.source, topic) && chosen.length >= 2) continue;
+      if (!pageRelevant(f.source, topic, shape.subject) && chosen.length >= 2) continue;
+      sitesRead.add(siteName(f.source));
       chosen.push(f);
     }
     wanted += chosen.length;
@@ -292,7 +317,7 @@ export async function deepResearch(
     // A page that is not about the request is left out before it costs a note pass; the best
     // one stays when none is (a thin search is better than none).
     const rated = fresh
-      .map((f) => ({ f, rel: pageRelevance(f, topic) }))
+      .map((f) => ({ f, rel: pageRelevance(f, topic, shape.subject) }))
       .sort((x, y) => y.rel - x.rel);
     const keep = rated.filter((x) => x.rel >= PAGE_RELEVANCE).map((x) => x.f);
     if (!keep.length && !pages.length && rated[0]?.rel >= 0.2) keep.push(rated[0].f);
@@ -331,7 +356,51 @@ export async function deepResearch(
       stopped === 'done' &&
       elapsed() + passMs * (2 + profile.perRound) + 20_000 < profile.ms * NOTES_UNTIL &&
       !(profile.bytes && used() >= profile.bytes);
-    if (more && notes.length) {
+    // A list or a comparison: is every item named, each with its figure? What is missing is
+    // searched for by name (more) or said in the report (the limits line).
+    let tallyWords: string[] = [];
+    if (
+      (shape.kind === 'list' || shape.kind === 'compare') &&
+      notes.length &&
+      stopped === 'done' &&
+      elapsed() + passMs * 1.3 < profile.ms - WRITE_RESERVE_MS
+    ) {
+      step('Checking the answer is complete');
+      status(deepProgress.completeness);
+      const t = parseTally(
+        await ask(tallyPrompt(topic, shape, notes, now), TALLY_MAX_TOKENS),
+        names,
+      );
+      const v = verifyRows(t.items, notes, !!shape.measure);
+      tallied = { rows: v.rows, unfigured: v.unfigured };
+      shapeNow = shapeStatus(shape, v.rows, v.unfigured, notes);
+      const searched = new Set(queries.map((q) => q.toLowerCase().replace(/[^a-z0-9 ]/g, '')));
+      tallyWords = [...itemQueries(shape, v.unfigured, queries), ...t.more].filter(
+        (q, i, all) =>
+          !searched.has(q.toLowerCase().replace(/[^a-z0-9 ]/g, '')) && all.indexOf(q) === i,
+      );
+    } else if (shape.kind === 'timeline') {
+      shapeNow = shapeStatus(shape, [], [], notes);
+    } else if (
+      (shape.kind === 'list' || shape.kind === 'compare') &&
+      !notes.length &&
+      more &&
+      elapsed() + passMs * 1.3 < profile.ms - WRITE_RESERVE_MS
+    ) {
+      // The first pages gave no usable fact (they were about the subject, not its ranking): the
+      // model's own candidates are searched one by one, each with the measure.
+      step('Naming candidates');
+      const c = parseCandidates(await ask(candidatesPrompt(topic, shape), CANDIDATES_MAX_TOKENS));
+      const searched = new Set(queries.map((q) => q.toLowerCase()));
+      tallyWords = c
+        .map((name) => `${name} ${shape.measure}`.trim().split(/\s+/).slice(0, 6).join(' '))
+        .filter((q) => !searched.has(q.toLowerCase()));
+    }
+    if (shapeNow?.ok) {
+      // Delivered: more rounds would only cost time.
+    } else if (tallyWords.length && more) {
+      todo = tallyWords.slice(0, profile.searches);
+    } else if (more && notes.length) {
       step('Checking what is missing');
       status(deepProgress.checking);
       const g = await ask(
@@ -340,6 +409,7 @@ export async function deepResearch(
           notes,
           pages.map((p) => p.source),
           now,
+          shape,
         ),
         GAP_MAX_TOKENS,
       );
@@ -351,6 +421,22 @@ export async function deepResearch(
     // Pages without usable notes: no report can be written that cites anything.
     if (!pages.length && !reachedAny && deps.unreachable?.())
       return empty(RESEARCH_NO_INTERNET, { offline: true, queries, rounds: round });
+    // Pages were read but gave no usable fact: say what was read and what is missing.
+    const read = pages.filter((p) => p.text);
+    if (read.length)
+      return empty(
+        noFactsText(
+          read.map((p) => ({ title: p.source.title, site: siteName(p.source) })),
+          shape,
+          topic,
+        ),
+        {
+          queries,
+          rounds: round,
+          pagesRead: read.length,
+          web: read.map((p) => p.source),
+        },
+      );
     return empty(RESEARCH_NOTHING, { queries, rounds: round });
   }
   if (stopped === 'done' && wanted > noted && elapsed() > profile.ms * NOTES_UNTIL)
@@ -386,10 +472,14 @@ export async function deepResearch(
     return c.kept;
   };
   overview =
-    (await section(overviewPrompt(topic, block, now), OVERVIEW_MAX_TOKENS, passMs * 1.5)) ?? [];
-  details =
-    (await section(detailsPrompt(topic, block, queries, now), DETAILS_MAX_TOKENS, passMs * 2)) ??
+    (await section(overviewPrompt(topic, block, now, shape), OVERVIEW_MAX_TOKENS, passMs * 1.5)) ??
     [];
+  details =
+    (await section(
+      detailsPrompt(topic, block, queries, now, shape),
+      DETAILS_MAX_TOKENS,
+      passMs * 2,
+    )) ?? [];
   if (cancelled()) return empty('', { stopped: 'stopped', queries, rounds: round });
   // The model gave nothing usable (out of time, or only unsupported claims): the notes themselves,
   // each with its own page, are the findings. Citations then right by construction.
@@ -413,16 +503,32 @@ export async function deepResearch(
     stopped,
     now,
     mobile,
+    shape: shapeNow?.line ?? '',
   });
   const line = timeline(notes);
+  // The items asked for, with the figure each note supports: built by code from the notes, so
+  // every row has its page, and the list is there even when the model's two sections skip it.
+  const ranked =
+    tallied && tallied.rows.length
+      ? {
+          heading: shapeNow?.ok
+            ? `Top ${shape.n} ${shape.subject}${shape.measure ? ` by ${shape.measure}` : ''}`
+            : `${shape.subject || 'Items'} found, with ${shape.measure || 'sources'} (${Math.min(tallied.rows.length, shape.n)} of ${shape.n})`,
+          rows: rankRows(tallied.rows, shape.n),
+        }
+      : undefined;
   const parts = {
     topic,
     overview,
     details,
     timeline: line,
+    ranked,
     more: moreFacts(
       notes,
-      [...overview, ...details].map((c) => c.text).concat(line.map((n) => n.text)),
+      [...overview, ...details]
+        .map((c) => c.text)
+        .concat(line.map((n) => n.text))
+        .concat((ranked?.rows ?? []).map((r) => `${r.name} ${r.value}`)),
       topic,
     ),
     sources,

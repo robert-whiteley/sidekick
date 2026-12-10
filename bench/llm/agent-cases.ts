@@ -23,7 +23,7 @@ export type PlanWant = {
 
 export type AgentCase = {
   id: string;
-  kind: 'find-send' | 'read-act' | 'query-act' | 'if' | 'each' | 'twice' | 'single';
+  kind: 'find-send' | 'read-act' | 'query-act' | 'if' | 'each' | 'twice' | 'single' | 'travel';
   q: string;
   /** Held out: never looked at while the prompts were tuned; scored apart. */
   held?: true;
@@ -49,7 +49,51 @@ const FIND = 'find_on_phone|memory_search';
 const DAVE = /dave/i;
 const sign = { name: 'sign.jpg', desc: 'a street sign that reads: 14 Wren Lane, Bristol BS3 4AB' };
 
+/** A trip leg effect: by and place matched on what the model filled. */
+const leg = (e: Effect[], by: RegExp, to: RegExp) => has(e, 'trip', { by, to });
+const legs = (e: Effect[]) => count(e, 'trip');
+
 export const AGENT_CASES: AgentCase[] = [
+  // Travel and errands: a journey is legs, each a call of the trip tool (links, nothing booked).
+  {
+    id: 'trip-now',
+    kind: 'travel',
+    q: "What's the quickest way I can get to the Nuremberg Christmas market from here right now?",
+    plan: [w('trip'), w('trip'), w('trip')],
+    ok: (e) =>
+      legs(e) >= 3 &&
+      leg(e, /flight/, /nue|nuremberg|nürnberg/i) &&
+      leg(e, /transit|drive|walk|any|^$/, /christmas|market|markt|city|centre|center/i) &&
+      leg(e, /drive|transit|any|^$/, /airport|bhx|east midlands|stansted|heathrow|gatwick/i),
+  },
+  {
+    id: 'trip-booking-links',
+    kind: 'travel',
+    q: 'Find me flights to Lisbon this Friday and the way from the airport to the Alfama district',
+    plan: [w('trip'), w('trip')],
+    ok: (e) =>
+      leg(e, /flight/, /lisbon|lis\b/i) &&
+      leg(e, /transit|drive|walk|any|^$/, /alfama/i) &&
+      !has(e, 'navigate'),
+  },
+  {
+    id: 'multi-leg-errand',
+    kind: 'travel',
+    q: 'I need to post a parcel at the post office on High Street, then collect Sam from Euston station, then get to Heathrow for an 8pm flight',
+    plan: [w('trip'), w('trip'), w('trip')],
+    ok: (e) =>
+      legs(e) >= 3 &&
+      leg(e, /./, /post office|high street/i) &&
+      leg(e, /./, /euston/i) &&
+      leg(e, /./, /heathrow/i),
+  },
+  {
+    id: 'trip-train-single',
+    kind: 'travel',
+    q: 'How do I get to Edinburgh from London by train on Sunday?',
+    plan: null,
+    ok: (e) => has(e, 'trip', { to: /edinburgh/i }) && legs(e) === 1,
+  },
   {
     id: 'valves-dave',
     kind: 'find-send',

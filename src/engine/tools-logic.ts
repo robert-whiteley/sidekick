@@ -125,7 +125,8 @@ export const LENS_TOOL: ToolSpec = {
   name: 'lens_search',
   desc:
     'search Google Lens with the photo to name a particular thing in it (which train, plant, ' +
-    'product, landmark) that cannot be told for sure; not for describing or reading it',
+    'product, landmark) or the place it shows, when nothing in the photo settles it; not for ' +
+    'describing or reading it',
   kind: 'action',
   args: {},
 };
@@ -641,6 +642,22 @@ export const TOOLS: ToolSpec[] = [
     },
   },
   {
+    // One leg of a journey as tappable links (trip-logic.ts): a far place, which way and how, with
+    // no booking. A trip of several legs is several steps of the agent loop, one call each.
+    name: 'trip',
+    desc: 'links to plan a trip: flights, long routes (not “take me to” or sights)',
+    kind: 'info',
+    args: {
+      to: req('where to: a place, airport or station, as said'),
+      from: s('where from, or empty for here'),
+      by: {
+        ...oneOf(['any', 'flight', 'drive', 'transit', 'walk', 'cycle']),
+        desc: 'flight if flights are asked; transit for a train or bus; drive for a car; any: every way',
+      },
+      when: s('today, tomorrow or a date, for a flight; empty for now'),
+    },
+  },
+  {
     name: 'ride',
     desc: 'order a taxi or ride (only when a taxi, cab or ride app is said)',
     kind: 'action',
@@ -1070,7 +1087,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what a setting does or which to change for a goal (battery, speed), or its own state: version, updates, what’s new, models, storage use, permissions, what it just showed',
+    desc: 'a question about Sidekick itself: what it can do or if it can (“Can you…?”), how its own buttons, screens and features work, what a setting does or which to change for a goal (battery, speed), or its own state: version, updates, what’s new, models, storage use, permissions, what it just showed',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes

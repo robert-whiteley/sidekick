@@ -3170,6 +3170,62 @@ requirements:
       - 'file: src/video/timeline.ts'
       - 'branch: claude/video-tasks'
     note: 'Found missing in the 9 Dec requirements pass. Measure per-frame cost on the Pixel, then add a change check ahead of the embedder (branch claude/video-tasks has the related counting work).'
+  # ---------------------------------------------------------------- agent quality (10 Dec, claude/agent-quality-1210)
+  - id: app-deep-research-answer-shape
+    req: 'Deep research answers the question asked: the plan names the answer''s shape (a list of N ranked by a measure, a comparison, a timeline, a fact), queries target it with a search per missing item, several distinct sites are read, and before the report is shown it is checked that it delivers N items with their figures and sources, or it says exactly what is missing ("found 4 of 5")'
+    source: '2026-12-10 (owner test of build 32: "five largest Christmas markets" described Nuremberg only, 3 pages of one site)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/web/deep-research-logic.ts'
+      - 'file: src/web/deep-research.ts'
+      - 'test: __tests__/deep-research-test.ts'
+      - 'file: bench/llm/deep.ts'
+      - 'doc: docs/BENCH.md'
+    device: 'docs/retest/agent-quality.md: 1. a Pixel on Wi-Fi, Online on'
+    note: 'Causes: the plan gave sub-questions with no shape; the page relevance filter judged pages against the request''s own ranking words ("five", "largest", "attendance") and dropped pages on one candidate; pages were taken in search order, so one site filled the budget; nothing checked the report held N items. Deep bench gained six shape cases (top-N, compare, timeline) with an answer-shape check.'
+  - id: app-travel-errand-plan
+    req: 'A request like "what is the quickest way I can get there right now?" or a trip with several legs gets a real plan from the agent loop: nearest suitable airport, a flight search for the day, ground transport from the destination airport, and the leg to the departure airport, as a short plan of tappable links (Google Flights, Google Maps directions with a mode, Rome2Rio, Skyscanner with airport codes); no key, no account, nothing booked'
+    source: '2026-12-10 (owner test of build 32: it only opened Maps directions to Birmingham Airport)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/trip-logic.ts'
+      - 'test: __tests__/trip-test.ts'
+      - 'file: bench/llm/agent-cases.ts'
+      - 'doc: docs/research/integrations-strategy.md'
+    device: 'docs/retest/agent-quality.md: 3. any phone, Online on'
+    note: 'New catalog tool trip (one leg as links); the model writes the legs through the agent loop, no keyword rules. Flight times and prices are not looked up: the links open them (the research path has no flight source). Agent bench gained four travel cases.'
+  - id: app-lens-google-app
+    req: '"Where is this?" on a photo it cannot place offers Search with Google Lens: on Android the photo goes by ACTION_SEND to the Google app (Lens), else the share sheet; on iPhone the share sheet; the app itself uploads nothing, and the model uses visible clues (signs, language, architecture) and names them'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/integrations/lens.ts'
+      - 'test: __tests__/lens-test.ts'
+      - 'test: __tests__/lens-android-test.ts'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/integrations/Share.kt'
+    device: 'docs/retest/agent-quality.md: 5. a Pixel with the Google app'
+    note: 'The Lens card and share-sheet hand-off existed (PR #278); this sends to the Google app first and adds the clue-reading line to photo answers. The iPhone offers the share sheet, which lists the Google app when it is installed.'
+  - id: app-guide-accurate-controls
+    req: 'The app''s description of itself matches the current UI: header (Online pill, Off the record, spoken answers, Context, Tasks, More with Memory, Live captions, Settings, About) and bottom row (camera, attach, mic, voice chat); a test fails if the guide names a control or place that no longer exists'
+    source: '2026-12-10 (asked what off the record is, it said to find it in privacy settings)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/app-guide.ts'
+      - 'test: __tests__/app-guide-test.ts'
+    device: 'docs/retest/agent-quality.md: 7. any phone'
+    note: 'Cause: the settings guide described Off the record as a setting (and pointed to a menu), and the controls part had no line for the Online pill, Off the record, spoken answers, Tasks or voice chat. The test now checks each control''s side of the header (left or right of the header layout), the bottom row, every label against the screen''s t(...) strings, and that settings text that says where Off the record is says the top left.'
+  - id: doc-integrations-strategy
+    req: 'A written strategy for live-data tasks (flights, trains, hotels, restaurants, events, weather, traffic): free keyless options versus deep links per category, links first, free keyless APIs worth adding later, no new network host without being listed for the owner'
+    source: '2026-12-10'
+    kind: process
+    status: done
+    evidence:
+      - 'doc: docs/research/integrations-strategy.md'
+
   - id: img-multi-photo-judgement
     req: 'Two or more photos sent in one message can be compared and judged for taste: the model is shown the pictures again with a note about each, and gives an opinion with reasons'
     source: '2026-12-10 (owner)'

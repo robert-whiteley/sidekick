@@ -104,7 +104,8 @@ const SHORT: Record<string, string> = {
   calculate: 'exact sums',
   convert: 'units and money',
   date: 'dates, weekdays, days between',
-  navigate: 'directions',
+  navigate: 'start live directions to one place',
+  trip: 'links for one leg, used once per leg: flights, train, drive, walk (gives links)',
   call: 'phone someone',
 };
 
@@ -251,6 +252,19 @@ const LIBRARY: Example[] = [
     '{"tool":"email","do":"Email Tom that I added milk to my to-do list"}',
   ]),
   ex('Remind me to call the bank at 3', ['1']),
+  ex('What is the quickest way to get to the Porto Christmas lights from here today', [
+    '{"tool":"trip","do":"Drive from here to the nearest airport"}',
+    '{"tool":"trip","do":"Flights today to Porto"}',
+    '{"tool":"trip","do":"Public transport from Porto Airport to the Porto Christmas lights"}',
+  ]),
+  ex(
+    'Drop the car at the garage, then collect Mia from the school, then get to Gatwick for a nine o clock flight',
+    [
+      '{"tool":"trip","do":"Drive to the garage"}',
+      '{"tool":"trip","do":"Walk from the garage to the school"}',
+      '{"tool":"trip","do":"Public transport from the school to Gatwick"}',
+    ],
+  ),
 ];
 
 const OBSERVED: string[][] = [
@@ -272,6 +286,8 @@ const OBSERVED: string[][] = [
   ['"Tomorrow: windy, 12 C"', '"Draft ready"'],
   ['"Added"', '"Draft ready"'],
   ['"Reminder set"'],
+  ['"Drive: link ready"', '"Flights: links ready"', '"Public transport: link ready"'],
+  ['"Drive: link ready"', '"Walk: link ready"', '"Public transport: link ready"'],
 ];
 
 export const AGENT_LIBRARY: Example[] = LIBRARY.map((e, i) => ({ ...e, obs: OBSERVED[i] }));

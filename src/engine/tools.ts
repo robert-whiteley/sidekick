@@ -76,6 +76,7 @@ import {
 import { parseDays } from '@/integrations/alarm-logic';
 import { findContact, findContacts } from '@/integrations/contacts';
 import { pendingQuestions } from './pending-question';
+import { tripText } from './trip-logic';
 import { isOn } from '@/integrations/prefs';
 import { parseLocationQuestion } from './location-logic';
 import { phoneRows } from './phone-rows';
@@ -764,6 +765,15 @@ async function toolOutcome(
         if (offline) return { kind: 'reply', text: offline };
       }
       return intent({ type: 'navigate', destination, mode });
+    }
+    case 'trip': {
+      // A leg of a journey as links (trip-logic.ts); "there" with no place named asks where.
+      const to = str(a.to);
+      if (STAND_IN.test(to.trim())) return { kind: 'reply', text: 'Where do you want to go?' };
+      return computed(
+        tripText({ to, from: str(a.from), by: str(a.by), when: str(a.when) }, now),
+        'Where do you want to go?',
+      );
     }
     case 'media':
       return intent(

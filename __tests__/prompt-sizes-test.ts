@@ -91,8 +91,9 @@ const BUDGETS: Budget[] = [
     text: catalogSystem(ALL_OFFERED, true),
     // 8 Dec (expectations): +190 characters, docs/BENCH.md "What people expect of an assistant".
     // 9 Dec (latency): +139 characters, the sentence saying what the list of recent things means (REFERENTS_NOTE), read once so each request reads a short header (about 45 tokens, 0.8 s on a Pixel 5); docs/BENCH.md "Latency".
-    chars: 13420,
-    date: '2026-12-09',
+    // 10 Dec (agent quality): +182 characters: the trip tool line (links to plan a journey) and one worked example of several steps (location, trip, trip) in the several line; bench in docs/BENCH.md "Agent quality, 10 Dec". First bench: Can you…? questions went to make_picture or alarm and “Take me to” to trip, so help takes whether it can and trip says what it is not (+10 net). Second round: +150 for three examples (a capability question goes to help; what to see somewhere is an answer, not trip). Third round (context bench on the real model): +88 for two more: “What is off the record?” was answered “I have no information” and the owner’s images question was handed to a task as make_picture.
+    chars: 13870,
+    date: '2026-12-10',
     why:
       '12,684 characters (12,439 before remember, notes, texts and missed said how to tell a stated fact from a note and a question to look up in texts, 7 Dec): 12,439 characters (12,325 before the birthdays line named days until one and the date line sent a person’s birthday to birthdays, 7 Dec; texts and notifications took an `about`): 11,574 characters (11,531 before the listening line took in live captions, 6 Dec; 11,458 before phone_setting named the ringer, auto-rotate, the screen timeout and turning Bluetooth or Wi-Fi on or off, 5 Dec; 11,410 before the example of asking whether a switch is on, 5 Dec; 11,320 before phone_info and phone_setting said which reads and which changes, 5 Dec; 11,176 before the phone_info line named the phone’s state it reads: memory, Bluetooth, Wi-Fi and other switches, volume, brightness, model and system version, installed apps, 5 Dec; 11,086 before the help line named Sidekick’s own state: version, updates, what’s new, models, storage and memory use, permissions, 5 Dec; 10,983 before the card line, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
       'that it does not exist, with an example of a weekday question; 10,685 before date and timer said what they do, add days and cancel, ' +
@@ -107,8 +108,9 @@ const BUDGETS: Budget[] = [
     text: sorterSystem(false),
     // 8 Dec (expectations): +190 characters, docs/BENCH.md "What people expect of an assistant".
     // 9 Dec (latency): +139 characters, the sentence saying what the list of recent things means (REFERENTS_NOTE), read once so each request reads a short header (about 45 tokens, 0.8 s on a Pixel 5); docs/BENCH.md "Latency".
-    chars: 12480,
-    date: '2026-12-09',
+    // 10 Dec (agent quality): +152 characters: the trip tool line and the worked example; bench in docs/BENCH.md "Agent quality, 10 Dec". First bench: Can you…? questions went to make_picture or alarm and “Take me to” to trip, so help takes whether it can and trip says what it is not (+10 net). Second round: +150 for three examples (a capability question goes to help; what to see somewhere is an answer, not trip). Third round (context bench on the real model): +88 for two more: “What is off the record?” was answered “I have no information” and the owner’s images question was handed to a task as make_picture.
+    chars: 12900,
+    date: '2026-12-10',
     why:
       '11,745 characters (11,500 before remember, notes, texts and missed said how to tell a stated fact from a note and a question to look up in texts, 7 Dec): 11,500 characters (11,386 before the birthdays line named days until one and the date line sent a person’s birthday to birthdays, 7 Dec; texts and notifications took an `about`): 11,124 characters (10,943 before the camera’s lines, 5 Dec; 10,790 before phone_setting named the ringer, auto-rotate, the screen timeout and turning Bluetooth or Wi-Fi on or off, 5 Dec; 10,742 before the example of asking whether a switch is on, 5 Dec; 10,652 before phone_info and phone_setting said which reads and which changes, 5 Dec; 10,508 before the phone_info line named the phone’s state, 5 Dec; 10,418 before the help line named Sidekick’s own state, 5 Dec; 10,315 before the card line: a yes or no to a confirmation card, which can act only while one waits, 2 Dec; 10,259 before the routine and delete_event lines, 2 Dec; 10,148 before the word-from-the-list line, the date line and its example, 1 Dec): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
       'draft, edit_photo) and ' +
@@ -119,8 +121,9 @@ const BUDGETS: Budget[] = [
     text: sorterSystem(true),
     // 8 Dec (expectations): +190 characters, docs/BENCH.md "What people expect of an assistant".
     // 9 Dec (latency): +139 characters, the sentence saying what the list of recent things means (REFERENTS_NOTE), read once so each request reads a short header (about 45 tokens, 0.8 s on a Pixel 5); docs/BENCH.md "Latency".
-    chars: 12715,
-    date: '2026-12-09',
+    // 10 Dec (agent quality): +152 characters: the trip tool line and the worked example; bench in docs/BENCH.md "Agent quality, 10 Dec". First bench: Can you…? questions went to make_picture or alarm and “Take me to” to trip, so help takes whether it can and trip says what it is not (+10 net). Second round: +150 for three examples (a capability question goes to help; what to see somewhere is an answer, not trip). Third round (context bench on the real model): +88 for two more: “What is off the record?” was answered “I have no information” and the owner’s images question was handed to a task as make_picture.
+    chars: 13135,
+    date: '2026-12-10',
     why: '11,980 characters (11,735 before remember, notes, texts and missed said how to tell a stated fact from a note and a question to look up in texts, 7 Dec): 11,735 characters (11,621 before the birthdays line named days until one and the date line sent a person’s birthday to birthdays, 7 Dec; texts and notifications took an `about`): 11,359 characters (11,178 before the camera’s lines, 5 Dec): the same and the smart_home line and example. On 6 Dec as the kept prompt (+76). On 8 Dec the sorter took in seek, timer and alarm wording, contacts, calls, phone_info and make_picture wording, a timer kind in the delete pass, months in the date line and seven examples (+525 characters over main: the Pixel 5 phone check d00fc85 routing misses); bench in docs/BENCH.md. On 8 Dec (second change) the sorter’s wording was tightened across its tool lines and nine overlapping examples were dropped: 12,088 characters, below the 12,105 before the phone-check change; bench in docs/BENCH.md. On 8 Dec (language packs) the translate line took in "or download a language" (+24 characters): the model can fetch a language’s offline pack; docs/BENCH.md, "Language packs". On 8 Dec (compound tasks) the several line named a request that needs another thing done first and three examples were added (+270 characters); bench in docs/BENCH.md, "Compound tasks".',
   },
   {
@@ -133,8 +136,9 @@ const BUDGETS: Budget[] = [
       false,
       ALL_OFFERED.filter((t) => TURN_TOOLS.has(t.name)),
     ),
-    chars: 750,
-    date: '2026-12-06',
+    // 10 Dec (agent quality): +17 characters: lens_search also covers the place a photo shows; bench in docs/BENCH.md "Agent quality, 10 Dec".
+    chars: 770,
+    date: '2026-12-10',
     why:
       '465 characters (a photo and a draft at once; a draft alone adds about 70, a photo about ' +
       '370). Read with that request only. On 6 Dec lens_search is the third rare tool, read only with a photo: 648 characters with a photo and a draft (+170 for lens_search); bench in docs/BENCH.md.',
@@ -144,15 +148,17 @@ const BUDGETS: Budget[] = [
     text: catalogSystem(ALL_OFFERED, false),
     // 8 Dec (expectations): +190 characters, docs/BENCH.md "What people expect of an assistant".
     // 9 Dec (latency): +139 characters, the sentence saying what the list of recent things means (REFERENTS_NOTE), read once so each request reads a short header (about 45 tokens, 0.8 s on a Pixel 5); docs/BENCH.md "Latency".
-    chars: 13050,
-    date: '2026-12-09',
+    // 10 Dec (agent quality): +182 characters: the trip tool line and the worked example; bench in docs/BENCH.md "Agent quality, 10 Dec". First bench: Can you…? questions went to make_picture or alarm and “Take me to” to trip, so help takes whether it can and trip says what it is not (+10 net). Second round: +150 for three examples (a capability question goes to help; what to see somewhere is an answer, not trip). Third round (context bench on the real model): +88 for two more: “What is off the record?” was answered “I have no information” and the owner’s images question was handed to a task as make_picture.
+    chars: 13500,
+    date: '2026-12-10',
     why: '12,377 characters (12,132 before remember, notes, texts and missed said how to tell a stated fact from a note and a question to look up in texts, 7 Dec): 12,132 characters (12,018 before the birthdays line named days until one and the date line sent a person’s birthday to birthdays, 7 Dec; texts and notifications took an `about`): 11,668 characters (11,487 before the camera’s lines, 5 Dec): the same without the lookup and news lines and their examples. On 6 Dec the lookup line took in opening hours and terms the model does not know, and (all-tools rows) lens_search was added; bench in docs/BENCH.md. On 8 Dec the sorter took in seek, timer and alarm wording, contacts, calls, phone_info and make_picture wording, a timer kind in the delete pass, months in the date line and seven examples (+525 characters over main: the Pixel 5 phone check d00fc85 routing misses); bench in docs/BENCH.md. On 8 Dec (second change) the sorter’s wording was tightened across its tool lines and nine overlapping examples were dropped: 12,422 characters, below the 12,502 before the phone-check change; bench in docs/BENCH.md. On 8 Dec (language packs) the translate line took in "or download a language" (+24 characters): the model can fetch a language’s offline pack; docs/BENCH.md, "Language packs". On 8 Dec (compound tasks) the several line named a request that needs another thing done first and three examples were added (+270 characters); bench in docs/BENCH.md, "Compound tasks".',
   },
   {
     name: 'plan pass (a request the sorter gave several words: the steps of a compound task)',
     text: AGENT_SYSTEM,
-    chars: 3670,
-    date: '2026-12-08',
+    // 10 Dec (agent quality): +95 characters: the trip tool and navigate lines in the plan’s tool list (first agent bench: a plan of several legs chose navigate or research, and one trip then ended it, so the lines say once per leg and one place); bench in docs/BENCH.md "Agent quality, 10 Dec".
+    chars: 3775,
+    date: '2026-12-10',
     why: 'The rules of a plan (one step at a time, or the whole plan) and a line for each tool a plan may name (the catalog shortened); the worked plans are picked for the request and sent with it, not in this prompt. Read once and kept in the prefix cache like the sorter, and only for a request the sorter gave several words. Bench in docs/BENCH.md, "Compound tasks".',
   },
   {
@@ -186,8 +192,9 @@ const BUDGETS: Budget[] = [
   {
     name: 'app guide, both parts (only for a question about the app)',
     text: aboutAppPart(guide),
-    chars: 6906,
-    date: '2026-12-05',
+    // 10 Dec (agent quality): +442 characters: the top bar and bottom row named as they are (Online pill, Off the record, spoken answers, Context, Tasks, More; voice chat), and trips as links; bench in docs/BENCH.md "Agent quality, 10 Dec".
+    chars: 7540,
+    date: '2026-12-10',
     why:
       '6,773 characters (6,562 before the camera’s lines, 5 Dec) with everything switched off (its longest), all of wave 2 merged for ' +
       '1.0.3; also limited in app-guide-test.ts.',
@@ -195,15 +202,17 @@ const BUDGETS: Budget[] = [
   {
     name: 'app guide, what it can do',
     text: aboutAppPart(guide, 'abilities'),
-    chars: 4368,
-    date: '2026-12-05',
+    // 10 Dec (agent quality): +40 characters: trips as links; bench in docs/BENCH.md "Agent quality, 10 Dec".
+    chars: 4580,
+    date: '2026-12-10',
     why: '4,282 characters (4,194 before the camera’s lines, 5 Dec) with everything switched off (1.0.3); also limited in app-guide-test.ts.',
   },
   {
     name: 'app guide, buttons and screens',
     text: aboutAppPart(guide, 'controls'),
-    chars: 3205,
-    date: '2026-12-05',
+    // 10 Dec (agent quality): +402 characters: the Online pill, Off the record, spoken answers, Tasks and Voice chat buttons, which the model had no line for (it sent the user to Privacy settings for Off the record); bench in docs/BENCH.md "Agent quality, 10 Dec".
+    chars: 3770,
+    date: '2026-12-10',
     why: '3,158 characters (3,041 before the camera view’s buttons, 5 Dec); also limited in app-guide-test.ts.',
   },
 ];

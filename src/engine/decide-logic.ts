@@ -604,6 +604,7 @@ const COLD_GLOSS: Record<string, string> = {
   alarm: 'alarm clock at a clock time (wake me), or turn alarms off',
   timer: 'countdown timer for a length of time; cancel my timers',
   navigate: 'directions',
+  trip: 'links to plan a trip: flights, long routes',
   ride: 'order a taxi',
   open_app: 'open an app',
   stop_watching: 'stop a camera watch',
@@ -638,7 +639,7 @@ const COLD_GLOSS: Record<string, string> = {
   interpreter: 'stop the interpreter or change its language',
   repeat: 'say the last answer again',
   play_recording: 'hear again what someone said near me (the recording)',
-  help: 'a question about Sidekick: what it can do, how its features or one of its settings work, which to change, its version, updates, memory and storage use',
+  help: 'a question about Sidekick: what it can do or whether it can, how its features or one of its settings work, which to change, its version, updates, memory and storage use',
   new_chat: 'clear this chat',
   scan: 'read a QR code or barcode',
   list_watches: 'what the camera watches for',
@@ -730,6 +731,7 @@ const SEVERAL_EXAMPLES: [string, string][] = [
   ['Find the photo of the boiler and send it to Pat', 'find_on_phone, message'],
   ['Text Ana the weather for Friday', 'weather, message'],
   ['If it snows tomorrow remind me to buy salt', 'weather, reminder'],
+  ['Quickest way to the Porto Christmas lights from here today', 'trip, trip, trip'],
 ];
 
 function severalExamples(tools: ToolSpec[]): string {
@@ -803,6 +805,11 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Wipe this conversation off the screen', 'new_chat'],
   ['The text in this app is too small for me', 'feedback'],
   ['How do I attach a file in this app?', 'help'],
+  ['Is it possible for you to edit a picture?', 'help'],
+  ['What is off the record?', 'help'],
+  ['Do you make pictures and edit them?', 'help'],
+  ['Do you do Greek translation?', 'help'],
+  ['What should I see in Lisbon in two days?', 'answer'],
   ['List the people you have saved', 'show_saved'],
   ['What was in the picture I sent a minute ago?', 'last_photo'],
   ['What can you see at the moment?', 'look'],

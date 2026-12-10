@@ -66,6 +66,7 @@ import {
   questionPart,
   SYSTEM_PROMPT,
   systemPrompt,
+  PHOTO_CLUES_LINE,
   VIEW_ANSWER_LINE,
 } from './prompts';
 import type { ChatTurn } from '../../modules/sidekick-native';
@@ -137,7 +138,8 @@ import { liveCameraOn } from './live-camera';
 import { captionsHeard, captionsOn } from './captions-state';
 import { captionsContext } from './captions-logic';
 import { cameraViewLine } from './camera-view';
-import { aboutAppNow, feedbackNow } from './about-app';
+import { aboutAppNow, feedbackNow, guideState } from './about-app';
+import { needNotes } from './app-guide';
 import { askFramePath } from './live-context';
 import { latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
@@ -2435,7 +2437,8 @@ async function answerRequest(
               ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
               : '')) +
     (other?.line ?? '') +
-    (lookNow && image ? VIEW_ANSWER_LINE : '');
+    (lookNow && image ? VIEW_ANSWER_LINE : '') +
+    (image ? PHOTO_CLUES_LINE : '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
   // Where it was asked from (a setting's page) and Off the record go with it too.
@@ -2794,6 +2797,16 @@ async function answerRequest(
         if (yes) offer();
       })
       .catch(() => {});
+  }
+
+  // A question about the app: what the answer left out about a download its feature waits on.
+  if (aboutApp && text.trim()) {
+    try {
+      const notes = needNotes(text, guideState());
+      if (notes.length) text = `${text.trimEnd()}\n\n${notes.join(' ')}`;
+    } catch {
+      // The state could not be read: the answer stands as it is.
+    }
   }
 
   return {

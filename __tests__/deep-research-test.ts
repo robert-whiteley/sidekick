@@ -1,6 +1,19 @@
 import {
   assemble,
+  figureNumber,
+  itemQueries,
   moreFacts,
+  pageRelevance,
+  parseShape,
+  parseTally,
+  rankRows,
+  shapeNote,
+  shapeStatus,
+  tallyPrompt,
+  verifyRows,
+  OVERVIEW_SHAPE,
+  type AnswerShape,
+  type Row,
   checkClaims,
   claimsOf,
   gapPrompt,
@@ -8,6 +21,9 @@ import {
   KNOWLEDGE_LABEL,
   MOBILE_PROFILE,
   normDate,
+  candidatesPrompt,
+  noFactsText,
+  parseCandidates,
   notePrompt,
   notesBlock,
   NOTES_CHARS,
@@ -497,5 +513,376 @@ describe('deepResearch keeps off-topic pages out', () => {
     const r = await deepResearch('how to start a sourdough starter', {}, d);
     expect(notePrompts.some((p) => p.includes('Christmas carols'))).toBe(false);
     expect(r.web.map((w) => w.title)).toEqual(['Sourdough starter']);
+  });
+});
+
+describe('the answer shape', () => {
+  const xmas: AnswerShape = {
+    kind: 'list',
+    n: 5,
+    subject: 'Christmas markets',
+    measure: 'visitors a year',
+  };
+
+  test('the plan states it: a ranked list, a comparison, a timeline, a fact', () => {
+    expect(planPrompt('x', new Date('2026-12-10T00:00:00Z'))).toMatch(
+      /"list".*"compare".*"timeline"/s,
+    );
+    expect(
+      parseShape(
+        '{"shape":"list","n":5,"subject":"Christmas markets","measure":"visitors a year","queries":["a","b"]}',
+      ),
+    ).toEqual(xmas);
+    expect(
+      parseShape('```json\n{"shape":"compare","n":3,"subject":"cities","measure":"cost"}\n```'),
+    ).toEqual({
+      kind: 'compare',
+      n: 3,
+      subject: 'cities',
+      measure: 'cost',
+    });
+    expect(parseShape('{"shape":"timeline","subject":"the Apollo missions"}').kind).toBe(
+      'timeline',
+    );
+    expect(parseShape('{"shape":"fact"}').kind).toBe('fact');
+  });
+
+  test('anything unusable is an overview, as before', () => {
+    expect(parseShape('{"queries":["a","b"]}')).toEqual(OVERVIEW_SHAPE);
+    expect(parseShape('not json')).toEqual(OVERVIEW_SHAPE);
+    // An example's subject copied into another request is no shape.
+    expect(
+      parseShape(
+        '{"shape":"list","n":3,"subject":"Christmas markets","measure":"visitors a year"}',
+        'Name the three most visited museums in the world',
+      ),
+    ).toEqual(OVERVIEW_SHAPE);
+    expect(
+      parseShape(
+        '{"shape":"list","n":3,"subject":"museums","measure":"visitors a year"}',
+        'Name the three most visited museums in the world',
+      ).subject,
+    ).toBe('museums');
+    expect(parseShape('{"shape":"list","n":1,"subject":"x"}')).toEqual(OVERVIEW_SHAPE);
+    expect(parseShape('{"shape":"list","n":5}')).toEqual(OVERVIEW_SHAPE);
+    expect(parseShape('{"shape":"poem","n":5,"subject":"x"}')).toEqual(OVERVIEW_SHAPE);
+  });
+
+  test('the writer is told what the report must hold', () => {
+    expect(shapeNote(xmas)).toMatch(/5 Christmas markets with their visitors a year/);
+    expect(shapeNote(OVERVIEW_SHAPE)).toBe('');
+    expect(detailsPromptHas(xmas)).toBe(true);
+  });
+
+  test('figures are read as numbers', () => {
+    expect(figureNumber('2.5 million visitors')).toBe(2_500_000);
+    expect(figureNumber('about 3,000,000')).toBe(3_000_000);
+    expect(figureNumber('1 500 000 a year')).toBe(1_500_000);
+    expect(figureNumber('250k')).toBe(250_000);
+    expect(figureNumber('many')).toBeNull();
+  });
+
+  const notes: Note[] = [
+    { src: 0, text: 'Nuremberg Christmas market draws about 2 million visitors every year.' },
+    {
+      src: 1,
+      text: 'The Strasbourg market receives 2 million visitors a year, in a city of 280,000.',
+    },
+    { src: 2, text: 'Vienna has many markets; the Rathausplatz one is the most popular.' },
+  ];
+
+  test('an item counts only when a note names it and says its figure', () => {
+    const tally = parseTally(
+      'Nuremberg: 2 million\n- **Strasbourg**: 4 million\nVienna: ?\nBerlin: 1 million\nMORE: Vienna visitors a year | Strasbourg visitors',
+      [],
+    );
+    expect(tally.items.map((i) => i.name)).toEqual(['Nuremberg', 'Strasbourg', 'Vienna', 'Berlin']);
+    expect(tally.items[2].value).toBeNull();
+    expect(tally.more).toEqual(['Vienna visitors a year', 'Strasbourg visitors']);
+    const v = verifyRows(tally.items, notes, true);
+    // Strasbourg's 4 million is in no note; Berlin is named in none; Vienna has no figure.
+    expect(v.rows.map((r) => [r.name, r.src])).toEqual([['Nuremberg', 0]]);
+    expect(v.unfigured).toEqual(['Strasbourg', 'Vienna']);
+  });
+
+  test('without a measure a note that names the item is enough', () => {
+    const v = verifyRows([{ name: 'Vienna', value: null }], notes, false);
+    expect(v.rows).toHaveLength(1);
+  });
+
+  test('rows are ranked by figure, at most n', () => {
+    const rows: Row[] = [
+      { name: 'A', value: '1 million', src: 0, num: 1e6 },
+      { name: 'B', value: '3 million', src: 1, num: 3e6 },
+      { name: 'C', value: '2 million', src: 2, num: 2e6 },
+    ];
+    expect(rankRows(rows, 2).map((r) => r.name)).toEqual(['B', 'C']);
+    expect(
+      rankRows([...rows, { name: 'D', value: 'big', src: 0, num: null }], 0).map((r) => r.name),
+    ).toEqual(['A', 'B', 'C', 'D']);
+  });
+
+  test('says exactly what is missing: found a figure for 4 of 5', () => {
+    const four: Row[] = ['A', 'B', 'C', 'D'].map((name, i) => ({
+      name,
+      value: `${i + 1} million`,
+      src: 0,
+      num: (i + 1) * 1e6,
+    }));
+    const st = shapeStatus(xmas, four, ['E'], notes);
+    expect(st.ok).toBe(false);
+    expect(st.line).toBe(
+      'Asked for 5 Christmas markets with the visitors a year: found 4 of 5. No figure found for E.',
+    );
+    expect(shapeStatus(xmas, [...four, four[0]], [], notes)).toMatchObject({ ok: true, line: '' });
+    expect(shapeStatus(OVERVIEW_SHAPE, [], [], notes).ok).toBe(true);
+  });
+
+  test('a timeline wants four dated events', () => {
+    const tl: AnswerShape = { kind: 'timeline', n: 0, subject: 'Apollo', measure: '' };
+    expect(shapeStatus(tl, [], [], notes).line).toBe(
+      'Asked for a timeline: found only 0 dated events.',
+    );
+    const dated: Note[] = [
+      {
+        src: 0,
+        date: '1968',
+        text: 'Apollo 8 carried astronauts around the Moon for the first time.',
+      },
+      {
+        src: 0,
+        date: '1969',
+        text: 'Armstrong and Aldrin walked on the lunar surface at Tranquility Base.',
+      },
+      {
+        src: 0,
+        date: '1970',
+        text: 'An oxygen tank exploded on Apollo 13 and the crew came home safely.',
+      },
+      {
+        src: 0,
+        date: '1972',
+        text: 'Cernan left the last footprints during the final landing mission.',
+      },
+    ];
+    expect(shapeStatus(tl, [], [], dated).ok).toBe(true);
+  });
+
+  test('each item without a figure gets a search of its own', () => {
+    expect(
+      itemQueries(xmas, ['Strasbourg', 'Vienna', 'Berlin'], ['Strasbourg visitors a year']),
+    ).toEqual(['Vienna visitors a year', 'Berlin visitors a year']);
+  });
+
+  test('the tally prompt names what is asked for and stays small', () => {
+    const p = tallyPrompt(
+      'the five largest Christmas markets',
+      xmas,
+      notes,
+      new Date('2026-12-10T00:00:00Z'),
+    );
+    expect(p).toMatch(/It needs 5 Christmas markets, each with its visitors a year/);
+    expect(p).toContain('MORE:');
+    expect(p.length).toBeLessThan(1800);
+  });
+
+  test('a page about one of the things asked for is on topic, whatever else the request says', () => {
+    const page = {
+      text: 'The Strasbourg Christmas market is held every year and draws visitors.',
+      query: 'Strasbourg visitors',
+      source: src('Strasbourg Christmas market', 'https://a.example/s'),
+    };
+    const ask = 'Research the five largest Christmas markets in the world by attendance';
+    expect(pageRelevance(page, ask, 'Christmas markets')).toBeGreaterThanOrEqual(0.4);
+  });
+
+  test('the report lists the items with a page for each, then says what is missing', () => {
+    const base = {
+      topic: 'x',
+      overview: [],
+      details: [],
+      timeline: [],
+      more: [],
+      sources: [src('Nuremberg', 'https://a.example/n'), src('Strasbourg', 'https://b.example/s')],
+      limits: 'Limits here.',
+      now: new Date('2026-12-10T00:00:00Z'),
+    };
+    const r = assemble(
+      {
+        ...base,
+        ranked: {
+          heading: 'Christmas markets found, with visitors a year (2 of 5)',
+          rows: [
+            { name: 'Nuremberg', value: '2 million', src: 0, num: 2e6 },
+            { name: 'Strasbourg', value: '2 million', src: 1, num: 2e6 },
+          ],
+        },
+      },
+      false,
+    );
+    expect(r.text).toMatch(
+      /\*\*Christmas markets found, with visitors a year \(2 of 5\)\*\*\n1\. Nuremberg: 2 million \[1\]\n2\. Strasbourg: 2 million \[2\]/,
+    );
+    expect(r.web.map((w) => w.url)).toEqual(['https://a.example/n', 'https://b.example/s']);
+  });
+});
+
+function detailsPromptHas(shape: AnswerShape) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { detailsPrompt, overviewPrompt } = require('@/web/deep-research-logic');
+  const d = new Date('2026-12-10T00:00:00Z');
+  return (
+    detailsPrompt('t', 'b', [], d, shape).includes('asks for 5 Christmas markets') &&
+    overviewPrompt('t', 'b', d, shape).includes('asks for 5 Christmas markets')
+  );
+}
+
+describe('deepResearch for a list: finds every item, from several sites, and says what is missing', () => {
+  let t = 0;
+  const NOW = new Date('2026-12-10T10:00:00Z');
+  const pages: Record<string, { title: string; text: string; note: string }> = {
+    'https://en.wikipedia.org/wiki/Nuremberg': {
+      title: 'Nuremberg Christmas market',
+      text: 'The Nuremberg Christmas market (Christkindlesmarkt) is one of the largest Christmas markets in the world and draws about 2 million visitors every year.',
+      note: '- The Nuremberg Christmas market draws about 2 million visitors every year.',
+    },
+    'https://travel.example/ranking': {
+      title: 'Largest Christmas markets by visitors',
+      text: 'Christmas markets ranking by visitors a year: the Strasbourg Christmas market receives 2 million visitors a year, while the Cologne Christmas markets receive 4 million visitors a year across the city.',
+      note: '- The Strasbourg Christmas market receives 2 million visitors a year.\n- The Cologne Christmas markets receive 4 million visitors a year.',
+    },
+    'https://news.example/vienna': {
+      title: 'Vienna Christmas market visitors',
+      text: 'The Vienna Christmas market at the Rathausplatz attracts about 3 million visitors a year, making it among the largest Christmas markets.',
+      note: '- The Vienna Christmas market attracts about 3 million visitors a year.',
+    },
+  };
+  const source = (url: string): WebSource => ({
+    name: 'Web',
+    title: pages[url].title,
+    url,
+    text: pages[url].text.slice(0, 60),
+  });
+  const run = async (n: number, extra: Partial<DeepDeps> = {}) => {
+    const tallies = [
+      'Nuremberg: 2 million\nStrasbourg: 2 million\nCologne: 4 million\nMORE: Vienna Christmas market visitors | Prague visitors a year',
+      'Nuremberg: 2 million\nStrasbourg: 2 million\nCologne: 4 million\nVienna: 3 million\nMORE: none',
+    ];
+    let tallyCall = 0;
+    const searches: string[] = [];
+    const d: DeepDeps = {
+      enabled: () => true,
+      online: async () => true,
+      knownNames: async () => [],
+      wifi: async () => true,
+      bytes: () => 0,
+      clock: () => t,
+      ask: jest.fn(async (prompt: string) => {
+        t += 6_000;
+        if (prompt.includes('Plan deep web research'))
+          return `{"shape":"list","n":${n},"subject":"Christmas markets","measure":"visitors a year","queries":["largest Christmas markets visitors","Christmas market attendance ranking"]}`;
+        if (prompt.includes('Name each of the'))
+          return tallies[Math.min(tallyCall++, tallies.length - 1)];
+        if (prompt.includes('List up to'))
+          return Object.values(pages).find((p) => prompt.includes(p.title))?.note ?? 'NONE';
+        if (prompt.includes('still missing')) return '{"queries":[]}';
+        return '';
+      }),
+      search: jest.fn(async (q: string) => {
+        searches.push(q);
+        if (/vienna/i.test(q)) return [source('https://news.example/vienna')];
+        return [
+          source('https://en.wikipedia.org/wiki/Nuremberg'),
+          source('https://travel.example/ranking'),
+        ];
+      }),
+      read: jest.fn(async (s: WebSource) => pages[s.url]?.text ?? ''),
+      searxUrl: () => '',
+      feeds: () => [],
+      now: () => NOW,
+      wikiLeft: () => 9,
+      wikiWaitMs: () => 0,
+      ...extra,
+    };
+    return {
+      r: await deepResearch(
+        'Research the five largest Christmas markets in the world by attendance',
+        {},
+        d,
+      ),
+      searches,
+      d,
+    };
+  };
+  beforeEach(() => {
+    t = 0;
+  });
+
+  test('a missing item gets another round, and the list has each item with its page', async () => {
+    const { r, searches } = await run(4);
+    expect(r.rounds).toBeGreaterThanOrEqual(2);
+    expect(searches.some((q) => /vienna/i.test(q))).toBe(true);
+    expect(r.text).toMatch(/\*\*Top 4 Christmas markets by visitors a year\*\*/);
+    // By figure: Cologne 4, Vienna 3, then the two with 2.
+    const list = /\*\*Top 4[^\n]*\n((?:\d\. [^\n]+\n?)+)/.exec(r.text)![1].trim().split('\n');
+    expect(list[0]).toMatch(/^1\. Cologne: 4 million \[\d\]/);
+    expect(list[1]).toMatch(/^2\. Vienna: 3 million/);
+    expect(list).toHaveLength(4);
+    // More than one site.
+    expect(new Set(r.web.map((w) => new URL(w.url).hostname)).size).toBeGreaterThanOrEqual(2);
+    expect(r.text).not.toMatch(/Asked for/);
+  });
+
+  test('when five are asked for and four are found it says so exactly', async () => {
+    const { r } = await run(5);
+    expect(r.text).toMatch(
+      /Asked for 5 Christmas markets with the visitors a year: found 4 of 5\./,
+    );
+    expect(r.text).toMatch(/Christmas markets found, with visitors a year \(4 of 5\)/);
+  });
+
+  test('a list already complete after one round is not searched again', async () => {
+    const { r } = await run(2);
+    expect(r.rounds).toBe(1);
+    expect(r.text).toMatch(/\*\*Top 2 Christmas markets by visitors a year\*\*/);
+  });
+});
+
+describe('pages read, no usable fact', () => {
+  it('says what was read and what is missing, not that nothing was found', () => {
+    const t = noFactsText(
+      [
+        { title: 'Christmas market', site: 'en.wikipedia.org' },
+        { title: 'Christmas', site: 'en.wikipedia.org' },
+      ],
+      { kind: 'list', n: 5, subject: 'Christmas markets', measure: 'visitors a year' },
+      'the five largest Christmas markets',
+    );
+    expect(t).toMatch(/I read 2 pages from 1 site \(Christmas market; Christmas\)/);
+    expect(t).toMatch(/can’t give you the 5 Christmas markets by visitors a year/);
+    expect(t).not.toMatch(/couldn't find anything/);
+  });
+});
+
+describe('candidates when the first pages gave no fact', () => {
+  it('asks for names from what the model knows, and reads a plain list of them', () => {
+    const shape = {
+      kind: 'list',
+      n: 5,
+      subject: 'Christmas markets',
+      measure: 'visitors a year',
+    } as const;
+    expect(candidatesPrompt('five largest Christmas markets', shape)).toMatch(
+      /name 7 well-known Christmas markets/,
+    );
+    expect(
+      parseCandidates(
+        '1. Nuremberg Christkindlesmarkt, Strasbourg, Vienna Christkindlmarkt.\nCologne',
+      ),
+    ).toEqual(['Nuremberg Christkindlesmarkt', 'Strasbourg', 'Vienna Christkindlmarkt', 'Cologne']);
+    // A sentence is not a name.
+    expect(parseCandidates('I am not sure which of the many markets are the biggest ones')).toEqual(
+      [],
+    );
   });
 });

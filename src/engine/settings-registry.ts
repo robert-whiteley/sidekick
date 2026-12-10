@@ -795,7 +795,8 @@ const STATIC: SettingDef[] = [
     desc: 'use memories but save nothing until you leave it (or restart)',
     detail:
       'While on, questions still use what is remembered, but nothing new is saved: no chat, ' +
-      'no memories, no places. Also in the menu at the top left of the chat. Suggest it for ' +
+      'no memories, no places. It is the Off the record button at the top left of the chat, ' +
+      'beside the Online pill, as well as this switch. Suggest it for ' +
       'something the user does not want kept.',
     section: 'privacy',
     type: 'boolean',
