@@ -837,6 +837,42 @@ flow_qol() {
   return $fail
 }
 
+# The full-screen camera (docs/retest/feat-camera-ui.md): opened from the composer's camera button,
+# every control present and labelled, the modes, the grid, a tap to focus, and the shot's review.
+# Screenshots camera_ui_*.png are read by eye for overlap and padding. By name only.
+flow_camera_ui() {
+  local fail=0 l
+  A shell pm grant "$PKG" android.permission.CAMERA >/dev/null 2>&1
+  A shell pm grant "$PKG" android.permission.RECORD_AUDIO >/dev/null 2>&1
+  home || return 1
+  tap '^Camera$' || { note 'no camera button'; shot camera_ui_nobutton; return 1; }
+  wait_for '^Take photo$' 30 || { note 'the camera did not open'; shot camera_ui_missing; return 1; }
+  sleep 4
+  shot camera_ui_photo
+  texts >"$LOGS/camera_ui_photo.txt" 2>/dev/null
+  for l in 'Close camera' 'Choose from the gallery' 'Photo mode' 'Video mode' 'Grid lines' 'Self-timer off'; do
+    has "^$l\$" || { note "camera: no $l"; fail=1; }
+  done
+  tap '^Grid lines$' && sleep 1 && shot camera_ui_grid
+  tap '^Grid lines$' >/dev/null
+  tap '^Video mode$' && sleep 2 && shot camera_ui_video
+  has '^Start filming$' || { note 'camera: video mode did not change the shutter'; fail=1; }
+  tap '^Photo mode$' && sleep 1
+  # A tap on the preview: the focus ring (and the brightness slider where the camera has one).
+  A shell input tap 540 900 && sleep 1 && shot camera_ui_focus
+  tap '^Take photo$' && sleep 4 && shot camera_ui_taken
+  if has '^Use photo$'; then
+    has '^Retake$' || { note 'camera: review has no Retake'; fail=1; }
+    shot camera_ui_review
+    tap '^Retake$' && sleep 2 && shot camera_ui_retaken
+    has '^Take photo$' || { note 'camera: Retake did not return to the preview'; fail=1; }
+  else
+    note 'camera: no review after the shutter (the emulator may give no picture)'
+  fi
+  tap '^Close camera$' || fail=1
+  return $fail
+}
+
 flow_screens() {
   # Every settings and app page, opened by link: a screenshot and the text of each; fails when a
   # page doesn't open in Sidekick or shows nothing.
