@@ -18,6 +18,7 @@ import {
   useCopied,
 } from '@/ui';
 
+import { durationLabel } from '@/engine/video-attach-logic';
 import { attachmentTitle, type ComposerChip, stillReading } from './composer-attachments';
 import { copyText } from './copy';
 
@@ -40,8 +41,17 @@ export function AttachmentBar(props: {
   return (
     <View style={s.bar}>
       <View style={styles.row}>
+        {a.kind === 'video' && a.thumbPath && !a.error ? (
+          <Image
+            source={{ uri: `file://${a.thumbPath}` }}
+            style={s.barThumb}
+            resizeMethod="resize"
+            accessibilityLabel="Video still"
+          />
+        ) : null}
         <AppText variant="bodySmall" style={styles.text} numberOfLines={2}>
           {attachmentTitle(a)}
+          {a.kind === 'video' && a.durationMs ? ` · ${durationLabel(a.durationMs)}` : ''}
         </AppText>
         <IconButton
           name="close"
@@ -210,6 +220,7 @@ const useStyles = makeStyles((c) => ({
     backgroundColor: c.surface,
   },
   thumb: { width: 64, height: 64, borderRadius: radius.md, backgroundColor: c.surfaceHigh },
+  barThumb: { width: 56, height: 40, borderRadius: radius.sm, backgroundColor: c.surfaceHigh },
   videoThumb: { width: 96, height: 64, borderRadius: radius.md, backgroundColor: c.surfaceHigh },
   remove: {
     position: 'absolute',

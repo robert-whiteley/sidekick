@@ -410,7 +410,7 @@ export function fileMatchesPart(a: Attachment, question: string): string {
   if (!found) return '';
   const times =
     a.kind === 'video' || a.kind === 'audio'
-      ? ' A time in [m:ss] is how far into the file it is said or seen, not a time of day.'
+      ? ' A time in [m:ss] is how far into the file it is said or seen, not a time of day; say it as "at 0:51", without brackets.'
       : '';
   return `From the attached file "${a.name}" (the parts that best match the question).${times}
 ${found.text}
