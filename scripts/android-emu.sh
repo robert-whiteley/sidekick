@@ -424,6 +424,31 @@ flow_photo_referent() {
   return $fail
 }
 
+# two_photos: two photos in one message and a matter of taste, then follow-ups about them (owner's
+# build 32: "I cannot determine which is nicer", then "Stopped", then an invented answer, then
+# "Okay, I didn't do that."). The sign and the advert stand for the two photos. Run by name:
+# `-f flows=two_photos` on android-emu/voice-images-<topic>.
+flow_two_photos() {
+  local fail=0
+  share sk-test-sign.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || return 1
+  share sk-test-advert.jpg image/jpeg
+  sleep 5
+  shot two_photos_attached
+  ask 'Which of these two images is nicer for me to post online, do you think?' 600 || return 1
+  shot two_photos_compare
+  has 'cannot determine|can.t determine|unable to (say|tell|determine)' && { note 'compare: refused to judge'; fail=1; }
+  has '^Stopped\.?$' && { note 'compare: Stopped'; fail=1; }
+  ask 'List the action points.' || return 1
+  has '^Stopped\.?$|didn.t do that' && { note 'action points: Stopped or a card denied'; fail=1; }
+  ask 'Tell me what is in each of them because I do not believe that you are actually looking at them' 600 || return 1
+  shot two_photos_each
+  has 'didn.t do that|^Stopped\.?$' && { note 'each: a card was answered for the request'; fail=1; }
+  has '[Ff]ootpath|[Bb]ook|[Aa]mazon|sign|advert' || { note 'each: neither photo is described'; fail=1; }
+  has 'decorations|Christmas' && { note 'each: invented content'; fail=1; }
+  return $fail
+}
+
 # expect_tick: a to-do added, then ticked off by name (docs/BENCH.md, "What people expect of an
 # assistant"): the reply says it is done, not what Sidekick did earlier (the activity tool).
 # Run by name: `-f flows=expect_tick` on android-emu/expect-tick.

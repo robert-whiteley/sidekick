@@ -407,8 +407,6 @@ const table: Record<string, string> = {
   'Looks through the camera and remembers what it sees.': 'カメラ越しに見て、見たものを覚えます。',
   'All of it stays on this phone. Nothing is uploaded.':
     'すべてこのスマートフォンの中に保存され、何もアップロードされません。',
-  'Voice chat: we talk back and forth. I listen, answer out loud, then listen again until you tap Stop. Context at the top is different: it is my hearing and seeing in the background.':
-    '音声チャット：交互に話します。聞いて、声で答えて、停止をタップするまでまた聞きます。上のコンテキストは別のもので、バックグラウンドで聞いたり見たりします。',
   'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
     '「見る」がオンです。コンテキストでオフにするまで、カメラ越しに見続けて、見たものを覚えます。下のカメラは写真を1枚撮るだけです。',
   More: 'その他',

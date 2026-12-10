@@ -219,6 +219,7 @@ import {
   MEMORY_TICK_MS,
   nextMemoryTickMs,
 } from './chat-logic';
+import { turnOutcome, voiceChatIdle, voiceChatState } from './voice-chat-logic';
 import { onActionStarted } from '@/engine/action-started';
 import {
   askAgainOf,
@@ -506,6 +507,8 @@ export function AskScreen({
   const offRecordRef = useRef(false);
   /** The answer being read out (its bubble shows a mute button). */
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const speakingIdRef = useRef<string | null>(null);
+  speakingIdRef.current = speakingId;
   /** The header's speaker button shows the "Speak answers" setting, whoever changes it. */
   const [speakOn, setSpeakOn] = useState(() => !!getSettings().speakAnswers);
   useEffect(() => onSettingsChange((s) => setSpeakOn(!!s.speakAnswers)), []);
@@ -731,8 +734,15 @@ export function AskScreen({
         return;
       }
       if ((!getSettings().micStopsOnPause && !voiceChatRef.current) || !handsFree.current) return;
-      if (pausedLongEnough({ ...heardRef.current, now: Date.now() })) holdEndRef.current();
-    }, 500);
+      if (
+        pausedLongEnough({
+          ...heardRef.current,
+          now: Date.now(),
+          voiceChat: voiceChatRef.current,
+        })
+      )
+        holdEndRef.current();
+    }, 250);
     return () => clearInterval(t);
   }, [holding]);
   /** Listen is being switched on (the native state follows in a moment). */
@@ -1041,6 +1051,14 @@ export function AskScreen({
       }),
       SidekickNative.addListener('onQuestion', (e) => {
         clearBargeWait();
+        // Voice chat: every line is said to Sidekick (no name, nothing to sort out as overheard);
+        // one that comes while it answers waits its turn, never dropped.
+        if (voiceChatRef.current) {
+          voiceActiveAtRef.current = Date.now();
+          voiceHeardAtRef.current = Date.now();
+          askRef.current(e.text, true);
+          return;
+        }
         askRef.current(e.text, e.followUp, heardLine(e, getSettings().wakePhrase));
       }),
       // Talking over the answer stops it (natively): what is said next is asked first.
@@ -1343,14 +1361,21 @@ export function AskScreen({
         setStatus('');
         return;
       }
-      if (!text) {
-        setStatus("I didn't catch that.");
+      // The final words, else the live ones seen meanwhile; the notice only when nothing at all was
+      // recognised, and never in voice chat (silence there is not a turn).
+      const out = turnOutcome({
+        finalText: text,
+        partialText: heardRef.current.text,
+        voiceChat: voiceChatRef.current,
+      });
+      if (!out.ask) {
+        setStatus(out.notice === 'miss' ? "I didn't catch that." : '');
         voiceMissRef.current++;
         return;
       }
       voiceMissRef.current = 0;
       setStatus('');
-      await ask(text);
+      await ask(out.ask);
     } catch (e) {
       // Dictation: what was heard so far stays in the field.
       dictationRef.current = null;
@@ -1368,11 +1393,22 @@ export function AskScreen({
   const voiceChatRef = useRef(false);
   const voiceMissRef = useRef(0);
   const voiceDiscardRef = useRef(false);
+  /**
+   * Android: the native mic stays open with echo cancellation and hears every line (also over
+   * the voice, and while the answer is thought of); a turn ends on the speech pause. Elsewhere
+   * (or an older native module) each turn is a push-to-talk the app starts and ends itself.
+   */
+  const voiceNative = () => Platform.OS === 'android' && !!SidekickNative.voiceChatStart;
+  /** When voice chat last heard or said something: a forgotten chat ends (voice-chat-logic.ts). */
+  const voiceActiveAtRef = useRef(0);
+  /** When voice chat's last line was handed to the app, for the turn's timing line. */
+  const voiceHeardAtRef = useRef(0);
   const stopVoiceChat = () => {
     if (!voiceChatRef.current) return;
     voiceChatRef.current = false;
     setVoiceChat(false);
     voiceMissRef.current = 0;
+    if (voiceNative()) SidekickNative.voiceChatStop?.();
     if (holdingRef.current && pttOnRef.current) {
       voiceDiscardRef.current = true;
       void holdEnd();
@@ -1384,21 +1420,47 @@ export function AskScreen({
   };
   const toggleVoiceChat = () => {
     if (voiceChatRef.current) return stopVoiceChat();
-    startVoiceChat();
-    if (takeModeIntro('voice')) setModeHint(MODE_INTRO.voice());
+    void startVoiceChat();
   };
-  const startVoiceChat = () => {
+  const startVoiceChat = async () => {
     if (voiceChatRef.current || holdingRef.current || dictationSendingRef.current) return;
     // The answers are spoken: Speak answers is turned on for it (the speaker button turns it off).
     if (!getSettings().speakAnswers) updateSettings({ speakAnswers: true });
+    if (!micAllowedRef.current) {
+      const allowed = await askMicPermission().catch(() => false);
+      if (!allowed) return void setStatus('Microphone permission is needed.');
+      micAllowedRef.current = true;
+    }
+    if (voiceChatRef.current) return;
     voiceChatRef.current = true;
     voiceMissRef.current = 0;
+    voiceActiveAtRef.current = Date.now();
+    clearBargeWait();
     setVoiceChat(true);
+    if (voiceNative()) {
+      // The model and the speech models are read in while the first words are said.
+      void ensureLlm().catch(() => {});
+      SidekickNative.voiceChatStart?.();
+    }
   };
-  // Each turn: once nothing is being answered or said, listen (a pause ends the turn). Two turns in
-  // a row with nothing said end the chat, so a forgotten voice chat never listens for ever.
+  // Native voice chat: a forgotten chat ends once nothing was heard or said for a while.
   useEffect(() => {
-    if (!voiceChat || holding || phase !== 'idle' || speakingId !== null) return;
+    if (!voiceChat || !voiceNative()) return;
+    const t = setInterval(() => {
+      if (busyRef.current || speakingIdRef.current !== null) voiceActiveAtRef.current = Date.now();
+      else if (voiceChatIdle(voiceActiveAtRef.current, Date.now())) {
+        voiceChatRef.current = false;
+        setVoiceChat(false);
+        SidekickNative.voiceChatStop?.();
+        setStatus('Voice chat ended: I heard nothing.');
+      }
+    }, 5000);
+    return () => clearInterval(t);
+  }, [voiceChat]);
+  // Push-to-talk voice chat (iPhone): each turn once nothing is being answered or said, listen (a
+  // pause ends the turn). Two turns in a row with nothing said end the chat.
+  useEffect(() => {
+    if (!voiceChat || voiceNative() || holding || phase !== 'idle' || speakingId !== null) return;
     if (voiceMissRef.current >= 2) {
       voiceChatRef.current = false;
       voiceMissRef.current = 0;
@@ -1416,7 +1478,13 @@ export function AskScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- holdStart is recreated each render
   }, [voiceChat, holding, phase, speakingId]);
   // The screen goes away or another page opens over it: the chat ends with it.
-  useEffect(() => () => void (voiceChatRef.current = false), []);
+  useEffect(
+    () => () => {
+      if (voiceChatRef.current) SidekickNative.voiceChatStop?.();
+      voiceChatRef.current = false;
+    },
+    [],
+  );
 
   // Mic: tap to dictate, then tap the Send arrow it turned into (stops and sends) or Stop
   // dictating (the words stay to edit); or hold to talk and let go to send, sliding away first to
@@ -2516,7 +2584,10 @@ export function AskScreen({
       const voiceMs = sp.firstSaidAt != null ? sp.firstSaidAt - at : null;
       console.log(
         `[ask] ${imagePath ? 'photo' : 'text'} ${r.ms} ms ttft ${r.ttftMs} ms${src}` +
-          (voiceMs != null ? ` · voice after ${voiceMs} ms` : ''),
+          (voiceMs != null ? ` · voice after ${voiceMs} ms` : '') +
+          (voiceChatRef.current && sp.firstSaidAt != null && voiceHeardAtRef.current
+            ? ` · [voice] line heard to first word ${sp.firstSaidAt - voiceHeardAtRef.current} ms`
+            : ''),
       );
       startTimes.mark('first answer');
     } catch (e) {
@@ -3603,15 +3674,13 @@ export function AskScreen({
             <View style={styles.voiceBar} accessibilityLiveRegion="polite">
               <View style={[styles.voiceDot, { backgroundColor: theme.danger }]} />
               <AppText variant="bodySmall" style={[styles.flex, { color: theme.text }]}>
-                {holding
-                  ? t('Voice chat: listening')
-                  : phase === 'idle' && speakingId === null
-                    ? t('Voice chat: one moment')
-                    : speakingId !== null
-                      ? t('Voice chat: speaking')
-                      : t('Voice chat: thinking')}
+                {voiceChatState({ busy: phase !== 'idle', speaking: speakingId !== null }) ===
+                'speaking'
+                  ? t('Voice chat: speaking')
+                  : voiceChatState({ busy: phase !== 'idle', speaking: false }) === 'thinking'
+                    ? t('Voice chat: thinking')
+                    : t('Voice chat: listening')}
               </AppText>
-              <TextButton title={t('Stop voice chat')} onPress={stopVoiceChat} />
             </View>
           ) : null}
 

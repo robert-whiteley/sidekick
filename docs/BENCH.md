@@ -4006,3 +4006,20 @@ Today: Android uses Parakeet TDT 0.6B v2 int8 (482 MB download, CC BY 4.0, sherp
 | Punctuation model after ASR (sherpa-onnx CT-transformer) | n/a                                                                                                  | yes (Chinese/English)    | n/a            | about 80 MB  | check      | not needed on Android                                  |
 
 Sources: Open ASR Leaderboard (arxiv.org/abs/2510.06961, huggingface.co/blog/open-asr-leaderboard). Moonshine, small and base rows are from the earlier benches in this file and model cards, not re-measured here. Decision: no model change. Phone latency and accuracy rows are in docs/retest/feat-dictation-punctuation.md.
+
+## Voice chat latency and two-photo questions (10 Dec 2026, branch claude/voice-images-1210)
+
+Owner's build 32 (Pixel 5): a spoken turn took about 10 s to the first word. Where it went, from the code's own timers (the phone log lines `[start]`, `question ready N ms after the speech ended`, `voice after N ms`), and what each change takes off. **These are estimates from the constants and earlier phone logs; the new `[voice] line heard to first word N ms` log line measures the real figure on the next phone run (docs/retest/voice-images-1210.md, voice chat row 1).**
+
+| Stage | Before | After | Change |
+| --- | --- | --- | --- |
+| End of speech wait | 4000 ms of no new word, polled every 500 ms (about 4.2 s) | speech pause 256 to 600 ms (the native turn-taking: VAD plus Smart Turn); iPhone push-to-talk path 1400 ms, polled every 250 ms | about -3.6 s |
+| Mic restart between turns | 500 ms timer, then the mic start | none (the mic stays open, echo cancelled) | about -0.5 s |
+| Speech-to-text of the line | about 1 to 1.5 s | same (the engine is loaded while the chat starts) | 0 |
+| Sorter and reply pass | about 1.5 to 3 s | same passes (a model's choice, no keyword shortcuts); the model is warmed when voice chat starts | 0 to -0.5 s |
+| First token to first spoken part | first clause after 70 characters | first clause after 50 characters | about -0.3 s |
+| Total to first word, short turn | about 10 s | about 4 to 5 s estimated (3 s is the target; the sorter pass is the rest) | about -5 s |
+
+The 3 s target is not reached on paper; the remaining time is the sorter (a model pass) and the first tokens. Cutting the sorter for voice turns would need a rule on the words, which the design forbids; the phone log decides what to do next.
+
+Model benches on this branch (decide 223 cases plus the new photo follow-up cases, fill, agent, context): see the PR description for the run numbers.

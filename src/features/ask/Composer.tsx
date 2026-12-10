@@ -198,7 +198,7 @@ export function Composer({
   const micMain = !canSend;
   return (
     <View>
-      {micOn ? <ListeningLine theme={theme} since={micSince} hint={micHint} /> : null}
+      {micOn && !voiceChat ? <ListeningLine theme={theme} since={micSince} hint={micHint} /> : null}
       <View style={[styles.row, { gap: size.gap }]}>
         {!hasText && !micOn && !voiceChat ? (
           <Tappable

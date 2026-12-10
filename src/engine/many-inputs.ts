@@ -23,7 +23,7 @@ import { wholePdf } from './shared-doc';
 import type { Attachment } from './shared-doc-logic';
 
 /** Tokens for what the model writes down about one photo. */
-const PHOTO_NOTE_TOKENS = 160;
+const PHOTO_NOTE_TOKENS = 200;
 
 /**
  * The inputs as one attachment. Null when Stop was pressed while they were read (nothing is

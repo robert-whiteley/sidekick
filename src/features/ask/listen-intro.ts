@@ -52,14 +52,10 @@ export const LISTEN_SWITCH_HINTS = {
 };
 
 /**
- * The first time voice chat (the button beside the mic) or the live camera (the video button at the
- * top) is used, a notice says what it is and how it differs from its neighbour, once each.
+ * The first time the live camera (the video button at the top) is used, a notice says what it is,
+ * once. Voice chat has none: its button turns to Stop and its status line says what it is doing.
  */
 export const MODE_INTRO = {
-  voice: () =>
-    t(
-      'Voice chat: we talk back and forth. I listen, answer out loud, then listen again until you tap Stop. Context at the top is different: it is my hearing and seeing in the background.',
-    ),
   live: () =>
     t(
       'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.',
@@ -67,9 +63,9 @@ export const MODE_INTRO = {
 };
 
 /** True the first time `mode` is used only. */
-export function takeModeIntro(mode: 'voice' | 'live', kv: Kv = SidekickNative): boolean {
+export function takeModeIntro(mode: 'live', kv: Kv = SidekickNative): boolean {
   try {
-    const key = mode === 'voice' ? 'voice.intro.v1' : 'live.intro.v1';
+    const key = mode === 'live' ? 'live.intro.v1' : 'live.intro.v1';
     if (kv.kvGet(key)) return false;
     kv.kvSet(key, 'shown');
     return true;

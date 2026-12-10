@@ -3170,3 +3170,91 @@ requirements:
       - 'file: src/video/timeline.ts'
       - 'branch: claude/video-tasks'
     note: 'Found missing in the 9 Dec requirements pass. Measure per-frame cost on the Pixel, then add a change check ahead of the embedder (branch claude/video-tasks has the related counting work).'
+  - id: img-multi-photo-judgement
+    req: 'Two or more photos sent in one message can be compared and judged for taste: the model is shown the pictures again with a note about each, and gives an opinion with reasons'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/many-inputs-logic.ts'
+      - 'test: __tests__/two-photos-test.ts'
+      - 'retest: docs/retest/voice-images-1210.md'
+      - 'flow: two_photos'
+    device: 'docs/retest/voice-images-1210.md: 4. two real photos'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
+  - id: img-follow-up-keeps-context
+    req: 'A follow-up about photos or files just posted uses them (pixels again when they fit), never a memory search or recall; each recalled image is shown once'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/chat-photo-follow.ts'
+      - 'test: __tests__/chat-photo-follow-test.ts'
+      - 'retest: docs/retest/voice-images-1210.md'
+    device: 'docs/retest/voice-images-1210.md: 5. one photo of coats'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
+  - id: err-stray-cancel-not-stopped
+    req: 'A model pass cancelled without the user pressing Stop is asked again, never shown as a bare "Stopped"'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/llm-recovery.ts'
+      - 'test: __tests__/llm-recovery-test.ts'
+    device: 'docs/retest/voice-images-1210.md: 2. no bare "Stopped"'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
+  - id: card-reply-not-long-request
+    req: 'A long request is never read as the yes or no to a waiting card ("Okay, I didn’t do that." for an unrelated question)'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/decide-logic.ts'
+      - 'test: __tests__/two-photos-test.ts'
+    device: 'docs/retest/voice-images-1210.md: 3. each photo described'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
+  - id: voice-chat-latency
+    req: 'Voice chat answers a short turn with the first word in about 3 s on a Pixel 5: the turn ends on the speech pause, the engine is warmed, the voice starts on the first clause'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/features/ask/voice-chat-logic.ts'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Turns.kt'
+      - 'doc: docs/BENCH.md'
+      - 'retest: docs/retest/voice-images-1210.md'
+    device: 'docs/retest/voice-images-1210.md: 1. Open voice chat'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
+  - id: voice-chat-no-false-miss
+    req: '"Didn’t catch that" shows only when nothing was recognised, never in voice chat'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/features/ask/voice-chat-logic.ts'
+      - 'test: __tests__/voice-chat-test.ts'
+    device: 'docs/retest/voice-images-1210.md: 2. Didn’t catch that'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
+  - id: voice-chat-one-status
+    req: 'Voice chat shows one compact status line: no Stop chat text button, no second "Listening 0:12" line, no popup at the top when it starts'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/features/ask/AskScreen.tsx'
+      - 'file: src/features/ask/Composer.tsx'
+      - 'retest: docs/retest/voice-images-1210.md'
+    device: 'docs/retest/voice-images-1210.md: 3. Only one status line'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
+  - id: voice-chat-full-duplex
+    req: 'Voice chat keeps listening while it speaks and thinks, with echo cancellation: talking over it stops the voice and takes the new speech, the cut-off answer stays in history marked as cut off, speech while thinking is queued, never dropped'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/TurnsTest.kt'
+      - 'file: src/engine/cut-off.ts'
+      - 'test: __tests__/chat-photo-follow-test.ts'
+      - 'retest: docs/retest/voice-images-1210.md'
+    device: 'docs/retest/voice-images-1210.md: 4. Talk over the answer'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'

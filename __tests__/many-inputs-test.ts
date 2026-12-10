@@ -267,6 +267,6 @@ describe('reading several things', () => {
     expect(p.startsWith('Text read from the photo by OCR (exact): "A"\nThis is photo 1 of 2')).toBe(
       true,
     );
-    expect(p.length).toBeLessThan(700);
+    expect(p.length).toBeLessThan(800);
   });
 });

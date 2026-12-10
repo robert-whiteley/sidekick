@@ -422,8 +422,6 @@ const table: Record<string, string> = {
     'Kijkt door de camera en onthoudt wat hij ziet.',
   'All of it stays on this phone. Nothing is uploaded.':
     'Alles blijft op deze telefoon. Er wordt niets geüpload.',
-  'Voice chat: we talk back and forth. I listen, answer out loud, then listen again until you tap Stop. Context at the top is different: it is my hearing and seeing in the background.':
-    'Spraakchat: we praten heen en weer. Ik luister, antwoord hardop en luister dan weer tot je op Stop tikt. Context bovenaan is iets anders: het is mijn horen en zien op de achtergrond.',
   'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
     'Zien staat aan: ik blijf door de camera kijken en onthoud wat ik zie, tot je het uitzet bij Context. De camera onderaan maakt maar één foto.',
   More: 'Meer',

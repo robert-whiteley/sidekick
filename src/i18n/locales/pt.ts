@@ -418,8 +418,6 @@ const table: Record<string, string> = {
   'Looks through the camera and remembers what it sees.': 'Olha pela câmara e lembra-se do que vê.',
   'All of it stays on this phone. Nothing is uploaded.':
     'Tudo fica neste telemóvel. Nada é enviado.',
-  'Voice chat: we talk back and forth. I listen, answer out loud, then listen again until you tap Stop. Context at the top is different: it is my hearing and seeing in the background.':
-    'Chat de voz: falamos à vez. Ouço, respondo em voz alta e volto a ouvir até tocares em Parar. O contexto no topo é diferente: é a minha audição e visão em segundo plano.',
   'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
     'A visão está ligada: continuo a olhar pela câmara e lembro-me do que vejo, até a desligares em Contexto. A câmara em baixo tira só uma foto.',
   More: 'Mais',
