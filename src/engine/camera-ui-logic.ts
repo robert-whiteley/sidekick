@@ -138,7 +138,20 @@ export function zoomPill(setup: CameraSetup, can: CameraAbilities): Pill[] {
     });
   else if (can.maxZoom >= 2)
     pills.push({ key: 'x2', label: '2×', lens: 'main', zoom: 2, on: false, factor: 2 });
-  if (pills.length < 2) return [];
+  if (pills.length < 2) {
+    // One lens and no zoom range (yet): still a "1×" so zoom is there to find; it lights up and
+    // shows the zoom as soon as the camera reports more.
+    return [
+      {
+        key: 'x1',
+        label: zoomLabel(setup.zoom),
+        lens: 'main',
+        zoom: 1,
+        on: true,
+        factor: 1,
+      },
+    ];
+  }
   // Which one is in use: the one for this lens and zoom, else the nearest below it.
   const now = LENS_FACTOR[setup.lens] * setup.zoom;
   let use = 0;
