@@ -982,3 +982,16 @@ export function sorterLabel(state: 'kept' | 'reading' | 'none' | null | undefine
   if (state === 'none') return ' (sorter prompt: miss, prefilled for this request)';
   return '';
 }
+
+/**
+ * With a photo sent, "make a sticker of this" or "turn it into a pencil sketch" is an edit of that
+ * photo, not a new picture (the small model said make_picture for both on the phone).
+ */
+export const PHOTO_LOOK =
+  /\b(stickers?|cut ?out|pencil sketch|sketch of (this|it)|watercolou?r|cartoon)\b/i;
+
+export function photoEditNotPicture(d: Decision, question: string, photo: boolean): Decision {
+  return photo && d.kind === 'do' && d.tool === 'make_picture' && PHOTO_LOOK.test(question)
+    ? { kind: 'do', tool: 'edit_photo' }
+    : d;
+}

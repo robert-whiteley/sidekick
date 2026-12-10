@@ -1520,6 +1520,8 @@ export function parseFillReply(reply: string, tool: string): ToolCall | null {
   const args = Object.fromEntries(
     Object.entries(given).map(([k, v]) => [k.endsWith('?') ? k.slice(0, -1) : k, v]),
   );
+  // A look named with no op ({"style": "watercolour"}, seen on the phone) is a style edit.
+  if (tool === 'edit_photo' && !args.op && typeof args.style === 'string') args.op = 'style';
   return { tool, args };
 }
 
