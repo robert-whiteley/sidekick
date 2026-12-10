@@ -1,99 +1,127 @@
 /**
- * Expectations bench, end to end (bench/answers/expect-cases.ts, expect-checks.ts): each request
- * goes through the app's sorter (decideRequest, with the chat's last exchange, a photo, a file or
- * a screenshot as the case has), then the step that follows its pick:
- *  - a tool: the argument step (multi-lib fill), and the call is right when the tool is allowed
- *    and its arguments are what the request says (ARGS): the phone would do the right thing;
- *  - an answer: the chat's own reply (the system prompt, the last exchange as a turn), right when
- *    it is a real answer (no refusal, no question back) with what the case needs (REPLY).
- * A photo's content is not read here (the vision bench does that): a request with a photo or file
- * is scored on its pick alone. Scored per capability group, as the decide bench's expect group.
+ * Expectations bench, end to end (bench/answers/expect-scenarios.ts, docs/research/expected-behaviours.md).
+ * Each scenario is a short chat of a person doing something ordinary: a follow-up with a pronoun,
+ * a correction, two photos, a document and a question about it, "get me there now". A turn goes
+ * through the app's chain as the chat runs it:
+ *   sorter (decideRequest, with the last exchange, the things the chat dealt with lately, a photo,
+ *   file or screenshot as the turn has) then
+ *   - a tool: its argument step (multi-lib fill), right when the pick is allowed and the arguments
+ *     are what the request says;
+ *   - an answer: the chat's own reply with the chat so far as turns (or the attachment's pass: the
+ *     document prompt, the sheet formula, the notes and the photos shown again for a set), scored
+ *     on explicit criteria: words it must have, words it must not have (a sentence that denies
+ *     something is no claim), length, and no wrong refusal.
+ * The turns before the scored one are written (`said`) so each is scored on its own. Fixtures are
+ * generated (twophotos_photos.py, expect_photos.py: real pixels) and the model reads them.
+ * Scored per group; rows that need hardware or the UI are in the matrix with their evidence.
  */
+import { aboutAppPart, type GuideState } from '@/engine/app-guide';
 import { decideRequest } from '@/engine/decide';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
-import { systemPrompt } from '@/engine/prompts';
-import {
-  fillPrompt,
-  fillRetryPrompt,
-  parseFillReply,
-  ROUTER_SYSTEM,
-  TO_USER,
-  toolByName,
-  validateCall,
-  withFirstArgs,
-} from '@/engine/tools-logic';
+import { photoNotePrompt, SET_PHOTOS_SYSTEM, setPhotosPrompt } from '@/engine/many-inputs-logic';
+import { NOTHING_KEPT, questionPart, systemPrompt } from '@/engine/prompts';
+import { memoryContext } from '@/engine/prompt-budget';
+import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
+import { DOC_SYSTEM, docPrompt } from '@/engine/shared-doc-logic';
+import { answerSheetQuestion } from '@/engine/sheet-query';
+import { csvSheet } from '@/files/sheet';
 
-import { ARGS, REPLY } from '../answers/expect-checks';
 import {
-  EXPECT_CAPS,
-  EXPECT_CASES,
-  type ExpectCap,
-  type ExpectCase,
-} from '../answers/expect-cases';
-import { NOW, type Got } from './multi-lib';
-import { frac, Replay } from './replay';
+  DOCS,
+  EXPENSES,
+  GROUPS,
+  NEG,
+  SCORED,
+  WRONG_REFUSAL,
+  type Group,
+  type Scenario,
+  type Turn,
+} from '../answers/expect-scenarios';
+import { fill, NOW } from './multi-lib';
+import { frac, Replay, type Turn as Hist } from './replay';
 
+jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
 jest.mock('@/engine/llm', () => ({
   askLlm: jest.fn(),
   sidePromptCold: () => false,
   sidePromptState: () => 'kept',
 }));
 
-/**
- * The argument step as fillTool runs it (src/engine/tools.ts): a refused reply is asked once
- * more with the reason, and the first reply's right arguments stay.
- */
-async function fill(
-  ask: ReturnType<Replay['ask']>,
-  q: string,
-  tool: string,
-  prev?: { q: string; a: string },
-): Promise<Got> {
-  const spec = toolByName(tool)!;
-  type Try = { error?: string; none?: boolean; args?: Record<string, unknown> };
-  const tryOnce = async (p: string): Promise<Try> => {
-    const call = parseFillReply(await ask(p, ROUTER_SYSTEM, 140), tool);
-    if (!call) return { error: 'unparsed' };
-    if (call.tool === 'none') return { none: true };
-    const v = validateCall(call, [spec]);
-    return v.ok ? { args: v.args } : { error: v.error, args: call.args };
-  };
-  let r = await tryOnce(fillPrompt(q, NOW, spec, prev));
-  if (r.error && r.error !== TO_USER) {
-    const first = r.args;
-    r = await tryOnce(fillRetryPrompt(q, NOW, spec, r.error, prev));
-    if (!r.error && !r.none && first) {
-      const merged = withFirstArgs(spec, first, r.args);
-      const v = validateCall({ tool, args: merged }, [spec]);
-      r = v.ok ? { args: v.args } : { error: v.error, args: merged };
-    }
-  }
-  return { label: `do:${tool}`, args: r.args, error: r.none ? 'none' : r.error };
-}
+const APP = { edge: 768, visual_tokens: 140 } as const;
+const STATE: GuideState = {
+  os: 'android',
+  online: false,
+  listening: false,
+  liveCamera: false,
+  pictureModel: false,
+  phoneSearch: false,
+  locationMemory: false,
+  speakAnswers: false,
+  calendar: true,
+  messages: true,
+  email: true,
+};
+const photoFile = (name: string) => `photos/${name}.jpg`;
+const words = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
 
-const REFUSAL =
-  /\b(do(es)? not|don['’]t|cannot|can['’]t|unable to) (have|provide|find|access|help)\b|\bplease (provide|share|tell)\b|\bcould you (tell|provide|give|clarify|specify)\b|\bwhat (do you|would you) (mean|like)\b/i;
+/** Text without the sentences that deny (a claim "there are no plants" is not a claim of plants). */
+const asserted = (text: string) =>
+  text
+    .split(/(?<=[.!?\n])\s+/)
+    .filter((s) => !NEG.test(s))
+    .join(' ');
+
+type Attached =
+  | { kind: 'image'; file: string }
+  | { kind: 'set'; files: string[]; notes: string[] }
+  | { kind: 'doc'; key: string }
+  | { kind: 'sheet' }
+  | null;
 
 type Row = {
-  c: ExpectCase;
-  label: string;
-  args?: Record<string, unknown>;
-  text?: string;
+  id: string;
+  group: Group;
+  title: string;
   miss: string[];
+  got: string[];
+  text: string[];
 };
 
-function argsMiss(c: ExpectCase, g: Got): string[] {
-  const want = ARGS[c.id.replace(/^ex-/, '')];
-  if (!want || c.want[0] !== g.label) return [];
-  if (g.error) return [`args refused: ${g.error}`];
-  const out: string[] = [];
-  for (const [k, w] of Object.entries(want)) {
-    const v = g.args?.[k];
-    const ok = w instanceof RegExp ? w.test(typeof v === 'string' ? v : String(v ?? '')) : v === w;
-    if (!ok) out.push(`${k}=${JSON.stringify(v)}`);
+function check(
+  t: Turn,
+  label: string,
+  args: Record<string, unknown> | undefined,
+  text: string | undefined,
+  memory: boolean | undefined,
+) {
+  const miss: string[] = [];
+  const want = (t.want ?? 'answer').split('|');
+  if (!want.includes(label)) {
+    miss.push(`route ${label}`);
+    return miss;
   }
-  return out;
+  const tool = want.find((w) => w.startsWith('do:'));
+  if (t.args && tool === label && label.startsWith('do:')) {
+    for (const [k, w] of Object.entries(t.args)) {
+      const v = args?.[k];
+      const ok =
+        w instanceof RegExp ? w.test(typeof v === 'string' ? v : String(v ?? '')) : v === w;
+      if (!ok) miss.push(`${k}=${JSON.stringify(v)}`);
+    }
+  }
+  if (t.memory !== undefined && label === 'answer' && !!memory !== t.memory)
+    miss.push(`memory flag ${!!memory}`);
+  if (text === undefined) return miss;
+  if (!text.trim()) miss.push('empty');
+  if (!t.cannot && WRONG_REFUSAL.test(text)) miss.push('refusal');
+  for (const h of t.has ?? []) if (!h.test(text)) miss.push(`lacks ${h}`);
+  const claimed = asserted(text);
+  for (const n of t.no ?? [])
+    if (n.test(WRONG_REFUSAL === n ? text : claimed)) miss.push(`has ${n}`);
+  if (t.min && words(text) < t.min) miss.push(`short ${words(text)}w`);
+  if (t.max && words(text) > t.max) miss.push(`long ${words(text)}w`);
+  return miss;
 }
 
 test('expect', async () => {
@@ -103,79 +131,197 @@ test('expect', async () => {
     const text = await rp.ask(current)(prompt, opts?.system ?? '', opts?.maxTokens ?? 0);
     return { text } as Awaited<ReturnType<typeof askLlm>>;
   });
+
+  const runScenario = async (s: Scenario): Promise<Row> => {
+    const id = s.id;
+    current = id;
+    rp.reset(id);
+    const ask = rp.ask(id);
+    const row: Row = { id, group: s.group, title: s.title, miss: [], got: [], text: [] };
+    const history: Hist[] = [];
+    let previous: { q: string; a: string } | undefined;
+    let refs: Referent[] = [];
+    let att: Attached = null;
+    let usedPicture: string[] | null = null;
+    let sheetPrev: { q: string; a: string } | undefined;
+    const sheets = [csvSheet(EXPENSES, 'Expenses', false, '\t')];
+
+    for (const [i, t] of (s.turns ?? []).entries()) {
+      const photoNow = !!t.photos?.length;
+      if (t.photos?.length === 1) att = { kind: 'image', file: photoFile(t.photos[0]) };
+      if (t.photos && t.photos.length > 1) {
+        const files = t.photos.map(photoFile);
+        const notes: string[] = [];
+        if (!t.said) {
+          for (const [k, f] of files.entries())
+            notes.push(
+              await ask(
+                photoNotePrompt(k, files.length, t.q, ''),
+                systemPrompt('android'),
+                0,
+                undefined,
+                {
+                  image: f,
+                  ...APP,
+                },
+              ),
+            );
+        } else notes.push(...files.map((_, k) => `Photo ${k + 1}.`));
+        att = { kind: 'set', files, notes };
+      }
+      if (t.doc) att = { kind: 'doc', key: t.doc };
+      if (t.sheet) att = { kind: 'sheet' };
+      const screen = t.screen ? photoFile(t.screen) : undefined;
+      const view = screen ?? (photoNow && att?.kind === 'image' ? att.file : undefined);
+
+      // A turn the scene writes: not asked, only kept in the chat.
+      if (t.said !== undefined) {
+        history.push([t.q, t.said, ...(view ? [view] : [])] as Hist);
+        previous = { q: t.q, a: t.said };
+        if (view) usedPicture = [view];
+        refs = addReferent(refs, {
+          kind: view ? 'photo' : 'answer',
+          at: Date.now() + i,
+          gist: `asked "${t.q.slice(0, 40)}", got "${t.said.slice(0, 60)}"`,
+        });
+        continue;
+      }
+
+      const heard = t.heard
+        ? { line: t.q, voice: 'owner' as const, named: !!t.heard.named, reply: !!t.heard.reply }
+        : undefined;
+      const question = t.heard?.named ? t.q.replace(/^sidekick[, ]+/i, '') : t.q;
+      const fileOn = att?.kind === 'doc' || att?.kind === 'sheet';
+      const d = await decideRequest(question, {
+        ...(previous ? { previous } : {}),
+        device: {
+          ...(previous ? { answer: true } : {}),
+          ...(screen ? { screen: true, answer: true } : {}),
+          ...(t.cam ? { cameraOn: true } : {}),
+        },
+        ...(photoNow || screen ? { photo: true } : {}),
+        ...(fileOn ? { file: true } : {}),
+        ...(refs.length ? { recent: referentsLine(refs, Date.now() + 5) } : {}),
+        ...(heard ? { heard } : {}),
+      });
+      const label = decisionLabel(d.decision);
+      row.got.push(label);
+      let args: Record<string, unknown> | undefined;
+      let text: string | undefined;
+
+      if (label.startsWith('do:') && label !== 'do:help' && label !== 'do:screen_text') {
+        const prev = d.decision.kind === 'do' ? d.decision.previous : undefined;
+        if ((t.want ?? 'answer').split('|').includes(label)) {
+          const g = await fill(ask, question, label.slice(3), prev);
+          args = g.args;
+          if (g.error && t.args) row.miss.push(`args refused: ${g.error}`);
+        }
+      } else if (label === 'answer' || label === 'do:help' || label === 'do:screen_text') {
+        const sys = systemPrompt('android');
+        const memory = d.decision.kind === 'answer' && !!d.decision.memory;
+        if (att?.kind === 'sheet') {
+          const a = await answerSheetQuestion(question, sheets, 0, ask, NOW, sheetPrev);
+          text = `${'text' in a ? a.text : ''}${'chart' in a && a.chart ? ` chart:${a.chart}` : ''}`;
+          sheetPrev = { q: t.q, a: text };
+        } else if (att?.kind === 'doc') {
+          const doc = DOCS[att.key];
+          text = await ask(docPrompt(question, doc.label, doc.text), DOC_SYSTEM, 320);
+        } else if (att?.kind === 'set' && !t.heard) {
+          const sections = att.notes.map((n, k) => ({ label: `Photo ${k + 1}`, text: n }));
+          text = await ask(setPhotosPrompt(question, sections), SET_PHOTOS_SYSTEM, 320, undefined, {
+            image: att.files,
+            ...APP,
+          });
+        } else {
+          // One picture: sent now, a screenshot, or the one this chat is about (the model said the
+          // request replies to the last exchange, and that exchange used a picture).
+          const image =
+            screen ??
+            (photoNow && att?.kind === 'image'
+              ? att.file
+              : d.follow && usedPicture
+                ? usedPicture[0]
+                : undefined);
+          const notes = t.facts?.length ? memoryContext([], t.facts, 0, question) : '';
+          const nothing = memory && !t.facts?.length ? NOTHING_KEPT : '';
+          const about = label === 'do:help' ? aboutAppPart(STATE, 'both') : '';
+          const prompt = `${about}${notes}${nothing}${questionPart(question, NOW, !!t.heard)}`;
+          text = await ask(
+            prompt,
+            sys,
+            400,
+            history.length ? [...history] : undefined,
+            image ? { image, ...APP } : undefined,
+          );
+          if (image) usedPicture = [image];
+        }
+        row.text.push(text.replace(/\s+/g, ' ').slice(0, 220));
+        history.push([t.q, text, ...(view && !att?.kind ? [] : view ? [view] : [])] as Hist);
+        previous = { q: t.q, a: text };
+        row.miss.push(...check(t, label, args, text, memory));
+        refs = addReferent(refs, {
+          kind: view ? 'photo' : 'answer',
+          at: Date.now() + i,
+          gist: `asked "${t.q.slice(0, 40)}", got "${text.slice(0, 60)}"`,
+        });
+        continue;
+      }
+      // A tool or a lookup: the phone does it; the chat holds what it said.
+      const done = label.startsWith('do:') ? 'Done.' : '(looked up)';
+      history.push([t.q, done]);
+      previous = { q: t.q, a: done };
+      refs = addReferent(refs, {
+        kind: label.replace('do:', ''),
+        at: Date.now() + i,
+        gist: `asked "${t.q.slice(0, 40)}", got "${done}"`,
+      });
+      row.miss.push(
+        ...check(
+          t,
+          label,
+          args,
+          text,
+          d.decision.kind === 'answer' ? !!d.decision.memory : undefined,
+        ),
+      );
+    }
+    return row;
+  };
+
   const runs: Row[][] = [];
   for (let run = 0; run < rp.runs; run++) {
     rp.run = run;
     const rows: Row[] = [];
-    for (const c of EXPECT_CASES) {
-      current = c.id;
-      rp.reset(c.id);
-      const device = {
-        ...(c.prev ? { answer: true } : {}),
-        ...(c.screen ? { screen: true, answer: true } : {}),
-        ...(c.cameraOn ? { cameraOn: true } : {}),
-      };
-      const r = await decideRequest(c.q, {
-        ...(c.prev ? { previous: c.prev } : {}),
-        device,
-        ...(c.photo ? { photo: true } : {}),
-        ...(c.file ? { file: true } : {}),
-      });
-      const label = decisionLabel(r.decision);
-      const row: Row = { c, label, miss: [] };
-      rows.push(row);
-      if (!c.want.includes(label)) {
-        row.miss.push(`route ${label}`);
-        continue;
-      }
-      if (label.startsWith('do:')) {
-        const prev = r.decision.kind === 'do' ? r.decision.previous : undefined;
-        const g = await fill(rp.ask(c.id), c.q, label.slice(3), prev);
-        row.args = g.args;
-        row.miss.push(...argsMiss(c, g));
-      } else if (label === 'answer' && c.cap !== 'memory' && !c.photo && !c.file && !c.screen) {
-        const history = c.prev ? [[c.prev.q, c.prev.a] as [string, string]] : undefined;
-        const text = await rp.ask(c.id)(c.q, systemPrompt('android'), 400, history);
-        row.text = text;
-        if (!text.trim()) row.miss.push('empty');
-        else if (REFUSAL.test(text)) row.miss.push('refusal');
-        const need = REPLY[c.id.replace(/^ex-/, '')];
-        if (need && !need.test(text)) row.miss.push('reply lacks its answer');
-      }
+    for (const s of SCORED) {
+      const r = await runScenario(s);
+      if (rp.done(s.id)) rows.push(r);
     }
     runs.push(rows);
   }
 
   rp.finish(() => {
-    const per = runs.map((rows) => {
-      const ok = (xs: Row[]) => xs.filter((x) => !x.miss.length).length;
-      return (
-        `e2e ${frac(ok(rows), rows.length)} (` +
-        (Object.keys(EXPECT_CAPS) as ExpectCap[])
-          .map((k) => {
-            const xs = rows.filter((x) => x.c.cap === k);
-            return `${k} ${frac(ok(xs), xs.length)}`;
+    const ok = (xs: Row[]) => xs.filter((x) => !x.miss.length).length;
+    const per = runs.map(
+      (rows) =>
+        `${frac(ok(rows), rows.length)} (` +
+        (Object.keys(GROUPS) as Group[])
+          .map((g) => {
+            const xs = rows.filter((x) => x.group === g);
+            return `${g} ${frac(ok(xs), xs.length)}`;
           })
+          .filter((l) => !/ 0\/0$/.test(l))
           .join(', ') +
-        ')'
-      );
-    });
+        ')',
+    );
     return {
       line: `expect: ${per.join('; run 2 ')}`,
       result: {
         misses: runs.flatMap((rows, i) =>
           rows
             .filter((x) => x.miss.length)
-            .map((x) => ({
-              run: i,
-              id: x.c.id,
-              q: x.c.q,
-              got: x.label,
-              miss: x.miss,
-              args: x.args,
-              text: x.text?.replace(/\s+/g, ' ').slice(0, 160),
-            })),
+            .map((x) => ({ run: i, id: x.id, got: x.got, miss: x.miss, text: x.text })),
         ),
+        rows: runs[0],
       },
     };
   });

@@ -184,4 +184,15 @@ try:
 except (ImportError, subprocess.CalledProcessError):
     pass
 
+# Made-up pictures for the expect_chat flow (a bare room, a receipt, a French bakery sign, a messages
+# screenshot, a street with a bus sign): bench/llm/expect_photos.py.
+try:
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run([sys.executable, os.path.join(here, '..', 'bench', 'llm', 'expect_photos.py'), tmp],
+                       check=True)
+        for name in ('room', 'receipt', 'sign', 'chat', 'street'):
+            shutil.copy(os.path.join(tmp, 'photos', f'{name}.jpg'), os.path.join(out, f'sk-test-{name}.jpg'))
+except (NameError, ImportError, subprocess.CalledProcessError):
+    pass
+
 print('\n'.join(sorted(os.listdir(out))))
