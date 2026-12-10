@@ -423,7 +423,7 @@ export const AskCameraView = forwardRef<
                   accessibilityRole="button"
                   accessibilityLabel={t('Use photo')}
                 >
-                  <Icon name="check" size={32} color={MEDIA.onMedia} />
+                  <Icon name="check" size={32} color={MEDIA.onPrimary} />
                 </Tappable>
                 <AppText variant="caption" tone="onMedia">
                   {t('Use photo')}
@@ -454,7 +454,7 @@ export const AskCameraView = forwardRef<
                   accessibilityLabel={pillLabel(s)}
                 >
                   <View style={[styles.stopDot, s.on && styles.stopOn]}>
-                    <AppText variant="caption" tone="onMedia" style={s.on && styles.stopText}>
+                    <AppText variant="caption" tone="onMedia">
                       {s.label}
                     </AppText>
                   </View>
@@ -562,14 +562,14 @@ export const AskCameraView = forwardRef<
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: MEDIA.media },
-  line: { position: 'absolute', backgroundColor: 'rgba(255,255,255,0.35)' },
+  line: { position: 'absolute', backgroundColor: `${MEDIA.onMedia}59` },
   focus: {
     position: 'absolute',
     width: RING,
     height: RING,
     borderRadius: radius.md,
     borderWidth: 2,
-    borderColor: '#ffd54f',
+    borderColor: MEDIA.warning,
   },
   exposure: { position: 'absolute', width: CAM.touch, alignItems: 'center' },
   track: {
@@ -578,7 +578,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     width: 2,
     borderRadius: 1,
-    backgroundColor: 'rgba(255,255,255,0.6)',
+    backgroundColor: `${MEDIA.onMedia}99`,
   },
   thumb: {
     position: 'absolute',
@@ -632,8 +632,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stopOn: { backgroundColor: 'rgba(255,255,255,0.28)' },
-  stopText: { fontWeight: '700' },
+  stopOn: { backgroundColor: `${MEDIA.onMedia}47` },
   modes: {
     height: CAM.modesH,
     flexDirection: 'row',
@@ -642,7 +641,7 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   mode: { minWidth: 72, height: CAM.touch, alignItems: 'center', justifyContent: 'center' },
-  modeOn: { fontWeight: '700' },
+  modeOn: { opacity: 1 },
   modeOff: { opacity: 0.65 },
   shutterRow: {
     height: CAM.shutter,
@@ -661,7 +660,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: MEDIA.mediaScrim,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.5)',
+    borderColor: `${MEDIA.onMedia}80`,
   },
   shutterRing: {
     width: CAM.shutter,
@@ -689,6 +688,6 @@ const styles = StyleSheet.create({
     borderRadius: (CAM.shutter - 8) / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#2f5fd0',
+    backgroundColor: MEDIA.primary,
   },
 });

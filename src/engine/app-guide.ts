@@ -91,11 +91,7 @@ export const CONTROLS: GuideControl[] = [
   },
   {
     id: 'camera-controls',
-    says:
-      'In the camera view, the top bar has close, flash, self-timer, light and grid lines; the ' +
-      'bottom has the zoom pill, the Photo and Video modes (swipe them), the gallery, the shutter ' +
-      'and flip. Pinch to zoom, tap to focus and slide the brightness, double tap to flip. A ' +
-      'photo waits for Use photo or Retake.',
+    says: 'Camera view: pinch to zoom, tap to focus, double tap to flip; buttons for flash, timer, light, grid, video.',
     file: CAMERA_VIEW,
     marks: ["t('Light')", "t('Video mode')"],
   },
