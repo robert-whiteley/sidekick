@@ -33,6 +33,10 @@ import {
   keepSupported,
   limitsLine,
   moreFacts,
+  candidatesPrompt,
+  CANDIDATES_MAX_TOKENS,
+  noFactsText,
+  parseCandidates,
   parseShape,
   parseTally,
   rankRows,
@@ -377,6 +381,20 @@ export async function deepResearch(
       );
     } else if (shape.kind === 'timeline') {
       shapeNow = shapeStatus(shape, [], [], notes);
+    } else if (
+      (shape.kind === 'list' || shape.kind === 'compare') &&
+      !notes.length &&
+      more &&
+      elapsed() + passMs * 1.3 < profile.ms - WRITE_RESERVE_MS
+    ) {
+      // The first pages gave no usable fact (they were about the subject, not its ranking): the
+      // model's own candidates are searched one by one, each with the measure.
+      step('Naming candidates');
+      const c = parseCandidates(await ask(candidatesPrompt(topic, shape), CANDIDATES_MAX_TOKENS));
+      const searched = new Set(queries.map((q) => q.toLowerCase()));
+      tallyWords = c
+        .map((name) => `${name} ${shape.measure}`.trim().split(/\s+/).slice(0, 6).join(' '))
+        .filter((q) => !searched.has(q.toLowerCase()));
     }
     if (shapeNow?.ok) {
       // Delivered: more rounds would only cost time.
@@ -403,6 +421,22 @@ export async function deepResearch(
     // Pages without usable notes: no report can be written that cites anything.
     if (!pages.length && !reachedAny && deps.unreachable?.())
       return empty(RESEARCH_NO_INTERNET, { offline: true, queries, rounds: round });
+    // Pages were read but gave no usable fact: say what was read and what is missing.
+    const read = pages.filter((p) => p.text);
+    if (read.length)
+      return empty(
+        noFactsText(
+          read.map((p) => ({ title: p.source.title, site: siteName(p.source) })),
+          shape,
+          topic,
+        ),
+        {
+          queries,
+          rounds: round,
+          pagesRead: read.length,
+          web: read.map((p) => p.source),
+        },
+      );
     return empty(RESEARCH_NOTHING, { queries, rounds: round });
   }
   if (stopped === 'done' && wanted > noted && elapsed() > profile.ms * NOTES_UNTIL)

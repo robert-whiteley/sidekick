@@ -21,6 +21,9 @@ import {
   KNOWLEDGE_LABEL,
   MOBILE_PROFILE,
   normDate,
+  candidatesPrompt,
+  noFactsText,
+  parseCandidates,
   notePrompt,
   notesBlock,
   NOTES_CHARS,
@@ -829,5 +832,44 @@ describe('deepResearch for a list: finds every item, from several sites, and say
     const { r } = await run(2);
     expect(r.rounds).toBe(1);
     expect(r.text).toMatch(/\*\*Top 2 Christmas markets by visitors a year\*\*/);
+  });
+});
+
+describe('pages read, no usable fact', () => {
+  it('says what was read and what is missing, not that nothing was found', () => {
+    const t = noFactsText(
+      [
+        { title: 'Christmas market', site: 'en.wikipedia.org' },
+        { title: 'Christmas', site: 'en.wikipedia.org' },
+      ],
+      { kind: 'list', n: 5, subject: 'Christmas markets', measure: 'visitors a year' },
+      'the five largest Christmas markets',
+    );
+    expect(t).toMatch(/I read 2 pages from 1 site \(Christmas market; Christmas\)/);
+    expect(t).toMatch(/can’t give you the 5 Christmas markets by visitors a year/);
+    expect(t).not.toMatch(/couldn't find anything/);
+  });
+});
+
+describe('candidates when the first pages gave no fact', () => {
+  it('asks for names from what the model knows, and reads a plain list of them', () => {
+    const shape = {
+      kind: 'list',
+      n: 5,
+      subject: 'Christmas markets',
+      measure: 'visitors a year',
+    } as const;
+    expect(candidatesPrompt('five largest Christmas markets', shape)).toMatch(
+      /name 7 well-known Christmas markets/,
+    );
+    expect(
+      parseCandidates(
+        '1. Nuremberg Christkindlesmarkt, Strasbourg, Vienna Christkindlmarkt.\nCologne',
+      ),
+    ).toEqual(['Nuremberg Christkindlesmarkt', 'Strasbourg', 'Vienna Christkindlmarkt', 'Cologne']);
+    // A sentence is not a name.
+    expect(parseCandidates('I am not sure which of the many markets are the biggest ones')).toEqual(
+      [],
+    );
   });
 });

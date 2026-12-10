@@ -370,6 +370,34 @@ export function shapeStatus(
 }
 
 /** A search of each item's own, for the figure its note lacks (at most [max], not yet searched). */
+/** The model's own candidates for a list or comparison when the first pages gave no usable fact. */
+export function candidatesPrompt(topic: string, shape: AnswerShape): string {
+  const n = shape.kind === 'list' ? Math.min(8, Math.max(3, shape.n + 2)) : 4;
+  return (
+    `Request: ${topic.trim()}\nFrom what you know, name ${n} well-known ` +
+    `${shape.subject || 'candidates'} that could answer it, most likely first. Names only, ` +
+    'separated by commas, nothing else.'
+  );
+}
+
+export const CANDIDATES_MAX_TOKENS = 60;
+
+/** The names in a candidates reply (short, no sentences), at most [max]. */
+export function parseCandidates(reply: string, max = 8): string[] {
+  const out: string[] = [];
+  for (const part of reply.replace(/\n+/g, ',').split(',')) {
+    const name = part
+      .replace(/^[\s\d.)\-*•]+/, '')
+      .replace(/[.]+$/, '')
+      .trim();
+    if (name.length < 2 || name.split(/\s+/).length > 5) continue;
+    if (out.some((x) => x.toLowerCase() === name.toLowerCase())) continue;
+    out.push(name);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 export function itemQueries(
   shape: AnswerShape,
   unfigured: string[],
@@ -636,6 +664,35 @@ export function shapeNote(shape: AnswerShape): string {
   if (shape.kind === 'timeline') return ' It asks for a timeline: events in date order.';
   if (shape.kind === 'fact') return ' It asks for one fact: state it first.';
   return '';
+}
+
+/**
+ * What is said when pages were read but the notes held no usable fact (the small model found
+ * none the page supports): the pages and what was wanted, not "found nothing online", which is
+ * false and tells nothing.
+ */
+export function noFactsText(
+  pages: { title: string; site: string }[],
+  shape: AnswerShape,
+  topic: string,
+): string {
+  const names = pages
+    .slice(0, 4)
+    .map((p) => p.title)
+    .filter(Boolean)
+    .join('; ');
+  const sites = new Set(pages.map((p) => p.site)).size;
+  const wanted =
+    shape.kind === 'list' && shape.subject
+      ? `the ${shape.n} ${shape.subject}${shape.measure ? ` by ${shape.measure}` : ''}`
+      : shape.kind === 'compare' || shape.kind === 'timeline'
+        ? `a ${shape.kind === 'compare' ? 'comparison' : 'timeline'} for “${topic.trim().slice(0, 80)}”`
+        : `“${topic.trim().slice(0, 80)}”`;
+  return (
+    `I read ${pages.length} ${pages.length === 1 ? 'page' : 'pages'} from ${sites} ${sites === 1 ? 'site' : 'sites'}` +
+    `${names ? ` (${names})` : ''}, but none gave facts that answer it, so I can’t give you ${wanted}. ` +
+    'Try asking about one at a time, or name a source to look in.'
+  );
 }
 
 export function overviewPrompt(
