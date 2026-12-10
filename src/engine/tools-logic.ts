@@ -1070,7 +1070,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what a setting does or which to change for a goal (battery, speed), or its own state: version, updates, what’s new, models, storage use, permissions, what it just showed',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what a setting does or which to change for a goal (battery, speed), where its data goes or what stays private, or its own state: version, updates, what’s new, models, storage use, permissions, what it just showed',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
@@ -1357,7 +1357,7 @@ export function fillPrompt(
 ${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(question)}
 Tool: ${catalogText([tool])}
 
-Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say. If this tool does not fit the request, reply {"none":true}.`;
+Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say.${previous ? ' When the request says "that" or "it", take what it means from the exchange said just before (its subject, or its wording as the message text) and write that out.' : ''} If this tool does not fit the request, reply {"none":true}.`;
 }
 
 /**
