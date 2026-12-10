@@ -3170,3 +3170,55 @@ requirements:
       - 'file: src/video/timeline.ts'
       - 'branch: claude/video-tasks'
     note: 'Found missing in the 9 Dec requirements pass. Measure per-frame cost on the Pixel, then add a change check ahead of the embedder (branch claude/video-tasks has the related counting work).'
+  - id: media-video-attach
+    req: 'Videos can be attached (paperclip) or shared into the chat: a still with its length that plays on tap, key pictures and the audio track''s speech read on the phone, answers with "at m:ss", a kept per-video summary for follow-ups, long videos handled with fewer pictures and the speech read in the background with progress'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/video-attach-test.ts'
+      - 'file: src/features/ask/VideoAttachment.tsx'
+      - 'file: src/engine/video-attach-logic.ts'
+      - 'test: __tests__/shared-doc-test.ts'
+    device: 'docs/retest/feat-media-1210.md: 2. any'
+    note: 'Code and tests are in claude/media-1210; the emulator flows ran on the branch; waiting for a Pixel 5 run.'
+  - id: media-photo-edits
+    req: 'Photo edits that work on the phone, free and commercial-safe: background remove/blur/white/colour, auto-enhance, crop, rotate, flip, straighten, sticker cut-out, watercolour/sketch/cartoon/vintage/sepia/noir looks, erase and enlarge, each a new copy with the original unchanged, asked in the chat; choices and licences in docs/research/photo-editing.md'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/photo-edit-test.ts'
+      - 'doc: docs/research/photo-editing.md'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/PhotoStyle.kt'
+      - 'file: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/PhotoGeometryTest.kt'
+    device: 'docs/retest/feat-media-1210.md: 9. DEVICE'
+    note: 'Code and tests are in claude/media-1210; the emulator flows ran on the branch; waiting for a Pixel 5 run.'
+  - id: media-picture-download-flow
+    req: 'Asking for a picture before the picture model is on the phone offers the download (size and terms), keeps the request and draws it by itself once the model is downloaded, with a progress state while drawing and while downloading'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/picture-download-test.ts'
+      - 'test: __tests__/pending-request-test.ts'
+      - 'file: src/engine/picture.ts'
+    device: 'docs/retest/feat-media-1210.md: 11. DEVICE'
+    note: 'Code and tests are in claude/media-1210; the emulator flows ran on the branch; waiting for a Pixel 5 run.'
+  - id: media-feature-state
+    req: 'Every optional-model feature (pictures, photo edit models, video) reports ready / needs download / downloading / failed / unavailable through one shared state shape, so the chat, Settings and the app guide agree'
+    source: '2026-12-10'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/media-features-test.ts'
+      - 'file: src/engine/media-features-logic.ts'
+      - 'file: src/engine/media-features.ts'
+  - id: media-guide-abilities
+    req: "The app guide's data-driven CAN_DO lists the new abilities (photo edits, videos with times) so capability answers include them"
+    source: '2026-12-10'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/app-guide-test.ts'
+      - 'file: src/engine/app-guide.ts'

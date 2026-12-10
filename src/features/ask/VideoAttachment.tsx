@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useState } from 'react';
 import { Image, Modal, StyleSheet, View } from 'react-native';
@@ -14,7 +15,6 @@ import {
   useInsets,
   useOnScreen,
 } from '@/ui';
-import SidekickNative from '../../../modules/sidekick-native';
 
 import type { SentFile } from './composer-attachments';
 
@@ -32,7 +32,7 @@ export function VideoAttachment({ file }: { file: SentFile }) {
   const tap = () => {
     let there = false;
     try {
-      there = !!play && SidekickNative.fileExists(play);
+      there = !!play && new File(fileUri(play)).exists;
     } catch {
       there = false;
     }

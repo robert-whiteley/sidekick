@@ -920,6 +920,19 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
     { file: true },
   ],
   ['chart-picture', 'Draw a cat wearing a hat', ['do:make_picture'], {}],
+  // Photo edits and videos (media-1210): an edit is asked of a photo; a question about an
+  // attached video is answered from it, not routed.
+  ['edit-bg-remove', 'Remove the background', ['do:edit_photo'], { photo: true }],
+  ['edit-bg-blur', 'Blur the background', ['do:edit_photo'], { photo: true }],
+  ['edit-watercolour', 'Make it look like a watercolour', ['do:edit_photo'], { photo: true }],
+  ['edit-brighten', 'Brighten this', ['do:edit_photo'], { photo: true }],
+  ['edit-sticker', 'Turn this into a sticker', ['do:edit_photo'], { photo: true }],
+  ['edit-straighten', 'Straighten this photo', ['do:edit_photo'], { photo: true }],
+  ['edit-question', 'What colour is the background?', ['answer'], { photo: true }],
+  ['video-what', 'What happens in this video?', ['answer'], { file: true }],
+  ['video-when', 'When does the dog appear?', ['answer'], { file: true }],
+  ['video-said', 'What did he say at the start?', ['answer'], { file: true }],
+  ['pic-fox', 'Draw me a fox reading a book', ['do:make_picture'], {}],
   // A scan (1.1): photos of pages asked for as one PDF.
   ['scan-these', 'Scan these into one PDF', ['do:save_as'], { photo: true }],
   ['scan-doc', 'Scan this document', ['do:save_as'], { photo: true }],
