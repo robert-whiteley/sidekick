@@ -1,7 +1,7 @@
 import { Image, ScrollView, Share, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
-import { type Attachment, suggestions } from '@/engine/shared-doc-logic';
+import { type Attachment } from '@/engine/shared-doc-logic';
 import {
   AppText,
   Button,
@@ -74,29 +74,17 @@ export function AttachmentBar(props: {
             label={a.kind === 'video' ? 'Reading the video' : 'Reading the recording'}
           />
         </View>
-      ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <ButtonRow start>
-            {a.changed ? (
-              <Button
-                title={t('Save sheet')}
-                variant="tonal"
-                disabled={props.busy}
-                onPress={props.onSave}
-              />
-            ) : null}
-            {suggestions(a).map((x) => (
-              <Button
-                key={x.label}
-                title={x.label}
-                variant="outlined"
-                disabled={props.busy}
-                onPress={() => props.onAsk(x.question)}
-              />
-            ))}
-          </ButtonRow>
-        </ScrollView>
-      )}
+      ) : a.changed ? (
+        // The only button: an edited sheet is saved here. Everything else is asked in the chat.
+        <ButtonRow start>
+          <Button
+            title={t('Save sheet')}
+            variant="tonal"
+            disabled={props.busy}
+            onPress={props.onSave}
+          />
+        </ButtonRow>
+      ) : null}
     </View>
   );
 }

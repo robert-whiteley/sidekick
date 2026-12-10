@@ -155,49 +155,7 @@ export function isJustLink(text: string, subject = ''): boolean {
   return rest.length <= 120 && rest.split(/\s+/).filter(Boolean).length <= 16;
 }
 
-/** Suggested first questions, by kind (buttons above the composer; typing anything works too). */
-export function suggestions(a: Attachment): { label: string; question: string }[] {
-  switch (a.kind) {
-    case 'selection':
-      return [
-        { label: 'Proofread', question: 'Proofread this and fix any mistakes.' },
-        { label: 'Friendlier', question: 'Rewrite this to sound friendlier.' },
-        { label: 'More professional', question: 'Rewrite this to sound more professional.' },
-        { label: 'Shorter', question: 'Make this shorter.' },
-        { label: 'Summarise', question: 'Summarise this.' },
-        { label: 'Draft a reply', question: 'Draft a short reply to this.' },
-      ];
-    case 'sheet':
-      return [
-        { label: "What's in it", question: SHEET_SUMMARY_QUESTION },
-        { label: 'Totals', question: 'What are the totals of the number columns?' },
-        { label: 'Summarise', question: 'Summarise this spreadsheet.' },
-      ];
-    case 'video':
-      return [
-        { label: 'Summarise', question: 'Summarise this video.' },
-        ...(a.text ? [{ label: 'Transcript', question: TRANSCRIPT_QUESTION }] : []),
-      ];
-    case 'audio':
-      return [
-        { label: 'Summarise', question: 'Summarise this recording.' },
-        { label: 'Action points', question: 'List the action points, with who does what.' },
-        { label: 'Transcript', question: TRANSCRIPT_QUESTION },
-      ];
-    case 'page':
-      return [
-        { label: 'Summarise', question: 'Summarise this page.' },
-        { label: 'Key points', question: 'What are the key points?' },
-      ];
-    default:
-      return [
-        { label: 'Summarise', question: 'Summarise this.' },
-        { label: 'Action points', question: 'List the action points.' },
-      ];
-  }
-}
-
-/** The Transcript button shows the transcript itself (no model needed). */
+/** "Show the transcript" shows the transcript itself (no model needed). */
 export const TRANSCRIPT_QUESTION = 'Show the transcript.';
 
 /** A spreadsheet's "What's in it" button: its sheets and columns, worked out in code. */
