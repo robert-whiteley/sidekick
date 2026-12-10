@@ -145,11 +145,11 @@ describe('the zoom pill', () => {
     expect(pills.map((p) => p.label)).toEqual(['0.5×', '1×', '2×']);
     expect(pills.filter((p) => p.on).map((p) => p.label)).toEqual(['1×']);
   });
-  it('shows the live number between two stops, and has none on the front or with one choice', () => {
+  it('shows the live number between two stops, and has none on the front and a lone 1× with one choice', () => {
     const mid = zoomPill({ ...DEFAULT_SETUP, zoom: 1.6 }, CAN);
     expect(mid.find((p) => p.on)?.label).toBe('1.6×');
     expect(zoomPill({ ...DEFAULT_SETUP, facing: 'front' }, CAN)).toEqual([]);
-    expect(zoomPill(DEFAULT_SETUP, BASIC_ABILITIES)).toEqual([]);
+    expect(zoomPill(DEFAULT_SETUP, BASIC_ABILITIES).map((p) => p.label)).toEqual(['1×']);
   });
   it('uses the telephoto where there is one', () => {
     const tele = zoomPill(
@@ -314,6 +314,30 @@ describe('the screen', () => {
     expect(screen.getByTestId('camera-grid')).toBeTruthy();
     await rerender(<AskCameraView {...props} review="/cache/shot.jpg" />);
     expect(screen.queryByTestId('camera-grid')).toBeNull();
+  });
+
+  it('review: the two buttons have equal weight on one baseline, and the photo is not under them', async () => {
+    await render(<AskCameraView {...props} review="/cache/shot.jpg" />);
+    const retake = StyleSheet.flatten(screen.getByLabelText('Retake').props.style);
+    const use = StyleSheet.flatten(screen.getByLabelText('Use photo').props.style);
+    expect(retake.height).toBe(use.height);
+    expect(retake.flex).toBe(use.flex);
+    expect(retake.borderWidth).toBeGreaterThan(0);
+    expect(use.backgroundColor).toBeTruthy();
+    const photo = StyleSheet.flatten(screen.getByLabelText('The photo you took').props.style);
+    expect(photo.flex).toBe(1);
+    expect(photo.position).toBeUndefined();
+    expect(
+      StyleSheet.flatten(screen.getByTestId('review-bar').props.style).backgroundColor,
+    ).toBeTruthy();
+    // The close button stays above the review.
+    expect(screen.getByLabelText('Close camera')).toBeTruthy();
+  });
+
+  it('shows a lone 1× zoom pill on a single-lens camera', async () => {
+    await render(<AskCameraView {...props} />);
+    expect(screen.getByTestId('zoom-pill')).toBeTruthy();
+    expect(screen.getByLabelText('Zoom 1×')).toBeTruthy();
   });
 
   it('review: Use photo and Retake, with no shutter under it', async () => {
