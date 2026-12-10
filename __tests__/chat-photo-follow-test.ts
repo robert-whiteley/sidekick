@@ -1,4 +1,4 @@
-import { followsChatPhoto } from '@/engine/chat-photo-follow';
+import { followsChatPhoto, supersededByPhoto } from '@/engine/chat-photo-follow';
 import { cutOffAnswer, CUT_OFF_MARK } from '@/engine/cut-off';
 import { uniquePictures } from '@/memory/recall-logic';
 
@@ -67,5 +67,22 @@ describe('every attachment kind stays the subject of its follow-ups', () => {
     expect(docLabel({ kind, name: 'x', at: 1 }).length).toBeGreaterThan(3);
     for (const tool of ['find_on_phone', 'look', 'last_photo', 'recap'])
       expect(NOT_WITH_FILE.has(tool)).toBe(true);
+  });
+});
+
+describe('supersededByPhoto', () => {
+  const set = { kind: 'set', at: 100, photos: ['a', 'b'], sections: [{}, {}] };
+  it('a photo-only set is not the subject once a newer photo is sent', () => {
+    expect(supersededByPhoto(set, 200)).toBe(true);
+    expect(supersededByPhoto({ kind: 'image', at: 100 }, 200)).toBe(true);
+  });
+  it('a photo sent before the set leaves it', () => {
+    expect(supersededByPhoto(set, 50)).toBe(false);
+    expect(supersededByPhoto(null, 200)).toBe(false);
+  });
+  it('a set with a file in it, and every other kind, stays until closed', () => {
+    expect(supersededByPhoto({ ...set, sections: [{}, {}, {}] }, 200)).toBe(false);
+    for (const kind of ['pdf', 'text', 'sheet', 'audio', 'video', 'file', 'page', 'selection'])
+      expect(supersededByPhoto({ kind, at: 100 }, 200)).toBe(false);
   });
 });
