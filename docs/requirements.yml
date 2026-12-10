@@ -3311,7 +3311,7 @@ requirements:
     evidence:
       - 'file: src/engine/tasks-logic.ts'
       - 'file: src/features/tasks'
-      - 'test: __tests__/tasks-logic-test.ts'
+      - 'test: __tests__/tasks-test.ts'
     device: 'docs/retest/agent-general.md: 7. a Pixel, Online on'
     note: 'Handoff line no longer carries the time; the Tasks screen and chip show it.'
   - id: app-answer-about-last-answer

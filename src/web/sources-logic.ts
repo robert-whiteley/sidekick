@@ -8,7 +8,7 @@
  * Tested in __tests__/sources-test.ts.
  */
 import { clipText, type WebSource } from './lookup-logic';
-import { searchUrl, type SearchEngine } from './search-engine';
+import { searchUrl } from './search-engine';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 type Json = Record<string, unknown>;
@@ -243,10 +243,9 @@ export function langOfQuery(q: string): { lang: string; words: string } {
  * What to say when no source gave anything usable: a link that opens the search in the user's
  * browser, and the plain fact that the app cannot read those results back.
  */
-export function browserSearchLink(query: string, engine: SearchEngine = 'google'): string {
-  const name = engine === 'duckduckgo' ? 'DuckDuckGo' : engine === 'bing' ? 'Bing' : 'Google';
+export function browserSearchLink(query: string): string {
   return (
-    `[Search ${name} in your browser](${searchUrl(engine, query.replace(/^\s*[a-z]{2}\s*:\s*/, ''))}) ` +
+    `[Search Google in your browser](${searchUrl(query.replace(/^\s*[a-z]{2}\s*:\s*/, ''))}) ` +
     "(I can't read those results back, so you would read them yourself.)"
   );
 }

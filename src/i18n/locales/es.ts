@@ -359,7 +359,6 @@ const table: Record<string, string> = {
   'Notifications permission': 'Permiso de notificaciones',
   'Permission to start calls': 'Permiso para iniciar llamadas',
   'Photos permission': 'Permiso de fotos',
-  'Search engine for opened searches': 'Buscador para las búsquedas abiertas',
   'Apps Sidekick may read': 'Apps que Sidekick puede leer',
   'Stop filming': 'Dejar de grabar',
   'Delete a stretch of time': 'Borrar un periodo de tiempo',

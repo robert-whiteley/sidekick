@@ -347,7 +347,6 @@ const table: Record<string, string> = {
   'Notifications permission': '通知の許可',
   'Permission to start calls': '通話を開始する許可',
   'Photos permission': '写真の許可',
-  'Search engine for opened searches': '開く検索に使う検索エンジン',
   'Apps Sidekick may read': 'Sidekickが読み取れるアプリ',
   'Stop filming': '撮影を停止',
   'Delete a stretch of time': '期間を削除',

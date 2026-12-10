@@ -114,7 +114,6 @@ describe('a place’s own Wikipedia, and nothing found', () => {
       '[Search Google in your browser](https://www.google.com/search?q=Christkindlesmarkt%20Besucher)',
     );
     expect(t).toMatch(/can't read those results back/);
-    expect(browserSearchLink('x', 'duckduckgo')).toContain('Search DuckDuckGo in your browser');
   });
 });
 
