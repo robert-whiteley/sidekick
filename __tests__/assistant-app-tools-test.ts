@@ -105,8 +105,15 @@ jest.mock('@/engine/speech-clip', () => ({
   speechClipFor: () => undefined,
   usedSpeechClip: async () => null,
 }));
+// What the argument step answers: the sorter's tool with no arguments, or another tool.
+let mockFilledAs: string | null = null;
 jest.mock('@/engine/tools', () => ({
-  fillTool: async (_q: string, tool: string) => ({ offered: [tool], tool, args: {}, ms: 0 }),
+  fillTool: async (_q: string, tool: string) => ({
+    offered: [tool],
+    tool: mockFilledAs ?? tool,
+    args: {},
+    ms: 0,
+  }),
   resolveTimeWithModel: async () => null,
   runTool: (...a: unknown[]) => mockRunTool(...a),
 }));
@@ -203,6 +210,7 @@ afterAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockLive = false;
+  mockFilledAs = null;
   mockFrames = [];
   mockLastPhoto = null;
   mockLocation.mockResolvedValue(null);
@@ -210,6 +218,18 @@ beforeEach(() => {
   startNewChat(0);
   mockSaveChat.mockClear();
   mockSplit.mockImplementation(async (q: string) => ({ parts: [q], ms: 0, reply: '1' }));
+});
+
+describe('a request sorted to a feature that only asks whether Sidekick can do it', () => {
+  it('is answered by the help tool, from the app guide, not run as the feature', async () => {
+    sortedAs('alarm');
+    mockFilledAs = 'help';
+    mockRunTool.mockResolvedValue({ kind: 'answer', about: 'both' });
+    const r = await answer('Are you able to wake me up in the morning?', null, () => {});
+    expect(mockRunTool.mock.calls[0][0]).toBe('help');
+    expect(r.text).toBe('model answer');
+    expect(lastPrompt()).toMatch(/^ABOUT-THIS-APP both\n/);
+  });
 });
 
 describe('a question about the app (help)', () => {

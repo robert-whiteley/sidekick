@@ -23,7 +23,16 @@ export type PlanWant = {
 
 export type AgentCase = {
   id: string;
-  kind: 'find-send' | 'read-act' | 'query-act' | 'if' | 'each' | 'twice' | 'single' | 'travel';
+  kind:
+    | 'find-send'
+    | 'read-act'
+    | 'query-act'
+    | 'if'
+    | 'each'
+    | 'twice'
+    | 'single'
+    | 'travel'
+    | 'errands';
   q: string;
   /** Held out: never looked at while the prompts were tuned; scored apart. */
   held?: true;
@@ -52,6 +61,9 @@ const sign = { name: 'sign.jpg', desc: 'a street sign that reads: 14 Wren Lane, 
 /** A trip leg effect: by and place matched on what the model filled. */
 const leg = (e: Effect[], by: RegExp, to: RegExp) => has(e, 'trip', { by, to });
 const legs = (e: Effect[]) => count(e, 'trip');
+/** A links effect: the kind of errand and what the model filled. */
+const link = (e: Effect[], kind: RegExp, more: Record<string, RegExp> = {}) =>
+  has(e, 'links', { kind, ...more });
 
 export const AGENT_CASES: AgentCase[] = [
   // Travel and errands: a journey is legs, each a call of the trip tool (links, nothing booked).
@@ -86,6 +98,38 @@ export const AGENT_CASES: AgentCase[] = [
       leg(e, /./, /post office|high street/i) &&
       leg(e, /./, /euston/i) &&
       leg(e, /./, /heathrow/i),
+  },
+  {
+    id: 'weekend-lisbon',
+    kind: 'errands',
+    q: 'Plan a weekend in Lisbon: a hotel for Friday night, a good seafood restaurant, and tickets to a fado show',
+    plan: [w('links'), w('links'), w('links')],
+    ok: (e) =>
+      link(e, /hotel/, { near: /lisbon/i }) &&
+      link(e, /restaurant/, { query: /seafood|fish/i }) &&
+      link(e, /event/, { query: /fado/i }),
+  },
+  {
+    id: 'dinner-and-film',
+    kind: 'errands',
+    q: 'Book a table for two at an Indian restaurant in Coventry tonight and find where I can stream Dune afterwards',
+    plan: [w('links'), w('links')],
+    ok: (e) => link(e, /restaurant/, { query: /indian/i }) && link(e, /film/, { query: /dune/i }),
+  },
+  {
+    id: 'ev-trip',
+    kind: 'errands',
+    q: 'I am driving my electric car to Bath tomorrow: find charging points there and parking near the Roman Baths',
+    plan: [w('links'), w('links')],
+    ok: (e) =>
+      link(e, /charging/, { near: /bath/i }) && link(e, /parking/, { near: /roman|bath/i }),
+  },
+  {
+    id: 'shop-and-recipe',
+    kind: 'errands',
+    q: 'Compare prices for a Dyson V15 and find me a recipe for a Sunday roast chicken',
+    plan: [w('links'), w('links')],
+    ok: (e) => link(e, /shopping/, { query: /dyson/i }) && link(e, /recipe/, { query: /chicken/i }),
   },
   {
     id: 'trip-train-single',

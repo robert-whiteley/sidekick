@@ -96,7 +96,7 @@ export function planPrompt(topic: string, now: Date): string {
     'of the answer: for a list, the ranking itself ("largest X by Y") and the measure\'s ' +
     'figures; for a comparison, each thing and its numbers; otherwise the background, the ' +
     'latest developments, the options, the numbers. Plain keywords that a news or ' +
-    'encyclopedia search would match.\nReply with JSON only: {"shape":"list","n":5,' +
+    'encyclopedia search would match; a non-English place may get one like "de: Christkindlesmarkt".\nReply with JSON only: {"shape":"list","n":5,' +
     '"subject":"<what is listed>","measure":"<what it is ranked by>","queries":["...","..."]}' +
     `\nRequest: ${topic.trim()}`
   );

@@ -11,7 +11,7 @@ import {
   MIN_WIKI_READS,
   progress,
   ReadPlan,
-  RESEARCH_NOTHING,
+  researchNothing,
   RESEARCH_NO_INTERNET,
   RESEARCH_OFFLINE,
   searchesWithin,
@@ -278,7 +278,7 @@ export async function deepResearch(
     if (!found.length) {
       if (!reachedAny && deps.unreachable?.() && !pages.length)
         return empty(RESEARCH_NO_INTERNET, { offline: true, queries });
-      if (!pages.length) return empty(RESEARCH_NOTHING, { queries });
+      if (!pages.length) return empty(researchNothing(topic), { queries });
     }
 
     // Read this round's pages, three at a time.
@@ -437,7 +437,7 @@ export async function deepResearch(
           web: read.map((p) => p.source),
         },
       );
-    return empty(RESEARCH_NOTHING, { queries, rounds: round });
+    return empty(researchNothing(topic), { queries, rounds: round });
   }
   if (stopped === 'done' && wanted > noted && elapsed() > profile.ms * NOTES_UNTIL)
     stopped = 'time';

@@ -645,16 +645,46 @@ export const TOOLS: ToolSpec[] = [
     // One leg of a journey as tappable links (trip-logic.ts): a far place, which way and how, with
     // no booking. A trip of several legs is several steps of the agent loop, one call each.
     name: 'trip',
-    desc: 'links to plan a trip: flights, long routes (not “take me to” or sights)',
+    desc: 'links to plan a trip: flights, trains, long routes (not “take me to” or sights)',
     kind: 'info',
     args: {
       to: req('where to: a place, airport or station, as said'),
       from: s('where from, or empty for here'),
       by: {
-        ...oneOf(['any', 'flight', 'drive', 'transit', 'walk', 'cycle']),
-        desc: 'flight if flights are asked; transit for a train or bus; drive for a car; any: every way',
+        ...oneOf(['any', 'flight', 'train', 'coach', 'drive', 'transit', 'walk', 'cycle']),
+        desc: 'flight if flights are asked; train or coach if said; transit: local bus or metro; drive for a car; any: every way',
       },
       when: s('today, tomorrow or a date, for a flight; empty for now'),
+    },
+  },
+  {
+    // Links for the errands that end on a website or the Maps app (links-logic.ts): the model
+    // chooses the kind and the words; nothing is booked. Trains and flights are `trip`.
+    name: 'links',
+    desc: 'links to book or find a table, hotel, tickets, price, trade, takeaway, parking, charging, recipe, film',
+    kind: 'info',
+    args: {
+      kind: {
+        ...oneOf(
+          [
+            'restaurant',
+            'hotel',
+            'event',
+            'shopping',
+            'service',
+            'takeaway',
+            'parking',
+            'charging',
+            'recipe',
+            'film',
+          ],
+          true,
+        ),
+        desc: 'event: tickets, a show or a match; shopping: where to buy or compare prices; service: a plumber, dentist, shop',
+      },
+      query: s('what exactly: the food, the thing to buy, the trade, the title, as said'),
+      near: s('the place or town, or empty for near me'),
+      when: s('today, tomorrow or a date, if said'),
     },
   },
   {
@@ -1374,7 +1404,7 @@ export function fillPrompt(
 ${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(question)}
 Tool: ${catalogText([tool])}
 
-Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say. If this tool does not fit the request, reply {"none":true}.`;
+Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say. If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
 }
 
 /**
@@ -1507,6 +1537,8 @@ export function parseFillReply(reply: string, tool: string): ToolCall | null {
   if (!o || typeof o !== 'object') return null;
   const r = o as Record<string, unknown>;
   if (r.none === true || r.tool === 'none') return { tool: 'none', args: {} };
+  // Only asking whether Sidekick can do it: the help tool answers (assistant.ts).
+  if (r.help === true && tool !== 'help') return { tool: 'help', args: {} };
   // Also accepted: the router's own shape {"tool":…, "args":{…}}.
   // And the arguments under the tool's own name, {"listening":{"on":false}} (seen on the phone),
   // or the value of the tool's one required argument there, {"help": "settings"} (cloud bench).

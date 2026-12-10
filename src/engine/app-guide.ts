@@ -454,10 +454,21 @@ export const CAN_DO: GuideAbility[] = [
   },
   {
     says:
-      'start directions, plan a trip as links (flights, routes), order a ride, search in other ' +
-      'apps, play and control music, open apps and the Camera app',
-    tools: ['navigate', 'trip', 'ride', 'app_search', 'play', 'media', 'open_app', 'camera_app'],
-    ios: 'start directions, plan a trip as tappable links, order a ride and search in other apps',
+      'start directions, plan a trip as links (flights, trains, routes), find a table, hotel, ' +
+      'tickets, a price, takeaway, parking, a recipe or a film as links, order a ride, search in ' +
+      'other apps, play and control music, open apps and the Camera app',
+    tools: [
+      'navigate',
+      'trip',
+      'links',
+      'ride',
+      'app_search',
+      'play',
+      'media',
+      'open_app',
+      'camera_app',
+    ],
+    ios: 'start directions, plan a trip as tappable links, find tables, hotels, tickets and prices as links, order a ride and search in other apps',
   },
   {
     says:

@@ -2137,7 +2137,13 @@ async function answerRequest(
         `[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'} ${argsLabel(fill?.args, toolByName(decision.tool))}${decision.previous ? ' (after the last exchange)' : ''} in ${fill?.ms ?? 0} ms`,
       );
       stages.mark('args');
-      if (fill && fill.tool === decision.tool && !fill.error) {
+      // The argument step may find the request only asks whether Sidekick can do this ("Can you
+      // set alarms?" sorted to alarm): the answer is then the help tool's, from the capability
+      // registry (app-guide.ts), not the feature's own run.
+      const call =
+        fill && !fill.error && (fill.tool === decision.tool || fill.tool === 'help') ? fill : null;
+      if (call) {
+        const fill = { ...call, tool: call.tool as string };
         if (locked && !lockSafe(fill.tool, fill.args)) return done(UNLOCK_FIRST);
         if (opts?.dryActions) return done(`[dry] ${fill.tool} ${JSON.stringify(fill.args)}`);
         // A step of a compound request sends what its earlier steps found: set here, by code,

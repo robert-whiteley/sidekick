@@ -6,6 +6,7 @@ import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
 import {
   cleanArticle,
+  MIN_WIKI_READS,
   parseWikipediaArticle,
   parseWikipediaSearch,
   pickPassages,
@@ -15,6 +16,13 @@ import {
   wikipediaSearchUrl,
   wikipediaTitle,
 } from './research-logic';
+import {
+  duckDuckGoHtmlUrl,
+  langOfQuery,
+  parseDuckDuckGoHtml,
+  parseWikidata,
+  wikidataUrl,
+} from './sources-logic';
 import {
   buildQuery,
   cleanCitations,
@@ -64,7 +72,7 @@ import {
   topicWords,
 } from './news-logic';
 import { type Fetch, type PrivateInit, privateFetch } from './net';
-import { politeFetch } from './rate-limit';
+import { politeFetch, wikimedia } from './rate-limit';
 import { netCounts, onServerReachedAgain } from './reachability';
 
 export type { WebSource };
@@ -138,6 +146,7 @@ export async function fetchText(
   url: string,
   timeoutMs = LOOKUP_TIMEOUT_MS,
   doFetch?: Fetch,
+  accept = 'application/rss+xml, application/atom+xml, application/xml, text/xml',
 ): Promise<string | null> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
@@ -147,9 +156,7 @@ export async function fetchText(
       url,
       {
         signal: ctl.signal,
-        headers: {
-          Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml',
-        },
+        headers: { Accept: accept },
       },
       { deadline: Date.now() + timeoutMs - REQUEST_ROOM_MS },
     );
@@ -178,17 +185,26 @@ export type SearchOptions = {
    * (rankCandidates). Never sent.
    */
   question?: string;
+  /**
+   * Research: also Wikidata's figures for the top pages (one more Wikimedia request) and more
+   * sources per search than the quick lookup's three.
+   */
+  deep?: boolean;
 };
 
 export type Getters = {
   json: (url: string, timeoutMs?: number) => Promise<unknown>;
   text: (url: string) => Promise<string | null>;
+  /** A results page (DuckDuckGo's); the feed getter when not given. */
+  html?: (url: string) => Promise<string | null>;
 };
 
 const defaultGetters: Getters = {
   json: (u, t) => fetchJson(u, t),
   text: (u) => fetchText(u),
+  html: (u) => fetchText(u, HTML_TIMEOUT_MS, undefined, 'text/html'),
 };
+const HTML_TIMEOUT_MS = 5000;
 
 /**
  * Wikipedia + DuckDuckGo Instant Answers (+ the user's SearXNG, if set), all at once. For news
@@ -201,6 +217,9 @@ export async function searchWeb(
   get: Getters = defaultGetters,
 ): Promise<WebSource[]> {
   const base = normaliseSearxUrl(opts.searx);
+  // A search the plan wrote for a place's own Wikipedia ("de: words"): that language's articles.
+  const { lang, words: qw } = langOfQuery(query);
+  query = qw;
   const words = opts.news ? topicWords(query) : [];
   const general = !opts.news || words.length > 0;
   const gdelt = opts.news ? gdeltUrl(query) : null;
@@ -210,11 +229,18 @@ export async function searchWeb(
         MAX_FEEDS,
       )
     : [];
-  const [wiki, ddg, sx, gd, events, feedItems] = await Promise.all([
+  const [wiki, ddg, sx, gd, events, feedItems, results] = await Promise.all([
     general
       ? get
-          .json(wikipediaSearchUrl(query, WIKI_CANDIDATES))
-          .then((j) => rankCandidates(parseWikipediaSearch(j), opts.question ?? query, query))
+          .json(wikipediaSearchUrl(query, WIKI_CANDIDATES, lang))
+          .then((j) => {
+            const found = rankCandidates(
+              parseWikipediaSearch(j, lang),
+              opts.question ?? query,
+              query,
+            );
+            return found;
+          })
           .catch(() => [])
       : [],
     general
@@ -249,10 +275,33 @@ export async function searchWeb(
           .catch(() => []),
       ),
     ).then((lists) => feedSources(lists.flat(), words)),
+    // DuckDuckGo's results page: other sites than Wikipedia, whose pages can then be read.
+    general
+      ? (get.html ?? get.text)(duckDuckGoHtmlUrl(query))
+          .then((h) => (h ? parseDuckDuckGoHtml(h) : []))
+          .catch(() => [] as WebSource[])
+      : ([] as WebSource[]),
   ]);
+  // Wikidata's figures (attendance, population, visitors) for the pages the search found.
+  const figures =
+    opts.deep && !opts.news && wiki.length && wikimedia.left() > MIN_WIKI_READS
+      ? await get
+          .json(
+            wikidataUrl(
+              wiki.slice(0, 3).map((w) => w.title),
+              lang,
+            ),
+          )
+          .then((j) => parseWikidata(j))
+          .catch(() => [] as WebSource[])
+      : [];
   // One Wikipedia page, then the other engines, then Wikipedia's next page: a second page never
   // pushes out a DuckDuckGo answer or the user's SearXNG.
-  if (!opts.news) return mergeSources([wiki[0] ?? null, ddg, sx, wiki.slice(1)]);
+  if (!opts.news)
+    return mergeSources(
+      [wiki[0] ?? null, figures, ddg, results.slice(0, 2), sx, wiki.slice(1), results.slice(2)],
+      opts.deep ? MAX_SOURCES * 3 : MAX_SOURCES,
+    );
   const news = interleave([events, gd.slice(0, 2), feedItems]);
   return mergeSources([news, wiki, ddg, sx], MAX_SOURCES + 2);
 }

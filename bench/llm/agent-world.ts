@@ -7,6 +7,7 @@
  */
 import type { Item } from '@/engine/agent-logic';
 import { tripText } from '@/engine/trip-logic';
+import { linksText } from '@/engine/links-logic';
 
 export const NOW = new Date(2026, 10, 28, 10, 0); // Saturday 28 November 2026, 10:00
 const DAY = 86_400_000;
@@ -214,6 +215,19 @@ export function simTool(
         NOW,
       );
       return { text: t ?? 'Where do you want to go?', items: [] };
+    }
+    case 'links': {
+      sim.effects.push({ tool, args, attach: [] });
+      const t = linksText(
+        {
+          kind: str(args.kind),
+          query: str(args.query),
+          near: str(args.near),
+          when: str(args.when),
+        },
+        NOW,
+      );
+      return { text: t ?? 'What do you want to find?', items: [] };
     }
     case 'date':
       return { text: '27 days until 25 December.', items: [] };

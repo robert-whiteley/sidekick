@@ -106,6 +106,8 @@ const SHORT: Record<string, string> = {
   date: 'dates, weekdays, days between',
   navigate: 'start live directions to one place',
   trip: 'links for one leg, used once per leg: flights, train, drive, walk (gives links)',
+  links:
+    'links for a table, hotel, tickets, price, trade, takeaway, parking, recipe, film (gives links)',
   call: 'phone someone',
 };
 
@@ -390,6 +392,17 @@ const stepJson = (st: PlanStep) =>
     do: st.do,
   });
 
+/**
+ * A step that gave links (trip, links) is seen as its title and "links ready": the addresses ate
+ * the line, so the next step saw one leg's long links and nothing of what was still to do (bench:
+ * the loop stopped after the first leg of a journey).
+ */
+export function linksSaid(text: string): string {
+  if (!/\]\(https?:\/\//.test(text)) return text;
+  const title = /^\*\*([^*]+?):?\*\*/.exec(text)?.[1]?.trim();
+  return title ? `${title}: links ready` : 'links ready';
+}
+
 /** One line of what a step gave: its words (cut short) and how many photos or files. */
 export function observed(d: Done): string {
   const kept = d.items.filter((i) => i.kind !== 'text');
@@ -398,7 +411,7 @@ export function observed(d: Done): string {
     .map((i) => i.name)
     .filter(Boolean)
     .join(', ');
-  const text = d.text.replace(/\s+/g, ' ').trim().slice(0, 160);
+  const text = linksSaid(d.text.replace(/\s+/g, ' ').trim()).slice(0, 160);
   if (d.state && d.state !== 'done' && d.state !== 'waiting') return d.state;
   return (
     [

@@ -44,7 +44,7 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   [
     'trip',
     'How do I get from London to Edinburgh by train on Sunday?',
-    { by: 'transit', from: /london/i, to: /edinburgh/i },
+    { by: /^(train|transit)$/, from: /london/i, to: /edinburgh/i },
   ],
   ['trip', 'Drive from here to Birmingham Airport', { by: /^(drive)?$/, to: /birmingham/i }],
   [
@@ -52,6 +52,20 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
     'Flights tomorrow from Birmingham to Nuremberg',
     { by: /^(flight)?$/, from: /birmingham/i, to: /nuremberg|nue/i, when: /tomorrow/i },
   ],
+  [
+    'links',
+    'Find me an Italian restaurant in Leamington for Saturday',
+    { kind: 'restaurant', near: /leamington/i },
+  ],
+  ['links', 'I need a hotel in Lisbon for tomorrow night', { kind: 'hotel', near: /lisbon/i }],
+  ['links', 'Get me tickets for Coldplay in Birmingham', { kind: 'event', query: /coldplay/i }],
+  ['links', 'Compare prices for a Dyson V15 vacuum', { kind: 'shopping', query: /dyson/i }],
+  ['links', 'Find a plumber near Rugby', { kind: 'service', query: /plumber/i, near: /rugby/i }],
+  ['links', 'Order a curry takeaway', { kind: 'takeaway', query: /curry/i }],
+  ['links', 'Where can I park near the NEC?', { kind: 'parking', near: /nec/i }],
+  ['links', 'EV charging points near Warwick', { kind: 'charging', near: /warwick/i }],
+  ['links', 'A good lamb tagine recipe', { kind: 'recipe', query: /tagine/i }],
+  ['links', 'Where can I watch Dune?', { kind: 'film', query: /dune/i }],
   ['recap', 'Give me a recap of yesterday'],
   ['research', 'Research the best heat pumps for a small flat'],
   ['reply_message', 'Reply to Ana that I will be there at six'],
@@ -585,12 +599,36 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['look', 'Did I pick anything up?', { earlier: true }],
 ];
 
+// Only asking whether Sidekick can do it, sorted to the feature's tool (the capability phrasings
+// the sorter still gets wrong): the argument step must answer {"help":true}, a made-up request
+// for each tool, in different words. A request to do the thing must never be answered so.
+const CAN: [string, string][] = [
+  ['alarm', 'Can you set alarms?'],
+  ['alarm', 'Are you able to wake me up in the morning?'],
+  ['make_picture', 'Can you draw pictures?'],
+  ['make_picture', 'Are you able to generate images?'],
+  ['edit_photo', 'Can you edit photos?'],
+  ['translate', 'Are you able to translate Spanish for me?'],
+  ['translate', 'Do you speak French?'],
+  ['health', 'Can you read my step count?'],
+  ['routine', 'Can you do things for me on a schedule?'],
+  ['reminder', 'Is it possible for you to remind me about things?'],
+  ['event', 'Could you add things to my calendar?'],
+  ['call', 'Can you phone people for me?'],
+  ['email', 'Are you able to send emails?'],
+  ['timer', 'Do you do timers?'],
+  ['trip', 'Can you help me plan a trip?'],
+  ['links', 'Can you find me restaurants?'],
+];
+
 type Item = {
   id: string;
   q: string;
   spec: ToolSpec;
   want?: Record<string, unknown>;
   previous?: Previous;
+  /** The request only asks whether Sidekick can: the right reply is {"help":true}. */
+  help?: boolean;
 };
 
 function items(): Item[] {
@@ -601,9 +639,10 @@ function items(): Item[] {
     tool: string,
     want?: Record<string, unknown>,
     previous?: Previous,
+    help?: boolean,
   ) => {
     const spec = toolByName(tool);
-    if (spec) out.push({ id, q, spec, want, previous });
+    if (spec) out.push({ id, q, spec, want, previous, help });
   };
   for (const c of CASES)
     for (const r of c.route.split('|'))
@@ -613,6 +652,7 @@ function items(): Item[] {
     for (const w of c.want.split('|'))
       if (w.startsWith('do:')) add(`${c.id}:${w.slice(3)}`, c.q, w.slice(3));
   EXTRA.forEach(([t, q, want, previous], i) => add(`x${i}:${t}`, q, t, want, previous));
+  CAN.forEach(([t, q], i) => add(`can${i}:${t}`, q, t, undefined, undefined, true));
   return out;
 }
 
@@ -636,6 +676,9 @@ test('fill', async () => {
       const call = parseFillReply(reply, it.spec.name);
       if (!call) return { reply, error: 'unparsed' };
       if (call.tool === 'none') return { reply, error: 'none' };
+      // Asking whether it can: right for a CAN case, and wrong for a request to do the thing.
+      if (call.tool === 'help') return { reply, error: it.help ? '' : 'asked whether it can' };
+      if (it.help) return { reply, error: 'did not say it only asks whether it can' };
       // As fillTool does (contacts here are made up).
       if (it.spec.name === 'message') {
         const split = await splitSharedContact(call.args, async (n) => BENCH_CONTACTS(n));
@@ -647,7 +690,7 @@ test('fill', async () => {
     let r = await tryOnce(fillPrompt(it.q, now, it.spec, it.previous));
     const first = r.error;
     const firstReply = first ? r.reply.trim().slice(0, 200) : undefined;
-    if (r.error && r.error !== 'none' && r.error !== TO_USER) {
+    if (r.error && r.error !== 'none' && r.error !== TO_USER && !it.help) {
       const firstArgs = (r as { args?: Record<string, unknown> }).args;
       r = await tryOnce(fillRetryPrompt(it.q, now, it.spec, r.error, it.previous));
       // As fillTool does: the first reply's right arguments stay.

@@ -40,7 +40,7 @@ import {
   reportPrompt,
   reportSources,
   RESEARCH_NO_INTERNET,
-  RESEARCH_NOTHING,
+  researchNothing,
   RESEARCH_OFFLINE,
   searchesWithin,
   siteName,
@@ -49,6 +49,7 @@ import {
   wikipediaSearchUrl,
   wikipediaTitle,
 } from './research-logic';
+import { langOfQuery } from './sources-logic';
 
 /** Characters of pages and articles read since the app started (deep research's data budget). */
 let fetched = 0;
@@ -152,15 +153,15 @@ export async function researchSearch(
   get: Get = { json: (u, t) => fetchJson(u, t), text: (u) => fetchText(u) },
 ): Promise<WebSource[]> {
   const [base, wiki] = await Promise.all([
-    searchWeb(query, opts, get).catch(() => [] as WebSource[]),
+    searchWeb(query, { ...opts, deep: true }, get).catch(() => [] as WebSource[]),
     opts.news && !topicWords(query).length
       ? Promise.resolve([] as WebSource[])
       : get
-          .json(wikipediaSearchUrl(query))
-          .then((j) => parseWikipediaSearch(j))
+          .json(wikipediaSearchUrl(langOfQuery(query).words, 3, langOfQuery(query).lang))
+          .then((j) => parseWikipediaSearch(j, langOfQuery(query).lang))
           .catch(() => [] as WebSource[]),
   ]);
-  return mergeSources([base, wiki], 6);
+  return mergeSources([base, wiki], 9);
 }
 
 /** One research run's searches reached a server (reset at the start of each run). */
@@ -357,7 +358,7 @@ export async function research(
   );
   // The early search used the plan's whole budget (a short Wikimedia minute): nothing more.
   if (early && wikiLeft() < WIKI_PER_SEARCH + 1) more.length = 0;
-  if (!early && !more.length) return say(RESEARCH_NOTHING);
+  if (!early && !more.length) return say(researchNothing(topic));
   queries.push(...more);
   unanswered += more.length;
   plannedSent = more.length;
@@ -379,7 +380,7 @@ export async function research(
   // No server answered at all: it waits and runs once back online, like being offline (phone
   // check, 28 Nov: with Sidekick's network blocked it said "I couldn't find anything online").
   if (!found.length && deps.unreachable?.()) return { ...say(RESEARCH_NO_INTERNET), offline: true };
-  if (!found.length) return say(RESEARCH_NOTHING);
+  if (!found.length) return say(researchNothing(topic));
 
   // 3. Read: what is still being read, then the snippets of results left over (Wikipedia pages
   // past the budget, places left), with no request.
@@ -399,7 +400,7 @@ export async function research(
 
   // 4. Write: one pass over the best passages, within the model's window.
   const picked = pickPassages(pages, topic);
-  if (!picked.length) return say(RESEARCH_NOTHING);
+  if (!picked.length) return say(researchNothing(topic));
   onStatus(progress.writing(picked.length));
   const t3 = Date.now();
   const web = reportSources(picked);

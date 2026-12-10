@@ -12,7 +12,16 @@
  * skyscanner.net. docs/research/integrations-strategy.md lists them.
  */
 
-export const TRIP_BY = ['any', 'flight', 'drive', 'transit', 'walk', 'cycle'] as const;
+export const TRIP_BY = [
+  'any',
+  'flight',
+  'train',
+  'coach',
+  'drive',
+  'transit',
+  'walk',
+  'cycle',
+] as const;
 export type TripBy = (typeof TRIP_BY)[number];
 
 export type TripArgs = { to: string; from?: string; by?: string; when?: string };
@@ -91,6 +100,18 @@ export function skyscannerUrl(from: string, to: string, isoDay: string | null): 
 export const rome2rioUrl = (from: string, to: string) =>
   `https://www.rome2rio.com/s/${enc(clean(from))}/${enc(clean(to))}`;
 
+/** Trainline's page of times between two towns (its addresses are the names with hyphens). */
+export const trainlineUrl = (from: string, to: string) => {
+  const slug = (s: string) =>
+    clean(s)
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  return `https://www.thetrainline.com/train-times/${slug(from)}-to-${slug(to)}`;
+};
+
 const link = (label: string, url: string) => `[${label}](${url})`;
 
 /**
@@ -115,6 +136,20 @@ export function tripLeg(a: TripArgs, now: Date): string | null {
     ];
     return `**Flights ${route}, ${day.label}:** ${links.join(' · ')}`;
   }
+  if (by === 'train' || by === 'coach') {
+    const day = tripDay(a.when, now);
+    const words = by === 'train' ? 'Trains' : 'Coaches';
+    const links = [
+      ...(by === 'train' && from ? [link('Trainline', trainlineUrl(from, to))] : []),
+      link(`Public transport in Google Maps`, mapsUrl(from, to, 'transit')),
+      ...(from ? [link('All ways on Rome2Rio', rome2rioUrl(from, to))] : []),
+      link(
+        `Search ${by} tickets`,
+        `https://www.google.com/search?q=${enc(`${by} ${from ? `from ${from} ` : ''}to ${to} ${day.label}`)}`,
+      ),
+    ];
+    return `**${words} ${route}, ${day.label}:** ${links.join(' · ')}`;
+  }
   if (by === 'any') {
     return (
       `**Ways ${route}:** ${link('Public transport', mapsUrl(from, to, 'transit'))} · ` +
@@ -131,7 +166,7 @@ export function tripLeg(a: TripArgs, now: Date): string | null {
 export function tripText(a: TripArgs, now: Date): string | null {
   const leg = tripLeg(a, now);
   if (!leg) return null;
-  const search = a.by === 'flight' || !a.by || a.by === 'any';
+  const search = ['flight', 'train', 'coach', 'any'].includes(a.by ?? 'any') || !a.by;
   return search
     ? `${leg}\nTimes and prices show on those pages; nothing is booked from here.`
     : leg;

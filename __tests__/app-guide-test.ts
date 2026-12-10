@@ -333,7 +333,8 @@ describe('the prompt part', () => {
     // prompt-sizes-test.ts.
     // 6480 with the phone's state and controls, Sidekick's own state (5 Dec) and Live captions; 6776 with the camera's controls and shots by asking and meeting notes.
     // 7218 with the whole top bar and bottom row named and a trip line (10 Dec).
-    expect(aboutAppPart(android).length).toBeLessThan(7420);
+    expect(aboutAppPart(android).length).toBeLessThan(7460);
+    // 7446 with the links line (10 Dec, general assistant).;
   });
 
   it('brings only the half the model said the question is about', () => {
