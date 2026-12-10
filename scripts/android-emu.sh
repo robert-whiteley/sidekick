@@ -450,6 +450,25 @@ flow_two_photos() {
   return $fail
 }
 
+# voice_chat_ui: voice chat opened and closed (the emulator has no voice): one compact status line,
+# no second "Listening 0:12" line, no popup at the top, and the round button is the way out
+# (owner's build 32). Run by name: `-f flows=voice_chat_ui`.
+flow_voice_chat_ui() {
+  local fail=0
+  tap '^Voice chat$' || return 1
+  sleep 8
+  shot voice_chat_on
+  has 'Voice chat: (listening|thinking|speaking)' || { note 'voice chat: no status line'; fail=1; }
+  has 'Listening [0-9]+:[0-9][0-9]' && { note 'voice chat: a second Listening 0:12 line'; fail=1; }
+  has 'we talk back and forth' && { note 'voice chat: the intro popup'; fail=1; }
+  has "didn.t catch that" && { note 'voice chat: a false didn.t catch that'; fail=1; }
+  tap '^Stop voice chat$' || { note 'voice chat: no Stop on the round button'; fail=1; }
+  sleep 3
+  shot voice_chat_off
+  has 'Voice chat: (listening|thinking|speaking)' && { note 'voice chat: still shown after Stop'; fail=1; }
+  return $fail
+}
+
 # expect_tick: a to-do added, then ticked off by name (docs/BENCH.md, "What people expect of an
 # assistant"): the reply says it is done, not what Sidekick did earlier (the activity tool).
 # Run by name: `-f flows=expect_tick` on android-emu/expect-tick.
