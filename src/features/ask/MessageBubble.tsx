@@ -317,6 +317,7 @@ const Bubble = memo(function Bubble({
       {!user && m.failed && !m.pending ? (
         <ReplyError message={m.failed.message} theme={theme} />
       ) : null}
+      {!user && m.task ? <TaskChip taskId={m.task.id} theme={theme} /> : null}
       {versionsOnly ? (
         <View style={styles.actions}>
           <VersionSwitch m={m} theme={theme} onAction={onAction} />
@@ -349,7 +350,6 @@ const Bubble = memo(function Bubble({
           </AppText>
         </Tappable>
       ) : null}
-      {!user && m.task ? <TaskChip taskId={m.task.id} theme={theme} /> : null}
       {!user && !m.pending && m.link ? (
         <Tappable
           feedback="dim"

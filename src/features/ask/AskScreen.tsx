@@ -423,7 +423,8 @@ export function AskScreen({
           {
             id: p.id,
             role: 'assistant',
-            text: p.text,
+            // Handed off here: the line that the removed done chip carried is the result's words.
+            text: p.text || (handedOffHere(m, p.taskId) ? p.line : ''),
             at: p.at,
             // The handoff words already carry the task's one element, which turns to done by
             // itself: a second chip here would say it twice.
