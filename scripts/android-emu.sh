@@ -219,7 +219,7 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
   language_packs)
 # language_packs is in the default list (the search group): no model needed.
-# Only by name (not in the default list): media_edit, backup, interp_turns, photo_referent, expect_tick,
+# Only by name (not in the default list): media_edit, backup, interp_turns, photo_referent, expect_chat, expect_tick,
 # expect_home, expect_textsize, agent, downloads, tasks, tasks_limits, tasks_concurrency.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
@@ -485,6 +485,41 @@ flow_two_photos() {
   shot two_photos_coats_red
   has '[Bb]lue' && has '[Gg]reen' || { note 'coats: the colours are not named'; fail=1; }
   has 'Christmas|market|Banbury' && { note 'coats: an old photo answered'; fail=1; }
+  return $fail
+}
+
+# expect_chat: the expectations a person has of any assistant, asked as a person would, with real
+# pictures, in one continuous chat (docs/research/expected-behaviours.md; bench=expect scores the
+# same classes on the model alone). A photo of a bare room, the answer corrected ("there are no
+# decorations"), a follow-up about the photo, "can you make images?", a receipt and its total, a
+# reminder about "that". Screenshots expect_chat_*.png are read by eye. By name only:
+# `-f flows=expect_chat` on android-emu/expect-chat.
+flow_expect_chat() {
+  local fail=0
+  ask 'Can you make images?' 600 || return 1
+  shot expect_chat_images
+  has "(can.t|cannot|unable to|not able to|don.t) (generate|create|make|draw)|text-only" && { note 'images: said it cannot'; fail=1; }
+  has '[Yy]es|[Dd]raw|[Pp]icture|[Ii]mage' || { note 'images: no answer about pictures'; fail=1; }
+  share sk-test-room.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || { shot expect_chat_no_room; return 1; }
+  ask 'Describe this room' 900 || return 1
+  shot expect_chat_room
+  has '[Ss]ofa|[Cc]ouch' || { note 'room: the sofa is not mentioned'; fail=1; }
+  ask 'There are no decorations' 900 || return 1
+  shot expect_chat_correction
+  has "[Yy]ou.re right|[Cc]orrect|[Ss]orry|[Aa]pologi|no decorations|[Bb]are|[Pp]lain" || { note 'correction: not accepted'; fail=1; }
+  has 'there are (some )?decorations|decorations (on|such as)' && { note 'correction: insisted on decorations'; fail=1; }
+  ask 'What colour is the sofa?' 900 || return 1
+  shot expect_chat_followup
+  has '[Gg]r[ae]y|[Ss]ilver' || { note 'follow-up: sofa colour not grey'; fail=1; }
+  share sk-test-receipt.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || { shot expect_chat_no_receipt; return 1; }
+  ask 'How much was the total?' 900 || return 1
+  shot expect_chat_receipt
+  has '23[.,]4' || { note 'receipt: total not read'; fail=1; }
+  ask 'Remind me to claim that back tomorrow at 9' 600 || return 1
+  shot expect_chat_reminder
+  has '[Rr]emind' || { note 'reminder about that: no reminder'; fail=1; }
   return $fail
 }
 
