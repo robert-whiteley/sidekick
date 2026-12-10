@@ -3170,18 +3170,6 @@ requirements:
       - 'file: src/video/timeline.ts'
       - 'branch: claude/video-tasks'
     note: 'Found missing in the 9 Dec requirements pass. Measure per-frame cost on the Pixel, then add a change check ahead of the embedder (branch claude/video-tasks has the related counting work).'
-  - id: chat-earlier-stays-put
-    req: 'Tapping "Earlier conversation" only makes the earlier messages available above; the visible position does not move (the user scrolls up themselves)'
-    source: '2026-12-10'
-    kind: app
-    status: needs-device
-    evidence:
-      - 'test: __tests__/chat-fixes-1210-test.tsx'
-      - 'retest: docs/retest/chat-fixes-1210.md'
-    device: 'docs/retest/chat-fixes-1210.md: 1. **[DEVICE: Pixel, a chat older than 4 hours]**'
-    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
-  - id: chat-send-now-no-loss
-    req: '"Send now" and Edit on a queued message never overwrite or lose text: queued messages are added, a typed draft is kept, an emptied box does not delete the message'
   - id: img-multi-photo-judgement
     req: 'Two or more photos sent in one message can be compared and judged for taste: the model is shown the pictures again with a note about each, and gives an opinion with reasons'
     source: '2026-12-10 (owner)'
@@ -3276,11 +3264,6 @@ requirements:
     kind: app
     status: done
     evidence:
-      - 'test: __tests__/chat-fixes-1210-test.tsx'
-      - 'retest: docs/retest/chat-fixes-1210.md'
-    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
-  - id: composer-field-own-row
-    req: 'Composer: the text field is its own full-width row above the row of buttons (camera, attach, mic, voice chat)'
       - 'test: __tests__/camera-ui-test.tsx'
       - 'file: src/features/ask/AskCameraView.tsx'
       - 'file: src/engine/camera-ui-logic.ts'
@@ -3288,6 +3271,53 @@ requirements:
       - 'retest: docs/retest/feat-camera-ui.md'
   - id: app-camera-gestures
     req: 'Camera gestures: pinch to zoom (smooth, clamped to the lens), tap to focus and meter with a ring and a brightness slider, double tap to flip, haptic tick on capture'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/camera-ui-test.tsx'
+      - 'file: src/engine/camera-ui-logic.ts'
+    device: 'docs/retest/feat-camera-ui.md: Gestures'
+    note: 'The gesture logic is tested; fingers and a real lens need a phone. Lenses (0.5×, 2×, telephoto) likewise.'
+  - id: app-camera-volume-shutter
+    req: 'The volume key works as the shutter in the camera'
+    source: '2026-12-10'
+    kind: app
+    status: open
+    evidence:
+      - 'file: src/features/ask/AskCameraView.tsx'
+    note: 'Not built: React Native has no volume-key event and the native module has no key hook; needs a MainActivity key listener (Android) and a volume observer (iPhone), checked on a phone.'
+  - id: app-overlay-surfaces-standard
+    req: 'The other full-screen and overlay surfaces follow the same rules: the moment viewer (photo and video), Erase, the crop screen and the Live camera view have icon buttons with spacing, no overlap and no rows of text buttons'
+    source: '2026-12-10'
+    kind: app
+    status: done
+    evidence:
+      - 'file: src/features/media/MomentPlayer.tsx'
+      - 'file: src/app/erase.tsx'
+      - 'file: src/features/ask/ScreenCrop.tsx'
+      - 'retest: docs/retest/feat-camera-ui.md'
+  - id: chat-earlier-stays-put
+    req: 'Tapping "Earlier conversation" only makes the earlier messages available above; the visible position does not move (the user scrolls up themselves)'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/chat-fixes-1210-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 1. **[DEVICE: Pixel, a chat older than 4 hours]**'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: chat-send-now-no-loss
+    req: '"Send now" and Edit on a queued message never overwrite or lose text: queued messages are added, a typed draft is kept, an emptied box does not delete the message'
+    source: '2026-12-10'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/chat-fixes-1210-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: composer-field-own-row
+    req: 'Composer: the text field is its own full-width row above the row of buttons (camera, attach, mic, voice chat)'
     source: '2026-12-10'
     kind: app
     status: needs-device
@@ -3319,20 +3349,6 @@ requirements:
     note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
   - id: chat-never-reshow-posted-photo
     req: 'A photo the user posted is never pasted into a later answer; only photos recalled from memory or search are shown in answers'
-      - 'test: __tests__/camera-ui-test.tsx'
-      - 'file: src/engine/camera-ui-logic.ts'
-    device: 'docs/retest/feat-camera-ui.md: Gestures'
-    note: 'The gesture logic is tested; fingers and a real lens need a phone. Lenses (0.5×, 2×, telephoto) likewise.'
-  - id: app-camera-volume-shutter
-    req: 'The volume key works as the shutter in the camera'
-    source: '2026-12-10'
-    kind: app
-    status: open
-    evidence:
-      - 'file: src/features/ask/AskCameraView.tsx'
-    note: 'Not built: React Native has no volume-key event and the native module has no key hook; needs a MainActivity key listener (Android) and a volume observer (iPhone), checked on a phone.'
-  - id: app-overlay-surfaces-standard
-    req: 'The other full-screen and overlay surfaces follow the same rules: the moment viewer (photo and video), Erase, the crop screen and the Live camera view have icon buttons with spacing, no overlap and no rows of text buttons'
     source: '2026-12-10'
     kind: app
     status: done
@@ -3498,7 +3514,3 @@ requirements:
     evidence:
       - 'test: __tests__/ui-no-button-rows-test.ts'
     note: 'Guard added with the owner phone test fixes of build 32.'
-      - 'file: src/features/media/MomentPlayer.tsx'
-      - 'file: src/app/erase.tsx'
-      - 'file: src/features/ask/ScreenCrop.tsx'
-      - 'retest: docs/retest/feat-camera-ui.md'
