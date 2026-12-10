@@ -7,6 +7,7 @@
 import {
   abilityLines,
   capability,
+  needNotes,
   NEED_KINDS,
   aboutAppPart,
   feedbackPart,
@@ -296,6 +297,20 @@ describe('a capability question ("can you make images, edit photos?") is answere
     expect(capability('edit_photo', android)?.state).toBe('ready');
     expect(capability('edit_photo', { ...android, os: 'ios' })?.says).not.toMatch(/erase/);
     expect(capability('routine', { ...android, os: 'ios' })?.state).toBe('unavailable');
+  });
+});
+
+describe('what an answer about the app left out', () => {
+  it('adds the download offer when the answer speaks of a feature waiting on one', () => {
+    const a = 'I can generate pictures you ask for, and I can edit images like cropping.';
+    expect(needNotes(a, android)).toEqual([
+      expect.stringMatching(/needs a one-time 0\.7 GB download.*Want me to start it/),
+    ]);
+    // Already said, installed, off the phone, or not about it: nothing added.
+    expect(needNotes('Pictures need the download first.', android)).toEqual([]);
+    expect(needNotes(a, { ...android, pictureModel: true })).toEqual([]);
+    expect(needNotes(a, { ...android, os: 'ios' })).toEqual([]);
+    expect(needNotes('I can set alarms and timers.', android)).toEqual([]);
   });
 });
 

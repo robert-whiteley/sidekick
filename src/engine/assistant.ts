@@ -138,7 +138,8 @@ import { liveCameraOn } from './live-camera';
 import { captionsHeard, captionsOn } from './captions-state';
 import { captionsContext } from './captions-logic';
 import { cameraViewLine } from './camera-view';
-import { aboutAppNow, feedbackNow } from './about-app';
+import { aboutAppNow, feedbackNow, guideState } from './about-app';
+import { needNotes } from './app-guide';
 import { askFramePath } from './live-context';
 import { latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
@@ -2796,6 +2797,12 @@ async function answerRequest(
         if (yes) offer();
       })
       .catch(() => {});
+  }
+
+  // A question about the app: what the answer left out about a download its feature waits on.
+  if (aboutApp && text.trim()) {
+    const notes = needNotes(text, guideState());
+    if (notes.length) text = `${text.trimEnd()}\n\n${notes.join(' ')}`;
   }
 
   return {

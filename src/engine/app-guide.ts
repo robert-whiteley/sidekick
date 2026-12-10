@@ -291,8 +291,13 @@ export type GuideAbility = {
 
 /** What stands between a feature and the user now: the kind says what to offer. */
 export const NEED_KINDS = ['download', 'permission', 'setting', 'unavailable'] as const;
-export type Need = { kind: (typeof NEED_KINDS)[number]; what: string };
-const need = (kind: Need['kind'], what: string): Need => ({ kind, what });
+export type Need = {
+  kind: (typeof NEED_KINDS)[number];
+  what: string;
+  /** What the user is told, in words of their own, when an answer left the need out. */
+  offer?: string;
+};
+const need = (kind: Need['kind'], what: string, offer?: string): Need => ({ kind, what, offer });
 
 /** A feature's state on this platform now: ready, or the kind of thing it waits for. */
 export type Capability = {
@@ -368,6 +373,7 @@ export const CAN_DO: GuideAbility[] = [
         : need(
             'download',
             'NOT DOWNLOADED YET (one-time, 0.7 GB): say so and offer it, Settings → Make pictures',
+            'Drawing pictures needs a one-time 0.7 GB download (Settings → Make pictures). Want me to start it?',
           ),
   },
   {
@@ -572,6 +578,27 @@ export function capability(tool: string, s: GuideState): Capability | null {
   const says = s.os === 'ios' && typeof a.ios === 'string' ? a.ios : a.says;
   const n = a.needs?.(s);
   return n ? { tool, state: n.kind, says, what: n.what } : { tool, state: 'ready', says };
+}
+
+/**
+ * What an answer about the app left out: for each ability that waits on a download, its offer when
+ * the answer speaks of it (shares a long word with the ability's line or tool names) and does not
+ * mention a download. Read from CAN_DO and the state, so a new tool with a need is covered.
+ */
+export function needNotes(answer: string, s: GuideState): string[] {
+  if (/download/i.test(answer)) return [];
+  const have = answer.toLowerCase();
+  const out: string[] = [];
+  for (const a of CAN_DO) {
+    const n = s.os === 'ios' && a.ios === false ? null : a.needs?.(s);
+    if (!n || n.kind !== 'download' || !n.offer) continue;
+    const words = `${a.says} ${a.tools.join(' ').replace(/_/g, ' ')}`
+      .toLowerCase()
+      .split(/[^a-z]+/)
+      .filter((w) => w.length >= 6);
+    if (words.some((w) => have.includes(w.slice(0, 6)))) out.push(n.offer);
+  }
+  return out;
 }
 
 /** What the iPhone app leaves out, said so the model doesn't offer it. */
