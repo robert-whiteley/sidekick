@@ -3170,3 +3170,42 @@ requirements:
       - 'file: src/video/timeline.ts'
       - 'branch: claude/video-tasks'
     note: 'Found missing in the 9 Dec requirements pass. Measure per-frame cost on the Pixel, then add a change check ahead of the embedder (branch claude/video-tasks has the related counting work).'
+  - id: app-camera-ui-standard
+    req: 'The full-screen camera is laid out like a camera app (Google Camera, iOS Camera): full-bleed preview, close and toggles at the top, zoom pill, modes row and shutter row (gallery, big shutter, flip) at the bottom, translucent round secondary buttons, 48 dp targets, safe areas, no overlap, labels and all languages, photo review with Use and Retake'
+    source: '2026-12-10'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/camera-ui-test.tsx'
+      - 'file: src/features/ask/AskCameraView.tsx'
+      - 'file: src/engine/camera-ui-logic.ts'
+      - 'flow: camera_ui'
+      - 'retest: docs/retest/feat-camera-ui.md'
+  - id: app-camera-gestures
+    req: 'Camera gestures: pinch to zoom (smooth, clamped to the lens), tap to focus and meter with a ring and a brightness slider, double tap to flip, haptic tick on capture'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/camera-ui-test.tsx'
+      - 'file: src/engine/camera-ui-logic.ts'
+    device: 'docs/retest/feat-camera-ui.md: Gestures'
+    note: 'The gesture logic is tested; fingers and a real lens need a phone. Lenses (0.5×, 2×, telephoto) likewise.'
+  - id: app-camera-volume-shutter
+    req: 'The volume key works as the shutter in the camera'
+    source: '2026-12-10'
+    kind: app
+    status: open
+    evidence:
+      - 'file: src/features/ask/AskCameraView.tsx'
+    note: 'Not built: React Native has no volume-key event and the native module has no key hook; needs a MainActivity key listener (Android) and a volume observer (iPhone), checked on a phone.'
+  - id: app-overlay-surfaces-standard
+    req: 'The other full-screen and overlay surfaces follow the same rules: the moment viewer (photo and video), Erase, the crop screen and the Live camera view have icon buttons with spacing, no overlap and no rows of text buttons'
+    source: '2026-12-10'
+    kind: app
+    status: done
+    evidence:
+      - 'file: src/features/media/MomentPlayer.tsx'
+      - 'file: src/app/erase.tsx'
+      - 'file: src/features/ask/ScreenCrop.tsx'
+      - 'retest: docs/retest/feat-camera-ui.md'

@@ -430,6 +430,32 @@ const table: Record<string, string> = {
     'Legendas no ecrã da fala ou do som do telemóvel, agora mesmo. Não são guardadas como o contexto.',
   'Nothing in this chat is saved while it is on':
     'Enquanto estiver ligado, nada deste chat é guardado',
+  Brightness: 'Brilho',
+  'Choose from the gallery': 'Escolher da galeria',
+  'Flash off': 'Flash desligado',
+  'Flash on': 'Flash ligado',
+  'Flash when it is dark': 'Flash com pouca luz',
+  'Grid lines': 'Grelha',
+  Light: 'Lanterna',
+  'Photo mode': 'Modo foto',
+  'Recording {time}': 'A gravar {time}',
+  Retake: 'Repetir',
+  'Self-timer off': 'Temporizador desligado',
+  'Self-timer {n} seconds': 'Temporizador de {n} segundos',
+  'Start filming': 'Começar a gravar',
+  'Telephoto camera': 'Teleobjetiva',
+  'The photo waits for you to use it or retake it. Hold to save it to memory with a voice note instead.':
+    'A foto espera que a use ou a repita. Mantenha premido para a guardar na memória com uma nota de voz.',
+  'The photo you took': 'A foto tirada',
+  'Use photo': 'Usar foto',
+  'Use the back camera': 'Usar a câmara traseira',
+  'Use the front camera': 'Usar a câmara frontal',
+  Video: 'Vídeo',
+  'Video mode': 'Modo vídeo',
+  'Wide camera': 'Câmara ultra grande angular',
+  'Zoom {zoom}': 'Zoom {zoom}',
+  'Drag a box over the part you want to ask about.':
+    'Arraste uma caixa sobre a parte que quer perguntar.',
 };
 
 export default table;
