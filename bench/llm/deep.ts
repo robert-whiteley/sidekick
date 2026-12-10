@@ -193,10 +193,6 @@ test(
     const depsFor = (ask: ResearchDeps['ask'], meter: Meter): DeepDeps => ({
       enabled: () => true,
       online: async () => true,
-      // The kept web answers at once, so the app's own minute window (Wikimedia, rate-limit.ts)
-      // would run dry within a few cases and the later ones would find nothing: not a limit here.
-      wikiLeft: () => 1000,
-      wikiWaitMs: () => 0,
       knownNames: async () => [],
       ask,
       search: async (q, opts) => {
