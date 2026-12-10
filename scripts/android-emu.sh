@@ -455,6 +455,7 @@ flow_two_photos() {
 # (owner's build 32). Run by name: `-f flows=voice_chat_ui`.
 flow_voice_chat_ui() {
   local fail=0
+  A shell pm grant "$PKG" android.permission.RECORD_AUDIO >/dev/null 2>&1
   tap '^Voice chat$' || return 1
   sleep 8
   shot voice_chat_on
