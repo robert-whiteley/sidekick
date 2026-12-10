@@ -367,8 +367,8 @@ const table: Record<string, string> = {
   'Delete a stretch of time': 'Supprimer une période',
   '{n} s': '{n} s',
   '{n} min': '{n} min',
-  'Handing this to a task: {name}, about {time}.':
-    'Je confie cela à une tâche : {name}, environ {time}.',
+  'Handing this to a task: {name}.': 'Je confie cela à une tâche : {name}.',
+  'About {time}': 'Environ {time}',
   'Finding it on your phone': 'Recherche sur le téléphone',
   Writing: 'Rédaction',
   'Looking it up': 'Recherche',

@@ -8,7 +8,7 @@ ReactNativeJS | grep '\[task\]'`).
 Needed: a build with this change, the model loaded, Listen off, Online off.
 
 1. **[DEVICE: handoff]** Ask "Work out 18% of 64 and text the answer to Sam".
-   - Pass: the chat says "Handing this to a task: <name>, about <N> s." with a "See the task" button
+   - Pass: the chat says "Handing this to a task: <name>." with a "See the task" button and small grey "About N s" under it
      within about 10 s of Send (the plan pass and the name: log `[agent] … first steps`, `[task] handed off`).
    - Note the estimate and the real time (`[task] … in N ms`); the first estimates are guesses (14 s a step
      and 7 s a planner pass) and become the phone's own medians after 3 runs of each step.

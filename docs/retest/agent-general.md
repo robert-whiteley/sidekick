@@ -25,3 +25,10 @@ Everyday errands as tappable links, wider keyless search sources, multi-leg plan
 ## Reverse image search
 
 6. **[DEVICE: a Pixel with the Google app]** Send a photo and ask "can you send it to a reverse image search? Does DuckDuckGo do that?". Pass: a Search with Google Lens card whose text says DuckDuckGo has no reverse image search and that the results are read in Google; nothing leaves the phone until the button is tapped. Also "search the web for this picture".
+
+## Task chips, last answer, failures, search engine
+
+7. **[DEVICE: a Pixel, Online on]** Start a research. Pass: the chat line has no time ("about 50 s"); the Tasks chip or screen shows the estimate in small text.
+8. **[DEVICE: a Pixel, Online on]** After the report ask "where did you search, what sources?". Pass: answered at once in the chat, naming the sites and queries of that research; no task is started and the image from earlier is not mentioned.
+9. **[DEVICE: a Pixel, Online on]** Ask for something with no online source and say "estimate if you can't find it". Pass: what was tried, a Search Google link, and a labelled estimate.
+10. **[DEVICE: any phone]** Settings has no search-engine choice; "Search the web in your browser" opens Google.

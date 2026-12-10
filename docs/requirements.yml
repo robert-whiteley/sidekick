@@ -3303,6 +3303,51 @@ requirements:
       - 'file: src/engine/photo-edit-bench.ts'
     device: 'docs/retest/agent-general.md: 6. a Pixel with the Google app'
     note: 'lens_search names reverse image search and web search for a photo; the card says DuckDuckGo has none; four decide cases and four phone-bench cases with a photo.'
+  - id: app-no-estimates-in-messages
+    req: 'Time estimates ("about 50 s", "about 4 minutes") are not in chat messages: a handoff to a task is one short line, and the estimate is small inline info text on the task chip; every handoff and status message is swept for the same'
+    source: '2026-12-10 (owner phone test)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/tasks-logic.ts'
+      - 'file: src/features/tasks'
+      - 'test: __tests__/tasks-logic-test.ts'
+    device: 'docs/retest/agent-general.md: 7. a Pixel, Online on'
+    note: 'Handoff line no longer carries the time; the Tasks screen and chip show it.'
+  - id: app-answer-about-last-answer
+    req: 'Questions about the app''s own last answer ("what sources did you use", "how did you get that", "why did that fail") are answered at once in the chat from a stored record of that answer (sites, addresses, queries, page counts), never as a background task; quick questions about the chat itself never become tasks; the referent is the most recent relevant answer (the research), not an older image'
+    source: '2026-12-10 (owner phone test)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/answer-record.ts'
+      - 'file: src/engine/assistant.ts'
+      - 'test: __tests__/answer-record-test.ts'
+    device: 'docs/retest/agent-general.md: 8. a Pixel, Online on'
+    note: 'Each research or lookup run stores its sources with its answer; the help path reads them.'
+  - id: app-research-failure-honest
+    req: 'When research finds nothing usable, the answer says briefly what was tried (sources and queries), offers a Search Google link for the same query, and, where the request allows, gives a clearly labelled estimate from the model''s own knowledge; an explicit instruction in the request ("estimate if you cannot find it") is honoured'
+    source: '2026-12-10 (owner phone test)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/web/research-logic.ts'
+      - 'file: src/engine/deep-answer.ts'
+      - 'test: __tests__/deep-answer-test.ts'
+    device: 'docs/retest/agent-general.md: 9. a Pixel, Online on'
+    note: 'Replaces the bare "I could not find anything online. Try other words."'
+  - id: app-search-engine-google-only
+    req: 'There is no search-engine setting: links that open a search in the browser are always Google. The app own lookups read the DuckDuckGo Instant Answer API and DuckDuckGo results page invisibly (Google has no free keyless API), described simply in the privacy policy; no user-facing source choice'
+    source: '2026-12-10 (owner phone test)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/web/search-engine.ts'
+      - 'file: src/engine/settings-registry.ts'
+      - 'file: src/content/legal.ts'
+      - 'test: __tests__/search-engine-test.ts'
+    device: 'docs/retest/agent-general.md: 10. any phone'
+    note: 'The Google, DuckDuckGo or Bing setting is removed from the registry, guide, policy and translations.'
   - id: app-where-is-this-bench
     req: 'Where-is-this on a photo is measured on the model with pixels: a street with signs is placed from the clues named, a photo with none says it cannot be told and offers Google Lens'
     source: '2026-12-10 (owner)'

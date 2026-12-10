@@ -173,8 +173,11 @@ export function aboutTime(ms: number): string {
 // ---------- what it says ----------
 
 /** The handoff line in the chat. */
-export const handoffLine = (name: string, estimateMs: number) =>
-  t('Handing this to a task: {name}, about {time}.', { name, time: aboutTime(estimateMs) });
+export const handoffLine = (name: string) => t('Handing this to a task: {name}.', { name });
+
+/** The estimate, as the small muted text beside the task button (never in the message). */
+export const estimateHint = (estimateMs: number) =>
+  t('About {time}', { time: aboutTime(estimateMs) });
 
 /** The words for a step, by the tool's job (the tool itself is the plan's, never the person's words). */
 export function stepLabel(tool: string): string {

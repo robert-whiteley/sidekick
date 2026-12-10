@@ -203,7 +203,7 @@ import { thermalLevel } from './background-budget';
 import { haltedText, runPlan, type StepOutcome } from './agent-run';
 import { chatEnd, chatEntry, onChatWait, setStepBlockedProbe } from './chat-priority';
 import { taskContext } from './task-context';
-import { handOff, handoffLine, namePrompt, NAME_SYSTEM } from './tasks-logic';
+import { estimateHint, handOff, handoffLine, namePrompt, NAME_SYSTEM } from './tasks-logic';
 import { recordStep, setStepLabel, setTaskHost, startTask, taskById, timings } from './tasks';
 import { setNotifyDeps } from './tasks-notify';
 import { GATHERED } from '@/integrations/share-logic';
@@ -263,7 +263,7 @@ export type AnswerResult = {
   card?: ResultCard;
   /** A button under the answer that opens a screen in the app (e.g. the erase brush). */
   /** open: Android opens this original (a found photo or file) in the phone's own app. */
-  link?: { label: string; href: string; open?: string };
+  link?: { label: string; href: string; open?: string; hint?: string };
   /** Read the text out even when answers aren't spoken ("read this screen to me"). */
   speakAloud?: boolean;
   /**
@@ -915,14 +915,14 @@ async function handOffTask(
     offRecord: opts?.offTheRecord ?? getSettings().offTheRecord ?? false,
     single,
   });
-  const line = handoffLine(task.name, task.estimateMs);
+  const line = handoffLine(task.name);
   askTaskNotifications();
   console.log(`[task] handed off: ${plan.length} first step(s), estimate ${task.estimateMs} ms`);
   onText(line);
   return {
     ...blankAnswer(line),
     task: { id: task.id, name: task.name },
-    link: { label: t('See the task'), href: '/tasks' },
+    link: { label: t('See the task'), href: '/tasks', hint: estimateHint(task.estimateMs) },
   };
 }
 
