@@ -122,6 +122,32 @@ describe('3. composer: the text field is its own row above the buttons', () => {
     expect(field).toBeTruthy();
   });
 
+  describe('item 25: nothing the user may still need hides', () => {
+    const cases: [string, Record<string, unknown>][] = [
+      ['typed text', { value: 'hello' }],
+      ['an attachment waiting', { attached: true }],
+      ['an answer running', { answering: true }],
+      ['listening (mic on)', { micOn: true }],
+      ['dictating', { micOn: true, dictating: true, value: 'hi' }],
+      ['voice chat running', { voiceChat: true }],
+      ['large buttons', { large: true }],
+    ];
+    it.each(cases)('keeps camera, attach and voice chat with %s', async (_n, extra) => {
+      await render(<Composer {...props} {...extra} />);
+      for (const l of ['Camera', 'Attach a file']) {
+        const b = screen.getByLabelText(l);
+        expect(b.props.accessibilityState?.disabled).not.toBe(true);
+      }
+      expect(
+        screen.getByLabelText(extra.voiceChat ? 'Stop voice chat' : 'Voice chat'),
+      ).toBeTruthy();
+    });
+    it('shows Send beside the mic once there is text', async () => {
+      await render(<Composer {...props} value="hello" />);
+      expect(screen.getByLabelText('Send')).toBeTruthy();
+    });
+  });
+
   it('has no paperclip inside the field any more', async () => {
     await render(<Composer {...props} />);
     const fieldRow = screen.getByPlaceholderText('Ask Sidekick').parent!.parent!;

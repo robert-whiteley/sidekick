@@ -220,20 +220,18 @@ export function Composer({
         </View>
       </View>
       <View style={[styles.row, { gap: size.gap }]}>
-        {!hasText && !micOn && !voiceChat ? (
-          <Tappable
-            feedback="dim"
-            hitSlop={0}
-            onPress={onCamera}
-            style={[button, { backgroundColor: theme.field }]}
-            accessibilityRole="button"
-            accessibilityLabel={t('Camera')}
-            accessibilityHint={t('Opens the camera full screen to take one photo')}
-          >
-            <Icon name="camera" size={size.icon} color={theme.icon} />
-          </Tappable>
-        ) : null}
-        {onAttach && !large && !micOn ? (
+        <Tappable
+          feedback="dim"
+          hitSlop={0}
+          onPress={onCamera}
+          style={[button, { backgroundColor: theme.field }]}
+          accessibilityRole="button"
+          accessibilityLabel={t('Camera')}
+          accessibilityHint={t('Opens the camera full screen to take one photo')}
+        >
+          <Icon name="camera" size={size.icon} color={theme.icon} />
+        </Tappable>
+        {onAttach ? (
           <Tappable
             feedback="dim"
             hitSlop={0}
@@ -318,7 +316,7 @@ export function Composer({
             color={micOn || micMain ? theme.bg : theme.icon}
           />
         </Tappable>
-        {onVoiceChat && (voiceChat || (!hasText && !micOn && !dictating)) ? (
+        {onVoiceChat ? (
           <Tappable
             feedback="dim"
             hitSlop={0}

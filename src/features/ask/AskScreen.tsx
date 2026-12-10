@@ -11,7 +11,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   AppState,
-  BackHandler,
   KeyboardAvoidingView,
   Modal,
   type NativeScrollEvent,
@@ -172,7 +171,6 @@ import {
   ScrollAnchor,
   visibleFrom,
 } from './fresh-view';
-import { HistorySearch } from './HistorySearch';
 import { loadChatState } from '@/memory/chat-state';
 import {
   FIRST_HISTORY_EXCHANGES,
@@ -488,7 +486,6 @@ export function AskScreen({
     freshFromRef.current = v;
     setFreshFromState(v);
   };
-  const [searching, setSearching] = useState(false);
   /** The message just jumped to, marked for a moment. */
   const [marked, setMarked] = useState<string | null>(null);
   const messageViews = useRef(
@@ -2840,22 +2837,6 @@ export function AskScreen({
     else void ask(undefined, false, m.offRecord, undefined, m);
   };
 
-  /** A suggestion tapped on the empty chat: asked as if typed (not spoken back), queued if busy. */
-  const askSuggestion = (text: string) => {
-    haptic('tap');
-    const at = Date.now();
-    const m: QueuedMessage = {
-      id: `q${at}`,
-      text,
-      at,
-      spoken: false,
-      followUp: false,
-      offRecord: offRecordRef.current,
-    };
-    if (busyRef.current) queueMessage(m, false);
-    else void ask(undefined, false, m.offRecord, undefined, m);
-  };
-
   /**
    * ‹ › on an answer Try again kept versions of: shows the next or previous one, and that one
    * becomes the answer the model's chat and memory hold (chooseAnswerVersion), so a follow-up
@@ -3248,7 +3229,6 @@ export function AskScreen({
    * older than what is on screen, scrolled to and marked for a moment.
    */
   const jumpToMoment = async (momentId: number) => {
-    setSearching(false);
     setFreshFrom(null);
     followRef.current = false;
     setShowJump(true);
@@ -3294,16 +3274,6 @@ export function AskScreen({
     void activateKeepAwakeAsync('chat-live').catch(() => {});
     return () => void deactivateKeepAwake('chat-live').catch(() => {});
   }, [liveMode]);
-
-  // Android back closes the chat search before anything else.
-  useEffect(() => {
-    if (!searching) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setSearching(false);
-      return true;
-    });
-    return () => sub.remove();
-  }, [searching]);
 
   // Back after a few hours: the chat is clean again, as on a fresh open (unless mid-answer).
   useEffect(() => {
@@ -3425,7 +3395,6 @@ export function AskScreen({
   };
 
   // An empty chat: a few things to try (the same ones as the first-run hello).
-  const suggestions = useMemo(() => introMessage().tries, []);
 
   const placeholder = photo
     ? photo.from === 'camera'
@@ -3622,16 +3591,6 @@ export function AskScreen({
                       </AppText>
                     </Tappable>
                   ) : null}
-                  <Tappable
-                    feedback="dim"
-                    onPress={() => setSearching(true)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Search this chat"
-                  >
-                    <AppText variant="bodySmall" style={{ color: theme.faint }}>
-                      Search chat
-                    </AppText>
-                  </Tappable>
                 </View>
               ) : null}
               {items.length === 0 && historyReady ? (
@@ -3647,21 +3606,6 @@ export function AskScreen({
                     <AppText style={{ color: theme.faint }}>
                       Ask anything, or tap the camera.
                     </AppText>
-                    <View style={styles.chips}>
-                      {suggestions.map((t) => (
-                        <Tappable
-                          key={t}
-                          feedback="dim"
-                          style={[styles.chip, { borderColor: theme.border }]}
-                          onPress={() => askSuggestion(t)}
-                          accessibilityRole="button"
-                        >
-                          <AppText variant="bodySmall" style={{ color: theme.text }}>
-                            {t}
-                          </AppText>
-                        </Tappable>
-                      ))}
-                    </View>
                   </View>
                 )
               ) : null}
@@ -3752,13 +3696,6 @@ export function AskScreen({
                 </AppText>
               ) : null}
             </ScrollView>
-            {searching ? (
-              <HistorySearch
-                theme={theme}
-                onOpen={(id) => void jumpToMoment(id)}
-                onClose={() => setSearching(false)}
-              />
-            ) : null}
             {showJump ? (
               <Tappable
                 feedback="dim"
