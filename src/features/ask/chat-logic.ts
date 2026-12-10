@@ -72,6 +72,8 @@ export type ChatMessage = {
   picture?: { prompt: string };
   /** A button under the answer that opens a screen in the app (open: a found original). */
   link?: { label: string; href: string; open?: string };
+  /** A task handed off from this reply: its one element (TaskChip.tsx), beside the handoff words. */
+  task?: { id: string };
   /** A task that ended or needs the user: its compact line above the answer (TaskLine.tsx). */
   taskDone?: TaskDone;
   /** What the reply added or found in another app: a button each, opening it there. */
@@ -532,16 +534,62 @@ export function shouldSpeak(o: { spoken: boolean; headphones: boolean; enabled: 
   return o.enabled && (o.spoken || o.headphones);
 }
 
-/** The stored moments an answer showed: the saved photo it re-read, plus any the engine gives. */
-export function mediaForAnswer(r: {
-  usedPhoto: string | null;
-  sources: { at: number; photoPath: string | null }[];
-  media?: ChatMedia[];
-}): ChatMedia[] | undefined {
-  const out: ChatMedia[] = [...(r.media ?? [])];
+/** Whether a reply in [msgs] handed off task [taskId] (it carries that task's element). */
+export const handedOffHere = (msgs: readonly Pick<ChatMessage, 'task'>[], taskId: string) =>
+  msgs.some((m) => m.task?.id === taskId);
+
+/** A photo the user posted in this chat: shown in their bubble, so never pasted into an answer. */
+export type PostedPhoto = { path: string; at: number };
+
+/** The photos in the user's own bubbles (taken or uploaded), with when each was sent. */
+export function postedPhotos(
+  msgs: readonly Pick<ChatMessage, 'role' | 'media' | 'at'>[],
+): PostedPhoto[] {
+  return msgs.flatMap((m) =>
+    m.role === 'user'
+      ? (m.media ?? [])
+          .filter((x) => x.kind === 'photo' && x.path)
+          .map((x) => ({ path: x.path!, at: m.at }))
+      : [],
+  );
+}
+
+const baseName = (p: string) => p.slice(p.lastIndexOf('/') + 1);
+/** The stored copy of a sent photo is saved within moments of it being sent. */
+const SAME_PHOTO_MS = 30_000;
+
+/** Whether [m] is a photo the user already posted in this chat (same file, or its stored copy). */
+const isPosted = (m: ChatMedia, posted: readonly PostedPhoto[]) =>
+  m.kind === 'photo' &&
+  posted.some(
+    (p) =>
+      p.path === m.path ||
+      (!!m.path && baseName(p.path) === baseName(m.path)) ||
+      (m.momentAt > 0 && Math.abs(m.momentAt - p.at) <= SAME_PHOTO_MS),
+  );
+
+/** [media] without the photos the user already posted in this chat. */
+export const withoutPosted = (media: ChatMedia[], posted: readonly PostedPhoto[]) =>
+  media.filter((m) => !isPosted(m, posted));
+
+/**
+ * The stored moments an answer showed: the saved photo it re-read, plus any the engine gives. A
+ * photo the user posted in this chat is never among them (it is already on screen above the
+ * answer); only a photo recalled from memory or search is shown.
+ */
+export function mediaForAnswer(
+  r: {
+    usedPhoto: string | null;
+    sources: { at: number; photoPath: string | null }[];
+    media?: ChatMedia[];
+  },
+  posted: readonly PostedPhoto[] = [],
+): ChatMedia[] | undefined {
+  const out: ChatMedia[] = withoutPosted(r.media ?? [], posted);
   if (r.usedPhoto && !out.some((m) => m.path === r.usedPhoto)) {
     const src = r.sources.find((s) => s.photoPath === r.usedPhoto);
-    if (src) out.push({ momentAt: src.at, kind: 'photo', path: r.usedPhoto });
+    const m: ChatMedia | null = src ? { momentAt: src.at, kind: 'photo', path: r.usedPhoto } : null;
+    if (m && !isPosted(m, posted)) out.push(m);
   }
   return out.length ? out : undefined;
 }

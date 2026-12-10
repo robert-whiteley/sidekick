@@ -372,7 +372,8 @@ class SidekickNativeModule : Module() {
     // The answer is complete: the follow-up window opens when the last sentence has been heard.
     Function("voiceEnd") { answer: Int -> Voice.end(answer) }
 
-    Function("voiceStop") { Voice.stop() }
+    // The app stops the voice for the person (Stop, the speaker): no follow-up window opens.
+    Function("voiceStop") { Voice.stop(reply = false) }
 
     // A card on screen waits for a yes or no and nothing is said aloud: the follow-up window
     // opens as after a spoken answer, so the owner's spoken reply goes to the card.

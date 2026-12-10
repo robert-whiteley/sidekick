@@ -1,3 +1,4 @@
+import { beginOnlineWork } from './online-work';
 import { Directory, File } from 'expo-file-system';
 import { getNetworkStateAsync, NetworkStateType } from 'expo-network';
 import { Platform } from 'react-native';
@@ -79,6 +80,22 @@ export async function downloadFile(
   cancelled: () => boolean = () => false,
 ): Promise<void> {
   if (isDownloaded(f)) return;
+  // Going offline asks first while this runs, and stops it if the person agrees.
+  let stoppedOffline = false;
+  const end = beginOnlineWork('download', () => (stoppedOffline = true));
+  try {
+    await downloadFileRun(f, onProgress, wifiOnly, () => stoppedOffline || cancelled());
+  } finally {
+    end();
+  }
+}
+
+async function downloadFileRun(
+  f: ModelFile,
+  onProgress: (text: string, fraction: number, waiting?: boolean) => void,
+  wifiOnly: boolean,
+  cancelled: () => boolean,
+): Promise<void> {
   // Never takes the phone under its free-space reserve (what is already fetched counts).
   const part = Platform.OS === 'android' ? SidekickNative.downloadPartBytes(modelPath(f)) : 0;
   guardDownload(Math.max(0, spaceNeeded([f]) - part));

@@ -63,7 +63,6 @@ export async function deepAnswer(
       return {
         ...c.done(handoffLine(started.name, started.estimateMs, !wifi)),
         task: { id: started.id, name: started.name },
-        link: { label: 'See the task', href: '/tasks' },
       };
     }
   }

@@ -3297,3 +3297,220 @@ requirements:
       - 'file: src/app/erase.tsx'
       - 'file: src/features/ask/ScreenCrop.tsx'
       - 'retest: docs/retest/feat-camera-ui.md'
+  - id: chat-earlier-stays-put
+    req: 'Tapping "Earlier conversation" only makes the earlier messages available above; the visible position does not move (the user scrolls up themselves)'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/chat-fixes-1210-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 1. **[DEVICE: Pixel, a chat older than 4 hours]**'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: chat-send-now-no-loss
+    req: '"Send now" and Edit on a queued message never overwrite or lose text: queued messages are added, a typed draft is kept, an emptied box does not delete the message'
+    source: '2026-12-10'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/chat-fixes-1210-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: composer-field-own-row
+    req: 'Composer: the text field is its own full-width row above the row of buttons (camera, attach, mic, voice chat)'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/chat-fixes-1210-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 1. **[DEVICE: Pixel]** Pass: the text field is on its own'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: speaker-stop-opens-no-mic
+    req: 'Stopping a message''s speech (its speaker, the header speaker, Stop) only stops it: no "Listening…", no reply window, no voice-chat turn opens the microphone'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/chat-fixes-1210-test.tsx'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/TurnsTest.kt'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 1. **[DEVICE: Pixel, spoken answers on]**'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: chat-user-photo-no-actions
+    req: "The user's own photo bubbles (taken or uploaded) show no Share / Save to Pictures / Other folder; a photo the assistant shows from memory keeps its actions"
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/photo-bubble-actions-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 1. **[DEVICE: Pixel]** Take a photo with the camera button'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: chat-never-reshow-posted-photo
+    req: 'A photo the user posted is never pasted into a later answer; only photos recalled from memory or search are shown in answers'
+    source: '2026-12-10'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/chat-fixes-1210-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: task-one-chip
+    req: 'A handed-off task is one compact element beside the handoff words that changes state (running with spinner, name and progress, then done with a tick); tapping it opens the task; no "See the task" button and no second done chip'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/task-chip-test.tsx'
+      - 'test: __tests__/chat-fixes-1210-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 1. **[DEVICE: Pixel]** Ask "Work out 18% of 64'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: header-online-pill-right
+    req: 'Header: the Online pill sits right of the Off the record button, wide (a pill, not a circle) with larger text and the same height as the other buttons'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/header-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 1. **[DEVICE: Pixel]** Pass: Off the record, then the Online pill'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: off-record-blank-view
+    req: "Off the record starts a blank view (the main chat's context stays for the model), looks different (tint, banner, own placeholder), has one exit (the header toggle, no Leave button), and nothing from it is kept"
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/chat-fixes-1210-test.tsx'
+      - 'test: __tests__/header-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 1. **[DEVICE: Pixel]** Tap Off the record'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: confirm-where-lost
+    req: 'Ask first where something would be lost: going offline while online work runs, leaving Off the record or voice chat mid-answer, turning Context off while a recording is saved, deleting memory; never for harmless actions'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/chat-fixes-1210-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 1. **[DEVICE: Pixel, a research task running]**'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: tasks-page-no-remove-no-input
+    req: 'Tasks page: no Remove button on tasks and no chat input field at the bottom'
+    source: '2026-12-10'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/tasks-page-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: ui-redundancy-sweep
+    req: 'No two controls do the same thing on one screen (text button plus icon, chip plus link): Off the record Leave, See the task, voice chat Stop text button, the Tasks page input removed'
+    source: '2026-12-10'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/chat-fixes-1210-test.tsx'
+      - 'test: __tests__/task-chip-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: storage-three-kinds
+    req: 'Storage separates real video recordings, camera-timeline frames (Context, Seeing) and photos taken, each with a count and a size'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/chat-fixes-1210-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 1. **[DEVICE: Pixel, Seeing on for a while]**'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: task-name-early
+    req: 'The task element says "Task" before the task has a name and "Task: <name>" once it does; the name is written at once by a pass of its own that never holds the task up and is never the request''s first words'
+    source: '2026-12-10'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/tasks-test.ts'
+      - 'test: __tests__/task-chip-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: list-order-consistent
+    req: 'Lists read in one intentional order: chat-like or time streams oldest to newest (Tasks now too, opening at the bottom with the running group last); browse or library lists (Memory, storage) newest first'
+    source: '2026-12-10'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/tasks-page-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: chat-no-long-press-menu
+    req: 'Messages have no long-press menu: long press selects text (system handles and copy menu); assistant answers keep a small row (copy, read aloud, share); own bubbles have none'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/chat-bubbles-1210-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 16 to 19. Messages, photos and menus: 1. **[DEVICE: Pixel]** Long-press'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: chat-photos-one-group
+    req: 'Two or more photos of one message are one grouped element with a full-screen swipeable viewer, no extra "N photos" chip, cropped thumbnails'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/chat-bubbles-1210-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 2. **[DEVICE: Pixel]** Send three photos'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: no-save-to-pictures-no-chips
+    req: 'No Save to Pictures or Other folder anywhere, no Summarise or suggestion chips beside attachments'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/chat-bubbles-1210-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 3. **[DEVICE: Pixel]** Attach a file'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: off-record-divider-icon
+    req: 'The off-the-record start divider says "Off the record · time" with the same crossed-eye icon as the header button'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/chat-fixes-1210-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 1. **[DEVICE: Pixel]** Turn Off the record on. Pass: a divider'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: header-solid-divider
+    req: 'The chat header has vertical padding, a solid background and a divider, so buttons never touch scrolling text'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/header-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 1. **[DEVICE: Pixel]** Scroll a long chat'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: recalled-photo-one-overflow
+    req: 'A recalled memory photo has one overflow menu (Share, Not this one, Delete this moment) instead of a wrapping row of text buttons'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/answer-cards-test.tsx'
+      - 'retest: docs/retest/chat-fixes-1210.md'
+    device: 'docs/retest/chat-fixes-1210.md: 2. **[DEVICE: Pixel]** Ask for a photo from memory'
+    note: 'Owner phone test of build 32, fixed on branch claude/chat-fixes-1210.'
+  - id: no-button-rows-guard
+    req: 'No container holds three or more text buttons side by side; extra actions go in one overflow (RowActions)'
+    source: '2026-12-10'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/ui-no-button-rows-test.ts'
+    note: 'Guard added with the owner phone test fixes of build 32.'

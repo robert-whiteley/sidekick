@@ -11,15 +11,41 @@
 export type StorageKind = 'video' | 'stills' | 'photos' | 'audio' | 'text' | 'models';
 
 export const KIND_LABELS: Record<StorageKind, string> = {
-  video: 'Video',
-  stills: 'Camera stills',
-  photos: 'Photos you asked about',
+  // Three different things, kept apart: real video recordings, the camera timeline's frames
+  // (what Context › Seeing keeps to answer "what did you see?") and photos taken or sent.
+  video: 'Video recordings',
+  stills: 'Camera timeline frames',
+  photos: 'Photos taken or sent',
   audio: 'Conversation audio',
   text: 'Text and memory index',
   models: 'AI models',
 };
 
 export type Usage = Record<StorageKind, number>;
+
+/** How many files each kind holds (video clips, timeline frames, photos, audio clips). */
+export type Counts = Partial<Record<StorageKind, number>>;
+
+/** The unit a count is in, by kind ("3 recordings", "1,204 frames", "12 photos"). */
+const UNITS: Partial<Record<StorageKind, [string, string]>> = {
+  video: ['recording', 'recordings'],
+  stills: ['frame', 'frames'],
+  photos: ['photo', 'photos'],
+  audio: ['clip', 'clips'],
+};
+
+/** "1,204 frames" for a kind that counts files; null for the rest (text, models). */
+export function countLabel(kind: StorageKind, n: number | undefined): string | null {
+  const u = UNITS[kind];
+  if (!u || n === undefined) return null;
+  return `${n.toLocaleString('en')} ${n === 1 ? u[0] : u[1]}`;
+}
+
+/** One line of the Storage list: the kind's name, how many, and the size. */
+export function storageLine(kind: StorageKind, usage: Usage, counts: Counts): string {
+  const n = countLabel(kind, counts[kind]);
+  return `${KIND_LABELS[kind]}${n ? ` · ${n}` : ''} · ${formatBytes(usage[kind])}`;
+}
 
 export const EMPTY_USAGE: Usage = { video: 0, stills: 0, photos: 0, audio: 0, text: 0, models: 0 };
 

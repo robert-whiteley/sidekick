@@ -80,6 +80,16 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
   }
 
   /**
+   * The person stopped Sidekick's voice themselves (Stop, the speaker button): the exchange ends
+   * and no follow-up window opens, so no microphone starts listening for a reply. A window that
+   * is already open (they talked over it: [bargedIn]) is left as it is.
+   */
+  @Synchronized
+  fun stoppedByUser(now: Long) {
+    if (state(now) == State.SPEAKING) questionTaken()
+  }
+
+  /**
    * Something on screen waits for the user's reply (a card to confirm) and nothing is said
    * aloud: the follow-up window opens now, as at the end of a spoken answer, so "Yes." or
    * "Cancel." is heard as the reply (not as talk overheard). While Sidekick talks, the end of

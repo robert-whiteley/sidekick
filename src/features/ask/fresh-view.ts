@@ -4,6 +4,7 @@
  * model's context and in memory. "Earlier conversation" (or a search, or a quoted line under an
  * answer) brings the past back, with a heading for each day. Pure; tested in fresh-view-test.ts.
  */
+import { t } from '@/i18n';
 import { dayLabel, startOfDay } from '@/features/memory/timeline-logic';
 
 import type { ChatMessage } from './chat-logic';
@@ -111,12 +112,45 @@ export function sessionDivider(
   return { at: sessionStart, label: `${dayWord(prev, now)}, ${clock}` };
 }
 
+/** The divider at the top of an Off the record view: "Off the record · 14:10". */
+export function offRecordDivider(at: number): string {
+  const clock = new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return t('Off the record · {time}', { time: clock });
+}
+
 /** The message a recalled exchange shows as: the answer (the question when it has no answer). */
 export function messageOfMoment(msgs: ChatMessage[], momentId: number): ChatMessage | undefined {
   return (
     msgs.find((m) => m.momentId === momentId && m.role === 'assistant') ??
     msgs.find((m) => m.momentId === momentId)
   );
+}
+
+/**
+ * Keeps the view where it is when earlier messages appear above it ("Earlier conversation", older
+ * history on pull-down). [hold] with the offset and content height before; when the content has
+ * grown, [settle] gives the offset that shows exactly what was on screen: the user scrolls up
+ * themselves to read what came before. (The list's own maintainVisibleContentPosition anchored
+ * on the "Earlier conversation" row at the top, which carried the view to the oldest message.)
+ */
+export class ScrollAnchor {
+  private held: { y: number; h: number } | null = null;
+  hold(y: number, contentHeight: number) {
+    this.held = { y, h: contentHeight };
+  }
+  get active() {
+    return this.held !== null;
+  }
+  cancel() {
+    this.held = null;
+  }
+  /** The offset to scroll to now that the content is [contentHeight] tall; null: nothing to do yet. */
+  settle(contentHeight: number): number | null {
+    const held = this.held;
+    if (!held || contentHeight === held.h) return null;
+    this.held = null;
+    return Math.max(0, held.y + (contentHeight - held.h));
+  }
 }
 
 /** Pages of history fetched at most for one jump (a year of chat is far fewer). */

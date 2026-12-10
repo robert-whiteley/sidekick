@@ -1,10 +1,13 @@
+import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+
+import { t } from '@/i18n';
 
 import { anotherOne, mediaLabel, timeLabel, type ChatMedia } from '@/features/media/answer-media';
 import { MomentPlayer } from '@/features/media/MomentPlayer';
 import { deleteMoment } from '@/memory/store';
-import { AppText, showDialog, space, TextButton } from '@/ui';
+import { AppText, IconButton, ListRow, Sheet, showDialog, space } from '@/ui';
 
 /**
  * A moment the camera remembered, inside an answer: the picture or clip, when and where it was
@@ -14,6 +17,7 @@ import { AppText, showDialog, space, TextButton } from '@/ui';
 export function SeenCard({ media, topic }: { media: ChatMedia; topic?: string }) {
   const [shown, setShown] = useState(media);
   const [gone, setGone] = useState(false);
+  const [menu, setMenu] = useState(false);
   const next = anotherOne(shown);
 
   if (gone)
@@ -41,14 +45,22 @@ export function SeenCard({ media, topic }: { media: ChatMedia; topic?: string })
 
   return (
     <View testID="seen-card" style={styles.card}>
-      <AppText
-        variant="caption"
-        tone="muted"
-        style={styles.label}
-        accessibilityLabel={mediaLabel(shown)}
-      >
-        {timeLabel(shown.momentAt, shown.place)}
-      </AppText>
+      <View style={styles.head}>
+        <AppText
+          variant="caption"
+          tone="muted"
+          style={styles.label}
+          accessibilityLabel={mediaLabel(shown)}
+        >
+          {timeLabel(shown.momentAt, shown.place)}
+        </AppText>
+        <IconButton
+          name="more"
+          size={20}
+          onPress={() => setMenu(true)}
+          accessibilityLabel={t('More')}
+        />
+      </View>
       <MomentPlayer
         key={`${shown.kind}${shown.momentAt}${shown.path ?? ''}`}
         momentAt={shown.momentAt}
@@ -57,18 +69,49 @@ export function SeenCard({ media, topic }: { media: ChatMedia; topic?: string })
         startAt={shown.startAt}
         endAt={shown.endAt}
         topic={topic}
+        actions={false}
       />
-      <View style={styles.row}>
-        {next && <TextButton title="Not this one" onPress={() => setShown(next)} />}
-        {shown.momentId != null && <TextButton title="Delete this moment" onPress={askDelete} />}
-      </View>
+      <Sheet visible={menu} title={t('More')} onClose={() => setMenu(false)}>
+        {shown.path ? (
+          <ListRow
+            icon="share"
+            title={t('Share')}
+            onPress={() => {
+              setMenu(false);
+              void Sharing.shareAsync(
+                shown.path!.includes('://') ? shown.path! : `file://${shown.path}`,
+              ).catch(() => {});
+            }}
+          />
+        ) : null}
+        {next ? (
+          <ListRow
+            icon="retry"
+            title={t('Not this one')}
+            onPress={() => {
+              setMenu(false);
+              setShown(next);
+            }}
+          />
+        ) : null}
+        {shown.momentId != null ? (
+          <ListRow
+            icon="delete"
+            title={t('Delete this moment')}
+            onPress={() => {
+              setMenu(false);
+              askDelete();
+            }}
+          />
+        ) : null}
+      </Sheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: { gap: space.xs },
-  label: { paddingHorizontal: space.xs },
+  label: { paddingHorizontal: space.xs, flexShrink: 1 },
   note: { padding: space.xs },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, paddingHorizontal: space.xs },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 });

@@ -4,6 +4,7 @@
  * Needs Online on. What leaves the phone: the search words (Gemma's, with known names taken out)
  * and requests for the result pages; never memory, the chat, photos or location.
  */
+import { beginOnlineWork } from '@/engine/online-work';
 import { askLlm, ensureLlm } from '@/engine/llm';
 import { SYSTEM_PROMPT } from '@/engine/prompts';
 import { onlineAllowed } from '@/engine/online-access';
@@ -221,7 +222,7 @@ export type ResearchResult = {
   off?: boolean;
 };
 
-export async function research(
+async function researchRun(
   topic: string,
   onText: (full: string) => void,
   onStatus: (line: string) => void = () => {},
@@ -415,4 +416,10 @@ export async function research(
     `[research] ${queries.length} searches (${planned.length ? 'model' : 'rules'}${early ? ', one while planning' : ''}), ${found.length} results, ${pagesRead}/${pages.length} pages read, ${picked.length} cited; plan ${timings.planMs} ms, search ${timings.searchMs} ms, read ${timings.readMs} ms, write ${timings.writeMs} ms, total ${Date.now() - t0} ms`,
   );
   return { text, web, queries, ms: Date.now() - t0, timings, pagesRead };
+}
+
+/** Research is online work: going offline asks first while it runs (engine/online-work.ts). */
+export function research(...a: Parameters<typeof researchRun>): ReturnType<typeof researchRun> {
+  const end = beginOnlineWork('research', stopResearch);
+  return researchRun(...a).finally(end);
 }

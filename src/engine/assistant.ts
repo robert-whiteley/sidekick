@@ -920,7 +920,6 @@ async function handOffTask(
   return {
     ...blankAnswer(line),
     task: { id: task.id, name: task.name },
-    link: { label: t('See the task'), href: '/tasks' },
   };
 }
 

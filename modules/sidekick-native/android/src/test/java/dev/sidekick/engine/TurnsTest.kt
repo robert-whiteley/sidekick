@@ -20,6 +20,20 @@ class TurnsTest {
   }
 
   @Test
+  fun aStopByThePersonOpensNoFollowUpWindowButATalkOverDoes() {
+    val stopped = Turns()
+    stopped.speaking("The mug is red.", 1_000)
+    stopped.stoppedByUser(2_000)
+    assertEquals(Turns.State.IDLE, stopped.state(2_100)) // the speaker button: no mic listening
+    assertFalse(stopped.isFollowUp(2_500, 2_500))
+    val talkedOver = Turns()
+    talkedOver.speaking("The mug is red.", 1_000)
+    talkedOver.bargedIn(2_000)
+    talkedOver.stoppedByUser(2_050) // the app's own stop right after must not close the window
+    assertEquals(Turns.State.FOLLOW_UP, talkedOver.state(2_100))
+  }
+
+  @Test
   fun speechThatStartedInTheWindowCountsEvenIfTranscribedLate() {
     val t = Turns()
     t.speaking("Hi.", 0)

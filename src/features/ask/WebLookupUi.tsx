@@ -2,7 +2,8 @@ import { useNetworkState } from 'expo-network';
 import { useEffect, useState } from 'react';
 import { Linking, StyleSheet } from 'react-native';
 
-import { getSettings, onSettingsChange, updateSettings } from '@/engine/settings';
+import { getSettings, onSettingsChange } from '@/engine/settings';
+import { setOnlineLookup } from './go-offline';
 import { browserSearchQuery } from '@/web/lookup';
 import { searchUrl, type SearchEngine } from '@/web/search-engine';
 import { AppText, makeStyles, radius, space, Tappable, TOUCH } from '@/ui';
@@ -26,7 +27,7 @@ export function OnlineBadge({ used }: { used: boolean }) {
   return (
     <Tappable
       feedback="dim"
-      onPress={() => updateSettings({ webLookup: !enabled })}
+      onPress={() => setOnlineLookup(!enabled)}
       hitSlop={0}
       style={[st.badge, online && st.on, online && used && st.used]}
       accessibilityRole="switch"
@@ -39,7 +40,7 @@ export function OnlineBadge({ used }: { used: boolean }) {
             : 'Offline: answers come only from this phone. Tap to allow online lookup.'
       }
     >
-      <AppText variant="badge" style={[st.badgeText, online && st.onText]}>
+      <AppText variant="label" style={[st.badgeText, online && st.onText]}>
         {!online && enabled ? 'Offline · no internet' : label}
       </AppText>
     </Tappable>
@@ -96,8 +97,10 @@ const useStyles = makeStyles((c) => ({
   // A pill as tall as the header's other buttons (48 dp touch target), the word inside.
   badge: {
     minHeight: TOUCH,
+    minWidth: 104,
+    alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.lg,
     borderRadius: radius.full,
     backgroundColor: c.surfaceHigh,
   },

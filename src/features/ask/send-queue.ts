@@ -55,6 +55,23 @@ export function editQueued(queue: QueuedMessage[], id: string, text: string): Qu
   return queue.map((m) => (m.id === id ? { ...m, text: t, label: undefined } : m));
 }
 
+/**
+ * What the box holds when Edit is pressed on a queued message: its words, with whatever was
+ * already typed in the box kept after them (never replaced: the draft is not lost).
+ */
+export function editBoxText(draft: string, queued: string): string {
+  const d = draft.trim();
+  return !d || d === queued.trim() ? queued : `${queued}\n${d}`;
+}
+
+/**
+ * Send now on the message being edited: the box's words are its text, but an emptied box keeps
+ * the message as it was (the box being empty must not delete a message that was asked to go now).
+ */
+export function sendNowEdit(queue: QueuedMessage[], id: string, box: string): QueuedMessage[] {
+  return box.trim() ? editQueued(queue, id, box) : queue;
+}
+
 /** Send now: the message goes first (the others keep their order). */
 export function toFront(queue: QueuedMessage[], id: string): QueuedMessage[] {
   const m = queue.find((x) => x.id === id);

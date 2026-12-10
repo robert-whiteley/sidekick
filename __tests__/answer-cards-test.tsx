@@ -56,6 +56,7 @@ test('"Not this one" shows the next candidate, then runs out', async () => {
   const b: ChatMedia = { momentAt: at + 60_000, kind: 'photo', path: '/f/b.jpg' };
   const a: ChatMedia = { momentAt: at, kind: 'photo', path: '/f/a.jpg', alternates: [b] };
   await render(<SeenCard media={a} />);
+  await fireEvent.press(screen.getByLabelText('More'));
   await fireEvent.press(screen.getByText('Not this one'));
   expect(screen.getByTestId('player').props.children).toBe(`photo|${at + 60_000}|/f/b.jpg|`);
   expect(screen.queryByText('Not this one')).toBeNull();
@@ -64,6 +65,7 @@ test('"Not this one" shows the next candidate, then runs out', async () => {
 test('Delete this moment asks first, then removes it and says so', async () => {
   const m: ChatMedia = { momentAt: at, kind: 'photo', path: '/f/a.jpg', momentId: 42 };
   await render(<SeenCard media={m} />);
+  await fireEvent.press(screen.getByLabelText('More'));
   await fireEvent.press(screen.getByText('Delete this moment'));
   expect(mockDialog).toHaveBeenCalledTimes(1);
   expect(mockDelete).not.toHaveBeenCalled();
@@ -140,8 +142,10 @@ test('a link video passage shows its time and passage and opens the video at tha
 test('Copy link copies the link at that second', async () => {
   const Clipboard = jest.requireMock('expo-clipboard') as { setStringAsync: jest.Mock };
   await render(<VideoSourceCard media={link()} />);
+  await fireEvent.press(screen.getByLabelText('More'));
   await fireEvent.press(screen.getByText('Copy link'));
   expect(Clipboard.setStringAsync).toHaveBeenCalledWith('https://youtu.be/dQw4w9WgXcQ?t=52');
+  await fireEvent.press(screen.getByLabelText('More'));
   expect(screen.getByText('Copied')).toBeTruthy();
 });
 
@@ -152,6 +156,7 @@ test('a video with no captions says so; one still being read shows progress and 
   );
   expect(screen.getByText(/no captions/)).toBeTruthy();
   expect(screen.getByText('Reading the video… 40%')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('More'));
   await fireEvent.press(screen.getByText('Stop'));
   expect(onStop).toHaveBeenCalledTimes(1);
   expect(screen.queryByText('Reading the video… 40%')).toBeNull();
@@ -162,6 +167,7 @@ test('Forget this video is only offered when the caller can do it', async () => 
   const view = await render(<VideoSourceCard media={link()} />);
   expect(screen.queryByText('Forget this video')).toBeNull();
   await view.rerender(<VideoSourceCard media={link()} onForget={onForget} />);
+  await fireEvent.press(screen.getByLabelText('More'));
   await fireEvent.press(screen.getByText('Forget this video'));
   expect(onForget).toHaveBeenCalledTimes(1);
 });
@@ -179,4 +185,22 @@ test('MediaMoment picks the card by what the moment is; a picture the user sent 
     <MediaMoment media={{ momentAt: 0, kind: 'strip', frames: [{ at: 1, path: 'p' }] }} />,
   );
   expect(screen.getByTestId('clip-strip')).toBeTruthy();
+});
+
+test('item 23: a recalled photo has one overflow, not a wrapping row of text buttons', async () => {
+  const b: ChatMedia = { momentAt: at + 60_000, kind: 'photo', path: '/f/b.jpg' };
+  const m: ChatMedia = {
+    momentAt: at,
+    kind: 'photo',
+    path: '/f/a.jpg',
+    momentId: 1,
+    alternates: [b],
+  };
+  await render(<SeenCard media={m} />);
+  expect(screen.getAllByLabelText('More')).toHaveLength(1);
+  expect(screen.queryByText('Not this one')).toBeNull();
+  await fireEvent.press(screen.getByLabelText('More'));
+  for (const row of ['Share', 'Not this one', 'Delete this moment'])
+    expect(screen.getByText(row)).toBeTruthy();
+  expect(screen.queryByText(/Save to Pictures|Other folder/)).toBeNull();
 });

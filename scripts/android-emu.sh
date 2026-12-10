@@ -305,6 +305,9 @@ flow_tasks() {
   shot tasks_handoff
   [ "$(task_lines '\[task\] handed off')" -gt "$h" ] || { note 'tasks: not handed off'; fail=1; }
   has 'Handing this to a task' || { note 'tasks: no handoff line in the chat'; fail=1; }
+  # One element beside the handoff words (it says "Task", then "Task: <name>"); no See the task button.
+  has '^Task(: .*)?$' || { note 'tasks: no task element beside the handoff line'; fail=1; }
+  has '^See the task$' && { note 'tasks: the old See the task button is back'; fail=1; }
   wait_tasks || fail=1
   idle 120 || true
   shot tasks_chat
@@ -652,6 +655,9 @@ flow_web_no() {
   # the model itself turns into a lookup ("not sure", askWithLookup) takes the straight way: the
   # Approve card with the link, and no WEB/NO check after it.
   has '^Online: ' && { tap '^Online: .*' || return 1; }
+  # Going offline with online work still running asks first (Cancel / Go offline): go.
+  sleep 1
+  has 'Online tasks are still running' && { tap '^Go offline$' || return 1; }
   wait_for '^Offline: answers come only' 30 || return 1
   local q fail=0 n l u end
   for q in 'Who won the 2026 Tour de France?' 'What is 17 times 23?' 'What did I do yesterday?'; do

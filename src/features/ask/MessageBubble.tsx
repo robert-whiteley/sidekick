@@ -24,11 +24,12 @@ import {
   useCopied,
 } from '@/ui';
 
-import { timingLine, type ChatMessage } from './chat-logic';
+import type { ChatMessage } from './chat-logic';
 import { haptic } from '@/engine/hands-free';
 import { copyText } from './copy';
 import { Icon } from './Icon';
 import { MediaMoment } from './MediaMoment';
+import { groupablePhotos, PhotoGroup } from './PhotoGroup';
 import { reportPicture } from './picture-report';
 import { ReplyError, ReplyProgress } from './ReplyState';
 import { shareAsPdf } from './share-chat';
@@ -36,48 +37,15 @@ import type { ChatTheme } from './theme';
 import { ResultCardView } from './ResultCard';
 import { LookupOffer } from './SourceLine';
 import { SourcesChip } from './SourcesChip';
+import { TaskChip } from './TaskChip';
 import { TaskLine } from './TaskLine';
 import { WebSearchLink } from './WebLookupUi';
 
-/** What a long-press can ask the chat to do with a message. */
+/** What the chat can be asked to do with a message (the row under an answer, screen-reader actions). */
 export type MessageAction =
   'edit' | 'retry' | 'read' | 'previous' | 'next' | 'lookup' | 'shareFrom' | 'delete';
 
 const share = (text: string) => void Share.share({ message: text }).catch(() => {});
-
-/**
- * Long-press a message: copy or share it (an answer also as a PDF; the chat from that message on
- * as text or a PDF); an answer can be read aloud or its text selected. On
- * the last exchange, your question can be edited and the answer tried again (chat-logic.ts
- * lastExchange).
- */
-export function messageActions(
-  m: ChatMessage,
-  redo: boolean,
-  onAction?: (m: ChatMessage, action: MessageAction) => void,
-  onSelect?: () => void,
-) {
-  const user = m.role === 'user';
-  const act = (a: MessageAction) => () => onAction?.(m, a);
-  haptic('tap');
-  showDialog(user ? 'Your question' : 'Answer', user ? undefined : timingLine(m.timing), [
-    ...(redo && onAction && user ? [{ text: 'Edit', onPress: act('edit') }] : []),
-    ...(!user && onAction ? [{ text: 'Read aloud', onPress: act('read') }] : []),
-    { text: 'Copy', onPress: () => copyText(m.text) },
-    ...(!user && onSelect ? [{ text: 'Select text', onPress: onSelect }] : []),
-    { text: 'Share', onPress: () => share(m.text) },
-    ...(!user
-      ? [{ text: 'Share as PDF', onPress: () => void shareAsPdf(m.text, 'Sidekick answer') }]
-      : []),
-    // Any exchange: chat, memory and the model's chat drop it (AskScreen asks, forgetExchange).
-    ...(onAction
-      ? [{ text: 'Delete', style: 'destructive' as const, onPress: act('delete') }]
-      : []),
-    // From this message to the end of the chat, as text or a PDF (AskScreen asks which).
-    ...(onAction ? [{ text: 'Share chat from here…', onPress: act('shareFrom') }] : []),
-    { text: 'Cancel', style: 'cancel' as const },
-  ]);
-}
 
 /**
  * ‹ 2/3 › after Try again: flips between the versions of an answer (the one shown is the one the
@@ -214,14 +182,13 @@ const Bubble = memo(function Bubble({
 }) {
   const user = m.role === 'user';
   const text = m.text;
+  const photos = groupablePhotos(m.media);
   useLanguage();
   // An event or contact deleted since: its button would open nothing, so it goes.
   useSyncExternalStore(onGone, goneSnapshot);
   // The card's rows open their own items: no second button for the same thing below it.
   const inCard = new Set(m.card?.type === 'events' ? m.card.rows.map((r) => r.open) : []);
   const links = (m.links ?? []).filter((l) => !isGone(l.open) && !inCard.has(l.open));
-  // "Select text" (long-press): the answer's text can be dragged over to copy part of it.
-  const [selecting, setSelecting] = useState(false);
   // A finished answer gets the icon row (an answer about selected text has its own buttons).
   const actions = !user && !m.pending && !!m.text && !m.textResult && !m.failed;
   // A failed Try again still flips back to the earlier answers (its row has no other icons).
@@ -255,14 +222,18 @@ const Bubble = memo(function Bubble({
   };
   return (
     <View style={[styles.row, user && styles.rowUser]}>
-      {m.media?.map((media) => (
-        <MediaMoment
-          key={`${media.kind}${media.momentAt}${media.path ?? ''}${media.link?.url ?? ''}`}
-          media={media}
-          plain={user}
-        />
-      ))}
-      {user && m.file ? (
+      {/* Two or more pictures are one grouped element; the rest are drawn one by one. */}
+      {photos.length > 1 ? <PhotoGroup photos={photos} /> : null}
+      {m.media
+        ?.filter((media) => photos.length < 2 || !photos.includes(media))
+        .map((media) => (
+          <MediaMoment
+            key={`${media.kind}${media.momentAt}${media.path ?? ''}${media.link?.url ?? ''}`}
+            media={media}
+            plain={user}
+          />
+        ))}
+      {user && m.file && !(photos.length > 1 && /^\d+ photos?$/i.test(m.file.label)) ? (
         <View
           style={[styles.file, { borderColor: theme.border }]}
           accessible
@@ -292,32 +263,21 @@ const Bubble = memo(function Bubble({
           // While this answer is read out, tapping it stops the voice (the speaker button in the
           // header and the mute icon do too).
           onPress={!user && speaking && onMute ? onMute : undefined}
-          onLongPress={
-            selecting
-              ? undefined
-              : () =>
-                  m.text &&
-                  !m.pending &&
-                  messageActions(m, redo, onAction, user ? undefined : () => setSelecting(true))
-          }
           // The bubble's words as its accessible name: screen readers and UI dumps always get
           // the text, however it is drawn inside (lists, tables, code, links).
           accessibilityLabel={user ? text : plainText(text)}
           accessibilityActions={a11yActions}
           onAccessibilityAction={a11yActions ? onA11yAction : undefined}
+          // Long-press selects the words (the system's own handles and Copy menu).
           accessibilityHint={
             !user && speaking && onMute
-              ? 'Tap to stop reading aloud. Long-press for more'
-              : redo
-                ? user
-                  ? 'Long-press to edit, copy or share'
-                  : 'Long-press to read aloud, copy or share'
-                : 'Long-press to copy or share'
+              ? 'Tap to stop reading aloud. Long-press to select text'
+              : 'Long-press to select text'
           }
           style={user ? [styles.user, { backgroundColor: theme.userBubble }] : styles.assistant}
         >
           {user ? (
-            <AppText variant="chat" style={{ color: theme.userText }}>
+            <AppText variant="chat" selectable style={{ color: theme.userText }}>
               {text}
             </AppText>
           ) : m.card ? (
@@ -340,7 +300,7 @@ const Bubble = memo(function Bubble({
               surface={theme.card}
               border={theme.border}
               faint={theme.faint}
-              selectable={selecting}
+              selectable
               onCopy={copyText}
             />
           )}
@@ -357,13 +317,11 @@ const Bubble = memo(function Bubble({
       {!user && m.failed && !m.pending ? (
         <ReplyError message={m.failed.message} theme={theme} />
       ) : null}
+      {!user && m.task ? <TaskChip taskId={m.task.id} theme={theme} /> : null}
       {versionsOnly ? (
         <View style={styles.actions}>
           <VersionSwitch m={m} theme={theme} onAction={onAction} />
         </View>
-      ) : null}
-      {selecting && !user ? (
-        <TextButton title={t('Done selecting')} onPress={() => setSelecting(false)} />
       ) : null}
       {actions ? (
         <AnswerActions

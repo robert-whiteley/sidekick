@@ -6,6 +6,7 @@
  * task when the task system is there (deep-handoff.ts), or in the chat when it is not. Bounded in
  * rounds, pages, time and data (a profile for Wi-Fi, a smaller one for mobile data).
  */
+import { beginOnlineWork } from '@/engine/online-work';
 import {
   fallbackQueries,
   MIN_WIKI_READS,
@@ -54,7 +55,7 @@ import {
   type StopReason,
   timeline,
 } from './deep-research-logic';
-import { bytesFetched, defaultDeps, type ResearchDeps, stopCount } from './research';
+import { bytesFetched, defaultDeps, type ResearchDeps, stopCount, stopResearch } from './research';
 
 export type DeepDeps = ResearchDeps & {
   /** Wi-Fi or cable (not mobile data): which bounds apply. Not known counts as mobile data. */
@@ -115,7 +116,7 @@ export type DeepResult = {
 
 type Page = { source: WebSource; text: string; query: string };
 
-export async function deepResearch(
+async function deepResearchRun(
   topic: string,
   hooks: DeepHooks = {},
   deps: DeepDeps = deepDeps,
@@ -450,4 +451,12 @@ export async function deepResearch(
     mobile,
     bytes: used(),
   };
+}
+
+/** Deep research is online work: going offline asks first while it runs (engine/online-work.ts). */
+export function deepResearch(
+  ...a: Parameters<typeof deepResearchRun>
+): ReturnType<typeof deepResearchRun> {
+  const end = beginOnlineWork('research', stopResearch);
+  return deepResearchRun(...a).finally(end);
 }

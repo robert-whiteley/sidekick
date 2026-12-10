@@ -99,7 +99,7 @@ describe('large text (accessibility font scale 2)', () => {
     );
     await fireEvent.press(screen.getByLabelText('More'));
     expect(screen.getByText('Memory')).toBeTruthy();
-    const banner = screen.getByText(/Off the record: this chat/);
+    const banner = screen.getByText(/Off the record: not saved/);
     expect(StyleSheet.flatten(banner.props.style).flexShrink).toBe(1);
   });
 });
