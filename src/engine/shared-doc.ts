@@ -43,6 +43,7 @@ import { renderInBrowser } from '@/web/render';
 import { openAtLink, youtubeId } from '@/video/links';
 import { countReply } from '@/memory/recall-logic';
 import { canReadVideo, readVideoLink, rememberVideo } from './video-link';
+import { LONG_VIDEO_NOTE, thumbnailAt, videoPlan, videoSummary } from './video-attach-logic';
 import { videoReading } from './video-reading';
 import { answerStopped, askLlm } from './llm';
 import { queueOnline } from './online-queue';
@@ -274,11 +275,23 @@ async function startVideo(path: string, name: string, at: number): Promise<Attac
   } catch (e) {
     console.log(`[share] video frames failed: ${errorLabel(e)}`);
   }
+  // A long video gets fewer pictures (video-attach-logic.ts): its speech is read in the
+  // background however long it is, and the chat says what was and wasn't looked at.
+  const plan = videoPlan(durationMs);
+  // The chip's still: kept with the video while it is attached (a small file, cleaned with it).
+  let thumbPath: string | undefined;
+  try {
+    const t = thumbnailAt(durationMs);
+    thumbPath = (await SidekickNative.videoFramesAt?.(path, [t], frameDir(at, 'thumb'), 360))
+      ?.frames[0]?.path;
+  } catch (e) {
+    console.log(`[video] thumbnail failed: ${errorLabel(e)}`);
+  }
   // Pictures through the whole video, read for their text at the first question (each takes a
   // second): cut now, while the file is still here.
   let screenFrames: { path: string; atMs: number }[] = [];
   try {
-    const times = sampleTimes(durationMs);
+    const times = sampleTimes(durationMs, TIMELINE.everyMs, plan.screenMax);
     if (times.length)
       screenFrames =
         (await SidekickNative.videoFramesAt?.(path, times, frameDir(at, 'screen'), TIMELINE.edge))
@@ -294,8 +307,8 @@ async function startVideo(path: string, name: string, at: number): Promise<Attac
   // falls between pictures 5 s apart (two of five gates did, video_files W4, 8 Dec 2026).
   let pictureFrames: { path: string; atMs: number }[] = [];
   try {
-    const times = sampleTimes(durationMs, TIMELINE.pictureEveryMs, TIMELINE.pictureMax);
-    if (times.length)
+    const times = sampleTimes(durationMs, TIMELINE.pictureEveryMs, plan.pictureMax);
+    if (times.length && plan.pictureMax > 0)
       pictureFrames =
         (
           await SidekickNative.videoFramesAt?.(
@@ -308,19 +321,22 @@ async function startVideo(path: string, name: string, at: number): Promise<Attac
   } catch (e) {
     console.log(`[video] small pictures failed: ${errorLabel(e)}`);
   }
-  const speech = startRecording(path, name, at);
+  // The file stays (not deleted when its speech is read) so a tap on the chip plays it.
+  const speech = startRecording(path, name, at, true);
   // Another recording still being read: try again after it.
   if (speech.error && integrationsNative()?.recordingStart) {
     SidekickNative.deleteFile(path);
+    if (thumbPath) SidekickNative.deleteFile(thumbPath);
     frames.forEach((f) => SidekickNative.deleteFile(f.path));
     screenFrames.forEach((f) => SidekickNative.deleteFile(f.path));
     pictureFrames.forEach((f) => SidekickNative.deleteFile(f.path));
     return { ...speech, kind: 'video' };
   }
   const noSpeech = !speech.recordingId;
-  if (noSpeech) SidekickNative.deleteFile(path);
-  if (!frames.length && noSpeech)
+  if (!frames.length && noSpeech) {
+    SidekickNative.deleteFile(path);
     return { kind: 'video', name, at, error: "I couldn't read this video on this phone." };
+  }
   return {
     kind: 'video',
     name,
@@ -332,6 +348,10 @@ async function startVideo(path: string, name: string, at: number): Promise<Attac
     recordingId: speech.recordingId,
     progress: noSpeech ? 1 : 0,
     noSpeech: noSpeech || undefined,
+    durationMs: durationMs || undefined,
+    playPath: path,
+    thumbPath,
+    longVideo: plan.long || undefined,
   };
 }
 
@@ -463,7 +483,8 @@ export async function describeFrames(
 
 // --- Recordings ---
 
-type KeptRecording = { id: string; path: string; name: string; at: number };
+/** [keepFile]: the file stays after reading (a video the chat plays on tap). */
+type KeptRecording = { id: string; path: string; name: string; at: number; keepFile?: boolean };
 const KV_RECORDINGS = 'shared-recordings.v1';
 
 function kept(): KeptRecording[] {
@@ -476,12 +497,15 @@ function kept(): KeptRecording[] {
 }
 const keep = (list: KeptRecording[]) => SidekickNative.kvSet(KV_RECORDINGS, JSON.stringify(list));
 
-function startRecording(path: string, name: string, at: number): Attachment {
+function startRecording(path: string, name: string, at: number, keepFile = false): Attachment {
   const n = integrationsNative();
   const id = `rec${at}`;
   if (!n?.recordingStart)
     return { kind: 'audio', name, at, error: "Recordings can't be read on this phone yet." };
-  keep([...kept().filter((r) => r.id !== id), { id, path, name, at }]);
+  keep([
+    ...kept().filter((r) => r.id !== id),
+    { id, path, name, at, ...(keepFile ? { keepFile } : {}) },
+  ]);
   if (!n.recordingStart(id, path))
     return {
       kind: 'audio',
@@ -523,7 +547,7 @@ export async function finishRecording(
   const name = rec?.name ?? 'the recording';
   const done = () => {
     n.recordingForget?.(id);
-    if (rec) SidekickNative.deleteFile(rec.path);
+    if (rec && !rec.keepFile) SidekickNative.deleteFile(rec.path);
     keep(kept().filter((r) => r.id !== id));
   };
   if (st.error) {
@@ -1217,6 +1241,25 @@ const chartTitleOf = (table: Scalar[][]) => {
   return groups && values ? `${values} by ${groups}` : '';
 };
 
+/** The kv key that says an attached video's summary is in memory (it is saved once). */
+const videoFileKey = (at: number) => `video-saved.file${at}`;
+
+async function rememberVideoFile(a: Attachment, summary: string) {
+  try {
+    if (SidekickNative.kvGet(videoFileKey(a.at))) return;
+    const day = new Date(a.at).toDateString().slice(4, 10);
+    await addSharedFile(
+      `video:file${a.at}`,
+      `video "${a.name}" (attached ${day}, what it shows and says)`,
+      summary,
+      a.at,
+    );
+    SidekickNative.kvSet(videoFileKey(a.at), '1');
+  } catch (e) {
+    console.log(`[video] summary not kept: ${errorLabel(e)}`);
+  }
+}
+
 /** A question about a video: its pictures looked at once, then answered with its speech. */
 async function answerVideo(
   a: Attachment,
@@ -1292,18 +1335,29 @@ async function answerVideo(
   await remember(a, q, r.text, offRecord);
   const read =
     frameNotes !== a.frameNotes || screenText !== a.screenText || screenVectors !== a.screenVectors;
+  // The per-video summary: kept in the attachment for the follow-ups and in memory (once), so a
+  // later chat that asks "that video I sent" finds what it was about.
+  const summary = a.summary ?? videoSummary({ ...a, frameNotes, screenText });
+  if (!a.summary && !offRecord) await rememberVideoFile(a, summary);
+  const longNote = a.longVideo && !a.noteSaid ? `\n\n${LONG_VIDEO_NOTE}` : '';
+  if (longNote) onText(r.text + longNote);
   return {
     ...r,
-    update: read
-      ? {
-          frameNotes,
-          frames: [],
-          screenText,
-          screenFrames: [],
-          pictureFrames: a.pictureFrames,
-          screenVectors,
-        }
-      : undefined,
+    text: r.text + longNote,
+    update: {
+      summary,
+      ...(a.longVideo ? { noteSaid: true } : {}),
+      ...(read
+        ? {
+            frameNotes,
+            frames: [],
+            screenText,
+            screenFrames: [],
+            pictureFrames: a.pictureFrames,
+            screenVectors,
+          }
+        : {}),
+    },
   };
 }
 

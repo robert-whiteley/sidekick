@@ -105,6 +105,14 @@ export type Attachment = {
   about?: string;
   /** A video's speech can't be read on this phone (only its pictures are). */
   noSpeech?: boolean;
+  /** A video's length, its file kept to play on tap, and a small still of it (the chat's chip). */
+  durationMs?: number;
+  playPath?: string;
+  thumbPath?: string;
+  /** A video too long to look at in full: said under its first answer. */
+  longVideo?: boolean;
+  /** The long-video note was said once already. */
+  noteSaid?: boolean;
 };
 
 /**

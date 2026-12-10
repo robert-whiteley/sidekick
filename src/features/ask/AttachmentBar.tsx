@@ -109,7 +109,36 @@ export function ComposerAttachments(props: {
       keyboardShouldPersistTaps="handled"
     >
       {props.chips.map((c) =>
-        c.kind === 'photo' && c.path ? (
+        c.kind === 'video' && c.path ? (
+          <View key={c.key} style={styles.thumbBox}>
+            <Image
+              source={{ uri: `file://${c.path}` }}
+              style={s.videoThumb}
+              resizeMethod="resize"
+              accessibilityLabel={c.label}
+            />
+            <View style={styles.videoPlay} pointerEvents="none">
+              <Icon name="play" size={22} color="#fff" />
+            </View>
+            {c.duration ? (
+              <AppText variant="caption" style={styles.videoDuration}>
+                {c.duration}
+              </AppText>
+            ) : null}
+            {c.detail ? (
+              <AppText variant="caption" tone="muted" numberOfLines={1} style={styles.videoDetail}>
+                {c.detail}
+              </AppText>
+            ) : null}
+            <IconButton
+              name="close"
+              size={16}
+              style={s.remove}
+              onPress={() => props.onRemove(c.key)}
+              accessibilityLabel={`Remove ${c.label}`}
+            />
+          </View>
+        ) : c.kind === 'photo' && c.path ? (
           <View key={c.key} style={styles.thumbBox}>
             <Image
               source={{ uri: `file://${c.path}` }}
@@ -180,6 +209,7 @@ const useStyles = makeStyles((c) => ({
     backgroundColor: c.surface,
   },
   thumb: { width: 64, height: 64, borderRadius: radius.md, backgroundColor: c.surfaceHigh },
+  videoThumb: { width: 96, height: 64, borderRadius: radius.md, backgroundColor: c.surfaceHigh },
   remove: {
     position: 'absolute',
     top: -space.xs,
@@ -206,4 +236,23 @@ const styles = StyleSheet.create({
   chips: { gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm },
   thumbBox: { paddingTop: space.xs, paddingRight: space.xs },
   fileText: { flexShrink: 1 },
+  videoPlay: {
+    position: 'absolute',
+    top: space.xs,
+    left: 0,
+    width: 96,
+    height: 64,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  videoDuration: {
+    position: 'absolute',
+    right: space.sm,
+    bottom: space.xs + space.xs,
+    color: '#fff',
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    paddingHorizontal: space.xs,
+    borderRadius: radius.sm,
+  },
+  videoDetail: { width: 96 },
 });

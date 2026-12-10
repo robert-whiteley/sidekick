@@ -5,9 +5,9 @@
  * and the reply. Tested in __tests__/photo-edit-test.ts. The edits themselves are PhotoEdit.kt
  * (Android).
  */
-import { EDIT_TOOL, validateCall, type EditOp } from './tools-logic';
+import { EDIT_STYLES, EDIT_TOOL, validateCall, type EditOp } from './tools-logic';
 
-export { EDIT_OPS, EDIT_TOOL, type EditOp } from './tools-logic';
+export { EDIT_OPS, EDIT_STYLES, EDIT_TOOL, type EditOp } from './tools-logic';
 
 export type EditCall = { op: EditOp; args: Record<string, string | number> };
 
@@ -27,12 +27,21 @@ export function editCall(raw: Record<string, unknown>): EditCall | null {
     if (!args.mode) args.mode = args.color ? 'color' : 'white';
     if (args.mode === 'color' && /^white$/i.test(String(args.color ?? ''))) args.mode = 'white';
   }
+  if (op === 'straighten') {
+    // A few degrees either way; a quarter turn is "rotate".
+    const d = Number(args.degrees ?? 0);
+    args.degrees = Math.max(-45, Math.min(45, Number.isFinite(d) ? d : 0));
+  }
+  if (op === 'style') {
+    const word = String(args.style ?? '').toLowerCase();
+    args.style = (EDIT_STYLES as readonly string[]).includes(word) ? word : 'watercolour';
+  }
   return { op, args };
 }
 
 /** The small model an edit needs (each downloaded on first use), or null for plain bitmap work. */
 export function editModel(e: EditCall): 'background' | 'erase' | 'upscale' | null {
-  if (e.op === 'background') return 'background';
+  if (e.op === 'background' || e.op === 'sticker') return 'background';
   if (e.op === 'erase' || e.op === 'upscale') return e.op;
   return null;
 }
@@ -91,6 +100,16 @@ export function editReply(e: EditCall): string {
       return 'Removed it and filled in the gap.';
     case 'upscale':
       return 'Made it 4 times bigger and sharper.';
+    case 'sticker':
+      return 'Cut out the subject as a sticker with a white outline (a PNG with a see-through background).';
+    case 'straighten': {
+      const d = Number(e.args.degrees);
+      return d === 0
+        ? 'It looks level already.'
+        : `Straightened it by ${Math.abs(d)}° and trimmed the edges.`;
+    }
+    case 'style':
+      return `Gave it a ${String(e.args.style)} look. It is a filter made on the phone, not a repaint, so the picture itself stays the same.`;
   }
 }
 

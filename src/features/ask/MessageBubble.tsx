@@ -36,6 +36,7 @@ import type { ChatTheme } from './theme';
 import { ResultCardView } from './ResultCard';
 import { LookupOffer } from './SourceLine';
 import { SourcesChip } from './SourcesChip';
+import { VideoAttachment } from './VideoAttachment';
 import { TaskLine } from './TaskLine';
 import { WebSearchLink } from './WebLookupUi';
 
@@ -262,7 +263,9 @@ const Bubble = memo(function Bubble({
           plain={user}
         />
       ))}
-      {user && m.file ? (
+      {user && m.file?.thumbPath ? (
+        <VideoAttachment file={m.file} />
+      ) : user && m.file ? (
         <View
           style={[styles.file, { borderColor: theme.border }]}
           accessible

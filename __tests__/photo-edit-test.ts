@@ -65,3 +65,34 @@ describe('parseEditReply', () => {
     expect(editReply({ op: 'grayscale', args: {} })).toBe('Made it black and white.');
   });
 });
+
+describe('sticker, straighten and style', () => {
+  test('a sticker needs the background model and says what it made', () => {
+    const e = parseEditReply('{"tool":"edit_photo","args":{"op":"sticker"}}')!;
+    expect(e).toEqual({ op: 'sticker', args: {} });
+    expect(needsSegModel(e)).toBe(true);
+    expect(editReply(e)).toMatch(/sticker with a white outline/);
+  });
+  test('straighten keeps a few degrees and never a quarter turn', () => {
+    expect(
+      parseEditReply('{"tool":"edit_photo","args":{"op":"straighten","degrees":3}}')?.args,
+    ).toEqual({ degrees: 3 });
+    expect(
+      parseEditReply('{"tool":"edit_photo","args":{"op":"straighten","degrees":-120}}')?.args,
+    ).toEqual({ degrees: -45 });
+    expect(editReply({ op: 'straighten', args: { degrees: -4 } })).toBe(
+      'Straightened it by 4° and trimmed the edges.',
+    );
+    expect(editReply({ op: 'straighten', args: { degrees: 0 } })).toBe('It looks level already.');
+  });
+  test('a style is one of the known looks, watercolour when unsure, and says it is a filter', () => {
+    expect(
+      parseEditReply('{"tool":"edit_photo","args":{"op":"style","style":"cartoon"}}')?.args,
+    ).toEqual({ style: 'cartoon' });
+    expect(parseEditReply('{"tool":"edit_photo","args":{"op":"style"}}')?.args).toEqual({
+      style: 'watercolour',
+    });
+    expect(editReply({ op: 'style', args: { style: 'sepia' } })).toMatch(/sepia look.*filter/);
+    expect(needsSegModel({ op: 'style', args: { style: 'noir' } })).toBe(false);
+  });
+});

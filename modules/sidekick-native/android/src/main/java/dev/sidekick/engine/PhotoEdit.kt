@@ -63,6 +63,16 @@ object PhotoEdit {
         "rect" -> rect(src, args)
         "grayscale" -> grayscale(src)
         "enhance" -> enhance(src)
+        "straighten" -> straighten(src, (args["degrees"] as? Number)?.toFloat() ?: 0f)
+        "style" -> PhotoStyle.apply(src, args["style"] as? String ?: "watercolour")
+        "sticker" -> {
+          val model = segModelPath ?: error("background model missing")
+          val t1 = SystemClock.elapsedRealtime()
+          val mask = mask(model, src)
+          segMs = SystemClock.elapsedRealtime() - t1
+          png = true
+          sticker(src, mask)
+        }
         "background" -> {
           val model = segModelPath ?: error("background model missing")
           val t1 = SystemClock.elapsedRealtime()
@@ -250,6 +260,63 @@ object PhotoEdit {
     if (d == 0) return b
     val m = Matrix().apply { postRotate(d.toFloat()) }
     return Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
+  }
+
+  /**
+   * Levels a tilted horizon: turned by [degrees] (-45..45), then cut to the largest upright
+   * rectangle that fits inside the turned picture, so no empty corners show.
+   */
+  private fun straighten(b: Bitmap, degrees: Float): Bitmap {
+    val d = degrees.coerceIn(-45f, 45f)
+    if (kotlin.math.abs(d) < 0.05f) return b
+    val m = Matrix().apply { postRotate(d) }
+    val turned = Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
+    val (cw, ch) = PhotoGeometry.insideRotated(b.width, b.height, d.toDouble())
+    val x = ((turned.width - cw) / 2).coerceAtLeast(0)
+    val y = ((turned.height - ch) / 2).coerceAtLeast(0)
+    val out = Bitmap.createBitmap(turned, x, y, min(cw, turned.width - x), min(ch, turned.height - y))
+    if (out !== turned) turned.recycle()
+    return out
+  }
+
+  /**
+   * The subject on a transparent background with a white outline, cropped to the subject, like
+   * a sticker: the outline is the mask grown by a few pixels.
+   */
+  private fun sticker(b: Bitmap, mask: FloatArray): Bitmap {
+    val w = b.width
+    val h = b.height
+    val keep = BooleanArray(w * h) { mask[it] >= 0.5f }
+    val r = max(3, (min(w, h) * 0.012f).roundToInt())
+    val grown = PhotoGeometry.grow(keep, w, h, r)
+    val px = pixels(b)
+    var x0 = w
+    var y0 = h
+    var x1 = -1
+    var y1 = -1
+    for (y in 0 until h) for (x in 0 until w) {
+      val i = y * w + x
+      px[i] =
+        when {
+          keep[i] -> {
+            val a = ((mask[i] - 0.3f) / 0.4f).coerceIn(0f, 1f)
+            Color.argb((a * 255).roundToInt().coerceAtLeast(128), Color.red(px[i]), Color.green(px[i]), Color.blue(px[i]))
+          }
+          grown[i] -> Color.WHITE
+          else -> Color.TRANSPARENT
+        }
+      if (grown[i]) {
+        if (x < x0) x0 = x
+        if (x > x1) x1 = x
+        if (y < y0) y0 = y
+        if (y > y1) y1 = y
+      }
+    }
+    require(x1 >= x0) { "no subject found" }
+    val full = fromPixels(px, w, h, alpha = true)
+    val out = Bitmap.createBitmap(full, x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+    if (out !== full) full.recycle()
+    return out
   }
 
   private fun flip(b: Bitmap, direction: String): Bitmap {

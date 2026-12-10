@@ -92,18 +92,30 @@ export const EDIT_OPS = [
   'background',
   'erase',
   'upscale',
+  'sticker',
+  'straighten',
+  'style',
 ] as const;
 export type EditOp = (typeof EDIT_OPS)[number];
+/** The looks edit_photo's style makes (PhotoStyle.kt): filters on the phone, not an AI repaint. */
+export const EDIT_STYLES = [
+  'watercolour',
+  'sketch',
+  'cartoon',
+  'vintage',
+  'sepia',
+  'noir',
+] as const;
 
 /** Offered only while a photo comes with the request (decide.ts); the edit is photo-edit.ts. */
 export const EDIT_TOOL: ToolSpec = {
   name: 'edit_photo',
   desc:
-    'change the photo: rotate (degrees 90 = clockwise, -90, 180), flip (mirror), crop to a ' +
-    'shape, grayscale (black and white), enhance (brighter, clearer colours), background ' +
-    '(remove, white, a colour, or blur), erase (remove an object or person from the photo), ' +
-    'upscale (make it bigger and sharper). Only when asked to change the photo, not questions ' +
-    'about it',
+    'change the photo: rotate (degrees 90 = clockwise, -90, 180), flip, crop to a shape, ' +
+    'grayscale, enhance (brighten), background (remove, white, a colour, blur), erase ' +
+    'an object or person, upscale (bigger), sticker, straighten (degrees), ' +
+    'style (watercolour, sketch, cartoon, vintage, sepia, noir). Only when asked to change the ' +
+    'photo, not questions about it',
   kind: 'action',
   args: {
     op: { type: 'string', values: [...EDIT_OPS], required: true },
@@ -112,6 +124,7 @@ export const EDIT_TOOL: ToolSpec = {
     shape: { type: 'string', values: ['square', '4:3', '3:4', '16:9', '9:16', 'tighter'] },
     mode: { type: 'string', values: ['remove', 'white', 'color', 'blur'] },
     color: { type: 'string', desc: 'colour name, for mode color' },
+    style: { type: 'string' },
   },
 };
 
