@@ -65,7 +65,7 @@ export const VIEW_ANSWER_LINE =
  * can search it. Only in a prompt that has a photo.
  */
 export const PHOTO_CLUES_LINE =
-  'If asked where a photo was taken or what a place or thing is, use its clues (signs and their language, buildings, vehicles, plates, landscape), name the clues and give your best guess; if they do not settle it, say so and that Google Lens can search the photo.\n';
+  'If asked where a photo was taken or what a place or thing is, use its clues (signs and their language, buildings, vehicles, plates, landscape), name the clues and give your best guess; if they do not settle it, say so and that Google Lens can search the photo. Asked to reverse-search it, say Google Lens can (DuckDuckGo has no such search), never that you cannot use external tools.\n';
 
 /** The answer's prompt when memory was wanted and holds nothing about the question. */
 export const NOTHING_KEPT =

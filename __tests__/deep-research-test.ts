@@ -19,7 +19,6 @@ import {
   gapPrompt,
   KNOWLEDGE_CUTOFF,
   KNOWLEDGE_LABEL,
-  MOBILE_PROFILE,
   normDate,
   candidatesPrompt,
   noFactsText,
@@ -251,10 +250,9 @@ describe('prompts stay inside the window', () => {
     expect(parseGaps('{"queries":[]}', [], [])).toEqual([]);
   });
   test('the profiles', () => {
-    expect(profileFor(true)).toBe(WIFI_PROFILE);
-    expect(profileFor(false)).toBe(MOBILE_PROFILE);
+    // The same on Wi-Fi and mobile data: one profile.
+    expect(profileFor()).toBe(WIFI_PROFILE);
     expect(WIFI_PROFILE.ms).toBeLessThanOrEqual(300_000);
-    expect(MOBILE_PROFILE.bytes).toBeLessThan(WIFI_PROFILE.bytes);
   });
   test('the knowledge label names its cutoff', () => {
     expect(KNOWLEDGE_LABEL).toContain(KNOWLEDGE_CUTOFF);
@@ -396,21 +394,23 @@ describe('deepResearch', () => {
     expect(r.ms).toBeLessThan(250_000);
   });
 
-  test('mobile data: smaller bounds and a data stop', async () => {
+  test('the data limit stops the reads, the same on any connection', async () => {
     let bytes = 0;
     const d = deps({
       wifi: async () => false,
       bytes: () => bytes,
       read: jest.fn(async (s: WebSource) => {
-        bytes += 1_200_000;
+        bytes += 2_500_000;
         return `The Sihwa plant in South Korea opened in 2011 and produces 254 MW of electricity. ${s.url}`;
       }),
     });
     const r = await deepResearch('tidal power', {}, d);
-    expect(r.mobile).toBe(true);
+    expect(r.mobile).toBe(false);
     expect(r.stopped).toBe('data');
     expect(r.text).toContain('data limit');
-    expect(r.rounds).toBeLessThanOrEqual(MOBILE_PROFILE.rounds);
+    expect(r.text).not.toMatch(/mobile data|Wi-Fi/);
+    expect(r.text).not.toMatch(/may be wrong or out of date/);
+    expect(r.rounds).toBeLessThanOrEqual(WIFI_PROFILE.rounds);
   });
 
   test('Online off or no internet: nothing is fetched', async () => {

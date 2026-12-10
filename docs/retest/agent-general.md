@@ -17,3 +17,11 @@ Everyday errands as tappable links, wider keyless search sources, multi-leg plan
 ## Can you ...?
 
 4. **[DEVICE: any phone]** Ask "can you set alarms?", "are you able to wake me up in the morning?", "do you speak French?", "can you phone people for me?", "can you draw pictures?". Pass: each is answered as a yes or no from what the app can do (with the download or permission it needs), and no alarm, call or picture task starts. Log: `[decide] help` or `[decide] <tool> args help`.
+
+## Research handoff
+
+5. **[DEVICE: a Pixel on mobile data, Online on]** Ask "research the top five guitars of the last decade". Pass: the chat shows one short line ("Researching ..." with a noun-phrase name), no sentence about mobile data, megabytes or where the report will be; the task chip shows progress; the report ends without a "pages may be wrong" disclaimer line.
+
+## Reverse image search
+
+6. **[DEVICE: a Pixel with the Google app]** Send a photo and ask "can you send it to a reverse image search? Does DuckDuckGo do that?". Pass: a Search with Google Lens card whose text says DuckDuckGo has no reverse image search and that the results are read in Google; nothing leaves the phone until the button is tapped. Also "search the web for this picture".

@@ -124,8 +124,8 @@ export const EDIT_TOOL: ToolSpec = {
 export const LENS_TOOL: ToolSpec = {
   name: 'lens_search',
   desc:
-    'search Google Lens with the photo to name a particular thing in it (which train, plant, ' +
-    'product, landmark) or the place it shows, when nothing in the photo settles it; not for ' +
+    'reverse image search of the photo on Google Lens, also when asked to search the web for it: ' +
+    'name a particular thing (train, plant, product, landmark) or place in it; not for ' +
     'describing or reading it',
   kind: 'action',
   args: {},

@@ -57,7 +57,8 @@ test('with a task system and Online on, the request is handed over and one line 
   setDeepHandoff({ inTask: () => false, start });
   const r = await deepAnswer({ topic: 'tidal power' }, ctx());
   expect(start).toHaveBeenCalledWith(expect.objectContaining({ topic: 'tidal power' }));
-  expect(r.text).toMatch(/Researching in the background: Tidal power, about 3 minutes/);
+  expect(r.text).toBe('Researching Tidal power.');
+  expect(r.text).not.toMatch(/mobile data|Wi-Fi|report will be here/);
   expect(mockDeep).not.toHaveBeenCalled();
 });
 

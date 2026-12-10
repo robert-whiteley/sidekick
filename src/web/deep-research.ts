@@ -167,9 +167,8 @@ export async function deepResearch(
   };
   if (!deps.enabled()) return empty(RESEARCH_OFFLINE, { off: true });
   if (!(await deps.online())) return empty(RESEARCH_NO_INTERNET, { offline: true });
-  const wifi = hooks.profile ? true : ((await deps.wifi?.()) ?? false);
-  const profile = hooks.profile ?? profileFor(wifi);
-  const mobile = !wifi && !hooks.profile;
+  const profile = hooks.profile ?? profileFor();
+  const mobile = false;
   const bytes0 = deps.bytes?.() ?? 0;
   const used = () => (deps.bytes?.() ?? 0) - bytes0;
   const names = await deps.knownNames().catch(() => [] as string[]);

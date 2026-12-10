@@ -59,9 +59,8 @@ export async function deepAnswer(
       .start({ question: c.question, topic: o.topic, news: !!o.news, offTheRecord: c.offRecord })
       .catch(() => null);
     if (started) {
-      const wifi = (await deepDeps.wifi?.().catch(() => false)) ?? false;
       return {
-        ...c.done(handoffLine(started.name, started.estimateMs, !wifi)),
+        ...c.done(handoffLine(started.name)),
         task: { id: started.id, name: started.name },
         link: { label: 'See the task', href: '/tasks' },
       };

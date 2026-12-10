@@ -333,7 +333,7 @@ describe('the prompt part', () => {
     // prompt-sizes-test.ts.
     // 6480 with the phone's state and controls, Sidekick's own state (5 Dec) and Live captions; 6776 with the camera's controls and shots by asking and meeting notes.
     // 7218 with the whole top bar and bottom row named and a trip line (10 Dec).
-    expect(aboutAppPart(android).length).toBeLessThan(7460);
+    expect(aboutAppPart(android).length).toBeLessThan(7620);
     // 7446 with the links line (10 Dec, general assistant).;
   });
 
@@ -349,7 +349,7 @@ describe('the prompt part', () => {
     // 3905 with all of wave 2 (1.0.3).
     // 4064 with the phone's state and controls and Sidekick's own state (5 Dec).
     // 4278 with the trip line (10 Dec).
-    expect(can.length).toBeLessThan(4520);
+    expect(can.length).toBeLessThan(4690);
     // 3041 with all of wave 2 (1.0.3).
     // 3607 with the whole top bar and bottom row named (10 Dec).
     expect(how.length).toBeLessThan(3770);

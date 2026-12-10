@@ -259,7 +259,7 @@ export const isActive = (s: TaskState) => s === 'queued' || s === 'running';
 // ---------- the model's name for it ----------
 
 export const NAME_SYSTEM =
-  'Name a task in 2 to 6 words, in the language of the request, with no quotes or full stop. ' +
+  'Name a task with a noun phrase of 2 to 6 words, not a command (Best-selling guitars, last decade), in the language of the request, with no quotes or full stop. ' +
   'Reply with the name. Add a second line, NOTIFY, only if the request asks to be told or ' +
   'notified when it is done.';
 

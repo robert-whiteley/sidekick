@@ -49,17 +49,8 @@ export const WIFI_PROFILE: DeepProfile = {
   ms: 270_000,
 };
 
-/** On mobile data: two rounds, fewer pages, a third of the data. */
-export const MOBILE_PROFILE: DeepProfile = {
-  rounds: 2,
-  pages: 5,
-  perRound: 3,
-  searches: 3,
-  bytes: 2_000_000,
-  ms: 200_000,
-};
-
-export const profileFor = (wifi: boolean): DeepProfile => (wifi ? WIFI_PROFILE : MOBILE_PROFILE);
+/** Research reads the same on Wi-Fi and on mobile data: one profile. */
+export const profileFor = (): DeepProfile => WIFI_PROFILE;
 
 /** Share of the time after which no new round or page note starts (the report needs the rest). */
 export const NOTES_UNTIL = 0.62;
@@ -81,9 +72,6 @@ export const NOTES_CHARS = 3200;
 const FACTS_PER_PAGE = 3;
 const FACT_MIN = 15;
 const FACT_MAX = 300;
-
-/** How much data a run is expected to use, for the warning on mobile data, in whole MB. */
-export const dataMb = (p: DeepProfile) => Math.max(1, Math.round(p.bytes / 1_000_000));
 
 // ---------- plan and gaps ----------
 
@@ -964,12 +952,7 @@ export function limitsLine(o: {
     `Read ${o.pagesRead} ${o.pagesRead === 1 ? 'page' : 'pages'} from ${o.sites} ${o.sites === 1 ? 'site' : 'sites'} on ${isoDay(o.now)} in ${o.rounds} ${o.rounds === 1 ? 'round' : 'rounds'} (${o.secs} s).`,
   ];
   if (o.stopped === 'time') bits.push('Stopped at the time limit, so some pages were not read.');
-  if (o.stopped === 'data')
-    bits.push(
-      o.mobile
-        ? 'Stopped at the data limit for mobile data; on Wi-Fi it reads more.'
-        : 'Stopped at the data limit.',
-    );
+  if (o.stopped === 'data') bits.push('Stopped at the data limit.');
   if (o.stopped === 'stopped') bits.push('Stopped before it finished.');
   if (o.shape) bits.push(o.shape);
   if (o.sites < 2 && o.pagesRead > 1) bits.push('All of it came from one site.');
@@ -977,7 +960,6 @@ export function limitsLine(o: {
     bits.push(
       `${o.dropped} ${o.dropped === 1 ? 'claim' : 'claims'} left out because no page read supports ${o.dropped === 1 ? 'it' : 'them'}.`,
     );
-  bits.push('Pages may be wrong or out of date; check what matters.');
   return bits.join(' ');
 }
 
@@ -1007,10 +989,6 @@ export function knowledgePrompt(topic: string): string {
 export const DEEP_OFFER =
   'For a researched report with sources and recent facts, I can search the web: it reads about ' +
   'ten pages and takes a few minutes.';
-
-/** Mobile data: said before the run starts. */
-export const mobileWarning = (p: DeepProfile) =>
-  `You are on mobile data: this reads up to about ${dataMb(p)} MB. On Wi-Fi it reads more.`;
 
 // ---------- progress ----------
 
@@ -1061,15 +1039,8 @@ export const pageRelevant = (s: WebSource, topic: string, subject = '') => {
   );
 };
 
-/** The line said in the chat when the report is being made in the background. */
-export function handoffLine(name: string, estimateMs: number, mobile: boolean): string {
-  const min = Math.max(1, Math.round(estimateMs / 60_000));
-  return (
-    `Researching in the background: ${name}, about ${min} ${min === 1 ? 'minute' : 'minutes'}. ` +
-    "The report will be here when it's done" +
-    `${mobile ? `. ${mobileWarning(MOBILE_PROFILE)}` : '.'}`
-  );
-}
+/** The line said in the chat when the report is being made in the background: the task's chip carries the rest. */
+export const handoffLine = (name: string) => `Researching ${name}.`;
 
 /** The note a report is saved as: its title and its text with the addresses. */
 export const reportTitle = (topic: string) =>

@@ -3276,6 +3276,33 @@ requirements:
       - 'file: bench/llm/decide.ts'
     device: 'docs/retest/agent-general.md: 4. any phone'
     note: 'The fill bench gained 16 can-you cases per tool; the decide bench 12 more phrasings.'
+  - id: app-research-handoff-quiet
+    req: 'The handoff to a background research is one short natural line ("Researching best-selling guitars."), with no stock sentences about data use or where the report will appear: research reads the same on Wi-Fi and mobile data, the task chip carries status, and no repeated boilerplate (data use, "the report will be here", disclaimers, mode notes) is added to answers; useful facts become muted captions in the UI, not message text. Task titles are noun phrases, not commands. The model and the app guide know this'
+    source: '2026-12-10 (owner phone test: "Researching in the background: List top five guitars, about 4 minutes. The report will be here when it is done. You are on mobile data: this reads up to about 2 MB.")'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/web/deep-research-logic.ts'
+      - 'file: src/engine/deep-answer.ts'
+      - 'file: src/engine/tasks-logic.ts'
+      - 'test: __tests__/deep-answer-test.ts'
+      - 'test: __tests__/deep-research-test.ts'
+    device: 'docs/retest/agent-general.md: 5. a Pixel on mobile data, Online on'
+    note: 'The mobile profile and its warning are gone (one profile); the report no longer ends with the generic accuracy disclaimer; the task namer asks for a noun phrase. The tasks handoff line for other tasks is translated and unchanged.'
+  - id: app-reverse-image-search
+    req: 'Asked to send a photo to a reverse image search, or to search the web for an image ("can you send it to a reverse image search? Does DuckDuckGo do that?"), Sidekick offers Search with Google Lens and says honestly that DuckDuckGo has no reverse image search and that it cannot read the results back; it never answers that it cannot use external tools when a tool or link exists'
+    source: '2026-12-10 (owner phone test: "No, I cannot perform a reverse image search or use external tools")'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/tools-logic.ts'
+      - 'file: src/engine/actions.ts'
+      - 'file: src/engine/prompts.ts'
+      - 'test: __tests__/lens-test.ts'
+      - 'file: bench/llm/decide.ts'
+      - 'file: src/engine/photo-edit-bench.ts'
+    device: 'docs/retest/agent-general.md: 6. a Pixel with the Google app'
+    note: 'lens_search names reverse image search and web search for a photo; the card says DuckDuckGo has none; four decide cases and four phone-bench cases with a photo.'
   - id: app-where-is-this-bench
     req: 'Where-is-this on a photo is measured on the model with pixels: a street with signs is placed from the clues named, a photo with none says it cannot be told and offers Google Lens'
     source: '2026-12-10 (owner)'

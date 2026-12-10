@@ -877,6 +877,20 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
     ['do:file_action', 'do:email', 'do:message'],
     { prev: FOUND, device: found },
   ],
+  [
+    'lens-reverse',
+    'Can you send it to a reverse image search? Does DuckDuckGo do that?',
+    ['do:lens_search'],
+    { photo: true },
+  ],
+  ['lens-web', 'Search the web for this picture', ['do:lens_search'], { photo: true }],
+  [
+    'lens-appears',
+    'Where else does this image appear online?',
+    ['do:lens_search'],
+    { photo: true },
+  ],
+  ['lens-tineye', 'Do a reverse image search on this', ['do:lens_search'], { photo: true }],
   ['dev-send-photo', 'Send this to Chloe on WhatsApp', ['do:message'], { photo: true }],
   ['dev-send-photo-mail', 'Email this picture to Tom', ['do:email'], { photo: true }],
   [

@@ -329,7 +329,8 @@ export const CAN_DO: GuideAbility[] = [
     says:
       'look at a photo taken or attached here and answer about it, read its text, scan QR ' +
       'codes and barcodes, and edit it (rotate, crop, black and white, change or remove the ' +
-      'background, erase something, make it sharper)',
+      'background, erase something, make it sharper), and reverse-search it with Google Lens ' +
+      '(DuckDuckGo has none)',
     tools: ['last_photo', 'scan', 'edit_photo', 'lens_search'],
     ios: 'look at a photo taken or attached here and answer about it, read its text, and scan QR codes and barcodes',
   },
@@ -542,7 +543,7 @@ export const CAN_DO: GuideAbility[] = [
     },
   },
   {
-    says: 'look things up online and research a topic into a short report with sources',
+    says: 'look things up online and research a topic into a report with sources, in the background (the same on Wi-Fi and mobile data; the Tasks button shows progress)',
     tools: ['research'],
     needs: (s) =>
       s.online ? null : need('setting', 'Online lookup is off; it can be switched on by asking'),

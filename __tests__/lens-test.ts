@@ -128,7 +128,11 @@ describe('a photo of a place it cannot name', () => {
     expect(PHOTO_CLUES_LINE).toMatch(/signs and their language, buildings/);
     expect(PHOTO_CLUES_LINE).toMatch(/name the clues/);
     expect(PHOTO_CLUES_LINE).toMatch(/Google Lens can search the photo/);
-    expect(LENS_TOOL.desc).toMatch(/the place it shows/);
+    expect(LENS_TOOL.desc).toMatch(/place in it/);
+    expect(LENS_TOOL.desc).toMatch(/reverse image search/);
+    expect(draftSummary(planLensDraft(), 'instant')).toMatch(
+      /DuckDuckGo has no reverse image search/,
+    );
     // The app uploads nothing itself: the card says the photo goes out only on the tap.
     expect(draftSummary(planLensDraft(), 'instant')).toMatch(/Tap Search with Google Lens/);
   });

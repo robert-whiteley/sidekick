@@ -203,7 +203,9 @@ const BUDGETS: Budget[] = [
     text: aboutAppPart(guide),
     // 10 Dec (agent quality): +442 characters: the top bar and bottom row named as they are (Online pill, Off the record, spoken answers, Context, Tasks, More; voice chat), and trips as links; bench in docs/BENCH.md "Agent quality, 10 Dec".
     // 10 Dec (general assistant): +36 characters: the links tool line (find or book a table, hotel, tickets, price, trade, takeaway, parking, recipe, film as links) and trains in the trip line; bench in docs/BENCH.md "General assistant, 10 Dec".
-    chars: 7600,
+    // 10 Dec (research handoff): +90 characters: research runs in the background, the same on Wi-Fi and mobile data, and the Tasks button shows progress (the handoff line no longer says it).
+    // 10 Dec (reverse image search): +30 characters: Google Lens as a reverse image search, DuckDuckGo has none.
+    chars: 7740,
     date: '2026-12-10',
     why:
       '6,773 characters (6,562 before the camera’s lines, 5 Dec) with everything switched off (its longest), all of wave 2 merged for ' +
@@ -214,7 +216,9 @@ const BUDGETS: Budget[] = [
     text: aboutAppPart(guide, 'abilities'),
     // 10 Dec (agent quality): +40 characters: trips as links; bench in docs/BENCH.md "Agent quality, 10 Dec".
     // 10 Dec (general assistant): +69 characters: the links tool line (find or book a table, hotel, tickets, price, trade, takeaway, parking, recipe, film as links) and trains in the trip line; bench in docs/BENCH.md "General assistant, 10 Dec".
-    chars: 4660,
+    // 10 Dec (research handoff): +90 characters, as above.
+    // 10 Dec (reverse image search): +33 characters, as above.
+    chars: 4810,
     date: '2026-12-10',
     why: '4,282 characters (4,194 before the camera’s lines, 5 Dec) with everything switched off (1.0.3); also limited in app-guide-test.ts.',
   },
