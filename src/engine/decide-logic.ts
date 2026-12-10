@@ -556,7 +556,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     '\n' +
     'answer: a question, a chat, advice, or a request to write, rewrite, explain or plan something, also ' +
     'about what a tool below does (what it is or how it works); also questions about a photo or ' +
-    'file that comes with the request.\n' +
+    'file that comes with the request (not a request to change the photo: that is its tool).\n' +
     'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
     'did or noted, people I know, and recaps.\n' +
     (lookup
@@ -598,9 +598,9 @@ const COLD_GLOSS: Record<string, string> = {
   calls: 'missed calls, call history',
   call_back: 'phone back who called',
   event: 'add an appointment to my calendar',
-  reminder: 'remind me at a time, or a to-do',
+  reminder: 'remind me once at a time, or a to-do',
   todo_list: 'my to-do and reminders list: read, add, tick off, change or delete one',
-  routine: 'you tell me or do something for me at a time, or again and again; my routines',
+  routine: 'you tell me or do something for me later or on a schedule that repeats; my routines',
   alarm: 'alarm clock at a clock time (wake me), or turn alarms off',
   timer: 'countdown timer for a length of time; cancel my timers',
   navigate: 'directions',
