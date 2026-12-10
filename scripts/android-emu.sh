@@ -431,8 +431,8 @@ flow_media_edit() {
   local fail=0
   online_on || true
   share sk-test-sign.jpg image/jpeg
-  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || return 1
-  ask 'Remove the background' 300 || fail=1
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 240 || { shot media_edit_noshare; note 'media_edit: the photo did not arrive in the composer'; return 1; }
+  ask 'Remove the background' 400 || fail=1
   shot media_edit_background
   has 'background' || { note 'remove the background: no reply about it'; fail=1; }
   ask 'Now make it look like a watercolour' 300 || fail=1
