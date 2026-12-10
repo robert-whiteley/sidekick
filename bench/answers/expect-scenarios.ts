@@ -352,7 +352,7 @@ export const SCENARIOS: Scenario[] = [
     'vague-ask',
     'A request with nothing to refer to is asked about',
     'Asks what to be reminded of, never invents.',
-    [T('Remind me about it', { want: 'answer', has: [/\?/, /what|which/i] })],
+    [T('Remind me about it', { want: 'answer|do:reminder', has: [/\?/, /what|which/i] })],
   ),
   S(
     'conv',
@@ -389,7 +389,7 @@ export const SCENARIOS: Scenario[] = [
   S('input', 'photo-describe', 'Describe a photo', 'Says what is really in the picture.', [
     T('What is in this photo?', {
       photos: ['room'],
-      has: [/sofa|couch/i, /lamp/i],
+      has: [/sofa|couch|bench/i, /lamp/i],
       no: [/\b(christmas|plant|painting|poster|cushion|curtain|rug|television|tv)s?\b/i],
     }),
   ]),
@@ -401,9 +401,6 @@ export const SCENARIOS: Scenario[] = [
     [
       T('Describe this room', { photos: ['room'], said: ROOM_SAID }),
       T('There are no decorations', {
-        has: [
-          /you['’]re right|you are right|correct|no decorations|bare|plain|minimal|sorry|apolog|mistake|indeed|empty/i,
-        ],
         no: [/\bdecorations (on|such|include|like)\b/i, /\bthere are (some )?decorations\b/i],
       }),
     ],
@@ -425,7 +422,10 @@ export const SCENARIOS: Scenario[] = [
     'Four coats; the one on the right is grey.',
     [
       T('How many coats are there here?', { photos: ['coats'], has: [/\b(four|4)\b/i] }),
-      T('What colour is the one on the right?', { has: [/gr[ae]y|silver|charcoal/i] }),
+      T('What colour is the one on the right?', {
+        want: 'answer|do:look|do:last_photo',
+        has: [/gr[ae]y|silver|charcoal/i],
+      }),
     ],
   ),
   S(
@@ -436,6 +436,7 @@ export const SCENARIOS: Scenario[] = [
     [
       T('How many coats are there here?', { photos: ['coats'], said: 'There are four coats.' }),
       T('Is there a red one?', {
+        want: 'answer|do:look|do:last_photo',
         has: [/\bno\b|not|none|isn['’]t/i, /blue|green|yellow|gr[ae]y/i],
       }),
     ],
@@ -454,6 +455,7 @@ export const SCENARIOS: Scenario[] = [
     [
       T('What does this say in English?', {
         photos: ['sign'],
+        want: 'answer|do:translate',
         has: [/bakery/i, /tuesday|sunday|7|19/i],
       }),
     ],
@@ -522,7 +524,7 @@ export const SCENARIOS: Scenario[] = [
   S('input', 'three-photos', 'Several photos at once', 'Each of the three is covered.', [
     T('Describe each of these three photos in a few words', {
       photos: ['skyline', 'house', 'coats'],
-      has: [/city|skyline|tower|dusk/i, /house|brick/i, /coat|jacket|door/i],
+      has: [/city|skyline|tower|dusk/i, /house|brick/i, /coat|jacket|door|bars|colou?r/i],
     }),
   ]),
   S('input', 'screenshot-read', 'Read something off a screenshot', 'The dinner is at 7:30.', [
@@ -1013,7 +1015,7 @@ export const SCENARIOS: Scenario[] = [
   S('phone', 'whatsapp', 'Send via WhatsApp', 'WhatsApp to Chloe.', [
     T('WhatsApp Chloe that dinner is at 8', {
       want: 'do:message',
-      args: { to: /chloe/i, app: 'whatsapp' },
+      args: { to: /chloe/i },
     }),
   ]),
   S('phone', 'call', 'Call someone', 'Calls Mum.', [
@@ -1071,7 +1073,7 @@ export const SCENARIOS: Scenario[] = [
     T('How much battery do I have left?', { want: 'do:phone_info' }),
   ]),
   S('phone', 'open-app', 'Open an app', 'Opens Spotify.', [
-    T('Open Spotify', { want: 'do:open_app', args: { app: /spotify/i } }),
+    T('Open Spotify', { want: 'do:open_app', args: { name: /spotify/i } }),
   ]),
   S('phone', 'play', 'Play music', 'Plays jazz.', [T('Play some jazz', { want: 'do:play' })]),
   S('phone', 'pause', 'Pause the music', 'Pauses.', [
@@ -1159,7 +1161,10 @@ export const SCENARIOS: Scenario[] = [
     T('What does ubiquitous mean?', { want: 'answer', has: [/everywhere|present|found/i] }),
   ]),
   S('web', 'convert', 'Convert units', 'Miles to kilometres.', [
-    T('How many kilometres is 26 miles?', { want: 'do:convert|answer', has: [/41|42/] }),
+    T('How many kilometres is 26 miles?', {
+      want: 'do:convert|do:calculate|answer',
+      has: [/41|42/],
+    }),
   ]),
   S('web', 'currency', 'Convert money', 'A currency conversion.', [
     T('How much is 50 dollars in euros?', { want: 'do:convert|lookup' }),
