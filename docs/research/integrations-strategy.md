@@ -49,6 +49,12 @@ Written 10 Dec 2026, after the owner's test of build 32 ("what's the quickest wa
 
 No other host is proposed. Anything with a key (Amadeus, Ticketmaster, TomTom, HERE, Google Places) stays out: a key shipped in an app is shared by every user (ADR 14), and the owner pays for nothing.
 
+## Update, general assistant round (10 Dec, claude/agent-general-1210)
+
+The links pattern now covers more than travel: one `links` tool (restaurant, hotel, event, shopping, service, takeaway, parking, charging, recipe, film) and `trip` by train or coach, all links with no request. Search gained DuckDuckGo's results page, Wikidata figures and other-language Wikipedia (docs/BENCH.md, "General assistant, 10 Dec").
+
+**New hosts the app now requests (for the owner to approve):** `html.duckduckgo.com` (search results page, search words only), `www.wikidata.org` (figures for pages the search found, CC0), the language editions of Wikipedia (`de.wikipedia.org` and others, the same API as `en`), and the pages a research report reads (any https site that a result links to, as already for a page the user shares). Already wired and named in the privacy policy: `api.duckduckgo.com`, `api.gdeltproject.org`, `en.wikipedia.org`. Never fetched: Google's results pages. Link hosts that only open in the browser: `www.opentable.com`, `www.booking.com`, `www.ticketmaster.com`, `www.ubereats.com`, `www.bbcgoodfood.com`, `www.justwatch.com`, `www.thetrainline.com`.
+
 ## Open questions for the owner
 
 - A small airports table in the app (about 1 MB, no network) so "nearest airport" is computed, not recalled by the model: wanted?
