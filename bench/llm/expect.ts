@@ -20,7 +20,7 @@ import { decideRequest } from '@/engine/decide';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
 import { photoNotePrompt, SET_PHOTOS_SYSTEM, setPhotosPrompt } from '@/engine/many-inputs-logic';
-import { NOTHING_KEPT, questionPart, systemPrompt } from '@/engine/prompts';
+import { NOTHING_KEPT, questionPart, systemPrompt, VIEW_ANSWER_LINE } from '@/engine/prompts';
 import { memoryContext } from '@/engine/prompt-budget';
 import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
 import { DOC_SYSTEM, docPrompt } from '@/engine/shared-doc-logic';
@@ -204,18 +204,26 @@ test('expect', async () => {
         ...(refs.length ? { recent: referentsLine(refs, Date.now() + 5) } : {}),
         ...(heard ? { heard } : {}),
       });
-      const label = decisionLabel(d.decision);
+      let label = decisionLabel(d.decision);
       row.got.push(label);
       let args: Record<string, unknown> | undefined;
       let text: string | undefined;
 
       if (label.startsWith('do:') && label !== 'do:help' && label !== 'do:screen_text') {
-        const prev = d.decision.kind === 'do' ? d.decision.previous : undefined;
-        if ((t.want ?? 'answer').split('|').includes(label)) {
-          const g = await fill(ask, question, label.slice(3), prev);
-          args = g.args;
-          if (g.error && t.args) row.miss.push(`args refused: ${g.error}`);
-        }
+        // As the app runs a pick: the argument step fills the tool, and a tool that declines
+        // ({"none":true}) or whose arguments the schema refuses falls through to a plain answer
+        // (assistant.ts), so a question about a tool that the sorter sent to it is still answered.
+        // The app gives the argument step the chat's last exchange whether or not the reply pass
+        // called the request a follow-up (assistant.ts).
+        const prev = previous;
+        const g = await fill(ask, question, label.slice(3), prev);
+        if (g.error) {
+          row.got[row.got.length - 1] = `${label}>answer (${g.error})`;
+          label = 'answer';
+        } else args = g.args;
+      }
+      if (label.startsWith('do:') && label !== 'do:help' && label !== 'do:screen_text') {
+        // filled above
       } else if (label === 'answer' || label === 'do:help' || label === 'do:screen_text') {
         const sys = systemPrompt('android');
         const memory = d.decision.kind === 'answer' && !!d.decision.memory;
@@ -245,7 +253,7 @@ test('expect', async () => {
           const notes = t.facts?.length ? memoryContext([], t.facts, 0, question) : '';
           const nothing = memory && !t.facts?.length ? NOTHING_KEPT : '';
           const about = label === 'do:help' ? aboutAppPart(STATE, 'both') : '';
-          const prompt = `${about}${notes}${nothing}${questionPart(question, NOW, !!t.heard)}`;
+          const prompt = `${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE : ''}${questionPart(question, NOW, !!t.heard)}`;
           text = await ask(
             prompt,
             sys,

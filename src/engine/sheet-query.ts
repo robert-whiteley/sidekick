@@ -140,7 +140,7 @@ ${previous ? `${earlierLine(previous)}\n` : ''}Request: ${JSON.stringify(questio
 The spreadsheet:
 ${summary}${args}${lookups}
 
-Reply with one JSON object of ${SHEET_TOOL.name}'s arguments, keyed by the argument names before the colons (for example ${argExample(SHEET_TOOL)}), only those said or implied by the request. If this tool does not fit the request, reply {"none":true}.`;
+Reply with one JSON object of ${SHEET_TOOL.name}'s arguments, keyed by the argument names before the colons (for example ${argExample(SHEET_TOOL)}), only those said or implied by the request. When the request names one value of a column (a category, team, month), only the rows with that value count: use a condition. If this tool does not fit the request, reply {"none":true}.`;
 }
 
 const two = (n: number) => String(n).padStart(2, '0');

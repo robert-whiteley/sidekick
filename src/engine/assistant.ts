@@ -2121,7 +2121,7 @@ async function answerRequest(
           onText,
           true,
         );
-      // Research reads the exchange just before like a lookup does, follow-up or not: its
+      // The argument step reads the exchange just before, follow-up or not: its
       // topic ("and its population?" after "Capital of Peru?") is written from it (phone check,
       // 30 Nov: the search lost Peru). Other tools take it only when the sorter said follow.
       const recentTurn =
@@ -2132,7 +2132,7 @@ async function answerRequest(
       const fill = decision.args
         ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
         : await fillTool(question, decision.tool, {
-            previous: decision.previous ?? (decision.tool === 'research' ? recentTurn : undefined),
+            previous: decision.previous ?? recentTurn,
             recent,
           }).catch(() => null);
       // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
@@ -2442,7 +2442,7 @@ async function answerRequest(
               ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
               : '')) +
     (other?.line ?? '') +
-    (lookNow && image ? VIEW_ANSWER_LINE : '');
+    ((lookNow || photoNow) && image ? VIEW_ANSWER_LINE : '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
   // Where it was asked from (a setting's page) and Off the record go with it too.
