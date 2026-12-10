@@ -4040,13 +4040,13 @@ Prompt budgets raised (`__tests__/prompt-sizes-test.ts`, each with its reason th
 
 Results (baselines from the earlier benches in this file):
 
-| bench                          | baseline                              | this branch             | note                                                                                             |
-| ------------------------------ | ------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------ |
-| decide                         | 194 to 197 / 223                      | 194, 193, 194, 195, 196 | within noise; the "Take me to …" and "what to see" misses the first trip wording caused are gone |
-| fill                           | about 413 / 464                       | 421 / 468               | four trip cases added; none missed (by may be left out)                                          |
-| agent, the 41 earlier cases    | 23 to 25                              | 24                      | the 4 travel cases: 1/4 on the first run, 2/4 after the plan wording; see below                  |
-| context, the 106 earlier chats | about 95                              | 95                      | 6 app chats added                                                                                |
-| deep, six shape cases          | 2/6 held the shape (1/6 lite), 1 site | see "Deep research"     |                                                                                                  |
+| bench                          | baseline                              | this branch                                              | note                                                                                                                                       |
+| ------------------------------ | ------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| decide                         | 194 to 197 / 223                      | 194, 193, 194, 195, 196; last 200/229 after merging main | within noise; the "Take me to …" and "what to see" misses the first trip wording caused are gone                                           |
+| fill                           | about 413 / 464                       | 421 / 468, last 418 / 468                                | four trip cases added; none missed (by may be left out)                                                                                    |
+| agent, the 41 earlier cases    | 23 to 25                              | 24, 24, 24                                               | the 4 travel cases: 1/4 first, 2/4 after the plan wording (booking links and the single route pass; the 3-stop errand reached 2 legs of 3) |
+| context, the 106 earlier chats | about 95                              | 95, 95, 93                                               | 6 app chats added: 4/6 last run (Off the record and edit photos pass; the images answer gets the download offer from code)                 |
+| deep, six shape cases          | 2/6 held the shape (1/6 lite), 1 site | 2/6, 1/6 held; 3/6 held or said what is missing          | see the findings below                                                                                                                     |
 
 Findings that came only from running the real model, and the fixes:
 
