@@ -43,6 +43,11 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['trip', 'Find me flights to Lisbon this Friday', { by: /^(flight)?$/, to: /lisbon/i }],
   [
     'trip',
+    "What's the quickest way I can get to the Nuremberg Christmas market from here right now?",
+    { by: /^(quickest|any)?$/, to: /nuremberg/i },
+  ],
+  [
+    'trip',
     'How do I get from London to Edinburgh by train on Sunday?',
     { by: /^(train|transit)$/, from: /london/i, to: /edinburgh/i },
   ],

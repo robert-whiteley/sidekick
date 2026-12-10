@@ -41,6 +41,18 @@ describe('the trip tool: links for one leg', () => {
     expect(t).not.toMatch(/skyscanner/i);
   });
 
+  it('quickest: the way to an airport, the flight for the day, and the way on from the far airport', () => {
+    const t = tripText(
+      { to: 'Nuremberg Christmas market', from: 'Rugby', by: 'quickest', when: 'tomorrow' },
+      NOW,
+    )!;
+    expect(t.match(/google\.com\/travel\/flights/g)).toHaveLength(1);
+    expect(t).toContain('2026-12-11');
+    expect(t).toMatch(/airport/i);
+    expect(t).toContain('Nuremberg%20Christmas%20market');
+    expect(t.split('\n').filter((l) => l.startsWith('**')).length).toBeGreaterThanOrEqual(3);
+  });
+
   it('Skyscanner only with airport codes; no start means near the phone', () => {
     expect(skyscannerUrl('BHX', 'NUE', '2026-12-11')).toBe(
       'https://www.skyscanner.net/transport/flights/bhx/nue/261211/?adultsv2=1',

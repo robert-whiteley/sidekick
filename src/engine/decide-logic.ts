@@ -640,7 +640,7 @@ const COLD_GLOSS: Record<string, string> = {
   interpreter: 'stop the interpreter or change its language',
   repeat: 'say the last answer again',
   play_recording: 'hear again what someone said near me (the recording)',
-  help: 'a question about Sidekick: what it can do or whether it can, how its features or one of its settings work, which to change, its version, updates, memory and storage use',
+  help: 'a question about Sidekick: what it can do or whether it can, how its features or one of its settings work, which to change, its version, updates, memory and storage use, where my last answer came from',
   new_chat: 'clear this chat',
   scan: 'read a QR code or barcode',
   list_watches: 'what the camera watches for',

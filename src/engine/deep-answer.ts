@@ -143,6 +143,8 @@ export async function deepAnswer(
     ms: r.ms,
     ttftMs: 0,
     web: r.web,
+    queries: r.queries,
+    pagesRead: r.pagesRead,
     webQuery: r.queries[0],
     webLink: !r.local && !r.web.length && !!r.queries[0],
     ...(link ? { link } : {}),

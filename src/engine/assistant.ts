@@ -127,6 +127,7 @@ import { urlsIn } from '@/web/link-logic';
 import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
 import { RESEARCH_OFF_CARD } from '@/web/research-logic';
+import { noteRecord, recordOf } from './answer-record';
 import { deepAnswer, estimateAfterNothing } from './deep-answer';
 import { DEEP_ESTIMATE_MS } from '@/web/deep-research-logic';
 import { setAmbientHandoff } from './ambient-handoff';
@@ -226,6 +227,9 @@ export type AnswerResult = {
   ttftMs: number;
   /** Online lookup results the answer used (Settings > Online lookup; off by default). */
   web?: WebSource[];
+  /** The searches a research made, and the pages it read (answer-record.ts). */
+  queries?: string[];
+  pagesRead?: number;
   /** The search words sent, when a lookup ran (reused by the browser link). */
   webQuery?: string;
   /** Answered here without the model (a saved fact, reminder or contact); no web link. */
@@ -741,6 +745,7 @@ function keptResult(
   opts: Parameters<typeof answerRequest>[3],
   seq: number,
 ): AnswerResult {
+  noteRecord(opts?.routine ? null : recordOf(r, question, Date.now()));
   const off = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
   if (
     recordSeq !== seq ||
@@ -1645,6 +1650,8 @@ async function answerRequest(
           ms: r.ms,
           ttftMs: 0,
           web: r.web,
+          queries: r.queries,
+          pagesRead: r.pagesRead,
           webQuery: r.queries[0],
           // Nothing found online: offer the browser search instead.
           webLink: !r.local && !r.web.length && !!r.queries[0],

@@ -21,6 +21,7 @@ export const TRIP_BY = [
   'transit',
   'walk',
   'cycle',
+  'quickest',
 ] as const;
 export type TripBy = (typeof TRIP_BY)[number];
 
@@ -124,6 +125,16 @@ export function tripLeg(a: TripArgs, now: Date): string | null {
   const from = clean(a.from);
   const by = (TRIP_BY as readonly string[]).includes(a.by ?? '') ? (a.by as TripBy) : 'any';
   const route = `${from ? `from ${from} ` : ''}to ${to}`;
+  if (by === 'quickest') {
+    // A far place and no way said: the way to an airport, the flight for the day, the way on.
+    const day = tripDay(a.when, now);
+    const near = from ? `airport near ${from}` : 'nearest airport';
+    return [
+      `**To the airport${from ? ` from ${from}` : ''}:** ${link('Drive or transit in Google Maps', mapsUrl(from, near, 'drive'))} · ${link('Public transport', mapsUrl(from, near, 'transit'))}`,
+      `**Flights ${route}, ${day.label}:** ${link('Google Flights', flightsUrl(from, to, day))}${from ? ` · ${link('All ways on Rome2Rio', rome2rioUrl(from, to))}` : ''}`,
+      `**From the airport to ${to}:** ${link('Public transport', mapsUrl(`airport near ${to}`, to, 'transit'))} · ${link('Taxi or drive', mapsUrl(`airport near ${to}`, to, 'drive'))}`,
+    ].join('\n');
+  }
   if (by === 'flight') {
     const day = tripDay(a.when, now);
     const links = [
@@ -166,7 +177,7 @@ export function tripLeg(a: TripArgs, now: Date): string | null {
 export function tripText(a: TripArgs, now: Date): string | null {
   const leg = tripLeg(a, now);
   if (!leg) return null;
-  const search = ['flight', 'train', 'coach', 'any'].includes(a.by ?? 'any') || !a.by;
+  const search = ['flight', 'train', 'coach', 'quickest', 'any'].includes(a.by ?? 'any') || !a.by;
   return search
     ? `${leg}\nTimes and prices show on those pages; nothing is booked from here.`
     : leg;

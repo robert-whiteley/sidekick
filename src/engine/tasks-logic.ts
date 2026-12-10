@@ -157,6 +157,8 @@ export function estimateMs(plan: PlanStep[], t: Timings): number {
  * more than it saves.
  */
 export function handOff(compound: boolean, tool: string | null, t: Timings): boolean {
+  // A question about the app or the chat itself (help) is answered in the chat, never a task.
+  if (tool === 'help') return false;
   if (compound) return true;
   if (!tool) return false;
   const ms = measured(t, tool);
