@@ -2666,6 +2666,16 @@ export function AskScreen({
     const wait = bargeWaitRef.current;
     bargeWaitRef.current = null;
     if (!wait || busyRef.current || queueRef.current.length) return;
+    // A question the barge-in stopped before its first word is still owed: nobody spoke after the
+    // interruption (noise, the phone's own voice), so it is answered now, never dropped.
+    if (owedRef.current.length) {
+      const again = owedRef.current.join('\n\n');
+      owedRef.current = [];
+      console.log('[ask] barge-in: nothing heard after it; the stopped question is asked again');
+      setStatus('');
+      void askRef.current(again, true);
+      return;
+    }
     console.log(
       `[ask] barge-in: no question heard within ${BARGE_WAIT_MS / 1000} s; ${owedRef.current.length} owed`,
     );

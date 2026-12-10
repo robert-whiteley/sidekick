@@ -438,9 +438,32 @@ export function mergeSpaces<T extends Candidate>(lists: T[][], k = 60): T[] {
 const two = (n: number) => String(n).padStart(2, '0');
 
 /** "14:32", or "5 Dec 14:32" for another day: when the picture was taken, for the model. */
+/**
+ * "9:05" for a time of day, always two digits. Intl's toLocaleTimeString on Hermes (Android) can
+ * give "1:0" for 01:00 when only minute '2-digit' is padded; the owner's phone said "a specific
+ * image from 1:0". Every time that goes into a prompt uses this.
+ */
+export function clockText(at: number): string {
+  const d = new Date(at);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/**
+ * The request asks to SEE what was seen ("show me the image of it", "send me the picture", "what
+ * did it look like", "let me see the towel"). Such a request looks in the kept frames again and
+ * shows the match, whatever the last picture in the chat was. Only used to keep the chat-photo
+ * follow-up from swallowing it; the sorter's arguments still say what to find.
+ */
+export function asksToSee(q: string): boolean {
+  return /\b(show|send|let) (me|us)\b|\b(see|view) (it|that|them|the (image|picture|photo|clip|video))\b|\bwhat (did|does|do) (it|that|they|the \w+) look(ed)? like\b|\b(image|picture|photo|clip|video|frame) of\b|\bthe (image|picture|photo|clip|video) of it\b/i.test(
+    q,
+  );
+}
+
 export function whenText(at: number, now: number = Date.now()): string {
   const d = new Date(at);
-  const hm = `${two(d.getHours())}:${two(d.getMinutes())}`;
+  const hm = clockText(at);
   const n = new Date(now);
   if (d.toDateString() === n.toDateString()) return hm;
   return `${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })} ${hm}`;

@@ -19,8 +19,11 @@ export function followsChatPhoto(o: {
   liveCamera: boolean;
   /** A routine's or a split part's request has no chat behind it. */
   isolated: boolean;
+  /** The request asks to see what was seen (asksToSee): it searches the kept frames again. */
+  asksToSee?: boolean;
 }): boolean {
   return (
+    !o.asksToSee &&
     o.continuesChat && o.usedPicture && o.pictureKept && !o.photoNow && !o.liveCamera && !o.isolated
   );
 }

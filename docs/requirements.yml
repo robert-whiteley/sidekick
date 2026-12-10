@@ -3307,3 +3307,54 @@ requirements:
       - 'test: __tests__/chat-photo-follow-test.ts'
       - 'file: scripts/android-emu.sh'
     note: 'Found by the two_photos emulator flow on real photos: after two photos and then a photo of coats, "is there a red one?" was answered about the earlier house. The model answers, with real pixels, are scored by the twophotos bench (docs/BENCH.md).'
+  - id: app-live-recall-show
+    req: 'Anything seen on the live feed or the timeline is findable afterwards by description, and "show me / send me the picture / what did it look like" searches the kept frames for what the last look was about and shows the match, never the last picture of the chat'
+    source: '2026-12-10 (owner phone test)'
+    kind: app
+    status: open
+    evidence:
+      - 'file: src/engine/chat-photo-follow.ts'
+      - 'file: src/memory/recall-logic.ts'
+      - 'test: __tests__/live-recall-test.ts'
+    note: 'Cause: a follow-up after an answer about a picture (trees) was answered from that picture (followsChatPhoto) and never searched the frames; the towel was in the timeline. Tests written, not run (cloud disk full, no node_modules). Needs a phone run.'
+  - id: app-clock-text-two-digits
+    req: 'Times put into prompts are always HH:MM (never "1:0")'
+    source: '2026-12-10 (owner phone test)'
+    kind: app
+    status: open
+    evidence:
+      - 'file: src/memory/recall-logic.ts'
+      - 'test: __tests__/live-recall-test.ts'
+    note: 'Cause (likely): toLocaleTimeString with hour and minute 2-digit prints "1:0" on Hermes; replaced by clockText in the view line, last-photo line and reminder text.'
+  - id: app-voice-barge-owed-asked
+    req: 'A question stopped by a barge-in before its first word, with nothing said after, is asked again, not dropped'
+    source: '2026-12-10 (owner phone test)'
+    kind: app
+    status: open
+    evidence:
+      - 'file: src/features/ask/AskScreen.tsx'
+    note: 'bargeQuiet left the owed question unanswered. Other lost-input paths still to audit (queued Send now, task preemption, partials); needs tests.'
+  - id: app-live-one-recall-path
+    req: 'One recall mechanism for all time: every sampled frame is embedded as it arrives and written straight into the timeline index, searchable at once, so "what I just saw" and "the towel yesterday" use the same path; no separate ring buffer. Embedding keeps up in real time (scene-change sampling when it cannot, never a queue); recency is only a ranking signal for "just now"'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: open
+    note: 'Not built. Native cause found: LiveCapture.embedPending holds all embedding while an answer runs (holdForAnswer) and for 90 s after each wake or push-to-talk, so in voice chat frames wait unembedded and trimQueue drops the most alike. The fix is removing those delays, not adding a buffer.'
+  - id: app-voice-chat-no-self-echo
+    req: "Voice chat never posts Sidekick's own spoken answer as the user's next message: (1) its speech plays in the same audio session as the VOICE_COMMUNICATION mic with the echo canceller and noise suppressor attached (availability and enabled state logged); (2) a mic line whose voiceprint matches Sidekick's own synthesized voice, and not the user's, is dropped, and the front of a line that begins with it is trimmed off; speech that matches neither voice, or the user quoting the answer, is never dropped; (3) the user's voice is learned passively (on the phone, encrypted, deletable, in the privacy text); words alone drop a line only as a near-exact copy that the voice check also calls Sidekick"
+    source: '2026-12-10 (owner phone test: "You are looking at a dark red towel hanging on a white doorframe" posted before what the user said)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/EchoVoiceTest.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/EchoVoice.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/AudioSession.kt'
+      - 'doc: PRIVACY.md'
+    device: 'docs/retest/fix-voice-chat-echo.md: step 1'
+    note: "Kotlin tests pass on the laptop with stand-in voiceprints (9 tests, kotlinc and JUnit); the phone classes (MicLoop, Voice, ListenPrefs) were not compiled here: CI builds them. The thresholds (EchoVoice.SIDEKICK_MIN 0.50, 0.35 with a near-exact text copy, lead 0.15) are starting values from the owner-voice similarities already measured (other voices 0.03 to 0.25, owner 0.39 and up): they need the phone retest, which logs the scores. The system voice's voiceprint is taken from the same text synthesized to a file. Barge-in energy relative to the playback level was not added: barge-in already confirms by voiceprint (OwnerBarge)."
+  - id: app-latency-budget-per-path
+    req: 'Every answer path (chat, tools, memory, files, web, tasks, voice, live camera) has a latency budget test; live "what is this" first word in 8 s or less on a Pixel 5'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: open
+    note: 'Not built. Stages for live look from 7 Dec logs: sorter 4.6-9.8 s, args 14-20 s, frames 42 ms, answer 14-15 s; the args pass is the target (a live look needs no arguments: thing empty, earlier false).'
