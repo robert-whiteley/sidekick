@@ -586,7 +586,13 @@ export function capability(tool: string, s: GuideState): Capability | null {
  * mention a download. Read from CAN_DO and the state, so a new tool with a need is covered.
  */
 export function needNotes(answer: string, s: GuideState): string[] {
-  if (/download/i.test(answer)) return [];
+  // Said already ("downloaded files" is not saying it).
+  if (
+    /one-time|(needs?|after|first|before)\b.{0,20}\bdownload|\bdownload (it|first|the)/i.test(
+      answer,
+    )
+  )
+    return [];
   const have = answer.toLowerCase();
   const out: string[] = [];
   for (const a of CAN_DO) {

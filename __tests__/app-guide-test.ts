@@ -308,6 +308,7 @@ describe('what an answer about the app left out', () => {
     ]);
     // Already said, installed, off the phone, or not about it: nothing added.
     expect(needNotes('Pictures need the download first.', android)).toEqual([]);
+    expect(needNotes('Picture making is in the downloaded files.', android)).toHaveLength(1);
     expect(needNotes(a, { ...android, pictureModel: true })).toEqual([]);
     expect(needNotes(a, { ...android, os: 'ios' })).toEqual([]);
     expect(needNotes('I can set alarms and timers.', android)).toEqual([]);
