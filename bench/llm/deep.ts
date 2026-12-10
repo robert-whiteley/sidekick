@@ -1,5 +1,5 @@
 /**
- * Deep research bench: 15 research requests (bench/research/deep-cases.ts: current events,
+ * Deep research bench: 21 research requests (bench/research/deep-cases.ts: current events,
  * comparisons, how-tos, product research) answered two ways with the app's own code and prompts,
  * the real web (each address fetched once and kept, web-cache.ts) and the app's model:
  *   lite  the single-pass research (src/web/research.ts): plan, search, read, one report
@@ -35,7 +35,7 @@ import { fetchablePage, MAX_PAGE_BYTES, PAGE_TIMEOUT_MS } from '@/web/research-l
 import { readSource, research, researchSearch, type ResearchDeps } from '@/web/research';
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 
-import { coverage, DEEP_CASES, type DeepCase } from '../research/deep-cases';
+import { coverage, DEEP_CASES, type DeepCase, shapeCheck } from '../research/deep-cases';
 import { benchDir, frac, Replay } from './replay';
 import { WebCache } from './web-cache';
 
@@ -84,8 +84,16 @@ type Row = {
   webSecs: number;
   pages: number;
   sources: number;
+  /** Distinct sites among the sources the report cites. */
+  sites: number;
   words: number;
+  /** Cases with a shape: the report holds it (N things with figures, or N dated events). */
+  shape: boolean | null;
+  /** The shape is not held, and the report says what is missing. */
+  shapeSaid: boolean | null;
   stopped?: string;
+  /** What was searched (the plan's words and the retries). */
+  queries?: string[];
   text: string;
 };
 
@@ -185,6 +193,10 @@ test(
     const depsFor = (ask: ResearchDeps['ask'], meter: Meter): DeepDeps => ({
       enabled: () => true,
       online: async () => true,
+      // The kept web answers at once, so the app's own minute window (Wikimedia, rate-limit.ts)
+      // would run dry within a few cases and the later ones would find nothing: not a limit here.
+      wikiLeft: () => 1000,
+      wikiWaitMs: () => 0,
       knownNames: async () => [],
       ask,
       search: async (q, opts) => {
@@ -254,6 +266,7 @@ test(
         let src: WebSource[] = [];
         let pages = 0;
         let stopped: string | undefined;
+        let queried: string[] | undefined;
         let web0 = 0;
         if (way === 'lite') {
           const r = await research(c.q, () => {}, undefined, deps, c.fresh === true);
@@ -266,6 +279,7 @@ test(
           src = r.web;
           pages = r.pagesRead;
           stopped = r.stopped;
+          queried = r.queries;
         }
         web0 = meter.webMs / WEB_PARALLEL / 1000;
         if (!rp.done(item) || !text.trim()) {
@@ -327,8 +341,12 @@ test(
           webSecs: Math.round(web0 * 10) / 10,
           pages,
           sources: src.length,
+          sites: new Set(src.map((x) => host(x.url))).size,
           words: contentWords(text).length,
+          shape: c.shape ? shapeCheck(text, c.shape).ok : null,
+          shapeSaid: c.shape ? shapeCheck(text, c.shape).said : null,
           ...(stopped ? { stopped } : {}),
+          ...(queried ? { queries: queried } : {}),
           text: text.slice(0, 3500),
         });
       }
@@ -357,12 +375,18 @@ test(
           medianPixelSecs: median(rs.map((r) => r.pixelSecs)),
           maxPixelSecs: Math.max(0, ...rs.map((r) => r.pixelSecs)),
           medianPages: median(rs.map((r) => r.pages)),
+          medianSites: median(rs.map((r) => r.sites)),
+          shape: frac(rs.filter((r) => r.shape).length, rs.filter((r) => r.shape !== null).length),
+          shapeOrSaid: frac(
+            rs.filter((r) => r.shape || r.shapeSaid).length,
+            rs.filter((r) => r.shape !== null).length,
+          ),
         };
       }
       const once = rows.filter((r) => r.way === 'lite');
       const routing = `routed to research ${frac(once.filter((r) => r.routed === 'do:research').length, once.length)}, deep set ${frac(once.filter((r) => r.deepPicked).length, once.filter((r) => r.routed === 'do:research').length)}`;
       const f = (m: Record<string, string | number>) =>
-        `coverage ${m.coverage}, citations ${m.cited} (${m.citedPct}; lexical ${m.lexical}), recent ${m.recent}, Pixel time median ${m.medianPixelSecs} s max ${m.maxPixelSecs} s, pages ${m.medianPages}`;
+        `coverage ${m.coverage}, citations ${m.cited} (${m.citedPct}; lexical ${m.lexical}), recent ${m.recent}, Pixel time median ${m.medianPixelSecs} s max ${m.maxPixelSecs} s, pages ${m.medianPages}, sites ${m.medianSites}, answer shape held ${m.shape} (held or said what is missing ${m.shapeOrSaid})`;
       return {
         line: `deep research ${rows.filter((r) => r.way === 'deep').length} cases: lite ${f(sum.lite)} | deep ${f(sum.deep)} | ${routing}`,
         result: {
