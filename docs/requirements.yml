@@ -3170,7 +3170,6 @@ requirements:
       - 'file: src/video/timeline.ts'
       - 'branch: claude/video-tasks'
     note: 'Found missing in the 9 Dec requirements pass. Measure per-frame cost on the Pixel, then add a change check ahead of the embedder (branch claude/video-tasks has the related counting work).'
-<<<<<<< HEAD
   - id: img-multi-photo-judgement
     req: 'Two or more photos sent in one message can be compared and judged for taste: the model is shown the pictures again with a note about each, and gives an opinion with reasons'
     source: '2026-12-10 (owner)'
@@ -3259,7 +3258,6 @@ requirements:
       - 'retest: docs/retest/voice-images-1210.md'
     device: 'docs/retest/voice-images-1210.md: 4. Talk over the answer'
     note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
-=======
   - id: app-camera-ui-standard
     req: 'The full-screen camera is laid out like a camera app (Google Camera, iOS Camera): full-bleed preview, close and toggles at the top, zoom pill, modes row and shutter row (gallery, big shutter, flip) at the bottom, translucent round secondary buttons, 48 dp targets, safe areas, no overlap, labels and all languages, photo review with Use and Retake'
     source: '2026-12-10'
@@ -3299,4 +3297,3 @@ requirements:
       - 'file: src/app/erase.tsx'
       - 'file: src/features/ask/ScreenCrop.tsx'
       - 'retest: docs/retest/feat-camera-ui.md'
->>>>>>> origin/main
