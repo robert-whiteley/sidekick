@@ -96,3 +96,9 @@ describe('sticker, straighten and style', () => {
     expect(needsSegModel({ op: 'style', args: { style: 'noir' } })).toBe(false);
   });
 });
+
+describe('a look named with no op', () => {
+  it('is a style edit', () => {
+    expect(editCall({ style: 'sketch' })).toEqual({ op: 'style', args: { style: 'sketch' } });
+  });
+});

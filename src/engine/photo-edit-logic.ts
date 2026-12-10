@@ -13,7 +13,9 @@ export type EditCall = { op: EditOp; args: Record<string, string | number> };
 
 /** The model's edit_photo arguments → a checked edit, or null (not usable: answer normally). */
 export function editCall(raw: Record<string, unknown>): EditCall | null {
-  const v = validateCall({ tool: 'edit_photo', args: raw }, [EDIT_TOOL]);
+  // A look named with no op ({"style":"watercolour"}, seen on the phone) is a style edit.
+  const named = !raw.op && typeof raw.style === 'string' ? { ...raw, op: 'style' } : raw;
+  const v = validateCall({ tool: 'edit_photo', args: named }, [EDIT_TOOL]);
   if (!v.ok) return null;
   const { op, ...rest } = v.args as { op: EditOp } & Record<string, string | number>;
   const args: Record<string, string | number> = {};

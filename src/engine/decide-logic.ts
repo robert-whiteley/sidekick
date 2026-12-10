@@ -563,7 +563,8 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
  * offered by its name alone.
  */
 const COLD_GLOSS: Record<string, string> = {
-  make_picture: 'draw a new picture (not a chart)',
+  make_picture: 'draw a new picture from nothing (not a chart, not a photo edit)',
+  edit_photo: 'change the photo sent: crop, sticker, sketch or watercolour look, background',
   find_on_phone: "find a photo or file in the phone's gallery or folders",
   last_photo: 'the photo just taken or sent here',
   show_saved: "show Sidekick's saved people, facts, notes, to-dos",
