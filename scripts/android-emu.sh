@@ -450,6 +450,64 @@ flow_media_edit() {
   return $fail
 }
 
+# two_photos: two photos in one message and a matter of taste, then follow-ups about them (owner's
+# build 32: "I cannot determine which is nicer", then "Stopped", then an invented answer, then
+# "Okay, I didn't do that."), then one photo and a colour question about it (coats on a door: "is
+# there a red one?" pasted an old memory photo). The test photos are drawn by
+# bench/llm/twophotos_photos.py (a skyline at dusk, a red brick house, coats: blue, green, yellow
+# and grey). Two shares in a row wait together as two photos (the first joins the second), so the
+# message goes as a set. Run by name: `-f flows=two_photos` on android-emu/voice-images-<topic>.
+flow_two_photos() {
+  local fail=0
+  share sk-test-skyline.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || { shot two_photos_no_first; return 1; }
+  share sk-test-house.jpg image/jpeg
+  sleep 6
+  shot two_photos_attached
+  ask 'Which of these two images is nicer for me to post online, do you think?' 900 || return 1
+  shot two_photos_compare
+  has 'cannot determine|can.t determine|unable to (say|tell|determine)' && { note 'compare: refused to judge'; fail=1; }
+  has '^Stopped\.?$' && { note 'compare: Stopped'; fail=1; }
+  has '[Ss]kyline|[Cc]ity|[Tt]ower|[Hh]ouse|[Bb]rick|[Ss]unset|[Dd]usk|[Dd]oor' || { note 'compare: nothing about what is in the photos'; fail=1; }
+  ask 'Tell me what is in each of them because I do not believe that you are actually looking at them' 900 || return 1
+  shot two_photos_each
+  has 'didn.t do that|^Stopped\.?$' && { note 'each: a card was answered for the request'; fail=1; }
+  has '[Ss]kyline|[Cc]ity|[Tt]ower|[Bb]uildings' || { note 'each: the skyline is not described'; fail=1; }
+  has '[Hh]ouse|[Bb]rick|[Dd]oor|[Hh]ome' || { note 'each: the house is not described'; fail=1; }
+  has 'decorations|Christmas|market' && { note 'each: invented content'; fail=1; }
+  # One photo of coats, then the follow-up about it: the photo just posted, never an old one.
+  share sk-test-coats.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || { shot two_photos_no_coats; return 1; }
+  ask 'How many coats are there here?' 900 || return 1
+  shot two_photos_coats_count
+  has '[Ff]our|\b4\b' || { note 'coats: not four'; fail=1; }
+  ask 'Is there a red one, and if not, what colours are they?' 900 || return 1
+  shot two_photos_coats_red
+  has '[Bb]lue' && has '[Gg]reen' || { note 'coats: the colours are not named'; fail=1; }
+  has 'Christmas|market|Banbury' && { note 'coats: an old photo answered'; fail=1; }
+  return $fail
+}
+
+# voice_chat_ui: voice chat opened and closed (the emulator has no voice): one compact status line,
+# no second "Listening 0:12" line, no popup at the top, and the round button is the way out
+# (owner's build 32). Run by name: `-f flows=voice_chat_ui`.
+flow_voice_chat_ui() {
+  local fail=0
+  A shell pm grant "$PKG" android.permission.RECORD_AUDIO >/dev/null 2>&1
+  tap '^Voice chat$' || return 1
+  sleep 8
+  shot voice_chat_on
+  has 'Voice chat: (listening|thinking|speaking)' || { note 'voice chat: no status line'; fail=1; }
+  has 'Listening [0-9]+:[0-9][0-9]' && { note 'voice chat: a second Listening 0:12 line'; fail=1; }
+  has 'we talk back and forth' && { note 'voice chat: the intro popup'; fail=1; }
+  has "didn.t catch that" && { note 'voice chat: a false didn.t catch that'; fail=1; }
+  tap '^Stop voice chat$' || { note 'voice chat: no Stop on the round button'; fail=1; }
+  sleep 3
+  shot voice_chat_off
+  has 'Voice chat: (listening|thinking|speaking)' && { note 'voice chat: still shown after Stop'; fail=1; }
+  return $fail
+}
+
 # expect_tick: a to-do added, then ticked off by name (docs/BENCH.md, "What people expect of an
 # assistant"): the reply says it is done, not what Sidekick did earlier (the activity tool).
 # Run by name: `-f flows=expect_tick` on android-emu/expect-tick.

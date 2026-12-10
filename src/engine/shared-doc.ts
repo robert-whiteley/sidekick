@@ -70,6 +70,7 @@ import {
 } from './shared-doc-logic';
 import { answerSheetQuestion, SHEET_SYSTEM } from './sheet-query';
 import { type ReadAsk, readAndAnswer } from './long-read';
+import { pixelPhotos, SET_PHOTOS_SYSTEM, setPhotosPrompt } from './many-inputs-logic';
 import { errorLabel, logLabel } from './log';
 import { safeFileName } from './device-tools-logic';
 import { drawChart } from './save-as';
@@ -1026,6 +1027,41 @@ export async function answerShared(
   // A long PDF opened with its first pages: the rest is read now, once, and kept.
   const whole = await wholePdf(a, onStatus);
   if (Object.keys(whole).length) a = { ...a, ...whole };
+  // Photos sent together and still on the phone: shown to the model again with the notes, so a
+  // question of looks ("which is nicer?", "what is in each?") is answered from the pictures.
+  const noteChars = (a.sections ?? []).reduce((n, x) => n + x.text.length, 0);
+  const pics =
+    noteChars > 6000
+      ? []
+      : pixelPhotos(a, (p) => {
+          try {
+            return SidekickNative.fileExists(p);
+          } catch {
+            return false;
+          }
+        });
+  if (pics.length) {
+    const t0 = Date.now();
+    const seen = await askLlm(setPhotosPrompt(q, a.sections ?? []), pics[0], onText, {
+      system: SET_PHOTOS_SYSTEM,
+      maxTokens: 320,
+      scratch: true,
+      ...(pics.length > 1 ? { images: pics.slice(1) } : {}),
+    });
+    const text = seen.text.trim();
+    if (text) {
+      onText(text);
+      const done: LinksAnswer = { text, ms: Date.now() - t0 };
+      const note = unreadLine(a);
+      if (note) {
+        done.text = `${text}\n\n${note}`;
+        onText(done.text);
+      }
+      if (!offRecord)
+        await rememberExchange(`${q} (about ${docLabel(a)})`, done.text).catch(() => {});
+      return done;
+    }
+  }
   const r: LinksAnswer =
     a.kind === 'page' && a.url
       ? await answerAboutPage(

@@ -51,8 +51,8 @@ export function forSpeech(text: string): string {
  * mark (, ; : or a dash, then a space) goes first, if that part is at least
  * [FIRST_PART_MIN_PART] long; the rest follows sentence by sentence. Null: keep waiting.
  */
-export const FIRST_PART_MIN_CHARS = 70;
-export const FIRST_PART_MIN_PART = 25;
+export const FIRST_PART_MIN_CHARS = 50;
+export const FIRST_PART_MIN_PART = 18;
 
 export function takeFirstPart(buffer: string): { part: string; rest: string } | null {
   if (buffer.length < FIRST_PART_MIN_CHARS || takeSentences(buffer).done.length) return null;

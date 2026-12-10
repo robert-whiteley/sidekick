@@ -339,11 +339,21 @@ export function pausedLongEnough(o: {
   /** When the heard words last changed; null while nothing was heard. */
   lastWordAt: number | null;
   now: number;
+  /** Voice chat ends a turn on a shorter pause (VOICE_PAUSE_MS), once words were heard. */
+  voiceChat?: boolean;
 }): boolean {
   return o.lastWordAt === null
     ? o.now - o.startedAt >= SILENT_STOP_MS
-    : o.now - o.lastWordAt >= PAUSE_STOP_MS;
+    : o.now - o.lastWordAt >= (o.voiceChat ? VOICE_PAUSE_MS : PAUSE_STOP_MS);
 }
+
+/**
+ * Voice chat without the native mic (iPhone): a turn ends this long after the last new word. It
+ * was PAUSE_STOP_MS (4 s) plus up to half a second of polling before the answer began: most of
+ * the ~10 s from speech to first word (phone, build 32). Not shorter: a breath inside a
+ * sentence is about a second.
+ */
+export const VOICE_PAUSE_MS = 1400;
 
 /**
  * A dictation (the composer's mic, words into the field) ends by itself when quiet, whatever the

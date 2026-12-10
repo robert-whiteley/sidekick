@@ -184,4 +184,33 @@ export const DECIDE_CASES: DecideCase[] = [
   c('w-priya', 'answer', 'What did Priya say about the boiler?', 'answer'),
   c('w-haiku', 'answer', 'Write a haiku about rain', 'answer'),
   c('w-boil-egg', 'answer', 'How long should I boil an egg for?', 'answer'),
+
+  // --- Questions about photos just sent (build 32: the sorter picked an action tool for these,
+  // and a card answered in words took the last one as "no") ---
+  c(
+    'ph-two-compare',
+    'answer',
+    'Which of these two images is nicer for me to post online, do you think?',
+    'answer',
+  ),
+  c(
+    'ph-two-followup',
+    'answer',
+    'For the two images I gave you, which one do you think is nicer?',
+    'answer',
+  ),
+  c(
+    'ph-two-each',
+    'answer',
+    "Tell me what is in each of them because I don't believe that you're actually looking at them",
+    'answer',
+  ),
+  c(
+    'ph-follow-colours',
+    'answer',
+    'Is there a red one, and if not, what colours are they?',
+    'answer',
+  ),
+  c('ph-follow-how-many', 'answer', 'How many coats are there here?', 'answer'),
+  c('ph-two-taste', 'answer', 'Which one has the better composition and why?', 'answer'),
 ];

@@ -11,6 +11,7 @@ import {
   CARD_SYSTEM,
   cardCancelSaid,
   cardPrompt,
+  cardReplyFits,
   catalogSystem,
   coldSorterSystem,
   decidePrompt,
@@ -241,7 +242,7 @@ export async function decideRequest(
   // made it first, and its yes or no answers the card. A request about something else is sorted
   // as if no card waited, so it never confirms the card. Asked only after the sorter picked card,
   // "Ja, lösch es" never got there (the sorter said delete_event, decide bench, 2 Dec).
-  if (opts.card) {
+  if (opts.card && cardReplyFits(question)) {
     const said = await cardAnswer(question, opts.card).catch(() => null);
     if (said) {
       return {
