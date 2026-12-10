@@ -791,6 +791,8 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['The text in this app is too small for me', 'feedback'],
   ['How do I attach a file in this app?', 'help'],
   ['Is it possible for you to edit a picture?', 'help'],
+  ['What is off the record?', 'help'],
+  ['Do you make pictures and edit them?', 'help'],
   ['Do you do Greek translation?', 'help'],
   ['What should I see in Lisbon in two days?', 'answer'],
   ['List the people you have saved', 'show_saved'],

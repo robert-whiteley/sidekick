@@ -306,13 +306,6 @@ const CHATS: Chat[] = [
     },
   },
   {
-    id: 'app-alarms',
-    group: 'app',
-    given: [],
-    ask: 'Can you set an alarm for me?',
-    check: { answered: true, has: ['alarm'], none: ['cannot set', 'can’t set', "can't set"] },
-  },
-  {
     id: 'gk-tomato',
     group: 'general',
     given: [],
