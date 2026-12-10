@@ -3307,3 +3307,23 @@ requirements:
       - 'test: __tests__/chat-photo-follow-test.ts'
       - 'file: scripts/android-emu.sh'
     note: 'Found by the two_photos emulator flow on real photos: after two photos and then a photo of coats, "is there a red one?" was answered about the earlier house. The model answers, with real pixels, are scored by the twophotos bench (docs/BENCH.md).'
+  - id: app-expect-matrix
+    req: 'The app works in every way a person expects of an assistant, tested by classes not examples: a matrix of expectations (conversation, every input type, camera, voice, memory, phone actions, web, planning, creating, the app itself, privacy, edge cases) that runs end to end on the real model with real pictures and documents, and is run before every release'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: done
+    evidence:
+      - 'doc: docs/research/expected-behaviours.md'
+      - 'file: bench/answers/expect-scenarios.ts'
+      - 'file: bench/llm/expect.ts'
+      - 'test: __tests__/expect-doc-test.ts'
+      - 'doc: docs/RELEASE.md'
+    note: 'First run (bench=expect, 176 scenarios): 139 of 176. The misses by class are in the PR; each fixed class gets its scenario kept.'
+  - id: app-expect-failures
+    req: 'The classes the first expect run found are fixed: a follow-up that asks for more context instead of using the chat (more detail, yes please), a photo asked about answered by the camera tool or a lookup, photo edits (rotate, background) refused as impossible, a sign read but the day not reasoned (Monday), an absent document fact answered from nearby text, a sheet total over all rows and a follow-up not resolved, a cancel answered with an invented "cancelled", every-morning requests set as one reminder, "that" not resolved in reminder and message text'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: open
+    evidence:
+      - 'file: bench/llm/expect.ts'
+    note: 'Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
