@@ -217,7 +217,7 @@ export function draftSummary(d: Draft, asked?: 'countdown' | 'instant' | 'ask'):
         ));
   // A photo leaves the phone only on the tap: no countdown, no read-back, no "send it" by voice.
   if (d.kind === 'lens')
-    return 'This sends the photo to Google Lens, outside your phone, to find out what it shows. Tap Search with Google Lens to go ahead, or Cancel.';
+    return 'This is a reverse image search: it sends the photo to Google Lens, outside your phone, and you read the results there (I cannot see them). DuckDuckGo has no reverse image search. Tap Search with Google Lens to go ahead, or Cancel.';
   // Photos and files are never counted down, read back or sent at once: the card says what goes
   // and who chooses the recipient, and waits for Send.
   if (hasFiles(d)) mode = 'ask';

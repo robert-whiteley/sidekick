@@ -7,6 +7,7 @@
  * page reading (choosing what goes in the prompt) is plain code, so 6 pages cost seconds, not a
  * model pass each. Tested in __tests__/research-test.ts.
  */
+import { browserSearchLink } from './sources-logic';
 import {
   cleanModelQuery,
   clipText,
@@ -22,7 +23,7 @@ export const MAX_PAGES = 6;
 /** Sources quoted in the report prompt. */
 export const MAX_REPORT_SOURCES = 6;
 /**
- * Wikimedia requests one research search makes (Wikipedia's top hit and a full-text search). Each
+ * Wikimedia requests one research search makes (Wikipedia's top hit and a full-text search; Wikidata's figures are a third, asked only when the minute has room left over the reads). Each
  * phone stays under Wikimedia's 10 a minute (rate-limit.ts), so the plan is trimmed to fit.
  */
 export const WIKI_PER_SEARCH = 2;
@@ -88,11 +89,13 @@ export class ReadPlan<T> {
    * The next result to read, or null: at most [cap] per search, Wikipedia pages only while
    * [wikiLeft] Wikimedia requests are left, [max] in all.
    */
-  next(cap: number, wikiLeft: number): T | null {
+  next(cap: number, wikiLeft: number, prefer?: (x: T) => boolean): T | null {
     if (this.chosen.length >= this.max) return null;
-    const i = this.waiting.findIndex(
-      (w) => (this.perSearch.get(w.qi) ?? 0) < cap && (!w.wiki || wikiLeft > 0),
-    );
+    const ok = (w: { qi: number; wiki: boolean }) =>
+      (this.perSearch.get(w.qi) ?? 0) < cap && (!w.wiki || wikiLeft > 0);
+    // A result the caller prefers (a site not read yet) first; else the best that is allowed.
+    const i = this.waiting.findIndex((w) => ok(w) && (!prefer || prefer(w.item)));
+    if (i < 0 && prefer) return this.next(cap, wikiLeft);
     if (i < 0) return null;
     const [w] = this.waiting.splice(i, 1);
     this.perSearch.set(w.qi, (this.perSearch.get(w.qi) ?? 0) + 1);
@@ -582,6 +585,17 @@ export const RESEARCH_OFFLINE =
   'found are fetched; nothing about you is sent.';
 export const RESEARCH_NO_INTERNET = "There's no internet right now, so I can't research that.";
 export const RESEARCH_NOTHING = "I couldn't find anything online for that. Try other words.";
+/**
+ * Nothing usable was found: the same, with the search as a link for the browser. Google's results
+ * cannot be read by the app (its terms do not allow it), and the line says so.
+ */
+export const researchNothing = (topic: string, queries: string[] = []) => {
+  const tried = [...new Set(queries.map((q) => q.trim()).filter(Boolean))].slice(0, 4);
+  const what = tried.length
+    ? `I searched Wikipedia, DuckDuckGo and news pages for ${tried.map((q) => `"${q}"`).join(', ')}, and none of it gave me an answer.`
+    : 'I searched Wikipedia, DuckDuckGo and news pages, and none of it gave me an answer.';
+  return `${what}\n\n${browserSearchLink(topic)}`;
+};
 
 /** Small words left out between the words of a phrase ("the jewel in the ring": jewel ring). */
 const GLUE = new Set(['in', 'of', 'a', 'an', 'to', 'as', 'at', 'on', 'by', 'is', 'it', 'or']);

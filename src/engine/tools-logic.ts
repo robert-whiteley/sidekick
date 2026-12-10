@@ -124,8 +124,9 @@ export const EDIT_TOOL: ToolSpec = {
 export const LENS_TOOL: ToolSpec = {
   name: 'lens_search',
   desc:
-    'search Google Lens with the photo to name a particular thing in it (which train, plant, ' +
-    'product, landmark) that cannot be told for sure; not for describing or reading it',
+    'reverse image search of the photo on Google Lens, also when asked to search the web for it: ' +
+    'name a particular thing (train, plant, product, landmark) or place in it; not for ' +
+    'describing or reading it',
   kind: 'action',
   args: {},
 };
@@ -641,6 +642,62 @@ export const TOOLS: ToolSpec[] = [
     },
   },
   {
+    // One leg of a journey as tappable links (trip-logic.ts): a far place, which way and how, with
+    // no booking. A trip of several legs is several steps of the agent loop, one call each.
+    name: 'trip',
+    desc: 'links to plan a trip: flights, trains, long routes (not “take me to” or sights)',
+    kind: 'info',
+    args: {
+      to: req('where to: a place, airport or station, as said'),
+      from: s('where from, or empty for here'),
+      by: {
+        ...oneOf([
+          'any',
+          'flight',
+          'train',
+          'coach',
+          'drive',
+          'transit',
+          'walk',
+          'cycle',
+          'quickest',
+        ]),
+        desc: 'quickest: a far place, no way said (drive to an airport, flight, onward); flight if flights are asked; train or coach if said; transit: local bus or metro; drive for a car; any: every way',
+      },
+      when: s('today, tomorrow or a date, for a flight; empty for now'),
+    },
+  },
+  {
+    // Links for the errands that end on a website or the Maps app (links-logic.ts): the model
+    // chooses the kind and the words; nothing is booked. Trains and flights are `trip`.
+    name: 'links',
+    desc: 'links to book or find a table, hotel, tickets, price, trade, takeaway, parking, charging, film',
+    kind: 'info',
+    args: {
+      kind: {
+        ...oneOf(
+          [
+            'restaurant',
+            'hotel',
+            'event',
+            'shopping',
+            'service',
+            'takeaway',
+            'parking',
+            'charging',
+            'recipe',
+            'film',
+          ],
+          true,
+        ),
+        desc: 'event: tickets, a show or a match; shopping: where to buy or compare prices; service: a plumber, dentist, shop',
+      },
+      query: s('what exactly: the food, the thing to buy, the trade, the title, as said'),
+      near: s('the place or town, or empty for near me'),
+      when: s('today, tomorrow or a date, if said'),
+    },
+  },
+  {
     name: 'ride',
     desc: 'order a taxi or ride (only when a taxi, cab or ride app is said)',
     kind: 'action',
@@ -1070,7 +1127,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what a setting does or which to change for a goal (battery, speed), or its own state: version, updates, what’s new, models, storage use, permissions, what it just showed',
+    desc: 'a question about Sidekick itself: what it can do or if it can (“Can you…?”), how its own buttons, screens and features work, what a setting does or which to change for a goal (battery, speed), or its own state: version, updates, what’s new, models, storage use, permissions, what it just showed',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
@@ -1087,7 +1144,7 @@ export const TOOLS: ToolSpec[] = [
         // {about: 'settings', setting: id}.
         values: [...HELP_PARTS, ...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
         required: true,
-        desc: 'features: what it can do, how its buttons and screens work; settings: which setting to change; version: its version, updates, what’s new; resources: what is downloaded (models, voices, languages), what else could be, space used or free and what to delete, memory, battery; permissions: allowed, switched on; recent: notes, cards, errors just shown; screen: what is on screen now; or one setting’s id',
+        desc: 'features: what it can do, how its buttons and screens work; settings: which setting to change; version: its version, updates, what’s new; resources: what is downloaded (models, voices, languages), what else could be, space used or free and what to delete, memory, battery; permissions: allowed, switched on; recent: notes, cards, errors just shown; screen: what is on screen now; sources: where my last answer came from (what I searched, which sites, why it found nothing), never a new search; or one setting’s id',
       },
     },
   },
@@ -1357,7 +1414,7 @@ export function fillPrompt(
 ${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(question)}
 Tool: ${catalogText([tool])}
 
-Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say. If this tool does not fit the request, reply {"none":true}.`;
+Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say. If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
 }
 
 /**
@@ -1490,6 +1547,8 @@ export function parseFillReply(reply: string, tool: string): ToolCall | null {
   if (!o || typeof o !== 'object') return null;
   const r = o as Record<string, unknown>;
   if (r.none === true || r.tool === 'none') return { tool: 'none', args: {} };
+  // Only asking whether Sidekick can do it: the help tool answers (assistant.ts).
+  if (r.help === true && tool !== 'help') return { tool: 'help', args: {} };
   // Also accepted: the router's own shape {"tool":…, "args":{…}}.
   // And the arguments under the tool's own name, {"listening":{"on":false}} (seen on the phone),
   // or the value of the tool's one required argument there, {"help": "settings"} (cloud bench).

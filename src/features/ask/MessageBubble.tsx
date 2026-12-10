@@ -406,6 +406,11 @@ const Bubble = memo(function Bubble({
           <AppText variant="bodySmall" tone="primary">
             {m.link.label}
           </AppText>
+          {m.link.hint ? (
+            <AppText variant="caption" tone="muted">
+              {m.link.hint}
+            </AppText>
+          ) : null}
         </Tappable>
       ) : null}
       {!user && !m.pending && links.length ? (

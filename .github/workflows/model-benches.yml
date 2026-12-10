@@ -33,6 +33,9 @@ on:
       step_model:
         description: 'agent bench only: the model that asks the task steps (step choice, fills, reads, checks), the sorter staying on the main model: e4b, or a regular expression of the prompt ids the second model gets (default for e4b: every id but the sorter). Needs bench=agent'
         default: ''
+      deep_only:
+        description: 'deep bench only: the case ids to run, by prefix, commas between (empty: every case)'
+        default: ''
       parts:
         description: 'Parts per long bench (empty: decide 2, context 4, fill 2; 1: every bench in one job)'
         default: ''
@@ -116,6 +119,7 @@ jobs:
           DECIDE_NO_RECENT: ${{ inputs.no_recent && '1' || '' }}
           RECENT_STYLE: ${{ inputs.recent_style }}
           STEP_MODEL: ${{ inputs.step_model }}
+          BENCH_DEEP_ONLY: ${{ inputs.deep_only }}
         run: |
           if [ "$BENCH" = submodel ]; then
             PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/submodel.sh "$RUNNER_TEMP/models" "$RUNNER_TEMP/out/$BENCH"

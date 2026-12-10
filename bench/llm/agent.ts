@@ -430,6 +430,13 @@ test('agent', async () => {
           ),
           final: results[c.id].steps.final.slice(0, 200),
         })),
+        // The travel cases whole in the log: each step, its links and the final answer.
+        log: all
+          .filter((c) => c.kind === 'travel' || c.kind === 'errands')
+          .map(
+            (c) =>
+              `transcript ${c.id} Q: ${c.q} STEPS: ${(results[c.id].steps.plan ?? []).map((x) => x.tool).join(', ')} LINKS: ${results[c.id].steps.effects.map((x) => `${x.tool} ${JSON.stringify(x.args)}`).join(' | ')} FINAL: ${results[c.id].steps.final.replace(/\s+/g, ' ')}`,
+          ),
         wrong: all
           .filter((c) => !planRight(c.plan, results[c.id].steps.plan ?? null))
           .map((c) => ({

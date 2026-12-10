@@ -157,6 +157,8 @@ export function estimateMs(plan: PlanStep[], t: Timings): number {
  * more than it saves.
  */
 export function handOff(compound: boolean, tool: string | null, t: Timings): boolean {
+  // A question about the app or the chat itself (help) is answered in the chat, never a task.
+  if (tool === 'help') return false;
   if (compound) return true;
   if (!tool) return false;
   const ms = measured(t, tool);
@@ -173,8 +175,11 @@ export function aboutTime(ms: number): string {
 // ---------- what it says ----------
 
 /** The handoff line in the chat. */
-export const handoffLine = (name: string, estimateMs: number) =>
-  t('Handing this to a task: {name}, about {time}.', { name, time: aboutTime(estimateMs) });
+export const handoffLine = (name: string) => t('Handing this to a task: {name}.', { name });
+
+/** The estimate, as the small muted text beside the task button (never in the message). */
+export const estimateHint = (estimateMs: number) =>
+  t('About {time}', { time: aboutTime(estimateMs) });
 
 /** The words for a step, by the tool's job (the tool itself is the plan's, never the person's words). */
 export function stepLabel(tool: string): string {
@@ -259,7 +264,7 @@ export const isActive = (s: TaskState) => s === 'queued' || s === 'running';
 // ---------- the model's name for it ----------
 
 export const NAME_SYSTEM =
-  'Name a task in 2 to 6 words, in the language of the request, with no quotes or full stop. ' +
+  'Name a task with a noun phrase of 2 to 6 words, not a command (Best-selling guitars, last decade), in the language of the request, with no quotes or full stop. ' +
   'Reply with the name. Add a second line, NOTIFY, only if the request asks to be told or ' +
   'notified when it is done.';
 

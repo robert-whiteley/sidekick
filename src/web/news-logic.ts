@@ -91,7 +91,7 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 // ---------------------------------------------------------------- GDELT
 
 /** GDELT DOC 2.0 article list, English only, newest first; null when no usable topic words. */
-export function gdeltUrl(query: string, max = 8): string | null {
+export function gdeltUrl(query: string, max = 8, timespan = '7d'): string | null {
   // GDELT rejects words under 3 letters and punctuation-only terms.
   const words = topicWords(query);
   if (!words.length) return null;
@@ -101,7 +101,7 @@ export function gdeltUrl(query: string, max = 8): string | null {
     format: 'json',
     maxrecords: String(max),
     sort: 'DateDesc',
-    timespan: '7d',
+    timespan,
   });
   return `https://api.gdeltproject.org/api/v2/doc/doc?${p.toString()}`;
 }

@@ -58,6 +58,15 @@ export const SYSTEM_PROMPT = systemPrompt();
 export const VIEW_ANSWER_LINE =
   "If the question can be answered yes or no, begin with Yes or No, then the reason from what you see, comparing any date in view with today's date.\n";
 
+/**
+ * With a photo: asked where it was taken or what a place or thing is, the answer works from what
+ * is in it and says which clues it used, instead of a bare guess; when they do not settle it, it
+ * says so and that Google Lens (the card Sidekick offers, which sends the photo only on a tap)
+ * can search it. Only in a prompt that has a photo.
+ */
+export const PHOTO_CLUES_LINE =
+  'If asked where a photo was taken or what a place or thing is, use its clues (signs and their language, buildings, vehicles, plates, landscape), name the clues and give your best guess; if they do not settle it, say so and that Google Lens can search the photo. Asked to reverse-search it, say Google Lens can (DuckDuckGo has no such search), never that you cannot use external tools.\n';
+
 /** The answer's prompt when memory was wanted and holds nothing about the question. */
 export const NOTHING_KEPT =
   "Nothing kept on this phone is about this. If it asks about the user's own life, say you " +

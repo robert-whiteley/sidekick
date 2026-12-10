@@ -27,17 +27,113 @@ export type GuideControl = {
   /** The screen's source file, and texts in it that show the control exists as described. */
   file: string;
   marks: string[];
+  /**
+   * Where the control is, checked against the screen's layout by the test: the header's left
+   * (the Online pill, Off the record) or right (the buttons beside More), the bottom row (by the
+   * message box), a sheet or page the header opens, or the camera view. The line may only say
+   * "top left", "top right" or "bottom" for the matching place.
+   */
+  where: 'header-left' | 'header-right' | 'bottom' | 'sheet' | 'camera' | 'bar';
+  /** The control's names as the screen shows them (the t() calls there); the line must use them. */
+  labels?: string[];
   /** Not on the iPhone app (ADR 0006). */
   androidOnly?: boolean;
   /** The iPhone’s wording, when it differs: the whole line, in place of says and detail. */
   ios?: string;
 };
 
+const ONLINE = 'src/features/ask/WebLookupUi.tsx';
 const COMPOSER = 'src/features/ask/Composer.tsx';
 const CAMERA_VIEW = 'src/features/ask/AskCameraView.tsx';
 const HEADER = 'src/features/ask/ChatHeader.tsx';
 
 export const CONTROLS: GuideControl[] = [
+  {
+    id: 'online',
+    says:
+      'Online pill (top left): tap it to switch Online lookup on or off; it reads Offline ' +
+      'when off or without internet.',
+    file: HEADER,
+    marks: ['<OnlineBadge used={webUsed} />'],
+    where: 'header-left',
+    labels: ['Online'],
+  },
+  {
+    id: 'off-record',
+    says:
+      'Off the record button (top left, beside the Online pill): while on, nothing in the ' +
+      'chat is saved, though questions still use what is remembered; tap it again to leave. ' +
+      'It is a button here, not only a setting.',
+    file: HEADER,
+    marks: [
+      "accessibilityLabel={t('Off the record')}",
+      "accessibilityHint={t('Nothing in this chat is saved while it is on')}",
+    ],
+    where: 'header-left',
+    labels: ['Off the record'],
+  },
+  {
+    id: 'speaker',
+    says: 'Spoken answers button (top right, speaker): reads answers aloud, or mutes them.',
+    file: HEADER,
+    marks: ["t('Stop speaking and mute answers')", "t('Spoken answers on. Tap to mute.')"],
+    where: 'header-right',
+  },
+  {
+    id: 'listen',
+    says:
+      'Context button (top right): Hearing listens in the background, keeps notes of ' +
+      'conversations and answers to its wake phrase; Seeing is the live camera.',
+    detail:
+      'Everything heard is turned into text on the phone; nothing is sent anywhere. It uses ' +
+      'more battery while on.',
+    file: HEADER,
+    marks: ["t('Hearing')", "t('Context')"],
+    where: 'header-right',
+    labels: ['Context', 'Hearing', 'Seeing'],
+    androidOnly: true,
+  },
+  {
+    id: 'tasks',
+    says: 'Tasks button (clock, top right): jobs running or done in the background, like deep research.',
+    file: HEADER,
+    marks: ["t('Tasks')"],
+    where: 'header-right',
+    labels: ['Tasks'],
+  },
+  {
+    id: 'menu',
+    says: 'More button (top right): Memory, Live captions (speech as large text), Settings, About.',
+    file: HEADER,
+    marks: [
+      "accessibilityLabel={t('More')}",
+      "t('Memory')",
+      "t('Live captions')",
+      "t('Settings')",
+      "t('About')",
+    ],
+    where: 'header-right',
+    labels: ['More', 'Memory', 'Live captions', 'Settings', 'About'],
+  },
+  {
+    id: 'camera',
+    says:
+      'Camera button (bottom left, hidden while text is typed): opens the camera view. The ' +
+      'round button takes a photo, which waits above the message box until Send.',
+    file: COMPOSER,
+    marks: ["accessibilityLabel={t('Camera')}"],
+    where: 'bottom',
+    labels: ['Camera'],
+  },
+  {
+    id: 'attach',
+    says:
+      'Paperclip (in the message box): attaches a file to ask about (a document, spreadsheet, ' +
+      'picture, recording, video or any file). It waits above the message box until Send.',
+    file: COMPOSER,
+    marks: ["accessibilityLabel={t('Attach a file')}"],
+    where: 'bottom',
+  },
   {
     id: 'mic',
     says:
@@ -50,39 +146,44 @@ export const CONTROLS: GuideControl[] = [
       "accessibilityLabel={t('Stop dictating')}",
       'onPressIn={(e) => onMicIn(touchAt(e))}',
     ],
+    where: 'bottom',
+    labels: ['Stop dictating'],
+  },
+  {
+    id: 'voice-chat',
+    says:
+      'Voice chat button (bottom right): talk back and forth; it listens, answers out loud ' +
+      'and listens again until stopped.',
+    file: COMPOSER,
+    marks: ["t('Voice chat')", "t('Stop voice chat')"],
+    where: 'bottom',
+    labels: ['Voice chat'],
   },
   {
     id: 'send',
     says:
-      'Send arrow (shown once there is text or an attachment): sends the message. Return makes ' +
-      'a new line. While an answer is being written a Stop button shows, which stops it; a ' +
-      'message sent then waits above the message box until the answer is finished, with Send ' +
-      'now, Edit and Remove.',
+      'Send arrow (once there is text or an attachment); Return makes a new line. While an ' +
+      'answer is written a Stop button shows; a message sent then waits above the message box ' +
+      'with Send now, Edit and Remove.',
     file: COMPOSER,
     marks: [
       "accessibilityLabel={t('Send')}",
       "accessibilityLabel={t('Stop')}",
       'It waits until this answer is finished',
     ],
-  },
-  {
-    id: 'camera',
-    says:
-      'Camera button (left of the message box; hidden while text is typed): opens the camera ' +
-      'view. The round button takes a photo, which waits above the message box until Send; ' +
-      'the cross closes the camera.',
-    file: COMPOSER,
-    marks: ["accessibilityLabel={t('Camera')}"],
+    where: 'bottom',
+    labels: ['Send', 'Stop'],
   },
   {
     id: 'camera-view',
     says:
       'The camera button opens the camera full screen for one photo. Context (top right), ' +
-      'Seeing switch: live video, so Sidekick sees what the camera sees, can answer about ' +
-      'it and can watch for things. Switch it off to stop.',
+      'Seeing switch: live video, so Sidekick sees what the camera sees and can watch for ' +
+      'things. Switch it off to stop.',
     detail: 'Video and frames stay on the phone. Filming uses battery and storage while it is on.',
     file: CAMERA_VIEW,
     marks: ["t('Take photo')", "t('Close camera')"],
+    where: 'camera',
     ios:
       'The camera button opens the camera full screen for one photo. Context (top right), ' +
       'Seeing switch: while Sidekick is open it sees what the camera sees, can answer about ' +
@@ -94,58 +195,22 @@ export const CONTROLS: GuideControl[] = [
     says: 'Camera view: pinch to zoom, tap to focus, double tap to flip; buttons for flash, timer, light, grid, video.',
     file: CAMERA_VIEW,
     marks: ["t('Light')", "t('Video mode')"],
-  },
-  {
-    id: 'attach',
-    says:
-      'Paperclip (in the message box): attaches a file to ask about (a document, spreadsheet, ' +
-      'picture, recording, video or any file). It waits above the message box until Send.',
-    file: COMPOSER,
-    marks: ["accessibilityLabel={t('Attach a file')}"],
-  },
-  {
-    id: 'menu',
-    says:
-      'More button (top right): Memory, Live captions (what people say, as large text), ' +
-      'Settings and About. Off the record (a chat that is not saved) is the rounded button ' +
-      'at the top left.',
-    file: HEADER,
-    marks: [
-      "accessibilityLabel={t('More')}",
-      "accessibilityLabel={t('Off the record')}",
-      "t('Memory')",
-      "t('Live captions')",
-    ],
-  },
-  {
-    id: 'speaker',
-    // No line in the prompt (its budget): Speak answers is in the settings guide.
-    file: HEADER,
-    marks: ["t('Stop speaking and mute answers')", "t('Spoken answers on. Tap to mute.')"],
-  },
-  {
-    id: 'listen',
-    says:
-      'Context button (top right): Hearing listens in the background, keeps notes of ' +
-      'conversations and answers to its wake phrase.',
-    detail:
-      'Everything heard is turned into text on the phone; nothing is sent anywhere. It uses ' +
-      'more battery while on.',
-    file: HEADER,
-    marks: ["t('Hearing')"],
-    androidOnly: true,
+    where: 'camera',
   },
   {
     id: 'settings',
     says: 'Settings: in the More button (top right).',
     file: HEADER,
     marks: ["t('Settings')"],
+    where: 'header-right',
+    labels: ['Settings', 'More'],
   },
   {
     id: 'live-badge',
     says: '',
     file: HEADER,
     marks: ["t('Seeing')"],
+    where: 'sheet',
     androidOnly: true,
   },
   {
@@ -155,6 +220,8 @@ export const CONTROLS: GuideControl[] = [
       'Read aloud speaks its words, Pick a part asks about a box dragged over it, Save keeps it.',
     file: 'src/features/ask/ScreenGrabBar.tsx',
     marks: ["title={t('Read aloud')}", "title={t('Pick a part')}", "title={t('Save')}"],
+    where: 'bar',
+    labels: ['Read aloud', 'Pick a part', 'Save'],
     androidOnly: true,
   },
   {
@@ -162,6 +229,8 @@ export const CONTROLS: GuideControl[] = [
     says: 'While Off the record is on, a line under the top bar says so; tap it to leave.',
     file: HEADER,
     marks: ["accessibilityLabel={t('Off the record. Tap to leave.')}"],
+    where: 'bar',
+    labels: ['Off the record'],
   },
 ];
 
@@ -217,7 +286,27 @@ export type GuideAbility = {
   /** Not on the iPhone app, or the iPhone's wording. */
   ios?: false | string;
   /** What this needs that is off or missing now, or null. */
-  needs?: (s: GuideState) => string | null;
+  needs?: (s: GuideState) => Need | null;
+};
+
+/** What stands between a feature and the user now: the kind says what to offer. */
+export const NEED_KINDS = ['download', 'permission', 'setting', 'unavailable'] as const;
+export type Need = {
+  kind: (typeof NEED_KINDS)[number];
+  what: string;
+  /** What the user is told, in words of their own, when an answer left the need out. */
+  offer?: string;
+};
+const need = (kind: Need['kind'], what: string, offer?: string): Need => ({ kind, what, offer });
+
+/** A feature's state on this platform now: ready, or the kind of thing it waits for. */
+export type Capability = {
+  tool: string;
+  state: 'ready' | Need['kind'];
+  /** What the line says it does. */
+  says: string;
+  /** What is needed, when not ready. */
+  what?: string;
 };
 
 const android = (s: GuideState) => s.os === 'android';
@@ -240,7 +329,8 @@ export const CAN_DO: GuideAbility[] = [
     says:
       'look at a photo taken or attached here and answer about it, read its text, scan QR ' +
       'codes and barcodes, and edit it (rotate, crop, black and white, change or remove the ' +
-      'background, erase something, make it sharper)',
+      'background, erase something, make it sharper), and reverse-search it with Google Lens ' +
+      '(DuckDuckGo has none)',
     tools: ['last_photo', 'scan', 'edit_photo', 'lens_search'],
     ios: 'look at a photo taken or attached here and answer about it, read its text, and scan QR codes and barcodes',
   },
@@ -258,7 +348,7 @@ export const CAN_DO: GuideAbility[] = [
     ios:
       'with the live camera on and Sidekick open: say what it sees now, and watch for ' +
       'something and say when it appears',
-    needs: (s) => (s.liveCamera ? null : 'the live camera is off now'),
+    needs: (s) => (s.liveCamera ? null : need('setting', 'the live camera is off now')),
   },
   {
     says:
@@ -272,21 +362,28 @@ export const CAN_DO: GuideAbility[] = [
       'with action items when asked',
     tools: ['listening', 'name_voice'],
     ios: false,
-    needs: (s) => (s.listening ? null : 'Listen is off now'),
+    needs: (s) => (s.listening ? null : need('setting', 'Listen is off now')),
   },
   {
     says: 'draw a new picture on the phone',
     tools: ['make_picture'],
     ios: false,
     needs: (s) =>
-      s.pictureModel ? null : 'the picture model is not downloaded: Settings → Make pictures',
+      s.pictureModel
+        ? null
+        : need(
+            'download',
+            'NOT DOWNLOADED YET (one-time, 0.7 GB): say so and offer it, Settings → Make pictures',
+            'Drawing pictures needs a one-time 0.7 GB download (Settings → Make pictures). Want me to start it?',
+          ),
   },
   {
     says:
       "find a photo or file in the phone's gallery and chosen folders, say what it shows, " +
       'then share, rename, move, delete or open it',
     tools: ['find_on_phone', 'file_action'],
-    needs: (s) => (s.phoneSearch ? null : 'Phone search is off: Settings → Phone search'),
+    needs: (s) =>
+      s.phoneSearch ? null : need('setting', 'Phone search is off: Settings → Phone search'),
   },
   {
     says: 'make files (PDF, Word, spreadsheet, slides, calendar, CSV and more)',
@@ -323,7 +420,9 @@ export const CAN_DO: GuideAbility[] = [
     ],
     ios: 'write messages and emails for the user to send, phone someone, give a contact’s number, and add, change or delete a contact',
     needs: (s) =>
-      android(s) && !s.messages ? 'reading messages is off: Settings → Connections' : null,
+      android(s) && !s.messages
+        ? need('permission', 'reading messages is off: Settings → Connections')
+        : null,
   },
   {
     says:
@@ -344,7 +443,10 @@ export const CAN_DO: GuideAbility[] = [
       'read, add, move and delete calendar events, set reminders and to-dos (in the ' +
       'iPhone’s Reminders app when chosen in Settings → Connections), read, tick off, ' +
       'change and delete them, and say birthdays',
-    needs: (s) => (s.calendar ? null : 'the calendar is not connected: Settings → Connections'),
+    needs: (s) =>
+      s.calendar
+        ? null
+        : need('permission', 'the calendar is not connected: Settings → Connections'),
   },
   {
     says: 'routines: do something later or regularly, such as every morning or when a message comes',
@@ -353,10 +455,21 @@ export const CAN_DO: GuideAbility[] = [
   },
   {
     says:
-      'start directions, order a ride, search in other apps, play and control music, open ' +
-      'apps and the Camera app',
-    tools: ['navigate', 'ride', 'app_search', 'play', 'media', 'open_app', 'camera_app'],
-    ios: 'start directions, order a ride and search in other apps',
+      'start directions, plan a trip as links (flights, trains, routes), find a table, hotel, ' +
+      'tickets, a price, takeaway, parking, a recipe or a film as links, order a ride, search in ' +
+      'other apps, play and control music, open apps and the Camera app',
+    tools: [
+      'navigate',
+      'trip',
+      'links',
+      'ride',
+      'app_search',
+      'play',
+      'media',
+      'open_app',
+      'camera_app',
+    ],
+    ios: 'start directions, plan a trip as tappable links, find tables, hotels, tickets and prices as links, order a ride and search in other apps',
   },
   {
     says:
@@ -386,7 +499,10 @@ export const CAN_DO: GuideAbility[] = [
     tools: ['health'],
     needs: (s) =>
       s.health === false
-        ? 'not in this version on Android; only today’s and yesterday’s steps, from the step counter'
+        ? need(
+            'unavailable',
+            'not in this version on Android; only today’s and yesterday’s steps, from the step counter',
+          )
         : null,
   },
   {
@@ -394,7 +510,10 @@ export const CAN_DO: GuideAbility[] = [
       'smart home through the user’s own Home Assistant box (no cloud): say device states, ' +
       'switch lights and heating, set values, run scenes',
     tools: ['smart_home'],
-    needs: (s) => (s.smartHome ? null : 'off until set up in Settings → Connections → Smart home'),
+    needs: (s) =>
+      s.smartHome
+        ? null
+        : need('setting', 'off until set up in Settings → Connections → Smart home'),
   },
   {
     says: 'exact sums, unit conversions, dates and the time in other places',
@@ -413,18 +532,21 @@ export const CAN_DO: GuideAbility[] = [
       'say where the user is, the nearest town or city, where they were and where they ' +
       'parked, name places, and the weather forecast',
     tools: ['location', 'name_place', 'weather'],
-    needs: (s) =>
-      [
+    needs: (s) => {
+      const what = [
         s.locationMemory ? null : 'location memory is off',
         s.online ? null : 'the weather needs Online lookup, which is off',
       ]
         .filter(Boolean)
-        .join('; ') || null,
+        .join('; ');
+      return what ? need('setting', what) : null;
+    },
   },
   {
-    says: 'look things up online and research a topic into a short report with sources',
+    says: 'look things up online and research a topic into a report with sources, in the background (the same on Wi-Fi and mobile data; the Tasks button shows progress)',
     tools: ['research'],
-    needs: (s) => (s.online ? null : 'Online lookup is off; it can be switched on by asking'),
+    needs: (s) =>
+      s.online ? null : need('setting', 'Online lookup is off; it can be switched on by asking'),
   },
   {
     says:
@@ -443,8 +565,56 @@ export function abilityLines(s: GuideState): string[] {
     if (s.os === 'ios' && a.ios === false) continue;
     const says = s.os === 'ios' && typeof a.ios === 'string' ? a.ios : a.says;
     const needs = a.needs?.(s);
-    const line = needs ? `${says} (${needs})` : says;
+    // A download comes first: said after the ability it was left out of the answer (bench).
+    const line = needs
+      ? needs.kind === 'download'
+        ? `${needs.what}: ${says}`
+        : `${says} (${needs.what})`
+      : says;
     out.push(a.detail ? `${line}. ${a.detail}` : line);
+  }
+  return out;
+}
+
+/**
+ * The capability of every tool on this platform now, from CAN_DO (one line holds each tool) and
+ * the state read at runtime: the one place that says whether "can you …?" is a yes, a yes after
+ * a download, permission or switch, or a no here. A new tool is listed once in CAN_DO and
+ * appears in the guide and here; a test fails for any tool without a line.
+ */
+export function capability(tool: string, s: GuideState): Capability | null {
+  const a = CAN_DO.find((x) => x.tools.includes(tool));
+  if (!a) return null;
+  if (s.os === 'ios' && a.ios === false)
+    return { tool, state: 'unavailable', says: a.says, what: 'not on the iPhone app' };
+  const says = s.os === 'ios' && typeof a.ios === 'string' ? a.ios : a.says;
+  const n = a.needs?.(s);
+  return n ? { tool, state: n.kind, says, what: n.what } : { tool, state: 'ready', says };
+}
+
+/**
+ * What an answer about the app left out: for each ability that waits on a download, its offer when
+ * the answer speaks of it (shares a long word with the ability's line or tool names) and does not
+ * mention a download. Read from CAN_DO and the state, so a new tool with a need is covered.
+ */
+export function needNotes(answer: string, s: GuideState): string[] {
+  // Said already ("downloaded files" is not saying it).
+  if (
+    /one-time|(needs?|after|first|before)\b.{0,20}\bdownload|\bdownload (it|first|the)/i.test(
+      answer,
+    )
+  )
+    return [];
+  const have = answer.toLowerCase();
+  const out: string[] = [];
+  for (const a of CAN_DO) {
+    const n = s.os === 'ios' && a.ios === false ? null : a.needs?.(s);
+    if (!n || n.kind !== 'download' || !n.offer) continue;
+    const words = `${a.says} ${a.tools.join(' ').replace(/_/g, ' ')}`
+      .toLowerCase()
+      .split(/[^a-z]+/)
+      .filter((w) => w.length >= 6);
+    if (words.some((w) => have.includes(w.slice(0, 6)))) out.push(n.offer);
   }
   return out;
 }
@@ -492,7 +662,7 @@ ${abilityLines(s)
   .map((l) => `- ${l}`)
   .join('\n')}
 `;
-  const settingsPart = `Your settings and their values now (the cog button, top right, opens Settings):
+  const settingsPart = `Your settings and their values now (More, top right, then Settings):
 ${settings}
 You can change any of them when asked; a change that records, sends or deletes more asks the user to approve first.
 `;
@@ -503,7 +673,7 @@ You can change any of them when asked; a change that records, sends or deletes m
   return `About this app (you are Sidekick; this is how you really work, for questions about yourself):
 It runs on the phone; nothing is sent anywhere unless Online lookup or a connection is switched on.
 ${body}Now: ${state}.${ios ? `\n${IOS_LIMITS}` : ''}
-Answer the question about the app from this only, briefly, in plain words for someone who is not technical, and say where to tap. Asked what you can do, give a few things that fit, not the whole list; if this chat already gave some, go on with others. Asked which setting to change, name it, say what it is now and offer to change it. If it is not covered here, say you don't know rather than guess.
+Answer the question about the app from this only, briefly, in plain words for someone who is not technical, and say where to tap. Asked what you can do, give a few things that fit, not the whole list; if this chat already gave some, go on with others. Asked if you can do something: yes if listed; if it needs a download or switch, say yes, what it needs, and offer to do it. Asked which setting to change, name it, say what it is now and offer to change it. If it is not covered here, say you don't know rather than guess.
 `;
 }
 

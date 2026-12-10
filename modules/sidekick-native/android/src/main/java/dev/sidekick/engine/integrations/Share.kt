@@ -28,6 +28,8 @@ object Share {
     "telegram" to listOf("org.telegram.messenger", "org.telegram.messenger.web"),
     "signal" to listOf("org.thoughtcrime.securesms"),
     "sms" to listOf("com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms"),
+    // The Google app takes an image sent to it and offers Google Lens for it (src/integrations/lens.ts).
+    "google" to listOf("com.google.android.googlequicksearchbox"),
   )
 
   /** A content address for a file in the share folder; null for any other file. */
@@ -82,7 +84,7 @@ object Share {
 
   /**
    * Opens another app's share screen with the files. [app] is whatsapp, telegram, signal or sms
-   * (that app only; false if it isn't installed), or "" for the phone's own share sheet.
+   * (that app only, or google for the Google app's Lens; false if it isn't installed), or "" for the phone's own share sheet.
    * [number] is passed to Messages as a hint only: the person confirms the recipient there.
    */
   fun shareFiles(
