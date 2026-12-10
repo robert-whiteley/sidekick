@@ -101,7 +101,7 @@ function Viewer({ uri, onClose }: { uri: string; onClose: () => void }) {
 
 const styles = StyleSheet.create({
   box: { borderRadius: radius.lg, overflow: 'hidden' },
-  thumb: { width: 220, height: 124, backgroundColor: '#000' },
+  thumb: { width: 220, height: 124, backgroundColor: DARK_COLORS.media },
   playWrap: {
     position: 'absolute',
     top: 0,
@@ -115,7 +115,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: DARK_COLORS.mediaScrim,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -125,9 +125,9 @@ const styles = StyleSheet.create({
     bottom: space.xs,
     paddingHorizontal: space.xs,
     borderRadius: radius.sm,
-    backgroundColor: 'rgba(0,0,0,0.65)',
+    backgroundColor: DARK_COLORS.mediaScrim,
   },
-  full: { flex: 1, backgroundColor: '#000', justifyContent: 'center' },
+  full: { flex: 1, backgroundColor: DARK_COLORS.media, justifyContent: 'center' },
   video: { flex: 1 },
   close: { position: 'absolute' },
 });

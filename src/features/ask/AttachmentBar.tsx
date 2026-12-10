@@ -5,6 +5,7 @@ import { type Attachment, suggestions } from '@/engine/shared-doc-logic';
 import {
   AppText,
   Button,
+  DARK_COLORS,
   ButtonRow,
   Icon,
   IconButton,
@@ -118,7 +119,7 @@ export function ComposerAttachments(props: {
               accessibilityLabel={c.label}
             />
             <View style={styles.videoPlay} pointerEvents="none">
-              <Icon name="play" size={22} color="#fff" />
+              <Icon name="play" size={22} color={DARK_COLORS.onMedia} />
             </View>
             {c.duration ? (
               <AppText variant="caption" style={styles.videoDuration}>
@@ -249,8 +250,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: space.sm,
     bottom: space.xs + space.xs,
-    color: '#fff',
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    color: DARK_COLORS.onMedia,
+    backgroundColor: DARK_COLORS.mediaScrim,
     paddingHorizontal: space.xs,
     borderRadius: radius.sm,
   },
