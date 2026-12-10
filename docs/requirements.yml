@@ -3225,3 +3225,131 @@ requirements:
     status: done
     evidence:
       - 'doc: docs/research/integrations-strategy.md'
+
+  - id: img-multi-photo-judgement
+    req: 'Two or more photos sent in one message can be compared and judged for taste: the model is shown the pictures again with a note about each, and gives an opinion with reasons'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/many-inputs-logic.ts'
+      - 'test: __tests__/two-photos-test.ts'
+      - 'retest: docs/retest/voice-images-1210.md'
+      - 'flow: two_photos'
+    device: 'docs/retest/voice-images-1210.md: 4. two real photos'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
+  - id: img-follow-up-keeps-context
+    req: 'A follow-up about photos or files just posted uses them (pixels again when they fit), never a memory search or recall; each recalled image is shown once'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/chat-photo-follow.ts'
+      - 'test: __tests__/chat-photo-follow-test.ts'
+      - 'retest: docs/retest/voice-images-1210.md'
+    device: 'docs/retest/voice-images-1210.md: 5. one photo of coats'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
+  - id: err-stray-cancel-not-stopped
+    req: 'A model pass cancelled without the user pressing Stop is asked again, never shown as a bare "Stopped"'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/llm-recovery.ts'
+      - 'test: __tests__/llm-recovery-test.ts'
+    device: 'docs/retest/voice-images-1210.md: 2. no bare "Stopped"'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
+  - id: card-reply-not-long-request
+    req: 'A long request is never read as the yes or no to a waiting card ("Okay, I didn’t do that." for an unrelated question)'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/decide-logic.ts'
+      - 'test: __tests__/two-photos-test.ts'
+    device: 'docs/retest/voice-images-1210.md: 3. each photo described'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
+  - id: voice-chat-latency
+    req: 'Voice chat answers a short turn with the first word in about 3 s on a Pixel 5: the turn ends on the speech pause, the engine is warmed, the voice starts on the first clause'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/features/ask/voice-chat-logic.ts'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Turns.kt'
+      - 'doc: docs/BENCH.md'
+      - 'retest: docs/retest/voice-images-1210.md'
+    device: 'docs/retest/voice-images-1210.md: 1. Open voice chat'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
+  - id: voice-chat-no-false-miss
+    req: '"Didn’t catch that" shows only when nothing was recognised, never in voice chat'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/features/ask/voice-chat-logic.ts'
+      - 'test: __tests__/voice-chat-test.ts'
+    device: 'docs/retest/voice-images-1210.md: 2. Didn’t catch that'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
+  - id: voice-chat-one-status
+    req: 'Voice chat shows one compact status line: no Stop chat text button, no second "Listening 0:12" line, no popup at the top when it starts'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/features/ask/AskScreen.tsx'
+      - 'file: src/features/ask/Composer.tsx'
+      - 'retest: docs/retest/voice-images-1210.md'
+    device: 'docs/retest/voice-images-1210.md: 3. Only one status line'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
+  - id: voice-chat-full-duplex
+    req: 'Voice chat keeps listening while it speaks and thinks, with echo cancellation: talking over it stops the voice and takes the new speech, the cut-off answer stays in history marked as cut off, speech while thinking is queued, never dropped'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/TurnsTest.kt'
+      - 'file: src/engine/cut-off.ts'
+      - 'test: __tests__/chat-photo-follow-test.ts'
+      - 'retest: docs/retest/voice-images-1210.md'
+    device: 'docs/retest/voice-images-1210.md: 4. Talk over the answer'
+    note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
+  - id: app-camera-ui-standard
+    req: 'The full-screen camera is laid out like a camera app (Google Camera, iOS Camera): full-bleed preview, close and toggles at the top, zoom pill, modes row and shutter row (gallery, big shutter, flip) at the bottom, translucent round secondary buttons, 48 dp targets, safe areas, no overlap, labels and all languages, photo review with Use and Retake'
+    source: '2026-12-10'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/camera-ui-test.tsx'
+      - 'file: src/features/ask/AskCameraView.tsx'
+      - 'file: src/engine/camera-ui-logic.ts'
+      - 'flow: camera_ui'
+      - 'retest: docs/retest/feat-camera-ui.md'
+  - id: app-camera-gestures
+    req: 'Camera gestures: pinch to zoom (smooth, clamped to the lens), tap to focus and meter with a ring and a brightness slider, double tap to flip, haptic tick on capture'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/camera-ui-test.tsx'
+      - 'file: src/engine/camera-ui-logic.ts'
+    device: 'docs/retest/feat-camera-ui.md: Gestures'
+    note: 'The gesture logic is tested; fingers and a real lens need a phone. Lenses (0.5×, 2×, telephoto) likewise.'
+  - id: app-camera-volume-shutter
+    req: 'The volume key works as the shutter in the camera'
+    source: '2026-12-10'
+    kind: app
+    status: open
+    evidence:
+      - 'file: src/features/ask/AskCameraView.tsx'
+    note: 'Not built: React Native has no volume-key event and the native module has no key hook; needs a MainActivity key listener (Android) and a volume observer (iPhone), checked on a phone.'
+  - id: app-overlay-surfaces-standard
+    req: 'The other full-screen and overlay surfaces follow the same rules: the moment viewer (photo and video), Erase, the crop screen and the Live camera view have icon buttons with spacing, no overlap and no rows of text buttons'
+    source: '2026-12-10'
+    kind: app
+    status: done
+    evidence:
+      - 'file: src/features/media/MomentPlayer.tsx'
+      - 'file: src/app/erase.tsx'
+      - 'file: src/features/ask/ScreenCrop.tsx'
+      - 'retest: docs/retest/feat-camera-ui.md'

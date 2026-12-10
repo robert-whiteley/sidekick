@@ -43,7 +43,6 @@ import {
   radius,
   space,
   Tappable,
-  TextButton,
   TextField,
   useColors,
   useInsets,
@@ -329,23 +328,33 @@ function VideoTimeline({
         }}
       />
       <View style={styles.row}>
-        <AppText variant="caption" tone="muted" style={styles.time}>
+        <AppText variant="caption" tone={full ? 'onMedia' : 'muted'} style={styles.time}>
           {clock(timeOf(segs, spot))}
         </AppText>
         {awayFromMoment(segs, spot, momentAt) && (
-          <TextButton
-            title="Back to moment"
+          <IconButton
+            name="history"
+            size={22}
+            color={full ? MEDIA.onMedia : undefined}
+            accessibilityLabel="Back to moment"
             onPress={() => moveTo(spotAt(segs, openAt)!, playing)}
           />
         )}
-        {!full && <TextButton title="Full screen" onPress={onExpand} />}
+        {!full && (
+          <IconButton
+            name="fullscreen"
+            size={22}
+            accessibilityLabel="Full screen"
+            onPress={onExpand}
+          />
+        )}
       </View>
       {partial && (
         <AppText variant="bodySmall" tone="muted" style={styles.note}>
           {NOTES.partial}
         </AppText>
       )}
-      <SaveShare file={segs[spot.index].path} kind="video" topic={topic} />
+      <SaveShare file={segs[spot.index].path} kind="video" topic={topic} full={full} />
     </View>
   );
 }
@@ -436,12 +445,15 @@ function PhotoMoment({ momentAt, path, topic, full, onExpand }: Inner) {
         )}
       />
       <View style={styles.row}>
-        <AppText variant="caption" tone="muted" style={styles.time}>
+        <AppText variant="caption" tone={full ? 'onMedia' : 'muted'} style={styles.time}>
           {clock(current.at)}
         </AppText>
         {current.at !== momentAt && Math.abs(current.at - momentAt) > 500 && (
-          <TextButton
-            title="Back to moment"
+          <IconButton
+            name="history"
+            size={22}
+            color={full ? MEDIA.onMedia : undefined}
+            accessibilityLabel="Back to moment"
             onPress={() => {
               const i = nearestIndex(
                 frames.map((x) => x.at),
@@ -453,7 +465,7 @@ function PhotoMoment({ momentAt, path, topic, full, onExpand }: Inner) {
           />
         )}
       </View>
-      <SaveShare file={current.path} kind="photo" topic={topic} />
+      <SaveShare file={current.path} kind="photo" topic={topic} full={full} />
     </View>
   );
 }
@@ -543,10 +555,13 @@ export function SaveShare({
   file,
   kind,
   topic,
+  full,
 }: {
   file: string;
   kind: 'video' | 'photo';
   topic?: string;
+  /** In the dark full-screen viewer: light icons. */
+  full?: boolean;
 }) {
   const suggestion = suggestFolder(topic, kind);
   const [editing, setEditing] = useState(false);
@@ -566,20 +581,34 @@ export function SaveShare({
   };
   return (
     <View>
-      <View style={styles.row}>
-        <TextButton
-          title="Share"
+      <View style={styles.actions}>
+        <IconButton
+          name="share"
+          size={22}
+          color={full ? MEDIA.onMedia : undefined}
+          accessibilityLabel="Share"
           onPress={() => void Sharing.shareAsync(uri(file)).catch(() => {})}
         />
-        <TextButton
-          title={
+        <IconButton
+          name="save"
+          size={22}
+          color={full ? MEDIA.onMedia : undefined}
+          accessibilityLabel={
             iphone
               ? IPHONE.saveToPhotos
               : `Save to ${album === suggestion.album ? suggestion.label : album}`
           }
           onPress={() => void save(album)}
         />
-        {iphone ? null : <TextButton title="Other folder" onPress={() => setEditing((x) => !x)} />}
+        {iphone ? null : (
+          <IconButton
+            name="storage"
+            size={22}
+            color={full ? MEDIA.onMedia : undefined}
+            accessibilityLabel="Other folder"
+            onPress={() => setEditing((x) => !x)}
+          />
+        )}
       </View>
       {editing && (
         <TextField
@@ -626,10 +655,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: space.xs,
+    gap: space.sm,
     paddingHorizontal: space.xs,
   },
-  time: { fontVariant: ['tabular-nums'] },
+  time: { fontVariant: ['tabular-nums'], flex: 1 },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.xs,
+  },
   note: { padding: space.xs },
   close: {
     position: 'absolute',

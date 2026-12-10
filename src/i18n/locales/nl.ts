@@ -398,7 +398,6 @@ const table: Record<string, string> = {
   'Voice chat': 'Spraakchat',
   'Stop voice chat': 'Spraakchat stoppen',
   'Voice chat: listening': 'Spraakchat: ik luister',
-  'Voice chat: one moment': 'Spraakchat: een moment',
   'Voice chat: speaking': 'Spraakchat: ik spreek',
   'Voice chat: thinking': 'Spraakchat: ik denk na',
   'Talk back and forth: I listen, answer out loud and listen again':
@@ -422,8 +421,6 @@ const table: Record<string, string> = {
     'Kijkt door de camera en onthoudt wat hij ziet.',
   'All of it stays on this phone. Nothing is uploaded.':
     'Alles blijft op deze telefoon. Er wordt niets geüpload.',
-  'Voice chat: we talk back and forth. I listen, answer out loud, then listen again until you tap Stop. Context at the top is different: it is my hearing and seeing in the background.':
-    'Spraakchat: we praten heen en weer. Ik luister, antwoord hardop en luister dan weer tot je op Stop tikt. Context bovenaan is iets anders: het is mijn horen en zien op de achtergrond.',
   'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
     'Zien staat aan: ik blijf door de camera kijken en onthoud wat ik zie, tot je het uitzet bij Context. De camera onderaan maakt maar één foto.',
   More: 'Meer',
@@ -434,6 +431,32 @@ const table: Record<string, string> = {
     'Ondertitels op het scherm van spraak of telefoongeluid, nu meteen. Wordt niet bewaard zoals Context.',
   'Nothing in this chat is saved while it is on':
     'Zolang dit aan staat, wordt niets van deze chat bewaard',
+  Brightness: 'Helderheid',
+  'Choose from the gallery': 'Kiezen uit de galerij',
+  'Flash off': 'Flits uit',
+  'Flash on': 'Flits aan',
+  'Flash when it is dark': 'Flits bij weinig licht',
+  'Grid lines': 'Rasterlijnen',
+  Light: 'Zaklamp',
+  'Photo mode': 'Fotomodus',
+  'Recording {time}': 'Opnemen {time}',
+  Retake: 'Opnieuw',
+  'Self-timer off': 'Zelfontspanner uit',
+  'Self-timer {n} seconds': 'Zelfontspanner {n} seconden',
+  'Start filming': 'Opname starten',
+  'Telephoto camera': 'Telecamera',
+  'The photo waits for you to use it or retake it. Hold to save it to memory with a voice note instead.':
+    'De foto wacht tot je hem gebruikt of opnieuw neemt. Houd ingedrukt om hem met een spraaknotitie in het geheugen op te slaan.',
+  'The photo you took': 'De genomen foto',
+  'Use photo': 'Foto gebruiken',
+  'Use the back camera': 'Achtercamera gebruiken',
+  'Use the front camera': 'Voorcamera gebruiken',
+  Video: 'Video',
+  'Video mode': 'Videomodus',
+  'Wide camera': 'Groothoekcamera',
+  'Zoom {zoom}': 'Zoom {zoom}',
+  'Drag a box over the part you want to ask about.':
+    'Sleep een kader over het deel waarover je wilt vragen.',
 };
 
 export default table;

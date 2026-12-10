@@ -141,6 +141,21 @@ export function parseCardAnswer(text: string): 'yes' | 'no' | null {
   return m?.[1] === 'A' ? 'yes' : m?.[1] === 'B' ? 'no' : null;
 }
 
+/** A reply to a card is a few words; a longer request is about something else, never its answer. */
+export const CARD_REPLY_MAX_WORDS = 10;
+
+/**
+ * Whether the request is short enough to be a yes or no to the waiting card. A long request read
+ * as a "no" cancelled a card the owner never answered ("Tell me what is in each of them because I
+ * don't believe that you're looking at them" ended as "Okay, I didn't do that.", phone, build 32).
+ * Counted in words (letters and numbers; a script with no spaces counts by characters).
+ */
+export function cardReplyFits(request: string): boolean {
+  const words = request.trim().split(/\s+/).filter(Boolean).length;
+  const chars = [...request.trim()].length;
+  return words <= CARD_REPLY_MAX_WORDS && chars <= CARD_REPLY_MAX_WORDS * 8;
+}
+
 /**
  * The request is the card's own Cancel label, as said or typed ("Cancel."): that button, as a tap
  * on it, with no model pass. The label compared whole, in any case, without punctuation; never a

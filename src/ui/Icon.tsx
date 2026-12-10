@@ -61,6 +61,11 @@ export const ICONS = {
   flashOff: { name: 'flash_off', code: 0xe3e6 },
   timer: { name: 'timer', code: 0xe425 },
   video: { name: 'videocam', code: 0xe04b },
+  gallery: { name: 'photo_library', code: 0xe413 },
+  grid: { name: 'grid_on', code: 0xe3ec },
+  fullscreen: { name: 'fullscreen', code: 0xe5d0 },
+  undo: { name: 'undo', code: 0xe166 },
+  brightness: { name: 'sunny', code: 0xe81a },
   // Result cards (features/ask/ResultCard.tsx): the sky, the wind and the calendar.
   sky_clear: { name: 'sunny', code: 0xe81a },
   sky_clearNight: { name: 'nightlight', code: 0xf03d },

@@ -396,7 +396,6 @@ const table: Record<string, string> = {
   'Voice chat': 'Chat de voz',
   'Stop voice chat': 'Parar o chat de voz',
   'Voice chat: listening': 'Chat de voz: a ouvir',
-  'Voice chat: one moment': 'Chat de voz: um momento',
   'Voice chat: speaking': 'Chat de voz: a falar',
   'Voice chat: thinking': 'Chat de voz: a pensar',
   'Talk back and forth: I listen, answer out loud and listen again':
@@ -418,8 +417,6 @@ const table: Record<string, string> = {
   'Looks through the camera and remembers what it sees.': 'Olha pela câmara e lembra-se do que vê.',
   'All of it stays on this phone. Nothing is uploaded.':
     'Tudo fica neste telemóvel. Nada é enviado.',
-  'Voice chat: we talk back and forth. I listen, answer out loud, then listen again until you tap Stop. Context at the top is different: it is my hearing and seeing in the background.':
-    'Chat de voz: falamos à vez. Ouço, respondo em voz alta e volto a ouvir até tocares em Parar. O contexto no topo é diferente: é a minha audição e visão em segundo plano.',
   'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
     'A visão está ligada: continuo a olhar pela câmara e lembro-me do que vejo, até a desligares em Contexto. A câmara em baixo tira só uma foto.',
   More: 'Mais',
@@ -430,6 +427,32 @@ const table: Record<string, string> = {
     'Legendas no ecrã da fala ou do som do telemóvel, agora mesmo. Não são guardadas como o contexto.',
   'Nothing in this chat is saved while it is on':
     'Enquanto estiver ligado, nada deste chat é guardado',
+  Brightness: 'Brilho',
+  'Choose from the gallery': 'Escolher da galeria',
+  'Flash off': 'Flash desligado',
+  'Flash on': 'Flash ligado',
+  'Flash when it is dark': 'Flash com pouca luz',
+  'Grid lines': 'Grelha',
+  Light: 'Lanterna',
+  'Photo mode': 'Modo foto',
+  'Recording {time}': 'A gravar {time}',
+  Retake: 'Repetir',
+  'Self-timer off': 'Temporizador desligado',
+  'Self-timer {n} seconds': 'Temporizador de {n} segundos',
+  'Start filming': 'Começar a gravar',
+  'Telephoto camera': 'Teleobjetiva',
+  'The photo waits for you to use it or retake it. Hold to save it to memory with a voice note instead.':
+    'A foto espera que a use ou a repita. Mantenha premido para a guardar na memória com uma nota de voz.',
+  'The photo you took': 'A foto tirada',
+  'Use photo': 'Usar foto',
+  'Use the back camera': 'Usar a câmara traseira',
+  'Use the front camera': 'Usar a câmara frontal',
+  Video: 'Vídeo',
+  'Video mode': 'Modo vídeo',
+  'Wide camera': 'Câmara ultra grande angular',
+  'Zoom {zoom}': 'Zoom {zoom}',
+  'Drag a box over the part you want to ask about.':
+    'Arraste uma caixa sobre a parte que quer perguntar.',
 };
 
 export default table;

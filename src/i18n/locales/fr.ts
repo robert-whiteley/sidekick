@@ -400,7 +400,6 @@ const table: Record<string, string> = {
   'Voice chat': 'Chat vocal',
   'Stop voice chat': 'Arrêter le chat vocal',
   'Voice chat: listening': 'Chat vocal : j’écoute',
-  'Voice chat: one moment': 'Chat vocal : un instant',
   'Voice chat: speaking': 'Chat vocal : je parle',
   'Voice chat: thinking': 'Chat vocal : je réfléchis',
   'Talk back and forth: I listen, answer out loud and listen again':
@@ -424,8 +423,6 @@ const table: Record<string, string> = {
     'Regarde par la caméra et retient ce qu’elle voit.',
   'All of it stays on this phone. Nothing is uploaded.':
     'Tout reste sur ce téléphone. Rien n’est envoyé.',
-  'Voice chat: we talk back and forth. I listen, answer out loud, then listen again until you tap Stop. Context at the top is different: it is my hearing and seeing in the background.':
-    'Chat vocal : nous parlons à tour de rôle. J’écoute, je réponds à voix haute, puis j’écoute de nouveau jusqu’à ce que vous touchiez Arrêter. Contexte, en haut, est différent : c’est mon écoute et ma vue en arrière-plan.',
   'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
     'La vue est activée : je continue de regarder par la caméra et je retiens ce que je vois, jusqu’à ce que vous la désactiviez dans Contexte. L’appareil photo en bas ne prend qu’une photo.',
   More: 'Plus',
@@ -436,6 +433,32 @@ const table: Record<string, string> = {
     'Sous-titres à l’écran de la parole ou du son du téléphone, à l’instant. Non conservés comme le contexte.',
   'Nothing in this chat is saved while it is on':
     'Tant que c’est activé, rien de ce chat n’est enregistré',
+  Brightness: 'Luminosité',
+  'Choose from the gallery': 'Choisir dans la galerie',
+  'Flash off': 'Flash désactivé',
+  'Flash on': 'Flash activé',
+  'Flash when it is dark': 'Flash en cas de faible luminosité',
+  'Grid lines': 'Grille',
+  Light: 'Lampe',
+  'Photo mode': 'Mode photo',
+  'Recording {time}': 'Enregistrement {time}',
+  Retake: 'Reprendre',
+  'Self-timer off': 'Retardateur désactivé',
+  'Self-timer {n} seconds': 'Retardateur {n} secondes',
+  'Start filming': 'Lancer le film',
+  'Telephoto camera': 'Téléobjectif',
+  'The photo waits for you to use it or retake it. Hold to save it to memory with a voice note instead.':
+    'La photo attend que vous l’utilisiez ou la repreniez. Maintenez pour l’enregistrer en mémoire avec une note vocale.',
+  'The photo you took': 'La photo prise',
+  'Use photo': 'Utiliser la photo',
+  'Use the back camera': 'Utiliser la caméra arrière',
+  'Use the front camera': 'Utiliser la caméra avant',
+  Video: 'Vidéo',
+  'Video mode': 'Mode vidéo',
+  'Wide camera': 'Objectif ultra grand-angle',
+  'Zoom {zoom}': 'Zoom {zoom}',
+  'Drag a box over the part you want to ask about.':
+    'Faites glisser un cadre sur la partie qui vous intéresse.',
 };
 
 export default table;

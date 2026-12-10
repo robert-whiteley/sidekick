@@ -102,6 +102,8 @@ import { widenedNotesLine } from '@/memory/widen-logic';
 import { ocrPromptLine } from '@/memory/photo-text';
 import { withDistances } from '@/memory/photo-dates';
 import { photoTextOrNull } from './photo-ocr';
+import { cutOffAnswer } from './cut-off';
+import { followsChatPhoto } from './chat-photo-follow';
 import { GETTING_READY, memoryStatus } from './progress';
 import { parkedAnswerData } from './parked-data';
 import { parseLocationQuestion } from './location-logic';
@@ -750,10 +752,21 @@ function keptResult(
     r.notKept ||
     r.notAddressed ||
     r.waitingOnline ||
-    !r.text.trim() ||
-    answerStopped()
+    !r.text.trim()
   )
     return r;
+  // Stopped or talked over: what was said so far stays in the chat, marked as cut off there.
+  if (answerStopped()) {
+    if (!off && !r.local)
+      recordExchange({
+        q: question,
+        a: cutOffAnswer(r.text),
+        offRecord: off,
+        chat: true,
+        stopped: true,
+      });
+    return r;
+  }
   recordExchange({ q: question, a: r.text, offRecord: off, chat: !r.local, photo: r.usedPhoto });
   return r;
 }
@@ -2227,6 +2240,24 @@ async function answerRequest(
     !photoNow && lastPhotoWanted && !chatPic ? await latestPhoto().catch(() => null) : null;
   const lastPhotoPath = chatPic ? chatPic.path : lastShot ? keptFile(lastShot.photoPath) : null;
   const lastPhotoAt = chatPic?.at ?? lastShot?.at ?? 0;
+  // A reply to an exchange about a picture is about that picture (chat-photo-follow.ts): the
+  // camera's timeline and memory are not searched, and its pixels are read again below.
+  if (
+    followsChatPhoto({
+      continuesChat,
+      usedPicture: lastUsedPicture,
+      pictureKept: !!chatPicture(offRecord),
+      photoNow: !!photoNow,
+      liveCamera: liveNow(),
+      isolated: !!(opts?.routine || opts?.part),
+    })
+  ) {
+    if (lookNow || memoryWanted)
+      console.log('[chat] a reply about the picture just shown: no recall');
+    lookNow = false;
+    lastPhotoWanted = false;
+    memoryWanted = false;
+  }
   // Memory is searched only when the model said the request needs it (decide-logic.ts
   // usesMemory): the chat holds its own turns and nothing else by default.
   // A calendar miss: the rows came first, the saved notes follow (a few) and the model chooses.

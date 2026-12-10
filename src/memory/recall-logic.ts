@@ -315,6 +315,15 @@ export function aroundTimes(at: number, n: number, spacingMs: number): number[] 
 }
 
 /** Up to `n` items spread evenly through a list (for "what did I see this morning"). */
+/**
+ * Each picture once, in order: the seconds "around" a moment and the nearest-frames list could
+ * hand back the same file twice, and the chat showed one old photo two or three times (phone,
+ * build 32).
+ */
+export function uniquePictures(paths: string[]): string[] {
+  return [...new Set(paths.filter(Boolean))];
+}
+
 export function spread<T>(items: T[], n: number): T[] {
   if (items.length <= n) return items;
   if (n <= 1) return items.slice(0, n);

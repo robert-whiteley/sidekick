@@ -41,6 +41,7 @@ import {
   spanSummary,
   summaryPictures,
   spread,
+  uniquePictures,
   verifySays,
   type Bundle,
   type HeardLine,
@@ -441,7 +442,7 @@ async function recallOnce(
     const nearest = (none === 'matched' ? weakHits : [])
       .filter((h) => h.path && !seen.has(h.id) && !!seen.add(h.id))
       .slice(0, Math.max(1, Math.min(2, shown)));
-    const images = nearest.flatMap((h) => (h.path ? [h.path] : []));
+    const images = uniquePictures(nearest.flatMap((h) => (h.path ? [h.path] : [])));
     return {
       ...EMPTY('recall', sort),
       images,
@@ -484,6 +485,7 @@ async function recallOnce(
     images = around.length ? around : top.path ? [top.path] : [];
     consecutive = around.length > 1;
   }
+  images = uniquePictures(images);
   // A glance (negative id) is no stored moment: no text was read in it.
   const read =
     counting || top.id < 0

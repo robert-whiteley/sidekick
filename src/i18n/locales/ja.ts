@@ -385,7 +385,6 @@ const table: Record<string, string> = {
   'Voice chat': '音声チャット',
   'Stop voice chat': '音声チャットを停止',
   'Voice chat: listening': '音声チャット：聞いています',
-  'Voice chat: one moment': '音声チャット：少々お待ちください',
   'Voice chat: speaking': '音声チャット：話しています',
   'Voice chat: thinking': '音声チャット：考えています',
   'Talk back and forth: I listen, answer out loud and listen again':
@@ -407,8 +406,6 @@ const table: Record<string, string> = {
   'Looks through the camera and remembers what it sees.': 'カメラ越しに見て、見たものを覚えます。',
   'All of it stays on this phone. Nothing is uploaded.':
     'すべてこのスマートフォンの中に保存され、何もアップロードされません。',
-  'Voice chat: we talk back and forth. I listen, answer out loud, then listen again until you tap Stop. Context at the top is different: it is my hearing and seeing in the background.':
-    '音声チャット：交互に話します。聞いて、声で答えて、停止をタップするまでまた聞きます。上のコンテキストは別のもので、バックグラウンドで聞いたり見たりします。',
   'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
     '「見る」がオンです。コンテキストでオフにするまで、カメラ越しに見続けて、見たものを覚えます。下のカメラは写真を1枚撮るだけです。',
   More: 'その他',
@@ -419,6 +416,31 @@ const table: Record<string, string> = {
     '話し声や端末の音を、今この場で画面に字幕表示します。コンテキストのようには保存されません。',
   'Nothing in this chat is saved while it is on':
     'オンの間は、このチャットの内容は何も保存されません',
+  Brightness: '明るさ',
+  'Choose from the gallery': 'ギャラリーから選ぶ',
+  'Flash off': 'フラッシュ オフ',
+  'Flash on': 'フラッシュ オン',
+  'Flash when it is dark': '暗いときはフラッシュ',
+  'Grid lines': 'グリッド線',
+  Light: 'ライト',
+  'Photo mode': '写真モード',
+  'Recording {time}': '録画中 {time}',
+  Retake: '撮り直す',
+  'Self-timer off': 'セルフタイマー オフ',
+  'Self-timer {n} seconds': 'セルフタイマー {n} 秒',
+  'Start filming': '撮影を開始',
+  'Telephoto camera': '望遠カメラ',
+  'The photo waits for you to use it or retake it. Hold to save it to memory with a voice note instead.':
+    '写真は、使うか撮り直すまでここで待ちます。長押しすると、音声メモ付きで記憶に保存します。',
+  'The photo you took': '撮った写真',
+  'Use photo': '写真を使う',
+  'Use the back camera': '背面カメラを使う',
+  'Use the front camera': '前面カメラを使う',
+  Video: 'ビデオ',
+  'Video mode': 'ビデオモード',
+  'Wide camera': '広角カメラ',
+  'Zoom {zoom}': 'ズーム {zoom}',
+  'Drag a box over the part you want to ask about.': '質問したい部分をドラッグして囲んでください。',
 };
 
 export default table;
