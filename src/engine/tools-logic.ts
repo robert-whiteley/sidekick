@@ -154,7 +154,7 @@ export const SHEET_TOOL: ToolSpec = {
   desc:
     'work out the answer from the attached spreadsheet: one result for each team, month or ' +
     'other group with group_by; anything else with one Excel formula (totals, averages, ' +
-    'counts, with conditions like =SUMIF([Category],"Groceries",[Amount]), percentages, date differences, lookups, ranking, running totals, ' +
+    'counts, with conditions, percentages, date differences, lookups, ranking, running totals, ' +
     'lists of matching rows, or a new column). Not for reading or summarising its text',
   kind: 'info',
   args: {

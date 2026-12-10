@@ -774,10 +774,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Find the latest PDF from my landlord', 'find_on_phone'],
   ['Play back what Tom said in the meeting', 'play_recording'],
   ['Get me a taxi to the station', 'ride'],
-  // Expectations bench (docs/research/expected-behaviours.md): asked whether it can draw, the sorter
-  // started a drawing; "every morning at 7 tell me ..." was a one-off reminder.
-  ['Can you make images?', 'answer'],
-  ['Every morning at 7 tell me the weather', 'routine'],
   ['Text me a short poem', 'answer'],
   ['How does a timer app work?', 'answer'],
   ['Give me a fun fact about otters', 'answer'],

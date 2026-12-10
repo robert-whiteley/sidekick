@@ -39,7 +39,7 @@ import {
   type Turn,
 } from '../answers/expect-scenarios';
 import { fill, NOW } from './multi-lib';
-import { frac, Replay, type Turn as Hist } from './replay';
+import { frac, heldOut, Replay, type Turn as Hist } from './replay';
 
 jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
 jest.mock('@/engine/llm', () => ({
@@ -313,8 +313,14 @@ test('expect', async () => {
           .join(', ') +
         ')',
     );
+    // One case in five is held out (replay.ts heldOut): never read for tuning, so its score says
+    // whether a fix is general or fits the cases it was made from.
+    const held = runs.map((rows) => {
+      const h = rows.filter((x) => heldOut(x.id));
+      return frac(ok(h), h.length);
+    });
     return {
-      line: `expect: ${per.join('; run 2 ')}`,
+      line: `expect: ${per.join('; run 2 ')}; held out ${held.join(', ')}`,
       result: {
         misses: runs.flatMap((rows, i) =>
           rows
