@@ -6,7 +6,7 @@
  * found. Made on the phone by the system; nothing is sent anywhere.
  */
 import { t } from '@/i18n';
-import type { Task } from './tasks-logic';
+import { taskName, type Task } from './tasks-logic';
 
 let appFront: () => boolean = () => true;
 let setting: () => boolean = () => true;
@@ -28,7 +28,7 @@ export async function notifyTask(task: Task, kind: 'needs' | 'result', failed: b
   if (!task.notify && !setting()) return;
   const body = failed ? t('Could not finish') : kind === 'needs' ? t('Needs you') : t('Done');
   try {
-    await send(task.name, body);
+    await send(taskName(task.name), body);
   } catch {
     // A notification that cannot be shown is not a reason to fail the task.
   }

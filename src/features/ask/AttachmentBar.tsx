@@ -1,7 +1,7 @@
 import { Image, ScrollView, Share, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
-import { type Attachment, suggestions } from '@/engine/shared-doc-logic';
+import type { Attachment } from '@/engine/shared-doc-logic';
 import {
   AppText,
   Button,
@@ -11,6 +11,7 @@ import {
   makeStyles,
   ProgressBar,
   radius,
+  RowActions,
   space,
   TextButton,
   useColors,
@@ -29,7 +30,6 @@ import { copyText } from './copy';
 export function AttachmentBar(props: {
   attachment: Attachment;
   busy: boolean;
-  onAsk: (question: string) => void;
   onClose: () => void;
   onSave: () => void;
 }) {
@@ -63,29 +63,18 @@ export function AttachmentBar(props: {
             label={a.kind === 'video' ? 'Reading the video' : 'Reading the recording'}
           />
         </View>
-      ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <ButtonRow start>
-            {a.changed ? (
-              <Button
-                title={t('Save sheet')}
-                variant="tonal"
-                disabled={props.busy}
-                onPress={props.onSave}
-              />
-            ) : null}
-            {suggestions(a).map((x) => (
-              <Button
-                key={x.label}
-                title={x.label}
-                variant="outlined"
-                disabled={props.busy}
-                onPress={() => props.onAsk(x.question)}
-              />
-            ))}
-          </ButtonRow>
-        </ScrollView>
-      )}
+      ) : a.changed ? (
+        // Only what is essential stays: saving a sheet that was changed. Everything else is
+        // asked by typing or saying it in the chat (no floating suggestion chips).
+        <ButtonRow start>
+          <Button
+            title={t('Save sheet')}
+            variant="tonal"
+            disabled={props.busy}
+            onPress={props.onSave}
+          />
+        </ButtonRow>
+      ) : null}
     </View>
   );
 }
@@ -164,8 +153,16 @@ export function TextResultActions(props: {
       {props.canReplace ? (
         <Button title={t('Replace in the app')} variant="tonal" onPress={props.onReplace} />
       ) : null}
-      <TextButton title={copied ? 'Copied' : 'Copy'} onPress={() => copy(props.text)} />
-      <TextButton title={t('Share')} onPress={() => void Share.share({ message: props.text })} />
+      <RowActions
+        actions={[
+          { title: copied ? 'Copied' : 'Copy', icon: 'copy', onPress: () => copy(props.text) },
+          {
+            title: t('Share'),
+            icon: 'share',
+            onPress: () => void Share.share({ message: props.text }),
+          },
+        ]}
+      />
     </ButtonRow>
   );
 }

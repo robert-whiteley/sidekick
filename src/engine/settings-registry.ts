@@ -973,7 +973,9 @@ const STATIC: SettingDef[] = [
     format: labelOf(CHOICES.stills),
     risk: 'destructive',
     riskOf: (next, cur) => keepRisk(next === 36500 ? 0 : next, cur === 36500 ? 0 : cur),
-    consequence: keepConsequence('Camera stills', (v) => labelOf(CHOICES.stills)(v).toLowerCase()),
+    consequence: keepConsequence('Camera timeline frames', (v) =>
+      labelOf(CHOICES.stills)(v).toLowerCase(),
+    ),
     android: true,
   },
   {

@@ -76,7 +76,6 @@ const table: Record<string, string> = {
   'Delete today': 'Excluir hoje',
   'Describe camera frames': 'Descrever quadros da câmera',
   'Do Not Disturb access': 'Acesso ao Não perturbe',
-  'Done selecting': 'Concluir seleção',
   Download: 'Baixar',
   'Download the picture model': 'Baixar o modelo de imagens',
   Downloaded: 'Baixado',
@@ -363,8 +362,6 @@ const table: Record<string, string> = {
   'Delete a stretch of time': 'Apagar um período de tempo',
   '{n} s': '{n} s',
   '{n} min': '{n} min',
-  'Handing this to a task: {name}, about {time}.':
-    'Passei isto para uma tarefa: {name}, cerca de {time}.',
   'Finding it on your phone': 'A procurar no telemóvel',
   Writing: 'A escrever',
   'Looking it up': 'A consultar',
@@ -381,12 +378,10 @@ const table: Record<string, string> = {
   'Switching to your chat…': 'Mudando para o teu chat…',
   'Finishing a task step, then answering…': 'A terminar um passo da tarefa e depois respondo…',
   'Run again': 'Executar de novo',
-  Remove: 'Remover',
   Done: 'Concluído',
   Failed: 'Falhou',
   Running: 'A decorrer',
   Tasks: 'Tarefas',
-  'See the task': 'Ver a tarefa',
   'Nothing running. Ask for something with several steps and it runs here.':
     'Nada em curso. Pede algo com vários passos e corre aqui.',
   'Notify me about tasks': 'Avisar-me sobre tarefas',
@@ -430,6 +425,34 @@ const table: Record<string, string> = {
     'Legendas no ecrã da fala ou do som do telemóvel, agora mesmo. Não são guardadas como o contexto.',
   'Nothing in this chat is saved while it is on':
     'Enquanto estiver ligado, nada deste chat é guardado',
+  'A recording is still being saved': 'Uma gravação ainda está sendo salva',
+  'Ask off the record': 'Perguntar fora do registro',
+  Close: 'Fechar',
+  'Go offline': 'Ficar offline',
+  'Handing this to a task, about {time}.': 'Estou passando isso para uma tarefa, cerca de {time}.',
+  Leave: 'Sair',
+  'Leave off the record?': 'Sair do modo fora do registro?',
+  'Leave voice chat?': 'Sair do chat de voz?',
+  'Off the record · {time}': 'Fora do registro · {time}',
+  'Off the record. Nothing here is saved.': 'Fora do registro. Nada aqui é salvo.',
+  'Off the record: not saved, and gone when you leave':
+    'Fora do registro: nada é salvo e tudo some quando você sai',
+  'Online tasks are still running. Go offline and stop them?':
+    'Ainda há tarefas online em andamento. Ficar offline e pará-las?',
+  'Opens the photos full screen': 'Abre as fotos em tela cheia',
+  'Opens the task': 'Abre a tarefa',
+  'Photo {n} of {total}': 'Foto {n} de {total}',
+  'Something is still running here. Leaving ends this chat and nothing from it is kept.':
+    'Ainda há algo em andamento aqui. Sair encerra este chat e nada dele é guardado.',
+  Task: 'Tarefa',
+  'Task: {name}': 'Tarefa: {name}',
+  'The answer being given will stop.': 'A resposta em andamento será interrompida.',
+  'Turn off': 'Desligar',
+  'Turning Context off now can cut it short. Turn it off anyway?':
+    'Desligar o Contexto agora pode cortar a gravação. Desligar mesmo assim?',
+  '{n} photos': '{n} fotos',
+  'Delete this moment': 'Excluir este momento',
+  'Not this one': 'Não este',
 };
 
 export default table;

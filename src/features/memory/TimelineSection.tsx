@@ -3,7 +3,7 @@ import { Image, View } from 'react-native';
 
 import { AudioClip } from '@/features/media/AudioClip';
 import { who } from '@/features/settings/MemorySection';
-import { Button, Section, styles } from '@/features/settings/ui';
+import { Button, confirm, Section, styles } from '@/features/settings/ui';
 import { deleteMoment, type Moment } from '@/memory/store';
 import { groupByDay } from './timeline-logic';
 import { AppText, radius, space, TextButton } from '@/ui';
@@ -39,10 +39,16 @@ export function TimelineSection(props: {
                 </AppText>
                 <TextButton
                   title="Delete"
-                  onPress={async () => {
-                    await deleteMoment(m.id);
-                    props.onChanged();
-                  }}
+                  onPress={() =>
+                    confirm(
+                      'Delete this memory?',
+                      'It is forgotten. This can’t be undone.',
+                      async () => {
+                        await deleteMoment(m.id);
+                        props.onChanged();
+                      },
+                    )
+                  }
                   accessibilityLabel="Delete memory"
                   danger
                 />

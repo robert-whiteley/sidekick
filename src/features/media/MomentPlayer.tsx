@@ -64,6 +64,8 @@ export type MomentPlayerProps = {
   endAt?: number;
   /** What the user asked about ("red car"): picks the Save folder. */
   topic?: string;
+  /** Share / Save / Other folder under it (false for a picture the user sent: they have it). */
+  actions?: boolean;
 };
 
 /** How much stored video either side of the moment the scrub bar covers. */
@@ -208,7 +210,7 @@ function ExpiredClip({
       ) : (
         <>
           <ZoomImage path={still!} full={full} onTap={onExpand} />
-          <SaveShare file={still!} kind="photo" topic={topic} />
+          <ShareFile file={still!} kind="photo" topic={topic} />
         </>
       )}
       <AppText variant="bodySmall" tone="muted" style={styles.note}>
@@ -271,7 +273,7 @@ function VideoTimeline({
         <AppText variant="bodySmall" tone="muted" style={styles.note}>
           {NOTES.expired}
         </AppText>
-        {path ? <SaveShare file={path} kind="photo" topic={topic} /> : null}
+        {path ? <ShareFile file={path} kind="photo" topic={topic} /> : null}
       </View>
     );
   }
@@ -345,7 +347,7 @@ function VideoTimeline({
           {NOTES.partial}
         </AppText>
       )}
-      <SaveShare file={segs[spot.index].path} kind="video" topic={topic} />
+      <ShareFile file={segs[spot.index].path} kind="video" topic={topic} />
     </View>
   );
 }
@@ -382,7 +384,7 @@ function ScrubBar(p: { fraction: number; moment: number; onSeek: (f: number) => 
   );
 }
 
-function PhotoMoment({ momentAt, path, topic, full, onExpand }: Inner) {
+function PhotoMoment({ momentAt, path, topic, actions = true, full, onExpand }: Inner) {
   const { width } = useWindowDimensions();
   const still = keptFile(path);
   const [frames, setFrames] = useState<{ at: number; path: string }[]>(
@@ -453,7 +455,7 @@ function PhotoMoment({ momentAt, path, topic, full, onExpand }: Inner) {
           />
         )}
       </View>
-      <SaveShare file={current.path} kind="photo" topic={topic} />
+      {actions ? <ShareFile file={current.path} kind="photo" topic={topic} /> : null}
     </View>
   );
 }
@@ -536,67 +538,16 @@ function ZoomImage({ path, full, onTap }: { path: string; full: boolean; onTap: 
 }
 
 /**
- * Share, and Save to a suggested folder (one tap), or another folder the user types. iPhone:
- * "Save to Photos" (the photo library has no folders; Share → Save to Files covers Files).
+ * Share (the system share sheet, which also covers saving to a folder or Photos). Sidekick keeps
+ * what the user adds itself, so it has no Save or folder buttons of its own.
  */
-export function SaveShare({
-  file,
-  kind,
-  topic,
-}: {
-  file: string;
-  kind: 'video' | 'photo';
-  topic?: string;
-}) {
-  const suggestion = suggestFolder(topic, kind);
-  const [editing, setEditing] = useState(false);
-  const [album, setAlbum] = useState(suggestion.album);
-  const [status, setStatus] = useState<string | null>(null);
-  const iphone = onIphone();
-  const save = async (name: string) => {
-    setEditing(false);
-    try {
-      const clean = cleanAlbum(name);
-      if ((await saveToGallery(file, kind, clean)) === 'denied')
-        return setStatus('Saving needs access to your photos');
-      setStatus(iphone ? IPHONE.savedToPhotos : `Saved to ${clean}`);
-    } catch (e) {
-      setStatus(`Couldn't save. ${friendlyMessage(e)}`);
-    }
-  };
+export function ShareFile({ file }: { file: string; kind?: 'video' | 'photo'; topic?: string }) {
   return (
-    <View>
-      <View style={styles.row}>
-        <TextButton
-          title="Share"
-          onPress={() => void Sharing.shareAsync(uri(file)).catch(() => {})}
-        />
-        <TextButton
-          title={
-            iphone
-              ? IPHONE.saveToPhotos
-              : `Save to ${album === suggestion.album ? suggestion.label : album}`
-          }
-          onPress={() => void save(album)}
-        />
-        {iphone ? null : <TextButton title="Other folder" onPress={() => setEditing((x) => !x)} />}
-      </View>
-      {editing && (
-        <TextField
-          value={album}
-          onChangeText={setAlbum}
-          autoFocus
-          placeholder="Sidekick/Trips"
-          accessibilityLabel="Folder name"
-          onSubmitEditing={() => void save(album)}
-          returnKeyType="done"
-        />
-      )}
-      {status && (
-        <AppText variant="bodySmall" tone="muted" style={styles.note}>
-          {status}
-        </AppText>
-      )}
+    <View style={styles.row}>
+      <TextButton
+        title="Share"
+        onPress={() => void Sharing.shareAsync(uri(file)).catch(() => {})}
+      />
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { setOnlineLookup } from '@/features/ask/go-offline';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
@@ -34,11 +35,7 @@ export function OnlineSection() {
 
   return (
     <Section title="Online lookup">
-      <Row
-        {...st('online_lookup')}
-        value={s.webLookup}
-        onChange={(v) => updateSettings({ webLookup: v })}
-      />
+      <Row {...st('online_lookup')} value={s.webLookup} onChange={(v) => setOnlineLookup(v)} />
       <ChoiceRow<SearchEngine>
         {...st('search_engine')}
         options={SEARCH_ENGINES.map((e) => ({ value: e, label: ENGINE_NAMES[e] }))}

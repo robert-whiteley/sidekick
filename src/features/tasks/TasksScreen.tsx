@@ -2,12 +2,13 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
-import { removeTask, markSeen, resumeTask, stopTask } from '@/engine/tasks';
+import { markSeen, resumeTask, stopTask } from '@/engine/tasks';
 import {
   groupOf,
   isActive,
   statusLine,
   stepText,
+  taskName,
   type Group,
   type Task,
   type TaskStep,
@@ -16,7 +17,11 @@ import { Page } from '@/features/settings/Page';
 import { AppText, Button, ButtonRow, Card, Icon, Section, space, useColors } from '@/ui';
 import { useTasks } from './useTasks';
 
-const GROUPS: Group[] = ['running', 'waiting', 'done', 'failed'];
+/**
+ * Oldest at the top, newest at the bottom, like the chat; it opens at the bottom. What is still
+ * running is a small group pinned last, nearest the end of the page where the eye is.
+ */
+export const GROUPS: Group[] = ['done', 'failed', 'waiting', 'running'];
 
 /** One step of the checklist: ticked when done, greyed when it has not begun or was skipped. */
 function StepRow({ step }: { step: TaskStep }) {
@@ -46,7 +51,7 @@ function TaskCard({ task, now }: { task: Task; now: number }) {
   const active = isActive(task.state);
   return (
     <Card tone={task.state === 'failed' ? 'danger' : undefined}>
-      <AppText variant="bodyStrong">{task.name}</AppText>
+      <AppText variant="bodyStrong">{taskName(task.name)}</AppText>
       <AppText variant="bodySmall" tone="muted" accessibilityLiveRegion="polite">
         {statusLine(task, now)}
       </AppText>
@@ -62,25 +67,25 @@ function TaskCard({ task, now }: { task: Task; now: number }) {
         {task.state === 'failed' || task.state === 'interrupted' || task.blocked ? (
           <Button title={t('Run again')} variant="tonal" onPress={() => resumeTask(task.id)} />
         ) : null}
-        {!active ? (
-          <Button title={t('Remove')} variant="text" onPress={() => removeTask(task.id)} />
-        ) : null}
       </ButtonRow>
     </Card>
   );
 }
 
-/** Tasks: what was handed to the background, by state, newest first. */
+/** The tasks of a group, oldest first. */
+export const inGroup = (list: Task[], g: Group) =>
+  list.filter((x) => groupOf(x.state) === g).sort((a, b) => a.createdAt - b.createdAt);
+
+/** Tasks: what was handed to the background, by state, oldest first (newest at the bottom). */
 export function TasksScreen() {
   const { list, now } = useTasks();
   // Looked at: the button on the chat's bar stops showing the dot for what has ended.
   useEffect(() => {
     markSeen();
   }, [list.length]);
-  const by = (g: Group) =>
-    list.filter((x) => groupOf(x.state) === g).sort((a, b) => b.createdAt - a.createdAt);
+  const by = (g: Group) => inGroup(list, g);
   return (
-    <Page title="Tasks">
+    <Page title="Tasks" bar={false} startAtEnd>
       {list.length === 0 ? (
         <AppText tone="muted">
           {t('Nothing running. Ask for something with several steps and it runs here.')}

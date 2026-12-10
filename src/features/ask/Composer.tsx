@@ -115,8 +115,8 @@ function ListeningLine({
 }
 
 /**
- * "Ask Sidekick": camera, the field (with the paperclip), then the round buttons: Stop while
- * answering, the mic, and Send once there is text or an attachment. The mic is the main button
+ * "Ask Sidekick": the field on its own full-width row, and below it the row of round buttons:
+ * camera and paperclip on the left; Stop while answering, the mic, voice chat and Send on the right. The mic is the main button
  * until there is something to send. Dictating (like ChatGPT and WhatsApp), the words appear in the
  * field as they are heard and the mic turns into the Send arrow in the same place: tap it to stop
  * and send at once, or tap Stop dictating (just left of it) to keep the words in the field to edit.
@@ -199,20 +199,7 @@ export function Composer({
   return (
     <View>
       {micOn ? <ListeningLine theme={theme} since={micSince} hint={micHint} /> : null}
-      <View style={[styles.row, { gap: size.gap }]}>
-        {!hasText && !micOn && !voiceChat ? (
-          <Tappable
-            feedback="dim"
-            hitSlop={0}
-            onPress={onCamera}
-            style={[button, { backgroundColor: theme.field }]}
-            accessibilityRole="button"
-            accessibilityLabel={t('Camera')}
-            accessibilityHint={t('Opens the camera full screen to take one photo')}
-          >
-            <Icon name="camera" size={size.icon} color={theme.icon} />
-          </Tappable>
-        ) : null}
+      <View style={[styles.fieldRow]}>
         <View
           style={[
             styles.field,
@@ -230,20 +217,36 @@ export function Composer({
             placeholderTextColor={theme.faint}
             multiline
           />
-          {onAttach && !large && !micOn ? (
-            <Tappable
-              feedback="dim"
-              hitSlop={0}
-              onPress={onAttach}
-              style={button}
-              accessibilityRole="button"
-              accessibilityLabel={t('Attach a file')}
-              accessibilityHint="A document, spreadsheet, picture, recording, video or any file to ask about"
-            >
-              <Icon name="attach" size={size.icon} color={theme.icon} />
-            </Tappable>
-          ) : null}
         </View>
+      </View>
+      <View style={[styles.row, { gap: size.gap }]}>
+        {!hasText && !micOn && !voiceChat ? (
+          <Tappable
+            feedback="dim"
+            hitSlop={0}
+            onPress={onCamera}
+            style={[button, { backgroundColor: theme.field }]}
+            accessibilityRole="button"
+            accessibilityLabel={t('Camera')}
+            accessibilityHint={t('Opens the camera full screen to take one photo')}
+          >
+            <Icon name="camera" size={size.icon} color={theme.icon} />
+          </Tappable>
+        ) : null}
+        {onAttach && !large && !micOn ? (
+          <Tappable
+            feedback="dim"
+            hitSlop={0}
+            onPress={onAttach}
+            style={button}
+            accessibilityRole="button"
+            accessibilityLabel={t('Attach a file')}
+            accessibilityHint="A document, spreadsheet, picture, recording, video or any file to ask about"
+          >
+            <Icon name="attach" size={size.icon} color={theme.icon} />
+          </Tappable>
+        ) : null}
+        <View style={styles.flex} />
         {stop.shown ? (
           <Tappable
             feedback={stopLive ? 'dim' : 'none'}
@@ -359,16 +362,17 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   row: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
   },
   button: { alignItems: 'center', justifyContent: 'center' },
+  // The text field is its own full-width row above the buttons (as in the Claude app).
+  fieldRow: { paddingHorizontal: space.md, paddingTop: space.sm },
   field: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'flex-end',
-    paddingLeft: space.lg,
+    paddingHorizontal: space.lg,
   },
   input: { flex: 1, ...typeScale.chat, maxHeight: 120, paddingVertical: space.sm },
   stop: { borderWidth: 2 },

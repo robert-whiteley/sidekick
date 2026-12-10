@@ -47,7 +47,10 @@ export type KeptStep = {
 
 export type Task = {
   id: string;
-  /** Short, written by the model for this task. */
+  /**
+   * Short, written by the model for this task in a pass of its own, right after the handoff. Empty
+   * until it exists: the chat's element then says just "Task" (never the request's first words).
+   */
   name: string;
   request: string;
   /** What came with the request, for the planner. */
@@ -172,9 +175,19 @@ export function aboutTime(ms: number): string {
 
 // ---------- what it says ----------
 
-/** The handoff line in the chat. */
-export const handoffLine = (name: string, estimateMs: number) =>
-  t('Handing this to a task: {name}, about {time}.', { name, time: aboutTime(estimateMs) });
+/**
+ * The handoff line in the chat. The task's name is in the element beside it (it appears there
+ * once it is written), so the line only says how long: no name is repeated in two places.
+ */
+export const handoffLine = (_name: string, estimateMs: number) =>
+  t('Handing this to a task, about {time}.', { time: aboutTime(estimateMs) });
+
+/** "Task" before the task has a name, "Task: Christmas markets" after (the chat's element). */
+export const taskTitle = (name: string) =>
+  name.trim() ? t('Task: {name}', { name: name.trim() }) : t('Task');
+
+/** The name alone, for lists and notifications: "Task" until there is one. */
+export const taskName = (name: string) => name.trim() || t('Task');
 
 /** The words for a step, by the tool's job (the tool itself is the plan's, never the person's words). */
 export function stepLabel(tool: string): string {
@@ -245,6 +258,29 @@ export function statusLine(task: Task, now: number): string {
   }
 }
 
+/** What the chat's one task element shows: its state, and how far a running task has got. */
+export type ChipView = {
+  state: 'running' | 'needs' | 'done' | 'failed';
+  /** Steps finished of steps planned ("2/3"), for a running task; empty otherwise. */
+  progress: string;
+};
+
+export function chipView(task: Task): ChipView {
+  const total = Math.max(task.plan.length, task.steps.length, 1);
+  const done = task.steps.filter((x) => x.state === 'done' || x.state === 'skipped').length;
+  switch (task.state) {
+    case 'queued':
+    case 'running':
+      return { state: 'running', progress: done > 0 ? `${Math.min(done, total)}/${total}` : '' };
+    case 'waiting':
+      return { state: 'needs', progress: '' };
+    case 'done':
+      return { state: 'done', progress: '' };
+    default:
+      return { state: 'failed', progress: '' };
+  }
+}
+
 /** Which of the list's four groups a task is in. */
 export type Group = 'running' | 'waiting' | 'done' | 'failed';
 export function groupOf(s: TaskState): Group {
@@ -272,18 +308,19 @@ export const wantsNotify = (reply: string) =>
 
 export const namePrompt = (request: string) => `Request: ${request.slice(0, 300)}\nName:`;
 
-/** The model's name, tidied; a name of no use falls back to the request's first words. */
-export function cleanName(reply: string, request: string): string {
+/**
+ * The model's name, tidied. A reply of no use gives '' (the task stays "Task"): the request's
+ * own words, cut short, make a poor title and are never used as one.
+ */
+export function cleanName(reply: string): string {
   const one = reply
     .split('\n')[0]
     .replace(/^\W*(name|task)\s*:\s*/i, '')
     .replace(/["“”`*]/g, '')
     .replace(/[.。]+$/, '')
     .trim();
-  const ok = one.length >= 3 && one.length <= 48;
-  const text = ok ? one : request.trim().replace(/\s+/g, ' ');
-  const out = text.length <= 40 ? text : text.slice(0, 40).replace(/\s+\S*$/, '');
-  return out.charAt(0).toUpperCase() + out.slice(1);
+  if (one.length < 3 || one.length > 48) return '';
+  return one.charAt(0).toUpperCase() + one.slice(1);
 }
 
 // ---------- steps ----------

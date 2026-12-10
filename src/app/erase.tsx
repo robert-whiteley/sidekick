@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 
 import { brushDots, fitRect, toPhoto } from '@/features/erase/erase-logic';
-import { SaveShare } from '@/features/media/MomentPlayer';
+import { ShareFile } from '@/features/media/MomentPlayer';
 import { erasePhoto } from '@/engine/photo-edit';
 import { AppText, Button, ButtonRow, space, useColors, useInsets } from '@/ui';
 
@@ -172,7 +172,7 @@ export default function EraseScreen() {
           onPress={() => void erase()}
         />
       </ButtonRow>
-      {edited && current && !busy ? <SaveShare file={current} kind="photo" topic="edits" /> : null}
+      {edited && current && !busy ? <ShareFile file={current} kind="photo" topic="edits" /> : null}
     </View>
   );
 }

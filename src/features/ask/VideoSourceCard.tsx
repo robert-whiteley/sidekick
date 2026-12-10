@@ -16,6 +16,7 @@ import {
   DARK_COLORS,
   ProgressBar,
   radius,
+  RowActions,
   space,
   TextButton,
   useCopied,
@@ -90,18 +91,31 @@ export function VideoSourceCard({
           </View>
         ) : null}
         <View style={styles.row}>
-          <TextButton title={`Open at ${at}`} onPress={() => onOpen(url)} />
-          <TextButton title={copied ? 'Copied' : 'Copy link'} onPress={() => copy(url)} />
-          {onStop && reading ? (
-            <TextButton
-              title="Stop"
-              onPress={() => {
-                setStopped(true);
-                onStop();
-              }}
-            />
-          ) : null}
-          {onForget ? <TextButton title="Forget this video" onPress={onForget} /> : null}
+          <RowActions
+            actions={[
+              { title: `Open at ${at}`, onPress: () => onOpen(url) },
+              {
+                title: 'Stop',
+                icon: 'stop',
+                hidden: !(onStop && reading),
+                onPress: () => {
+                  setStopped(true);
+                  onStop?.();
+                },
+              },
+              {
+                title: copied ? 'Copied' : 'Copy link',
+                icon: 'copy',
+                onPress: () => copy(url),
+              },
+              {
+                title: 'Forget this video',
+                icon: 'delete',
+                hidden: !onForget,
+                onPress: () => onForget?.(),
+              },
+            ]}
+          />
         </View>
       </Card>
     </View>

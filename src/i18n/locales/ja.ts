@@ -75,7 +75,6 @@ const table: Record<string, string> = {
   'Delete today': '今日の分を削除',
   'Describe camera frames': 'カメラの映像を説明する',
   'Do Not Disturb access': '「通知をミュート」へのアクセス',
-  'Done selecting': '選択を終了',
   Download: 'ダウンロード',
   'Download the picture model': '画像モデルをダウンロード',
   Downloaded: 'ダウンロード済み',
@@ -353,7 +352,6 @@ const table: Record<string, string> = {
   'Delete a stretch of time': '期間を削除',
   '{n} s': '{n}秒',
   '{n} min': '{n}分',
-  'Handing this to a task: {name}, about {time}.': 'タスクに任せました: {name}、約{time}。',
   'Finding it on your phone': 'スマホ内を検索中',
   Writing: '作成中',
   'Looking it up': '調べ中',
@@ -370,12 +368,10 @@ const table: Record<string, string> = {
   'Switching to your chat…': 'チャットに切り替えています…',
   'Finishing a task step, then answering…': 'タスクの手順を終えてから答えます…',
   'Run again': 'もう一度実行',
-  Remove: '削除',
   Done: '完了',
   Failed: '失敗',
   Running: '実行中',
   Tasks: 'タスク',
-  'See the task': 'タスクを見る',
   'Nothing running. Ask for something with several steps and it runs here.':
     '実行中のものはありません。複数の手順が必要なことを頼むと、ここで実行されます。',
   'Notify me about tasks': 'タスクを通知する',
@@ -419,6 +415,34 @@ const table: Record<string, string> = {
     '話し声や端末の音を、今この場で画面に字幕表示します。コンテキストのようには保存されません。',
   'Nothing in this chat is saved while it is on':
     'オンの間は、このチャットの内容は何も保存されません',
+  'A recording is still being saved': '録音をまだ保存しています',
+  'Ask off the record': '記録なしで質問',
+  Close: '閉じる',
+  'Go offline': 'オフラインにする',
+  'Handing this to a task, about {time}.': 'これをタスクに任せます。約{time}かかります。',
+  Leave: '退出',
+  'Leave off the record?': '記録なしモードを終了しますか?',
+  'Leave voice chat?': '音声チャットを終了しますか?',
+  'Off the record · {time}': '記録なし · {time}',
+  'Off the record. Nothing here is saved.': '記録なし。ここでは何も保存されません。',
+  'Off the record: not saved, and gone when you leave':
+    '記録なし:何も保存されず、退出すると消えます',
+  'Online tasks are still running. Go offline and stop them?':
+    'オンラインのタスクがまだ実行中です。オフラインにして停止しますか?',
+  'Opens the photos full screen': '写真を全画面で開きます',
+  'Opens the task': 'タスクを開きます',
+  'Photo {n} of {total}': '写真 {n}/{total}',
+  'Something is still running here. Leaving ends this chat and nothing from it is kept.':
+    'ここではまだ処理が続いています。退出するとこのチャットは終わり、内容は何も残りません。',
+  Task: 'タスク',
+  'Task: {name}': 'タスク:{name}',
+  'The answer being given will stop.': '現在の回答は停止します。',
+  'Turn off': 'オフにする',
+  'Turning Context off now can cut it short. Turn it off anyway?':
+    '今コンテキストをオフにすると録音が途切れることがあります。それでもオフにしますか?',
+  '{n} photos': '写真{n}枚',
+  'Delete this moment': 'このシーンを削除',
+  'Not this one': 'これではない',
 };
 
 export default table;
