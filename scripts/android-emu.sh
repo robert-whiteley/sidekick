@@ -219,7 +219,7 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
   language_packs)
 # language_packs is in the default list (the search group): no model needed.
-# Only by name (not in the default list): backup, interp_turns, photo_referent, expect_tick,
+# Only by name (not in the default list): media_edit, backup, interp_turns, photo_referent, expect_tick,
 # expect_home, expect_textsize, agent, downloads, tasks, tasks_limits, tasks_concurrency.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
@@ -421,6 +421,29 @@ flow_photo_referent() {
   ask 'No, what does the latest image say' || return 1
   shot photo_referent_latest
   has '[Bb]ook|[Aa]mazon' || { note 'latest image: not the advert'; fail=1; }
+  return $fail
+}
+
+# media_edit (docs/retest/feat-media-1210.md): a photo shared in, then edited by asking (background
+# removed, a watercolour look, a sticker), and a picture asked for with no picture model on the phone
+# (the download is offered). Screenshots of each. Run by name: `-f flows=media_edit` on android-emu/media-1210.
+flow_media_edit() {
+  local fail=0
+  online_on || true
+  share sk-test-sign.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || return 1
+  ask 'Remove the background' 300 || fail=1
+  shot media_edit_background
+  has 'background' || { note 'remove the background: no reply about it'; fail=1; }
+  ask 'Now make it look like a watercolour' 300 || fail=1
+  shot media_edit_watercolour
+  has 'watercolour' || { note 'watercolour: no reply about it'; fail=1; }
+  ask 'Turn it into a sticker' 300 || fail=1
+  shot media_edit_sticker
+  has 'sticker' || { note 'sticker: no reply about it'; fail=1; }
+  ask 'Draw me a fox reading a book' 300 || fail=1
+  shot media_edit_picture
+  has 'download|terms|picture model' || { note 'picture: no download offer or drawing'; fail=1; }
   return $fail
 }
 
