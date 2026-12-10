@@ -224,7 +224,7 @@ describe('what it can do', () => {
   it('follows what is switched on and installed now', () => {
     const off = abilityLines(android).join('\n');
     expect(off).toMatch(
-      /draw a new picture.*\(works only after a one-time 0.7 GB download, not done yet: say so and offer it \(Settings/,
+      /NOT DOWNLOADED YET \(one-time, 0\.7 GB\): say so and offer it, Settings → Make pictures: draw a new picture/,
     );
     expect(off).toMatch(/research a topic.*\(Online lookup is off/);
     expect(off).toMatch(/\(the live camera is off now\)/);
@@ -258,12 +258,14 @@ describe('a capability question ("can you make images, edit photos?") is answere
 
   it('Android says yes to drawing and editing, and offers the download when it is missing', () => {
     const part = abilities('android');
-    expect(part).toMatch(/draw a new picture on the phone \(works only after a one-time 0\.7 GB download/);
+    expect(part).toMatch(
+      /NOT DOWNLOADED YET \(one-time, 0\.7 GB\).*: draw a new picture on the phone/,
+    );
     expect(part).toMatch(/say so and offer it/);
     expect(part).toMatch(/edit it \(rotate, crop[^)]*erase something/);
     expect(part).toMatch(/Asked if you can do something: yes if listed/);
     expect(part).not.toMatch(/no photo editing|no picture drawing/);
-    expect(abilities('android', true)).not.toMatch(/works only after a one-time/);
+    expect(abilities('android', true)).not.toMatch(/NOT DOWNLOADED YET/);
   });
 
   it('the iPhone says what it cannot do, so it does not offer it', () => {

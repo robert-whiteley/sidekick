@@ -370,7 +370,7 @@ export const CAN_DO: GuideAbility[] = [
         ? null
         : need(
             'download',
-            'works only after a one-time 0.7 GB download, not done yet: say so and offer it (Settings → Make pictures)',
+            'NOT DOWNLOADED YET (one-time, 0.7 GB): say so and offer it, Settings → Make pictures',
           ),
   },
   {
@@ -550,7 +550,12 @@ export function abilityLines(s: GuideState): string[] {
     if (s.os === 'ios' && a.ios === false) continue;
     const says = s.os === 'ios' && typeof a.ios === 'string' ? a.ios : a.says;
     const needs = a.needs?.(s);
-    const line = needs ? `${says} (${needs.what})` : says;
+    // A download comes first: said after the ability it was left out of the answer (bench).
+    const line = needs
+      ? needs.kind === 'download'
+        ? `${needs.what}: ${says}`
+        : `${says} (${needs.what})`
+      : says;
     out.push(a.detail ? `${line}. ${a.detail}` : line);
   }
   return out;
