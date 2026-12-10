@@ -661,7 +661,7 @@ export const TOOLS: ToolSpec[] = [
     // Links for the errands that end on a website or the Maps app (links-logic.ts): the model
     // chooses the kind and the words; nothing is booked. Trains and flights are `trip`.
     name: 'links',
-    desc: 'links to book or find a table, hotel, tickets, price, trade, takeaway, parking, charging, recipe, film',
+    desc: 'links to book or find a table, hotel, tickets, price, trade, takeaway, parking, charging, film',
     kind: 'info',
     args: {
       kind: {
