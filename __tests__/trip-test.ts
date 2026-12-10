@@ -12,6 +12,11 @@ import { validateCall } from '@/engine/tools-logic';
 const NOW = new Date(2026, 11, 10, 9, 0); // Thursday 10 December 2026
 
 describe('the trip tool: links for one leg', () => {
+  it('a full written date is read as its day', () => {
+    expect(tripDay('Sat Nov 28 2026 10:00', NOW).iso).toBe('2026-11-28');
+    expect(tripDay('next Friday', NOW).iso).toBeNull();
+  });
+
   it('reads today, tomorrow and a written date; other wording is kept as said', () => {
     expect(tripDay('', NOW)).toEqual({ iso: '2026-12-10', label: 'today' });
     expect(tripDay('right now', NOW)).toEqual({ iso: '2026-12-10', label: 'today' });

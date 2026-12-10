@@ -257,10 +257,14 @@ const LIBRARY: Example[] = [
     '{"tool":"trip","do":"Flights today to Porto"}',
     '{"tool":"trip","do":"Public transport from Porto Airport to the Porto Christmas lights"}',
   ]),
-  ex('Get me from the dentist to the station, then to my sister in Leeds by train on Saturday', [
-    '{"tool":"trip","do":"Walk from the dentist to the station"}',
-    '{"tool":"trip","do":"Public transport from the station to Leeds on Saturday"}',
-  ]),
+  ex(
+    'Drop the car at the garage, then collect Mia from the school, then get to Gatwick for a nine o clock flight',
+    [
+      '{"tool":"trip","do":"Drive to the garage"}',
+      '{"tool":"trip","do":"Walk from the garage to the school"}',
+      '{"tool":"trip","do":"Public transport from the school to Gatwick"}',
+    ],
+  ),
 ];
 
 const OBSERVED: string[][] = [
@@ -283,7 +287,7 @@ const OBSERVED: string[][] = [
   ['"Added"', '"Draft ready"'],
   ['"Reminder set"'],
   ['"Drive: link ready"', '"Flights: links ready"', '"Public transport: link ready"'],
-  ['"Walk: link ready"', '"Public transport: link ready"'],
+  ['"Drive: link ready"', '"Walk: link ready"', '"Public transport: link ready"'],
 ];
 
 export const AGENT_LIBRARY: Example[] = LIBRARY.map((e, i) => ({ ...e, obs: OBSERVED[i] }));

@@ -36,6 +36,17 @@ export function tripDay(
   }
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(w);
   if (m) return { iso: w, label: w };
+  // A full written date ("Sat Nov 28 2026 10:00", as the date line of a request reads): its day.
+  if (/\b(19|20)\d\d\b/.test(w) && /[a-z]{3}/.test(w)) {
+    const t = Date.parse(clean(when));
+    if (!Number.isNaN(t)) {
+      const d = new Date(t);
+      return {
+        iso: iso(d),
+        label: d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }),
+      };
+    }
+  }
   // Any other wording ("next Friday", "on the 20th") goes to the flight search as it was said.
   return { iso: null, label: clean(when) };
 }
