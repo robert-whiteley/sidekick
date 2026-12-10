@@ -370,7 +370,7 @@ export const CAN_DO: GuideAbility[] = [
         ? null
         : need(
             'download',
-            'needs a one-time 0.7 GB download, not done: offer it (Settings → Make pictures)',
+            'works only after a one-time 0.7 GB download, not done yet: say so and offer it (Settings → Make pictures)',
           ),
   },
   {

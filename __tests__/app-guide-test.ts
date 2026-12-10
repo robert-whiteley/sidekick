@@ -224,7 +224,7 @@ describe('what it can do', () => {
   it('follows what is switched on and installed now', () => {
     const off = abilityLines(android).join('\n');
     expect(off).toMatch(
-      /draw a new picture.*\(needs a one-time 0.7 GB download, not done: offer it \(Settings/,
+      /draw a new picture.*\(works only after a one-time 0.7 GB download, not done yet: say so and offer it \(Settings/,
     );
     expect(off).toMatch(/research a topic.*\(Online lookup is off/);
     expect(off).toMatch(/\(the live camera is off now\)/);
@@ -258,12 +258,12 @@ describe('a capability question ("can you make images, edit photos?") is answere
 
   it('Android says yes to drawing and editing, and offers the download when it is missing', () => {
     const part = abilities('android');
-    expect(part).toMatch(/draw a new picture on the phone \(needs a one-time 0\.7 GB download/);
-    expect(part).toMatch(/offer it/);
+    expect(part).toMatch(/draw a new picture on the phone \(works only after a one-time 0\.7 GB download/);
+    expect(part).toMatch(/say so and offer it/);
     expect(part).toMatch(/edit it \(rotate, crop[^)]*erase something/);
     expect(part).toMatch(/Asked if you can do something: yes if listed/);
     expect(part).not.toMatch(/no photo editing|no picture drawing/);
-    expect(abilities('android', true)).not.toMatch(/needs a one-time/);
+    expect(abilities('android', true)).not.toMatch(/works only after a one-time/);
   });
 
   it('the iPhone says what it cannot do, so it does not offer it', () => {
@@ -330,7 +330,7 @@ describe('the prompt part', () => {
     // 3905 with all of wave 2 (1.0.3).
     // 4064 with the phone's state and controls and Sidekick's own state (5 Dec).
     // 4278 with the trip line (10 Dec).
-    expect(can.length).toBeLessThan(4440);
+    expect(can.length).toBeLessThan(4520);
     // 3041 with all of wave 2 (1.0.3).
     // 3607 with the whole top bar and bottom row named (10 Dec).
     expect(how.length).toBeLessThan(3770);
