@@ -432,6 +432,32 @@ const table: Record<string, string> = {
     'Ondertitels op het scherm van spraak of telefoongeluid, nu meteen. Wordt niet bewaard zoals Context.',
   'Nothing in this chat is saved while it is on':
     'Zolang dit aan staat, wordt niets van deze chat bewaard',
+  Brightness: 'Helderheid',
+  'Choose from the gallery': 'Kiezen uit de galerij',
+  'Flash off': 'Flits uit',
+  'Flash on': 'Flits aan',
+  'Flash when it is dark': 'Flits bij weinig licht',
+  'Grid lines': 'Rasterlijnen',
+  Light: 'Zaklamp',
+  'Photo mode': 'Fotomodus',
+  'Recording {time}': 'Opnemen {time}',
+  Retake: 'Opnieuw',
+  'Self-timer off': 'Zelfontspanner uit',
+  'Self-timer {n} seconds': 'Zelfontspanner {n} seconden',
+  'Start filming': 'Opname starten',
+  'Telephoto camera': 'Telecamera',
+  'The photo waits for you to use it or retake it. Hold to save it to memory with a voice note instead.':
+    'De foto wacht tot je hem gebruikt of opnieuw neemt. Houd ingedrukt om hem met een spraaknotitie in het geheugen op te slaan.',
+  'The photo you took': 'De genomen foto',
+  'Use photo': 'Foto gebruiken',
+  'Use the back camera': 'Achtercamera gebruiken',
+  'Use the front camera': 'Voorcamera gebruiken',
+  Video: 'Video',
+  'Video mode': 'Videomodus',
+  'Wide camera': 'Groothoekcamera',
+  'Zoom {zoom}': 'Zoom {zoom}',
+  'Drag a box over the part you want to ask about.':
+    'Sleep een kader over het deel waarover je wilt vragen.',
 };
 
 export default table;

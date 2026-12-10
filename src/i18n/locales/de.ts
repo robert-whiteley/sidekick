@@ -425,6 +425,32 @@ const table: Record<string, string> = {
     'Untertitel für Sprache oder Handy-Ton auf dem Bildschirm, jetzt gerade. Wird nicht wie Kontext gespeichert.',
   'Nothing in this chat is saved while it is on':
     'Solange es an ist, wird nichts in diesem Chat gespeichert',
+  Brightness: 'Helligkeit',
+  'Choose from the gallery': 'Aus der Galerie wählen',
+  'Flash off': 'Blitz aus',
+  'Flash on': 'Blitz an',
+  'Flash when it is dark': 'Blitz bei Dunkelheit',
+  'Grid lines': 'Rasterlinien',
+  Light: 'Licht',
+  'Photo mode': 'Fotomodus',
+  'Recording {time}': 'Aufnahme {time}',
+  Retake: 'Neu aufnehmen',
+  'Self-timer off': 'Selbstauslöser aus',
+  'Self-timer {n} seconds': 'Selbstauslöser {n} Sekunden',
+  'Start filming': 'Videoaufnahme starten',
+  'Telephoto camera': 'Teleobjektiv',
+  'The photo waits for you to use it or retake it. Hold to save it to memory with a voice note instead.':
+    'Das Foto wartet darauf, verwendet oder neu aufgenommen zu werden. Gedrückt halten, um es mit einer Sprachnotiz im Gedächtnis zu speichern.',
+  'The photo you took': 'Das aufgenommene Foto',
+  'Use photo': 'Foto verwenden',
+  'Use the back camera': 'Rückkamera verwenden',
+  'Use the front camera': 'Frontkamera verwenden',
+  Video: 'Video',
+  'Video mode': 'Videomodus',
+  'Wide camera': 'Weitwinkelkamera',
+  'Zoom {zoom}': 'Zoom {zoom}',
+  'Drag a box over the part you want to ask about.':
+    'Ziehe ein Rechteck über den Teil, zu dem du fragen möchtest.',
 };
 
 export default table;

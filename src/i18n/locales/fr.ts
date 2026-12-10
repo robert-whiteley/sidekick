@@ -434,6 +434,32 @@ const table: Record<string, string> = {
     'Sous-titres à l’écran de la parole ou du son du téléphone, à l’instant. Non conservés comme le contexte.',
   'Nothing in this chat is saved while it is on':
     'Tant que c’est activé, rien de ce chat n’est enregistré',
+  Brightness: 'Luminosité',
+  'Choose from the gallery': 'Choisir dans la galerie',
+  'Flash off': 'Flash désactivé',
+  'Flash on': 'Flash activé',
+  'Flash when it is dark': 'Flash en cas de faible luminosité',
+  'Grid lines': 'Grille',
+  Light: 'Lampe',
+  'Photo mode': 'Mode photo',
+  'Recording {time}': 'Enregistrement {time}',
+  Retake: 'Reprendre',
+  'Self-timer off': 'Retardateur désactivé',
+  'Self-timer {n} seconds': 'Retardateur {n} secondes',
+  'Start filming': 'Lancer le film',
+  'Telephoto camera': 'Téléobjectif',
+  'The photo waits for you to use it or retake it. Hold to save it to memory with a voice note instead.':
+    'La photo attend que vous l’utilisiez ou la repreniez. Maintenez pour l’enregistrer en mémoire avec une note vocale.',
+  'The photo you took': 'La photo prise',
+  'Use photo': 'Utiliser la photo',
+  'Use the back camera': 'Utiliser la caméra arrière',
+  'Use the front camera': 'Utiliser la caméra avant',
+  Video: 'Vidéo',
+  'Video mode': 'Mode vidéo',
+  'Wide camera': 'Objectif ultra grand-angle',
+  'Zoom {zoom}': 'Zoom {zoom}',
+  'Drag a box over the part you want to ask about.':
+    'Faites glisser un cadre sur la partie qui vous intéresse.',
 };
 
 export default table;

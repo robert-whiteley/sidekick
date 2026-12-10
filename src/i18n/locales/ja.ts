@@ -417,6 +417,31 @@ const table: Record<string, string> = {
     '話し声や端末の音を、今この場で画面に字幕表示します。コンテキストのようには保存されません。',
   'Nothing in this chat is saved while it is on':
     'オンの間は、このチャットの内容は何も保存されません',
+  Brightness: '明るさ',
+  'Choose from the gallery': 'ギャラリーから選ぶ',
+  'Flash off': 'フラッシュ オフ',
+  'Flash on': 'フラッシュ オン',
+  'Flash when it is dark': '暗いときはフラッシュ',
+  'Grid lines': 'グリッド線',
+  Light: 'ライト',
+  'Photo mode': '写真モード',
+  'Recording {time}': '録画中 {time}',
+  Retake: '撮り直す',
+  'Self-timer off': 'セルフタイマー オフ',
+  'Self-timer {n} seconds': 'セルフタイマー {n} 秒',
+  'Start filming': '撮影を開始',
+  'Telephoto camera': '望遠カメラ',
+  'The photo waits for you to use it or retake it. Hold to save it to memory with a voice note instead.':
+    '写真は、使うか撮り直すまでここで待ちます。長押しすると、音声メモ付きで記憶に保存します。',
+  'The photo you took': '撮った写真',
+  'Use photo': '写真を使う',
+  'Use the back camera': '背面カメラを使う',
+  'Use the front camera': '前面カメラを使う',
+  Video: 'ビデオ',
+  'Video mode': 'ビデオモード',
+  'Wide camera': '広角カメラ',
+  'Zoom {zoom}': 'ズーム {zoom}',
+  'Drag a box over the part you want to ask about.': '質問したい部分をドラッグして囲んでください。',
 };
 
 export default table;
