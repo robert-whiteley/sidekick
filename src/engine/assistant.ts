@@ -2801,8 +2801,12 @@ async function answerRequest(
 
   // A question about the app: what the answer left out about a download its feature waits on.
   if (aboutApp && text.trim()) {
-    const notes = needNotes(text, guideState());
-    if (notes.length) text = `${text.trimEnd()}\n\n${notes.join(' ')}`;
+    try {
+      const notes = needNotes(text, guideState());
+      if (notes.length) text = `${text.trimEnd()}\n\n${notes.join(' ')}`;
+    } catch {
+      // The state could not be read: the answer stands as it is.
+    }
   }
 
   return {
