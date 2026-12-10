@@ -168,7 +168,6 @@ const table: Record<string, string> = {
   Notifications: 'Notifiche',
   'Notifications: Read notifications when asked': 'Notifiche: Leggi le notifiche quando richiesto',
   'Off the record': 'Riservato',
-  'Off the record. Tap to leave.': 'Riservato. Tocca per uscire.',
   'On this phone': 'Su questo telefono',
   'Online lookup': 'Ricerca online',
   'Open chat': 'Apri la chat',
@@ -391,7 +390,6 @@ const table: Record<string, string> = {
   'Voice chat': 'Chat vocale',
   'Stop voice chat': 'Ferma la chat vocale',
   'Voice chat: listening': 'Chat vocale: ascolto',
-  'Voice chat: one moment': 'Chat vocale: un momento',
   'Voice chat: speaking': 'Chat vocale: sto parlando',
   'Voice chat: thinking': 'Chat vocale: sto pensando',
   'Talk back and forth: I listen, answer out loud and listen again':
@@ -415,8 +413,6 @@ const table: Record<string, string> = {
     'Guarda dalla fotocamera e ricorda ciò che vede.',
   'All of it stays on this phone. Nothing is uploaded.':
     'Tutto resta su questo telefono. Non viene caricato nulla.',
-  'Voice chat: we talk back and forth. I listen, answer out loud, then listen again until you tap Stop. Context at the top is different: it is my hearing and seeing in the background.':
-    'Chat vocale: parliamo a turno. Ascolto, rispondo ad alta voce e poi ascolto di nuovo finché non tocchi Stop. Contesto in alto è diverso: sono il mio ascolto e la mia vista in background.',
   'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
     'La vista è attiva: continuo a guardare dalla fotocamera e ricordo ciò che vedo finché non la disattivi in Contesto. La fotocamera in basso scatta una sola foto.',
   More: 'Altro',
@@ -455,6 +451,32 @@ const table: Record<string, string> = {
   '{n} photos': '{n} foto',
   'Delete this moment': 'Elimina questo momento',
   'Not this one': 'Non questo',
+  Brightness: 'Luminosità',
+  'Choose from the gallery': 'Scegli dalla galleria',
+  'Flash off': 'Flash spento',
+  'Flash on': 'Flash acceso',
+  'Flash when it is dark': 'Flash se è buio',
+  'Grid lines': 'Griglia',
+  Light: 'Torcia',
+  'Photo mode': 'Modalità foto',
+  'Recording {time}': 'Registrazione {time}',
+  Retake: 'Rifai',
+  'Self-timer off': 'Timer disattivato',
+  'Self-timer {n} seconds': 'Timer di {n} secondi',
+  'Start filming': 'Avvia il video',
+  'Telephoto camera': 'Teleobiettivo',
+  'The photo waits for you to use it or retake it. Hold to save it to memory with a voice note instead.':
+    'La foto aspetta che tu la usi o la rifaccia. Tieni premuto per salvarla in memoria con una nota vocale.',
+  'The photo you took': 'La foto scattata',
+  'Use photo': 'Usa foto',
+  'Use the back camera': 'Usa la fotocamera posteriore',
+  'Use the front camera': 'Usa la fotocamera anteriore',
+  Video: 'Video',
+  'Video mode': 'Modalità video',
+  'Wide camera': 'Fotocamera ultra grandangolare',
+  'Zoom {zoom}': 'Zoom {zoom}',
+  'Drag a box over the part you want to ask about.':
+    'Trascina un riquadro sulla parte su cui vuoi chiedere.',
 };
 
 export default table;

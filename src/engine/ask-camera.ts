@@ -162,8 +162,19 @@ export function zoomAskCamera(zoom: number) {
 /** A tap on the preview ([x], [y] from its top left, 0 to 1): focus and measure the light there. */
 export function focusAskCamera(x: number, y: number) {
   const s = askCameraState();
+  // A new spot is measured afresh: the brightness slider starts from the camera's own choice.
+  if (s.setup.exposure !== 0) put({ ...s.setup, exposure: 0 });
   if (!s.open || !s.can.focus) return;
   void SidekickNative.askCameraFocus?.(front(s.setup), s.setup.lens, x, y)?.catch(() => false);
+}
+
+/** The brightness slider: [step] steps from the camera's own choice (-3 to 3). */
+export function setAskExposure(step: number) {
+  const s = askCameraState();
+  const can = s.open ? s.can : null;
+  if (can && !can.exposure) return;
+  const exposure = Math.min(EXPOSURE_STEPS, Math.max(-EXPOSURE_STEPS, Math.round(step)));
+  if (exposure !== s.setup.exposure) put({ ...s.setup, exposure });
 }
 
 /** The Ask screen takes the shots: it says how here while it is showing. */

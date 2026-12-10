@@ -415,6 +415,10 @@ class SidekickNativeModule : Module() {
 
     Function("pttStart") { MicLoop.startPtt(context) }
 
+    // Voice chat: the mic stays open with echo cancellation; every line heard is a question.
+    Function("voiceChatStart") { MicLoop.startVoiceChat(context) }
+    Function("voiceChatStop") { MicLoop.stopVoiceChat() }
+
     // Transcribes what was said while the button was held, plus a voiceprint of the speaker.
     // A long one was settled into text part by part while it ran (PttCut): only the last stretch
     // is transcribed here.

@@ -33,7 +33,6 @@ export type GuideControl = {
   ios?: string;
 };
 
-const CHAT = 'src/features/ask/AskScreen.tsx';
 const COMPOSER = 'src/features/ask/Composer.tsx';
 const CAMERA_VIEW = 'src/features/ask/AskCameraView.tsx';
 const HEADER = 'src/features/ask/ChatHeader.tsx';
@@ -82,8 +81,8 @@ export const CONTROLS: GuideControl[] = [
       'Seeing switch: live video, so Sidekick sees what the camera sees, can answer about ' +
       'it and can watch for things. Switch it off to stop.',
     detail: 'Video and frames stay on the phone. Filming uses battery and storage while it is on.',
-    file: CHAT,
-    marks: ["t('Take photo')", "accessibilityLabel={t('Close camera')}"],
+    file: CAMERA_VIEW,
+    marks: ["t('Take photo')", "t('Close camera')"],
     ios:
       'The camera button opens the camera full screen for one photo. Context (top right), ' +
       'Seeing switch: while Sidekick is open it sees what the camera sees, can answer about ' +
@@ -92,11 +91,9 @@ export const CONTROLS: GuideControl[] = [
   },
   {
     id: 'camera-controls',
-    says:
-      'In the camera view, buttons flip the camera and set the light, flash, self-timer and ' +
-      'video; pinch to zoom, tap to focus.',
+    says: 'Camera view: pinch to zoom, tap to focus, double tap to flip; buttons for flash, timer, light, grid, video.',
     file: CAMERA_VIEW,
-    marks: ['accessibilityLabel="Light"', 'accessibilityLabel="Film a short video"'],
+    marks: ["t('Light')", "t('Video mode')"],
   },
   {
     id: 'attach',

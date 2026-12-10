@@ -97,3 +97,42 @@ test('a trimmed retry keeps the newest turns', () => {
   const turns = Array.from({ length: 10 }, (_, i) => i);
   expect(trimTurns(turns)).toEqual([6, 7, 8, 9]);
 });
+
+describe('a pass cancelled that nobody cancelled', () => {
+  const cancelled = () => new Error('Conversation was cancelled');
+  test('is asked again in a fresh chat instead of showing "Stopped."', async () => {
+    let n = 0;
+    const r = await withRecovery(
+      async () => {
+        if (n++ === 0) throw cancelled();
+        return 'ok';
+      },
+      {
+        resetChat: jest.fn(),
+        switchBackend: async () => false,
+        stopped: () => false,
+        log: () => {},
+      },
+    );
+    expect(r).toBe('ok');
+    expect(n).toBe(2);
+  });
+  test('Stop pressed by the owner is not retried', async () => {
+    let n = 0;
+    await expect(
+      withRecovery(
+        async () => {
+          n++;
+          throw cancelled();
+        },
+        {
+          resetChat: jest.fn(),
+          switchBackend: async () => false,
+          stopped: () => true,
+          log: () => {},
+        },
+      ),
+    ).rejects.toThrow('cancelled');
+    expect(n).toBe(1);
+  });
+});

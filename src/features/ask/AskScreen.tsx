@@ -35,7 +35,6 @@ import {
   space,
   Tappable,
   TextButton,
-  useInsets,
   useKeyboardUp,
   useScheme,
   useOnScreen,
@@ -224,6 +223,7 @@ import {
   MEMORY_TICK_MS,
   nextMemoryTickMs,
 } from './chat-logic';
+import { turnOutcome, voiceChatIdle, voiceChatState } from './voice-chat-logic';
 import { onActionStarted } from '@/engine/action-started';
 import {
   askAgainOf,
@@ -524,6 +524,8 @@ export function AskScreen({
   const offRecordRef = useRef(false);
   /** The answer being read out (its bubble shows a mute button). */
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const speakingIdRef = useRef<string | null>(null);
+  speakingIdRef.current = speakingId;
   /** The header's speaker button shows the "Speak answers" setting, whoever changes it. */
   const [speakOn, setSpeakOn] = useState(() => !!getSettings().speakAnswers);
   useEffect(() => onSettingsChange((s) => setSpeakOn(!!s.speakAnswers)), []);
@@ -538,6 +540,8 @@ export function AskScreen({
   const [shotCount, setShotCount] = useState<number | null>(null);
   const [filming, setFilming] = useState(false);
   const [clipMute, setClipMute] = useState(false);
+  // A photo from the shutter waits here for Use photo or Retake (the camera stays open).
+  const [reviewing, setReviewing] = useState<string | null>(null);
   const shootingRef = useRef(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const speaker = useRef<StreamingSpeaker | null>(null);
@@ -753,8 +757,15 @@ export function AskScreen({
         return;
       }
       if ((!getSettings().micStopsOnPause && !voiceChatRef.current) || !handsFree.current) return;
-      if (pausedLongEnough({ ...heardRef.current, now: Date.now() })) holdEndRef.current();
-    }, 500);
+      if (
+        pausedLongEnough({
+          ...heardRef.current,
+          now: Date.now(),
+          voiceChat: voiceChatRef.current,
+        })
+      )
+        holdEndRef.current();
+    }, 250);
     return () => clearInterval(t);
   }, [holding]);
   /** Listen is being switched on (the native state follows in a moment). */
@@ -763,7 +774,6 @@ export function AskScreen({
   const [listenIntro, setListenIntro] = useState(false);
   /** First use of voice chat or the live camera: what it is, once (listen-intro.ts). */
   const [modeHint, setModeHint] = useState<string | null>(null);
-  const insets = useInsets();
   const noticeList = useNotices();
   const dark = useScheme() === 'dark' || offRecord;
   // The keyboard covers the home indicator / navigation bar, so no room is kept for it then.
@@ -1095,6 +1105,14 @@ export function AskScreen({
       }),
       SidekickNative.addListener('onQuestion', (e) => {
         clearBargeWait();
+        // Voice chat: every line is said to Sidekick (no name, nothing to sort out as overheard);
+        // one that comes while it answers waits its turn, never dropped.
+        if (voiceChatRef.current) {
+          voiceActiveAtRef.current = Date.now();
+          voiceHeardAtRef.current = Date.now();
+          askRef.current(e.text, true);
+          return;
+        }
         askRef.current(e.text, e.followUp, heardLine(e, getSettings().wakePhrase));
       }),
       // Talking over the answer stops it (natively): what is said next is asked first.
@@ -1425,14 +1443,21 @@ export function AskScreen({
         setStatus('');
         return;
       }
-      if (!text) {
-        setStatus("I didn't catch that.");
+      // The final words, else the live ones seen meanwhile; the notice only when nothing at all was
+      // recognised, and never in voice chat (silence there is not a turn).
+      const out = turnOutcome({
+        finalText: text,
+        partialText: heardRef.current.text,
+        voiceChat: voiceChatRef.current,
+      });
+      if (!out.ask) {
+        setStatus(out.notice === 'miss' ? "I didn't catch that." : '');
         voiceMissRef.current++;
         return;
       }
       voiceMissRef.current = 0;
       setStatus('');
-      await ask(text);
+      await ask(out.ask);
     } catch (e) {
       // Dictation: what was heard so far stays in the field.
       dictationRef.current = null;
@@ -1450,11 +1475,22 @@ export function AskScreen({
   const voiceChatRef = useRef(false);
   const voiceMissRef = useRef(0);
   const voiceDiscardRef = useRef(false);
+  /**
+   * Android: the native mic stays open with echo cancellation and hears every line (also over
+   * the voice, and while the answer is thought of); a turn ends on the speech pause. Elsewhere
+   * (or an older native module) each turn is a push-to-talk the app starts and ends itself.
+   */
+  const voiceNative = () => Platform.OS === 'android' && !!SidekickNative.voiceChatStart;
+  /** When voice chat last heard or said something: a forgotten chat ends (voice-chat-logic.ts). */
+  const voiceActiveAtRef = useRef(0);
+  /** When voice chat's last line was handed to the app, for the turn's timing line. */
+  const voiceHeardAtRef = useRef(0);
   const stopVoiceChat = () => {
     if (!voiceChatRef.current) return;
     voiceChatRef.current = false;
     setVoiceChat(false);
     voiceMissRef.current = 0;
+    if (voiceNative()) SidekickNative.voiceChatStop?.();
     if (holdingRef.current && pttOnRef.current) {
       voiceDiscardRef.current = true;
       void holdEnd();
@@ -1479,22 +1515,48 @@ export function AskScreen({
         ]);
       return stopVoiceChat();
     }
-    startVoiceChat();
-    if (takeModeIntro('voice')) setModeHint(MODE_INTRO.voice());
+    void startVoiceChat();
   };
-  const startVoiceChat = () => {
+  const startVoiceChat = async () => {
     if (voiceChatRef.current || holdingRef.current || dictationSendingRef.current) return;
     // The answers are spoken: Speak answers is turned on for it (the speaker button turns it off).
     if (!getSettings().speakAnswers) updateSettings({ speakAnswers: true });
     voiceChatQuietRef.current = false;
+    if (!micAllowedRef.current) {
+      const allowed = await askMicPermission().catch(() => false);
+      if (!allowed) return void setStatus('Microphone permission is needed.');
+      micAllowedRef.current = true;
+    }
+    if (voiceChatRef.current) return;
     voiceChatRef.current = true;
     voiceMissRef.current = 0;
+    voiceActiveAtRef.current = Date.now();
+    clearBargeWait();
     setVoiceChat(true);
+    if (voiceNative()) {
+      // The model and the speech models are read in while the first words are said.
+      void ensureLlm().catch(() => {});
+      SidekickNative.voiceChatStart?.();
+    }
   };
-  // Each turn: once nothing is being answered or said, listen (a pause ends the turn). Two turns in
-  // a row with nothing said end the chat, so a forgotten voice chat never listens for ever.
+  // Native voice chat: a forgotten chat ends once nothing was heard or said for a while.
   useEffect(() => {
-    if (!voiceChat || holding || phase !== 'idle' || speakingId !== null) return;
+    if (!voiceChat || !voiceNative()) return;
+    const t = setInterval(() => {
+      if (busyRef.current || speakingIdRef.current !== null) voiceActiveAtRef.current = Date.now();
+      else if (voiceChatIdle(voiceActiveAtRef.current, Date.now())) {
+        voiceChatRef.current = false;
+        setVoiceChat(false);
+        SidekickNative.voiceChatStop?.();
+        setStatus('Voice chat ended: I heard nothing.');
+      }
+    }, 5000);
+    return () => clearInterval(t);
+  }, [voiceChat]);
+  // Push-to-talk voice chat (iPhone): each turn once nothing is being answered or said, listen (a
+  // pause ends the turn). Two turns in a row with nothing said end the chat.
+  useEffect(() => {
+    if (!voiceChat || voiceNative() || holding || phase !== 'idle' || speakingId !== null) return;
     if (voiceChatQuietRef.current) return;
     if (voiceMissRef.current >= 2) {
       voiceChatRef.current = false;
@@ -1513,7 +1575,13 @@ export function AskScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- holdStart is recreated each render
   }, [voiceChat, holding, phase, speakingId]);
   // The screen goes away or another page opens over it: the chat ends with it.
-  useEffect(() => () => void (voiceChatRef.current = false), []);
+  useEffect(
+    () => () => {
+      if (voiceChatRef.current) SidekickNative.voiceChatStop?.();
+      voiceChatRef.current = false;
+    },
+    [],
+  );
 
   // Mic: tap to dictate, then tap the Send arrow it turned into (stops and sends) or Stop
   // dictating (the words stay to edit); or hold to talk and let go to send, sliding away first to
@@ -1627,6 +1695,12 @@ export function AskScreen({
         const pic = await camera.current?.takePictureAsync({ quality: 0.9, shutterSound: false });
         const path = stripFile(pic?.uri);
         if (!path) throw new Error('no photo');
+        haptic('tap');
+        // The shutter shows the shot first; a photo asked for by voice goes straight to the message.
+        if (!ask) {
+          setReviewing(path);
+          return;
+        }
         attachPhoto({ path, at: Date.now(), from: 'camera' });
         toGallery(path);
       }
@@ -2623,9 +2697,14 @@ export function AskScreen({
       // Spoken: how long from the question reaching the app to the voice starting (the native
       // log says how long after the speech ended the question arrived).
       const voiceMs = sp.firstSaidAt != null ? sp.firstSaidAt - at : null;
+      const heardToWordMs =
+        voiceChatRef.current && sp.firstSaidAt != null && voiceHeardAtRef.current
+          ? sp.firstSaidAt - voiceHeardAtRef.current
+          : null;
       console.log(
         `[ask] ${imagePath ? 'photo' : 'text'} ${r.ms} ms ttft ${r.ttftMs} ms${src}` +
-          (voiceMs != null ? ` · voice after ${voiceMs} ms` : ''),
+          (voiceMs != null ? ` · voice after ${voiceMs} ms` : '') +
+          (heardToWordMs != null ? ` · [voice] line heard to first word ${heardToWordMs} ms` : ''),
       );
       startTimes.mark('first answer');
     } catch (e) {
@@ -3398,27 +3477,29 @@ export function AskScreen({
             <View style={styles.cameraBox}>
               <LiveFrame />
               <LiveStatus visible={focused} />
-              <View style={styles.liveToggle}>
-                <View style={styles.liveText}>
-                  <View style={styles.liveTitle}>
-                    <View style={styles.liveDot} />
-                    <AppText variant="label" tone="onMedia">
-                      {platformText('liveSwitch')}
+              <View style={styles.liveBar} pointerEvents="box-none">
+                <IconButton
+                  name="close"
+                  size={22}
+                  color={MEDIA.onMedia}
+                  style={styles.liveClose}
+                  onPress={stopLiveCamera}
+                  accessibilityLabel={t('Live camera on. Tap to stop.')}
+                />
+                <View style={styles.liveToggle}>
+                  <View style={styles.liveText}>
+                    <View style={styles.liveTitle}>
+                      <View style={styles.liveDot} />
+                      <AppText variant="label" tone="onMedia">
+                        {platformText('liveSwitch')}
+                      </AppText>
+                    </View>
+                    <AppText variant="caption" tone="onMedia">
+                      {platformText('liveSwitchHint')}
                     </AppText>
                   </View>
-                  <AppText variant="caption" tone="onMedia">
-                    {platformText('liveSwitchHint')}
-                  </AppText>
                 </View>
               </View>
-              <IconButton
-                name="close"
-                size={22}
-                color={MEDIA.onMedia}
-                style={styles.cameraClose}
-                onPress={stopLiveCamera}
-                accessibilityLabel={t('Live camera on. Tap to stop.')}
-              />
             </View>
           ) : null}
 
@@ -3430,39 +3511,41 @@ export function AskScreen({
             navigationBarTranslucent
             onRequestClose={() => void toggleCamera()}
           >
-            <View
-              style={[styles.cameraFull, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
-            >
+            <View style={styles.cameraFull}>
               <AskCameraView
                 ref={camera}
                 onReady={() => setCameraReady(true)}
                 mute={clipMute}
                 count={shotCount}
                 filming={filming}
-              />
-              <IconButton
-                name="close"
-                size={22}
-                color={MEDIA.onMedia}
-                style={[styles.cameraClose, { top: insets.top + space.xs }]}
-                onPress={() => void toggleCamera()}
-                accessibilityLabel={t('Close camera')}
-              />
-              <Tappable
-                feedback="dim"
-                hitSlop={0}
-                style={[
-                  styles.shutter,
-                  styles.shutterFull,
-                  { bottom: insets.bottom + space.lg },
-                  (capturing || filming) && styles.shutterOn,
-                ]}
-                onPress={() => void takeShot()}
-                onLongPress={filming ? undefined : captureStart}
-                onPressOut={() => void captureEnd()}
-                accessibilityRole="button"
-                accessibilityLabel={filming ? t('Stop filming') : t('Take photo')}
-                accessibilityHint="The photo waits in the message box until you send. Hold to save it to memory with a voice note instead."
+                capturing={capturing}
+                onClose={() => {
+                  if (reviewing) SidekickNative.deleteFile(reviewing);
+                  setReviewing(null);
+                  void toggleCamera();
+                }}
+                onShutter={() => void takeShot()}
+                onShutterHold={captureStart}
+                onShutterRelease={() => void captureEnd()}
+                onGallery={() => {
+                  setUseCamera(false);
+                  setCameraReady(false);
+                  attachFile();
+                }}
+                review={reviewing}
+                onUse={() => {
+                  if (reviewing) {
+                    attachPhoto({ path: reviewing, at: Date.now(), from: 'camera' });
+                    toGallery(reviewing);
+                  }
+                  setReviewing(null);
+                  setUseCamera(false);
+                  setCameraReady(false);
+                }}
+                onRetake={() => {
+                  if (reviewing) SidekickNative.deleteFile(reviewing);
+                  setReviewing(null);
+                }}
               />
             </View>
           </Modal>
@@ -3756,13 +3839,12 @@ export function AskScreen({
             <View style={styles.voiceBar} accessibilityLiveRegion="polite">
               <View style={[styles.voiceDot, { backgroundColor: theme.danger }]} />
               <AppText variant="bodySmall" style={[styles.flex, { color: theme.text }]}>
-                {holding
-                  ? t('Voice chat: listening')
-                  : phase === 'idle' && speakingId === null
-                    ? t('Voice chat: one moment')
-                    : speakingId !== null
-                      ? t('Voice chat: speaking')
-                      : t('Voice chat: thinking')}
+                {voiceChatState({ busy: phase !== 'idle', speaking: speakingId !== null }) ===
+                'speaking'
+                  ? t('Voice chat: speaking')
+                  : voiceChatState({ busy: phase !== 'idle', speaking: false }) === 'thinking'
+                    ? t('Voice chat: thinking')
+                    : t('Voice chat: listening')}
               </AppText>
             </View>
           ) : null}
@@ -3869,7 +3951,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   cameraFull: { flex: 1, backgroundColor: MEDIA.media },
-  shutterFull: { width: 72, height: 72, borderRadius: 36 },
   voiceBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3877,34 +3958,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
   },
   voiceDot: { width: 10, height: 10, borderRadius: 5 },
-  cameraClose: {
-    position: 'absolute',
-    top: space.xs,
-    right: space.xs,
-    backgroundColor: MEDIA.mediaScrim,
-    borderRadius: radius.full,
-  },
-  shutter: {
-    position: 'absolute',
-    bottom: space.md,
-    alignSelf: 'center',
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    borderWidth: 4,
-    borderColor: MEDIA.onMedia,
-    backgroundColor: MEDIA.mediaScrim,
-  },
-  shutterOn: { backgroundColor: MEDIA.recording },
-  liveToggle: {
+  liveClose: { backgroundColor: MEDIA.mediaScrim, borderRadius: radius.full },
+  liveBar: {
     position: 'absolute',
     top: space.sm,
     left: space.sm,
-    // The flash button sits beside the close button.
-    maxWidth: '65%',
+    right: space.sm,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
+    gap: space.sm,
+  },
+  liveToggle: {
+    flexShrink: 1,
     backgroundColor: MEDIA.mediaScrim,
     borderRadius: radius.md,
     paddingHorizontal: space.md,

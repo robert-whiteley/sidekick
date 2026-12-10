@@ -10,7 +10,7 @@ import {
 
 import { t } from '@/i18n';
 import { fitRect, toPhoto } from '@/features/erase/erase-logic';
-import { AppText, Button, ButtonRow, space, useColors, useInsets, useOnScreen } from '@/ui';
+import { AppText, IconButton, radius, space, useColors, useInsets, useOnScreen } from '@/ui';
 import { type Box, boxOf, usableBox } from './screen-crop-logic';
 
 const fileUri = (p: string) => (p.includes('://') ? p : `file://${p}`);
@@ -71,9 +71,17 @@ export function ScreenCrop(props: {
           },
         ]}
       >
-        <AppText variant="bodySmall" tone="muted">
-          Drag a box over the part you want to ask about.
-        </AppText>
+        <View style={styles.header}>
+          <IconButton
+            name="close"
+            accessibilityLabel={t('Cancel')}
+            onPress={props.onClose}
+            style={[styles.round, { backgroundColor: c.surfaceHigh }]}
+          />
+          <AppText variant="bodySmall" tone="muted" style={styles.hint}>
+            {t('Drag a box over the part you want to ask about.')}
+          </AppText>
+        </View>
         <View
           style={styles.canvas}
           onLayout={(e: LayoutChangeEvent) =>
@@ -115,15 +123,17 @@ export function ScreenCrop(props: {
             />
           ) : null}
         </View>
-        <ButtonRow>
-          <Button title={t('Cancel')} variant="outlined" onPress={props.onClose} />
-          <Button
-            title={t('Use this part')}
-            variant="filled"
+        <View style={styles.confirm}>
+          <IconButton
+            name="check"
+            size={28}
+            color={c.onPrimary}
+            accessibilityLabel={t('Use this part')}
             disabled={!usableBox(box)}
             onPress={() => (usableBox(box) ? props.onDone(box) : undefined)}
+            style={[styles.use, { backgroundColor: c.primary }]}
           />
-        </ButtonRow>
+        </View>
       </View>
     </Modal>
   );
@@ -132,4 +142,9 @@ export function ScreenCrop(props: {
 const styles = StyleSheet.create({
   page: { flex: 1, gap: space.md },
   canvas: { flex: 1, overflow: 'hidden' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  hint: { flex: 1 },
+  round: { borderRadius: radius.full },
+  confirm: { alignItems: 'center' },
+  use: { width: 64, height: 64, borderRadius: 32 },
 });

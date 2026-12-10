@@ -406,4 +406,30 @@ class AskRouteTest {
   fun withNobodyToAnswerItIsNoQuestion() {
     assertEquals(AskRoute.By.NOBODY, AskRoute.of(jsAnswers = true, appListening = true, appAlive = false, serviceAnswers = false))
   }
+
+  // Voice chat (build 32: speech between turns, while thinking and while the voice talked was dropped).
+  @Test
+  fun voiceChatKeepsEveryLineAQuestionBetweenAndDuringTurns() {
+    val t = Turns()
+    t.hold(true, 0)
+    assertTrue(t.active(60_000)) // the mic stays on, far past the eight seconds
+    assertTrue(t.isFollowUp(120_000, 120_000)) // no wake word, long after any answer
+    t.questionTaken() // a question was taken: the window does not close while it is thought of
+    assertTrue(t.isFollowUp(50_000, 50_000))
+    assertTrue(t.active(50_000))
+    t.speaking("The mug is red.", 51_000)
+    assertTrue(t.isFollowUp(51_500, 51_500)) // talking over the voice
+    t.finished(53_000)
+    assertEquals(Turns.State.FOLLOW_UP, t.state(500_000))
+  }
+
+  @Test
+  fun endingVoiceChatClosesTheWindowAtOnce() {
+    val t = Turns()
+    t.hold(true, 0)
+    t.hold(false, 10_000)
+    assertFalse(t.active(10_001))
+    assertFalse(t.isFollowUp(10_500, 10_500))
+    assertFalse(t.held())
+  }
 }

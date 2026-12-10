@@ -142,8 +142,10 @@ test('a link video passage shows its time and passage and opens the video at tha
 test('Copy link copies the link at that second', async () => {
   const Clipboard = jest.requireMock('expo-clipboard') as { setStringAsync: jest.Mock };
   await render(<VideoSourceCard media={link()} />);
+  await fireEvent.press(screen.getByLabelText('More'));
   await fireEvent.press(screen.getByText('Copy link'));
   expect(Clipboard.setStringAsync).toHaveBeenCalledWith('https://youtu.be/dQw4w9WgXcQ?t=52');
+  await fireEvent.press(screen.getByLabelText('More'));
   expect(screen.getByText('Copied')).toBeTruthy();
 });
 
@@ -154,6 +156,7 @@ test('a video with no captions says so; one still being read shows progress and 
   );
   expect(screen.getByText(/no captions/)).toBeTruthy();
   expect(screen.getByText('Reading the video… 40%')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('More'));
   await fireEvent.press(screen.getByText('Stop'));
   expect(onStop).toHaveBeenCalledTimes(1);
   expect(screen.queryByText('Reading the video… 40%')).toBeNull();
@@ -164,6 +167,7 @@ test('Forget this video is only offered when the caller can do it', async () => 
   const view = await render(<VideoSourceCard media={link()} />);
   expect(screen.queryByText('Forget this video')).toBeNull();
   await view.rerender(<VideoSourceCard media={link()} onForget={onForget} />);
+  await fireEvent.press(screen.getByLabelText('More'));
   await fireEvent.press(screen.getByText('Forget this video'));
   expect(onForget).toHaveBeenCalledTimes(1);
 });

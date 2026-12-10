@@ -282,6 +282,9 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   /** Stops processing mic audio (e.g. while Sidekick is speaking). */
   setMicPaused(paused: boolean): void;
   pttStart(): void;
+  /** Android: voice chat. The mic stays open (echo cancelled); each line heard is a question, also over the voice. */
+  voiceChatStart?(): void;
+  voiceChatStop?(): void;
   pttStop(): Promise<{ text: string; voice: number[] | null }>;
   /** Interpreter: push-to-talk for one side ([tag] = that side's language; iPhone hears it). */
   interpretListen?(tag: string): void;

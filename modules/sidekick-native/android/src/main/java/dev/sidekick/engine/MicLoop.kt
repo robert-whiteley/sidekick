@@ -374,6 +374,26 @@ object MicLoop {
     ensureRunning(ctx)
   }
 
+  /**
+   * Voice chat (the conversational mode): the mic stays on with the call input and the platform
+   * echo canceller, every line is a question, and talking over the voice stops it. Unlike a
+   * push-to-talk turn, a turn ends on the speech pause (a few hundred ms), not on a long silence,
+   * and speech while the answer is thought of or spoken is heard, never dropped.
+   */
+  fun startVoiceChat(ctx: Context) {
+    Voice.turns.hold(true, System.currentTimeMillis())
+    // The owner holds this conversation: short replies are theirs without a voiceprint of their own.
+    ownerReply.ownerAsked(System.currentTimeMillis())
+    kickIfStalled()
+    ensureRunning(ctx)
+  }
+
+  /** Ends voice chat: the window closes, and the mic goes off if nothing else needs it. */
+  fun stopVoiceChat() {
+    Voice.turns.hold(false, System.currentTimeMillis())
+    stopIfIdle()
+  }
+
   /** The mic loop's recorder and its health (set on the mic thread once the models are in). */
   @Volatile private var recNow: AudioRecord? = null
   @Volatile private var health: MicHealth? = null

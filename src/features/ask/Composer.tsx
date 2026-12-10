@@ -115,8 +115,8 @@ function ListeningLine({
 }
 
 /**
- * "Ask Sidekick": the field on its own full-width row, and below it the row of round buttons:
- * camera and paperclip on the left; Stop while answering, the mic, voice chat and Send on the right. The mic is the main button
+ * "Ask Sidekick": camera, the field (with the paperclip), then the round buttons: Stop while
+ * answering, the mic, and Send once there is text or an attachment. The mic is the main button
  * until there is something to send. Dictating (like ChatGPT and WhatsApp), the words appear in the
  * field as they are heard and the mic turns into the Send arrow in the same place: tap it to stop
  * and send at once, or tap Stop dictating (just left of it) to keep the words in the field to edit.
@@ -198,8 +198,8 @@ export function Composer({
   const micMain = !canSend;
   return (
     <View>
-      {micOn ? <ListeningLine theme={theme} since={micSince} hint={micHint} /> : null}
-      <View style={[styles.fieldRow]}>
+      {micOn && !voiceChat ? <ListeningLine theme={theme} since={micSince} hint={micHint} /> : null}
+      <View style={styles.fieldRow}>
         <View
           style={[
             styles.field,
@@ -360,19 +360,20 @@ export function Composer({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  fieldRow: { paddingHorizontal: space.md, paddingTop: space.sm },
   row: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
+    justifyContent: 'flex-start',
   },
   button: { alignItems: 'center', justifyContent: 'center' },
-  // The text field is its own full-width row above the buttons (as in the Claude app).
-  fieldRow: { paddingHorizontal: space.md, paddingTop: space.sm },
   field: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'flex-end',
-    paddingHorizontal: space.lg,
+    paddingLeft: space.lg,
   },
   input: { flex: 1, ...typeScale.chat, maxHeight: 120, paddingVertical: space.sm },
   stop: { borderWidth: 2 },

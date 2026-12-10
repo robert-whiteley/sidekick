@@ -295,12 +295,13 @@ const REVIEWED: Record<string, string[]> = {
     "[...active].map((r) => r.tool).join(', ') || 'none'",
   ],
   'src/engine/routines.ts': ['r.id'], // "r" + time + random, not what was said
-  // src: " · N memories"; voiceMs: a time; why: a fixed reason (notSpokenWhy).
+  // src: " · N memories"; voiceMs, heardToWordMs: a time; why: a fixed reason (notSpokenWhy).
   'src/features/ask/AskScreen.tsx': [
     'r.ms',
     'r.ttftMs',
     'src',
     'voiceMs',
+    'heardToWordMs',
     'why',
     'replyWindowLabel(windowState)', // one of four fixed labels (reply-window.ts)
   ],

@@ -43,7 +43,6 @@ import {
   radius,
   space,
   Tappable,
-  TextButton,
   TextField,
   useColors,
   useInsets,
@@ -64,7 +63,7 @@ export type MomentPlayerProps = {
   endAt?: number;
   /** What the user asked about ("red car"): picks the Save folder. */
   topic?: string;
-  /** Share / Save / Other folder under it (false for a picture the user sent: they have it). */
+  /** Share under a photo (a picture the user sent has none). */
   actions?: boolean;
 };
 
@@ -331,23 +330,33 @@ function VideoTimeline({
         }}
       />
       <View style={styles.row}>
-        <AppText variant="caption" tone="muted" style={styles.time}>
+        <AppText variant="caption" tone={full ? 'onMedia' : 'muted'} style={styles.time}>
           {clock(timeOf(segs, spot))}
         </AppText>
         {awayFromMoment(segs, spot, momentAt) && (
-          <TextButton
-            title="Back to moment"
+          <IconButton
+            name="history"
+            size={22}
+            color={full ? MEDIA.onMedia : undefined}
+            accessibilityLabel="Back to moment"
             onPress={() => moveTo(spotAt(segs, openAt)!, playing)}
           />
         )}
-        {!full && <TextButton title="Full screen" onPress={onExpand} />}
+        {!full && (
+          <IconButton
+            name="fullscreen"
+            size={22}
+            accessibilityLabel="Full screen"
+            onPress={onExpand}
+          />
+        )}
       </View>
       {partial && (
         <AppText variant="bodySmall" tone="muted" style={styles.note}>
           {NOTES.partial}
         </AppText>
       )}
-      <ShareFile file={segs[spot.index].path} kind="video" topic={topic} />
+      <ShareFile file={segs[spot.index].path} kind="video" topic={topic} full={full} />
     </View>
   );
 }
@@ -438,12 +447,15 @@ function PhotoMoment({ momentAt, path, topic, actions = true, full, onExpand }: 
         )}
       />
       <View style={styles.row}>
-        <AppText variant="caption" tone="muted" style={styles.time}>
+        <AppText variant="caption" tone={full ? 'onMedia' : 'muted'} style={styles.time}>
           {clock(current.at)}
         </AppText>
         {current.at !== momentAt && Math.abs(current.at - momentAt) > 500 && (
-          <TextButton
-            title="Back to moment"
+          <IconButton
+            name="history"
+            size={22}
+            color={full ? MEDIA.onMedia : undefined}
+            accessibilityLabel="Back to moment"
             onPress={() => {
               const i = nearestIndex(
                 frames.map((x) => x.at),
@@ -455,7 +467,7 @@ function PhotoMoment({ momentAt, path, topic, actions = true, full, onExpand }: 
           />
         )}
       </View>
-      {actions ? <ShareFile file={current.path} kind="photo" topic={topic} /> : null}
+      {actions ? <ShareFile file={current.path} kind="photo" topic={topic} full={full} /> : null}
     </View>
   );
 }
@@ -538,14 +550,26 @@ function ZoomImage({ path, full, onTap }: { path: string; full: boolean; onTap: 
 }
 
 /**
- * Share (the system share sheet, which also covers saving to a folder or Photos). Sidekick keeps
- * what the user adds itself, so it has no Save or folder buttons of its own.
+ * Share, and Save to a suggested folder (one tap), or another folder the user types. iPhone:
+ * "Save to Photos" (the photo library has no folders; Share → Save to Files covers Files).
  */
-export function ShareFile({ file }: { file: string; kind?: 'video' | 'photo'; topic?: string }) {
+export function ShareFile({
+  file,
+  full,
+}: {
+  file: string;
+  kind?: 'video' | 'photo';
+  topic?: string;
+  /** In the dark full-screen viewer: light icons. */
+  full?: boolean;
+}) {
   return (
-    <View style={styles.row}>
-      <TextButton
-        title="Share"
+    <View style={styles.actions}>
+      <IconButton
+        name="share"
+        size={22}
+        color={full ? MEDIA.onMedia : undefined}
+        accessibilityLabel="Share"
         onPress={() => void Sharing.shareAsync(uri(file)).catch(() => {})}
       />
     </View>
@@ -577,10 +601,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: space.xs,
+    gap: space.sm,
     paddingHorizontal: space.xs,
   },
-  time: { fontVariant: ['tabular-nums'] },
+  time: { fontVariant: ['tabular-nums'], flex: 1 },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.xs,
+  },
   note: { padding: space.xs },
   close: {
     position: 'absolute',

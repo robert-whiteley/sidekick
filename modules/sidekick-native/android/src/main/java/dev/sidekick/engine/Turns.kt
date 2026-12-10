@@ -20,6 +20,12 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
   private val said = ArrayDeque<String>()
   /** When Sidekick's voice last stopped (-1: it is talking, or has not talked yet). */
   private var voiceEndedAt = -1L
+  /**
+   * Voice chat is on: the follow-up window never closes, so every line the user says is the next
+   * question, while Sidekick thinks, speaks or is quiet (no wake word, nothing dropped between
+   * turns).
+   */
+  private var held = false
 
   @Synchronized
   fun state(now: Long): State {
@@ -40,6 +46,29 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
     while (said.size > MAX_SAID) said.removeFirst()
   }
 
+  /**
+   * Voice chat starts or ends. While held, the window stays open (and the mic with it); ending it
+   * closes the window at once.
+   */
+  @Synchronized
+  fun hold(on: Boolean, now: Long) {
+    held = on
+    if (on) {
+      if (state != State.SPEAKING) state = State.FOLLOW_UP
+      since = 0L
+      followUpUntil = Long.MAX_VALUE
+    } else {
+      state = State.IDLE
+      followUpUntil = 0
+      since = Long.MAX_VALUE
+      said.clear()
+    }
+  }
+
+  /** Whether voice chat holds the window open. */
+  @Synchronized
+  fun held(): Boolean = held
+
   /** Sidekick finished (or was stopped): the follow-up window starts now. */
   @Synchronized
   fun finished(now: Long) {
@@ -47,7 +76,7 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
     if (state(now) == State.IDLE) return
     if (state == State.SPEAKING) voiceEndedAt = now
     state = State.FOLLOW_UP
-    followUpUntil = now + followUpMs
+    followUpUntil = if (held) Long.MAX_VALUE else now + followUpMs
   }
 
   /**
@@ -75,7 +104,7 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
       said.clear()
     }
     state = State.FOLLOW_UP
-    followUpUntil = maxOf(followUpUntil, now + followUpMs)
+    followUpUntil = if (held) Long.MAX_VALUE else maxOf(followUpUntil, now + followUpMs)
   }
 
   /** The user is talking over Sidekick; their words become the next question. */
@@ -115,6 +144,13 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
   /** A follow-up question was taken: the window closes until the next answer starts speaking. */
   @Synchronized
   fun questionTaken() {
+    if (held) {
+      // Voice chat: the next line is a question too, before and while the answer comes.
+      state = State.FOLLOW_UP
+      followUpUntil = Long.MAX_VALUE
+      since = 0L
+      return
+    }
     state = State.IDLE
     followUpUntil = 0
     since = Long.MAX_VALUE

@@ -21,14 +21,14 @@ describe('photo bubbles (items 5 and 18)', () => {
   test('the user’s own photo shows no Share, Save to Pictures or Other folder', async () => {
     await render(<MomentPlayer momentAt={at} kind="photo" path="/f/mine.jpg" actions={false} />);
     await waitFor(() => expect(screen.queryByLabelText('Open full screen')).toBeTruthy());
-    expect(screen.queryByText('Share')).toBeNull();
+    expect(screen.queryByLabelText('Share')).toBeNull();
     expect(screen.queryByText(NOT_THERE)).toBeNull();
     expect(screen.queryByLabelText(NOT_THERE)).toBeNull();
   });
 
   test('a photo recalled from memory keeps one minimal action: Share, and never Save or Other folder', async () => {
     await render(<MomentPlayer momentAt={at} kind="photo" path="/f/recalled.jpg" />);
-    await waitFor(() => expect(screen.getByText('Share')).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText('Share')).toBeTruthy());
     expect(screen.queryByText(NOT_THERE)).toBeNull();
     expect(screen.queryByText('Other folder')).toBeNull();
   });

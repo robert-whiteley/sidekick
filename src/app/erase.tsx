@@ -12,7 +12,7 @@ import {
 import { brushDots, fitRect, toPhoto } from '@/features/erase/erase-logic';
 import { ShareFile } from '@/features/media/MomentPlayer';
 import { erasePhoto } from '@/engine/photo-edit';
-import { AppText, Button, ButtonRow, space, useColors, useInsets } from '@/ui';
+import { AppText, Button, IconButton, radius, space, useColors, useInsets } from '@/ui';
 
 /** Brush radius as a fraction of the photo's shorter edge. */
 const RADIUS = 0.035;
@@ -157,21 +157,25 @@ export default function EraseScreen() {
           {status}
         </AppText>
       ) : null}
-      <ButtonRow>
-        <Button
-          title="Undo"
-          variant="outlined"
+      <View style={styles.actions}>
+        <IconButton
+          name="undo"
+          accessibilityLabel="Undo"
           disabled={busy || (!strokes.length && !edited)}
           onPress={undo}
+          style={[styles.undo, { backgroundColor: c.surfaceHigh }]}
         />
-        <Button
-          title={edited && !strokes.length ? 'Erase more' : 'Erase'}
-          variant="filled"
-          busy={busy}
-          disabled={busy || !strokes.length}
-          onPress={() => void erase()}
-        />
-      </ButtonRow>
+        <View style={styles.main}>
+          <Button
+            title={edited && !strokes.length ? 'Erase more' : 'Erase'}
+            variant="filled"
+            block
+            busy={busy}
+            disabled={busy || !strokes.length}
+            onPress={() => void erase()}
+          />
+        </View>
+      </View>
       {edited && current && !busy ? <ShareFile file={current} kind="photo" topic="edits" /> : null}
     </View>
   );
@@ -180,4 +184,7 @@ export default function EraseScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, paddingTop: space.lg, gap: space.md },
   canvas: { flex: 1, overflow: 'hidden' },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  undo: { borderRadius: radius.full },
+  main: { flex: 1 },
 });

@@ -169,7 +169,6 @@ const table: Record<string, string> = {
   'Notifications: Read notifications when asked':
     'Notificaciones: Leer notificaciones cuando lo pida',
   'Off the record': 'Confidencial',
-  'Off the record. Tap to leave.': 'Confidencial. Toca para salir.',
   'On this phone': 'En este teléfono',
   'Online lookup': 'Búsqueda en línea',
   'Open chat': 'Abrir el chat',
@@ -393,7 +392,6 @@ const table: Record<string, string> = {
   'Voice chat': 'Chat de voz',
   'Stop voice chat': 'Detener el chat de voz',
   'Voice chat: listening': 'Chat de voz: escuchando',
-  'Voice chat: one moment': 'Chat de voz: un momento',
   'Voice chat: speaking': 'Chat de voz: hablando',
   'Voice chat: thinking': 'Chat de voz: pensando',
   'Talk back and forth: I listen, answer out loud and listen again':
@@ -417,8 +415,6 @@ const table: Record<string, string> = {
     'Mira por la cámara y recuerda lo que ve.',
   'All of it stays on this phone. Nothing is uploaded.':
     'Todo se queda en este teléfono. No se sube nada.',
-  'Voice chat: we talk back and forth. I listen, answer out loud, then listen again until you tap Stop. Context at the top is different: it is my hearing and seeing in the background.':
-    'Chat de voz: hablamos en ambos sentidos. Escucho, respondo en voz alta y vuelvo a escuchar hasta que toques Detener. El contexto de arriba es distinto: es mi oído y mi vista en segundo plano.',
   'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
     'La vista está activada: sigo mirando por la cámara y recuerdo lo que veo hasta que la desactives en Contexto. La cámara de abajo hace solo una foto.',
   More: 'Más',
@@ -457,6 +453,32 @@ const table: Record<string, string> = {
   '{n} photos': '{n} fotos',
   'Delete this moment': 'Eliminar este momento',
   'Not this one': 'Este no',
+  Brightness: 'Brillo',
+  'Choose from the gallery': 'Elegir de la galería',
+  'Flash off': 'Flash apagado',
+  'Flash on': 'Flash activado',
+  'Flash when it is dark': 'Flash si hay poca luz',
+  'Grid lines': 'Cuadrícula',
+  Light: 'Linterna',
+  'Photo mode': 'Modo foto',
+  'Recording {time}': 'Grabando {time}',
+  Retake: 'Repetir',
+  'Self-timer off': 'Temporizador desactivado',
+  'Self-timer {n} seconds': 'Temporizador de {n} segundos',
+  'Start filming': 'Empezar a grabar',
+  'Telephoto camera': 'Teleobjetivo',
+  'The photo waits for you to use it or retake it. Hold to save it to memory with a voice note instead.':
+    'La foto espera a que la uses o la repitas. Mantén pulsado para guardarla en la memoria con una nota de voz.',
+  'The photo you took': 'La foto tomada',
+  'Use photo': 'Usar foto',
+  'Use the back camera': 'Usar la cámara trasera',
+  'Use the front camera': 'Usar la cámara frontal',
+  Video: 'Vídeo',
+  'Video mode': 'Modo vídeo',
+  'Wide camera': 'Cámara gran angular',
+  'Zoom {zoom}': 'Zoom {zoom}',
+  'Drag a box over the part you want to ask about.':
+    'Arrastra un recuadro sobre la parte que quieres preguntar.',
 };
 
 export default table;

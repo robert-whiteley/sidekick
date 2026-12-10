@@ -35,15 +35,55 @@ export const photoLabel = (i: number, name?: string) =>
   name ? `photo ${i + 1} ("${name}")` : `photo ${i + 1}`;
 
 /**
- * What the model is asked about each photo of a set, with the request in mind: what it shows and
- * the details the request needs, copied exactly. Its OCR text comes with it (photo-text.ts).
+ * What the model is asked about each photo of a set, with the request in mind. The note is a
+ * plain look at the photo (subject, setting, light, colours, composition) with any text copied
+ * exactly: a note that only listed "names, dates, amounts" left nothing to judge a landscape by
+ * (phone, build 32: "which of these two is nicer to post?" could not be answered). Its OCR text
+ * comes with it (photo-text.ts).
  */
 export function photoNotePrompt(i: number, n: number, question: string, ocrLine: string): string {
   return (
     `${ocrLine}This is photo ${i + 1} of ${n} sent with one request: ${JSON.stringify(question.trim().slice(0, 300))}.\n` +
-    'Do not answer the request yet. Say in one line what this photo shows, then list every ' +
-    'detail in it the request may need (names, dates, amounts, totals), exactly as shown.'
+    'Do not answer the request yet. Describe this photo in two or three plain sentences: what it ' +
+    'shows (subject, place, time of day), the light and colours, how it is framed, and anything ' +
+    'weak in it (blur, clutter, a tilted horizon). Then copy any visible text, names, dates or ' +
+    'amounts exactly. Say only what you can see.'
   );
+}
+
+/** Most photos of a set answered with their pixels again (each costs the model a look). */
+export const PIXEL_PHOTOS_MAX = 4;
+
+/**
+ * The photos of an attached set the model should look at again for a question about them: all of
+ * them while there are few and each file is still on the phone, else none (the notes answer).
+ * Pure: [exists] says whether a file is still there.
+ */
+export function pixelPhotos(
+  a: { kind: string; photos?: string[] },
+  exists: (path: string) => boolean,
+): string[] {
+  if (a.kind !== 'set' || !a.photos?.length || a.photos.length > PIXEL_PHOTOS_MAX) return [];
+  const here = a.photos.filter(exists);
+  return here.length === a.photos.length ? here : [];
+}
+
+/** The system prompt for a question about photos the model is shown again. */
+export const SET_PHOTOS_SYSTEM =
+  "You are Sidekick, the user's assistant on their phone. The pictures sent with the request are " +
+  'shown to you in order (photo 1, photo 2, …). Look at them, and answer plainly and briefly from ' +
+  'what you see; the notes written about them earlier help but the pictures win. When asked to ' +
+  'compare or choose, always pick one and give two or three concrete reasons (subject, light, ' +
+  'colour, composition); a matter of taste is still answered with an opinion, never refused. ' +
+  'Never mention something you cannot see in them. Use the language of the request.';
+
+/** The question with the earlier notes, for the model that is shown the pictures again. */
+export function setPhotosPrompt(question: string, sections: Section[]): string {
+  const notes = sections
+    .filter((s) => s.text.trim())
+    .map((s) => `[${s.label}]\n${s.text.trim()}`)
+    .join('\n\n');
+  return `${notes ? `Notes written about them before:\n${notes}\n\n` : ''}Request: ${question.trim()}`;
 }
 
 /** A photo's section: what the model saw, then the exact text read from it. */
