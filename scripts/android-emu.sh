@@ -445,7 +445,8 @@ flow_media_edit() {
   home || true
   ask 'Draw me a fox reading a book' 400 || fail=1
   shot media_edit_picture
-  has 'download|terms|picture model' || { note 'picture: no download offer'; fail=1; }
+  # The emulator's processor can't make pictures (it says so); a phone that can is offered the download.
+  has "download|terms|picture model|processor can.t make pictures" || { note 'picture: no download offer'; fail=1; }
   return $fail
 }
 
