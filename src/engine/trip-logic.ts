@@ -78,7 +78,7 @@ export function skyscannerUrl(from: string, to: string, isoDay: string | null): 
 
 /** Rome2Rio: every way between two places (flights, trains, buses, driving) with times and prices. */
 export const rome2rioUrl = (from: string, to: string) =>
-  `https://www.rome2rio.com/s/${enc(clean(from) || 'Current location')}/${enc(clean(to))}`;
+  `https://www.rome2rio.com/s/${enc(clean(from))}/${enc(clean(to))}`;
 
 const link = (label: string, url: string) => `[${label}](${url})`;
 
@@ -99,14 +99,18 @@ export function tripLeg(a: TripArgs, now: Date): string | null {
       ...(skyscannerUrl(from, to, day.iso)
         ? [link('Skyscanner', skyscannerUrl(from, to, day.iso)!)]
         : []),
-      link('All ways on Rome2Rio', rome2rioUrl(from, to)),
+      // Rome2Rio needs both ends: no "here" for it.
+      ...(from ? [link('All ways on Rome2Rio', rome2rioUrl(from, to))] : []),
     ];
     return `**Flights ${route}, ${day.label}:** ${links.join(' · ')}`;
   }
   if (by === 'any') {
     return (
       `**Ways ${route}:** ${link('Public transport', mapsUrl(from, to, 'transit'))} · ` +
-      `${link('Driving', mapsUrl(from, to, 'drive'))} · ${link('Every way, with flights and prices (Rome2Rio)', rome2rioUrl(from, to))}`
+      link('Driving', mapsUrl(from, to, 'drive')) +
+      (from
+        ? ` · ${link('Every way, with flights and prices (Rome2Rio)', rome2rioUrl(from, to))}`
+        : '')
     );
   }
   return `**${MODES[by].words} ${route}:** ${link('Open the route in Google Maps', mapsUrl(from, to, by))}`;

@@ -45,7 +45,9 @@ describe('the trip tool: links for one leg', () => {
       'https://www.google.com/travel/flights?q=Flights%20to%20NUE%20on%202026-12-10%20one%20way',
     );
     expect(tripLeg({ to: 'NUE', from: 'BHX', by: 'flight' }, NOW)).toMatch(/Skyscanner/);
-    expect(rome2rioUrl('', 'Paris')).toBe('https://www.rome2rio.com/s/Current%20location/Paris');
+    // Rome2Rio needs both ends: with no start there is no Rome2Rio link at all.
+    expect(tripLeg({ to: 'NUE', by: 'flight' }, NOW)).not.toMatch(/Rome2Rio/);
+    expect(rome2rioUrl('Coventry', 'Paris')).toBe('https://www.rome2rio.com/s/Coventry/Paris');
   });
 
   it('a road or transit leg links Google Maps in that mode; no start means here', () => {
@@ -69,7 +71,11 @@ describe('the trip tool: links for one leg', () => {
 
   it('any gives transit, driving and every way; nowhere to go gives nothing', () => {
     const t = tripText({ to: 'Nuremberg', by: 'any' }, NOW)!;
-    expect(t).toMatch(/Public transport.*Driving.*Rome2Rio/s);
+    expect(t).toMatch(/Public transport.*Driving/s);
+    expect(t).not.toMatch(/Rome2Rio/);
+    expect(tripText({ to: 'Nuremberg', from: 'Coventry', by: 'any' }, NOW)).toMatch(
+      /Public transport.*Driving.*Rome2Rio/s,
+    );
     expect(tripText({ to: '  ' }, NOW)).toBeNull();
   });
 
