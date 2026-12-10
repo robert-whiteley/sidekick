@@ -391,47 +391,54 @@ export const AskCameraView = forwardRef<
 
       {/* Bottom: zoom pill, modes row, shutter row. */}
       {reviewing ? (
-        <>
+        // The photo sits above a solid bar, never under the buttons.
+        <View style={[StyleSheet.absoluteFill, styles.review]} testID="review">
+          <View style={{ height: insets.top + CAM.gap + CAM.touch + CAM.gap }} />
           <Image
             source={{ uri: `file://${p.review}` }}
-            style={[StyleSheet.absoluteFill, styles.review]}
+            style={styles.reviewImage}
             resizeMode="contain"
             accessibilityLabel={t('The photo you took')}
           />
           <View
+            testID="review-bar"
             style={[
-              styles.bottom,
+              styles.reviewBar,
               {
                 paddingBottom: insets.bottom + CAM.edge,
-                paddingHorizontal: CAM.edge + insets.left,
+                paddingLeft: CAM.edge + insets.left,
+                paddingRight: CAM.edge + insets.right,
               },
             ]}
           >
-            <View style={styles.shutterRow}>
-              <View style={styles.reviewSlot}>
-                <RoundButton name="retry" size={26} label={t('Retake')} onPress={p.onRetake} />
-                <AppText variant="caption" tone="onMedia">
-                  {t('Retake')}
-                </AppText>
-              </View>
-              <View style={styles.reviewSlot}>
-                <Tappable
-                  feedback="dim"
-                  hitSlop={0}
-                  style={styles.use}
-                  onPress={p.onUse}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('Use photo')}
-                >
-                  <Icon name="check" size={32} color={MEDIA.onPrimary} />
-                </Tappable>
-                <AppText variant="caption" tone="onMedia">
-                  {t('Use photo')}
-                </AppText>
-              </View>
-            </View>
+            <Tappable
+              feedback="dim"
+              hitSlop={0}
+              style={[styles.reviewButton, styles.retake]}
+              onPress={p.onRetake}
+              accessibilityRole="button"
+              accessibilityLabel={t('Retake')}
+            >
+              <Icon name="retry" size={22} color={MEDIA.onMedia} />
+              <AppText variant="label" tone="onMedia">
+                {t('Retake')}
+              </AppText>
+            </Tappable>
+            <Tappable
+              feedback="dim"
+              hitSlop={0}
+              style={[styles.reviewButton, styles.useButton]}
+              onPress={p.onUse}
+              accessibilityRole="button"
+              accessibilityLabel={t('Use photo')}
+            >
+              <Icon name="check" size={22} color={MEDIA.onPrimary} />
+              <AppText variant="label" style={{ color: MEDIA.onPrimary }}>
+                {t('Use photo')}
+              </AppText>
+            </Tappable>
           </View>
-        </>
+        </View>
       ) : (
         <View
           pointerEvents="box-none"
@@ -592,12 +599,18 @@ const styles = StyleSheet.create({
   count: { ...(StyleSheet.absoluteFill as object), alignItems: 'center', justifyContent: 'center' },
   top: {
     position: 'absolute',
+    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   toggles: { flexDirection: 'row', gap: space.md },
-  round: { backgroundColor: MEDIA.mediaScrim, borderRadius: radius.full },
+  round: {
+    backgroundColor: MEDIA.mediaScrim,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: `${MEDIA.onMedia}33`,
+  },
   clock: {
     position: 'absolute',
     alignSelf: 'center',
@@ -681,13 +694,22 @@ const styles = StyleSheet.create({
   shutterStop: { width: 28, height: 28, borderRadius: 6, backgroundColor: MEDIA.recording },
   shutterHeld: { backgroundColor: MEDIA.recording },
   review: { backgroundColor: MEDIA.media },
-  reviewSlot: { alignItems: 'center', gap: space.xs, minWidth: 96 },
-  use: {
-    width: CAM.shutter - 8,
-    height: CAM.shutter - 8,
-    borderRadius: (CAM.shutter - 8) / 2,
+  reviewImage: { flex: 1 },
+  reviewBar: {
+    flexDirection: 'row',
+    gap: space.md,
+    paddingTop: space.lg,
+    backgroundColor: MEDIA.media,
+  },
+  reviewButton: {
+    flex: 1,
+    height: 52,
+    borderRadius: radius.full,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: MEDIA.primary,
+    gap: space.sm,
   },
+  retake: { borderWidth: 1.5, borderColor: MEDIA.onMedia },
+  useButton: { backgroundColor: MEDIA.primary },
 });
