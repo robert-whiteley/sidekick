@@ -10,7 +10,7 @@
  * fake engine in __tests__/llm-recovery-test.ts.
  */
 import { isContextFull } from './conversation';
-import { isLlmError } from './friendly-error';
+import { friendlyError, isLlmError } from './friendly-error';
 
 /** One try at the pass. */
 export type Attempt = {
@@ -33,8 +33,16 @@ export type RecoveryHooks = {
   log(step: string, cause: unknown): void;
 };
 
+/**
+ * A pass cancelled that the owner did not cancel (a background pass yielding, a chat closed under
+ * it): it showed as a bare "Stopped." on a question nobody stopped (phone, build 32). Callers
+ * check [RecoveryHooks.stopped] first, so a real Stop is never retried.
+ */
+export const strayCancel = (e: unknown): boolean => friendlyError(e).kind === 'stopped';
+
 /** Whether [e] is one that starting over can fix. */
-export const recoverable = (e: unknown): boolean => isLlmError(e) || isContextFull(e);
+export const recoverable = (e: unknown): boolean =>
+  isLlmError(e) || isContextFull(e) || strayCancel(e);
 
 /** The newest turns of [turns] a trimmed retry carries (whole exchanges). */
 export const TRIMMED_TURNS = 4;
