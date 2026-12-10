@@ -268,7 +268,7 @@ jobs:
       # The h2h camera cards (bench/h2h/make-files.py) and the test photos the flows share
       # (scripts/android-test-files.py) are pictures drawn with Pillow; without it the photos were
       # silently left out and every flow that shares one timed out.
-      - run: python3 -m pip install --quiet pillow
+      - run: sudo python3 -m pip install --quiet --break-system-packages pillow
       - name: Models
         # The same download and checksum check as the iPhone Simulator run. Not cached: the
         # download takes about 20 seconds, as long as restoring 3 GB from the cache would.
