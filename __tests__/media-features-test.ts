@@ -31,7 +31,11 @@ describe('the state of a media feature', () => {
   });
   test('unavailable wins over everything', () => {
     expect(
-      featureState(base, { ready: true, available: false, unavailableReason: 'Not on iPhone yet.' }),
+      featureState(base, {
+        ready: true,
+        available: false,
+        unavailableReason: 'Not on iPhone yet.',
+      }),
     ).toMatchObject({ state: 'unavailable', reason: 'Not on iPhone yet.' });
   });
 });
