@@ -127,7 +127,7 @@ import { urlsIn } from '@/web/link-logic';
 import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
 import { RESEARCH_OFF_CARD } from '@/web/research-logic';
-import { deepAnswer } from './deep-answer';
+import { deepAnswer, estimateAfterNothing } from './deep-answer';
 import { DEEP_ESTIMATE_MS } from '@/web/deep-research-logic';
 import { setAmbientHandoff } from './ambient-handoff';
 import { deepHandoff, setDeepHandoff, setDeepStepSink } from './deep-handoff';
@@ -1627,6 +1627,13 @@ async function answerRequest(
         if (r.offline && !offRecord && !opts?.routine) {
           const text = queueOnline('research', o.topic, Date.now(), undefined, { news: o.news });
           return { ...done(text), waitingOnline: true };
+        }
+        if (r.nothing && !opts?.routine) {
+          const add = await estimateAfterNothing(question, o.topic);
+          if (add) {
+            onText(r.text + add);
+            r.text += add;
+          }
         }
         // Stopped part-way: shown, but not kept as if it were the report.
         if (saveHere && !r.local && !answerStopped())

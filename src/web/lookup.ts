@@ -19,6 +19,9 @@ import {
 import {
   duckDuckGoHtmlUrl,
   langOfQuery,
+  gdeltSpan,
+  rankResults,
+  searchFilters,
   parseDuckDuckGoHtml,
   parseWikidata,
   wikidataUrl,
@@ -50,6 +53,7 @@ import {
   modelQueryPrompt,
   normaliseSearxUrl,
   parseDuckDuckGo,
+  parseDuckDuckGoMore,
   parseSearx,
   parseModelQuery,
   searxUrl,
@@ -218,11 +222,12 @@ export async function searchWeb(
 ): Promise<WebSource[]> {
   const base = normaliseSearxUrl(opts.searx);
   // A search the plan wrote for a place's own Wikipedia ("de: words"): that language's articles.
+  const { filters } = searchFilters(query);
   const { lang, words: qw } = langOfQuery(query);
   query = qw;
   const words = opts.news ? topicWords(query) : [];
   const general = !opts.news || words.length > 0;
-  const gdelt = opts.news ? gdeltUrl(query) : null;
+  const gdelt = opts.news ? gdeltUrl(query, 8, gdeltSpan(filters.when)) : null;
   const feeds = opts.news
     ? [...new Set(opts.feeds.map(normaliseFeedUrl).filter((u): u is string => !!u))].slice(
         0,
@@ -246,8 +251,10 @@ export async function searchWeb(
     general
       ? get
           .json(duckDuckGoUrl(query))
-          .then(parseDuckDuckGo)
-          .catch(() => null)
+          .then((j) =>
+            [parseDuckDuckGo(j), ...parseDuckDuckGoMore(j)].filter((x): x is WebSource => !!x),
+          )
+          .catch(() => [] as WebSource[])
       : null,
     base && general
       ? get
@@ -277,7 +284,7 @@ export async function searchWeb(
     ).then((lists) => feedSources(lists.flat(), words)),
     // DuckDuckGo's results page: other sites than Wikipedia, whose pages can then be read.
     general
-      ? (get.html ?? get.text)(duckDuckGoHtmlUrl(query))
+      ? (get.html ?? get.text)(duckDuckGoHtmlUrl(query, filters))
           .then((h) => (h ? parseDuckDuckGoHtml(h) : []))
           .catch(() => [] as WebSource[])
       : ([] as WebSource[]),
@@ -295,11 +302,12 @@ export async function searchWeb(
           .then((j) => parseWikidata(j))
           .catch(() => [] as WebSource[])
       : [];
+  const ranked = rankResults(results);
   // One Wikipedia page, then the other engines, then Wikipedia's next page: a second page never
   // pushes out a DuckDuckGo answer or the user's SearXNG.
   if (!opts.news)
     return mergeSources(
-      [wiki[0] ?? null, figures, ddg, results.slice(0, 2), sx, wiki.slice(1), results.slice(2)],
+      [wiki[0] ?? null, figures, ddg, ranked.slice(0, 2), sx, wiki.slice(1), ranked.slice(2)],
       opts.deep ? MAX_SOURCES * 3 : MAX_SOURCES,
     );
   const news = interleave([events, gd.slice(0, 2), feedItems]);

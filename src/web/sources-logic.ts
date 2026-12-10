@@ -17,8 +17,71 @@ const obj = (v: unknown): Json => (v && typeof v === 'object' ? (v as Json) : {}
 // ---------- DuckDuckGo results page ----------
 
 /** The results page for the search words (GET, no cookies; the words are the only thing sent). */
-export function duckDuckGoHtmlUrl(query: string): string {
-  return `https://html.duckduckgo.com/html/?${new URLSearchParams({ q: query })}`;
+export function duckDuckGoHtmlUrl(query: string, f: SearchFilters = {}): string {
+  const p: Record<string, string> = { q: query, kp: '1' }; // kp=1: safe search on
+  if (f.region) p.kl = f.region; // region, like "de-de" or "uk-en"
+  if (f.when) p.df = f.when; // d, w, m or y: past day, week, month, year
+  return `https://html.duckduckgo.com/html/?${new URLSearchParams(p)}`;
+}
+
+/** Time and region limits a search can carry (DuckDuckGo df and kl, GDELT timespan). */
+export type SearchFilters = { when?: 'd' | 'w' | 'm' | 'y'; region?: string };
+
+/**
+ * The plan writes a search as words, with optional filters the model chose for the question:
+ * "when:y" (past day d, week w, month m, year y: for time-bound questions such as "latest" or
+ * "this year") and "region:de-de". Operators (site:, intitle:, filetype:, quotes) stay in the
+ * words, as DuckDuckGo reads them. Returns the words without the filters.
+ */
+export function searchFilters(q: string): { words: string; filters: SearchFilters } {
+  const filters: SearchFilters = {};
+  const words = q
+    .replace(/(?:^|\s)when:([dwmy])\b/i, (_m, w: string) => {
+      filters.when = w.toLowerCase() as SearchFilters['when'];
+      return ' ';
+    })
+    .replace(/(?:^|\s)region:([a-z]{2}-[a-z]{2})\b/i, (_m, g: string) => {
+      filters.region = g.toLowerCase();
+      return ' ';
+    })
+    .replace(/\s+/g, ' ')
+    .trim();
+  return { words, filters };
+}
+
+/** GDELT's timespan for a filter (its units: d days, w weeks, m months). */
+export const gdeltSpan = (when?: SearchFilters['when']) =>
+  ({ d: '1d', w: '7d', m: '1m', y: '12m' })[when ?? 'w'];
+
+/**
+ * Result pages ranked for authority and variety: official and reference sites (.gov, .edu, .int,
+ * Wikipedia, the big encyclopedias) first, then the rest, and no site twice until each has one.
+ */
+export function rankResults(list: WebSource[]): WebSource[] {
+  const host = (s: WebSource) => {
+    try {
+      return new URL(s.url).hostname.replace(/^www\./, '');
+    } catch {
+      return s.url;
+    }
+  };
+  const authority = (h: string) =>
+    /(\.gov(\.[a-z]{2})?|\.edu|\.ac\.[a-z]{2}|\.int|\.mil)$/.test(h) ||
+    /(wikipedia|britannica|statista|who\.int|worldbank|oecd)\./.test(h)
+      ? 0
+      : 1;
+  const sorted = list
+    .map((s, i) => ({ s, i, a: authority(host(s)) }))
+    .sort((x, y) => x.a - y.a || x.i - y.i);
+  const seen = new Set<string>();
+  const first: WebSource[] = [];
+  const rest: WebSource[] = [];
+  for (const { s } of sorted) {
+    const h = host(s);
+    (seen.has(h) ? rest : first).push(s);
+    seen.add(h);
+  }
+  return [...first, ...rest];
 }
 
 const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -231,6 +294,7 @@ export const LOCAL_LANGS = [
  * language and the words. No prefix, or a language not on the list, is the words as they are.
  */
 export function langOfQuery(q: string): { lang: string; words: string } {
+  q = searchFilters(q).words;
   const m = /^\s*([a-z]{2})\s*:\s*(\S.*)$/.exec(q);
   if (m && (LOCAL_LANGS as readonly string[]).includes(m[1]))
     return { lang: m[1], words: m[2].trim() };

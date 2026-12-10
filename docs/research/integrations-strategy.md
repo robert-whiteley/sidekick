@@ -60,3 +60,33 @@ The links pattern now covers more than travel: one `links` tool (restaurant, hot
 - A small airports table in the app (about 1 MB, no network) so "nearest airport" is computed, not recalled by the model: wanted?
 - Overpass for "what is open near me": allow `overpass-api.de`?
 - An affiliate or tracking parameter on any link: **no** (the recommendation), so nobody is paid or told anything.
+
+## Search strategy, 10 Dec 2026 (each source used to the full)
+
+Note on how this was written: the container's network allows only the hosts the app itself needs, so
+duckduckgo.com's documentation pages (api, syntax, help) could not be fetched here. What follows is
+from the documented behaviour of the endpoints as the app already used them, and the HTML results
+page was checked live (html.duckduckgo.com: 33 KB page, 10 results parsed). Re-read the three pages
+before changing parameters. Request rates stay low: one request per source per search, 4 searches
+at most per research request, GDELT one per 5 s, Wikimedia 9 a minute (rate-limit.ts).
+
+How the planner searches (deep research, `planPrompt`): 3 or 4 queries per request, each worded
+differently (the ranking itself; the measure under other names such as "units sold", "sales
+figures", "attendance"; one query per likely candidate), then a second round for what is missing
+(`again`). The model may add filters to a query: `when:d|w|m|y`, `region:xx-xx`, a language prefix
+`de:`, and operators (`site:gov`, `intitle:`, `filetype:pdf`, quotes), which DuckDuckGo reads from the
+query itself. This is the model's choice from the request ("latest", "this year", "last decade" is
+`when:y` plus a figure query), not a keyword rule.
+
+| Source                                             | Used for                                                                                                                                                                                                                                                                                                                                                                      | Not used, and why                                                                                                                                                                                              |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DuckDuckGo HTML results (html.duckduckgo.com/html) | Other sites than Wikipedia, whose pages are then read. `q` with operators, `df` (past day/week/month/year) from `when:`, `kl` (region) from `region:`, `kp=1` safe search on. Ranked for authority (.gov, .edu, .int, Wikipedia and reference sites first) and variety (one result per site before a second) by `rankResults`; the top pages are read in the research rounds. | `s`/`dc` paging (a second page of results doubles the requests for little); the lite endpoint (same data, less markup); any scraping of Google or Bing results.                                                |
+| DuckDuckGo Instant Answer API (api.duckduckgo.com) | `Answer`, `AbstractText`/`Definition` (with source and URL), `Infobox` facts (one short source), `Results` (the official site), and for ambiguous words (Type D) the first meanings from `RelatedTopics` so the report can say which one it read. Disambiguation is no longer skipped (`skip_disambig` removed).                                                              | `Redirect` (bang redirects to other sites: not an answer), `Image`, `Related` links beyond the first meanings (too long for the prompt), `no_redirect` and bangs generally.                                    |
+| Wikipedia (search API plus extracts)               | Top article, then full-text hits; in a place's own language with the `de:` style prefix (LOCAL_LANGS).                                                                                                                                                                                                                                                                        | Language-links hopping (one request more per page; the plan already names the language).                                                                                                                       |
+| Wikidata (wbgetentities by site title)             | Figures for the pages found: visitors per year, attendance, population, capacity, area, dates, with the latest point in time. Only when the Wikimedia minute has room.                                                                                                                                                                                                        | SPARQL (the query service has its own, stricter limits and long queries; one entity read per article is enough for the figures wanted) and `wbsearchentities` (the Wikipedia search already finds the entity). |
+| GDELT DOC 2.0                                      | News questions: headlines newest first; `timespan` follows the filter (`when:d` 1d, `w` 7d, `m` 1m, `y` 12m; 7d by default).                                                                                                                                                                                                                                                  | `mode=timelinevol`/tone (not an answer); non-English `sourcelang` (the plan uses a language prefix and Wikipedia instead).                                                                                     |
+
+Stopping: the report is checked against the answer's shape (list of N by a measure, comparison,
+fact), the loop stops when the shape is satisfied or the time, data or page limits are reached, and
+when nothing usable was found the answer says which searches were made, offers "Search Google in
+your browser" for the same query, and gives the model's own labelled estimate (`estimateAfterNothing`).

@@ -127,6 +127,8 @@ export type DeepResult = {
   local?: boolean;
   offline?: boolean;
   off?: boolean;
+  /** Searched, read nothing usable (the report says what was tried). */
+  nothing?: boolean;
 };
 
 type Page = { source: WebSource; text: string; query: string };
@@ -277,7 +279,7 @@ export async function deepResearch(
     if (!found.length) {
       if (!reachedAny && deps.unreachable?.() && !pages.length)
         return empty(RESEARCH_NO_INTERNET, { offline: true, queries });
-      if (!pages.length) return empty(researchNothing(topic), { queries });
+      if (!pages.length) return empty(researchNothing(topic, queries), { queries, nothing: true });
     }
 
     // Read this round's pages, three at a time.
@@ -436,7 +438,7 @@ export async function deepResearch(
           web: read.map((p) => p.source),
         },
       );
-    return empty(researchNothing(topic), { queries, rounds: round });
+    return empty(researchNothing(topic, queries), { queries, rounds: round, nothing: true });
   }
   if (stopped === 'done' && wanted > noted && elapsed() > profile.ms * NOTES_UNTIL)
     stopped = 'time';

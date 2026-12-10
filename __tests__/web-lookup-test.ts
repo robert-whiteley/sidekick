@@ -383,7 +383,8 @@ describe('fetch and orchestration', () => {
       { searx: '', news: false, feeds: [], now: new Date() },
       { json, text: async () => null },
     );
-    expect(r.map((x) => x.title)).toEqual(['Eiffel Tower']);
+    expect(r.map((x) => x.title)).toContain('Eiffel Tower');
+    expect(r[0].name).toMatch(/DuckDuckGo/);
   });
 
   test('a server reached after a failed request wakes what waits for the internet, once', async () => {

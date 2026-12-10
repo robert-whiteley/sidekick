@@ -2,12 +2,16 @@ import {
   browserSearchLink,
   duckDuckGoHtmlUrl,
   langOfQuery,
+  searchFilters,
+  gdeltSpan,
+  rankResults,
   parseDuckDuckGoHtml,
   parseWikidata,
   resultAddress,
   wikidataUrl,
 } from '@/web/sources-logic';
 import { researchNothing } from '@/web/research-logic';
+import { parseDuckDuckGoMore } from '@/web/lookup-logic';
 
 jest.mock('expo-network', () => ({ getNetworkStateAsync: jest.fn() }));
 jest.mock('@/memory/store', () => ({ listSpeakers: jest.fn(async () => []) }));
@@ -36,7 +40,7 @@ const DDG = `
 describe('DuckDuckGo results page', () => {
   it('reads the site, title and snippet; leaves out ads and non-https', () => {
     expect(duckDuckGoHtmlUrl('christmas markets')).toBe(
-      'https://html.duckduckgo.com/html/?q=christmas+markets',
+      'https://html.duckduckgo.com/html/?q=christmas+markets&kp=1',
     );
     const r = parseDuckDuckGoHtml(DDG);
     expect(r.map((x) => x.url)).toEqual([
@@ -108,8 +112,11 @@ describe('a place’s own Wikipedia, and nothing found', () => {
     expect(langOfQuery('largest markets')).toEqual({ lang: 'en', words: 'largest markets' });
   });
   it('the fallback is a browser link and says the results cannot be read back', () => {
-    const t = researchNothing('de: Christkindlesmarkt Besucher');
-    expect(t).toMatch(/couldn't find anything online/);
+    const t = researchNothing('de: Christkindlesmarkt Besucher', [
+      'Christkindlesmarkt Besucher',
+      'x',
+    ]);
+    expect(t).toMatch(/I searched .* for "Christkindlesmarkt Besucher", "x"/);
     expect(t).toContain(
       '[Search Google in your browser](https://www.google.com/search?q=Christkindlesmarkt%20Besucher)',
     );
@@ -155,5 +162,53 @@ describe('searchWeb with the wider sources', () => {
     const deep = await searchWeb('de: Christkindlesmarkt Besucher', { ...base, deep: true }, get);
     expect(urls.some((u) => u.startsWith('https://de.wikipedia.org/'))).toBe(true);
     expect(deep.some((s) => s.name === 'Wikidata' && /2,000,000/.test(s.text))).toBe(true);
+  });
+});
+
+describe('search filters and the rest of an Instant Answer', () => {
+  it('reads when: and region: and leaves operators in the words', () => {
+    expect(searchFilters('top guitars site:org when:y region:uk-en')).toEqual({
+      words: 'top guitars site:org',
+      filters: { when: 'y', region: 'uk-en' },
+    });
+    expect(langOfQuery('when:m de: Weihnachtsmarkt')).toEqual({
+      lang: 'de',
+      words: 'Weihnachtsmarkt',
+    });
+    expect(duckDuckGoHtmlUrl('x', { when: 'w', region: 'de-de' })).toBe(
+      'https://html.duckduckgo.com/html/?q=x&kp=1&kl=de-de&df=w',
+    );
+    expect(gdeltSpan('y')).toBe('12m');
+    expect(gdeltSpan()).toBe('7d');
+  });
+  it('ranks official and reference pages first, one per site before a second', () => {
+    const w = (url: string) => ({ name: 'x', title: url, url, text: 't' });
+    const r = rankResults([
+      w('https://a.com/1'),
+      w('https://a.com/2'),
+      w('https://stats.gov.uk/x'),
+      w('https://b.com/1'),
+    ]);
+    expect(r.map((x) => x.url)).toEqual([
+      'https://stats.gov.uk/x',
+      'https://a.com/1',
+      'https://b.com/1',
+      'https://a.com/2',
+    ]);
+  });
+  it('turns infobox, official site and meanings into short sources', () => {
+    const r = parseDuckDuckGoMore({
+      Heading: 'Mercury',
+      Type: 'D',
+      Infobox: { content: [{ data_type: 'string', label: 'Founded', value: '1954' }] },
+      Results: [{ FirstURL: 'https://mercury.example/', Text: 'Official site' }],
+      RelatedTopics: [{ Text: 'Mercury (planet)' }, { Text: 'Mercury (element)' }],
+    });
+    expect(r.map((x) => x.name)).toEqual([
+      'DuckDuckGo / facts',
+      'DuckDuckGo / official site',
+      'DuckDuckGo / meanings',
+    ]);
+    expect(r[0].text).toContain('Founded: 1954');
   });
 });

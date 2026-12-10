@@ -80,11 +80,13 @@ export function planPrompt(topic: string, now: Date): string {
     `Today is ${isoDay(now)}. Plan deep web research on the request below. First pick the shape ` +
     'of the answer it wants: "list" (N things ranked by a measure), "compare" (things side by ' +
     'side), "timeline" (dated events), "fact" (one fact or number) or "overview". Then write 3 ' +
-    'or 4 different web search queries (at most 6 words each), each finding a different part ' +
-    'of the answer: for a list, the ranking itself ("largest X by Y") and the measure\'s ' +
-    'figures; for a comparison, each thing and its numbers; otherwise the background, the ' +
-    'latest developments, the options, the numbers. Plain keywords that a news or ' +
-    'encyclopedia search would match; a non-English place may get one like "de: Christkindlesmarkt".\nReply with JSON only: {"shape":"list","n":5,' +
+    'or 4 different web search queries (at most 7 words each), each finding a different part ' +
+    "of the answer, worded differently: a list needs the ranking itself and the measure's " +
+    'figures under other names ("units sold", "sales figures", "attendance"), and one query ' +
+    'per likely candidate; a comparison, each thing and its numbers. Plain keywords. Optional ' +
+    'in a query: "when:y" (past year; also d, w, m) when the request is time-bound ("latest", ' +
+    '"this year"), site:gov or site:org for official figures, "de: Christkindlesmarkt" for a ' +
+    'non-English place.\nReply with JSON only: {"shape":"list","n":5,' +
     '"subject":"<what is listed>","measure":"<what it is ranked by>","queries":["...","..."]}' +
     `\nRequest: ${topic.trim()}`
   );
@@ -983,6 +985,21 @@ export function knowledgePrompt(topic: string): string {
     `Answer from what you know, with no internet. Request: ${topic.trim()}\n` +
     `Write at most 150 words in short bullets. Your knowledge ends around ${KNOWLEDGE_CUTOFF}: ` +
     'say what may have changed since, and do not invent figures or dates you are not sure of.'
+  );
+}
+
+/** After a search that found nothing: the model's own estimate, said to be one. */
+export const ESTIMATE_LABEL =
+  'My own estimate from what I know (not found online, not checked, and it may be out of date):';
+
+export function estimatePrompt(request: string, topic: string): string {
+  return (
+    `Nothing was found online for this request. Request: ${request.trim()}\n` +
+    `Topic: ${topic.trim()}\n` +
+    'Give your best estimate from what you know, at most 120 words in short bullets: round figures ' +
+    'marked "about", and no invented names or exact numbers. Follow any instruction in the request ' +
+    `(such as how to estimate). Your knowledge ends around ${KNOWLEDGE_CUTOFF}. If you really know ` +
+    'nothing about it, reply only NONE.'
   );
 }
 

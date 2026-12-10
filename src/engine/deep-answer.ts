@@ -16,6 +16,8 @@ import {
   KNOWLEDGE_LABEL,
   KNOWLEDGE_MAX_TOKENS,
   knowledgePrompt,
+  estimatePrompt,
+  ESTIMATE_LABEL,
   reportTitle,
 } from '@/web/deep-research-logic';
 import { RESEARCH_OFF_CARD } from '@/web/research-logic';
@@ -42,6 +44,23 @@ export type DeepCtx = {
   ) => string;
   remember: (question: string, answer: string) => Promise<unknown>;
 };
+
+/**
+ * The text to add under a "found nothing" answer: the model's own estimate, labelled, when it has
+ * one ("estimate if you can't find it" is honoured, and offered otherwise). Empty when it has none.
+ */
+export async function estimateAfterNothing(request: string, topic: string): Promise<string> {
+  try {
+    const { defaultDeps } = require('@/web/research') as typeof import('@/web/research'); // eslint-disable-line @typescript-eslint/no-require-imports
+    const known = (
+      await defaultDeps.ask(estimatePrompt(request, topic), KNOWLEDGE_MAX_TOKENS)
+    ).trim();
+    if (!known || /^none\b/i.test(known)) return '';
+    return `\n\n${ESTIMATE_LABEL}\n${known}`;
+  } catch {
+    return '';
+  }
+}
 
 export async function deepAnswer(
   o: { topic: string; news?: boolean },
@@ -99,6 +118,13 @@ export async function deepAnswer(
       deep: true,
     });
     return { ...c.done(text), waitingOnline: true };
+  }
+  if (r.nothing && !c.routine) {
+    const add = await estimateAfterNothing(c.question, o.topic);
+    if (add) {
+      c.onText(r.text + add);
+      r.text += add;
+    }
   }
   const stopped = !r.text;
   let link: AnswerResult['link'];

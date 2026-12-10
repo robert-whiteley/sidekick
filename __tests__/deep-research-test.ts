@@ -232,7 +232,8 @@ describe('prompts stay inside the window', () => {
   test('each deep prompt is far under 4,096 tokens', () => {
     const now = new Date('2026-12-08T00:00:00Z');
     const long = 'x'.repeat(NOTES_CHARS);
-    expect(planPrompt('a request', now).length).toBeLessThan(900);
+    // Raised from 900 on 10 Dec 2026: varied queries (metric synonyms, per candidate), when: and site: hints.
+    expect(planPrompt('a request', now).length).toBeLessThan(1250);
     expect(
       notePrompt('a request', src('t', 'https://a.example/'), ['p'.repeat(1300)], now).length,
     ).toBeLessThan(2400);
@@ -438,7 +439,9 @@ describe('deepResearch', () => {
   test('nothing found: says so', async () => {
     const d = deps({ search: jest.fn(async () => []) });
     const r = await deepResearch('tidal power', {}, d);
-    expect(r.text).toMatch(/couldn't find anything/);
+    expect(r.text).toMatch(/I searched Wikipedia, DuckDuckGo and news pages/);
+    expect(r.text).toMatch(/Search Google in your browser/);
+    expect(r.nothing).toBe(true);
   });
 });
 

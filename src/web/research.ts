@@ -220,6 +220,8 @@ export type ResearchResult = {
   offline?: boolean;
   /** Online lookup is off (not just no internet): the caller can offer its Approve card. */
   off?: boolean;
+  /** Searched, found nothing usable (the text says what was tried). */
+  nothing?: boolean;
 };
 
 export async function research(
@@ -234,9 +236,18 @@ export async function research(
   const timings = { planMs: 0, searchMs: 0, readMs: 0, writeMs: 0 };
   const run = stopped;
   const cancelled = () => stopped !== run;
-  const say = (text: string): ResearchResult => {
+  const say = (text: string, nothing = false): ResearchResult => {
     onText(text);
-    return { text, web: [], queries: [], ms: Date.now() - t0, timings, pagesRead: 0, local: true };
+    return {
+      text,
+      web: [],
+      queries: [],
+      ms: Date.now() - t0,
+      timings,
+      pagesRead: 0,
+      local: true,
+      ...(nothing ? { nothing: true } : {}),
+    };
   };
   // Stopped (Stop or Send now): no words at all, so the chat shows it as stopped and nothing else.
   // It used to say "I couldn't find anything online" (phone check, 28 Nov).
@@ -358,7 +369,7 @@ export async function research(
   );
   // The early search used the plan's whole budget (a short Wikimedia minute): nothing more.
   if (early && wikiLeft() < WIKI_PER_SEARCH + 1) more.length = 0;
-  if (!early && !more.length) return say(researchNothing(topic));
+  if (!early && !more.length) return say(researchNothing(topic, queries), true);
   queries.push(...more);
   unanswered += more.length;
   plannedSent = more.length;
@@ -380,7 +391,7 @@ export async function research(
   // No server answered at all: it waits and runs once back online, like being offline (phone
   // check, 28 Nov: with Sidekick's network blocked it said "I couldn't find anything online").
   if (!found.length && deps.unreachable?.()) return { ...say(RESEARCH_NO_INTERNET), offline: true };
-  if (!found.length) return say(researchNothing(topic));
+  if (!found.length) return say(researchNothing(topic, queries), true);
 
   // 3. Read: what is still being read, then the snippets of results left over (Wikipedia pages
   // past the budget, places left), with no request.
@@ -400,7 +411,7 @@ export async function research(
 
   // 4. Write: one pass over the best passages, within the model's window.
   const picked = pickPassages(pages, topic);
-  if (!picked.length) return say(researchNothing(topic));
+  if (!picked.length) return say(researchNothing(topic, queries), true);
   onStatus(progress.writing(picked.length));
   const t3 = Date.now();
   const web = reportSources(picked);

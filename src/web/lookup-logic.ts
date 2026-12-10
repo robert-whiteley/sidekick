@@ -106,7 +106,6 @@ export function duckDuckGoUrl(query: string): string {
     q: query,
     format: 'json',
     no_html: '1',
-    skip_disambig: '1',
     t: 'sidekickapp',
   });
   return `https://api.duckduckgo.com/?${p.toString()}`;
@@ -184,6 +183,54 @@ export function parseDuckDuckGo(json: unknown): WebSource | null {
     text: clipText(abstract),
     licence: /wikipedia/i.test(via) ? WIKI_LICENCE : undefined,
   };
+}
+
+/**
+ * The rest of an Instant Answer reply: the infobox facts (founded, population, release date...),
+ * the official site (Results), and, for an ambiguous word (type D), the few meanings it lists, so
+ * the report can say which one it read. Each is one short source.
+ */
+export function parseDuckDuckGoMore(json: unknown): WebSource[] {
+  const j = obj(json);
+  const out: WebSource[] = [];
+  const heading = str(j.Heading) || 'DuckDuckGo';
+  const content = obj(j.Infobox).content;
+  if (Array.isArray(content)) {
+    const facts = content
+      .map(obj)
+      .filter((c) => str(c.data_type) === 'string' && str(c.label) && str(c.value))
+      .slice(0, 8)
+      .map((c) => `${str(c.label)}: ${str(c.value)}`);
+    if (facts.length)
+      out.push({
+        name: 'DuckDuckGo / facts',
+        title: `${heading}: facts`,
+        url: str(j.AbstractURL) || 'https://duckduckgo.com/',
+        text: clipText(facts.join('; ')),
+      });
+  }
+  const site = Array.isArray(j.Results) ? obj(j.Results[0]) : {};
+  if (/^https:\/\//.test(str(site.FirstURL)))
+    out.push({
+      name: 'DuckDuckGo / official site',
+      title: heading,
+      url: str(site.FirstURL),
+      text: clipText(str(site.Text) || heading),
+    });
+  if (str(j.Type) === 'D' && Array.isArray(j.RelatedTopics)) {
+    const meanings = j.RelatedTopics.map(obj)
+      .filter((t) => str(t.Text))
+      .slice(0, 4)
+      .map((t) => str(t.Text));
+    if (meanings.length)
+      out.push({
+        name: 'DuckDuckGo / meanings',
+        title: `${heading} may mean`,
+        url: 'https://duckduckgo.com/',
+        text: clipText(meanings.join(' | ')),
+      });
+  }
+  return out;
 }
 
 export function parseSearx(json: unknown, max = 2): WebSource[] {

@@ -589,8 +589,13 @@ export const RESEARCH_NOTHING = "I couldn't find anything online for that. Try o
  * Nothing usable was found: the same, with the search as a link for the browser. Google's results
  * cannot be read by the app (its terms do not allow it), and the line says so.
  */
-export const researchNothing = (topic: string) =>
-  `${RESEARCH_NOTHING}\n\n${browserSearchLink(topic)}`;
+export const researchNothing = (topic: string, queries: string[] = []) => {
+  const tried = [...new Set(queries.map((q) => q.trim()).filter(Boolean))].slice(0, 4);
+  const what = tried.length
+    ? `I searched Wikipedia, DuckDuckGo and news pages for ${tried.map((q) => `"${q}"`).join(', ')}, and none of it gave me an answer.`
+    : 'I searched Wikipedia, DuckDuckGo and news pages, and none of it gave me an answer.';
+  return `${what}\n\n${browserSearchLink(topic)}`;
+};
 
 /** Small words left out between the words of a phrase ("the jewel in the ring": jewel ring). */
 const GLUE = new Set(['in', 'of', 'a', 'an', 'to', 'as', 'at', 'on', 'by', 'is', 'it', 'or']);
