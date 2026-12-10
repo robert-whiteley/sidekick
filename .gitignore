@@ -68,3 +68,4 @@ modules/sidekick-native/ios/Resources/
 # generated test videos (scripts/video-fixtures/make-all.sh)
 /scripts/video-fixtures/out/
 __pycache__/
+bench-out/
