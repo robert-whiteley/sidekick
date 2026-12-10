@@ -105,3 +105,50 @@ it("a big sheet's words are read in one reading: its summary and its first rows"
   expect(prompt.length).toBeLessThan(DOC_LIMITS.singleChars + 1000);
   expect(r.text).toBe('Notes about teams.');
 });
+
+describe('an attached video', () => {
+  const video = {
+    kind: 'video' as const,
+    name: 'dog.mp4',
+    at: 7,
+    durationMs: 90_000,
+    frameNotes: 'A dog runs on a beach.',
+    screenText: '',
+    text: '[0:05] Speaker 1: Come here, Rex.\n[1:20] Speaker 1: Good boy.',
+    progress: 1,
+  };
+  it('keeps a per-video summary after the first answer, for follow-ups', async () => {
+    mockAsk.mockResolvedValue({ text: 'The dog appears at 0:05.' });
+    const r = await answerShared(
+      video,
+      'When does the dog appear?',
+      () => {},
+      () => {},
+      true,
+    );
+    expect(r.text).toContain('0:05');
+    expect(r.update?.summary).toContain('Video "dog.mp4" (1:30 long).');
+    expect(r.update?.summary).toContain('Come here, Rex.');
+  });
+  it('keeps the summary it has and says once that a long video was only partly looked at', async () => {
+    mockAsk.mockResolvedValue({ text: 'It is a walk.' });
+    const long = { ...video, longVideo: true, summary: 'kept summary' };
+    const first = await answerShared(
+      long,
+      'What is it?',
+      () => {},
+      () => {},
+      true,
+    );
+    expect(first.text).toMatch(/long video, so I looked at only some of it/);
+    expect(first.update?.summary).toBe('kept summary');
+    const second = await answerShared(
+      { ...long, noteSaid: true },
+      'And then?',
+      () => {},
+      () => {},
+      true,
+    );
+    expect(second.text).not.toMatch(/long video/);
+  });
+});
