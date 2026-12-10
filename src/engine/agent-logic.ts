@@ -104,8 +104,8 @@ const SHORT: Record<string, string> = {
   calculate: 'exact sums',
   convert: 'units and money',
   date: 'dates, weekdays, days between',
-  navigate: 'directions',
-  trip: 'links for one leg of a journey (gives links)',
+  navigate: 'start live directions to one place',
+  trip: 'links for one leg, used once per leg: flights, train, drive, walk (gives links)',
   call: 'phone someone',
 };
 

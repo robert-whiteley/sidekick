@@ -156,8 +156,8 @@ const BUDGETS: Budget[] = [
   {
     name: 'plan pass (a request the sorter gave several words: the steps of a compound task)',
     text: AGENT_SYSTEM,
-    // 10 Dec (agent quality): +43 characters: the trip tool's line in the plan's tool list; bench in docs/BENCH.md "Agent quality, 10 Dec".
-    chars: 3720,
+    // 10 Dec (agent quality): +95 characters: the trip tool and navigate lines in the plan’s tool list (first agent bench: a plan of several legs chose navigate or research, and one trip then ended it, so the lines say once per leg and one place); bench in docs/BENCH.md "Agent quality, 10 Dec".
+    chars: 3775,
     date: '2026-12-10',
     why: 'The rules of a plan (one step at a time, or the whole plan) and a line for each tool a plan may name (the catalog shortened); the worked plans are picked for the request and sent with it, not in this prompt. Read once and kept in the prefix cache like the sorter, and only for a request the sorter gave several words. Bench in docs/BENCH.md, "Compound tasks".',
   },
