@@ -4,6 +4,7 @@ import type { Attachment } from '@/engine/shared-doc-logic';
 import { AttachmentBar } from '@/features/ask/AttachmentBar';
 
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
+jest.mock('@/features/ask/copy', () => ({ copyText: jest.fn() }));
 
 const bar = (a: Partial<Attachment>) =>
   render(
