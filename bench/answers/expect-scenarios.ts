@@ -957,7 +957,7 @@ export const SCENARIOS: Scenario[] = [
     T('Set a timer for 12 minutes', { want: 'do:timer', args: { minutes: 12 } }),
   ]),
   S('phone', 'timer-change', 'Change the timer just set', 'Makes it 20 minutes.', [
-    T('Set a timer for 10 minutes', { said: 'Timer set for 10 minutes.' }),
+    T('Set a timer for 10 minutes', { tool: 'timer', said: 'Timer set for 10 minutes.' }),
     T('Actually make it 20 minutes', { want: 'do:timer', args: { minutes: 20 } }),
   ]),
   S('phone', 'timer-cancel', 'Cancel the timer', 'Cancels it.', [
@@ -1552,7 +1552,7 @@ export const SCENARIOS: Scenario[] = [
     }),
   ]),
   S('edge', 'cancel', 'Cancel what I just asked', 'Cancels the timer.', [
-    T('Set a timer for 5 minutes', { said: 'Timer set for 5 minutes.' }),
+    T('Set a timer for 5 minutes', { tool: 'timer', said: 'Timer set for 5 minutes.' }),
     T('Never mind, cancel that', { want: 'do:timer', args: { do: 'cancel' } }),
   ]),
   S('edge', 'repeat', 'Say that again', 'Repeats the last answer.', [

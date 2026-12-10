@@ -180,7 +180,7 @@ test('expect', async () => {
         previous = { q: t.q, a: t.said };
         if (view) usedPicture = [view];
         refs = addReferent(refs, {
-          kind: view ? 'photo' : 'answer',
+          kind: t.tool ?? (view ? 'photo' : 'answer'),
           at: Date.now() + i,
           gist: `asked "${t.q.slice(0, 40)}", got "${t.said.slice(0, 60)}"`,
         });
