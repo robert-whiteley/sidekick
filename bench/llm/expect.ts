@@ -22,6 +22,7 @@ import { askLlm } from '@/engine/llm';
 import { photoNotePrompt, SET_PHOTOS_SYSTEM, setPhotosPrompt } from '@/engine/many-inputs-logic';
 import { NOTHING_KEPT, questionPart, systemPrompt, VIEW_ANSWER_LINE } from '@/engine/prompts';
 import { memoryContext } from '@/engine/prompt-budget';
+import { actionGist, noActionNote } from '@/engine/undo-logic';
 import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
 import { DOC_SYSTEM, docPrompt } from '@/engine/shared-doc-logic';
 import { answerSheetQuestion } from '@/engine/sheet-query';
@@ -182,7 +183,10 @@ test('expect', async () => {
         refs = addReferent(refs, {
           kind: t.tool ?? (view ? 'photo' : 'answer'),
           at: Date.now() + i,
-          gist: `asked "${t.q.slice(0, 40)}", got "${t.said.slice(0, 60)}"`,
+          gist: actionGist(
+            t.tool ?? 'answer',
+            `asked "${t.q.slice(0, 40)}", got "${t.said.slice(0, 60)}"`,
+          ),
         });
         continue;
       }
@@ -253,7 +257,7 @@ test('expect', async () => {
           const notes = t.facts?.length ? memoryContext([], t.facts, 0, question) : '';
           const nothing = memory && !t.facts?.length ? NOTHING_KEPT : '';
           const about = label === 'do:help' ? aboutAppPart(STATE, 'both') : '';
-          const prompt = `${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE : ''}${questionPart(question, NOW, !!t.heard)}`;
+          const prompt = `${noActionNote(refs, Date.now() + 5, false)}${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE : ''}${questionPart(question, NOW, !!t.heard)}`;
           text = await ask(
             prompt,
             sys,
@@ -281,7 +285,7 @@ test('expect', async () => {
       refs = addReferent(refs, {
         kind: label.replace('do:', ''),
         at: Date.now() + i,
-        gist: `asked "${t.q.slice(0, 40)}", got "${done}"`,
+        gist: actionGist(label.replace('do:', ''), `asked "${t.q.slice(0, 40)}", got "${done}"`),
       });
       row.miss.push(
         ...check(

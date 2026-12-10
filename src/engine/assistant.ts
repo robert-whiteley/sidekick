@@ -154,6 +154,7 @@ import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
+import { actionGist, noActionNote } from './undo-logic';
 import { addReferent, dropReferentsIn, referentsLine, type Referent } from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
 import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
@@ -327,7 +328,7 @@ const noteReferent = (kind: string, q: string, a: string, offRecord: boolean, pa
   referents = addReferent(referents, {
     kind,
     at: Date.now(),
-    gist: `asked "${clip(q, 40)}", got "${clip(a, 60)}"`,
+    gist: actionGist(kind, `asked "${clip(q, 40)}", got "${clip(a, 60)}"`),
     ...(path ? { path } : {}),
   });
 };
@@ -1367,6 +1368,9 @@ async function answerRequest(
   const stages = new AnswerStages();
   onText = trackAnswer(onText); // "repeat that"
   const status = opts?.onStatus ?? (() => {});
+  // The tool that ran for this request: its own name is what the recent list keeps for the
+  // action, with the way back (undo-logic.ts), instead of a bare "result".
+  let ranToolName: string | undefined;
   const noteAction = (q: string, a: string) => {
     recordReply(q, a);
     recordExchange({
@@ -1374,6 +1378,7 @@ async function answerRequest(
       a,
       offRecord,
       routine: !!opts?.routine,
+      ...(ranToolName ? { kind: ranToolName } : {}),
     });
   };
   const done = (text: string, link?: AnswerResult['link'], card?: ResultCard): AnswerResult => {
@@ -2160,6 +2165,7 @@ async function answerRequest(
             gathered: gathered?.map((i) => ({ path: i.path!, name: i.name ?? '', mime: i.mime })),
           },
         }).catch(() => null);
+        if (outcome) ranToolName = fill.tool;
         // Timed for the handoff choice (tasks-logic.ts handOff), unless a person's tap was in it.
         if (outcome && !opts?.agentStep && cardsAsked() === cardsThen)
           recordStep(fill.tool, Date.now() - ranAt);
@@ -2453,6 +2459,7 @@ async function answerRequest(
     appNotes +
     (aboutApp ? aboutAppNow(aboutTopic, undefined, aboutSetting) : '') +
     (opts?.where ? `${opts.where}\n` : '') +
+    (offRecord ? '' : noActionNote(referents, Date.now(), !!ranToolName)) +
     (offRecord ? OFF_RECORD_NOTE : '');
   // A camera frame answers the question: unrelated notes would only pull the model away from it
   // ("I have no information about what you saw"), so they stay out of the prompt.

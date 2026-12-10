@@ -109,7 +109,12 @@ import {
 import { numbersFromRequest } from './answer-check';
 import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
 import { translateRefusal } from '@/integrations/translate';
-import { addedThings, namedList, withListMark } from '@/integrations/reminders-logic';
+import {
+  addedThings,
+  namedList,
+  reminderRequest,
+  withListMark,
+} from '@/integrations/reminders-logic';
 import type { FindRequest } from './phone-search';
 import { lookArgs, type LookArgs } from '@/memory/recall-logic';
 import type { Measure } from '@/memory/ambient-logic';
@@ -798,7 +803,7 @@ async function toolOutcome(
       // iPhone with Apple Reminders chosen: added there; else Sidekick's own list, as before.
       const apple = await lazy.reminders().addToAppleReminders(str(a.what), str(a.when), now);
       if (apple) return { kind: 'plan', plan: apple };
-      return rules(`remind me to ${str(a.what)} ${str(a.when)}`);
+      return rules(reminderRequest(str(a.what), str(a.when), str(a.repeat)));
     }
     case 'todo_list':
       if (ctx.routine) return null;

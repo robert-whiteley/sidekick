@@ -274,3 +274,22 @@ export function addedThings(thing: string, question: string, now: Date): string[
   if (listed.length > given.length && given.every(among)) return listed;
   return given;
 }
+
+/** The values of a reminder's `repeat` argument and the words the reminder reader takes for them. */
+export const REMINDER_REPEATS = ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'] as const;
+const REPEAT_REQUEST: Record<string, string> = {
+  daily: 'every day',
+  weekdays: 'every weekday',
+  weekly: 'every week',
+  monthly: 'every month',
+  yearly: 'every year',
+};
+
+/**
+ * The request the reminder reader gets for a reminder tool call: the thing, the repeat (a field of
+ * its own, so recurrence is never lost in the wording) and the time.
+ */
+export function reminderRequest(what: string, when: string, repeat?: string): string {
+  const every = repeat ? REPEAT_REQUEST[repeat] : undefined;
+  return `remind me to ${what}${every ? ` ${every}` : ''} ${when}`.replace(/\s+/g, ' ').trim();
+}
