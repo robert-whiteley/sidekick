@@ -589,6 +589,7 @@ const COLD_GLOSS: Record<string, string> = {
   alarm: 'alarm clock at a clock time (wake me), or turn alarms off',
   timer: 'countdown timer for a length of time; cancel my timers',
   navigate: 'directions',
+  trip: 'links to plan a journey: flights, routes, how to get somewhere far',
   ride: 'order a taxi',
   open_app: 'open an app',
   stop_watching: 'stop a camera watch',
@@ -715,6 +716,7 @@ const SEVERAL_EXAMPLES: [string, string][] = [
   ['Find the photo of the boiler and send it to Pat', 'find_on_phone, message'],
   ['Text Ana the weather for Friday', 'weather, message'],
   ['If it snows tomorrow remind me to buy salt', 'weather, reminder'],
+  ['Quickest way to the Porto Christmas lights from here today', 'location, trip, trip'],
 ];
 
 function severalExamples(tools: ToolSpec[]): string {

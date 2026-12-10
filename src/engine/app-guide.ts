@@ -27,6 +27,15 @@ export type GuideControl = {
   /** The screen's source file, and texts in it that show the control exists as described. */
   file: string;
   marks: string[];
+  /**
+   * Where the control is, checked against the screen's layout by the test: the header's left
+   * (the Online pill, Off the record) or right (the buttons beside More), the bottom row (by the
+   * message box), a sheet or page the header opens, or the camera view. The line may only say
+   * "top left", "top right" or "bottom" for the matching place.
+   */
+  where: 'header-left' | 'header-right' | 'bottom' | 'sheet' | 'camera' | 'bar';
+  /** The control's names as the screen shows them (the t() calls there); the line must use them. */
+  labels?: string[];
   /** Not on the iPhone app (ADR 0006). */
   androidOnly?: boolean;
   /** The iPhone’s wording, when it differs: the whole line, in place of says and detail. */
@@ -34,11 +43,98 @@ export type GuideControl = {
 };
 
 const CHAT = 'src/features/ask/AskScreen.tsx';
+const ONLINE = 'src/features/ask/WebLookupUi.tsx';
 const COMPOSER = 'src/features/ask/Composer.tsx';
 const CAMERA_VIEW = 'src/features/ask/AskCameraView.tsx';
 const HEADER = 'src/features/ask/ChatHeader.tsx';
 
 export const CONTROLS: GuideControl[] = [
+  {
+    id: 'online',
+    says:
+      'Online pill (top left): tap it to switch Online lookup on or off; it reads Offline ' +
+      'when off or without internet.',
+    file: HEADER,
+    marks: ['<OnlineBadge used={webUsed} />'],
+    where: 'header-left',
+    labels: ['Online'],
+  },
+  {
+    id: 'off-record',
+    says:
+      'Off the record button (top left, beside the Online pill): while on, nothing in the ' +
+      'chat is saved, though questions still use what is remembered; tap it again to leave. ' +
+      'It is a button here, not only a setting.',
+    file: HEADER,
+    marks: [
+      "accessibilityLabel={t('Off the record')}",
+      "accessibilityHint={t('Nothing in this chat is saved while it is on')}",
+    ],
+    where: 'header-left',
+    labels: ['Off the record'],
+  },
+  {
+    id: 'speaker',
+    says: 'Spoken answers button (top right, speaker): reads answers aloud, or mutes them.',
+    file: HEADER,
+    marks: ["t('Stop speaking and mute answers')", "t('Spoken answers on. Tap to mute.')"],
+    where: 'header-right',
+  },
+  {
+    id: 'listen',
+    says:
+      'Context button (top right): Hearing listens in the background, keeps notes of ' +
+      'conversations and answers to its wake phrase; Seeing is the live camera.',
+    detail:
+      'Everything heard is turned into text on the phone; nothing is sent anywhere. It uses ' +
+      'more battery while on.',
+    file: HEADER,
+    marks: ["t('Hearing')", "t('Context')"],
+    where: 'header-right',
+    labels: ['Context', 'Hearing', 'Seeing'],
+    androidOnly: true,
+  },
+  {
+    id: 'tasks',
+    says: 'Tasks button (clock, top right): jobs running or done in the background, like deep research.',
+    file: HEADER,
+    marks: ["t('Tasks')"],
+    where: 'header-right',
+    labels: ['Tasks'],
+  },
+  {
+    id: 'menu',
+    says: 'More button (top right): Memory, Live captions (speech as large text), Settings, About.',
+    file: HEADER,
+    marks: [
+      "accessibilityLabel={t('More')}",
+      "t('Memory')",
+      "t('Live captions')",
+      "t('Settings')",
+      "t('About')",
+    ],
+    where: 'header-right',
+    labels: ['More', 'Memory', 'Live captions', 'Settings', 'About'],
+  },
+  {
+    id: 'camera',
+    says:
+      'Camera button (bottom left, hidden while text is typed): opens the camera view. The ' +
+      'round button takes a photo, which waits above the message box until Send.',
+    file: COMPOSER,
+    marks: ["accessibilityLabel={t('Camera')}"],
+    where: 'bottom',
+    labels: ['Camera'],
+  },
+  {
+    id: 'attach',
+    says:
+      'Paperclip (in the message box): attaches a file to ask about (a document, spreadsheet, ' +
+      'picture, recording, video or any file). It waits above the message box until Send.',
+    file: COMPOSER,
+    marks: ["accessibilityLabel={t('Attach a file')}"],
+    where: 'bottom',
+  },
   {
     id: 'mic',
     says:
@@ -51,39 +147,44 @@ export const CONTROLS: GuideControl[] = [
       "accessibilityLabel={t('Stop dictating')}",
       'onPressIn={(e) => onMicIn(touchAt(e))}',
     ],
+    where: 'bottom',
+    labels: ['Stop dictating'],
+  },
+  {
+    id: 'voice-chat',
+    says:
+      'Voice chat button (bottom right): talk back and forth; it listens, answers out loud ' +
+      'and listens again until stopped.',
+    file: COMPOSER,
+    marks: ["t('Voice chat')", "t('Stop voice chat')"],
+    where: 'bottom',
+    labels: ['Voice chat'],
   },
   {
     id: 'send',
     says:
-      'Send arrow (shown once there is text or an attachment): sends the message. Return makes ' +
-      'a new line. While an answer is being written a Stop button shows, which stops it; a ' +
-      'message sent then waits above the message box until the answer is finished, with Send ' +
-      'now, Edit and Remove.',
+      'Send arrow (once there is text or an attachment); Return makes a new line. While an ' +
+      'answer is written a Stop button shows; a message sent then waits above the message box ' +
+      'with Send now, Edit and Remove.',
     file: COMPOSER,
     marks: [
       "accessibilityLabel={t('Send')}",
       "accessibilityLabel={t('Stop')}",
       'It waits until this answer is finished',
     ],
-  },
-  {
-    id: 'camera',
-    says:
-      'Camera button (left of the message box; hidden while text is typed): opens the camera ' +
-      'view. The round button takes a photo, which waits above the message box until Send; ' +
-      'the cross closes the camera.',
-    file: COMPOSER,
-    marks: ["accessibilityLabel={t('Camera')}"],
+    where: 'bottom',
+    labels: ['Send', 'Stop'],
   },
   {
     id: 'camera-view',
     says:
       'The camera button opens the camera full screen for one photo. Context (top right), ' +
-      'Seeing switch: live video, so Sidekick sees what the camera sees, can answer about ' +
-      'it and can watch for things. Switch it off to stop.',
+      'Seeing switch: live video, so Sidekick sees what the camera sees and can watch for ' +
+      'things. Switch it off to stop.',
     detail: 'Video and frames stay on the phone. Filming uses battery and storage while it is on.',
     file: CHAT,
     marks: ["t('Take photo')", "accessibilityLabel={t('Close camera')}"],
+    where: 'camera',
     ios:
       'The camera button opens the camera full screen for one photo. Context (top right), ' +
       'Seeing switch: while Sidekick is open it sees what the camera sees, can answer about ' +
@@ -97,58 +198,22 @@ export const CONTROLS: GuideControl[] = [
       'video; pinch to zoom, tap to focus.',
     file: CAMERA_VIEW,
     marks: ['accessibilityLabel="Light"', 'accessibilityLabel="Film a short video"'],
-  },
-  {
-    id: 'attach',
-    says:
-      'Paperclip (in the message box): attaches a file to ask about (a document, spreadsheet, ' +
-      'picture, recording, video or any file). It waits above the message box until Send.',
-    file: COMPOSER,
-    marks: ["accessibilityLabel={t('Attach a file')}"],
-  },
-  {
-    id: 'menu',
-    says:
-      'More button (top right): Memory, Live captions (what people say, as large text), ' +
-      'Settings and About. Off the record (a chat that is not saved) is the rounded button ' +
-      'at the top left.',
-    file: HEADER,
-    marks: [
-      "accessibilityLabel={t('More')}",
-      "accessibilityLabel={t('Off the record')}",
-      "t('Memory')",
-      "t('Live captions')",
-    ],
-  },
-  {
-    id: 'speaker',
-    // No line in the prompt (its budget): Speak answers is in the settings guide.
-    file: HEADER,
-    marks: ["t('Stop speaking and mute answers')", "t('Spoken answers on. Tap to mute.')"],
-  },
-  {
-    id: 'listen',
-    says:
-      'Context button (top right): Hearing listens in the background, keeps notes of ' +
-      'conversations and answers to its wake phrase.',
-    detail:
-      'Everything heard is turned into text on the phone; nothing is sent anywhere. It uses ' +
-      'more battery while on.',
-    file: HEADER,
-    marks: ["t('Hearing')"],
-    androidOnly: true,
+    where: 'camera',
   },
   {
     id: 'settings',
     says: 'Settings: in the More button (top right).',
     file: HEADER,
     marks: ["t('Settings')"],
+    where: 'header-right',
+    labels: ['Settings', 'More'],
   },
   {
     id: 'live-badge',
     says: '',
     file: HEADER,
     marks: ["t('Seeing')"],
+    where: 'sheet',
     androidOnly: true,
   },
   {
@@ -158,6 +223,8 @@ export const CONTROLS: GuideControl[] = [
       'Read aloud speaks its words, Pick a part asks about a box dragged over it, Save keeps it.',
     file: 'src/features/ask/ScreenGrabBar.tsx',
     marks: ["title={t('Read aloud')}", "title={t('Pick a part')}", "title={t('Save')}"],
+    where: 'bar',
+    labels: ['Read aloud', 'Pick a part', 'Save'],
     androidOnly: true,
   },
   {
@@ -165,6 +232,8 @@ export const CONTROLS: GuideControl[] = [
     says: 'While Off the record is on, a line under the top bar says so; tap it to leave.',
     file: HEADER,
     marks: ["accessibilityLabel={t('Off the record. Tap to leave.')}"],
+    where: 'bar',
+    labels: ['Off the record'],
   },
 ];
 
@@ -356,10 +425,10 @@ export const CAN_DO: GuideAbility[] = [
   },
   {
     says:
-      'start directions, order a ride, search in other apps, play and control music, open ' +
-      'apps and the Camera app',
-    tools: ['navigate', 'ride', 'app_search', 'play', 'media', 'open_app', 'camera_app'],
-    ios: 'start directions, order a ride and search in other apps',
+      'start directions, plan a trip as links (flights, routes), order a ride, search in other ' +
+      'apps, play and control music, open apps and the Camera app',
+    tools: ['navigate', 'trip', 'ride', 'app_search', 'play', 'media', 'open_app', 'camera_app'],
+    ios: 'start directions, plan a trip as tappable links, order a ride and search in other apps',
   },
   {
     says:
@@ -495,7 +564,7 @@ ${abilityLines(s)
   .map((l) => `- ${l}`)
   .join('\n')}
 `;
-  const settingsPart = `Your settings and their values now (the cog button, top right, opens Settings):
+  const settingsPart = `Your settings and their values now (More, top right, then Settings):
 ${settings}
 You can change any of them when asked; a change that records, sends or deletes more asks the user to approve first.
 `;

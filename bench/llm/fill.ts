@@ -39,6 +39,18 @@ const CARD_TURN: Previous = {
 };
 const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['find_on_phone', 'Find the photo of the parking ticket I took last week'],
+  ['trip', 'Find me flights to Lisbon this Friday', { by: 'flight', to: /lisbon/i }],
+  [
+    'trip',
+    'How do I get from London to Edinburgh by train on Sunday?',
+    { by: 'transit', from: /london/i, to: /edinburgh/i },
+  ],
+  ['trip', 'Drive from here to Birmingham Airport', { by: 'drive', to: /birmingham/i }],
+  [
+    'trip',
+    'Flights tomorrow from Birmingham to Nuremberg',
+    { by: 'flight', from: /birmingham/i, to: /nuremberg|nue/i, when: /tomorrow/i },
+  ],
   ['recap', 'Give me a recap of yesterday'],
   ['research', 'Research the best heat pumps for a small flat'],
   ['reply_message', 'Reply to Ana that I will be there at six'],

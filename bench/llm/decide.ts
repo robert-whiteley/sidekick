@@ -645,6 +645,20 @@ const APP: [
   ['w2-camera-selfie', 'Open the camera so I can take a selfie', ['do:camera_app']],
   ['w2-camera-video', 'I want to film a video with my camera app', ['do:camera_app']],
   // Sidekick's own camera by asking: a shot, and the lens, zoom, flash and self-timer (made up).
+  // Journeys as links (the trip tool): far places and flights; a nearby place is still directions.
+  ['trip-flights', 'Find me flights to Lisbon on Friday', ['do:trip']],
+  ['trip-far', 'What is the quickest way to get to Edinburgh from London?', ['do:trip']],
+  [
+    'trip-leg',
+    'How do I get from Birmingham Airport to Nuremberg city centre by train?',
+    ['do:trip'],
+  ],
+  [
+    'trip-airport',
+    'Show me how to get to Gatwick airport from Brighton by public transport',
+    ['do:trip', 'do:navigate'],
+  ],
+  ['trip-near-nav', 'Navigate to the nearest petrol station', ['do:navigate']],
   ['cam2-photo', 'Take a photo', ['do:camera']],
   ['cam2-timer', 'Take a picture in ten seconds', ['do:camera']],
   ['cam2-video', 'Film a short video of this', ['do:camera']],

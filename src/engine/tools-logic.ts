@@ -125,7 +125,8 @@ export const LENS_TOOL: ToolSpec = {
   name: 'lens_search',
   desc:
     'search Google Lens with the photo to name a particular thing in it (which train, plant, ' +
-    'product, landmark) that cannot be told for sure; not for describing or reading it',
+    'product, landmark) or the place it shows, when nothing in the photo settles it; not for ' +
+    'describing or reading it',
   kind: 'action',
   args: {},
 };
@@ -638,6 +639,22 @@ export const TOOLS: ToolSpec[] = [
     args: {
       destination: req(),
       mode: oneOf(['driving', 'walking', 'transit', 'cycling']),
+    },
+  },
+  {
+    // One leg of a journey as tappable links (trip-logic.ts): a far place, which way and how, with
+    // no booking. A trip of several legs is several steps of the agent loop, one call each.
+    name: 'trip',
+    desc: 'links to plan a journey: flights for a day, routes, how to get somewhere far',
+    kind: 'info',
+    args: {
+      to: req('where to: a place, airport or station, as said'),
+      from: s('where from, or empty for here'),
+      by: {
+        ...oneOf(['any', 'flight', 'drive', 'transit', 'walk', 'cycle']),
+        desc: 'flight: search flights; drive, transit, walk or cycle: one route; any: every way',
+      },
+      when: s('today, tomorrow or a date, for a flight; empty for now'),
     },
   },
   {

@@ -66,6 +66,7 @@ import {
   questionPart,
   SYSTEM_PROMPT,
   systemPrompt,
+  PHOTO_CLUES_LINE,
   VIEW_ANSWER_LINE,
 } from './prompts';
 import type { ChatTurn } from '../../modules/sidekick-native';
@@ -2404,7 +2405,8 @@ async function answerRequest(
               ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
               : '')) +
     (other?.line ?? '') +
-    (lookNow && image ? VIEW_ANSWER_LINE : '');
+    (lookNow && image ? VIEW_ANSWER_LINE : '') +
+    (image ? PHOTO_CLUES_LINE : '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
   // Where it was asked from (a setting's page) and Off the record go with it too.

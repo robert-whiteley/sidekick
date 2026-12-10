@@ -88,11 +88,13 @@ export class ReadPlan<T> {
    * The next result to read, or null: at most [cap] per search, Wikipedia pages only while
    * [wikiLeft] Wikimedia requests are left, [max] in all.
    */
-  next(cap: number, wikiLeft: number): T | null {
+  next(cap: number, wikiLeft: number, prefer?: (x: T) => boolean): T | null {
     if (this.chosen.length >= this.max) return null;
-    const i = this.waiting.findIndex(
-      (w) => (this.perSearch.get(w.qi) ?? 0) < cap && (!w.wiki || wikiLeft > 0),
-    );
+    const ok = (w: { qi: number; wiki: boolean }) =>
+      (this.perSearch.get(w.qi) ?? 0) < cap && (!w.wiki || wikiLeft > 0);
+    // A result the caller prefers (a site not read yet) first; else the best that is allowed.
+    const i = this.waiting.findIndex((w) => ok(w) && (!prefer || prefer(w.item)));
+    if (i < 0 && prefer) return this.next(cap, wikiLeft);
     if (i < 0) return null;
     const [w] = this.waiting.splice(i, 1);
     this.perSearch.set(w.qi, (this.perSearch.get(w.qi) ?? 0) + 1);
