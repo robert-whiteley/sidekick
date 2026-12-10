@@ -430,20 +430,22 @@ flow_photo_referent() {
 flow_media_edit() {
   local fail=0
   online_on || true
-  share sk-test-sign.jpg image/jpeg
-  wait_for "^(What's in this picture\\?|Ask about it)\$" 240 || { shot media_edit_noshare; note 'media_edit: the photo did not arrive in the composer'; return 1; }
-  ask 'Remove the background' 400 || fail=1
-  shot media_edit_background
-  has 'background' || { note 'remove the background: no reply about it'; fail=1; }
-  ask 'Now make it look like a watercolour' 300 || fail=1
-  shot media_edit_watercolour
-  has 'watercolour' || { note 'watercolour: no reply about it'; fail=1; }
-  ask 'Turn it into a sticker' 300 || fail=1
-  shot media_edit_sticker
-  has 'sticker' || { note 'sticker: no reply about it'; fail=1; }
-  ask 'Draw me a fox reading a book' 300 || fail=1
+  # The edits through the app's own path (the sorter with a photo, the edit's arguments, the native
+  # edit), on a photo put where the bench reads it; each logs its edit, time and size.
+  A shell cp "$TEST/sk-test-sign.jpg" "$EXT/bench-photo.jpg" || { note 'media_edit: no bench photo'; return 1; }
+  bench 'run=photo-edit'
+  wait_log '\[photo-edit-bench\] summary' 1700 || fail=1
+  grep -aE '\[photo-edit(-bench)?\] (done|\{|summary|failed)' "$LOGS/app.log" | cut -c1-330 | sed 's/^/  app: /' | tail -40
+  local n
+  for n in sticker straighten style; do
+    grep -aq "\"got\":\"$n\",\"ok\":true" "$LOGS/app.log" || { note "media_edit: no working $n edit in the bench"; fail=1; }
+  done
+  A shell rm -f "$EXT/bench-photo.jpg"
+  # A picture asked for with no picture model: the download is offered.
+  home || true
+  ask 'Draw me a fox reading a book' 400 || fail=1
   shot media_edit_picture
-  has 'download|terms|picture model' || { note 'picture: no download offer or drawing'; fail=1; }
+  has 'download|terms|picture model' || { note 'picture: no download offer'; fail=1; }
   return $fail
 }
 
