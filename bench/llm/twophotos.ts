@@ -134,7 +134,10 @@ test('twophotos', async () => {
   }
 
   rp.finish(() => ({
-    line: `twophotos: ${frac(rows.filter((r) => r.ok).length, rows.length)} (${rows.map((r) => `${r.id} ${r.ok ? 'ok' : 'MISS'}`).join(', ')})`,
+    // The replies are in the line, so the job log shows what the model said.
+    line:
+      `twophotos: ${frac(rows.filter((r) => r.ok).length, rows.length)} (${rows.map((r) => `${r.id} ${r.ok ? 'ok' : 'MISS'}`).join(', ')})` +
+      rows.map((r) => `\n  [${r.id}] ${r.reply.replace(/\s+/g, ' ').slice(0, 600)}`).join(''),
     result: { misses: rows.filter((r) => !r.ok), rows },
   }));
 });

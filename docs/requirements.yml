@@ -3485,3 +3485,13 @@ requirements:
       - 'file: src/app/erase.tsx'
       - 'file: src/features/ask/ScreenCrop.tsx'
       - 'retest: docs/retest/feat-camera-ui.md'
+  - id: img-newest-photo-wins
+    req: 'A photo-only attachment (one photo, or a set of photos) stops being the subject once a newer photo is sent: follow-ups about the newer photo are answered from it, not from the older set. Files, documents, recordings, videos and pages stay attached until closed'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: done
+    evidence:
+      - 'file: src/engine/chat-photo-follow.ts'
+      - 'test: __tests__/chat-photo-follow-test.ts'
+      - 'file: scripts/android-emu.sh'
+    note: 'Found by the two_photos emulator flow on real photos: after two photos and then a photo of coats, "is there a red one?" was answered about the earlier house. The model answers, with real pixels, are scored by the twophotos bench (docs/BENCH.md).'

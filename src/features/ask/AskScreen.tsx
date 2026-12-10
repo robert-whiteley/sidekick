@@ -275,6 +275,7 @@ import { DARK, LIGHT } from './theme';
 import { answerKey, MAX_ANSWER_CHARS } from '@/engine/app-intents-logic';
 import { keepFromIntent } from '@/engine/intent-keep';
 import { useEntry } from './useEntry';
+import { supersededByPhoto } from '@/engine/chat-photo-follow';
 import { type SharedItem, sharedComposerText, sharedKind, watchShares } from '@/engine/share-in';
 import { isSharedBackup } from '@/backup/backup-logic';
 import {
@@ -1766,6 +1767,8 @@ export function AskScreen({
   // as the chat's attachment, shared-doc.ts); text goes into the field.
   // A second share while a file is still opening: the later one wins, whichever opens first.
   const shareTurn = useRef(latestOnly()).current;
+  /** When a single photo was last sent: a photo-only attachment from before it is not the subject. */
+  const photoSentAtRef = useRef(0);
   const openShared = useCallback(
     (item: SharedItem) => {
       const kind = sharedKind(item);
@@ -2029,7 +2032,12 @@ export function AskScreen({
     }
     // A screenshot from the assist key is for questions asked soon after, not ones much later.
     // A photo sent with this message is what it is about (a file attached earlier waits).
-    const att = photoNow || manyNow ? null : attachmentRef.current;
+    if (photoNow) photoSentAtRef.current = Date.now();
+    const onFile = attachmentRef.current;
+    // Photos only, and a newer photo sent: the follow-ups are about the newer one (its chip goes).
+    const older = !photoNow && !manyNow && supersededByPhoto(onFile, photoSentAtRef.current);
+    if (older) closeAttachment();
+    const att = photoNow || manyNow || older ? null : onFile;
     const grab =
       !att && !photoNow && screen && Date.now() - screen.at < SCREEN_MAX_AGE_MS ? screen : null;
     if (screen && !grab && !photoNow) setScreen(null);
@@ -2397,6 +2405,8 @@ export function AskScreen({
         answerQuestion(modelQ, null, onAnswerText, {
           ...opts,
           attached: true,
+          // Sent with this very message: what it is about, whatever the sorter makes of the words.
+          attachedNow: !!manyNow || !!fileNow,
           // A question answered from memory still has the file's best matching parts with it.
           fileMatches: att ? (q: string) => fileMatchesPart(att, q) : undefined,
           // What "send this" attaches: the kept file, or the picture itself (share.ts).

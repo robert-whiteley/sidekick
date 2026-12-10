@@ -1317,6 +1317,13 @@ async function answerRequest(
      */
     attached?: boolean;
     /**
+     * The attachment is sent with this message (not one kept from before): the request is about
+     * it, never answered from memory instead (build 32 / emulator: "Which of these two images is
+     * nicer to post?" with two photos sent was sorted as memory and answered "Please provide the
+     * images").
+     */
+    attachedNow?: boolean;
+    /**
      * With [attached]: the file's parts that best match a question (labelled, with its times),
      * for a question answered from memory while the file is attached (shared-doc-logic.ts).
      */
@@ -2177,7 +2184,7 @@ async function answerRequest(
       // about a shared video was sorted as memory and the next three questions about the video had
       // no video (video_files W2 to W5, 8 Dec 2026). Anything else is about the file: a question
       // about its text can read like a general one (sent to the web: emulator h2h F01, F02).
-      const away = decision.kind === 'answer' && !!decision.memory;
+      const away = !opts.attachedNow && decision.kind === 'answer' && !!decision.memory;
       if (!away) {
         console.log(`[decide] about the attached file`);
         return { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0, notTool: true };

@@ -4075,3 +4075,13 @@ Findings that came only from running the real model, and the fixes:
 Not measured on the model: Where-is-this on an unplaceable photo (Lens hand-off, visible-clues
 line): jest covers the hand-off order and the prompt line; the device rows are in
 docs/retest/agent-quality.md.
+
+## Two photos with real pixels (twophotos bench, 10 Dec 2026)
+
+Made-up pictures (a skyline at dusk, a red brick house, a door with blue, green, yellow and grey coats; bench/llm/twophotos_photos.py), the app's own chain: one note per photo, then the request with the notes and both photos shown again. Scored on content keywords. Run 48497299145 and its rerun on branch claude/two-photos-real: 5/5. The replies:
+
+- compare, "Which of these two images is nicer for me to post online, do you think?": "Photo 1 is nicer. It has a dramatic, vibrant color palette with deep purples and warm yellows, and the composition of the city skyline is very striking."
+- each, "what is in each of them": "Photo 1: A cityscape at dusk or night with numerous tall buildings illuminated with yellow lights, set against a purple and orange sky. Photo 2: A small, red wooden house with a dark roof, a blue door, and two white-framed windows, situated on a green lawn under a light blue sky with a yellow sun."
+- taste, "which one is nicer?": "Photo 1 is nicer. It has a dramatic purple and orange sky, strong vertical lines from the buildings, and a warm, glowing effect from the windows."
+- count, one photo of the coats: "There are four coats visible in the image. They are colored blue, green, yellow, and gray."
+- colours, "Is there a red one, and if not, what colours are they?": "There is no red one in the image. The colors present are blue, green, yellow, and gray."
