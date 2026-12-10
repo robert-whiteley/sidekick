@@ -289,7 +289,22 @@ export type GuideAbility = {
   /** Not on the iPhone app, or the iPhone's wording. */
   ios?: false | string;
   /** What this needs that is off or missing now, or null. */
-  needs?: (s: GuideState) => string | null;
+  needs?: (s: GuideState) => Need | null;
+};
+
+/** What stands between a feature and the user now: the kind says what to offer. */
+export const NEED_KINDS = ['download', 'permission', 'setting', 'unavailable'] as const;
+export type Need = { kind: (typeof NEED_KINDS)[number]; what: string };
+const need = (kind: Need['kind'], what: string): Need => ({ kind, what });
+
+/** A feature's state on this platform now: ready, or the kind of thing it waits for. */
+export type Capability = {
+  tool: string;
+  state: 'ready' | Need['kind'];
+  /** What the line says it does. */
+  says: string;
+  /** What is needed, when not ready. */
+  what?: string;
 };
 
 const android = (s: GuideState) => s.os === 'android';
@@ -330,7 +345,7 @@ export const CAN_DO: GuideAbility[] = [
     ios:
       'with the live camera on and Sidekick open: say what it sees now, and watch for ' +
       'something and say when it appears',
-    needs: (s) => (s.liveCamera ? null : 'the live camera is off now'),
+    needs: (s) => (s.liveCamera ? null : need('setting', 'the live camera is off now')),
   },
   {
     says:
@@ -344,21 +359,27 @@ export const CAN_DO: GuideAbility[] = [
       'with action items when asked',
     tools: ['listening', 'name_voice'],
     ios: false,
-    needs: (s) => (s.listening ? null : 'Listen is off now'),
+    needs: (s) => (s.listening ? null : need('setting', 'Listen is off now')),
   },
   {
     says: 'draw a new picture on the phone',
     tools: ['make_picture'],
     ios: false,
     needs: (s) =>
-      s.pictureModel ? null : 'the picture model is not downloaded: Settings → Make pictures',
+      s.pictureModel
+        ? null
+        : need(
+            'download',
+            'needs a one-time 0.7 GB download, not done: offer it (Settings → Make pictures)',
+          ),
   },
   {
     says:
       "find a photo or file in the phone's gallery and chosen folders, say what it shows, " +
       'then share, rename, move, delete or open it',
     tools: ['find_on_phone', 'file_action'],
-    needs: (s) => (s.phoneSearch ? null : 'Phone search is off: Settings → Phone search'),
+    needs: (s) =>
+      s.phoneSearch ? null : need('setting', 'Phone search is off: Settings → Phone search'),
   },
   {
     says: 'make files (PDF, Word, spreadsheet, slides, calendar, CSV and more)',
@@ -395,7 +416,9 @@ export const CAN_DO: GuideAbility[] = [
     ],
     ios: 'write messages and emails for the user to send, phone someone, give a contact’s number, and add, change or delete a contact',
     needs: (s) =>
-      android(s) && !s.messages ? 'reading messages is off: Settings → Connections' : null,
+      android(s) && !s.messages
+        ? need('permission', 'reading messages is off: Settings → Connections')
+        : null,
   },
   {
     says:
@@ -416,7 +439,10 @@ export const CAN_DO: GuideAbility[] = [
       'read, add, move and delete calendar events, set reminders and to-dos (in the ' +
       'iPhone’s Reminders app when chosen in Settings → Connections), read, tick off, ' +
       'change and delete them, and say birthdays',
-    needs: (s) => (s.calendar ? null : 'the calendar is not connected: Settings → Connections'),
+    needs: (s) =>
+      s.calendar
+        ? null
+        : need('permission', 'the calendar is not connected: Settings → Connections'),
   },
   {
     says: 'routines: do something later or regularly, such as every morning or when a message comes',
@@ -458,7 +484,10 @@ export const CAN_DO: GuideAbility[] = [
     tools: ['health'],
     needs: (s) =>
       s.health === false
-        ? 'not in this version on Android; only today’s and yesterday’s steps, from the step counter'
+        ? need(
+            'unavailable',
+            'not in this version on Android; only today’s and yesterday’s steps, from the step counter',
+          )
         : null,
   },
   {
@@ -466,7 +495,10 @@ export const CAN_DO: GuideAbility[] = [
       'smart home through the user’s own Home Assistant box (no cloud): say device states, ' +
       'switch lights and heating, set values, run scenes',
     tools: ['smart_home'],
-    needs: (s) => (s.smartHome ? null : 'off until set up in Settings → Connections → Smart home'),
+    needs: (s) =>
+      s.smartHome
+        ? null
+        : need('setting', 'off until set up in Settings → Connections → Smart home'),
   },
   {
     says: 'exact sums, unit conversions, dates and the time in other places',
@@ -485,18 +517,21 @@ export const CAN_DO: GuideAbility[] = [
       'say where the user is, the nearest town or city, where they were and where they ' +
       'parked, name places, and the weather forecast',
     tools: ['location', 'name_place', 'weather'],
-    needs: (s) =>
-      [
+    needs: (s) => {
+      const what = [
         s.locationMemory ? null : 'location memory is off',
         s.online ? null : 'the weather needs Online lookup, which is off',
       ]
         .filter(Boolean)
-        .join('; ') || null,
+        .join('; ');
+      return what ? need('setting', what) : null;
+    },
   },
   {
     says: 'look things up online and research a topic into a short report with sources',
     tools: ['research'],
-    needs: (s) => (s.online ? null : 'Online lookup is off; it can be switched on by asking'),
+    needs: (s) =>
+      s.online ? null : need('setting', 'Online lookup is off; it can be switched on by asking'),
   },
   {
     says:
@@ -515,10 +550,26 @@ export function abilityLines(s: GuideState): string[] {
     if (s.os === 'ios' && a.ios === false) continue;
     const says = s.os === 'ios' && typeof a.ios === 'string' ? a.ios : a.says;
     const needs = a.needs?.(s);
-    const line = needs ? `${says} (${needs})` : says;
+    const line = needs ? `${says} (${needs.what})` : says;
     out.push(a.detail ? `${line}. ${a.detail}` : line);
   }
   return out;
+}
+
+/**
+ * The capability of every tool on this platform now, from CAN_DO (one line holds each tool) and
+ * the state read at runtime: the one place that says whether "can you …?" is a yes, a yes after
+ * a download, permission or switch, or a no here. A new tool is listed once in CAN_DO and
+ * appears in the guide and here; a test fails for any tool without a line.
+ */
+export function capability(tool: string, s: GuideState): Capability | null {
+  const a = CAN_DO.find((x) => x.tools.includes(tool));
+  if (!a) return null;
+  if (s.os === 'ios' && a.ios === false)
+    return { tool, state: 'unavailable', says: a.says, what: 'not on the iPhone app' };
+  const says = s.os === 'ios' && typeof a.ios === 'string' ? a.ios : a.says;
+  const n = a.needs?.(s);
+  return n ? { tool, state: n.kind, says, what: n.what } : { tool, state: 'ready', says };
 }
 
 /** What the iPhone app leaves out, said so the model doesn't offer it. */
@@ -575,7 +626,7 @@ You can change any of them when asked; a change that records, sends or deletes m
   return `About this app (you are Sidekick; this is how you really work, for questions about yourself):
 It runs on the phone; nothing is sent anywhere unless Online lookup or a connection is switched on.
 ${body}Now: ${state}.${ios ? `\n${IOS_LIMITS}` : ''}
-Answer the question about the app from this only, briefly, in plain words for someone who is not technical, and say where to tap. Asked what you can do, give a few things that fit, not the whole list; if this chat already gave some, go on with others. Asked which setting to change, name it, say what it is now and offer to change it. If it is not covered here, say you don't know rather than guess.
+Answer the question about the app from this only, briefly, in plain words for someone who is not technical, and say where to tap. Asked what you can do, give a few things that fit, not the whole list; if this chat already gave some, go on with others. Asked if you can do something: yes if listed; if it needs a download or switch, say yes, what it needs, and offer to do it. Asked which setting to change, name it, say what it is now and offer to change it. If it is not covered here, say you don't know rather than guess.
 `;
 }
 

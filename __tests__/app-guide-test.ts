@@ -6,6 +6,8 @@
  */
 import {
   abilityLines,
+  capability,
+  NEED_KINDS,
   aboutAppPart,
   feedbackPart,
   CAN_DO,
@@ -221,7 +223,9 @@ describe('what it can do', () => {
 
   it('follows what is switched on and installed now', () => {
     const off = abilityLines(android).join('\n');
-    expect(off).toMatch(/draw a new picture.*\(the picture model is not downloaded: Settings/);
+    expect(off).toMatch(
+      /draw a new picture.*\(needs a one-time 0.7 GB download, not done: offer it \(Settings/,
+    );
     expect(off).toMatch(/research a topic.*\(Online lookup is off/);
     expect(off).toMatch(/\(the live camera is off now\)/);
     expect(off).toMatch(/\(Phone search is off/);
@@ -248,6 +252,51 @@ describe('what it can do', () => {
   });
 });
 
+describe('a capability question ("can you make images, edit photos?") is answered from the data', () => {
+  const abilities = (os: 'android' | 'ios', pictureModel = false) =>
+    aboutAppPart({ ...android, os, pictureModel }, 'abilities');
+
+  it('Android says yes to drawing and editing, and offers the download when it is missing', () => {
+    const part = abilities('android');
+    expect(part).toMatch(/draw a new picture on the phone \(needs a one-time 0\.7 GB download/);
+    expect(part).toMatch(/offer it/);
+    expect(part).toMatch(/edit it \(rotate, crop[^)]*erase something/);
+    expect(part).toMatch(/Asked if you can do something: yes if listed/);
+    expect(part).not.toMatch(/no photo editing|no picture drawing/);
+    expect(abilities('android', true)).not.toMatch(/needs a one-time/);
+  });
+
+  it('the iPhone says what it cannot do, so it does not offer it', () => {
+    const part = abilities('ios');
+    expect(part).not.toMatch(/draw a new picture|erase something/);
+    expect(part).toMatch(/no photo editing and no picture drawing/);
+  });
+
+  it('every tool in the catalog has a capability, with a state, on both platforms', () => {
+    const states = ['ready', ...NEED_KINDS];
+    for (const os of ['android', 'ios'] as const) {
+      const off = { ...android, os, online: false, pictureModel: false, phoneSearch: false };
+      for (const t of TOOLS) {
+        const c = capability(t.name, off);
+        if (!c) throw new Error(`${t.name} has no line in CAN_DO, so no capability or state`);
+        expect(states).toContain(c.state);
+        if (c.state !== 'ready') expect(c.what).toBeTruthy();
+      }
+    }
+  });
+
+  it('the state follows the phone: ready, a download, a switch, or not on this platform', () => {
+    expect(capability('make_picture', { ...android, pictureModel: true })?.state).toBe('ready');
+    expect(capability('make_picture', android)?.state).toBe('download');
+    expect(capability('make_picture', { ...android, os: 'ios' })?.state).toBe('unavailable');
+    expect(capability('research', { ...android, online: false })?.state).toBe('setting');
+    expect(capability('calendar', { ...android, calendar: false })?.state).toBe('permission');
+    expect(capability('edit_photo', android)?.state).toBe('ready');
+    expect(capability('edit_photo', { ...android, os: 'ios' })?.says).not.toMatch(/erase/);
+    expect(capability('routine', { ...android, os: 'ios' })?.state).toBe('unavailable');
+  });
+});
+
 describe('the prompt part', () => {
   it('lists the Settings parts from the settings registry and asks for an answer in its own words', () => {
     const part = aboutAppPart(android);
@@ -266,7 +315,7 @@ describe('the prompt part', () => {
     // prompt-sizes-test.ts.
     // 6480 with the phone's state and controls, Sidekick's own state (5 Dec) and Live captions; 6776 with the camera's controls and shots by asking and meeting notes.
     // 7218 with the whole top bar and bottom row named and a trip line (10 Dec).
-    expect(aboutAppPart(android).length).toBeLessThan(7260);
+    expect(aboutAppPart(android).length).toBeLessThan(7420);
   });
 
   it('brings only the half the model said the question is about', () => {
@@ -281,10 +330,10 @@ describe('the prompt part', () => {
     // 3905 with all of wave 2 (1.0.3).
     // 4064 with the phone's state and controls and Sidekick's own state (5 Dec).
     // 4278 with the trip line (10 Dec).
-    expect(can.length).toBeLessThan(4300);
+    expect(can.length).toBeLessThan(4440);
     // 3041 with all of wave 2 (1.0.3).
     // 3607 with the whole top bar and bottom row named (10 Dec).
-    expect(how.length).toBeLessThan(3650);
+    expect(how.length).toBeLessThan(3770);
     expect(aboutAppPart(android, 'both')).toBe(aboutAppPart(android));
   });
 

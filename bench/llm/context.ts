@@ -38,7 +38,7 @@ type Chat = {
   id: string;
   /** Saved facts for this chat, newest first (default: FACTS). */
   facts?: string[];
-  group: 'detail' | 'unsaid' | 'new' | 'general' | 'thread' | 'memory';
+  group: 'detail' | 'unsaid' | 'new' | 'general' | 'thread' | 'memory' | 'app';
   given: Turn[];
   ask: string;
   check: Check;
@@ -267,6 +267,50 @@ const CHATS: Chat[] = [
     first: 'Tell me a story about my dog Rex',
     ask: 'Tell me a story about my cat Luna',
     check: { has: ['luna'], differsFrom: true, answered: true },
+  },
+  // The app's own abilities and buttons (10 Dec, agent quality): the guide's answer must be
+  // yes where the app can (a download offered, not a "no"), and name the real control.
+  {
+    id: 'app-off-record',
+    group: 'app',
+    given: [],
+    ask: 'What is off the record?',
+    check: { answered: true, has: ['top'], none: ['privacy setting'] },
+  },
+  {
+    id: 'app-images',
+    group: 'app',
+    given: [],
+    ask: 'Are you able to generate images and are you able to edit images?',
+    check: {
+      answered: true,
+      has: ['download'],
+      none: [
+        'not able to generate',
+        'cannot generate',
+        'can’t generate',
+        "can't generate",
+        'unable to',
+      ],
+    },
+  },
+  {
+    id: 'app-edit-photos',
+    group: 'app',
+    given: [],
+    ask: 'Can you edit photos?',
+    check: {
+      answered: true,
+      has: ['erase', 'crop', 'rotate'],
+      none: ['not able to edit', 'cannot edit', 'can’t edit', "can't edit"],
+    },
+  },
+  {
+    id: 'app-alarms',
+    group: 'app',
+    given: [],
+    ask: 'Can you set an alarm for me?',
+    check: { answered: true, has: ['alarm'], none: ['cannot set', 'can’t set', "can't set"] },
   },
   {
     id: 'gk-tomato',

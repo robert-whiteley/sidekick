@@ -193,7 +193,7 @@ const BUDGETS: Budget[] = [
     name: 'app guide, both parts (only for a question about the app)',
     text: aboutAppPart(guide),
     // 10 Dec (agent quality): +442 characters: the top bar and bottom row named as they are (Online pill, Off the record, spoken answers, Context, Tasks, More; voice chat), and trips as links; bench in docs/BENCH.md "Agent quality, 10 Dec".
-    chars: 7360,
+    chars: 7540,
     date: '2026-12-10',
     why:
       '6,773 characters (6,562 before the camera’s lines, 5 Dec) with everything switched off (its longest), all of wave 2 merged for ' +
@@ -203,7 +203,7 @@ const BUDGETS: Budget[] = [
     name: 'app guide, what it can do',
     text: aboutAppPart(guide, 'abilities'),
     // 10 Dec (agent quality): +40 characters: trips as links; bench in docs/BENCH.md "Agent quality, 10 Dec".
-    chars: 4420,
+    chars: 4580,
     date: '2026-12-10',
     why: '4,282 characters (4,194 before the camera’s lines, 5 Dec) with everything switched off (1.0.3); also limited in app-guide-test.ts.',
   },
@@ -211,7 +211,7 @@ const BUDGETS: Budget[] = [
     name: 'app guide, buttons and screens',
     text: aboutAppPart(guide, 'controls'),
     // 10 Dec (agent quality): +402 characters: the Online pill, Off the record, spoken answers, Tasks and Voice chat buttons, which the model had no line for (it sent the user to Privacy settings for Off the record); bench in docs/BENCH.md "Agent quality, 10 Dec".
-    chars: 3620,
+    chars: 3770,
     date: '2026-12-10',
     why: '3,158 characters (3,041 before the camera view’s buttons, 5 Dec); also limited in app-guide-test.ts.',
   },
