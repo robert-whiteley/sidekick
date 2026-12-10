@@ -745,6 +745,10 @@ test('context', async () => {
             a: r.a.replace(/\s+/g, ' ').slice(0, 230),
           })),
         rows,
+        // The app's own questions, whole in the log (a cloud session cannot fetch artefacts).
+        log: rows
+          .filter((r) => r.group === 'app' && r.mode === 'kept')
+          .map((r) => `transcript ${r.id} [${r.route}] Q: ${r.q} A: ${r.a.replace(/\s+/g, ' ')}`),
       },
     };
   });
