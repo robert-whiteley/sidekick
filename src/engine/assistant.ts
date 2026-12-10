@@ -143,7 +143,14 @@ import { latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
 import { askWithCloserLooks, askWithoutLooks } from './closer-look';
-import { bundlePrompt, lookArgs, type LookArgs, otherViewLine } from '@/memory/recall-logic';
+import {
+  asksToSee,
+  bundlePrompt,
+  clockText,
+  lookArgs,
+  type LookArgs,
+  otherViewLine,
+} from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
@@ -319,6 +326,8 @@ let lastExchange: { q: string; a: string } | undefined;
  * in the next request, ahead of any older picture memory may hold. Cleared by a new chat.
  */
 let lastUsedPicture = false;
+/** What the last camera look was about ("the towel"): "show me the image of it" finds it again. */
+let lastLookThing = '';
 /** What the chat dealt with lately (photo, file, answer, tool reply), for "that" and "it". */
 let referents: Referent[] = [];
 const noteReferent = (kind: string, q: string, a: string, offRecord: boolean, path?: string) => {
@@ -547,6 +556,7 @@ export function forgetConversation() {
   prepareChat({ system: answerSystem(), turns: [] });
   lastExchange = undefined;
   lastUsedPicture = false;
+  lastLookThing = '';
   referents = [];
   lastAction = undefined;
 }
@@ -566,6 +576,7 @@ export function startNewChat(now = Date.now()) {
   prepareChat(chatPrompt(c.state));
   lastExchange = undefined;
   lastUsedPicture = false;
+  lastLookThing = '';
   referents = [];
   lastAction = undefined;
   offRecordStarted = false;
@@ -1826,7 +1837,7 @@ async function answerRequest(
       );
       // "tomorrow 09:00" → "tomorrow at 09:00"
       const due = reminder.repeat
-        ? `${repeatLabel(reminder.repeat)} at ${new Date(reminder.dueAt!).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
+        ? `${repeatLabel(reminder.repeat)} at ${clockText(reminder.dueAt!)}`
         : formatDue(reminder, new Date()).replace(/ (\d{1,2}[:.]\d{2}\D*)$/, ' at $1');
       const what = reminder.title.charAt(0).toLowerCase() + reminder.title.slice(1);
       return {
@@ -2246,6 +2257,21 @@ async function answerRequest(
     !photoNow && lastPhotoWanted && !chatPic ? await latestPhoto().catch(() => null) : null;
   const lastPhotoPath = chatPic ? chatPic.path : lastShot ? keptFile(lastShot.photoPath) : null;
   const lastPhotoAt = chatPic?.at ?? lastShot?.at ?? 0;
+  // "Show me the image of it" after a look: the kept frames are searched again for what the last
+  // look was about, never answered from whichever picture the chat used last (owner phone test,
+  // 10 Dec: "I cannot show you an image of the towel because the current image is trees").
+  const showNow = asksToSee(question) && !photoNow && !opts?.routine && !opts?.part;
+  if (showNow && (lookNow || lastLookThing)) {
+    lookNow = true;
+    lookWanted = {
+      ...lookWanted,
+      thing: lookWanted.thing.trim() || lastLookThing,
+      earlier: true,
+      show: lookWanted.show,
+    };
+    lastPhotoWanted = false;
+    memoryWanted = false;
+  }
   // A reply to an exchange about a picture is about that picture (chat-photo-follow.ts): the
   // camera's timeline and memory are not searched, and its pixels are read again below.
   if (
@@ -2256,6 +2282,7 @@ async function answerRequest(
       photoNow: !!photoNow,
       liveCamera: liveNow(),
       isolated: !!(opts?.routine || opts?.part),
+      asksToSee: showNow,
     })
   ) {
     if (lookNow || memoryWanted)
@@ -2432,7 +2459,7 @@ async function answerRequest(
   const seenText = ocrPromptLine(withDistances(ocrText)) + codePromptLine(codes);
   const recallPart =
     (lastPhotoPath
-      ? `The attached image is the last photo taken in this app, at ${new Date(lastPhotoAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
+      ? `The attached image is the last photo taken in this app, at ${clockText(lastPhotoAt)}. Answer from it.\n`
       : kept
         ? kept.line
         : chatShot
@@ -2626,6 +2653,7 @@ async function answerRequest(
   }
   const { stats, web, webQuery } = looked;
   if (lookNow) {
+    if (lookWanted.thing.trim()) lastLookThing = lookWanted.thing.trim();
     stages.mark('answer');
     console.log(`[stages] ${stages.text(stats.ttftMs)}`);
   }
