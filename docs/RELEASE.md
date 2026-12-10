@@ -34,6 +34,7 @@ Nothing here costs money. EAS free plan: up to 15 Android cloud builds (expo.dev
 ## B. Claude steps (each release)
 
 1. `scripts/release.sh check`: typecheck, lint and tests; store text lengths; no secret files tracked; legal texts in sync; quick fixes never check automatically (`updates.checkAutomatically` must be `NEVER`; the app checks only when "Get quick fixes" is on).
+1a. **Expectations bench, before every release.** `gh workflow run model-benches.yml --ref main -f bench=expect` (about 25 minutes, three parts) and read its score line and misses: the owner's standing rule is that the app works in every way a person expects of an assistant (examples are classes, not one-offs; `docs/research/expected-behaviours.md`). Note the pass rate per group in the release notes' working file and in the matching `docs/requirements.yml` items (`app-expect-*`). A group that fell since the last release is fixed by class, or the release waits; a new class the owner reports is added to `bench/answers/expect-scenarios.ts` first, then fixed. Run `-f bench=decide,fill,context,agent` the same way if the change touched the sorter, tools or prompts.
 2. Write plain-words notes (one change per line) and run `scripts/release.sh bump --version 1.0.1 --notes notes.txt --real`. This adds the entry to `src/content/changelog.ts` (shown in the app under What's new, once after the update) and sets `app.json` version. Commit, PR, merge.
 3. Verify on the test phone first (preview build or dev build). Report what was checked on the device.
 4. `scripts/release.sh ship --real`:
