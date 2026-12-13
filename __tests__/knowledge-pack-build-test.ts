@@ -241,6 +241,7 @@ describe('the dictionary text is never a broken fragment', () => {
     '# {{senseid|en|x}} {{lb|en|informal|and|dated}} A thing,, with {{unknown template|x}} gaps.',
     '# {{ng|en|x}}.',
     '# {{lb|en|rare}} .',
+    '# The River Went{{,}}. It is long.',
     '# {{plural of|en|fox}}',
     '# {{inflection of|en|run||3|s|pres|ind}}',
   ];
