@@ -61,6 +61,13 @@ FORM_ALIASES = {
     "comp of": "comparative of", "dim of": "diminutive of", "aug of": "augmentative of",
     "gerund of": "gerund of", "abbrev of": "abbreviation of", "abbr of": "abbreviation of",
     "init of": "initialism of", "acro of": "acronym of", "short for": "short for", "clipping of": "clipping of",
+    "syn of": "synonym of", "init  of": "initialism of", "syn  of": "synonym of", "abbr  of": "abbreviation of",
+    "alt sp of": "alternative spelling of", "alt spelling of": "alternative spelling of",
+    "alt case of": "alternative letter-case form of", "alt case form of": "alternative letter-case form of",
+    "alternative case form of": "alternative letter-case form of", "alternative  case form of": "alternative letter-case form of",
+    "obs form of": "obsolete form of", "obs sp of": "obsolete spelling of", "contr of": "contraction of",
+    "missp of": "misspelling of", "dmissp of": "deliberate misspelling of", "clip of": "clipping of",
+    "ellip of": "ellipsis of", "dial form of": "dialectal form of", "rare sp of": "rare spelling of",
 }
 
 
@@ -70,7 +77,13 @@ TAGS = {
     "ind": "indicative", "subj": "subjunctive", "imp": "imperative", "inf": "infinitive",
     "part": "participle", "ptcp": "participle", "pasv": "passive", "act": "active", "m": "masculine",
     "f": "feminine", "n": "neuter", "nom": "nominative", "acc": "accusative", "gen": "genitive",
-    "dat": "dative", "comd": "comparative", "supd": "superlative", "comp": "comparative", "sup": "superlative",
+    "dat": "dative", "voc": "vocative", "abl": "ablative", "loc": "locative", "ins": "instrumental",
+    "spast": "simple past", "ppast": "past participle", "pp": "past participle", "ed-form": "simple past and past participle",
+    "ing-form": "present participle", "s-form": "third-person singular present", "sub": "subjunctive",
+    "cond": "conditional", "pot": "potential", "opt": "optative", "pass": "passive", "imperf": "imperfect",
+    "perf": "perfect", "plup": "pluperfect", "aor": "aorist", "def": "definite", "indef": "indefinite",
+    "c": "common-gender", "diminutive": "diminutive", "pres-part": "present participle", "past-part": "past participle",
+    "comd": "comparative", "supd": "superlative", "comp": "comparative", "sup": "superlative",
 }
 
 
@@ -80,7 +93,7 @@ dialectal nonstandard misspelling comparative superlative diminutive augmentativ
 acronym contraction clipping gerund feminine masculine neuter uncommon standard pronunciation short synonym
 letter name verb noun adjective adverb genitive possessive attributive imperative infinitive indicative
 subjunctive passive active continuous perfect progressive agent combining reduplication elongated
-alternate variant common misconstruction nonstandard euphemistic""".split())
+alternate variant common misconstruction nonstandard euphemistic ellipsis clipped compound apheretic syncopic apocopic case letter equivalent female male former deliberate less typography early modern minced oath spoonerism eggcorn censored feminist syllabic pseudo pron dialectal definite indefinite conditional potential optative imperfect pluperfect aorist vocative ablative locative instrumental nominative accusative dative comparative superlative""".split())
 
 
 def _labels(words):
@@ -110,6 +123,8 @@ SEEN_TEMPLATES = {}
 
 def _template(m):
     name, a = _args(m.group(1))
+    if name == ",":
+        return ","
     SEEN_TEMPLATES[name] = SEEN_TEMPLATES.get(name, 0) + 1
     # Short names of the "form of" templates, spelled out before anything else reads the name.
     if name.startswith("en-") and name.endswith(" of"):
@@ -141,9 +156,13 @@ def _template(m):
         if len(a) > 2 and _LANG.match(a[0]):
             lemma = a[1]
         tags = [TAGS.get(t, t) for t in a[3:] if t and t not in (";", "_")]
-        return f"{' '.join(tags)} of {lemma}" if tags else f"inflection of {lemma}"
+        # A tag that is neither known nor a plain word ("spast", "ed-form" were such) would show
+        # as a fragment: the entry then says only that it is an inflected form.
+        if tags and all(t in FORM_WORDS or t in TAGS.values() or t.replace("-", " ") in TAGS.values() for t in tags):
+            return f"{' '.join(tags)} of {lemma}"
+        return f"inflected form of {lemma}"
     if name.endswith(" of") and a:
-        word = a[1] if len(a) > 1 and _LANG.match(a[0]) else a[0]
+        word = (a[1] if len(a) > 1 and _LANG.match(a[0]) else a[0]).replace(",", ", ")
         # Only a name made of whole words is shown as it is; any other short name ("spast of")
         # reads as the plain "form of", never as a fragment.
         if all(w in FORM_WORDS for w in re.split(r"[ -]", name)):

@@ -230,6 +230,10 @@ describe('the dictionary text is never a broken fragment', () => {
     '# {{en-simple past of|go}}',
     '# {{pastpart of|en|eat}}',
     '# {{zzq of|en|run}}',
+    '# {{infl of|en|go||spast}}',
+    '# {{infl of|en|wend||ed-form}}',
+    '# {{inflection of|en|x||zork}}',
+    '# {{comparative of|en|good,well}}',
     '# {{lb|en|nonstandard|,|dialectal}} A thing.',
     '# {{lb|en|_|archaic|,|,|rare}} A thing.',
     '# {{lb|en|UK|_|slang}}, {{q|}} A thing.',
@@ -261,7 +265,11 @@ print(json.dumps(out))
     expect(defs).toContain('third-person singular present indicative of run');
     expect(defs).toContain('past participle of eat');
     expect(defs).toContain('form of run');
-    expect(defs.join('|')).not.toMatch(/spast|pastpart|zzq/);
+    expect(defs).toContain('simple past of go');
+    expect(defs).toContain('simple past and past participle of wend');
+    expect(defs).toContain('inflected form of x');
+    expect(defs).toContain('comparative of good, well');
+    expect(defs.join('|')).not.toMatch(/spast|pastpart|zzq|ed-form|zork/);
   });
   it('has no doubled commas, empty brackets or stray punctuation, and drops empty senses', () => {
     for (const d of defs) {
