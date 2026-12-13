@@ -267,6 +267,12 @@ const LIBRARY: Example[] = [
       '{"tool":"trip","do":"Public transport from the school to Gatwick"}',
     ],
   ),
+  // Several kinds of errand in one request: one links step for each kind, in the order asked.
+  ex('Find me a hotel in Seville for Saturday night, a tapas place nearby, and flamenco tickets', [
+    '{"tool":"links","do":"A hotel in Seville for Saturday night"}',
+    '{"tool":"links","do":"A tapas restaurant in Seville"}',
+    '{"tool":"links","do":"Tickets for a flamenco show in Seville"}',
+  ]),
 ];
 
 const OBSERVED: string[][] = [
@@ -290,6 +296,11 @@ const OBSERVED: string[][] = [
   ['"Reminder set"'],
   ['"Drive: link ready"', '"Flights: links ready"', '"Public transport: link ready"'],
   ['"Drive: link ready"', '"Walk: link ready"', '"Public transport: link ready"'],
+  [
+    '"Hotels in Seville: links ready"',
+    '"Restaurants in Seville: links ready"',
+    '"Events: links ready"',
+  ],
 ];
 
 export const AGENT_LIBRARY: Example[] = LIBRARY.map((e, i) => ({ ...e, obs: OBSERVED[i] }));
