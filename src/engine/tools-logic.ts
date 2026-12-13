@@ -1073,7 +1073,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Read from the offline rules in holidays-logic.ts: no list is downloaded.
     name: 'holidays',
-    desc: 'public holidays: when one falls, the next ones',
+    desc: 'public and bank holidays: when one falls, the next ones (known on the phone, not a lookup)',
     kind: 'info',
     args: {
       country: s('empty: here'),
@@ -1084,7 +1084,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Worked out on the phone from the position and the date (sky-logic.ts).
     name: 'sun_moon',
-    desc: 'sunrise, sunset, how long the day is, or the moon phase',
+    desc: 'sunrise or sunset time at any place, how long the day is, the moon phase (not the forecast)',
     kind: 'info',
     args: {
       what: oneOf(['sun', 'moon'], true),
@@ -1095,13 +1095,13 @@ export const TOOLS: ToolSpec[] = [
   {
     // Online lookup only, and only when asked: no polling (live-info.ts).
     name: 'trending',
-    desc: 'what is trending',
+    desc: 'what is trending or most read now (not the news)',
     kind: 'info',
     args: {},
   },
   {
     name: 'alerts',
-    desc: 'severe-weather warnings, earthquakes (not the forecast)',
+    desc: 'severe-weather warnings and watches, earthquakes (not the forecast)',
     kind: 'info',
     args: {
       what: oneOf(['weather', 'earthquakes'], true),
