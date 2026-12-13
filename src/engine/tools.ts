@@ -32,6 +32,7 @@ import {
   parseFillReply,
   splitSharedContact,
   rangePrompt,
+  fillTokens,
   ROUTER_SYSTEM,
   TO_USER,
   toolByName,
@@ -1443,7 +1444,7 @@ export async function fillTool(
     error?: string;
   };
   const tryOnce = async (p: string): Promise<Try> => {
-    const reply = await ask(p, ROUTER_SYSTEM, 140).catch(() => '');
+    const reply = await ask(p, ROUTER_SYSTEM, fillTokens(tool)).catch(() => '');
     const call = parseFillReply(reply, tool);
     if (!call) return { reply, error: 'unparsed' };
     if (call.tool === 'none') return { reply, none: true };

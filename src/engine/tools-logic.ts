@@ -1011,7 +1011,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'calculate',
-    desc: 'work out a sum exactly (+ - * / ^ % sqrt and brackets)',
+    desc: 'work out one sum exactly (+ - * / ^ % sqrt and brackets)',
     kind: 'info',
     args: { expression: req('the sum in symbols, e.g. (17*23)+4 or 15%*240') },
   },
@@ -1051,7 +1051,7 @@ export const TOOLS: ToolSpec[] = [
     // Offered last among the exact-work tools: calculate, convert and date are tried first. The
     // model writes the code; the phone runs it in a sandbox with no network or files (sandbox.ts).
     name: 'run_js',
-    desc: 'when calculate, convert and date cannot: exact work that takes a few lines of JavaScript (lists of numbers, big sums, primes, many dates or units at once); the phone runs your code',
+    desc: 'exact work that is more than one sum: counting, primes, sequences, the digits of a big power, a whole list of numbers, dates or units; you write a few lines of JavaScript and the phone runs them',
     kind: 'info',
     args: {
       code: req('JavaScript; its last expression is the answer'),
@@ -1362,6 +1362,9 @@ export function catalogText(tools: ToolSpec[]): string {
     })
     .join('\n');
 }
+
+/** The most the model may write to fill a tool's arguments: a few lines of code take more than a name. */
+export const fillTokens = (tool: string) => (tool === 'run_js' ? 400 : 140);
 
 export const ROUTER_SYSTEM =
   "You pick the phone assistant's tool for a request. Reply with one JSON object only, no other text.";

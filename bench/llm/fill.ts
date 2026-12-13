@@ -12,6 +12,7 @@ import {
   withFirstArgs,
   parseFillReply,
   splitSharedContact,
+  fillTokens,
   ROUTER_SYSTEM,
   TO_USER,
   toolByName,
@@ -46,9 +47,14 @@ const CARD_TURN: Previous = {
  * defined in it) and its answer must be [expected]: the arguments are right when the number is.
  */
 const gives = (expected: string) => (code: unknown) => {
-  const vm = jest.requireActual<{ runInNewContext: (c: string, o?: object) => string }>('vm');
+  const vm = jest.requireActual<{
+    runInNewContext: (c: string, o?: object, opts?: { timeout: number }) => string;
+  }>('vm');
   try {
-    const r = parseSandbox({ ok: true, result: vm.runInNewContext(wrapCode(String(code)), {}) });
+    const r = parseSandbox({
+      ok: true,
+      result: vm.runInNewContext(wrapCode(String(code)), {}, { timeout: 2000 }),
+    });
     return r.ok && r.text.replace(/[\s,"]/g, '') === expected;
   } catch {
     return false;
@@ -702,7 +708,7 @@ test('fill', async () => {
   for (const it of items()) {
     const ask = rp.ask(it.id);
     const tryOnce = async (p: string) => {
-      const reply = await ask(p, ROUTER_SYSTEM, 140);
+      const reply = await ask(p, ROUTER_SYSTEM, fillTokens(it.spec.name));
       const call = parseFillReply(reply, it.spec.name);
       if (!call) return { reply, error: 'unparsed' };
       if (call.tool === 'none') return { reply, error: 'none' };
@@ -743,7 +749,11 @@ test('fill', async () => {
           if (typeof x === 'function') return !(x as (v: unknown) => boolean)(v);
           return x instanceof RegExp ? !x.test(String(v ?? '')) : v !== x;
         });
-    if (off) r = { ...r, error: `${off[0]} is not ${String(off[1])}` };
+    if (off)
+      r = {
+        ...r,
+        error: `${off[0]} is not ${typeof off[1] === 'function' ? 'what the check wants' : String(off[1])}`,
+      };
     rows.push({
       id: it.id,
       q: it.q,
