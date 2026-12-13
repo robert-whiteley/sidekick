@@ -117,7 +117,7 @@ export const EDIT_TOOL: ToolSpec = {
     'grayscale, enhance (brighten), background (remove, white, a colour, blur), erase ' +
     'an object or person, upscale (bigger), sticker, straighten (degrees), ' +
     'style (watercolour, sketch, cartoon, vintage, sepia, noir). Only when asked to change the ' +
-    'photo, not questions about it',
+    'photo, not questions about it, nor keeping it for later',
   kind: 'action',
   args: {
     op: { type: 'string', values: [...EDIT_OPS], required: true },
@@ -396,7 +396,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'recap',
-    desc: 'summary of a time span or of a topic from memory, or notes of a meeting heard; not my notifications',
+    desc: 'summary of a time span or of a topic from memory, or notes of a meeting heard; not what came in while I was busy or away',
     kind: 'answer',
     args: {
       from: when('start'),
@@ -502,7 +502,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'calendar',
     // "On a day or in a week" took "What day of the week is Christmas Day?" from the date tool
     // (cloud bench, 29 Nov).
-    desc: 'say what is in my calendar: events, appointments and meetings at some time, or when one is; or brief me before one',
+    desc: 'say what is in my calendar: events, appointments and meetings at some time, or when one is; or what to know before a meeting',
     kind: 'info',
     args: {
       when: s('the day or time span as said, e.g. today, tomorrow, Friday, this week'),
@@ -1002,7 +1002,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'missed',
-    desc: 'catch me up: summary of my unread notifications (what I missed), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
+    desc: 'catch me up on what came in while I was busy or away: summary of my unread notifications (what I missed), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
     kind: 'info',
     args: {
       about: s('what to find'),
@@ -1277,7 +1277,7 @@ export const TOOLS: ToolSpec[] = [
     desc:
       'your own record of what you already added, sent, set, changed or deleted for me, and ' +
       'whether you did (a question about the past; not what I did myself or my day, not ' +
-      'something to do now)',
+      'something to do now; not what came in or happened on my phone)',
     kind: 'info',
     args: {
       from: when('start, if a time is meant'),
