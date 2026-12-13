@@ -712,12 +712,8 @@ flow_screen_text() {
   A shell cmd statusbar expand-settings >/dev/null 2>&1 || true
   sleep 6
   shot screen_text_qs
-  if has 'my screen'; then
-    tap 'my screen' || true
-  else
-    note 'the Read my screen tile is not in Quick Settings'
-    A shell cmd statusbar click-tile "$tile" >/dev/null 2>&1 || true
-  fi
+  # The panel's text is animated and not in the UI dump: the tile is the first one (top left).
+  A shell input tap 285 632
   sleep 12
   shot screen_text_read
   A shell dumpsys window | grep -a 'mCurrentFocus' | grep -q "$PKG" || { note 'the tile did not open Sidekick'; fail=1; }
