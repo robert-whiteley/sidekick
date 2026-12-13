@@ -1066,8 +1066,7 @@ export const TOOLS: ToolSpec[] = [
     kind: 'info',
     args: {
       place: s('the place the time is wanted in; leave out when it names none (the time here)'),
-      at: s('a clock time given, to convert'),
-      from: s('the place the given clock time belongs to; empty: here'),
+      at: s('a clock time given, to convert, as said with its place'),
     },
   },
   {

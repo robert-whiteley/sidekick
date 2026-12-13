@@ -12,7 +12,7 @@ export const ARGS: Record<string, Record<string, RegExp | string | number | bool
   'time-tokyo': { place: /tokyo/i },
   'time-sunrise': { what: 'sun' },
   'time-moon': { what: 'moon' },
-  'time-zone-convert': { place: /los angeles/i, from: /london/i },
+  'time-zone-convert': { place: /los angeles/i, at: /london/i },
   'places-quake': { what: 'earthquakes' },
   'places-warning': { what: 'weather' },
   'places-map-show': { app: 'maps' },

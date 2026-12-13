@@ -168,6 +168,9 @@ describe('offline tools', () => {
     expect(convertClock('9:30', 'New York', 'London', t)).toBe(
       '09:30 in New York is 14:30 in London.',
     );
+    expect(convertClock('3pm in London', '', 'Tokyo', t)).toBe(
+      convertClock('3pm', 'London', 'Tokyo', t),
+    );
     expect(convertClock('3pm', 'London', 'Nowhereville', t)).toBeNull();
     expect(convertClock('lunchtime', 'London', 'Tokyo', t)).toBeNull();
   });

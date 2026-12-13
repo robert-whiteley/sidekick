@@ -133,7 +133,14 @@ const hhmm = (mins: number) =>
   `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
 
 /** "3pm in London, in Tokyo": the clock time there, with a day shift. Null: not computable. */
-export function convertClock(at: string, from: string, to: string, now: Date): string | null {
+export function convertClock(at: string, fromPlace: string, to: string, now: Date): string | null {
+  // The clock time may carry its own place ("3pm in London"): split it off when no place is given apart.
+  let from = fromPlace;
+  const own = !from.trim() ? /^(.+?)\s+(?:in|at|for)\s+(?:the\s+)?(.+)$/i.exec(at.trim()) : null;
+  if (own && ZONES[own[2].trim().toLowerCase().replace(/^the /, '')]) {
+    at = own[1];
+    from = own[2];
+  }
   const mins = clockMinutes(at);
   const key = (p: string) => p.trim().toLowerCase().replace(/^the /, '');
   const zoneTo = ZONES[key(to)];
