@@ -710,10 +710,10 @@ flow_screen_text() {
   note "add-tile: $(A shell cmd statusbar add-tile "$tile" 2>&1 | tr '\n' ' ')"
   sleep 2
   A shell cmd statusbar expand-settings >/dev/null 2>&1 || true
-  sleep 3
+  sleep 6
   shot screen_text_qs
-  if has '^Read my screen$'; then
-    tap '^Read my screen$' || true
+  if has 'my screen'; then
+    tap 'my screen' || true
   else
     note 'the Read my screen tile is not in Quick Settings'
     A shell cmd statusbar click-tile "$tile" >/dev/null 2>&1 || true
