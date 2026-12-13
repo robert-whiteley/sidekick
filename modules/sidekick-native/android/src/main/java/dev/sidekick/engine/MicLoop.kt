@@ -64,8 +64,8 @@ object MicLoop {
   /** True while the mic loop holds the microphone (the system recogniser then answers "busy"). */
   val busy: Boolean
     get() = running && thread?.isAlive == true
-  /** Segments waiting for speech-to-text. If it ever falls this far behind, the oldest is dropped. */
-  private const val MAX_QUEUED_SEGMENTS = 8
+  /** Segments waiting for speech-to-text. Far behind only after minutes of talk; the oldest is dropped then (a line the user said in voice chat is never dropped before that). */
+  private const val MAX_QUEUED_SEGMENTS = 32
   /** The speech worker's queue: a question goes to its front (see [transcribeFirst]). */
   private val segments = LinkedBlockingDeque<Runnable>(MAX_QUEUED_SEGMENTS)
   private val worker =

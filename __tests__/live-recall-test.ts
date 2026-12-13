@@ -33,3 +33,17 @@ describe('clock text', () => {
     expect(viewLine({ at, path: 'x', role: 'feed' })).toContain('from 01:00');
   });
 });
+
+import { lookArgs, lookPlan } from '../src/memory/recall-logic';
+
+describe('one path for what was seen, now or long ago', () => {
+  test('show me the towel searches the kept frames, newest first', () => {
+    const a = lookArgs({ thing: 'towel', earlier: true });
+    expect(lookPlan(a, false)).toEqual(['search', 'verify']);
+    expect(a.order).toBe('newest');
+  });
+  test('the same words a day on take the same steps', () => {
+    const a = lookArgs({ thing: 'towel', earlier: true, when: 'yesterday' });
+    expect(lookPlan(a, true)).toEqual(['search', 'verify']);
+  });
+});

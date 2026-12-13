@@ -2080,6 +2080,7 @@ export function AskScreen({
     owedRef.current = [];
     const modelQ = withOwed(owed, q);
     let written = '';
+    let answerFailed = false;
     holdBackground();
     awaitingVoiceRef.current = false;
     const keepHistory = conversation.current.keepHistory(followUp, Date.now());
@@ -2419,8 +2420,12 @@ export function AskScreen({
           if (!r.makeFile && !r.notTool) return r;
           const a = await get();
           if (!a) {
-            onAnswerText('Stopped.');
-            return { ...r, text: 'Stopped.', notTool: undefined, makeFile: undefined };
+            // Stopped only when the person stopped it; a file that could not be read says so.
+            const said = stopReasonRef.current
+              ? 'Stopped.'
+              : 'I couldn’t read that to answer. Try sending it again.';
+            onAnswerText(said);
+            return { ...r, text: said, notTool: undefined, makeFile: undefined };
           }
           return r.makeFile ? fileFrom(a, r.makeFile) : aboutFile(a);
         });
@@ -2480,6 +2485,7 @@ export function AskScreen({
           }),
         );
         setProgress('');
+        answerFailed = true;
         announce(message);
         // A spoken question hears it too, not only a line on a screen no one may be looking at.
         if (speak) sp.finish(message);
@@ -2611,6 +2617,7 @@ export function AskScreen({
     } catch (e) {
       setSpeakingId(null);
       setProgress('');
+      answerFailed = true;
       const stopped = stopReasonRef.current ? true : undefined;
       // Stopped (Stop, Send now, talking over it): the cancelled pass is no failure to report.
       // Failed: a plain line with Retry in the bubble; the technical cause only in the local log.
@@ -2635,6 +2642,7 @@ export function AskScreen({
         question: q,
         text: written,
         stopped: stopReasonRef.current,
+        failed: answerFailed,
       });
       stopReasonRef.current = null;
       answerOver();
