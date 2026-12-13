@@ -441,6 +441,7 @@ const table: Record<string, string> = {
   'Wide camera': '広角カメラ',
   'Zoom {zoom}': 'ズーム {zoom}',
   'Drag a box over the part you want to ask about.': '質問したい部分をドラッグして囲んでください。',
+  'Remember this': '覚えておく',
 };
 
 export default table;

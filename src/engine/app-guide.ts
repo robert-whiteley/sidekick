@@ -42,7 +42,6 @@ export type GuideControl = {
   ios?: string;
 };
 
-const ONLINE = 'src/features/ask/WebLookupUi.tsx';
 const COMPOSER = 'src/features/ask/Composer.tsx';
 const CAMERA_VIEW = 'src/features/ask/AskCameraView.tsx';
 const HEADER = 'src/features/ask/ChatHeader.tsx';
@@ -239,6 +238,11 @@ export const MEMORY_TABS: { tab: string; label: string; says: string; page?: Mem
   { tab: 'you', label: 'You', says: 'facts about the user', page: 'facts' },
   { tab: 'people', label: 'People', says: 'the people heard or named', page: 'people' },
   { tab: 'todos', label: 'To-dos', says: 'reminders and to-dos', page: 'todos' },
+  {
+    tab: 'inbox',
+    label: 'Remember',
+    says: 'kept',
+  },
   { tab: 'notes', label: 'Notes', says: 'notes', page: 'notes' },
   { tab: 'timeline', label: 'Timeline', says: 'everything remembered, by time', page: 'timeline' },
   {

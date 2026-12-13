@@ -79,7 +79,9 @@ const num = (min: number, max: number, required = false, desc?: string): ArgSpec
 const when = (desc: string): ArgSpec => ({ type: 'datetime', desc });
 
 /** The note tool's choices (notes-tool.ts). */
-export const NOTE_DOS = ['new', 'find', 'append', 'change', 'delete'] as const;
+export const NOTE_DOS = ['new', 'find', 'append', 'change', 'delete', 'keep'] as const;
+/** The note tool's `of` for keep: what is kept when the words are not said (capture-tool.ts). */
+export const KEEP_OFS = ['said', 'attached', 'copied'] as const;
 /** The remember tool's choice: keep a new fact, or forget one kept (forget-tool.ts). */
 export const REMEMBER_DOS = ['remember', 'forget'] as const;
 
@@ -494,6 +496,10 @@ export const TOOLS: ToolSpec[] = [
       about: s(
         'the event’s name, only if one is named, without words like event, e.g. dentist; left out when only a day or time is asked about',
       ),
+      brief: {
+        type: 'boolean',
+        desc: 'true to prepare me for a meeting: what it is and what I have saved about it; left out to just list events',
+      },
     },
   },
   {
@@ -987,6 +993,7 @@ export const TOOLS: ToolSpec[] = [
     kind: 'info',
     args: {
       about: s('what to find'),
+      since: when('for a summary: from when, only if a time is said (this morning, since Monday)'),
       do: oneOf(['summary', 'clear', 'snooze']),
       from: s('app or person; left out for all'),
       minutes: num(1, 1440),
@@ -1212,7 +1219,7 @@ export const TOOLS: ToolSpec[] = [
     // "Make a note titled Test note…" went to Keep's share screen and stranded the user there
     // (phone, 30 Nov): notes now stay here unless that setting names an app.
     name: 'note',
-    desc: 'my notes: write one, read or search them, add to, change or delete them (I confirm deletes on a card); not a reminder, nor a fact about me to keep',
+    desc: 'my notes: write one, read or search them, add to, change or delete them (I confirm deletes on a card); keep what I sent or copied; not a reminder, nor a fact about me to keep',
     kind: 'action',
     // `do` is required and says the choice in words: with an optional `add|show|append|…`
     // (example {"do": "add"}) "Find my note about…" and "Add … to my note" each made a new note
@@ -1226,11 +1233,17 @@ export const TOOLS: ToolSpec[] = [
         required: true,
         desc:
           'new: a new note (also "add a note"); find: read or search notes; append: add words ' +
-          'to the end of one note the request names; change one; delete',
+          'to the end of one note the request names; change one; delete; keep: save something ' +
+          'for later that I sent or shared here, or copied (a picture, a link, text), as it is',
       },
       text: s('the words, as said'),
       title: s('a title, only if said'),
       about: s('which note, in a few words'),
+      of: {
+        type: 'string',
+        values: [...KEEP_OFS],
+        desc: 'to keep: said = the words I said; attached = the picture or file I sent here; copied = the text I copied',
+      },
     },
   },
   {

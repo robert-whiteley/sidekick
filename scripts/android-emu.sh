@@ -220,7 +220,7 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   language_packs)
 # language_packs is in the default list (the search group): no model needed.
 # Only by name (not in the default list): backup, interp_turns, photo_referent, expect_chat, expect_tick,
-# expect_home, expect_textsize, agent, downloads, tasks, tasks_limits, tasks_concurrency.
+# expect_home, expect_textsize, agent, downloads, tasks, tasks_limits, tasks_concurrency, capture_inbox.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
 # one before it gave. Text tools only (the emulator has no gallery photos): each ends with the second
@@ -892,6 +892,42 @@ flow_backup() {
   logged '\[backup\] format check passed' || return 1
   wait_log '\[backup\] made: ' 300
   stage 'made'
+}
+
+# The capture inbox ("Remember this", docs/retest/feat-capture.md): a written item and a shared text
+# are kept, listed in Memory with a screenshot of each stage, and asked about in the chat like any
+# memory. By name only (`Emu-Flows: capture_inbox`). The picker, the clipboard, the mic and the
+# notification listener need a phone (the retest file's [DEVICE] rows).
+flow_capture_inbox() {
+  local t fail=0
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=inbox'" >/dev/null
+  wait_for '^Remember this$' 60 || return 1
+  shot capture-inbox-empty
+  tap '^Write something to keep$' || return 1
+  type_text 'The dentist moved my check-up to Thursday 17 December at 3pm, bring the x-ray'
+  keyboard_down
+  tap '^Keep$' || return 1
+  wait_for '^Kept' 30 || { note 'no "Kept" line after Keep'; fail=1; }
+  wait_for 'dentist moved' 30 || { note 'the kept item is not in the list'; fail=1; }
+  shot capture-inbox-kept
+  # What was kept is found through the normal chat recall: there is no other place to look.
+  home
+  ask 'What did I keep about the dentist?' || fail=1
+  t=$(texts)
+  echo "$t" | grep -qiE 'thursday|17 december|3 ?pm' || { note 'the answer does not have the dentist time'; fail=1; }
+  shot capture-recall
+  # A text shared from another app: the chat offers to keep it, and keeps it on a tap.
+  A shell "am start -a android.intent.action.SEND -t text/plain -n $PKG/.MainActivity \
+    --es android.intent.extra.TEXT 'Parents evening on Friday 18 December at 5pm in Hall B'" >/dev/null
+  wait_for 'Keep it to ask about later' 60 || { note 'no offer to keep the share'; return 1; }
+  shot capture-share-offer
+  tap '^Remember this$' || return 1
+  wait_for 'Kept' 30 || { note 'the share was not kept'; fail=1; }
+  shot capture-share-kept
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=inbox'" >/dev/null
+  wait_for '^Remember this$' 30 || fail=1
+  shot capture-inbox-list
+  return $fail
 }
 
 # The quiet action chip, "Just this once" and the speaker toggle (docs/retest/claude-qol-actions.md).
