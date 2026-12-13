@@ -23,8 +23,10 @@ I was in that meeting?" (recap), "Fill me in on what happened on my phone over l
 picture (edit_photo) and "Keep this for the trip" (save_as). They are left as they are rather than
 tuned further. The one-case change in the held-out split is not one of the new cases.
 
-Prompt budgets: the sorter catalog grew by 130 characters over main (the four sorter budgets in
-`__tests__/prompt-sizes-test.ts` were raised by that much); the new arguments (`since`, `brief`,
+Second round (class-level wording in the note, missed, calendar, edit_photo, save_as, recap and activity lines; run 49145473447): decide 196/229 (tune 157/182, held out 39/47), expect 140/176. The keep cases and the brief with a named person now pass; the catch-up cases still go to recap and "Brief me before my 3pm" to reminder. About 40 old cases flipped either way between runs, so a one or two case move is noise.
+
+Prompt budgets: the sorter catalog grew by 462 characters over main (the four sorter budgets in
+`__tests__/prompt-sizes-test.ts` were raised to match); the new arguments (`since`, `brief`,
 `of`) are not in the sorter's catalog.
 
 ## Limits: what the app cannot do yet, measured (9 Dec 2026, branch claude/video-tasks, `bench=limits`)
