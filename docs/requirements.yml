@@ -3547,7 +3547,7 @@ requirements:
       - 'file: src/features/ask/send-queue.ts'
     note: 'Found and fixed: (1) a failed answer dropped the owed questions it carried (unansweredAfter now keeps them); (2) a file that could not be read said "Stopped." with no user stop (now says it could not read it); (3) the native speech queue dropped the oldest line past 8 waiting (now 32). Partials are status text only (never a shown turn). Task preemption cancels background jobs (llm-queue), never a user turn.'
   - id: app-voice-start-no-cutoff
-    req: 'The start of what the user says is never cut off: the mic records from the instant of the tap (mic button, voice chat button, reply window) and the recorder buffers what is said until the speech models are ready; nothing before the user's action is kept, and the mic opens only for an action or a switch the user set (MicNeed); a short quiet cue says listening began and ended (a buzz only on silent or Do Not Disturb); an orb moving with the voice shows they are heard; the turn back to the user in voice chat is cued subtly'
+    req: 'The start of what the user says is never cut off: the mic records from the instant of the tap (mic button, voice chat button, reply window) and the recorder buffers what is said until the speech models are ready; nothing before the user''s action is kept, and the mic opens only for an action or a switch the user set (MicNeed); a short quiet cue says listening began and ended (a buzz only on silent or Do Not Disturb); an orb moving with the voice shows they are heard; the turn back to the user in voice chat is cued subtly'
     source: '2026-12-13 (owner)'
     kind: app
     status: needs-device

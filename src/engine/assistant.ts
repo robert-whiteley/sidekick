@@ -152,6 +152,7 @@ import {
   clockText,
   lookArgs,
   type LookArgs,
+  noteClipShown,
   otherViewLine,
 } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
@@ -2806,7 +2807,7 @@ async function answerRequest(
     !opts?.routine &&
     (opts?.onFound || opts?.onSource)
   ) {
-    const show = !recall?.media && !wantsRecording ? opts.onFound : undefined;
+    const show = noteClipShown(!!recall?.media, wantsRecording) ? opts.onFound : undefined;
     const showSource = opts.onSource;
     // No play button when the sorter read the request as no question about the owner's
     // memories: with Listen on, heard lines sit in the notes of every question.

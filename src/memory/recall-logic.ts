@@ -668,3 +668,11 @@ export function otherViewLine(
     ? 'The last attached image is what the camera sees now. If the question is about what is in front of me now, answer from it; if it is about earlier, from the others.\n'
     : `The last attached image is the best match in what the camera kept, from ${at != null ? whenText(at, now) : 'earlier'}; the first is what it sees now. Answer from the one the question is about: now or earlier.\n`;
 }
+
+/**
+ * Whether the clip of a note the answer drew on is shown in the chat besides the camera's match:
+ * never when the camera search already put its match there (a "show me" shows the frame or clip
+ * once), nor for a recording being made.
+ */
+export const noteClipShown = (recallHasMedia: boolean, wantsRecording: boolean) =>
+  !recallHasMedia && !wantsRecording;

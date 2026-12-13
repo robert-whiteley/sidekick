@@ -47,3 +47,32 @@ describe('one path for what was seen, now or long ago', () => {
     expect(lookPlan(a, true)).toEqual(['search', 'verify']);
   });
 });
+
+import { chatMedia, noteClipShown } from '../src/memory/recall-logic';
+
+describe('show me returns the match inline, once', () => {
+  const top = { id: 7, at: 1_000, path: '/f/7.jpg', place: null };
+  test('one matching frame is one bubble, the other candidates ride inside it', () => {
+    const chat = chatMedia({
+      top,
+      clip: false,
+      alternates: [
+        { id: 8, at: 900, path: '/f/8.jpg', place: null },
+        { id: 9, at: 800, path: '/f/9.jpg', place: null },
+      ],
+      evidence: [],
+    });
+    expect(chat).toHaveLength(1);
+    expect(chat[0].path).toBe('/f/7.jpg');
+  });
+  test('a clip asked for is one clip bubble', () => {
+    const chat = chatMedia({ top, clip: true, alternates: [], evidence: [] });
+    expect(chat).toHaveLength(1);
+    expect(chat[0].kind).toBe('video');
+  });
+  test('the clip of a note the answer drew on is not added when the camera match is shown', () => {
+    expect(noteClipShown(true, false)).toBe(false);
+    expect(noteClipShown(false, true)).toBe(false);
+    expect(noteClipShown(false, false)).toBe(true);
+  });
+});
