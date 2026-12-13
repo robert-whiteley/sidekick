@@ -289,6 +289,8 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   playListenCue?(kind: 'start' | 'stop' | 'turn', soundOn: boolean): string;
   voiceChatStart?(): void;
   voiceChatStop?(): void;
+  /** Android: mutes the mic during voice chat (it hears silence; Sidekick's voice goes on). */
+  voiceChatMute?(on: boolean): void;
   pttStop(): Promise<{ text: string; voice: number[] | null }>;
   /** Interpreter: push-to-talk for one side ([tag] = that side's language; iPhone hears it). */
   interpretListen?(tag: string): void;

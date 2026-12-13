@@ -386,6 +386,8 @@ object MicLoop {
    * and speech while the answer is thought of or spoken is heard, never dropped.
    */
   fun startVoiceChat(ctx: Context) {
+    // Through a connected headset (LE Audio, Bluetooth call link, USB or wired) when there is one.
+    Headset.route(ctx)
     Voice.turns.hold(true, System.currentTimeMillis())
     // The owner holds this conversation: short replies are theirs without a voiceprint of their own.
     ownerReply.ownerAsked(System.currentTimeMillis())
@@ -393,8 +395,18 @@ object MicLoop {
     ensureRunning(ctx)
   }
 
+  /** Voice chat's mute: while on, the mic hears silence (a button in the app; ends with the chat). */
+  @Volatile private var voiceMuted = false
+
+  /** Mutes or unmutes the mic for voice chat. Only while a voice chat is going on. */
+  fun setVoiceMuted(on: Boolean) {
+    voiceMuted = on && Voice.turns.active(System.currentTimeMillis())
+  }
+
   /** Ends voice chat: the window closes, and the mic goes off if nothing else needs it. */
-  fun stopVoiceChat() {
+  fun stopVoiceChat(ctx: Context? = null) {
+    voiceMuted = false
+    if (ctx != null) Headset.release(ctx)
     Voice.turns.hold(false, System.currentTimeMillis())
     stopIfIdle()
   }
@@ -537,6 +549,9 @@ object MicLoop {
     val ownerGate = OwnerBarge()
     var ownerCheck = 0
     val turnEnd = TurnEnd()
+    // "Still listening": a line that sounded unfinished waits a moment for its rest (TurnGrace).
+    val turnHold = TurnHold(SAMPLE_RATE)
+    var segTurnP: Float? = null
     val heard = AudioRing(WhisperMel.SAMPLES)
     OwnerVoice.load(ctx)
     var wasTalking = false
@@ -603,6 +618,9 @@ object MicLoop {
         // A part of a frame (the recorder gave out mid-frame) is dropped, never fed on short.
         if (n != chunk.size) continue
         val samples = if (n == chunk.size) chunk.copyOf() else chunk.copyOf(n)
+        // Muted in voice chat: the loop runs on and hears silence, so nothing said is kept, heard
+        // or taken as talking over Sidekick, and the voice goes on. Nothing leaves the mic loop.
+        if (voiceMuted) java.util.Arrays.fill(samples, 0f)
         samplesSeen += n
         val nowMs = System.currentTimeMillis()
         ptt?.let { feedPtt(ctx, it, samples, nowMs) }
@@ -809,6 +827,7 @@ object MicLoop {
               turnVerdict = null
               val paused = turnEnd.stillPaused(id)
               val speech = vad.isSpeechDetected()
+              segTurnP = p
               val how = TurnCut.decide(p >= SmartTurn.COMPLETE, paused, speech)
               Log.i(TAG, "turn verdict: vad speech=$speech paused=$paused end=${how != TurnCut.How.WAIT} turn=${turnEnd.turnMs()} ms")
               endNow = how != TurnCut.How.WAIT
@@ -870,8 +889,29 @@ object MicLoop {
           }
           // Begun while Sidekick talked, and the owner's voice stopped it: the owner's line.
           val ownerHeard = bargedIn && ownerBarged && voiceLast >= 0 && segStart < voiceLast
-          val job = Runnable { handleSegment(ctx, engine, audio, atMs, wakeTag, ownerHeard) }
-          if (wakeTag != null || questionMode) transcribeFirst(job) else worker.execute(job)
+          // A pause after words that sound unfinished (Smart Turn's score of the voice, not a word
+          // list) waits a moment for the rest; what comes next joins it. Not for the wake word.
+          var line = TurnHold.Held(audio, atMs, ownerHeard)
+          if (wakeTag == null && questionMode && turnHold.holding()) {
+            if (turnHold.fits(audio.size)) line = turnHold.join(line)
+            else turnHold.take(0, force = true)?.let { dispatchLine(ctx, engine, it, null, questionMode) }
+          } else if (wakeTag != null) {
+            turnHold.take(0, force = true)?.let { dispatchLine(ctx, engine, it, null, questionMode) }
+          }
+          val grace = if (wakeTag == null && questionMode) TurnGrace.graceMs(segTurnP) else 0
+          segTurnP = null
+          if (grace > 0 && line.audio.size < (TurnGrace.MAX_JOINED_SEC - 5) * SAMPLE_RATE) {
+            Log.i(TAG, "still listening: line sounds unfinished, waiting up to $grace ms")
+            turnHold.hold(line.audio, line.atMs, line.ownerHeard, heard.total + grace.toLong() * SAMPLE_RATE / 1000)
+          } else {
+            dispatchLine(ctx, engine, line, wakeTag, questionMode)
+          }
+        }
+        // The grace for an unfinished-sounding line is over (nothing came): it goes now.
+        if (!questionMode || speechP < 0f) {
+          turnHold.take(0, force = true)?.let { dispatchLine(ctx, engine, it, null, questionMode) }
+        } else if (!vad.isSpeechDetected()) {
+          turnHold.take(heard.total)?.let { dispatchLine(ctx, engine, it, null, questionMode) }
         }
         if (endNow) {
           // Flushing leaves Silero mid-speech; start it afresh so the pause isn't a second segment.
@@ -884,6 +924,8 @@ object MicLoop {
       Log.e(TAG, "mic loop failed", t)
       emitError(t)
     } finally {
+      // A line still waiting out its grace is never lost when the mic stops.
+      if (engine != null) runCatching { turnHold.take(0, force = true)?.let { dispatchLine(ctx, engine, it, null, true) } }
       runCatching { rec.stop() }
       aec?.release()
       noiseSuppressor?.release()
@@ -907,6 +949,12 @@ object MicLoop {
       }
       if (restart) ensureRunning(ctx)
     }
+  }
+
+  /** Hands a closed line to the recognizer: first in the queue for a question or the wake word. */
+  private fun dispatchLine(ctx: Context, engine: SpeechEngine, line: TurnHold.Held, wakeTag: WakeCut.Tag?, questionMode: Boolean) {
+    val job = Runnable { handleSegment(ctx, engine, line.audio, line.atMs, wakeTag, line.ownerHeard) }
+    if (wakeTag != null || questionMode) transcribeFirst(job) else worker.execute(job)
   }
 
   /** Sidekick's own voice in the mic this stretch (takeEchoPrint), or null. */

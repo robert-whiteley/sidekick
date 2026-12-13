@@ -1281,3 +1281,66 @@ class MicLevel(private val everyMs: Long = 80) {
     lastAt = -1L
   }
 }
+
+/**
+ * "Still listening": a pause after words that sound unfinished (a trailing "and...", "so I was
+ * wondering..." with the voice held up) is not the end of the turn. Smart Turn already scores the
+ * sound of the turn so far (rising or level pitch, drawn-out last word: prosody, not a word
+ * list); when it is sure the turn is unfinished, the closed line is held for a grace and joined
+ * with whatever comes next. The less finished it sounds, the longer the grace.
+ */
+object TurnGrace {
+  /** The longest wait for the rest of a sentence, on top of the VAD's own quiet. */
+  const val MAX_MS = 1500
+  /** The shortest worth holding for. */
+  const val MIN_MS = 400
+  /** At or above this Smart Turn probability the turn is not held (it ended, or nearly). */
+  const val UNFINISHED_BELOW = 0.5f
+  /** The most audio one joined turn may reach (the recognizer's window). */
+  const val MAX_JOINED_SEC = 25
+
+  /** The grace in ms for a Smart Turn probability that the turn is finished; 0 for none or unknown. */
+  fun graceMs(complete: Float?): Int {
+    if (complete == null || complete.isNaN() || complete >= UNFINISHED_BELOW) return 0
+    val unfinished = (UNFINISHED_BELOW - complete) / UNFINISHED_BELOW
+    return maxOf(MIN_MS, (unfinished * MAX_MS).toInt()).coerceAtMost(MAX_MS)
+  }
+}
+
+/** A closed line waiting out its [TurnGrace]; at most one. */
+class TurnHold(private val sampleRate: Int = 16_000) {
+  class Held(val audio: FloatArray, val atMs: Long, val ownerHeard: Boolean)
+
+  private var held: Held? = null
+  private var dueAt = 0L
+
+  fun holding(): Boolean = held != null
+
+  /** Holds [audio] until [due] (a sample count on the same clock as [take]). */
+  fun hold(audio: FloatArray, atMs: Long, ownerHeard: Boolean, due: Long) {
+    held = Held(audio, atMs, ownerHeard)
+    dueAt = due
+  }
+
+  /**
+   * [next] (the line that came during the grace) joined after what was held, or [next] itself with
+   * nothing held. The held line's start time wins.
+   */
+  fun join(next: Held): Held {
+    val h = held ?: return next
+    held = null
+    return Held(h.audio + next.audio, h.atMs, h.ownerHeard || next.ownerHeard)
+  }
+
+  /** The held line once its grace is over (or at once with [force]), else null. */
+  fun take(now: Long, force: Boolean = false): Held? {
+    val h = held ?: return null
+    if (!force && now < dueAt) return null
+    held = null
+    return h
+  }
+
+  /** Whether joining [nextSamples] more stays within the recognizer's window. */
+  fun fits(nextSamples: Int): Boolean =
+    ((held?.audio?.size ?: 0) + nextSamples) <= TurnGrace.MAX_JOINED_SEC * sampleRate
+}

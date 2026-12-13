@@ -71,6 +71,8 @@ class ListenService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
       ACTION_STOP -> {
+        voiceChat = false
+        MicLoop.stopVoiceChat()
         cameraOn = false
         rememberCamera(this, false)
         LiveCapture.stop()
@@ -89,7 +91,7 @@ class ListenService : Service() {
       }
       ACTION_STOP_CAMERA -> {
         stopCamera(this)
-        return if (active) START_STICKY else START_NOT_STICKY
+        return if (active || voiceChat) START_STICKY else START_NOT_STICKY
       }
     }
     // Restarted by Android after the app was killed: the camera can't restart from the
@@ -100,7 +102,7 @@ class ListenService : Service() {
       cameraOn = false
       active = getSharedPreferences("sidekick", Context.MODE_PRIVATE).getBoolean(PREF_ACTIVE, false)
     }
-    if (!active && !cameraOn) {
+    if (!active && !cameraOn && !voiceChat) {
       stopSelf()
       return START_NOT_STICKY
     }
@@ -113,7 +115,7 @@ class ListenService : Service() {
       cameraOn && ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     var type = 0
     if (Build.VERSION.SDK_INT >= 30) {
-      if (active) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+      if (active || voiceChat) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
       if (withLocation) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
       if (withCamera) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
       if (type == 0) type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
@@ -127,6 +129,7 @@ class ListenService : Service() {
       Log.w("SidekickListen", "can't start in the foreground now", e)
       if (!inForeground) {
         if (active || cameraOn) resumePrompt(camera = cameraOn)
+        voiceChat = false
         stopSelf()
         return START_NOT_STICKY
       }
@@ -244,6 +247,7 @@ class ListenService : Service() {
     val n =
       ServiceNotice.text(
         listening = active,
+        voiceChat = voiceChat,
         cameraOn = cameraOn,
         cameraPaused = LiveCapture.userPaused,
         lockPaused = LiveCapture.lockPaused,
@@ -335,6 +339,25 @@ class ListenService : Service() {
     /** Live camera memory (LiveCapture) runs in this same service while on. */
     @Volatile var cameraOn = false
       private set
+    /**
+     * Voice chat is on: the service holds the microphone so the talk goes on with the screen
+     * locked or the app away. Only for as long as the chat lasts (never remembered across a
+     * restart), and the notification says so with a Stop.
+     */
+    @Volatile var voiceChat = false
+      private set
+
+    /** Must be called while the app is visible (the mic can't start from the background). */
+    fun startVoiceChat(ctx: Context) {
+      voiceChat = true
+      if (instance != null) update(ctx) else runCatching { ctx.startForegroundService(Intent(ctx, ListenService::class.java)) }
+    }
+
+    fun stopVoiceChat(ctx: Context) {
+      if (!voiceChat) return
+      voiceChat = false
+      if (active || cameraOn) update(ctx) else ctx.stopService(Intent(ctx, ListenService::class.java))
+    }
 
     /** Must be called while the app is visible (Android forbids starting the mic from background). */
     fun startListening(ctx: Context) {
@@ -347,7 +370,7 @@ class ListenService : Service() {
       active = false
       remember(ctx, false)
       MicLoop.stopAmbient()
-      if (cameraOn) update(ctx) else ctx.stopService(Intent(ctx, ListenService::class.java))
+      if (cameraOn || voiceChat) update(ctx) else ctx.stopService(Intent(ctx, ListenService::class.java))
     }
 
     /** Re-applies the state to the running service directly (works with the app in the background). */
@@ -376,7 +399,7 @@ class ListenService : Service() {
       cameraOn = false
       rememberCamera(ctx, false)
       LiveCapture.stop()
-      if (active) update(ctx) else ctx.stopService(Intent(ctx, ListenService::class.java))
+      if (active || voiceChat) update(ctx) else ctx.stopService(Intent(ctx, ListenService::class.java))
     }
 
     private fun cameraWanted(ctx: Context) =

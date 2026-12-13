@@ -1398,6 +1398,8 @@ export function AskScreen({
   // said. Stop ends it. Not the ear (Listen): that one listens to the room for the wake word
   // all day; this one is a conversation with Sidekick, only while it is open on screen.
   const [voiceChat, setVoiceChat] = useState(false);
+  /** Voice chat's mute: the mic hears silence while Sidekick keeps talking (Android). */
+  const [voiceMuted, setVoiceMuted] = useState(false);
   const voiceChatRef = useRef(false);
   const voiceMissRef = useRef(0);
   const voiceDiscardRef = useRef(false);
@@ -1415,6 +1417,7 @@ export function AskScreen({
     if (!voiceChatRef.current) return;
     voiceChatRef.current = false;
     setVoiceChat(false);
+    setVoiceMuted(false);
     voiceMissRef.current = 0;
     if (voiceNative()) SidekickNative.voiceChatStop?.();
     listenCue('stop');
@@ -3723,8 +3726,9 @@ export function AskScreen({
             <View style={styles.voiceBar} accessibilityLiveRegion="polite">
               <ListenOrb
                 active={
+                  !voiceMuted &&
                   voiceChatState({ busy: phase !== 'idle', speaking: speakingId !== null }) ===
-                  'listening'
+                    'listening'
                 }
                 color={theme.danger}
               />
@@ -3734,8 +3738,21 @@ export function AskScreen({
                   ? t('Voice chat: speaking')
                   : voiceChatState({ busy: phase !== 'idle', speaking: false }) === 'thinking'
                     ? t('Voice chat: thinking')
-                    : t('Voice chat: listening')}
+                    : voiceMuted
+                      ? t('Voice chat: muted')
+                      : t('Voice chat: listening')}
               </AppText>
+              {voiceNative() ? (
+                <TextButton
+                  title={voiceMuted ? t('Unmute') : t('Mute')}
+                  onPress={() => {
+                    const next = !voiceMuted;
+                    setVoiceMuted(next);
+                    SidekickNative.voiceChatMute?.(next);
+                    listenCue(next ? 'stop' : 'start');
+                  }}
+                />
+              ) : null}
             </View>
           ) : null}
 

@@ -415,9 +415,11 @@ object ServiceNotice {
     lockPaused: Boolean,
     micPauseReason: String?,
     wakePhrase: String,
+    voiceChat: Boolean = false,
   ): Text {
     val title =
       when {
+        voiceChat && !listening && !cameraOn -> "Sidekick voice chat is on"
         micPauseReason != null && !cameraOn -> "Sidekick is paused ($micPauseReason)"
         cameraOn && cameraPaused && listening -> "Sidekick is listening (camera paused)"
         cameraOn && cameraPaused -> "Sidekick camera is paused"
@@ -431,6 +433,7 @@ object ServiceNotice {
       when {
         micPauseReason != null && listening ->
           "Not listening or keeping anything until this ends. Hold the mic button to ask."
+        voiceChat && !listening -> "Talking with you, also with the screen locked. Everything stays on this phone."
         listening -> "Say \"$wakePhrase\". Everything stays on this phone."
         else -> "Not listening. Everything stays on this phone."
       }

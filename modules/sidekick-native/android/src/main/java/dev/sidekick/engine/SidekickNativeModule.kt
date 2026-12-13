@@ -419,8 +419,15 @@ class SidekickNativeModule : Module() {
 
     // Voice chat: the mic stays open with echo cancellation; every line heard is a question.
     Function("playListenCue") { kind: String, soundOn: Boolean -> ListenCue.play(context, kind, soundOn) }
-    Function("voiceChatStart") { MicLoop.startVoiceChat(context) }
-    Function("voiceChatStop") { MicLoop.stopVoiceChat() }
+    Function("voiceChatStart") {
+      ListenService.startVoiceChat(context)
+      MicLoop.startVoiceChat(context)
+    }
+    Function("voiceChatStop") {
+      MicLoop.stopVoiceChat(context)
+      ListenService.stopVoiceChat(context)
+    }
+    Function("voiceChatMute") { on: Boolean -> MicLoop.setVoiceMuted(on) }
 
     // Transcribes what was said while the button was held, plus a voiceprint of the speaker.
     // A long one was settled into text part by part while it ran (PttCut): only the last stretch
