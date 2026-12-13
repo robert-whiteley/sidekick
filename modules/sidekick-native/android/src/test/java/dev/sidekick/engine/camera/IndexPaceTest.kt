@@ -1,20 +1,18 @@
 package dev.sidekick.engine.camera
 
-import dev.sidekick.engine.camera.IndexPace.Queued
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IndexPaceTest {
-  @Test fun shareFallsWithBatteryAndHeatAndIsNoneForAQuestion() {
-    assertEquals(0.33f, IndexPace.share(0, 80, true, false), 0.001f)
-    assertEquals(0.20f, IndexPace.share(0, 80, false, false), 0.001f)
-    assertEquals(0.10f, IndexPace.share(0, 20, false, false), 0.001f)
-    assertEquals(0.05f, IndexPace.share(0, 10, false, false), 0.001f)
-    assertEquals(0.10f, IndexPace.share(2, 80, false, false), 0.001f)
-    assertEquals(0f, IndexPace.share(3, 80, true, false), 0f)
-    assertEquals(0f, IndexPace.share(0, 80, true, true), 0f)
+  @Test fun shareFallsWithBatteryAndHeat() {
+    assertEquals(0.33f, IndexPace.share(0, 80, true), 0.001f)
+    assertEquals(0.20f, IndexPace.share(0, 80, false), 0.001f)
+    assertEquals(0.10f, IndexPace.share(0, 20, false), 0.001f)
+    assertEquals(0.05f, IndexPace.share(0, 10, false), 0.001f)
+    assertEquals(0.10f, IndexPace.share(2, 80, false), 0.001f)
+    assertEquals(0f, IndexPace.share(3, 80, true), 0f)
   }
 
   @Test fun theSamplerWindowIsAsWideAsTheCostNeeds() {
@@ -33,24 +31,12 @@ class IndexPaceTest {
     assertEquals(0f, IndexPace.sustainableFps(300, 0f), 0f)
   }
 
-  @Test fun theQueueDropsTheFrameMostLikeItsNeighbourAndKeepsPinnedAndNewest() {
-    val q = listOf(
-      Queued(1, 0.5f, false),
-      Queued(2, 0.01f, false),
-      Queued(3, 0.0f, true),
-      Queued(4, 0.2f, false),
-      Queued(5, 0.0f, false),
-      Queued(6, 0.4f, false),
-    )
-    // Six wait, four may: the two most like their neighbours go (index 4, then 1); the pinned frame
-    // (0.0 motion too) and the newest stay.
-    assertEquals(listOf(4, 1), IndexPace.drops(q, 4))
-    assertTrue(IndexPace.drops(q.take(3), 4).isEmpty())
-  }
-
-  @Test fun theQueueNeverDropsWhatCannotBeDropped() {
-    val q = listOf(Queued(1, 0f, true), Queued(2, 0f, true), Queued(3, 0f, false))
-    assertTrue(IndexPace.drops(q, 1).isEmpty())
+  @Test fun aFrameOfTheSameSceneReusesTheLastVectorButNeverAWakeFrame() {
+    assertTrue(IndexPace.reuseVector(0.005f, 2_000, false))
+    assertFalse(IndexPace.reuseVector(0.30f, 2_000, false)) // the scene changed
+    assertFalse(IndexPace.reuseVector(0.005f, 60_000, false)) // too old
+    assertFalse(IndexPace.reuseVector(0.005f, 2_000, true)) // wake word frame: encoded fresh
+    assertFalse(IndexPace.reuseVector(0.005f, -1, false))
   }
 
   @Test fun theBigVectorOnlyWhenChargingAndNothingWaits() {
