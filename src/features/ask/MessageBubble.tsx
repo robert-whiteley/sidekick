@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { type ComponentProps, memo, useState, useSyncExternalStore } from 'react';
+import { type ComponentProps, memo, useSyncExternalStore } from 'react';
 import {
   AccessibilityInfo,
   type AccessibilityActionEvent,
@@ -11,21 +11,9 @@ import {
 import { t, useLanguage } from '@/i18n';
 import { openOriginal } from '@/memory/gallery';
 import { goneSnapshot, hrefOf, isGone, onGone, openItem } from '@/integrations/open-item';
-import {
-  AppText,
-  IconButton,
-  Markdown,
-  plainText,
-  radius,
-  showDialog,
-  space,
-  Tappable,
-  TextButton,
-  useCopied,
-} from '@/ui';
+import { AppText, IconButton, Markdown, plainText, radius, space, Tappable, useCopied } from '@/ui';
 
 import type { ChatMessage } from './chat-logic';
-import { haptic } from '@/engine/hands-free';
 import { copyText } from './copy';
 import { Icon } from './Icon';
 import { MediaMoment } from './MediaMoment';
@@ -38,6 +26,7 @@ import { ResultCardView } from './ResultCard';
 import { LookupOffer } from './SourceLine';
 import { SourcesChip } from './SourcesChip';
 import { TaskChip } from './TaskChip';
+import { VideoAttachment } from './VideoAttachment';
 import { TaskLine } from './TaskLine';
 import { WebSearchLink } from './WebLookupUi';
 
@@ -233,7 +222,9 @@ const Bubble = memo(function Bubble({
             plain={user}
           />
         ))}
-      {user && m.file && !(photos.length > 1 && /^\d+ photos?$/i.test(m.file.label)) ? (
+      {user && m.file?.thumbPath ? (
+        <VideoAttachment file={m.file} />
+      ) : user && m.file && !(photos.length > 1 && /^\d+ photos?$/i.test(m.file.label)) ? (
         <View
           style={[styles.file, { borderColor: theme.border }]}
           accessible
@@ -364,6 +355,11 @@ const Bubble = memo(function Bubble({
           <AppText variant="bodySmall" tone="primary">
             {m.link.label}
           </AppText>
+          {m.link.hint ? (
+            <AppText variant="caption" tone="muted">
+              {m.link.hint}
+            </AppText>
+          ) : null}
         </Tappable>
       ) : null}
       {!user && !m.pending && links.length ? (

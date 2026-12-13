@@ -169,17 +169,30 @@ except ImportError:
 
 # Three made-up photos for the two_photos flow (the same drawings as bench/llm/twophotos.ts: a
 # skyline at dusk, a red brick house, a door with blue, green, yellow and grey coats).
+import shutil
+import subprocess
+import tempfile
+
 try:
-    import shutil
-    import subprocess
-    import tempfile
     here = os.path.dirname(os.path.abspath(__file__))
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([sys.executable, '-I', os.path.join(here, '..', 'bench', 'llm', 'twophotos_photos.py'), tmp],
+        # Not -I: that ignores the Pillow the job installed for the user.
+        subprocess.run([sys.executable, os.path.join(here, '..', 'bench', 'llm', 'twophotos_photos.py'), tmp],
                        check=True)
         for name in ('skyline', 'house', 'coats'):
             shutil.copy(os.path.join(tmp, 'photos', f'{name}.jpg'), os.path.join(out, f'sk-test-{name}.jpg'))
-except ImportError:
+except (ImportError, subprocess.CalledProcessError):
+    pass
+
+# Made-up pictures for the expect_chat flow (a bare room, a receipt, a French bakery sign, a messages
+# screenshot, a street with a bus sign): bench/llm/expect_photos.py.
+try:
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run([sys.executable, os.path.join(here, '..', 'bench', 'llm', 'expect_photos.py'), tmp],
+                       check=True)
+        for name in ('room', 'receipt', 'sign', 'chat', 'street'):
+            shutil.copy(os.path.join(tmp, 'photos', f'{name}.jpg'), os.path.join(out, f'sk-test-{name}.jpg'))
+except (NameError, ImportError, subprocess.CalledProcessError):
     pass
 
 print('\n'.join(sorted(os.listdir(out))))

@@ -66,6 +66,7 @@ import {
   questionPart,
   SYSTEM_PROMPT,
   systemPrompt,
+  PHOTO_CLUES_LINE,
   VIEW_ANSWER_LINE,
 } from './prompts';
 import type { ChatTurn } from '../../modules/sidekick-native';
@@ -126,7 +127,8 @@ import { urlsIn } from '@/web/link-logic';
 import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
 import { RESEARCH_OFF_CARD } from '@/web/research-logic';
-import { deepAnswer } from './deep-answer';
+import { noteRecord, recordOf } from './answer-record';
+import { deepAnswer, estimateAfterNothing } from './deep-answer';
 import { DEEP_ESTIMATE_MS } from '@/web/deep-research-logic';
 import { setAmbientHandoff } from './ambient-handoff';
 import { deepHandoff, setDeepHandoff, setDeepStepSink } from './deep-handoff';
@@ -137,7 +139,8 @@ import { liveCameraOn } from './live-camera';
 import { captionsHeard, captionsOn } from './captions-state';
 import { captionsContext } from './captions-logic';
 import { cameraViewLine } from './camera-view';
-import { aboutAppNow, feedbackNow } from './about-app';
+import { aboutAppNow, feedbackNow, guideState } from './about-app';
+import { needNotes } from './app-guide';
 import { askFramePath } from './live-context';
 import { latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
@@ -224,6 +227,9 @@ export type AnswerResult = {
   ttftMs: number;
   /** Online lookup results the answer used (Settings > Online lookup; off by default). */
   web?: WebSource[];
+  /** The searches a research made, and the pages it read (answer-record.ts). */
+  queries?: string[];
+  pagesRead?: number;
   /** The search words sent, when a lookup ran (reused by the browser link). */
   webQuery?: string;
   /** Answered here without the model (a saved fact, reminder or contact); no web link. */
@@ -261,7 +267,7 @@ export type AnswerResult = {
   card?: ResultCard;
   /** A button under the answer that opens a screen in the app (e.g. the erase brush). */
   /** open: Android opens this original (a found photo or file) in the phone's own app. */
-  link?: { label: string; href: string; open?: string };
+  link?: { label: string; href: string; open?: string; hint?: string };
   /** Read the text out even when answers aren't spoken ("read this screen to me"). */
   speakAloud?: boolean;
   /**
@@ -739,6 +745,7 @@ function keptResult(
   opts: Parameters<typeof answerRequest>[3],
   seq: number,
 ): AnswerResult {
+  noteRecord(opts?.routine ? null : recordOf(r, question, Date.now()));
   const off = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
   if (
     recordSeq !== seq ||
@@ -1314,6 +1321,13 @@ async function answerRequest(
      */
     attached?: boolean;
     /**
+     * The attachment is sent with this message (not one kept from before): the request is about
+     * it, never answered from memory instead (build 32 / emulator: "Which of these two images is
+     * nicer to post?" with two photos sent was sorted as memory and answered "Please provide the
+     * images").
+     */
+    attachedNow?: boolean;
+    /**
      * With [attached]: the file's parts that best match a question (labelled, with its times),
      * for a question answered from memory while the file is attached (shared-doc-logic.ts).
      */
@@ -1618,6 +1632,13 @@ async function answerRequest(
           const text = queueOnline('research', o.topic, Date.now(), undefined, { news: o.news });
           return { ...done(text), waitingOnline: true };
         }
+        if (r.nothing && !opts?.routine) {
+          const add = await estimateAfterNothing(question, o.topic);
+          if (add) {
+            onText(r.text + add);
+            r.text += add;
+          }
+        }
         // Stopped part-way: shown, but not kept as if it were the report.
         if (saveHere && !r.local && !answerStopped())
           await rememberExchange(question, r.text).catch(() => {});
@@ -1628,6 +1649,8 @@ async function answerRequest(
           ms: r.ms,
           ttftMs: 0,
           web: r.web,
+          queries: r.queries,
+          pagesRead: r.pagesRead,
           webQuery: r.queries[0],
           // Nothing found online: offer the browser search instead.
           webLink: !r.local && !r.web.length && !!r.queries[0],
@@ -1747,7 +1770,7 @@ async function answerRequest(
           picture: r.path ? { prompt: r.prompt } : undefined,
           momentId,
           link: r.needsDownload
-            ? { label: 'Open Make pictures', href: '/settings/pictures' }
+            ? { label: 'Read the terms and download', href: '/settings/pictures' }
             : undefined,
         };
       }
@@ -2134,7 +2157,13 @@ async function answerRequest(
         `[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'} ${argsLabel(fill?.args, toolByName(decision.tool))}${decision.previous ? ' (after the last exchange)' : ''} in ${fill?.ms ?? 0} ms`,
       );
       stages.mark('args');
-      if (fill && fill.tool === decision.tool && !fill.error) {
+      // The argument step may find the request only asks whether Sidekick can do this ("Can you
+      // set alarms?" sorted to alarm): the answer is then the help tool's, from the capability
+      // registry (app-guide.ts), not the feature's own run.
+      const call =
+        fill && !fill.error && (fill.tool === decision.tool || fill.tool === 'help') ? fill : null;
+      if (call) {
+        const fill = { ...call, tool: call.tool as string };
         if (locked && !lockSafe(fill.tool, fill.args)) return done(UNLOCK_FIRST);
         if (opts?.dryActions) return done(`[dry] ${fill.tool} ${JSON.stringify(fill.args)}`);
         // A step of a compound request sends what its earlier steps found: set here, by code,
@@ -2168,7 +2197,7 @@ async function answerRequest(
       // about a shared video was sorted as memory and the next three questions about the video had
       // no video (video_files W2 to W5, 8 Dec 2026). Anything else is about the file: a question
       // about its text can read like a general one (sent to the web: emulator h2h F01, F02).
-      const away = decision.kind === 'answer' && !!decision.memory;
+      const away = !opts.attachedNow && decision.kind === 'answer' && !!decision.memory;
       if (!away) {
         console.log(`[decide] about the attached file`);
         return { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0, notTool: true };
@@ -2434,7 +2463,8 @@ async function answerRequest(
               ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
               : '')) +
     (other?.line ?? '') +
-    (lookNow && image ? VIEW_ANSWER_LINE : '');
+    (lookNow && image ? VIEW_ANSWER_LINE : '') +
+    (image ? PHOTO_CLUES_LINE : '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
   // Where it was asked from (a setting's page) and Off the record go with it too.
@@ -2793,6 +2823,16 @@ async function answerRequest(
         if (yes) offer();
       })
       .catch(() => {});
+  }
+
+  // A question about the app: what the answer left out about a download its feature waits on.
+  if (aboutApp && text.trim()) {
+    try {
+      const notes = needNotes(text, guideState());
+      if (notes.length) text = `${text.trimEnd()}\n\n${notes.join(' ')}`;
+    } catch {
+      // The state could not be read: the answer stands as it is.
+    }
   }
 
   return {

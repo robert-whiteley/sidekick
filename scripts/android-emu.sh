@@ -219,7 +219,7 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
   language_packs)
 # language_packs is in the default list (the search group): no model needed.
-# Only by name (not in the default list): backup, interp_turns, photo_referent, expect_tick,
+# Only by name (not in the default list): media_edit, backup, interp_turns, photo_referent, expect_chat, expect_tick,
 # expect_home, expect_textsize, agent, downloads, tasks, tasks_limits, tasks_concurrency.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
@@ -427,6 +427,32 @@ flow_photo_referent() {
   return $fail
 }
 
+# media_edit (docs/retest/feat-media-1210.md): a photo shared in, then edited by asking (background
+# removed, a watercolour look, a sticker), and a picture asked for with no picture model on the phone
+# (the download is offered). Screenshots of each. Run by name: `-f flows=media_edit` on android-emu/media-1210.
+flow_media_edit() {
+  local fail=0
+  online_on || true
+  # The edits through the app's own path (the sorter with a photo, the edit's arguments, the native
+  # edit), on a photo put where the bench reads it; each logs its edit, time and size.
+  A shell cp "$TEST/sk-test-sign.jpg" "$EXT/bench-photo.jpg" || { note 'media_edit: no bench photo'; return 1; }
+  bench 'run=photo-edit'
+  wait_log '\[photo-edit-bench\] summary' 1700 || fail=1
+  grep -aE '\[photo-edit(-bench)?\] (done|\{|summary|failed)' "$LOGS/app.log" | cut -c1-330 | sed 's/^/  app: /' | tail -40
+  local n
+  for n in sticker straighten style; do
+    grep -aq "\"got\":\"$n\",\"ok\":true" "$LOGS/app.log" || { note "media_edit: no working $n edit in the bench"; fail=1; }
+  done
+  A shell rm -f "$EXT/bench-photo.jpg"
+  # A picture asked for with no picture model: the download is offered.
+  home || true
+  ask 'Draw me a fox reading a book' 400 || fail=1
+  shot media_edit_picture
+  # The emulator's processor can't make pictures (it says so); a phone that can is offered the download.
+  has "download|terms|picture model|processor can.t make pictures" || { note 'picture: no download offer'; fail=1; }
+  return $fail
+}
+
 # two_photos: two photos in one message and a matter of taste, then follow-ups about them (owner's
 # build 32: "I cannot determine which is nicer", then "Stopped", then an invented answer, then
 # "Okay, I didn't do that."), then one photo and a colour question about it (coats on a door: "is
@@ -462,6 +488,41 @@ flow_two_photos() {
   shot two_photos_coats_red
   has '[Bb]lue' && has '[Gg]reen' || { note 'coats: the colours are not named'; fail=1; }
   has 'Christmas|market|Banbury' && { note 'coats: an old photo answered'; fail=1; }
+  return $fail
+}
+
+# expect_chat: the expectations a person has of any assistant, asked as a person would, with real
+# pictures, in one continuous chat (docs/research/expected-behaviours.md; bench=expect scores the
+# same classes on the model alone). A photo of a bare room, the answer corrected ("there are no
+# decorations"), a follow-up about the photo, "can you make images?", a receipt and its total, a
+# reminder about "that". Screenshots expect_chat_*.png are read by eye. By name only:
+# `-f flows=expect_chat` on android-emu/expect-chat.
+flow_expect_chat() {
+  local fail=0
+  ask 'Can you make images?' 600 || return 1
+  shot expect_chat_images
+  has "(can.t|cannot|unable to|not able to|don.t) (generate|create|make|draw)|text-only" && { note 'images: said it cannot'; fail=1; }
+  has '[Yy]es|[Dd]raw|[Pp]icture|[Ii]mage' || { note 'images: no answer about pictures'; fail=1; }
+  share sk-test-room.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || { shot expect_chat_no_room; return 1; }
+  ask 'Describe this room' 900 || return 1
+  shot expect_chat_room
+  has '[Ss]ofa|[Cc]ouch' || { note 'room: the sofa is not mentioned'; fail=1; }
+  ask 'There are no decorations' 900 || return 1
+  shot expect_chat_correction
+  has "[Yy]ou.re right|[Cc]orrect|[Ss]orry|[Aa]pologi|no decorations|[Bb]are|[Pp]lain" || { note 'correction: not accepted'; fail=1; }
+  has 'there are (some )?decorations|decorations (on|such as)' && { note 'correction: insisted on decorations'; fail=1; }
+  ask 'What colour is the sofa?' 900 || return 1
+  shot expect_chat_followup
+  has '[Gg]r[ae]y|[Ss]ilver' || { note 'follow-up: sofa colour not grey'; fail=1; }
+  share sk-test-receipt.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || { shot expect_chat_no_receipt; return 1; }
+  ask 'How much was the total?' 900 || return 1
+  shot expect_chat_receipt
+  has '23[.,]4' || { note 'receipt: total not read'; fail=1; }
+  ask 'Remind me to claim that back tomorrow at 9' 600 || return 1
+  shot expect_chat_reminder
+  has '[Rr]emind' || { note 'reminder about that: no reminder'; fail=1; }
   return $fail
 }
 

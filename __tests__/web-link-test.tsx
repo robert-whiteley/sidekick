@@ -48,15 +48,6 @@ describe('Search the web in your browser', () => {
     expect(open).toHaveBeenCalledWith('https://www.google.com/search?q=cat%20purring%20reasons');
   });
 
-  test('opens the engine chosen in Settings', async () => {
-    const open = jest.fn(async () => {});
-    await render(
-      <WebSearchLink question="q" query="cat purring" engine="duckduckgo" open={open} />,
-    );
-    await act(async () => fireEvent.press(screen.getByText('Search the web in your browser')));
-    expect(open).toHaveBeenCalledWith('https://duckduckgo.com/?q=cat%20purring');
-  });
-
   test('no question: no link', async () => {
     await render(<WebSearchLink question="" />);
     expect(screen.queryByText('Search the web in your browser')).toBeNull();

@@ -71,7 +71,7 @@ export type ChatMessage = {
   /** A picture Sidekick drew: its description, for the Report button under it. */
   picture?: { prompt: string };
   /** A button under the answer that opens a screen in the app (open: a found original). */
-  link?: { label: string; href: string; open?: string };
+  link?: { label: string; href: string; open?: string; hint?: string };
   /** A task handed off from this reply: its one element (TaskChip.tsx), beside the handoff words. */
   task?: { id: string };
   /** A task that ended or needs the user: its compact line above the answer (TaskLine.tsx). */

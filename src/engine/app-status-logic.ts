@@ -5,7 +5,14 @@
  */
 import type { ChangelogEntry } from '@/content/changelog';
 
-export const STATUS_PARTS = ['version', 'resources', 'permissions', 'recent', 'screen'] as const;
+export const STATUS_PARTS = [
+  'version',
+  'resources',
+  'permissions',
+  'recent',
+  'screen',
+  'sources',
+] as const;
 export type StatusPart = (typeof STATUS_PARTS)[number];
 
 /** What the store said about a newer version (store-update.ts). */
@@ -248,6 +255,7 @@ const HEAD: Record<StatusPart, string> = {
   permissions: 'What Sidekick is allowed and what is switched on',
   recent: 'What the app itself showed in the chat lately',
   screen: 'What is on the user’s screen right now',
+  sources: 'How the last researched or looked-up answer was made',
 };
 
 export type ScreenReadings = {

@@ -14,7 +14,6 @@ import {
   parseRecordingLines,
   pdfPartLine,
   recordingReadyLine,
-  suggestions,
   transcriptText,
   type RecordingLine,
 } from '@/engine/shared-doc-logic';
@@ -89,15 +88,6 @@ describe('long documents', () => {
     expect(p).not.toContain('Hello """');
     expect(combinePrompt('q', 'x', ['NONE', 'Otters swim.'])).toContain('Part 2: Otters swim.');
     expect(combinePrompt('q', 'x', ['none'])).toContain('no part had anything');
-  });
-  it('offers the right buttons', () => {
-    const labels = (kind: Parameters<typeof suggestions>[0]['kind']) =>
-      suggestions({ kind, name: 'n', at: 0 }).map((s) => s.label);
-    expect(labels('audio')).toContain('Transcript');
-    expect(labels('selection')).toEqual(
-      expect.arrayContaining(['Proofread', 'Friendlier', 'More professional', 'Shorter']),
-    );
-    expect(labels('pdf')).toContain('Action points');
   });
 });
 

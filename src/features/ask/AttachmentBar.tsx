@@ -1,10 +1,11 @@
 import { Image, ScrollView, Share, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
-import type { Attachment } from '@/engine/shared-doc-logic';
+import { type Attachment } from '@/engine/shared-doc-logic';
 import {
   AppText,
   Button,
+  DARK_COLORS,
   ButtonRow,
   Icon,
   IconButton,
@@ -13,11 +14,11 @@ import {
   radius,
   RowActions,
   space,
-  TextButton,
   useColors,
   useCopied,
 } from '@/ui';
 
+import { durationLabel } from '@/engine/video-attach-logic';
 import { attachmentTitle, type ComposerChip, stillReading } from './composer-attachments';
 import { copyText } from './copy';
 
@@ -39,8 +40,17 @@ export function AttachmentBar(props: {
   return (
     <View style={s.bar}>
       <View style={styles.row}>
+        {a.kind === 'video' && a.thumbPath && !a.error ? (
+          <Image
+            source={{ uri: `file://${a.thumbPath}` }}
+            style={s.barThumb}
+            resizeMethod="resize"
+            accessibilityLabel="Video still"
+          />
+        ) : null}
         <AppText variant="bodySmall" style={styles.text} numberOfLines={2}>
           {attachmentTitle(a)}
+          {a.kind === 'video' && a.durationMs ? ` · ${durationLabel(a.durationMs)}` : ''}
         </AppText>
         <IconButton
           name="close"
@@ -98,7 +108,36 @@ export function ComposerAttachments(props: {
       keyboardShouldPersistTaps="handled"
     >
       {props.chips.map((c) =>
-        c.kind === 'photo' && c.path ? (
+        c.kind === 'video' && c.path ? (
+          <View key={c.key} style={styles.thumbBox}>
+            <Image
+              source={{ uri: `file://${c.path}` }}
+              style={s.videoThumb}
+              resizeMethod="resize"
+              accessibilityLabel={c.label}
+            />
+            <View style={styles.videoPlay} pointerEvents="none">
+              <Icon name="play" size={22} color={DARK_COLORS.onMedia} />
+            </View>
+            {c.duration ? (
+              <AppText variant="caption" style={styles.videoDuration}>
+                {c.duration}
+              </AppText>
+            ) : null}
+            {c.detail ? (
+              <AppText variant="caption" tone="muted" numberOfLines={1} style={styles.videoDetail}>
+                {c.detail}
+              </AppText>
+            ) : null}
+            <IconButton
+              name="close"
+              size={16}
+              style={s.remove}
+              onPress={() => props.onRemove(c.key)}
+              accessibilityLabel={`Remove ${c.label}`}
+            />
+          </View>
+        ) : c.kind === 'photo' && c.path ? (
           <View key={c.key} style={styles.thumbBox}>
             <Image
               source={{ uri: `file://${c.path}` }}
@@ -177,6 +216,8 @@ const useStyles = makeStyles((c) => ({
     backgroundColor: c.surface,
   },
   thumb: { width: 64, height: 64, borderRadius: radius.md, backgroundColor: c.surfaceHigh },
+  barThumb: { width: 56, height: 40, borderRadius: radius.sm, backgroundColor: c.surfaceHigh },
+  videoThumb: { width: 96, height: 64, borderRadius: radius.md, backgroundColor: c.surfaceHigh },
   remove: {
     position: 'absolute',
     top: -space.xs,
@@ -203,4 +244,23 @@ const styles = StyleSheet.create({
   chips: { gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm },
   thumbBox: { paddingTop: space.xs, paddingRight: space.xs },
   fileText: { flexShrink: 1 },
+  videoPlay: {
+    position: 'absolute',
+    top: space.xs,
+    left: 0,
+    width: 96,
+    height: 64,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  videoDuration: {
+    position: 'absolute',
+    right: space.sm,
+    bottom: space.xs + space.xs,
+    color: DARK_COLORS.onMedia,
+    backgroundColor: DARK_COLORS.mediaScrim,
+    paddingHorizontal: space.xs,
+    borderRadius: radius.sm,
+  },
+  videoDetail: { width: 96 },
 });

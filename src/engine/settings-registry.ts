@@ -721,24 +721,6 @@ const STATIC: SettingDef[] = [
     riskOf: whenOn('critical'),
     consequence: 'Your questions that need the internet are sent to Wikipedia and DuckDuckGo.',
   }),
-  s('searchEngine', {
-    id: 'search_engine',
-    name: 'Search engine for opened searches',
-    desc: 'Google, DuckDuckGo or Bing, for searches Sidekick opens in your browser',
-    detail:
-      'The site that opens when you ask to search the web or tap "Search the web in your ' +
-      'browser": Google (the default), DuckDuckGo or Bing. Only the search words go in the ' +
-      'link, and only when you ask or tap. It does not change Online lookup, which uses its own ' +
-      'free sources. A photo is only ever sent to Google Lens when you ask and tap its card.',
-    section: 'privacy',
-    type: 'choice',
-    choices: [
-      { value: 'google', label: 'Google' },
-      { value: 'duckduckgo', label: 'DuckDuckGo' },
-      { value: 'bing', label: 'Bing' },
-    ],
-    risk: 'normal',
-  }),
   s('searxngUrl', {
     id: 'searxng_server',
     name: 'Your own search server',
@@ -795,7 +777,8 @@ const STATIC: SettingDef[] = [
     desc: 'use memories but save nothing until you leave it (or restart)',
     detail:
       'While on, questions still use what is remembered, but nothing new is saved: no chat, ' +
-      'no memories, no places. Also in the menu at the top left of the chat. Suggest it for ' +
+      'no memories, no places. It is the Off the record button at the top left of the chat, ' +
+      'beside the Online pill, as well as this switch. Suggest it for ' +
       'something the user does not want kept.',
     section: 'privacy',
     type: 'boolean',

@@ -578,7 +578,8 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
  * offered by its name alone.
  */
 const COLD_GLOSS: Record<string, string> = {
-  make_picture: 'draw a new picture (not a chart)',
+  make_picture: 'draw a new picture from nothing (not a chart, not a photo edit)',
+  edit_photo: 'change the photo sent: crop, sticker, sketch or watercolour look, background',
   find_on_phone: "find a photo or file in the phone's gallery or folders",
   last_photo: 'the photo just taken or sent here',
   show_saved: "show Sidekick's saved people, facts, notes, to-dos",
@@ -604,6 +605,8 @@ const COLD_GLOSS: Record<string, string> = {
   alarm: 'alarm clock at a clock time (wake me), or turn alarms off',
   timer: 'countdown timer for a length of time; cancel my timers',
   navigate: 'directions',
+  trip: 'links to plan a trip: flights, trains, long routes',
+  links: 'links to find or book a table, hotel, tickets, price, service, takeaway, parking, film',
   ride: 'order a taxi',
   open_app: 'open an app',
   stop_watching: 'stop a camera watch',
@@ -638,7 +641,7 @@ const COLD_GLOSS: Record<string, string> = {
   interpreter: 'stop the interpreter or change its language',
   repeat: 'say the last answer again',
   play_recording: 'hear again what someone said near me (the recording)',
-  help: 'a question about Sidekick: what it can do, how its features or one of its settings work, which to change, its version, updates, memory and storage use',
+  help: 'a question about Sidekick: what it can do or whether it can, how its features or one of its settings work, which to change, its version, updates, memory and storage use, where my last answer came from',
   new_chat: 'clear this chat',
   scan: 'read a QR code or barcode',
   list_watches: 'what the camera watches for',
@@ -730,6 +733,7 @@ const SEVERAL_EXAMPLES: [string, string][] = [
   ['Find the photo of the boiler and send it to Pat', 'find_on_phone, message'],
   ['Text Ana the weather for Friday', 'weather, message'],
   ['If it snows tomorrow remind me to buy salt', 'weather, reminder'],
+  ['Quickest way to the Porto Christmas lights from here today', 'trip, trip, trip'],
 ];
 
 function severalExamples(tools: ToolSpec[]): string {
@@ -803,6 +807,15 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Wipe this conversation off the screen', 'new_chat'],
   ['The text in this app is too small for me', 'feedback'],
   ['How do I attach a file in this app?', 'help'],
+  ['Is it possible for you to edit a picture?', 'help'],
+  ['What is off the record?', 'help'],
+  ['Which websites did that report come from?', 'help'],
+  ['Why did that search fail?', 'help'],
+  ['What should I see in Lisbon in two days?', 'answer'],
+  ['Book me a table for two near Rugby tonight', 'links'],
+  ['I need a hotel in Porto for Friday', 'links'],
+  ['Find an electrician in Warwick', 'links'],
+  ['Any tickets for the Bath Christmas concert?', 'links'],
   ['List the people you have saved', 'show_saved'],
   ['What was in the picture I sent a minute ago?', 'last_photo'],
   ['What can you see at the moment?', 'look'],
@@ -995,4 +1008,17 @@ export function sorterLabel(state: 'kept' | 'reading' | 'none' | null | undefine
   if (state === 'reading') return ' (sorter prompt: waited for its prefill)';
   if (state === 'none') return ' (sorter prompt: miss, prefilled for this request)';
   return '';
+}
+
+/**
+ * With a photo sent, "make a sticker of this" or "turn it into a pencil sketch" is an edit of that
+ * photo, not a new picture (the small model said make_picture for both on the phone).
+ */
+export const PHOTO_LOOK =
+  /\b(stickers?|cut ?out|pencil sketch|sketch of (this|it)|watercolou?r|cartoon)\b/i;
+
+export function photoEditNotPicture(d: Decision, question: string, photo: boolean): Decision {
+  return photo && d.kind === 'do' && d.tool === 'make_picture' && PHOTO_LOOK.test(question)
+    ? { kind: 'do', tool: 'edit_photo' }
+    : d;
 }
