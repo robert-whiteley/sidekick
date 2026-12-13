@@ -204,7 +204,7 @@ import { thermalLevel } from './background-budget';
 import { haltedText, runPlan, type StepOutcome } from './agent-run';
 import { chatEnd, chatEntry, onChatWait, setStepBlockedProbe } from './chat-priority';
 import { taskContext } from './task-context';
-import { estimateHint, handOff, handoffLine, namePrompt, NAME_SYSTEM } from './tasks-logic';
+import { handOff, handoffLine, namePrompt, NAME_SYSTEM } from './tasks-logic';
 import { recordStep, setStepLabel, setTaskHost, startTask, taskById, timings } from './tasks';
 import { setNotifyDeps } from './tasks-notify';
 import { GATHERED } from '@/integrations/share-logic';
@@ -920,14 +920,13 @@ async function handOffTask(
     offRecord: opts?.offTheRecord ?? getSettings().offTheRecord ?? false,
     single,
   });
-  const line = handoffLine(task.name);
+  const line = handoffLine(task.name, task.estimateMs);
   askTaskNotifications();
   console.log(`[task] handed off: ${plan.length} first step(s), estimate ${task.estimateMs} ms`);
   onText(line);
   return {
     ...blankAnswer(line),
     task: { id: task.id, name: task.name },
-    link: { label: t('See the task'), href: '/tasks', hint: estimateHint(task.estimateMs) },
   };
 }
 

@@ -344,7 +344,7 @@ describe('notes, as text', () => {
     });
     expect(validateCall({ tool: 'note', args: { do: 'search', text: 'boiler' } }, [spec])).toEqual({
       ok: false,
-      error: 'do not one of new|find|append|change|delete',
+      error: 'do not one of new|find|append|change|delete|keep',
     });
   });
 });

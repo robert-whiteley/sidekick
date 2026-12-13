@@ -12,8 +12,8 @@ import {
   makeStyles,
   ProgressBar,
   radius,
+  RowActions,
   space,
-  TextButton,
   useColors,
   useCopied,
 } from '@/ui';
@@ -31,7 +31,6 @@ import { copyText } from './copy';
 export function AttachmentBar(props: {
   attachment: Attachment;
   busy: boolean;
-  onAsk: (question: string) => void;
   onClose: () => void;
   onSave: () => void;
 }) {
@@ -75,7 +74,8 @@ export function AttachmentBar(props: {
           />
         </View>
       ) : a.changed ? (
-        // The only button: an edited sheet is saved here. Everything else is asked in the chat.
+        // Only what is essential stays: saving a sheet that was changed. Everything else is
+        // asked by typing or saying it in the chat (no floating suggestion chips).
         <ButtonRow start>
           <Button
             title={t('Save sheet')}
@@ -192,8 +192,16 @@ export function TextResultActions(props: {
       {props.canReplace ? (
         <Button title={t('Replace in the app')} variant="tonal" onPress={props.onReplace} />
       ) : null}
-      <TextButton title={copied ? 'Copied' : 'Copy'} onPress={() => copy(props.text)} />
-      <TextButton title={t('Share')} onPress={() => void Share.share({ message: props.text })} />
+      <RowActions
+        actions={[
+          { title: copied ? 'Copied' : 'Copy', icon: 'copy', onPress: () => copy(props.text) },
+          {
+            title: t('Share'),
+            icon: 'share',
+            onPress: () => void Share.share({ message: props.text }),
+          },
+        ]}
+      />
     </ButtonRow>
   );
 }

@@ -22,7 +22,7 @@ import {
 import { contextLabel } from './context-logic';
 
 /**
- * Top bar: online state and Off the record on the left; then the
+ * Top bar: Off the record and the Online pill on the left; then the
  * continuous modes: spoken answers, live video, the ear (Listen: background wake word and notes),
  * Tasks and More (Memory, Live captions, Settings, About). Voice chat (talk back and forth) and the one-off camera and mic are in the
  * composer at the bottom.
@@ -82,13 +82,22 @@ export function ChatHeader({
   useOnScreen(
     'banner:off-the-record',
     offRecord &&
-      'Banner at the top: "Off the record: this chat won’t be saved · Leave" (tap to leave)',
+      'Banner at the top: "Off the record: not saved, and gone when you leave." The Off the record button in the bar leaves it.',
   );
   return (
-    <View style={styles.wrap}>
+    <View
+      style={[
+        styles.wrap,
+        styles.solid,
+        {
+          backgroundColor: theme.bg,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: theme.border,
+        },
+      ]}
+    >
       <View style={styles.barBox}>
         <View style={styles.bar}>
-          <OnlineBadge used={webUsed} />
           {/* A rounded square, not a circle: it is a mode of the chat, not an action. */}
           <Tappable
             feedback="dim"
@@ -105,6 +114,8 @@ export function ChatHeader({
           >
             <Icon name="offRecord" size={22} color={offRecord ? theme.bg : theme.icon} />
           </Tappable>
+          {/* Right of Off the record: a pill as tall as the buttons, never a circle. */}
+          <OnlineBadge used={webUsed} />
           <View style={styles.right}>
             {onSpeaker ? (
               <IconButton
@@ -245,18 +256,18 @@ export function ChatHeader({
         </AppText>
       </Sheet>
       {offRecord ? (
-        <Tappable
-          hitSlop={0}
-          onPress={() => onOffRecord(false)}
+        // Describes the mode only: the one way out is the Off the record button in the bar.
+        <View
           style={[styles.banner, { borderColor: theme.border }]}
-          accessibilityRole="button"
-          accessibilityLabel={t('Off the record. Tap to leave.')}
+          accessible
+          accessibilityRole="text"
+          accessibilityLabel={t('Off the record. Nothing here is saved.')}
         >
-          <Icon name="offRecord" size={16} color={theme.faint} />
-          <AppText variant="bodySmall" style={[styles.bannerText, { color: theme.faint }]}>
-            Off the record: this chat won&apos;t be saved · Leave
+          <Icon name="offRecord" size={16} color={theme.accent} />
+          <AppText variant="bodySmall" style={[styles.bannerText, { color: theme.accent }]}>
+            {t('Off the record: not saved, and gone when you leave')}
           </AppText>
-        </Tappable>
+        </View>
       ) : null}
     </View>
   );
@@ -264,6 +275,7 @@ export function ChatHeader({
 
 const styles = StyleSheet.create({
   wrap: { zIndex: 2 },
+  solid: { paddingVertical: space.sm },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',

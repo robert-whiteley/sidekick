@@ -199,20 +199,7 @@ export function Composer({
   return (
     <View>
       {micOn && !voiceChat ? <ListeningLine theme={theme} since={micSince} hint={micHint} /> : null}
-      <View style={[styles.row, { gap: size.gap }]}>
-        {!hasText && !micOn && !voiceChat ? (
-          <Tappable
-            feedback="dim"
-            hitSlop={0}
-            onPress={onCamera}
-            style={[button, { backgroundColor: theme.field }]}
-            accessibilityRole="button"
-            accessibilityLabel={t('Camera')}
-            accessibilityHint={t('Opens the camera full screen to take one photo')}
-          >
-            <Icon name="camera" size={size.icon} color={theme.icon} />
-          </Tappable>
-        ) : null}
+      <View style={styles.fieldRow}>
         <View
           style={[
             styles.field,
@@ -230,20 +217,34 @@ export function Composer({
             placeholderTextColor={theme.faint}
             multiline
           />
-          {onAttach && !large && !micOn ? (
-            <Tappable
-              feedback="dim"
-              hitSlop={0}
-              onPress={onAttach}
-              style={button}
-              accessibilityRole="button"
-              accessibilityLabel={t('Attach a file')}
-              accessibilityHint="A document, spreadsheet, picture, recording, video or any file to ask about"
-            >
-              <Icon name="attach" size={size.icon} color={theme.icon} />
-            </Tappable>
-          ) : null}
         </View>
+      </View>
+      <View style={[styles.row, { gap: size.gap }]}>
+        <Tappable
+          feedback="dim"
+          hitSlop={0}
+          onPress={onCamera}
+          style={[button, { backgroundColor: theme.field }]}
+          accessibilityRole="button"
+          accessibilityLabel={t('Camera')}
+          accessibilityHint={t('Opens the camera full screen to take one photo')}
+        >
+          <Icon name="camera" size={size.icon} color={theme.icon} />
+        </Tappable>
+        {onAttach ? (
+          <Tappable
+            feedback="dim"
+            hitSlop={0}
+            onPress={onAttach}
+            style={button}
+            accessibilityRole="button"
+            accessibilityLabel={t('Attach a file')}
+            accessibilityHint="A document, spreadsheet, picture, recording, video or any file to ask about"
+          >
+            <Icon name="attach" size={size.icon} color={theme.icon} />
+          </Tappable>
+        ) : null}
+        <View style={styles.flex} />
         {stop.shown ? (
           <Tappable
             feedback={stopLive ? 'dim' : 'none'}
@@ -315,7 +316,7 @@ export function Composer({
             color={micOn || micMain ? theme.bg : theme.icon}
           />
         </Tappable>
-        {onVoiceChat && (voiceChat || (!hasText && !micOn && !dictating)) ? (
+        {onVoiceChat ? (
           <Tappable
             feedback="dim"
             hitSlop={0}
@@ -357,11 +358,13 @@ export function Composer({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  fieldRow: { paddingHorizontal: space.md, paddingTop: space.sm },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
+    justifyContent: 'flex-start',
   },
   button: { alignItems: 'center', justifyContent: 'center' },
   field: {

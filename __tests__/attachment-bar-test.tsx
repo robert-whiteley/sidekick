@@ -11,7 +11,6 @@ const bar = (a: Partial<Attachment>) =>
     <AttachmentBar
       attachment={{ kind: 'video', name: 'walk.mp4', at: 1, text: 'hello', ...a } as Attachment}
       busy={false}
-      onAsk={jest.fn()}
       onClose={jest.fn()}
       onSave={jest.fn()}
     />,

@@ -1,3 +1,4 @@
+import { setOnlineLookup } from '@/features/ask/go-offline';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
@@ -5,7 +6,7 @@ import { getSettings, onSettingsChange, updateSettings } from '@/engine/settings
 import { normaliseSearxUrl } from '@/web/lookup-logic';
 import { MAX_FEEDS, normaliseFeedUrl } from '@/web/news-logic';
 import { st } from './registry-text';
-import { Button, ChoiceRow, Row, Section, styles } from './ui';
+import { Button, Row, Section, styles } from './ui';
 import { AppText, TextField, useSaveOnBlur } from '@/ui';
 
 /** Online lookup: off by default; what is sent and to whom is spelled out here and in PRIVACY.md. */
@@ -33,11 +34,7 @@ export function OnlineSection() {
 
   return (
     <Section title="Online lookup">
-      <Row
-        {...st('online_lookup')}
-        value={s.webLookup}
-        onChange={(v) => updateSettings({ webLookup: v })}
-      />
+      <Row {...st('online_lookup')} value={s.webLookup} onChange={(v) => setOnlineLookup(v)} />
       {s.webLookup ? (
         <>
           <TextField

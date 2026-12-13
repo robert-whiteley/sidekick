@@ -110,8 +110,8 @@ describe('the guide’s places and names are the screen’s', () => {
       if (c.where === 'header-right')
         expect({ id: c.id, right: at > rightAt }).toEqual({ id: c.id, right: true });
     }
-    // The Online pill is the header's first control, before Off the record.
-    expect(header.indexOf('<OnlineBadge')).toBeLessThan(header.indexOf("t('Off the record')"));
+    // The Online pill sits right of Off the record.
+    expect(header.indexOf('<OnlineBadge')).toBeGreaterThan(header.indexOf("t('Off the record')"));
   });
 
   it('the bottom row is the composer’s', () => {

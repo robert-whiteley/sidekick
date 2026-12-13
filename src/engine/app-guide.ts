@@ -42,7 +42,6 @@ export type GuideControl = {
   ios?: string;
 };
 
-const ONLINE = 'src/features/ask/WebLookupUi.tsx';
 const COMPOSER = 'src/features/ask/Composer.tsx';
 const CAMERA_VIEW = 'src/features/ask/AskCameraView.tsx';
 const HEADER = 'src/features/ask/ChatHeader.tsx';
@@ -219,16 +218,16 @@ export const CONTROLS: GuideControl[] = [
       'After the assistant gesture a bar shows the screenshot of the screen that was open: ' +
       'Read aloud speaks its words, Pick a part asks about a box dragged over it, Save keeps it.',
     file: 'src/features/ask/ScreenGrabBar.tsx',
-    marks: ["title={t('Read aloud')}", "title={t('Pick a part')}", "title={t('Save')}"],
+    marks: ["title: t('Read aloud')", "title: t('Pick a part')", "title: t('Save')"],
     where: 'bar',
     labels: ['Read aloud', 'Pick a part', 'Save'],
     androidOnly: true,
   },
   {
     id: 'off-record-banner',
-    says: 'While Off the record is on, a line under the top bar says so; tap it to leave.',
+    says: 'While Off the record is on, a line under the top bar says so.',
     file: HEADER,
-    marks: ["accessibilityLabel={t('Off the record. Tap to leave.')}"],
+    marks: ["accessibilityLabel={t('Off the record. Nothing here is saved.')}"],
     where: 'bar',
     labels: ['Off the record'],
   },
@@ -239,6 +238,11 @@ export const MEMORY_TABS: { tab: string; label: string; says: string; page?: Mem
   { tab: 'you', label: 'You', says: 'facts about the user', page: 'facts' },
   { tab: 'people', label: 'People', says: 'the people heard or named', page: 'people' },
   { tab: 'todos', label: 'To-dos', says: 'reminders and to-dos', page: 'todos' },
+  {
+    tab: 'inbox',
+    label: 'Remember',
+    says: 'kept',
+  },
   { tab: 'notes', label: 'Notes', says: 'notes', page: 'notes' },
   { tab: 'timeline', label: 'Timeline', says: 'everything remembered, by time', page: 'timeline' },
   {

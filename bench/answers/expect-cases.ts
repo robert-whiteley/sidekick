@@ -371,6 +371,13 @@ export const EXPECT_CASES: ExpectCase[] = [
   e('places', 'map-show', 'Show the Eiffel Tower on the map', 'do:app_search|do:navigate'),
   e('places', 'name', 'This is my office, remember the place', 'do:name_place|do:remember'),
 
+  // --- Remember this, catching up and a meeting brief ---
+  e('notes', 'keep-this', 'Remember this', 'do:note', { photo: true }),
+  e('notes', 'keep-link', 'Keep this link for later: https://example.org/trails', 'do:note'),
+  e('memory', 'recall-kept', 'What was the link I kept about the hiking trails?', 'answer'),
+  e('memory', 'catch-up', 'Catch me up on what I missed', 'do:missed'),
+  e('calendar', 'brief', 'Brief me on my next meeting', 'do:calendar'),
+
   // --- How-to and general knowledge ---
   e('knowledge', 'trending', 'What is trending right now?', 'do:trending|lookup'),
   e('knowledge', 'headlines', 'Give me the headlines', 'lookup'),
