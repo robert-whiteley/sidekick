@@ -4024,6 +4024,58 @@ The 3 s target is not reached on paper; the remaining time is the sorter (a mode
 
 Model benches on this branch (decide 223 cases plus the new photo follow-up cases, fill, agent, context): see the PR description for the run numbers.
 
+## Agent quality, 10 Dec (branch claude/agent-quality-1210)
+
+What the owner found in build 32, and what each bench measured on the real model (model-benches
+on the pushed branch, one dispatch at a time).
+
+Prompt budgets raised (`__tests__/prompt-sizes-test.ts`, each with its reason there):
+
+| prompt                                       | before                | after                 | why                                                                                                                                                         |
+| -------------------------------------------- | --------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| sorter catalog (all tools)                   | 13,620                | 13,870                | the `trip` line, one worked example, three examples that send "can you …?" and "What is off the record?" to help (they went to make_picture, alarm, answer) |
+| sorter kept, with Smart home, without lookup | +250 each             |                       | the same                                                                                                                                                    |
+| plan pass (agent)                            | 3,720                 | 3,775                 | trip "once per leg" and navigate "one place": a plan of several legs chose navigate                                                                         |
+| app guide, both / can do / buttons           | 7,260 / 4,300 / 3,620 | 7,540 / 4,580 / 3,770 | the top bar and bottom row named as they are, trips as links, the download state and the capability rule                                                    |
+
+Results (baselines from the earlier benches in this file):
+
+| bench                          | baseline                              | this branch                                              | note                                                                                                                                       |
+| ------------------------------ | ------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| decide                         | 194 to 197 / 223                      | 194, 193, 194, 195, 196; last 200/229 after merging main | within noise; the "Take me to …" and "what to see" misses the first trip wording caused are gone                                           |
+| fill                           | about 413 / 464                       | 421 / 468, last 418 / 468                                | four trip cases added; none missed (by may be left out)                                                                                    |
+| agent, the 41 earlier cases    | 23 to 25                              | 24, 24, 24                                               | the 4 travel cases: 1/4 first, 2/4 after the plan wording (booking links and the single route pass; the 3-stop errand reached 2 legs of 3) |
+| context, the 106 earlier chats | about 95                              | 95, 95, 93                                               | 6 app chats added: 4/6 last run (Off the record and edit photos pass; the images answer gets the download offer from code)                 |
+| deep, six shape cases          | 2/6 held the shape (1/6 lite), 1 site | 2/6, 1/6 held; 3/6 held or said what is missing          | see the findings below                                                                                                                     |
+
+Findings that came only from running the real model, and the fixes:
+
+- Capability questions: "Can you edit photos?" and "Are you able to generate images …?" went to
+  the feature's own tool (make_picture, alarm). The first made a task of it. help now takes
+  "whether it can", with examples. Still routed to the feature in about half of the 11 phrasings
+  tried (decide app-can-*); for make_picture that path now answers yes, says the download is
+  needed and links Make pictures (PICTURE_GET).
+- "What is off the record?" was sorted as a plain answer ("I have no information"). Now help,
+  answered "the Off the record button, top left of the chat".
+- Travel: a plan with an ask step for the nearest airport ended in "I do not have access to
+  real-time location". The links need no start (Maps starts at the phone, Flights searches from
+  it, "nearest airport" is a place for Maps), so the worked plan is three trip steps.
+  The request's date line was copied into the Flights link as typed: now read as its day.
+  Rome2Rio showed "Current location" as the start: now left out without a start.
+- Deep research: a list question read pages about the subject, took no note from them and said
+  "I couldn't find anything online" (also on main). Now it says what it read and what is missing,
+  and after a round with no usable fact asks the model for candidates from its own knowledge and
+  searches each with the measure. The plan prompt's example subject ("Christmas markets") was
+  copied into the museums question: the example is a placeholder now, and a subject the request
+  does not mention is dropped.
+- Distinct sites: the app's search is Wikipedia (plus SearXNG when the user sets one up), so the
+  bench's median is 1 site and the report says "All of it came from one site". More sites need a
+  search host the allowlist does not have; see docs/research/integrations-strategy.md.
+
+Not measured on the model: Where-is-this on an unplaceable photo (Lens hand-off, visible-clues
+line): jest covers the hand-off order and the prompt line; the device rows are in
+docs/retest/agent-quality.md.
+
 ## Two photos with real pixels (twophotos bench, 10 Dec 2026)
 
 Made-up pictures (a skyline at dusk, a red brick house, a door with blue, green, yellow and grey coats; bench/llm/twophotos_photos.py), the app's own chain: one note per photo, then the request with the notes and both photos shown again. Scored on content keywords. Run 48497299145 and its rerun on branch claude/two-photos-real: 5/5. The replies:

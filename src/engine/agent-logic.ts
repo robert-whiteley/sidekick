@@ -104,7 +104,10 @@ const SHORT: Record<string, string> = {
   calculate: 'exact sums',
   convert: 'units and money',
   date: 'dates, weekdays, days between',
-  navigate: 'directions',
+  navigate: 'start live directions to one place',
+  trip: 'links for one leg, used once per leg: flights, train, drive, walk (gives links)',
+  links:
+    'links for a table, hotel, tickets, price, trade, takeaway, parking, recipe, film (gives links)',
   call: 'phone someone',
 };
 
@@ -251,6 +254,19 @@ const LIBRARY: Example[] = [
     '{"tool":"email","do":"Email Tom that I added milk to my to-do list"}',
   ]),
   ex('Remind me to call the bank at 3', ['1']),
+  ex('What is the quickest way to get to the Porto Christmas lights from here today', [
+    '{"tool":"trip","do":"Drive from here to the nearest airport"}',
+    '{"tool":"trip","do":"Flights today to Porto"}',
+    '{"tool":"trip","do":"Public transport from Porto Airport to the Porto Christmas lights"}',
+  ]),
+  ex(
+    'Drop the car at the garage, then collect Mia from the school, then get to Gatwick for a nine o clock flight',
+    [
+      '{"tool":"trip","do":"Drive to the garage"}',
+      '{"tool":"trip","do":"Walk from the garage to the school"}',
+      '{"tool":"trip","do":"Public transport from the school to Gatwick"}',
+    ],
+  ),
 ];
 
 const OBSERVED: string[][] = [
@@ -272,6 +288,8 @@ const OBSERVED: string[][] = [
   ['"Tomorrow: windy, 12 C"', '"Draft ready"'],
   ['"Added"', '"Draft ready"'],
   ['"Reminder set"'],
+  ['"Drive: link ready"', '"Flights: links ready"', '"Public transport: link ready"'],
+  ['"Drive: link ready"', '"Walk: link ready"', '"Public transport: link ready"'],
 ];
 
 export const AGENT_LIBRARY: Example[] = LIBRARY.map((e, i) => ({ ...e, obs: OBSERVED[i] }));
@@ -374,6 +392,17 @@ const stepJson = (st: PlanStep) =>
     do: st.do,
   });
 
+/**
+ * A step that gave links (trip, links) is seen as its title and "links ready": the addresses ate
+ * the line, so the next step saw one leg's long links and nothing of what was still to do (bench:
+ * the loop stopped after the first leg of a journey).
+ */
+export function linksSaid(text: string): string {
+  if (!/\]\(https?:\/\//.test(text)) return text;
+  const title = /^\*\*([^*]+?):?\*\*/.exec(text)?.[1]?.trim();
+  return title ? `${title}: links ready` : 'links ready';
+}
+
 /** One line of what a step gave: its words (cut short) and how many photos or files. */
 export function observed(d: Done): string {
   const kept = d.items.filter((i) => i.kind !== 'text');
@@ -382,7 +411,7 @@ export function observed(d: Done): string {
     .map((i) => i.name)
     .filter(Boolean)
     .join(', ');
-  const text = d.text.replace(/\s+/g, ' ').trim().slice(0, 160);
+  const text = linksSaid(d.text.replace(/\s+/g, ' ').trim()).slice(0, 160);
   if (d.state && d.state !== 'done' && d.state !== 'waiting') return d.state;
   return (
     [

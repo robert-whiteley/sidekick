@@ -36,7 +36,6 @@ import {
   uberLink,
   upcomingBirthdays,
 } from './extras-logic';
-import { ENGINE_NAMES, asSearchEngine } from '@/web/search-engine';
 import { integrationsNative } from './native';
 import { matchApp } from './phone-controls-logic';
 import { iosExtra } from './ios-links';
@@ -131,12 +130,9 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
     case 'search': {
       if (!isOn('appLinks', 'search')) return off('Searching in other apps', 'Other apps');
       if (!n?.openLink) return reply(NOT_HERE);
-      const link = searchLink(e.app, e.query, locale(), getSettings().searchEngine);
+      const link = searchLink(e.app, e.query, locale());
       const pkg = APP_PACKAGES[e.app];
-      const name =
-        e.app === 'web'
-          ? ENGINE_NAMES[asSearchEngine(getSettings().searchEngine)]
-          : APP_NAMES[e.app];
+      const name = e.app === 'web' ? 'Google' : APP_NAMES[e.app];
       const online = await sidekickOnline();
       const how = searchHandOff(e.app, (p) => n.isInstalled(p), online);
       if (how === 'app' && n.openLink(link.app, pkg))
