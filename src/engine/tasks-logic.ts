@@ -205,6 +205,7 @@ export function stepLabel(tool: string): string {
       return t('Looking it up');
     case 'calculate':
     case 'convert':
+    case 'run_js':
     case 'date':
     case 'weather':
       return t('Working it out');

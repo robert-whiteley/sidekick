@@ -18,10 +18,13 @@ import {
   wantsModelRange,
   withFirstArgs,
 } from '@/engine/tools-logic';
+import { SANDBOX_MISSING } from '@/engine/sandbox-logic';
 import { forgetRanges, parseTimeRange } from '@/memory/time-range';
 
 // jest hoists these above the imports.
 jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
+const mockRunCode = jest.fn();
+jest.mock('@/engine/sandbox', () => ({ runCode: (c: string) => mockRunCode(c) }));
 jest.mock('@/engine/interpreter', () => ({ openInterpreter: jest.fn(() => 'Interpreting') }));
 jest.mock('@/engine/actions', () => ({
   planIntent: jest.fn(),
@@ -917,6 +920,34 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
     );
     expect(out).toMatchObject({ kind: 'reply' });
     expect(JSON.stringify(out)).toContain("can't make videos");
+  });
+  describe('run_js (the code sandbox)', () => {
+    const code = 'let s = 0; for (let i = 1; i <= 100; i++) s += i * i; s';
+    it('answers with the sandbox result and shows the code that made it', async () => {
+      mockRunCode.mockResolvedValue({ ok: true, text: '338350' });
+      const out = await runTool('run_js', { code }, 'Sum the squares to 100', quiet, NOW);
+      expect(mockRunCode).toHaveBeenCalledWith(code);
+      expect(out).toMatchObject({ kind: 'reply' });
+      expect(JSON.stringify(out)).toContain('338350');
+      expect(JSON.stringify(out)).toContain('i * i');
+    });
+    it('says what went wrong instead of guessing an exact answer', async () => {
+      mockRunCode.mockResolvedValue({
+        ok: false,
+        error: 'The code took too long and was stopped.',
+      });
+      const out = await runTool('run_js', { code: 'for(;;){}' }, 'loop', quiet, NOW);
+      expect(JSON.stringify(out)).toContain("couldn't work that out");
+      expect(JSON.stringify(out)).toContain('too long');
+    });
+    it('is left to the normal answer when the phone has no sandbox', async () => {
+      mockRunCode.mockResolvedValue({ ok: false, error: SANDBOX_MISSING });
+      expect(await runTool('run_js', { code }, 'x', quiet, NOW)).toBeNull();
+    });
+    it('needs code', async () => {
+      expect(await runTool('run_js', { code: '  ' }, 'x', quiet, NOW)).toBeNull();
+      expect(validateCall({ tool: 'run_js', args: {} }).ok).toBe(false);
+    });
   });
   it('the time with no place is the time here, from the phone clock', async () => {
     const out = await runTool('time_in', {}, 'what time is it?', quiet, NOW);

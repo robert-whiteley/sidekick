@@ -1,6 +1,7 @@
 import { getNetworkStateAsync } from 'expo-network';
 
 import { askLlmAside, askLlmSide, cancelLlm, ensureLlm, undoLastTurn } from '@/engine/llm';
+import { isDictionarySource } from '@/engine/knowledge-packs-logic';
 import { onlineAllowed } from '@/engine/online-access';
 import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
@@ -328,9 +329,10 @@ export async function queryFromModel(
   budgetMs = MODEL_QUERY_BUDGET_MS,
   previous?: Earlier | string,
   today?: Date,
+  withWord = false,
 ): Promise<ModelQuery | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const gen = write(modelQueryPrompt(question, previous, today)).then(
+  const gen = write(modelQueryPrompt(question, previous, today, withWord)).then(
     (t) => ({ t }),
     () => null,
   );
@@ -344,7 +346,7 @@ export async function queryFromModel(
     await Promise.race([gen, new Promise((res) => setTimeout(res, 1000))]);
     return null;
   }
-  return r ? parseModelQuery(r.t, knownNames) : null;
+  return r ? parseModelQuery(r.t, knownNames, withWord) : null;
 }
 
 const writeAside = (prompt: string) => askLlmAside(prompt, MODEL_QUERY_MAX_TOKENS);
@@ -400,7 +402,19 @@ export type LookupDeps = {
     question: string,
     names: string[],
     previous?: Earlier | string,
+    /** A dictionary pack is installed: the model may say the question is about one word. */
+    withWord?: boolean,
   ) => Promise<ModelQuery | null>;
+  /**
+   * The offline packs (engine/knowledge-packs.ts): Wikipedia's most-read openings and the
+   * dictionary, read from files on the phone. They answer when there is no internet or Online
+   * lookup is off, and fill in after the web when it is on.
+   */
+  packs?: {
+    ready: () => boolean;
+    hasDictionary: () => boolean;
+    search: (words: string, word?: string) => Promise<WebSource[]>;
+  };
   now: () => Date;
   /**
    * GET JSON for reading a found page in full (a Wikipedia article as plain text); null on any
@@ -454,10 +468,27 @@ const defaultDeps: LookupDeps = {
   },
   unreachable: () => lastUnreachable,
   // Loading the model isn't counted in the budget: the answer needs it next anyway.
-  writeQuery: async (question, names, previous) => {
+  writeQuery: async (question, names, previous, withWord) => {
     await ensureLlm();
     const budget = previous ? MODEL_QUERY_FOLLOWUP_BUDGET_MS : MODEL_QUERY_BUDGET_MS;
-    return queryFromModel(question, names, writeForAnswer, cancelLlm, budget, previous, new Date());
+    return queryFromModel(
+      question,
+      names,
+      writeForAnswer,
+      cancelLlm,
+      budget,
+      previous,
+      new Date(),
+      withWord,
+    );
+  },
+  packs: {
+    // Loaded when first used: the packs need the phone's database and files.
+    /* eslint-disable @typescript-eslint/no-require-imports */
+    ready: () => require('@/engine/knowledge-packs').anyPackInstalled() as boolean,
+    hasDictionary: () => require('@/engine/knowledge-packs').dictionaryInstalled() as boolean,
+    search: (words, word) => require('@/engine/knowledge-packs').searchPacks(words, word),
+    /* eslint-enable @typescript-eslint/no-require-imports */
   },
   now: () => new Date(),
   read: (url) => fetchJson(url),
@@ -535,18 +566,24 @@ export async function askWithLookup<T extends Asked>(
   opts: { force?: boolean; news?: boolean; follows?: boolean; mayLookup?: boolean } = {},
 ): Promise<T & { web: WebSource[]; webQuery?: string; offline?: boolean; offAsked?: boolean }> {
   const mayLookup = !!opts.mayLookup && !opts.force && !photo;
-  if (photo || (!opts.force && !mayLookup) || (opts.force && !deps.enabled()))
+  // The offline packs read files on the phone: they can answer with Online lookup off.
+  const local = !!deps.packs?.ready();
+  const canLook = deps.enabled() || local;
+  if (photo || (!opts.force && !mayLookup) || (opts.force && !canLook))
     return { ...(await ask(build(''), onText)), web: [] };
+  /** The reply that asked for a lookup (undone), kept for when there turns out to be none. */
+  let unsure: T | undefined;
   if (mayLookup) {
     const first = await ask(build(LOOKUP_HINT), holdBack(onText, ['LOOKUP']), {
       undoable: true,
     });
     if (!requestsLookup(first.text)) return { ...first, web: [] };
     deps.undoLast?.();
+    unsure = first;
     console.log(
-      `[lookup] the model was not sure: ${deps.enabled() ? 'looking it up' : 'Online is off'}`,
+      `[lookup] the model was not sure: ${deps.enabled() ? 'looking it up' : local ? 'reading the packs' : 'Online is off'}`,
     );
-    if (!deps.enabled()) {
+    if (!canLook) {
       onText(LOOKUP_OFF_REPLY);
       return { ...first, text: LOOKUP_OFF_REPLY, web: [], offAsked: true };
     }
@@ -560,15 +597,24 @@ export async function askWithLookup<T extends Asked>(
   let offline = false;
   let wordsByModel: boolean | undefined;
   const lookup = async (words?: string): Promise<WebSource[]> => {
-    if (!(await deps.online())) {
+    const reachable = deps.enabled() && (await deps.online());
+    if (!reachable && !local) {
       offline = true;
       return [];
     }
-    onStatus?.(words ? 'Searching again…' : 'Looking it up online…');
+    onStatus?.(
+      words
+        ? 'Searching again…'
+        : reachable
+          ? 'Looking it up online…'
+          : 'Looking it up on this phone…',
+    );
     const t0 = Date.now();
     const fromModel = words
       ? { query: words }
-      : await deps.writeQuery(question, names, previous).catch(() => null);
+      : await deps
+          .writeQuery(question, names, previous, ...(deps.packs?.hasDictionary() ? [true] : []))
+          .catch(() => null);
     if (!words) wordsByModel = !!fromModel;
     const q =
       fromModel?.query ??
@@ -585,14 +631,31 @@ export async function askWithLookup<T extends Asked>(
       now: deps.now(),
       question,
     };
-    const found = await deps.search(q, searchOpts).catch(() => [] as WebSource[]);
-    if (!found.length && deps.unreachable?.()) offline = true;
+    // The model said the question is about one word: the dictionary's entry, if it has one.
+    const inWord = !!(fromModel && 'word' in fromModel && fromModel.word);
+    const fromPacks = local
+      ? await deps.packs!.search(q, inWord ? q : undefined).catch(() => [] as WebSource[])
+      : [];
+    // An entry of the dictionary needs no web search: it is the answer, and quicker.
+    const entryFound = inWord && fromPacks.some(isDictionarySource);
+    let web: WebSource[] = [];
+    if (reachable && !entryFound) {
+      web = await deps.search(q, searchOpts).catch(() => [] as WebSource[]);
+      if (!web.length && !fromPacks.length && deps.unreachable?.()) offline = true;
+    } else if (!reachable && deps.enabled() && !fromPacks.length) {
+      // Lookup is on but there is no internet and the packs knew nothing: it can wait.
+      offline = true;
+    }
+    // The web first; the packs fill in (or are all there is without the internet).
+    const found = mergeSources([entryFound ? fromPacks : web, entryFound ? [] : fromPacks]);
     const searchMs = Date.now() - t0 - tWords;
     const read = found.length && deps.read ? await readPages(found, question, q, deps.read) : found;
     onStatus?.(
       read.length
         ? `Reading ${read.length} ${read.length === 1 ? 'source' : 'sources'}…`
-        : 'Nothing found online',
+        : reachable
+          ? 'Nothing found online'
+          : 'Nothing found on this phone',
     );
     // Timings only (no question text) for checking budgets on a phone.
     console.log(
@@ -605,6 +668,14 @@ export async function askWithLookup<T extends Asked>(
   // after the new ones, in what room is left.
   const earlier = follows ? earlierSources(deps.now()) : [];
   let web = await lookup();
+  // Online lookup is off and the packs knew nothing: as if there were no lookup at all.
+  if (!deps.enabled() && !web.length) {
+    if (unsure) {
+      onText(LOOKUP_OFF_REPLY);
+      return { ...unsure, text: LOOKUP_OFF_REPLY, web: [], offAsked: true };
+    }
+    return { ...(await ask(build(''), onText)), web: [] };
+  }
   const withEarlier = (found: WebSource[]) =>
     earlier.length ? fitSources(mergeSources([found, earlier], MAX_SOURCES + 2)) : found;
   let shown = withEarlier(web);

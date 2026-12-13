@@ -102,6 +102,7 @@ const SHORT: Record<string, string> = {
   research: 'web research report',
   recap: 'summary of a time span or topic from memory',
   calculate: 'exact sums',
+  run_js: 'exact work that needs code (lists, big numbers, many dates)',
   convert: 'units and money',
   date: 'dates, weekdays, days between',
   navigate: 'start live directions to one place',

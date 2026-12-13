@@ -108,6 +108,8 @@ import {
   timerRefusal,
   type DateArgs,
 } from '@/integrations/compute';
+import { runCode } from './sandbox';
+import { SANDBOX_MISSING, sandboxReply } from './sandbox-logic';
 import { numbersFromRequest } from './answer-check';
 import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
 import { translateRefusal } from '@/integrations/translate';
@@ -1169,6 +1171,18 @@ async function toolOutcome(
       return out === null || out.startsWith("I couldn't work out which date")
         ? null
         : computed(out, '');
+    }
+    case 'run_js': {
+      const code = str(a.code).trim();
+      if (!code) return null;
+      const run = await runCode(code);
+      // Not there (an iPhone): the request is answered the normal way. A program that failed
+      // says why, so no guess takes the place of an exact answer.
+      if (!run.ok && run.error === SANDBOX_MISSING) return null;
+      return computed(
+        run.ok ? sandboxReply(code, run.text) : `I couldn't work that out: ${run.error}`,
+        '',
+      );
     }
     case 'time_in':
       // No place: the time here, from the phone's clock. A place the request never says is not

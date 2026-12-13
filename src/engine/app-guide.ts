@@ -42,7 +42,6 @@ export type GuideControl = {
   ios?: string;
 };
 
-const ONLINE = 'src/features/ask/WebLookupUi.tsx';
 const COMPOSER = 'src/features/ask/Composer.tsx';
 const CAMERA_VIEW = 'src/features/ask/AskCameraView.tsx';
 const HEADER = 'src/features/ask/ChatHeader.tsx';
@@ -516,8 +515,8 @@ export const CAN_DO: GuideAbility[] = [
         : need('setting', 'off until set up in Settings → Connections → Smart home'),
   },
   {
-    says: 'exact sums, unit conversions, dates and the time in other places',
-    tools: ['calculate', 'convert', 'date', 'time_in'],
+    says: 'exact sums, unit conversions, dates and the time in other places, and exact work with a few lines of code',
+    tools: ['calculate', 'convert', 'date', 'time_in', 'run_js'],
   },
   {
     says:

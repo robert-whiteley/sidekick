@@ -1048,6 +1048,16 @@ export const TOOLS: ToolSpec[] = [
     },
   },
   {
+    // Offered last among the exact-work tools: calculate, convert and date are tried first. The
+    // model writes the code; the phone runs it in a sandbox with no network or files (sandbox.ts).
+    name: 'run_js',
+    desc: 'when calculate, convert and date cannot: exact work that takes a few lines of JavaScript (lists of numbers, big sums, primes, many dates or units at once); the phone runs your code',
+    kind: 'info',
+    args: {
+      code: req('JavaScript; its last expression is the answer'),
+    },
+  },
+  {
     name: 'time_in',
     desc: 'the time now, here or in another city or country',
     kind: 'info',

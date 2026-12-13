@@ -217,7 +217,7 @@ share() {
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
-  language_packs)
+  language_packs sandbox knowledge_packs)
 # language_packs is in the default list (the search group): no model needed.
 # Only by name (not in the default list): backup, interp_turns, photo_referent, expect_chat, expect_tick,
 # expect_home, expect_textsize, agent, downloads, tasks, tasks_limits, tasks_concurrency.
@@ -609,6 +609,41 @@ flow_language_packs() {
     has "$want" || { note "the page does not show /$want/"; fail=1; }
   done
   shot language_packs
+  home
+  return $fail
+}
+
+flow_sandbox() {
+  bench 'run=flows&only=sandbox'
+  wait_log '\[flows\] \{"step":"sandbox"' 120 || { note 'the sandbox step did not finish'; return 1; }
+  local line fail=0 want
+  line=$(grep -a '\[flows\] {"step":"sandbox"' "$LOGS/app.log" | tail -1)
+  for want in '"ok":true' '"available":true' '"sum":"5050"' '"big":"1267650600228229401496703205376"' \
+    '"loop":"The code took too long and was stopped."' '"hog":"The code needed too much memory' \
+    '"reach":"\[\\"undefined\\",\\"undefined\\",\\"undefined\\",\\"undefined\\",\\"undefined\\"\]"' '"after":"2"'; do
+    echo "$line" | grep -q "$want" || { note "sandbox: no $want in: $line"; fail=1; }
+  done
+  [ $fail = 0 ] && note "sandbox: QuickJS ran sums and big numbers, stopped a loop and a memory hog, reached nothing"
+  return $fail
+}
+
+# The offline packs: a made-up database of each kind is read by the real search code, then the
+# Settings page is shown (nothing is downloaded).
+flow_knowledge_packs() {
+  bench 'run=flows&only=knowledge'
+  wait_log '\[flows\] \{"step":"knowledge"' 120 || { note 'the knowledge step did not finish'; return 1; }
+  local line fail=0 want
+  line=$(grep -a '\[flows\] {"step":"knowledge"' "$LOGS/app.log" | tail -1)
+  for want in '"ok":true' '"installed":true' '"dictionary":true' '"planet":\["Mercury (planet)","Mercury (element)"\]' \
+    'wikipedia.org/wiki/Mercury_(planet)' '"word":\["Wiktionary (offline pack)"\]' '"none":0'; do
+    echo "$line" | grep -q "$want" || { note "knowledge: no $want in: $line"; fail=1; }
+  done
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/knowledge-packs'" >/dev/null
+  wait_for 'Offline knowledge' 60 || fail=1
+  for want in 'Wikipedia' 'Dictionary' 'Download'; do
+    has "$want" || { note "the page does not show /$want/"; fail=1; }
+  done
+  shot knowledge_packs
   home
   return $fail
 }

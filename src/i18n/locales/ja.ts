@@ -119,6 +119,10 @@ const table: Record<string, string> = {
   'Keep video for': '動画の保存期間',
   Language: '言語',
   Languages: '言語',
+  'Offline knowledge': 'オフラインの知識',
+  Packs: 'パック',
+  'Wikipedia and a dictionary on this phone, for answers without internet.':
+    'このスマートフォン内のWikipediaと辞書。インターネットなしで答えます。',
   'Language packs': '言語パック',
   'Language packs when travelling': '旅行中の言語パック',
   'Languages Sidekick can speak and hear without internet.':
