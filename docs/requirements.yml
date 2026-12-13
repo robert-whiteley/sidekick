@@ -3170,6 +3170,194 @@ requirements:
       - 'file: src/video/timeline.ts'
       - 'branch: claude/video-tasks'
     note: 'Found missing in the 9 Dec requirements pass. Measure per-frame cost on the Pixel, then add a change check ahead of the embedder (branch claude/video-tasks has the related counting work).'
+  # ---------------------------------------------------------------- agent quality (10 Dec, claude/agent-quality-1210)
+  - id: app-deep-research-answer-shape
+    req: 'Deep research answers the question asked: the plan names the answer''s shape (a list of N ranked by a measure, a comparison, a timeline, a fact), queries target it with a search per missing item, several distinct sites are read, and before the report is shown it is checked that it delivers N items with their figures and sources, or it says exactly what is missing ("found 4 of 5")'
+    source: '2026-12-10 (owner test of build 32: "five largest Christmas markets" described Nuremberg only, 3 pages of one site)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/web/deep-research-logic.ts'
+      - 'file: src/web/deep-research.ts'
+      - 'test: __tests__/deep-research-test.ts'
+      - 'file: bench/llm/deep.ts'
+      - 'doc: docs/BENCH.md'
+    device: 'docs/retest/agent-quality.md: 1. a Pixel on Wi-Fi, Online on'
+    note: 'Causes: the plan gave sub-questions with no shape; the page relevance filter judged pages against the request''s own ranking words ("five", "largest", "attendance") and dropped pages on one candidate; pages were taken in search order, so one site filled the budget; nothing checked the report held N items. Deep bench gained six shape cases (top-N, compare, timeline) with an answer-shape check.'
+  - id: app-travel-errand-plan
+    req: 'A request like "what is the quickest way I can get there right now?" or a trip with several legs gets a real plan from the agent loop: nearest suitable airport, a flight search for the day, ground transport from the destination airport, and the leg to the departure airport, as a short plan of tappable links (Google Flights, Google Maps directions with a mode, Rome2Rio, Skyscanner with airport codes); no key, no account, nothing booked'
+    source: '2026-12-10 (owner test of build 32: it only opened Maps directions to Birmingham Airport)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/trip-logic.ts'
+      - 'test: __tests__/trip-test.ts'
+      - 'file: bench/llm/agent-cases.ts'
+      - 'doc: docs/research/integrations-strategy.md'
+    device: 'docs/retest/agent-quality.md: 3. any phone, Online on'
+    note: 'New catalog tool trip (one leg as links); the model writes the legs through the agent loop, no keyword rules. Flight times and prices are not looked up: the links open them (the research path has no flight source). Agent bench gained four travel cases.'
+  - id: app-lens-google-app
+    req: '"Where is this?" on a photo it cannot place offers Search with Google Lens: on Android the photo goes by ACTION_SEND to the Google app (Lens), else the share sheet; on iPhone the share sheet; the app itself uploads nothing, and the model uses visible clues (signs, language, architecture) and names them'
+    source: '2026-12-10'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/integrations/lens.ts'
+      - 'test: __tests__/lens-test.ts'
+      - 'test: __tests__/lens-android-test.ts'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/integrations/Share.kt'
+    device: 'docs/retest/agent-quality.md: 5. a Pixel with the Google app'
+    note: 'The Lens card and share-sheet hand-off existed (PR #278); this sends to the Google app first and adds the clue-reading line to photo answers. The iPhone offers the share sheet, which lists the Google app when it is installed.'
+  - id: app-guide-accurate-controls
+    req: "The app's description of itself matches the current UI: header (Online pill, Off the record, spoken answers, Context, Tasks, More with Memory, Live captions, Settings, About) and bottom row (camera, attach, mic, voice chat); a test fails if the guide names a control or place that no longer exists"
+    source: '2026-12-10 (asked what off the record is, it said to find it in privacy settings)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/app-guide.ts'
+      - 'test: __tests__/app-guide-test.ts'
+    device: 'docs/retest/agent-quality.md: 7. any phone'
+    note: "Cause: the settings guide described Off the record as a setting (and pointed to a menu), and the controls part had no line for the Online pill, Off the record, spoken answers, Tasks or voice chat. The test now checks each control's side of the header (left or right of the header layout), the bottom row, every label against the screen's t(...) strings, and that settings text that says where Off the record is says the top left."
+  - id: doc-integrations-strategy
+    req: 'A written strategy for live-data tasks (flights, trains, hotels, restaurants, events, weather, traffic): free keyless options versus deep links per category, links first, free keyless APIs worth adding later, no new network host without being listed for the owner'
+    source: '2026-12-10'
+    kind: process
+    status: done
+    evidence:
+      - 'doc: docs/research/integrations-strategy.md'
+
+  # ---------------------------------------------------------------- general assistant (10 Dec, claude/agent-general-1210)
+  - id: app-links-errands
+    req: 'Everyday errands that end on a website or the Maps app (a table, a hotel, tickets, a price comparison, a local service, takeaway, parking, EV charging, a recipe, where to stream a film, trains and coaches) get a short plan of tappable keyless links from one generic link-builder tool the model chains through the agent loop; no keyword rules, no account, nothing booked or sent'
+    source: '2026-12-10 (owner: a general-purpose assistant, travel was one example)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/links-logic.ts'
+      - 'file: src/engine/trip-logic.ts'
+      - 'test: __tests__/links-test.ts'
+      - 'file: bench/llm/agent-cases.ts'
+      - 'file: bench/llm/decide.ts'
+    device: 'docs/retest/agent-general.md: 1. any phone, Online on'
+    note: 'New catalog tool links (kind: restaurant, hotel, event, shopping, service, takeaway, parking, charging, recipe, film) and trip by train or coach. Calls, messages, email, calendar adds, translation, currency and weather stay their own tools.'
+  - id: app-search-more-sources
+    req: 'Web search uses every keyless, free, commercially usable source: DuckDuckGo instant answers and its results page, Wikipedia (also in the language of the place), Wikidata figures (attendance, population, visitors), GDELT for news, and the top result pages themselves; never Google results; when nothing usable is found, a Search Google in your browser link and an honest note that the app cannot read those results back'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/web/sources-logic.ts'
+      - 'file: src/web/lookup.ts'
+      - 'test: __tests__/sources-test.ts'
+      - 'file: src/content/legal.ts'
+    device: 'docs/retest/agent-general.md: 2. a Pixel on Wi-Fi, Online on'
+    note: 'New hosts for the owner to approve: html.duckduckgo.com, www.wikidata.org, and the language editions of Wikipedia (de, fr, es, ...). Privacy policy, PRIVACY.md, data-safety and notices updated. GDELT and DuckDuckGo instant answers were already wired.'
+  - id: app-agent-multi-leg
+    req: 'A multi-leg errand ("quickest way to the Nuremberg market from here right now") is carried through every leg: to the departure airport, a Flights link for the right day, the transfer from the destination airport; the loop does not stop after one leg'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/agent-logic.ts'
+      - 'test: __tests__/links-test.ts'
+      - 'file: bench/llm/agent-cases.ts'
+    device: 'docs/retest/agent-general.md: 3. any phone, Online on'
+    note: 'Cause: the step that gave links was shown to the planner as its long addresses cut mid-link, with nothing of the legs still to do; it is now its title and links ready.'
+  - id: app-capability-routing
+    req: 'Asking whether Sidekick can do something ("Can you set alarms?", "Do you speak French?") is answered from the capability registry whichever tool the sorter picked: the argument step of a feature tool may answer that the request only asks whether it can, and the help tool answers'
+    source: '2026-12-10 (owner: about half of the can-you phrasings still reached the feature tool)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/tools.ts'
+      - 'file: src/engine/assistant.ts'
+      - 'test: __tests__/assistant-app-tools-test.ts'
+      - 'file: bench/llm/fill.ts'
+      - 'file: bench/llm/decide.ts'
+    device: 'docs/retest/agent-general.md: 4. any phone'
+    note: 'The fill bench gained 16 can-you cases per tool; the decide bench 12 more phrasings.'
+  - id: app-research-handoff-quiet
+    req: 'The handoff to a background research is one short natural line ("Researching best-selling guitars."), with no stock sentences about data use or where the report will appear: research reads the same on Wi-Fi and mobile data, the task chip carries status, and no repeated boilerplate (data use, "the report will be here", disclaimers, mode notes) is added to answers; useful facts become muted captions in the UI, not message text. Task titles are noun phrases, not commands. The model and the app guide know this'
+    source: '2026-12-10 (owner phone test: "Researching in the background: List top five guitars, about 4 minutes. The report will be here when it is done. You are on mobile data: this reads up to about 2 MB.")'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/web/deep-research-logic.ts'
+      - 'file: src/engine/deep-answer.ts'
+      - 'file: src/engine/tasks-logic.ts'
+      - 'test: __tests__/deep-answer-test.ts'
+      - 'test: __tests__/deep-research-test.ts'
+    device: 'docs/retest/agent-general.md: 5. a Pixel on mobile data, Online on'
+    note: 'The mobile profile and its warning are gone (one profile); the report no longer ends with the generic accuracy disclaimer; the task namer asks for a noun phrase. The tasks handoff line for other tasks is translated and unchanged.'
+  - id: app-reverse-image-search
+    req: 'Asked to send a photo to a reverse image search, or to search the web for an image ("can you send it to a reverse image search? Does DuckDuckGo do that?"), Sidekick offers Search with Google Lens and says honestly that DuckDuckGo has no reverse image search and that it cannot read the results back; it never answers that it cannot use external tools when a tool or link exists'
+    source: '2026-12-10 (owner phone test: "No, I cannot perform a reverse image search or use external tools")'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/tools-logic.ts'
+      - 'file: src/engine/actions.ts'
+      - 'file: src/engine/prompts.ts'
+      - 'test: __tests__/lens-test.ts'
+      - 'file: bench/llm/decide.ts'
+      - 'file: src/engine/photo-edit-bench.ts'
+    device: 'docs/retest/agent-general.md: 6. a Pixel with the Google app'
+    note: 'lens_search names reverse image search and web search for a photo; the card says DuckDuckGo has none; four decide cases and four phone-bench cases with a photo.'
+  - id: app-no-estimates-in-messages
+    req: 'Time estimates ("about 50 s", "about 4 minutes") are not in chat messages: a handoff to a task is one short line, and the estimate is small inline info text on the task chip; every handoff and status message is swept for the same'
+    source: '2026-12-10 (owner phone test)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/tasks-logic.ts'
+      - 'file: src/features/tasks'
+      - 'test: __tests__/tasks-test.ts'
+    device: 'docs/retest/agent-general.md: 7. a Pixel, Online on'
+    note: 'Handoff line no longer carries the time; the Tasks screen and chip show it.'
+  - id: app-answer-about-last-answer
+    req: 'Questions about the app''s own last answer ("what sources did you use", "how did you get that", "why did that fail") are answered at once in the chat from a stored record of that answer (sites, addresses, queries, page counts), never as a background task; quick questions about the chat itself never become tasks; the referent is the most recent relevant answer (the research), not an older image'
+    source: '2026-12-10 (owner phone test)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/answer-record.ts'
+      - 'file: src/engine/assistant.ts'
+      - 'test: __tests__/answer-record-test.ts'
+    device: 'docs/retest/agent-general.md: 8. a Pixel, Online on'
+    note: 'Each research or lookup run stores its sources with its answer; the help path reads them.'
+  - id: app-research-failure-honest
+    req: 'When research finds nothing usable, the answer says briefly what was tried (sources and queries), offers a Search Google link for the same query, and, where the request allows, gives a clearly labelled estimate from the model''s own knowledge; an explicit instruction in the request ("estimate if you cannot find it") is honoured'
+    source: '2026-12-10 (owner phone test)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/web/research-logic.ts'
+      - 'file: src/engine/deep-answer.ts'
+      - 'test: __tests__/deep-answer-test.ts'
+    device: 'docs/retest/agent-general.md: 9. a Pixel, Online on'
+    note: 'Replaces the bare "I could not find anything online. Try other words."'
+  - id: app-search-engine-google-only
+    req: 'There is no search-engine setting: links that open a search in the browser are always Google. The app own lookups read the DuckDuckGo Instant Answer API and DuckDuckGo results page invisibly (Google has no free keyless API), described simply in the privacy policy; no user-facing source choice'
+    source: '2026-12-10 (owner phone test)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/web/search-engine.ts'
+      - 'file: src/engine/settings-registry.ts'
+      - 'file: src/content/legal.ts'
+      - 'test: __tests__/search-engine-test.ts'
+    device: 'docs/retest/agent-general.md: 10. any phone'
+    note: 'The Google, DuckDuckGo or Bing setting is removed from the registry, guide, policy and translations.'
+  - id: app-where-is-this-bench
+    req: 'Where-is-this on a photo is measured on the model with pixels: a street with signs is placed from the clues named, a photo with none says it cannot be told and offers Google Lens'
+    source: '2026-12-10 (owner)'
+    kind: process
+    status: done
+    evidence:
+      - 'file: bench/llm/twophotos.ts'
+      - 'file: bench/llm/twophotos_photos.py'
+    note: 'A drawn street with German signs and a plain field; no real photo could be fetched from the build container, a real one can replace street_de.jpg.'
+
   - id: img-multi-photo-judgement
     req: 'Two or more photos sent in one message can be compared and judged for taste: the model is shown the pictures again with a note about each, and gives an opinion with reasons'
     source: '2026-12-10 (owner)'

@@ -76,6 +76,8 @@ import {
 import { parseDays } from '@/integrations/alarm-logic';
 import { findContact, findContacts } from '@/integrations/contacts';
 import { pendingQuestions } from './pending-question';
+import { tripText } from './trip-logic';
+import { linksText } from './links-logic';
 import { isOn } from '@/integrations/prefs';
 import { parseLocationQuestion } from './location-logic';
 import { phoneRows } from './phone-rows';
@@ -765,6 +767,25 @@ async function toolOutcome(
       }
       return intent({ type: 'navigate', destination, mode });
     }
+    case 'trip': {
+      // A leg of a journey as links (trip-logic.ts); "there" with no place named asks where.
+      const to = str(a.to);
+      if (STAND_IN.test(to.trim())) return { kind: 'reply', text: 'Where do you want to go?' };
+      return computed(
+        tripText({ to, from: str(a.from), by: str(a.by), when: str(a.when) }, now),
+        'Where do you want to go?',
+      );
+    }
+    case 'links': {
+      // One errand's links (links-logic.ts); nothing to look for asks what.
+      return computed(
+        linksText(
+          { kind: str(a.kind), query: str(a.query), near: str(a.near), when: str(a.when) },
+          now,
+        ),
+        'What do you want to find?',
+      );
+    }
     case 'media':
       return intent(
         a.command === 'what'
@@ -1400,12 +1421,19 @@ export async function fillTool(
   const t0 = Date.now();
   const ask = ctx.ask ?? defaultAsk;
   const prompt = fillPrompt(question, ctx.now ?? new Date(), spec, ctx.previous, ctx.recent);
-  type Try = { reply: string; none?: boolean; args?: Record<string, unknown>; error?: string };
+  type Try = {
+    reply: string;
+    none?: boolean;
+    asksCan?: boolean;
+    args?: Record<string, unknown>;
+    error?: string;
+  };
   const tryOnce = async (p: string): Promise<Try> => {
     const reply = await ask(p, ROUTER_SYSTEM, 140).catch(() => '');
     const call = parseFillReply(reply, tool);
     if (!call) return { reply, error: 'unparsed' };
     if (call.tool === 'none') return { reply, none: true };
+    if (call.tool === 'help') return { reply, args: {}, asksCan: true };
     if (tool === 'message') {
       const split = await splitSharedContact(
         call.args,
@@ -1436,6 +1464,7 @@ export async function fillTool(
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);
   if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms };
+  if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms };
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms };
   return {
     offered: [tool],

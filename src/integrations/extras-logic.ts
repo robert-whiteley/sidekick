@@ -4,7 +4,7 @@
  * the step count for today from the phone's step counter, and links for other apps.
  * Run by extras.ts. Tested in __tests__/extras-test.ts.
  */
-import { DEFAULT_SEARCH_ENGINE, searchUrl, type SearchEngine } from '@/web/search-engine';
+import { searchUrl } from '@/web/search-engine';
 
 export type ScreenRange = 'today' | 'yesterday' | 'week';
 
@@ -284,7 +284,6 @@ export function searchLink(
   app: SearchApp,
   query: string,
   locale = 'en-US',
-  engine: SearchEngine = DEFAULT_SEARCH_ENGINE,
 ): { app: string; web: string } {
   const q = encodeURIComponent(query);
   switch (app) {
@@ -309,13 +308,9 @@ export function searchLink(
       const url = `https://waze.com/ul?q=${q}&navigate=yes`;
       return { app: url, web: url };
     }
-    case 'google': {
-      const url = searchUrl('google', query);
-      return { app: url, web: url };
-    }
+    case 'google':
     case 'web': {
-      // The engine chosen in Settings (Google unless changed); "google" above is Google by name.
-      const url = searchUrl(engine, query);
+      const url = searchUrl(query);
       return { app: url, web: url };
     }
   }

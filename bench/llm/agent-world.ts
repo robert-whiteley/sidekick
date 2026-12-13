@@ -6,6 +6,8 @@
  * photos and files that went with it. The model is real; only the phone's data is made up.
  */
 import type { Item } from '@/engine/agent-logic';
+import { tripText } from '@/engine/trip-logic';
+import { linksText } from '@/engine/links-logic';
 
 export const NOW = new Date(2026, 10, 28, 10, 0); // Saturday 28 November 2026, 10:00
 const DAY = 86_400_000;
@@ -203,6 +205,30 @@ export function simTool(
       return { text: world.clipboard, items: [] };
     case 'time_in':
       return { text: '19:00 in Tokyo.', items: [] };
+    case 'location':
+      return { text: "You're in Coventry, West Midlands, England.", items: [] };
+    case 'trip': {
+      // The app's own link builder: a leg's links, and the effect it records.
+      sim.effects.push({ tool, args, attach: [] });
+      const t = tripText(
+        { to: str(args.to), from: str(args.from), by: str(args.by), when: str(args.when) },
+        NOW,
+      );
+      return { text: t ?? 'Where do you want to go?', items: [] };
+    }
+    case 'links': {
+      sim.effects.push({ tool, args, attach: [] });
+      const t = linksText(
+        {
+          kind: str(args.kind),
+          query: str(args.query),
+          near: str(args.near),
+          when: str(args.when),
+        },
+        NOW,
+      );
+      return { text: t ?? 'What do you want to find?', items: [] };
+    }
     case 'date':
       return { text: '27 days until 25 December.', items: [] };
     case 'convert':

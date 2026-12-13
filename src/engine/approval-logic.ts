@@ -61,6 +61,8 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   convert: rk('read', null),
   date: rk('read', null),
   time_in: rk('read', null),
+  trip: rk('read', null),
+  links: rk('read', null),
   weather: rk('read', null),
   play_recording: rk('read', null),
   screen_text: rk('read', null),
