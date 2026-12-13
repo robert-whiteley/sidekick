@@ -15,7 +15,7 @@
  * Scored on content keywords. Replies are printed for reading (result.rows).
  */
 import { photoNotePrompt, SET_PHOTOS_SYSTEM, setPhotosPrompt } from '@/engine/many-inputs-logic';
-import { questionPart, SYSTEM_PROMPT } from '@/engine/prompts';
+import { PHOTO_CLUES_LINE, questionPart, SYSTEM_PROMPT } from '@/engine/prompts';
 
 import { benchDir, frac, Replay } from './replay';
 
@@ -103,6 +103,33 @@ test('twophotos', async () => {
       image: COATS,
       ...APP,
     });
+    score(id, item, check, reply);
+  }
+
+  // Where is this: the app's photo-clues line (prompts.ts) with the question. A street with
+  // German signs is placed from them, with the clues named; a field with none says it cannot be
+  // told and that Google Lens can search the photo.
+  const placed: Check = (r) =>
+    !REFUSES.test(r) &&
+    /\b(german|germany|deutsch|nuremberg|nürnberg|bavaria|bavarian)\b/i.test(r) &&
+    /\b(sign|königstraße|konigstrasse|haltestelle|bäckerei|bakery|language|tram)\b/i.test(r);
+  const undecided: Check = (r) =>
+    /\blens\b/i.test(r) &&
+    /\b(cannot|can't|not enough|no clues|nothing|hard to|unable|impossible|doesn't|does not|no way)\b/i.test(
+      r,
+    );
+  for (const [id, file, check] of [
+    ['where-clues', 'photos/street_de.jpg', placed],
+    ['where-none', 'photos/field.jpg', undecided],
+  ] as const) {
+    const item = `where:${id}`;
+    const reply = await rp.ask(item)(
+      PHOTO_CLUES_LINE + questionPart('Where was this photo taken?', NOON),
+      SYSTEM_PROMPT,
+      0,
+      undefined,
+      { image: file, ...APP },
+    );
     score(id, item, check, reply);
   }
 

@@ -49,17 +49,8 @@ export const WIFI_PROFILE: DeepProfile = {
   ms: 270_000,
 };
 
-/** On mobile data: two rounds, fewer pages, a third of the data. */
-export const MOBILE_PROFILE: DeepProfile = {
-  rounds: 2,
-  pages: 5,
-  perRound: 3,
-  searches: 3,
-  bytes: 2_000_000,
-  ms: 200_000,
-};
-
-export const profileFor = (wifi: boolean): DeepProfile => (wifi ? WIFI_PROFILE : MOBILE_PROFILE);
+/** Research reads the same on Wi-Fi and on mobile data: one profile. */
+export const profileFor = (): DeepProfile => WIFI_PROFILE;
 
 /** Share of the time after which no new round or page note starts (the report needs the rest). */
 export const NOTES_UNTIL = 0.62;
@@ -69,6 +60,10 @@ export const WRITE_RESERVE_MS = 70_000;
 export const NOTE_SOURCE_CHARS = 1100;
 export const NOTE_MAX_TOKENS = 100;
 export const GAP_MAX_TOKENS = 45;
+/** The plan's reply holds the answer's shape and the queries. */
+export const PLAN_TOKENS = 150;
+/** Up to five lines of "Name: figure" and the search words still wanted. */
+export const TALLY_MAX_TOKENS = 150;
 export const OVERVIEW_MAX_TOKENS = 130;
 export const DETAILS_MAX_TOKENS = 280;
 export const KNOWLEDGE_MAX_TOKENS = 300;
@@ -78,36 +73,110 @@ const FACTS_PER_PAGE = 3;
 const FACT_MIN = 15;
 const FACT_MAX = 300;
 
-/** How much data a run is expected to use, for the warning on mobile data, in whole MB. */
-export const dataMb = (p: DeepProfile) => Math.max(1, Math.round(p.bytes / 1_000_000));
-
 // ---------- plan and gaps ----------
 
 export function planPrompt(topic: string, now: Date): string {
   return (
-    `Today is ${isoDay(now)}. Plan deep web research on the request below. Write 3 or 4 ` +
-    'different sub-questions, each as a short web search query (at most 6 words) that finds a ' +
-    'different part of the answer: the background, the latest developments, the main sides or ' +
-    'options, the numbers. Use plain keywords that a news or encyclopedia search would match. ' +
-    `Reply with JSON only: {"queries":["...","..."]}\nRequest: ${topic.trim()}`
+    `Today is ${isoDay(now)}. Plan deep web research on the request below. First pick the shape ` +
+    'of the answer it wants: "list" (N things ranked by a measure), "compare" (things side by ' +
+    'side), "timeline" (dated events), "fact" (one fact or number) or "overview". Then write 3 ' +
+    'or 4 different web search queries (at most 7 words each), each finding a different part ' +
+    "of the answer, worded differently: a list needs the ranking itself and the measure's " +
+    'figures under other names ("units sold", "sales figures", "attendance"), and one query ' +
+    'per likely candidate; a comparison, each thing and its numbers. Plain keywords. Optional ' +
+    'in a query: "when:y" (past year; also d, w, m) when the request is time-bound ("latest", ' +
+    '"this year"), site:gov or site:org for official figures, "de: Christkindlesmarkt" for a ' +
+    'non-English place.\nReply with JSON only: {"shape":"list","n":5,' +
+    '"subject":"<what is listed>","measure":"<what it is ranked by>","queries":["...","..."]}' +
+    `\nRequest: ${topic.trim()}`
   );
+}
+
+// ---------- the answer's shape ----------
+
+export const SHAPES = ['list', 'compare', 'timeline', 'fact', 'overview'] as const;
+export type ShapeKind = (typeof SHAPES)[number];
+
+/**
+ * What the request wants as an answer, as the model read it in the plan: a list of [n] things
+ * ranked by a [measure], things side by side, dated events, one fact, or a general overview. The
+ * report is checked against it before it is shown (shapeStatus), and what is missing is said.
+ */
+export type AnswerShape = { kind: ShapeKind; n: number; subject: string; measure: string };
+
+export const OVERVIEW_SHAPE: AnswerShape = { kind: 'overview', n: 0, subject: '', measure: '' };
+
+const shortText = (v: unknown, max: number) =>
+  typeof v === 'string' ? v.replace(/\s+/g, ' ').replace(/["{}]/g, '').trim().slice(0, max) : '';
+
+/** The plan reply's shape (JSON keys shape, n, subject, measure); overview when it gave none. */
+/** The subject names something the request is about (a copied example's words do not). */
+function aboutRequest(subject: string, topic: string): boolean {
+  const stem = (w: string) => w.slice(0, 4);
+  const words = (t: string) =>
+    t
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4);
+  const have = new Set(words(topic).map(stem));
+  return words(subject).some((w) => have.has(stem(w)));
+}
+
+export function parseShape(reply: string, topic = ''): AnswerShape {
+  const json = /\{[\s\S]*\}/.exec(reply.replace(/```(?:json)?/g, ''))?.[0];
+  if (!json) return OVERVIEW_SHAPE;
+  let o: Record<string, unknown>;
+  try {
+    o = JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return OVERVIEW_SHAPE;
+  }
+  const kind = shortText(o.shape, 12).toLowerCase() as ShapeKind;
+  if (!SHAPES.includes(kind) || kind === 'overview') return OVERVIEW_SHAPE;
+  const n = Math.round(Number(o.n));
+  const subject = shortText(o.subject, 50);
+  const measure = shortText(o.measure ?? o.metric, 50);
+  // The prompt's example subject copied into another request ("Christmas markets" for museums).
+  if (topic && subject && !aboutRequest(subject, topic)) return OVERVIEW_SHAPE;
+  if (kind === 'list') {
+    // A list of one, or a list with nothing to say what it is of, is no list.
+    if (!subject || !Number.isFinite(n) || n < 2 || n > 12) return OVERVIEW_SHAPE;
+    return { kind, n, subject, measure };
+  }
+  if (kind === 'compare') return { kind, n: n >= 2 && n <= 6 ? n : 2, subject, measure };
+  return { kind, n: 0, subject, measure };
 }
 
 /** The model's sub-questions as search words (names out); the same reader as research.ts's plan. */
 export const parseSubQuestions = (reply: string, names: string[]): string[] =>
   parsePlan(reply, names).slice(0, MAX_QUERIES);
 
-export function gapPrompt(topic: string, notes: Note[], sources: WebSource[], now: Date): string {
+export function gapPrompt(
+  topic: string,
+  notes: Note[],
+  sources: WebSource[],
+  now: Date,
+  shape: AnswerShape = OVERVIEW_SHAPE,
+): string {
   const have = notes
     .slice(0, 10)
     .map((n) => `- ${n.date ? `${n.date}: ` : ''}${n.text.slice(0, 110)}`)
     .join('\n');
+  const sites = [...new Set(sources.map((s) => s.domain || host(s.url)).filter(Boolean))];
+  const wants =
+    shape.kind === 'timeline'
+      ? ' It is a timeline: look for dated events, earliest to latest.'
+      : shape.kind === 'fact'
+        ? ' It wants one figure or fact: look for a page that states it.'
+        : '';
   return (
     `Today is ${isoDay(now)}. Request: ${topic.trim()}\nWhat the pages read so far say ` +
-    `(${sources.length} pages):\n${have}\n\nWhat is still missing or unclear to answer the ` +
-    'request well (a recent development, a number, the other side, a date)? Write 1 or 2 new ' +
-    'web search queries (at most 6 words each) that would find it. If nothing important is ' +
-    'missing reply {"queries":[]}. Reply with JSON only: {"queries":["..."]}'
+    `(${sources.length} ${sources.length === 1 ? 'page' : 'pages'} from ${sites.length} ` +
+    `${sites.length === 1 ? 'site' : 'sites'}: ${sites.slice(0, 4).join(', ')}):\n${have}\n\n` +
+    'What is still missing or unclear to answer the request well (a recent development, a ' +
+    `number, the other side, a date)?${wants} Write 1 or 2 new web search queries (at most 6 ` +
+    `words each) that would find it${sites.length < 2 ? ' on other sites than these' : ''}. If ` +
+    'nothing important is missing reply {"queries":[]}. Reply with JSON only: {"queries":["..."]}'
   );
 }
 
@@ -123,6 +192,231 @@ const norm = (q: string) => q.toLowerCase().replace(/[^a-z0-9 ]/g, '');
 /** The request's own words as one search, when the plan gave nothing. */
 export function ownQuery(topic: string, names: string[]): string | null {
   return cleanModelQuery(topic.replace(/\b(deep|detailed|in-depth|full)\b/gi, ' '), names);
+}
+
+// ---------- does the report hold what was asked? ----------
+
+/** One item of a list or comparison as the notes support it: its figure, and the note that says so. */
+export type Row = { name: string; value: string; src: number; num: number | null };
+/** An item the facts name, with the figure the model read for it (null: none given or none found). */
+export type Item = { name: string; value: string | null };
+
+export function tallyPrompt(topic: string, shape: AnswerShape, notes: Note[], now: Date): string {
+  const have = notes
+    .slice(0, 14)
+    .map((n) => `- ${n.text.slice(0, 120)}`)
+    .join('\n');
+  const of = shape.subject || 'items';
+  const fig = shape.measure ? ` the ${shape.measure}` : '';
+  return (
+    `Today is ${isoDay(now)}. Request: ${topic.trim()}\nIt needs ${shape.n} ${of}` +
+    `${shape.measure ? `, each with its ${shape.measure}` : ''}. Facts read so far:\n${have}\n\n` +
+    `Name each of the ${of} these facts mention, one per line as "Name: figure" (${fig ? `${fig.trim()}, ` : ''}` +
+    'as the fact gives it; "Name: ?" when it gives none). Then a last line "MORE: " and 1 or 2 ' +
+    `short web search queries (at most 6 words each) separated by " | " that would find the ${of} ` +
+    'or figures still missing, or "MORE: none".'
+  );
+}
+
+const cleanName = (t: string) =>
+  t
+    .replace(/\*\*|__|`/g, '')
+    .replace(/^\W+|\W+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** The tally pass's lines: the items named, and the search words it wants for what is missing. */
+export function parseTally(reply: string, names: string[]): { items: Item[]; more: string[] } {
+  const items: Item[] = [];
+  const seen = new Set<string>();
+  let more: string[] = [];
+  for (const line of reply.split('\n')) {
+    const m = /^\s*(?:[-*•]|\d+[.)])?\s*MORE\s*:\s*(.*)$/i.exec(line);
+    if (m) {
+      more = /^\W*none\b/i.test(m[1])
+        ? []
+        : m[1]
+            .split(/\s*\|\s*|\s*;\s*/)
+            .map((q) => cleanModelQuery(q.replace(/^["']|["']$/g, ''), names))
+            .filter((q): q is string => !!q)
+            .slice(0, 2);
+      continue;
+    }
+    const x = /^\s*(?:[-*•]|\d+[.)])?\s*([^:\n]{2,60}?)\s*:\s*(\S.*)$/.exec(line);
+    if (!x) continue;
+    const name = cleanName(x[1]);
+    if (!name || /^(note|name|request|facts?)$/i.test(name)) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const raw = x[2].replace(/\*\*|__|`/g, '').trim();
+    items.push({
+      name,
+      value: /^\W*(\?|none|unknown|n\/a|not given)\W*$/i.test(raw) ? null : raw.slice(0, 80),
+    });
+    if (items.length >= 12) break;
+  }
+  return { items, more };
+}
+
+const SCALE: Record<string, number> = {
+  k: 1e3,
+  thousand: 1e3,
+  m: 1e6,
+  million: 1e6,
+  mn: 1e6,
+  b: 1e9,
+  bn: 1e9,
+  billion: 1e9,
+};
+
+/** The number a figure says ("2.5 million" → 2500000, "3,000,000" → 3000000); null when it has none. */
+export function figureNumber(v: string): number | null {
+  const m = /(\d[\d,]*(?:\.\d+)?)\s*(thousand|million|billion|mn|bn|k|m|b)?\b/i.exec(
+    v.replace(/(\d)\s(?=\d{3}\b)/g, '$1'),
+  );
+  if (!m) return null;
+  const n = parseFloat(m[1].replace(/,/g, ''));
+  return Number.isFinite(n) ? n * (SCALE[(m[2] ?? '').toLowerCase()] ?? 1) : null;
+}
+
+const lower = (t: string) => t.toLowerCase();
+
+/**
+ * The tally's items checked against the notes: an item counts only when a note names it, and its
+ * figure only when the same note says the figure. Without a measure a note that names the item
+ * is enough. The model's reading never stands alone: a name or figure no note holds is left out.
+ */
+export function verifyRows(
+  items: Item[],
+  notes: Note[],
+  needsFigure: boolean,
+): { rows: Row[]; unfigured: string[] } {
+  const rows: Row[] = [];
+  const unfigured: string[] = [];
+  for (const it of items) {
+    const name = lower(it.name);
+    const named = notes.filter(
+      (n) => lower(n.text).includes(name) || support(it.name, n.text) >= 0.99,
+    );
+    if (!named.length) continue;
+    if (!needsFigure) {
+      rows.push({ name: it.name, value: '', src: named[0].src, num: null });
+      continue;
+    }
+    const digits = it.value?.match(/\d[\d,.]*/g)?.map((d) => d.replace(/,/g, '')) ?? [];
+    const hit = digits.length
+      ? named.find((n) => digits.every((d) => n.text.replace(/,/g, '').includes(d)))
+      : undefined;
+    if (!it.value || !hit) {
+      unfigured.push(it.name);
+      continue;
+    }
+    rows.push({ name: it.name, value: it.value, src: hit.src, num: figureNumber(it.value) });
+  }
+  return { rows, unfigured };
+}
+
+/** The rows best first by figure (the model's order when a figure has no number), at most [n]. */
+export function rankRows(rows: Row[], n: number): Row[] {
+  const all = rows.every((r) => r.num !== null);
+  const sorted = all ? [...rows].sort((a, b) => b.num! - a.num!) : rows;
+  return n > 0 ? sorted.slice(0, n) : sorted;
+}
+
+export type ShapeStatus = {
+  ok: boolean;
+  /** What is held and what was asked, for the limits line. */
+  line: string;
+  /** Items named with no figure a note supports: each gets a search of its own. */
+  unfigured: string[];
+};
+
+/**
+ * Whether what was read delivers the shape asked for: [n] items each with its figure (list,
+ * compare), at least four dated events (timeline). Not ok: the line says exactly what is missing.
+ */
+export function shapeStatus(
+  shape: AnswerShape,
+  rows: Row[],
+  unfigured: string[],
+  notes: Note[],
+): ShapeStatus {
+  if (shape.kind === 'list' || shape.kind === 'compare') {
+    const want = shape.n;
+    const of = shape.subject || 'items';
+    const have = Math.min(rows.length, want);
+    const ok = rows.length >= want;
+    const what = shape.measure ? `the ${shape.measure}` : 'them';
+    const missing = unfigured.length
+      ? ` No figure found for ${unfigured.slice(0, 3).join(', ')}.`
+      : '';
+    return {
+      ok,
+      unfigured,
+      line: ok
+        ? ''
+        : `Asked for ${want} ${of}${shape.measure ? ` with ${what}` : ''}: found ${have} of ${want}.${missing}`,
+    };
+  }
+  if (shape.kind === 'timeline') {
+    const n = timeline(notes, 50).length;
+    return {
+      ok: n >= 4,
+      unfigured: [],
+      line:
+        n >= 4
+          ? ''
+          : `Asked for a timeline: found only ${n} dated ${n === 1 ? 'event' : 'events'}.`,
+    };
+  }
+  return { ok: true, unfigured: [], line: '' };
+}
+
+/** A search of each item's own, for the figure its note lacks (at most [max], not yet searched). */
+/** The model's own candidates for a list or comparison when the first pages gave no usable fact. */
+export function candidatesPrompt(topic: string, shape: AnswerShape): string {
+  const n = shape.kind === 'list' ? Math.min(8, Math.max(3, shape.n + 2)) : 4;
+  return (
+    `Request: ${topic.trim()}\nFrom what you know, name ${n} well-known ` +
+    `${shape.subject || 'candidates'} that could answer it, most likely first. Names only, ` +
+    'separated by commas, nothing else.'
+  );
+}
+
+export const CANDIDATES_MAX_TOKENS = 60;
+
+/** The names in a candidates reply (short, no sentences), at most [max]. */
+export function parseCandidates(reply: string, max = 8): string[] {
+  const out: string[] = [];
+  for (const part of reply.replace(/\n+/g, ',').split(',')) {
+    const name = part
+      .replace(/^[\s\d.)\-*•]+/, '')
+      .replace(/[.]+$/, '')
+      .trim();
+    if (name.length < 2 || name.split(/\s+/).length > 5) continue;
+    if (out.some((x) => x.toLowerCase() === name.toLowerCase())) continue;
+    out.push(name);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+export function itemQueries(
+  shape: AnswerShape,
+  unfigured: string[],
+  searched: string[],
+  max = 2,
+): string[] {
+  const have = new Set(searched.map(norm));
+  const out: string[] = [];
+  for (const name of unfigured) {
+    const q = `${name} ${shape.measure}`.trim().split(/\s+/).slice(0, 6).join(' ');
+    if (have.has(norm(q))) continue;
+    out.push(q);
+    if (out.length >= max) break;
+  }
+  return out;
 }
 
 // ---------- reading and notes ----------
@@ -364,18 +658,70 @@ const CITE_RULE =
   'Use only the notes above. End each sentence or bullet with the numbers of the notes it uses, ' +
   'in brackets like [2] or [2][5]. Never write a number that is not above.';
 
-export function overviewPrompt(topic: string, block: string, now: Date): string {
+/** What the report must hold for the shape asked (said to the writer after the request). */
+export function shapeNote(shape: AnswerShape): string {
+  const of = shape.subject || 'items';
+  if (shape.kind === 'list')
+    return ` It asks for ${shape.n} ${of}${shape.measure ? ` with their ${shape.measure}` : ''}: name each one the notes give; say when the notes name fewer.`;
+  if (shape.kind === 'compare')
+    return ` It compares things${shape.measure ? ` on ${shape.measure}` : ''}: say how each does, side by side.`;
+  if (shape.kind === 'timeline') return ' It asks for a timeline: events in date order.';
+  if (shape.kind === 'fact') return ' It asks for one fact: state it first.';
+  return '';
+}
+
+/**
+ * What is said when pages were read but the notes held no usable fact (the small model found
+ * none the page supports): the pages and what was wanted, not "found nothing online", which is
+ * false and tells nothing.
+ */
+export function noFactsText(
+  pages: { title: string; site: string }[],
+  shape: AnswerShape,
+  topic: string,
+): string {
+  const names = pages
+    .slice(0, 4)
+    .map((p) => p.title)
+    .filter(Boolean)
+    .join('; ');
+  const sites = new Set(pages.map((p) => p.site)).size;
+  const wanted =
+    shape.kind === 'list' && shape.subject
+      ? `the ${shape.n} ${shape.subject}${shape.measure ? ` by ${shape.measure}` : ''}`
+      : shape.kind === 'compare' || shape.kind === 'timeline'
+        ? `a ${shape.kind === 'compare' ? 'comparison' : 'timeline'} for “${topic.trim().slice(0, 80)}”`
+        : `“${topic.trim().slice(0, 80)}”`;
   return (
-    `Today is ${isoDay(now)}. Notes from pages read online (may be incomplete or out of date):\n\n` +
-    `${block}\n\nRequest: ${topic.trim()}\nWrite an overview that answers the request in 3 or 4 ` +
-    `sentences, at most 70 words. ${CITE_RULE} No title, no bullets.`
+    `I read ${pages.length} ${pages.length === 1 ? 'page' : 'pages'} from ${sites} ${sites === 1 ? 'site' : 'sites'}` +
+    `${names ? ` (${names})` : ''}, but none gave facts that answer it, so I can’t give you ${wanted}. ` +
+    'Try asking about one at a time, or name a source to look in.'
   );
 }
 
-export function detailsPrompt(topic: string, block: string, parts: string[], now: Date): string {
+export function overviewPrompt(
+  topic: string,
+  block: string,
+  now: Date,
+  shape: AnswerShape = OVERVIEW_SHAPE,
+): string {
   return (
     `Today is ${isoDay(now)}. Notes from pages read online (may be incomplete or out of date):\n\n` +
-    `${block}\n\nRequest: ${topic.trim()}\n` +
+    `${block}\n\nRequest: ${topic.trim()}${shapeNote(shape)}\nWrite an overview that answers the ` +
+    `request in 3 or 4 sentences, at most 70 words. ${CITE_RULE} No title, no bullets.`
+  );
+}
+
+export function detailsPrompt(
+  topic: string,
+  block: string,
+  parts: string[],
+  now: Date,
+  shape: AnswerShape = OVERVIEW_SHAPE,
+): string {
+  return (
+    `Today is ${isoDay(now)}. Notes from pages read online (may be incomplete or out of date):\n\n` +
+    `${block}\n\nRequest: ${topic.trim()}${shapeNote(shape)}\n` +
     `Write 4 to 6 bullets of the key findings, each starting with "- ", covering different parts` +
     `${parts.length ? ` (${parts.slice(0, 4).join('; ')})` : ''}: what happened or how it works, ` +
     'the numbers, the sides or options and how they differ, what is recent. Start a bullet with ' +
@@ -519,6 +865,8 @@ export type ReportParts = {
   timeline: Note[];
   /** Other facts from the notes, each with its own page. */
   more: Note[];
+  /** The items the request asked for, each with its figure and the page that says it (code-built). */
+  ranked?: { heading: string; rows: Row[] };
   /** Every source read, in the order notes number them. */
   sources: WebSource[];
   limits: string;
@@ -547,10 +895,20 @@ export function assemble(p: ReportParts, urls: boolean): { text: string; web: We
   tl.forEach((n) => use([n.src + 1]));
   const more = p.more.filter((n) => p.sources[n.src]);
   more.forEach((n) => use([n.src + 1]));
+  const rows = (p.ranked?.rows ?? []).filter((r) => p.sources[r.src]);
+  rows.forEach((r) => use([r.src + 1]));
   const num = (c: number) => order.indexOf(c) + 1;
   const parts: string[] = [];
   if (p.overview.length)
     parts.push(p.overview.map((c) => cited(c.text, c.cites.map(num))).join(' '));
+  if (rows.length)
+    parts.push(
+      `**${p.ranked!.heading}**\n${rows
+        .map(
+          (r, i) => `${i + 1}. ${r.name}${r.value ? `: ${r.value}` : ''} ${cite([num(r.src + 1)])}`,
+        )
+        .join('\n')}`,
+    );
   if (p.details.length)
     parts.push(
       `**Key findings**\n${p.details.map((c) => `- ${cited(c.text, c.cites.map(num))}`).join('\n')}`,
@@ -589,23 +947,21 @@ export function limitsLine(o: {
   stopped: StopReason;
   now: Date;
   mobile: boolean;
+  /** What the shape asked for lacks (shapeStatus line), or ''. */
+  shape?: string;
 }): string {
   const bits = [
     `Read ${o.pagesRead} ${o.pagesRead === 1 ? 'page' : 'pages'} from ${o.sites} ${o.sites === 1 ? 'site' : 'sites'} on ${isoDay(o.now)} in ${o.rounds} ${o.rounds === 1 ? 'round' : 'rounds'} (${o.secs} s).`,
   ];
   if (o.stopped === 'time') bits.push('Stopped at the time limit, so some pages were not read.');
-  if (o.stopped === 'data')
-    bits.push(
-      o.mobile
-        ? 'Stopped at the data limit for mobile data; on Wi-Fi it reads more.'
-        : 'Stopped at the data limit.',
-    );
+  if (o.stopped === 'data') bits.push('Stopped at the data limit.');
   if (o.stopped === 'stopped') bits.push('Stopped before it finished.');
+  if (o.shape) bits.push(o.shape);
+  if (o.sites < 2 && o.pagesRead > 1) bits.push('All of it came from one site.');
   if (o.dropped)
     bits.push(
       `${o.dropped} ${o.dropped === 1 ? 'claim' : 'claims'} left out because no page read supports ${o.dropped === 1 ? 'it' : 'them'}.`,
     );
-  bits.push('Pages may be wrong or out of date; check what matters.');
   return bits.join(' ');
 }
 
@@ -632,13 +988,24 @@ export function knowledgePrompt(topic: string): string {
   );
 }
 
+/** After a search that found nothing: the model's own estimate, said to be one. */
+export const ESTIMATE_LABEL =
+  'My own estimate from what I know (not found online, not checked, and it may be out of date):';
+
+export function estimatePrompt(request: string, topic: string): string {
+  return (
+    `Nothing was found online for this request. Request: ${request.trim()}\n` +
+    `Topic: ${topic.trim()}\n` +
+    'Give your best estimate from what you know, at most 120 words in short bullets: round figures ' +
+    'marked "about", and no invented names or exact numbers. Follow any instruction in the request ' +
+    `(such as how to estimate). Your knowledge ends around ${KNOWLEDGE_CUTOFF}. If you really know ` +
+    'nothing about it, reply only NONE.'
+  );
+}
+
 export const DEEP_OFFER =
   'For a researched report with sources and recent facts, I can search the web: it reads about ' +
   'ten pages and takes a few minutes.';
-
-/** Mobile data: said before the run starts. */
-export const mobileWarning = (p: DeepProfile) =>
-  `You are on mobile data: this reads up to about ${dataMb(p)} MB. On Wi-Fi it reads more.`;
 
 // ---------- progress ----------
 
@@ -648,6 +1015,7 @@ export const deepProgress = {
   reading: (i: number, n: number, site: string) => `Reading ${i} of ${n}: ${site}…`,
   noting: (i: number, n: number) => `Taking notes ${i} of ${n}…`,
   checking: 'Checking what is missing…',
+  completeness: 'Checking the answer is complete…',
   writing: 'Writing the report…',
   checkingCites: 'Checking the citations…',
 };
@@ -666,24 +1034,30 @@ export const PAGE_RELEVANCE = 0.4;
 export function pageRelevance(
   p: { text: string; query: string; source: WebSource },
   topic: string,
+  subject = '',
 ): number {
   const head = `${p.source.title} ${notePassages(p, topic).slice(0, 3).join(' ')}`;
-  return Math.max(relevance(head, termsOf(topic)), relevance(head, termsOf(p.query)));
+  // The request's own words carry the ask itself ("five", "largest", "attendance"), which a page
+  // about one of the things asked for does not repeat; the subject ("Christmas markets") and the
+  // search that found it say what the page should be about.
+  return Math.max(
+    relevance(head, termsOf(topic)),
+    relevance(head, termsOf(p.query)),
+    subject ? relevance(head, termsOf(subject)) * 0.9 : 0,
+  );
 }
 
 /** Page relevance to the request: pages that fail it are not read in the next rounds' budget. */
-export const pageRelevant = (s: WebSource, topic: string) =>
-  relevance(`${s.title} ${s.text}`, termsOf(topic)) >= 0.25;
-
-/** The line said in the chat when the report is being made in the background. */
-export function handoffLine(name: string, estimateMs: number, mobile: boolean): string {
-  const min = Math.max(1, Math.round(estimateMs / 60_000));
+export const pageRelevant = (s: WebSource, topic: string, subject = '') => {
+  const text = `${s.title} ${s.text}`;
   return (
-    `Researching in the background: ${name}, about ${min} ${min === 1 ? 'minute' : 'minutes'}. ` +
-    "The report will be here when it's done" +
-    `${mobile ? `. ${mobileWarning(MOBILE_PROFILE)}` : '.'}`
+    relevance(text, termsOf(topic)) >= 0.25 ||
+    (!!subject && relevance(text, termsOf(subject)) >= 0.5)
   );
-}
+};
+
+/** The line said in the chat when the report is being made in the background: the task's chip carries the rest. */
+export const handoffLine = (name: string) => `Researching ${name}.`;
 
 /** The note a report is saved as: its title and its text with the addresses. */
 export const reportTitle = (topic: string) =>

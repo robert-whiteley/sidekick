@@ -69,3 +69,7 @@ Bench cases for each are in `bench/answers/decide-cases.ts` and `src/engine/phot
 - Nothing here was tried on a real phone. See `docs/retest/feat-google-lookups.md`.
 - The card is the app's existing action card (`DraftCard`). When the shared approval cards of
   `feat/int-core` land, it can move onto them.
+
+## Update, 10 December 2026
+
+The search-engine setting is gone: opened searches are always Google. The in-app lookup sources stay invisible to the user.

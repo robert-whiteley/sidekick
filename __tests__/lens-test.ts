@@ -2,7 +2,8 @@ import { AUTO_SEND_MS, autoSend, draftSummary, drafts, planLens, titleFor } from
 import { editedFields, readBackText } from '@/engine/readback-logic';
 import { photoMime, sendToLens } from '@/integrations/lens';
 import { LENS_UPLOAD_URL } from '@/web/search-engine';
-import { validateCall } from '@/engine/tools-logic';
+import { LENS_TOOL, validateCall } from '@/engine/tools-logic';
+import { PHOTO_CLUES_LINE } from '@/engine/prompts';
 
 jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
 jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
@@ -81,3 +82,64 @@ describe('handing the photo to Google Lens', () => {
     expect(sendToLens).toBeDefined();
   });
 });
+
+describe('the Android hand-off goes to the Google app first', () => {
+  const real = jest.requireActual<typeof import('@/integrations/lens')>('@/integrations/lens');
+
+  it('uses the Google app when it takes the photo, and tells the person where', async () => {
+    const share = jest.fn(async () => true);
+    const open = jest.fn(async () => {});
+    const r = await real.sendToLens('file:///a.jpg', share, open, async () => 'google');
+    expect(r).toEqual({ ok: true, note: real.LENS_NOTES.google });
+    expect(share).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the phone’s share sheet, then the browser, never failing loudly', async () => {
+    const open = jest.fn(async () => {});
+    expect(
+      (
+        await real.sendToLens(
+          'file:///a.jpg',
+          async () => true,
+          open,
+          async () => 'sheet',
+        )
+      ).note,
+    ).toBe(real.LENS_NOTES.sheet);
+    const viaSheet = jest.fn(async () => true);
+    await real.sendToLens('file:///a.jpg', viaSheet, open, async () => false);
+    expect(viaSheet).toHaveBeenCalled();
+    const thrown = await real.sendToLens(
+      'file:///a.jpg',
+      async () => false,
+      open,
+      async () => {
+        throw new Error('no native');
+      },
+    );
+    expect(thrown.note).toBe(real.LENS_NOTES.browser);
+    expect(open).toHaveBeenCalledWith(LENS_UPLOAD_URL);
+  });
+});
+
+describe('a photo of a place it cannot name', () => {
+  it('is answered from its visible clues and offers Google Lens; the tool covers the place too', async () => {
+    expect(PHOTO_CLUES_LINE).toMatch(/signs and their language, buildings/);
+    expect(PHOTO_CLUES_LINE).toMatch(/name the clues/);
+    expect(PHOTO_CLUES_LINE).toMatch(/Google Lens can search the photo/);
+    expect(LENS_TOOL.desc).toMatch(/place in it/);
+    expect(LENS_TOOL.desc).toMatch(/reverse image search/);
+    expect(draftSummary(planLensDraft(), 'instant')).toMatch(
+      /DuckDuckGo has no reverse image search/,
+    );
+    // The app uploads nothing itself: the card says the photo goes out only on the tap.
+    expect(draftSummary(planLensDraft(), 'instant')).toMatch(/Tap Search with Google Lens/);
+  });
+});
+
+function planLensDraft() {
+  const plan = planLens('file:///photos/street.jpg', new Date(0));
+  if (plan.kind !== 'draft') throw new Error('expected a card');
+  return plan.draft;
+}

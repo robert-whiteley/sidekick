@@ -83,7 +83,7 @@ export function pictureUnavailable(offer: PictureOffer): string | null {
   return offer.why === 'cpu' ? PICTURE_NO_CPU : PICTURE_NOT_HERE;
 }
 export const PICTURE_GET =
-  'Making pictures is an optional download (0.7 GB, on Wi-Fi). Get it under Settings → Assistant → Make pictures.';
+  'Yes, I can draw pictures on the phone. It needs a one-time download (0.7 GB, on Wi-Fi): tap Open Make pictures to start it, then ask again.';
 export const PICTURE_BLOCKED =
   "I can't make that picture: sexual images aren't allowed (Google Play's rule for apps that make pictures).";
 export const PICTURE_STOPPED = 'Stopped. No picture was made.';

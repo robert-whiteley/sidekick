@@ -2,7 +2,7 @@
 # Runs one model bench against this checkout: the app's code under jest builds every prompt,
 # ask.py asks the model, and the app's code reads the replies; repeated until nothing is pending
 # (a retry prompt needs the first reply).
-#   bash bench/llm/run.sh decide|decide-cold|webno|sheet|fill|context|multi|agent|honest|facts|followups|vision|twophotos|lookup|expect|widen|deep|limits MODEL.litertlm OUT_DIR [ask.py options]
+#   bash bench/llm/run.sh decide|decide-cold|webno|sheet|fill|context|multi|agent|honest|facts|followups|vision|twophotos|lookup|expect|expect-route|widen|deep|limits MODEL.litertlm OUT_DIR [ask.py options]
 # Needs node_modules (npm ci) and a Python with litert-lm-api (PYTHON, default python3).
 # OUT_DIR gets replies.json, result.json and score.txt (one line).
 #   PART=k/n     ask only this share of the cases (replay.ts inPart): OUT_DIR gets replies.json
@@ -26,6 +26,11 @@ fi
 # The two-photos bench's made-up pictures (needs Pillow), drawn once.
 if [ "$BENCH" = twophotos ] && [ ! -d "$OUT/photos" ]; then
   "$PY" -I "$HERE/twophotos_photos.py" "$OUT"
+fi
+# The expectations bench's made-up pictures (needs Pillow): the two-photos ones and its own.
+if [ "$BENCH" = expect ] && [ "$MODEL" != - ] && [ ! -f "$OUT/photos/room.jpg" ]; then
+  "$PY" -I "$HERE/twophotos_photos.py" "$OUT"
+  "$PY" -I "$HERE/expect_photos.py" "$OUT"
 fi
 # The limits bench's made-up camera frames and pictures (needs Pillow), drawn once.
 if [ "$BENCH" = limits ] && [ ! -f "$OUT/limits-media.json" ]; then

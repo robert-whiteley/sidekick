@@ -6,6 +6,7 @@ import { removeTask, markSeen, resumeTask, stopTask } from '@/engine/tasks';
 import {
   groupOf,
   isActive,
+  estimateHint,
   statusLine,
   stepText,
   type Group,
@@ -50,6 +51,11 @@ function TaskCard({ task, now }: { task: Task; now: number }) {
       <AppText variant="bodySmall" tone="muted" accessibilityLiveRegion="polite">
         {statusLine(task, now)}
       </AppText>
+      {active ? (
+        <AppText variant="caption" tone="muted">
+          {estimateHint(task.estimateMs)}
+        </AppText>
+      ) : null}
       <View style={styles.steps}>
         {task.steps.map((s) => (
           <StepRow key={s.n} step={s} />

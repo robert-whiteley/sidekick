@@ -36,6 +36,7 @@ import { shown } from './shown-state';
 import { notices } from './notices';
 import { onScreen } from '@/ui/on-screen';
 import { catalogModel } from './model-catalog';
+import { lastRecord, recordLines } from './answer-record';
 import {
   EMBEDDER_FILE,
   ERASE_FILE,
@@ -287,6 +288,7 @@ export async function appStatusData(part: StatusPart): Promise<string> {
     if (part === 'resources') return await resourcesPart();
     if (part === 'recent') return statusPart('recent', recentLines());
     if (part === 'screen') return screenPart();
+    if (part === 'sources') return statusPart('sources', recordLines(lastRecord()));
     return await permissionsPart();
   } catch {
     return statusPart(part, ['Could not be read just now']);
