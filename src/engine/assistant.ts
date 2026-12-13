@@ -1491,6 +1491,7 @@ async function answerRequest(
   // Rows a tool read for this question (what Sidekick did, the places around here): in this
   // answer's prompt only, and the model answers from them.
   let toolData = '';
+  let toolWeb: WebSource[] = [];
   let toolWithMemory = false;
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
@@ -1602,6 +1603,7 @@ async function answerRequest(
           lookWanted = { ...lookWanted, earlier: true };
         lastPhotoWanted = !!o.lastPhoto && !photoNow;
         toolData = o.data ?? '';
+        toolWeb = o.web ?? [];
         toolWithMemory = !!o.withMemory;
         return null;
       case 'research': {
@@ -2647,7 +2649,8 @@ async function answerRequest(
       return r;
     }
   }
-  const { stats, web, webQuery } = looked;
+  const { stats, webQuery } = looked;
+  const web = looked.web.length ? looked.web : toolWeb;
   if (lookNow) {
     stages.mark('answer');
     console.log(`[stages] ${stages.text(stats.ttftMs)}`);

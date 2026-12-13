@@ -135,6 +135,10 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
       const name = e.app === 'web' ? 'Google' : APP_NAMES[e.app];
       const online = await sidekickOnline();
       const how = searchHandOff(e.app, (p) => n.isInstalled(p), online);
+      // Maps: with Google Maps missing, any installed maps app takes the geo: link (an offline
+      // one such as CoMaps or OsmAnd too), and no place is looked up online by Sidekick.
+      if (e.app === 'maps' && how !== 'app' && n.openLink(link.app, ''))
+        return did(true, `Opening your maps app for ${e.query}.`, '');
       if (how === 'app' && n.openLink(link.app, pkg))
         return did(
           true,

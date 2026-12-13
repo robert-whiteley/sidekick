@@ -95,6 +95,10 @@ export function OnlineSection() {
               ) : null}
             </>
           )}
+          <AppText variant="bodySmall" tone="muted">
+            News questions also read the Guardian, NPR, DW and France 24 headlines, after your own
+            feeds. Only the headline and link are kept.
+          </AppText>
           {/* Attribution the sources' licences ask for: kept here. */}
           <AppText variant="bodySmall" tone="muted">
             Wikipedia text is CC BY-SA 4.0; news headlines from GDELT (gdeltproject.org) link to the

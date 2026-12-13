@@ -75,6 +75,65 @@
 # ---------------------------------------------------------------------------------------------
 version: 1
 requirements:
+  # ---------------------------------------------------------------- live general info (13 Dec 2026)
+  - id: liveinfo-news-feeds
+    req: "News questions read publisher RSS (the user's own feeds plus a default set of general outlets whose feeds allow it), GDELT and Wikipedia current events, and the model summarises them with source cards"
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/live-info-test.ts'
+      - 'test: __tests__/web-news-test.ts'
+    device: 'docs/retest/claude-live-info.md: 4. News defaults'
+    note: "Default feeds are the Guardian, NPR, DW and France 24; the BBC is left out (non-commercial only). The owner re-checks each outlet's feed terms before a release: they could not be read from the build environment."
+  - id: liveinfo-trending
+    req: 'What is trending, from the Wikimedia top-articles API, only when asked'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/live-info-test.ts'
+      - 'file: src/web/live-info-logic.ts'
+      - 'flow: live_info'
+    device: 'docs/retest/claude-live-info.md: 3. Trending'
+  - id: liveinfo-alerts
+    req: 'Severe-weather and earthquake alerts (api.weather.gov for the US, earthquake.usgs.gov, MeteoAlarm if its terms allow), only on request or when the user asks about the weather, with no background polling'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/live-info-test.ts'
+      - 'file: src/engine/live-info.ts'
+    device: 'docs/retest/claude-live-info.md: 1. Alerts, US'
+    note: 'MeteoAlarm is not included: its terms could not be read from the build environment, so nothing was assumed. US alerts only; quakes worldwide.'
+  - id: liveinfo-offline
+    req: 'Public holidays, time zones, and sun and moon times, worked out on the phone (pure maths and data, commercial-safe)'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/holidays-test.ts'
+      - 'test: __tests__/sky-test.ts'
+      - 'test: __tests__/live-info-test.ts'
+      - 'flow: live_info'
+    device: 'docs/retest/claude-live-info.md: 5. Sun and moon'
+  - id: liveinfo-places
+    req: 'Places and directions hand off to the installed maps app by geo: and maps intents, with no live Nominatim'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/integrations/extras.ts'
+      - 'test: __tests__/no-network-test.ts'
+    device: 'docs/retest/claude-live-info.md: 6. Maps hand-off'
+  - id: liveinfo-rules
+    req: 'Live-info features use keyless, commercial-safe sources only, no telemetry or accounts, each new host is in the network list and the no-network test and named in the PR, no hard-coded phrase lists, and informational stock text is small inline text, not a message'
+    source: '2026-12-13'
+    kind: process
+    status: done
+    evidence:
+      - 'test: __tests__/no-network-test.ts'
+      - 'doc: PRIVACY.md'
   # ---------------------------------------------------------------- dictation punctuation (9 Dec 2026)
   - id: dictation-punctuation-capitals
     req: 'Dictation, Listening lines and live captions come out with capitals and punctuation on Android and iPhone, using the most accurate on-device speech-to-text that allows commercial use'

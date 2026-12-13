@@ -87,6 +87,8 @@ import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
 import { currencyCode } from '@/web/currency-logic';
+import type { WebSource } from '@/web/lookup-logic';
+import { convertClock, holidaysTool, sunMoonTool, type InfoOutcome } from './info-tools';
 import { aboutYou } from '@/memory/about-you';
 import {
   addsNothing,
@@ -175,6 +177,8 @@ export type RouteOutcome =
        * put in the answer prompt for this one answer, and the model answers from them.
        */
       data?: string;
+      /** Source links shown under the answer (a live-info tool's sources). */
+      web?: WebSource[];
       /** Memory notes go in after the data, a few of them, and the model chooses (a calendar miss). */
       withMemory?: boolean;
     }
@@ -430,6 +434,20 @@ async function withSharedContact(text: string, who: string): Promise<string> {
   return `${text.trim().replace(/[.:]$/, '')}: ${detail}`;
 }
 
+/**
+ * A live-info tool's result: rows for the model and source links, or words. With Online lookup
+ * off the words carry the same Approve card as every online tool.
+ */
+function live(r: import('./live-info').LiveResult, question: string): RouteOutcome {
+  if ('data' in r) return { kind: 'answer', data: r.data, web: r.web };
+  if (!r.needsOnline) return { kind: 'reply', text: r.text };
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { offerBlockedSetting } = require('./app-settings') as typeof import('./app-settings');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const how = offerBlockedSetting('online_lookup', question);
+  return { kind: 'reply', text: how ? `${r.text} ${how}` : r.text };
+}
+
 async function toolOutcome(
   name: string,
   a: Record<string, unknown>,
@@ -481,6 +499,10 @@ async function toolOutcome(
       t ? { kind: 'reply', text: t } : null,
     );
   const rules = (text: string): RouteOutcome => ({ kind: 'rules', text: text.trim() });
+  const info = (o: InfoOutcome): RouteOutcome =>
+    o.kind === 'answer'
+      ? { kind: 'answer', data: o.data, ...(o.web ? { web: o.web } : {}) }
+      : { kind: 'reply', text: o.text };
   const phoneAnswer = async (): Promise<RouteOutcome> => {
     const data = await phoneRows(now.getTime());
     return data === null
@@ -1171,6 +1193,11 @@ async function toolOutcome(
         : computed(out, '');
     }
     case 'time_in':
+      // A clock time given: what it is in another place ("3pm in London, in Tokyo").
+      if (str(a.at).trim()) {
+        const converted = convertClock(str(a.at), str(a.from), str(a.place), now);
+        if (converted) return computed(converted, '');
+      }
       // No place: the time here, from the phone's clock. A place the request never says is not
       // one ("What time is it?" came back with place "now": "I don't know the time zone of now",
       // Pixel 5, 8 Dec): the time here.
@@ -1188,6 +1215,39 @@ async function toolOutcome(
         `I don't know the time zone of ${str(a.place)}.`,
         timeInCard(str(a.place), now),
       );
+    case 'holidays':
+      return info(holidaysTool(a, now));
+    case 'sun_moon': {
+      if (a.what === 'moon') return info(sunMoonTool(a, now, null));
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { positionFor } = require('./location') as typeof import('./location');
+      const where = await positionFor(str(a.place));
+      return 'text' in where
+        ? { kind: 'reply', text: where.text }
+        : info(sunMoonTool(a, now, where));
+    }
+    case 'trending':
+      /* eslint-disable @typescript-eslint/no-require-imports */
+      return live(
+        await (require('./live-info') as typeof import('./live-info')).trending(now),
+        question,
+      );
+    case 'alerts': {
+      const li = require('./live-info') as typeof import('./live-info');
+      const { positionFor } = require('./location') as typeof import('./location');
+      /* eslint-enable @typescript-eslint/no-require-imports */
+      const quakes = a.what === 'earthquakes';
+      // No place and no position: earthquakes are then the world's biggest of the week.
+      const where = await positionFor(str(a.place));
+      if ('text' in where) {
+        if (!quakes || str(a.place).trim()) return { kind: 'reply', text: where.text };
+        return live(await li.earthquakes(null, now), question);
+      }
+      return live(
+        quakes ? await li.earthquakes(where, now) : await li.weatherAlerts(where),
+        question,
+      );
+    }
     case 'remember':
       // Forgetting: only after a card that says what (forget-tool.ts), never just said.
       if (a.do === 'forget') {

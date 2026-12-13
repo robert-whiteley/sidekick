@@ -285,6 +285,25 @@ export function normaliseFeedUrl(raw: string): string | null {
   }
 }
 
+/**
+ * General news outlets read for a news question besides the user's own feeds. Each publishes the
+ * feed for syndication (headline, link, source shown; Sidekick keeps the title only and links to
+ * the publisher). Outlets whose feed terms are non-commercial only (the BBC's) are left out. The
+ * owner checks each outlet's current feed terms before a release (docs/research/live-info.md).
+ */
+export const DEFAULT_FEEDS = [
+  'https://www.theguardian.com/world/rss',
+  'https://feeds.npr.org/1001/rss.xml',
+  'https://rss.dw.com/rdf/rss-en-all',
+  'https://www.france24.com/en/rss',
+];
+
+/** The user's feeds first, then the defaults, each address once, at most MAX_FEEDS. */
+export function withDefaultFeeds(own: string[]): string[] {
+  const mine = own.map(normaliseFeedUrl).filter((u): u is string => !!u);
+  return [...new Set([...mine, ...DEFAULT_FEEDS])].slice(0, MAX_FEEDS);
+}
+
 export type FeedItem = { title: string; url: string; date?: string; feed: string };
 
 const ENTITIES: Record<string, string> = {

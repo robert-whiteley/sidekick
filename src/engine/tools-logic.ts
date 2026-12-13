@@ -718,7 +718,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'app_search',
-    desc: 'search inside an app or the web',
+    desc: 'search inside an app or the web; show or find places on the map',
     kind: 'action',
     args: {
       app: oneOf(
@@ -1062,10 +1062,50 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'time_in',
-    desc: 'the time now, here or in another city or country',
+    desc: 'the time now, here or in another city or country; a clock time converted to another place',
     kind: 'info',
     args: {
       place: s('a city or country the request names; leave out when it names none (the time here)'),
+      at: s('clock time to convert'),
+      from: s('its place; empty: here'),
+    },
+  },
+  {
+    // Read from the offline rules in holidays-logic.ts: no list is downloaded.
+    name: 'holidays',
+    desc: 'public holidays: when one falls, the next ones',
+    kind: 'info',
+    args: {
+      country: s('empty: here'),
+      name: s('the holiday'),
+      year: num(1900, 2200),
+    },
+  },
+  {
+    // Worked out on the phone from the position and the date (sky-logic.ts).
+    name: 'sun_moon',
+    desc: 'sunrise, sunset, how long the day is, or the moon phase',
+    kind: 'info',
+    args: {
+      what: oneOf(['sun', 'moon'], true),
+      place: s('town; empty: here'),
+      day: s('as said'),
+    },
+  },
+  {
+    // Online lookup only, and only when asked: no polling (live-info.ts).
+    name: 'trending',
+    desc: 'what is trending',
+    kind: 'info',
+    args: {},
+  },
+  {
+    name: 'alerts',
+    desc: 'severe-weather warnings, earthquakes (not the forecast)',
+    kind: 'info',
+    args: {
+      what: oneOf(['weather', 'earthquakes'], true),
+      place: s('town; empty: here'),
     },
   },
   {

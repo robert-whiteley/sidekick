@@ -220,7 +220,7 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   language_packs)
 # language_packs is in the default list (the search group): no model needed.
 # Only by name (not in the default list): media_edit, backup, interp_turns, photo_referent, expect_chat, expect_tick,
-# expect_home, expect_textsize, agent, downloads, tasks, tasks_limits, tasks_concurrency.
+# expect_home, expect_textsize, live_info, agent, downloads, tasks, tasks_limits, tasks_concurrency.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
 # one before it gave. Text tools only (the emulator has no gallery photos): each ends with the second
@@ -563,6 +563,27 @@ flow_expect_home() {
   ask 'Take me home' || return 1
   shot expect_home
   has 'taxi|Uber|Bolt|Lyft|Free Now|ride' && { note 'take me home: a ride was offered'; fail=1; }
+  return $fail
+}
+
+# live_info: the tools of live general information that need no internet or location: public
+# holidays and the moon are answered by code on the phone, a clock time is moved between zones, and
+# "what is trending" with Online lookup off says so with the Approve card. Run by name:
+# `-f flows=live_info` on android-emu/live-info.
+flow_live_info() {
+  local fail=0
+  ask 'When is the next public holiday in the UK?' || return 1
+  shot live_info_holiday
+  has 'Next public holidays|Christmas Day|Boxing Day' || { note 'holidays: no list'; fail=1; }
+  ask 'What phase is the moon in tonight?' || return 1
+  shot live_info_moon
+  has 'The moon today is' || { note 'moon: no phase'; fail=1; }
+  ask 'What is 4pm in London in Tokyo?' || return 1
+  shot live_info_zone
+  has '16:00 in London is' || { note 'zone: no conversion'; fail=1; }
+  ask 'What is trending right now?' || return 1
+  shot live_info_trending
+  has 'Online lookup' || { note 'trending: no Online lookup card with it off'; fail=1; }
   return $fail
 }
 
