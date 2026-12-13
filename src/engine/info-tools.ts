@@ -133,21 +133,44 @@ const hhmm = (mins: number) =>
   `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
 
 /**
- * The known place a request names besides the one the time is wanted in: the place its clock time
- * belongs to, when the model left it out of the arguments. Null when none or more than one.
+ * The two places of "4pm in London, what time in Tokyo": the one that follows the clock time in the
+ * request is the place that time belongs to, the other is where it is wanted. The model's own
+ * arguments put the two the wrong way round on the phone, so the request's order decides. Null when
+ * the request does not name two known places or the clock time is not in it.
  */
-export function otherZoneIn(question: string, to: string): string | null {
+export function clockPlaces(
+  question: string,
+  at: string,
+  place: string,
+): { from: string; to: string } | null {
   const q = question.toLowerCase();
-  const target = to.trim().toLowerCase().replace(/^the /, '');
-  const found = Object.keys(ZONES).filter(
-    (k) =>
-      k !== target &&
-      !target.includes(k) &&
-      new RegExp(`(^|[^a-z])${k.replace(/[.*+?^${}()|[\\\]]/g, '\\$&')}($|[^a-z])`).test(q),
-  );
+  const found: { name: string; at: number }[] = [];
+  for (const k of Object.keys(ZONES)) {
+    const m = new RegExp(`(^|[^a-z])(${k.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')})(?![a-z])`).exec(
+      q,
+    );
+    if (m) found.push({ name: k, at: m.index + m[1].length });
+  }
   // "new york" also holds "york": keep the longest of nested names.
-  const kept = found.filter((k) => !found.some((o) => o !== k && o.includes(k)));
-  return kept.length === 1 ? kept[0] : null;
+  const zones = found.filter(
+    (f) =>
+      !found.some(
+        (o) =>
+          o !== f &&
+          o.name.includes(f.name) &&
+          o.at <= f.at &&
+          o.at + o.name.length >= f.at + f.name.length,
+      ),
+  );
+  const t = q.indexOf(at.trim().toLowerCase());
+  if (zones.length < 2 || t < 0) return null;
+  const after = zones.filter((z) => z.at >= t).sort((x, y) => x.at - y.at);
+  if (!after.length) return null;
+  const from = after[0].name;
+  const wanted = place.trim().toLowerCase().replace(/^the /, '');
+  const to =
+    wanted && wanted !== from && ZONES[wanted] ? wanted : zones.find((z) => z.name !== from)?.name;
+  return to ? { from, to } : null;
 }
 
 /** "3pm in London, in Tokyo": the clock time there, with a day shift. Null: not computable. */

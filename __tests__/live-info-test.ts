@@ -12,7 +12,7 @@ import {
   trendingUrl,
 } from '@/web/live-info-logic';
 import { DEFAULT_FEEDS, MAX_FEEDS, withDefaultFeeds } from '@/web/news-logic';
-import { convertClock, holidaysTool, otherZoneIn, sunMoonTool } from '@/engine/info-tools';
+import { convertClock, holidaysTool, clockPlaces, sunMoonTool } from '@/engine/info-tools';
 
 jest.mock('@/engine/region', () => ({ currentRegion: () => ({ country: 'GB', admin1: null }) }));
 
@@ -171,11 +171,16 @@ describe('offline tools', () => {
     expect(convertClock('3pm in London', '', 'Tokyo', t)).toBe(
       convertClock('3pm', 'London', 'Tokyo', t),
     );
-    expect(otherZoneIn('If it is 4pm in London, what time is it in Tokyo?', 'Tokyo')).toBe(
-      'london',
-    );
-    expect(otherZoneIn('What time is it in Tokyo?', 'Tokyo')).toBeNull();
-    expect(otherZoneIn('4pm in New York is what in Tokyo?', 'Tokyo')).toBe('new york');
+    const q1 = 'If it is 4pm in London, what time is it in Tokyo?';
+    expect(clockPlaces(q1, '4pm', 'London')).toEqual({ from: 'london', to: 'tokyo' });
+    expect(clockPlaces(q1, '4pm', 'Tokyo')).toEqual({ from: 'london', to: 'tokyo' });
+    expect(
+      clockPlaces('What time is it in Tokyo when it is 4pm in New York?', '4pm', 'Tokyo'),
+    ).toEqual({
+      from: 'new york',
+      to: 'tokyo',
+    });
+    expect(clockPlaces('What time is it in Tokyo?', '4pm', 'Tokyo')).toBeNull();
     expect(convertClock('3pm', 'London', 'Nowhereville', t)).toBeNull();
     expect(convertClock('lunchtime', 'London', 'Tokyo', t)).toBeNull();
   });

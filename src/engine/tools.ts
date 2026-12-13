@@ -91,7 +91,7 @@ import type { WebSource } from '@/web/lookup-logic';
 import {
   convertClock,
   holidaysTool,
-  otherZoneIn,
+  clockPlaces,
   sunMoonTool,
   type InfoOutcome,
 } from './info-tools';
@@ -1201,10 +1201,11 @@ async function toolOutcome(
     case 'time_in':
       // A clock time given: what it is in another place ("3pm in London, in Tokyo").
       if (str(a.at).trim()) {
+        const said = clockPlaces(question, str(a.at), str(a.place));
         const converted = convertClock(
           str(a.at),
-          str(a.from) || otherZoneIn(question, str(a.place)) || '',
-          str(a.place),
+          said?.from ?? str(a.from),
+          said?.to ?? str(a.place),
           now,
         );
         if (converted) return computed(converted, '');
