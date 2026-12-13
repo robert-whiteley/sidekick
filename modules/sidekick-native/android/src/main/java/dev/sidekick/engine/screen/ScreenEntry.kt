@@ -11,7 +11,8 @@ import android.service.quicksettings.TileService
 import dev.sidekick.engine.EntryLinks
 
 /**
- * Quick Settings tile "Read my screen": reads the app under the shade, then opens Sidekick on the
+ * Quick Settings tile "Read my screen": closes the shade onto the see-through reader below (which
+ * reads the app that was under it), then opens Sidekick on the
  * Ask screen with that text attached (the same entry the assistant gesture uses). Without the
  * service (not built in, not switched on) it opens Sidekick, which says what to turn on.
  */
@@ -24,23 +25,10 @@ class ScreenTileService : TileService() {
   }
 
   override fun onClick() {
-    val ctx = applicationContext
-    val go = {
-      // The read is a few calls into the system: off the main thread, then open Sidekick.
-      Thread {
-        try {
-          val grab = ScreenSupport.read(ctx)
-          if (grab.optString("status") == ScreenBridge.STATUS_OK) {
-            ctx.getSharedPreferences("sidekick", android.content.Context.MODE_PRIVATE)
-              .edit().putString(dev.sidekick.engine.AssistSession.ASSIST_KEY, grab.toString()).apply()
-          }
-        } catch (e: Exception) {
-          android.util.Log.w("SidekickScreen", "tile read failed", e)
-        }
-        android.os.Handler(android.os.Looper.getMainLooper()).post { open(EntryLinks.intent(ctx, EntryLinks.SCREEN)) }
-      }.start()
-    }
-    if (isLocked) unlockAndRun { go() } else go()
+    // The shade covers the app, and Android then lists only the shade's own window: so the read is
+    // done by the see-through screen below, which starts as the shade closes and sees the app.
+    val intent = Intent(applicationContext, ScreenGrabActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (isLocked) unlockAndRun { open(intent) } else open(intent)
   }
 
   @SuppressLint("StartActivityAndCollapseDeprecated")
@@ -67,6 +55,8 @@ class ScreenGrabActivity : Activity() {
     val ctx = applicationContext
     Thread {
       try {
+        // Let the Quick Settings shade finish closing, so the app under it is a visible window.
+        Thread.sleep(700)
         ScreenSupport.readAndOpen(ctx)
       } catch (e: Exception) {
         android.util.Log.w("SidekickScreen", "widget read failed", e)
