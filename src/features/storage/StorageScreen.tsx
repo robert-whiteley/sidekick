@@ -77,6 +77,7 @@ export function StorageScreen() {
   const [report, setReport] = useState<StorageReport>(() => checkStorage());
   const refresh = useCallback(() => setReport(checkStorage()), []);
   // How many of each (clips, frames, photos), counted from the folders.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- recount when a clean-up changes the report
   const counts = useMemo(() => measureCounts(), [report.cleaned, report.keep]);
   // The camera recorder's exact sizes (includes files still being written).
   useEffect(() => {

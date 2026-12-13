@@ -2,8 +2,7 @@ import { router } from 'expo-router';
 import { ActivityIndicator, StyleSheet } from 'react-native';
 
 import { t } from '@/i18n';
-import { chipView } from '@/engine/tasks-logic';
-import { taskTitle } from '@/engine/tasks-logic';
+import { chipView, taskTitle } from '@/engine/tasks-logic';
 import { useTasks } from '@/features/tasks/useTasks';
 import { AppText, radius, space, Tappable } from '@/ui';
 

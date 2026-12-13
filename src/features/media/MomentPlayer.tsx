@@ -1,4 +1,3 @@
-import { friendlyMessage } from '@/engine/friendly-error';
 import { useEventListener } from 'expo';
 import * as Sharing from 'expo-sharing';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
@@ -14,12 +13,11 @@ import {
   View,
 } from 'react-native';
 
-import { IPHONE, onIphone } from '@/engine/platform-text';
+import { onIphone } from '@/engine/platform-text';
 import { framesNear, videoSegments } from '@/memory/frames';
 import { clipMode, clipWindow, framesForWindow, NOTES } from './answer-media';
 import {
   awayFromMoment,
-  cleanAlbum,
   clock,
   fractionOf,
   framesWithStill,
@@ -27,13 +25,11 @@ import {
   spotAt,
   spotAtFraction,
   step,
-  suggestFolder,
   timeOf,
   type Segment,
   type Spot,
 } from './media-logic';
 import { AudioClip } from './AudioClip';
-import { saveToGallery } from './save-to-gallery';
 import { keptFile } from '@/memory/media-files';
 import {
   AppText,
@@ -43,7 +39,6 @@ import {
   radius,
   space,
   Tappable,
-  TextField,
   useColors,
   useInsets,
   useOnScreen,

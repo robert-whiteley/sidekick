@@ -3548,6 +3548,44 @@ requirements:
       - 'test: __tests__/chat-photo-follow-test.ts'
       - 'file: scripts/android-emu.sh'
     note: 'Found by the two_photos emulator flow on real photos: after two photos and then a photo of coats, "is there a red one?" was answered about the earlier house. The model answers, with real pixels, are scored by the twophotos bench (docs/BENCH.md).'
+
+  - id: app-capture-inbox
+    req: 'A "Remember this" capture inbox: the share sheet (text, links, images), screenshots the user chooses, the clipboard on an explicit tap and voice notes are filed into the existing memory (OCR for images where the app has it, suggested reminders for dates in them); searchable and recalled through the normal chat memory mechanism, with no separate buffer; reuses the share intent handling, the memory store and the follow-up reminders; nothing kept off the record'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/capture-test.ts'
+      - 'file: src/memory/capture.ts'
+      - 'file: src/features/memory/InboxSection.tsx'
+      - 'file: src/engine/capture-tool.ts'
+      - 'flow: capture_inbox'
+      - 'retest: docs/retest/feat-capture.md'
+    device: 'docs/retest/feat-capture.md: A screenshot you choose'
+    note: 'Items are moments of kind capture, so memory_search, retention, Delete and backup treat them as any memory. The note tool gained keep (of: said, attached, copied); no new tool. The share sheet offers Remember this under the composer. The system pickers, the clipboard, the mic and OCR of a real photo need a phone.'
+  - id: app-catch-me-up
+    req: 'Notification memory and "catch me up", only on request ("catch me up", "what did I miss"): summarises the notifications kept in memory since a time said or since the last catch-up, with the ones still unread; uses the notification access the app already has and the Your data notifications source (off by default, per-app block list, one-time codes skipped); no proactive pushes; off the record notes nothing; kept notifications follow retention, Delete and backup'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/catch-up-test.ts'
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: src/engine/catch-up.ts'
+      - 'retest: docs/retest/feat-capture.md'
+    device: 'docs/retest/feat-capture.md: Catch me up'
+    note: 'Extends the missed tool with since; the kept notifications were already stored by the notifications source. Where the last catch-up ended is a this-phone key (catchup.last.v1), not in backups.'
+  - id: app-meeting-brief
+    req: 'A pre-meeting brief, on request only ("brief me before my 3pm"): the meeting from the calendar plus what memory holds that relates to it, written by the model; nothing kept, nothing proactive'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/brief-test.ts'
+      - 'file: src/engine/brief.ts'
+      - 'retest: docs/retest/feat-capture.md'
+    device: 'docs/retest/feat-capture.md: Meeting brief'
+    note: 'Extends the calendar tool with brief. Reads the calendar and memory only; attendees are not read (the calendar rows do not carry them).'
   - id: chat-earlier-stays-put
     req: 'Tapping "Earlier conversation" only makes the earlier messages available above; the visible position does not move (the user scrolls up themselves)'
     source: '2026-12-10'

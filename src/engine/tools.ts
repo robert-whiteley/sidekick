@@ -229,6 +229,7 @@ const lazy = {
     require('@/integrations/automations') as typeof import('@/integrations/automations'),
   smartHome: () => require('./smart-home') as typeof import('./smart-home'),
   health: () => require('@/integrations/health') as typeof import('@/integrations/health'),
+  brief: () => require('./brief') as typeof import('./brief'),
 };
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -636,6 +637,11 @@ async function toolOutcome(
     case 'play_recording':
       return { kind: 'answer', recording: true };
     case 'calendar': {
+      // A brief: the meeting and what memory holds about it, written by the model (brief.ts).
+      if (a.brief === true) {
+        const b = await lazy.brief().meetingBrief(str(a.when), str(a.about), now);
+        if (b) return b;
+      }
       const p = await readCalendar(str(a.when), str(a.about), now);
       // A named appointment the calendar doesn't have may be in a text or a notification (an
       // appointment confirmed by the dentist's app): their rows go to the answer instead.
@@ -1006,7 +1012,11 @@ async function toolOutcome(
             who: str(a.from) || null,
             minutes: typeof a.minutes === 'number' ? a.minutes : SNOOZE_DEFAULT_MIN,
           })
-        : intent({ type: 'missed' });
+        : intent({
+            type: 'missed',
+            since: typeof a.since === 'number' ? a.since : null,
+            offRecord: !!ctx.offRecord,
+          });
     case 'weather': {
       const place = str(a.place);
       return rules(`what's the weather${place ? ` in ${place}` : ''} ${str(a.day)}`);
@@ -1287,15 +1297,19 @@ async function toolOutcome(
       if (ctx.routine) return null;
       return {
         kind: 'plan',
-        plan: await lazy
-          .notes()
-          .notesTool(
-            { do: str(a.do), text: str(a.text), title: str(a.title), about: str(a.about) },
-            question,
-            ctx.ask ?? defaultAsk,
-            now,
-            { offRecord: ctx.offRecord },
-          ),
+        plan: await lazy.notes().notesTool(
+          {
+            do: str(a.do),
+            text: str(a.text),
+            title: str(a.title),
+            about: str(a.about),
+            of: str(a.of),
+          },
+          question,
+          ctx.ask ?? defaultAsk,
+          now,
+          { offRecord: ctx.offRecord, attach: ctx.attach },
+        ),
       };
     case 'camera_app':
       if (ctx.routine) return null;

@@ -479,6 +479,7 @@ const table: Record<string, string> = {
   'Zoom {zoom}': 'Zoom {zoom}',
   'Drag a box over the part you want to ask about.':
     'Arrastra un recuadro sobre la parte que quieres preguntar.',
+  'Remember this': 'Recordar esto',
 };
 
 export default table;

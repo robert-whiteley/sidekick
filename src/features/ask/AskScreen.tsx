@@ -281,7 +281,16 @@ import { answerKey, MAX_ANSWER_CHARS } from '@/engine/app-intents-logic';
 import { keepFromIntent } from '@/engine/intent-keep';
 import { useEntry } from './useEntry';
 import { supersededByPhoto } from '@/engine/chat-photo-follow';
-import { type SharedItem, sharedComposerText, sharedKind, watchShares } from '@/engine/share-in';
+import {
+  keepableShare,
+  type SharedItem,
+  sharedComposerText,
+  sharedKind,
+  watchShares,
+} from '@/engine/share-in';
+import { savedReply } from '@/engine/capture-tool';
+import { saveCapture } from '@/memory/capture';
+import type { CaptureInput } from '@/memory/capture-logic';
 import { isSharedBackup } from '@/backup/backup-logic';
 import {
   answerShared,
@@ -467,6 +476,8 @@ export function AskScreen({
     setEditingState(x);
   };
   const [status, setStatus] = useState('');
+  /** A share the user may keep with "Remember this" (the inbox in Memory). */
+  const [keepable, setKeepable] = useState<CaptureInput | null>(null);
   /** The answer being written, before its first words: its step, shown inside its bubble. */
   const [progress, setProgress] = useState('');
   /** The saved chat has been read in (no greeting flashes up before it). */
@@ -1865,6 +1876,7 @@ export function AskScreen({
   const openShared = useCallback(
     (item: SharedItem) => {
       const kind = sharedKind(item);
+      setKeepable(keepableShare(item));
       const latest = shareTurn.begin();
       if (kind === 'image' || kind === 'text') {
         if (item.imagePath) attachPhoto({ path: item.imagePath, at: Date.now(), from: 'picked' });
@@ -3775,6 +3787,28 @@ export function AskScreen({
                   setQuestion('');
                 }}
               />
+            </View>
+          ) : null}
+
+          {keepable ? (
+            <View style={styles.editing}>
+              <AppText variant="bodySmall" style={[styles.flex, { color: theme.faint }]}>
+                Shared to Sidekick. Keep it to ask about later?
+              </AppText>
+              <TextButton
+                title="Remember this"
+                onPress={() => {
+                  const k = keepable;
+                  setKeepable(null);
+                  void saveCapture(k)
+                    .then((r) => setStatus(savedReply(r).text))
+                    .catch((e) => {
+                      console.log(`[capture] share keep failed: ${errorLabel(e)}`);
+                      setStatus("Couldn't keep that.");
+                    });
+                }}
+              />
+              <TextButton title="Not now" onPress={() => setKeepable(null)} />
             </View>
           ) : null}
 
