@@ -91,9 +91,7 @@ export function planPrompt(topic: string, now: Date): string {
     'in a query: "when:y" (past year; also d, w, m) when the request is time-bound ("latest", ' +
     '"this year"), site:gov or site:org for official figures, "de: Christkindlesmarkt" for a ' +
     'non-English place.\nReply with JSON only: {"shape":"list","n":5,' +
-    '"subject":"<what is listed>","measure":"<what it is ranked by>","estimate":false,' +
-    '"queries":["...","..."]}\nSet "estimate":true only when the request itself says to estimate ' +
-    'or guess what cannot be found.' +
+    '"subject":"<what is listed>","measure":"<what it is ranked by>","queries":["...","..."]}' +
     `\nRequest: ${topic.trim()}`
   );
 }
@@ -113,8 +111,6 @@ export type AnswerShape = {
   n: number;
   subject: string;
   measure: string;
-  /** The request says to estimate what is not found (the plan's reading; no word list). */
-  estimate?: boolean;
 };
 
 export const OVERVIEW_SHAPE: AnswerShape = { kind: 'overview', n: 0, subject: '', measure: '' };
@@ -151,11 +147,10 @@ export function parseShape(reply: string, topic = ''): AnswerShape {
   const measure = shortText(o.measure ?? o.metric, 50);
   // The prompt's example subject copied into another request ("Christmas markets" for museums).
   if (topic && subject && !aboutRequest(subject, topic)) return OVERVIEW_SHAPE;
-  const estimate = o.estimate === true || o.estimate === 'true';
   if (kind === 'list') {
     // A list of one, or a list with nothing to say what it is of, is no list.
     if (!subject || !Number.isFinite(n) || n < 2 || n > 12) return OVERVIEW_SHAPE;
-    return { kind, n, subject, measure, ...(estimate ? { estimate } : {}) };
+    return { kind, n, subject, measure };
   }
   if (kind === 'compare') return { kind, n: n >= 2 && n <= 6 ? n : 2, subject, measure };
   return { kind, n: 0, subject, measure };
@@ -434,6 +429,17 @@ export type Estimate = { name: string; value: string };
 export const ESTIMATE_ROWS_MAX_TOKENS = 130;
 
 /**
+ * Asked only when what was asked for was not all found: does the request itself tell to estimate
+ * or guess what cannot be found? The model reads the request (no word list); a reply starting
+ * YES is a yes. A model that answers YES to everything would label its guesses as guesses, which
+ * is why the estimates are shown apart and named as the model's own.
+ */
+export const estimateAskedPrompt = (topic: string) =>
+  `Request: ${topic.trim()}\nDoes this request itself say that figures which cannot be found ` +
+  'should be estimated or guessed? Reply YES or NO.';
+export const estimateAsked = (reply: string) => /^\W*yes\b/i.test(reply.trim());
+
+/**
  * The request said to estimate what cannot be found: the items still missing, each with a rough
  * figure from what the model knows, round and marked "about"; names of real things only.
  */
@@ -443,8 +449,8 @@ export function estimateRowsPrompt(topic: string, shape: AnswerShape, have: Row[
   return (
     `Request: ${topic.trim()}\n${known} Not enough figures were found online. ` +
     `Name ${k} more ${shape.subject || 'items'} that fit, and estimate ${shape.measure ? `the ${shape.measure}` : 'a figure'} ` +
-    'of each from what you know: a round figure marked "about". One per line as "Name: about N", ' +
-    'then (after a dash) a few words on what the estimate rests on. Real names only.'
+    'of each from what you know: a round figure marked "about". One per line: the real name of the ' +
+    'thing, a colon, the figure, then (after a dash) a few words on what the estimate rests on.'
   );
 }
 
@@ -453,7 +459,7 @@ export function parseEstimates(reply: string, held: string[], max: number): Esti
   const out: Estimate[] = [];
   const have = new Set(held.map(lower));
   for (const line of reply.split('\n')) {
-    const x = /^\s*(?:[-*•]|\d+[.)])?\s*([^:\n]{2,60}?)\s*:\s*(\S.*)$/.exec(line);
+    const x = /^\s*(?:[-*•]|\d+[.)])?\s*(?:name\s*:\s*)?([^:\n]{2,60}?)\s*:\s*(\S.*)$/i.exec(line);
     if (!x) continue;
     const name = cleanName(x[1]);
     const value = x[2]

@@ -30,6 +30,8 @@ import {
   noFactsText,
   parseEstimates,
   estimateRowsPrompt,
+  estimateAsked,
+  estimateAskedPrompt,
   parseCandidates,
   notePrompt,
   notesBlock,
@@ -900,17 +902,10 @@ describe('candidates when the first pages gave no fact', () => {
 
 describe('estimates when the request says to estimate', () => {
   const shape = { kind: 'list', n: 5, subject: 'guitars', measure: 'units sold' } as const;
-  it('the plan marks an estimate request; the prompt asks for rounded, labelled figures', () => {
-    const planned = parseShape(
-      '{"shape":"list","n":5,"subject":"guitars","measure":"units sold","estimate":true,"queries":["a"]}',
-      'five best-selling guitars with sales, estimate if not found',
-    );
-    expect(planned.estimate).toBe(true);
-    const plain = parseShape(
-      '{"shape":"list","n":5,"subject":"guitars","measure":"units sold","queries":["a"]}',
-      'five best-selling guitars',
-    );
-    expect(plain.estimate).toBeUndefined();
+  it('asks the model whether the request says to estimate; the prompt asks for rounded figures', () => {
+    expect(estimateAsked('YES.')).toBe(true);
+    expect(estimateAsked('No')).toBe(false);
+    expect(estimateAskedPrompt('guitars, estimate if not found')).toContain('Reply YES or NO');
     const prompt = estimateRowsPrompt('five guitars', shape, [
       { name: 'Fender Stratocaster', value: '1 million', src: 0, num: 1e6 },
     ]);
@@ -919,7 +914,7 @@ describe('estimates when the request says to estimate', () => {
   });
   it('reads the estimate lines, drops names already held and lines with no figure', () => {
     const got = parseEstimates(
-      '1. Fender Stratocaster: about 1 million - the best-known model\n2. Squier Affinity: about 500,000 - entry level\n3. Gibson: no idea\n4. Yamaha F310: about 300,000',
+      '1. Name: Fender Stratocaster: about 1 million - the best-known model\n2. Squier Affinity: about 500,000 - entry level\n3. Gibson: no idea\n4. Yamaha F310: about 300,000',
       ['Fender Stratocaster'],
       3,
     );

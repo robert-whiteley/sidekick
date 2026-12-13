@@ -37,6 +37,8 @@ import {
   CANDIDATES_MAX_TOKENS,
   type Estimate,
   noFactsText,
+  estimateAsked,
+  estimateAskedPrompt,
   estimateRowsPrompt,
   ESTIMATE_ROWS_MAX_TOKENS,
   parseEstimates,
@@ -511,12 +513,12 @@ export async function deepResearch(
   // rough figures for the rest, shown apart and labelled as estimates (never as found).
   let estimates: Estimate[] = [];
   if (
-    shape.estimate &&
     (shape.kind === 'list' || shape.kind === 'compare') &&
     shapeNow &&
     !shapeNow.ok &&
-    left() > passMs * 1.5 &&
-    !cancelled()
+    left() > passMs * 3 &&
+    !cancelled() &&
+    estimateAsked(await ask(estimateAskedPrompt(topic), 4))
   ) {
     step('Estimating what is missing');
     const have = tallied?.rows ?? [];
