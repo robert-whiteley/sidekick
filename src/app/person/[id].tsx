@@ -31,7 +31,7 @@ import {
   undoAutoName,
 } from '@/memory/people';
 import { Page } from '@/features/settings/Page';
-import { AppText, TextButton, TextField, useSaveOnBlur } from '@/ui';
+import { AppText, RowActions, TextButton, TextField, useSaveOnBlur } from '@/ui';
 import { errorLabel } from '@/engine/log';
 
 type Person = NonNullable<Awaited<ReturnType<typeof getSpeaker>>>;
@@ -229,31 +229,34 @@ export default function PersonScreen() {
                 <AppText variant="bodySmall" tone="muted" style={styles.flex}>
                   {f.status === 'suggested' ? 'Not tracked yet' : f.status}
                 </AppText>
-                {f.status === 'suggested' && (
-                  <TextButton
-                    title="Track"
-                    onPress={async () => {
-                      await updateFollowup(f.id, { status: 'approved' });
-                      await reload();
-                    }}
-                  />
-                )}
-                {f.status !== 'done' && (
-                  <TextButton
-                    title="Done"
-                    onPress={async () => {
-                      await updateFollowup(f.id, { status: 'done' });
-                      await reload();
-                    }}
-                  />
-                )}
-                <TextButton
-                  title="Remove"
-                  onPress={async () => {
-                    await dismissFollowup(f.id);
-                    await reload();
-                  }}
-                  danger
+                <RowActions
+                  actions={[
+                    {
+                      title: 'Track',
+                      hidden: f.status !== 'suggested',
+                      onPress: async () => {
+                        await updateFollowup(f.id, { status: 'approved' });
+                        await reload();
+                      },
+                    },
+                    {
+                      title: 'Done',
+                      hidden: f.status === 'done',
+                      onPress: async () => {
+                        await updateFollowup(f.id, { status: 'done' });
+                        await reload();
+                      },
+                    },
+                    {
+                      title: 'Remove',
+                      icon: 'delete',
+                      danger: true,
+                      onPress: async () => {
+                        await dismissFollowup(f.id);
+                        await reload();
+                      },
+                    },
+                  ]}
                 />
               </View>
             </View>
@@ -284,8 +287,13 @@ export default function PersonScreen() {
               <TextButton
                 title={f.status === 'suggested' ? 'No' : 'Delete'}
                 onPress={async () => {
-                  await deleteFact(f.id);
-                  await reload();
+                  const go = async () => {
+                    await deleteFact(f.id);
+                    await reload();
+                  };
+                  // Saying No to a suggestion is harmless; deleting a fact asks first.
+                  if (f.status === 'suggested') await go();
+                  else confirm('Delete this fact?', 'It is forgotten. This can’t be undone.', go);
                 }}
                 danger
               />

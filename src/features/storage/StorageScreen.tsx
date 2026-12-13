@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { requestDelete } from '@/engine/delete-confirm';
@@ -10,12 +10,14 @@ import {
   formatBytes,
   type KeepChoices,
   type KeepKind,
+  countLabel,
   KIND_LABELS,
   recommendedKeep,
   type StorageKind,
 } from '@/engine/storage';
 import {
   checkStorage,
+  measureCounts,
   keepEstimates,
   keepFit,
   measureUsageNow,
@@ -58,7 +60,7 @@ const KEEP_OPTIONS: Record<KeepKind, number[]> = {
 function changeLines(from: KeepChoices, fix: KeepChoices): string[] {
   const name: Record<KeepKind, [string, (n: number) => string]> = {
     video: ['Video', hoursLabel],
-    stills: ['Camera stills', days],
+    stills: ['Camera timeline frames', days],
     thumbs: ['Small pictures', days],
     audio: ['Conversation audio', (n) => (n === 0 ? 'Forever' : daysLabel(n))],
   };
@@ -74,6 +76,8 @@ function changeLines(from: KeepChoices, fix: KeepChoices): string[] {
 export function StorageScreen() {
   const [report, setReport] = useState<StorageReport>(() => checkStorage());
   const refresh = useCallback(() => setReport(checkStorage()), []);
+  // How many of each (clips, frames, photos), counted from the folders.
+  const counts = useMemo(() => measureCounts(), [report.cleaned, report.keep]);
   // The camera recorder's exact sizes (includes files still being written).
   useEffect(() => {
     let live = true;
@@ -184,7 +188,10 @@ export function StorageScreen() {
       {kinds.map((k) => (
         <View key={k} style={styles.kind}>
           <View style={[styles.dot, { backgroundColor: COLORS[k] }]} />
-          <AppText style={styles.flex}>{KIND_LABELS[k]}</AppText>
+          <AppText style={styles.flex}>
+            {KIND_LABELS[k]}
+            {countLabel(k, counts[k]) ? ` · ${countLabel(k, counts[k])}` : ''}
+          </AppText>
           <AppText tone="muted">{formatBytes(report.usage[k])}</AppText>
         </View>
       ))}
