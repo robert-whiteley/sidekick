@@ -248,6 +248,8 @@ import { LiveStatus, VideoReadingRows } from './LiveStatus';
 import { Composer } from './Composer';
 
 import { LiveConversation } from './LiveConversation';
+import { ListenOrb } from './ListenOrb';
+import { listenCue } from '@/engine/listen-cue';
 import { ListenIntro } from './ListenIntro';
 import {
   quickContext as quickContextPlan,
@@ -1073,6 +1075,8 @@ export function AskScreen({
         }
       }),
       SidekickNative.addListener('onVoiceIdle', () => {
+        // Voice chat: Sidekick has finished speaking, it is the user's turn (a subtle cue).
+        if (voiceChatRef.current) listenCue('turn');
         conversation.current.answered(Date.now());
         setSpeakingId(null);
         if (awaitingVoiceRef.current) {
@@ -1302,12 +1306,14 @@ export function AskScreen({
       // Ended (or pressed again) while the permission was being asked: nothing to start.
       if (holdSeqRef.current !== seq || !holdingRef.current) return;
     }
-    speaker.current?.stop();
-    setSpeakingId(null);
-    markAsk();
+    // The mic opens first (nothing said after the tap is lost); the rest follows.
     SidekickNative.pttStart();
     pttOnRef.current = true;
     haptic('listen');
+    listenCue('start');
+    speaker.current?.stop();
+    setSpeakingId(null);
+    markAsk();
   };
 
   // `end`: how a dictation ends (chat-logic.ts DictationEnd); hands-free asks what was heard.
@@ -1327,6 +1333,7 @@ export function AskScreen({
       return;
     }
     pttOnRef.current = false;
+    listenCue('stop');
     setStatus('Transcribing…');
     // Sending a dictation waits for the final words, but not for ever: past the cap, what was
     // heard so far (the live words keep coming meanwhile) is sent.
@@ -1410,6 +1417,7 @@ export function AskScreen({
     setVoiceChat(false);
     voiceMissRef.current = 0;
     if (voiceNative()) SidekickNative.voiceChatStop?.();
+    listenCue('stop');
     if (holdingRef.current && pttOnRef.current) {
       voiceDiscardRef.current = true;
       void holdEnd();
@@ -1439,9 +1447,10 @@ export function AskScreen({
     clearBargeWait();
     setVoiceChat(true);
     if (voiceNative()) {
-      // The model and the speech models are read in while the first words are said.
-      void ensureLlm().catch(() => {});
+      // The mic opens first (what is said right after the tap is kept); the models load meanwhile.
       SidekickNative.voiceChatStart?.();
+      listenCue('start');
+      void ensureLlm().catch(() => {});
     }
   };
   // Native voice chat: a forgotten chat ends once nothing was heard or said for a while.
@@ -3712,7 +3721,13 @@ export function AskScreen({
 
           {voiceChat ? (
             <View style={styles.voiceBar} accessibilityLiveRegion="polite">
-              <View style={[styles.voiceDot, { backgroundColor: theme.danger }]} />
+              <ListenOrb
+                active={
+                  voiceChatState({ busy: phase !== 'idle', speaking: speakingId !== null }) ===
+                  'listening'
+                }
+                color={theme.danger}
+              />
               <AppText variant="bodySmall" style={[styles.flex, { color: theme.text }]}>
                 {voiceChatState({ busy: phase !== 'idle', speaking: speakingId !== null }) ===
                 'speaking'

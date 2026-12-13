@@ -85,7 +85,7 @@ class SidekickNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SidekickNative")
 
-    Events("onLlmText", "onWake", "onTranscript", "onPartialTranscript", "onQuestion", "onCaption", "onPlaybackLine", "onPlaybackState", "onListenError", "onBargeIn", "onVoiceIdle", "onUsbCamera", "onAudioDevices", "onMediaButton", "onCamera", "onMemoryPressure", "onPicture", "onWearAsk")
+    Events("onLlmText", "onWake", "onTranscript", "onPartialTranscript", "onQuestion", "onCaption", "onPlaybackLine", "onPlaybackState", "onListenError", "onBargeIn", "onMicLevel", "onVoiceIdle", "onUsbCamera", "onAudioDevices", "onMediaButton", "onCamera", "onMemoryPressure", "onPicture", "onWearAsk")
 
     OnCreate {
       MicLoop.listener = { name, body -> sendEvent(name, body) }
@@ -418,6 +418,7 @@ class SidekickNativeModule : Module() {
     Function("pttStart") { MicLoop.startPtt(context) }
 
     // Voice chat: the mic stays open with echo cancellation; every line heard is a question.
+    Function("playListenCue") { kind: String, soundOn: Boolean -> ListenCue.play(context, kind, soundOn) }
     Function("voiceChatStart") { MicLoop.startVoiceChat(context) }
     Function("voiceChatStop") { MicLoop.stopVoiceChat() }
 

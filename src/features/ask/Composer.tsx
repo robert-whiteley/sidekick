@@ -10,6 +10,7 @@ import { Icon } from './Icon';
 import { blurWhenKeyboardHides } from './keyboard-focus';
 import type { ChatTheme } from './theme';
 import { startTimes } from '@/engine/start-times';
+import { ListenOrb } from './ListenOrb';
 
 /**
  * The composer's button sizes (dp). Every control is its own touch target of at least 48 (the
@@ -103,7 +104,7 @@ function ListeningLine({
   }, []);
   return (
     <View style={styles.listening} accessible accessibilityLabel={`Listening. ${hint}`}>
-      <View style={[styles.dot, { backgroundColor: theme.danger }]} />
+      <ListenOrb active color={theme.danger} />
       <AppText variant="bodySmall" style={{ color: theme.text }}>
         {`Listening ${listeningClock(now - (since || shownAt))}`}
       </AppText>

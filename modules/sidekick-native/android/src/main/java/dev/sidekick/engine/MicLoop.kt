@@ -43,6 +43,9 @@ object MicLoop {
   private val pttLock = Any()
   /** The words of the parts already settled. */
   private val pttDone = StringBuilder()
+  /** The last 400 ms the open mic heard (see [PreRollRing]). */
+  private val preRoll = PreRollRing()
+  private val micLevel = MicLevel()
   /** Live words while the user talks (push-to-talk, or a spoken question): see Partials. */
   @Volatile var partialsEnabled = true
   @Volatile private var pttWantsPartials = true
@@ -240,23 +243,32 @@ object MicLoop {
    */
   fun startPtt(ctx: Context, partials: Boolean = true) {
     Partials.next()
-    dev.sidekick.engine.camera.LiveCapture.questionComing()
     pttWantsPartials = partials
     pttSettles = partials
     synchronized(pttLock) {
       pttSamples = 0
       pttDone.setLength(0)
-      ptt = mutableListOf()
+      val list = mutableListOf<FloatArray>()
+      // The mic was already open (Listen, voice chat): what it heard just before the tap is the
+      // start of what was said (people talk as they press).
+      val before = if (Voice.speaking()) FloatArray(0) else preRoll.snapshot()
+      if (before.isNotEmpty()) {
+        list.add(before)
+        pttSamples = before.size
+      }
+      ptt = list
     }
+    // First of all: the recorder opens (and starts buffering) before anything else is set up, so
+    // nothing said after the tap is lost (the recorder's own buffer holds it until it is read).
+    ensureRunning(ctx)
     pttPartials.reset()
     // Speech-to-text may have been let go while it was quiet: load it while the user talks.
     SpeechEngine.warmAsr()
-    // A question is starting: the camera keeps what is in view and holds background work.
+    // A question is starting: the camera keeps what is in view.
     runCatching { dev.sidekick.engine.camera.LiveCapture.markWake() }
     // Not loaded at all yet (the first press of a start): the load begins with the press, not
     // with the first live words. Not for the interpreter's other languages (another model).
     if (partials) SpeechAtStart.onMicPressed(ctx)
-    ensureRunning(ctx)
   }
 
   /** What push-to-talk heard: the words of the parts already settled, and the audio after them. */
@@ -597,8 +609,11 @@ object MicLoop {
         val samples = if (n == chunk.size) chunk.copyOf() else chunk.copyOf(n)
         samplesSeen += n
         val nowMs = System.currentTimeMillis()
+        preRoll.add(samples)
         ptt?.let { feedPtt(ctx, it, samples, nowMs) }
         val inConversation = turns.active(nowMs)
+        // The orb in the app moves with the voice while the user is being listened to.
+        if (ptt != null || (inConversation && !Voice.speaking())) micLevel.feed(samples, nowMs)?.let { emit("onMicLevel", mapOf("level" to it)) }
         // The call-style input from the question until the answer has been spoken.
         val callInput = inConversation || nowMs < answerPendingUntil
         if (!needed(nowMs)) {
@@ -886,6 +901,8 @@ object MicLoop {
       if (this.health === health) {
         this.health = null
         recNow = null
+        preRoll.clear()
+        micLevel.reset()
       }
       running = false
       // A reply window opened (or Listen started) just as the loop was ending for want of a use:

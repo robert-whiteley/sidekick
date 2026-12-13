@@ -1250,3 +1250,58 @@ class Backlog(private val maxSamples: Int = (MAX_SEC * SAMPLE_RATE).toInt()) {
     const val CHUNK = 512
   }
 }
+
+/**
+ * The last [keepMs] of what the open mic heard, so a push-to-talk or a reply that begins while the
+ * mic is already on starts with the words said just before the tap landed (the user talks as they
+ * press). Only kept while the mic is open for another reason; never written anywhere.
+ */
+class PreRollRing(private val keepMs: Int = 400, private val rate: Int = SAMPLE_RATE) {
+  private val buf = FloatArray(rate * keepMs / 1000)
+  private var filled = 0
+  private var pos = 0
+
+  @Synchronized
+  fun add(samples: FloatArray) {
+    for (x in samples) {
+      buf[pos] = x
+      pos = (pos + 1) % buf.size
+      if (filled < buf.size) filled++
+    }
+  }
+
+  /** Oldest first. */
+  @Synchronized
+  fun snapshot(): FloatArray {
+    val out = FloatArray(filled)
+    val start = if (filled < buf.size) 0 else pos
+    for (i in 0 until filled) out[i] = buf[(start + i) % buf.size]
+    return out
+  }
+
+  @Synchronized
+  fun clear() {
+    filled = 0
+    pos = 0
+  }
+}
+
+/** The mic level shown as an orb or waveform: smoothed (fast up, slower down), 0..1, due ~12 times a second. */
+class MicLevel(private val everyMs: Long = 80) {
+  private var smooth = 0f
+  private var lastAt = -1L
+
+  /** The level to show now, or null when it is not due yet. */
+  fun feed(samples: FloatArray, now: Long): Float? {
+    val raw = minOf(1f, BargeIn.rms(samples) * 12f)
+    smooth = maxOf(raw, smooth * 0.75f)
+    if (lastAt >= 0 && now - lastAt < everyMs) return null
+    lastAt = now
+    return smooth
+  }
+
+  fun reset() {
+    smooth = 0f
+    lastAt = -1L
+  }
+}

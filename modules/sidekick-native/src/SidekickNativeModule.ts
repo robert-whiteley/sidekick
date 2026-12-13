@@ -285,6 +285,8 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   setMicPaused(paused: boolean): void;
   pttStart(): void;
   /** Android: voice chat. The mic stays open (echo cancelled); each line heard is a question, also over the voice. */
+  /** Android: the short "listening" cue ('start' | 'stop' | 'turn'); a sound unless silent or Do Not Disturb (then a buzz). Returns what it did. */
+  playListenCue?(kind: 'start' | 'stop' | 'turn', soundOn: boolean): string;
   voiceChatStart?(): void;
   voiceChatStop?(): void;
   pttStop(): Promise<{ text: string; voice: number[] | null }>;
