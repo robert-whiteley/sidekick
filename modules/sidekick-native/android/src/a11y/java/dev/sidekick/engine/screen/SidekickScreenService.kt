@@ -75,7 +75,10 @@ class SidekickScreenService : AccessibilityService(), ScreenReader {
     val user = ScreenConfig.excluded(this)
     // The topmost app window that is not Sidekick's own: that is "my screen". If it is an
     // excluded app, nothing is read (and the app under it is not read in its place).
+    val seen = StringBuilder()
     for (w in windows.orEmpty()) {
+      // Which windows there are and whether each can be read: package names only, never text.
+      seen.append("type=${w.type} root=${w.root != null} pkg=${w.root?.packageName}; ")
       if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
       val root = w.root ?: continue
       val pkg = root.packageName?.toString()
@@ -91,6 +94,7 @@ class SidekickScreenService : AccessibilityService(), ScreenReader {
       recycle(root)
       return ScreenSnap(if (text.isBlank()) ScreenBridge.STATUS_EMPTY else ScreenBridge.STATUS_OK, pkg, label(pkg), text)
     }
+    android.util.Log.i("SidekickScreen", "no readable app window: $seen")
     return ScreenSnap(ScreenBridge.STATUS_EMPTY, null, null, "")
   }
 
