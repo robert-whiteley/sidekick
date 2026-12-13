@@ -221,3 +221,30 @@ describe('research fits the Wikimedia budget', () => {
     expect(chooseReads(order, 6, 0, isWiki)).toEqual(['x1', 'x2', 'x3', 'x4']);
   });
 });
+
+describe('DuckDuckGo result pages', () => {
+  const { isDuckDuckGoPage, duckduckgoPages } = jest.requireActual('@/web/rate-limit');
+  it('recognises the page hosts, not the Instant Answer API', () => {
+    expect(isDuckDuckGoPage('https://html.duckduckgo.com/html/?q=x')).toBe(true);
+    expect(isDuckDuckGoPage('https://lite.duckduckgo.com/lite/')).toBe(true);
+    expect(isDuckDuckGoPage('https://api.duckduckgo.com/?q=x')).toBe(false);
+  });
+  it('keeps 2 s between pages, and stops for 10 minutes after the check page (202)', async () => {
+    duckduckgoPages.reset();
+    const c = fakeClock();
+    const win = new RateWindow(5, 60_000, c.now);
+    const doFetch = jest
+      .fn()
+      .mockResolvedValueOnce(ok(200))
+      .mockResolvedValueOnce(ok(202))
+      .mockResolvedValue(ok(200));
+    const opts = { deadline: c.now() + 60_000, sleep: c.sleep, clock: c.now, window: win };
+    await politeFetch(doFetch, 'https://html.duckduckgo.com/html/?q=a', {}, opts);
+    await politeFetch(doFetch, 'https://html.duckduckgo.com/html/?q=b', {}, opts);
+    expect(c.sleep).toHaveBeenCalledWith(2000);
+    // cooling: the next page request would wait 10 minutes, past the deadline: nothing is sent
+    const r = await politeFetch(doFetch, 'https://html.duckduckgo.com/html/?q=c', {}, opts);
+    expect(r).toBeNull();
+    expect(doFetch).toHaveBeenCalledTimes(2);
+  });
+});
