@@ -27,7 +27,10 @@ describe('the prominent disclosure flow', () => {
   const NOT_CONSENT: DisclosureEvent[] = ['not_now', 'back', 'home', 'dismiss', 'timeout'];
 
   it('opens straight onto the disclosure, alone on its screen', () => {
-    expect(disclosureStep('closed', 'open', false)).toEqual({ step: 'disclosure', consented: false });
+    expect(disclosureStep('closed', 'open', false)).toEqual({
+      step: 'disclosure',
+      consented: false,
+    });
   });
 
   it('consent is only the Agree tap', () => {
@@ -86,7 +89,9 @@ describe('consent and status', () => {
   it('a pause ends by itself, and 0 minutes resumes', () => {
     expect(pausedUntil(1000, 15)).toBe(1000 + 15 * 60_000);
     expect(pausedUntil(1000, 0)).toBe(0);
-    expect(serviceStatus({ ...base, pausedUntil: pausedUntil(1000, 15), now: 1000 + 16 * 60_000 })).toBe('on');
+    expect(
+      serviceStatus({ ...base, pausedUntil: pausedUntil(1000, 15), now: 1000 + 16 * 60_000 }),
+    ).toBe('on');
   });
 });
 

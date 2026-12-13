@@ -52,7 +52,6 @@ export function ScreenDisclosure(props: {
       setStep(disclosureStep('closed', 'open', false).step);
     }
     if (!props.visible && stepRef.current !== 'closed') setStep('closed');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.visible]);
 
   // The home button or leaving the app: not consent.

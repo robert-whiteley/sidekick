@@ -218,6 +218,10 @@ jobs:
     env:
       BUILD: ${{ needs.plan.outputs.android }}
       N: ${{ needs.plan.outputs.build_number }}
+      # The screen-text accessibility service stays out of store builds until the Play Console
+      # Accessibility API declaration is filed (docs/RELEASE.md, docs/local-work-needed.md).
+      # Set to '1' only by the owner, in a commit, after that.
+      SIDEKICK_A11Y: '0'
     steps:
       - run: echo "AAB=$RUNNER_TEMP/sidekick.aab" >> "$GITHUB_ENV"
       # The runner keeps ~20 GB free on /; the four-ABI native build needs more. Tools this job

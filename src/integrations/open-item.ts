@@ -116,7 +116,9 @@ export async function openItem(target: string): Promise<boolean> {
       }
       case 'draft': {
         // The reply drafted from the screen (screen-actions.ts): the share sheet.
-        return id === 'share' ? await (await import('@/engine/screen-actions')).shareReplyDraft() : false;
+        return id === 'share'
+          ? await (await import('@/engine/screen-actions')).shareReplyDraft()
+          : false;
       }
       case 'found': {
         // A photo, file or folder found on the phone, in the phone's own app (Android).

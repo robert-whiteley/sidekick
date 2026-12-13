@@ -1,6 +1,6 @@
 # Sidekick privacy policy
 
-Last updated: 10 December 2026
+Last updated: 13 December 2026
 
 Sidekick is an AI assistant that runs entirely on your phone. This policy explains what it does with your information. In short: **we don't collect anything.** There are no accounts, no analytics, no ads and no tracking, and we have no servers that receive your data.
 
@@ -22,6 +22,7 @@ Everything Sidekick sees, hears and remembers stays on your phone:
 - Reminders in the iPhone's Reminders app, if you choose to keep your reminders there: Sidekick adds, reads, completes, changes and deletes them on the phone when you ask, and deletes only after you confirm.
 - Your texts (SMS) and call history: this version of Sidekick for Android does not read them and does not send texts itself. When you ask it to text someone, it opens your messaging app (such as Messages) with the text filled in, and you tap Send there.
 - Files you share into Sidekick or attach in the chat (documents, spreadsheets, e-books, zips, pictures, recordings, videos), and files in folders you pick: read on the phone, the temporary copy deleted once read. What you ask about them is kept like any question, unless Off the record. A spreadsheet you change, and a file you ask Sidekick to make from an answer (a PDF, Word file, spreadsheet or text file), is saved only where you choose.
+- **Screen text, only if you turn on Read the screen text (Android, off by default).** Sidekick uses Android's Accessibility service to read the text shown on your screen, including other apps, when you ask ("what's on my screen?", "summarise this"). It reads text only: it does not tap, type or control other apps, does not take screenshots with it, never reads password fields or the apps you exclude (banks and password managers are excluded by default), and sends the text nowhere. It is kept for up to 2 hours so you can ask follow-ups. If you also turn on **Remember what I see on screen** (a second switch, off by default), the text of the screens you look at is kept on the phone, encrypted, for 7 days (you choose), so you can search it later; you can delete it any time. Screen text is not part of backups or Export everything unless you choose. You can pause it, exclude apps, and switch it off in Settings or in Android's Accessibility settings. Android's Advanced Protection and some apps can block it, so it may be unavailable.
 - Routines you set up (for example "every evening, recap my day"): these run on the phone at the time you chose.
 
 All of this is processed on the phone by AI models that run on the phone. The memory database is encrypted, with its key kept in the phone's secure key store. Location, if you allow it, is turned into a town name using a list built into the app, with no online lookup. Sidekick turns off Android's automatic cloud backup, so this data is not copied to Google's backup either.

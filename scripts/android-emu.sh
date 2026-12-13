@@ -220,7 +220,7 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   language_packs)
 # language_packs is in the default list (the search group): no model needed.
 # Only by name (not in the default list): backup, interp_turns, photo_referent, expect_chat, expect_tick,
-# expect_home, expect_textsize, agent, downloads, tasks, tasks_limits, tasks_concurrency.
+# expect_home, expect_textsize, screen_text, agent, downloads, tasks, tasks_limits, tasks_concurrency.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
 # one before it gave. Text tools only (the emulator has no gallery photos): each ends with the second
@@ -669,6 +669,52 @@ flow_recording_play() {
   has 'Tuesday' || { note 'the answer does not say Tuesday'; return 1; }
   # The play button is added once a short model check has picked the line the answer used.
   wait_for '^Play the recording$' 300
+}
+
+# screen_text: the screen-text accessibility service (docs/decisions/0015-screen-text-service.md;
+# only in this emulator build, SIDEKICK_A11Y=1). The consent goes through the real disclosure screen
+# (Agree is the only way), Android's switch is flipped from the shell as the owner would in Settings,
+# a known app screen (Android's About emulated device page) is opened, and the quick-settings tile
+# "Read my screen" is clicked: Sidekick must open with that page's text read. By name:
+# `-f flows=screen_text` (or `Emu-Flows: screen_text` on an android-emu/ branch).
+flow_screen_text() {
+  local svc="$PKG/dev.sidekick.engine.screen.SidekickScreenService" fail=0
+  local tile="$PKG/dev.sidekick.engine.screen.ScreenTileService"
+  # Off by default: the Settings page shows the Turn on button, nothing is read.
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/screen'" >/dev/null
+  wait_for '^Turn on$' 60 || { shot screen_text_settings; note 'no Turn on button: the service is not in this build'; return 1; }
+  shot screen_text_off
+  tap '^Turn on$' || return 1
+  wait_for 'Let Sidekick read the text on your screen' 30 || { note 'no disclosure'; return 1; }
+  shot screen_text_disclosure
+  # Back is not consent: the disclosure closes and the switch stays off.
+  A shell input keyevent KEYCODE_BACK
+  sleep 2
+  has '^Turn on$' || { shot screen_text_back; note 'back closed the disclosure but the page changed'; fail=1; }
+  has 'Turn off' && { note 'back counted as consent'; fail=1; }
+  tap '^Turn on$' || return 1
+  wait_for '^Agree and continue$' 30 || return 1
+  tap '^Agree and continue$' || return 1
+  wait_for 'Turn it on in Android|Open Android settings' 30 || { shot screen_text_guide; note 'no guide step after Agree'; return 1; }
+  # Android's own switch, as Settings > Accessibility would set it.
+  A shell settings put secure enabled_accessibility_services "$svc"
+  A shell settings put secure accessibility_enabled 1
+  sleep 3
+  tap '^Done$' >/dev/null 2>&1 || true
+  sleep 2
+  shot screen_text_on
+  # A known app screen, then the tile.
+  A shell "am start -a android.settings.DEVICE_INFO_SETTINGS" >/dev/null
+  sleep 5
+  A shell cmd statusbar add-tile "$tile" >/dev/null 2>&1 || true
+  A shell cmd statusbar click-tile "$tile" >/dev/null 2>&1 || true
+  sleep 10
+  shot screen_text_read
+  has 'Device name|Android version|Model|emulated|Build number' || { note 'the About page text was not read'; fail=1; }
+  # Back to the default: Android's switch off again; nothing more is read.
+  A shell settings put secure enabled_accessibility_services ''
+  home
+  return $fail
 }
 
 flow_settings_by_voice() {

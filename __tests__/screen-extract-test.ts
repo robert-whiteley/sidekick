@@ -35,8 +35,12 @@ describe('dates', () => {
 
   it('numeric day first, ISO, and a 24 hour time', () => {
     expect(new Date(datesInLine('Due 24/12/2026', NOW)[0].at!)).toEqual(new Date(2026, 11, 24));
-    expect(new Date(datesInLine('2027-01-05 14:30', NOW)[0].at!)).toEqual(new Date(2027, 0, 5, 14, 30));
-    expect(new Date(datesInLine('on 20 Dec, 15:30', NOW)[0].at!)).toEqual(new Date(2026, 11, 20, 15, 30));
+    expect(new Date(datesInLine('2027-01-05 14:30', NOW)[0].at!)).toEqual(
+      new Date(2027, 0, 5, 14, 30),
+    );
+    expect(new Date(datesInLine('on 20 Dec, 15:30', NOW)[0].at!)).toEqual(
+      new Date(2026, 11, 20, 15, 30),
+    );
   });
 
   it('an impossible day is not a date', () => {
@@ -97,7 +101,9 @@ describe('phone numbers, emails, links, addresses', () => {
     ].join('\n');
     const items = extractFromScreen(screen, NOW);
     const kinds = items.map((i) => i.kind);
-    expect(kinds).toEqual(expect.arrayContaining(['tracking', 'date', 'phone', 'email', 'link', 'address']));
+    expect(kinds).toEqual(
+      expect.arrayContaining(['tracking', 'date', 'phone', 'email', 'link', 'address']),
+    );
     const addr = items.find((i) => i.kind === 'address')!;
     expect(addr.text).toBe('14 Station Road, Leeds LS1 4AP');
     expect(addr.url).toContain('geo:0,0?q=');

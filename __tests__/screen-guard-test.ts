@@ -99,17 +99,19 @@ describe('the screen service package', () => {
   });
 
   it.each(FORBIDDEN_ACTIONS)('never uses %s (read-only: it cannot act on another app)', (word) => {
-    for (const f of SERVICE_FILES) expect({ file: path.basename(f), has: code(f).includes(word) }).toEqual({
-      file: path.basename(f),
-      has: false,
-    });
+    for (const f of SERVICE_FILES)
+      expect({ file: path.basename(f), has: code(f).includes(word) }).toEqual({
+        file: path.basename(f),
+        has: false,
+      });
   });
 
   it.each(FORBIDDEN_NETWORK)('has no network code: never %s', (word) => {
-    for (const f of SERVICE_FILES) expect({ file: path.basename(f), has: code(f).includes(word) }).toEqual({
-      file: path.basename(f),
-      has: false,
-    });
+    for (const f of SERVICE_FILES)
+      expect({ file: path.basename(f), has: code(f).includes(word) }).toEqual({
+        file: path.basename(f),
+        has: false,
+      });
   });
 
   it('never sets isAccessibilityTool, anywhere in the app’s native code or plugins', () => {
@@ -144,9 +146,11 @@ describe('the screen service package', () => {
 
 describe('nothing can drive other apps through it', () => {
   it('JavaScript can only configure, read the text, and collect memory: no action functions', () => {
-    const fns = [...code(path.join(MODULE, 'main/java/dev/sidekick/engine/ModuleMoreFunctions.kt')).matchAll(
-      /(?:Async)?Function\("(screen\w*)"\)/g,
-    )].map((m) => m[1]);
+    const fns = [
+      ...code(path.join(MODULE, 'main/java/dev/sidekick/engine/ModuleMoreFunctions.kt')).matchAll(
+        /(?:Async)?Function\("(screen\w*)"\)/g,
+      ),
+    ].map((m) => m[1]);
     expect(fns.sort()).toEqual(
       [
         'screenServiceBuilt',
@@ -173,19 +177,36 @@ describe('nothing can drive other apps through it', () => {
 
   it('a voice command, routine or the agent cannot change the consent or the switches', () => {
     const registry = fs.readFileSync(path.join(ROOT, 'src/engine/settings-registry.ts'), 'utf8');
-    for (const k of ['screenConsent', 'screenMemoryConsent', 'screenMemory', 'screenExcluded', 'screenInBackup'])
+    for (const k of [
+      'screenConsent',
+      'screenMemoryConsent',
+      'screenMemory',
+      'screenExcluded',
+      'screenInBackup',
+    ])
       expect(registry).not.toContain(`'${k}'`);
   });
 
   it('the agent layer and the tool handlers never import the service directly', () => {
-    for (const f of ['agent.ts', 'agent-logic.ts', 'agent-run.ts', 'routines-task.ts', 'routines.ts']) {
+    for (const f of [
+      'agent.ts',
+      'agent-logic.ts',
+      'agent-run.ts',
+      'routines-task.ts',
+      'routines.ts',
+    ]) {
       const t = fs.readFileSync(path.join(ROOT, 'src/engine', f), 'utf8');
       expect(t).not.toMatch(/screen-service|screen-actions|SidekickNative\.screen/);
     }
   });
 
   it('the JavaScript bridge has no network code either', () => {
-    for (const f of ['screen-service.ts', 'screen-service-logic.ts', 'screen-extract-logic.ts', 'screen-reply-logic.ts']) {
+    for (const f of [
+      'screen-service.ts',
+      'screen-service-logic.ts',
+      'screen-extract-logic.ts',
+      'screen-reply-logic.ts',
+    ]) {
       const t = code(path.join(ROOT, 'src/engine', f));
       expect(t).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket|axios/);
     }

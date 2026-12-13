@@ -10,7 +10,10 @@ import * as path from 'path';
 const ROOT = path.join(__dirname, '..');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const plugin = require('../plugins/with-screen-service') as {
-  applyScreenService: (m: unknown, on: boolean) => { manifest: { application: { service?: Service[] }[] } };
+  applyScreenService: (
+    m: unknown,
+    on: boolean,
+  ) => { manifest: { application: { service?: Service[] }[] } };
   flagOn: (env: Record<string, string | undefined>) => boolean;
   SERVICE: string;
 };
@@ -27,8 +30,10 @@ const manifest = () => ({
     ],
   },
 });
-const services = (m: ReturnType<typeof plugin.applyScreenService>) => m.manifest.application[0].service ?? [];
-const names = (m: ReturnType<typeof plugin.applyScreenService>) => services(m).map((s) => s.$['android:name']);
+const services = (m: ReturnType<typeof plugin.applyScreenService>) =>
+  m.manifest.application[0].service ?? [];
+const names = (m: ReturnType<typeof plugin.applyScreenService>) =>
+  services(m).map((s) => s.$['android:name']);
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
 describe('the build flag', () => {
@@ -43,12 +48,16 @@ describe('the build flag', () => {
   it('the production manifest (flag off) has no accessibility service', () => {
     const m = plugin.applyScreenService(manifest(), plugin.flagOn({}));
     expect(names(m)).toEqual(['dev.sidekick.engine.AskTileService']);
-    expect(JSON.stringify(m)).not.toMatch(/accessibilityservice|BIND_ACCESSIBILITY_SERVICE|SidekickScreenService/i);
+    expect(JSON.stringify(m)).not.toMatch(
+      /accessibilityservice|BIND_ACCESSIBILITY_SERVICE|SidekickScreenService/i,
+    );
   });
 
   it('a manifest that already had it loses it when the flag is off', () => {
     const on = plugin.applyScreenService(manifest(), true);
-    expect(names(plugin.applyScreenService(on, false))).toEqual(['dev.sidekick.engine.AskTileService']);
+    expect(names(plugin.applyScreenService(on, false))).toEqual([
+      'dev.sidekick.engine.AskTileService',
+    ]);
   });
 
   it('with the flag on (debug, emulator) the service is declared, read-only, not an accessibility tool', () => {
@@ -59,11 +68,16 @@ describe('the build flag', () => {
     expect(s['meta-data']?.[0].$['android:resource']).toBe('@xml/sidekick_screen_service');
     expect(JSON.stringify(s)).not.toContain('isAccessibilityTool');
     // Twice is still once.
-    expect(names(plugin.applyScreenService(m, true)).filter((n) => n === plugin.SERVICE)).toHaveLength(1);
+    expect(
+      names(plugin.applyScreenService(m, true)).filter((n) => n === plugin.SERVICE),
+    ).toHaveLength(1);
   });
 
   it('the module’s own manifest declares no accessibility service (only the plugin can add it)', () => {
-    const t = read('modules/sidekick-native/android/src/main/AndroidManifest.xml').replace(/<!--[\s\S]*?-->/g, '');
+    const t = read('modules/sidekick-native/android/src/main/AndroidManifest.xml').replace(
+      /<!--[\s\S]*?-->/g,
+      '',
+    );
     expect(t).not.toMatch(/BIND_ACCESSIBILITY_SERVICE|android\.accessibilityservice/);
   });
 
@@ -71,12 +85,19 @@ describe('the build flag', () => {
     expect(JSON.parse(read('app.json')).expo.plugins).toContain('./plugins/with-screen-service');
     const gradle = read('modules/sidekick-native/android/build.gradle');
     expect(gradle).toMatch(/System\.getenv\('SIDEKICK_A11Y'\) == '1'/);
-    expect(gradle).toContain("src/a11y/java");
+    expect(gradle).toContain('src/a11y/java');
     // The service class lives only in that source set.
     const main = fs
-      .readdirSync(path.join(ROOT, 'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/screen'))
-      .map((f) => read(`modules/sidekick-native/android/src/main/java/dev/sidekick/engine/screen/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''));
-    for (const t of main) expect(t).not.toMatch(/:\s*AccessibilityService\(\)|extends AccessibilityService/);
+      .readdirSync(
+        path.join(ROOT, 'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/screen'),
+      )
+      .map((f) =>
+        read(`modules/sidekick-native/android/src/main/java/dev/sidekick/engine/screen/${f}`)
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .replace(/^\s*\/\/.*$/gm, ''),
+      );
+    for (const t of main)
+      expect(t).not.toMatch(/:\s*AccessibilityService\(\)|extends AccessibilityService/);
   });
 });
 
@@ -94,7 +115,9 @@ describe('store builds never turn it on', () => {
   it('only the emulator workflow and the development profile turn it on', () => {
     expect(read('.github/workflows/android-emu.yml')).toMatch(/SIDEKICK_A11Y:\s*['"]1['"]/);
     expect(JSON.parse(read('eas.json')).build.development.env.SIDEKICK_A11Y).toBe('1');
-    const flows = fs.readdirSync(path.join(ROOT, '.github/workflows')).filter((f) => /\.ya?ml$/.test(f));
+    const flows = fs
+      .readdirSync(path.join(ROOT, '.github/workflows'))
+      .filter((f) => /\.ya?ml$/.test(f));
     const on = flows.filter((f) => /SIDEKICK_A11Y:\s*['"]?1/.test(read(`.github/workflows/${f}`)));
     expect(on.sort()).toEqual(['android-emu.yml']);
   });
