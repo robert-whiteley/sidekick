@@ -218,16 +218,16 @@ export const CONTROLS: GuideControl[] = [
       'After the assistant gesture a bar shows the screenshot of the screen that was open: ' +
       'Read aloud speaks its words, Pick a part asks about a box dragged over it, Save keeps it.',
     file: 'src/features/ask/ScreenGrabBar.tsx',
-    marks: ["title={t('Read aloud')}", "title={t('Pick a part')}", "title={t('Save')}"],
+    marks: ["title: t('Read aloud')", "title: t('Pick a part')", "title: t('Save')"],
     where: 'bar',
     labels: ['Read aloud', 'Pick a part', 'Save'],
     androidOnly: true,
   },
   {
     id: 'off-record-banner',
-    says: 'While Off the record is on, a line under the top bar says so; tap it to leave.',
+    says: 'While Off the record is on, a line under the top bar says so.',
     file: HEADER,
-    marks: ["accessibilityLabel={t('Off the record. Tap to leave.')}"],
+    marks: ["accessibilityLabel={t('Off the record. Nothing here is saved.')}"],
     where: 'bar',
     labels: ['Off the record'],
   },
@@ -319,8 +319,8 @@ export const CAN_DO: GuideAbility[] = [
   {
     // Several things in one message: multi-logic.ts.
     says:
-      'answer questions, explain, write and plan things, in the chat or by voice; several ' +
-      'things asked in one message are done one after another',
+      'answer questions, write and plan, in the chat or by voice; several ' +
+      'things asked at once are done in turn',
     tools: ['repeat', 'speech_speed', 'card'],
   },
   {
@@ -331,9 +331,9 @@ export const CAN_DO: GuideAbility[] = [
   },
   {
     says:
-      'look at a photo taken or attached here and answer about it, read its text, scan QR ' +
-      'codes and barcodes, and edit it (rotate, crop, black and white, change or remove the ' +
-      'background, erase something, make it sharper), and reverse-search it with Google Lens ' +
+      'look at a photo taken or attached and answer about it, read its text, scan QR ' +
+      'codes and barcodes, and edit it (rotate, straighten, crop, brighten, black and white, ' +
+      'watercolour or sketch look, background remove/blur, sticker, erase, sharpen), and reverse-search it with Google Lens ' +
       '(DuckDuckGo has none)',
     tools: ['last_photo', 'scan', 'edit_photo', 'lens_search'],
     ios: 'look at a photo taken or attached here and answer about it, read its text, and scan QR codes and barcodes',

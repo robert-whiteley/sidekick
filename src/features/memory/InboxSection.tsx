@@ -134,6 +134,8 @@ export function InboxSection() {
       <View style={styles.actions}>
         <TextButton title="Paste what I copied" onPress={() => void paste()} />
         <TextButton title="Choose a screenshot" onPress={() => void screenshot()} />
+      </View>
+      <View style={styles.actions}>
         <TextButton
           title="Say it"
           onPress={() =>

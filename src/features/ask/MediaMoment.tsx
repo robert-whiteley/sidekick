@@ -36,6 +36,14 @@ export function MediaMoment({
     return <MomentPlayer momentAt={media.momentAt} kind="audio" path={media.path} topic={topic} />;
   // A picture with no time of its own (momentAt 0: one Sidekick drew) has nothing to label.
   if (plain || !media.momentAt)
-    return <MomentPlayer momentAt={media.momentAt} kind="photo" path={media.path} topic={topic} />;
+    return (
+      <MomentPlayer
+        momentAt={media.momentAt}
+        kind="photo"
+        path={media.path}
+        topic={topic}
+        actions={!plain}
+      />
+    );
   return <SeenCard media={media} topic={topic} />;
 }

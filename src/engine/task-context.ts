@@ -14,5 +14,5 @@ export const taskContext = () => current;
 
 /** [text] as a task's request in the chat: the task's name first. */
 export function taskTagged(text: string): string {
-  return current ? `${current.name}: ${text}` : text;
+  return current?.name ? `${current.name}: ${text}` : text;
 }

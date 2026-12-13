@@ -79,3 +79,18 @@ describe('a request waiting for a setting', () => {
     expect(p.routedFor('call Mum', 22)).toBeNull();
   });
 });
+
+describe('the picture model download outlasts the default window', () => {
+  it('keeps the request for an hour and hands it back when the model is in', () => {
+    const p = new PendingRequests();
+    const asked: string[] = [];
+    p.onRun((q) => asked.push(q));
+    p.remember('draw me a fox', 'picture-model', 0);
+    p.remember('will it rain', 'online_lookup', 0);
+    expect(p.waiting(PENDING_WINDOW_MS + 1)?.setting).toBe('picture-model');
+    expect(p.settingOn('picture-model', 30 * 60_000)).toBe(true);
+    expect(asked).toEqual(['draw me a fox']);
+    p.remember('draw a cat', 'picture-model', 0);
+    expect(p.settingOn('picture-model', 61 * 60_000)).toBe(false);
+  });
+});
