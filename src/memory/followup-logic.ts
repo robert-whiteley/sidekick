@@ -3,6 +3,7 @@
  * captured. Pure logic (prompt, parsing, dates, dedup, digest) so it can be tested off the phone.
  * Nothing here acts: proposals are saved as "suggested" and wait for the user.
  */
+import { captureForFollowups } from './capture-logic';
 import { askedPart } from './search-logic';
 import { nextOccurrence, parseRepeat, type Repeat } from './repeat-logic';
 
@@ -68,6 +69,8 @@ const KIND_WORDS: [RegExp, FollowupKind][] = [
 export function followupLineText(kind: string, text: string): string | null {
   // What the owner typed in the chat (a saved exchange): their side only.
   if (kind === 'answer') return askedPart(text) || null;
+  // Something kept in the capture inbox: its words, not the line saying where it came from.
+  if (kind === 'capture') return captureForFollowups(text);
   if (kind !== 'photo' || !/^Q:/.test(text)) return text.trim() || null;
   const a = text.match(/\nA:\s*([\s\S]*)$/)?.[1]?.trim();
   return a || null;

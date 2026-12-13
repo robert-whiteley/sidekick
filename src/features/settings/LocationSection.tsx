@@ -14,7 +14,7 @@ import {
   trackSize,
 } from '@/memory/places-store';
 import { st } from './registry-text';
-import { Button, Row, Section, styles } from './ui';
+import { Button, confirm, Row, Section, styles } from './ui';
 import { AppText, TextButton, TextField, useSaveOnBlur } from '@/ui';
 
 /** The box for a place's new name: kept when it is left or the keyboard closes, as on Enter. */
@@ -107,11 +107,17 @@ export function LocationSection() {
               title="Delete"
               danger
               accessibilityLabel={`Delete ${p.name}`}
-              onPress={async () => {
-                await deletePlace(p.id);
-                refreshPlaces();
-                load();
-              }}
+              onPress={() =>
+                confirm(
+                  'Delete this place?',
+                  `${p.name} is forgotten. This can’t be undone.`,
+                  async () => {
+                    await deletePlace(p.id);
+                    refreshPlaces();
+                    load();
+                  },
+                )
+              }
             />
           </View>
         ),

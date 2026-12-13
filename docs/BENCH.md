@@ -58,6 +58,32 @@ tell the place, with no Lens offer. The app now ends such an answer with the off
 Google Lens on a tap (`photo-where-logic.ts`, unit-tested). The expect bench's replay still shows the answer
 without it on 802466af: its path does not reach that line, so the offer is not shown to be live there.
 
+## Remember this, catch me up and the brief (13 Dec 2026, branch claude/capture-1213, `bench=decide,expect`)
+
+Sixteen decide cases were added (catch-up, the meeting brief, keeping a picture or copied text, and
+their near misses) and five expect cases. Nothing was tuned on the held-out split.
+
+|                         | first run (run 49134269016)            | after the tool lines changed (run 49137164582) |
+| ----------------------- | -------------------------------------- | ---------------------------------------------- |
+| decide                  | 198/229 (tune 159/182, held out 39/47) | 197/229 (tune 159/182, held out 38/47)         |
+| expect                  | 139/176                                | 139/176                                        |
+| new decide cases missed | 8 of 16                                | 5 of 16                                        |
+| new expect cases missed | 0 of 5                                 | 0 of 5                                         |
+
+The first run sent "Catch me up" to recap, "Brief me before my 3pm" to reminder and "Remember this"
+with a picture to remember. The lines for recap, missed, calendar, note and remember now say which
+tool takes which, which fixed three of them. Still missed, in the tune split: "What did I miss while
+I was in that meeting?" (recap), "Fill me in on what happened on my phone over lunch" (activity),
+"What should I know before my meeting with Priya tomorrow?" (a plain answer), "Remember this" with a
+picture (edit_photo) and "Keep this for the trip" (save_as). They are left as they are rather than
+tuned further. The one-case change in the held-out split is not one of the new cases.
+
+Second round (class-level wording in the note, missed, calendar, edit_photo, save_as, recap and activity lines; run 49145473447): decide 196/229 (tune 157/182, held out 39/47), expect 140/176. The keep cases and the brief with a named person now pass; the catch-up cases still go to recap and "Brief me before my 3pm" to reminder. About 40 old cases flipped either way between runs, so a one or two case move is noise.
+
+Prompt budgets: the sorter catalog grew by 462 characters over main (the four sorter budgets in
+`__tests__/prompt-sizes-test.ts` were raised to match); the new arguments (`since`, `brief`,
+`of`) are not in the sorter's catalog.
+
 ## Limits: what the app cannot do yet, measured (9 Dec 2026, branch claude/video-tasks, `bench=limits`)
 
 **What this is.** 42 tasks over every capability area (camera timeline, photos, files, messages,

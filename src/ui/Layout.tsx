@@ -1,7 +1,8 @@
 import { Stack } from 'expo-router';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 import {
   ScrollView,
+  type ScrollViewInstance,
   type StyleProp,
   StyleSheet,
   TextInput,
@@ -17,15 +18,31 @@ import { useInsets } from './insets';
 import { radius, space, type } from './tokens';
 
 /** A settings / memory page: title in the header, scrolling themed content. */
-export function Page({ title, children }: { title: string; children: ReactNode }) {
+export function Page({
+  title,
+  children,
+  startAtEnd = false,
+}: {
+  title: string;
+  children: ReactNode;
+  /** Opens scrolled to the bottom (a stream read oldest first, like the chat), until touched. */
+  startAtEnd?: boolean;
+}) {
   const s = useStyles();
+  const scroll = useRef<ScrollViewInstance>(null);
+  const touched = useRef(false);
   useLanguage();
   const inset = useInsets();
   return (
     <>
       <Stack.Screen options={{ title: t(title) }} />
       <ScrollView
+        ref={scroll}
         testID="page-scroll"
+        onContentSizeChange={() => {
+          if (startAtEnd && !touched.current) scroll.current?.scrollToEnd({ animated: false });
+        }}
+        onScrollBeginDrag={() => (touched.current = true)}
         style={s.page}
         // iPhone: the header can sit over the page (translucent), so the first lines were hidden
         // under it; the system adds the header's height here. Nothing is added where it doesn't.
