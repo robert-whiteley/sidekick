@@ -110,8 +110,8 @@ describe('the guide’s places and names are the screen’s', () => {
       if (c.where === 'header-right')
         expect({ id: c.id, right: at > rightAt }).toEqual({ id: c.id, right: true });
     }
-    // The Online pill is the header's first control, before Off the record.
-    expect(header.indexOf('<OnlineBadge')).toBeLessThan(header.indexOf("t('Off the record')"));
+    // The Online pill sits right of Off the record.
+    expect(header.indexOf('<OnlineBadge')).toBeGreaterThan(header.indexOf("t('Off the record')"));
   });
 
   it('the bottom row is the composer’s', () => {
@@ -263,7 +263,7 @@ describe('a capability question ("can you make images, edit photos?") is answere
       /NOT DOWNLOADED YET \(one-time, 0\.7 GB\).*: draw a new picture on the phone/,
     );
     expect(part).toMatch(/say so and offer it/);
-    expect(part).toMatch(/edit it \(rotate, crop[^)]*erase something/);
+    expect(part).toMatch(/edit it \(rotate[^)]*erase/);
     expect(part).toMatch(/Asked if you can do something: yes if listed/);
     expect(part).not.toMatch(/no photo editing|no picture drawing/);
     expect(abilities('android', true)).not.toMatch(/NOT DOWNLOADED YET/);

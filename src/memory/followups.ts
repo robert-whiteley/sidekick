@@ -51,7 +51,8 @@ export async function linesForFollowups(
   const r = await db.execute(
     `SELECT m.id, m.at, m.text, m.kind, s.name, s.is_owner, s.heard_as FROM moments m
      LEFT JOIN speakers s ON s.id = m.speaker_id
-     WHERE m.followups_scanned = 0 AND m.kind IN ('speech', 'photo', 'answer')
+     WHERE m.followups_scanned = 0 AND m.kind IN ('speech', 'photo', 'answer', 'capture')
+       AND NOT (m.kind = 'capture' AND m.photo_path IS NOT NULL AND m.photo_ocr = 0)
        AND length(m.text) > 0 AND m.at > ? ORDER BY m.at LIMIT ?`,
     [now - SCAN_WINDOW_MS, limit],
   );
@@ -72,9 +73,11 @@ export async function linesForFollowups(
       who:
         x.kind === 'photo'
           ? 'Photo I took'
-          : x.kind === 'answer' || x.is_owner
-            ? 'Me'
-            : ((x.name as string | null) ?? 'Someone'),
+          : x.kind === 'capture'
+            ? 'Something I saved'
+            : x.kind === 'answer' || x.is_owner
+              ? 'Me'
+              : ((x.name as string | null) ?? 'Someone'),
     }));
 }
 

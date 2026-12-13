@@ -4,7 +4,7 @@ import { View } from 'react-native';
 
 import { type ActivityRow, rowDetail, rowTitle } from '@/engine/activity-logic';
 import { errorLabel } from '@/engine/log';
-import { Button, formatTime, Section, styles } from '@/features/settings/ui';
+import { Button, confirm, formatTime, Section, styles } from '@/features/settings/ui';
 import { hrefOf, openItem } from '@/integrations/open-item';
 import { deleteActivityRow, searchActivity } from '@/memory/activity';
 import { AppText, Tappable, TextButton } from '@/ui';
@@ -60,10 +60,12 @@ export function ActivitySection() {
             </AppText>
             <TextButton
               title="Delete"
-              onPress={async () => {
-                await deleteActivityRow(x.id);
-                void reload();
-              }}
+              onPress={() =>
+                confirm('Delete this row?', 'It is forgotten. This can’t be undone.', async () => {
+                  await deleteActivityRow(x.id);
+                  void reload();
+                })
+              }
               accessibilityLabel="Delete this row"
               danger
             />

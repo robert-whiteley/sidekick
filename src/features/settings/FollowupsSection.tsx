@@ -25,7 +25,7 @@ import {
 } from '@/memory/followups';
 import { pageText, st } from './registry-text';
 import { NavRow, Row, Section, styles } from './ui';
-import { AppText, ListRow, Segmented, TextButton, TextField } from '@/ui';
+import { AppText, ListRow, RowActions, Segmented, TextButton, TextField } from '@/ui';
 import { errorLabel } from '@/engine/log';
 
 const KINDS: FollowupKind[] = ['todo', 'event', 'reminder'];
@@ -128,9 +128,18 @@ export function FollowupsSection({ part = 'both' }: { part?: 'settings' | 'list'
           ) : (
             <View key={f.id} style={[styles.item, styles.itemRow]}>
               {line(f)}
-              <TextButton title="Approve" onPress={() => void approve(f)} />
-              <TextButton title="Edit" onPress={() => setEditing(f.id)} />
-              <TextButton title="Dismiss" onPress={() => void dismissFollowup(f.id)} danger />
+              <RowActions
+                actions={[
+                  { title: 'Approve', onPress: () => void approve(f) },
+                  { title: 'Edit', icon: 'edit', onPress: () => setEditing(f.id) },
+                  {
+                    title: 'Dismiss',
+                    icon: 'delete',
+                    danger: true,
+                    onPress: () => void dismissFollowup(f.id),
+                  },
+                ]}
+              />
             </View>
           ),
         )}
@@ -147,14 +156,18 @@ export function FollowupsSection({ part = 'both' }: { part?: 'settings' | 'list'
           ) : (
             <View key={f.id} style={[styles.item, styles.itemRow]}>
               {line(f)}
-              <TextButton
-                title="Done"
-                onPress={() => void updateFollowup(f.id, { status: 'done' })}
+              <RowActions
+                actions={[
+                  { title: 'Done', onPress: () => void updateFollowup(f.id, { status: 'done' }) },
+                  {
+                    title: 'Calendar',
+                    icon: 'calendar',
+                    hidden: !(f.kind === 'event' && f.dueAt != null),
+                    onPress: () => void toCalendar(f),
+                  },
+                  { title: 'Edit', icon: 'edit', onPress: () => setEditing(f.id) },
+                ]}
               />
-              {f.kind === 'event' && f.dueAt != null && (
-                <TextButton title="Calendar" onPress={() => void toCalendar(f)} />
-              )}
-              <TextButton title="Edit" onPress={() => setEditing(f.id)} />
             </View>
           ),
         )}

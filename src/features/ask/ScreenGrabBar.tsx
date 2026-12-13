@@ -2,7 +2,7 @@ import { Image, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
 import type { ScreenGrab } from '@/engine/entry-points';
-import { AppText, IconButton, makeStyles, radius, space, TextButton } from '@/ui';
+import { AppText, IconButton, makeStyles, radius, RowActions, space } from '@/ui';
 
 /**
  * The screenshot attached by "ask about my screen", with Read aloud (the screen's words,
@@ -39,9 +39,23 @@ export function ScreenGrabBar(props: {
                 : 'Asking about your screen (text only)'}
         </AppText>
         <View style={styles.actions}>
-          {props.onRead ? <TextButton title={t('Read aloud')} onPress={props.onRead} /> : null}
-          {props.onCrop ? <TextButton title={t('Pick a part')} onPress={props.onCrop} /> : null}
-          <TextButton title={t('Save')} onPress={props.onSave} />
+          <RowActions
+            actions={[
+              { title: t('Save'), onPress: props.onSave },
+              {
+                title: t('Read aloud'),
+                icon: 'readAloud',
+                hidden: !props.onRead,
+                onPress: () => props.onRead?.(),
+              },
+              {
+                title: t('Pick a part'),
+                icon: 'expand',
+                hidden: !props.onCrop,
+                onPress: () => props.onCrop?.(),
+              },
+            ]}
+          />
         </View>
       </View>
       <IconButton

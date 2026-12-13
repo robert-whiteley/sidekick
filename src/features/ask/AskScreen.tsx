@@ -11,7 +11,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   AppState,
-  BackHandler,
   KeyboardAvoidingView,
   Modal,
   type NativeScrollEvent,
@@ -83,7 +82,6 @@ import {
 } from './answer-watch';
 import { takeIntroMessage } from '@/features/onboarding/after-setup';
 import { offerAssistant } from '@/features/onboarding/assistant-offer';
-import { introMessage } from '@/features/onboarding/first-run';
 import {
   captionOneFrame,
   describeOnePhoto,
@@ -168,9 +166,10 @@ import {
   openingView,
   openingViewOf,
   lastTurnAt,
+  offRecordDivider,
+  ScrollAnchor,
   visibleFrom,
 } from './fresh-view';
-import { HistorySearch } from './HistorySearch';
 import { loadChatState } from '@/memory/chat-state';
 import {
   FIRST_HISTORY_EXCHANGES,
@@ -199,7 +198,10 @@ import {
   withinMs,
   startDictation,
   lastExchange,
+  handedOffHere,
   mediaForAnswer,
+  postedPhotos,
+  withoutPosted,
   nearBottom,
   nearTop,
   type ScrollMetrics,
@@ -230,6 +232,8 @@ import {
   type StopReason,
   takeNext,
   toFront,
+  editBoxText,
+  sendNowEdit,
   unansweredAfter,
   withoutQueued,
   withInflight,
@@ -239,8 +243,6 @@ import { DRAFT_KEEP_MS, keepDraft, keepWaiting, keptWaiting, takeDraft } from '.
 import { startTimes } from '@/engine/start-times';
 import { whenIdle } from '@/engine/after-first-frame';
 import { ChatHeader } from './ChatHeader';
-import { onTaskPost } from '@/engine/tasks';
-import { openCount, tasksProgress } from '@/engine/tasks-logic';
 import { useTasks } from '@/features/tasks/useTasks';
 import { chatBridge, chatTail } from './chat-bridge';
 import { LiveFrame } from './LiveFrame';
@@ -265,6 +267,9 @@ import type { AnswerSource } from '@/engine/answer-source';
 import { type MessageAction, MessageBubble } from './MessageBubble';
 import { shareAsPdf } from './share-chat';
 import { showDialog } from '@/ui/Dialog';
+import { contextOffLoses, leavingOffRecordLoses, leavingVoiceChatLoses } from './confirm-logic';
+import { onTaskPost, tasks } from '@/engine/tasks';
+import { isActive, openCount, tasksProgress } from '@/engine/tasks-logic';
 import { NoticeItem, useNotices } from './NoticeLines';
 import { latestOnly } from './latest';
 import { QueuedMessages } from './QueuedMessages';
@@ -273,12 +278,21 @@ import { ScreenCrop } from './ScreenCrop';
 import { watchCalls } from '@/engine/call-voice';
 import type { Box } from './screen-crop-logic';
 import { NO_WORDS, screenWords, setScreenNow } from '@/engine/screen-read';
-import { DARK, LIGHT } from './theme';
+import { DARK, LIGHT, OFF_RECORD } from './theme';
 import { answerKey, MAX_ANSWER_CHARS } from '@/engine/app-intents-logic';
 import { keepFromIntent } from '@/engine/intent-keep';
 import { useEntry } from './useEntry';
 import { supersededByPhoto } from '@/engine/chat-photo-follow';
-import { type SharedItem, sharedComposerText, sharedKind, watchShares } from '@/engine/share-in';
+import {
+  keepableShare,
+  type SharedItem,
+  sharedComposerText,
+  sharedKind,
+  watchShares,
+} from '@/engine/share-in';
+import { savedReply } from '@/engine/capture-tool';
+import { saveCapture } from '@/memory/capture';
+import type { CaptureInput } from '@/memory/capture-logic';
 import { isSharedBackup } from '@/backup/backup-logic';
 import {
   answerShared,
@@ -416,14 +430,21 @@ export function AskScreen({
           {
             id: p.id,
             role: 'assistant',
-            text: p.text,
+            // Handed off here: the line that the removed done chip carried is the result's words.
+            text: p.text || (handedOffHere(m, p.taskId) ? p.line : ''),
             at: p.at,
-            taskDone: {
-              id: p.taskId,
-              name: p.name,
-              line: p.line,
-              state: p.failed ? 'failed' : p.kind === 'needs' ? 'needs' : 'done',
-            },
+            // The handoff words already carry the task's one element, which turns to done by
+            // itself: a second chip here would say it twice.
+            ...(handedOffHere(m, p.taskId)
+              ? {}
+              : {
+                  taskDone: {
+                    id: p.taskId,
+                    name: p.name,
+                    line: p.line,
+                    state: p.failed ? 'failed' : p.kind === 'needs' ? 'needs' : 'done',
+                  },
+                }),
             ...((p.answer as { draftId?: string } | undefined)?.draftId
               ? { draftId: (p.answer as { draftId: string }).draftId }
               : {}),
@@ -457,6 +478,8 @@ export function AskScreen({
     setEditingState(x);
   };
   const [status, setStatus] = useState('');
+  /** A share the user may keep with "Remember this" (the inbox in Memory). */
+  const [keepable, setKeepable] = useState<CaptureInput | null>(null);
   /** The answer being written, before its first words: its step, shown inside its bubble. */
   const [progress, setProgress] = useState('');
   /** The saved chat has been read in (no greeting flashes up before it). */
@@ -474,7 +497,6 @@ export function AskScreen({
     freshFromRef.current = v;
     setFreshFromState(v);
   };
-  const [searching, setSearching] = useState(false);
   /** The message just jumped to, marked for a moment. */
   const [marked, setMarked] = useState<string | null>(null);
   const messageViews = useRef(
@@ -506,6 +528,8 @@ export function AskScreen({
   };
   const [capturing, setCapturing] = useState(false);
   const [offRecord, setOffRecordState] = useState(false);
+  /** When Off the record began (its divider says so); null while it is off. */
+  const [offStart, setOffStart] = useState<number | null>(null);
   const offRecordRef = useRef(false);
   /** The answer being read out (its bubble shows a mute button). */
   const [speakingId, setSpeakingId] = useState<string | null>(null);
@@ -694,6 +718,10 @@ export function AskScreen({
   );
   /** A draft read aloud: when the voice ends, its countdown starts and the mic opens for the answer. */
   const readBackRef = useRef<string | null>(null);
+  /** The voice was stopped by the person: its end opens no microphone (see onVoiceIdle). */
+  const userStoppedVoiceRef = useRef(false);
+  /** Voice chat does not start listening again until the person asks (after they stopped the voice). */
+  const voiceChatQuietRef = useRef(false);
   // Driving / walking: bigger buttons, answers spoken, drafts read back.
   const [handsFreeMode, setHandsFreeMode] = useState(() => handsFreeOn());
   /**
@@ -759,10 +787,18 @@ export function AskScreen({
   const dark = useScheme() === 'dark' || offRecord;
   // The keyboard covers the home indicator / navigation bar, so no room is kept for it then.
   const keyboardUp = useKeyboardUp();
-  const theme = dark ? DARK : LIGHT;
+  const theme = offRecord ? OFF_RECORD : dark ? DARK : LIGHT;
   // A theme switch redraws every message: the chat stays where it was (at the latest message
   // when it was following), not wherever the redraw leaves it (owner's phone, 30 Nov).
   const scrollYRef = useRef(0);
+  const contentHRef = useRef(0);
+  const anchor = useRef(new ScrollAnchor()).current;
+  /** Keeps what is on screen in place while earlier messages are added above it. */
+  const holdView = () => {
+    followRef.current = false;
+    anchor.hold(scrollYRef.current, contentHRef.current);
+    setTimeout(() => anchor.cancel(), 2000);
+  };
   const darkBefore = useRef(dark);
   useEffect(() => {
     if (darkBefore.current === dark) return;
@@ -784,9 +820,33 @@ export function AskScreen({
     };
   }, [dark]);
 
+  /** The header's Off the record button: leaving asks first when work in it would be lost. */
+  const requestOffRecord = (on: boolean) => {
+    if (
+      !on &&
+      offRecordRef.current &&
+      leavingOffRecordLoses({
+        answering: busyRef.current && offRecordRef.current,
+        queue: queueRef.current,
+        tasks: tasks().map((x) => ({ offRecord: x.offRecord, active: isActive(x.state) })),
+      })
+    ) {
+      showDialog(
+        t('Leave off the record?'),
+        t('Something is still running here. Leaving ends this chat and nothing from it is kept.'),
+        [
+          { text: t('Cancel'), style: 'cancel' },
+          { text: t('Leave'), style: 'destructive', onPress: () => setOffRecord(false) },
+        ],
+      );
+      return;
+    }
+    setOffRecord(on);
+  };
   const setOffRecord = (on: boolean) => {
     offRecordRef.current = on;
     setOffRecordState(on);
+    setOffStart(on ? Date.now() : null);
     // Off the record: what is heard isn't kept as audio either.
     try {
       SidekickNative.audioSaveEnabled(!on);
@@ -1079,6 +1139,18 @@ export function AskScreen({
         if (voiceChatRef.current) listenCue('turn');
         conversation.current.answered(Date.now());
         setSpeakingId(null);
+        // The voice ended because the person stopped it (the speaker button, Stop, a new
+        // question): that is not the end of an answer, so nothing opens the microphone for a
+        // reply (not the read-back's listening, not the voice chat's next turn).
+        if (userStoppedVoiceRef.current) {
+          userStoppedVoiceRef.current = false;
+          readBackRef.current = null;
+          if (awaitingVoiceRef.current) {
+            awaitingVoiceRef.current = false;
+            releaseBackground();
+          }
+          return;
+        }
         if (awaitingVoiceRef.current) {
           awaitingVoiceRef.current = false;
           releaseBackground();
@@ -1200,6 +1272,22 @@ export function AskScreen({
     setCameraReady(false);
     if (!startLiveCamera()) setStatus("Couldn't start the live camera.");
     else if (takeModeIntro('live')) setModeHint(MODE_INTRO.live());
+  };
+
+  /** Turning Context off while a recording is being saved asks first; anything else just goes. */
+  const askBeforeContextOff = (turningOff: boolean, go: () => void) => {
+    if (!turningOff || !contextOffLoses({ recordingSaving: recordingIdRef.current !== null })) {
+      go();
+      return;
+    }
+    showDialog(
+      t('A recording is still being saved'),
+      t('Turning Context off now can cut it short. Turn it off anyway?'),
+      [
+        { text: t('Cancel'), style: 'cancel' },
+        { text: t('Turn off'), style: 'destructive', onPress: go },
+      ],
+    );
   };
 
   // Long press on the Context button: everything off (remembered), or the last combination back.
@@ -1431,13 +1519,27 @@ export function AskScreen({
     setStatus('');
   };
   const toggleVoiceChat = () => {
-    if (voiceChatRef.current) return stopVoiceChat();
+    if (voiceChatRef.current) {
+      // Leaving mid-answer stops that answer: ask first.
+      if (
+        leavingVoiceChatLoses({
+          phase: phase === 'thinking' || phase === 'answering' ? phase : 'idle',
+          speaking: speakingId !== null,
+        })
+      )
+        return showDialog(t('Leave voice chat?'), t('The answer being given will stop.'), [
+          { text: t('Cancel'), style: 'cancel' },
+          { text: t('Leave'), style: 'destructive', onPress: stopVoiceChat },
+        ]);
+      return stopVoiceChat();
+    }
     void startVoiceChat();
   };
   const startVoiceChat = async () => {
     if (voiceChatRef.current || holdingRef.current || dictationSendingRef.current) return;
     // The answers are spoken: Speak answers is turned on for it (the speaker button turns it off).
     if (!getSettings().speakAnswers) updateSettings({ speakAnswers: true });
+    voiceChatQuietRef.current = false;
     if (!micAllowedRef.current) {
       const allowed = await askMicPermission().catch(() => false);
       if (!allowed) return void setStatus('Microphone permission is needed.');
@@ -1474,6 +1576,7 @@ export function AskScreen({
   // pause ends the turn). Two turns in a row with nothing said end the chat.
   useEffect(() => {
     if (!voiceChat || voiceNative() || holding || phase !== 'idle' || speakingId !== null) return;
+    if (voiceChatQuietRef.current) return;
     if (voiceMissRef.current >= 2) {
       voiceChatRef.current = false;
       voiceMissRef.current = 0;
@@ -1505,6 +1608,7 @@ export function AskScreen({
   // what was heard.
   const micIn = (at: Point) => {
     if (dictationSendingRef.current) return;
+    voiceChatQuietRef.current = false;
     if (holdingRef.current || handsFree.current) {
       micPress.current = { start: Date.now(), at, end: true };
       return;
@@ -1784,6 +1888,7 @@ export function AskScreen({
   const openShared = useCallback(
     (item: SharedItem) => {
       const kind = sharedKind(item);
+      setKeepable(keepableShare(item));
       const latest = shareTurn.begin();
       if (kind === 'image' || kind === 'text') {
         if (item.imagePath) attachPhoto({ path: item.imagePath, at: Date.now(), from: 'picked' });
@@ -1842,13 +1947,15 @@ export function AskScreen({
   const recordingDone = useCallback((line: string, at = Date.now()) => {
     setMessages((m) => [...m, { id: `r${at}`, role: 'assistant', text: line, at }]);
   }, []);
-  const recordingId =
+  const recordingId: string | null =
     attachment?.recordingId &&
     !attachment.text &&
     !attachment.error &&
     (attachment.progress ?? 0) < 1
       ? attachment.recordingId
       : null;
+  const recordingIdRef = useRef<string | null>(null);
+  recordingIdRef.current = recordingId;
   useEffect(() => {
     if (!recordingId) return;
     let finishing = false;
@@ -1948,6 +2055,8 @@ export function AskScreen({
     if (!from) startTimes.mark('first message sent');
     // Something was asked after a barge-in: no "didn't catch that" for it.
     clearBargeWait();
+    userStoppedVoiceRef.current = false;
+    voiceChatQuietRef.current = false;
     // The first-run hello (three things to try) goes once anything is sent; it is posted once.
     notices.dismiss(INTRO_NOTICE);
     const voiceSend = voiceSendRef.current;
@@ -2253,7 +2362,10 @@ export function AskScreen({
         spoken: voiced,
         // Progress as it happens, until the first words of the answer replace it.
         onStatus: showStep,
-        onFound: (media: ChatMedia[]) => setMessages((m) => patchMessage(m, replyId, { media })),
+        onFound: (media: ChatMedia[]) =>
+          setMessages((m) =>
+            patchMessage(m, replyId, { media: withoutPosted(media, postedPhotos(m)) }),
+          ),
         // The note from memory the answer was drawn from: a source line under it.
         onSource: (source: AnswerSource) =>
           setMessages((m) => patchMessage(m, replyId, { source })),
@@ -2333,7 +2445,10 @@ export function AskScreen({
         lookupOffer:
           (webOffered && asked === q && getSettings().webLookup && !imagePath && !grab) ||
           undefined,
-        media: mediaForAnswer(x as Answer & { media?: ChatMedia[] }),
+        media: mediaForAnswer(x as Answer & { media?: ChatMedia[] }, [
+          ...postedPhotos(messagesRef.current),
+          ...(photoNow ? [{ path: photoNow.path, at: Date.now() }] : []),
+        ]),
         draftId: x.draftId,
         textResult: att?.kind === 'selection' || undefined,
         momentId: x.momentId,
@@ -2341,6 +2456,7 @@ export function AskScreen({
         link: x.link,
         links: x.links,
         card: x.card,
+        task: x.task ? { id: x.task.id } : undefined,
       });
       holdLiveCamera(true);
       // The screen asked about, for the screen_text tool (its exact words, on demand).
@@ -2715,7 +2831,7 @@ export function AskScreen({
   /** Send now on a queued message (with the box's text, if it was being edited). */
   const sendQueuedNow = (id: string) => {
     if (editingQueuedRef.current === id) {
-      setQueue((qq) => editQueued(qq, id, questionRef.current));
+      setQueue((qq) => sendNowEdit(qq, id, questionRef.current));
       setQuestion('');
       setEditingQueued(null);
     }
@@ -2729,7 +2845,12 @@ export function AskScreen({
     const m = queueRef.current.find((x) => x.id === id);
     if (!m) return;
     if (editingRef.current) setEditing(null);
-    setQuestion(m.label ?? m.text);
+    // What was typed is never replaced: another message being edited keeps its edit, a draft in
+    // the box is kept after the words being edited.
+    const box = questionRef.current;
+    const other = editingQueuedRef.current;
+    if (other && other !== id) setQueue((qq) => sendNowEdit(qq, other, box));
+    setQuestion(other && other !== id ? (m.label ?? m.text) : editBoxText(box, m.label ?? m.text));
     setEditingQueued(id);
   };
 
@@ -2760,22 +2881,6 @@ export function AskScreen({
       ...(extra?.label ? { label: extra.label } : {}),
       ...(extra?.where ? { where: extra.where } : {}),
       ...(extra?.setting ? { setting: extra.setting } : {}),
-    };
-    if (busyRef.current) queueMessage(m, false);
-    else void ask(undefined, false, m.offRecord, undefined, m);
-  };
-
-  /** A suggestion tapped on the empty chat: asked as if typed (not spoken back), queued if busy. */
-  const askSuggestion = (text: string) => {
-    haptic('tap');
-    const at = Date.now();
-    const m: QueuedMessage = {
-      id: `q${at}`,
-      text,
-      at,
-      spoken: false,
-      followUp: false,
-      offRecord: offRecordRef.current,
     };
     if (busyRef.current) queueMessage(m, false);
     else void ask(undefined, false, m.offRecord, undefined, m);
@@ -3071,6 +3176,12 @@ export function AskScreen({
   );
 
   const mute = () => {
+    // A stop by the person only stops the voice: nothing listens afterwards.
+    userStoppedVoiceRef.current = Platform.OS === 'android';
+    // Android says the voice is idle a moment after the stop; if it never does, forget the flag.
+    setTimeout(() => (userStoppedVoiceRef.current = false), 2500);
+    voiceChatQuietRef.current = true;
+    readBackRef.current = null;
     speaker.current?.stop();
     setSpeakingId(null);
     conversation.current.answered(Date.now());
@@ -3143,8 +3254,10 @@ export function AskScreen({
         o.more = h.length > 0;
         const ids = new Set(messagesRef.current.map((m) => m.id));
         const fresh = h.filter((m) => !ids.has(m.id));
-        if (fresh.length) setMessages((now) => [...fresh, ...now]);
-        else if (fromNow) setFreshFrom(null);
+        if (fresh.length) {
+          holdView();
+          setMessages((now) => [...fresh, ...now]);
+        } else if (fromNow) setFreshFrom(null);
       })
       .catch((e) => console.log(`[chat] older history failed: ${errorLabel(e)}`))
       .finally(() => {
@@ -3154,6 +3267,8 @@ export function AskScreen({
 
   /** "Earlier conversation": the clean view lets go of what came before, newest first. */
   const showEarlier = () => {
+    // Only makes the earlier messages available above: the view stays exactly where it is.
+    holdView();
     setFreshFrom(null);
     if (oldestSavedAt(messagesRef.current) === undefined) loadOlder(true);
   };
@@ -3163,7 +3278,6 @@ export function AskScreen({
    * older than what is on screen, scrolled to and marked for a moment.
    */
   const jumpToMoment = async (momentId: number) => {
-    setSearching(false);
     setFreshFrom(null);
     followRef.current = false;
     setShowJump(true);
@@ -3209,16 +3323,6 @@ export function AskScreen({
     void activateKeepAwakeAsync('chat-live').catch(() => {});
     return () => void deactivateKeepAwake('chat-live').catch(() => {});
   }, [liveMode]);
-
-  // Android back closes the chat search before anything else.
-  useEffect(() => {
-    if (!searching) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setSearching(false);
-      return true;
-    });
-    return () => sub.remove();
-  }, [searching]);
 
   // Back after a few hours: the chat is clean again, as on a fresh open (unless mid-answer).
   useEffect(() => {
@@ -3292,11 +3396,28 @@ export function AskScreen({
   const items = useMemo(
     () =>
       [
-        ...visibleFrom(messages, freshFrom).map((m) => ({ at: m.at, key: m.id, m })),
+        // Off the record opens a blank view: only what is said in it shows (the main chat is not
+        // drawn, though the model still has it as context, and it is back when this is left).
+        ...(offRecord ? messages.filter((m) => m.offRecord) : visibleFrom(messages, freshFrom)).map(
+          (m) => ({ at: m.at, key: m.id, m }),
+        ),
         ...noticeList.map((n) => ({ at: n.at, key: `n:${n.key}`, n })),
-        ...(divider ? [{ at: divider.at, key: 'session-divider', divider: divider.label }] : []),
+        ...(divider && !offRecord
+          ? [{ at: divider.at, key: 'session-divider', divider: divider.label }]
+          : []),
+        // Where Off the record began, at the top of its blank view.
+        ...(offRecord && offStart !== null
+          ? [
+              {
+                at: offStart,
+                key: 'off-divider',
+                divider: offRecordDivider(offStart),
+                off: true,
+              },
+            ]
+          : []),
       ].sort((a, b) => a.at - b.at),
-    [messages, noticeList, freshFrom, divider],
+    [messages, noticeList, freshFrom, divider, offRecord, offStart],
   );
   const headings = useMemo(() => dayHeadings(items), [items]);
 
@@ -3323,7 +3444,6 @@ export function AskScreen({
   };
 
   // An empty chat: a few things to try (the same ones as the first-run hello).
-  const suggestions = useMemo(() => introMessage().tries, []);
 
   const placeholder = photo
     ? photo.from === 'camera'
@@ -3335,7 +3455,9 @@ export function AskScreen({
         ? screen.shared
           ? SHARED_QUESTION
           : SCREEN_QUESTION
-        : t('Ask Sidekick');
+        : offRecord
+          ? t('Ask off the record')
+          : t('Ask Sidekick');
 
   return (
     <ForceScheme scheme={dark ? 'dark' : 'light'}>
@@ -3348,13 +3470,13 @@ export function AskScreen({
           <ChatHeader
             theme={theme}
             offRecord={offRecord}
-            onOffRecord={setOffRecord}
+            onOffRecord={requestOffRecord}
             listening={listening}
-            onListen={() => void toggleListening()}
-            onQuickContext={() => void quickContext()}
+            onListen={() => askBeforeContextOff(listening, () => void toggleListening())}
+            onQuickContext={() => askBeforeContextOff(listening || live, () => void quickContext())}
             webUsed={webUsed}
             live={live}
-            onToggleLive={() => void toggleLive()}
+            onToggleLive={() => askBeforeContextOff(live, () => void toggleLive())}
             speakOn={speakOn}
             speaking={speakingId !== null}
             onSpeaker={toggleSpeaker}
@@ -3463,7 +3585,13 @@ export function AskScreen({
               testID="chat"
               style={styles.flex}
               contentContainerStyle={styles.chat}
-              onContentSizeChange={() => {
+              onContentSizeChange={(_w, h) => {
+                contentHRef.current = h;
+                const to = anchor.settle(h);
+                if (to !== null) {
+                  scroll.current?.scrollTo({ y: to, animated: false });
+                  return;
+                }
                 if (!followRef.current) return;
                 // The first draw (and a clean view) opens at the end without a visible scroll.
                 const first = !openedRef.current;
@@ -3482,8 +3610,7 @@ export function AskScreen({
                 draggingRef.current = false;
                 scrolledTo(e);
               }}
-              // Older history added above keeps what is being read in place.
-              maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+              // Older history added above keeps what is being read in place (ScrollAnchor).
               keyboardShouldPersistTaps="handled"
               // Scrolling the chat (or a tap on empty space) puts the keyboard away.
               keyboardDismissMode="on-drag"
@@ -3498,7 +3625,7 @@ export function AskScreen({
               // a redraw (a streaming answer, the reply dots) does not walk the whole history.
               removeClippedSubviews={Platform.OS === 'android'}
             >
-              {freshFrom !== null || items.length > 0 ? (
+              {!offRecord && (freshFrom !== null || items.length > 0) ? (
                 <View style={styles.earlier}>
                   {freshFrom !== null ? (
                     <Tappable
@@ -3513,16 +3640,6 @@ export function AskScreen({
                       </AppText>
                     </Tappable>
                   ) : null}
-                  <Tappable
-                    feedback="dim"
-                    onPress={() => setSearching(true)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Search this chat"
-                  >
-                    <AppText variant="bodySmall" style={{ color: theme.faint }}>
-                      Search chat
-                    </AppText>
-                  </Tappable>
                 </View>
               ) : null}
               {items.length === 0 && historyReady ? (
@@ -3538,21 +3655,6 @@ export function AskScreen({
                     <AppText style={{ color: theme.faint }}>
                       Ask anything, or tap the camera.
                     </AppText>
-                    <View style={styles.chips}>
-                      {suggestions.map((t) => (
-                        <Tappable
-                          key={t}
-                          feedback="dim"
-                          style={[styles.chip, { borderColor: theme.border }]}
-                          onPress={() => askSuggestion(t)}
-                          accessibilityRole="button"
-                        >
-                          <AppText variant="bodySmall" style={{ color: theme.text }}>
-                            {t}
-                          </AppText>
-                        </Tappable>
-                      ))}
-                    </View>
                   </View>
                 )
               ) : null}
@@ -3609,7 +3711,13 @@ export function AskScreen({
                     accessibilityLabel={it.divider}
                   >
                     <View style={[styles.rule, { backgroundColor: theme.border }]} />
-                    <AppText variant="bodySmall" style={{ color: theme.faint }}>
+                    {'off' in it && it.off ? (
+                      <Icon name="offRecord" size={16} color={theme.accent} />
+                    ) : null}
+                    <AppText
+                      variant="bodySmall"
+                      style={{ color: 'off' in it && it.off ? theme.accent : theme.faint }}
+                    >
                       {it.divider}
                     </AppText>
                     <View style={[styles.rule, { backgroundColor: theme.border }]} />
@@ -3637,13 +3745,6 @@ export function AskScreen({
                 </AppText>
               ) : null}
             </ScrollView>
-            {searching ? (
-              <HistorySearch
-                theme={theme}
-                onOpen={(id) => void jumpToMoment(id)}
-                onClose={() => setSearching(false)}
-              />
-            ) : null}
             {showJump ? (
               <Tappable
                 feedback="dim"
@@ -3661,7 +3762,6 @@ export function AskScreen({
             <AttachmentBar
               attachment={attachment}
               busy={phase !== 'idle'}
-              onAsk={(q) => void ask(q)}
               onClose={closeAttachment}
               onSave={() =>
                 void shareSheet(attachment).catch((e) => {
@@ -3717,6 +3817,28 @@ export function AskScreen({
                   setQuestion('');
                 }}
               />
+            </View>
+          ) : null}
+
+          {keepable ? (
+            <View style={styles.editing}>
+              <AppText variant="bodySmall" style={[styles.flex, { color: theme.faint }]}>
+                Shared to Sidekick. Keep it to ask about later?
+              </AppText>
+              <TextButton
+                title="Remember this"
+                onPress={() => {
+                  const k = keepable;
+                  setKeepable(null);
+                  void saveCapture(k)
+                    .then((r) => setStatus(savedReply(r).text))
+                    .catch((e) => {
+                      console.log(`[capture] share keep failed: ${errorLabel(e)}`);
+                      setStatus("Couldn't keep that.");
+                    });
+                }}
+              />
+              <TextButton title="Not now" onPress={() => setKeepable(null)} />
             </View>
           ) : null}
 

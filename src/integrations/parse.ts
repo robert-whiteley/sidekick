@@ -24,8 +24,12 @@ export type Intent =
   | { type: 'nowPlaying' }
   | { type: 'readMessages'; name: string | null }
   | { type: 'readNotifications' }
-  /** "What did I miss?": a short summary of unread notifications. */
-  | { type: 'missed' }
+  /**
+   * "What did I miss?" / "catch me up": a short summary of the notifications on the shade and the
+   * ones kept in memory, from [since] (a time; left out: where the last catch-up ended, else a
+   * day back). [offRecord]: where it ended is not noted.
+   */
+  | { type: 'missed'; since?: number | null; offRecord?: boolean }
   /** Clear or snooze unread notifications (all, or those of one app or person). */
   | { type: 'notificationsDo'; do: 'clear' | 'snooze'; who: string | null; minutes: number }
   | {

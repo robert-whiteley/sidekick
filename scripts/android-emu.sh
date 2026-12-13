@@ -219,8 +219,8 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
   language_packs)
 # language_packs is in the default list (the search group): no model needed.
-# Only by name (not in the default list): backup, interp_turns, photo_referent, expect_chat, expect_tick,
-# expect_home, expect_textsize, agent, downloads, tasks, tasks_limits, tasks_concurrency.
+# Only by name (not in the default list): media_edit, backup, interp_turns, photo_referent, expect_chat, expect_tick,
+# expect_home, expect_textsize, agent, downloads, tasks, tasks_limits, tasks_concurrency, capture_inbox.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
 # one before it gave. Text tools only (the emulator has no gallery photos): each ends with the second
@@ -305,6 +305,9 @@ flow_tasks() {
   shot tasks_handoff
   [ "$(task_lines '\[task\] handed off')" -gt "$h" ] || { note 'tasks: not handed off'; fail=1; }
   has 'Handing this to a task' || { note 'tasks: no handoff line in the chat'; fail=1; }
+  # One element beside the handoff words (it says "Task", then "Task: <name>"); no See the task button.
+  has '^Task(: .*)?$' || { note 'tasks: no task element beside the handoff line'; fail=1; }
+  has '^See the task$' && { note 'tasks: the old See the task button is back'; fail=1; }
   wait_tasks || fail=1
   idle 120 || true
   shot tasks_chat
@@ -421,6 +424,32 @@ flow_photo_referent() {
   ask 'No, what does the latest image say' || return 1
   shot photo_referent_latest
   has '[Bb]ook|[Aa]mazon' || { note 'latest image: not the advert'; fail=1; }
+  return $fail
+}
+
+# media_edit (docs/retest/feat-media-1210.md): a photo shared in, then edited by asking (background
+# removed, a watercolour look, a sticker), and a picture asked for with no picture model on the phone
+# (the download is offered). Screenshots of each. Run by name: `-f flows=media_edit` on android-emu/media-1210.
+flow_media_edit() {
+  local fail=0
+  online_on || true
+  # The edits through the app's own path (the sorter with a photo, the edit's arguments, the native
+  # edit), on a photo put where the bench reads it; each logs its edit, time and size.
+  A shell cp "$TEST/sk-test-sign.jpg" "$EXT/bench-photo.jpg" || { note 'media_edit: no bench photo'; return 1; }
+  bench 'run=photo-edit'
+  wait_log '\[photo-edit-bench\] summary' 1700 || fail=1
+  grep -aE '\[photo-edit(-bench)?\] (done|\{|summary|failed)' "$LOGS/app.log" | cut -c1-330 | sed 's/^/  app: /' | tail -40
+  local n
+  for n in sticker straighten style; do
+    grep -aq "\"got\":\"$n\",\"ok\":true" "$LOGS/app.log" || { note "media_edit: no working $n edit in the bench"; fail=1; }
+  done
+  A shell rm -f "$EXT/bench-photo.jpg"
+  # A picture asked for with no picture model: the download is offered.
+  home || true
+  ask 'Draw me a fox reading a book' 400 || fail=1
+  shot media_edit_picture
+  # The emulator's processor can't make pictures (it says so); a phone that can is offered the download.
+  has "download|terms|picture model|processor can.t make pictures" || { note 'picture: no download offer'; fail=1; }
   return $fail
 }
 
@@ -687,6 +716,9 @@ flow_web_no() {
   # the model itself turns into a lookup ("not sure", askWithLookup) takes the straight way: the
   # Approve card with the link, and no WEB/NO check after it.
   has '^Online: ' && { tap '^Online: .*' || return 1; }
+  # Going offline with online work still running asks first (Cancel / Go offline): go.
+  sleep 1
+  has 'Online tasks are still running' && { tap '^Go offline$' || return 1; }
   wait_for '^Offline: answers come only' 30 || return 1
   local q fail=0 n l u end
   for q in 'Who won the 2026 Tour de France?' 'What is 17 times 23?' 'What did I do yesterday?'; do
@@ -892,6 +924,42 @@ flow_backup() {
   logged '\[backup\] format check passed' || return 1
   wait_log '\[backup\] made: ' 300
   stage 'made'
+}
+
+# The capture inbox ("Remember this", docs/retest/feat-capture.md): a written item and a shared text
+# are kept, listed in Memory with a screenshot of each stage, and asked about in the chat like any
+# memory. By name only (`Emu-Flows: capture_inbox`). The picker, the clipboard, the mic and the
+# notification listener need a phone (the retest file's [DEVICE] rows).
+flow_capture_inbox() {
+  local t fail=0
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=inbox'" >/dev/null
+  wait_for '^Remember this$' 60 || return 1
+  shot capture-inbox-empty
+  tap '^Write something to keep$' || return 1
+  type_text 'The dentist moved my check-up to Thursday 17 December at 3pm, bring the x-ray'
+  keyboard_down
+  tap '^Keep$' || return 1
+  wait_for '^Kept' 30 || { note 'no "Kept" line after Keep'; fail=1; }
+  wait_for 'dentist moved' 30 || { note 'the kept item is not in the list'; fail=1; }
+  shot capture-inbox-kept
+  # What was kept is found through the normal chat recall: there is no other place to look.
+  home
+  ask 'What did I keep about the dentist?' || fail=1
+  t=$(texts)
+  echo "$t" | grep -qiE 'thursday|17 december|3 ?pm' || { note 'the answer does not have the dentist time'; fail=1; }
+  shot capture-recall
+  # A text shared from another app: the chat offers to keep it, and keeps it on a tap.
+  A shell "am start -a android.intent.action.SEND -t text/plain -n $PKG/.MainActivity \
+    --es android.intent.extra.TEXT 'Parents evening on Friday 18 December at 5pm in Hall B'" >/dev/null
+  wait_for 'Keep it to ask about later' 60 || { note 'no offer to keep the share'; return 1; }
+  shot capture-share-offer
+  tap '^Remember this$' || return 1
+  wait_for 'Kept' 30 || { note 'the share was not kept'; fail=1; }
+  shot capture-share-kept
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=inbox'" >/dev/null
+  wait_for '^Remember this$' 30 || fail=1
+  shot capture-inbox-list
+  return $fail
 }
 
 # The quiet action chip, "Just this once" and the speaker toggle (docs/retest/claude-qol-actions.md).
