@@ -4107,7 +4107,7 @@ words is all the lookup uses), which is most of the saving against the measure; 
 because the 100,000th article is read about 6,400 times a month, beyond that the pack grows for pages almost
 nobody asks about; the full table of top-N sizes was not built. The dataset lacks some long
 pages (Paris, Cat, Earth, Japan were not in the first build), so the build asks the live Wikipedia API for
-the openings of the 8,000 most-read missing titles (`--gap-fill`). Search time on the runner, one
+the openings of the most-read missing titles (`--gap-fill`: 4,171 of the 8,000 asked for were filled before the API's rate limit and the 20-minute budget). Search time on the runner, one
 query on the 154 MB file: 1 to 4 ms for a word, up to 107 ms to 1.4 s for a question of several common words (the phone is
 slower: to be timed on a Pixel 5, docs/retest/feat-offline-packs.md).
 
