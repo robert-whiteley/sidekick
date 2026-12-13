@@ -295,7 +295,11 @@ export async function deepResearch(
     const chosen: { source: WebSource; query: string }[] = [];
     while (chosen.length < room) {
       // Another site first: one site's pages say the same things, and its mistakes with them.
-      const f = reads.next(room, wikiLeft(), (x) => !sitesRead.has(siteName(x.source)));
+      // Results about the subject first (a reference site's hit on one word of the ask, such as
+      // "attendance", is about something else), another site first among those.
+      const about = (x: { source: WebSource }) => pageRelevant(x.source, topic, shape.subject);
+      const fresher = (x: { source: WebSource }) => !sitesRead.has(siteName(x.source));
+      const f = reads.next(room, wikiLeft(), [(x) => about(x) && fresher(x), about, fresher]);
       if (!f) break;
       // A result that is not about the request is not worth a page of the budget.
       if (!pageRelevant(f.source, topic, shape.subject) && chosen.length >= 2) continue;
