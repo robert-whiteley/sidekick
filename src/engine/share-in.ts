@@ -8,6 +8,7 @@
 import { AppState, Platform } from 'react-native';
 
 import { integrationsNative } from '@/integrations/native';
+import type { CaptureInput } from '@/memory/capture-logic';
 import { isJustLink } from './shared-doc-logic';
 import { askingPermission } from './permission-guard';
 
@@ -116,4 +117,25 @@ export function watchShares(onItem: (item: SharedItem) => void): () => void {
     sub?.remove();
     app.remove();
   };
+}
+
+/**
+ * What "Remember this" would keep of a share (the chat offers it under the composer; the user
+ * taps it): the picture, the selected text, or the shared words and link. Null for a file, a
+ * recording, a failed copy or an empty share: those are asked about, not kept.
+ */
+export function keepableShare(item: SharedItem): CaptureInput | null {
+  switch (sharedKind(item)) {
+    case 'image':
+      return item.imagePath
+        ? { source: 'share', imagePath: item.imagePath, text: sharedComposerText(item) }
+        : null;
+    case 'selection':
+      return { source: 'share', text: item.selection };
+    case 'link':
+    case 'text':
+      return { source: 'share', text: sharedComposerText(item) };
+    default:
+      return null;
+  }
 }

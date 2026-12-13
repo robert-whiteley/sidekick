@@ -123,10 +123,10 @@ describe('speaker toggle and mute (qol-voice-toggle-mute)', () => {
 });
 
 describe('chat basics (qol-basics)', () => {
-  it('long-press offers copy, share, edit and delete (no retry)', () => {
+  it('long-press selects the words (the system menu copies and shares); delete stays', () => {
     const b = source('src/features/ask/MessageBubble.tsx');
-    for (const w of ["'Copy'", "'Share'", "'Edit'", "'Delete'"])
-      expect({ w, has: b.includes(w) }).toEqual({ w, has: true });
+    expect(b).toContain('selectable');
+    expect(b).not.toContain("text: 'Edit'");
     expect(source('src/features/ask/AskScreen.tsx')).toContain("action === 'delete'");
   });
   it('the draft is kept a moment after the last key and expires', () => {

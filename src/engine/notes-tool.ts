@@ -9,6 +9,7 @@
 import { screenLink } from '@/integrations/open-item';
 import { handToNotesApp, installedNoteApps } from '@/integrations/note-apps';
 import { asksForAccount, IN_SIDEKICK, noteAppLabel } from '@/integrations/note-apps-logic';
+import type { AttachContext } from '@/integrations/share';
 import type { ItemLink, PlannedAction } from '@/integrations/types';
 import {
   appendTo,
@@ -47,7 +48,7 @@ const openLink = (n: Pick<Note, 'id' | 'text'>): ItemLink =>
 /** How many notes are read for a request (newest, or those with its words). */
 const CANDIDATES = 40;
 
-export type NoteCall = { do: string; text: string; title: string; about: string };
+export type NoteCall = { do: string; text: string; title: string; about: string; of?: string };
 
 /** The notes app chosen in "Where notes go", or null for Sidekick. */
 export function chosenNotesApp(): string | null {
@@ -116,9 +117,15 @@ export async function notesTool(
   question: string,
   ask: Ask,
   now: Date,
-  opts: { offRecord?: boolean } = {},
+  opts: { offRecord?: boolean; attach?: AttachContext } = {},
 ): Promise<PlannedAction> {
   const what = DOES[a.do] ?? (a.do || 'add');
+  // Something sent, shared or copied is kept in the capture inbox (capture-tool.ts), not as a note.
+  if (what === 'keep') {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { keepThis } = require('./capture-tool') as typeof import('./capture-tool');
+    return keepThis(a, opts.attach, !!opts.offRecord);
+  }
   if (what === 'add') return addNote(a, !!opts.offRecord);
   let notes: Note[];
   try {

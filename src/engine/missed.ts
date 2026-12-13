@@ -11,11 +11,15 @@ import {
 } from './missed-logic';
 import { errorLabel } from './log';
 
-export async function summariseMissed(threads: MessageThread[]): Promise<string> {
+export async function summariseMissed(
+  threads: MessageThread[],
+  /** A catch-up's window: how the list is described, and what is said when it is empty. */
+  scope?: { header: string; none: string },
+): Promise<string> {
   const groups = groupMissed(threads);
-  if (!groups.length) return NOTHING_MISSED;
+  if (!groups.length) return scope?.none ?? NOTHING_MISSED;
   try {
-    const { text } = await askLlm(missedPrompt(groups), null, () => {}, {
+    const { text } = await askLlm(missedPrompt(groups, scope?.header), null, () => {}, {
       system: MISSED_SYSTEM,
       maxTokens: MISSED_LIMITS.answerTokens,
       scratch: true,
