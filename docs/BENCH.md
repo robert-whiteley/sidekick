@@ -24,10 +24,10 @@ the Lens offer.
 
 Notes. The fill and decide programs are untouched by this branch (no prompt, sorter or filler change), so the
 fill gap is run-to-run noise of one run per side; it is recorded, not explained. No prompt budget was raised.
-The agent total did not move: the sorter says one `trip` for the three-leg errand (so no loop starts) and the
-loop floor (a count of parts from the request, under the sorter's) did not change the 4 errand cases on the
-real model in two runs. The next-step replies are now printed by the bench (`next-reply`) to see why.
-Weekend-lisbon (three links steps) now chains.
+The errands are still 1/4: the sorter says one `trip` for the three-leg errand (so no loop starts), and for
+the two-parts-one-kind requests the floor's retry did not produce a second step on the real model. The
+total rose to 30/49 with the floor (parts counted from the request's own words under the sorter's count),
+mostly in find-send and query-act. Weekend-lisbon (three links steps) chains.
 
 ### Deep research (Gemma E2B, CPU, 2 runs per case, searches through DuckDuckGo html)
 
@@ -54,8 +54,9 @@ script stub; the Instant Answer fields were read from live `api.duckduckgo.com` 
 ### Where is this photo (expect, photo-where)
 
 Before the change the answer named the clues ("a road sign for Route 42 to Harbour Road") and said it could not
-tell the place, with no Lens offer. The answer to a where-is-this question about a photo now ends with the
-offer to send the photo to Google Lens on a tap.
+tell the place, with no Lens offer. The app now ends such an answer with the offer to send the photo to
+Google Lens on a tap (`photo-where-logic.ts`, unit-tested). The expect bench's replay still shows the answer
+without it on 802466af: its path does not reach that line, so the offer is not shown to be live there.
 
 ## Limits: what the app cannot do yet, measured (9 Dec 2026, branch claude/video-tasks, `bench=limits`)
 
