@@ -116,8 +116,8 @@ export const EDIT_TOOL: ToolSpec = {
     'change the photo: rotate (degrees 90 = clockwise, -90, 180), flip, crop to a shape, ' +
     'grayscale, enhance (brighten), background (remove, white, a colour, blur), erase ' +
     'an object or person, upscale (bigger), sticker, straighten (degrees), ' +
-    'style (watercolour, sketch, cartoon, vintage, sepia, noir). Only when asked to change the ' +
-    'photo, not questions about it, nor keeping it for later',
+    'style (watercolour, sketch, cartoon, vintage, sepia, noir). ' +
+    'Only when a change is asked, not a question about it, nor keeping it',
   kind: 'action',
   args: {
     op: { type: 'string', values: [...EDIT_OPS], required: true },
@@ -502,7 +502,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'calendar',
     // "On a day or in a week" took "What day of the week is Christmas Day?" from the date tool
     // (cloud bench, 29 Nov).
-    desc: 'say what is in my calendar: events, appointments and meetings at some time, or when one is; or what to know before a meeting',
+    desc: 'say what is in my calendar: events, appointments and meetings at some time, or when one is; or get me ready for a meeting: what to know before it (people, notes, last time)',
     kind: 'info',
     args: {
       when: s('the day or time span as said, e.g. today, tomorrow, Friday, this week'),
@@ -1002,7 +1002,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'missed',
-    desc: 'catch me up on what came in while I was busy or away: summary of my unread notifications (what I missed), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
+    desc: 'catch me up: what happened or came in over a stretch of time, during a meeting, a lunch or while I was away (the unread notifications), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
     kind: 'info',
     args: {
       about: s('what to find'),
@@ -1232,7 +1232,7 @@ export const TOOLS: ToolSpec[] = [
     // "Make a note titled Test note…" went to Keep's share screen and stranded the user there
     // (phone, 30 Nov): notes now stay here unless that setting names an app.
     name: 'note',
-    desc: 'my notes: write one, read or search them, add to, change or delete them (I confirm deletes on a card); keep a picture, screenshot or text I sent or copied; not a reminder, nor a fact about me to keep',
+    desc: 'my notes: write one, read or search them, add to, change or delete them (I confirm deletes on a card); keep for later, so I can find it again: a picture, screenshot, link or text I sent or copied (the default for a picture with no question or edit); not a reminder, nor a fact about me to keep',
     kind: 'action',
     // `do` is required and says the choice in words: with an optional `add|show|append|…`
     // (example {"do": "add"}) "Find my note about…" and "Add … to my note" each made a new note
