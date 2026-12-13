@@ -77,6 +77,7 @@ describe('every banner, sheet, dialog, toast and error text is on the list', () 
     expect(modals.sort()).toEqual([
       'features/ask/AskScreen.tsx',
       'features/ask/ScreenCrop.tsx',
+      'features/ask/VideoAttachment.tsx',
       'features/media/MomentPlayer.tsx',
       'ui/Dialog.tsx',
       'ui/Sheet.tsx',
