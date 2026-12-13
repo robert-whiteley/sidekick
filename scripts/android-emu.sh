@@ -647,7 +647,8 @@ flow_knowledge_packs() {
   for want in 'Wikipedia' 'Dictionary' 'Download'; do
     has "$want" || { note "the page does not show /$want/"; fail=1; }
   done
-  shot knowledge_packs
+  sleep 2
+  shot knowledge_page
   home
   return $fail
 }
