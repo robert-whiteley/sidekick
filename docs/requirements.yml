@@ -251,8 +251,9 @@ requirements:
     status: needs-device
     evidence:
       - 'test: __tests__/fresh-view-test.tsx'
-      - 'file: src/features/ask/HistorySearch.tsx'
+      - 'file: src/features/ask/chat-history.ts'
     device: 'docs/retest/claude-fresh-view-recall.md: 3. Search chat'
+    note: 'The Search chat link and its screen were removed after the owner phone test of build 32 (claude/chat-fixes-1210); the saved-exchange search code stays in chat-history.ts.'
 
   # ---------------------------------------------------------------- chat like the big AI apps
   - id: app-dictation-into-composer

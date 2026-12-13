@@ -10,7 +10,16 @@ import {
 } from 'react-native';
 
 import { t } from '@/i18n';
-import { AppText, DARK_COLORS, IconButton, radius, space, Tappable, useInsets } from '@/ui';
+import {
+  AppText,
+  DARK_COLORS,
+  IconButton,
+  radius,
+  space,
+  Tappable,
+  useInsets,
+  useOnScreen,
+} from '@/ui';
 
 import type { ChatMedia } from '@/features/media/answer-media';
 
@@ -31,6 +40,7 @@ export function PhotoGroup({ photos }: { photos: ChatMedia[] }) {
   const [open, setOpen] = useState<number | null>(null);
   const { width, height } = useWindowDimensions();
   const inset = useInsets();
+  useOnScreen('modal:photos', open !== null && "Full-screen viewer of a message's photos is open");
   return (
     <View>
       <ScrollView
