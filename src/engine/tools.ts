@@ -37,7 +37,6 @@ import {
   toolByName,
   validateCall,
   wantsModelRange,
-  plainLiveLook,
 } from './tools-logic';
 import { runParsedCommand } from './quick-commands';
 import { editCall, type EditCall } from './photo-edit-logic';
@@ -1419,10 +1418,6 @@ export async function fillTool(
   // A tool with no arguments has nothing to fill: the sorter's pick stands and the whole pass (a
   // prompt read and a reply written, 4 s or more on a Pixel 5) is not run (docs/BENCH.md, Latency).
   if (!Object.keys(spec.args).length) return { offered: [tool], tool, args: {}, ms: 0 };
-  // A plain "what is this?" about the camera now fills the same arguments every time (nothing to
-  // find, not earlier): no model pass (docs/BENCH.md, Speed, 13 Dec).
-  if (tool === 'look' && !ctx.ask && plainLiveLook(question))
-    return { offered: [tool], tool, args: { earlier: false }, ms: 0 };
   const t0 = Date.now();
   const ask = ctx.ask ?? defaultAsk;
   const prompt = fillPrompt(question, ctx.now ?? new Date(), spec, ctx.previous, ctx.recent);

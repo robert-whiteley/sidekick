@@ -1011,11 +1011,3 @@ describe('a tool with no arguments is not filled by the model', () => {
     expect(ask).not.toHaveBeenCalled();
   });
 });
-
-describe('a plain live look is filled without the model', () => {
-  test('fillTool(look) answers "what am I looking at" with no model pass', async () => {
-    const r = await fillTool('What am I looking at?', 'look', {});
-    expect(r?.args).toEqual({ earlier: false });
-    expect(r?.ms).toBe(0);
-  });
-});
