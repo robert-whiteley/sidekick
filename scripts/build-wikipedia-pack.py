@@ -102,7 +102,11 @@ def api_openings(titles, lang="en"):
             have = json.load(f)
         return {t: have[t] for t in titles if t in have}
     out = {}
+    stop = time.time() + 20 * 60  # the API slows a client that asks fast: what is not there by then is left out
     for i in range(0, len(titles), 20):
+        if time.time() > stop:
+            print("gap-fill: out of time, the rest is left out", file=sys.stderr)
+            break
         batch = titles[i : i + 20]
         q = urllib.parse.urlencode(
             {"action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1, "exlimit": 20,
@@ -124,7 +128,7 @@ def api_openings(titles, lang="en"):
                 got = back[got]
             if pages.get(got):
                 out[t] = pages[got]
-        time.sleep(0.2)
+        time.sleep(0.6)
     return out
 
 
