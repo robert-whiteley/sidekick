@@ -74,6 +74,11 @@ object ScreenSupport {
           ScreenSnap(ScreenBridge.STATUS_PAUSED, null, null, "")
         else -> reader.readTopApp()
       }
+    // No text is logged: only whether it ran and why not (the emulator flow reads this).
+    android.util.Log.i(
+      "SidekickScreen",
+      "read: status=${snap.status} pkg=${snap.pkg} chars=${snap.text.length} service=${reader != null} consent=${ScreenConfig.consent(ctx)}",
+    )
     return out.put("text", snap.text).put("status", snap.status).put("pkg", snap.pkg ?: JSONObject.NULL)
   }
 

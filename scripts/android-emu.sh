@@ -716,6 +716,7 @@ flow_screen_text() {
   A shell input tap 285 632
   sleep 12
   shot screen_text_read
+  note "native: $(A logcat -d -s SidekickScreen:V | tail -6 | tr '\n' ' ')"
   A shell dumpsys window | grep -a 'mCurrentFocus' | grep -q "$PKG" || { note 'the tile did not open Sidekick'; fail=1; }
   has 'Device name|Android version|Model|emulated|Build number' || { note 'the About page text was not read'; fail=1; }
   # Back to the default: Android's switch off again; nothing more is read.
