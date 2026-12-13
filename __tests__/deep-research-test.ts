@@ -15,6 +15,11 @@ import {
   type AnswerShape,
   type Row,
   checkClaims,
+  figureNotes,
+  hasFigure,
+  ownQuery,
+  notePassages,
+  pageRelevant,
   limitsLine,
   claimsOf,
   gapPrompt,
@@ -961,5 +966,54 @@ describe('estimates when the request says to estimate', () => {
     const none = noFactsText([{ title: 'A', site: 'a.org' }], shape, 'guitars', ['q1']);
     expect(none).toContain('I searched for "q1".');
     expect(none).toContain('Search Google in your browser');
+  });
+});
+
+describe('figures from the page itself', () => {
+  const page = [
+    'Christmas markets are held in Advent in many towns across Europe and beyond, with stalls, mulled wine and music for visitors of all ages.',
+    'The Strasbourg Christkindelsmärik draws about 2 million visitors a year, and Cologne about 4 million.',
+    'The weather in December is cold.',
+  ].join('\n\n');
+  it('finds sentences with a figure beside the measure, as the page wrote them', () => {
+    expect(hasFigure('about 2 million visitors a year', 'visitors a year')).toBe(true);
+    expect(hasFigure('about 2 million tonnes of trees', 'visitors a year')).toBe(false);
+    const n = figureNotes(page, 'visitors a year', 3);
+    expect(n).toHaveLength(1);
+    expect(n[0]).toEqual({
+      src: 3,
+      text: 'The Strasbourg Christkindelsmärik draws about 2 million visitors a year, and Cologne about 4 million.',
+    });
+    expect(figureNotes(page, '', 3)).toEqual([]);
+  });
+  it('reads the figure passages first for a list', () => {
+    const src = { name: 'w', title: 'Markets', url: 'https://a.org/', text: '' };
+    const got = notePassages(
+      { text: page, query: 'christmas markets', source: src },
+      'christmas markets',
+      150,
+      'visitors a year',
+    );
+    expect(got[0]).toMatch(/2 million visitors/);
+  });
+  it('the request’s own words as a search keep its content words, not a cut sentence', () => {
+    expect(
+      ownQuery('Research the five largest Christmas markets in the world by attendance', []),
+    ).toBe('five largest christmas markets world attendance');
+  });
+  it('a result that lacks the subject’s words is not read', () => {
+    const off = {
+      name: 'w',
+      title: 'Education at a Glance: attendance in the world',
+      url: 'https://oecd.org/',
+      text: 'school attendance',
+    };
+    expect(
+      pageRelevant(
+        off,
+        'five largest Christmas markets in the world by attendance',
+        'Christmas markets',
+      ),
+    ).toBe(false);
   });
 });

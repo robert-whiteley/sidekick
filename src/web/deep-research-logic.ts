@@ -60,6 +60,8 @@ export const WRITE_RESERVE_MS = 70_000;
 /** A page's characters fed to its note pass (~330 tokens). */
 export const NOTE_SOURCE_CHARS = 1100;
 export const NOTE_MAX_TOKENS = 100;
+/** For a list or comparison the page's figure passages are read in a little more room (~430 tokens). */
+export const FIGURE_NOTE_CHARS = 1500;
 export const GAP_MAX_TOKENS = 45;
 /** The plan's reply holds the answer's shape and the queries. */
 export const PLAN_TOKENS = 150;
@@ -84,7 +86,8 @@ export function planPrompt(topic: string, now: Date): string {
     'or 4 different web search queries (at most 7 words each), each finding a different part ' +
     "of the answer, worded differently: a list needs the ranking itself and the measure's " +
     'figures under other names ("units sold", "sales figures", "attendance"), and one query ' +
-    'per likely candidate; a comparison, each thing and its numbers. Plain keywords. Optional ' +
+    'per likely candidate, and one for a reference list or table that holds them all ("list of ' +
+    'tallest buildings"); a comparison, each thing and its numbers. Plain keywords. Optional ' +
     'in a query: "when:y" (past year; also d, w, m) when the request is time-bound ("latest", ' +
     '"this year"), site:gov or site:org for official figures, "de: Christkindlesmarkt" for a ' +
     'non-English place.\nReply with JSON only: {"shape":"list","n":5,' +
@@ -200,9 +203,21 @@ export function parseGaps(reply: string, names: string[], searched: string[], ma
 
 const norm = (q: string) => q.toLowerCase().replace(/[^a-z0-9 ]/g, '');
 
-/** The request's own words as one search, when the plan gave nothing. */
+/**
+ * The request's own words as one search: its content words (the ask's own "research", "find",
+ * "give me" are not search words), at most 8, a plural kept once. Cutting the request at a word
+ * count left "Research the five largest Christmas markets in the".
+ */
 export function ownQuery(topic: string, names: string[]): string | null {
-  return cleanModelQuery(topic.replace(/\b(deep|detailed|in-depth|full)\b/gi, ' '), names);
+  const words = [
+    ...new Set(
+      topic
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter((w) => termsOf(w).length),
+    ),
+  ];
+  return cleanModelQuery(words.slice(0, 8).join(' '), names);
 }
 
 // ---------- does the report hold what was asked? ----------
@@ -495,13 +510,16 @@ export function notePassages(
   page: { text: string; query: string; source: WebSource },
   topic: string,
   budget = NOTE_SOURCE_CHARS,
+  measure = '',
 ): string[] {
-  const terms = [...new Set([...termsOf(topic), ...termsOf(page.query)])];
+  const terms = [...new Set([...termsOf(topic), ...termsOf(page.query), ...termsOf(measure)])];
   const pieces = page.text ? passagesOf(page.text) : [];
   const scored = pieces
     .map((text, i) => {
       const s = passageScore(text, terms);
-      return { text, i, s: s > 0 ? s + (i === 0 ? 0.8 : i < 3 ? 0.3 : 0) : 0 };
+      // A list wants figures: a passage with a number beside the measure's words comes first.
+      const fig = measure && hasFigure(text, measure) ? 3.5 : 0;
+      return { text, i, s: s > 0 ? s + fig + (i === 0 ? 0.8 : i < 3 ? 0.3 : 0) : 0 };
     })
     .filter((x) => x.s > 0.5)
     .sort((a, b) => b.s - a.s);
@@ -515,6 +533,40 @@ export function notePassages(
   }
   // In the page's own order: a dated sequence reads right, and the model sees what follows what.
   return out.sort((a, b) => a.i - b.i).map((x) => x.text);
+}
+
+/** A number with a unit or scale ("2 million", "828 m", "6,300 units", "1,200,000") and a word of the measure. */
+export function hasFigure(text: string, measure: string): boolean {
+  const num =
+    /\d[\d,.]*\s*(?:million|billion|thousand|m\b|mn|bn|k\b|km|ft|feet|metres|meters|units|visitors|people|guests|copies|sold|%)|\b\d{1,3}(?:,\d{3}){1,3}\b/i;
+  if (!num.test(text)) return false;
+  const t = termsOf(measure);
+  const low = text.toLowerCase();
+  return !t.length || t.some((w) => low.includes(w));
+}
+
+/**
+ * Facts taken from a page by code when the note pass gave none for it: its sentences that hold
+ * a figure beside the measure's words, at most [max], each exactly as the page writes it (so each
+ * is supported by the page by construction). Only for requests that ask for figures.
+ */
+export function figureNotes(text: string, measure: string, src: number, max = 2): Note[] {
+  if (!measure || !text) return [];
+  const out: Note[] = [];
+  const seen = new Set<string>();
+  for (const piece of passagesOf(text)) {
+    for (const sentence of piece.split(/(?<=[.!?])\s+/)) {
+      const t = sentence.replace(/^\([^)]*\)\s*/, '').trim();
+      if (t.length < FACT_MIN || t.length > FACT_MAX || !hasFigure(t, measure)) continue;
+      if (!/\p{Lu}/u.test(t.slice(1))) continue; // no name in it
+      const key = norm(t);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ src, text: t });
+      if (out.length >= max) return out;
+    }
+  }
+  return out;
 }
 
 const where = (s: WebSource) => [s.domain || host(s.url), s.date].filter(Boolean).join(', ');
@@ -1116,6 +1168,10 @@ export function pageRelevance(
   subject = '',
 ): number {
   const head = `${p.source.title} ${notePassages(p, topic).slice(0, 3).join(' ')}`;
+  // A list or comparison is about its subject ("Christmas markets"): a page that does not hold
+  // the subject's words is about something else that shares the ask's ("attendance", "world").
+  if (subject && relevance(head, termsOf(subject)) < 0.5)
+    return Math.min(0.39, relevance(head, termsOf(topic)));
   // The request's own words carry the ask itself ("five", "largest", "attendance"), which a page
   // about one of the things asked for does not repeat; the subject ("Christmas markets") and the
   // search that found it say what the page should be about.
@@ -1129,10 +1185,8 @@ export function pageRelevance(
 /** Page relevance to the request: pages that fail it are not read in the next rounds' budget. */
 export const pageRelevant = (s: WebSource, topic: string, subject = '') => {
   const text = `${s.title} ${s.text}`;
-  return (
-    relevance(text, termsOf(topic)) >= 0.25 ||
-    (!!subject && relevance(text, termsOf(subject)) >= 0.5)
-  );
+  if (subject) return relevance(text, termsOf(subject)) >= 0.5;
+  return relevance(text, termsOf(topic)) >= 0.25;
 };
 
 /** The line said in the chat when the report is being made in the background: the task's chip carries the rest. */

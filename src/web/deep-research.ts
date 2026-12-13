@@ -58,6 +58,8 @@ import {
   NOTE_MAX_TOKENS,
   NOTES_UNTIL,
   notePassages,
+  figureNotes,
+  FIGURE_NOTE_CHARS,
   notePrompt,
   notesBlock,
   OVERVIEW_MAX_TOKENS,
@@ -342,10 +344,15 @@ export async function deepResearch(
       const idx = pages.indexOf(p);
       step('Taking notes', k, fresh.length);
       status(deepProgress.noting(k, fresh.length));
-      const passages = notePassages(p, topic);
+      // A list or comparison wants figures: its passages are the ones with a figure beside the
+      // measure, and a few more characters of them are read.
+      const figures = shape.kind === 'list' || shape.kind === 'compare' ? shape.measure : '';
+      const passages = notePassages(p, topic, figures ? FIGURE_NOTE_CHARS : undefined, figures);
       if (!passages.length) continue;
       const reply = await ask(notePrompt(topic, p.source, passages, now), NOTE_MAX_TOKENS);
-      const got = keepSupported(parseNotes(reply, idx), p.text || passages.join(' '));
+      let got = keepSupported(parseNotes(reply, idx), p.text || passages.join(' '));
+      // The note pass gave nothing for a page that states figures: its own sentences with them.
+      if (!got.length && figures) got = figureNotes(p.text, figures, idx);
       if (got.length) {
         notes.push(...got);
       }
