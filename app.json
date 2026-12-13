@@ -139,6 +139,7 @@
       "./plugins/without-firebase-messaging",
       "./plugins/with-usb-camera",
       "./plugins/with-share-target",
+      "./plugins/with-screen-service",
       "./plugins/with-profileable",
       "expo-video",
       [

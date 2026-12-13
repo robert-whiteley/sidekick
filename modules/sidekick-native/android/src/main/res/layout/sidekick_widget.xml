@@ -23,9 +23,21 @@
     android:id="@+id/sidekick_widget_capture"
     android:layout_width="0dp"
     android:layout_height="match_parent"
+    android:layout_marginEnd="6dp"
     android:layout_weight="1"
     android:background="@drawable/sidekick_widget_button_dark"
     android:text="@string/sidekick_widget_capture"
+    android:textAllCaps="false"
+    android:textColor="#FFFFFF"
+    android:textSize="16sp" />
+
+  <Button
+    android:id="@+id/sidekick_widget_screen"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="1"
+    android:background="@drawable/sidekick_widget_button_dark"
+    android:text="@string/sidekick_widget_screen"
     android:textAllCaps="false"
     android:textColor="#FFFFFF"
     android:textSize="16sp" />

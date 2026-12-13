@@ -75,6 +75,7 @@ class VoiceKeyboardService : InputMethodService() {
   private var status: TextView? = null
   private var mic: TextView? = null
   private var micShape: GradientDrawable? = null
+  private var draftKey: TextView? = null
   @Volatile private var session: Session? = null
   private var palette = Palette(false)
 
@@ -106,6 +107,22 @@ class VoiceKeyboardService : InputMethodService() {
         minHeight = dp(22f)
       }
     root.addView(status, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+    // A reply drafted from the screen text (screen-reply-logic.ts): offered here, typed only when
+    // the user taps it, and forgotten after ten minutes.
+    draftKey =
+      TextView(this).apply {
+        setTextColor(palette.ink)
+        textSize = 14f
+        gravity = Gravity.CENTER_VERTICAL
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
+        background = keyBackground()
+        visibility = View.GONE
+        setOnClickListener { insertDraft() }
+      }
+    root.addView(draftKey, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6f) })
 
     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     row.addView(iconKey(KeyIcon.GLOBE, "Switch keyboard") { switchKeyboard() }.also { it.setOnLongClickListener { showPicker(); true } }, keyParams(1f))
@@ -243,8 +260,40 @@ class VoiceKeyboardService : InputMethodService() {
   }
 
   /** The keyboard is on screen: start loading speech-to-text now, so a tap finds it ready. */
+  /** The draft waiting for Insert (from "reply to this"), or null; old ones are dropped. */
+  private fun waitingDraft(): String? {
+    val prefs = getSharedPreferences("sidekick", Context.MODE_PRIVATE)
+    val raw = prefs.getString("keyboard.draft", null) ?: return null
+    return try {
+      val o = org.json.JSONObject(raw)
+      if (System.currentTimeMillis() - o.optLong("at") > 10 * 60_000L) {
+        prefs.edit().remove("keyboard.draft").apply()
+        null
+      } else o.optString("text").ifBlank { null }
+    } catch (e: Exception) {
+      null
+    }
+  }
+
+  private fun refreshDraft() {
+    val d = waitingDraft()
+    draftKey?.apply {
+      visibility = if (d == null) View.GONE else View.VISIBLE
+      text = if (d == null) "" else "Insert reply: $d"
+      contentDescription = "Insert the drafted reply"
+    }
+  }
+
+  private fun insertDraft() {
+    val d = waitingDraft() ?: return
+    type(d)
+    getSharedPreferences("sidekick", Context.MODE_PRIVATE).edit().remove("keyboard.draft").apply()
+    refreshDraft()
+  }
+
   override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
     super.onStartInputView(info, restarting)
+    refreshDraft()
     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
     if (MicLoop.busy) return
     try {

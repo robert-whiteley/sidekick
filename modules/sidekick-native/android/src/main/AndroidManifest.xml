@@ -251,6 +251,33 @@
         <action android:name="android.service.quicksettings.action.QS_TILE" />
       </intent-filter>
     </service>
+    <!-- "Read the screen text" (docs/decisions/0015-screen-text-service.md). The accessibility
+         service itself is NOT declared here: plugins/with-screen-service.js adds it only when the
+         build flag SIDEKICK_A11Y=1 is set (debug and emulator builds), so store builds carry no
+         accessibility service until the Play Console declaration is filed. The tile, the widget's
+         see-through screen and the indicator's buttons below do nothing without it. -->
+    <service
+      android:name="dev.sidekick.engine.screen.ScreenTileService"
+      android:exported="true"
+      android:icon="@drawable/sidekick_tile"
+      android:label="@string/sidekick_screen_tile_label"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
+    <activity
+      android:name="dev.sidekick.engine.screen.ScreenGrabActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:noHistory="true"
+      android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    <receiver android:name="dev.sidekick.engine.screen.ScreenControlReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="dev.sidekick.engine.screen.PAUSE" />
+        <action android:name="dev.sidekick.engine.screen.RESUME" />
+      </intent-filter>
+    </receiver>
     <!-- Ask from the watch (WearRelay.kt): Play services starts this for a message from the
          Sidekick watch app (same package and signing key only). -->
     <service
