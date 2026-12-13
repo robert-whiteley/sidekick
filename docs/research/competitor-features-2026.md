@@ -197,8 +197,8 @@ not rank). "Have" is the ledger's word, not a phone retest.
 
 Reading it: Sidekick is level or ahead on reach, voice, camera, images, memory and offline. The
 real gaps are (1) **memory of what you read** (Klara's whole product), (2) **world knowledge
-offline** beyond Simple English openings, (3) **a general code sandbox**, (4) **places and
-barcodes** (keyless live fetches), (5) **a capture inbox**, and (6) **IMAP email**.
+offline** beyond Simple English openings, (3) **a general code sandbox**, (4) **places and live general info**
+(keyless feeds), (5) **a capture inbox**, and (6) **IMAP email**.
 
 ## 5. What to implement, ranked
 
