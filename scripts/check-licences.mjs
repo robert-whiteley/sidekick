@@ -39,6 +39,7 @@ const ALIASES = {
   'work-runtime-ktx': 'WorkManager',
   'play-services-auth': 'play-services-auth',
   'app-update': 'app-update',
+  'quickjs-kt-android': 'quickjs-kt',
 };
 
 const read = (p) => readFileSync(p, 'utf8');

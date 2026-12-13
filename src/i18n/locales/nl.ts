@@ -76,7 +76,6 @@ const table: Record<string, string> = {
   'Delete today': 'Vandaag verwijderen',
   'Describe camera frames': 'Camerabeelden beschrijven',
   'Do Not Disturb access': 'Toegang tot Niet storen',
-  'Done selecting': 'Klaar met selecteren',
   Download: 'Downloaden',
   'Download the picture model': 'Het afbeeldingsmodel downloaden',
   Downloaded: 'Gedownload',
@@ -120,6 +119,10 @@ const table: Record<string, string> = {
   'Keep video for': 'Video bewaren voor',
   Language: 'Taal',
   Languages: 'Talen',
+  'Offline knowledge': 'Offline kennis',
+  Packs: 'Pakketten',
+  'Wikipedia and a dictionary on this phone, for answers without internet.':
+    'Wikipedia en een woordenboek op deze telefoon, voor antwoorden zonder internet.',
   'Language packs': 'Taalpakketten',
   'Language packs when travelling': 'Taalpakketten onderweg',
   'Languages Sidekick can speak and hear without internet.':
@@ -170,7 +173,6 @@ const table: Record<string, string> = {
   'Notifications: Read notifications when asked':
     'Meldingen: Meldingen voorlezen als ik erom vraag',
   'Off the record': 'Vertrouwelijk',
-  'Off the record. Tap to leave.': 'Vertrouwelijk. Tik om te verlaten.',
   'On this phone': 'Op deze telefoon',
   'Online lookup': 'Online opzoeken',
   'Open chat': 'Chat openen',
@@ -364,7 +366,6 @@ const table: Record<string, string> = {
   'Delete a stretch of time': 'Een periode verwijderen',
   '{n} s': '{n} s',
   '{n} min': '{n} min',
-  'Handing this to a task: {name}.': 'Ik geef dit aan een taak: {name}.',
   'About {time}': 'Ongeveer {time}',
   'Finding it on your phone': 'Zoeken op je telefoon',
   Writing: 'Schrijven',
@@ -382,12 +383,10 @@ const table: Record<string, string> = {
   'Switching to your chat…': 'Overschakelen naar je chat…',
   'Finishing a task step, then answering…': 'Ik rond een taakstap af en antwoord dan…',
   'Run again': 'Opnieuw uitvoeren',
-  Remove: 'Verwijderen',
   Done: 'Klaar',
   Failed: 'Mislukt',
   Running: 'Bezig',
   Tasks: 'Taken',
-  'See the task': 'Taak bekijken',
   'Nothing running. Ask for something with several steps and it runs here.':
     'Er loopt niets. Vraag iets met meerdere stappen en het draait hier.',
   'Notify me about tasks': 'Mij op de hoogte brengen van taken',
@@ -430,6 +429,34 @@ const table: Record<string, string> = {
     'Ondertitels op het scherm van spraak of telefoongeluid, nu meteen. Wordt niet bewaard zoals Context.',
   'Nothing in this chat is saved while it is on':
     'Zolang dit aan staat, wordt niets van deze chat bewaard',
+  'A recording is still being saved': 'Een opname wordt nog opgeslagen',
+  'Ask off the record': 'Vraag zonder opslag',
+  Close: 'Sluiten',
+  'Go offline': 'Offline gaan',
+  'Handing this to a task, about {time}.': 'Ik geef dit door aan een taak, ongeveer {time}.',
+  Leave: 'Verlaten',
+  'Leave off the record?': 'Zonder opslag verlaten?',
+  'Leave voice chat?': 'Spraakchat verlaten?',
+  'Off the record · {time}': 'Zonder opslag · {time}',
+  'Off the record. Nothing here is saved.': 'Zonder opslag. Hier wordt niets bewaard.',
+  'Off the record: not saved, and gone when you leave':
+    'Zonder opslag: niets wordt bewaard en alles is weg als je vertrekt',
+  'Online tasks are still running. Go offline and stop them?':
+    'Er lopen nog online taken. Offline gaan en ze stoppen?',
+  'Opens the photos full screen': "Opent de foto's op volledig scherm",
+  'Opens the task': 'Opent de taak',
+  'Photo {n} of {total}': 'Foto {n} van {total}',
+  'Something is still running here. Leaving ends this chat and nothing from it is kept.':
+    'Hier loopt nog iets. Als je vertrekt, stopt deze chat en wordt niets bewaard.',
+  Task: 'Taak',
+  'Task: {name}': 'Taak: {name}',
+  'The answer being given will stop.': 'Het antwoord dat nu wordt gegeven stopt.',
+  'Turn off': 'Uitzetten',
+  'Turning Context off now can cut it short. Turn it off anyway?':
+    'Context nu uitzetten kan de opname afkappen. Toch uitzetten?',
+  '{n} photos': "{n} foto's",
+  'Delete this moment': 'Dit moment verwijderen',
+  'Not this one': 'Niet deze',
   Brightness: 'Helderheid',
   'Choose from the gallery': 'Kiezen uit de galerij',
   'Flash off': 'Flits uit',
@@ -456,6 +483,7 @@ const table: Record<string, string> = {
   'Zoom {zoom}': 'Zoom {zoom}',
   'Drag a box over the part you want to ask about.':
     'Sleep een kader over het deel waarover je wilt vragen.',
+  'Remember this': 'Onthoud dit',
 };
 
 export default table;

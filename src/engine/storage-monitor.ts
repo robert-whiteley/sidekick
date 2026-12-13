@@ -31,6 +31,7 @@ import {
   recommendedKeep,
   type Sample,
   type Usage,
+  type Counts,
 } from './storage';
 import { pruneMissingMedia } from '@/memory/media-files';
 import { applySmallPictureRetention, pruneMissingThumbs } from '@/memory/retention';
@@ -78,6 +79,26 @@ function dirSize(path: string): number {
 
 function databasesDir(): string {
   return `${SidekickNative.getDeviceInfo().filesDir.replace(/\/files\/?$/, '')}/databases`;
+}
+
+function fileCount(path: string): number {
+  try {
+    const d = new Directory(`file://${path}`);
+    return d.exists ? d.list().filter((x) => x instanceof File).length : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Files per kind: video clips, camera timeline frames (stills and keyframes), photos, audio. */
+export function measureCounts(): Counts {
+  const dirs = mediaDirs();
+  return {
+    video: fileCount(dirs.video),
+    stills: fileCount(dirs.stills) + fileCount(dirs.frames),
+    photos: fileCount(`${dataDir()}/photos`),
+    audio: fileCount(dirs.audio),
+  };
 }
 
 /** Bytes used per kind, from folder sizes (stills include the camera's keyframes). */

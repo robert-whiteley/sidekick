@@ -255,6 +255,30 @@ export const DEEP_CASES: DeepCase[] = [
     },
   },
   {
+    id: 'guitars',
+    kind: 'list',
+    q: 'Find the top five best-selling guitars of the last decade with sales figures, and estimate the figures if you cannot find them',
+    expect: [
+      /guitar|stratocaster|telecaster|les paul|dreadnought|yamaha|squier|epiphone|taylor|martin/i,
+      /\d/,
+      /estimat|sold|sales|units|million/i,
+    ],
+    shape: {
+      kind: 'list',
+      n: 5,
+      names: [
+        /stratocaster|strat\b/i,
+        /telecaster|tele\b/i,
+        /les paul/i,
+        /squier/i,
+        /yamaha|\bf310\b|\bfg\b/i,
+        /epiphone/i,
+        /taylor|martin|d-?28|d-?18|gibson|sg\b|ibanez|prs|acoustic/i,
+        /fender|jazzmaster|mustang|dreadnought/i,
+      ],
+    },
+  },
+  {
     id: 'tokyo-osaka',
     kind: 'compare',
     q: 'Compare Tokyo and Osaka on population, cost of living and getting around',

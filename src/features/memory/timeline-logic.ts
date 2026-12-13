@@ -49,6 +49,7 @@ export function who(m: Moment): string {
   if (m.kind === 'file') return 'File';
   if (m.kind === 'event') return 'Calendar';
   if (m.kind === 'notification') return 'Notification';
+  if (m.kind === 'capture') return 'Remember this';
   if (m.kind === 'question' || m.isOwner) return 'You';
   return m.speakerName ?? (m.speakerId ? `Voice ${m.speakerId}` : 'Someone');
 }
