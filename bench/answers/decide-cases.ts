@@ -214,6 +214,76 @@ export const DECIDE_CASES: DecideCase[] = [
   c('ph-follow-how-many', 'answer', 'How many coats are there here?', 'answer'),
   c('ph-two-taste', 'answer', 'Which one has the better composition and why?', 'answer'),
 
+  // --- The code sandbox (run_js): exact work that takes a few lines of code, and the near misses
+  // that stay with calculate, convert and date or are plain answers. Made up, 13 Dec 2026. ---
+  c('js-primes', 'paraphrase', 'What is the sum of all the prime numbers below 1000?', 'do:run_js'),
+  c('js-fib', 'paraphrase', 'Give me the 40th Fibonacci number', 'do:run_js'),
+  c(
+    'js-stats',
+    'paraphrase',
+    'What are the mean and the median of 12, 7, 31, 18, 9, 22?',
+    'do:run_js|do:calculate',
+  ),
+  c('js-factorial', 'paraphrase', 'What is 30 factorial, every digit?', 'do:run_js'),
+  c(
+    'js-lastdigits',
+    'paraphrase',
+    'What are the last four digits of 7 to the power of 2026?',
+    'do:run_js',
+  ),
+  c(
+    'js-weekdays',
+    'paraphrase',
+    'How many weekdays are there between 3 March 2027 and 19 November 2027?',
+    'do:run_js|do:date',
+  ),
+  c(
+    'js-batch',
+    'paraphrase',
+    'Turn 5, 10, 15, 20 and 25 miles into kilometres, as a list',
+    'do:run_js|do:convert',
+  ),
+  c(
+    'js-interest',
+    'paraphrase',
+    'If I put 2,500 pounds in at 3.4% compounded monthly, what do I have after 7 years?',
+    'do:run_js|do:calculate',
+  ),
+  c(
+    'js-leapcount',
+    'paraphrase',
+    'How many leap years are there from 1900 to 2100?',
+    'do:run_js|do:date',
+  ),
+  c('js-primefactors', 'paraphrase', 'Break 360360 into its prime factors', 'do:run_js'),
+  c('js-near-calc', 'near_miss', "What's 18% of 240?", 'do:calculate'),
+  c('js-near-convert', 'near_miss', 'How many ounces is 350 grams?', 'do:convert'),
+  c('js-near-date', 'near_miss', 'What day of the week is 5 July 2028?', 'do:date'),
+  c('js-near-why', 'near_miss', 'Why is zero not a prime number?', 'answer'),
+  c('js-near-explain', 'near_miss', 'Explain what a for loop is in JavaScript', 'answer'),
+  c(
+    'js-sort',
+    'paraphrase',
+    'Sort these and drop the repeats: pear, apple, fig, apple, banana, fig',
+    'do:run_js|answer',
+  ),
+  c(
+    'js-collatz',
+    'paraphrase',
+    'How many steps does the Collatz sequence take from 27?',
+    'do:run_js',
+  ),
+  c('js-roman', 'paraphrase', 'Write 1994 and 2026 as Roman numerals', 'do:run_js|answer'),
+  c(
+    'js-binary',
+    'paraphrase',
+    'What is 48,879 in hexadecimal and in binary?',
+    'do:run_js|do:convert',
+  ),
+  c('js-divisors', 'paraphrase', 'List every number that divides 5040 evenly', 'do:run_js'),
+  c('js-near-tip', 'near_miss', 'What is a 15% tip on a 64 pound bill?', 'do:calculate'),
+  c('js-near-timezone', 'near_miss', 'What time is it in Sydney?', 'do:time_in'),
+  c('js-near-code-write', 'near_miss', 'Write me a Python script that renames my photos', 'answer'),
   // --- Live general info (13 Dec): trending, alerts, holidays, sun and moon, zones, maps, news ---
   // Made up for this change. About one in five by id hash is held out (replay.ts heldOut): the tool
   // lines were reworded once after the first run, on the misses of cases that are not held out.

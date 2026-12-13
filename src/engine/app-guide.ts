@@ -520,8 +520,8 @@ export const CAN_DO: GuideAbility[] = [
         : need('setting', 'off until set up in Settings → Connections → Smart home'),
   },
   {
-    says: 'exact sums, unit conversions, dates, time zones, public holidays, sun and moon',
-    tools: ['calculate', 'convert', 'date', 'time_in', 'holidays', 'sun_moon'],
+    says: 'exact sums, unit conversions, dates, time zones, public holidays, sun and moon, and exact work with a few lines of code',
+    tools: ['calculate', 'convert', 'date', 'time_in', 'holidays', 'sun_moon', 'run_js'],
   },
   {
     says:

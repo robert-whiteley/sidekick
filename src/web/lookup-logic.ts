@@ -522,9 +522,10 @@ const MODEL_QUERY_WORDS = 8;
 
 /**
  * The model's search plan: the words, and where to look. news: it read the question as one about
- * something recent, so news reports are searched too; undefined: it didn't say.
+ * something recent, so news reports are searched too; undefined: it didn't say. word: it read the
+ * question as asking about one word (its meaning, sound or origin) and query is that word.
  */
-export type ModelQuery = { query: string; news?: boolean };
+export type ModelQuery = { query: string; news?: boolean; word?: boolean };
 
 /**
  * The model writes the words and says where to look (NEWS or FACTS), for any wording: whether a
@@ -535,15 +536,22 @@ export function modelQueryPrompt(
   question: string,
   previous?: Earlier | string,
   today?: Date,
+  /** A dictionary is on the phone: the model may say the question is about one word. */
+  withWord = false,
 ): string {
   const e = typeof previous === 'string' ? { q: previous } : previous;
   const q = e?.q.trim();
   const a = e?.a?.replace(/\s+/g, ' ').trim().slice(0, EARLIER_ANSWER_CHARS);
   return (
-    'Write a web search for the question below. Reply with one line only: NEWS or FACTS, then ' +
-    'a short search query (at most 8 words); no quotes, no explanation.\n' +
+    `Write a web search for the question below. Reply with one line only: NEWS or FACTS${withWord ? ' or WORD' : ''}, then ` +
+    (withWord
+      ? 'a short search query (at most 8 words; for WORD, the one word); no quotes, no explanation.\n'
+      : 'a short search query (at most 8 words); no quotes, no explanation.\n') +
     'NEWS: the answer is something that happened lately or keeps changing, so news reports are ' +
     'needed. FACTS: an encyclopedia article answers it.\n' +
+    (withWord
+      ? 'WORD: the question asks what one word means, how it is said or where it comes from.\n'
+      : '') +
     'Name the exact thing asked about' +
     (today
       ? ` (today is ${today.toISOString().slice(0, 10)}: give the year for a current event or season)`
@@ -574,15 +582,25 @@ export function followUpQuery(question: string, knownNames: string[], earlier?: 
  * The model's line as a search plan: its NEWS or FACTS word first (if it gave one), then the
  * words, cleaned as in [cleanModelQuery]. Null when no usable words are left.
  */
-export function parseModelQuery(text: string, knownNames: string[]): ModelQuery | null {
+export function parseModelQuery(
+  text: string,
+  knownNames: string[],
+  /** WORD is a label only when it was offered (a query that starts with the word "word"). */
+  withWord = false,
+): ModelQuery | null {
   const line =
     text
       .split('\n')
       .map((l) => l.trim())
       .find(Boolean) ?? '';
-  const m = /^[^\p{L}]*(NEWS|FACTS)\b[^\p{L}\p{N}]*/iu.exec(line);
+  const m = (
+    withWord
+      ? /^[^\p{L}]*(NEWS|FACTS|WORD)\b[^\p{L}\p{N}]*/iu
+      : /^[^\p{L}]*(NEWS|FACTS)\b[^\p{L}\p{N}]*/iu
+  ).exec(line);
   const query = cleanModelQuery(m ? line.slice(m[0].length) : line, knownNames);
   if (!query) return null;
+  if (m?.[1].toUpperCase() === 'WORD') return { query, word: true };
   return m ? { query, news: m[1].toUpperCase() === 'NEWS' } : { query };
 }
 

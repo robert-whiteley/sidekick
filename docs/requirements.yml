@@ -3908,3 +3908,43 @@ requirements:
     evidence:
       - 'test: __tests__/ui-no-button-rows-test.ts'
     note: 'Guard added with the owner phone test fixes of build 32.'
+  - id: app-wikipedia-pack
+    req: 'An optional offline Wikipedia on the phone: the openings of the most-read English articles, built in CI from dumps.wikimedia.org (own SQLite and full-text format, no Kiwix or GPL code), published as a release asset, downloaded on request with its size shown, and read by the lookup when there is no internet or as a quick first source'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: scripts/build-wikipedia-pack.py'
+      - 'file: .github/workflows/wikipedia-pack.yml'
+      - 'file: src/engine/knowledge-packs.ts'
+      - 'file: src/app/settings/knowledge-packs.tsx'
+      - 'test: __tests__/knowledge-pack-build-test.ts'
+      - 'test: __tests__/knowledge-packs-logic-test.ts'
+      - 'test: __tests__/lookup-packs-test.ts'
+      - 'file: scripts/android-emu.sh'
+    device: 'docs/retest/feat-offline-packs.md: Packs'
+    note: 'Sizes and the choice of 100,000 articles are in docs/BENCH.md (Offline packs and code sandbox). The pack text is CC BY-SA 4.0: the source and licence are shown with each answer and on the page.'
+  - id: app-dictionary-pack
+    req: 'An optional offline dictionary from English Wiktionary (CC BY-SA 4.0, attribution shown in the app), built in CI, downloaded on request, and read by the lookup when the model says the question is about one word'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: scripts/build-wiktionary-pack.py'
+      - 'file: .github/workflows/wiktionary-pack.yml'
+      - 'test: __tests__/knowledge-pack-build-test.ts'
+      - 'test: __tests__/lookup-packs-test.ts'
+    device: 'docs/retest/feat-offline-packs.md: Packs'
+  - id: app-code-sandbox
+    req: 'The model can run a small piece of JavaScript for exact maths, dates and unit conversions in a sandbox (QuickJS, a commercial-safe licence): no network, no files, a time and a memory limit; it is one tool of the catalog and the model decides when to use it'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/JsSandbox.kt'
+      - 'file: src/engine/sandbox-logic.ts'
+      - 'test: __tests__/sandbox-logic-test.ts'
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: scripts/android-emu.sh'
+    device: 'docs/retest/feat-offline-packs.md: Code sandbox'
+    note: 'The emulator checks QuickJS (flow sandbox); a real ARM phone should be tried too. Not built for the iPhone: there the request is answered the normal way.'

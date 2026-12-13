@@ -32,6 +32,7 @@ import {
   parseFillReply,
   splitSharedContact,
   rangePrompt,
+  fillTokens,
   ROUTER_SYSTEM,
   TO_USER,
   toolByName,
@@ -116,6 +117,8 @@ import {
   timerRefusal,
   type DateArgs,
 } from '@/integrations/compute';
+import { runCode } from './sandbox';
+import { SANDBOX_MISSING, sandboxReply } from './sandbox-logic';
 import { numbersFromRequest } from './answer-check';
 import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
 import { translateRefusal } from '@/integrations/translate';
@@ -1208,6 +1211,18 @@ async function toolOutcome(
         ? null
         : computed(out, '');
     }
+    case 'run_js': {
+      const code = str(a.code).trim();
+      if (!code) return null;
+      const run = await runCode(code);
+      // Not there (an iPhone): the request is answered the normal way. A program that failed
+      // says why, so no guess takes the place of an exact answer.
+      if (!run.ok && run.error === SANDBOX_MISSING) return null;
+      return computed(
+        run.ok ? sandboxReply(code, run.text) : `I couldn't work that out: ${run.error}`,
+        '',
+      );
+    }
     case 'time_in':
       // A clock time given: what it is in another place ("3pm in London, in Tokyo").
       if (str(a.at).trim()) {
@@ -1515,7 +1530,7 @@ export async function fillTool(
     error?: string;
   };
   const tryOnce = async (p: string): Promise<Try> => {
-    const reply = await ask(p, ROUTER_SYSTEM, 140).catch(() => '');
+    const reply = await ask(p, ROUTER_SYSTEM, fillTokens(tool)).catch(() => '');
     const call = parseFillReply(reply, tool);
     if (!call) return { reply, error: 'unparsed' };
     if (call.tool === 'none') return { reply, none: true };

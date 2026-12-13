@@ -129,6 +129,7 @@ export const TOOL_NET: Record<string, NetNeed> = {
   convert: 'offline',
   date: 'offline',
   time_in: 'offline',
+  run_js: 'offline',
   trip: 'offline', // links only; they open when tapped
   links: 'offline', // the same
   holidays: 'offline', // rules on the phone

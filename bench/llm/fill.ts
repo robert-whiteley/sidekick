@@ -12,12 +12,15 @@ import {
   withFirstArgs,
   parseFillReply,
   splitSharedContact,
+  fillTokens,
   ROUTER_SYSTEM,
   TO_USER,
   toolByName,
   type ToolSpec,
   validateCall,
 } from '@/engine/tools-logic';
+
+import { parseSandbox, wrapCode } from '@/engine/sandbox-logic';
 
 import { CASES } from '../answers/cases';
 import { DECIDE_CASES } from '../answers/decide-cases';
@@ -31,15 +34,43 @@ const BENCH_CONTACTS = (n: string) =>
 const RENAMED: Record<string, string> = { contact: 'contact_number' };
 // Made up: one or more requests for each catalog tool, the on/off and settings ones twice.
 // (trip: `by` left out means every way, which is right, so it may be empty or the one way.)
-// A value that is a RegExp must match the argument (as text), any other must equal it. A fourth
+// A value that is a RegExp must match the argument (as text), a function must return true for it,
+// any other must equal it. A fourth
 // part is the exchange just before, given as the app gives a follow-up's (fillPrompt's previous).
 type Previous = { q: string; a: string };
 const CARD_TURN: Previous = {
   q: 'Hey Sidekick, delete the reminder to water the test plants.',
   a: 'Delete 1 reminder from Sidekick: “water the test plants”? This can’t be undone.',
 };
+/**
+ * run_js's check: the code the model wrote is run (as the phone does, in a context with nothing
+ * defined in it) and its answer must be [expected]: the arguments are right when the number is.
+ */
+const gives = (expected: string) => (code: unknown) => {
+  const vm = jest.requireActual<{
+    runInNewContext: (c: string, o?: object, opts?: { timeout: number }) => string;
+  }>('vm');
+  try {
+    const r = parseSandbox({
+      ok: true,
+      result: vm.runInNewContext(wrapCode(String(code)), {}, { timeout: 2000 }),
+    });
+    return r.ok && r.text.replace(/[\s,"]/g, '') === expected;
+  } catch {
+    return false;
+  }
+};
 const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['find_on_phone', 'Find the photo of the parking ticket I took last week'],
+  ['run_js', 'What is the sum of all the prime numbers below 1000?', { code: gives('76127') }],
+  ['run_js', 'Give me the 40th Fibonacci number', { code: gives('102334155') }],
+  [
+    'run_js',
+    'What is 30 factorial, every digit?',
+    { code: gives('265252859812191058636308480000000') },
+  ],
+  ['run_js', 'How many steps does the Collatz sequence take from 27?', { code: gives('111') }],
+  ['run_js', 'What are the last four digits of 7 to the power of 2026?', { code: gives('5649') }],
   ['trip', 'Find me flights to Lisbon this Friday', { by: /^(flight)?$/, to: /lisbon/i }],
   [
     'trip',
@@ -690,7 +721,7 @@ test('fill', async () => {
   for (const it of items()) {
     const ask = rp.ask(it.id);
     const tryOnce = async (p: string) => {
-      const reply = await ask(p, ROUTER_SYSTEM, 140);
+      const reply = await ask(p, ROUTER_SYSTEM, fillTokens(it.spec.name));
       const call = parseFillReply(reply, it.spec.name);
       if (!call) return { reply, error: 'unparsed' };
       if (call.tool === 'none') return { reply, error: 'none' };
@@ -728,9 +759,14 @@ test('fill', async () => {
       ? undefined
       : Object.entries(it.want ?? {}).find(([k, x]) => {
           const v = (r.args as Record<string, unknown>)[k];
+          if (typeof x === 'function') return !(x as (v: unknown) => boolean)(v);
           return x instanceof RegExp ? !x.test(String(v ?? '')) : v !== x;
         });
-    if (off) r = { ...r, error: `${off[0]} is not ${String(off[1])}` };
+    if (off)
+      r = {
+        ...r,
+        error: `${off[0]} is not ${typeof off[1] === 'function' ? 'what the check wants' : String(off[1])}`,
+      };
     rows.push({
       id: it.id,
       q: it.q,

@@ -4202,6 +4202,56 @@ Made-up pictures (a skyline at dusk, a red brick house, a door with blue, green,
 - count, one photo of the coats: "There are four coats visible in the image. They are colored blue, green, yellow, and gray."
 - colours, "Is there a red one, and if not, what colours are they?": "There is no red one in the image. The colors present are blue, green, yellow, and gray."
 
+## Offline packs and code sandbox (13 Dec 2026, branch claude/packs-1213)
+
+**Phase 0: the real size of English Wikipedia with the existing build script.** `scripts/build-encyclopedia.py`'s
+row format and index (phrase search and column sizes kept), run over the whole English dataset
+(`wikimedia/wikipedia` 20231101.en, 1200-character openings, disambiguation and very short pages
+dropped) in CI (`wikipedia-pack.yml`, measure): **6,023,447 articles, 7,894,102,016 bytes** (7.9 GB), built in
+630 s on a runner. Far too big for a phone; the compressed size was not measured (that run was
+cancelled while compressing); at the ratio of the pack below (0.28) it would be about 2.2 GB.
+
+**What the packs are.** Our own SQLite + FTS5 files, built in CI, no Kiwix code (GPL):
+
+| Pack                                                                         | Articles / entries | Download (.tar.bz2) | On the phone |
+| ---------------------------------------------------------------------------- | ------------------ | ------------------- | ------------ |
+| Wikipedia, 100,000 most-read English articles (views 2026-11, text 20231101) | 100,000            | 43.1 MB             | 154.4 MB     |
+| Wiktionary, English entries (dump 20261201)                                  | 1,308,786          | 79.1 MB             | 251.4 MB     |
+
+Choices: the index drops phrase search and column sizes (`detail=column, columnsize=0`: bm25 over
+words is all the lookup uses), which is most of the saving against the measure; 100,000 articles
+because the 100,000th article is read about 6,400 times a month, beyond that the pack grows for pages almost
+nobody asks about; the full table of top-N sizes was not built. The dataset lacks some long
+pages (Paris, Cat, Earth, Japan were not in the first build), so the build asks the live Wikipedia API for
+the openings of the most-read missing titles (`--gap-fill`: 7,938 of the 8,000 asked for were filled, waiting out the API's rate limit; the build fails unless Paris, Cat, Earth, Japan, Water, Moon, London and France are in). Search time on the runner, one
+query on the 154 MB file: 1 to 4 ms for a word, up to 107 ms to 1.4 s for a question of several common words (the phone is
+slower: to be timed on a Pixel 5, docs/retest/feat-offline-packs.md).
+
+**Code sandbox on an Android emulator** (flow `sandbox`, real QuickJS): 1..100 summed 5050, 2**100 as a
+BigInt exact, `for(;;){}` stopped after 2.2 s with the timeout message, an array-filling loop stopped by
+the 16 MB limit and reported as memory, and the code's global names hold no network, file, timer or module
+function. The quickjs-kt AAR adds about 1 MB per ABI (0.44 MB compressed).
+
+**Decide bench** (GitHub runner, Gemma, branch claude/packs-1213): 23 new `js-*` cases (4 held out by the
+usual hash of the id) for work that needs code against calculate, convert and date.
+
+| Run                                                                                                       | decide  | held out | fill                                               |
+| --------------------------------------------------------------------------------------------------------- | ------- | -------- | -------------------------------------------------- |
+| Before this work (main)                                                                                   | 198/229 |          | about 418                                          |
+| First run: `run_js` described as "when calculate cannot"                                                  | 211/252 | 40/51    | 430/526 (5 new run_js fills cut off at 140 tokens) |
+| After: `calculate` is for one sum, `run_js` for counting, primes, sequences, lists; 400 tokens to fill it | 216/252 | 40/51    | 436/526                                            |
+
+The 229 old cases score 197 in the last run (198 before: the app samples, so a run differs by a case or two).
+19 of the 23 `js-*` cases are right; the misses are the weekday count, a list of unit conversions (the
+convert tool is the other answer the case allows), the Collatz steps and a number in two bases, all sent to
+`calculate`. The held-out `js-*` cases: leap-year count right, number in two bases wrong, so the held-out
+score did not move. Fill: the model's code is run in a node `vm` and its answer compared with
+the true number (primes below 1000, the 40th Fibonacci number, 30!, Collatz, the last digits of 7^2026).
+
+**Prompt budgets.** The `run_js` line and calculate's wording add about 290 characters to the sorter's
+catalog (raised in `__tests__/prompt-sizes-test.ts`: 14200 to 14400, 13230 to 13430, 13465 to 13665, 13830 to 14030,
+3880 to 3960, 7740 to 7780, 4810 to 4850, in the app guide 7620 to 7650 and 4690 to 4730), recorded by the runs above.
+
 ## Search follow-up: the agent loop's second step and the Lens line (13 Dec 2026, branch claude/search-followup-1213)
 
 Why the loop stopped after one step (read from the next-step replies the bench now prints): the model's
@@ -4227,3 +4277,5 @@ real model the photo-where answer ends with the offer ("A photo on its own may n
 The scenario still misses on that run: the model's own words ("I cannot determine the exact location") trip the
 bench's refusal check, and it did not name the Route 42 sign that time (it did in the earlier run).
 expect 139/177.
+
+Dictionary text: the first build showed fragments ("spast of go", "ed-form of wend", doubled commas, empty senses). The real pages use `{{infl of|en|go||spast}}`-style tags and short template names, so the parser now spells tags and short names out, shows anything unknown as "inflected form of" or "form of", tidies punctuation left by removed templates, and drops senses without words (`__tests__/knowledge-pack-build-test.ts`, a sample of template shapes).

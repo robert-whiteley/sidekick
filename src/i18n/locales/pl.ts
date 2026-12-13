@@ -119,6 +119,10 @@ const table: Record<string, string> = {
   'Keep video for': 'Przechowuj wideo przez',
   Language: 'Język',
   Languages: 'Języki',
+  'Offline knowledge': 'Wiedza offline',
+  Packs: 'Pakiety',
+  'Wikipedia and a dictionary on this phone, for answers without internet.':
+    'Wikipedia i słownik na tym telefonie, do odpowiedzi bez internetu.',
   'Language packs': 'Pakiety językowe',
   'Language packs when travelling': 'Pakiety językowe w podróży',
   'Languages Sidekick can speak and hear without internet.':
