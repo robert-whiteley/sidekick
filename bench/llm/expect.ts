@@ -86,6 +86,8 @@ type Row = {
   title: string;
   miss: string[];
   got: string[];
+  /** The sorter's own words per turn, to see why a pick went where it did. */
+  sorted: string[];
   text: string[];
 };
 
@@ -138,7 +140,15 @@ test('expect', async () => {
     current = id;
     rp.reset(id);
     const ask = rp.ask(id);
-    const row: Row = { id, group: s.group, title: s.title, miss: [], got: [], text: [] };
+    const row: Row = {
+      id,
+      group: s.group,
+      title: s.title,
+      miss: [],
+      got: [],
+      sorted: [],
+      text: [],
+    };
     const history: Hist[] = [];
     let previous: { q: string; a: string } | undefined;
     let refs: Referent[] = [];
@@ -210,6 +220,7 @@ test('expect', async () => {
       });
       let label = decisionLabel(d.decision);
       row.got.push(label);
+      row.sorted.push(d.reply);
       let args: Record<string, unknown> | undefined;
       let text: string | undefined;
 
@@ -337,7 +348,14 @@ test('expect', async () => {
         misses: runs.flatMap((rows, i) =>
           rows
             .filter((x) => x.miss.length)
-            .map((x) => ({ run: i, id: x.id, got: x.got, miss: x.miss, text: x.text })),
+            .map((x) => ({
+              run: i,
+              id: x.id,
+              got: x.got,
+              sorted: x.sorted,
+              miss: x.miss,
+              text: x.text,
+            })),
         ),
         rows: runs[0],
       },
