@@ -472,9 +472,15 @@ class BargeIn(
   private var quietMs = 0
   private var stopped = false
 
-  fun feed(speechProbability: Float): Action {
+  /**
+   * [micRms] and [playbackRms] (both 0..1, -1: unknown) gate the speech check by level: the mic
+   * hearing speech at about the level of what Sidekick is playing is its own voice coming back
+   * past the echo canceller; the user talking over it is clearly louder than the leftover echo.
+   */
+  fun feed(speechProbability: Float, micRms: Float = -1f, playbackRms: Float = -1f): Action {
     if (stopped) return Action.NONE
-    if (speechProbability >= threshold) {
+    val overEcho = micRms < 0f || playbackRms <= 0f || micRms >= playbackRms * ECHO_LEVEL_RATIO
+    if (speechProbability >= threshold && overEcho) {
       speechMs += chunkMs
       quietMs = 0
     } else if (speechMs > 0) {
@@ -509,6 +515,16 @@ class BargeIn(
     const val CONFIRM_MS = 300
     const val CHUNK_MS = 32
     private const val MAX_GAP_MS = 96
+
+    /** The mic must be at least this fraction of the playback's own level to count as someone talking over it. */
+    const val ECHO_LEVEL_RATIO = 0.25f
+
+    fun rms(a: FloatArray, n: Int = a.size): Float {
+      if (n <= 0) return 0f
+      var s = 0.0
+      for (i in 0 until n) s += a[i] * a[i]
+      return kotlin.math.sqrt(s / n).toFloat()
+    }
 
   }
 }

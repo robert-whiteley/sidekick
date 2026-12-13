@@ -648,7 +648,7 @@ object MicLoop {
         val speechP =
           if (probVad != null && ptt == null && (talking || questionMode)) vadFailures.guard(-1f, { Log.w(TAG, "speech check skipped a frame", it) }) { probVad.compute(probWindow.next(samples)) } else -1f
         if (talking && speechP >= 0f && engine != null && !bargedIn) {
-          val action = barge.feed(speechP)
+          val action = barge.feed(speechP, BargeIn.rms(samples), Voice.playbackLevel())
           val owner = OwnerVoice.centroid
           when (ownerGate.feed(action, barge.ducked(), speechP >= TurnEnd.SPEECH, samples, owner != null)) {
             OwnerBarge.Step.STOP -> bargeIn("no owner voice yet")
