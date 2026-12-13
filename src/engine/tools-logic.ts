@@ -581,7 +581,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'reminder',
     // Not for waking me or ringing at a clock time (that is alarm): a weekday "wake me up" became a PM reminder (h2h D06).
-    desc: 'remind me of something once, with a notification at a time, or a to-do (if it repeats, or you are to do or tell me something then, that is routine)',
+    desc: 'remind me of something with a notification at a time, or a to-do (if you are to do or tell me something then, that is routine)',
     kind: 'action',
     args: {
       what: req('what to do'),
@@ -589,7 +589,7 @@ export const TOOLS: ToolSpec[] = [
       repeat: oneOf(
         ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'],
         false,
-        'only when it repeats; left out for once',
+        'if it repeats',
       ),
     },
   },
@@ -623,7 +623,7 @@ export const TOOLS: ToolSpec[] = [
     // todo_list or delete_event sent reminder deletes to the calendar instead, and "; list or
     // delete them" after the line cost 3 of the 202 (30 Nov). Setting one up and deleting wait
     // for a card (routines-tool.ts).
-    desc: 'my routines: you carry out an instruction for me later, or again and again on a schedule that repeats (every day, weekdays, each Monday; e.g. tell me the weather every morning, read out messages from someone), or show or delete them',
+    desc: 'my routines: you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, read out messages from someone), or show or delete them',
     kind: 'action',
     args: {
       do: oneOf(['add', 'show', 'delete'], true),
@@ -1152,7 +1152,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do or if it can (“Can you…?”), how its own buttons, screens and features work, what a setting does or which to change for a goal (battery, speed), where its data goes or what stays private, or its own state: version, updates, what’s new, models, storage use, permissions, what it just showed',
+    desc: 'a question about Sidekick itself: what it can do or if it can (“Can you…?”), how its own buttons, screens and features work, what a setting does or which to change for a goal (battery, speed), or its own state: version, updates, what’s new, models, storage use, permissions, what it just showed',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
