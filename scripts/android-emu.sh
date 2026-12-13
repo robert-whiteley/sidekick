@@ -578,7 +578,7 @@ flow_live_info() {
   ask 'What phase is the moon in tonight?' || return 1
   shot live_info_moon
   has 'The moon today is' || { note 'moon: no phase'; fail=1; }
-  ask 'What is 4pm in London in Tokyo?' || return 1
+  ask 'If it is 4pm in London, what time is it in Tokyo?' || return 1
   shot live_info_zone
   has '16:00 in London is' || { note 'zone: no conversion'; fail=1; }
   ask 'What is trending right now?' || return 1
