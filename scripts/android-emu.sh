@@ -706,10 +706,21 @@ flow_screen_text() {
   # A known app screen, then the tile.
   A shell "am start -a android.settings.DEVICE_INFO_SETTINGS" >/dev/null
   sleep 5
-  A shell cmd statusbar add-tile "$tile" >/dev/null 2>&1 || true
-  A shell cmd statusbar click-tile "$tile" >/dev/null 2>&1 || true
-  sleep 10
+  # Add the tile to Quick Settings (Android 13+), open the panel and tap it.
+  note "add-tile: $(A shell cmd statusbar add-tile "$tile" 2>&1 | tr '\n' ' ')"
+  sleep 2
+  A shell cmd statusbar expand-settings >/dev/null 2>&1 || true
+  sleep 3
+  shot screen_text_qs
+  if has '^Read my screen$'; then
+    tap '^Read my screen$' || true
+  else
+    note 'the Read my screen tile is not in Quick Settings'
+    A shell cmd statusbar click-tile "$tile" >/dev/null 2>&1 || true
+  fi
+  sleep 12
   shot screen_text_read
+  A shell dumpsys window | grep -a 'mCurrentFocus' | grep -q "$PKG" || { note 'the tile did not open Sidekick'; fail=1; }
   has 'Device name|Android version|Model|emulated|Build number' || { note 'the About page text was not read'; fail=1; }
   # Back to the default: Android's switch off again; nothing more is read.
   A shell settings put secure enabled_accessibility_services ''
