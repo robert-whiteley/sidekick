@@ -82,10 +82,9 @@ export type ScreenDo = (typeof SCREEN_DOS)[number];
 export const SCREEN_TOOL: ToolSpec = {
   name: 'screen_text',
   desc:
-    'what is on my screen now (the screenshot that comes with the request, or the app in ' +
-    'front): read_aloud reads it out loud to me; answer finds exact text on it, or summarises ' +
-    'or translates it; extract lists the dates, addresses, tracking and phone numbers on it; ' +
-    'reply drafts a reply to the message or chat on it',
+    'my screen (screenshot or app in front): read_aloud reads it out; ' +
+    'answer finds text, summarises, translates; extract lists dates, addresses, ' +
+    'tracking, phone numbers; reply drafts a reply',
   kind: 'info',
   args: {
     do: {
@@ -94,10 +93,7 @@ export const SCREEN_TOOL: ToolSpec = {
       required: true,
       // In the arguments only (the sorter reads the line above): asked for the order number on
       // the page, the first reply had no "do" and the retry said read_aloud (cloud bench, 29 Nov).
-      desc:
-        'read_aloud only when asked to read it out or aloud; extract to pull out dates, addresses, ' +
-        'tracking numbers or phone numbers; reply to write a reply to the message; answer for any ' +
-        'other question about it',
+      desc: 'read_aloud only if asked to read it out; extract for dates or numbers; reply to write a reply; else answer',
     },
   },
 };

@@ -229,6 +229,15 @@ export const INTERNAL_KEYS: Partial<Record<keyof Settings, string>> = {
   measuredVoiceFirstSoundMs: 'measured voice start-up',
   cameraBackLens: "the camera's lens, chosen with its own buttons or by asking",
   cameraZoom: "the camera's zoom, chosen with its own buttons or by asking",
+  // "Read the screen text" (ADR 15): consent and its switches are given only on their own screen
+  // (Settings > Read the screen text, after the disclosure). A voice command, a routine or the agent
+  // never changes them; __tests__/screen-guard-test.ts keeps them out of this registry.
+  screenConsent: 'consent to read the screen text: only the disclosure screen records it',
+  screenMemoryConsent: 'consent to remember the screen text: only its own disclosure records it',
+  screenMemory: 'the screen memory switch: its own page, behind its own disclosure',
+  screenExcluded: 'apps never read: edited on the screen text page',
+  screenRetentionDays: 'how long screen text is kept: chosen on the screen text page',
+  screenInBackup: 'whether screen text is in backups and export: chosen on its own page',
 };
 
 // --- Every setting ---

@@ -13,7 +13,6 @@ import { Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
 import { errorLabel } from '@/engine/log';
-import { getSettings } from '@/engine/settings';
 import { getDb } from '@/memory/db';
 import { framesVec2Shape } from '@/memory/timeline';
 import {
@@ -118,13 +117,25 @@ function freeBytes(): number {
   }
 }
 
+/**
+ * Whether the user chose to include screen memories. Read from the saved settings directly: the
+ * settings module's start-up pinning must not run (and write) in the middle of a backup.
+ */
+function screenInBackup(): boolean {
+  try {
+    return JSON.parse(SidekickNative.kvGet('settings.v1') ?? '{}').screenInBackup === true;
+  } catch {
+    return false;
+  }
+}
+
 async function pageOf(table: Table, after: number, offset: number) {
   const db = await getDb();
   const by = PAGE_BY[table];
   return by
     ? (
         await db.execute(
-          `SELECT * FROM ${table} WHERE ${by} > ?${backupRowFilter(table, getSettings().screenInBackup === true)} ORDER BY ${by} LIMIT ?`,
+          `SELECT * FROM ${table} WHERE ${by} > ?${backupRowFilter(table, screenInBackup())} ORDER BY ${by} LIMIT ?`,
           [after, ROWS_PER_PART],
         )
       ).rows

@@ -51,7 +51,11 @@ describe('Play policy guards for texts, calls and notifications', () => {
   });
 
   it('has no accessibility service and no code that presses buttons in other apps', () => {
-    expect(manifest).not.toMatch(/AccessibilityService|accessibility/i);
+    // The module's manifest never declares the service: only plugins/with-screen-service.js adds
+    // it, and only for SIDEKICK_A11Y=1 builds (__tests__/screen-build-flag-test.ts). Comments aside.
+    expect(manifest.replace(/<!--[\s\S]*?-->/g, '')).not.toMatch(
+      /AccessibilityService|accessibility/i,
+    );
     const files = [
       ...sourceFiles(join(root, 'modules/sidekick-native/android/src/main')),
       ...sourceFiles(join(root, 'plugins')),

@@ -8,7 +8,7 @@ import {
   disclosureStep,
 } from '@/engine/screen-service-logic';
 import { openAndroidAccessibility, recordConsent } from '@/engine/screen-service';
-import { AppText, Button, makeStyles, space, TextButton } from '@/ui';
+import { AppText, Button, makeStyles, space, TextButton, useInsets, useOnScreen } from '@/ui';
 import { guideText, memoryDisclosure, screenDisclosure } from './disclosure-text';
 
 /**
@@ -25,6 +25,7 @@ export function ScreenDisclosure(props: {
   onClose: (consented: boolean) => void;
 }) {
   const s = useStyles();
+  const inset = useInsets();
   const [step, setStepState] = useState<DisclosureStep>('closed');
   const stepRef = useRef<DisclosureStep>('closed');
   const agreed = useRef(false);
@@ -65,6 +66,12 @@ export function ScreenDisclosure(props: {
   }, [step]);
 
   const guide = guideText();
+  useOnScreen(
+    'modal:screen-disclosure',
+    props.visible &&
+      step !== 'closed' &&
+      'A full-screen notice about reading the screen text is open',
+  );
   return (
     <Modal
       visible={props.visible && step !== 'closed'}
@@ -73,7 +80,7 @@ export function ScreenDisclosure(props: {
       statusBarTranslucent
     >
       <View style={s.page}>
-        <ScrollView contentContainerStyle={s.content}>
+        <ScrollView contentContainerStyle={[s.content, { paddingTop: space.lg + inset.top }]}>
           {step === 'disclosure' ? (
             <>
               <AppText variant="title" accessibilityRole="header">
@@ -92,7 +99,7 @@ export function ScreenDisclosure(props: {
             </>
           ) : null}
         </ScrollView>
-        <View style={s.buttons}>
+        <View style={[s.buttons, { paddingBottom: space.lg + inset.bottom }]}>
           {step === 'disclosure' ? (
             <>
               <Button title={text.agree} variant="filled" onPress={() => send('agree')} />
@@ -112,6 +119,6 @@ export function ScreenDisclosure(props: {
 
 const useStyles = makeStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
-  content: { padding: space.lg, gap: space.md, paddingTop: space.xxxl },
+  content: { padding: space.lg, gap: space.md },
   buttons: { padding: space.lg, gap: space.sm },
 }));
