@@ -99,7 +99,7 @@ def read_views(path):
     return ranked
 
 
-def build(src, dest, snapshot="", lang="en", views=None, top=0, views_month="", legacy_index=False):
+def build(src, dest, snapshot="", lang="en", views=None, top=0, views_month="", legacy_index=False, probe=()):
     ranked = read_views(views) if views else None
     if os.path.exists(dest):
         os.remove(dest)
@@ -115,6 +115,10 @@ def build(src, dest, snapshot="", lang="en", views=None, top=0, views_month="", 
     count = 0
     for title, text in articles(src):
         title = (title or "").strip()
+        if title in probe:  # a check that well-known pages are not lost on the way
+            body = enc.opening(text or "")
+            print(f"probe {title!r}: views {ranked.get(title) if ranked else None}, "
+                  f"opening {len(body)} chars, kept {enc.keep(title, body)}", file=sys.stderr, flush=True)
         if not title or title in seen or (ranked is not None and title not in ranked):
             continue
         body = enc.opening(text or "")
@@ -161,10 +165,11 @@ if __name__ == "__main__":
     ap.add_argument("out")
     ap.add_argument("--views")
     ap.add_argument("--top", type=int, default=0)
+    ap.add_argument("--probe", default="", help="titles to report on while reading, commas between")
     ap.add_argument("--snapshot", default="")
     ap.add_argument("--lang", default="en")
     ap.add_argument("--views-month", default="")
     ap.add_argument("--legacy-index", action="store_true", help="the encyclopedia script's full index")
     a = ap.parse_args()
-    n = build(a.articles, a.out, a.snapshot, a.lang, a.views, a.top, a.views_month, a.legacy_index)
+    n = build(a.articles, a.out, a.snapshot, a.lang, a.views, a.top, a.views_month, a.legacy_index, tuple(t for t in a.probe.split(",") if t))
     print(f"{n} articles, {os.path.getsize(a.out)} bytes")

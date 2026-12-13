@@ -77,7 +77,7 @@ jobs:
           curl -fsSL --retry 5 --retry-all-errors "$url" | bzcat \
             | python3 scripts/wiki-top-views.py "$LANG_CODE.wikipedia" "$((TOP * 3 / 2))" > top.tsv
           wc -l top.tsv; head -5 top.tsv
-          grep -nE '^(Paris|Water|Cat|Earth|London|Moon|Japan|Photosynthesis|France)\t' top.tsv || true
+          grep -nE $'^(Paris|Water|Cat|Earth|London|Moon|Japan|Photosynthesis|France)\t' top.tsv || true
       - name: Build
         run: |
           set -o pipefail
@@ -89,8 +89,9 @@ jobs:
           else
             out="packs-wikipedia-$LANG_CODE-$SNAPSHOT-top$TOP.sqlite"
             python3 scripts/build-wikipedia-pack.py "hf:wikimedia/wikipedia:$SNAPSHOT.$LANG_CODE" "$out" \
-              --views top.tsv --top "$TOP" --snapshot "$SNAPSHOT" --lang "$LANG_CODE" --views-month "$MONTH" \
-              2>&1 | tail -20 | tee built.txt
+              --views top.tsv --top "$TOP" --probe "Paris,Water,Cat,Earth,London,Moon,Japan,Photosynthesis,France" --snapshot "$SNAPSHOT" --lang "$LANG_CODE" --views-month "$MONTH" \
+              2>&1 | tee full.log | tail -20 | tee built.txt
+            grep "^probe " full.log | tee -a built.txt || true
           fi
           echo "built in $(( $(date +%s) - start )) s" | tee -a built.txt
           ls -l "$out" | tee -a built.txt
