@@ -586,11 +586,7 @@ export const TOOLS: ToolSpec[] = [
     args: {
       what: req('what to do'),
       when: s('time words, or empty for a to-do'),
-      repeat: oneOf(
-        ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'],
-        false,
-        'if it repeats',
-      ),
+      repeat: oneOf(['daily', 'weekdays', 'weekly', 'monthly', 'yearly'], false, 'if it repeats'),
     },
   },
   {
