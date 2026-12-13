@@ -72,8 +72,8 @@ export function holidaysTool(a: Record<string, unknown>, now: Date): InfoOutcome
 
 export type Here = { pos: { lat: number; lon: number }; label: string | null };
 
-/** The day asked, as a date; today when nothing is said. Null when it can't be read. */
-function dayAsked(said: string, now: Date): Date | null {
+/** The day asked, as a date; today when nothing is said or the words name no date. */
+function dayAsked(said: string, now: Date): Date {
   if (!said.trim()) return now;
   let monthFirst = false;
   try {
@@ -82,12 +82,12 @@ function dayAsked(said: string, now: Date): Date | null {
     // No region: day first.
   }
   const r = readDate(said, now, 'future', monthFirst);
-  return r && r.kind === 'date' ? r.date : null;
+  // Words that name no date ("tonight", "this evening") mean the day the phone is on.
+  return r && r.kind === 'date' ? r.date : now;
 }
 
 export function sunMoonTool(a: Record<string, unknown>, now: Date, here: Here | null): InfoOutcome {
   const day = dayAsked(str(a.day), now);
-  if (!day) return say(`I couldn't tell which day you mean by "${str(a.day)}".`);
   const dayName = day.toDateString() === now.toDateString() ? 'today' : `on ${dayText(day)}`;
   if (a.what === 'moon') {
     const noon = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 12);

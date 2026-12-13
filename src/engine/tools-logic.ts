@@ -1065,9 +1065,9 @@ export const TOOLS: ToolSpec[] = [
     desc: 'the time now, here or in another city or country; a clock time converted to another place',
     kind: 'info',
     args: {
-      place: s('a city or country the request names; leave out when it names none (the time here)'),
-      at: s('clock time to convert'),
-      from: s('its place; empty: here'),
+      place: s('the place whose time is wanted; leave out when it names none (the time here)'),
+      at: s('a clock time given, to convert'),
+      from: s('the place that clock time is in; empty: here'),
     },
   },
   {
