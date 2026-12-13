@@ -45,7 +45,7 @@ jobs:
           ls -l articles.parquet
       - name: Build
         run: |
-          python3 -m pip install --quiet pyarrow==18.1.0
+          python3 -m pip install --quiet --only-binary=:all: 'pyarrow>=22'
           python3 scripts/build-encyclopedia.py articles.parquet "encyclopedia-simple-$SNAPSHOT.sqlite" "$SNAPSHOT" | tee built.txt
           sha256sum "encyclopedia-simple-$SNAPSHOT.sqlite" | tee -a built.txt
           python3 - "encyclopedia-simple-$SNAPSHOT.sqlite" <<'EOF' | tee -a built.txt

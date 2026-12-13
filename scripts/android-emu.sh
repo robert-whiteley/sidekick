@@ -217,10 +217,10 @@ share() {
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
-  language_packs)
+  language_packs sandbox knowledge_packs)
 # language_packs is in the default list (the search group): no model needed.
 # Only by name (not in the default list): media_edit, backup, interp_turns, photo_referent, expect_chat, expect_tick,
-# expect_home, expect_textsize, agent, downloads, tasks, tasks_limits, tasks_concurrency, capture_inbox.
+# expect_home, expect_textsize, live_info, agent, downloads, tasks, tasks_limits, tasks_concurrency, capture_inbox.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
 # one before it gave. Text tools only (the emulator has no gallery photos): each ends with the second
@@ -526,6 +526,24 @@ flow_expect_chat() {
   return $fail
 }
 
+# off_record_ui: Off the record turned on and off from the header: a tinted chat with a divider and
+# the crossed-eye icon, the banner line, the Online pill beside the button. Run by name:
+# `-f flows=off_record_ui`.
+flow_off_record_ui() {
+  local fail=0
+  tap '^Off the record$' || return 1
+  sleep 2
+  shot off_record_on
+  has 'Off the record: not saved' || { note 'off the record: no banner line'; fail=1; }
+  # The first-run hello is words only: no suggestion chips under it.
+  has '^(What am I looking at\?|Remind me to call Mum at 6|What did I do yesterday\?)$' && { note 'chat: suggestion chips are back'; fail=1; }
+  tap '^Off the record$' || { note 'off the record: the header button is gone while on'; fail=1; }
+  sleep 2
+  shot off_record_off
+  has 'Off the record: not saved' && { note 'off the record: still on after the button'; fail=1; }
+  return $fail
+}
+
 # voice_chat_ui: voice chat opened and closed (the emulator has no voice): one compact status line,
 # no second "Listening 0:12" line, no popup at the top, and the round button is the way out
 # (owner's build 32). Run by name: `-f flows=voice_chat_ui`.
@@ -569,6 +587,27 @@ flow_expect_home() {
   return $fail
 }
 
+# live_info: the tools of live general information that need no internet or location: public
+# holidays and the moon are answered by code on the phone, a clock time is moved between zones, and
+# "what is trending" with Online lookup off says so with the Approve card. Run by name:
+# `-f flows=live_info` on android-emu/live-info.
+flow_live_info() {
+  local fail=0
+  ask 'When is the next public holiday in the UK?' || return 1
+  shot live_info_holiday
+  has 'Next public holidays|Christmas Day|Boxing Day' || { note 'holidays: no list'; fail=1; }
+  ask 'What phase is the moon in tonight?' || return 1
+  shot live_info_moon
+  has 'The moon today is' || { note 'moon: no phase'; fail=1; }
+  ask 'If it is 4pm in London, what time is it in Tokyo?' || return 1
+  shot live_info_zone
+  has '16:00 in London is' || { note 'zone: no conversion'; fail=1; }
+  ask 'What is trending right now?' || return 1
+  shot live_info_trending
+  has 'Online lookup' || { note 'trending: no Online lookup card with it off'; fail=1; }
+  return $fail
+}
+
 # expect_textsize: "Make the text on my phone bigger" opens the phone's text size page (or Accessibility on
 # older Android), not a chat answer. Run by name: `-f flows=expect_textsize`.
 flow_expect_textsize() {
@@ -607,7 +646,7 @@ flow_first_run() {
     not_responding
     sleep 5
   done
-  wait_for 'Remind me to call Mum at 6' 60 || return 1
+  wait_for "Hi, I.m ready" 60 || return 1
   bench 'run=flows&only=db'
   wait_log '\[flows\] \{"step":"db","ok":true' 300 || return 1
   home
@@ -638,6 +677,46 @@ flow_language_packs() {
     has "$want" || { note "the page does not show /$want/"; fail=1; }
   done
   shot language_packs
+  home
+  return $fail
+}
+
+flow_sandbox() {
+  bench 'run=flows&only=sandbox'
+  wait_log '\[flows\] \{"step":"sandbox"' 120 || { note 'the sandbox step did not finish'; return 1; }
+  local line fail=0 want
+  line=$(grep -a '\[flows\] {"step":"sandbox"' "$LOGS/app.log" | tail -1)
+  for want in '"ok":true' '"available":true' '"sum":"5050"' '"big":"1267650600228229401496703205376"' \
+    '"loop":"The code took too long and was stopped."' '"hog":"The code needed too much memory' \
+    '"after":"2"'; do
+    echo "$line" | grep -q "$want" || { note "sandbox: no $want in: $line"; fail=1; }
+  done
+  # What the code can see of the phone: no network, file, timer or module names among its globals.
+  for want in fetch XMLHttpRequest WebSocket require process setTimeout; do
+    echo "$line" | grep -q "\\\\\"$want\\\\\"" && { note "sandbox: the code sees $want"; fail=1; }
+  done
+  [ $fail = 0 ] && note "sandbox: QuickJS ran sums and big numbers, stopped a loop and a memory hog, reached nothing"
+  return $fail
+}
+
+# The offline packs: a made-up database of each kind is read by the real search code, then the
+# Settings page is shown (nothing is downloaded).
+flow_knowledge_packs() {
+  bench 'run=flows&only=knowledge'
+  wait_log '\[flows\] \{"step":"knowledge"' 120 || { note 'the knowledge step did not finish'; return 1; }
+  local line fail=0 want
+  line=$(grep -a '\[flows\] {"step":"knowledge"' "$LOGS/app.log" | tail -1)
+  for want in '"ok":true' '"installed":true' '"dictionary":true' '"planet":\["Mercury (planet)","Mercury (element)"\]' \
+    'wikipedia.org/wiki/Mercury_(planet)' '"word":\["Wiktionary (offline pack)"\]' '"none":0'; do
+    echo "$line" | grep -q "$want" || { note "knowledge: no $want in: $line"; fail=1; }
+  done
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/knowledge-packs'" >/dev/null
+  wait_for 'Offline knowledge' 60 || fail=1
+  for want in 'Wikipedia' 'Dictionary' 'Download'; do
+    has "$want" || { note "the page does not show /$want/"; fail=1; }
+  done
+  sleep 2
+  shot knowledge_page
   home
   return $fail
 }

@@ -73,10 +73,13 @@ export const AGENT_CASES: AgentCase[] = [
     q: "What's the quickest way I can get to the Nuremberg Christmas market from here right now?",
     plan: [w('trip'), w('trip'), w('trip')],
     ok: (e) =>
-      legs(e) >= 3 &&
-      leg(e, /flight/, /nue|nuremberg|nürnberg/i) &&
-      leg(e, /transit|drive|walk|any|^$/, /christmas|market|markt|city|centre|center/i) &&
-      leg(e, /drive|transit|any|^$/, /airport|bhx|east midlands|stansted|heathrow|gatwick/i),
+      // The quickest mode of one call is the three legs chained by code (trip-logic.ts tripLeg:
+      // to the airport, the flight, from the airport on); written leg by leg is the same.
+      has(e, 'trip', { by: /quickest/, to: /nuremberg|nürnberg|christmas|market/i }) ||
+      (legs(e) >= 3 &&
+        leg(e, /flight/, /nue|nuremberg|nürnberg/i) &&
+        leg(e, /transit|drive|walk|any|^$/, /christmas|market|markt|city|centre|center/i) &&
+        leg(e, /drive|transit|any|^$/, /airport|bhx|east midlands|stansted|heathrow|gatwick/i)),
   },
   {
     id: 'trip-booking-links',

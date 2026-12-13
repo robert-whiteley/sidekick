@@ -152,7 +152,7 @@ describe('iPhone texts', () => {
     expect(help).not.toMatch(/Listen|Live memory|alarms and timers,/);
     expect(help).toMatch(/live camera off/);
     expect(help).toMatch(/sees only while the app is open and records nothing/);
-    const first = [introMessage().text, ...introMessage().tries, ...EXPLAINER.map((e) => e.body)];
+    const first = [introMessage().text, ...EXPLAINER.map((e) => e.body)];
     const features = phoneFeatures(readDeviceProfile()).flatMap((f) => [f.name, f.why ?? '']);
     expect(androidOnly([help, ...first, ...features])).toEqual([]);
   });

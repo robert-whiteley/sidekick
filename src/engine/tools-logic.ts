@@ -724,7 +724,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'app_search',
-    desc: 'search inside an app or the web',
+    desc: 'search inside an app or the web; show or find places on the map',
     kind: 'action',
     args: {
       app: oneOf(
@@ -1031,7 +1031,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'calculate',
-    desc: 'work out a sum exactly (+ - * / ^ % sqrt and brackets)',
+    desc: 'work out one sum exactly (+ - * / ^ % sqrt and brackets)',
     kind: 'info',
     args: { expression: req('the sum in symbols, e.g. (17*23)+4 or 15%*240') },
   },
@@ -1051,7 +1051,7 @@ export const TOOLS: ToolSpec[] = [
     // The phone works the weekday out; the model's own guess was a day off ("25 December 2026
     // is a Thursday", a Friday) and gave a weekday to 29 February 2025 (phone, vc16, 1 Dec).
     name: 'date',
-    desc: "today's date, which weekday any date is (or whether the date exists), the date some days or months before or after a date (a notice period, a lease), days until or since a date I give (not a person’s birthday), leap years, days in a month",
+    desc: "today's date, which weekday any date is (or whether the date exists), the date some days or months before or after a date (a notice period, a lease), days until or since a date I give (not a person’s birthday), leap years, days in a month (not which days are holidays)",
     kind: 'info',
     args: {
       ask: oneOf(
@@ -1068,11 +1068,60 @@ export const TOOLS: ToolSpec[] = [
     },
   },
   {
-    name: 'time_in',
-    desc: 'the time now, here or in another city or country',
+    // Offered last among the exact-work tools: calculate, convert and date are tried first. The
+    // model writes the code; the phone runs it in a sandbox with no network or files (sandbox.ts).
+    name: 'run_js',
+    desc: 'exact work that is more than one sum: counting, primes, sequences, the digits of a big power, a whole list of numbers, dates or units; you write a few lines of JavaScript and the phone runs them',
     kind: 'info',
     args: {
-      place: s('a city or country the request names; leave out when it names none (the time here)'),
+      code: req('JavaScript; its last expression is the answer'),
+    },
+  },
+  {
+    name: 'time_in',
+    desc: 'the time now, here or in another city or country; a clock time converted to another place',
+    kind: 'info',
+    args: {
+      place: s('the place the time is wanted in; leave out when it names none (the time here)'),
+      at: s('a clock time given, to convert, as said with its place'),
+    },
+  },
+  {
+    // Read from the offline rules in holidays-logic.ts: no list is downloaded.
+    name: 'holidays',
+    desc: 'public and bank holidays: when one falls, the next ones (known on the phone, not a lookup)',
+    kind: 'info',
+    args: {
+      country: s('empty: here'),
+      name: s('the holiday'),
+      year: num(1900, 2200),
+    },
+  },
+  {
+    // Worked out on the phone from the position and the date (sky-logic.ts).
+    name: 'sun_moon',
+    desc: 'sunrise or sunset time at any place, how long the day is, the moon phase (not the forecast)',
+    kind: 'info',
+    args: {
+      what: oneOf(['sun', 'moon'], true),
+      place: s('town; empty: here'),
+      day: s('a date or weekday the request names; empty: today'),
+    },
+  },
+  {
+    // Online lookup only, and only when asked: no polling (live-info.ts).
+    name: 'trending',
+    desc: 'what is trending or most read now (not the news)',
+    kind: 'info',
+    args: {},
+  },
+  {
+    name: 'alerts',
+    desc: 'severe-weather warnings and watches, earthquakes (not the forecast)',
+    kind: 'info',
+    args: {
+      what: oneOf(['weather', 'earthquakes'], true),
+      place: s('town; empty: here'),
     },
   },
   {
@@ -1378,6 +1427,9 @@ export function catalogText(tools: ToolSpec[]): string {
     })
     .join('\n');
 }
+
+/** The most the model may write to fill a tool's arguments: a few lines of code take more than a name. */
+export const fillTokens = (tool: string) => (tool === 'run_js' ? 400 : 140);
 
 export const ROUTER_SYSTEM =
   "You pick the phone assistant's tool for a request. Reply with one JSON object only, no other text.";

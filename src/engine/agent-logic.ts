@@ -102,6 +102,7 @@ const SHORT: Record<string, string> = {
   research: 'web research report',
   recap: 'summary of a time span or topic from memory',
   calculate: 'exact sums',
+  run_js: 'exact work that needs code (lists, big numbers, many dates)',
   convert: 'units and money',
   date: 'dates, weekdays, days between',
   navigate: 'start live directions to one place',
@@ -267,6 +268,12 @@ const LIBRARY: Example[] = [
       '{"tool":"trip","do":"Public transport from the school to Gatwick"}',
     ],
   ),
+  // Several kinds of errand in one request: one links step for each kind, in the order asked.
+  ex('Find me a hotel in Seville for Saturday night, a tapas place nearby, and flamenco tickets', [
+    '{"tool":"links","do":"A hotel in Seville for Saturday night"}',
+    '{"tool":"links","do":"A tapas restaurant in Seville"}',
+    '{"tool":"links","do":"Tickets for a flamenco show in Seville"}',
+  ]),
 ];
 
 const OBSERVED: string[][] = [
@@ -290,6 +297,11 @@ const OBSERVED: string[][] = [
   ['"Reminder set"'],
   ['"Drive: link ready"', '"Flights: links ready"', '"Public transport: link ready"'],
   ['"Drive: link ready"', '"Walk: link ready"', '"Public transport: link ready"'],
+  [
+    '"Hotels in Seville: links ready"',
+    '"Restaurants in Seville: links ready"',
+    '"Events: links ready"',
+  ],
 ];
 
 export const AGENT_LIBRARY: Example[] = LIBRARY.map((e, i) => ({ ...e, obs: OBSERVED[i] }));
@@ -643,3 +655,22 @@ export const isYes = (reply: string) => /^\W*yes\b/i.test(reply.trim());
 /** What a step that could not run says. */
 export const MISSING_LINE = (step: PlanStep) =>
   `I found nothing for “${step.do.replace(/\{\d+\}/g, '…').slice(0, 80)}”, so I stopped there.`;
+
+/** Words that begin a part of a request: what is asked of the assistant ("find", "book", ...). */
+const ASKS =
+  /^(?:please\s+)?(?:also\s+)?(?:find|book|get|compare|show|buy|order|check|plan|tell|look|search|reserve|send|text|call|collect|post|pick|drive|park|charge|stream|watch|make|set|add|remind|navigate|take|work|give|list|arrange|sort|organi[sz]e|grab|fetch|ring|email|message|write|schedule|cancel|pay|print|download|share|open|play)\b/i;
+
+/**
+ * How many things a request asks for, counted by the code from its words: the pieces between
+ * "and", "then", "afterwards", commas and colons that each begin with something to do ("Book a
+ * table ... and find where to stream Dune" is two). A floor under the sorter's own count, which
+ * names one word for two parts when both are the same kind of thing (two links searches).
+ */
+export function requestParts(question: string): number {
+  const pieces = question
+    .split(/\s*(?:[,;:]|\band then\b|\bthen\b|\bafterwards?\b|\band\b)\s+/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const n = pieces.filter((p) => ASKS.test(p)).length;
+  return Math.min(n, MAX_STEPS);
+}

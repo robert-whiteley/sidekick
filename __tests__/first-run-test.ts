@@ -39,6 +39,6 @@ test('mobile data off: waits for Wi-Fi without asking', () => {
   });
 });
 
-test('intro message offers three things to try', () => {
-  expect(introMessage().tries).toHaveLength(3);
+test('the intro message is words only: no suggestion chips', () => {
+  expect(Object.keys(introMessage())).toEqual(['text']);
 });

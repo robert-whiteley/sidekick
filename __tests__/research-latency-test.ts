@@ -122,6 +122,16 @@ test('news searches still go one after another (GDELT: one request per 5 s)', as
 });
 
 describe('ReadPlan', () => {
+  it('tries a list of wishes best first and falls back to any result', () => {
+    const plan = new ReadPlan<string>(6);
+    plan.add(['wiki-off', 'site-on', 'wiki-on'], 0, () => false);
+    const on = (x: string) => x.endsWith('-on');
+    const site = (x: string) => x.startsWith('site');
+    expect(plan.next(9, 9, [(x) => on(x) && site(x), on])).toBe('site-on');
+    expect(plan.next(9, 9, [(x) => on(x) && site(x), on])).toBe('wiki-on');
+    expect(plan.next(9, 9, [on])).toBe('wiki-off');
+  });
+
   const isWiki = (x: string) => x.startsWith('w');
   test('the order reads waited for: first results of each search, then the second', () => {
     const plan = new ReadPlan<string>(6);
