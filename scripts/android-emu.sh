@@ -625,7 +625,7 @@ flow_first_run() {
     not_responding
     sleep 5
   done
-  wait_for 'Remind me to call Mum at 6' 60 || return 1
+  wait_for "Hi, I.m ready" 60 || return 1
   bench 'run=flows&only=db'
   wait_log '\[flows\] \{"step":"db","ok":true' 300 || return 1
   home
