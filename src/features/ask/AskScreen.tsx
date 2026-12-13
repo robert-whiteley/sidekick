@@ -1063,18 +1063,10 @@ export function AskScreen({
         // Android, once: "Make Sidekick your phone's assistant" (the only thing offered after
         // install; other permissions are asked when first needed).
         offerAssistant(Platform.OS, SidekickNative);
-        // The first open after setup: a short hello with three things to try.
+        // The first open after setup: a short hello (words only, no suggestion chips).
         const intro = takeIntroMessage();
         if (!intro) return;
-        notices.post(
-          {
-            key: INTRO_NOTICE,
-            kind: 'decision',
-            text: intro.text,
-            actions: intro.tries.map((t, i) => ({ label: t, id: String(i) })),
-          },
-          (id) => askRef.current(intro.tries[Number(id)]),
-        );
+        notices.post({ key: INTRO_NOTICE, kind: 'info', text: intro.text });
       });
   }, []);
 

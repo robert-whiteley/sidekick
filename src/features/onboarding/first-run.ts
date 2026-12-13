@@ -33,13 +33,12 @@ export function firstRunStep(o: {
   return { step: 'ask-mobile', wifiOnly: true };
 }
 
-export type IntroMessage = { text: string; tries: string[] };
+export type IntroMessage = { text: string };
 
-/** The first message in the chat once Sidekick is ready. Tries are tappable questions. */
+/** The first message in the chat once Sidekick is ready: words only, no suggestion chips. */
 export function introMessage(): IntroMessage {
   return {
     text: platformText('introText'),
-    tries: ['What am I looking at?', 'Remind me to call Mum at 6', 'What did I do yesterday?'],
   };
 }
 
