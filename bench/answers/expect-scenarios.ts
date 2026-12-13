@@ -101,6 +101,8 @@ export type Turn = {
    * scored. Without it the model answers and the turn is scored.
    */
   said?: string;
+  /** The tool that did this earlier turn (it is listed in the recent actions with its way back). */
+  tool?: string;
   /** Pictures sent with the request (fixtures: skyline, house, coats, room, receipt, sign, chat, street). */
   photos?: string[];
   /** A screenshot of the screen comes with the request (the assist gesture). */
