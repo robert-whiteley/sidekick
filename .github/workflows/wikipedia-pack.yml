@@ -29,6 +29,9 @@ on:
       top:
         description: 'How many of the most-read articles'
         default: '100000'
+      build:
+        description: 'Build number of the release (a rebuilt file gets the next one: a published release is never replaced)'
+        default: '2'
       measure:
         description: 'Measure only: build every article, do not publish'
         type: boolean
@@ -48,6 +51,7 @@ jobs:
       contents: write # only used by the publish step
     env:
       LANG_CODE: ${{ inputs.lang || 'en' }}
+      BUILD: ${{ inputs.build || '2' }}
       SNAPSHOT: ${{ inputs.snapshot || '20231101' }}
       MONTH: ${{ inputs.views_month || '2026-11' }}
       TOP: ${{ inputs.top || '100000' }}
@@ -59,7 +63,7 @@ jobs:
       - name: Check the inputs
         run: |
           case "$LANG_CODE" in *[!a-z-]*|'') echo "bad lang"; exit 1;; esac
-          case "$SNAPSHOT$TOP" in *[!0-9]*|'') echo "snapshot and top must be numbers"; exit 1;; esac
+          case "$SNAPSHOT$TOP$BUILD" in *[!0-9]*|'') echo "snapshot and top must be numbers"; exit 1;; esac
           case "$MONTH" in [0-9][0-9][0-9][0-9]-[0-9][0-9]) ;; *) echo "month must be YYYY-MM"; exit 1;; esac
       - name: Free disk space
         run: |
@@ -143,7 +147,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="packs-wikipedia-$LANG_CODE-$SNAPSHOT-top$TOP"
+          tag="packs-wikipedia-$LANG_CODE-$SNAPSHOT-top$TOP-b$BUILD"
           if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
             echo "$tag is already published: left as it is" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
