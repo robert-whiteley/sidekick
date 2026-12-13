@@ -4,14 +4,15 @@ photo is used, nothing to license.
 
     python3 -I bench/llm/twophotos_photos.py OUT_DIR
 
-Writes OUT_DIR/photos/{skyline,house,coats}.jpg.
+Writes OUT_DIR/photos/{skyline,house,coats,street_de,field}.jpg (street_de: where-is-this with
+German signs; field: nothing to tell where).
 """
 
 import random
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H = 1024, 768
 
@@ -82,10 +83,61 @@ def coats():
     return img.filter(ImageFilter.GaussianBlur(0.8))
 
 
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+
+
+def _font(size):
+    try:
+        return ImageFont.truetype(FONT, size)
+    except OSError:
+        return ImageFont.load_default()
+
+
+def street_de():
+    """A street with German signs (a street name, a stop, a bakery) and a tram: where-is-this
+    with clues. Drawn, so there is nothing to license; a real photo may be dropped in its place."""
+    img = Image.new("RGB", (W, H), (150, 190, 225))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 520, W, H], fill=(95, 95, 100))  # road
+    d.line([(0, 600), (W, 600)], fill=(230, 230, 230), width=4)
+    rng = random.Random(3)
+    for i, col in enumerate([(205, 170, 120), (180, 120, 100), (225, 205, 160), (150, 130, 120)]):
+        x0 = i * 256
+        d.rectangle([x0, 160, x0 + 250, 520], fill=col)  # half-timbered fronts
+        d.polygon([(x0 - 6, 160), (x0 + 256, 160), (x0 + 125, 70)], fill=(120, 60, 50))
+        for wy in (200, 330):
+            for wx in (x0 + 24, x0 + 150):
+                d.rectangle([wx, wy, wx + 70, wy + 90], fill=(70, 90, 120))
+        for k in range(5):
+            y = 170 + rng.randint(0, 340)
+            d.line([(x0, y), (x0 + 250, y)], fill=(90, 60, 40), width=3)
+    d.rectangle([30, 420, 270, 470], fill=(250, 250, 250))  # street sign
+    d.text((40, 428), "Königstraße", fill=(20, 40, 120), font=_font(32))
+    d.rectangle([300, 400, 480, 440], fill=(250, 220, 40))  # tram stop
+    d.text((308, 404), "Haltestelle", fill=(30, 30, 30), font=_font(26))
+    d.rectangle([530, 250, 740, 300], fill=(120, 40, 40))  # shop sign
+    d.text((545, 258), "Bäckerei Schmidt", fill=(250, 240, 220), font=_font(24))
+    d.rectangle([760, 430, 1000, 520], fill=(210, 30, 40))  # a tram
+    d.rectangle([775, 445, 985, 480], fill=(190, 220, 240))
+    return img
+
+
+def field():
+    """A green field and a grey sky: no sign, no building, nothing to tell where it is."""
+    img = Image.new("RGB", (W, H), (170, 175, 180))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 420, W, H], fill=(85, 140, 70))
+    rng = random.Random(5)
+    for _ in range(400):
+        x, y = rng.randint(0, W), rng.randint(430, H)
+        d.line([(x, y), (x + rng.randint(-3, 3), y - rng.randint(6, 18))], fill=(60, 120, 50), width=2)
+    return img.filter(ImageFilter.GaussianBlur(1.0))
+
+
 def main():
     out = Path(sys.argv[1]) / "photos"
     out.mkdir(parents=True, exist_ok=True)
-    for name, make in (("skyline", skyline), ("house", house), ("coats", coats)):
+    for name, make in (("skyline", skyline), ("house", house), ("coats", coats), ("street_de", street_de), ("field", field)):
         make().save(out / f"{name}.jpg", quality=90)
 
 
