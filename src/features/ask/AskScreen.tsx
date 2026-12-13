@@ -271,6 +271,9 @@ import { ScreenCrop } from './ScreenCrop';
 import { watchCalls } from '@/engine/call-voice';
 import type { Box } from './screen-crop-logic';
 import { NO_WORDS, screenWords, setScreenNow } from '@/engine/screen-read';
+import { ReadAloud } from '@/engine/read-aloud';
+import type { ReadState } from '@/engine/read-aloud-logic';
+import { ReadAloudBar } from './ReadAloudBar';
 import { DARK, LIGHT } from './theme';
 import { answerKey, MAX_ANSWER_CHARS } from '@/engine/app-intents-logic';
 import { keepFromIntent } from '@/engine/intent-keep';
@@ -528,6 +531,26 @@ export function AskScreen({
   const shootingRef = useRef(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const speaker = useRef<StreamingSpeaker | null>(null);
+  // A screen read aloud with Pause, Back and Skip (engine/read-aloud.ts).
+  const reader = useRef<ReadAloud | null>(null);
+  const [reading, setReading] = useState<ReadState | null>(null);
+  const startReader = (text: string) => {
+    reader.current?.stop();
+    const r = new ReadAloud(
+      text,
+      () => {
+        speaker.current?.stop();
+        const sp = new StreamingSpeaker(true);
+        speaker.current = sp;
+        return sp;
+      },
+      () => getSettings().speechRate ?? 1,
+    );
+    reader.current = r;
+    r.subscribe(setReading);
+    r.start();
+  };
+  useEffect(() => () => reader.current?.stop(), []);
   /** A spoken answer is still being said: background passes are held until the voice is idle. */
   const awaitingVoiceRef = useRef(false);
   const busyRef = useRef(true);
@@ -2516,10 +2539,13 @@ export function AskScreen({
       readBackRef.current = r.readBackId && Platform.OS === 'android' ? r.readBackId : null;
       if (!awaitingVoiceRef.current) setSpeakingId(null);
       if (readBack && !speak) {
-        const rb = new StreamingSpeaker(true);
-        speaker.current = rb;
         if (awaitingVoiceRef.current) setSpeakingId(replyId);
-        rb.finish(r.text);
+        if (r.speakAloud) startReader(r.text);
+        else {
+          const rb = new StreamingSpeaker(true);
+          speaker.current = rb;
+          rb.finish(r.text);
+        }
       } else
         sp.finish(
           r.parts
@@ -2970,11 +2996,8 @@ export function AskScreen({
     setStatus('');
     const id = `a${at}`;
     setMessages((m) => [...m, { id, role: 'assistant', text: words, at }]);
-    speaker.current?.stop();
-    const sp = new StreamingSpeaker(true);
-    speaker.current = sp;
     setSpeakingId(Platform.OS === 'android' ? id : null);
-    sp.finish(words);
+    startReader(words);
   };
 
   // "Pick a part": the box is cut out of the screenshot (a new file) and asked about instead.
@@ -3030,7 +3053,9 @@ export function AskScreen({
         const grab = parseScreenGrab(SidekickNative.kvGet(ASSIST_KEY));
         SidekickNative.kvSet(ASSIST_KEY, null);
         if (!grab) {
-          setStatus("Couldn't read the screen (the app on screen may block it).");
+          setStatus(
+            "Couldn't read the screen (the app on screen may block it, or Read the screen text is off in Settings).",
+          );
           return;
         }
         setScreen(grab);
@@ -3041,6 +3066,7 @@ export function AskScreen({
   );
 
   const mute = () => {
+    reader.current?.stop();
     speaker.current?.stop();
     setSpeakingId(null);
     conversation.current.answered(Date.now());
@@ -3659,6 +3685,17 @@ export function AskScreen({
                 />
               ) : null}
             </>
+          ) : null}
+
+          {reading ? (
+            <ReadAloudBar
+              state={reading}
+              onPause={() => reader.current?.pause()}
+              onResume={() => reader.current?.resume()}
+              onNext={() => reader.current?.next()}
+              onBack={() => reader.current?.back()}
+              onStop={() => reader.current?.stop()}
+            />
           ) : null}
 
           {editingQueued ? (
