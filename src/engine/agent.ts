@@ -41,6 +41,14 @@ export async function planRequest(
 }
 
 /**
+ * A reply asked for after a begun one: the model goes on from it ("links",...) or writes the whole
+ * step again ({"tool":"links",...}, as the bench's model did for every one: prefixed twice, the step
+ * did not parse and a second part of a request was lost, errands 1/4). Either way it is one step.
+ */
+export const begin = (begun: string, reply: string) =>
+  reply.trimStart().startsWith('{') ? reply.trim() : begun + reply;
+
+/**
  * The next single step of a request, given what the steps so far gave (none: the first step; the
  * reply "1" is then a request of one step). A reply that is no step is asked once more, with
  * what was wrong; two bad replies end the run ("done"), never a half-made step. Each choice is a
@@ -70,7 +78,7 @@ export async function nextStep(
     // Once more, with the reply begun for it: it can only go on as a step, so it cannot come
     // back as a placeholder or a sentence (the next best thing to a grammar-constrained reply).
     const begun = '{"tool":"';
-    reply = begun + (await ask(`${prompt} ${begun}`));
+    reply = begin(begun, await ask(`${prompt} ${begun}`));
     next = parseNext(reply, soFar, !!sent);
   }
   // The sorter named as many tools as the request has parts ("trip, links"), and the model says
@@ -82,7 +90,7 @@ export async function nextStep(
   if (next.kind === 'done' && done.length < Math.min(parts, MAX_STEPS)) {
     const begun = '{"tool":"';
     const more = `${prompt.replace(/\nStep \d+:$/, '')}\n(The request has ${parts} parts; ${done.length} done.)\nStep ${done.length + 1}: ${begun}`;
-    const again = begun + (await ask(more));
+    const again = begin(begun, await ask(more));
     const tried = parseNext(again, soFar, !!sent);
     if (tried.kind === 'step') {
       reply = again;

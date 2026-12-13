@@ -1,5 +1,5 @@
 import { requestParts } from '@/engine/agent-logic';
-import { nextStep } from '@/engine/agent';
+import { begin, nextStep } from '@/engine/agent';
 import { askLlm } from '@/engine/llm';
 
 jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
@@ -63,5 +63,12 @@ describe('requestParts', () => {
   it('counts one for one request, however many nouns it joins', () => {
     expect(requestParts('Find me a hotel and a flight to Rome')).toBe(1);
     expect(requestParts('What is the capital of France')).toBe(0);
+  });
+});
+
+describe('begin', () => {
+  it('does not prefix a reply that is a whole step already', () => {
+    expect(begin('{"tool":"', '{"tool":"links","do":"x"}\n')).toBe('{"tool":"links","do":"x"}');
+    expect(begin('{"tool":"', 'links","do":"x"}')).toBe('{"tool":"links","do":"x"}');
   });
 });

@@ -4166,3 +4166,29 @@ Made-up pictures (a skyline at dusk, a red brick house, a door with blue, green,
 - taste, "which one is nicer?": "Photo 1 is nicer. It has a dramatic purple and orange sky, strong vertical lines from the buildings, and a warm, glowing effect from the windows."
 - count, one photo of the coats: "There are four coats visible in the image. They are colored blue, green, yellow, and gray."
 - colours, "Is there a red one, and if not, what colours are they?": "There is no red one in the image. The colors present are blue, green, yellow, and gray."
+
+## Search follow-up: the agent loop's second step and the Lens line (13 Dec 2026, branch claude/search-followup-1213)
+
+Why the loop stopped after one step (read from the next-step replies the bench now prints): the model's
+reply to the re-asked step was a whole step, `{"tool":"links",...}`, and the retry put `{"tool":"` in front of
+it again, so it did not parse and DONE stood. The first reply to "Step 2:" was often the first step again
+(also read as done). A re-asked reply is now one step whether it continues the begun text or repeats it
+(`begin` in `agent.ts`). The sorter's single `trip` for the three-leg errand does enter the loop; with the fix
+it chains three trip steps.
+
+| Bench   | #481 (d0f3800e / 01bfa905) | This branch (27250698)                   |
+| ------- | -------------------------- | ---------------------------------------- |
+| agent   | 30/49 / 27/49              | 29/49 (travel 4/4, errands 2/4, was 1/4) |
+| decide  | 199/229, held out 38/47    | 199/229 (tune 161/182), held out 38/47   |
+| fill    | 412/495                    | 415/495 (389 on the first try)           |
+| context | 99/112                     | 98/112                                   |
+
+The agent total is within the run-to-run spread (27 to 30 across runs); the gain is in the kinds the fix
+targets. ev-trip (the model says `{1}` then repeats the one step) and shop-and-recipe (a second `app_search`
+for the recipe) still end wrong, and dinner-and-film now takes a third links step.
+
+Lens: the expect bench now closes a photo answer through the same `withLensOffer` the app calls. On the
+real model the photo-where answer ends with the offer ("A photo on its own may not settle the place ...").
+The scenario still misses on that run: the model's own words ("I cannot determine the exact location") trip the
+bench's refusal check, and it did not name the Route 42 sign that time (it did in the earlier run).
+expect 139/177.
