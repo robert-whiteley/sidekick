@@ -4216,14 +4216,14 @@ cancelled while compressing); at the ratio of the pack below (0.28) it would be 
 | Pack                                                                         | Articles / entries | Download (.tar.bz2) | On the phone |
 | ---------------------------------------------------------------------------- | ------------------ | ------------------- | ------------ |
 | Wikipedia, 100,000 most-read English articles (views 2026-11, text 20231101) | 100,000            | 43.1 MB             | 154.4 MB     |
-| Wiktionary, English entries (dump 20261201)                                  | 1,397,678          | 82.3 MB             | 258.1 MB     |
+| Wiktionary, English entries (dump 20261201)                                  | 1,308,786          | 79.1 MB             | 251.4 MB     |
 
 Choices: the index drops phrase search and column sizes (`detail=column, columnsize=0`: bm25 over
 words is all the lookup uses), which is most of the saving against the measure; 100,000 articles
 because the 100,000th article is read about 6,400 times a month, beyond that the pack grows for pages almost
 nobody asks about; the full table of top-N sizes was not built. The dataset lacks some long
 pages (Paris, Cat, Earth, Japan were not in the first build), so the build asks the live Wikipedia API for
-the openings of the most-read missing titles (`--gap-fill`: 4,171 of the 8,000 asked for were filled before the API's rate limit and the 20-minute budget). Search time on the runner, one
+the openings of the most-read missing titles (`--gap-fill`: 7,938 of the 8,000 asked for were filled, waiting out the API's rate limit; the build fails unless Paris, Cat, Earth, Japan, Water, Moon, London and France are in). Search time on the runner, one
 query on the 154 MB file: 1 to 4 ms for a word, up to 107 ms to 1.4 s for a question of several common words (the phone is
 slower: to be timed on a Pixel 5, docs/retest/feat-offline-packs.md).
 
@@ -4277,3 +4277,5 @@ real model the photo-where answer ends with the offer ("A photo on its own may n
 The scenario still misses on that run: the model's own words ("I cannot determine the exact location") trip the
 bench's refusal check, and it did not name the Route 42 sign that time (it did in the earlier run).
 expect 139/177.
+
+Dictionary text: the first build showed fragments ("spast of go", "ed-form of wend", doubled commas, empty senses). The real pages use `{{infl of|en|go||spast}}`-style tags and short template names, so the parser now spells tags and short names out, shows anything unknown as "inflected form of" or "form of", tidies punctuation left by removed templates, and drops senses without words (`__tests__/knowledge-pack-build-test.ts`, a sample of template shapes).
