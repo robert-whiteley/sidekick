@@ -53,6 +53,7 @@ FORM_ALIASES = {
     "pastpart of": "past participle of", "past part of": "past participle of", "pp of": "past participle of",
     "pres part of": "present participle of", "presp of": "present participle of",
     "ing form of": "present participle of", "ed form of": "simple past and past participle of",
+    "ing-form of": "present participle of", "ed-form of": "simple past and past participle of", "s-form of": "third-person singular present of",
     "3sg of": "third-person singular present of", "s form of": "third-person singular present of",
     "plural of": "plural of", "pl of": "plural of", "alt form": "alternative form of",
     "alt form of": "alternative form of", "alt of": "alternative form of", "alt spelling": "alternative spelling of",
@@ -71,6 +72,15 @@ TAGS = {
     "f": "feminine", "n": "neuter", "nom": "nominative", "acc": "accusative", "gen": "genitive",
     "dat": "dative", "comd": "comparative", "supd": "superlative", "comp": "comparative", "sup": "superlative",
 }
+
+
+FORM_WORDS = set("""of and or the a plural past present future tense participle simple third person singular
+first second form forms spelling spellings alternative obsolete archaic dated rare informal eye dialect
+dialectal nonstandard misspelling comparative superlative diminutive augmentative abbreviation initialism
+acronym contraction clipping gerund feminine masculine neuter uncommon standard pronunciation short synonym
+letter name verb noun adjective adverb genitive possessive attributive imperative infinitive indicative
+subjunctive passive active continuous perfect progressive agent combining reduplication elongated
+alternate variant common misconstruction nonstandard euphemistic""".split())
 
 
 def _labels(words):
@@ -95,8 +105,19 @@ def _labels(words):
     return f"({out}) " if out else ""
 
 
+SEEN_TEMPLATES = {}
+
+
 def _template(m):
     name, a = _args(m.group(1))
+    SEEN_TEMPLATES[name] = SEEN_TEMPLATES.get(name, 0) + 1
+    # Short names of the "form of" templates, spelled out before anything else reads the name.
+    if name.startswith("en-") and name.endswith(" of"):
+        name = name[3:]
+    name = FORM_ALIASES.get(name, name)
+    g = re.match(r"^([a-z]+)-form of$", name)
+    if g:
+        name = f"{g.group(1)} form of"
     if name in ("lb", "lbl", "label", "lb-lite"):
         return _labels(a[1:])
     if name in ("q", "qual", "qualifier", "qf", "i", "sense", "gloss", "gl", "s"):
@@ -115,9 +136,6 @@ def _template(m):
         return " + ".join(x for x in a[1:] if x)
     if name in ("w", "pedia", "wikipedia"):
         return a[1] if len(a) > 1 and a[1] else (a[0] if a else "")
-    if name.startswith("en-") and name.endswith(" of"):
-        name = name[3:]
-    name = FORM_ALIASES.get(name, name)
     if name == "inflection of" or name == "infl of":
         lemma = a[1] if len(a) > 1 and a[0] and _LANG.match(a[0]) else (a[0] if a else "")
         if len(a) > 2 and _LANG.match(a[0]):
@@ -126,7 +144,11 @@ def _template(m):
         return f"{' '.join(tags)} of {lemma}" if tags else f"inflection of {lemma}"
     if name.endswith(" of") and a:
         word = a[1] if len(a) > 1 and _LANG.match(a[0]) else a[0]
-        return f"{name} {word}"
+        # Only a name made of whole words is shown as it is; any other short name ("spast of")
+        # reads as the plain "form of", never as a fragment.
+        if all(w in FORM_WORDS for w in re.split(r"[ -]", name)):
+            return f"{name} {word}"
+        return f"form of {word}"
     if name in ("abbreviation of", "initialism of", "acronym of", "alternative form of"):
         return ""
     if name in ("senseid", "sid", "ux", "uxi", "usex", "quote", "quote-book", "quote-web", "syn", "ant",
@@ -271,7 +293,11 @@ def build(src, dest, snapshot=""):
         """
     )
     n = 0
+    show = set(filter(None, os.environ.get("SHOW_PAGES", "").split(",")))
     for title, wikitext in pages(src):
+        if title in show:  # a check of the real wikitext of a few pages
+            sec = english_section(wikitext) or ""
+            print(f"show {title!r}:", [l for l in sec.split("\n") if l.startswith("#")][:8], file=sys.stderr, flush=True)
         e = parse(wikitext)
         if e is None:
             continue
@@ -287,6 +313,11 @@ def build(src, dest, snapshot=""):
         "changes": "Only the English entries are kept, as short plain text: definitions, pronunciation, synonyms and the start of the origin.",
         "base_url": "https://en.wiktionary.org/wiki/",
     }
+    top = sorted(SEEN_TEMPLATES.items(), key=lambda kv: -kv[1])
+    print("templates in definitions (name: count), the most used 60:",
+          "; ".join(f"{k}: {v}" for k, v in top[:60]), file=sys.stderr)
+    print("templates ending in ' of' with an unknown word in the name:",
+          [k for k, _ in top if k.endswith(" of") and not all(w in FORM_WORDS for w in re.split(r"[ -]", k))][:60], file=sys.stderr)
     db.executemany("INSERT INTO about (key, value) VALUES (?, ?)", about.items())
     db.execute("INSERT INTO find (find) VALUES ('optimize')")
     db.commit()

@@ -59,7 +59,8 @@ jobs:
           set -o pipefail
           start=$(date +%s)
           out="packs-wiktionary-en-$DATE.sqlite"
-          python3 scripts/build-wiktionary-pack.py dump.xml.bz2 "$out" "$DATE" | tee built.txt
+          SHOW_PAGES="went,dogs,ran,better,saw,gone" python3 scripts/build-wiktionary-pack.py dump.xml.bz2 "$out" "$DATE" 2> diag.txt | tee built.txt
+          cut -c1-1500 diag.txt | tee -a built.txt
           echo "built in $(( $(date +%s) - start )) s" | tee -a built.txt
           ls -l "$out" | tee -a built.txt
           sha256sum "$out" | tee -a built.txt
