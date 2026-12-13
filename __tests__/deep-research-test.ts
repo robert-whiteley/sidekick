@@ -15,6 +15,7 @@ import {
   type AnswerShape,
   type Row,
   checkClaims,
+  limitsLine,
   claimsOf,
   gapPrompt,
   KNOWLEDGE_CUTOFF,
@@ -22,6 +23,8 @@ import {
   normDate,
   candidatesPrompt,
   noFactsText,
+  parseEstimates,
+  estimateRowsPrompt,
   parseCandidates,
   notePrompt,
   notesBlock,
@@ -887,5 +890,76 @@ describe('candidates when the first pages gave no fact', () => {
     expect(parseCandidates('I am not sure which of the many markets are the biggest ones')).toEqual(
       [],
     );
+  });
+});
+
+describe('estimates when the request says to estimate', () => {
+  const shape = { kind: 'list', n: 5, subject: 'guitars', measure: 'units sold' } as const;
+  it('the plan marks an estimate request; the prompt asks for rounded, labelled figures', () => {
+    const planned = parseShape(
+      '{"shape":"list","n":5,"subject":"guitars","measure":"units sold","estimate":true,"queries":["a"]}',
+      'five best-selling guitars with sales, estimate if not found',
+    );
+    expect(planned.estimate).toBe(true);
+    const plain = parseShape(
+      '{"shape":"list","n":5,"subject":"guitars","measure":"units sold","queries":["a"]}',
+      'five best-selling guitars',
+    );
+    expect(plain.estimate).toBeUndefined();
+    const prompt = estimateRowsPrompt('five guitars', shape, [
+      { name: 'Fender Stratocaster', value: '1 million', src: 0, num: 1e6 },
+    ]);
+    expect(prompt).toContain('Name 4 more guitars');
+    expect(prompt).toContain('Already found: Fender Stratocaster');
+  });
+  it('reads the estimate lines, drops names already held and lines with no figure', () => {
+    const got = parseEstimates(
+      '1. Fender Stratocaster: about 1 million - the best-known model\n2. Squier Affinity: about 500,000 - entry level\n3. Gibson: no idea\n4. Yamaha F310: about 300,000',
+      ['Fender Stratocaster'],
+      3,
+    );
+    expect(got.map((g) => g.name)).toEqual(['Squier Affinity', 'Yamaha F310']);
+  });
+  it('the report shows them apart and says so; the failure line says what was tried with a Google link', () => {
+    const text = assemble(
+      {
+        topic: 't',
+        overview: [],
+        details: [],
+        timeline: [],
+        more: [],
+        sources: [],
+        limits: limitsLine({
+          pagesRead: 3,
+          sites: 2,
+          rounds: 2,
+          secs: 90,
+          dropped: 0,
+          stopped: 'done',
+          now: new Date('2026-12-13T10:00:00Z'),
+          mobile: false,
+          shape: 'Asked for 5 guitars with units sold: found 1 of 5.',
+          topic: 'best-selling guitars of the last decade',
+          queries: ['best selling guitars units sold', 'Stratocaster sales'],
+          estimated: 2,
+        }),
+        estimates: [
+          { name: 'Squier Affinity', value: 'about 500,000 - entry level' },
+          { name: 'Yamaha F310', value: 'about 300,000' },
+        ],
+        now: new Date('2026-12-13T10:00:00Z'),
+      },
+      false,
+    ).text;
+    expect(text).toContain('**Estimated, not found in any source I read**');
+    expect(text).toContain('- Squier Affinity: about 500,000 - entry level');
+    expect(text).toContain('2 figures are my own estimates, listed apart.');
+    expect(text).toContain(
+      'I searched for "best selling guitars units sold", "Stratocaster sales".',
+    );
+    expect(text).toContain('[Search Google in your browser](https://www.google.com/search?');
+    const none = noFactsText([{ title: 'A', site: 'a.org' }], shape, 'guitars', ['q1']);
+    expect(none).toContain('I searched for "q1".');
+    expect(none).toContain('Search Google in your browser');
   });
 });

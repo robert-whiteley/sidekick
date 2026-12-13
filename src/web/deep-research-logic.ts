@@ -11,6 +11,7 @@
  * Run by deep-research.ts; tested in __tests__/deep-research-test.ts.
  */
 import { cleanModelQuery, type WebSource } from './lookup-logic';
+import { browserSearchLink } from './sources-logic';
 import {
   MAX_QUERIES,
   parsePlan,
@@ -87,7 +88,9 @@ export function planPrompt(topic: string, now: Date): string {
     'in a query: "when:y" (past year; also d, w, m) when the request is time-bound ("latest", ' +
     '"this year"), site:gov or site:org for official figures, "de: Christkindlesmarkt" for a ' +
     'non-English place.\nReply with JSON only: {"shape":"list","n":5,' +
-    '"subject":"<what is listed>","measure":"<what it is ranked by>","queries":["...","..."]}' +
+    '"subject":"<what is listed>","measure":"<what it is ranked by>","estimate":false,' +
+    '"queries":["...","..."]}\nSet "estimate":true only when the request itself says to estimate ' +
+    'or guess what cannot be found.' +
     `\nRequest: ${topic.trim()}`
   );
 }
@@ -102,7 +105,14 @@ export type ShapeKind = (typeof SHAPES)[number];
  * ranked by a [measure], things side by side, dated events, one fact, or a general overview. The
  * report is checked against it before it is shown (shapeStatus), and what is missing is said.
  */
-export type AnswerShape = { kind: ShapeKind; n: number; subject: string; measure: string };
+export type AnswerShape = {
+  kind: ShapeKind;
+  n: number;
+  subject: string;
+  measure: string;
+  /** The request says to estimate what is not found (the plan's reading; no word list). */
+  estimate?: boolean;
+};
 
 export const OVERVIEW_SHAPE: AnswerShape = { kind: 'overview', n: 0, subject: '', measure: '' };
 
@@ -138,10 +148,11 @@ export function parseShape(reply: string, topic = ''): AnswerShape {
   const measure = shortText(o.measure ?? o.metric, 50);
   // The prompt's example subject copied into another request ("Christmas markets" for museums).
   if (topic && subject && !aboutRequest(subject, topic)) return OVERVIEW_SHAPE;
+  const estimate = o.estimate === true || o.estimate === 'true';
   if (kind === 'list') {
     // A list of one, or a list with nothing to say what it is of, is no list.
     if (!subject || !Number.isFinite(n) || n < 2 || n > 12) return OVERVIEW_SHAPE;
-    return { kind, n, subject, measure };
+    return { kind, n, subject, measure, ...(estimate ? { estimate } : {}) };
   }
   if (kind === 'compare') return { kind, n: n >= 2 && n <= 6 ? n : 2, subject, measure };
   return { kind, n: 0, subject, measure };
@@ -397,6 +408,46 @@ export function parseCandidates(reply: string, max = 8): string[] {
     if (name.length < 2 || name.split(/\s+/).length > 5) continue;
     if (out.some((x) => x.toLowerCase() === name.toLowerCase())) continue;
     out.push(name);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** Rows the model estimated for what no page gave (shown apart, labelled as estimates). */
+export type Estimate = { name: string; value: string };
+
+export const ESTIMATE_ROWS_MAX_TOKENS = 130;
+
+/**
+ * The request said to estimate what cannot be found: the items still missing, each with a rough
+ * figure from what the model knows, round and marked "about"; names of real things only.
+ */
+export function estimateRowsPrompt(topic: string, shape: AnswerShape, have: Row[]): string {
+  const k = Math.max(1, shape.n - have.length);
+  const known = have.length ? ` Already found: ${have.map((r) => r.name).join(', ')}.` : '';
+  return (
+    `Request: ${topic.trim()}\n${known} Not enough figures were found online. ` +
+    `Name ${k} more ${shape.subject || 'items'} that fit, and estimate ${shape.measure ? `the ${shape.measure}` : 'a figure'} ` +
+    'of each from what you know: a round figure marked "about". One per line as "Name: about N", ' +
+    'then (after a dash) a few words on what the estimate rests on. Real names only.'
+  );
+}
+
+/** The estimate lines: "Name: about N - basis", at most [max], names not already held. */
+export function parseEstimates(reply: string, held: string[], max: number): Estimate[] {
+  const out: Estimate[] = [];
+  const have = new Set(held.map(lower));
+  for (const line of reply.split('\n')) {
+    const x = /^\s*(?:[-*•]|\d+[.)])?\s*([^:\n]{2,60}?)\s*:\s*(\S.*)$/.exec(line);
+    if (!x) continue;
+    const name = cleanName(x[1]);
+    const value = x[2]
+      .replace(/\*\*|__|`/g, '')
+      .trim()
+      .slice(0, 140);
+    if (!name || !/\d/.test(value) || have.has(lower(name))) continue;
+    have.add(lower(name));
+    out.push({ name, value });
     if (out.length >= max) break;
   }
   return out;
@@ -679,6 +730,7 @@ export function noFactsText(
   pages: { title: string; site: string }[],
   shape: AnswerShape,
   topic: string,
+  queries: string[] = [],
 ): string {
   const names = pages
     .slice(0, 4)
@@ -695,9 +747,16 @@ export function noFactsText(
   return (
     `I read ${pages.length} ${pages.length === 1 ? 'page' : 'pages'} from ${sites} ${sites === 1 ? 'site' : 'sites'}` +
     `${names ? ` (${names})` : ''}, but none gave facts that answer it, so I can’t give you ${wanted}. ` +
-    'Try asking about one at a time, or name a source to look in.'
+    `${tried(queries)}Try asking about one at a time, or name a source to look in.\n\n` +
+    browserSearchLink(topic)
   );
 }
+
+/** "I searched for "a", "b". " (the searches made), or nothing when none are known. */
+const tried = (queries: string[]) => {
+  const q = [...new Set(queries.map((x) => x.trim()).filter(Boolean))].slice(0, 5);
+  return q.length ? `I searched for ${q.map((x) => `"${x}"`).join(', ')}. ` : '';
+};
 
 export function overviewPrompt(
   topic: string,
@@ -867,6 +926,8 @@ export type ReportParts = {
   more: Note[];
   /** The items the request asked for, each with its figure and the page that says it (code-built). */
   ranked?: { heading: string; rows: Row[] };
+  /** What the model estimated because no page gave it, said to be an estimate. */
+  estimates?: Estimate[];
   /** Every source read, in the order notes number them. */
   sources: WebSource[];
   limits: string;
@@ -909,6 +970,12 @@ export function assemble(p: ReportParts, urls: boolean): { text: string; web: We
         )
         .join('\n')}`,
     );
+  if (p.estimates?.length)
+    parts.push(
+      `**Estimated, not found in any source I read**\nMy own rough figures from what I know, not checked and possibly out of date:\n${p.estimates
+        .map((e) => `- ${e.name}: ${e.value}`)
+        .join('\n')}`,
+    );
   if (p.details.length)
     parts.push(
       `**Key findings**\n${p.details.map((c) => `- ${cited(c.text, c.cites.map(num))}`).join('\n')}`,
@@ -949,6 +1016,11 @@ export function limitsLine(o: {
   mobile: boolean;
   /** What the shape asked for lacks (shapeStatus line), or ''. */
   shape?: string;
+  /** The request and the searches made: what the answer says it tried, with a browser link. */
+  topic?: string;
+  queries?: string[];
+  /** How many rows are the model's own estimates (listed apart). */
+  estimated?: number;
 }): string {
   const bits = [
     `Read ${o.pagesRead} ${o.pagesRead === 1 ? 'page' : 'pages'} from ${o.sites} ${o.sites === 1 ? 'site' : 'sites'} on ${isoDay(o.now)} in ${o.rounds} ${o.rounds === 1 ? 'round' : 'rounds'} (${o.secs} s).`,
@@ -956,7 +1028,14 @@ export function limitsLine(o: {
   if (o.stopped === 'time') bits.push('Stopped at the time limit, so some pages were not read.');
   if (o.stopped === 'data') bits.push('Stopped at the data limit.');
   if (o.stopped === 'stopped') bits.push('Stopped before it finished.');
-  if (o.shape) bits.push(o.shape);
+  if (o.shape) {
+    bits.push(o.shape);
+    if (o.estimated)
+      bits.push(
+        `${o.estimated} ${o.estimated === 1 ? 'figure is' : 'figures are'} my own estimate${o.estimated === 1 ? '' : 's'}, listed apart.`,
+      );
+    if (o.topic) bits.push(`${tried(o.queries ?? [])}${browserSearchLink(o.topic)}`);
+  }
   if (o.sites < 2 && o.pagesRead > 1) bits.push('All of it came from one site.');
   if (o.dropped)
     bits.push(

@@ -35,7 +35,11 @@ import {
   moreFacts,
   candidatesPrompt,
   CANDIDATES_MAX_TOKENS,
+  type Estimate,
   noFactsText,
+  estimateRowsPrompt,
+  ESTIMATE_ROWS_MAX_TOKENS,
+  parseEstimates,
   parseCandidates,
   parseShape,
   parseTally,
@@ -430,12 +434,15 @@ export async function deepResearch(
           read.map((p) => ({ title: p.source.title, site: siteName(p.source) })),
           shape,
           topic,
+          queries,
         ),
         {
           queries,
           rounds: round,
           pagesRead: read.length,
           web: read.map((p) => p.source),
+          // The answer can still carry the model's labelled estimate (deepAnswer adds it).
+          nothing: true,
         },
       );
     return empty(researchNothing(topic, queries), { queries, rounds: round, nothing: true });
@@ -493,6 +500,25 @@ export async function deepResearch(
     }));
     if (stopped === 'done') stopped = 'time';
   }
+  // The request said to estimate what is not found, and fewer than asked were: the model's
+  // rough figures for the rest, shown apart and labelled as estimates (never as found).
+  let estimates: Estimate[] = [];
+  if (
+    shape.estimate &&
+    (shape.kind === 'list' || shape.kind === 'compare') &&
+    shapeNow &&
+    !shapeNow.ok &&
+    left() > passMs * 1.5 &&
+    !cancelled()
+  ) {
+    step('Estimating what is missing');
+    const have = tallied?.rows ?? [];
+    estimates = parseEstimates(
+      await ask(estimateRowsPrompt(topic, shape, have), ESTIMATE_ROWS_MAX_TOKENS),
+      have.map((r) => r.name),
+      Math.max(1, shape.n - have.length),
+    );
+  }
   timings.writeMs = clock() - w0;
   const cited = pages.filter((_, i) => notes.some((n) => n.src === i));
   const limits = limitsLine({
@@ -505,6 +531,9 @@ export async function deepResearch(
     now,
     mobile,
     shape: shapeNow?.line ?? '',
+    topic,
+    queries,
+    estimated: estimates.length,
   });
   const line = timeline(notes);
   // The items asked for, with the figure each note supports: built by code from the notes, so
@@ -524,6 +553,7 @@ export async function deepResearch(
     details,
     timeline: line,
     ranked,
+    estimates,
     more: moreFacts(
       notes,
       [...overview, ...details]
