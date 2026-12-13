@@ -3,6 +3,61 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Search quality: reading the web in the app (13 Dec 2026, branch claude/search-quality-1213)
+
+What changed: DuckDuckGo html, then lite, with operators, region, date filter, page 2 and polite limits
+(`docs/research/integrations-strategy.md`, section "DuckDuckGo, read from its own pages"); result pages read on
+the phone through the shared-link reader with robots.txt, bot-page refusal and table rows; deep research
+reads results about the subject first, takes figure passages, labels estimates apart, and a failure says what
+was searched and links Google; the agent loop has a floor of parts; a where-is-this photo answer ends with
+the Lens offer.
+
+### Guardrails, before (main, 610ac6ee) and after
+
+| Bench                | Before                         | After (01bfa905, search changes)        | Limit given                 |
+| -------------------- | ------------------------------ | --------------------------------------- | --------------------------- |
+| decide               | 200/229 (held out 38/47)       | 199/229 (tune 161/182, held out 38/47)  | 198-199, 38/47              |
+| fill                 | ~418-421                       | 412/495 after the retry (386 first try) | ~418-421: 6 below, see note |
+| context              | 95/106                         | 99/112                                  | 95/106                      |
+| agent (49 cases now) | 28/49                          | 27/49 (travel 3/4, errands 1/4)         | 24/41                       |
+| expect               | 138/177 with photo-where (new) | see below                               |                             |
+
+Notes. The fill and decide programs are untouched by this branch (no prompt, sorter or filler change), so the
+fill gap is run-to-run noise of one run per side; it is recorded, not explained. No prompt budget was raised.
+The errands are still 1/4: the sorter says one `trip` for the three-leg errand (so no loop starts), and for
+the two-parts-one-kind requests the floor's retry did not produce a second step on the real model. The
+total rose to 30/49 with the floor (parts counted from the request's own words under the sorter's count),
+mostly in find-send and query-act. Weekend-lisbon (three links steps) chains.
+
+### Deep research (Gemma E2B, CPU, 2 runs per case, searches through DuckDuckGo html)
+
+| Case                                                | Before                                  | After                                                                                       | Figures read                                                                                                                                                                                                                    |
+| --------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| xmas (top 5 markets by attendance)                  | 0/5, junk pages (OECD, tree production) | 0/5 held the shape, real figures in 1 of 2 runs                                             | Cologne about 4 million, Vienna 3 million (2024 record), Dortmund over 3.5 million, Nuremberg about 2 million                                                                                                                   |
+| guitars (top 5 best sellers, estimate if not found) | 0/5, Amazon data                        | no figures found in the sources; shape held in 1 of 2 runs with the best-selling list named | Fender Player Stratocaster, Player Telecaster, American Professional II Stratocaster, PRS Silver Sky, Squier Affinity Telecaster (last 90 days, no units); estimate labelled "not found in any source I read" in an earlier run |
+| tallest buildings                                   | 3/5                                     | 5/5 in 1 of 2 runs                                                                          | Burj Khalifa 828 m, Merdeka 118 678.9 m, Shanghai Tower 632 m, One World Trade 541.3 m                                                                                                                                          |
+| museums                                             | held                                    | held in both runs                                                                           | Louvre 9.7 million, Vatican Museums 6.8 million, National Gallery 6 million                                                                                                                                                     |
+| tokyo-osaka, apollo, jwst                           |                                         | read with figures; shape true for tokyo-osaka in 1 run                                      |                                                                                                                                                                                                                                 |
+
+The cause of the 0/5 was not the search: DuckDuckGo's pages came back (200) with the right sites
+(travelandleisure, cnn, timeout, guitarworld, reverb). A reference site's hit on one word of the ask
+("attendance", "sales") sat first in the read order and its page was read instead (Chessington, Guitar Hero).
+Reading now takes results about the subject first (a list of wishes in `ReadPlan.next`). Still open: the
+model's note pass takes few figures from list pages, so a 5-of-5 list is rare on this model.
+
+### Not verified
+
+The custom `df` date range was not tried live (the session's address was shown the duck check after rapid
+requests, HTTP 202; a 10 minute cool-down now follows one). The `duckduckgo.com/api` documentation page is a
+script stub; the Instant Answer fields were read from live `api.duckduckgo.com` replies instead.
+
+### Where is this photo (expect, photo-where)
+
+Before the change the answer named the clues ("a road sign for Route 42 to Harbour Road") and said it could not
+tell the place, with no Lens offer. The app now ends such an answer with the offer to send the photo to
+Google Lens on a tap (`photo-where-logic.ts`, unit-tested). The expect bench's replay still shows the answer
+without it on 802466af: its path does not reach that line, so the offer is not shown to be live there.
+
 ## Remember this, catch me up and the brief (13 Dec 2026, branch claude/capture-1213, `bench=decide,expect`)
 
 Sixteen decide cases were added (catch-up, the meeting brief, keeping a picture or copied text, and

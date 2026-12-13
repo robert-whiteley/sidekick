@@ -185,6 +185,7 @@ import {
 import { notices } from './notices';
 import { beginOnlineOnce, endOnlineOnce, onlineAllowed, ONLINE_ONCE_LINE } from './online-access';
 import { splitRequest } from './multi';
+import { withLensOffer } from './photo-where-logic';
 import { askStep, continueSteps, firstStep, judgeStep, planRequest } from './agent';
 import {
   AGENT_STEPWISE,
@@ -2832,6 +2833,15 @@ async function answerRequest(
       if (notes.length) text = `${text.trimEnd()}\n\n${notes.join(' ')}`;
     } catch {
       // The state could not be read: the answer stands as it is.
+    }
+  }
+
+  // Where a photo was taken: the clues the answer names, then the Lens offer (a tap sends it).
+  if (image) {
+    const offered = withLensOffer(question, text);
+    if (offered !== text) {
+      text = offered;
+      onText(text);
     }
   }
 

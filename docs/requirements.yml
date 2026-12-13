@@ -3548,6 +3548,52 @@ requirements:
       - 'test: __tests__/chat-photo-follow-test.ts'
       - 'file: scripts/android-emu.sh'
     note: 'Found by the two_photos emulator flow on real photos: after two photos and then a photo of coats, "is there a red one?" was answered about the earlier house. The model answers, with real pixels, are scored by the twophotos bench (docs/BENCH.md).'
+  - id: search-ddg-docs-all-features
+    req: "Read DuckDuckGo's official docs (Instant Answer API, syntax, URL parameters, html and lite endpoints, usage terms) and implement every feature that helps answer users: every useful Instant Answer field, disambiguation, operators, region and time filters, polite rate limits; document what each is used for and what was not used, with reasons"
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/sources-test.ts'
+      - 'test: __tests__/rate-limit-test.ts'
+      - 'doc: docs/research/integrations-strategy.md'
+      - 'file: src/web/sources-logic.ts'
+    device: 'docs/retest/search-quality-1213.md: DuckDuckGo results on a phone'
+    note: 'The API page (duckduckgo.com/api) is a stub now; fields were checked on live replies. The custom date range (df=a..b) could not be tested live: the session address was given the check page.'
+  - id: search-deep-quality-shapes
+    req: 'Deep research on the real model: ranked-list questions (Christmas markets by attendance, best-selling guitars of the last decade with sales figures) give N items with figures from several sites, a clearly labelled estimate when the request says to estimate, and a failure answer that says what was tried with a Google link'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/deep-research-test.ts'
+      - 'doc: docs/BENCH.md'
+    device: 'docs/retest/search-quality-1213.md: Deep research'
+  - id: agent-trip-links-chain
+    req: 'The trip-now multi-leg request chains all its legs, and the links categories fill their kind and place; failures are fixed by mechanism'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'doc: docs/BENCH.md'
+    device: 'docs/retest/search-quality-1213.md: Trip and links'
+  - id: decide-capability-sources-routing
+    req: 'Capability questions (can you ...) and sources questions (where did you search) route to help across held-out phrasings, by mechanism, with no phrase copying'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'doc: docs/BENCH.md'
+    device: 'docs/retest/search-quality-1213.md: Routing'
+  - id: vision-where-is-this
+    req: 'Where is this photo: the answer uses the visible clues, names them, and offers Google Lens when the photo alone does not settle the place'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: bench/answers/expect-scenarios.ts'
+      - 'doc: docs/research/expected-behaviours.md'
+    device: 'docs/retest/search-quality-1213.md: Where is this'
 
   - id: app-capture-inbox
     req: 'A "Remember this" capture inbox: the share sheet (text, links, images), screenshots the user chooses, the clipboard on an explicit tap and voice notes are filed into the existing memory (OCR for images where the app has it, suggested reminders for dates in them); searchable and recalled through the normal chat memory mechanism, with no separate buffer; reuses the share intent handling, the memory store and the follow-up reminders; nothing kept off the record'

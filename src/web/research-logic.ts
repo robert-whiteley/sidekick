@@ -71,6 +71,9 @@ export const EARLY_READS = 3;
  * had when they waited for every search: each search's first result, then each one's second,
  * and so on; among the same rank, the earlier search first. Pure; tested in research-test.ts.
  */
+/** A wish for the next read, or wishes best first. */
+export type Prefer<T> = ((x: T) => boolean) | ((x: T) => boolean)[];
+
 export class ReadPlan<T> {
   private waiting: { item: T; k: number; qi: number; wiki: boolean }[] = [];
   private perSearch = new Map<number, number>();
@@ -89,13 +92,19 @@ export class ReadPlan<T> {
    * The next result to read, or null: at most [cap] per search, Wikipedia pages only while
    * [wikiLeft] Wikimedia requests are left, [max] in all.
    */
-  next(cap: number, wikiLeft: number, prefer?: (x: T) => boolean): T | null {
+  next(cap: number, wikiLeft: number, prefer?: Prefer<T>): T | null {
     if (this.chosen.length >= this.max) return null;
     const ok = (w: { qi: number; wiki: boolean }) =>
       (this.perSearch.get(w.qi) ?? 0) < cap && (!w.wiki || wikiLeft > 0);
     // A result the caller prefers (a site not read yet) first; else the best that is allowed.
-    const i = this.waiting.findIndex((w) => ok(w) && (!prefer || prefer(w.item)));
-    if (i < 0 && prefer) return this.next(cap, wikiLeft);
+    // A list of wishes is tried best first: the first one anything meets decides.
+    const wishes = prefer ? (Array.isArray(prefer) ? prefer : [prefer]) : [];
+    let i = -1;
+    for (const wish of wishes) {
+      i = this.waiting.findIndex((w) => ok(w) && wish(w.item));
+      if (i >= 0) break;
+    }
+    if (i < 0) i = this.waiting.findIndex(ok);
     if (i < 0) return null;
     const [w] = this.waiting.splice(i, 1);
     this.perSearch.set(w.qi, (this.perSearch.get(w.qi) ?? 0) + 1);
