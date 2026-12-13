@@ -43,8 +43,6 @@ object MicLoop {
   private val pttLock = Any()
   /** The words of the parts already settled. */
   private val pttDone = StringBuilder()
-  /** The last 400 ms the open mic heard (see [PreRollRing]). */
-  private val preRoll = PreRollRing()
   private val micLevel = MicLevel()
   /** Live words while the user talks (push-to-talk, or a spoken question): see Partials. */
   @Volatile var partialsEnabled = true
@@ -248,14 +246,9 @@ object MicLoop {
     synchronized(pttLock) {
       pttSamples = 0
       pttDone.setLength(0)
+      // Nothing from before the tap is kept: the list starts empty. What is said after it is
+      // held by the recorder's own buffer until the loop reads it.
       val list = mutableListOf<FloatArray>()
-      // The mic was already open (Listen, voice chat): what it heard just before the tap is the
-      // start of what was said (people talk as they press).
-      val before = if (Voice.speaking()) FloatArray(0) else preRoll.snapshot()
-      if (before.isNotEmpty()) {
-        list.add(before)
-        pttSamples = before.size
-      }
       ptt = list
     }
     // First of all: the recorder opens (and starts buffering) before anything else is set up, so
@@ -432,7 +425,7 @@ object MicLoop {
     return "mic on, $input, $last"
   }
 
-  private fun needed(now: Long) = ambient || captions || ptt != null || Voice.turns.active(now)
+  private fun needed(now: Long) = MicNeed.needed(ambient, captions, ptt != null, Voice.turns.active(now))
 
   /**
    * Whether spoken asks are listened for now: Listen on (and not auto-paused), or a spoken
@@ -612,7 +605,6 @@ object MicLoop {
         val samples = if (n == chunk.size) chunk.copyOf() else chunk.copyOf(n)
         samplesSeen += n
         val nowMs = System.currentTimeMillis()
-        preRoll.add(samples)
         ptt?.let { feedPtt(ctx, it, samples, nowMs) }
         val inConversation = turns.active(nowMs)
         // The orb in the app moves with the voice while the user is being listened to.
@@ -904,7 +896,6 @@ object MicLoop {
       if (this.health === health) {
         this.health = null
         recNow = null
-        preRoll.clear()
         micLevel.reset()
       }
       running = false

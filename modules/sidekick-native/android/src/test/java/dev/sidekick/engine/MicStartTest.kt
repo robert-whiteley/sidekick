@@ -1,30 +1,20 @@
 package dev.sidekick.engine
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class PreRollTest {
+class MicStartTest {
   @Test
-  fun keepsTheLastFractionOfASecondOldestFirst() {
-    val r = PreRollRing(keepMs = 100, rate = 1000) // 100 samples
-    r.add(FloatArray(60) { it.toFloat() })
-    r.add(FloatArray(60) { 100f + it })
-    val s = r.snapshot()
-    assertEquals(100, s.size)
-    assertEquals(20f, s.first(), 0f) // 120 heard, the oldest 20 are gone
-    assertEquals(159f, s.last(), 0f)
-    r.clear()
-    assertEquals(0, r.snapshot().size)
-  }
-
-  @Test
-  fun aShortStartIsKeptWhole() {
-    val r = PreRollRing(keepMs = 100, rate = 1000)
-    r.add(floatArrayOf(1f, 2f, 3f))
-    assertEquals(listOf(1f, 2f, 3f), r.snapshot().toList())
+  fun theMicIsNeededOnlyForSomethingTheUserTurnedOnOrDid() {
+    assertFalse(MicNeed.needed(ambient = false, captions = false, pttHeld = false, conversationActive = false))
+    assertTrue(MicNeed.needed(true, false, false, false)) // Listen, switched on
+    assertTrue(MicNeed.needed(false, true, false, false)) // captions screen
+    assertTrue(MicNeed.needed(false, false, true, false)) // a tap on the mic
+    assertTrue(MicNeed.needed(false, false, false, true)) // voice chat or a reply window
   }
 
   @Test

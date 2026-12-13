@@ -1252,38 +1252,14 @@ class Backlog(private val maxSamples: Int = (MAX_SEC * SAMPLE_RATE).toInt()) {
 }
 
 /**
- * The last [keepMs] of what the open mic heard, so a push-to-talk or a reply that begins while the
- * mic is already on starts with the words said just before the tap landed (the user talks as they
- * press). Only kept while the mic is open for another reason; never written anywhere.
+ * When the microphone is open at all: only for something the user turned on or did. Listen
+ * (ambient) and captions are switches the user set; push-to-talk is a tap; the conversation
+ * window is a spoken question or voice chat they started. Nothing else (no app start, no
+ * screen opening) opens it, and nothing heard before one of these is kept.
  */
-class PreRollRing(private val keepMs: Int = 400, private val rate: Int = SAMPLE_RATE) {
-  private val buf = FloatArray(rate * keepMs / 1000)
-  private var filled = 0
-  private var pos = 0
-
-  @Synchronized
-  fun add(samples: FloatArray) {
-    for (x in samples) {
-      buf[pos] = x
-      pos = (pos + 1) % buf.size
-      if (filled < buf.size) filled++
-    }
-  }
-
-  /** Oldest first. */
-  @Synchronized
-  fun snapshot(): FloatArray {
-    val out = FloatArray(filled)
-    val start = if (filled < buf.size) 0 else pos
-    for (i in 0 until filled) out[i] = buf[(start + i) % buf.size]
-    return out
-  }
-
-  @Synchronized
-  fun clear() {
-    filled = 0
-    pos = 0
-  }
+object MicNeed {
+  fun needed(ambient: Boolean, captions: Boolean, pttHeld: Boolean, conversationActive: Boolean) =
+    ambient || captions || pttHeld || conversationActive
 }
 
 /** The mic level shown as an orb or waveform: smoothed (fast up, slower down), 0..1, due ~12 times a second. */

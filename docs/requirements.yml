@@ -3547,17 +3547,17 @@ requirements:
       - 'file: src/features/ask/send-queue.ts'
     note: 'Found and fixed: (1) a failed answer dropped the owed questions it carried (unansweredAfter now keeps them); (2) a file that could not be read said "Stopped." with no user stop (now says it could not read it); (3) the native speech queue dropped the oldest line past 8 waiting (now 32). Partials are status text only (never a shown turn). Task preemption cancels background jobs (llm-queue), never a user turn.'
   - id: app-voice-start-no-cutoff
-    req: 'The start of what the user says is never cut off: the mic records from the instant of the tap (mic button, voice chat button, reply window), with what the open mic heard in the 400 ms before the tap put in front; a short quiet cue says listening began and ended (a buzz only on silent or Do Not Disturb); an orb moving with the voice shows they are heard; the turn back to the user in voice chat is cued subtly'
+    req: 'The start of what the user says is never cut off: the mic records from the instant of the tap (mic button, voice chat button, reply window) and the recorder buffers what is said until the speech models are ready; nothing before the user's action is kept, and the mic opens only for an action or a switch the user set (MicNeed); a short quiet cue says listening began and ended (a buzz only on silent or Do Not Disturb); an orb moving with the voice shows they are heard; the turn back to the user in voice chat is cued subtly'
     source: '2026-12-13 (owner)'
     kind: app
     status: needs-device
     evidence:
-      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/PreRollTest.kt'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/MicStartTest.kt'
       - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/ListenCueTest.kt'
       - 'file: src/features/ask/ListenOrb.tsx'
       - 'doc: docs/research/voice-ux.md'
     device: 'docs/retest/fix-voice-chat-echo.md: step 5'
-    note: 'Built: startPtt and voiceChatStart now open the recorder before any other set-up; PreRollRing seeds push-to-talk with the last 400 ms of an already-open mic; ListenCue (rising, falling, turn) with the ringer and Do Not Disturb check; onMicLevel feeds the orb. Kotlin logic tests pass on the laptop; the Android classes (MicLoop, ListenCue, the module) are built by CI. The "within about 100 ms of the tap" aim is not measured: the retest logs the tap-to-first-sample time.'
+    note: 'Built: startPtt and voiceChatStart now open the recorder before any other set-up; MicNeed (tested) says when the mic is open at all; ListenCue (rising, falling, turn) with the ringer and Do Not Disturb check; onMicLevel feeds the orb. Kotlin logic tests pass on the laptop; the Android classes (MicLoop, ListenCue, the module) are built by CI. The "within about 100 ms of the tap" aim is not measured: the retest logs the tap-to-first-sample time.'
   - id: app-latency-budget-per-path
     req: 'Every answer path (chat, tools, memory, files, web, tasks, voice, live camera) has a latency budget test; live "what is this" first word in 8 s or less on a Pixel 5'
     source: '2026-12-10 (owner)'
