@@ -16,8 +16,12 @@ const os = jest.requireActual<{ tmpdir: () => string }>('os');
 type Db = {
   prepare: (sql: string) => { all: (...a: unknown[]) => Record<string, string | number>[] };
 };
-const py = (args: string[], input?: string) =>
-  execFileSync('python3', args, { encoding: 'utf8', input }) as string;
+const py = (args: string[], input?: string, env?: Record<string, string>) =>
+  execFileSync('python3', args, {
+    encoding: 'utf8',
+    input,
+    env: env ? { ...process.env, ...env } : process.env,
+  }) as string;
 const script = (n: string) => `${__dirname}/../scripts/${n}`;
 const open = (p: string): Db => {
   const { DatabaseSync } = jest.requireActual<{ DatabaseSync: new (p: string) => Db }>(
@@ -104,6 +108,33 @@ describe('the Wikipedia pack', () => {
     expect(about.ranking).toBe('page views 2026-11');
     expect(about.articles).toBe('2');
     expect(about.base_url).toBe('https://en.wikipedia.org/wiki/');
+  });
+
+  it('fills a much-read page the dataset lacks from the live openings (a stand-in file here)', () => {
+    fs.writeFileSync(
+      `${dir}/live.json`,
+      JSON.stringify({ Gone: para('Gone', 'It was added from the live page.') }),
+    );
+    const filled = `${dir}/filled.sqlite`;
+    py(
+      [
+        script('build-wikipedia-pack.py'),
+        `${dir}/a.jsonl`,
+        filled,
+        '--views',
+        `${dir}/top.tsv`,
+        '--top',
+        '10',
+        '--gap-fill',
+        '5',
+      ],
+      undefined,
+      { WIKI_EXTRACTS_FILE: `${dir}/live.json` },
+    );
+    const titles = open(filled).prepare('SELECT title FROM article ORDER BY views DESC').all();
+    expect(titles.map((r) => r.title)).toEqual(['Paris', 'Mercury (planet)', 'Gone']);
+    const note = open(filled).prepare("SELECT value FROM about WHERE key = 'changes'").all();
+    expect(String(note[0].value)).toMatch(/1 openings .* current text/);
   });
 
   it('without a views file every article is kept (the size measurement)', () => {

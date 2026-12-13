@@ -13,6 +13,10 @@ after use, so a runner needs little disk. Rows hold "title" and "text" (plain te
 --views is the output of scripts/wiki-top-views.py; with --top N only the N most-read titles that
 the articles hold are kept (the views file may list more), ordered by views (row 1 is the most read). Without --views every
 article is kept (a size measurement).
+--gap-fill N asks the live Wikipedia API (the TextExtracts "intro" of up to 20 titles a request)
+for the opening of the N most-read titles that the dataset lacks (it skips some very long pages,
+for example Paris), so that the pack does not miss the pages people ask about most. Those openings
+are the current text of the page, not the snapshot's; the "about" table says so.
 
 The text is Wikipedia's, CC BY-SA 4.0: the file is under the same licence and says so in its
 "about" table; the app shows source and licence with every answer drawn from it. Run by
@@ -26,6 +30,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 
 _here = os.path.dirname(os.path.abspath(__file__))
@@ -89,6 +94,40 @@ def articles(src):
     return hf_shards(src) if src.startswith("hf:") else enc.rows(src)
 
 
+def api_openings(titles, lang="en"):
+    """{title: plain-text intro} from the live API, 20 titles a request (TextExtracts)."""
+    fixture = os.environ.get("WIKI_EXTRACTS_FILE")  # the tests' stand-in for the network
+    if fixture:
+        with open(fixture, encoding="utf-8") as f:
+            have = json.load(f)
+        return {t: have[t] for t in titles if t in have}
+    out = {}
+    for i in range(0, len(titles), 20):
+        batch = titles[i : i + 20]
+        q = urllib.parse.urlencode(
+            {"action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1, "exlimit": 20,
+             "redirects": 1, "format": "json", "formatversion": 2, "titles": "|".join(batch)})
+        try:
+            data = json.loads(_get(f"https://{lang}.wikipedia.org/w/api.php?{q}"))
+        except Exception as e:  # noqa: BLE001 - a failed batch leaves its titles out
+            print(f"gap-fill batch {i // 20} failed: {e}", file=sys.stderr)
+            continue
+        q_ = data.get("query", {})
+        back = {}  # asked-for title -> title the API answered with (normalised, redirected)
+        for key in ("normalized", "redirects"):
+            for m in q_.get(key, []):
+                back[m["from"]] = m["to"]
+        pages = {pg.get("title"): pg.get("extract") for pg in q_.get("pages", [])}
+        for t in batch:
+            got = t
+            while got in back and back[got] != got:
+                got = back[got]
+            if pages.get(got):
+                out[t] = pages[got]
+        time.sleep(0.2)
+    return out
+
+
 def read_views(path):
     ranked = {}
     with open(path, encoding="utf-8") as f:
@@ -99,7 +138,7 @@ def read_views(path):
     return ranked
 
 
-def build(src, dest, snapshot="", lang="en", views=None, top=0, views_month="", legacy_index=False, probe=()):
+def build(src, dest, snapshot="", lang="en", views=None, top=0, views_month="", legacy_index=False, probe=(), gap_fill=0):
     ranked = read_views(views) if views else None
     if os.path.exists(dest):
         os.remove(dest)
@@ -112,6 +151,7 @@ def build(src, dest, snapshot="", lang="en", views=None, top=0, views_month="", 
 
     kept = {}  # ranked: title -> (views, opening); only the wanted titles are held in memory
     seen = set()
+    met = set()  # ranked titles the articles hold, kept or not
     count = 0
     for title, text in articles(src):
         title = (title or "").strip()
@@ -121,6 +161,7 @@ def build(src, dest, snapshot="", lang="en", views=None, top=0, views_month="", 
                   f"opening {len(body)} chars, kept {enc.keep(title, body)}", file=sys.stderr, flush=True)
         if not title or title in seen or (ranked is not None and title not in ranked):
             continue
+        met.add(title)
         body = enc.opening(text or "")
         if not enc.keep(title, body):
             continue
@@ -132,6 +173,17 @@ def build(src, dest, snapshot="", lang="en", views=None, top=0, views_month="", 
                 print(f"{count} articles", file=sys.stderr, flush=True)
         else:
             kept[title] = (ranked[title], body)
+    filled = 0
+    if ranked is not None and gap_fill:
+        missing = [t for t, _ in sorted(ranked.items(), key=lambda kv: (-kv[1], kv[0])) if t not in met]
+        for title, text in api_openings(missing[:gap_fill], lang).items():
+            body = enc.opening(text or "")
+            if title in seen or not enc.keep(title, body):
+                continue
+            seen.add(title)
+            kept[title] = (ranked[title], body)
+            filled += 1
+        print(f"gap fill: {filled} of {min(gap_fill, len(missing))} missing titles", file=sys.stderr, flush=True)
     if ranked is not None:
         # The views file may name more titles than wanted (some are not in the snapshot): the
         # most read N that the articles hold are kept, row 1 the most read.
@@ -148,7 +200,8 @@ def build(src, dest, snapshot="", lang="en", views=None, top=0, views_month="", 
         "lang": lang,
         "articles": str(count),
         "ranking": f"page views {views_month}" if ranked is not None else "none (all articles)",
-        "changes": "Only the opening of each article is kept; pages that list the meanings of a name and very short pages are left out.",
+        "changes": "Only the opening of each article is kept; pages that list the meanings of a name and very short pages are left out."
+        + (f" {filled} openings of very-much-read pages that the snapshot lacks are the page's current text." if filled else ""),
         "base_url": f"https://{lang}.wikipedia.org/wiki/",
     }
     db.executemany("INSERT INTO about (key, value) VALUES (?, ?)", about.items())
@@ -165,11 +218,12 @@ if __name__ == "__main__":
     ap.add_argument("out")
     ap.add_argument("--views")
     ap.add_argument("--top", type=int, default=0)
+    ap.add_argument("--gap-fill", type=int, default=0)
     ap.add_argument("--probe", default="", help="titles to report on while reading, commas between")
     ap.add_argument("--snapshot", default="")
     ap.add_argument("--lang", default="en")
     ap.add_argument("--views-month", default="")
     ap.add_argument("--legacy-index", action="store_true", help="the encyclopedia script's full index")
     a = ap.parse_args()
-    n = build(a.articles, a.out, a.snapshot, a.lang, a.views, a.top, a.views_month, a.legacy_index, tuple(t for t in a.probe.split(",") if t))
+    n = build(a.articles, a.out, a.snapshot, a.lang, a.views, a.top, a.views_month, a.legacy_index, tuple(t for t in a.probe.split(",") if t), a.gap_fill)
     print(f"{n} articles, {os.path.getsize(a.out)} bytes")

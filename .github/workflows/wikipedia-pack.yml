@@ -89,7 +89,7 @@ jobs:
           else
             out="packs-wikipedia-$LANG_CODE-$SNAPSHOT-top$TOP.sqlite"
             python3 scripts/build-wikipedia-pack.py "hf:wikimedia/wikipedia:$SNAPSHOT.$LANG_CODE" "$out" \
-              --views top.tsv --top "$TOP" --probe "Paris,Water,Cat,Earth,London,Moon,Japan,Photosynthesis,France" --snapshot "$SNAPSHOT" --lang "$LANG_CODE" --views-month "$MONTH" \
+              --views top.tsv --top "$TOP" --gap-fill 8000 --probe "Paris,Water,Cat,Earth,London,Moon,Japan,Photosynthesis,France" --snapshot "$SNAPSHOT" --lang "$LANG_CODE" --views-month "$MONTH" \
               2>&1 | tee full.log | tail -20 | tee built.txt
             grep "^probe " full.log | tee -a built.txt || true
           fi
@@ -153,7 +153,7 @@ jobs:
             echo
             echo "The opening of the $TOP most-read articles of $LANG_CODE.wikipedia.org (page views of $MONTH, dumps.wikimedia.org; text of snapshot $SNAPSHOT), with a full-text index, built by scripts/build-wikipedia-pack.py."
             echo
-            echo "Text by Wikipedia's contributors, licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). This file is under the same licence. Changes: only the opening of each article is kept; pages that list the meanings of a name and very short pages are left out."
+            echo "Text by Wikipedia's contributors, licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). This file is under the same licence. Changes: only the opening of each article is kept; pages that list the meanings of a name and very short pages are left out; the opening of some very-much-read pages that the snapshot lacks is the page's current text."
             echo
             echo '```'
             cat built.txt
