@@ -59,7 +59,11 @@ jobs:
           echo "built in $(( $(date +%s) - start )) s" | tee -a built.txt
           ls -l "$out" | tee -a built.txt
           sha256sum "$out" | tee -a built.txt
-          gzip -9 -c "$out" | wc -c | sed 's/^/gzip -9 bytes: /' | tee -a built.txt
+          rm -rf pkg && mkdir pkg && cp "$out" pkg/dictionary-en.sqlite
+          archive="${out%.sqlite}.tar.bz2"
+          tar -C pkg -cf - . | bzip2 -9 > "$archive"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+          { echo "archive bytes: $(stat -c %s "$archive")"; echo "archive sha256: $(sha256sum "$archive" | cut -d' ' -f1)"; echo "unpacked bytes: $(stat -c %s "$out")"; } | tee -a built.txt
           echo "OUT=$out" >> "$GITHUB_ENV"
           python3 - "$out" <<'EOF' | tee -a built.txt
           import sqlite3, sys
@@ -73,7 +77,7 @@ jobs:
         with:
           name: wiktionary-pack
           path: |
-            packs-wiktionary-*.sqlite
+            packs-wiktionary-*.tar.bz2
             built.txt
           retention-days: 14
           compression-level: 0
@@ -98,5 +102,5 @@ jobs:
             cat built.txt
             echo '```'
           } > notes.md
-          gh release create "$tag" "$OUT" --prerelease --latest=false \
+          gh release create "$tag" "$ARCHIVE" --prerelease --latest=false \
             --target "$GITHUB_SHA" --title "Offline dictionary pack (English, $DATE)" --notes-file notes.md

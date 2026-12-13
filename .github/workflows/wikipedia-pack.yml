@@ -108,17 +108,25 @@ jobs:
               print(q, "->", [t_ for (t_,) in got], f"{(time.time() - t) * 1000:.0f} ms")
           EOF
           cat built.txt >> "$GITHUB_STEP_SUMMARY"
-      - name: Size when compressed (what a download is)
+      - name: Pack as the archive the app downloads (and its size)
         run: |
-          gzip -9 -k -c "$OUT" | wc -c | tee -a built.txt
-          zstd -19 -c "$OUT" 2>/dev/null | wc -c | tee -a built.txt || true
-          tail -3 built.txt >> "$GITHUB_STEP_SUMMARY"
+          if [ "$MEASURE" = true ]; then
+            bzip2 -9 -c "$OUT" | wc -c | sed 's/^/bzip2 -9 bytes: /' | tee -a built.txt
+          else
+            # The app unpacks this into its models folder: the database inside has a fixed name.
+            rm -rf pkg && mkdir pkg && cp "$OUT" "pkg/wikipedia-$LANG_CODE-top100k.sqlite"
+            archive="${OUT%.sqlite}.tar.bz2"
+            tar -C pkg -cf - . | bzip2 -9 > "$archive"
+            echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+            { echo "archive bytes: $(stat -c %s "$archive")"; echo "archive sha256: $(sha256sum "$archive" | cut -d' ' -f1)"; echo "unpacked bytes: $(stat -c %s "$OUT")"; } | tee -a built.txt
+          fi
+          tail -4 built.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.MEASURE != 'true'
         with:
           name: wikipedia-pack
           path: |
-            packs-wikipedia-*.sqlite
+            packs-wikipedia-*.tar.bz2
             built.txt
           retention-days: 14
           compression-level: 0
@@ -149,5 +157,5 @@ jobs:
             cat built.txt
             echo '```'
           } > notes.md
-          gh release create "$tag" "$OUT" --prerelease --latest=false \
+          gh release create "$tag" "$ARCHIVE" --prerelease --latest=false \
             --target "$GITHUB_SHA" --title "Offline Wikipedia pack ($LANG_CODE, top $TOP, $SNAPSHOT)" --notes-file notes.md
