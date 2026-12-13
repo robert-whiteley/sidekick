@@ -4,8 +4,9 @@
  * - file_action: after find_on_phone found a photo or file — share, rename, move, delete, open;
  * - save_as: make a file (src/files/make-file.ts lists the kinds) from the chat's last answer,
  *   from new content written for it, or from what is attached; always offered;
- * - screen_text: a screenshot from the assist gesture is attached — read the screen's words out,
- *   or answer from its exact text;
+ * - screen_text: a screenshot from the assist gesture is attached, or the screen-text service is
+ *   on (screen-service.ts) — read the screen's words out, answer from its exact text, list what
+ *   can be acted on (dates, addresses, tracking and phone numbers), or draft a reply;
  * - name_voice: meeting notes were just shown with an unnamed voice — say who it is.
  * The handlers are file-actions.ts, save-as.ts and screen-read.ts. Tested in
  * __tests__/device-tools-test.ts.
@@ -75,14 +76,16 @@ export const SAVE_TOOL: ToolSpec = {
   },
 };
 
-export const SCREEN_DOS = ['read_aloud', 'answer'] as const;
+export const SCREEN_DOS = ['read_aloud', 'answer', 'extract', 'reply'] as const;
 export type ScreenDo = (typeof SCREEN_DOS)[number];
 
 export const SCREEN_TOOL: ToolSpec = {
   name: 'screen_text',
   desc:
-    'the screenshot of my screen that comes with the request: read_aloud reads everything on ' +
-    'it out loud to me; answer finds exact text on it (a number, a code, a name, an address)',
+    'what is on my screen now (the screenshot that comes with the request, or the app in ' +
+    'front): read_aloud reads it out loud to me; answer finds exact text on it, or summarises ' +
+    'or translates it; extract lists the dates, addresses, tracking and phone numbers on it; ' +
+    'reply drafts a reply to the message or chat on it',
   kind: 'info',
   args: {
     do: {
@@ -91,7 +94,10 @@ export const SCREEN_TOOL: ToolSpec = {
       required: true,
       // In the arguments only (the sorter reads the line above): asked for the order number on
       // the page, the first reply had no "do" and the retry said read_aloud (cloud bench, 29 Nov).
-      desc: 'read_aloud only when asked to read it out or aloud; answer for a question about it',
+      desc:
+        'read_aloud only when asked to read it out or aloud; extract to pull out dates, addresses, ' +
+        'tracking numbers or phone numbers; reply to write a reply to the message; answer for any ' +
+        'other question about it',
     },
   },
 };

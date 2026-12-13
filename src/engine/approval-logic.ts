@@ -65,7 +65,13 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   links: rk('read', null),
   weather: rk('read', null),
   play_recording: rk('read', null),
-  screen_text: rk('read', null),
+  // Reading the screen is a read; a reply draft is put on the clipboard (a device change); the
+  // calendar draft an extract makes is its own card and waits for the tap.
+  screen_text: {
+    risk: 'read',
+    app: null,
+    by: { arg: 'do', values: { reply: { risk: 'device' } } },
+  },
   list_watches: rk('read', null),
   make_picture: rk('device', null),
   edit_photo: rk('device', null),

@@ -41,7 +41,7 @@ export function deliveryLine(how: ReplyDelivery): string {
     case 'share':
       return 'Pick the app to share it to; nothing is sent until you do.';
     case 'keyboard':
-      return 'Ready in the Sidekick keyboard: open the message box, switch to it and tap Insert.';
+      return 'Or switch to the Sidekick keyboard and tap Insert reply.';
   }
 }
 

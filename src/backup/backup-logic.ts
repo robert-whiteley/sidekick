@@ -168,7 +168,19 @@ export const SETTINGS_THIS_PHONE = [
   'lastDriveBackupAt',
   // A lock the new phone may not be able to open (no fingerprint set up) would shut the user out.
   'appLock',
+  // The yes to a disclosure is this install's, given on this phone's screen: a restore must not
+  // carry it to another phone (Play: consent before the data is accessed, by an affirmative tap).
+  'screenConsent',
+  'screenMemoryConsent',
+  'screenMemory',
 ] as const;
+
+/**
+ * The SQL that keeps screen memories out of a backup and an export unless the user chose them in
+ * (Settings, Read the screen text): the rows of kind 'screen' are left behind.
+ */
+export const backupRowFilter = (table: Table, includeScreen: boolean): string =>
+  table === 'moments' && !includeScreen ? " AND kind != 'screen'" : '';
 
 /** The saved settings a restore writes: the backup's, except what is about this phone. */
 export function restoredSettings(backup: string | null, current: string | null): string {

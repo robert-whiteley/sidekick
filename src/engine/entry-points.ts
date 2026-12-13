@@ -48,6 +48,8 @@ export type ScreenGrab = {
   shared?: boolean;
   /** The user picked a part of the screenshot: [shot] is that part, and [text] is left empty. */
   cropped?: boolean;
+  /** Read by the screen-text service on a spoken ask (not attached to the question yet). */
+  fromService?: boolean;
 };
 
 /** Native key (SharedPreferences "sidekick") with the latest screen grab as JSON. */

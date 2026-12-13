@@ -670,6 +670,14 @@ export async function syncSourcesIfDue(now = Date.now()): Promise<number> {
   } catch (e) {
     console.log(`[sources] notifications failed: ${errorLabel(e)}`);
   }
+  // Screen memory (its own switch, screen-memory.ts): saved in batches, old ones deleted.
+  try {
+    const { ingestScreen, pruneScreen } = await import('./screen-memory');
+    n += await ingestScreen(now);
+    await pruneScreen(now);
+  } catch (e) {
+    console.log(`[sources] screen memory failed: ${errorLabel(e)}`);
+  }
   await run(
     s.sourceFolders && !s.searchPaused && (s.folderUris.length > 0 || s.fileUris.length > 0),
     'folders',

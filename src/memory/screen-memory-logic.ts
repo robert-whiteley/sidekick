@@ -90,3 +90,20 @@ export function rankWithRecency(
 /** Whether the saved rows of this kind go into a backup or an export. */
 export const keepInBackup = (kind: string, includeScreen: boolean) =>
   kind !== SCREEN_KIND || includeScreen;
+
+type Exec = { execute(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> };
+
+/**
+ * [ids] (fused search order) re-ranked with recency for screen memories. One small query for the
+ * kinds and times of the candidates; nothing changes when none of them is screen text.
+ */
+export async function withScreenRecency(db: Exec, ids: number[], now: number): Promise<number[]> {
+  if (ids.length < 2) return ids;
+  const r = await db.execute(
+    `SELECT id, kind, at FROM moments WHERE id IN (${ids.map(() => '?').join(',')})`,
+    ids,
+  );
+  const meta = new Map(r.rows.map((x) => [x.id as number, { kind: x.kind as string, at: x.at as number }]));
+  if (![...meta.values()].some((m) => RECENCY_KINDS.includes(m.kind))) return ids;
+  return rankWithRecency(ids, meta, now);
+}

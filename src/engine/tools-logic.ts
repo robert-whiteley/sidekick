@@ -334,7 +334,7 @@ export const TOOLS: ToolSpec[] = [
   PICTURE_TOOL,
   {
     name: 'memory_search',
-    desc: 'what I saw, heard, said, was told, or have in notes, calendar, contacts, shared files',
+    desc: 'what I saw, heard, said, read on a screen, was told, or have in notes, calendar, contacts, shared files',
     kind: 'answer',
     args: {
       query: s('what to look for'),

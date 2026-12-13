@@ -15,7 +15,7 @@ export const DISCLOSURE_VERSION = 1;
 /** The two separate yes answers (Play: a second use of the data is a second disclosure). */
 export type ConsentKind = 'screen' | 'memory';
 
-export type Consent = { at: number; version: number } | null;
+export type ScreenConsent = { at: number; version: number } | null;
 
 /** Where the user is in a disclosure. 'closed' with consent false is "Not now". */
 export type DisclosureStep = 'closed' | 'intro' | 'disclosure' | 'guide';
@@ -59,7 +59,7 @@ export function disclosureStep(
 }
 
 /** Whether a stored consent still counts for the current disclosure text. */
-export function hasConsent(c: Consent | undefined): boolean {
+export function hasConsent(c: ScreenConsent | undefined): boolean {
   return !!c && typeof c.at === 'number' && c.at > 0 && c.version === DISCLOSURE_VERSION;
 }
 

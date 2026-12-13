@@ -106,6 +106,18 @@ export async function openItem(target: string): Promise<boolean> {
         return true;
       case 'whatsapp':
         return native?.openMessage('whatsapp', id, '') ?? false;
+      case 'url': {
+        // A button made from text on the screen (screen-extract-logic.ts): a web page, a tracking
+        // page, a map, the dialler or a new email, opened only on the user's tap, in its own app.
+        const { SAFE_OPEN } = await import('@/engine/screen-extract-logic');
+        if (!SAFE_OPEN.test(target)) return false;
+        await Linking.openURL(id);
+        return true;
+      }
+      case 'draft': {
+        // The reply drafted from the screen (screen-actions.ts): the share sheet.
+        return id === 'share' ? await (await import('@/engine/screen-actions')).shareReplyDraft() : false;
+      }
       case 'found': {
         // A photo, file or folder found on the phone, in the phone's own app (Android).
         const { openOriginal } = await import('@/memory/gallery');

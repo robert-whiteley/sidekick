@@ -13,6 +13,7 @@ import { Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
 import { errorLabel } from '@/engine/log';
+import { getSettings } from '@/engine/settings';
 import { getDb } from '@/memory/db';
 import { framesVec2Shape } from '@/memory/timeline';
 import {
@@ -27,6 +28,7 @@ import {
   META_BACKED_UP,
   normalisePassphrase,
   PAGE_BY,
+  backupRowFilter,
   readManifest,
   relativePath,
   restoredPath,
@@ -121,10 +123,10 @@ async function pageOf(table: Table, after: number, offset: number) {
   const by = PAGE_BY[table];
   return by
     ? (
-        await db.execute(`SELECT * FROM ${table} WHERE ${by} > ? ORDER BY ${by} LIMIT ?`, [
-          after,
-          ROWS_PER_PART,
-        ])
+        await db.execute(
+          `SELECT * FROM ${table} WHERE ${by} > ?${backupRowFilter(table, getSettings().screenInBackup === true)} ORDER BY ${by} LIMIT ?`,
+          [after, ROWS_PER_PART],
+        )
       ).rows
     : (
         await db.execute(`SELECT * FROM ${table} ORDER BY rowid LIMIT ? OFFSET ?`, [
