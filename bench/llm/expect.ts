@@ -17,6 +17,7 @@
  */
 import { aboutAppPart, type GuideState } from '@/engine/app-guide';
 import { decideRequest } from '@/engine/decide';
+import { withLensOffer } from '@/engine/photo-where-logic';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
 import { photoNotePrompt, SET_PHOTOS_SYSTEM, setPhotosPrompt } from '@/engine/many-inputs-logic';
@@ -276,7 +277,11 @@ test('expect', async () => {
             history.length ? [...history] : undefined,
             image ? { image, ...APP } : undefined,
           );
-          if (image) usedPicture = [image];
+          // The same closing line the app adds to a photo's answer (assistant.ts).
+          if (image) {
+            text = withLensOffer(question, text);
+            usedPicture = [image];
+          }
         }
         row.text.push(text.replace(/\s+/g, ' ').slice(0, 220));
         history.push([t.q, text, ...(view && !att?.kind ? [] : view ? [view] : [])] as Hist);

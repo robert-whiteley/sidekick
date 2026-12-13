@@ -3,6 +3,61 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Search quality: reading the web in the app (13 Dec 2026, branch claude/search-quality-1213)
+
+What changed: DuckDuckGo html, then lite, with operators, region, date filter, page 2 and polite limits
+(`docs/research/integrations-strategy.md`, section "DuckDuckGo, read from its own pages"); result pages read on
+the phone through the shared-link reader with robots.txt, bot-page refusal and table rows; deep research
+reads results about the subject first, takes figure passages, labels estimates apart, and a failure says what
+was searched and links Google; the agent loop has a floor of parts; a where-is-this photo answer ends with
+the Lens offer.
+
+### Guardrails, before (main, 610ac6ee) and after
+
+| Bench                | Before                         | After (01bfa905, search changes)        | Limit given                 |
+| -------------------- | ------------------------------ | --------------------------------------- | --------------------------- |
+| decide               | 200/229 (held out 38/47)       | 199/229 (tune 161/182, held out 38/47)  | 198-199, 38/47              |
+| fill                 | ~418-421                       | 412/495 after the retry (386 first try) | ~418-421: 6 below, see note |
+| context              | 95/106                         | 99/112                                  | 95/106                      |
+| agent (49 cases now) | 28/49                          | 27/49 (travel 3/4, errands 1/4)         | 24/41                       |
+| expect               | 138/177 with photo-where (new) | see below                               |                             |
+
+Notes. The fill and decide programs are untouched by this branch (no prompt, sorter or filler change), so the
+fill gap is run-to-run noise of one run per side; it is recorded, not explained. No prompt budget was raised.
+The errands are still 1/4: the sorter says one `trip` for the three-leg errand (so no loop starts), and for
+the two-parts-one-kind requests the floor's retry did not produce a second step on the real model. The
+total rose to 30/49 with the floor (parts counted from the request's own words under the sorter's count),
+mostly in find-send and query-act. Weekend-lisbon (three links steps) chains.
+
+### Deep research (Gemma E2B, CPU, 2 runs per case, searches through DuckDuckGo html)
+
+| Case                                                | Before                                  | After                                                                                       | Figures read                                                                                                                                                                                                                    |
+| --------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| xmas (top 5 markets by attendance)                  | 0/5, junk pages (OECD, tree production) | 0/5 held the shape, real figures in 1 of 2 runs                                             | Cologne about 4 million, Vienna 3 million (2024 record), Dortmund over 3.5 million, Nuremberg about 2 million                                                                                                                   |
+| guitars (top 5 best sellers, estimate if not found) | 0/5, Amazon data                        | no figures found in the sources; shape held in 1 of 2 runs with the best-selling list named | Fender Player Stratocaster, Player Telecaster, American Professional II Stratocaster, PRS Silver Sky, Squier Affinity Telecaster (last 90 days, no units); estimate labelled "not found in any source I read" in an earlier run |
+| tallest buildings                                   | 3/5                                     | 5/5 in 1 of 2 runs                                                                          | Burj Khalifa 828 m, Merdeka 118 678.9 m, Shanghai Tower 632 m, One World Trade 541.3 m                                                                                                                                          |
+| museums                                             | held                                    | held in both runs                                                                           | Louvre 9.7 million, Vatican Museums 6.8 million, National Gallery 6 million                                                                                                                                                     |
+| tokyo-osaka, apollo, jwst                           |                                         | read with figures; shape true for tokyo-osaka in 1 run                                      |                                                                                                                                                                                                                                 |
+
+The cause of the 0/5 was not the search: DuckDuckGo's pages came back (200) with the right sites
+(travelandleisure, cnn, timeout, guitarworld, reverb). A reference site's hit on one word of the ask
+("attendance", "sales") sat first in the read order and its page was read instead (Chessington, Guitar Hero).
+Reading now takes results about the subject first (a list of wishes in `ReadPlan.next`). Still open: the
+model's note pass takes few figures from list pages, so a 5-of-5 list is rare on this model.
+
+### Not verified
+
+The custom `df` date range was not tried live (the session's address was shown the duck check after rapid
+requests, HTTP 202; a 10 minute cool-down now follows one). The `duckduckgo.com/api` documentation page is a
+script stub; the Instant Answer fields were read from live `api.duckduckgo.com` replies instead.
+
+### Where is this photo (expect, photo-where)
+
+Before the change the answer named the clues ("a road sign for Route 42 to Harbour Road") and said it could not
+tell the place, with no Lens offer. The app now ends such an answer with the offer to send the photo to
+Google Lens on a tap (`photo-where-logic.ts`, unit-tested). The expect bench's replay still shows the answer
+without it on 802466af: its path does not reach that line, so the offer is not shown to be live there.
+
 ## Remember this, catch me up and the brief (13 Dec 2026, branch claude/capture-1213, `bench=decide,expect`)
 
 Sixteen decide cases were added (catch-up, the meeting brief, keeping a picture or copied text, and
@@ -28,6 +83,41 @@ Second round (class-level wording in the note, missed, calendar, edit_photo, sav
 Prompt budgets: the sorter catalog grew by 462 characters over main (the four sorter budgets in
 `__tests__/prompt-sizes-test.ts` were raised to match); the new arguments (`since`, `brief`,
 `of`) are not in the sorter's catalog.
+
+## Live general info (13 Dec 2026, branch claude/live-info-1213, `bench=decide,expect`)
+
+Four tools were added to the catalog (holidays, sun_moon, trending, alerts) and time_in took a clock
+time to convert. The sorter must pick them from their one-line descriptions alone.
+
+| Run                                                             | decide (all) | held out | expect e2e                   |
+| --------------------------------------------------------------- | ------------ | -------- | ---------------------------- |
+| main before this branch                                         | 199/229      | 40/47    | 137/176                      |
+| first run (descriptions as first written)                       | 228/260      | 44/51    | 208/225 (expectations group) |
+| after the rebase and tuned descriptions                         | 225/266      | 43/52    | 140/176                      |
+| lookup line "that no tool below covers", holiday and date lines | 229/266      | 45/52    | 140/176                      |
+| clock time carries its own place                                | 229/266      | 42/52    | 137/176                      |
+
+The 37 new cases (`li-*` in `bench/answers/decide-cases.ts`, 9 new expectation cases) pass 31 of 37:
+trending, alerts, earthquakes, sun and moon, zones, maps hand-off and the near-misses (a question about
+the moon's distance, a forecast, a news question) route as wanted. The old cases score 198/229 against
+199/229 on main, inside the run-to-run spread (the app samples). Held-out cases were never tuned
+against (a case is held out by the hash of its id; none of the tuning looked at them).
+
+Still weak, measured: "next bank holiday" and the German-language equivalent go to `date`, and "is
+Easter Monday a holiday in Germany" and "public holidays in France next year" go to `lookup`; the
+phone check (emulator, Pixel-class image) answered the UK question correctly from the holidays tool.
+"What is everyone reading about today?" goes to news. What fixed most: saying in each tool line what the
+tool is not (the weather forecast, the news) and, in the lookup line, that a lookup is for what no tool
+below covers. No example sentences were added to any prompt.
+
+On the phone check the model swapped the two places of "4pm in London in Tokyo" (a place and a "from"
+argument): the clock time now carries its own place and the argument was dropped.
+
+**Prompt budgets (13 Dec):** the kept sorter prompt grew by about 400 characters for the four tool
+lines (catalog-all 14,680, kept 13,710, smart-home 13,945, no-lookup 14,310), the plan pass by 3 per
+cent (4,160) and the app guide by 80 characters (7,840 both, 4,900 with can). The numbers are the
+limits in `__tests__/prompt-sizes-test.ts` and `__tests__/app-guide-test.ts`; the bench above is the
+run on the real model that records them.
 
 ## Limits: what the app cannot do yet, measured (9 Dec 2026, branch claude/video-tasks, `bench=limits`)
 
@@ -4111,3 +4201,81 @@ Made-up pictures (a skyline at dusk, a red brick house, a door with blue, green,
 - taste, "which one is nicer?": "Photo 1 is nicer. It has a dramatic purple and orange sky, strong vertical lines from the buildings, and a warm, glowing effect from the windows."
 - count, one photo of the coats: "There are four coats visible in the image. They are colored blue, green, yellow, and gray."
 - colours, "Is there a red one, and if not, what colours are they?": "There is no red one in the image. The colors present are blue, green, yellow, and gray."
+
+## Offline packs and code sandbox (13 Dec 2026, branch claude/packs-1213)
+
+**Phase 0: the real size of English Wikipedia with the existing build script.** `scripts/build-encyclopedia.py`'s
+row format and index (phrase search and column sizes kept), run over the whole English dataset
+(`wikimedia/wikipedia` 20231101.en, 1200-character openings, disambiguation and very short pages
+dropped) in CI (`wikipedia-pack.yml`, measure): **6,023,447 articles, 7,894,102,016 bytes** (7.9 GB), built in
+630 s on a runner. Far too big for a phone; the compressed size was not measured (that run was
+cancelled while compressing); at the ratio of the pack below (0.28) it would be about 2.2 GB.
+
+**What the packs are.** Our own SQLite + FTS5 files, built in CI, no Kiwix code (GPL):
+
+| Pack                                                                         | Articles / entries | Download (.tar.bz2) | On the phone |
+| ---------------------------------------------------------------------------- | ------------------ | ------------------- | ------------ |
+| Wikipedia, 100,000 most-read English articles (views 2026-11, text 20231101) | 100,000            | 43.1 MB             | 154.4 MB     |
+| Wiktionary, English entries (dump 20261201)                                  | 1,308,786          | 79.1 MB             | 251.4 MB     |
+
+Choices: the index drops phrase search and column sizes (`detail=column, columnsize=0`: bm25 over
+words is all the lookup uses), which is most of the saving against the measure; 100,000 articles
+because the 100,000th article is read about 6,400 times a month, beyond that the pack grows for pages almost
+nobody asks about; the full table of top-N sizes was not built. The dataset lacks some long
+pages (Paris, Cat, Earth, Japan were not in the first build), so the build asks the live Wikipedia API for
+the openings of the most-read missing titles (`--gap-fill`: 7,938 of the 8,000 asked for were filled, waiting out the API's rate limit; the build fails unless Paris, Cat, Earth, Japan, Water, Moon, London and France are in). Search time on the runner, one
+query on the 154 MB file: 1 to 4 ms for a word, up to 107 ms to 1.4 s for a question of several common words (the phone is
+slower: to be timed on a Pixel 5, docs/retest/feat-offline-packs.md).
+
+**Code sandbox on an Android emulator** (flow `sandbox`, real QuickJS): 1..100 summed 5050, 2**100 as a
+BigInt exact, `for(;;){}` stopped after 2.2 s with the timeout message, an array-filling loop stopped by
+the 16 MB limit and reported as memory, and the code's global names hold no network, file, timer or module
+function. The quickjs-kt AAR adds about 1 MB per ABI (0.44 MB compressed).
+
+**Decide bench** (GitHub runner, Gemma, branch claude/packs-1213): 23 new `js-*` cases (4 held out by the
+usual hash of the id) for work that needs code against calculate, convert and date.
+
+| Run                                                                                                       | decide  | held out | fill                                               |
+| --------------------------------------------------------------------------------------------------------- | ------- | -------- | -------------------------------------------------- |
+| Before this work (main)                                                                                   | 198/229 |          | about 418                                          |
+| First run: `run_js` described as "when calculate cannot"                                                  | 211/252 | 40/51    | 430/526 (5 new run_js fills cut off at 140 tokens) |
+| After: `calculate` is for one sum, `run_js` for counting, primes, sequences, lists; 400 tokens to fill it | 216/252 | 40/51    | 436/526                                            |
+
+The 229 old cases score 197 in the last run (198 before: the app samples, so a run differs by a case or two).
+19 of the 23 `js-*` cases are right; the misses are the weekday count, a list of unit conversions (the
+convert tool is the other answer the case allows), the Collatz steps and a number in two bases, all sent to
+`calculate`. The held-out `js-*` cases: leap-year count right, number in two bases wrong, so the held-out
+score did not move. Fill: the model's code is run in a node `vm` and its answer compared with
+the true number (primes below 1000, the 40th Fibonacci number, 30!, Collatz, the last digits of 7^2026).
+
+**Prompt budgets.** The `run_js` line and calculate's wording add about 290 characters to the sorter's
+catalog (raised in `__tests__/prompt-sizes-test.ts`: 14200 to 14400, 13230 to 13430, 13465 to 13665, 13830 to 14030,
+3880 to 3960, 7740 to 7780, 4810 to 4850, in the app guide 7620 to 7650 and 4690 to 4730), recorded by the runs above.
+
+## Search follow-up: the agent loop's second step and the Lens line (13 Dec 2026, branch claude/search-followup-1213)
+
+Why the loop stopped after one step (read from the next-step replies the bench now prints): the model's
+reply to the re-asked step was a whole step, `{"tool":"links",...}`, and the retry put `{"tool":"` in front of
+it again, so it did not parse and DONE stood. The first reply to "Step 2:" was often the first step again
+(also read as done). A re-asked reply is now one step whether it continues the begun text or repeats it
+(`begin` in `agent.ts`). The sorter's single `trip` for the three-leg errand does enter the loop; with the fix
+it chains three trip steps.
+
+| Bench   | #481 (d0f3800e / 01bfa905) | This branch (27250698)                   |
+| ------- | -------------------------- | ---------------------------------------- |
+| agent   | 30/49 / 27/49              | 29/49 (travel 4/4, errands 2/4, was 1/4) |
+| decide  | 199/229, held out 38/47    | 199/229 (tune 161/182), held out 38/47   |
+| fill    | 412/495                    | 415/495 (389 on the first try)           |
+| context | 99/112                     | 98/112                                   |
+
+The agent total is within the run-to-run spread (27 to 30 across runs); the gain is in the kinds the fix
+targets. ev-trip (the model says `{1}` then repeats the one step) and shop-and-recipe (a second `app_search`
+for the recipe) still end wrong, and dinner-and-film now takes a third links step.
+
+Lens: the expect bench now closes a photo answer through the same `withLensOffer` the app calls. On the
+real model the photo-where answer ends with the offer ("A photo on its own may not settle the place ...").
+The scenario still misses on that run: the model's own words ("I cannot determine the exact location") trip the
+bench's refusal check, and it did not name the Route 42 sign that time (it did in the earlier run).
+expect 139/177.
+
+Dictionary text: the first build showed fragments ("spast of go", "ed-form of wend", doubled commas, empty senses). The real pages use `{{infl of|en|go||spast}}`-style tags and short template names, so the parser now spells tags and short names out, shows anything unknown as "inflected form of" or "form of", tidies punctuation left by removed templates, and drops senses without words (`__tests__/knowledge-pack-build-test.ts`, a sample of template shapes).

@@ -1,0 +1,103 @@
+import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
+
+import { Page } from '@/features/settings/Page';
+import { pageText } from '@/features/settings/registry-text';
+import { Section } from '@/features/settings/ui';
+import { attribution, packSize, sizeNote } from '@/engine/knowledge-packs-logic';
+import {
+  cancelPack,
+  deletePack,
+  onKnowledgePacks,
+  packsBytes,
+  type PackStatus,
+  packStatuses,
+  startPack,
+} from '@/engine/knowledge-packs';
+import { formatBytes } from '@/engine/storage';
+import { currentSpace } from '@/engine/storage-guard';
+import { AppText, Button, ListRow, ProgressBar, showDialog } from '@/ui';
+
+/**
+ * Settings → Assistant → Offline knowledge: the optional Wikipedia and dictionary packs. Each
+ * row says what it holds and, before the download, its size and where the text is from
+ * (CC BY-SA 4.0); installed, what it takes and Delete. Nothing downloads without a tap, on
+ * Wi-Fi unless mobile data is allowed on the dialog. Android only for now.
+ */
+export default function KnowledgePacksScreen() {
+  const [rows, setRows] = useState<PackStatus[]>(packStatuses);
+  useEffect(() => onKnowledgePacks(() => setRows(packStatuses())), []);
+  const ios = Platform.OS === 'ios';
+  const free = formatBytes(currentSpace().free);
+
+  return (
+    <Page title={pageText('knowledgePacks').label}>
+      <AppText variant="bodySmall" tone="muted">
+        {ios
+          ? 'Offline packs are not on the iPhone yet.'
+          : 'Optional files that let Sidekick look things up without the internet, and quickly with it. Nothing is downloaded until you tap Download. They are used only on this phone.'}
+      </AppText>
+      {ios ? null : (
+        <AppText variant="body">
+          {`Offline knowledge uses ${formatBytes(packsBytes())} on this phone. ${free} free.`}
+        </AppText>
+      )}
+      {ios ? null : (
+        <Section title="Packs">
+          {rows.map((r) => (
+            <PackRow key={r.pack.id} r={r} />
+          ))}
+        </Section>
+      )}
+    </Page>
+  );
+}
+
+function PackRow({ r }: { r: PackStatus }) {
+  const { pack } = r;
+  const supporting =
+    r.phase === 'installed'
+      ? `${packSize(pack.installedBytes)} on this phone. ${attribution(pack)}`
+      : r.phase === 'downloading'
+        ? `${r.waiting ? 'Waiting for Wi-Fi' : `Downloading ${Math.floor(r.fraction * 100)}%`}`
+        : `${pack.holds} ${sizeNote(pack)}${r.problem ? ` ${r.problem}` : ''}`;
+
+  const download = async () => {
+    const res = await startPack(pack.id);
+    if (res === 'needs-wifi')
+      showDialog(
+        `Download ${pack.name}?`,
+        `It is ${packSize(pack.file.bytes)} and you are not on Wi-Fi.`,
+        [
+          { text: 'Wait for Wi-Fi', style: 'cancel' },
+          { text: 'Use mobile data', onPress: () => void startPack(pack.id, true) },
+        ],
+      );
+  };
+  const del = () =>
+    showDialog(
+      `Delete ${pack.name}?`,
+      `Frees ${packSize(pack.installedBytes)}. It downloads again if you want it back.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => deletePack(pack.id) },
+      ],
+    );
+
+  const action =
+    r.phase === 'installed' ? (
+      <Button title="Delete" variant="text" onPress={del} />
+    ) : r.phase === 'downloading' ? (
+      <Button title="Cancel" variant="text" onPress={() => cancelPack(pack.id)} />
+    ) : (
+      <Button title="Download" onPress={() => void download()} />
+    );
+  return (
+    <>
+      <ListRow title={pack.name} supporting={supporting} trailing={action} />
+      {r.phase === 'downloading' ? (
+        <ProgressBar fraction={r.fraction} label={`Downloading ${pack.name}`} />
+      ) : null}
+    </>
+  );
+}

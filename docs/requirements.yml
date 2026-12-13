@@ -75,6 +75,65 @@
 # ---------------------------------------------------------------------------------------------
 version: 1
 requirements:
+  # ---------------------------------------------------------------- live general info (13 Dec 2026)
+  - id: liveinfo-news-feeds
+    req: "News questions read publisher RSS (the user's own feeds plus a default set of general outlets whose feeds allow it), GDELT and Wikipedia current events, and the model summarises them with source cards"
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/live-info-test.ts'
+      - 'test: __tests__/web-news-test.ts'
+    device: 'docs/retest/claude-live-info.md: 4. News defaults'
+    note: 'No publisher feeds are bundled: their terms are not commercial-safe or could not be verified. News is GDELT and Wikipedia current events, plus feeds the user adds.'
+  - id: liveinfo-trending
+    req: 'What is trending, from the Wikimedia top-articles API, only when asked'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/live-info-test.ts'
+      - 'file: src/web/live-info-logic.ts'
+      - 'flow: live_info'
+    device: 'docs/retest/claude-live-info.md: 3. Trending'
+  - id: liveinfo-alerts
+    req: 'Severe-weather and earthquake alerts (api.weather.gov for the US, earthquake.usgs.gov, MeteoAlarm if its terms allow), only on request or when the user asks about the weather, with no background polling'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/live-info-test.ts'
+      - 'file: src/engine/live-info.ts'
+    device: 'docs/retest/claude-live-info.md: 1. Alerts, US'
+    note: 'MeteoAlarm is not included: its terms could not be read from the build environment, so nothing was assumed. US alerts only; quakes worldwide.'
+  - id: liveinfo-offline
+    req: 'Public holidays, time zones, and sun and moon times, worked out on the phone (pure maths and data, commercial-safe)'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/holidays-test.ts'
+      - 'test: __tests__/sky-test.ts'
+      - 'test: __tests__/live-info-test.ts'
+      - 'flow: live_info'
+    device: 'docs/retest/claude-live-info.md: 5. Sun and moon'
+  - id: liveinfo-places
+    req: 'Places and directions hand off to the installed maps app by geo: and maps intents, with no live Nominatim'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/integrations/extras.ts'
+      - 'test: __tests__/no-network-test.ts'
+    device: 'docs/retest/claude-live-info.md: 6. Maps hand-off'
+  - id: liveinfo-rules
+    req: 'Live-info features use keyless, commercial-safe sources only, no telemetry or accounts, each new host is in the network list and the no-network test and named in the PR, no hard-coded phrase lists, and informational stock text is small inline text, not a message'
+    source: '2026-12-13'
+    kind: process
+    status: done
+    evidence:
+      - 'test: __tests__/no-network-test.ts'
+      - 'doc: PRIVACY.md'
   # ---------------------------------------------------------------- dictation punctuation (9 Dec 2026)
   - id: dictation-punctuation-capitals
     req: 'Dictation, Listening lines and live captions come out with capitals and punctuation on Android and iPhone, using the most accurate on-device speech-to-text that allows commercial use'
@@ -3548,6 +3607,52 @@ requirements:
       - 'test: __tests__/chat-photo-follow-test.ts'
       - 'file: scripts/android-emu.sh'
     note: 'Found by the two_photos emulator flow on real photos: after two photos and then a photo of coats, "is there a red one?" was answered about the earlier house. The model answers, with real pixels, are scored by the twophotos bench (docs/BENCH.md).'
+  - id: search-ddg-docs-all-features
+    req: "Read DuckDuckGo's official docs (Instant Answer API, syntax, URL parameters, html and lite endpoints, usage terms) and implement every feature that helps answer users: every useful Instant Answer field, disambiguation, operators, region and time filters, polite rate limits; document what each is used for and what was not used, with reasons"
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/sources-test.ts'
+      - 'test: __tests__/rate-limit-test.ts'
+      - 'doc: docs/research/integrations-strategy.md'
+      - 'file: src/web/sources-logic.ts'
+    device: 'docs/retest/search-quality-1213.md: DuckDuckGo results on a phone'
+    note: 'The API page (duckduckgo.com/api) is a stub now; fields were checked on live replies. The custom date range (df=a..b) could not be tested live: the session address was given the check page.'
+  - id: search-deep-quality-shapes
+    req: 'Deep research on the real model: ranked-list questions (Christmas markets by attendance, best-selling guitars of the last decade with sales figures) give N items with figures from several sites, a clearly labelled estimate when the request says to estimate, and a failure answer that says what was tried with a Google link'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/deep-research-test.ts'
+      - 'doc: docs/BENCH.md'
+    device: 'docs/retest/search-quality-1213.md: Deep research'
+  - id: agent-trip-links-chain
+    req: 'The trip-now multi-leg request chains all its legs, and the links categories fill their kind and place; failures are fixed by mechanism'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'doc: docs/BENCH.md'
+    device: 'docs/retest/search-quality-1213.md: Trip and links'
+  - id: decide-capability-sources-routing
+    req: 'Capability questions (can you ...) and sources questions (where did you search) route to help across held-out phrasings, by mechanism, with no phrase copying'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'doc: docs/BENCH.md'
+    device: 'docs/retest/search-quality-1213.md: Routing'
+  - id: vision-where-is-this
+    req: 'Where is this photo: the answer uses the visible clues, names them, and offers Google Lens when the photo alone does not settle the place'
+    source: '2026-12-13'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: bench/answers/expect-scenarios.ts'
+      - 'doc: docs/research/expected-behaviours.md'
+    device: 'docs/retest/search-quality-1213.md: Where is this'
 
   - id: app-capture-inbox
     req: 'A "Remember this" capture inbox: the share sheet (text, links, images), screenshots the user chooses, the clipboard on an explicit tap and voice notes are filed into the existing memory (OCR for images where the app has it, suggested reminders for dates in them); searchable and recalled through the normal chat memory mechanism, with no separate buffer; reuses the share intent handling, the memory store and the follow-up reminders; nothing kept off the record'
@@ -3803,6 +3908,46 @@ requirements:
     evidence:
       - 'test: __tests__/ui-no-button-rows-test.ts'
     note: 'Guard added with the owner phone test fixes of build 32.'
+  - id: app-wikipedia-pack
+    req: 'An optional offline Wikipedia on the phone: the openings of the most-read English articles, built in CI from dumps.wikimedia.org (own SQLite and full-text format, no Kiwix or GPL code), published as a release asset, downloaded on request with its size shown, and read by the lookup when there is no internet or as a quick first source'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: scripts/build-wikipedia-pack.py'
+      - 'file: .github/workflows/wikipedia-pack.yml'
+      - 'file: src/engine/knowledge-packs.ts'
+      - 'file: src/app/settings/knowledge-packs.tsx'
+      - 'test: __tests__/knowledge-pack-build-test.ts'
+      - 'test: __tests__/knowledge-packs-logic-test.ts'
+      - 'test: __tests__/lookup-packs-test.ts'
+      - 'file: scripts/android-emu.sh'
+    device: 'docs/retest/feat-offline-packs.md: Packs'
+    note: 'Sizes and the choice of 100,000 articles are in docs/BENCH.md (Offline packs and code sandbox). The pack text is CC BY-SA 4.0: the source and licence are shown with each answer and on the page.'
+  - id: app-dictionary-pack
+    req: 'An optional offline dictionary from English Wiktionary (CC BY-SA 4.0, attribution shown in the app), built in CI, downloaded on request, and read by the lookup when the model says the question is about one word'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: scripts/build-wiktionary-pack.py'
+      - 'file: .github/workflows/wiktionary-pack.yml'
+      - 'test: __tests__/knowledge-pack-build-test.ts'
+      - 'test: __tests__/lookup-packs-test.ts'
+    device: 'docs/retest/feat-offline-packs.md: Packs'
+  - id: app-code-sandbox
+    req: 'The model can run a small piece of JavaScript for exact maths, dates and unit conversions in a sandbox (QuickJS, a commercial-safe licence): no network, no files, a time and a memory limit; it is one tool of the catalog and the model decides when to use it'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/JsSandbox.kt'
+      - 'file: src/engine/sandbox-logic.ts'
+      - 'test: __tests__/sandbox-logic-test.ts'
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: scripts/android-emu.sh'
+    device: 'docs/retest/feat-offline-packs.md: Code sandbox'
+    note: 'The emulator checks QuickJS (flow sandbox); a real ARM phone should be tried too. Not built for the iPhone: there the request is answered the normal way.'
   - id: app-expect-matrix
     req: 'The app works in every way a person expects of an assistant, tested by classes not examples: a matrix of expectations (conversation, every input type, camera, voice, memory, phone actions, web, planning, creating, the app itself, privacy, edge cases) that runs end to end on the real model with real pictures and documents, and is run before every release'
     source: '2026-12-10 (owner)'

@@ -94,6 +94,7 @@ type Row = {
   stopped?: string;
   /** What was searched (the plan's words and the retries). */
   queries?: string[];
+  searchLog?: string[];
   text: string;
 };
 
@@ -149,6 +150,8 @@ test(
       }
     }
     const pageText = new Map<string, string>();
+    /** What each search asked and found, for the rows (why a report has few sites). */
+    let searchLog: string[] = [];
 
     /** The model for an item: calls counted from the first, timed at the Pixel's pace. */
     const modelFor = (item: string, meter: Meter) => {
@@ -182,6 +185,13 @@ test(
         acc.ms = Math.max(acc.ms, k.ms);
         return k.status >= 200 && k.status < 300 ? k.body : null;
       },
+      // DuckDuckGo's result pages, as the app asks for them (HTML, and the lite page).
+      html: async (url: string) => {
+        const k = await web.get(url, 'text/html', 5000);
+        acc.ms = Math.max(acc.ms, k.ms);
+        searchLog.push(`${k.status} ${url.slice(0, 90)} (${k.body.length} chars)`);
+        return k.status >= 200 && k.status < 300 ? k.body : null;
+      },
     });
     const page = async (url: string, acc: { ms: number }): Promise<string | null> => {
       if (!fetchablePage(url)) return null;
@@ -199,6 +209,9 @@ test(
         const acc = { ms: 0 };
         const out = await researchSearch(q, opts, getters(acc));
         meter.webMs += acc.ms;
+        searchLog.push(
+          `"${q}" => ${out.map((x) => `${x.name}:${host(x.url) || x.domain}`).join(', ')}`,
+        );
         return out;
       },
       read: async (s) => {
@@ -264,6 +277,7 @@ test(
         let stopped: string | undefined;
         let queried: string[] | undefined;
         let web0 = 0;
+        searchLog = [];
         if (way === 'lite') {
           const r = await research(c.q, () => {}, undefined, deps, c.fresh === true);
           text = r.text;
@@ -343,6 +357,7 @@ test(
           shapeSaid: c.shape ? shapeCheck(text, c.shape).said : null,
           ...(stopped ? { stopped } : {}),
           ...(queried ? { queries: queried } : {}),
+          searchLog: searchLog.slice(0, 40),
           text: text.slice(0, 3500),
         });
       }

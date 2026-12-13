@@ -16,6 +16,12 @@ fun ModuleDefinitionBuilder.moreFunctions(context: () -> Context, activity: () -
     WearRelay.send(context(), node, WearWire.reply(id, WearWire.status(status), text))
   }
 
+  // Small JavaScript for exact sums, dates and units, in a QuickJS with nothing in it and a time
+  // and memory limit (JsSandbox.kt). {ok, result} or {ok: false, error}.
+  AsyncFunction("runJs") { code: String, timeoutMs: Int, memoryBytes: Int, promise: Promise ->
+    JsSandbox.run(code, timeoutMs.toLong(), memoryBytes.toLong()) { promise.resolve(it) }
+  }
+
   // Live captions (the captions screen, while it is in front): see Captions.kt.
   Function("captionsStart") { MicLoop.startCaptions(context()) }
 
