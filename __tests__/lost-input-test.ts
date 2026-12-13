@@ -52,7 +52,12 @@ function chat() {
     end(o: { text: string; stopped: 'stop' | 'now' | null; failed?: boolean }) {
       const b = busy!;
       busy = null;
-      owed = unansweredAfter(b.owed, { question: b.q, text: o.text, stopped: o.stopped, failed: o.failed });
+      owed = unansweredAfter(b.owed, {
+        question: b.q,
+        text: o.text,
+        stopped: o.stopped,
+        failed: o.failed,
+      });
       if (!o.stopped && !o.failed) answered.push(withOwed(b.owed, b.q));
       if (o.stopped === 'now' && o.text.trim()) answered.push(b.q);
       api.pump();

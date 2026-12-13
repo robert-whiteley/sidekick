@@ -21,7 +21,8 @@ describe('show me what was seen', () => {
     liveCamera: false,
     isolated: false,
   };
-  test('a reply about the last picture stays on it', () => expect(followsChatPhoto(base)).toBe(true));
+  test('a reply about the last picture stays on it', () =>
+    expect(followsChatPhoto(base)).toBe(true));
   test('asking to see searches the kept frames instead', () =>
     expect(followsChatPhoto({ ...base, asksToSee: true })).toBe(false));
 });
