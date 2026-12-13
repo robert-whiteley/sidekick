@@ -473,7 +473,10 @@ object MicLoop {
               .build()
           )
           .setBufferSizeInBytes(maxOf(minBuf, SAMPLE_RATE * 4))
-          .setSessionId(session)
+          .also { b ->
+            // AudioRecord.Builder.setSessionId exists from Android 14 (API 34); older phones keep the recorder's own session.
+            runCatching { AudioRecord.Builder::class.java.getMethod("setSessionId", Int::class.javaPrimitiveType).invoke(b, session) }
+          }
           .build()
       else
         AudioRecord(source, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT, maxOf(minBuf, SAMPLE_RATE * 4))

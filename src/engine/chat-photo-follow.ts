@@ -24,7 +24,12 @@ export function followsChatPhoto(o: {
 }): boolean {
   return (
     !o.asksToSee &&
-    o.continuesChat && o.usedPicture && o.pictureKept && !o.photoNow && !o.liveCamera && !o.isolated
+    o.continuesChat &&
+    o.usedPicture &&
+    o.pictureKept &&
+    !o.photoNow &&
+    !o.liveCamera &&
+    !o.isolated
   );
 }
 
