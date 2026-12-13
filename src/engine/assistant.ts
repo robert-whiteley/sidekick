@@ -2838,7 +2838,13 @@ async function answerRequest(
   }
 
   // Where a photo was taken: the clues the answer names, then the Lens offer (a tap sends it).
-  if (image) text = withLensOffer(question, text);
+  if (image) {
+    const offered = withLensOffer(question, text);
+    if (offered !== text) {
+      text = offered;
+      onText(text);
+    }
+  }
 
   return {
     text,
