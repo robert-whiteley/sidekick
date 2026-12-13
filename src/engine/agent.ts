@@ -9,6 +9,7 @@ import {
   AGENT_MAX_TOKENS,
   AGENT_SYSTEM,
   planPrompt,
+  MAX_STEPS,
   parseNext,
   type Done,
   type Next,
@@ -70,6 +71,21 @@ export async function nextStep(
     const begun = '{"tool":"';
     reply = begun + (await ask(`${prompt} ${begun}`));
     next = parseNext(reply, soFar, !!sent);
+  }
+  // The sorter named as many tools as the request has parts ("trip, links"), and the model says
+  // DONE before that many steps ran (it saw one step's links ready and called the request done:
+  // bench errands 0/4). DONE is then not taken: the reply is begun as a step, so it can only go
+  // on, with a line that names what the sorter heard still to do. Once per step, and a reply that
+  // is not a step still ends the run, so a request that really is done is not stretched.
+  if (next.kind === 'done' && done.length < Math.min(guess.length, MAX_STEPS)) {
+    const begun = '{"tool":"';
+    const more = `${prompt.replace(/\nStep \d+:$/, '')}\n(The request has ${guess.length} parts; ${done.length} done.)\nStep ${done.length + 1}: ${begun}`;
+    const again = begun + (await ask(more));
+    const tried = parseNext(again, soFar, !!sent);
+    if (tried.kind === 'step') {
+      reply = again;
+      next = tried;
+    }
   }
   return { next, ms: Date.now() - t0, reply };
 }
