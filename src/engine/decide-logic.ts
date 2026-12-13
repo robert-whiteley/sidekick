@@ -634,7 +634,7 @@ const COLD_GLOSS: Record<string, string> = {
   feedback: 'a complaint, bug or wish about Sidekick',
   calculate: 'work out a sum',
   convert: 'convert units',
-  date: 'dates: weekday of a date, days until, leap years',
+  date: 'dates I give: weekday of a date, days until, leap years (not which days are holidays)',
   time_in: 'the time in another place, or a clock time converted between places',
   holidays: 'which days are public and bank holidays, and the next one (worked out on the phone)',
   sun_moon: 'sunrise or sunset time at any place, the moon phase',

@@ -1044,7 +1044,7 @@ export const TOOLS: ToolSpec[] = [
     // The phone works the weekday out; the model's own guess was a day off ("25 December 2026
     // is a Thursday", a Friday) and gave a weekday to 29 February 2025 (phone, vc16, 1 Dec).
     name: 'date',
-    desc: "today's date, which weekday any date is (or whether the date exists), the date some days or months before or after a date (a notice period, a lease), days until or since a date I give (not a person’s birthday), leap years, days in a month",
+    desc: "today's date, which weekday any date is (or whether the date exists), the date some days or months before or after a date (a notice period, a lease), days until or since a date I give (not a person’s birthday), leap years, days in a month (not which days are holidays)",
     kind: 'info',
     args: {
       ask: oneOf(
@@ -1065,9 +1065,9 @@ export const TOOLS: ToolSpec[] = [
     desc: 'the time now, here or in another city or country; a clock time converted to another place',
     kind: 'info',
     args: {
-      place: s('the place whose time is wanted; leave out when it names none (the time here)'),
+      place: s('the place the time is wanted in; leave out when it names none (the time here)'),
       at: s('a clock time given, to convert'),
-      from: s('the place that clock time is in; empty: here'),
+      from: s('the place the given clock time belongs to; empty: here'),
     },
   },
   {
@@ -1089,7 +1089,7 @@ export const TOOLS: ToolSpec[] = [
     args: {
       what: oneOf(['sun', 'moon'], true),
       place: s('town; empty: here'),
-      day: s('as said'),
+      day: s('a date or weekday the request names; empty: today'),
     },
   },
   {
