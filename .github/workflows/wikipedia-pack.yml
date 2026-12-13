@@ -114,6 +114,17 @@ jobs:
               print(q, "->", [t_ for (t_,) in got], f"{(time.time() - t) * 1000:.0f} ms")
           EOF
           cat built.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Check that the best-known pages are in
+        if: env.MEASURE != 'true' && env.LANG_CODE == 'en'
+        run: |
+          python3 - "$OUT" <<'EOF' | tee -a built.txt
+          import sqlite3, sys
+          db = sqlite3.connect(sys.argv[1])
+          missing = [t for t in ("Paris", "Cat", "Earth", "Japan", "Water", "Moon", "London", "France")
+                     if not db.execute("SELECT 1 FROM article WHERE title = ?", (t,)).fetchone()]
+          print("best-known pages missing:", missing or "none")
+          sys.exit(1 if missing else 0)
+          EOF
       - name: Pack as the archive the app downloads (and its size)
         run: |
           if [ "$MEASURE" = true ]; then

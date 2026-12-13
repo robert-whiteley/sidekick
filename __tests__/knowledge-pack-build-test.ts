@@ -221,3 +221,54 @@ describe('the dictionary pack', () => {
     expect(hit).toEqual([{ word: 'fox' }]);
   });
 });
+
+describe('the dictionary text is never a broken fragment', () => {
+  // A sample of the template shapes the dump uses, as definition lines: every one must read as
+  // plain words (no abbreviation of a template name, no doubled or dangling punctuation).
+  const lines = [
+    '# {{spast of|en|go}}',
+    '# {{en-simple past of|go}}',
+    '# {{pastpart of|en|eat}}',
+    '# {{lb|en|nonstandard|,|dialectal}} A thing.',
+    '# {{lb|en|_|archaic|,|,|rare}} A thing.',
+    '# {{lb|en|UK|_|slang}}, {{q|}} A thing.',
+    '# {{lb|en}} {{gloss|}} A thing.',
+    '# {{senseid|en|x}} {{lb|en|informal|and|dated}} A thing,, with {{unknown template|x}} gaps.',
+    '# {{ng|en|x}}.',
+    '# {{lb|en|rare}} .',
+    '# {{plural of|en|fox}}',
+    '# {{inflection of|en|run||3|s|pres|ind}}',
+  ];
+  // (a part of speech keeps at most six senses: the sample goes in as one entry of its own each)
+  const wt = lines.map((l) => `==English==\n===Verb===\n${l}`).join('\n@@\n');
+  const code = `
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("w", sys.argv[1])
+w = importlib.util.module_from_spec(spec); spec.loader.exec_module(w)
+out = []
+for part in sys.argv[2].split("\\n@@\\n"):
+    e = w.parse(part)
+    out += e["senses"][0][1] if e else []
+print(json.dumps(out))
+`;
+  const defs = JSON.parse(
+    py(['-c', code, script('build-wiktionary-pack.py'), wt]).trim(),
+  ) as string[];
+
+  it('spells abbreviated form-of templates out', () => {
+    expect(defs).toContain('simple past tense of go');
+    expect(defs).toContain('third-person singular present indicative of run');
+    expect(defs).toContain('past participle of eat');
+    expect(defs.join('|')).not.toMatch(/spast|pastpart/);
+  });
+  it('has no doubled commas, empty brackets or stray punctuation, and drops empty senses', () => {
+    for (const d of defs) {
+      expect(d).not.toMatch(/[,;]\s*[,;]/);
+      expect(d).not.toMatch(/\(\s*\)|\(\s*[,;]|[,;]\s*\)/);
+      expect(d).not.toMatch(/^[\s,;:.]/);
+      expect(d).toMatch(/[A-Za-z]{2}/);
+      expect(d).not.toMatch(/\{|\}|\|/);
+    }
+    expect(defs).toContain('(nonstandard, dialectal) A thing.');
+  });
+});

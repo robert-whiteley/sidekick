@@ -47,11 +47,58 @@ def _args(body):
     return name, pos
 
 
+# Short names of the "form of" templates, spelled out, so that no abbreviation reaches the text.
+FORM_ALIASES = {
+    "spast of": "simple past tense of", "past of": "past tense of", "ppast of": "past participle of",
+    "pastpart of": "past participle of", "past part of": "past participle of", "pp of": "past participle of",
+    "pres part of": "present participle of", "presp of": "present participle of",
+    "ing form of": "present participle of", "ed form of": "simple past and past participle of",
+    "3sg of": "third-person singular present of", "s form of": "third-person singular present of",
+    "plural of": "plural of", "pl of": "plural of", "alt form": "alternative form of",
+    "alt form of": "alternative form of", "alt of": "alternative form of", "alt spelling": "alternative spelling of",
+    "alt sp": "alternative spelling of", "obs sp": "obsolete spelling of", "sup of": "superlative of",
+    "comp of": "comparative of", "dim of": "diminutive of", "aug of": "augmentative of",
+    "gerund of": "gerund of", "abbrev of": "abbreviation of", "abbr of": "abbreviation of",
+    "init of": "initialism of", "acro of": "acronym of", "short for": "short for", "clipping of": "clipping of",
+}
+
+
+TAGS = {
+    "1": "first-person", "2": "second-person", "3": "third-person", "s": "singular", "sg": "singular",
+    "p": "plural", "pl": "plural", "pres": "present", "past": "past", "pret": "preterite", "fut": "future",
+    "ind": "indicative", "subj": "subjunctive", "imp": "imperative", "inf": "infinitive",
+    "part": "participle", "ptcp": "participle", "pasv": "passive", "act": "active", "m": "masculine",
+    "f": "feminine", "n": "neuter", "nom": "nominative", "acc": "accusative", "gen": "genitive",
+    "dat": "dative", "comd": "comparative", "supd": "superlative", "comp": "comparative", "sup": "superlative",
+}
+
+
+def _labels(words):
+    """The words of a {{lb}} as "(a, b; c)": "," and ";" join as written, "_" joins with a space,
+    and "and" or "or" join as words. Stray joiners never double up."""
+    out, glue = "", ", "
+    for w in words:
+        w = w.strip()
+        if not w or w.startswith("&") or w.startswith("="):
+            continue
+        if w in (",", ";", ":"):
+            out = out.rstrip(",; ") + w
+            glue = " "
+        elif w == "_":
+            glue = " "
+        elif w in ("and", "or", "also", "especially", "chiefly", "usually", "now", "often", "sometimes", "mainly"):
+            out += (" " if out else "") + w
+            glue = " "
+        else:
+            out += (glue if out else "") + w
+            glue = ", "
+    return f"({out}) " if out else ""
+
+
 def _template(m):
     name, a = _args(m.group(1))
     if name in ("lb", "lbl", "label", "lb-lite"):
-        words = [w for w in a[1:] if w and w != "_" and not w.startswith("&")]
-        return f"({', '.join(words)}) " if words else ""
+        return _labels(a[1:])
     if name in ("q", "qual", "qualifier", "qf", "i", "sense", "gloss", "gl", "s"):
         words = [w for w in a if w]
         return f"({', '.join(words)}) " if words else ""
@@ -68,12 +115,15 @@ def _template(m):
         return " + ".join(x for x in a[1:] if x)
     if name in ("w", "pedia", "wikipedia"):
         return a[1] if len(a) > 1 and a[1] else (a[0] if a else "")
+    if name.startswith("en-") and name.endswith(" of"):
+        name = name[3:]
+    name = FORM_ALIASES.get(name, name)
     if name == "inflection of" or name == "infl of":
         lemma = a[1] if len(a) > 1 and a[0] and _LANG.match(a[0]) else (a[0] if a else "")
         if len(a) > 2 and _LANG.match(a[0]):
             lemma = a[1]
-        tags = [t for t in a[3:] if t and t not in (";", "_")]
-        return f"{', '.join(tags)} of {lemma}" if tags else f"inflection of {lemma}"
+        tags = [TAGS.get(t, t) for t in a[3:] if t and t not in (";", "_")]
+        return f"{' '.join(tags)} of {lemma}" if tags else f"inflection of {lemma}"
     if name.endswith(" of") and a:
         word = a[1] if len(a) > 1 and _LANG.match(a[0]) else a[0]
         return f"{name} {word}"
@@ -99,9 +149,27 @@ def clean(text):
     text = _TAG.sub("", text)
     text = text.replace("'''", "").replace("''", "")
     text = re.sub(r"\{\{|\}\}", "", text)
+    return tidy(text)
+
+
+def tidy(text):
+    """Punctuation left over where templates were removed: empty brackets, doubled commas, a comma
+    before a closing bracket or after an opening one, a gloss that starts with a comma."""
     text = re.sub(r"\s+", " ", text).strip()
-    text = re.sub(r"\(\s*\)", "", text)
-    return re.sub(r"\s+([,;.])", r"\1", text).strip()
+    for _ in range(3):
+        text = re.sub(r"\(\s*[,;:.\s]*\)", "", text)
+        text = re.sub(r"\(\s*[,;:]\s*", "(", text)
+        text = re.sub(r"\s*[,;]\s*\)", ")", text)
+        text = re.sub(r"([,;])(\s*[,;])+", r"\1", text)
+        text = re.sub(r"\s+([,;.:)])", r"\1", text)
+        text = re.sub(r"\(\s+", "(", text)
+    text = re.sub(r"^[\s,;:.\-–]+", "", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def has_words(text):
+    """A definition needs at least two letters in a row: "." or "(1) ." is nothing."""
+    return bool(re.search(r"[^\W\d_]{2}", text))
 
 
 def english_section(wikitext):
@@ -143,7 +211,7 @@ def parse(wikitext):
                     syns.append(m.group(1))
         elif pos_defs is not None and re.match(r"^#(?![:*#])", line):
             d = clean(line[1:])
-            if d and len(pos_defs) < MAX_SENSES:
+            if has_words(d) and len(pos_defs) < MAX_SENSES:
                 pos_defs.append(d)
     senses = [(p, d) for p, d in senses if d]
     if not senses:

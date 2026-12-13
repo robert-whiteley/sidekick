@@ -30,6 +30,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -39,6 +40,7 @@ enc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(enc)
 
 LICENCE = enc.LICENCE
+GAP_FILL_MINUTES = 60
 UA = "sidekick-pack-build/1 (CI build of an open data file)"
 SCHEMA = """
 PRAGMA journal_mode = OFF;
@@ -102,7 +104,9 @@ def api_openings(titles, lang="en"):
             have = json.load(f)
         return {t: have[t] for t in titles if t in have}
     out = {}
-    stop = time.time() + 20 * 60  # the API slows a client that asks fast: what is not there by then is left out
+    # The API slows a client that asks fast (HTTP 429): ask one batch at a time, wait as long as it
+    # says, and give up on what is not there when the budget is spent (the most-read go first).
+    stop = time.time() + GAP_FILL_MINUTES * 60
     for i in range(0, len(titles), 20):
         if time.time() > stop:
             print("gap-fill: out of time, the rest is left out", file=sys.stderr)
@@ -110,11 +114,28 @@ def api_openings(titles, lang="en"):
         batch = titles[i : i + 20]
         q = urllib.parse.urlencode(
             {"action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1, "exlimit": 20,
-             "redirects": 1, "format": "json", "formatversion": 2, "titles": "|".join(batch)})
-        try:
-            data = json.loads(_get(f"https://{lang}.wikipedia.org/w/api.php?{q}"))
-        except Exception as e:  # noqa: BLE001 - a failed batch leaves its titles out
-            print(f"gap-fill batch {i // 20} failed: {e}", file=sys.stderr)
+             "redirects": 1, "format": "json", "formatversion": 2, "maxlag": 5, "titles": "|".join(batch)})
+        data = None
+        for attempt in range(8):
+            try:
+                req = urllib.request.Request(f"https://{lang}.wikipedia.org/w/api.php?{q}", headers={"User-Agent": UA})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    data = json.loads(r.read())
+                if "error" in data:  # maxlag: the servers are busy
+                    data = None
+                    time.sleep(10)
+                    continue
+                break
+            except urllib.error.HTTPError as e:
+                wait = int(e.headers.get("Retry-After") or 0) if e.code in (429, 503) else 0
+                if e.code not in (429, 503) and e.code < 500:
+                    print(f"gap-fill batch {i // 20}: HTTP {e.code}", file=sys.stderr)
+                    break
+                time.sleep(min(300, max(wait, 20 * (attempt + 1))))
+            except Exception as e:  # noqa: BLE001 - retried
+                time.sleep(10 * (attempt + 1))
+        if data is None:
+            print(f"gap-fill batch {i // 20} failed", file=sys.stderr)
             continue
         q_ = data.get("query", {})
         back = {}  # asked-for title -> title the API answered with (normalised, redirected)
@@ -128,7 +149,7 @@ def api_openings(titles, lang="en"):
                 got = back[got]
             if pages.get(got):
                 out[t] = pages[got]
-        time.sleep(0.6)
+        time.sleep(1.0)
     return out
 
 
