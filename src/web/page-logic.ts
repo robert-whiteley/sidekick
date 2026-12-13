@@ -98,11 +98,27 @@ function inner(html: string, tag: string): string | null {
   return m ? m[1] : null;
 }
 
-const BLOCK = /<(h[1-6]|p|li|blockquote|pre|dd|dt|figcaption|td|th)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+const BLOCK = /<(h[1-6]|p|li|blockquote|pre|dd|dt|figcaption|td|th|qrow)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+/**
+ * Table rows as one line each ("Burj Khalifa | Dubai | 828 m | 2010"): the cells of a ranking or
+ * a table of figures only mean something side by side, and a name that is a link would otherwise
+ * be dropped as a menu entry. A row with fewer than two cells is left as it is.
+ */
+function tableRows(region: string): string {
+  return region.replace(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi, (whole, row: string) => {
+    const cells = [...row.matchAll(/<(td|th)\b[^>]*>([\s\S]*?)<\/\1>/gi)]
+      .map((c) => clean(c[2]))
+      .filter(Boolean);
+    return cells.length >= 2 ? `<qrow>${esc(cells.join(' | '))}</qrow>` : whole;
+  });
+}
 
 function blocks(region: string): string[] {
   const out: string[] = [];
-  for (const m of region.matchAll(BLOCK)) {
+  for (const m of tableRows(region).matchAll(BLOCK)) {
     const tag = m[1].toLowerCase();
     const body = m[2];
     const text = clean(body);
@@ -112,7 +128,7 @@ function blocks(region: string): string[] {
       (n, a) => n + clean(a[1]).length,
       0,
     );
-    const density = linked / text.length;
+    const density = tag === 'qrow' ? 0 : linked / text.length;
     // Menus and link lists: mostly link text, or a few words that are all a link.
     if (density > 0.6 || (!heading && text.length < 25 && density > 0.3)) continue;
     if (!heading && text.length < 3) continue;

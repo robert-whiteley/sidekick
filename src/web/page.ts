@@ -19,6 +19,7 @@ import {
   linkFileName,
   linkKind,
   NO_CAPTIONS_NOTE,
+  botPage,
   pageAccess,
   PAYWALL_NOTE,
   redirectTarget,
@@ -274,6 +275,8 @@ export async function fetchLink(url: string, deps: LinkDeps = {}): Promise<LinkR
       const text = own.text.length >= LINK_LIMITS.thinText ? `${own.text}\n\n${about}` : about;
       return page(video.title || own.title, text, said ? undefined : NO_CAPTIONS_NOTE);
     }
+    // A bot check is not the page: it is not read, solved or rendered (reason 'blocked').
+    if (botPage(body, own.text.length)) return { ok: false, reason: 'blocked' };
     const access = pageAccess(body, own.text.length);
     if (own.text.trim().length < LINK_LIMITS.thinText || access === 'login') {
       const shown = await renderedPage(finalUrl, deps);
@@ -322,7 +325,7 @@ async function renderedPage(url: string, deps: LinkDeps): Promise<LinkResult | n
   const text = own.text.trim().length >= LINK_LIMITS.thinText ? own.text : r.text.trim();
   if (text.length < LINK_LIMITS.minText) return null;
   const access = pageAccess(r.html, text.length);
-  if (access === 'login') return null;
+  if (access === 'login' || botPage(r.html, text.length)) return null;
   return {
     ok: true,
     kind: 'page',

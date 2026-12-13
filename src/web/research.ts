@@ -49,6 +49,8 @@ import {
   wikipediaSearchUrl,
   wikipediaTitle,
 } from './research-logic';
+import { fetchLink } from './page';
+import { parseRobots, robotsAllows, robotsPath, robotsUrl, type Rule } from './robots';
 import { langOfQuery } from './sources-logic';
 
 /** Characters of pages and articles read since the app started (deep research's data budget). */
@@ -88,6 +90,50 @@ export async function fetchPage(
   }
 }
 
+/** Each host's robots.txt rules for this run of the app (null: none, everything allowed). */
+const robotsCache = new Map<string, Rule[] | null>();
+export const clearRobotsCache = () => robotsCache.clear();
+
+/**
+ * Whether the app may open [url] on its own (a result page chosen by a search): its host's
+ * robots.txt, read once per host and kept for the run; a missing, unreadable or slow file allows.
+ * Pages the user pasted are not checked (page.ts).
+ */
+export async function mayRead(
+  url: string,
+  getRobots: (u: string) => Promise<string | null> = (u) =>
+    fetchText(u, 3000, undefined, 'text/plain'),
+): Promise<boolean> {
+  const at = robotsUrl(url);
+  if (!at) return false;
+  if (!robotsCache.has(at)) {
+    const txt = await getRobots(at).catch(() => null);
+    robotsCache.set(at, txt ? parseRobots(txt) : null);
+    if (robotsCache.size > 200) robotsCache.delete(robotsCache.keys().next().value!);
+  }
+  const rules = robotsCache.get(at);
+  return !rules || robotsAllows(rules, robotsPath(url));
+}
+
+/**
+ * A result page's readable text through the same reader as a shared link (page.ts: readable
+ * text, tables as rows, paywall and bot-check pages refused), after the robots.txt check. A page
+ * that needs JavaScript is rendered by the on-device browser (render.ts) only then.
+ */
+export async function readPageText(url: string): Promise<string | null> {
+  if (!fetchablePage(url) || !(await mayRead(url))) return null;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const render = (require('./render') as typeof import('./render')).renderInBrowser;
+  const r = await fetchLink(url, {
+    render,
+    openFile: () => ({ path: '', write: () => {}, close: () => {}, discard: () => {} }),
+  }).catch(() => null);
+  if (!r || !r.ok || r.kind !== 'page') return null;
+  // The bytes budget counts what came down; the text is about a fifth of the page.
+  fetched += Math.min(r.page.text.length * 5, MAX_PAGE_BYTES);
+  return r.page.text;
+}
+
 export type ResearchDeps = {
   enabled: () => boolean;
   online: () => Promise<boolean>;
@@ -119,9 +165,12 @@ export async function readSource(
   get: {
     json: (u: string, t?: number) => Promise<unknown>;
     page: (u: string) => Promise<string | null>;
+    /** Readable text of a page, when the reader does the whole job (robots.txt, tables, walls). */
+    read?: (u: string) => Promise<string | null>;
   } = {
     json: (u, t) => fetchJson(u, t),
     page: (u) => fetchPage(u),
+    read: readPageText,
   },
 ): Promise<string> {
   const wiki = wikipediaTitle(s.url);
@@ -134,6 +183,7 @@ export async function readSource(
     fetched += article.length;
     return article;
   }
+  if (get.read) return (await get.read(s.url).catch(() => null)) ?? '';
   const html = await get.page(s.url);
   return html ? htmlToText(html) : '';
 }
