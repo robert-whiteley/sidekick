@@ -399,6 +399,9 @@ const table: Record<string, string> = {
   'Voice chat': 'Chat vocal',
   'Stop voice chat': 'Arrêter le chat vocal',
   'Voice chat: listening': 'Chat vocal : j’écoute',
+  Mute: 'Couper le micro',
+  Unmute: 'Réactiver le micro',
+  'Voice chat: muted': 'Chat vocal : micro coupé',
   'Voice chat: speaking': 'Chat vocal : je parle',
   'Voice chat: thinking': 'Chat vocal : je réfléchis',
   'Talk back and forth: I listen, answer out loud and listen again':

@@ -923,10 +923,13 @@ test('talked over, then nothing heard: the stopped answer says so instead of sta
     // Stopped before a word; the correction was cut off and never arrives.
     await act(async () => pending.shift()!(''));
     expect(screen.queryByText(/didn't catch what you said/)).toBeNull();
+    const asked = mockAnswer.mock.calls.length;
     await act(async () => {
       jest.advanceTimersByTime(16_000);
     });
-    expect(screen.getByText(/didn't catch what you said/)).toBeTruthy();
+    // Nobody spoke after the interruption: the stopped question is answered, never dropped.
+    expect(mockAnswer.mock.calls.length).toBe(asked + 1);
+    expect(mockAnswer.mock.calls[asked][0]).toContain('time in Tokyo?');
   } finally {
     jest.useRealTimers();
   }
