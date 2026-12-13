@@ -84,6 +84,41 @@ Prompt budgets: the sorter catalog grew by 462 characters over main (the four so
 `__tests__/prompt-sizes-test.ts` were raised to match); the new arguments (`since`, `brief`,
 `of`) are not in the sorter's catalog.
 
+## Live general info (13 Dec 2026, branch claude/live-info-1213, `bench=decide,expect`)
+
+Four tools were added to the catalog (holidays, sun_moon, trending, alerts) and time_in took a clock
+time to convert. The sorter must pick them from their one-line descriptions alone.
+
+| Run                                                             | decide (all) | held out | expect e2e                   |
+| --------------------------------------------------------------- | ------------ | -------- | ---------------------------- |
+| main before this branch                                         | 199/229      | 40/47    | 137/176                      |
+| first run (descriptions as first written)                       | 228/260      | 44/51    | 208/225 (expectations group) |
+| after the rebase and tuned descriptions                         | 225/266      | 43/52    | 140/176                      |
+| lookup line "that no tool below covers", holiday and date lines | 229/266      | 45/52    | 140/176                      |
+| clock time carries its own place                                | 229/266      | 42/52    | 137/176                      |
+
+The 37 new cases (`li-*` in `bench/answers/decide-cases.ts`, 9 new expectation cases) pass 31 of 37:
+trending, alerts, earthquakes, sun and moon, zones, maps hand-off and the near-misses (a question about
+the moon's distance, a forecast, a news question) route as wanted. The old cases score 198/229 against
+199/229 on main, inside the run-to-run spread (the app samples). Held-out cases were never tuned
+against (a case is held out by the hash of its id; none of the tuning looked at them).
+
+Still weak, measured: "next bank holiday" and the German-language equivalent go to `date`, and "is
+Easter Monday a holiday in Germany" and "public holidays in France next year" go to `lookup`; the
+phone check (emulator, Pixel-class image) answered the UK question correctly from the holidays tool.
+"What is everyone reading about today?" goes to news. What fixed most: saying in each tool line what the
+tool is not (the weather forecast, the news) and, in the lookup line, that a lookup is for what no tool
+below covers. No example sentences were added to any prompt.
+
+On the phone check the model swapped the two places of "4pm in London in Tokyo" (a place and a "from"
+argument): the clock time now carries its own place and the argument was dropped.
+
+**Prompt budgets (13 Dec):** the kept sorter prompt grew by about 400 characters for the four tool
+lines (catalog-all 14,680, kept 13,710, smart-home 13,945, no-lookup 14,310), the plan pass by 3 per
+cent (4,160) and the app guide by 80 characters (7,840 both, 4,900 with can). The numbers are the
+limits in `__tests__/prompt-sizes-test.ts` and `__tests__/app-guide-test.ts`; the bench above is the
+run on the real model that records them.
+
 ## Limits: what the app cannot do yet, measured (9 Dec 2026, branch claude/video-tasks, `bench=limits`)
 
 **What this is.** 42 tasks over every capability area (camera timeline, photos, files, messages,

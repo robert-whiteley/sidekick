@@ -520,8 +520,8 @@ export const CAN_DO: GuideAbility[] = [
         : need('setting', 'off until set up in Settings → Connections → Smart home'),
   },
   {
-    says: 'exact sums, unit conversions, dates and the time in other places',
-    tools: ['calculate', 'convert', 'date', 'time_in'],
+    says: 'exact sums, unit conversions, dates, time zones, public holidays, sun and moon',
+    tools: ['calculate', 'convert', 'date', 'time_in', 'holidays', 'sun_moon'],
   },
   {
     says:
@@ -547,8 +547,8 @@ export const CAN_DO: GuideAbility[] = [
     },
   },
   {
-    says: 'look things up online and research a topic into a report with sources, in the background (the same on Wi-Fi and mobile data; the Tasks button shows progress)',
-    tools: ['research'],
+    says: 'look things up online and research a topic into a report with sources, in the background (the same on Wi-Fi and mobile data; the Tasks button shows progress); trending, US weather alerts, earthquakes',
+    tools: ['research', 'trending', 'alerts'],
     needs: (s) =>
       s.online ? null : need('setting', 'Online lookup is off; it can be switched on by asking'),
   },
