@@ -55,6 +55,8 @@ export function wrapCode(code: string): string {
     if (t.length > cap) t = t.slice(0, cap) + '…';
     return JSON.stringify({ v: t });
   } catch (e) {
+    // QuickJS reports a spent memory limit (and a too deep recursion) as an InternalError.
+    if (e && e.name === 'InternalError') return JSON.stringify({ m: 1 });
     return JSON.stringify({ e: 'The code failed (' + ((e && e.name) || 'an error') + ').' });
   }
 })()`;
@@ -79,6 +81,7 @@ export function parseSandbox(
   try {
     const j = JSON.parse(r.result ?? '') as { v?: unknown; e?: unknown };
     if (typeof j.v === 'string') return { ok: true, text: j.v };
+    if ((j as { m?: unknown }).m) return parseSandbox({ ok: false, error: 'memory' });
     if (typeof j.e === 'string') return { ok: false, error: j.e };
   } catch {
     // fall through

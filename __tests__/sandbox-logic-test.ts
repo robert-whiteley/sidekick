@@ -71,6 +71,12 @@ describe('the sandbox wrapper', () => {
 });
 
 describe('the engine reply', () => {
+  it('turns the out-of-memory error of the engine into the memory message', () => {
+    expect(run("const e = new Error('x'); e.name = 'InternalError'; throw e")).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('too much memory'),
+    });
+  });
   it('names a timeout, a memory stop and a missing sandbox', () => {
     expect(parseSandbox({ ok: false, error: 'timeout' })).toMatchObject({
       error: expect.stringContaining('too long'),
