@@ -9,7 +9,10 @@ import {
   toChunks,
 } from '@/engine/read-aloud-logic';
 
-const TEXT = Array.from({ length: 12 }, (_, i) => `This is sentence number ${i + 1} of the page.`).join(' ');
+const TEXT = Array.from(
+  { length: 12 },
+  (_, i) => `This is sentence number ${i + 1} of the page.`,
+).join(' ');
 
 describe('chunks', () => {
   it('whole sentences, none far over the limit, nothing lost', () => {
@@ -81,7 +84,13 @@ describe('the reader', () => {
   });
   afterEach(() => jest.useRealTimers());
 
-  const reader = () => new ReadAloud(TEXT, make, () => 1, () => t);
+  const reader = () =>
+    new ReadAloud(
+      TEXT,
+      make,
+      () => 1,
+      () => t,
+    );
 
   it('speaks everything from the start', () => {
     const r = reader();

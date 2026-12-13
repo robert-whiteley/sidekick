@@ -561,10 +561,20 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * it runs, whether the phone blocks it (Advanced Protection), and the pause time (ms).
    */
   screenServiceBuilt?(): boolean;
-  screenServiceState?(): { enabled: boolean; connected: boolean; blocked: boolean; pausedUntil: number };
+  screenServiceState?(): {
+    enabled: boolean;
+    connected: boolean;
+    blocked: boolean;
+    pausedUntil: number;
+  };
   screenOpenAndroidSettings?(): void;
   /** The user's choices the service obeys: consent, screen memory, pause time (ms), excluded apps (JSON list). */
-  screenSetConfig?(consent: boolean, memory: boolean, pausedUntil: number, excludedJson: string): void;
+  screenSetConfig?(
+    consent: boolean,
+    memory: boolean,
+    pausedUntil: number,
+    excludedJson: string,
+  ): void;
   screenPause?(until: number): void;
   /** One read of the app in front, as JSON: {text, status, pkg, at}. */
   screenRead?(): Promise<string>;
