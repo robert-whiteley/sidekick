@@ -1,3 +1,4 @@
+import { requestParts } from '@/engine/agent-logic';
 import { nextStep } from '@/engine/agent';
 import { askLlm } from '@/engine/llm';
 
@@ -42,5 +43,25 @@ describe('the loop does not stop before the sorter’s parts are done', () => {
       .mockResolvedValueOnce(reply('nothing'));
     const r = await nextStep('hotel in Rome and pizza', null, ['links', 'links'], [doneStep]);
     expect(r.next.kind).toBe('done');
+  });
+});
+
+describe('requestParts', () => {
+  it('counts the pieces of a request that each begin with something to do', () => {
+    expect(
+      requestParts('Book a table for two tonight and find where I can stream Dune afterwards'),
+    ).toBe(2);
+    expect(
+      requestParts(
+        'Post a parcel on High Street, then collect Sam from Euston, then get to Heathrow',
+      ),
+    ).toBe(3);
+    expect(
+      requestParts('Compare prices for a Dyson V15 and find me a recipe for roast chicken'),
+    ).toBe(2);
+  });
+  it('counts one for one request, however many nouns it joins', () => {
+    expect(requestParts('Find me a hotel and a flight to Rome')).toBe(1);
+    expect(requestParts('What is the capital of France')).toBe(0);
   });
 });

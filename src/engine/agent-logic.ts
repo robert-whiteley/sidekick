@@ -654,3 +654,22 @@ export const isYes = (reply: string) => /^\W*yes\b/i.test(reply.trim());
 /** What a step that could not run says. */
 export const MISSING_LINE = (step: PlanStep) =>
   `I found nothing for “${step.do.replace(/\{\d+\}/g, '…').slice(0, 80)}”, so I stopped there.`;
+
+/** Words that begin a part of a request: what is asked of the assistant ("find", "book", ...). */
+const ASKS =
+  /^(?:please\s+)?(?:also\s+)?(?:find|book|get|compare|show|buy|order|check|plan|tell|look|search|reserve|send|text|call|collect|post|pick|drive|park|charge|stream|watch|make|set|add|remind|navigate|take|work|give|list|arrange|sort|organi[sz]e|grab|fetch|ring|email|message|write|schedule|cancel|pay|print|download|share|open|play)\b/i;
+
+/**
+ * How many things a request asks for, counted by the code from its words: the pieces between
+ * "and", "then", "afterwards", commas and colons that each begin with something to do ("Book a
+ * table ... and find where to stream Dune" is two). A floor under the sorter's own count, which
+ * names one word for two parts when both are the same kind of thing (two links searches).
+ */
+export function requestParts(question: string): number {
+  const pieces = question
+    .split(/\s*(?:[,;:]|\band then\b|\bthen\b|\bafterwards?\b|\band\b)\s+/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const n = pieces.filter((p) => ASKS.test(p)).length;
+  return Math.min(n, MAX_STEPS);
+}

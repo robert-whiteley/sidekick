@@ -10,6 +10,7 @@ import {
   AGENT_SYSTEM,
   planPrompt,
   MAX_STEPS,
+  requestParts,
   parseNext,
   type Done,
   type Next,
@@ -77,9 +78,10 @@ export async function nextStep(
   // bench errands 0/4). DONE is then not taken: the reply is begun as a step, so it can only go
   // on, with a line that names what the sorter heard still to do. Once per step, and a reply that
   // is not a step still ends the run, so a request that really is done is not stretched.
-  if (next.kind === 'done' && done.length < Math.min(guess.length, MAX_STEPS)) {
+  const parts = Math.max(guess.length, requestParts(question));
+  if (next.kind === 'done' && done.length < Math.min(parts, MAX_STEPS)) {
     const begun = '{"tool":"';
-    const more = `${prompt.replace(/\nStep \d+:$/, '')}\n(The request has ${guess.length} parts; ${done.length} done.)\nStep ${done.length + 1}: ${begun}`;
+    const more = `${prompt.replace(/\nStep \d+:$/, '')}\n(The request has ${parts} parts; ${done.length} done.)\nStep ${done.length + 1}: ${begun}`;
     const again = begun + (await ask(more));
     const tried = parseNext(again, soFar, !!sent);
     if (tried.kind === 'step') {
