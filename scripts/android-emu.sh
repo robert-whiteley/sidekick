@@ -526,6 +526,22 @@ flow_expect_chat() {
   return $fail
 }
 
+# off_record_ui: Off the record turned on and off from the header: a tinted chat with a divider and
+# the crossed-eye icon, the banner line, the Online pill beside the button. Run by name:
+# `-f flows=off_record_ui`.
+flow_off_record_ui() {
+  local fail=0
+  tap '^Off the record$' || return 1
+  sleep 2
+  shot off_record_on
+  has 'Off the record: not saved' || { note 'off the record: no banner line'; fail=1; }
+  tap '^Off the record$' || { note 'off the record: the header button is gone while on'; fail=1; }
+  sleep 2
+  shot off_record_off
+  has 'Off the record: not saved' && { note 'off the record: still on after the button'; fail=1; }
+  return $fail
+}
+
 # voice_chat_ui: voice chat opened and closed (the emulator has no voice): one compact status line,
 # no second "Listening 0:12" line, no popup at the top, and the round button is the way out
 # (owner's build 32). Run by name: `-f flows=voice_chat_ui`.
