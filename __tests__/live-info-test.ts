@@ -12,7 +12,7 @@ import {
   trendingUrl,
 } from '@/web/live-info-logic';
 import { DEFAULT_FEEDS, MAX_FEEDS, withDefaultFeeds } from '@/web/news-logic';
-import { convertClock, holidaysTool, sunMoonTool } from '@/engine/info-tools';
+import { convertClock, holidaysTool, otherZoneIn, sunMoonTool } from '@/engine/info-tools';
 
 jest.mock('@/engine/region', () => ({ currentRegion: () => ({ country: 'GB', admin1: null }) }));
 
@@ -171,6 +171,11 @@ describe('offline tools', () => {
     expect(convertClock('3pm in London', '', 'Tokyo', t)).toBe(
       convertClock('3pm', 'London', 'Tokyo', t),
     );
+    expect(otherZoneIn('If it is 4pm in London, what time is it in Tokyo?', 'Tokyo')).toBe(
+      'london',
+    );
+    expect(otherZoneIn('What time is it in Tokyo?', 'Tokyo')).toBeNull();
+    expect(otherZoneIn('4pm in New York is what in Tokyo?', 'Tokyo')).toBe('new york');
     expect(convertClock('3pm', 'London', 'Nowhereville', t)).toBeNull();
     expect(convertClock('lunchtime', 'London', 'Tokyo', t)).toBeNull();
   });

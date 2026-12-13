@@ -88,7 +88,13 @@ import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
 import { currencyCode } from '@/web/currency-logic';
 import type { WebSource } from '@/web/lookup-logic';
-import { convertClock, holidaysTool, sunMoonTool, type InfoOutcome } from './info-tools';
+import {
+  convertClock,
+  holidaysTool,
+  otherZoneIn,
+  sunMoonTool,
+  type InfoOutcome,
+} from './info-tools';
 import { aboutYou } from '@/memory/about-you';
 import {
   addsNothing,
@@ -1195,7 +1201,12 @@ async function toolOutcome(
     case 'time_in':
       // A clock time given: what it is in another place ("3pm in London, in Tokyo").
       if (str(a.at).trim()) {
-        const converted = convertClock(str(a.at), str(a.from), str(a.place), now);
+        const converted = convertClock(
+          str(a.at),
+          str(a.from) || otherZoneIn(question, str(a.place)) || '',
+          str(a.place),
+          now,
+        );
         if (converted) return computed(converted, '');
       }
       // No place: the time here, from the phone's clock. A place the request never says is not
