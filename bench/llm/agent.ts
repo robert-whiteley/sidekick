@@ -130,6 +130,10 @@ test('agent', async () => {
   jest.mocked(askLlm).mockImplementation(async (prompt, _image, _onText, opts) => {
     const text = await rp.ask(current)(prompt, opts?.system ?? '', opts?.maxTokens ?? 0);
     trace.push({ stage, read: tokens(prompt.length), wrote: tokens(text.length) });
+    if (current.includes(':next') && rp.done(current))
+      console.log(
+        `next-reply ${current} :: ${JSON.stringify(text)} <= ...${JSON.stringify(prompt.slice(-90))}`,
+      );
     return { text } as Awaited<ReturnType<typeof askLlm>>;
   });
 
