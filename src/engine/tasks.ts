@@ -253,6 +253,27 @@ async function guarded<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+const naming = new Set<Promise<void>>();
+
+/** Writes the task's name as early as possible, without holding the task (or the handoff) up. */
+function nameInBackground(id: string, request: string) {
+  const p: Promise<void> = Promise.resolve(host?.name(request) ?? '')
+    .catch(() => '')
+    .then((said) => {
+      const name = cleanName(said);
+      if (!taskById(id)) return;
+      update(id, (x) => ({
+        ...(name && !x.name ? { name } : {}),
+        ...(wantsNotify(said) ? { notify: true } : {}),
+      }));
+    })
+    .finally(() => void naming.delete(p));
+  naming.add(p);
+}
+
+/** Resolves when every name being written is done (tests, and the background service). */
+export const namesWritten = (): Promise<void> => Promise.all([...naming]).then(() => undefined);
+
 /** Hands a request to the background. Returns the task, queued; the caller says the handoff line. */
 export async function startTask(o: {
   request: string;
@@ -266,11 +287,10 @@ export async function startTask(o: {
   /** Notify when it ends or needs the user, even with the setting off. */
   notify?: boolean;
 }): Promise<Task> {
-  const said = await (host?.name(o.request) ?? Promise.resolve('')).catch(() => '');
-  const name = cleanName(said, o.request);
   const task: Task = {
     id: `task-${clock().toString(36)}-${++seq}`,
-    name,
+    // Written by a pass of its own started below, not waited for: the handoff is not slowed by it.
+    name: '',
     request: o.request,
     sent: o.sent ?? null,
     photo: o.photo ?? null,
@@ -283,10 +303,11 @@ export async function startTask(o: {
     steps: stepsFor(o.plan),
     kept: [],
     ...(o.single ? { single: true } : {}),
-    ...(wantsNotify(said) || o.notify ? { notify: true } : {}),
+    ...(o.notify ? { notify: true } : {}),
   };
   saveTasks([...loadTasks(), task]);
   emit();
+  nameInBackground(task.id, o.request);
   holdForTasks();
   void pump();
   return task;

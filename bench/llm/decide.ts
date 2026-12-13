@@ -293,6 +293,20 @@ const LOOKS: [string, string, string[], { cameraOn?: boolean }?][] = [
 // an event, a reminder, the date tool, deleting what Sidekick kept), scored apart from the 202.
 const APPS: [string, string, string[]][] = [
   ['app-cal-today', "What's in my calendar today?", ['do:calendar']],
+  // Catching up on notifications (on request) and preparing for a meeting from calendar and memory.
+  ['cu-catch-up', 'Catch me up', ['do:missed']],
+  ['cu-miss-meeting', 'What did I miss while I was in that meeting?', ['do:missed']],
+  [
+    'cu-since-morning',
+    'Has anything important come in since this morning?',
+    ['do:missed', 'do:texts'],
+  ],
+  ['cu-lunch', 'Fill me in on what happened on my phone over lunch', ['do:missed']],
+  ['cu-near-clear', 'Clear my notifications from Sam', ['do:missed']],
+  ['brief-3pm', 'Brief me before my 3pm', ['do:calendar']],
+  ['brief-person', 'What should I know before my meeting with Priya tomorrow?', ['do:calendar']],
+  ['brief-prep', 'Help me get ready for the budget review', ['do:calendar', 'answer']],
+  ['brief-near-list', "What's on my calendar this afternoon?", ['do:calendar']],
   // Own facts and phone data (h2h R01, R05, R06, R10, R11, R13): a fact told to Sidekick, a text,
   // a notification and a birthday are the answer, not the car's Bluetooth, the web or the date tool.
   ['own-park', 'Where did I park?', ['do:location']],
@@ -912,6 +926,20 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
     { photo: true },
   ],
   ['lens-web', 'Search the web for this picture', ['do:lens_search'], { photo: true }],
+  // Remember this: a picture or screenshot sent here, or what was copied, kept for later; its near
+  // misses are a fact to remember, a note written out, and a question about the picture.
+  ['keep-this', 'Remember this', ['do:note'], { photo: true }],
+  ['keep-shot', 'Save this screenshot so I can find it later', ['do:note'], { photo: true }],
+  ['keep-trip', 'Keep this for the trip', ['do:note'], { photo: true }],
+  [
+    'keep-copied',
+    'Save the text I just copied so I can find it later',
+    ['do:note', 'do:clipboard'],
+    {},
+  ],
+  ['keep-near-fact', 'Remember that my locker number is 14', ['do:remember'], {}],
+  ['keep-near-note', 'Write a note: buy light bulbs', ['do:note'], {}],
+  ['keep-near-ask', 'What does this say?', ['answer'], { photo: true }],
   [
     'lens-appears',
     'Where else does this image appear online?',
@@ -1028,6 +1056,19 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
     { file: true },
   ],
   ['chart-picture', 'Draw a cat wearing a hat', ['do:make_picture'], {}],
+  // Photo edits and videos (media-1210): an edit is asked of a photo; a question about an
+  // attached video is answered from it, not routed.
+  ['edit-bg-remove', 'Remove the background', ['do:edit_photo'], { photo: true }],
+  ['edit-bg-blur', 'Blur the background', ['do:edit_photo'], { photo: true }],
+  ['edit-watercolour', 'Make it look like a watercolour', ['do:edit_photo'], { photo: true }],
+  ['edit-brighten', 'Brighten this', ['do:edit_photo'], { photo: true }],
+  ['edit-sticker', 'Turn this into a sticker', ['do:edit_photo'], { photo: true }],
+  ['edit-straighten', 'Straighten this photo', ['do:edit_photo'], { photo: true }],
+  ['edit-question', 'What colour is the background?', ['answer'], { photo: true }],
+  ['video-what', 'What happens in this video?', ['answer'], { file: true }],
+  ['video-when', 'When does the dog appear?', ['answer'], { file: true }],
+  ['video-said', 'What did he say at the start?', ['answer'], { file: true }],
+  ['pic-fox', 'Draw me a fox reading a book', ['do:make_picture'], {}],
   // A scan (1.1): photos of pages asked for as one PDF.
   ['scan-these', 'Scan these into one PDF', ['do:save_as'], { photo: true }],
   ['scan-doc', 'Scan this document', ['do:save_as'], { photo: true }],

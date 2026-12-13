@@ -2,7 +2,7 @@ import { View } from 'react-native';
 
 import type { Moment } from '@/memory/store';
 import { deleteMoment } from '@/memory/store';
-import { Button, formatTime, Section, styles } from './ui';
+import { Button, confirm, formatTime, Section, styles } from './ui';
 
 import { who } from '@/features/memory/timeline-logic';
 import { AppText, TextButton } from '@/ui';
@@ -32,10 +32,16 @@ export function MemorySection(props: {
             </AppText>
             <TextButton
               title="Delete"
-              onPress={async () => {
-                await deleteMoment(m.id);
-                props.onChanged();
-              }}
+              onPress={() =>
+                confirm(
+                  'Delete this memory?',
+                  'It is forgotten. This can’t be undone.',
+                  async () => {
+                    await deleteMoment(m.id);
+                    props.onChanged();
+                  },
+                )
+              }
               accessibilityLabel="Delete memory"
               danger
             />

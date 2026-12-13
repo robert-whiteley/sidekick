@@ -264,8 +264,13 @@ object Voice {
     if (!speaking()) maybeIdle()
   }
 
-  /** Stops talking now (barge-in or the Stop button). */
-  fun stop() {
+  /**
+   * Stops talking now. [reply]: the follow-up window opens (the owner talked over it, barge-in,
+   * and their words are the reply). The Stop button and the speaker toggle pass false: a stop
+   * the person asked for closes the exchange and opens no microphone ("Listening…" after the
+   * speaker was tapped, owner's phone, build 32).
+   */
+  fun stop(reply: Boolean = true) {
     generation.incrementAndGet()
     endRequested = true
     track?.let {
@@ -278,7 +283,7 @@ object Voice {
     systemPending.set(0)
     volume = 1f
     hold.stop()
-    turns.finished(System.currentTimeMillis())
+    if (reply) turns.finished(System.currentTimeMillis()) else turns.stoppedByUser(System.currentTimeMillis())
     onIdle?.invoke()
   }
 

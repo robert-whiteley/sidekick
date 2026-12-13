@@ -565,8 +565,16 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       if (!isOn('notifications', 'read')) return off('Reading notifications');
       if (!native.notificationAccess()) return needNotificationAccess('tell you what you missed');
       // Loaded when asked: the model module needs the native engine.
-      const { summariseMissed } = await import('./missed');
-      return { kind: 'reply', text: await summariseMissed(messageThreads(false)) };
+      const { catchMeUp } = await import('./catch-up');
+      return {
+        kind: 'reply',
+        text: await catchMeUp({
+          now: Date.now(),
+          since: intent.since,
+          offRecord: !!intent.offRecord,
+          live: messageThreads(false),
+        }),
+      };
     }
     case 'notificationsDo': {
       if (!native) return notOnPhone();

@@ -79,7 +79,9 @@ const num = (min: number, max: number, required = false, desc?: string): ArgSpec
 const when = (desc: string): ArgSpec => ({ type: 'datetime', desc });
 
 /** The note tool's choices (notes-tool.ts). */
-export const NOTE_DOS = ['new', 'find', 'append', 'change', 'delete'] as const;
+export const NOTE_DOS = ['new', 'find', 'append', 'change', 'delete', 'keep'] as const;
+/** The note tool's `of` for keep: what is kept when the words are not said (capture-tool.ts). */
+export const KEEP_OFS = ['said', 'attached', 'copied'] as const;
 /** The remember tool's choice: keep a new fact, or forget one kept (forget-tool.ts). */
 export const REMEMBER_DOS = ['remember', 'forget'] as const;
 
@@ -92,18 +94,30 @@ export const EDIT_OPS = [
   'background',
   'erase',
   'upscale',
+  'sticker',
+  'straighten',
+  'style',
 ] as const;
 export type EditOp = (typeof EDIT_OPS)[number];
+/** The looks edit_photo's style makes (PhotoStyle.kt): filters on the phone, not an AI repaint. */
+export const EDIT_STYLES = [
+  'watercolour',
+  'sketch',
+  'cartoon',
+  'vintage',
+  'sepia',
+  'noir',
+] as const;
 
 /** Offered only while a photo comes with the request (decide.ts); the edit is photo-edit.ts. */
 export const EDIT_TOOL: ToolSpec = {
   name: 'edit_photo',
   desc:
-    'change the photo: rotate (degrees 90 = clockwise, -90, 180), flip (mirror), crop to a ' +
-    'shape, grayscale (black and white), enhance (brighter, clearer colours), background ' +
-    '(remove, white, a colour, or blur), erase (remove an object or person from the photo), ' +
-    'upscale (make it bigger and sharper). Only when asked to change the photo, not questions ' +
-    'about it',
+    'change the photo: rotate (degrees 90 = clockwise, -90, 180), flip, crop to a shape, ' +
+    'grayscale, enhance (brighten), background (remove, white, a colour, blur), erase ' +
+    'an object or person, upscale (bigger), sticker, straighten (degrees), ' +
+    'style (watercolour, sketch, cartoon, vintage, sepia, noir). ' +
+    'Only when a change is asked, not a question about it, nor keeping it',
   kind: 'action',
   args: {
     op: { type: 'string', values: [...EDIT_OPS], required: true },
@@ -112,6 +126,7 @@ export const EDIT_TOOL: ToolSpec = {
     shape: { type: 'string', values: ['square', '4:3', '3:4', '16:9', '9:16', 'tighter'] },
     mode: { type: 'string', values: ['remove', 'white', 'color', 'blur'] },
     color: { type: 'string', desc: 'colour name, for mode color' },
+    style: { type: 'string' },
   },
 };
 
@@ -381,7 +396,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'recap',
-    desc: 'summary of a time span or of a topic from memory, or notes of a meeting heard',
+    desc: 'summary of a time span or of a topic from memory, or notes of a meeting heard; not what came in while I was busy or away',
     kind: 'answer',
     args: {
       from: when('start'),
@@ -487,13 +502,17 @@ export const TOOLS: ToolSpec[] = [
     name: 'calendar',
     // "On a day or in a week" took "What day of the week is Christmas Day?" from the date tool
     // (cloud bench, 29 Nov).
-    desc: 'say what is in my calendar: events, appointments and meetings at some time, or when one is',
+    desc: 'say what is in my calendar: events, appointments and meetings at some time, or when one is; or get me ready for a meeting: what to know before it (people, notes, last time)',
     kind: 'info',
     args: {
       when: s('the day or time span as said, e.g. today, tomorrow, Friday, this week'),
       about: s(
         'the event’s name, only if one is named, without words like event, e.g. dentist; left out when only a day or time is asked about',
       ),
+      brief: {
+        type: 'boolean',
+        desc: 'true to prepare me for a meeting: what it is and what I have saved about it; left out to just list events',
+      },
     },
   },
   {
@@ -983,10 +1002,11 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'missed',
-    desc: 'summary of my unread notifications (what I missed), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
+    desc: 'catch me up: what happened or came in over a stretch of time, during a meeting, a lunch or while I was away (the unread notifications), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
     kind: 'info',
     args: {
       about: s('what to find'),
+      since: when('for a summary: from when, only if a time is said (this morning, since Monday)'),
       do: oneOf(['summary', 'clear', 'snooze']),
       from: s('app or person; left out for all'),
       minutes: num(1, 1440),
@@ -1059,7 +1079,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'remember',
     // "Forget my test locker code" went to a plain answer that said it had forgotten (vc13):
     // forgetting is this tool's too, with a confirmation card (forget-tool.ts).
-    desc: 'keep or forget a fact about me or my things that I state (I’m vegetarian, my sister is Lena, the car is now on level 5) or say to remember; “forget …”',
+    desc: 'keep or forget a fact about me or my things that I state (I’m vegetarian, my sister is Lena, the car is now on level 5) or say to remember; “forget …”; not a picture or text I sent',
     kind: 'action',
     // `do` is required and says the choice in words. With an optional `forget` flag (example
     // {"fact": "..."}), "Forget my test locker code" said just after "Remember that my test locker
@@ -1212,7 +1232,7 @@ export const TOOLS: ToolSpec[] = [
     // "Make a note titled Test note…" went to Keep's share screen and stranded the user there
     // (phone, 30 Nov): notes now stay here unless that setting names an app.
     name: 'note',
-    desc: 'my notes: write one, read or search them, add to, change or delete them (I confirm deletes on a card); not a reminder, nor a fact about me to keep',
+    desc: 'my notes: write one, read or search them, add to, change or delete them (I confirm deletes on a card); keep for later, so I can find it again: a picture, screenshot, link or text I sent or copied (the default for a picture with no question or edit); not a reminder, nor a fact about me to keep',
     kind: 'action',
     // `do` is required and says the choice in words: with an optional `add|show|append|…`
     // (example {"do": "add"}) "Find my note about…" and "Add … to my note" each made a new note
@@ -1226,11 +1246,17 @@ export const TOOLS: ToolSpec[] = [
         required: true,
         desc:
           'new: a new note (also "add a note"); find: read or search notes; append: add words ' +
-          'to the end of one note the request names; change one; delete',
+          'to the end of one note the request names; change one; delete; keep: save something ' +
+          'for later that I sent or shared here, or copied (a picture, a link, text), as it is',
       },
       text: s('the words, as said'),
       title: s('a title, only if said'),
       about: s('which note, in a few words'),
+      of: {
+        type: 'string',
+        values: [...KEEP_OFS],
+        desc: 'to keep: said = the words I said; attached = the picture or file I sent here; copied = the text I copied',
+      },
     },
   },
   {
@@ -1251,7 +1277,7 @@ export const TOOLS: ToolSpec[] = [
     desc:
       'your own record of what you already added, sent, set, changed or deleted for me, and ' +
       'whether you did (a question about the past; not what I did myself or my day, not ' +
-      'something to do now)',
+      'something to do now; not what came in or happened on my phone)',
     kind: 'info',
     args: {
       from: when('start, if a time is meant'),
@@ -1566,6 +1592,8 @@ export function parseFillReply(reply: string, tool: string): ToolCall | null {
   const args = Object.fromEntries(
     Object.entries(given).map(([k, v]) => [k.endsWith('?') ? k.slice(0, -1) : k, v]),
   );
+  // A look named with no op ({"style": "watercolour"}, seen on the phone) is a style edit.
+  if (tool === 'edit_photo' && !args.op && typeof args.style === 'string') args.op = 'style';
   return { tool, args };
 }
 

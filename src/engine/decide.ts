@@ -22,6 +22,7 @@ import {
   NOT_WITH_FILE,
   parseCardAnswer,
   parseClassify,
+  photoEditNotPicture,
   parseDeleteKind,
   parseReply,
   REPLY_SYSTEM,
@@ -282,6 +283,7 @@ export async function decideRequest(
       r.reply = `${r.reply} > ${tool}`;
     }
   }
+  r.decision = photoEditNotPicture(r.decision, question, !!opts.photo);
   if (opts.card) r.reply = `card other > ${r.reply}`;
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;

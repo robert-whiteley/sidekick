@@ -55,7 +55,7 @@ export const SAVE_TOOL: ToolSpec = {
   name: 'save_as',
   desc:
     'make a file: spreadsheet, slides, PDF, Word, calendar file, JSON, zip or another kind, ' +
-    'written now or from the last answer',
+    'written now or from the last answer; not keeping something to find later',
   kind: 'action',
   args: {
     format: { type: 'string', values: [...SAVE_FORMATS], required: true },
