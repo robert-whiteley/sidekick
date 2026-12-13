@@ -620,8 +620,12 @@ flow_sandbox() {
   line=$(grep -a '\[flows\] {"step":"sandbox"' "$LOGS/app.log" | tail -1)
   for want in '"ok":true' '"available":true' '"sum":"5050"' '"big":"1267650600228229401496703205376"' \
     '"loop":"The code took too long and was stopped."' '"hog":"The code needed too much memory' \
-    '"reach":"\[\\"undefined\\",\\"undefined\\",\\"undefined\\",\\"undefined\\",\\"undefined\\"\]"' '"after":"2"'; do
+    '"after":"2"'; do
     echo "$line" | grep -q "$want" || { note "sandbox: no $want in: $line"; fail=1; }
+  done
+  # What the code can see of the phone: no network, file, timer or module names among its globals.
+  for want in fetch XMLHttpRequest WebSocket require process setTimeout; do
+    echo "$line" | grep -q "\\\\\"$want\\\\\"" && { note "sandbox: the code sees $want"; fail=1; }
   done
   [ $fail = 0 ] && note "sandbox: QuickJS ran sums and big numbers, stopped a loop and a memory hog, reached nothing"
   return $fail

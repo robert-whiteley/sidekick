@@ -44,7 +44,7 @@ describe('the sandbox wrapper', () => {
     expect(run('null.x')).toMatchObject({ ok: false });
     expect(run('undefinedName + 1')).toMatchObject({
       ok: false,
-      error: expect.stringContaining('undefinedName'),
+      error: expect.stringContaining('ReferenceError'),
     });
     expect(run('let x = 1;')).toMatchObject({
       ok: false,

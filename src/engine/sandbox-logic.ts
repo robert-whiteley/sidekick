@@ -55,7 +55,7 @@ export function wrapCode(code: string): string {
     if (t.length > cap) t = t.slice(0, cap) + '…';
     return JSON.stringify({ v: t });
   } catch (e) {
-    return JSON.stringify({ e: String((e && e.message) || e).slice(0, 200) });
+    return JSON.stringify({ e: 'The code failed (' + ((e && e.name) || 'an error') + ').' });
   }
 })()`;
 }

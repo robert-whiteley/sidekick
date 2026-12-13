@@ -150,9 +150,7 @@ async function sandboxStep() {
   const loop = await runCode('for (;;) {}');
   const loopMs = Date.now() - t0;
   const hog = await runCode('const a = []; for (;;) a.push(new Array(100000).fill(1));');
-  const reach = await runCode(
-    'JSON.stringify([typeof fetch, typeof XMLHttpRequest, typeof require, typeof process, typeof setTimeout])',
-  );
+  const reach = await runCode('JSON.stringify(Object.getOwnPropertyNames(globalThis).sort())');
   const after = await runCode('1 + 1');
   const text = (r: { ok: boolean; text?: string }) => (r.ok ? (r.text ?? '') : null);
   const err = (r: { ok: boolean; error?: string }) => (r.ok ? null : (r.error ?? ''));
@@ -183,7 +181,6 @@ async function knowledgeStep() {
     for (const q of sql) db.executeSync(q);
     db.close();
   };
-  const about = (k: string, v: string) => `INSERT INTO about VALUES ('${k}', '${v}')`;
   make(wiki.db, [
     'CREATE TABLE article (id INTEGER PRIMARY KEY, title TEXT NOT NULL, text TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0)',
     "CREATE VIRTUAL TABLE find USING fts5 (title, text, content = 'article', content_rowid = 'id', tokenize = 'porter unicode61 remove_diacritics 2', detail = column, columnsize = 0)",
@@ -191,14 +188,12 @@ async function knowledgeStep() {
     "INSERT INTO article VALUES (1, 'Mercury (planet)', 'Mercury is the smallest planet of the Solar System.', 900000)",
     "INSERT INTO article VALUES (2, 'Mercury (element)', 'Mercury is a chemical element, a liquid metal.', 300000)",
     'INSERT INTO find (rowid, title, text) SELECT id, title, text FROM article',
-    about('base_url', 'https://en.wikipedia.org/wiki/'),
   ]);
   make(dict.db, [
     'CREATE TABLE entry (id INTEGER PRIMARY KEY, word TEXT NOT NULL, lower TEXT NOT NULL, text TEXT NOT NULL)',
     'CREATE INDEX entry_lower ON entry (lower)',
     'CREATE TABLE about (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
     "INSERT INTO entry VALUES (1, 'serendipity', 'serendipity', 'noun: (1) finding something good by chance')",
-    about('base_url', 'https://en.wiktionary.org/wiki/'),
   ]);
   try {
     const installed = packs.anyPackInstalled();
