@@ -157,6 +157,7 @@ import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
+import { actionGist, noActionNote } from './undo-logic';
 import { addReferent, dropReferentsIn, referentsLine, type Referent } from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
 import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
@@ -334,7 +335,7 @@ const noteReferent = (kind: string, q: string, a: string, offRecord: boolean, pa
   referents = addReferent(referents, {
     kind,
     at: Date.now(),
-    gist: `asked "${clip(q, 40)}", got "${clip(a, 60)}"`,
+    gist: actionGist(kind, `asked "${clip(q, 40)}", got "${clip(a, 60)}"`),
     ...(path ? { path } : {}),
   });
 };
@@ -1374,6 +1375,9 @@ async function answerRequest(
   const stages = new AnswerStages();
   onText = trackAnswer(onText); // "repeat that"
   const status = opts?.onStatus ?? (() => {});
+  // The tool that ran for this request: its own name is what the recent list keeps for the
+  // action, with the way back (undo-logic.ts), instead of a bare "result".
+  let ranToolName: string | undefined;
   const noteAction = (q: string, a: string) => {
     recordReply(q, a);
     recordExchange({
@@ -1381,6 +1385,7 @@ async function answerRequest(
       a,
       offRecord,
       routine: !!opts?.routine,
+      ...(ranToolName ? { kind: ranToolName } : {}),
     });
   };
   const done = (text: string, link?: AnswerResult['link'], card?: ResultCard): AnswerResult => {
@@ -2139,7 +2144,7 @@ async function answerRequest(
           onText,
           true,
         );
-      // Research reads the exchange just before like a lookup does, follow-up or not: its
+      // The argument step reads the exchange just before, follow-up or not: its
       // topic ("and its population?" after "Capital of Peru?") is written from it (phone check,
       // 30 Nov: the search lost Peru). Other tools take it only when the sorter said follow.
       const recentTurn =
@@ -2150,7 +2155,7 @@ async function answerRequest(
       const fill = decision.args
         ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
         : await fillTool(question, decision.tool, {
-            previous: decision.previous ?? (decision.tool === 'research' ? recentTurn : undefined),
+            previous: decision.previous ?? recentTurn,
             recent,
           }).catch(() => null);
       // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
@@ -2184,6 +2189,7 @@ async function answerRequest(
             gathered: gathered?.map((i) => ({ path: i.path!, name: i.name ?? '', mime: i.mime })),
           },
         }).catch(() => null);
+        if (outcome) ranToolName = fill.tool;
         // Timed for the handoff choice (tasks-logic.ts handOff), unless a person's tap was in it.
         if (outcome && !opts?.agentStep && cardsAsked() === cardsThen)
           recordStep(fill.tool, Date.now() - ranAt);
@@ -2466,7 +2472,7 @@ async function answerRequest(
               ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
               : '')) +
     (other?.line ?? '') +
-    (lookNow && image ? VIEW_ANSWER_LINE : '') +
+    ((lookNow || photoNow) && image ? VIEW_ANSWER_LINE : '') +
     (image ? PHOTO_CLUES_LINE : '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
@@ -2478,6 +2484,7 @@ async function answerRequest(
     appNotes +
     (aboutApp ? aboutAppNow(aboutTopic, undefined, aboutSetting) : '') +
     (opts?.where ? `${opts.where}\n` : '') +
+    (offRecord ? '' : noActionNote(referents, Date.now(), !!ranToolName)) +
     (offRecord ? OFF_RECORD_NOTE : '');
   // A camera frame answers the question: unrelated notes would only pull the model away from it
   // ("I have no information about what you saw"), so they stay out of the prompt.

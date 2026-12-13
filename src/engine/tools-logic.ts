@@ -586,6 +586,7 @@ export const TOOLS: ToolSpec[] = [
     args: {
       what: req('what to do'),
       when: s('time words, or empty for a to-do'),
+      repeat: oneOf(['daily', 'weekdays', 'weekly', 'monthly', 'yearly'], false, 'if it repeats'),
     },
   },
   {
@@ -1492,7 +1493,7 @@ export function fillPrompt(
 ${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(question)}
 Tool: ${catalogText([tool])}
 
-Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say. If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
+Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say.${previous ? ' When the request says "that" or "it", take what it means from the exchange said just before (its subject, or its wording as the message text) and write that out.' : ''} If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
 }
 
 /**

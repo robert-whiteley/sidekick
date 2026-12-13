@@ -85,6 +85,10 @@ describe('the sorter reply', () => {
     expect(decisionLabel({ kind: 'answer', memory: true })).toBe('answer');
     // A tool's main choice instead of its name (the sorter said "upscale" on the phone).
     expect(parseClassify('upscale')).toEqual({ kind: 'do', tool: 'edit_photo' });
+    // A choice word that another tool's description only holds inside a compound is still the
+    // edit's ("auto-rotate" is the phone setting's), and the words of one choice joined are too.
+    expect(parseClassify('rotate')).toEqual({ kind: 'do', tool: 'edit_photo' });
+    expect(parseClassify('remove_background')).toEqual({ kind: 'do', tool: 'edit_photo' });
     expect(parseClassify('torch')).toEqual({ kind: 'do', tool: 'phone_setting' });
     expect(parseClassify('')).toEqual({ kind: 'answer' });
     expect(decisionLabel({ kind: 'do', tool: 'timer' })).toBe('do:timer');
