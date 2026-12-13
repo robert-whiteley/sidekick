@@ -12,15 +12,15 @@ How each is scored: the sorter's pick must be one of the allowed ones (`route`);
 
 | Group | Scenarios run | Before fixes | After fixes |
 | --- | --- | --- | --- |
-| Conversation: follow-ups, pronouns, corrections, topic switches, long chats | 19 | 12/19 | 14/19 |
+| Conversation: follow-ups, pronouns, corrections, topic switches, long chats | 19 | 12/19 | 15/19 |
 | Every input: photos, screenshots, documents, PDFs, spreadsheets, audio, links, pasted text | 34 | 19/34 | 28/34 |
 | Camera and live view | 10 | 9/10 | 9/10 |
 | Voice: dictation, voice chat, interrupting | 5 | 4/5 | 4/5 |
 | Memory: remember, recall, forget, what do you know about me | 11 | 11/11 | 11/11 |
 | Phone actions: alarm, timer, calendar, reminder, message, call, navigation, settings | 33 | 27/33 | 29/33 |
-| Web, research and news | 12 | 11/12 | 11/12 |
-| Planning and errands | 11 | 9/11 | 7/11 |
-| Creating: writing, pictures, photo edits | 15 | 11/15 | 11/15 |
+| Web, research and news | 12 | 11/12 | 10/12 |
+| Planning and errands | 11 | 9/11 | 9/11 |
+| Creating: writing, pictures, photo edits | 15 | 11/15 | 12/15 |
 | The app itself: what it can do, where things are, downloads | 11 | 11/11 | 10/11 |
 | Privacy: off the record, what stays on the phone | 5 | 5/5 | 5/5 |
 | Errors and edge cases: offline, a model missing, no permission, empty, nonsense, very long | 10 | 10/10 | 10/10 |
