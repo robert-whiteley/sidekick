@@ -1,0 +1,102 @@
+name: Offline dictionary pack
+# Builds the optional offline dictionary the app can download (src/engine/knowledge-packs.ts):
+# the English entries of English Wiktionary in one SQLite file with a full-text index
+# (scripts/build-wiktionary-pack.py), read from Wiktionary's own dump at dumps.wikimedia.org by a
+# parser of our own. Wiktionary's text is CC BY-SA 4.0 (also GFDL; the pack takes CC BY-SA), and
+# so is the file; the app shows the source and licence with every entry.
+#   gh workflow run wiktionary-pack.yml [-f publish=true]
+# Without publish the file is kept with the run for 14 days. With publish it becomes a
+# pre-release of this repository named packs-wiktionary-en-<snapshot> (free for a public
+# repository; nothing is paid for). A release that already exists is left as it is.
+on:
+  # A branch named packs/<anything> builds it too (never publishes).
+  push:
+    branches: ['packs/**']
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        description: 'Dump date at dumps.wikimedia.org/enwiktionary/ (YYYYMMDD), or latest'
+        default: 'latest'
+      publish:
+        description: 'Publish the file as a pre-release of this repository'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: wiktionary-pack
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: write # only used by the publish step
+    env:
+      SNAPSHOT: ${{ inputs.snapshot || 'latest' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the dump
+        run: |
+          case "$SNAPSHOT" in latest) ;; *[!0-9]*|'') echo "snapshot must be latest or a date like 20261201"; exit 1;; esac
+          curl -fsSL --retry 5 --retry-all-errors -o dump.xml.bz2 \
+            "https://dumps.wikimedia.org/enwiktionary/$SNAPSHOT/enwiktionary-$SNAPSHOT-pages-articles.xml.bz2"
+          ls -l dump.xml.bz2
+          # "latest" is named by the file's own date
+          if [ "$SNAPSHOT" = latest ]; then
+            lm=$(curl -fsSLI "https://dumps.wikimedia.org/enwiktionary/latest/enwiktionary-latest-pages-articles.xml.bz2" | tr -d '\r' | sed -n 's/^[Ll]ast-[Mm]odified: //p' | tail -1)
+            echo "last-modified: $lm"
+            echo "DATE=$(date -u -d "$lm" +%Y%m%d)" >> "$GITHUB_ENV"
+          else
+            echo "DATE=$SNAPSHOT" >> "$GITHUB_ENV"
+          fi
+      - name: Build
+        run: |
+          set -o pipefail
+          start=$(date +%s)
+          out="packs-wiktionary-en-$DATE.sqlite"
+          python3 scripts/build-wiktionary-pack.py dump.xml.bz2 "$out" "$DATE" | tee built.txt
+          echo "built in $(( $(date +%s) - start )) s" | tee -a built.txt
+          ls -l "$out" | tee -a built.txt
+          sha256sum "$out" | tee -a built.txt
+          gzip -9 -c "$out" | wc -c | sed 's/^/gzip -9 bytes: /' | tee -a built.txt
+          echo "OUT=$out" >> "$GITHUB_ENV"
+          python3 - "$out" <<'EOF' | tee -a built.txt
+          import sqlite3, sys
+          db = sqlite3.connect(sys.argv[1])
+          print(dict(db.execute("SELECT key, value FROM about")))
+          for w in ("serendipity", "fox", "went"):
+              print(w, "->", db.execute("SELECT text FROM entry WHERE lower = ?", (w,)).fetchall())
+          EOF
+          cat built.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wiktionary-pack
+          path: |
+            packs-wiktionary-*.sqlite
+            built.txt
+          retention-days: 14
+          compression-level: 0
+      - name: Publish as a pre-release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="packs-wiktionary-en-$DATE"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
+            echo "$tag is already published: left as it is" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "Data file for Sidekick's optional offline dictionary: not an app release."
+            echo
+            echo "The English entries of English Wiktionary (https://en.wiktionary.org), dump of $DATE, with a full-text index, built by scripts/build-wiktionary-pack.py."
+            echo
+            echo "Text by Wiktionary's contributors, licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). This file is under the same licence. Changes: only the English entries are kept, as short plain text (definitions, pronunciation, synonyms, the start of the origin)."
+            echo
+            echo '```'
+            cat built.txt
+            echo '```'
+          } > notes.md
+          gh release create "$tag" "$OUT" --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "Offline dictionary pack (English, $DATE)" --notes-file notes.md

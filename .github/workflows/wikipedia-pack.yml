@@ -1,0 +1,152 @@
+name: Offline Wikipedia pack
+# Builds the optional offline Wikipedia pack the app can download (src/engine/knowledge-packs.ts):
+# the opening of the most-read articles of one Wikipedia, in one SQLite file with a full-text
+# index (scripts/build-wikipedia-pack.py). Article text: the plain-text Wikipedia dataset on
+# Hugging Face (wikimedia/wikipedia, made from the Wikimedia dumps). Ranking: the monthly page
+# views at dumps.wikimedia.org (CC0). The text is Wikipedia's, CC BY-SA 4.0, and so is the file.
+# No Kiwix code is used (libzim and libkiwix are GPL).
+#   gh workflow run wikipedia-pack.yml -f top=100000 [-f publish=true]
+#   measure=true builds every article with the encyclopedia script's rules and only reports the
+#   size (phase 0 of docs/research/offline-search.md); it never publishes.
+# Without publish the file is kept with the run for 14 days. With publish it becomes a pre-release
+# of this repository named packs-wikipedia-<lang>-<snapshot>-top<N> (free for a public repository;
+# nothing is paid for). A release that already exists is left as it is.
+on:
+  # A branch named packs/<anything> builds the default pack too (never publishes).
+  push:
+    branches: ['packs/**']
+  workflow_dispatch:
+    inputs:
+      lang:
+        description: 'Wikipedia language code'
+        default: 'en'
+      snapshot:
+        description: 'Snapshot folder of the wikimedia/wikipedia dataset on Hugging Face, without the language'
+        default: '20231101'
+      views_month:
+        description: 'Month of page views at dumps.wikimedia.org (YYYY-MM, a finished month)'
+        default: '2026-11'
+      top:
+        description: 'How many of the most-read articles'
+        default: '100000'
+      measure:
+        description: 'Measure only: build every article, do not publish'
+        type: boolean
+        default: false
+      publish:
+        description: 'Publish the file as a pre-release of this repository'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: wikipedia-pack-${{ inputs.measure && 'measure' || 'pack' }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    permissions:
+      contents: write # only used by the publish step
+    env:
+      LANG_CODE: ${{ inputs.lang || 'en' }}
+      SNAPSHOT: ${{ inputs.snapshot || '20231101' }}
+      MONTH: ${{ inputs.views_month || '2026-11' }}
+      TOP: ${{ inputs.top || '100000' }}
+      MEASURE: ${{ inputs.measure && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the inputs
+        run: |
+          case "$LANG_CODE" in *[!a-z-]*|'') echo "bad lang"; exit 1;; esac
+          case "$SNAPSHOT$TOP" in *[!0-9]*|'') echo "snapshot and top must be numbers"; exit 1;; esac
+          case "$MONTH" in [0-9][0-9][0-9][0-9]-[0-9][0-9]) ;; *) echo "month must be YYYY-MM"; exit 1;; esac
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+      - name: Install
+        run: python3 -m pip install --quiet pyarrow==18.1.0
+      - name: Rank the articles by page views
+        if: env.MEASURE != 'true'
+        run: |
+          y="${MONTH%-*}"; m="${MONTH#*-}"
+          url="https://dumps.wikimedia.org/other/pageview_complete/monthly/$y/$y-$m/pageviews-$y$m-user.bz2"
+          echo "$url"
+          curl -fsSL --retry 5 --retry-all-errors "$url" | bzcat \
+            | python3 scripts/wiki-top-views.py "$LANG_CODE.wikipedia" "$((TOP * 3 / 2))" > top.tsv
+          wc -l top.tsv; head -5 top.tsv
+      - name: Build
+        run: |
+          set -o pipefail
+          start=$(date +%s)
+          if [ "$MEASURE" = true ]; then
+            out="measure-$LANG_CODE-$SNAPSHOT.sqlite"
+            python3 scripts/build-wikipedia-pack.py "hf:wikimedia/wikipedia:$SNAPSHOT.$LANG_CODE" "$out" \
+              --snapshot "$SNAPSHOT" --lang "$LANG_CODE" --legacy-index 2>&1 | tail -60 | tee built.txt
+          else
+            out="packs-wikipedia-$LANG_CODE-$SNAPSHOT-top$TOP.sqlite"
+            python3 scripts/build-wikipedia-pack.py "hf:wikimedia/wikipedia:$SNAPSHOT.$LANG_CODE" "$out" \
+              --views top.tsv --top "$TOP" --snapshot "$SNAPSHOT" --lang "$LANG_CODE" --views-month "$MONTH" \
+              2>&1 | tail -20 | tee built.txt
+          fi
+          echo "built in $(( $(date +%s) - start )) s" | tee -a built.txt
+          ls -l "$out" | tee -a built.txt
+          sha256sum "$out" | tee -a built.txt
+          echo "OUT=$out" >> "$GITHUB_ENV"
+          python3 - "$out" <<'EOF' | tee -a built.txt
+          import sqlite3, sys, time
+          db = sqlite3.connect(sys.argv[1])
+          print(dict(db.execute("SELECT key, value FROM about")))
+          for q in ("photosynthesis", "capital france", "who was marie curie", "volcano"):
+              words = " OR ".join(q.split())
+              t = time.time()
+              got = db.execute(
+                  "SELECT a.title FROM find JOIN article a ON a.id = find.rowid WHERE find MATCH ? "
+                  "ORDER BY bm25(find, 10, 1) LIMIT 4", (words,)).fetchall()
+              print(q, "->", [t_ for (t_,) in got], f"{(time.time() - t) * 1000:.0f} ms")
+          EOF
+          cat built.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Size when compressed (what a download is)
+        run: |
+          gzip -9 -k -c "$OUT" | wc -c | tee -a built.txt
+          zstd -19 -c "$OUT" 2>/dev/null | wc -c | tee -a built.txt || true
+          tail -3 built.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.MEASURE != 'true'
+        with:
+          name: wikipedia-pack
+          path: |
+            packs-wikipedia-*.sqlite
+            built.txt
+          retention-days: 14
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.MEASURE == 'true'
+        with:
+          name: wikipedia-measure
+          path: built.txt
+          retention-days: 14
+      - name: Publish as a pre-release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && env.MEASURE != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="packs-wikipedia-$LANG_CODE-$SNAPSHOT-top$TOP"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
+            echo "$tag is already published: left as it is" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "Data file for Sidekick's optional offline Wikipedia: not an app release."
+            echo
+            echo "The opening of the $TOP most-read articles of $LANG_CODE.wikipedia.org (page views of $MONTH, dumps.wikimedia.org; text of snapshot $SNAPSHOT), with a full-text index, built by scripts/build-wikipedia-pack.py."
+            echo
+            echo "Text by Wikipedia's contributors, licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). This file is under the same licence. Changes: only the opening of each article is kept; pages that list the meanings of a name and very short pages are left out."
+            echo
+            echo '```'
+            cat built.txt
+            echo '```'
+          } > notes.md
+          gh release create "$tag" "$OUT" --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "Offline Wikipedia pack ($LANG_CODE, top $TOP, $SNAPSHOT)" --notes-file notes.md
