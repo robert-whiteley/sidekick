@@ -45,6 +45,10 @@ jest.mock('@/engine/approvals', () => ({
   gateTool: jest.fn(async () => ({ ok: true, request: null })),
 }));
 jest.mock('@/engine/quick-commands', () => ({ runParsedCommand: jest.fn() }));
+const mockBrief = jest.fn();
+jest.mock('@/engine/brief', () => ({
+  meetingBrief: (w: string, a: string, n: Date) => mockBrief(w, a, n),
+}));
 jest.mock('@/engine/app-settings', () => ({
   appSettingTool: jest.fn(async () => 'Tap Approve to turn on online lookup.'),
   appSettingResult: jest.fn(async () => ({ text: 'Tap Approve to turn on online lookup.' })),
@@ -886,6 +890,50 @@ describe('an appointment the calendar does not have (h2h R11)', () => {
     });
     const out = await runTool('calendar', { when: 'Wednesday', about: 'offsite' }, 'q', quiet, NOW);
     expect(out).toMatchObject({ kind: 'plan' });
+  });
+});
+
+describe('catch me up and the meeting brief', () => {
+  it('a summary of notifications passes the time said, and whether the chat is off the record', async () => {
+    jest.mocked(planIntent).mockClear();
+    jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'x' });
+    await runTool(
+      'missed',
+      { do: 'summary', since: NOW.getTime() - 3_600_000 },
+      'catch me up',
+      {
+        ...quiet,
+        offRecord: true,
+      },
+      NOW,
+    );
+    expect(planIntent).toHaveBeenCalledWith(
+      { type: 'missed', since: NOW.getTime() - 3_600_000, offRecord: true },
+      NOW,
+    );
+    await runTool('missed', { do: 'summary' }, 'what did I miss', quiet, NOW);
+    expect(planIntent).toHaveBeenLastCalledWith(
+      { type: 'missed', since: null, offRecord: false },
+      NOW,
+    );
+  });
+  it('a brief asks for the meeting and goes to the answer; no brief lists the events', async () => {
+    mockBrief.mockResolvedValue({ kind: 'answer', data: 'Meeting to prepare for: x\n' });
+    jest.mocked(readCalendar).mockClear();
+    const out = await runTool('calendar', { brief: true, about: 'budget' }, 'q', quiet, NOW);
+    expect(out).toEqual({ kind: 'answer', data: 'Meeting to prepare for: x\n' });
+    expect(readCalendar).not.toHaveBeenCalled();
+    // Reading the calendar off or not allowed: the ordinary reply says why.
+    mockBrief.mockResolvedValue(null);
+    jest.mocked(readCalendar).mockResolvedValue({
+      kind: 'reply',
+      text: 'Reading is off.',
+      links: [{ label: 'Open', open: 'x' }],
+    });
+    expect(await runTool('calendar', { brief: true }, 'q', quiet, NOW)).toMatchObject({
+      kind: 'plan',
+    });
+    expect(readCalendar).toHaveBeenCalled();
   });
 });
 

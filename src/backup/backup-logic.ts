@@ -117,6 +117,7 @@ export const KV_THIS_PHONE: Record<string, string> = {
   'packs.sighting.v1': 'the country this phone was seen in a moment ago',
   'packs.auto.v1': 'the language packs this phone fetched by itself',
   'assist.last': 'the last assistant gesture',
+  'catchup.last.v1': 'where "catch me up" ended last time on this phone',
   'tasks.v1': 'tasks of this phone: one running when it closed cannot be resumed elsewhere',
   'task-timings.v1': 'step times measured on this phone',
   'listen.intro.v1': 'a notice already shown',

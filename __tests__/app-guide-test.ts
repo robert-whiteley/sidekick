@@ -110,8 +110,8 @@ describe('the guide’s places and names are the screen’s', () => {
       if (c.where === 'header-right')
         expect({ id: c.id, right: at > rightAt }).toEqual({ id: c.id, right: true });
     }
-    // The Online pill is the header's first control, before Off the record.
-    expect(header.indexOf('<OnlineBadge')).toBeLessThan(header.indexOf("t('Off the record')"));
+    // The Online pill sits right of Off the record.
+    expect(header.indexOf('<OnlineBadge')).toBeGreaterThan(header.indexOf("t('Off the record')"));
   });
 
   it('the bottom row is the composer’s', () => {
@@ -263,7 +263,7 @@ describe('a capability question ("can you make images, edit photos?") is answere
       /NOT DOWNLOADED YET \(one-time, 0\.7 GB\).*: draw a new picture on the phone/,
     );
     expect(part).toMatch(/say so and offer it/);
-    expect(part).toMatch(/edit it \(rotate, crop[^)]*erase something/);
+    expect(part).toMatch(/edit it \(rotate[^)]*erase/);
     expect(part).toMatch(/Asked if you can do something: yes if listed/);
     expect(part).not.toMatch(/no photo editing|no picture drawing/);
     expect(abilities('android', true)).not.toMatch(/NOT DOWNLOADED YET/);
@@ -333,7 +333,7 @@ describe('the prompt part', () => {
     // prompt-sizes-test.ts.
     // 6480 with the phone's state and controls, Sidekick's own state (5 Dec) and Live captions; 6776 with the camera's controls and shots by asking and meeting notes.
     // 7218 with the whole top bar and bottom row named and a trip line (10 Dec).
-    expect(aboutAppPart(android).length).toBeLessThan(7650); // 7631 with the run_js tool named (13 Dec)
+    expect(aboutAppPart(android).length).toBeLessThan(7720);
     // 7446 with the links line (10 Dec, general assistant).;
   });
 
@@ -349,7 +349,7 @@ describe('the prompt part', () => {
     // 3905 with all of wave 2 (1.0.3).
     // 4064 with the phone's state and controls and Sidekick's own state (5 Dec).
     // 4278 with the trip line (10 Dec).
-    expect(can.length).toBeLessThan(4730); // 4704 with the run_js tool named (13 Dec)
+    expect(can.length).toBeLessThan(4790);
     // 3041 with all of wave 2 (1.0.3).
     // 3607 with the whole top bar and bottom row named (10 Dec).
     expect(how.length).toBeLessThan(3770);

@@ -1,3 +1,4 @@
+// ui-exception-file: the off-the-record tint is a one-off violet palette for the chat, not a role colour
 import { type Colors, DARK_COLORS, LIGHT_COLORS } from '@/ui';
 
 /** Chat colours, derived from the app tokens. Off the record uses the dark set, so it is obvious at a glance. */
@@ -36,3 +37,17 @@ function chat(c: Colors): ChatTheme {
 
 export const LIGHT: ChatTheme = chat(LIGHT_COLORS);
 export const DARK: ChatTheme = chat(DARK_COLORS);
+
+/**
+ * Off the record: the dark theme with a violet tint on the background, the field and the accent,
+ * so it is clear at a glance (like a temporary chat) that this one is not being kept.
+ */
+export const OFF_RECORD: ChatTheme = {
+  ...DARK,
+  bg: '#1a1426',
+  field: '#2a2140',
+  card: '#241c38',
+  userBubble: '#3a2d5a',
+  border: '#43375f',
+  accent: '#c9b6ff',
+};

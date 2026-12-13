@@ -58,11 +58,13 @@ export const NAV_AUTO_START_MS = 15 * 60_000;
  *   online, a ride app needs it to order; ordering a taxi later by itself would be wrong);
  * - partly: what can start offline starts now, the rest waits here (navigate: a saved place or a
  *   town starts Maps at once, which navigates with offline maps; location: street names only);
- * - queue: waits here (or in its own outbox) and runs once online.
+ * - queue: waits here (or in its own outbox) and runs once online;
+ * - now: needs the internet at the moment of asking and says so when there is none; nothing waits
+ *   (a trending list or an alert is only worth having as of the request, live-info.ts).
  * Outside the catalog: a question that needs an online lookup and a pasted link wait here; model
  * downloads wait in Android's download manager; Tasks sync and Drive backups run on reconnect.
  */
-export type NetNeed = 'offline' | 'app' | 'partly' | 'queue';
+export type NetNeed = 'offline' | 'app' | 'partly' | 'queue' | 'now';
 export const TOOL_NET: Record<string, NetNeed> = {
   edit_photo: 'offline',
   lens_search: 'app', // the photo goes to Google's own app or page, which needs the internet
@@ -130,6 +132,10 @@ export const TOOL_NET: Record<string, NetNeed> = {
   run_js: 'offline',
   trip: 'offline', // links only; they open when tapped
   links: 'offline', // the same
+  holidays: 'offline', // rules on the phone
+  sun_moon: 'offline', // maths on the phone
+  trending: 'now',
+  alerts: 'now',
   remember: 'offline',
   translate: 'offline',
   interpreter: 'offline',

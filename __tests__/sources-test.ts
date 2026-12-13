@@ -1,6 +1,13 @@
 import {
-  browserSearchLink,
   duckDuckGoHtmlUrl,
+  duckDuckGoLiteUrl,
+  ddgWords,
+  dfValue,
+  hasOperators,
+  isDuckDuckGoCheck,
+  nextPageForm,
+  parseDuckDuckGoLite,
+  withoutOperators,
   langOfQuery,
   searchFilters,
   gdeltSpan,
@@ -11,7 +18,12 @@ import {
   wikidataUrl,
 } from '@/web/sources-logic';
 import { researchNothing } from '@/web/research-logic';
-import { parseDuckDuckGoMore } from '@/web/lookup-logic';
+import {
+  duckDuckGoUrl,
+  parseDuckDuckGo,
+  parseDuckDuckGoMore,
+  wikidataIdOf,
+} from '@/web/lookup-logic';
 
 jest.mock('expo-network', () => ({ getNetworkStateAsync: jest.fn() }));
 jest.mock('@/memory/store', () => ({ listSpeakers: jest.fn(async () => []) }));
@@ -24,7 +36,7 @@ jest.mock('@/engine/llm', () => ({
 }));
 
 // eslint-disable-next-line import/first
-import { searchWeb } from '@/web/lookup';
+import { duckDuckGoResults, searchWeb } from '@/web/lookup';
 // eslint-disable-next-line import/first
 import { readSource } from '@/web/research';
 
@@ -286,5 +298,138 @@ describe('each source is called from searchWeb and research', () => {
     expect(t.match(/google\.com\/search\?q=guitar%20sales%20nobody%20wrote%20about/g)).toHaveLength(
       1,
     );
+  });
+});
+
+const LITE = `
+<form action="/lite/" method="post"><input class='query' name="q" value="x"></form>
+<table>
+<tr><td>1.&nbsp;</td><td><a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.mykxlg.com%2Fnews%2Fmarket&amp;rut=1" class='result-link'>Market sees <b>record</b> attendance</a></td></tr>
+<tr><td>&nbsp;</td><td class='result-snippet'>The <b>market</b> set a record &amp; more.</td></tr>
+<tr><td>2.&nbsp;</td><td><a rel="nofollow" href="//duckduckgo.com/y.js?ad_domain=x" class='result-link'>An ad</a></td></tr>
+</table>
+<form class="next_form" action="/lite/" method="post">
+<input type="submit" class='navbutton' value="Next Page &gt;">
+<input type="hidden" name="q" value="x y">
+<input type="hidden" name="s" value="10">
+<input type="hidden" name="dc" value="11">
+<input type="hidden" name="vqd" value="4-123">
+<input name="kl" value="us-en" type="hidden">
+</form>`;
+
+describe('DuckDuckGo operators, filters, lite page and following pages', () => {
+  it('keeps operators, drops bangs and the first-result jump', () => {
+    expect(ddgWords('!a shoes \\cats "exact phrase" -dogs site:gov.uk filetype:pdf')).toBe(
+      'shoes cats "exact phrase" -dogs site:gov.uk filetype:pdf',
+    );
+    expect(ddgWords('x filetype:exe y')).toBe('x y');
+    expect(hasOperators('a site:gov')).toBe(true);
+    expect(hasOperators('plain words')).toBe(false);
+    expect(withoutOperators('best "strat" -fake site:gov filetype:pdf sales')).toBe(
+      'best strat fake sales',
+    );
+  });
+  it('carries region and date filters, and only valid ones', () => {
+    expect(searchFilters('cats when:y region:de-de').filters).toEqual({
+      when: 'y',
+      region: 'de-de',
+    });
+    expect(searchFilters('cats region:zz-zz').filters).toEqual({});
+    expect(searchFilters('cats when:2024').filters.when).toBe('2024-01-01..2024-12-31');
+    expect(dfValue('2024-01-01..2024-06-30')).toBe('2024-01-01..2024-06-30');
+    expect(dfValue('x')).toBeNull();
+    expect(duckDuckGoHtmlUrl('a', { when: 'm', region: 'uk-en' })).toBe(
+      'https://html.duckduckgo.com/html/?q=a&kp=1&kl=uk-en&df=m',
+    );
+    expect(duckDuckGoLiteUrl('a', { region: 'bad' })).toBe(
+      'https://lite.duckduckgo.com/lite/?q=a&kp=1',
+    );
+    expect(gdeltSpan('2024-01-01..2024-12-31')).toBe('12m');
+  });
+  it('reads the lite page, leaves ads out, and finds the Next form', () => {
+    const r = parseDuckDuckGoLite(LITE);
+    expect(r).toHaveLength(1);
+    expect(r[0].url).toBe('https://www.mykxlg.com/news/market');
+    expect(r[0].title).toBe('Market sees record attendance');
+    expect(r[0].text).toBe('The market set a record & more.');
+    const next = nextPageForm(LITE, 'https://lite.duckduckgo.com/lite/');
+    expect(next?.url).toBe('https://lite.duckduckgo.com/lite/');
+    expect(next?.body).toBe('q=x+y&s=10&dc=11&vqd=4-123&kl=us-en');
+    expect(nextPageForm('<html></html>', 'https://lite.duckduckgo.com/lite/')).toBeNull();
+  });
+  it('knows the check page', () => {
+    expect(
+      isDuckDuckGoCheck('<div class="anomaly-modal">Unfortunately, bots use DuckDuckGo too.'),
+    ).toBe(true);
+    expect(isDuckDuckGoCheck(DDG)).toBe(false);
+  });
+  it('searchWeb falls back to lite, then drops operators, and follows page two for research', async () => {
+    const calls: string[] = [];
+    const get = {
+      json: async () => null,
+      text: async () => null,
+      html: async (u: string) => {
+        calls.push(u);
+        if (u.includes('html.duckduckgo.com')) return '<html>nothing</html>';
+        return /site%3Agov/.test(u) ? '<html>none</html>' : LITE;
+      },
+      post: async (u: string, b: string) => {
+        calls.push(`POST ${u} ${b}`);
+        return LITE.replace('market', 'market2').replace('mykxlg', 'other');
+      },
+    };
+    const r = await duckDuckGoResults('best market site:gov', {}, get, true);
+    expect(r.map((x) => x.domain)).toEqual(['mykxlg.com', 'other.com']);
+    expect(calls.some((c) => c.startsWith('POST https://lite.duckduckgo.com/lite/'))).toBe(true);
+  });
+});
+
+describe('every useful Instant Answer field', () => {
+  const article = {
+    Type: 'A',
+    Heading: 'Christkindlesmarkt, Nuremberg',
+    Entity: 'recurring event',
+    AbstractURL: 'https://en.wikipedia.org/wiki/X',
+    OfficialWebsite: 'https://www.christkindlesmarkt.de/en/',
+    Infobox: {
+      content: [
+        { data_type: 'string', label: 'Attendance', value: 'ca. 2 million' },
+        { data_type: 'wikidata_id', label: 'Wikidata id', value: 'Q832700' },
+      ],
+    },
+    RelatedTopics: [{ Text: 'Christianity in Bavaria' }],
+  };
+  it('reads facts with the entity, the official site, related topics, and the Wikidata id', () => {
+    const more = parseDuckDuckGoMore(article);
+    expect(more.map((m) => m.name)).toEqual([
+      'DuckDuckGo / facts',
+      'DuckDuckGo / official site',
+      'DuckDuckGo / related',
+    ]);
+    expect(more[0].text).toContain('(recurring event)');
+    expect(more[0].text).toContain('Attendance: ca. 2 million');
+    expect(more[1].url).toBe('https://www.christkindlesmarkt.de/en/');
+    expect(wikidataIdOf(article)).toBe('Q832700');
+    expect(wikidataIdOf({})).toBeNull();
+  });
+  it('lists a disambiguation page’s meanings and named groups', () => {
+    const m = parseDuckDuckGoMore({
+      Type: 'D',
+      Heading: 'Mercury',
+      RelatedTopics: [
+        { Text: 'Mercury (planet) The first planet' },
+        { Name: 'Companies', Topics: [{ Text: 'a' }, { Text: 'b' }] },
+      ],
+    });
+    expect(m[0].text).toBe('Mercury (planet) The first planet | Also: Companies (2)');
+  });
+  it('names a typed answer, and asks without redirects', () => {
+    expect(parseDuckDuckGo({ Answer: '4', AnswerType: 'calc', Heading: '' })?.name).toBe(
+      'DuckDuckGo / calc',
+    );
+    const u = duckDuckGoUrl('!a shoes');
+    expect(u).toContain('no_redirect=1');
+    expect(u).toContain('skip_disambig=0');
+    expect(u).toContain('q=shoes');
   });
 });

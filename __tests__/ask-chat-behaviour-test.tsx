@@ -221,7 +221,7 @@ test('scrolled up while answering, the chat stays put and a button jumps to the 
   expect(await screen.findByText('It is on the router.')).toBeTruthy();
 });
 
-test('New chat clears the screen, starts a fresh model chat and offers things to try', async () => {
+test('New chat clears the screen and starts a fresh model chat', async () => {
   await render(<AskScreen />);
   await screen.findByText('Level 2, by the lift.');
   // New chat is the card the new_chat tool offers (it is no longer in the header).
@@ -232,11 +232,8 @@ test('New chat clears the screen, starts a fresh model chat and offers things to
   expect(mockNewChat).toHaveBeenCalledTimes(1);
   expect(screen.queryByText('Level 2, by the lift.')).toBeNull();
   expect(screen.getByText('How can I help?')).toBeTruthy();
-  await fireEvent.press(screen.getByText('Remind me to call Mum at 6'));
-  expect(mockAnswer.mock.calls[0][0]).toBe('Remind me to call Mum at 6');
-  // Tapped, not said: the answer is not read out.
-  expect(mockAnswer.mock.calls[0][3]).toMatchObject({ spoken: false });
-  expect(await screen.findByText('A red car.')).toBeTruthy();
+  // No suggestion chips under the greeting: everything is asked by typing or saying it.
+  expect(screen.queryByText('Remind me to call Mum at 6')).toBeNull();
 });
 
 test('"Clear the chat" asked in the chat: its card\'s New chat button does what the menu\'s does', async () => {

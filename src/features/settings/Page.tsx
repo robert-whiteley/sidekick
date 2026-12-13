@@ -13,7 +13,19 @@ import { SettingHelpHost } from './SettingHelp';
  * docked Ask Sidekick bar (the main chat, AskBar.tsx) at the bottom. Press and hold a row to see
  * what it does and ask about it (SettingHelp.tsx).
  */
-export function Page({ title, children }: { title: string; children: ReactNode }) {
+export function Page({
+  title,
+  children,
+  bar = true,
+  startAtEnd = false,
+}: {
+  title: string;
+  children: ReactNode;
+  /** The docked Ask Sidekick bar (false on pages that are a list of their own, like Tasks). */
+  bar?: boolean;
+  /** Opens scrolled to the bottom: a page read oldest first, like the chat. */
+  startAtEnd?: boolean;
+}) {
   // The page sits under the header: without its height the keyboard covered the bar's field
   // (phone, vc13).
   const header = useContext(HeaderHeightContext) ?? 0;
@@ -22,9 +34,11 @@ export function Page({ title, children }: { title: string; children: ReactNode }
     <SettingHelpHost page={title}>
       <KeyboardAvoidingView style={styles.flex} behavior="padding" keyboardVerticalOffset={header}>
         <View style={styles.flex} onTouchStart={dismissBarKeyboard}>
-          <UiPage title={title}>{children}</UiPage>
+          <UiPage title={title} startAtEnd={startAtEnd}>
+            {children}
+          </UiPage>
         </View>
-        <AskBar />
+        {bar ? <AskBar /> : null}
       </KeyboardAvoidingView>
     </SettingHelpHost>
   );

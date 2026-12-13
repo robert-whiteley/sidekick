@@ -101,11 +101,38 @@ export function wikipediaUrl(query: string, lang = 'en'): string {
   return `https://${lang}.wikipedia.org/w/api.php?${p.toString()}`;
 }
 
+/**
+ * The words as DuckDuckGo should read them. Its operators stay (quotes, -word, +word, site:,
+ * -site:, filetype: of the types it supports, intitle:, inurl:); what would leave the search is
+ * dropped: !bang shortcuts and the backslash "first result" jump (both send the user's search to
+ * another site or straight to a page), and a filetype it does not support.
+ */
+export function ddgWords(q: string): string {
+  return q
+    .replace(/(^|\s)!\S+/g, ' ')
+    .replace(/(^|\s)\\/g, '$1')
+    .replace(/(^|\s)filetype:(\S*)/gi, (m, sp: string, t: string) =>
+      /^(pdf|docx?|xlsx?|pptx?|html)$/i.test(t) ? m : sp,
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * The Instant Answer API address. Parameters (duckduckgo.com/api): q the words (bangs and the
+ * backslash jump taken out, so nothing redirects); format json; no_html 1 (plain text); no_redirect
+ * 1 (a !bang gives its Redirect field instead of leaving, and the field is never followed);
+ * skip_disambig 0 (ambiguous words give their meanings, read as a "may mean" line); t names the
+ * app for DuckDuckGo's own counts (its help page asks apps to send one). Not used: callback and
+ * pretty (for web pages and people), xml (json is lighter).
+ */
 export function duckDuckGoUrl(query: string): string {
   const p = new URLSearchParams({
-    q: query,
+    q: ddgWords(query),
     format: 'json',
     no_html: '1',
+    no_redirect: '1',
+    skip_disambig: '0',
     t: 'sidekickapp',
   });
   return `https://api.duckduckgo.com/?${p.toString()}`;
@@ -166,8 +193,9 @@ export function parseDuckDuckGo(json: unknown): WebSource | null {
   const j = obj(json);
   const answer = str(j.Answer);
   if (answer) {
+    const kind = str(j.AnswerType);
     return {
-      name: 'DuckDuckGo',
+      name: kind ? `DuckDuckGo / ${kind.replace(/_/g, ' ')}` : 'DuckDuckGo',
       title: str(j.Heading) || 'Answer',
       url: 'https://duckduckgo.com/',
       text: clipText(answer),
@@ -195,42 +223,84 @@ export function parseDuckDuckGoMore(json: unknown): WebSource[] {
   const out: WebSource[] = [];
   const heading = str(j.Heading) || 'DuckDuckGo';
   const content = obj(j.Infobox).content;
+  const kind = [
+    str(j.Entity),
+    ...(Array.isArray(content) ? content.map(obj) : [])
+      .filter((c) => str(c.data_type) === 'wd_description')
+      .map((c) => str(c.value)),
+  ].find(Boolean);
   if (Array.isArray(content)) {
     const facts = content
       .map(obj)
       .filter((c) => str(c.data_type) === 'string' && str(c.label) && str(c.value))
-      .slice(0, 8)
+      .slice(0, 10)
       .map((c) => `${str(c.label)}: ${str(c.value)}`);
     if (facts.length)
       out.push({
         name: 'DuckDuckGo / facts',
         title: `${heading}: facts`,
         url: str(j.AbstractURL) || 'https://duckduckgo.com/',
-        text: clipText(facts.join('; ')),
+        text: clipText(`${kind ? `${heading} (${kind}). ` : ''}${facts.join('; ')}`),
       });
   }
+  // The official site: the Results entry, else the infobox's OfficialWebsite.
   const site = Array.isArray(j.Results) ? obj(j.Results[0]) : {};
-  if (/^https:\/\//.test(str(site.FirstURL)))
+  const siteUrl = /^https:\/\//.test(str(site.FirstURL))
+    ? str(site.FirstURL)
+    : str(j.OfficialWebsite);
+  if (/^https:\/\//.test(siteUrl))
     out.push({
       name: 'DuckDuckGo / official site',
       title: heading,
-      url: str(site.FirstURL),
-      text: clipText(str(site.Text) || heading),
+      url: siteUrl,
+      text: clipText(str(site.Text) || `${heading}: the official site`),
     });
-  if (str(j.Type) === 'D' && Array.isArray(j.RelatedTopics)) {
-    const meanings = j.RelatedTopics.map(obj)
+  const topics = Array.isArray(j.RelatedTopics) ? j.RelatedTopics.map(obj) : [];
+  if (str(j.Type) === 'D' || str(j.Type) === 'C') {
+    // Meanings: the flat ones with their text, then the named groups ("Companies (13)").
+    const flat = topics
       .filter((t) => str(t.Text))
       .slice(0, 4)
       .map((t) => str(t.Text));
-    if (meanings.length)
+    const groups = topics
+      .filter((t) => str(t.Name) && Array.isArray(t.Topics))
+      .slice(0, 6)
+      .map((t) => `${str(t.Name)} (${(t.Topics as unknown[]).length})`);
+    const parts = [...flat, ...(groups.length ? [`Also: ${groups.join(', ')}`] : [])];
+    if (parts.length)
       out.push({
         name: 'DuckDuckGo / meanings',
         title: `${heading} may mean`,
         url: 'https://duckduckgo.com/',
-        text: clipText(meanings.join(' | ')),
+        text: clipText(parts.join(' | ')),
+      });
+  } else if (str(j.Type) === 'A') {
+    // An article's related topics: "see also" names for a follow-up search.
+    const see = topics
+      .filter((t) => str(t.Text))
+      .slice(0, 3)
+      .map((t) => str(t.Text));
+    if (see.length)
+      out.push({
+        name: 'DuckDuckGo / related',
+        title: `${heading}: related`,
+        url: str(j.AbstractURL) || 'https://duckduckgo.com/',
+        text: clipText(see.join(' | ')),
       });
   }
   return out;
+}
+
+/**
+ * The Wikidata item the infobox names (wikidata_id, "Q832700"), so its figures can be read by id
+ * instead of by a title search. Null when there is none.
+ */
+export function wikidataIdOf(json: unknown): string | null {
+  const content = obj(obj(json).Infobox).content;
+  if (!Array.isArray(content)) return null;
+  const id = content.map(obj).find((c) => str(c.data_type) === 'wikidata_id');
+  const v = str(id?.value);
+  return /^Q\d+$/.test(v) ? v : null;
 }
 
 export function parseSearx(json: unknown, max = 2): WebSource[] {

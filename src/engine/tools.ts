@@ -88,6 +88,14 @@ import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
 import { currencyCode } from '@/web/currency-logic';
+import type { WebSource } from '@/web/lookup-logic';
+import {
+  convertClock,
+  holidaysTool,
+  clockPlaces,
+  sunMoonTool,
+  type InfoOutcome,
+} from './info-tools';
 import { aboutYou } from '@/memory/about-you';
 import {
   addsNothing,
@@ -178,6 +186,8 @@ export type RouteOutcome =
        * put in the answer prompt for this one answer, and the model answers from them.
        */
       data?: string;
+      /** Source links shown under the answer (a live-info tool's sources). */
+      web?: WebSource[];
       /** Memory notes go in after the data, a few of them, and the model chooses (a calendar miss). */
       withMemory?: boolean;
     }
@@ -232,6 +242,7 @@ const lazy = {
     require('@/integrations/automations') as typeof import('@/integrations/automations'),
   smartHome: () => require('./smart-home') as typeof import('./smart-home'),
   health: () => require('@/integrations/health') as typeof import('@/integrations/health'),
+  brief: () => require('./brief') as typeof import('./brief'),
 };
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -433,6 +444,20 @@ async function withSharedContact(text: string, who: string): Promise<string> {
   return `${text.trim().replace(/[.:]$/, '')}: ${detail}`;
 }
 
+/**
+ * A live-info tool's result: rows for the model and source links, or words. With Online lookup
+ * off the words carry the same Approve card as every online tool.
+ */
+function live(r: import('./live-info').LiveResult, question: string): RouteOutcome {
+  if ('data' in r) return { kind: 'answer', data: r.data, web: r.web };
+  if (!r.needsOnline) return { kind: 'reply', text: r.text };
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { offerBlockedSetting } = require('./app-settings') as typeof import('./app-settings');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const how = offerBlockedSetting('online_lookup', question);
+  return { kind: 'reply', text: how ? `${r.text} ${how}` : r.text };
+}
+
 async function toolOutcome(
   name: string,
   a: Record<string, unknown>,
@@ -484,6 +509,10 @@ async function toolOutcome(
       t ? { kind: 'reply', text: t } : null,
     );
   const rules = (text: string): RouteOutcome => ({ kind: 'rules', text: text.trim() });
+  const info = (o: InfoOutcome): RouteOutcome =>
+    o.kind === 'answer'
+      ? { kind: 'answer', data: o.data, ...(o.web ? { web: o.web } : {}) }
+      : { kind: 'reply', text: o.text };
   const phoneAnswer = async (): Promise<RouteOutcome> => {
     const data = await phoneRows(now.getTime());
     return data === null
@@ -639,6 +668,11 @@ async function toolOutcome(
     case 'play_recording':
       return { kind: 'answer', recording: true };
     case 'calendar': {
+      // A brief: the meeting and what memory holds about it, written by the model (brief.ts).
+      if (a.brief === true) {
+        const b = await lazy.brief().meetingBrief(str(a.when), str(a.about), now);
+        if (b) return b;
+      }
       const p = await readCalendar(str(a.when), str(a.about), now);
       // A named appointment the calendar doesn't have may be in a text or a notification (an
       // appointment confirmed by the dentist's app): their rows go to the answer instead.
@@ -1009,7 +1043,11 @@ async function toolOutcome(
             who: str(a.from) || null,
             minutes: typeof a.minutes === 'number' ? a.minutes : SNOOZE_DEFAULT_MIN,
           })
-        : intent({ type: 'missed' });
+        : intent({
+            type: 'missed',
+            since: typeof a.since === 'number' ? a.since : null,
+            offRecord: !!ctx.offRecord,
+          });
     case 'weather': {
       const place = str(a.place);
       return rules(`what's the weather${place ? ` in ${place}` : ''} ${str(a.day)}`);
@@ -1186,6 +1224,17 @@ async function toolOutcome(
       );
     }
     case 'time_in':
+      // A clock time given: what it is in another place ("3pm in London, in Tokyo").
+      if (str(a.at).trim()) {
+        const said = clockPlaces(question, str(a.at), str(a.place));
+        const converted = convertClock(
+          str(a.at),
+          said?.from ?? str(a.from),
+          said?.to ?? str(a.place),
+          now,
+        );
+        if (converted) return computed(converted, '');
+      }
       // No place: the time here, from the phone's clock. A place the request never says is not
       // one ("What time is it?" came back with place "now": "I don't know the time zone of now",
       // Pixel 5, 8 Dec): the time here.
@@ -1203,6 +1252,39 @@ async function toolOutcome(
         `I don't know the time zone of ${str(a.place)}.`,
         timeInCard(str(a.place), now),
       );
+    case 'holidays':
+      return info(holidaysTool(a, now));
+    case 'sun_moon': {
+      if (a.what === 'moon') return info(sunMoonTool(a, now, null));
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { positionFor } = require('./location') as typeof import('./location');
+      const where = await positionFor(str(a.place));
+      return 'text' in where
+        ? { kind: 'reply', text: where.text }
+        : info(sunMoonTool(a, now, where));
+    }
+    case 'trending':
+      /* eslint-disable @typescript-eslint/no-require-imports */
+      return live(
+        await (require('./live-info') as typeof import('./live-info')).trending(now),
+        question,
+      );
+    case 'alerts': {
+      const li = require('./live-info') as typeof import('./live-info');
+      const { positionFor } = require('./location') as typeof import('./location');
+      /* eslint-enable @typescript-eslint/no-require-imports */
+      const quakes = a.what === 'earthquakes';
+      // No place and no position: earthquakes are then the world's biggest of the week.
+      const where = await positionFor(str(a.place));
+      if ('text' in where) {
+        if (!quakes || str(a.place).trim()) return { kind: 'reply', text: where.text };
+        return live(await li.earthquakes(null, now), question);
+      }
+      return live(
+        quakes ? await li.earthquakes(where, now) : await li.weatherAlerts(where),
+        question,
+      );
+    }
     case 'remember':
       // Forgetting: only after a card that says what (forget-tool.ts), never just said.
       if (a.do === 'forget') {
@@ -1302,15 +1384,19 @@ async function toolOutcome(
       if (ctx.routine) return null;
       return {
         kind: 'plan',
-        plan: await lazy
-          .notes()
-          .notesTool(
-            { do: str(a.do), text: str(a.text), title: str(a.title), about: str(a.about) },
-            question,
-            ctx.ask ?? defaultAsk,
-            now,
-            { offRecord: ctx.offRecord },
-          ),
+        plan: await lazy.notes().notesTool(
+          {
+            do: str(a.do),
+            text: str(a.text),
+            title: str(a.title),
+            about: str(a.about),
+            of: str(a.of),
+          },
+          question,
+          ctx.ask ?? defaultAsk,
+          now,
+          { offRecord: ctx.offRecord, attach: ctx.attach },
+        ),
       };
     case 'camera_app':
       if (ctx.routine) return null;

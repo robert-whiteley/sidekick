@@ -6,6 +6,7 @@
  * task when the task system is there (deep-handoff.ts), or in the chat when it is not. Bounded in
  * rounds, pages, time and data (a profile for Wi-Fi, a smaller one for mobile data).
  */
+import { beginOnlineWork } from '@/engine/online-work';
 import {
   fallbackQueries,
   MIN_WIKI_READS,
@@ -35,7 +36,13 @@ import {
   moreFacts,
   candidatesPrompt,
   CANDIDATES_MAX_TOKENS,
+  type Estimate,
   noFactsText,
+  estimateAsked,
+  estimateAskedPrompt,
+  estimateRowsPrompt,
+  ESTIMATE_ROWS_MAX_TOKENS,
+  parseEstimates,
   parseCandidates,
   parseShape,
   parseTally,
@@ -54,6 +61,8 @@ import {
   NOTE_MAX_TOKENS,
   NOTES_UNTIL,
   notePassages,
+  figureNotes,
+  FIGURE_NOTE_CHARS,
   notePrompt,
   notesBlock,
   OVERVIEW_MAX_TOKENS,
@@ -70,7 +79,7 @@ import {
   type StopReason,
   timeline,
 } from './deep-research-logic';
-import { bytesFetched, defaultDeps, type ResearchDeps, stopCount } from './research';
+import { bytesFetched, defaultDeps, type ResearchDeps, stopCount, stopResearch } from './research';
 
 export type DeepDeps = ResearchDeps & {
   /** Wi-Fi or cable (not mobile data): which bounds apply. Not known counts as mobile data. */
@@ -133,7 +142,7 @@ export type DeepResult = {
 
 type Page = { source: WebSource; text: string; query: string };
 
-export async function deepResearch(
+async function deepResearchRun(
   topic: string,
   hooks: DeepHooks = {},
   deps: DeepDeps = deepDeps,
@@ -287,7 +296,11 @@ export async function deepResearch(
     const chosen: { source: WebSource; query: string }[] = [];
     while (chosen.length < room) {
       // Another site first: one site's pages say the same things, and its mistakes with them.
-      const f = reads.next(room, wikiLeft(), (x) => !sitesRead.has(siteName(x.source)));
+      // Results about the subject first (a reference site's hit on one word of the ask, such as
+      // "attendance", is about something else), another site first among those.
+      const about = (x: { source: WebSource }) => pageRelevant(x.source, topic, shape.subject);
+      const fresher = (x: { source: WebSource }) => !sitesRead.has(siteName(x.source));
+      const f = reads.next(room, wikiLeft(), [(x) => about(x) && fresher(x), about, fresher]);
       if (!f) break;
       // A result that is not about the request is not worth a page of the budget.
       if (!pageRelevant(f.source, topic, shape.subject) && chosen.length >= 2) continue;
@@ -338,10 +351,15 @@ export async function deepResearch(
       const idx = pages.indexOf(p);
       step('Taking notes', k, fresh.length);
       status(deepProgress.noting(k, fresh.length));
-      const passages = notePassages(p, topic);
+      // A list or comparison wants figures: its passages are the ones with a figure beside the
+      // measure, and a few more characters of them are read.
+      const figures = shape.kind === 'list' || shape.kind === 'compare' ? shape.measure : '';
+      const passages = notePassages(p, topic, figures ? FIGURE_NOTE_CHARS : undefined, figures);
       if (!passages.length) continue;
       const reply = await ask(notePrompt(topic, p.source, passages, now), NOTE_MAX_TOKENS);
-      const got = keepSupported(parseNotes(reply, idx), p.text || passages.join(' '));
+      let got = keepSupported(parseNotes(reply, idx), p.text || passages.join(' '));
+      // The note pass gave nothing for a page that states figures: its own sentences with them.
+      if (!got.length && figures) got = figureNotes(p.text, figures, idx);
       if (got.length) {
         notes.push(...got);
       }
@@ -430,12 +448,15 @@ export async function deepResearch(
           read.map((p) => ({ title: p.source.title, site: siteName(p.source) })),
           shape,
           topic,
+          queries,
         ),
         {
           queries,
           rounds: round,
           pagesRead: read.length,
           web: read.map((p) => p.source),
+          // The answer can still carry the model's labelled estimate (deepAnswer adds it).
+          nothing: true,
         },
       );
     return empty(researchNothing(topic, queries), { queries, rounds: round, nothing: true });
@@ -493,6 +514,25 @@ export async function deepResearch(
     }));
     if (stopped === 'done') stopped = 'time';
   }
+  // The request said to estimate what is not found, and fewer than asked were: the model's
+  // rough figures for the rest, shown apart and labelled as estimates (never as found).
+  let estimates: Estimate[] = [];
+  if (
+    (shape.kind === 'list' || shape.kind === 'compare') &&
+    shapeNow &&
+    !shapeNow.ok &&
+    left() > passMs * 3 &&
+    !cancelled() &&
+    estimateAsked(await ask(estimateAskedPrompt(topic), 4))
+  ) {
+    step('Estimating what is missing');
+    const have = tallied?.rows ?? [];
+    estimates = parseEstimates(
+      await ask(estimateRowsPrompt(topic, shape, have), ESTIMATE_ROWS_MAX_TOKENS),
+      have.map((r) => r.name),
+      Math.max(1, shape.n - have.length),
+    );
+  }
   timings.writeMs = clock() - w0;
   const cited = pages.filter((_, i) => notes.some((n) => n.src === i));
   const limits = limitsLine({
@@ -505,6 +545,9 @@ export async function deepResearch(
     now,
     mobile,
     shape: shapeNow?.line ?? '',
+    topic,
+    queries,
+    estimated: estimates.length,
   });
   const line = timeline(notes);
   // The items asked for, with the figure each note supports: built by code from the notes, so
@@ -524,6 +567,7 @@ export async function deepResearch(
     details,
     timeline: line,
     ranked,
+    estimates,
     more: moreFacts(
       notes,
       [...overview, ...details]
@@ -557,4 +601,12 @@ export async function deepResearch(
     mobile,
     bytes: used(),
   };
+}
+
+/** Deep research is online work: going offline asks first while it runs (engine/online-work.ts). */
+export function deepResearch(
+  ...a: Parameters<typeof deepResearchRun>
+): ReturnType<typeof deepResearchRun> {
+  const end = beginOnlineWork('research', stopResearch);
+  return deepResearchRun(...a).finally(end);
 }
