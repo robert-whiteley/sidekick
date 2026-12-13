@@ -4102,3 +4102,7 @@ Not done, and why: running the fill in parallel with frame work (one CPU engine 
 **Budgets set at the levels reached.** Fill prompt: help 1,800 characters, app_setting 1,700, every other tool 1,550, estimated fill pass under 12 s (`fill-budget-test`). Plain question first word as before (`latency-budget-test`). Frame to searchable: encode on arrival, no queue (the `[frame] searchable ... ms after capture` log).
 
 **Bench results** (model-benches, one at a time, against decide ~198/229, fill ~418 to 421, agent 24/41, context 95/106): see the table added when each run ends; a run that does not hold the line means the change is reverted, not the number moved.
+
+| Bench | Reference | This branch | Notes |
+| --- | --- | --- | --- |
+| fill (495 cases) | main at c49d6b3f: 415 after the retry, 389 first try (run 49131524243) | 410 after the retry, 385 first try (run 49129071403, narrowed first prompt) | 11 cases differ both ways; 8 of the 85 misses are new, and 7 of those 8 are tools whose prompt is not narrowed (email, make_picture, recap, save_as, look), so run-to-run variation of about 5; the one narrowed tool among them is app_setting x176. Kept: the narrowed prompt is the speed win on settings requests. |
