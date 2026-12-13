@@ -11,7 +11,6 @@ import {
   trendingRows,
   trendingUrl,
 } from '@/web/live-info-logic';
-import { DEFAULT_FEEDS, MAX_FEEDS, withDefaultFeeds } from '@/web/news-logic';
 import { convertClock, holidaysTool, clockPlaces, sunMoonTool } from '@/engine/info-tools';
 
 jest.mock('@/engine/region', () => ({ currentRegion: () => ({ country: 'GB', admin1: null }) }));
@@ -116,19 +115,6 @@ describe('earthquakes (earthquake.usgs.gov)', () => {
     const now = new Date(5_000 + 3 * 3_600_000);
     expect(quakeRows(list, 'Tokyo', now)).toContain('M5.1 | Offshore | 3 h ago | yes');
     expect(quakeRows([], null, now)).toContain('lists no earthquake');
-  });
-});
-
-describe('default news feeds', () => {
-  it('come after the user’s own, once each, and never past the limit', () => {
-    const mine = 'https://example.org/feed.xml';
-    const all = withDefaultFeeds([mine, 'not a url', DEFAULT_FEEDS[0]]);
-    expect(all[0]).toBe(mine);
-    expect(new Set(all).size).toBe(all.length);
-    expect(all.length).toBeLessThanOrEqual(MAX_FEEDS);
-    expect(DEFAULT_FEEDS.every((f) => f.startsWith('https://'))).toBe(true);
-    const ten = Array.from({ length: MAX_FEEDS }, (_, i) => `https://e${i}.org/f`);
-    expect(withDefaultFeeds(ten)).toEqual(ten);
   });
 });
 

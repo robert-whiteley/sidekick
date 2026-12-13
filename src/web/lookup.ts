@@ -74,7 +74,6 @@ import {
   parseFeed,
   parseGdelt,
   topicWords,
-  withDefaultFeeds,
 } from './news-logic';
 import { type Fetch, type PrivateInit, privateFetch } from './net';
 import { politeFetch, wikimedia } from './rate-limit';
@@ -442,7 +441,7 @@ let lastUnreachable = false;
 const defaultDeps: LookupDeps = {
   enabled: () => onlineAllowed(),
   searxUrl: () => getSettings().searxngUrl,
-  feeds: () => withDefaultFeeds(getSettings().newsFeeds),
+  feeds: () => getSettings().newsFeeds,
   knownNames,
   online: isOnline,
   search: async (query, opts) => {

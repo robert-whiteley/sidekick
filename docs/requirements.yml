@@ -85,7 +85,7 @@ requirements:
       - 'test: __tests__/live-info-test.ts'
       - 'test: __tests__/web-news-test.ts'
     device: 'docs/retest/claude-live-info.md: 4. News defaults'
-    note: "Default feeds are the Guardian, NPR, DW and France 24; the BBC is left out (non-commercial only). The owner re-checks each outlet's feed terms before a release: they could not be read from the build environment."
+    note: 'No publisher feeds are bundled: their terms are not commercial-safe or could not be verified. News is GDELT and Wikipedia current events, plus feeds the user adds.'
   - id: liveinfo-trending
     req: 'What is trending, from the Wikimedia top-articles API, only when asked'
     source: '2026-12-13'

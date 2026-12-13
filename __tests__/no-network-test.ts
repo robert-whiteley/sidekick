@@ -84,10 +84,6 @@ describe('no network by default', () => {
       'src/web/news-logic.ts': [
         'api.gdeltproject.org',
         'en.wikipedia.org', // Wikipedia current events
-        'www.theguardian.com', // default news feeds, headline and link only
-        'feeds.npr.org',
-        'rss.dw.com',
-        'www.france24.com',
       ],
     };
     const privacy = fs.readFileSync(`${root}/PRIVACY.md`, 'utf8');
