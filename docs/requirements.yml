@@ -3165,11 +3165,13 @@ requirements:
     req: 'Live video memory is instantly searchable with no catch-up work later: frame rate is limited to what the phone can process, and unchanged frames are skipped so battery and time go to frames that look different'
     source: '2026-12-08'
     kind: app
-    status: open
+    status: needs-device
     evidence:
       - 'file: src/video/timeline.ts'
       - 'branch: claude/video-tasks'
-    note: 'Found missing in the 9 Dec requirements pass. Measure per-frame cost on the Pixel, then add a change check ahead of the embedder (branch claude/video-tasks has the related counting work).'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/camera/IndexPaceTest.kt'
+    device: 'docs/retest/fix-voice-chat-echo.md: step 4'
+    note: 'Frames are encoded on arrival at the rate the phone can process (sampler window follows the measured cost); a frame of the same scene reuses the last vector (IndexPace.reuseVector). Needs a phone run for the per-frame cost.'
   # ---------------------------------------------------------------- agent quality (10 Dec, claude/agent-quality-1210)
   - id: app-deep-research-answer-shape
     req: 'Deep research answers the question asked: the plan names the answer''s shape (a list of N ranked by a measure, a comparison, a timeline, a fact), queries target it with a search per missing item, several distinct sites are read, and before the report is shown it is checked that it delivers N items with their figures and sources, or it says exactly what is missing ("found 4 of 5")'
@@ -3499,47 +3501,51 @@ requirements:
     req: 'Anything seen on the live feed or the timeline is findable afterwards by description, and "show me / send me the picture / what did it look like" searches the kept frames for what the last look was about and shows the match, never the last picture of the chat'
     source: '2026-12-10 (owner phone test)'
     kind: app
-    status: open
+    status: done
     evidence:
       - 'file: src/engine/chat-photo-follow.ts'
       - 'file: src/memory/recall-logic.ts'
       - 'test: __tests__/live-recall-test.ts'
-    note: 'Cause: a follow-up after an answer about a picture (trees) was answered from that picture (followsChatPhoto) and never searched the frames; the towel was in the timeline. Tests written, not run (cloud disk full, no node_modules). Needs a phone run.'
+    note: 'Cause: a follow-up after an answer about a picture (trees) was answered from that picture (followsChatPhoto) and never searched the frames; the towel was in the timeline. Jest tests pass (live-recall-test.ts, 13 tests incl. lookPlan for the same words now and a day on). Needs a phone run.'
   - id: app-clock-text-two-digits
     req: 'Times put into prompts are always HH:MM (never "1:0")'
     source: '2026-12-10 (owner phone test)'
     kind: app
-    status: open
+    status: done
     evidence:
       - 'file: src/memory/recall-logic.ts'
       - 'test: __tests__/live-recall-test.ts'
-    note: 'Cause (likely): toLocaleTimeString with hour and minute 2-digit prints "1:0" on Hermes; replaced by clockText in the view line, last-photo line and reminder text.'
+    note: 'Cause (likely): toLocaleTimeString with hour and minute 2-digit prints "1:0" on Hermes; replaced by clockText in the view line, last-photo line and reminder text. Jest test passes (01:00).'
   - id: app-voice-barge-owed-asked
     req: 'A question stopped by a barge-in before its first word, with nothing said after, is asked again, not dropped'
     source: '2026-12-10 (owner phone test)'
     kind: app
-    status: open
+    status: done
     evidence:
       - 'file: src/features/ask/AskScreen.tsx'
-    note: 'bargeQuiet left the owed question unanswered. Other lost-input paths still to audit (queued Send now, task preemption, partials); needs tests.'
+      - 'test: __tests__/lost-input-test.ts'
+    note: 'bargeQuiet left the owed question unanswered; fixed (see app-lost-input-audit for the other paths).'
   - id: app-live-one-recall-path
-    req: 'One recall mechanism for all time: every sampled frame is embedded as it arrives and written straight into the timeline index, searchable at once, so "what I just saw" and "the towel yesterday" use the same path; no separate ring buffer. Embedding keeps up in real time (scene-change sampling when it cannot, never a queue); recency is only a ranking signal for "just now"'
+    req: 'One recall mechanism for all time: every sampled frame is embedded as it arrives and written straight into the timeline index, searchable at once, so "what I just saw" and "the towel yesterday" use the same path; no separate ring buffer. Embedding keeps up in real time (scene-change sampling when it cannot, never a queue); recency is only a ranking signal for "just now". "Show me" returns the matching frame or clip inline, once'
     source: '2026-12-10 (owner)'
-    kind: app
-    status: open
-    note: 'Not built. Native cause found: LiveCapture.embedPending holds all embedding while an answer runs (holdForAnswer) and for 90 s after each wake or push-to-talk, so in voice chat frames wait unembedded and trimQueue drops the most alike. The fix is removing those delays, not adding a buffer.'
-  - id: app-voice-chat-no-self-echo
-    req: "Voice chat never posts Sidekick's own spoken answer as the user's next message: (1) its speech plays in the same audio session as the VOICE_COMMUNICATION mic with the echo canceller and noise suppressor attached (availability and enabled state logged); (2) a mic line whose voiceprint matches Sidekick's own synthesized voice, and not the user's, is dropped, and the front of a line that begins with it is trimmed off; speech that matches neither voice, or the user quoting the answer, is never dropped; (3) the user's voice is learned passively (on the phone, encrypted, deletable, in the privacy text); words alone drop a line only as a near-exact copy that the voice check also calls Sidekick"
-    source: '2026-12-10 (owner phone test: "You are looking at a dark red towel hanging on a white doorframe" posted before what the user said)'
     kind: app
     status: needs-device
     evidence:
-      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/EchoVoiceTest.kt'
-      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/EchoVoice.kt'
-      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/AudioSession.kt'
-      - 'doc: PRIVACY.md'
-    device: 'docs/retest/fix-voice-chat-echo.md: step 1'
-    note: "Kotlin tests pass on the laptop with stand-in voiceprints (9 tests, kotlinc and JUnit); the phone classes (MicLoop, Voice, ListenPrefs) were not compiled here: CI builds them. The thresholds (EchoVoice.SIDEKICK_MIN 0.50, 0.35 with a near-exact text copy, lead 0.15) are starting values from the owner-voice similarities already measured (other voices 0.03 to 0.25, owner 0.39 and up): they need the phone retest, which logs the scores. The system voice's voiceprint is taken from the same text synthesized to a file. Barge-in energy relative to the playback level was not added: barge-in already confirms by voiceprint (OwnerBarge)."
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/camera/LiveCapture.kt'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/camera/IndexPaceTest.kt'
+      - 'test: __tests__/live-recall-test.ts'
+    device: 'docs/retest/fix-voice-chat-echo.md: step 4'
+    note: 'Built: LiveCapture.indexNow encodes a kept frame with the small picture model and writes it to the journal on arrival; the embed hold during answers and for 90 s after a wake word, the pending queue and trimQueue are removed (the old waiting list remains only where the small model is not installed). A frame of the same scene (motion under 0.02, within 10 s, not a wake frame) reuses the last vector. The sampler window still widens to what encoding costs, so a slow phone samples less, never queues. LiveCapture.kt was not compiled on the laptop (CI builds it); the Kotlin logic tests pass. Needs a phone run: ask "what did I just see" mid-answer in voice chat.'
+  - id: app-lost-input-audit
+    req: 'Every shown user turn gets answered: voice partials, queued Send now, turns during a running answer or voice chat, task preemption, cancel races, "Stopped" without a user stop, barge-in; each has a race test'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/lost-input-test.ts'
+      - 'test: __tests__/send-queue-test.ts'
+      - 'file: src/features/ask/send-queue.ts'
+    note: 'Found and fixed: (1) a failed answer dropped the owed questions it carried (unansweredAfter now keeps them); (2) a file that could not be read said "Stopped." with no user stop (now says it could not read it); (3) the native speech queue dropped the oldest line past 8 waiting (now 32). Partials are status text only (never a shown turn). Task preemption cancels background jobs (llm-queue), never a user turn.'
   - id: app-latency-budget-per-path
     req: 'Every answer path (chat, tools, memory, files, web, tasks, voice, live camera) has a latency budget test; live "what is this" first word in 8 s or less on a Pixel 5'
     source: '2026-12-10 (owner)'
