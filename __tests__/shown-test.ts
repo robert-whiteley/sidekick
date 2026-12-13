@@ -343,6 +343,8 @@ describe('every source of user-visible words reaches the model', () => {
       role: 'layout',
       // The compact line of a task that ended; its answer is the message's text.
       taskDone: 'layout',
+      // The element of a task handed off from this reply: its state is the task's, shown live.
+      task: 'layout',
       text: 'text-in-chat',
       at: 'layout',
       spoken: 'layout',

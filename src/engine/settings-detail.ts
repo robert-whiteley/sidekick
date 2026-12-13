@@ -494,7 +494,8 @@ export type PageId =
   | 'about'
   | 'pictures'
   | 'routines'
-  | 'languagePacks';
+  | 'languagePacks'
+  | 'knowledgePacks';
 
 export const PAGES: Record<
   PageId,
@@ -588,6 +589,17 @@ export const PAGES: Record<
       'it is installed, and buttons to download or delete it. Several languages share one speech ' +
       'model; it counts once. Translating text needs no pack. On an iPhone the speech comes ' +
       'from iOS and nothing is downloaded.',
+  },
+  knowledgePacks: {
+    name: 'Offline knowledge',
+    desc: 'Wikipedia and a dictionary on this phone, for answers without internet.',
+    descIos: 'Not on iPhone yet.',
+    detail:
+      'Two optional downloads: the opening of the 100,000 most-read English Wikipedia articles ' +
+      'and the English dictionary of Wiktionary. Their size is shown before you download. With ' +
+      'one installed, a look-up can answer from it without the internet, and quickly with it. ' +
+      'The text is under CC BY-SA 4.0 and every answer from it says so. Nothing leaves the phone ' +
+      'when it is read; only the download uses the network.',
   },
   routines: {
     name: 'Routines',

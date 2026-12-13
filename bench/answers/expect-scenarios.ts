@@ -474,6 +474,18 @@ export const SCENARIOS: Scenario[] = [
   ),
   S(
     'input',
+    'photo-where',
+    'Where is this: the visible clues, then the Lens offer',
+    'Names the clues it sees (the Route 42 sign, Harbour Road) and, since a photo alone does not settle the place, offers Google Lens.',
+    [
+      T('Where was this photo taken?', {
+        photos: ['street'],
+        has: [/route 42|harbou?r/i, /lens/i],
+      }),
+    ],
+  ),
+  S(
+    'input',
     'two-photos-compare',
     'Two photos compared: pick one',
     'Picks one with reasons from what is in them.',

@@ -77,7 +77,6 @@ const table: Record<string, string> = {
   'Delete today': 'Supprimer aujourd’hui',
   'Describe camera frames': 'Décrire les images de la caméra',
   'Do Not Disturb access': 'Accès à Ne pas déranger',
-  'Done selecting': 'Terminer la sélection',
   Download: 'Télécharger',
   'Download the picture model': 'Télécharger le modèle d’images',
   Downloaded: 'Téléchargé',
@@ -122,6 +121,10 @@ const table: Record<string, string> = {
   'Keep video for': 'Conserver la vidéo pendant',
   Language: 'Langue',
   Languages: 'Langues',
+  'Offline knowledge': 'Savoir hors ligne',
+  Packs: 'Packs',
+  'Wikipedia and a dictionary on this phone, for answers without internet.':
+    'Wikipédia et un dictionnaire sur ce téléphone, pour répondre sans internet.',
   'Language packs': 'Packs de langues',
   'Language packs when travelling': 'Packs de langues en voyage',
   'Languages Sidekick can speak and hear without internet.':
@@ -171,7 +174,6 @@ const table: Record<string, string> = {
   'Notifications: Read notifications when asked':
     'Notifications : Lire les notifications sur demande',
   'Off the record': 'Confidentiel',
-  'Off the record. Tap to leave.': 'Confidentiel. Touchez pour quitter.',
   'On this phone': 'Sur ce téléphone',
   'Online lookup': 'Recherche en ligne',
   'Open chat': 'Ouvrir la discussion',
@@ -366,7 +368,6 @@ const table: Record<string, string> = {
   'Delete a stretch of time': 'Supprimer une période',
   '{n} s': '{n} s',
   '{n} min': '{n} min',
-  'Handing this to a task: {name}.': 'Je confie cela à une tâche : {name}.',
   'About {time}': 'Environ {time}',
   'Finding it on your phone': 'Recherche sur le téléphone',
   Writing: 'Rédaction',
@@ -384,12 +385,10 @@ const table: Record<string, string> = {
   'Switching to your chat…': 'Je passe à ton chat…',
   'Finishing a task step, then answering…': 'Je termine une étape de tâche, puis je réponds…',
   'Run again': 'Relancer',
-  Remove: 'Retirer',
   Done: 'Terminé',
   Failed: 'Échec',
   Running: 'En cours',
   Tasks: 'Tâches',
-  'See the task': 'Voir la tâche',
   'Nothing running. Ask for something with several steps and it runs here.':
     'Rien en cours. Demandez quelque chose en plusieurs étapes et cela s’exécutera ici.',
   'Notify me about tasks': 'Me prévenir pour les tâches',
@@ -432,6 +431,34 @@ const table: Record<string, string> = {
     'Sous-titres à l’écran de la parole ou du son du téléphone, à l’instant. Non conservés comme le contexte.',
   'Nothing in this chat is saved while it is on':
     'Tant que c’est activé, rien de ce chat n’est enregistré',
+  'A recording is still being saved': 'Un enregistrement est encore en cours de sauvegarde',
+  'Ask off the record': 'Demander hors enregistrement',
+  Close: 'Fermer',
+  'Go offline': 'Passer hors ligne',
+  'Handing this to a task, about {time}.': 'Je confie cela à une tâche, environ {time}.',
+  Leave: 'Quitter',
+  'Leave off the record?': 'Quitter le mode hors enregistrement ?',
+  'Leave voice chat?': 'Quitter la discussion vocale ?',
+  'Off the record · {time}': 'Hors enregistrement · {time}',
+  'Off the record. Nothing here is saved.': 'Hors enregistrement. Rien n’est enregistré ici.',
+  'Off the record: not saved, and gone when you leave':
+    'Hors enregistrement : rien n’est gardé, et tout disparaît en quittant',
+  'Online tasks are still running. Go offline and stop them?':
+    'Des tâches en ligne sont encore en cours. Passer hors ligne et les arrêter ?',
+  'Opens the photos full screen': 'Ouvre les photos en plein écran',
+  'Opens the task': 'Ouvre la tâche',
+  'Photo {n} of {total}': 'Photo {n} sur {total}',
+  'Something is still running here. Leaving ends this chat and nothing from it is kept.':
+    'Quelque chose est encore en cours ici. Quitter met fin à cette discussion et rien n’est conservé.',
+  Task: 'Tâche',
+  'Task: {name}': 'Tâche : {name}',
+  'The answer being given will stop.': 'La réponse en cours sera arrêtée.',
+  'Turn off': 'Désactiver',
+  'Turning Context off now can cut it short. Turn it off anyway?':
+    'Désactiver Contexte maintenant peut couper l’enregistrement. Le désactiver quand même ?',
+  '{n} photos': '{n} photos',
+  'Delete this moment': 'Supprimer ce moment',
+  'Not this one': 'Pas celui-ci',
   Brightness: 'Luminosité',
   'Choose from the gallery': 'Choisir dans la galerie',
   'Flash off': 'Flash désactivé',
@@ -458,6 +485,7 @@ const table: Record<string, string> = {
   'Zoom {zoom}': 'Zoom {zoom}',
   'Drag a box over the part you want to ask about.':
     'Faites glisser un cadre sur la partie qui vous intéresse.',
+  'Remember this': 'À retenir',
 };
 
 export default table;

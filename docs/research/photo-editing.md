@@ -1,0 +1,34 @@
+# Photo editing on the phone: what was chosen (10 Dec 2026)
+
+Aim: edits a person can ask for in the chat ("remove the background", "make it look like a watercolour", "blur the background", "brighten this"), made on the phone, free to use commercially, within a Pixel 5's 6 GB (about 1.5 GB of it already held by the chat model), each as a new picture with the original never changed. Downloads only from the allowed hosts (huggingface.co, github.com, raw.githubusercontent.com) or bundled. **No new host is needed.**
+
+## What exists and what was added
+
+| Edit                                                                | Status  | How                                                                                                                                                                  | Model, size, licence                                                                       |
+| ------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Rotate, flip, crop to a shape, black and white                      | existed | plain bitmap code (PhotoEdit.kt)                                                                                                                                     | none                                                                                       |
+| Auto-enhance (exposure, contrast, white balance, colour)            | existed | per-channel levels at the 0.5% and 99.5% points, a little more colour                                                                                                | none                                                                                       |
+| Background: remove (see-through PNG), white, a colour, blur         | existed | U²-Netp mask through ONNX Runtime, edge blended                                                                                                                      | U²-Netp, 4.6 MB, Apache-2.0 (rembg's export, MIT); GitHub release, downloaded on first use |
+| Erase an object (brush on `erase.tsx`)                              | existed | MI-GAN pipeline                                                                                                                                                      | MI-GAN, 28 MB, MIT; Hugging Face, first use                                                |
+| Enlarge (4x, small pictures)                                        | existed | Real-ESRGAN general x4v3, tile by tile                                                                                                                               | 4.9 MB, BSD-3-Clause; Hugging Face, first use                                              |
+| **Sticker cut-out**                                                 | new     | the same U²-Netp mask; subject kept with a white outline (mask grown by about 1.2% of the short edge), cropped to the subject, PNG                                   | the background tool already fetched, no new file                                           |
+| **Straighten**                                                      | new     | rotate by the given degrees (up to 45) and cut to the largest upright rectangle that fits, so no empty corners (`PhotoGeometry.insideRotated`, unit-tested)          | none                                                                                       |
+| **Style looks**: watercolour, sketch, cartoon, vintage, sepia, noir | new     | per-pixel filters: edge-keeping smoothing and washed colour, colour-dodge pencil, posterise with outlines, faded warm tone with vignette, matrices (`PhotoStyle.kt`) | none                                                                                       |
+
+Everything new runs in under a few seconds at 2048 px on a phone CPU and needs no extra memory beyond the picture. How an edit is chosen: the chat model picks `edit_photo` and its `op`/`style` with the photo present (decide), as before.
+
+## Considered and not chosen
+
+- **ML Kit Subject Segmentation** (Google, free): on-device, but delivered through Google Play services (an unbundled model downloaded by Play) or a larger bundled library, and not available without Google services; U²-Netp already gives a general (not only people) cut-out in 4.6 MB from an allowed host, so no new dependency.
+- **MediaPipe selfie segmenter** (Apache-2.0, about 0.25 MB): people only and a coarse mask; U²-Netp copes with pets, objects and products. **MediaPipe interactive segmenter** (Apache-2.0, about 6 MB) needs a tap on the subject: a good later addition for "cut out the dog on the left", which the chat cannot point at (the same limit as erase).
+- **Restyle by image-to-image with the picture model (SDXS-512)**: feasible in principle (stable-diffusion.cpp supports an init picture), but SDXS is a one-step distilled model whose image-to-image result drifts far from the photo, the output is 512 px, it needs the 0.7 GB optional model and about 1.1 GB of memory while drawing (the chat model is unloaded to make room, as for pictures), and takes about 40 s on a Pixel 5. Its OpenRAIL licence also carries use restrictions the user must agree to. Not built: the filters above cover the common asks ("watercolour", "sketch", "cartoon") honestly and instantly, and the reply says they are filters, not an AI repaint. Revisit if a small (under 100 MB) stylisation network with a permissive licence is found; AnimeGAN-type models exist but their weights' licences were not verified here and so none is shipped.
+- **Background replaced with a generated picture**: would chain the picture model (0.7 GB, 40 s, 1.1 GB) with the cut-out; too heavy together on 6 GB for a result at 512 px. A plain colour, white, blur or transparent background are offered; "make a picture" and a cut-out can be done as two requests.
+- **Brightness, contrast and warmth sliders**: "brighten this" maps to auto-enhance, which fixes dull and colour-cast photos; separate sliders would need a screen, not a chat request.
+
+## What the user is told
+
+Each reply says what was done; style replies say it is a filter made on the phone; the footer says the original is unchanged and that edited copies are kept for 2 days unless saved.
+
+## Tests
+
+`__tests__/photo-edit-test.ts` (the call checks and replies for sticker, straighten, style), `PhotoGeometryTest.kt` (the straighten crop and the sticker outline), the decide and fill benches (`bench/llm/decide.ts`, `fill.ts`: remove/blur background, watercolour, sketch, brighten, sticker, straighten, and a question that is not an edit) and the emulator flows named in `docs/retest/feat-media-1210.md`.

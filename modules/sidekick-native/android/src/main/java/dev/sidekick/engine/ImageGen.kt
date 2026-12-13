@@ -35,7 +35,7 @@ object ImageGen {
       } catch (_: Exception) {
         ""
       }
-    val ok = CpuFeatures.hasAll(features, listOf("asimddp", "asimdhp"))
+    val ok = CpuFeatures.pictureCpuOk(Build.SUPPORTED_ABIS.toList(), features)
     if (!ok) return@lazy false
     try {
       System.loadLibrary("sidekick_sd")
@@ -149,6 +149,13 @@ object ImageGen {
 
 /** /proc/cpuinfo's "Features" line; pure, for tests. */
 object CpuFeatures {
+  /**
+   * The CPU decides, never "is it an emulator": a 64-bit ARM ABI with the dot product and FP16
+   * features the library is built for (a Pixel 5 has both; an x86 emulator has neither).
+   */
+  fun pictureCpuOk(abis: List<String>, featuresLine: String): Boolean =
+    abis.contains("arm64-v8a") && hasAll(featuresLine, listOf("asimddp", "asimdhp"))
+
   fun hasAll(line: String, wanted: List<String>): Boolean {
     val have = line.substringAfter(':', "").trim().split(Regex("\\s+")).toSet()
     return wanted.all { it in have }

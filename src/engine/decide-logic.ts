@@ -254,6 +254,7 @@ export const NOT_WITH_FILE = new Set([
   'play_recording',
   'calculate',
   'convert',
+  'run_js',
   'health',
   'todo_list',
   'activity',
@@ -560,7 +561,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
     'did or noted, people I know, and recaps.\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not a person’s phone number or email (that is contact_number).\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know) that no tool below covers, not a person’s phone number or email (that is contact_number).\n' +
         'news: the latest news or headlines, in general or on a topic.\n'
       : '') +
     'Or the phone tool that does what I ask (only when I want the phone to do that now):\n' +
@@ -578,7 +579,8 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
  * offered by its name alone.
  */
 const COLD_GLOSS: Record<string, string> = {
-  make_picture: 'draw a new picture (not a chart)',
+  make_picture: 'draw a new picture from nothing (not a chart, not a photo edit)',
+  edit_photo: 'change the photo sent: crop, sticker, sketch or watercolour look, background',
   find_on_phone: "find a photo or file in the phone's gallery or folders",
   last_photo: 'the photo just taken or sent here',
   show_saved: "show Sidekick's saved people, facts, notes, to-dos",
@@ -609,7 +611,7 @@ const COLD_GLOSS: Record<string, string> = {
   ride: 'order a taxi',
   open_app: 'open an app',
   stop_watching: 'stop a camera watch',
-  app_search: 'search inside an app or the web',
+  app_search: 'search inside an app or the web; show a place or find places on the map',
   play: 'play music, a podcast or a video',
   media: "pause, skip, stop, jump forward or back seconds, what's playing",
   run_automation: 'run my Shortcuts shortcut or Tasker task',
@@ -633,8 +635,13 @@ const COLD_GLOSS: Record<string, string> = {
   feedback: 'a complaint, bug or wish about Sidekick',
   calculate: 'work out a sum',
   convert: 'convert units',
-  date: 'dates: weekday of a date, days until, leap years',
-  time_in: 'the time in another place',
+  date: 'dates I give: weekday of a date, days until, leap years (not which days are holidays)',
+  time_in: 'the time in another place, or a clock time converted between places',
+  holidays: 'which days are public and bank holidays, and the next one (worked out on the phone)',
+  sun_moon: 'sunrise or sunset time at any place, the moon phase',
+  trending: 'what is trending or most read now',
+  alerts: 'severe-weather warnings and watches, earthquakes',
+  run_js: 'exact work that needs code',
   remember: 'remember or forget a fact I tell you',
   translate: 'translate, interpret a conversation, or download a language pack',
   interpreter: 'stop the interpreter or change its language',
@@ -700,7 +707,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
     'memory: about my own life from my saved memories (what I said, did or noted, people I ' +
     'know).\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not facts that stay the same, not a person’s phone number or email (that is contact_number).\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know) that no tool below covers, not facts that stay the same, not a person’s phone number or email (that is contact_number).\n' +
         'news: the latest news or headlines.\n'
       : '') +
     'Or the phone tool that does what I ask now:\n' +
@@ -1007,4 +1014,17 @@ export function sorterLabel(state: 'kept' | 'reading' | 'none' | null | undefine
   if (state === 'reading') return ' (sorter prompt: waited for its prefill)';
   if (state === 'none') return ' (sorter prompt: miss, prefilled for this request)';
   return '';
+}
+
+/**
+ * With a photo sent, "make a sticker of this" or "turn it into a pencil sketch" is an edit of that
+ * photo, not a new picture (the small model said make_picture for both on the phone).
+ */
+export const PHOTO_LOOK =
+  /\b(stickers?|cut ?out|pencil sketch|sketch of (this|it)|watercolou?r|cartoon)\b/i;
+
+export function photoEditNotPicture(d: Decision, question: string, photo: boolean): Decision {
+  return photo && d.kind === 'do' && d.tool === 'make_picture' && PHOTO_LOOK.test(question)
+    ? { kind: 'do', tool: 'edit_photo' }
+    : d;
 }

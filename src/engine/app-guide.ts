@@ -42,7 +42,6 @@ export type GuideControl = {
   ios?: string;
 };
 
-const ONLINE = 'src/features/ask/WebLookupUi.tsx';
 const COMPOSER = 'src/features/ask/Composer.tsx';
 const CAMERA_VIEW = 'src/features/ask/AskCameraView.tsx';
 const HEADER = 'src/features/ask/ChatHeader.tsx';
@@ -219,16 +218,16 @@ export const CONTROLS: GuideControl[] = [
       'After the assistant gesture a bar shows the screenshot of the screen that was open: ' +
       'Read aloud speaks its words, Pick a part asks about a box dragged over it, Save keeps it.',
     file: 'src/features/ask/ScreenGrabBar.tsx',
-    marks: ["title={t('Read aloud')}", "title={t('Pick a part')}", "title={t('Save')}"],
+    marks: ["title: t('Read aloud')", "title: t('Pick a part')", "title: t('Save')"],
     where: 'bar',
     labels: ['Read aloud', 'Pick a part', 'Save'],
     androidOnly: true,
   },
   {
     id: 'off-record-banner',
-    says: 'While Off the record is on, a line under the top bar says so; tap it to leave.',
+    says: 'While Off the record is on, a line under the top bar says so.',
     file: HEADER,
-    marks: ["accessibilityLabel={t('Off the record. Tap to leave.')}"],
+    marks: ["accessibilityLabel={t('Off the record. Nothing here is saved.')}"],
     where: 'bar',
     labels: ['Off the record'],
   },
@@ -239,6 +238,11 @@ export const MEMORY_TABS: { tab: string; label: string; says: string; page?: Mem
   { tab: 'you', label: 'You', says: 'facts about the user', page: 'facts' },
   { tab: 'people', label: 'People', says: 'the people heard or named', page: 'people' },
   { tab: 'todos', label: 'To-dos', says: 'reminders and to-dos', page: 'todos' },
+  {
+    tab: 'inbox',
+    label: 'Remember',
+    says: 'kept',
+  },
   { tab: 'notes', label: 'Notes', says: 'notes', page: 'notes' },
   { tab: 'timeline', label: 'Timeline', says: 'everything remembered, by time', page: 'timeline' },
   {
@@ -315,8 +319,8 @@ export const CAN_DO: GuideAbility[] = [
   {
     // Several things in one message: multi-logic.ts.
     says:
-      'answer questions, explain, write and plan things, in the chat or by voice; several ' +
-      'things asked in one message are done one after another',
+      'answer questions, write and plan, in the chat or by voice; several ' +
+      'things asked at once are done in turn',
     tools: ['repeat', 'speech_speed', 'card'],
   },
   {
@@ -327,9 +331,9 @@ export const CAN_DO: GuideAbility[] = [
   },
   {
     says:
-      'look at a photo taken or attached here and answer about it, read its text, scan QR ' +
-      'codes and barcodes, and edit it (rotate, crop, black and white, change or remove the ' +
-      'background, erase something, make it sharper), and reverse-search it with Google Lens ' +
+      'look at a photo taken or attached and answer about it, read its text, scan QR ' +
+      'codes and barcodes, and edit it (rotate, straighten, crop, brighten, black and white, ' +
+      'watercolour or sketch look, background remove/blur, sticker, erase, sharpen), and reverse-search it with Google Lens ' +
       '(DuckDuckGo has none)',
     tools: ['last_photo', 'scan', 'edit_photo', 'lens_search'],
     ios: 'look at a photo taken or attached here and answer about it, read its text, and scan QR codes and barcodes',
@@ -516,8 +520,8 @@ export const CAN_DO: GuideAbility[] = [
         : need('setting', 'off until set up in Settings → Connections → Smart home'),
   },
   {
-    says: 'exact sums, unit conversions, dates and the time in other places',
-    tools: ['calculate', 'convert', 'date', 'time_in'],
+    says: 'exact sums, unit conversions, dates, time zones, public holidays, sun and moon, and exact work with a few lines of code',
+    tools: ['calculate', 'convert', 'date', 'time_in', 'holidays', 'sun_moon', 'run_js'],
   },
   {
     says:
@@ -543,8 +547,8 @@ export const CAN_DO: GuideAbility[] = [
     },
   },
   {
-    says: 'look things up online and research a topic into a report with sources, in the background (the same on Wi-Fi and mobile data; the Tasks button shows progress)',
-    tools: ['research'],
+    says: 'look things up online and research a topic into a report with sources, in the background (the same on Wi-Fi and mobile data; the Tasks button shows progress); trending, US weather alerts, earthquakes',
+    tools: ['research', 'trending', 'alerts'],
     needs: (s) =>
       s.online ? null : need('setting', 'Online lookup is off; it can be switched on by asking'),
   },

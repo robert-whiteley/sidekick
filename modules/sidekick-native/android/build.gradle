@@ -101,6 +101,10 @@ dependencies {
   // workouts when the user asks (Health.kt). Needs Android 8 (minSdkVersion 26 in app.json).
   implementation "androidx.health.connect:connect-client:1.1.0"
   implementation "androidx.activity:activity-ktx:1.9.3"
+  // quickjs-kt (Apache-2.0; bundles QuickJS, MIT, Fabrice Bellard): runs the model's small
+  // JavaScript for exact maths, dates and unit conversions with a time and memory limit
+  // (JsSandbox.kt). About 0.45 MB compressed per CPU type; no network or file access in it.
+  implementation "io.github.dokar3:quickjs-kt-android:1.1.3"
   // Plain JVM tests of the pure logic (Turns.kt).
   testImplementation "junit:junit:4.13.2"
 }

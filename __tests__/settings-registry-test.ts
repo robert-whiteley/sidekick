@@ -98,6 +98,13 @@ describe('every setting is in the registry', () => {
     connectGoogleResult: 'prefs',
     setChatChoice: 'ai_model',
     // Language packs: download or delete the speech model of a language (the interpreter's kept languages).
+    attribution: 'read',
+    packSize: 'read',
+    sizeNote: 'read',
+    packsBytes: 'read',
+    packStatuses: 'read',
+    startPack: 'item',
+    deletePack: 'item',
     requestPack: 'interpreter_languages',
     removePack: 'interpreter_languages',
     cancelPack: 'interpreter_languages',
