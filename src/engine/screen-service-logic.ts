@@ -213,7 +213,8 @@ export const removeExclusion = (list: readonly string[], entry: string): string[
 /** Never the longer text of a screen than this goes anywhere (a prompt, a memory). */
 export const SCREEN_CHARS_MAX = 6000;
 
-const OTP_WORDS = /\b(code|otp|passcode|password|pin|verification|verify|2fa|one[- ]time|cvv|cvc)\b/i;
+const OTP_WORDS =
+  /\b(code|otp|passcode|password|pin|verification|verify|2fa|one[- ]time|cvv|cvc)\b/i;
 const CARD_NUMBER = /\b(?:\d[ -]?){13,19}\b/;
 const IBAN = /\b[A-Z]{2}\d{2}[ ]?(?:[A-Z0-9]{4}[ ]?){2,7}[A-Z0-9]{1,4}\b/;
 

@@ -24,14 +24,39 @@ export function ReadAloudBar(props: {
       <AppText variant="bodySmall" style={styles.text} numberOfLines={1}>
         {t('Reading {n} of {m}', { n: Math.min(index + 1, chunks.length), m: chunks.length })}
       </AppText>
-      <IconButton name="chevronLeft" size={22} onPress={props.onBack} accessibilityLabel={t('Back a bit')} />
+      <IconButton
+        name="chevronLeft"
+        size={22}
+        onPress={props.onBack}
+        accessibilityLabel={t('Back a bit')}
+      />
       {status === 'paused' ? (
-        <IconButton name="play" size={22} onPress={props.onResume} accessibilityLabel={t('Resume reading')} />
+        <IconButton
+          name="play"
+          size={22}
+          onPress={props.onResume}
+          accessibilityLabel={t('Resume reading aloud')}
+        />
       ) : (
-        <IconButton name="pause" size={22} onPress={props.onPause} accessibilityLabel={t('Pause reading')} />
+        <IconButton
+          name="pause"
+          size={22}
+          onPress={props.onPause}
+          accessibilityLabel={t('Pause reading aloud')}
+        />
       )}
-      <IconButton name="chevron" size={22} onPress={props.onNext} accessibilityLabel={t('Skip ahead')} />
-      <IconButton name="stop" size={22} onPress={props.onStop} accessibilityLabel={t('Stop reading')} />
+      <IconButton
+        name="chevron"
+        size={22}
+        onPress={props.onNext}
+        accessibilityLabel={t('Skip ahead')}
+      />
+      <IconButton
+        name="stop"
+        size={22}
+        onPress={props.onStop}
+        accessibilityLabel={t('Stop reading aloud')}
+      />
     </View>
   );
 }

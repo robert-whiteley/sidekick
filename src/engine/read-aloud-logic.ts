@@ -87,7 +87,9 @@ export function readStep(s: ReadState, a: ReadAction, at = s.index): ReadState {
     case 'next': {
       if (s.status === 'done' || s.status === 'idle') return s;
       const i = Math.min(at, last - 1) + 1;
-      return i >= last ? { ...s, index: last, status: 'done' } : { ...s, index: i, status: 'playing' };
+      return i >= last
+        ? { ...s, index: last, status: 'done' }
+        : { ...s, index: i, status: 'playing' };
     }
     case 'back': {
       if (s.status === 'done' || s.status === 'idle') return s;

@@ -30,7 +30,8 @@ const MONTHS: Record<string, number> = {
   oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11,
 }; // prettier-ignore
 
-const MON = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const MON =
+  '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
 const WEEKDAY = '(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)[a-z]*\\.?';
 const TIME = '(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)?';
 
@@ -72,7 +73,15 @@ function yearFor(month: number, day: number, now: Date): number {
 /** Dates on one line, each with the time of day that follows it, if any. */
 export function datesInLine(line: string, now: Date): Extracted[] {
   const found: Extracted[] = [];
-  const add = (idx: number, len: number, y: number, mo: number, d: number, h?: number, mi?: number) => {
+  const add = (
+    idx: number,
+    len: number,
+    y: number,
+    mo: number,
+    d: number,
+    h?: number,
+    mi?: number,
+  ) => {
     if (mo < 0 || mo > 11 || d < 1 || d > 31) return;
     const date = new Date(y, mo, d, h ?? 0, mi ?? 0);
     if (date.getMonth() !== mo) return;
@@ -101,7 +110,11 @@ export function datesInLine(line: string, now: Date): Extracted[] {
     add(m.index, m[0].length, m[3] ? Number(m[3]) : yearFor(mo, d, now), mo, d);
   }
   m = MONTH_FIRST.exec(line);
-  if (m && MONTHS[m[1].toLowerCase()] !== undefined && !found.some((f) => overlaps(line, f.text, m!))) {
+  if (
+    m &&
+    MONTHS[m[1].toLowerCase()] !== undefined &&
+    !found.some((f) => overlaps(line, f.text, m!))
+  ) {
     const mo = MONTHS[m[1].toLowerCase()];
     const d = Number(m[2]);
     add(m.index, m[0].length, m[3] ? Number(m[3]) : yearFor(mo, d, now), mo, d);
@@ -188,7 +201,9 @@ export function trackingInLine(line: string): Extracted[] {
     out.push({ kind: 'tracking', text: n, carrier: c.name, url: c.url(n), line });
     return out;
   }
-  const g = /\btrack(?:ing)?(?:\s+(?:number|no\.?|id|code))?\s*[:#]?\s*([A-Z0-9]{9,30})\b/i.exec(line);
+  const g = /\btrack(?:ing)?(?:\s+(?:number|no\.?|id|code))?\s*[:#]?\s*([A-Z0-9]{9,30})\b/i.exec(
+    line,
+  );
   if (g && /\d{6,}/.test(g[1]))
     out.push({
       kind: 'tracking',
@@ -215,7 +230,9 @@ export function phoneInLine(line: string): Extracted[] {
   if (/^\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}$/.test(raw) || /^\d{4}-\d{2}-\d{2}/.test(raw)) return [];
   if (!/[\s().+-]/.test(raw) && digits.length > 11) return [];
   if (/^0{4,}/.test(digits)) return [];
-  return [{ kind: 'phone', text: raw, url: `tel:${raw.startsWith('+') ? '+' : ''}${digits}`, line }];
+  return [
+    { kind: 'phone', text: raw, url: `tel:${raw.startsWith('+') ? '+' : ''}${digits}`, line },
+  ];
 }
 
 const EMAIL = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/;
@@ -252,9 +269,22 @@ export function addressesIn(lines: string[]): Extracted[] {
     if (!street && !code) continue;
     // A line that is only a price or a date with a number in front is not a street.
     let text = l.trim();
-    if (street && !code && lines[i + 1] && lines[i + 1].length < 70 && (UK_POSTCODE.test(lines[i + 1]) || US_ZIP.test(lines[i + 1])))
+    if (
+      street &&
+      !code &&
+      lines[i + 1] &&
+      lines[i + 1].length < 70 &&
+      (UK_POSTCODE.test(lines[i + 1]) || US_ZIP.test(lines[i + 1]))
+    )
       text = `${text}, ${lines[++i].trim()}`;
-    else if (!street && code && i > 0 && STREET.test(lines[i - 1]) === false && lines[i - 1].length < 70 && /^\d/.test(lines[i - 1].trim()))
+    else if (
+      !street &&
+      code &&
+      i > 0 &&
+      STREET.test(lines[i - 1]) === false &&
+      lines[i - 1].length < 70 &&
+      /^\d/.test(lines[i - 1].trim())
+    )
       text = `${lines[i - 1].trim()}, ${text}`;
     out.push({
       kind: 'address',
@@ -318,7 +348,7 @@ export function eventTitle(e: Extracted): string {
   const t = e.line
     .replace(e.text, ' ')
     .replace(/\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/gi, ' ')
-    .replace(/\b(?:on|at|from|until|by|due|date|time|when|where)\b[:\s]*$/i, ' ')
+    .replace(/(?:\s+(?:on|at|from|until|by|due|date|time|when|where|the))+[:\s]*$/i, ' ')
     .replace(/[|•·–—-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -343,8 +373,15 @@ export function extractSummary(items: Extracted[], now: Date): string {
   if (!items.length) return '';
   const when = (e: Extracted) => {
     const d = new Date(e.at ?? 0);
-    const day = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
-    return e.allDay ? day : `${day}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+    const day = d.toLocaleDateString('en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+    });
+    return e.allDay
+      ? day
+      : `${day}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
   };
   const parts: string[] = [];
   for (const kind of Object.keys(KIND_LABEL) as ExtractKind[]) {
@@ -352,7 +389,10 @@ export function extractSummary(items: Extracted[], now: Date): string {
     if (!mine.length) continue;
     parts.push(
       `${KIND_LABEL[kind]}:\n${mine
-        .map((e) => `- ${kind === 'date' ? when(e) : kind === 'tracking' ? `${e.text} (${e.carrier})` : e.text}`)
+        .map(
+          (e) =>
+            `- ${kind === 'date' ? when(e) : kind === 'tracking' ? `${e.text} (${e.carrier})` : e.text}`,
+        )
         .join('\n')}`,
     );
   }
@@ -403,8 +443,9 @@ export function dateToIntent(e: Extracted) {
 export function nextDate(items: Extracted[], now: Date): Extracted | null {
   const t = now.getTime();
   return (
-    items.find((e) => e.kind === 'date' && (e.allDay ? (e.at ?? 0) + 86_400_000 > t : (e.at ?? 0) > t)) ??
-    null
+    items.find(
+      (e) => e.kind === 'date' && (e.allDay ? (e.at ?? 0) + 86_400_000 > t : (e.at ?? 0) > t),
+    ) ?? null
   );
 }
 

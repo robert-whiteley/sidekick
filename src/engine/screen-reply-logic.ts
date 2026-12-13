@@ -27,7 +27,8 @@ export function replyPrompt(screen: string, instruction: string): string {
 /** The model's words as a draft: no quotes around it, no "Reply:" label, no chatty lead-in. */
 export function cleanDraft(raw: string): string {
   let t = raw.trim();
-  t = t.replace(/^(?:sure|okay|ok|here(?:'|’)?s[^:\n]*|draft|reply)\s*[:\-]\s*/i, '').trim();
+  t = t.replace(/^(?:sure|okay|ok|certainly|of course)[!.,]?\s+/i, '');
+  t = t.replace(/^(?:here(?:'|’)?s[^:\n]*|draft|reply)\s*[:\-]\s*/i, '').trim();
   const q = /^["“”'‘](.*)["“”'’]$/s.exec(t);
   if (q) t = q[1].trim();
   return t.slice(0, 1000);

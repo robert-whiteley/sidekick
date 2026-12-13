@@ -9,8 +9,14 @@ import { getSettings } from '@/engine/settings';
 import { errorLabel } from '@/engine/log';
 import { hasConsent } from '@/engine/screen-service-logic';
 import { getDb } from './db';
-import { deleteKind } from './store';
-import { planKeep, retentionCutoff, SAME_SCREEN_MS, SCREEN_KIND, type ScreenSnapshot } from './screen-memory-logic';
+import { deleteKind, deleteMoment } from './store';
+import {
+  planKeep,
+  retentionCutoff,
+  SAME_SCREEN_MS,
+  SCREEN_KIND,
+  type ScreenSnapshot,
+} from './screen-memory-logic';
 
 /** Whether both yeses are given and the switch is on. */
 export const screenMemoryOn = () => {
@@ -36,7 +42,9 @@ export async function ingestScreen(now = Date.now()): Promise<number> {
     }
     const keep = planKeep(snap, s.screenExcluded, s.screenRetentionDays, now);
     if (!keep) continue;
-    const same = await db.execute('SELECT id, at FROM moments WHERE source_key = ? LIMIT 1', [keep.key]);
+    const same = await db.execute('SELECT id, at FROM moments WHERE source_key = ? LIMIT 1', [
+      keep.key,
+    ]);
     const row = same.rows[0];
     if (row) {
       // Seen again: the one memory moves to the later time (recency), not a copy.
@@ -62,7 +70,6 @@ export async function pruneScreen(now = Date.now()): Promise<void> {
       retentionCutoff(getSettings().screenRetentionDays, now),
     ]);
     if (!old.rows.length) return;
-    const { deleteMoment } = await import('./store');
     for (const r of old.rows) await deleteMoment(r.id as number);
   } catch (e) {
     console.log(`[screen] prune failed: ${errorLabel(e)}`);

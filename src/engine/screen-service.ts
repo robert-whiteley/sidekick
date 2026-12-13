@@ -140,9 +140,19 @@ export async function readScreenNow(now = Date.now()): Promise<ScreenRead> {
   const n = native();
   if (!n?.screenRead || !screenServiceReady()) return { ok: false, why: 'unavailable' };
   try {
-    const o = JSON.parse(await n.screenRead()) as { text?: string; status?: string; pkg?: string | null };
+    const o = JSON.parse(await n.screenRead()) as {
+      text?: string;
+      status?: string;
+      pkg?: string | null;
+    };
     const status = o.status ?? 'empty';
-    if (status !== 'ok') return { ok: false, why: ['excluded', 'paused', 'locked', 'off'].includes(status) ? (status as 'excluded') : 'empty' };
+    if (status !== 'ok')
+      return {
+        ok: false,
+        why: ['excluded', 'paused', 'locked', 'off'].includes(status)
+          ? (status as 'excluded')
+          : 'empty',
+      };
     const text = tidyScreenText(o.text ?? '');
     if (!text) return { ok: false, why: 'empty' };
     return { ok: true, grab: { shot: null, text, at: now, fromService: true }, pkg: o.pkg ?? null };

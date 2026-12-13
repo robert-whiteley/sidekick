@@ -1709,7 +1709,8 @@ async function answerRequest(
           const { readScreenNow, noScreenWords } = await import('./screen-service');
           status('Reading the screen…');
           const read = await readScreenNow();
-          if (!read.ok) return done(read.why === 'unavailable' ? NO_SCREEN : noScreenWords(read.why));
+          if (!read.ok)
+            return done(read.why === 'unavailable' ? NO_SCREEN : noScreenWords(read.why));
           grab = read.grab;
         }
         status('Reading the screen…');

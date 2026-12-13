@@ -452,6 +452,29 @@ const table: Record<string, string> = {
   'Zoom {zoom}': 'Zoom {zoom}',
   'Drag a box over the part you want to ask about.':
     'Arraste uma caixa sobre a parte que quer perguntar.',
+  'Let Sidekick read the text on your screen?': 'Permitir que o Sidekick leia o texto do seu ecrã?',
+  'Sidekick uses Android’s Accessibility service to read the text shown on your screen, including text from other apps, such as messages, web pages and emails, when you ask it a question like “what’s on my screen?” or “summarise this”. It does this only when you ask. It does not tap, type or change anything in other apps, and it does not take screenshots with this service.':
+    'O Sidekick usa o serviço de acessibilidade do Android para ler o texto mostrado no ecrã, incluindo o de outras aplicações, como mensagens, páginas web e e-mails, quando lhe faz uma pergunta como «o que está no meu ecrã?» ou «resume isto». Só o faz quando você pede. Não toca, não escreve nem altera nada noutras aplicações, e este serviço não tira capturas de ecrã.',
+  'The text is read and answered on your phone by Sidekick’s on-device model. It is not sent to us or to anyone else, and Sidekick has no servers. It is kept only until you close the answer (up to 2 hours for “recent screens”; you can clear it any time). Some apps hide their text from every app that is not a screen reader; Sidekick will not see that. You can exclude apps in Settings, and switch this off any time in Android’s Accessibility settings.':
+    'O texto é lido e respondido no seu telefone pelo modelo do Sidekick. Não é enviado para nós nem para mais ninguém, e o Sidekick não tem servidores. Só é guardado até fechar a resposta (até 2 horas para «ecrãs recentes»; pode apagá-lo quando quiser). Algumas aplicações escondem o texto de qualquer aplicação que não seja um leitor de ecrã; o Sidekick não o verá. Pode excluir aplicações nas Definições e desativar isto quando quiser nas definições de acessibilidade do Android.',
+  'This is not an accessibility tool. Android will warn that the service can “see what’s on your screen”. That is correct: it can see it, and this is the only way Sidekick uses that access.':
+    'Isto não é uma ferramenta de acessibilidade. O Android avisará que o serviço pode «ver o que está no seu ecrã». É verdade: pode ver, e esta é a única forma como o Sidekick usa esse acesso.',
+  'Agree and continue': 'Aceitar e continuar',
+  'Let Sidekick remember what you see on screen?':
+    'Permitir que o Sidekick se lembre do que vê no ecrã?',
+  'Sidekick can also remember the text you see in apps, so you can search it later (“what did Sam say about the book?”). While this is on, it reads the text of each screen you look at, not only when you ask. It keeps it on this phone, encrypted, for 7 days (you choose), skips password fields and the apps you exclude, and deletes it when you tell it to.':
+    'O Sidekick também pode lembrar-se do texto que vê nas aplicações, para o poder procurar mais tarde («o que disse o Sam sobre o livro?»). Enquanto estiver ativado, lê o texto de cada ecrã que vê, não só quando pergunta. Guarda-o neste telefone, cifrado, durante 7 dias (você escolhe), ignora os campos de palavra-passe e as aplicações que excluir, e apaga-o quando lhe disser.',
+  'It is not included in backups or in Export everything unless you turn that on. Nothing is sent anywhere. This is off until you agree below.':
+    'Não é incluído nas cópias de segurança nem em «Exportar tudo», a menos que o ative. Nada é enviado para lado nenhum. Está desativado até aceitar abaixo.',
+  'Turn it on in Android': 'Ative no Android',
+  'Android opens its Accessibility settings. Find Sidekick (under Downloaded apps or Installed apps), turn it on and confirm. Android will warn you; that is the warning explained on the last screen.':
+    'O Android abre as suas definições de acessibilidade. Encontre o Sidekick (em «Aplicações transferidas» ou «Aplicações instaladas»), ative-o e confirme. O Android vai avisá-lo; é o aviso explicado no ecrã anterior.',
+  'Open Android settings': 'Abrir as definições do Android',
+  'Reading {n} of {m}': 'A ler {n} de {m}',
+  'Back a bit': 'Um pouco atrás',
+  'Resume reading aloud': 'Retomar a leitura em voz alta',
+  'Pause reading aloud': 'Pausar a leitura em voz alta',
+  'Skip ahead': 'Avançar',
 };
 
 export default table;

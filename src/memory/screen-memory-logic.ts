@@ -60,8 +60,8 @@ export const retentionCutoff = (days: number | undefined, now: number) =>
 export const RECENCY_KINDS: readonly string[] = [SCREEN_KIND];
 /** A screen memory's recency bonus halves every so long. */
 export const RECENCY_HALF_LIFE_MS = 6 * 3_600_000;
-/** The most a bonus can add, next to a first-place score of about 1/61 in the fused ranking. */
-export const RECENCY_WEIGHT = 0.012;
+/** The most a bonus can add: about a few places up in the fused ranking (scores near 1/60), never past a clearly better match. */
+export const RECENCY_WEIGHT = 0.002;
 
 /**
  * Re-ranks fused search results with recency for the kinds that have it: each result keeps its
@@ -91,7 +91,9 @@ export function rankWithRecency(
 export const keepInBackup = (kind: string, includeScreen: boolean) =>
   kind !== SCREEN_KIND || includeScreen;
 
-type Exec = { execute(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> };
+type Exec = {
+  execute(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+};
 
 /**
  * [ids] (fused search order) re-ranked with recency for screen memories. One small query for the
@@ -103,7 +105,9 @@ export async function withScreenRecency(db: Exec, ids: number[], now: number): P
     `SELECT id, kind, at FROM moments WHERE id IN (${ids.map(() => '?').join(',')})`,
     ids,
   );
-  const meta = new Map(r.rows.map((x) => [x.id as number, { kind: x.kind as string, at: x.at as number }]));
+  const meta = new Map(
+    r.rows.map((x) => [x.id as number, { kind: x.kind as string, at: x.at as number }]),
+  );
   if (![...meta.values()].some((m) => RECENCY_KINDS.includes(m.kind))) return ids;
   return rankWithRecency(ids, meta, now);
 }

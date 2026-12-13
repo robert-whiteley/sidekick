@@ -2,7 +2,12 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { AppState, View } from 'react-native';
 
-import { addExclusion, DEFAULT_EXCLUDED, removeExclusion, type ServiceStatus } from '@/engine/screen-service-logic';
+import {
+  addExclusion,
+  DEFAULT_EXCLUDED,
+  removeExclusion,
+  type ServiceStatus,
+} from '@/engine/screen-service-logic';
 import {
   openAndroidAccessibility,
   pauseScreenReading,
@@ -27,7 +32,8 @@ const STATUS_TEXT: Record<ServiceStatus, string> = {
   waiting: 'Waiting for you to turn it on in Android’s Accessibility settings.',
   paused: 'Paused. Nothing is read until you resume.',
   on: 'On. Sidekick reads the text on your screen only when you ask.',
-  blocked: 'Your phone blocks this (Advanced Protection or a restriction), so it cannot be turned on.',
+  blocked:
+    'Your phone blocks this (Advanced Protection or a restriction), so it cannot be turned on.',
 };
 
 /**
@@ -45,7 +51,9 @@ export default function ScreenTextScreen() {
 
   const refresh = useCallback(() => {
     setView(screenServiceView());
-    void countScreenMemories().then(setCount).catch(() => {});
+    void countScreenMemories()
+      .then(setCount)
+      .catch(() => {});
   }, []);
 
   // Back from Android's settings, or from a disclosure.
@@ -72,7 +80,11 @@ export default function ScreenTextScreen() {
   };
   const addApp = () => {
     const next = addExclusion(s.screenExcluded, adding);
-    if (next.length === s.screenExcluded.length) return void showDialog('Not a package name', 'Type an app’s package name, like com.example.bank. End with * to match every app that starts with it.');
+    if (next.length === s.screenExcluded.length)
+      return void showDialog(
+        'Not a package name',
+        'Type an app’s package name, like com.example.bank. End with * to match every app that starts with it.',
+      );
     set({ screenExcluded: next });
     setAdding('');
   };
@@ -84,8 +96,8 @@ export default function ScreenTextScreen() {
           Ask “what’s on my screen?”, “summarise this” or “translate this”, pull out dates,
           addresses and tracking numbers, have a reply drafted, or hear a page read aloud, from the
           Read my screen tile, the widget or by voice, without making Sidekick your phone’s
-          assistant. It only reads: it never taps, types or changes anything in other apps, takes
-          no screenshots, and nothing leaves your phone.
+          assistant. It only reads: it never taps, types or changes anything in other apps, takes no
+          screenshots, and nothing leaves your phone.
         </AppText>
         <AppText variant="bodySmall" tone="muted">
           {STATUS_TEXT[view.status]}
@@ -95,7 +107,10 @@ export default function ScreenTextScreen() {
         ) : null}
         {view.status === 'waiting' || view.status === 'blocked' ? (
           <>
-            <Button title="Open Android’s Accessibility settings" onPress={openAndroidAccessibility} />
+            <Button
+              title="Open Android’s Accessibility settings"
+              onPress={openAndroidAccessibility}
+            />
             <AppText variant="bodySmall" tone="muted">
               Find Sidekick under Downloaded apps or Installed apps and switch it on. If the switch
               is greyed out because Sidekick was installed from a file, open Sidekick’s App info,
@@ -106,11 +121,29 @@ export default function ScreenTextScreen() {
         {view.status === 'on' || view.status === 'paused' ? (
           <View style={styles.itemRow}>
             {view.status === 'paused' ? (
-              <TextButton title="Resume" onPress={() => { pauseScreenReading(0); setTimeout(refresh, 300); }} />
+              <TextButton
+                title="Resume"
+                onPress={() => {
+                  pauseScreenReading(0);
+                  setTimeout(refresh, 300);
+                }}
+              />
             ) : (
               <>
-                <TextButton title="Pause 15 minutes" onPress={() => { pauseScreenReading(15); setTimeout(refresh, 300); }} />
-                <TextButton title="Pause 1 hour" onPress={() => { pauseScreenReading(60); setTimeout(refresh, 300); }} />
+                <TextButton
+                  title="Pause 15 minutes"
+                  onPress={() => {
+                    pauseScreenReading(15);
+                    setTimeout(refresh, 300);
+                  }}
+                />
+                <TextButton
+                  title="Pause 1 hour"
+                  onPress={() => {
+                    pauseScreenReading(60);
+                    setTimeout(refresh, 300);
+                  }}
+                />
               </>
             )}
           </View>
@@ -126,8 +159,8 @@ export default function ScreenTextScreen() {
       {consented ? (
         <Section title={EXCLUDED}>
           <AppText variant="bodySmall" tone="muted">
-            Never read, and never remembered. Starts with password managers, banks and payment,
-            and health apps; remove any you want, add more by package name.
+            Never read, and never remembered. Starts with password managers, banks and payment, and
+            health apps; remove any you want, add more by package name.
           </AppText>
           {s.screenExcluded.map((e) => (
             <View key={e} style={styles.itemRow}>
@@ -161,20 +194,23 @@ export default function ScreenTextScreen() {
         <Section title={MEMORY}>
           <AppText variant="bodySmall" tone="muted">
             Off by default, with its own agreement. When on, Sidekick keeps the text of what you
-            look at, encrypted on this phone, so you can ask “what was that article I read about
-            …?” or “what was that number?”. Passwords, codes and card numbers are never kept.
+            look at, encrypted on this phone, so you can ask “what was that article I read about …?”
+            or “what was that number?”. Passwords, codes and card numbers are never kept.
           </AppText>
-          <Row
-            label="Remember what I see on screen"
-            value={view.memory}
-            onChange={toggleMemory}
-          />
+          <Row label="Remember what I see on screen" value={view.memory} onChange={toggleMemory} />
           {view.memory ? (
             <>
               <ChoiceRow
                 label="Keep screen memories for"
-                options={RETENTION_CHOICES_DAYS.map((d) => ({ value: d, label: d === 1 ? '1 day' : `${d} days` }))}
-                value={RETENTION_CHOICES_DAYS.includes(s.screenRetentionDays as 1) ? s.screenRetentionDays : 7}
+                options={RETENTION_CHOICES_DAYS.map((d) => ({
+                  value: d,
+                  label: d === 1 ? '1 day' : `${d} days`,
+                }))}
+                value={
+                  RETENTION_CHOICES_DAYS.includes(s.screenRetentionDays as 1)
+                    ? s.screenRetentionDays
+                    : 7
+                }
                 recommended={7}
                 onChange={(v) => set({ screenRetentionDays: v ?? 7 })}
               />
@@ -194,14 +230,18 @@ export default function ScreenTextScreen() {
               danger
               title="Delete all screen memories"
               onPress={() =>
-                showDialog('Delete all screen memories?', `${count} kept screens will be deleted from this phone. This can’t be undone.`, [
-                  { text: 'Cancel', style: 'cancel' },
-                  {
-                    text: 'Delete',
-                    style: 'destructive',
-                    onPress: () => void deleteScreenMemories().then(refresh),
-                  },
-                ])
+                showDialog(
+                  'Delete all screen memories?',
+                  `${count} kept screens will be deleted from this phone. This can’t be undone.`,
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Delete',
+                      style: 'destructive',
+                      onPress: () => void deleteScreenMemories().then(refresh),
+                    },
+                  ],
+                )
               }
             />
           ) : null}

@@ -56,7 +56,8 @@ export async function screenReply(
   write: (prompt: string) => Promise<string>,
 ): Promise<{ text: string; links: ItemLink[] }> {
   const draft = cleanDraft(await write(replyPrompt(words, instruction)));
-  if (!draft) return { text: 'I could not write a reply to this. Try telling me what to say.', links: [] };
+  if (!draft)
+    return { text: 'I could not write a reply to this. Try telling me what to say.', links: [] };
   lastDraft = draft;
   try {
     await Clipboard.setStringAsync(draft);
