@@ -1888,3 +1888,23 @@ export function parseRangeReply(
       : 'that time';
   return { from, to, label };
 }
+
+/**
+ * A plain question about what the camera sees right now, in one of its few canonical forms ("what
+ * is this", "what am I looking at", "what do you see"), with no time, count, thing or follow-up
+ * words in it. The `look` arguments of such a question are always the same (nothing to find, not
+ * earlier), so the model's argument pass (14 to 20 s on a Pixel 5, the biggest stage of a live
+ * look in the 7 Dec logs) is not run for it. Anything else, however close, is filled by the model.
+ * The whole question must match: a longer one ("what is this sign say about parking") never does.
+ */
+export function plainLiveLook(question: string): boolean {
+  const q = question
+    .toLowerCase()
+    .replace(/[?.!,]+/g, ' ')
+    .replace(/\b(hey |ok |okay |so |um |please |sidekick )+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return /^(what('s| is| are) (this|that|these|those|here|in front of me)( right now| now)?|what am i (looking at|seeing|holding)( right now| now)?|what do you (see|see right now|see now)|what can you see( right now| now| at the moment)?|what are you (looking at|seeing)|describe (this|what you see|the scene|what you are seeing)|what('s| is) in (the|this) (picture|view|frame)|look at this|what('s| is) (that|this) (thing|object))$/.test(
+    q,
+  );
+}
