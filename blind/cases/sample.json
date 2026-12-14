@@ -2,6 +2,7 @@
   {
     "id": "sample-format-example",
     "category": "format-example",
+    "kind": "expect",
     "turns": ["FORMAT EXAMPLE ONLY: what is two plus two?"],
     "good": "A short, correct answer. This case only shows the file format and exercises the runner; it is not a real test."
   }
