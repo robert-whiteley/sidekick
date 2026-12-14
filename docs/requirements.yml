@@ -4625,3 +4625,13 @@ requirements:
       - 'test: __tests__/blind-presence-test.ts'
       - 'test: __tests__/claude-guard-test.ts'
     note: 'Built 14 Dec 2026. Rounds mix life (about 50%), expect (about 30%) and break (about 20%) cases; honest limits that recur become feature candidates for the owner. No schedule: the release procedure runs the round first; release.yml (job blind) fails unless a blind run exists for the commit (or an older one with no app change since) and blind/findings/<round>.json has no open finding, none malformed and none waiting for the owner. skip_blind is the emergency override; skip_gate does not skip it. Open until the first real round has been written, run, judged and released through.'
+  - id: proc-dev-phone-full-access
+    req: 'The test phone is a dedicated development phone: Claude sessions may do everything on it (settings, Do Not Disturb, Wi-Fi, notifications, other apps, share and view intents, content queries, monkey, phone files). Only these stay blocked: clearing, uninstalling or disabling Sidekick (it holds the models), SENDTO and CALL intents (texting or calling real people), and raw input (it goes through scripts/phone-input.sh). The phone lock still applies, and every setting changed is restored at the end of a run'
+    source: '2026-12-14 (owner: "you should be able to do everything on the phone and not skip anything"; "why is there a safety guard? It''s a development phone. I factory reset it specifically for the app to be developed and tested on.")'
+    kind: process
+    status: done
+    evidence:
+      - 'test: __tests__/claude-guard-test.ts'
+      - 'file: scripts/claude-guard.py'
+      - 'doc: bench/h2h/PIXEL-PROTOCOL.md'
+    note: 'Reverses the earlier rules (leave Do Not Disturb, airplane mode and Wi-Fi alone; only Sidekick may be started; no personal-data queries; rm of phone files asks the owner).'
