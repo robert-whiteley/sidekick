@@ -14,10 +14,12 @@ import { EMBED_DIMS, getDb, vecParam } from '@/memory/db';
 import { speakerLabelSql } from '@/memory/people-logic';
 import { listFollowups } from '@/memory/followups';
 import {
+  defaultRecapSpan,
   distinctPlaces,
   findStretch,
   type RecapLine,
   recapPictures,
+  RECAP_POINTER,
   recapPrompt,
   type RecapScene,
   type RecapRequest,
@@ -110,6 +112,16 @@ const mentions = (text: string, topic: string) => {
   return words.length > 0 && words.some((w) => t.includes(w));
 };
 
+/** When the last moment worth a recap before [t] was kept; null when there is none. */
+async function lastKeptBefore(t: number): Promise<number | null> {
+  const db = await getDb();
+  const r = await db.execute(
+    `SELECT MAX(at) AS at FROM moments WHERE at < ? AND kind IN (${RECAP_KINDS}) AND kind NOT IN ('question', 'answer') AND length(text) > 0`,
+    [t],
+  );
+  return (r.rows[0]?.at as number | null | undefined) ?? null;
+}
+
 type Span = { from: number; to: number; label: string; related: Set<number> | null };
 
 /** Which stretch of time (and which moments in it) the recap covers. */
@@ -126,9 +138,14 @@ async function resolveSpan(req: RecapRequest, now: number): Promise<Span | null>
     return { ...span, related: rel };
   }
   if (!req.stretch) {
+    // No span said: today, or since the last day anything was kept when nothing was today.
     const d = new Date(now);
     d.setHours(0, 0, 0, 0);
-    return { from: d.getTime(), to: now, label: 'today', related: null };
+    const quiet = (await rowsBetween(d.getTime(), now + 1)).every(
+      (r) => r.kind === 'question' || r.kind === 'answer',
+    );
+    const last = quiet ? await lastKeptBefore(d.getTime()).catch(() => null) : null;
+    return { ...defaultRecapSpan(now, quiet, last), related: null };
   }
   const maxMs = req.topic ? TOPIC_MAX_MS : STRETCH_MAX_MS;
   const rows = await rowsBetween(now - maxMs, now + 1);
@@ -235,7 +252,7 @@ export async function answerRecap(
   const span = await resolveSpan(req, now);
   const about = req.topic ? ` about ${req.topic}` : '';
   if (!span) {
-    const text = `I couldn't find anything${about} to recap.`;
+    const text = `I couldn't find anything${about} to recap. ${RECAP_POINTER}`;
     onText(text);
     return { text, ms: 0, local: true };
   }
@@ -284,14 +301,15 @@ export async function answerRecap(
     due: due.slice(0, 10),
   });
   if (!prompt) {
-    const text = `I don't have anything${about} from ${span.label}.`;
+    const text = `I don't have anything${about} from ${span.label}. ${RECAP_POINTER}`;
     onText(text);
     return { text, ms: 0, local: true };
   }
   // Say the span found when it wasn't named ("Since 14:10: …").
-  const head = !req.stretch
-    ? ''
-    : `${span.label.charAt(0).toUpperCase()}${span.label.slice(1)}${about}: `;
+  const head =
+    !req.stretch && (req.range || span.label === 'today')
+      ? ''
+      : `${span.label.charAt(0).toUpperCase()}${span.label.slice(1)}${about}: `;
   onText(head);
   const t0 = Date.now();
   const { text } = await askLlm(prompt, null, (t) => onText(head + t), {

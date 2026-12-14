@@ -11,7 +11,9 @@ const BASE =
   "conversation: answer it from them. You may be given notes from the user's memory: use a " +
   'note only when it answers the question, and say so if you are not sure; when none does, ' +
   'answer from the conversation and what you know, and never list the notes or say what they ' +
-  'lack. Never mention the notes or your memory unless the user asks about them. Begin with ' +
+  'lack. Never mention the notes or your memory unless the user asks about them. When you ' +
+  'cannot do or know something, say so and add a way forward: a setting, an app or what to ask. ' +
+  'Begin with ' +
   'the answer itself: no greeting, no apology, and do not repeat the question; ask a question ' +
   'back only when you cannot answer without it, never for a short follow-up (more detail, yes ' +
   'please): answer from the chat above. For a puzzle or a problem of several steps, ' +
@@ -71,7 +73,7 @@ export const PHOTO_CLUES_LINE =
 /** The answer's prompt when memory was wanted and holds nothing about the question. */
 export const NOTHING_KEPT =
   "Nothing kept on this phone is about this. If it asks about the user's own life, say you " +
-  "don't have that saved, in one sentence.\n";
+  "don't have that saved, in one sentence, and add how to keep it: say “remember that …”.\n";
 /**
  * After the notes, when memory was wanted: notes were found, but maybe none about this (a fact
  * forgotten, never said). With unrelated notes in, the model answered "I do not have access to
@@ -79,7 +81,7 @@ export const NOTHING_KEPT =
  */
 export const NOTES_MAY_MISS =
   "If none of these notes answers a question about the user's own life, say you don't have " +
-  'that saved, in one sentence.\n';
+  'that saved, in one sentence, and add how to keep it: say “remember that …”.\n';
 
 /** For the background listener's own answers (app closed): every question there is spoken. */
 export const ALL_SPOKEN = ' Every question here is spoken: plain spoken sentences only.';

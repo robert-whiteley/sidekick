@@ -194,6 +194,10 @@ ${parts.join('\n')}
 Recap ${label}${about} in a few short points: what happened and was talked about, decisions, and anything still to do. Plain words, no preamble. Only what is above.`;
 }
 
+/** Where a recap with nothing to tell points (an honest limit says what to do next). */
+export const RECAP_POINTER =
+  'A recap tells what Sidekick saw, heard or was asked, so switch Listen or the live camera on to have more next time, or name a longer stretch such as this week.';
+
 /** How a span is said in the answer's first line ("since 14:10", "on Tuesday 17 Nov"). */
 export function spanLabel(from: number, to: number, now: number): string {
   const d0 = new Date(now);
@@ -203,6 +207,26 @@ export function spanLabel(from: number, to: number, now: number): string {
   return new Date(from).toDateString() === new Date(to).toDateString()
     ? `on ${day}, ${hhmm(from)}–${hhmm(to)}`
     : `from ${day} ${hhmm(from)}`;
+}
+
+/**
+ * The span a recap covers when the request named none (blind round 14 Dec, f-016): today from
+ * midnight; when nothing was kept today ([quietToday]: just after midnight, or the app not used
+ * yet), since the day of the last thing kept before it ([lastBefore]), so a recap never runs over
+ * an empty stretch when there is something earlier to tell. With nothing kept at all, today.
+ */
+export function defaultRecapSpan(
+  now: number,
+  quietToday: boolean,
+  lastBefore: number | null,
+): { from: number; to: number; label: string } {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  if (!quietToday || lastBefore == null || lastBefore >= today.getTime())
+    return { from: today.getTime(), to: now, label: 'today' };
+  const day = new Date(lastBefore);
+  day.setHours(0, 0, 0, 0);
+  return { from: day.getTime(), to: now, label: spanLabel(day.getTime(), now, now) };
 }
 
 /** Distinct places in the order first visited. */
