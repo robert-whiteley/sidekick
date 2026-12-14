@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { approveFact, deleteFact, savedFacts } from '@/memory/store';
 import { confirm, Section, styles } from './ui';
 import { AppText, TextButton } from '@/ui';
+import { t } from '@/i18n';
 
 export type Fact = Awaited<ReturnType<typeof savedFacts>>[number];
 
@@ -25,10 +26,10 @@ export function FactsSection({ facts, onChanged }: { facts: Fact[]; onChanged: (
   return (
     <Section title="About you">
       <AppText variant="bodySmall" tone="muted">
-        {'Say "remember that…" to save a fact.'}
+        {t('Say “remember that…” to save a fact.')}
       </AppText>
       {suggested.length > 0 && (
-        <AppText>Suggested from what you said (only used once you approve)</AppText>
+        <AppText>{t('Suggested from what you said (only used once you approve)')}</AppText>
       )}
       {suggested.map((f) => (
         <View key={f.id} style={[styles.item, styles.itemRow]}>
@@ -39,7 +40,7 @@ export function FactsSection({ facts, onChanged }: { facts: Fact[]; onChanged: (
       ))}
       {saved.length === 0 && suggested.length === 0 && (
         <AppText variant="bodySmall" tone="muted">
-          No facts saved yet.
+          {t('No facts saved yet.')}
         </AppText>
       )}
       {saved.map((f) => (

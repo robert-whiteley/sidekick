@@ -9,17 +9,18 @@ import { DeleteBySource } from './SourcesSection';
 import { st } from './registry-text';
 import { Button, Section } from './ui';
 import { AppText } from '@/ui';
+import { t } from '@/i18n';
 
 export function DataSection({ onChanged }: { onChanged: () => void }) {
   const [msg, setMsg] = useState('');
 
   const exportAll = async () => {
-    setMsg('Choose a folder for the export…');
+    setMsg(t('Choose a folder for the export…'));
     try {
       const r = await exportAllData();
-      setMsg(r ? `Exported ${r.files} files to "${r.folder}".` : '');
+      setMsg(r ? t('Exported {n} files to “{folder}”.', { n: r.files, folder: r.folder }) : '');
     } catch (e) {
-      setMsg(`Export failed. ${friendlyMessage(e)}`);
+      setMsg(`${t('Export failed.')} ${friendlyMessage(e)}`);
     }
   };
 

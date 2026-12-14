@@ -27,6 +27,7 @@ import {
   updateFollowup,
 } from '@/memory/followups';
 import { AppText, ListRow, TextButton, TextField } from '@/ui';
+import { t } from '@/i18n';
 
 /**
  * "Remember this": what was shared, copied, picked as a screenshot or said, kept so it can be
@@ -69,7 +70,7 @@ export function InboxSection() {
       setMsg(savedReply(r).text);
       return r.ok;
     } catch (e) {
-      setMsg("Couldn't keep that.");
+      setMsg(t('Couldn’t keep that.'));
       console.log(`[capture] save failed: ${errorLabel(e)}`);
       return false;
     }
@@ -81,12 +82,12 @@ export function InboxSection() {
 
   const paste = async () => {
     if (!isOn('phoneInfo', 'clipboard')) {
-      setMsg('Reading the clipboard is off. Turn it on in Settings, Connections.');
+      setMsg(t('Reading the clipboard is off. Turn it on in Settings, Connections.'));
       return;
     }
     const text = integrationsNative()?.clipboardText?.();
     if (!text?.trim()) {
-      setMsg('There is nothing copied.');
+      setMsg(t('There is nothing copied.'));
       return;
     }
     await keep(() => saveCapture({ source: 'clipboard', text }));
@@ -98,7 +99,7 @@ export function InboxSection() {
       if (!f) return;
       const path = f.filePath;
       if (!path || !/^image\//.test(f.mime ?? '')) {
-        setMsg('Pick a picture or a screenshot.');
+        setMsg(t('Pick a picture or a screenshot.'));
         if (path) SidekickNative.deleteFile(path);
         return;
       }
@@ -106,7 +107,7 @@ export function InboxSection() {
       SidekickNative.deleteFile(path);
     } catch (e) {
       console.log(`[capture] pick failed: ${errorLabel(e)}`);
-      setMsg("Couldn't open the picker.");
+      setMsg(t('Couldn’t open the picker.'));
     }
   };
 
@@ -117,18 +118,19 @@ export function InboxSection() {
     }
     await updateFollowup(f.id, { status: 'approved' });
     if (f.kind === 'reminder' && !(await askNotificationPermission()))
-      setMsg('Notifications are off for Sidekick, so this reminder will not alert you.');
+      setMsg(t('Notifications are off for Sidekick, so this reminder will not alert you.'));
   };
 
   return (
     <Section title="Remember this">
       <AppText variant="bodySmall" tone="muted">
-        Things you share, copy, pick as a screenshot or say are kept on this phone. Ask about them
-        in the chat. Dates in them can become reminders you approve here.
+        {t(
+          'Things you share, copy, pick as a screenshot or say are kept on this phone. Ask about them in the chat. Dates in them can become reminders you approve here.',
+        )}
       </AppText>
       {off ? (
         <AppText variant="bodySmall" tone="muted">
-          You are off the record, so nothing can be kept right now.
+          {t('You are off the record, so nothing can be kept right now.')}
         </AppText>
       ) : null}
       <View style={styles.actions}>
@@ -149,7 +151,7 @@ export function InboxSection() {
           value={draft}
           onChangeText={setDraft}
           placeholder="Write something to keep"
-          accessibilityLabel="Something to keep"
+          accessibilityLabel={t('Something to keep')}
           multiline
         />
         <TextButton title="Keep" onPress={() => void write()} />
@@ -161,7 +163,7 @@ export function InboxSection() {
       ) : null}
       {items.length === 0 && (
         <AppText variant="bodySmall" tone="muted">
-          Nothing kept yet. Share something to Sidekick from any app, or use a button above.
+          {t('Nothing kept yet. Share something to Sidekick from any app, or use a button above.')}
         </AppText>
       )}
       {items.map((c) => {
@@ -186,7 +188,7 @@ export function InboxSection() {
               return (
                 <View key={f.id} style={styles.itemRow}>
                   <AppText style={styles.flex} variant="bodySmall">
-                    {`Suggested ${kindLabel(f.kind).toLowerCase()}: ${f.title}${due ? ` · ${due}` : ''}`}
+                    {`${t('Suggested {kind}', { kind: kindLabel(f.kind).toLowerCase() })}: ${f.title}${due ? ` · ${due}` : ''}`}
                   </AppText>
                   <TextButton title="Approve" onPress={() => void approve(f)} />
                   <TextButton title="Dismiss" onPress={() => void dismissFollowup(f.id)} danger />

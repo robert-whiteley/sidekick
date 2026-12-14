@@ -603,14 +603,16 @@ export const PAGES: Record<
   },
   knowledgePacks: {
     name: 'Offline knowledge',
-    desc: 'Wikipedia and a dictionary on this phone, for answers without internet.',
+    desc: 'Wikipedia, travel guides, a dictionary and places on this phone, for answers without internet.',
     descIos: 'Not on iPhone yet.',
     detail:
-      'Two optional downloads: the opening of the 100,000 most-read English Wikipedia articles ' +
-      'and the English dictionary of Wiktionary. Their size is shown before you download. With ' +
-      'one installed, a look-up can answer from it without the internet, and quickly with it. ' +
-      'The text is under CC BY-SA 4.0 and every answer from it says so. Nothing leaves the phone ' +
-      'when it is read; only the download uses the network.',
+      'Optional downloads: the opening of the most-read Wikipedia articles (English, and the ' +
+      "app's other languages), Wikivoyage travel guides, the English dictionary of Wiktionary, " +
+      'and the named places of a country (cafes, pharmacies, shops) for finding the nearest with ' +
+      'no signal. Their size is shown before you download. With a text pack installed, a look-up ' +
+      'can answer from it without the internet, and quickly with it. The text is under CC BY-SA ' +
+      '4.0 and the places under CDLA-Permissive-2.0, and every answer from them says so. Nothing ' +
+      'leaves the phone when they are read; only the download uses the network.',
   },
   routines: {
     name: 'Routines',

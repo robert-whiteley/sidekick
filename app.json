@@ -133,7 +133,9 @@
       [
         "expo-notifications",
         {
-          "enableRemoteNotifications": false
+          "enableRemoteNotifications": false,
+          "icon": "./assets/notification-icon.png",
+          "color": "#1E63C4"
         }
       ],
       "./plugins/without-firebase-messaging",
@@ -141,6 +143,7 @@
       "./plugins/with-share-target",
       "./plugins/with-screen-service",
       "./plugins/with-profileable",
+      "./plugins/with-volume-shutter",
       "expo-video",
       [
         "expo-audio",

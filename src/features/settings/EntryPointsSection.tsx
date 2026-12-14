@@ -6,6 +6,7 @@ import SidekickNative from '../../../modules/sidekick-native';
 import { iphoneNote, settingDesc } from './registry-text';
 import { Button, Section } from './ui';
 import { AppText } from '@/ui';
+import { t } from '@/i18n';
 
 /** The registry's words for the phone assistant (the same ones the assistant uses in chat). */
 const ASSISTANT_DESC = settingDesc('phone_assistant');
@@ -46,12 +47,12 @@ export function EntryPointsSection() {
   return (
     <Section title="Quick ways to ask">
       <AppText variant="bodySmall" tone="muted">
-        {isAssistant ? 'Sidekick is your phone’s assistant.' : ASSISTANT_DESC}
+        {isAssistant ? t('Sidekick is your phone’s assistant.') : ASSISTANT_DESC}
       </AppText>
       <Button
         title={isAssistant ? 'Phone assistant settings' : 'Make Sidekick the phone’s assistant'}
         onPress={() => {
-          if (!SidekickNative.openAssistantSettings()) setNote("Couldn't open settings.");
+          if (!SidekickNative.openAssistantSettings()) setNote(t('Couldn’t open settings.'));
         }}
       />
       <Button
@@ -60,7 +61,7 @@ export function EntryPointsSection() {
           setNote(
             SidekickNative.requestAddTile()
               ? ''
-              : 'Pull down Quick Settings, tap the pencil and drag "Ask Sidekick" in.',
+              : t('Pull down Quick Settings, tap the pencil and drag “Ask Sidekick” in.'),
           )
         }
       />
@@ -70,19 +71,19 @@ export function EntryPointsSection() {
           setNote(
             SidekickNative.requestAddWidget()
               ? ''
-              : 'Long-press the home screen, tap Widgets and pick Sidekick.',
+              : t('Long-press the home screen, tap Widgets and pick Sidekick.'),
           )
         }
       />
       {SidekickNative.openKeyboardSettings ? (
         <>
           <AppText variant="bodySmall" tone="muted">
-            {`${KEYBOARD_DESC} ${keyboardOn ? 'It is switched on.' : 'Switch on “Sidekick voice typing” in the list that opens.'}`}
+            {`${KEYBOARD_DESC} ${keyboardOn ? t('It is switched on.') : t('Switch on “Sidekick voice typing” in the list that opens.')}`}
           </AppText>
           <Button
             title={keyboardOn ? 'Keyboard settings' : 'Turn on voice typing keyboard'}
             onPress={() => {
-              if (!SidekickNative.openKeyboardSettings?.()) setNote("Couldn't open settings.");
+              if (!SidekickNative.openKeyboardSettings?.()) setNote(t('Couldn’t open settings.'));
             }}
           />
         </>

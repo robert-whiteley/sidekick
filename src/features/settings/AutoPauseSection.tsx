@@ -8,6 +8,7 @@ import { getSettings, type Settings, updateSettings } from '@/engine/settings';
 import { st } from './registry-text';
 import { Button, Row, Section, styles } from './ui';
 import { AppText, TextButton, TextField, useOnScreen, useSaveOnBlur } from '@/ui';
+import { t } from '@/i18n';
 
 /** Quiet hours and "pause here" places. Push-to-talk always works. */
 export function AutoPauseSection() {
@@ -55,7 +56,7 @@ export function AutoPauseSection() {
   const pauseHere = () => {
     const p = addPausePlaceHere(name);
     if (!p) {
-      setMsg('Location unknown. Allow location for Sidekick, start listening, then try again.');
+      setMsg(t('Location unknown. Allow location for Sidekick, start listening, then try again.'));
       return;
     }
     setMsg('');
@@ -77,7 +78,7 @@ export function AutoPauseSection() {
           placeholder="22:00"
           accessibilityLabel={st('quiet_hours_start').label}
         />
-        <AppText> to </AppText>
+        <AppText> {t('to')} </AppText>
         <TextField
           containerStyle={styles.flex}
           value={end}
@@ -130,7 +131,7 @@ export function AutoPauseSection() {
               removePausePlace(p.id);
               setS(getSettings());
             }}
-            accessibilityLabel={`Delete ${p.name}`}
+            accessibilityLabel={t('Delete {name}', { name: p.name })}
             danger
           />
         </View>

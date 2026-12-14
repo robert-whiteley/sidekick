@@ -9,6 +9,7 @@ import androidx.core.app.ServiceCompat
 import com.facebook.react.HeadlessJsTaskService
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.jstasks.HeadlessJsTaskConfig
+import dev.sidekick.engine.R
 
 /**
  * Runs the JS task "SidekickRoutine" (src/engine/routines-task.ts) with or without the app on
@@ -22,7 +23,7 @@ class RoutineTaskService : HeadlessJsTaskService() {
     val forTask = intent?.getStringExtra("payload")?.contains("\"tasks\"") == true
     val n =
       NotificationCompat.Builder(this, Routines.channel())
-        .setSmallIcon(android.R.drawable.ic_popup_reminder)
+        .setSmallIcon(R.drawable.ic_stat_sidekick)
         .setContentTitle(if (forTask) "Working on a task" else "Running a routine")
         .setPriority(NotificationCompat.PRIORITY_LOW)
         .setSilent(true)

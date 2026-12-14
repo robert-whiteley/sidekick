@@ -7,6 +7,7 @@ import { Button, confirm, Section, styles } from '@/features/settings/ui';
 import { deleteMoment, type Moment } from '@/memory/store';
 import { groupByDay } from './timeline-logic';
 import { AppText, radius, space, TextButton } from '@/ui';
+import { t } from '@/i18n';
 
 const time = (at: number) =>
   new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
@@ -23,8 +24,9 @@ export function TimelineSection(props: {
     <Section title="Timeline">
       {days.length === 0 && (
         <AppText variant="bodySmall" tone="muted">
-          Nothing remembered yet. What Sidekick sees, hears or is told to remember shows up here, by
-          day.
+          {t(
+            'Nothing remembered yet. What Sidekick sees, hears or is told to remember shows up here, by day.',
+          )}
         </AppText>
       )}
       {days.map((d) => (
@@ -36,7 +38,7 @@ export function TimelineSection(props: {
                 <AppText variant="bodySmall" tone="muted" style={styles.flex}>
                   {time(m.at)} · {who(m)}
                   {m.place ? ` · ${m.place}` : ''}
-                  {m.photoPath ? ' · photo' : ''}
+                  {m.photoPath ? ` · ${t('photo')}` : ''}
                 </AppText>
                 <TextButton
                   title="Delete"
@@ -50,7 +52,7 @@ export function TimelineSection(props: {
                       },
                     )
                   }
-                  accessibilityLabel="Delete memory"
+                  accessibilityLabel={t('Delete memory')}
                   danger
                 />
               </View>
@@ -66,7 +68,7 @@ export function TimelineSection(props: {
                 <Image
                   source={{ uri: `file://${m.photoPath}` }}
                   style={{ width: 160, height: 120, borderRadius: radius.sm, marginTop: space.sm }}
-                  accessibilityLabel={m.kind === 'frame' ? 'What the camera saw' : 'Photo'}
+                  accessibilityLabel={m.kind === 'frame' ? t('What the camera saw') : t('Photo')}
                 />
               ) : null}
               {m.audioPath ? <AudioClip path={m.audioPath} /> : null}

@@ -76,7 +76,7 @@ export default function BackupSettings() {
       await setPassphrase(p1);
     } catch (e) {
       console.log(`[backup] passphrase not kept: ${errorLabel(e)}`);
-      setMsg('The passphrase could not be kept on this phone.');
+      setMsg(t('The passphrase could not be kept on this phone.'));
       return;
     }
     setP1('');

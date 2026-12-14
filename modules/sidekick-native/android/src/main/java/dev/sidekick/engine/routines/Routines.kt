@@ -19,6 +19,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import dev.sidekick.engine.R
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -121,7 +122,7 @@ object Routines {
       )
     val n: Notification =
       NotificationCompat.Builder(ctx, CHANNEL)
-        .setSmallIcon(android.R.drawable.ic_popup_reminder)
+        .setSmallIcon(R.drawable.ic_stat_sidekick)
         .setContentTitle("A routine is due")
         .setContentText("Open Sidekick to run it.")
         .setContentIntent(open)

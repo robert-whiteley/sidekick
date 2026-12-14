@@ -233,6 +233,28 @@ describe('fetch and orchestration', () => {
     expect(d.search).not.toHaveBeenCalled();
   });
 
+  test('a plain answer written as the bare word LOOKUP is never shown: it is looked up (h2h W11)', async () => {
+    const d = deps({ undoLast: jest.fn() });
+    const shown: string[] = [];
+    let n = 0;
+    const ask = jest.fn(async (p: string, t: (full: string) => void) => {
+      const text = ++n === 1 ? 'LOOKUP' : 'Macron.';
+      t(text);
+      return { text, stats: stats(10), prompt: p };
+    });
+    const r = await askWithLookup('Who leads France?', false, build, ask, (t) => shown.push(t), d);
+    expect(shown.some((t) => /LOOKUP/.test(t))).toBe(false);
+    expect(r.text).toBe('Macron.');
+    expect(d.search).toHaveBeenCalled();
+    expect(d.undoLast).toHaveBeenCalled();
+    // Online off: said plainly, not the bare word.
+    const off = deps({ enabled: () => false, undoLast: jest.fn() });
+    const ask2 = jest.fn(async () => ({ text: 'LOOKUP', stats: stats(10) }));
+    const r2 = await askWithLookup('Who leads France?', false, build, ask2, () => {}, off);
+    expect(r2.text).not.toMatch(/^LOOKUP$/);
+    expect(r2.offAsked).toBe(true);
+  });
+
   test('the model asked for a lookup: only the question words are searched', async () => {
     const d = deps();
     const ask = jest.fn(async () => ({ text: 'Macron.', stats: stats(10) }));

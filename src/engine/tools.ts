@@ -441,6 +441,19 @@ async function askWhichContact(
 }
 
 /**
+ * The person a call or text list is for. The model sometimes writes the request's own words as
+ * the person ("who just called me", emulator h2h S14: "No calls from who just called me"): a
+ * name that is no contact, has no capital letter and no digit is not a person, so the list is
+ * not narrowed by it.
+ */
+async function personFilter(from: string): Promise<string | null> {
+  if (!from) return null;
+  if (/\d/.test(from) || /\p{Lu}/u.test(from)) return from;
+  const n = (await findContacts(from).catch(() => [])).length;
+  return n > 0 ? from : null;
+}
+
+/**
  * "Text Sam Priya's number": the contact the model named is looked up and the number (or the
  * email, with no number) goes after its words. Left as the model wrote it when nobody is found.
  */
@@ -722,7 +735,7 @@ async function toolOutcome(
       // A question to answer from them: their rows go to the answer (the model finds it).
       if (name === 'texts' && str(a.about).trim()) return phoneAnswer();
       const range = str(a.when) ? parseTimeRangeRules(str(a.when), now) : null;
-      const who = str(a.from) || null;
+      const who = await personFilter(str(a.from));
       const p = await planTelephony(
         name === 'texts'
           ? { type: 'texts', name: who, last: a.last === true, unread: a.unread === true, range }
@@ -866,6 +879,15 @@ async function toolOutcome(
       // reminder with a stand-in for its subject (emulator h2h G16).
       if (!ctx.routine && STAND_IN.test(str(a.what).trim()))
         return { kind: 'reply', text: 'What should I remind you about?' };
+      // A question is never a reminder to add: "What did I ask you to remind me about?" was saved
+      // as a to-do (emulator h2h D05). With no time in it, it reads the list back.
+      if (
+        !ctx.routine &&
+        /\?\s*$/.test(question.trim()) &&
+        !str(a.when) &&
+        !parseReminderRequest(question, now)?.dueAt
+      )
+        return toolOutcome('todo_list', { do: 'show' }, question, ctx, now);
       // "Remind me in 2 minutes to stretch" came with the time inside the thing and no when, so
       // it was an undated to-do (h2h D04): the request's own words say when.
       if (!ctx.routine && parseReminderRequest(question, now)?.dueAt) return rules(question);

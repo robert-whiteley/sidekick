@@ -98,6 +98,7 @@ export function TextField(
 ) {
   const c = useColors();
   const s = useStyles();
+  useLanguage();
   const { label, style, containerStyle, maxLines = 8, ...rest } = props;
   const grow = useGrowingInput({
     lines: maxLines,
@@ -114,8 +115,10 @@ export function TextField(
       <TextInput
         placeholderTextColor={c.faint}
         selectionColor={c.primary}
-        accessibilityLabel={t(label ?? props.placeholder ?? '') || undefined}
         {...rest}
+        accessibilityLabel={
+          t(rest.accessibilityLabel ?? label ?? props.placeholder ?? '') || undefined
+        }
         placeholder={props.placeholder ? t(props.placeholder) : undefined}
         style={[
           s.input,

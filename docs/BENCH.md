@@ -15,13 +15,17 @@ line names charging, shopping and recipes; the chat prompt says a short follow-u
 carries on the chat above (+64 characters, chat budget raised to 1,385 / 1,625; the sorter budgets by about 420
 over main with the receipts and mail lines, the plan pass to 4,260).
 
-| Bench   | main (2332bf2 / after #496)           | this branch (84ab666)                           |
-| ------- | ------------------------------------- | ----------------------------------------------- |
-| decide  | 241/289 (held out 46/56); 245 (48/56) | 251/289 (tune 203/233, held out 48/56)          |
-| fill    | 477/567; 481/576 after #496           | 487/576                                         |
-| context | 97/112                                | 100/112                                         |
-| expect  | 152/177 (conv 14/19, held out 27/31)  | 149/177 (conv 15/19, held out 25/31): see below |
-| agent   | 27/49 (held out 7/15; errands 2/4)    | 30/49 (held out 5/15; errands 1/4, travel 4/4)  |
+| Bench   | main (2332bf2 / after #496)                         | this branch (final, links line without recipes) |
+| ------- | --------------------------------------------------- | ----------------------------------------------- |
+| decide  | 241/289 (held out 46/56); 245 (48/56)               | 252/289 (tune 204/233, held out 48/56)          |
+| fill    | 477/567; 481/576 after #496                         | 487/576 (before the last line change)           |
+| context | 97/112                                              | 100/112 (before the last line change)           |
+| expect  | 152 and 153/177 (conv 14/19, held out 27/31, twice) | 148/177 (conv 15/19, held out 27/31)            |
+| agent   | 25 to 27/49 (held out 7 to 8/15; errands 2/4)       | 28/49 (held out 7/15; errands 1/4, travel 4/4)  |
+
+A run with "recipe" in the sorter's links line scored held out 25/31 (expect) and 5/15 (agent): "What should I cook
+tonight?" and the one word "Pizza" went to links, so the word was taken out again. The shop-and-recipe errand
+stays failed for it.
 
 Run-to-run noise is large (one run per side; the same sorter prompt scored decide 241 and 245, a bench of only
 the chat prompt's sentence 245 against 241). The first commit alone (lines and chat sentence) scored decide 245

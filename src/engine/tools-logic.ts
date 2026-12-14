@@ -1598,6 +1598,16 @@ ${args.join('\n') || '(none)'}
 A reply was refused (${error}). Reply with one JSON object of this tool's arguments, keyed by the argument names above (for example ${requiredExample(tool)}), only those said or implied by the request. If this tool does not fit the request, reply {"none":true}.`;
 }
 
+/** The contact a text names the detail of ("Priya's number" gives "Priya"), or null. */
+export function sharedDetailName(text: string): string | null {
+  const m = text
+    .trim()
+    .match(
+      /^\W*(\p{L}[\p{L}'’. -]*?)['’]s\s+(?:phone\s+|mobile\s+|cell\s+)?(?:number|phone|mobile|cell|e-?mail)\W*$/iu,
+    );
+  return m ? m[1].trim() : null;
+}
+
 /**
  * "Text Sam Lee Priya's number" came back as one recipient, "Sam Lee Priya", and no text. When
  * `to` is not a contact itself but splits into two names that each are exactly one contact, the
@@ -1611,6 +1621,11 @@ export async function splitSharedContact(
 ): Promise<Record<string, unknown> | null> {
   const to = typeof args.to === 'string' ? args.to.trim() : '';
   if (args.with_contact || !to) return null;
+  // The recipient is right and the text only names the number ("Priya's number", h2h D16, which
+  // went out as those words): that contact's number is what goes.
+  const said = typeof args.text === 'string' ? sharedDetailName(args.text) : null;
+  if (said && (await count(to)) === 1 && (await count(said)) === 1)
+    return { ...args, with_contact: said };
   const words = to.split(/\s+/);
   if (words.length < 2 || (await count(to)) > 0) return null;
   for (let k = 1; k < words.length; k++) {

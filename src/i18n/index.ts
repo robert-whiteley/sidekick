@@ -117,6 +117,13 @@ export function t(text: string, params?: Record<string, string | number>): strin
   return params ? fill(s, params) : s;
 }
 
+/**
+ * Marks a piece of English that sits in a table or a constant and is shown later through t(value):
+ * `{ title: tx('Your data') }`, shown as `t(item.title)`. It returns the text as it is; the mark is
+ * what lets __tests__/i18n-test.ts find it and hold every language to a translation.
+ */
+export const tx = (text: string): string => text;
+
 /** Re-renders the screen that calls it when the language changes. */
 export function useLanguage(): Lang {
   return useSyncExternalStore(

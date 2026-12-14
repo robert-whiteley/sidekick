@@ -12,6 +12,7 @@ import { spaceNeeded } from './storage';
 import { currentSpace, guardDownload, spaceMessage, StorageFullError } from './storage-guard';
 import { errorLabel } from './log';
 import { USER_AGENT } from '@/web/lookup-logic';
+import { t } from '@/i18n';
 
 /** Wi-Fi (or cable) vs mobile data, online at all, and charging. Safe defaults on error. */
 export async function connection(): Promise<{ wifi: boolean; online: boolean; charging: boolean }> {
@@ -269,13 +270,13 @@ export class Eta {
 
 /** "About 12 minutes left" */
 export function formatTimeLeft(s: number | null): string {
-  if (s == null) return 'Working out time left…';
-  if (s < 60) return 'Less than a minute left';
+  if (s == null) return t('Working out time left…');
+  if (s < 60) return t('Less than a minute left');
   const m = Math.round(s / 60);
-  if (m < 60) return `About ${m} minute${m === 1 ? '' : 's'} left`;
+  if (m < 60) return m === 1 ? t('About 1 minute left') : t('About {n} minutes left', { n: m });
   const h = Math.floor(m / 60);
   const rest = m % 60;
-  return `About ${h} h ${rest} min left`;
+  return t('About {h} h {m} min left', { h, m: rest });
 }
 
 /**

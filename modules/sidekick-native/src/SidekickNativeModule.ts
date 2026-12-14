@@ -705,6 +705,8 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   audioProbeSplit(): Promise<SplitAudioProbe>;
   /** Android: receive the headset / Bluetooth button (walk mode). */
   mediaButtonsEnable(on: boolean): void;
+  /** The volume keys take a shot (event onVolumeShutter) while on: the camera screen is open. */
+  volumeShutterEnable(on: boolean): void;
 }
 
 const native = requireNativeModule<SidekickNativeModule>('SidekickNative');

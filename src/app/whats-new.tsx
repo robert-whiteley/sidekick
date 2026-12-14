@@ -4,6 +4,7 @@ import { CHANGELOG } from '@/content/changelog';
 import { Page } from '@/features/settings/Page';
 import { styles } from '@/features/settings/ui';
 import { AppText } from '@/ui';
+import { t } from '@/i18n';
 
 /** Every version's changes, newest first (src/content/changelog.ts). */
 export default function WhatsNewScreen() {
@@ -11,7 +12,7 @@ export default function WhatsNewScreen() {
     <Page title="What's new">
       {CHANGELOG.map((e) => (
         <View key={e.version} style={styles.group}>
-          <AppText variant="titleSmall">Version {e.version}</AppText>
+          <AppText variant="titleSmall">{t('Version {v}', { v: e.version })}</AppText>
           <AppText variant="bodySmall" tone="muted">
             {formatDate(e.date)}
           </AppText>

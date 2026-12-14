@@ -3,6 +3,7 @@ import {
   convertCurrency,
   currencyCode,
   ECB_RATES_URL,
+  isMoneyConversion,
   missingCurrency,
   NO_RATES_OFF,
   NO_RATES_OFFLINE,
@@ -73,6 +74,20 @@ describe('which currency a unit names', () => {
   it('is none for other units', () => {
     for (const u of ['km', 'cups', 'grams', 'miles', 'kg', 'ton', ''])
       expect(currencyCode(u)).toBeNull();
+  });
+});
+
+describe('a request that is a money conversion', () => {
+  it('names an amount and two currencies, in either order', () => {
+    expect(isMoneyConversion('How many dollars is 90 euros right now?')).toBe(true);
+    expect(isMoneyConversion('80 pounds in yen')).toBe(true);
+    expect(isMoneyConversion('what is 1,200 \u20ac in $ today')).toBe(true);
+  });
+  it('not one currency, no amount, or other words that are names', () => {
+    expect(isMoneyConversion('What is the euro rate?')).toBe(false);
+    expect(isMoneyConversion('Who won the 2014 final?')).toBe(false);
+    expect(isMoneyConversion('How many dollars is that?')).toBe(false);
+    expect(isMoneyConversion('Is 5 pounds of flour too much?')).toBe(false);
   });
 });
 

@@ -12,7 +12,7 @@ public class SidekickNativeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("SidekickNative")
 
-    Events("onLlmText", "onPartialTranscript", "onCamera")
+    Events("onLlmText", "onPartialTranscript", "onCamera", "onVolumeShutter")
 
     OnCreate {
       _ = SidekickNativeModule.startedAt
@@ -23,6 +23,15 @@ public class SidekickNativeModule: Module {
       LiveCamera.shared.onStatus = { [weak self] running in
         self?.sendEvent("onCamera", ["kind": "status", "running": running])
       }
+    }
+
+    Function("volumeShutterEnable") { (on: Bool) in
+      if on {
+        VolumeShutter.shared.onPress = { [weak self] in self?.sendEvent("onVolumeShutter", [:]) }
+      } else {
+        VolumeShutter.shared.onPress = nil
+      }
+      VolumeShutter.shared.enable(on)
     }
 
     Function("getDeviceInfo") { () -> [String: Any] in

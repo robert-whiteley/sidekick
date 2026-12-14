@@ -31,6 +31,7 @@ import {
 import { markFirstRunDone, runSpeedCheck } from './after-setup';
 import { IntegrationPicker } from './IntegrationPicker';
 import { EXPLAINER, firstRunStep, type FirstRunStep } from './first-run';
+import { t } from '@/i18n';
 
 const PICKER_KEY = 'onboarding.picker.v1';
 
@@ -133,26 +134,30 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
   const bg = useBg().bg;
   const fraction = progress && progress.total > 0 ? progress.bytes / progress.total : 0;
   const status = !progress
-    ? 'Starting…'
+    ? t('Starting…')
     : progress.text && fraction >= 0.999
       ? progress.text
       : progress.waiting
         ? step?.step === 'ask-mobile' || (step?.step === 'download' && step.wifiOnly)
-          ? 'Waiting for Wi-Fi…'
-          : 'Waiting for an internet connection…'
+          ? t('Waiting for Wi-Fi…')
+          : t('Waiting for an internet connection…')
         : formatTimeLeft(progress.secondsLeft);
 
   return (
     <ScrollView style={bg} contentContainerStyle={styles.page}>
-      <AppText variant="headline">Getting Sidekick ready</AppText>
+      <AppText variant="headline">{t('Getting Sidekick ready')}</AppText>
       <AppText tone="muted">
-        A one-time download of {formatBytes(total)}; you can leave the app while it runs.
+        {t('A one-time download of {size}; you can leave the app while it runs.', {
+          size: formatBytes(total),
+        })}
       </AppText>
 
       {step?.step === 'short-space' ? (
         <Card>
           <AppText>
-            Sidekick needs {formatBytes(step.shortBy)} more free space on this phone.
+            {t('Sidekick needs {size} more free space on this phone.', {
+              size: formatBytes(step.shortBy),
+            })}
           </AppText>
           <Button
             title="Open storage settings"
@@ -173,8 +178,9 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
       {step?.step === 'ask-mobile' ? (
         <Card>
           <AppText>
-            Download {formatBytes(Math.max(0, total - (progress?.bytes ?? 0)))} now on mobile data,
-            or wait for Wi-Fi?
+            {t('Download {size} now on mobile data, or wait for Wi-Fi?', {
+              size: formatBytes(Math.max(0, total - (progress?.bytes ?? 0))),
+            })}
           </AppText>
           <View style={styles.row}>
             <Button
@@ -216,7 +222,7 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
         />
       )}
       {downloaded && !picked ? (
-        <AppText tone="muted">Sidekick is ready: choose above, then it opens.</AppText>
+        <AppText tone="muted">{t('Sidekick is ready: choose above, then it opens.')}</AppText>
       ) : null}
 
       <Explainer brief />
@@ -233,8 +239,8 @@ export function Explainer({ brief = false }: { brief?: boolean }) {
     <View style={styles.explainer}>
       {shown.map((s) => (
         <View key={s.title} style={styles.section}>
-          <AppText variant="bodyStrong">{s.title}</AppText>
-          <AppText tone="muted">{more ? s.body : firstSentence(s.body)}</AppText>
+          <AppText variant="bodyStrong">{t(s.title)}</AppText>
+          <AppText tone="muted">{more ? t(s.body) : firstSentence(t(s.body))}</AppText>
         </View>
       ))}
       {more ? null : <Button title="More" variant="text" onPress={() => setMore(true)} />}

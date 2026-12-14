@@ -16,6 +16,7 @@ import {
   type PictureDownload,
 } from '@/engine/picture';
 import { AppText, Button, ProgressBar, Section, useOnScreen } from '@/ui';
+import { t } from '@/i18n';
 
 const SIZE_GB = ((PICTURE_FILES.model.bytes + PICTURE_FILES.decoder.bytes) / 1e9).toFixed(1);
 
@@ -42,12 +43,14 @@ export default function PicturesScreen() {
 
   return (
     <Page title="Make pictures">
-      <AppText>Ask Sidekick to draw something and it makes the picture on this phone.</AppText>
+      <AppText>
+        {t('Ask Sidekick to draw something and it makes the picture on this phone.')}
+      </AppText>
       {offer.note ? <AppText tone="muted">{offer.note}</AppText> : null}
       {!offer.offer ? null : ready ? (
         <Section title="Downloaded">
           <AppText variant="bodySmall" tone="muted">
-            The picture model is on this phone ({SIZE_GB} GB).
+            {t('The picture model is on this phone ({size} GB).', { size: SIZE_GB })}
           </AppText>
           <Button
             title={st('delete_picture_model').label}
@@ -71,14 +74,14 @@ export default function PicturesScreen() {
             </>
           ) : (
             <Button
-              title={`Agree and download (${SIZE_GB} GB)`}
+              title={t('Agree and download ({size} GB)', { size: SIZE_GB })}
               variant="filled"
               onPress={() => void downloadPictureModel()}
             />
           )}
           {d.error ? <AppText tone="danger">{d.error}</AppText> : null}
           <AppText variant="bodySmall" tone="muted">
-            By downloading you agree to the terms below.
+            {t('By downloading you agree to the terms below.')}
           </AppText>
         </Section>
       )}
