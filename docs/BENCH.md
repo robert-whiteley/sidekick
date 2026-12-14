@@ -4342,4 +4342,12 @@ Three causes, none of them a skipped or disabled check:
 
 ## Receipts, mail and notification triggers, 14 Dec (branch claude/new-features-1214)
 
-Three tools read with a request, not in the kept sorter prompt: `receipt_rows` (offered only with a photo) and `mailbox` (only with a mailbox connected), and a notification trigger for `routine` (the `when` argument says so). Prompt budgets raised: the all-tools catalog +219 (15,659) and +223 without online lookup (15,263), the rare-state lines +298 (1,105; a photo, a draft and a mailbox at once), the app guide +193 and +206. The kept prompt (14,460 / 14,695) is unchanged. Held-out cases for decide (nf-\*) and fill (receipt_rows, mailbox, routine) are in bench/llm. Scores before and after: see below.
+Three tools read with a request, not in the kept sorter prompt: `receipt_rows` (offered only with a photo) and `mailbox` (only with a mailbox connected), and a notification trigger for `routine` (the `when` argument says so). Prompt budgets raised: the all-tools catalog +219 (15,659) and +223 without online lookup (15,263), the rare-state lines +298 (1,105; a photo, a draft and a mailbox at once), the app guide +193 and +206. The kept prompt (14,460 / 14,695) is unchanged. Held-out cases for decide (nf-\*) and fill (receipt_rows, mailbox, routine) are in bench/llm.
+
+| Bench                                         | main (2332bf2)                | first branch run         | after the line changes   |
+| --------------------------------------------- | ----------------------------- | ------------------------ | ------------------------ |
+| decide                                        | 241/289 (held out 46/56)      | 245/289 (held out 49/56) | 245/289 (held out 48/56) |
+| decide, own life and bugs (21 new nf-* cases) | 328/395                       | 342/416                  | 341/416                  |
+| fill                                          | 473/567 right after the retry | 481/576                  | see the PR               |
+
+The first run missed trigger requests (sent to reminder, email or texts), a question about a receipt (sent to receipt_rows) and mail asked as "messages" (sent to read_messages). The routine line (kept prompt, +64 characters) now names things that arrive or happen, the receipt line says it is for adding to a sheet, and the mailbox line says mail, not texts; trigger and mail misses stay in 7 of the 21 cases, so those are not claimed. The emulator run showed a real model sending "when a notification about my parcel arrives, read it out" to texts, answered "I can't read your texts or notifications yet" (the notification-access note), which is what the routine would also need. Nothing in the unchanged cases dropped.
