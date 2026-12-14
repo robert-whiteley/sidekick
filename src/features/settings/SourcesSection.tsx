@@ -21,6 +21,7 @@ import { pageText, st } from './registry-text';
 import { Button, NavRow, Row, Section, styles } from './ui';
 import { AppText, TextButton, TextField } from '@/ui';
 import { errorLabel } from '@/engine/log';
+import { t } from '@/i18n';
 
 const isAndroid = Platform.OS === 'android';
 
@@ -72,7 +73,7 @@ export function SourcesSection({ onChanged }: { onChanged: () => void }) {
       await fn();
       setMsg('');
     } catch (e) {
-      setMsg(`${label} failed: ${errText(e)}`);
+      setMsg(`${label} ${t('failed:')} ${errText(e)}`);
     }
     await refresh();
     onChanged();
@@ -85,11 +86,11 @@ export function SourcesSection({ onChanged }: { onChanged: () => void }) {
       return;
     }
     if (!(await requestContacts())) {
-      setMsg('Contacts permission was not given.');
+      setMsg(t('Contacts permission was not given.'));
       return;
     }
     updateSettings({ sourceContacts: true });
-    await run('Reading contacts', () => syncNow('contacts'));
+    await run(t('Reading contacts'), () => syncNow('contacts'));
   };
 
   const toggleCalendar = async (on: boolean) => {
@@ -98,11 +99,11 @@ export function SourcesSection({ onChanged }: { onChanged: () => void }) {
       return;
     }
     if (!(await requestCalendar())) {
-      setMsg('Calendar permission was not given.');
+      setMsg(t('Calendar permission was not given.'));
       return;
     }
     updateSettings({ sourceCalendar: true });
-    await run('Reading calendar', () => syncNow('calendar'));
+    await run(t('Reading calendar'), () => syncNow('calendar'));
   };
 
   const toggleNotifications = (on: boolean) => {
@@ -122,7 +123,15 @@ export function SourcesSection({ onChanged }: { onChanged: () => void }) {
   return (
     <Section title="Your data sources">
       <AppText variant="bodySmall" tone="muted">
-        {`${counts.note} notes, ${counts.file} passages read, ${counts.event} events, ${counts.notification} notifications kept.`}
+        {t(
+          '{notes} notes, {files} passages read, {events} events, {notifications} notifications kept.',
+          {
+            notes: counts.note,
+            files: counts.file,
+            events: counts.event,
+            notifications: counts.notification,
+          },
+        )}
       </AppText>
 
       <Row
@@ -201,7 +210,7 @@ export function DeleteBySource({ onChanged }: { onChanged: () => void }) {
         <Button
           key={x.id}
           danger
-          title={`Delete ${x.label}`}
+          title={t('Delete {name}', { name: x.label })}
           onPress={() =>
             void askToDelete({ kind: 'source', source: x.id }, async () => {
               await deleteSource(x.id);

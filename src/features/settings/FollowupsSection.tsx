@@ -27,6 +27,7 @@ import { pageText, st } from './registry-text';
 import { NavRow, Row, Section, styles } from './ui';
 import { AppText, ListRow, RowActions, Segmented, TextButton, TextField } from '@/ui';
 import { errorLabel } from '@/engine/log';
+import { t } from '@/i18n';
 
 const KINDS: FollowupKind[] = ['todo', 'event', 'reminder'];
 
@@ -56,12 +57,12 @@ export function FollowupsSection({ part = 'both' }: { part?: 'settings' | 'list'
   const approve = async (f: Followup) => {
     if (f.kind === 'reminder' && f.dueAt == null) {
       setEditing(f.id);
-      setMsg('Add a time for this reminder first.');
+      setMsg(t('Add a time for this reminder first.'));
       return;
     }
     await updateFollowup(f.id, { status: 'approved' });
     if (f.kind === 'reminder' && !(await askNotificationPermission())) {
-      setMsg('Notifications are off for Sidekick, so this reminder will not alert you.');
+      setMsg(t('Notifications are off for Sidekick, so this reminder will not alert you.'));
     }
   };
 
@@ -69,7 +70,7 @@ export function FollowupsSection({ part = 'both' }: { part?: 'settings' | 'list'
     try {
       await addToCalendar(f);
     } catch (e) {
-      setMsg(`Couldn't open the calendar. ${friendlyMessage(e)}`);
+      setMsg(`${t('Couldn’t open the calendar.')} ${friendlyMessage(e)}`);
     }
   };
 
@@ -120,7 +121,9 @@ export function FollowupsSection({ part = 'both' }: { part?: 'settings' | 'list'
         </AppText>
       ) : null}
 
-      {showList && suggested.length > 0 && <AppText>Suggested (approve, edit or dismiss)</AppText>}
+      {showList && suggested.length > 0 && (
+        <AppText>{t('Suggested (approve, edit or dismiss)')}</AppText>
+      )}
       {showList &&
         suggested.map((f) =>
           editing === f.id ? (
@@ -146,7 +149,7 @@ export function FollowupsSection({ part = 'both' }: { part?: 'settings' | 'list'
 
       {showList && approved.length === 0 && suggested.length === 0 && (
         <AppText variant="bodySmall" tone="muted">
-          No follow-ups yet.
+          {t('No follow-ups yet.')}
         </AppText>
       )}
       {showList &&
@@ -208,7 +211,7 @@ function Editor({ f, onDone }: { f: Followup; onDone: () => void }) {
   return (
     <View style={styles.item}>
       <Segmented
-        accessibilityLabel="Kind"
+        accessibilityLabel={t('Kind')}
         options={KINDS.map((k) => ({ value: k, label: kindLabel(k) }))}
         value={kind}
         onChange={setKind}
@@ -217,10 +220,14 @@ function Editor({ f, onDone }: { f: Followup; onDone: () => void }) {
       <TextField
         value={when}
         onChangeText={setWhen}
-        placeholder='When, e.g. "next Tuesday at 3" (optional)'
+        placeholder={t('When, e.g. “next Tuesday at 3” (optional)')}
       />
       <AppText variant="bodySmall" tone="muted">
-        {when.trim() ? (preview ? `Due ${preview}` : "Couldn't read that time") : 'No time'}
+        {when.trim()
+          ? preview
+            ? t('Due {when}', { when: preview })
+            : t('Couldn’t read that time')
+          : t('No time')}
       </AppText>
       <View style={styles.itemRow}>
         <TextButton title="Save" onPress={() => void save()} />

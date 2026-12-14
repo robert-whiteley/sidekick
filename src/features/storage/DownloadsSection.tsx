@@ -5,6 +5,7 @@ import { askToDeleteDownload, readInventory } from '@/engine/inventory';
 import type { Inventory, Item } from '@/engine/inventory-logic';
 import { formatBytes } from '@/engine/storage';
 import { AppText, Button, ListRow, Section } from '@/ui';
+import { t } from '@/i18n';
 
 const size = (i: Item) => formatBytes(i.diskBytes ?? i.downloadBytes);
 
@@ -29,7 +30,16 @@ export function DownloadsSection({ onChanged }: { onChanged?: () => void }) {
     <>
       <Section title="Downloaded">
         <AppText variant="bodySmall" tone="muted">
-          {`${have.length} ${have.length === 1 ? 'download' : 'downloads'} take about ${formatBytes(total)} on this phone. ${formatBytes(inv.free)} is free.`}
+          {have.length === 1
+            ? t('1 download takes about {size} on this phone. {free} is free.', {
+                size: formatBytes(total),
+                free: formatBytes(inv.free),
+              })
+            : t('{n} downloads take about {size} on this phone. {free} is free.', {
+                n: have.length,
+                size: formatBytes(total),
+                free: formatBytes(inv.free),
+              })}
         </AppText>
         {have.map((i) => (
           <ListRow

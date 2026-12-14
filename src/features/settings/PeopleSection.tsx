@@ -12,6 +12,7 @@ import {
 import { broadcastSummary, speakerLabel, splitBroadcast } from '@/memory/people-logic';
 import { confirm, Section, styles } from './ui';
 import { AppText, Tappable, TextButton, TextField, useSaveOnBlur } from '@/ui';
+import { t } from '@/i18n';
 
 export type Person = Awaited<ReturnType<typeof listSpeakers>>[number];
 
@@ -23,7 +24,7 @@ export function PeopleSection({ people, onChanged }: { people: Person[]; onChang
     <Section title="People">
       {listed.length === 0 ? (
         <AppText variant="bodySmall" tone="muted">
-          No voices yet. They appear as Sidekick hears people.
+          {t('No voices yet. They appear as Sidekick hears people.')}
         </AppText>
       ) : (
         listed.map((p) => <PersonRow key={p.id} person={p} onChanged={onChanged} />)
@@ -55,7 +56,7 @@ export function PeopleSection({ people, onChanged }: { people: Person[]; onChang
           </View>
           {showBroadcast && (
             <AppText variant="bodySmall" tone="muted">
-              If one of these is a person, rename them and they go back in the list.
+              {t('If one of these is a person, rename them and they go back in the list.')}
             </AppText>
           )}
         </View>
@@ -127,7 +128,9 @@ function PersonRow({ person, onChanged }: { person: Person; onChanged: () => voi
       </View>
       {person.suggestedName && !person.isOwner && (
         <View style={styles.itemRow}>
-          <AppText style={styles.flex}>Is this {person.suggestedName}?</AppText>
+          <AppText style={styles.flex}>
+            {t('Is this {name}?', { name: person.suggestedName })}
+          </AppText>
           <TextButton
             title="Yes"
             onPress={async () => {
@@ -145,8 +148,8 @@ function PersonRow({ person, onChanged }: { person: Person; onChanged: () => voi
         </View>
       )}
       <AppText variant="bodySmall" tone="muted">
-        {person.moments} {person.moments === 1 ? 'memory' : 'memories'}
-        {!person.isOwner && (person.consented ? ' · agreed to notes' : '')}
+        {person.moments === 1 ? t('1 memory') : t('{n} memories', { n: person.moments })}
+        {!person.isOwner && (person.consented ? ` · ${t('agreed to notes')}` : '')}
       </AppText>
     </View>
   );

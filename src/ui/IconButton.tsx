@@ -1,5 +1,6 @@
 import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 
+import { t, useLanguage } from '@/i18n';
 import { Icon, type IconName } from './Icon';
 import { Tappable } from './Tappable';
 import { useColors } from './theme';
@@ -23,6 +24,7 @@ export function IconButton(props: {
   style?: StyleProp<ViewStyle>;
 }) {
   const c = useColors();
+  useLanguage();
   const size = props.size ?? 24;
   const fg = props.selected ? c.onPrimary : (props.color ?? c.icon);
   return (
@@ -33,7 +35,7 @@ export function IconButton(props: {
       hitSlop={0}
       feedback="dim"
       accessibilityRole={props.role ?? 'button'}
-      accessibilityLabel={props.accessibilityLabel}
+      accessibilityLabel={t(props.accessibilityLabel)}
       accessibilityState={
         props.role === 'switch'
           ? { checked: !!props.selected, disabled: props.disabled }

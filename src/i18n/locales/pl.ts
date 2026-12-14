@@ -513,6 +513,532 @@ const table: Record<string, string> = {
   Erase: 'Usuń',
   'There is no photo to erase from. Ask Sidekick about a photo, then tap “Brush over it”.':
     'Nie ma zdjęcia do edycji. Zapytaj Sidekicka o zdjęcie, a potem stuknij „Brush over it”.',
+  '1 day': '1 dzień',
+  '1 download takes about {size} on this phone. {free} is free.':
+    '1 pobrany plik zajmuje na tym telefonie około {size}. Wolne jest {free}.',
+  '1 memory': '1 wspomnienie',
+  '1 screen kept.': 'Zachowano 1 ekran.',
+  'A note needs some words.': 'Notatka musi zawierać jakiś tekst.',
+  'A one-time download of {size}; you can leave the app while it runs.':
+    'Jednorazowe pobieranie {size}; w trakcie możesz wyjść z aplikacji.',
+  'About 1 minute left': 'Zostało około 1 minuty',
+  'About {h} h {m} min left': 'Zostało około {h} godz. {m} min',
+  'About {n} minutes left': 'Zostało około {n} min',
+  'Action items are offered as follow-ups in Memory › To-dos; nothing is used until you approve it.':
+    'Zadania są proponowane jako przypomnienia w Pamięć › Do zrobienia; nic nie jest używane, dopóki tego nie zatwierdzisz.',
+  Add: 'Dodaj',
+  'Add Documents': 'Dodaj Dokumenty',
+  'Add Quick Settings tile': 'Dodaj kafelek do szybkich ustawień',
+  'Add a time for this reminder first.': 'Najpierw dodaj godzinę do tego przypomnienia.',
+  'Add an app (package name)': 'Dodaj aplikację (nazwa pakietu)',
+  'Add another folder': 'Dodaj kolejny folder',
+  'Add another photo folder': 'Dodaj kolejny folder ze zdjęciami',
+  'Add camera photos': 'Dodaj zdjęcia z aparatu',
+  'Add feed': 'Dodaj kanał',
+  'Add files': 'Dodaj pliki',
+  'Add files from Downloads': 'Dodaj pliki z Pobranych',
+  'Add home-screen widget': 'Dodaj widżet na ekran główny',
+  'Add one in Settings › Accessibility › Spoken Content › Voices.':
+    'Dodaj ją w Ustawienia › Dostępność › Zawartość mówiona › Głosy.',
+  'Add screenshots': 'Dodaj zrzuty ekranu',
+  'Address of your Home Assistant box': 'Adres Twojego urządzenia Home Assistant',
+  'Adds this routine': 'Dodaje tę rutynę',
+  'Agree and download ({size} GB)': 'Zgadzam się i pobieram ({size} GB)',
+  'Agreed to notes: what they say is remembered.':
+    'Zgodziła się na notatki: to, co mówi, jest zapamiętywane.',
+  Allow: 'Zezwól',
+  'Allow exact reminder times': 'Zezwól na dokładne godziny przypomnień',
+  'Allow location': 'Zezwól na lokalizację',
+  'Allow only some photos': 'Zezwól tylko na niektóre zdjęcia',
+  'Allow the rest': 'Zezwól na resztę',
+  'Allow ticked': 'Zezwól na zaznaczone',
+  'Allow {name}': 'Zezwól: {name}',
+  'Allow “Sidekick memory” in the phone’s settings':
+    'Zezwól na „Pamięć Sidekicka” w ustawieniach telefonu',
+  Allowed: 'Dozwolone',
+  'An assistant that sees and hears what you do, remembers it, and answers questions about it.':
+    'Asystent, który widzi i słyszy to, co robisz, zapamiętuje to i odpowiada na pytania.',
+  'An assistant you ask by voice or text. Show it a photo or tell it something, and it remembers and answers questions about it.':
+    'Asystent, którego pytasz głosem lub tekstem. Pokaż mu zdjęcie albo coś opowiedz, a zapamięta to i odpowie na pytania.',
+  'Anything to remember about {name}': 'Coś do zapamiętania o: {name}',
+  'Apple Home is blocked for Sidekick: allow it under Settings → Privacy & Security → HomeKit.':
+    'Apple Home jest zablokowane dla Sidekicka: zezwól w Ustawienia → Prywatność i bezpieczeństwo → HomeKit.',
+  'Apple Home: the first time you ask, iPhone asks whether Sidekick may use your home. Commands go from this iPhone to your accessories through Apple Home and nowhere else.':
+    'Apple Home: za pierwszym razem iPhone zapyta, czy Sidekick może używać Twojego domu. Polecenia trafiają z tego iPhone’a do akcesoriów przez Apple Home i nigdzie indziej.',
+  Approve: 'Zatwierdź',
+  'Apps that are never read': 'Aplikacje, które nigdy nie są odczytywane',
+  'Ask Sidekick to draw something and it makes the picture on this phone.':
+    'Poproś Sidekicka o narysowanie czegoś, a obraz powstanie na tym telefonie.',
+  'Ask about this': 'Zapytaj o to',
+  'Ask about, summarise or translate what is on your screen, from the tile, widget or voice':
+    'Zadawaj pytania o to, co jest na ekranie, streszczaj lub tłumacz – z kafelka, widżetu lub głosem',
+  'Ask “what’s on my screen?”, “summarise this” or “translate this”, pull out dates, addresses and tracking numbers, have a reply drafted, or hear a page read aloud, from the Read my screen tile, the widget or by voice, without making Sidekick your phone’s assistant. It only reads: it never taps, types or changes anything in other apps, takes no screenshots, and nothing leaves your phone.':
+    'Zapytaj „co jest na moim ekranie?”, „streść to” albo „przetłumacz to”, wyciągnij daty, adresy i numery przesyłek, każ przygotować odpowiedź lub przeczytać stronę na głos – z kafelka Czytaj mój ekran, widżetu lub głosem, bez ustawiania Sidekicka jako asystenta telefonu. Tylko czyta: nigdy niczego nie dotyka, nie wpisuje ani nie zmienia w innych aplikacjach, nie robi zrzutów ekranu i nic nie opuszcza telefonu.',
+  'Audio no longer kept': 'Dźwięk nie jest już przechowywany',
+  Available: 'Dostępne',
+  'Back 5 seconds': 'Cofnij o 5 sekund',
+  'Back to moment': 'Wróć do momentu',
+  'Back up now': 'Utwórz kopię teraz',
+  'Backed up to Google Drive.': 'Kopia zapisana na Dysku Google.',
+  'Backing up…': 'Tworzenie kopii…',
+  'Backup failed; see the chat.': 'Nie udało się utworzyć kopii; zobacz czat.',
+  'Being tracked': 'Śledzone',
+  'Brush over what to remove, a little wider than it, then tap Erase.':
+    'Zamaluj to, co chcesz usunąć, trochę szerzej, a potem dotknij Wymaż.',
+  'By downloading you agree to the terms below.': 'Pobierając, zgadzasz się na poniższe warunki.',
+  'Calendar permission was not given.': 'Nie udzielono zgody na kalendarz.',
+  'Captions could not start.': 'Nie udało się uruchomić napisów.',
+  'Checking…': 'Sprawdzanie…',
+  'Choose a folder for the export…': 'Wybierz folder dla eksportu…',
+  'Choose a screenshot': 'Wybierz zrzut ekranu',
+  'Choose in the screen that opened, then come back.': 'Wybierz na otwartym ekranie, a potem wróć.',
+  'Close captions': 'Zamknij napisy',
+  'Close this tip': 'Zamknij tę wskazówkę',
+  'Connected. Smart home is on.': 'Połączono. Inteligentny dom jest włączony.',
+  'Contacts permission was not given.': 'Nie udzielono zgody na kontakty.',
+  'Contrast: high': 'Kontrast: wysoki',
+  'Contrast: normal': 'Kontrast: normalny',
+  'Couldn’t keep that.': 'Nie udało się tego zachować.',
+  'Couldn’t open settings.': 'Nie udało się otworzyć ustawień.',
+  'Couldn’t open the calendar.': 'Nie udało się otworzyć kalendarza.',
+  'Couldn’t open the photo.': 'Nie udało się otworzyć zdjęcia.',
+  'Couldn’t open the picker.': 'Nie udało się otworzyć selektora.',
+  'Couldn’t read that time': 'Nie udało się odczytać tej godziny',
+  Delete: 'Usuń',
+  'Delete all': 'Usuń wszystko',
+  'Delete all screen memories': 'Usuń wszystkie wspomnienia z ekranu',
+  'Delete all screen memories?': 'Usunąć wszystkie wspomnienia z ekranu?',
+  'Delete memory': 'Usuń wspomnienie',
+  'Delete this note': 'Usuń tę notatkę',
+  'Delete this place?': 'Usunąć to miejsce?',
+  'Delete this row': 'Usuń ten wiersz',
+  'Delete {name}': 'Usuń: {name}',
+  'Delete {name} and everything they said': 'Usuń: {name} i wszystko, co powiedział(a)',
+  'Delete {name}?': 'Usunąć: {name}?',
+  Dismiss: 'Odrzuć',
+  'Done speaking': 'Koniec mówienia',
+  'Done: if it isn’t right, undo or brush a bit wider.':
+    'Gotowe: jeśli efekt nie jest dobry, cofnij lub zamaluj trochę szerzej.',
+  'Download now': 'Pobierz teraz',
+  'Download progress': 'Postęp pobierania',
+  'Download {size} now on mobile data, or wait for Wi-Fi?':
+    'Pobrać {size} teraz przez dane komórkowe czy poczekać na Wi-Fi?',
+  'Downloading the picture model': 'Pobieranie modelu obrazów',
+  'Downloading {name}': 'Pobieranie: {name}',
+  'Due {when}': 'Termin: {when}',
+  'Each chip is timed on your next question.':
+    'Każdy układ zostanie zmierzony przy Twoim następnym pytaniu.',
+  Edit: 'Edytuj',
+  Email: 'E-mail',
+  'English ⇄ {name}': 'Angielski ⇄ {name}',
+  'Erase more': 'Wymaż więcej',
+  'Every weekday at 8am brief me': 'W dni robocze o 8:00 zrób mi krótkie podsumowanie',
+  'Everything Sidekick did for you, newest first. Nothing is kept here while you are off the record.':
+    'Wszystko, co Sidekick dla Ciebie zrobił, od najnowszych. W trybie poufnym nic tu nie jest zapisywane.',
+  'Everything works with no internet, even in airplane mode. Only web search goes online, and only if you turn it on.':
+    'Wszystko działa bez internetu, nawet w trybie samolotowym. Online działa tylko wyszukiwanie w sieci, i tylko jeśli je włączysz.',
+  'Export everything first': 'Najpierw wyeksportuj wszystko',
+  'Export failed.': 'Eksport się nie udał.',
+  'Exported {n} files to “{folder}”.': 'Wyeksportowano pliki ({n}) do „{folder}”.',
+  'Filling it in…': 'Wypełnianie…',
+  'Find Sidekick under Downloaded apps or Installed apps and switch it on. If the switch is greyed out because Sidekick was installed from a file, open Sidekick’s App info, tap the three dots and choose Allow restricted settings, then try again.':
+    'Znajdź Sidekicka w Pobranych aplikacjach lub Zainstalowanych aplikacjach i włącz go. Jeśli przełącznik jest szary, bo Sidekick został zainstalowany z pliku, otwórz informacje o aplikacji Sidekick, dotknij trzech kropek, wybierz Zezwól na ustawienia z ograniczeniami i spróbuj ponownie.',
+  'Follow-ups': 'Przypomnienia',
+  'Forward 5 seconds': 'Do przodu o 5 sekund',
+  'Full screen': 'Pełny ekran',
+  'Get voice': 'Pobierz głos',
+  'Getting Sidekick ready': 'Przygotowywanie Sidekicka',
+  'Getting {name} speech ({mb} MB)': 'Pobieranie mowy: {name} ({mb} MB)',
+  'Has not agreed to notes. With consent mode on, what they say is not kept.':
+    'Nie zgodziła się na notatki. Przy włączonym trybie zgody to, co mówi, nie jest zapisywane.',
+  Hide: 'Ukryj',
+  'High contrast, off': 'Wysoki kontrast, wyłączony',
+  'High contrast, on': 'Wysoki kontrast, włączony',
+  'How Sidekick works': 'Jak działa Sidekick',
+  'If one of these is a person, rename them and they go back in the list.':
+    'Jeśli któryś z tych głosów to osoba, zmień jej nazwę, a wróci na listę.',
+  'Include in backups and Export everything':
+    'Uwzględnij w kopiach zapasowych i w Eksportuj wszystko',
+  'Is this {name}?': 'Czy to {name}?',
+  'It is switched on.': 'Jest włączona.',
+  "It's a small AI that runs on your phone, so it isn't an expert on deep specifics and can get things wrong. Check anything important.":
+    'To mała sztuczna inteligencja działająca na Twoim telefonie, więc nie jest ekspertem od szczegółów i może się mylić. Sprawdzaj wszystko, co ważne.',
+  'Its limits': 'Jej ograniczenia',
+  'Just freed {size} of old media.': 'Właśnie zwolniono {size} starych multimediów.',
+  'Keep less so it fits': 'Zachowaj mniej, aby się zmieściło',
+  'Keep screen memories for': 'Przechowuj wspomnienia z ekranu przez',
+  'Keep these captions as a note': 'Zachowaj te napisy jako notatkę',
+  'Kept in Notes': 'Zapisano w Notatkach',
+  'Kept in Sidekick since {when}; edit it, delete it or send it to a notes app.':
+    'Zapisana w Sidekicku od {when}; edytuj ją, usuń lub wyślij do aplikacji do notatek.',
+  'Keyboard settings': 'Ustawienia klawiatury',
+  Kind: 'Rodzaj',
+  'Language packs use {size} on this phone. {free} free.':
+    'Pakiety językowe zajmują na tym telefonie {size}. Wolne: {free}.',
+  'Larger text': 'Większy tekst',
+  'Last backup: {when}.': 'Ostatnia kopia: {when}.',
+  'Last heard {when}.': 'Ostatnio słyszano: {when}.',
+  'Less than a minute left': 'Zostało mniej niż minuta',
+  'Listening back…': 'Odsłuchiwanie…',
+  'Listening…': 'Słucham…',
+  'Load more': 'Wczytaj więcej',
+  'Location isn’t allowed for Sidekick yet.':
+    'Lokalizacja nie jest jeszcze dozwolona dla Sidekicka.',
+  'Location unknown. Allow location for Sidekick, start listening, then try again.':
+    'Nieznana lokalizacja. Zezwól Sidekickowi na lokalizację, zacznij nasłuchiwać i spróbuj ponownie.',
+  'Long-lived access token': 'Długoterminowy token dostępu',
+  'Long-press the home screen, tap Widgets and pick Sidekick.':
+    'Przytrzymaj ekran główny, dotknij Widżety i wybierz Sidekicka.',
+  'Make Sidekick the phone’s assistant': 'Ustaw Sidekicka jako asystenta telefonu',
+  'Make the token in Home Assistant: your profile, Security, Long-lived access tokens. The address and token are kept in this phone’s secure keystore and are not in exports or backups.':
+    'Utwórz token w Home Assistant: Twój profil, Bezpieczeństwo, Długoterminowe tokeny dostępu. Adres i token są przechowywane w bezpiecznym magazynie kluczy tego telefonu i nie trafiają do eksportów ani kopii zapasowych.',
+  'Memories ({n})': 'Wspomnienia ({n})',
+  'Messages and notifications': 'Wiadomości i powiadomienia',
+  'Music and video': 'Muzyka i wideo',
+  'Name, e.g. Work': 'Nazwa, np. Praca',
+  'Named automatically (they said their name).': 'Nazwana automatycznie (osoba podała swoje imię).',
+  'Needs a full https:// address.': 'Wymaga pełnego adresu https://.',
+  'Needs a full https:// address; not used.': 'Wymaga pełnego adresu https://; nie jest używany.',
+  'Needs: {needs}': 'Wymaga: {needs}',
+  'Never read, and never remembered. Starts with password managers, banks and payment, and health apps; remove any you want, add more by package name.':
+    'Nigdy nie są odczytywane ani zapamiętywane. Na początku: menedżery haseł, aplikacje bankowe i płatnicze oraz zdrowotne; usuń, które chcesz, dodaj kolejne po nazwie pakietu.',
+  'New name for {name}': 'Nowa nazwa dla: {name}',
+  'New note': 'Nowa notatka',
+  'New routine': 'Nowa rutyna',
+  'News feed address': 'Adres kanału wiadomości',
+  No: 'Nie',
+  'No account, no cloud. Nothing you say, show or type is sent to anyone.':
+    'Bez konta, bez chmury. Nic, co powiesz, pokażesz lub wpiszesz, nie jest nikomu wysyłane.',
+  'No apps yet.': 'Brak aplikacji.',
+  'No facts saved yet.': 'Brak zapisanych faktów.',
+  'No follow-ups yet.': 'Brak przypomnień.',
+  'No notes with those words.': 'Brak notatek z tymi słowami.',
+  'No notes yet.': 'Brak notatek.',
+  'No saved photos yet. Photos you ask about are kept here.':
+    'Brak zapisanych zdjęć. Zdjęcia, o które pytasz, są przechowywane tutaj.',
+  'No time': 'Brak godziny',
+  'No voices yet. They appear as Sidekick hears people.':
+    'Brak głosów. Pojawiają się, gdy Sidekick słyszy ludzi.',
+  'None yet.': 'Jeszcze brak.',
+  'Not allowed. The phone will not ask again: open its settings to allow it.':
+    'Niedozwolone. Telefon nie zapyta ponownie: otwórz jego ustawienia, aby zezwolić.',
+  'Not allowed. You can allow it later in Settings → Connections, or when you ask for it.':
+    'Niedozwolone. Możesz zezwolić później w Ustawienia → Połączenia albo gdy o to poprosisz.',
+  'Not available in this version of Sidekick.': 'Niedostępne w tej wersji Sidekicka.',
+  'Not available on this phone': 'Niedostępne na tym telefonie',
+  'Not backed up yet.': 'Jeszcze nie utworzono kopii.',
+  'Not found.': 'Nie znaleziono.',
+  'Not tracked yet': 'Jeszcze nie śledzone',
+  'Notes you write here or ask Sidekick to keep.':
+    'Notatki, które tu piszesz lub które Sidekick ma zachować.',
+  'Nothing kept yet. Share something to Sidekick from any app, or use a button above.':
+    'Nic jeszcze nie zachowano. Udostępnij coś Sidekickowi z dowolnej aplikacji lub użyj przycisku powyżej.',
+  'Nothing kept.': 'Nic nie zachowano.',
+  'Nothing remembered yet.': 'Jeszcze nic nie zapamiętano.',
+  'Nothing remembered yet. What Sidekick sees, hears or is told to remember shows up here, by day.':
+    'Jeszcze nic nie zapamiętano. To, co Sidekick widzi, słyszy lub ma zapamiętać, pojawi się tu, dzień po dniu.',
+  'Nothing to allow: it opens your email app.': 'Nic do zezwolenia: otwiera aplikację pocztową.',
+  'Nothing to allow: it opens your music app.': 'Nic do zezwolenia: otwiera aplikację muzyczną.',
+  'Nothing to allow: the phone starts the call after you confirm.':
+    'Nic do zezwolenia: telefon rozpocznie połączenie po Twoim potwierdzeniu.',
+  'Nothing yet. Ask Sidekick to add an event or set an alarm and it shows here.':
+    'Jeszcze nic. Poproś Sidekicka o dodanie wydarzenia lub ustawienie budzika, a pojawi się tutaj.',
+  'Nothing yet. When you say e.g. “{name}, can you send the report by Friday?” it shows here.':
+    'Jeszcze nic. Gdy powiesz np. „{name}, możesz wysłać raport do piątku?”, pojawi się tutaj.',
+  'Notifications are off for Sidekick, so results show only in the chat.':
+    'Powiadomienia są wyłączone dla Sidekicka, więc wyniki pokażą się tylko w czacie.',
+  'Notifications are off for Sidekick, so this reminder will not alert you.':
+    'Powiadomienia są wyłączone dla Sidekicka, więc to przypomnienie Cię nie powiadomi.',
+  OK: 'OK',
+  'Off by default, with its own agreement. When on, Sidekick keeps the text of what you look at, encrypted on this phone, so you can ask “what was that article I read about …?” or “what was that number?”. Passwords, codes and card numbers are never kept.':
+    'Domyślnie wyłączone, z osobną zgodą. Po włączeniu Sidekick zapisuje tekst tego, na co patrzysz, zaszyfrowany na tym telefonie, abyś mógł zapytać „co to był za artykuł o …?” albo „jaki to był numer?”. Hasła, kody i numery kart nigdy nie są zapisywane.',
+  'Off the record: shown here only, and can’t be kept.':
+    'Poufne: widoczne tylko tutaj i nie można ich zachować.',
+  'Off. Nothing is read.': 'Wyłączone. Nic nie jest odczytywane.',
+  'Off: screen memories stay on this phone only. On: they go into Drive backups and exports like everything else.':
+    'Wyłączone: wspomnienia z ekranu zostają tylko na tym telefonie. Włączone: trafiają do kopii na Dysku i eksportów jak wszystko inne.',
+  'Off: turn on “Back up to Google Drive” in Connections.':
+    'Wyłączone: włącz „Kopia na Dysku Google” w Połączeniach.',
+  'Offline knowledge uses {size} on this phone. {free} free.':
+    'Wiedza offline zajmuje na tym telefonie {size}. Wolne: {free}.',
+  'Offline packs are not on the iPhone yet.': 'Pakietów offline nie ma jeszcze na iPhone’ie.',
+  'On iPhone the speakers can’t be told apart, and captions stop when you leave this screen.':
+    'Na iPhonie nie rozróżnia się mówców, a napisy zatrzymują się po opuszczeniu tego ekranu.',
+  'On iPhone: {list}': 'Na iPhonie: {list}',
+  'On. Sidekick reads the text on your screen only when you ask.':
+    'Włączone. Sidekick czyta tekst na ekranie tylko wtedy, gdy o to poprosisz.',
+  'Only kept facts are used in answers.': 'W odpowiedziach używane są tylko zachowane fakty.',
+  Open: 'Otwórz',
+  'Open Android’s Accessibility settings': 'Otwórz ustawienia ułatwień dostępu Androida',
+  'Open full screen': 'Otwórz na pełnym ekranie',
+  'Open in {app}': 'Otwórz w: {app}',
+  'Open notes': 'Otwórz notatki',
+  'Open phone settings': 'Otwórz ustawienia telefonu',
+  'Open settings': 'Otwórz ustawienia',
+  'Open storage settings': 'Otwórz ustawienia pamięci',
+  'Opens a draft in your email app, with only the app version and phone model added.':
+    'Otwiera szkic w aplikacji pocztowej, z dodaną tylko wersją aplikacji i modelem telefonu.',
+  'Opens it in its app': 'Otwiera to w odpowiedniej aplikacji',
+  'Opens the choices': 'Otwiera opcje',
+  'Optional files that let Sidekick look things up without the internet, and quickly with it. Nothing is downloaded until you tap Download. They are used only on this phone.':
+    'Opcjonalne pliki, dzięki którym Sidekick wyszukuje informacje bez internetu, a z internetem szybciej. Nic nie jest pobierane, dopóki nie dotkniesz Pobierz. Są używane tylko na tym telefonie.',
+  'Otherwise Android may deliver reminders late.':
+    'W przeciwnym razie Android może dostarczać przypomnienia z opóźnieniem.',
+  'Paste the token': 'Wklej token',
+  'Paste what I copied': 'Wklej skopiowane',
+  Pause: 'Pauza',
+  'Pause 1 hour': 'Wstrzymaj na 1 godzinę',
+  'Pause 15 minutes': 'Wstrzymaj na 15 minut',
+  'Pause listening here': 'Wstrzymaj nasłuchiwanie tutaj',
+  'Paused. Nothing is read until you resume.':
+    'Wstrzymano. Nic nie jest odczytywane, dopóki nie wznowisz.',
+  'Phone assistant settings': 'Ustawienia asystenta telefonu',
+  'Phone calls': 'Połączenia telefoniczne',
+  'Photo no longer kept': 'Zdjęcie nie jest już przechowywane',
+  'Photo. Drag over what to remove.': 'Zdjęcie. Przeciągnij palcem po tym, co chcesz usunąć.',
+  'Pick a picture or a screenshot.': 'Wybierz obraz lub zrzut ekranu.',
+  Play: 'Odtwórz',
+  'Play the recording': 'Odtwórz nagranie',
+  'Press and hold any setting to ask about it.':
+    'Przytrzymaj dowolne ustawienie, aby o nie zapytać.',
+  'Pull down Quick Settings, tap the pencil and drag “Ask Sidekick” in.':
+    'Rozwiń szybkie ustawienia, dotknij ołówka i przeciągnij „Zapytaj Sidekicka”.',
+  'Read the screen text': 'Czytaj tekst z ekranu',
+  'Read them again now': 'Przeczytaj ponownie teraz',
+  'Reading calendar': 'Odczytywanie kalendarza',
+  'Reading contacts': 'Odczytywanie kontaktów',
+  'Reading the clipboard is off. Turn it on in Settings, Connections.':
+    'Odczyt schowka jest wyłączony. Włącz go w Ustawieniach, Połączenia.',
+  'Recommended for this phone: {model}': 'Zalecane dla tego telefonu: {model}',
+  Reject: 'Odrzuć',
+  'Remember what I see on screen': 'Zapamiętuj to, co widzę na ekranie',
+  "Remembering what you saw and heard, reminders, drafting messages and emails, and telling you about what's in front of you.":
+    'Zapamiętywanie tego, co widziałeś i słyszałeś, przypomnienia, szkice wiadomości i e-maili oraz opisywanie tego, co masz przed sobą.',
+  "Remembering what you told it and showed it, reminders, calendar events, and telling you about what's in your photos.":
+    'Zapamiętywanie tego, co mu powiedziałeś i pokazałeś, przypomnienia, wydarzenia w kalendarzu i opisywanie tego, co jest na Twoich zdjęciach.',
+  Remove: 'Usuń',
+  'Remove file {name}': 'Usuń plik {name}',
+  'Remove folder {name}': 'Usuń folder {name}',
+  'Remove from this phone': 'Usuń z tego telefonu',
+  'Remove photo folder {name}': 'Usuń folder ze zdjęciami {name}',
+  Rename: 'Zmień nazwę',
+  'Rename {name}': 'Zmień nazwę: {name}',
+  Resume: 'Wznów',
+  Routine: 'Rutyna',
+  'Runs on your phone, with no account and no tracking.':
+    'Działa na Twoim telefonie, bez konta i bez śledzenia.',
+  'Save and check': 'Zapisz i sprawdź',
+  'Save notes': 'Zapisz notatki',
+  'Save wake word': 'Zapisz słowo aktywujące',
+  'Saved (type to replace)': 'Zapisano (wpisz, aby zastąpić)',
+  'Saved.': 'Zapisano.',
+  'Say it': 'Powiedz',
+  'Say “remember that…” to save a fact.': 'Powiedz „zapamiętaj, że…”, aby zapisać fakt.',
+  'Say “this is home” where you are to name a place.':
+    'Powiedz „to jest dom” tam, gdzie jesteś, aby nazwać miejsce.',
+  'Says it again': 'Mówi to jeszcze raz',
+  'Screen memory': 'Pamięć ekranu',
+  'SearXNG server address': 'Adres serwera SearXNG',
+  'Search notes': 'Szukaj w notatkach',
+  'Send feedback': 'Wyślij opinię',
+  Show: 'Pokaż',
+  'Show more': 'Pokaż więcej',
+  'Showing what the microphone hears. Switch to what the phone plays':
+    'Pokazuje to, co słyszy mikrofon. Przełącz na dźwięk odtwarzany przez telefon',
+  'Showing what the phone plays. Switch to the microphone':
+    'Pokazuje dźwięk odtwarzany przez telefon. Przełącz na mikrofon',
+  'Sidekick doesn’t know your voice yet; it learns it from your next spoken questions.':
+    'Sidekick nie zna jeszcze Twojego głosu; nauczy się go z Twoich kolejnych pytań mówionych.',
+  'Sidekick hit a problem on this screen. Nothing you saved is lost.':
+    'Sidekick napotkał problem na tym ekranie. Nic, co zapisano, nie zostało utracone.',
+  'Sidekick is locked': 'Sidekick jest zablokowany',
+  'Sidekick is ready: choose above, then it opens.':
+    'Sidekick jest gotowy: wybierz powyżej, a się otworzy.',
+  'Sidekick is your phone’s assistant.': 'Sidekick jest asystentem Twojego telefonu.',
+  'Sidekick needs {size} more free space on this phone.':
+    'Sidekick potrzebuje jeszcze {size} wolnego miejsca na tym telefonie.',
+  'Sidekick uses {used} · {free} free on the phone':
+    'Sidekick zajmuje {used} · wolne na telefonie: {free}',
+  'Smaller text': 'Mniejszy tekst',
+  Someone: 'Ktoś',
+  'Something to keep': 'Coś do zachowania',
+  'Something went wrong': 'Coś poszło nie tak',
+  'Source: microphone': 'Źródło: mikrofon',
+  'Source: phone audio': 'Źródło: dźwięk z telefonu',
+  'Speak English': 'Mów po angielsku',
+  'Speak {name}': 'Mów w języku: {name}',
+  Start: 'Start',
+  'Start again from the suggested list': 'Zacznij od nowa od proponowanej listy',
+  'Start subtitles': 'Uruchom napisy',
+  'Start with when: "Every day at 6pm …", "Whenever Sam messages me, …" or "When a notification about my parcel arrives, …".':
+    'Zacznij od tego, kiedy: „Codziennie o 18 …”, „Gdy Sam do mnie napisze, …” lub „Gdy przyjdzie powiadomienie o mojej paczce, …”.',
+  'Starting…': 'Uruchamianie…',
+  'Stop excluding {app}': 'Przestań wykluczać: {app}',
+  'Stop subtitles': 'Zatrzymaj napisy',
+  'Stop the recording': 'Zatrzymaj nagranie',
+  'Storage used by kind': 'Użycie pamięci według rodzaju',
+  'Subtitles are off.': 'Napisy są wyłączone.',
+  'Subtitles could not start. Tap Start to try again.':
+    'Nie udało się uruchomić napisów. Dotknij Start, aby spróbować ponownie.',
+  'Suggested (approve, edit or dismiss)': 'Propozycje (zatwierdź, edytuj lub odrzuć)',
+  'Suggested from what you said (only used once you approve)':
+    'Zaproponowano na podstawie Twoich słów (używane dopiero po zatwierdzeniu)',
+  'Suggested {kind}': 'Propozycja: {kind}',
+  'Switch lights, heating and other devices by asking, through Apple Home on this iPhone, or through your own Home Assistant box on your Wi-Fi (the box is used when you enter one).':
+    'Steruj światłem, ogrzewaniem i innymi urządzeniami na polecenie – przez Apple Home na tym iPhonie lub przez własne urządzenie Home Assistant w Twojej sieci Wi-Fi (urządzenie jest używane, gdy je podasz).',
+  'Switch lights, heating and other devices by asking, through your own Home Assistant box on your Wi-Fi.':
+    'Steruj światłem, ogrzewaniem i innymi urządzeniami na polecenie – przez własne urządzenie Home Assistant w Twojej sieci Wi-Fi.',
+  'Switch on “Sidekick voice typing” in the list that opens.':
+    'Włącz „Pisanie głosowe Sidekicka” na otwartej liście.',
+  'Take back in phone settings': 'Cofnij w ustawieniach telefonu',
+  'Tap one to add it.': 'Dotknij jednej, aby ją dodać.',
+  'That is not an address. Use the one you open Home Assistant with in your browser.':
+    'To nie jest adres. Użyj tego, pod którym otwierasz Home Assistant w przeglądarce.',
+  'The address and token were removed from this phone.':
+    'Adres i token zostały usunięte z tego telefonu.',
+  'The lines were deleted.': 'Wiersze zostały usunięte.',
+  'The passphrase could not be kept on this phone.':
+    'Nie udało się zachować hasła na tym telefonie.',
+  'The picture model is on this phone ({size} GB).':
+    'Model obrazów jest na tym telefonie ({size} GB).',
+  'The wake word can\'t be empty. Keeping "{word}".':
+    'Słowo aktywujące nie może być puste. Zostaje „{word}”.',
+  'The {name} voice isn’t downloaded, so it can’t be spoken offline. Translations are still shown.':
+    'Głos „{name}” nie jest pobrany, więc nie można go odtwarzać offline. Tłumaczenia są nadal wyświetlane.',
+  'There is nothing copied.': 'Nic nie skopiowano.',
+  'These backups are not encrypted and can’t be restored in the app. Set a passphrase under Backup and restore to change that.':
+    'Te kopie nie są szyfrowane i nie można ich przywrócić w aplikacji. Ustaw hasło w Kopia zapasowa i przywracanie, aby to zmienić.',
+  'They do not fit.': 'Nie mieszczą się.',
+  'Things they say about themselves (“I live in Leeds”) are suggested here.':
+    'To, co osoba mówi o sobie („mieszkam w Leeds”), jest tu proponowane.',
+  'Things you share, copy, pick as a screenshot or say are kept on this phone. Ask about them in the chat. Dates in them can become reminders you approve here.':
+    'To, co udostępniasz, kopiujesz, wybierasz jako zrzut ekranu lub mówisz, jest przechowywane na tym telefonie. Pytaj o to na czacie. Daty w tych treściach mogą stać się przypomnieniami, które tu zatwierdzasz.',
+  'This can’t be undone.': 'Tej operacji nie można cofnąć.',
+  'This iPhone can’t hear {name} offline. You can still speak; your words are shown and spoken in {name}.':
+    'Ten iPhone nie rozumie języka „{name}” offline. Nadal możesz mówić; Twoje słowa są wyświetlane i odczytywane w języku „{name}”.',
+  'This note was deleted.': 'Ta notatka została usunięta.',
+  'This person was deleted.': 'Ta osoba została usunięta.',
+  'This phone': 'Ten telefon',
+  'This phone has no {name} voice, so translations are shown but not spoken.':
+    'Ten telefon nie ma głosu dla języka „{name}”, więc tłumaczenia są wyświetlane, ale nie odczytywane.',
+  'Tick what you want. The phone asks about each one only when you tap Allow. Anything else asks the first time you need it. Every time Sidekick uses another app, a card asks first; you can change that in Settings.':
+    'Zaznacz, czego chcesz. Telefon pyta o każdą pozycję dopiero po dotknięciu Zezwól. Pozostałe pytają przy pierwszej potrzebie. Za każdym razem, gdy Sidekick używa innej aplikacji, najpierw pyta karta; możesz to zmienić w Ustawieniach.',
+  Title: 'Tytuł',
+  'To hear {name}, Sidekick needs a {mb} MB download once (then it works offline). You can still speak; they can reply after it is in.':
+    'Aby rozumieć język „{name}”, Sidekick potrzebuje jednorazowego pobrania {mb} MB (potem działa offline). Nadal możesz mówić; rozmówca odpowie, gdy pobieranie się skończy.',
+  'To-dos and reminders': 'Zadania i przypomnienia',
+  'Together your choices use about {total} in the long run (anything kept for ever counted for a year); {room} is free for them.':
+    'Twoje wybory razem zajmą w dłuższym czasie około {total} (to, co przechowywane na zawsze, liczy się jako rok); wolne jest {room}.',
+  'Translating text needs nothing: Sidekick does it itself. Interpreting a conversation needs a speech model for the other person’s language. Languages that share a model are one download, and the phone’s own voice for a language is installed separately.':
+    'Tłumaczenie tekstu niczego nie wymaga: Sidekick robi to sam. Tłumaczenie rozmowy wymaga modelu mowy dla języka rozmówcy. Języki o wspólnym modelu to jedno pobranie, a własny głos telefonu dla danego języka instaluje się osobno.',
+  'Translating…': 'Tłumaczenie…',
+  'Turn an app off and Sidekick never reads, keeps or summarises its notifications, and cannot reply to or clear them. Notifications an app marks as private on the lock screen, and authenticator and password apps, are left alone. Apps appear here after they first post a notification.':
+    'Wyłącz aplikację, a Sidekick nigdy nie będzie czytać, zapisywać ani streszczać jej powiadomień ani na nie odpowiadać czy je usuwać. Powiadomienia oznaczone przez aplikację jako prywatne na ekranie blokady oraz aplikacje uwierzytelniające i do haseł są pomijane. Aplikacje pojawiają się tu po wysłaniu pierwszego powiadomienia.',
+  'Turn on': 'Włącz',
+  'Turn on voice typing keyboard': 'Włącz klawiaturę do pisania głosowego',
+  'Type {word} to confirm': 'Wpisz {word}, aby potwierdzić',
+  Undo: 'Cofnij',
+  Unlock: 'Odblokuj',
+  'Up to {n} feeds.': 'Maksymalnie kanałów: {n}.',
+  'Use all Recommended values': 'Użyj wszystkich zalecanych wartości',
+  'Use contact {name}': 'Użyj kontaktu {name}',
+  'Use {name}': 'Użyj: {name}',
+  'Version {v}': 'Wersja {v}',
+  'Video position': 'Pozycja filmu',
+  'Wait for Wi-Fi': 'Poczekaj na Wi-Fi',
+  'Waiting for Wi-Fi…': 'Oczekiwanie na Wi-Fi…',
+  'Waiting for an internet connection…': 'Oczekiwanie na połączenie z internetem…',
+  'Waiting for sound…': 'Oczekiwanie na dźwięk…',
+  'Waiting for you to turn it on in Android’s Accessibility settings.':
+    'Czekam, aż włączysz to w ustawieniach ułatwień dostępu Androida.',
+  'Wake word set to "{word}".': 'Słowo aktywujące ustawione na „{word}”.',
+  What: 'Co',
+  'What Sidekick does': 'Co robi Sidekick',
+  'What is sent: your command, or a request for your device list, with the access token, to the address below and nowhere else. Nothing goes to any cloud. Unlocking a door, disarming an alarm or opening a garage always asks you to confirm first.':
+    'Co jest wysyłane: Twoje polecenie lub prośba o listę urządzeń, wraz z tokenem dostępu, na adres poniżej i nigdzie indziej. Nic nie trafia do żadnej chmury. Odblokowanie drzwi, wyłączenie alarmu czy otwarcie garażu zawsze najpierw wymaga Twojego potwierdzenia.',
+  "What it's good at": 'W czym jest dobry',
+  'What should Sidekick be able to use?': 'Z czego ma móc korzystać Sidekick?',
+  'What the camera saw': 'Co zobaczył aparat',
+  'When, e.g. “next Tuesday at 3” (optional)': 'Kiedy, np. „w przyszły wtorek o 15” (opcjonalnie)',
+  'While it is on, Android shows a notice that the service can see what is on your screen, and Sidekick shows a notification with a Pause button. Some apps hide their text from every app that is not a screen reader; Sidekick cannot read those.':
+    'Gdy jest włączone, Android pokazuje komunikat, że usługa widzi to, co jest na ekranie, a Sidekick pokazuje powiadomienie z przyciskiem Pauza. Niektóre aplikacje ukrywają swój tekst przed każdą aplikacją, która nie jest czytnikiem ekranu; Sidekick ich nie odczyta.',
+  'Wikipedia text is CC BY-SA 4.0; news headlines from GDELT (gdeltproject.org) link to the publisher.':
+    'Tekst Wikipedii jest na licencji CC BY-SA 4.0; nagłówki wiadomości z GDELT (gdeltproject.org) prowadzą do wydawcy.',
+  'Working out time left…': 'Obliczanie pozostałego czasu…',
+  'Works offline': 'Działa offline',
+  'Write a note': 'Napisz notatkę',
+  'Write something to keep': 'Napisz coś do zachowania',
+  Yes: 'Tak',
+  You: 'Ty',
+  'You are off the record, so nothing can be kept right now.':
+    'Jesteś w trybie poufnym, więc teraz nic nie można zachować.',
+  'Your data stays on your phone': 'Twoje dane zostają na telefonie',
+  'Your iPhone has its own on-device speech and voices. Translating text needs nothing to download. Add a language’s dictation under Settings → General → Keyboard → Dictation and its voice under Accessibility → Spoken Content.':
+    'Twój iPhone ma własne rozpoznawanie mowy i głosy na urządzeniu. Tłumaczenie tekstu nie wymaga pobierania. Dodaj dyktowanie danego języka w Ustawienia → Ogólne → Klawiatura → Dyktowanie, a jego głos w Dostępność → Zawartość mówiona.',
+  'Your phone blocks this (Advanced Protection or a restriction), so it cannot be turned on.':
+    'Telefon to blokuje (Zaawansowana ochrona lub ograniczenie), więc nie można tego włączyć.',
+  'Your places': 'Twoje miejsca',
+  'Your routines ({n} of {max})': 'Twoje rutyny ({n} z {max})',
+  'agreed to notes': 'zgoda na notatki',
+  'build {n}': 'kompilacja {n}',
+  'call someone after you confirm on a card': 'zadzwonić do kogoś po potwierdzeniu na karcie',
+  'failed.': 'nie powiodło się.',
+  'failed:': 'nie powiodło się:',
+  fast: 'szybki',
+  'find a number or email when you say a name': 'znaleźć numer lub e-mail, gdy podasz imię',
+  'find and show photos when you ask': 'znaleźć i pokazać zdjęcia na Twoją prośbę',
+  'last ran {when}': 'ostatnio uruchomiona {when}',
+  medium: 'średni',
+  'not available': 'niedostępne',
+  paused: 'wstrzymana',
+  photo: 'zdjęcie',
+  'play songs and videos in your music apps':
+    'odtwarzać utwory i filmy w Twoich aplikacjach muzycznych',
+  'read what you missed and answer messages after you confirm; show reminders':
+    'przeczytać to, co przegapiłeś, odpowiadać na wiadomości po potwierdzeniu i pokazywać przypomnienia',
+  'say where you are and what is near': 'powiedzieć, gdzie jesteś i co jest w pobliżu',
+  selected: 'wybrane',
+  slower: 'wolniejszy',
+  'tell you what is coming up and add events after you confirm':
+    'powiedzieć, co się zbliża, i dodawać wydarzenia po potwierdzeniu',
+  to: 'do',
+  'write an email in your email app, ready for you to send':
+    'napisać e-mail w aplikacji pocztowej, gotowy do wysłania',
+  '{name} is forgotten. This can’t be undone.':
+    '{name} zostanie zapomniane. Tej operacji nie można cofnąć.',
+  '{notes} notes, {files} passages read, {events} events, {notifications} notifications kept.':
+    'Notatki: {notes}, odczytane fragmenty: {files}, wydarzenia: {events}, zachowane powiadomienia: {notifications}.',
+  '{n} days': '{n} dni',
+  '{n} downloads take about {size} on this phone. {free} is free.':
+    'Pobrane pliki ({n}) zajmują na tym telefonie około {size}. Wolne jest {free}.',
+  '{n} kept screens will be deleted from this phone. This can’t be undone.':
+    'Zachowane ekrany ({n}) zostaną usunięte z tego telefonu. Tej operacji nie można cofnąć.',
+  '{n} lines': 'wiersze: {n}',
+  '{n} memories': 'Wspomnienia: {n}',
+  '{n} passages read.': 'Odczytane fragmenty: {n}.',
+  '{n} positions kept.': 'Zachowane pozycje: {n}.',
+  '{n} screens kept.': 'Zachowane ekrany: {n}.',
+  '{phone} · {speed} for AI': '{phone} · {speed} dla AI',
+  '"{word}" can\'t be used as a wake word (unsupported letters). Keeping "{kept}".':
+    '„{word}” nie może być słowem aktywującym (nieobsługiwane litery). Zostaje „{kept}”.',
+  'App password': 'Hasło aplikacji',
+  'Ask Sidekick to read your newest mail, find a message, or write a draft, using your own mailbox.':
+    'Poproś Sidekicka, by przeczytał twoją najnowszą pocztę, znalazł wiadomość lub napisał szkic, korzystając z twojej skrzynki.',
+  'Connected. Mail is on: ask about your mail in the chat.':
+    'Połączono. Poczta jest włączona: pytaj o pocztę w czacie.',
+  'Incoming mail server (IMAP)': 'Serwer poczty przychodzącej (IMAP)',
+  'Mail works on Android only for now: this phone cannot connect a mailbox.':
+    'Poczta działa na razie tylko na Androidzie: ten telefon nie może połączyć skrzynki.',
+  'Outgoing mail server (SMTP), if different': 'Serwer poczty wychodzącej (SMTP), jeśli inny',
+  'Paste the app password': 'Wklej hasło aplikacji',
+  'Sidekick connects to the servers you type below and to nothing else, always encrypted, and only while you ask. Your mail is read on this phone and is not kept; the password stays in the secure keystore, not in exports or backups. Nothing is sent or saved to your mailbox until you tap Send or Save to Drafts on the card showing the mail.':
+    'Sidekick łączy się tylko z serwerami wpisanymi poniżej, zawsze szyfrowanym połączeniem i tylko wtedy, gdy o to poprosisz. Poczta jest czytana na tym telefonie i nie jest zapisywana; hasło zostaje w bezpiecznym magazynie kluczy, nie w eksportach ani kopiach. Nic nie jest wysyłane ani zapisywane w skrzynce, dopóki nie dotkniesz Wyślij lub Zapisz w szkicach na karcie z pocztą.',
+  'The mail settings and password were removed from this phone.':
+    'Ustawienia poczty i hasło zostały usunięte z tego telefonu.',
+  'Use an app password made in your mail account’s security page, not your main password. Port 993 (SSL/TLS) is used for incoming mail unless you add another, such as imap.example.org:993; outgoing uses 465, or add :587 for STARTTLS.':
+    'Użyj hasła aplikacji utworzonego na stronie zabezpieczeń konta pocztowego, a nie hasła głównego. Dla poczty przychodzącej używany jest port 993 (SSL/TLS), chyba że dodasz inny, np. imap.example.org:993; wychodząca używa 465, albo dodaj :587 dla STARTTLS.',
+  'User name': 'Nazwa użytkownika',
+  'your email address': 'twój adres e-mail',
 };
 
 export default table;

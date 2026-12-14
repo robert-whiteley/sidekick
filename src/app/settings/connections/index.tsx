@@ -14,6 +14,7 @@ import { useSettings } from '@/features/settings/useSettings';
 import { ChoiceRow, NavRow, Row, Section } from '@/features/settings/ui';
 import { integrationAvailability } from '@/features/settings/connections-logic';
 import { AccessRow } from '@/features/settings/AccessRow';
+import { t } from '@/i18n';
 
 export default function ConnectionsSettings() {
   const [profile] = useState(() => readDeviceProfile());
@@ -73,10 +74,12 @@ export default function ConnectionsSettings() {
                 !a.available
                   ? a.why
                   : a.only
-                    ? `On iPhone: ${i.switches
-                        .filter((s) => a.only!.includes(s.id))
-                        .map((s) => s.label.replace(/ \(.*\)$/, '').toLowerCase())
-                        .join(', ')}`
+                    ? t('On iPhone: {list}', {
+                        list: i.switches
+                          .filter((s) => a.only!.includes(s.id))
+                          .map((s) => s.label.replace(/ \(.*\)$/, '').toLowerCase())
+                          .join(', '),
+                      })
                     : profile.platform === 'ios'
                       ? (i.descriptionIphone ?? i.description)
                       : i.description

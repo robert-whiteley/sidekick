@@ -23,6 +23,7 @@ import {
   type UpdateState,
 } from '@/engine/model-updates';
 import { getSettings, updateSettings } from '@/engine/settings';
+import { t } from '@/i18n';
 
 const POLICIES: { id: UpdatePolicy; label: string }[] = [
   { id: 'auto', label: 'Automatic (Recommended)' },
@@ -72,7 +73,7 @@ export default function ModelsScreen() {
       {line ? <AppText tone="primary">{line}</AppText> : null}
       <Section title="Recommended">
         <Option
-          title={`Recommended for this phone: ${catalogModel(rec).label}`}
+          title={t('Recommended for this phone: {model}', { model: catalogModel(rec).label })}
           on={choice === 'recommended'}
           onPress={() => pick('recommended')}
         />

@@ -21,6 +21,7 @@ import { currentSpace } from '@/engine/storage-guard';
 import { formatBytes } from '@/engine/storage';
 import { AppText, Button, ListRow, ProgressBar, showDialog } from '@/ui';
 import type { VoiceState } from '@/engine/interpreter-logic';
+import { t } from '@/i18n';
 
 /**
  * Settings → Assistant → Language packs: every language Sidekick can interpret, what it needs on
@@ -59,12 +60,19 @@ export default function LanguagePacksScreen() {
     <Page title={pageText('languagePacks').label}>
       <AppText variant="bodySmall" tone="muted">
         {ios
-          ? 'Your iPhone has its own on-device speech and voices. Translating text needs nothing to download. Add a language’s dictation under Settings → General → Keyboard → Dictation and its voice under Accessibility → Spoken Content.'
-          : 'Translating text needs nothing: Sidekick does it itself. Interpreting a conversation needs a speech model for the other person’s language. Languages that share a model are one download, and the phone’s own voice for a language is installed separately.'}
+          ? t(
+              'Your iPhone has its own on-device speech and voices. Translating text needs nothing to download. Add a language’s dictation under Settings → General → Keyboard → Dictation and its voice under Accessibility → Spoken Content.',
+            )
+          : t(
+              'Translating text needs nothing: Sidekick does it itself. Interpreting a conversation needs a speech model for the other person’s language. Languages that share a model are one download, and the phone’s own voice for a language is installed separately.',
+            )}
       </AppText>
       {ios ? null : (
         <AppText variant="body">
-          {`Language packs use ${formatBytes(packsStorage())} on this phone. ${formatBytes(currentSpace().free)} free.`}
+          {t('Language packs use {size} on this phone. {free} free.', {
+            size: formatBytes(packsStorage()),
+            free: formatBytes(currentSpace().free),
+          })}
         </AppText>
       )}
       <Section title="When you travel">
@@ -144,7 +152,7 @@ function PackListRow({ r, voice }: { r: PackRow; voice: VoiceState | undefined }
     <>
       <ListRow title={title} supporting={supporting} trailing={action} />
       {r.phase === 'downloading' ? (
-        <ProgressBar fraction={r.fraction} label={`Downloading ${pack.name}`} />
+        <ProgressBar fraction={r.fraction} label={t('Downloading {name}', { name: pack.name })} />
       ) : null}
     </>
   );

@@ -6,6 +6,7 @@ import { Button, confirm, formatTime, Section, styles } from './ui';
 
 import { who } from '@/features/memory/timeline-logic';
 import { AppText, TextButton } from '@/ui';
+import { t } from '@/i18n';
 
 export { who };
 
@@ -19,7 +20,7 @@ export function MemorySection(props: {
     <Section title="Memory">
       {props.moments.length === 0 && (
         <AppText variant="bodySmall" tone="muted">
-          Nothing remembered yet.
+          {t('Nothing remembered yet.')}
         </AppText>
       )}
       {props.moments.map((m) => (
@@ -28,7 +29,7 @@ export function MemorySection(props: {
             <AppText variant="bodySmall" tone="muted" style={styles.flex}>
               {formatTime(m.at)} · {who(m)}
               {m.place ? ` · ${m.place}` : ''}
-              {m.photoPath ? ' · photo' : ''}
+              {m.photoPath ? ` · ${t('photo')}` : ''}
             </AppText>
             <TextButton
               title="Delete"
@@ -42,7 +43,7 @@ export function MemorySection(props: {
                   },
                 )
               }
-              accessibilityLabel="Delete memory"
+              accessibilityLabel={t('Delete memory')}
               danger
             />
           </View>

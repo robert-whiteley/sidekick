@@ -139,8 +139,8 @@ export function ErrorBoundary(props: { error: Error; retry: () => Promise<void> 
   }, [props.error]);
   return (
     <View style={[boundary.page, { backgroundColor: c.bg }]}>
-      <AppText variant="title">Something went wrong</AppText>
-      <AppText>Sidekick hit a problem on this screen. Nothing you saved is lost.</AppText>
+      <AppText variant="title">{t('Something went wrong')}</AppText>
+      <AppText>{t('Sidekick hit a problem on this screen. Nothing you saved is lost.')}</AppText>
       <Button title={t('Try again')} variant="filled" onPress={() => void props.retry()} />
     </View>
   );

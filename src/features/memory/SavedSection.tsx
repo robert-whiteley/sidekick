@@ -3,6 +3,7 @@ import { Image, StyleSheet, View } from 'react-native';
 import { formatTime, Section } from '@/features/settings/ui';
 import type { Moment } from '@/memory/store';
 import { AppText, radius, space } from '@/ui';
+import { t } from '@/i18n';
 
 /** Photos and frames Sidekick kept, newest first. */
 export function SavedSection({ moments }: { moments: Moment[] }) {
@@ -11,7 +12,7 @@ export function SavedSection({ moments }: { moments: Moment[] }) {
     <Section title="Saved">
       {photos.length === 0 && (
         <AppText variant="bodySmall" tone="muted">
-          No saved photos yet. Photos you ask about are kept here.
+          {t('No saved photos yet. Photos you ask about are kept here.')}
         </AppText>
       )}
       <View style={local.grid}>

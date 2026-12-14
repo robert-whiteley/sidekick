@@ -8,6 +8,7 @@ import { Button, confirm, formatTime, Section, styles } from '@/features/setting
 import { hrefOf, openItem } from '@/integrations/open-item';
 import { deleteActivityRow, searchActivity } from '@/memory/activity';
 import { AppText, Tappable, TextButton } from '@/ui';
+import { t } from '@/i18n';
 
 const PAGE = 50;
 
@@ -44,12 +45,13 @@ export function ActivitySection() {
   return (
     <Section title="What Sidekick did">
       <AppText variant="bodySmall" tone="muted">
-        Everything Sidekick did for you, newest first. Nothing is kept here while you are off the
-        record.
+        {t(
+          'Everything Sidekick did for you, newest first. Nothing is kept here while you are off the record.',
+        )}
       </AppText>
       {rows.length === 0 && (
         <AppText variant="bodySmall" tone="muted">
-          Nothing yet. Ask Sidekick to add an event or set an alarm and it shows here.
+          {t('Nothing yet. Ask Sidekick to add an event or set an alarm and it shows here.')}
         </AppText>
       )}
       {rows.map((x) => (
@@ -75,7 +77,7 @@ export function ActivitySection() {
             disabled={!x.open}
             onPress={() => x.open && open(x.open)}
             accessibilityRole={x.open ? 'link' : 'text'}
-            accessibilityHint={x.open ? 'Opens it in its app' : undefined}
+            accessibilityHint={x.open ? t('Opens it in its app') : undefined}
           >
             <AppText variant="bodyStrong">{rowTitle(x)}</AppText>
             <AppText variant="bodySmall" tone="muted" numberOfLines={3}>
@@ -83,7 +85,7 @@ export function ActivitySection() {
             </AppText>
             {x.open ? (
               <AppText variant="bodySmall" tone="primary">
-                Open
+                {t('Open')}
               </AppText>
             ) : null}
           </Tappable>

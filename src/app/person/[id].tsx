@@ -33,6 +33,7 @@ import {
 import { Page } from '@/features/settings/Page';
 import { AppText, RowActions, TextButton, TextField, useSaveOnBlur } from '@/ui';
 import { errorLabel } from '@/engine/log';
+import { t } from '@/i18n';
 
 type Person = NonNullable<Awaited<ReturnType<typeof getSpeaker>>>;
 
@@ -98,7 +99,7 @@ export default function PersonScreen() {
   if (!person) {
     return (
       <Page title="Person">
-        <AppText>This person was deleted.</AppText>
+        <AppText>{t('This person was deleted.')}</AppText>
       </Page>
     );
   }
@@ -121,7 +122,7 @@ export default function PersonScreen() {
               onChangeText={setName}
               {...nameOnBlur}
               placeholder="Name"
-              accessibilityLabel="Name"
+              accessibilityLabel={t('Name')}
             />
             <TextButton title="Save" onPress={() => void saveName()} />
           </View>
@@ -130,9 +131,9 @@ export default function PersonScreen() {
               {contactNameMatches(name, contacts).map((c) => (
                 <TextButton
                   key={c}
-                  title={`Use ${c}`}
+                  title={t('Use {name}', { name: c })}
                   onPress={() => setName(c)}
-                  accessibilityLabel={`Use contact ${c}`}
+                  accessibilityLabel={t('Use contact {name}', { name: c })}
                 />
               ))}
             </View>
@@ -140,7 +141,7 @@ export default function PersonScreen() {
           {person.nameAuto && (
             <View style={styles.itemRow}>
               <AppText variant="bodySmall" tone="muted" style={styles.flex}>
-                Named automatically (they said their name).
+                {t('Named automatically (they said their name).')}
               </AppText>
               <TextButton
                 title="Keep"
@@ -160,7 +161,9 @@ export default function PersonScreen() {
           )}
           {person.suggestedName && (
             <View style={styles.itemRow}>
-              <AppText style={styles.flex}>Is this {person.suggestedName}?</AppText>
+              <AppText style={styles.flex}>
+                {t('Is this {name}?', { name: person.suggestedName })}
+              </AppText>
               <TextButton
                 title="Yes"
                 onPress={async () => {
@@ -179,13 +182,13 @@ export default function PersonScreen() {
           )}
           {moments.length > 0 && (
             <AppText variant="bodySmall" tone="muted">
-              Last heard {formatTime(moments[0].at)}.
+              {t('Last heard {when}.', { when: formatTime(moments[0].at) })}
             </AppText>
           )}
           <AppText variant="bodySmall" tone="muted">
             {person.consented
-              ? 'Agreed to notes: what they say is remembered.'
-              : 'Has not agreed to notes. With consent mode on, what they say is not kept.'}
+              ? t('Agreed to notes: what they say is remembered.')
+              : t('Has not agreed to notes. With consent mode on, what they say is not kept.')}
           </AppText>
         </Section>
       )}
@@ -196,8 +199,8 @@ export default function PersonScreen() {
             value={notes}
             onChangeText={setNotes}
             {...notesOnBlur}
-            placeholder={`Anything to remember about ${label}`}
-            accessibilityLabel="Notes"
+            placeholder={t('Anything to remember about {name}', { name: label })}
+            accessibilityLabel={t('Notes')}
             multiline
           />
           {notes !== person.notes && (
@@ -215,8 +218,10 @@ export default function PersonScreen() {
         <Section title="Asked of them">
           {requests.length === 0 && (
             <AppText variant="bodySmall" tone="muted">
-              Nothing yet. When you say e.g. &quot;{label}, can you send the report by Friday?&quot;
-              it shows here.
+              {t(
+                'Nothing yet. When you say e.g. “{name}, can you send the report by Friday?” it shows here.',
+                { name: label },
+              )}
             </AppText>
           )}
           {requests.map((f) => (
@@ -227,7 +232,11 @@ export default function PersonScreen() {
               </AppText>
               <View style={styles.itemRow}>
                 <AppText variant="bodySmall" tone="muted" style={styles.flex}>
-                  {f.status === 'suggested' ? 'Not tracked yet' : f.status}
+                  {f.status === 'suggested'
+                    ? t('Not tracked yet')
+                    : f.status === 'done'
+                      ? t('Done')
+                      : t('Being tracked')}
                 </AppText>
                 <RowActions
                   actions={[
@@ -267,13 +276,13 @@ export default function PersonScreen() {
         <Section title="About them">
           {facts.length === 0 && (
             <AppText variant="bodySmall" tone="muted">
-              Things they say about themselves (&quot;I live in Leeds&quot;) are suggested here.
+              {t('Things they say about themselves (“I live in Leeds”) are suggested here.')}
             </AppText>
           )}
           {facts.map((f) => (
             <View key={f.id} style={styles.itemRow}>
               <AppText style={styles.flex} tone={f.status === 'suggested' ? 'muted' : 'default'}>
-                &quot;{f.text}&quot;
+                “{f.text}”
               </AppText>
               {f.status === 'suggested' && (
                 <TextButton
@@ -285,7 +294,7 @@ export default function PersonScreen() {
                 />
               )}
               <TextButton
-                title={f.status === 'suggested' ? 'No' : 'Delete'}
+                title={f.status === 'suggested' ? t('No') : t('Delete')}
                 onPress={async () => {
                   const go = async () => {
                     await deleteFact(f.id);
@@ -301,22 +310,23 @@ export default function PersonScreen() {
           ))}
           {facts.some((f) => f.status === 'suggested') && (
             <AppText variant="bodySmall" tone="muted">
-              Only kept facts are used in answers.
+              {t('Only kept facts are used in answers.')}
             </AppText>
           )}
         </Section>
       )}
       {!person.isOwner && talks.length > 0 && (
         <Section title="Recent conversations">
-          {talks.map((t) => (
-            <View key={t.from} style={styles.item}>
+          {talks.map((talk) => (
+            <View key={talk.from} style={styles.item}>
               <AppText variant="bodySmall" tone="muted">
-                {formatTime(t.from)} · {t.lines.length} lines
+                {formatTime(talk.from)} · {t('{n} lines', { n: talk.lines.length })}
               </AppText>
-              {t.lines.slice(-4).map((l) => (
+              {talk.lines.slice(-4).map((l) => (
                 <AppText key={l.id} numberOfLines={2}>
                   <AppText variant="bodyStrong">
-                    {l.speakerId != null ? (labels.get(l.speakerId) ?? 'Someone') : 'Someone'}:{' '}
+                    {l.speakerId != null ? (labels.get(l.speakerId) ?? t('Someone')) : t('Someone')}
+                    :{' '}
                   </AppText>
                   {l.text}
                 </AppText>
@@ -325,10 +335,10 @@ export default function PersonScreen() {
           ))}
         </Section>
       )}
-      <Section title={`Memories (${person.moments})`}>
+      <Section title={t('Memories ({n})', { n: person.moments })}>
         {moments.length === 0 && (
           <AppText variant="bodySmall" tone="muted">
-            Nothing kept.
+            {t('Nothing kept.')}
           </AppText>
         )}
         {moments.map((m) => (
@@ -351,11 +361,11 @@ export default function PersonScreen() {
         ))}
       </Section>
       <Button
-        title={`Delete ${label} and everything they said`}
+        title={t('Delete {name} and everything they said', { name: label })}
         danger
         onPress={() =>
           confirm(
-            `Delete ${label}?`,
+            t('Delete {name}?', { name: label }),
             'This deletes this voice and everything they said.',
             async () => {
               await deleteSpeaker(person.id);

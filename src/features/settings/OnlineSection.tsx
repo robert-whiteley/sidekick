@@ -8,6 +8,7 @@ import { MAX_FEEDS, normaliseFeedUrl } from '@/web/news-logic';
 import { st } from './registry-text';
 import { Button, Row, Section, styles } from './ui';
 import { AppText, TextField, useSaveOnBlur } from '@/ui';
+import { t } from '@/i18n';
 
 /** Online lookup: off by default; what is sent and to whom is spelled out here and in PRIVACY.md. */
 export function OnlineSection() {
@@ -46,11 +47,11 @@ export function OnlineSection() {
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"
-            accessibilityLabel="SearXNG server address"
+            accessibilityLabel={t('SearXNG server address')}
           />
           {bad ? (
             <AppText variant="bodySmall" tone="muted">
-              Needs a full https:// address; not used.
+              {t('Needs a full https:// address; not used.')}
             </AppText>
           ) : null}
 
@@ -69,7 +70,7 @@ export function OnlineSection() {
           ))}
           {full ? (
             <AppText variant="bodySmall" tone="muted">
-              Up to {MAX_FEEDS} feeds.
+              {t('Up to {n} feeds.', { n: MAX_FEEDS })}
             </AppText>
           ) : (
             <>
@@ -81,11 +82,11 @@ export function OnlineSection() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType="url"
-                accessibilityLabel="News feed address"
+                accessibilityLabel={t('News feed address')}
               />
               {feedBad ? (
                 <AppText variant="bodySmall" tone="muted">
-                  Needs a full https:// address.
+                  {t('Needs a full https:// address.')}
                 </AppText>
               ) : feedUrl ? (
                 <Button title="Add feed" onPress={addFeed} />
@@ -94,8 +95,9 @@ export function OnlineSection() {
           )}
           {/* Attribution the sources' licences ask for: kept here. */}
           <AppText variant="bodySmall" tone="muted">
-            Wikipedia text is CC BY-SA 4.0; news headlines from GDELT (gdeltproject.org) link to the
-            publisher.
+            {t(
+              'Wikipedia text is CC BY-SA 4.0; news headlines from GDELT (gdeltproject.org) link to the publisher.',
+            )}
           </AppText>
         </>
       ) : null}

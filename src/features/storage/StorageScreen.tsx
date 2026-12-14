@@ -33,6 +33,7 @@ import { DownloadsSection } from './DownloadsSection';
 import { st as row } from '@/features/settings/registry-text';
 import { useSettings } from '@/features/settings/useSettings';
 import { AppText, Button, chart, ChoiceRow, makeStyles, radius, Section, space } from '@/ui';
+import { t } from '@/i18n';
 
 const KINDS: StorageKind[] = ['video', 'stills', 'photos', 'audio', 'text', 'models'];
 const COLORS = Object.fromEntries(KINDS.map((k, i) => [k, chart[i]])) as Record<
@@ -173,9 +174,12 @@ export function StorageScreen() {
   return (
     <Page title="Storage">
       <AppText variant="titleSmall">
-        Sidekick uses {formatBytes(used)} · {formatBytes(report.free)} free on the phone
+        {t('Sidekick uses {used} · {free} free on the phone', {
+          used: formatBytes(used),
+          free: formatBytes(report.free),
+        })}
       </AppText>
-      <View style={st.bar} accessibilityLabel="Storage used by kind">
+      <View style={st.bar} accessibilityLabel={t('Storage used by kind')}>
         {kinds.map((k) => (
           <View
             key={k}
@@ -203,7 +207,7 @@ export function StorageScreen() {
         <AppText>{report.forecast.text}</AppText>
         {report.cleaned > 0 ? (
           <AppText variant="bodySmall" tone="muted">
-            Just freed {formatBytes(report.cleaned)} of old media.
+            {t('Just freed {size} of old media.', { size: formatBytes(report.cleaned) })}
           </AppText>
         ) : null}
       </Section>
@@ -212,7 +216,13 @@ export function StorageScreen() {
         {fit ? (
           <>
             <AppText variant="bodySmall" tone="muted">
-              {`Together your choices use about ${formatBytes(fit.total)} in the long run (anything kept for ever counted for a year); ${formatBytes(fit.room)} is free for them.${fit.fix ? ' They do not fit.' : ''}`}
+              {`${t(
+                'Together your choices use about {total} in the long run (anything kept for ever counted for a year); {room} is free for them.',
+                {
+                  total: formatBytes(fit.total),
+                  room: formatBytes(fit.room),
+                },
+              )}${fit.fix ? ` ${t('They do not fit.')}` : ''}`}
             </AppText>
             {fit.fix ? (
               <Button

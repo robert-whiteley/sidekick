@@ -21,20 +21,19 @@ import { Button, ChoiceRow, Row, Section, styles } from '@/features/settings/ui'
 import { countScreenMemories, deleteScreenMemories } from '@/memory/screen-memory';
 import { RETENTION_CHOICES_DAYS } from '@/memory/screen-memory-logic';
 import { AppText, showDialog, TextButton, TextField } from '@/ui';
+import { t } from '@/i18n';
 
-const TITLE = 'Read the screen text';
-const MEMORY = 'Screen memory';
-const EXCLUDED = 'Apps that are never read';
-
-const STATUS_TEXT: Record<ServiceStatus, string> = {
-  unavailable: 'Not available in this version of Sidekick.',
-  off: 'Off. Nothing is read.',
-  waiting: 'Waiting for you to turn it on in Android’s Accessibility settings.',
-  paused: 'Paused. Nothing is read until you resume.',
-  on: 'On. Sidekick reads the text on your screen only when you ask.',
-  blocked:
+/** Built when drawn, so it is in the language in use. */
+const statusText = (): Record<ServiceStatus, string> => ({
+  unavailable: t('Not available in this version of Sidekick.'),
+  off: t('Off. Nothing is read.'),
+  waiting: t('Waiting for you to turn it on in Android’s Accessibility settings.'),
+  paused: t('Paused. Nothing is read until you resume.'),
+  on: t('On. Sidekick reads the text on your screen only when you ask.'),
+  blocked: t(
     'Your phone blocks this (Advanced Protection or a restriction), so it cannot be turned on.',
-};
+  ),
+});
 
 /**
  * Settings, Phone, Read the screen text. The page explains the benefit; the prominent disclosure
@@ -90,17 +89,15 @@ export default function ScreenTextScreen() {
   };
 
   return (
-    <Page title={TITLE}>
-      <Section title={TITLE}>
+    <Page title="Read the screen text">
+      <Section title="Read the screen text">
         <AppText>
-          Ask “what’s on my screen?”, “summarise this” or “translate this”, pull out dates,
-          addresses and tracking numbers, have a reply drafted, or hear a page read aloud, from the
-          Read my screen tile, the widget or by voice, without making Sidekick your phone’s
-          assistant. It only reads: it never taps, types or changes anything in other apps, takes no
-          screenshots, and nothing leaves your phone.
+          {t(
+            'Ask “what’s on my screen?”, “summarise this” or “translate this”, pull out dates, addresses and tracking numbers, have a reply drafted, or hear a page read aloud, from the Read my screen tile, the widget or by voice, without making Sidekick your phone’s assistant. It only reads: it never taps, types or changes anything in other apps, takes no screenshots, and nothing leaves your phone.',
+          )}
         </AppText>
         <AppText variant="bodySmall" tone="muted">
-          {STATUS_TEXT[view.status]}
+          {statusText()[view.status]}
         </AppText>
         {view.status === 'off' ? (
           <Button title="Turn on" onPress={() => setAsking('screen')} />
@@ -112,9 +109,9 @@ export default function ScreenTextScreen() {
               onPress={openAndroidAccessibility}
             />
             <AppText variant="bodySmall" tone="muted">
-              Find Sidekick under Downloaded apps or Installed apps and switch it on. If the switch
-              is greyed out because Sidekick was installed from a file, open Sidekick’s App info,
-              tap the three dots and choose Allow restricted settings, then try again.
+              {t(
+                'Find Sidekick under Downloaded apps or Installed apps and switch it on. If the switch is greyed out because Sidekick was installed from a file, open Sidekick’s App info, tap the three dots and choose Allow restricted settings, then try again.',
+              )}
             </AppText>
           </>
         ) : null}
@@ -150,17 +147,18 @@ export default function ScreenTextScreen() {
         ) : null}
         {consented ? <Button title="Turn off" onPress={turnOff} danger /> : null}
         <AppText variant="bodySmall" tone="muted">
-          While it is on, Android shows a notice that the service can see what is on your screen,
-          and Sidekick shows a notification with a Pause button. Some apps hide their text from
-          every app that is not a screen reader; Sidekick cannot read those.
+          {t(
+            'While it is on, Android shows a notice that the service can see what is on your screen, and Sidekick shows a notification with a Pause button. Some apps hide their text from every app that is not a screen reader; Sidekick cannot read those.',
+          )}
         </AppText>
       </Section>
 
       {consented ? (
-        <Section title={EXCLUDED}>
+        <Section title="Apps that are never read">
           <AppText variant="bodySmall" tone="muted">
-            Never read, and never remembered. Starts with password managers, banks and payment, and
-            health apps; remove any you want, add more by package name.
+            {t(
+              'Never read, and never remembered. Starts with password managers, banks and payment, and health apps; remove any you want, add more by package name.',
+            )}
           </AppText>
           {s.screenExcluded.map((e) => (
             <View key={e} style={styles.itemRow}>
@@ -170,7 +168,7 @@ export default function ScreenTextScreen() {
               <TextButton
                 title="Remove"
                 onPress={() => set({ screenExcluded: removeExclusion(s.screenExcluded, e) })}
-                accessibilityLabel={`Stop excluding ${e}`}
+                accessibilityLabel={t('Stop excluding {app}', { app: e })}
               />
             </View>
           ))}
@@ -191,11 +189,11 @@ export default function ScreenTextScreen() {
       ) : null}
 
       {consented ? (
-        <Section title={MEMORY}>
+        <Section title="Screen memory">
           <AppText variant="bodySmall" tone="muted">
-            Off by default, with its own agreement. When on, Sidekick keeps the text of what you
-            look at, encrypted on this phone, so you can ask “what was that article I read about …?”
-            or “what was that number?”. Passwords, codes and card numbers are never kept.
+            {t(
+              'Off by default, with its own agreement. When on, Sidekick keeps the text of what you look at, encrypted on this phone, so you can ask “what was that article I read about …?” or “what was that number?”. Passwords, codes and card numbers are never kept.',
+            )}
           </AppText>
           <Row label="Remember what I see on screen" value={view.memory} onChange={toggleMemory} />
           {view.memory ? (
@@ -204,7 +202,7 @@ export default function ScreenTextScreen() {
                 label="Keep screen memories for"
                 options={RETENTION_CHOICES_DAYS.map((d) => ({
                   value: d,
-                  label: d === 1 ? '1 day' : `${d} days`,
+                  label: d === 1 ? t('1 day') : t('{n} days', { n: d }),
                 }))}
                 value={
                   RETENTION_CHOICES_DAYS.includes(s.screenRetentionDays as 1)
@@ -223,7 +221,7 @@ export default function ScreenTextScreen() {
             </>
           ) : null}
           <AppText variant="bodySmall" tone="muted">
-            {count === 1 ? '1 screen kept.' : `${count} screens kept.`}
+            {count === 1 ? t('1 screen kept.') : t('{n} screens kept.', { n: count })}
           </AppText>
           {count > 0 ? (
             <Button
@@ -231,8 +229,10 @@ export default function ScreenTextScreen() {
               title="Delete all screen memories"
               onPress={() =>
                 showDialog(
-                  'Delete all screen memories?',
-                  `${count} kept screens will be deleted from this phone. This can’t be undone.`,
+                  t('Delete all screen memories?'),
+                  t('{n} kept screens will be deleted from this phone. This can’t be undone.', {
+                    n: count,
+                  }),
                   [
                     { text: 'Cancel', style: 'cancel' },
                     {

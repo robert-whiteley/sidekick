@@ -29,6 +29,7 @@ import {
   TextButton,
   useColors,
 } from '@/ui';
+import { t } from '@/i18n';
 
 /**
  * The interpreter: the phone lies between two people. The top half faces the other person
@@ -81,7 +82,7 @@ export function InterpreterScreen() {
       </View>
       <View style={s.middle}>
         <AppText variant="label" tone="muted" style={styles.pair}>
-          English ⇄ {st.theirs.name}
+          {t('English ⇄ {name}', { name: st.theirs.name })}
         </AppText>
         <Button title="Done" variant="text" onPress={() => stopInterpreter()} />
       </View>
@@ -113,7 +114,7 @@ function Side({ st, side }: { st: InterpretState; side: InterpretSide }) {
           <AppText
             variant="headline"
             onPress={forMe && !live ? () => repeat(forMe) : undefined}
-            accessibilityHint={side === 'me' ? 'Says it again' : undefined}
+            accessibilityHint={side === 'me' ? t('Says it again') : undefined}
           >
             {live ?? forMe?.said}
           </AppText>
@@ -136,10 +137,10 @@ function Side({ st, side }: { st: InterpretState; side: InterpretSide }) {
           disabled={!canHear || (!!st.busy && !listening) || (!!st.listening && !listening)}
           accessibilityLabel={
             listening
-              ? 'Done speaking'
+              ? t('Done speaking')
               : side === 'me'
-                ? 'Speak English'
-                : `Speak ${st.theirs.name}`
+                ? t('Speak English')
+                : t('Speak {name}', { name: st.theirs.name })
           }
           onPress={() => (listening ? void finishTurn() : void listen(side))}
           style={s.mic}
@@ -157,8 +158,10 @@ function Status({ st }: { st: InterpretState }) {
     lines.push(
       <View key="dl" style={styles.notice}>
         <AppText variant="bodySmall">
-          To hear {st.theirs.name}, Sidekick needs a {mb} MB download once (then it works offline).
-          You can still speak; they can reply after it is in.
+          {t(
+            'To hear {name}, Sidekick needs a {mb} MB download once (then it works offline). You can still speak; they can reply after it is in.',
+            { name: st.theirs.name, mb },
+          )}
         </AppText>
         <TextButton title="Download" onPress={() => void downloadStt(true)} />
       </View>,
@@ -167,7 +170,8 @@ function Status({ st }: { st: InterpretState }) {
     lines.push(
       <View key="dling" style={styles.notice}>
         <AppText variant="bodySmall" tone="muted">
-          Getting {st.theirs.name} speech ({mb} MB){st.sttProgress ? `: ${st.sttProgress}` : '…'}
+          {t('Getting {name} speech ({mb} MB)', { name: st.theirs.name, mb })}
+          {st.sttProgress ? `: ${st.sttProgress}` : '…'}
         </AppText>
         <ProgressBar fraction={st.sttFraction} />
       </View>,
@@ -175,8 +179,10 @@ function Status({ st }: { st: InterpretState }) {
   if (st.stt === 'unavailable')
     lines.push(
       <AppText key="un" variant="bodySmall" tone="warning" style={styles.notice}>
-        This iPhone can&apos;t hear {st.theirs.name} offline. You can still speak; your words are
-        shown and spoken in {st.theirs.name}.
+        {t(
+          'This iPhone can’t hear {name} offline. You can still speak; your words are shown and spoken in {name}.',
+          { name: st.theirs.name },
+        )}
       </AppText>,
     );
   for (const side of ['them', 'me'] as const) {
@@ -187,14 +193,19 @@ function Status({ st }: { st: InterpretState }) {
         <View key={`v${side}`} style={styles.notice}>
           <AppText variant="bodySmall">
             {v === 'download'
-              ? `The ${name} voice isn't downloaded, so it can't be spoken offline. Translations are still shown.`
-              : `This phone has no ${name} voice, so translations are shown but not spoken.`}
+              ? t(
+                  'The {name} voice isn’t downloaded, so it can’t be spoken offline. Translations are still shown.',
+                  { name },
+                )
+              : t('This phone has no {name} voice, so translations are shown but not spoken.', {
+                  name,
+                })}
           </AppText>
           {openVoiceDownloadsAvailable() ? (
             <TextButton title="Get voice" onPress={() => openVoiceDownloads()} />
           ) : (
             <AppText variant="caption" tone="muted">
-              Add one in Settings › Accessibility › Spoken Content › Voices.
+              {t('Add one in Settings › Accessibility › Spoken Content › Voices.')}
             </AppText>
           )}
         </View>,
@@ -203,7 +214,7 @@ function Status({ st }: { st: InterpretState }) {
   if (st.busy)
     lines.push(
       <AppText key="busy" variant="caption" tone="muted" style={styles.notice}>
-        {st.busy === 'hearing' ? 'Listening back…' : 'Translating…'}
+        {st.busy === 'hearing' ? t('Listening back…') : t('Translating…')}
       </AppText>,
     );
   if (st.notice)
