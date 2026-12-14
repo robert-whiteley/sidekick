@@ -1,9 +1,17 @@
 // ui-exception: the chat composer is a one-off rounded message field with round buttons, not a form field
-import { type GestureResponderEvent, Keyboard, StyleSheet, TextInput, View } from 'react-native';
+import {
+  type GestureResponderEvent,
+  Keyboard,
+  StyleSheet,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 
 import { t } from '@/i18n';
 import { AppText, radius, space, Tappable, TOUCH, type as typeScale } from '@/ui';
+import { growMaxHeight, isMultiLine } from '@/ui/input-height';
 
 import type { Point } from './chat-logic';
 import { Icon } from './Icon';
@@ -191,6 +199,10 @@ export function Composer({
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => blurWhenKeyboardHides(Keyboard, () => input.current), []);
   const size = composerSizes(large);
+  // The field grows with the text up to six lines at the phone's font size, then scrolls.
+  const { fontScale } = useWindowDimensions();
+  const maxHeight = growMaxHeight(6, typeScale.chat.lineHeight, fontScale, space.sm * 2);
+  const [multi, setMulti] = useState(false);
   const circle = (d: number) => ({ width: d, height: d, borderRadius: d / 2 });
   const button = [styles.button, circle(size.button)];
   const primary = [styles.button, circle(size.primary)];
@@ -204,16 +216,27 @@ export function Composer({
         <View
           style={[
             styles.field,
-            { backgroundColor: theme.field, minHeight: size.button, borderRadius: size.button / 2 },
+            {
+              backgroundColor: theme.field,
+              minHeight: size.button,
+              // A pill for one line; rounded corners once it grows, so no text is cut at the ends.
+              borderRadius: multi ? radius.xl : size.button / 2,
+            },
           ]}
         >
           <TextInput
             ref={input}
             // The box is drawn and takes typing: the model is not needed for it (start-times.ts).
             onLayout={() => startTimes.mark('input ready')}
-            style={[styles.input, { color: theme.text }]}
+            style={[styles.input, { color: theme.text, maxHeight }]}
             value={value}
             onChangeText={onChange}
+            onContentSizeChange={(e) =>
+              setMulti(
+                isMultiLine(e.nativeEvent.contentSize.height, typeScale.chat.lineHeight, fontScale),
+              )
+            }
+            scrollEnabled
             placeholder={placeholder}
             placeholderTextColor={theme.faint}
             multiline
@@ -374,7 +397,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     paddingLeft: space.lg,
   },
-  input: { flex: 1, ...typeScale.chat, maxHeight: 120, paddingVertical: space.sm },
+  input: { flex: 1, ...typeScale.chat, paddingVertical: space.sm },
   stop: { borderWidth: 2 },
   listening: {
     flexDirection: 'row',

@@ -4160,3 +4160,13 @@ requirements:
     evidence:
       - 'file: bench/llm/expect.ts'
     note: 'Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
+  - id: ux-input-grows
+    req: 'The text input grows with the text up to a fixed number of lines, then scrolls (all growing text boxes); professional polish throughout'
+    source: '2026-12-14 (owner, screenshot of a wrapped message cut off in the chat field)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/input-height-test.ts'
+      - 'file: src/ui/input-height.ts'
+    device: 'docs/retest/input-grow.md: DEVICE rows'
+    note: 'The cap was 120 px, under two lines at a large system font, so the field looked fixed and cut the first line. Now counted in lines at the phone font scale (6 in the chat, 4 in the docked bar).'
