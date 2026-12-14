@@ -895,20 +895,22 @@ export const TOOLS: ToolSpec[] = [
     kind: 'info',
     args: {
       thing: s('what to find or read, in a few words'),
-      // Required, and a reply that leaves it out is asked about on its own (flagPrompt): on the
-      // fill bench every omission, for now and for past questions alike, and the whole second
-      // pass that followed (10 s or more on a Pixel 5) answered true for about half of the
-      // questions about now.
       earlier: bool(
         true,
-        'true for the past tense (what I saw, left, passed, how many crossed); false for what is in front of the camera now',
+        'true when I ask about the past (what I saw, did, left or passed, what something said or was): where I left something, when I saw it, how many I passed, how many crossed or were there (said in the past tense); false only for what is in front of the camera now: what this says, what that is, is it moving, how many are there now',
       ),
-      when: s('the time words the request says; leave out if none'),
+      when: s(
+        'the time words the request says (five minutes ago, this morning); leave out if none',
+      ),
       during: s('what was being said then, if said'),
       count: bool(false, 'how many'),
       show: oneOf(['photo', 'clip'], false, 'clip when asked for the video'),
       order: oneOf(['newest', 'oldest'], false, 'oldest for the first time, else newest'),
-      measure: oneOf([...MEASURES], false, 'whole range: duration, times, when, state, changes'),
+      measure: oneOf(
+        [...MEASURES],
+        false,
+        'whole range: duration, times (how many), when (arrived, left), state (still), changes',
+      ),
     },
   },
   {
@@ -1475,36 +1477,6 @@ function helpArgs(args: Record<string, unknown>, spec: ToolSpec): Record<string,
 export const TO_USER = 'to is the user';
 
 export type ToolCall = { tool: string; args: Record<string, unknown> };
-
-/**
- * The name of a required yes/no that a reply left out (`earlier missing`), or null. Re-running the
- * whole fill pass for it costs a prompt read and a reply again (10 s or more on a Pixel 5, the
- * biggest stage of a camera answer) and the full retry then flipped it wrongly about half the time
- * (fill bench, 14 Dec); asking the one question takes about a second.
- */
-export function missingFlag(
-  spec: ToolSpec,
-  error: string,
-  args: Record<string, unknown> = {},
-): string | null {
-  const name = /^(\w+) missing$/.exec(error)?.[1];
-  const a = name ? spec.args[name] : undefined;
-  // Only a reply that understood the tool (it gave some of its arguments): one that gave none, or
-  // another shape ({"torch": true}), is asked again in full.
-  if (!Object.keys(args).some((k) => k in spec.args)) return null;
-  return name && a?.type === 'boolean' && a.required ? name : null;
-}
-
-/** The one-question prompt for a yes/no the first reply left out. */
-export function flagPrompt(question: string, spec: ToolSpec, name: string): string {
-  return `Request: ${JSON.stringify(question)}\nTool: ${spec.name}: ${spec.desc}\n${name}: ${spec.args[name]?.desc ?? ''}\nReply with only true or false.`;
-}
-
-/** The yes/no in a reply to [flagPrompt], or null. */
-export function parseFlag(reply: string): boolean | null {
-  const m = /\b(true|false)\b/i.exec(reply);
-  return m ? m[1].toLowerCase() === 'true' : null;
-}
 
 /**
  * Arguments for the one tool the model already chose (decide-logic.ts): only the tool's own

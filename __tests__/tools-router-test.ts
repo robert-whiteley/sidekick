@@ -1090,29 +1090,3 @@ describe('a tool with no arguments is not filled by the model', () => {
     expect(ask).not.toHaveBeenCalled();
   });
 });
-
-test('fillTool: a yes/no the reply left out is asked on its own, in a short prompt, not by a second fill pass', async () => {
-  // Fill bench, 14 Dec: the look tool's `earlier` was left out by a first reply about what the
-  // camera sees now; the whole retry then answered true for about half of those.
-  const prompts: string[] = [];
-  const replies = ['{"thing": "sign"}', 'false'];
-  const r = await fillTool('What does the sign say?', 'look', {
-    ask: async (p) => {
-      prompts.push(p);
-      return replies.shift() ?? '';
-    },
-  });
-  expect(r?.args).toEqual({ thing: 'sign', earlier: false });
-  expect(r?.error).toBeUndefined();
-  expect(prompts).toHaveLength(2);
-  expect(prompts[1].length).toBeLessThan(prompts[0].length / 2);
-  expect(prompts[1]).toContain('earlier:');
-});
-
-test('fillTool: an answer that is no yes/no falls back to the full retry', async () => {
-  const replies = ['{"thing": "sign"}', 'maybe', '{"thing": "sign", "earlier": false}'];
-  const r = await fillTool('What does the sign say?', 'look', {
-    ask: async () => replies.shift() ?? '',
-  });
-  expect(r?.args).toEqual({ thing: 'sign', earlier: false });
-});

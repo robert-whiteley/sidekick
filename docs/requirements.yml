@@ -1463,7 +1463,7 @@ requirements:
     req: 'Live video assistant: questions about what the camera sees now are answered from the frames at the time of asking'
     source: '2026-12-05T18:53:52Z'
     kind: app
-    status: needs-device
+    status: open
     evidence:
       - 'PR #358'
       - 'PR #256'
@@ -1473,10 +1473,8 @@ requirements:
       - 'retest: docs/retest/feat-vid-capture.md'
       - 'PR #356'
       - 'PR #346'
-      - 'test: __tests__/latency-budget-test.ts'
       - 'test: __tests__/answer-stages-test.ts'
-    device: 'docs/retest/feat-vid-capture.md: 2. latency on the Pixel with Listen'
-    note: '7 Dec Pixel 5 session: FAIL (feat-vid-capture.md steps 1 and 2): answers are right now (typed 3 of 3, spoken 2 of 2) but take 39 to 48 s against the 28 s target; the wake word was not heard once (laptop speaker, 1 try). No fix in progress. Fast frame vectors also stopped after the camera restarted itself at 2 fps (see app-live-camera-fast-vectors). 7 Dec Pixel 5 session, part 2: feat-vid-capture.md step 4 PASS (mic button with Live on: fast frame vectors caught up by themselves). Stages from the 7 Dec logs: sorter 4.6 to 9.8 s, arguments 14 to 20 s (25 s once), frame pick 42 ms (emulator), answer text 14 to 15 s. 14 Dec: the stages are timed since PR #358 ([stages] line) and PR #459 cut a pass from tools with no arguments. This audit found the real cause of the 14 to 20 s argument stage in the fill bench: the look tool requires `earlier`; a model leaves it out for questions about now and about the past alike, the call was refused and a second whole fill pass ran, which then answered true for about half of the questions about now (the wrong live-or-recall pick). A required yes/no a reply leaves out is now asked on its own in a short prompt (flagPrompt, about a second instead of 10 s or more on a Pixel 5); the look argument prompt is also 19 percent smaller (1491 to 1211 characters). Pinned in latency-budget-test and tools-router-test, benches in the PR. Not cut, and why: the sorter (4.6 to 9.8 s) is a serial pass before the camera opens; keeping the argument prompt read in needs a fourth kept base (LlmEngine MAX_BASES is 3) and a native change, and merging the passes needs a bench round each. Whether the 28 s target is now met is for the next Pixel [stages] line.'
+    note: '7 Dec Pixel 5 session: FAIL (feat-vid-capture.md steps 1 and 2): answers are right now (typed 3 of 3, spoken 2 of 2) but take 39 to 48 s against the 28 s target; the wake word was not heard once (laptop speaker, 1 try). No fix in progress. Fast frame vectors also stopped after the camera restarted itself at 2 fps (see app-live-camera-fast-vectors). 7 Dec Pixel 5 session, part 2: feat-vid-capture.md step 4 PASS (mic button with Live on: fast frame vectors caught up by themselves). Stages from the 7 Dec logs: sorter 4.6 to 9.8 s, arguments 14 to 20 s (25 s once), frame pick 42 ms (emulator), answer text 14 to 15 s. 14 Dec: the stages are timed since PR #358 ([stages] line) and PR #459 cut a pass from tools with no arguments. This audit found the likely cause of the 14 to 20 s argument stage in the fill bench (main, 14 Dec): the look tool requires `earlier`, and the model often leaves it out (questions about now and about the past alike), so the call is refused and a second whole fill pass runs; that retry answers true for about half of the questions about now (a wrong live-or-recall pick, the fill bench misses marked `earlier is not false`). Two fixes were tried and measured on the fill bench and both scored lower than main (477 of 567 after the retry), so neither is merged: shorter look argument descriptions (466), and an optional `earlier` or a one-line yes/no question for it (461 and 462; the model answers true for most questions about now when asked directly, as the retry does). Next lever, not built: show the model `earlier` in the example it is given, or split look into two tools (now and earlier) so there is no yes/no to leave out. Not cut, and why: the sorter (4.6 to 9.8 s) is a serial pass before the camera opens; keeping the argument prompt read in needs a fourth kept base (LlmEngine MAX_BASES is 3) and a native change, and merging the passes needs a bench round each. Whether the 28 s target is now met is for the next Pixel [stages] line.'
   - id: app-vid-fast-embedder
     req: 'Frames searchable within seconds: a fast on-device image embedder (TinyCLIP) used as soon as it downloads'
     source: '2026-12-05T18:53:52Z'
@@ -1491,7 +1489,7 @@ requirements:
     req: 'Instant recall of anything seen with the photo or clip of the moment ("where did I leave my keys", when last seen, how many, what a sign said)'
     source: '2026-12-05T18:53:52Z'
     kind: app
-    status: needs-device
+    status: open
     evidence:
       - 'PR #358'
       - 'PR #263'
@@ -1500,9 +1498,7 @@ requirements:
       - 'test: __tests__/recall-logic-test.ts'
       - 'retest: docs/retest/feat-vid-recall.md'
       - 'PR #320'
-      - 'test: __tests__/latency-budget-test.ts'
       - 'test: __tests__/answer-stages-test.ts'
-    device: 'docs/retest/feat-vid-recall.md: 2. Pixel latency with Listen and camera'
     note: '7 Dec Pixel 5 session: FAIL (feat-vid-recall.md steps 2 and 3): right answers (the school sign and head teacher 3 of 3) but 39 to 53 s from the wake word, over the 28 s target. PASS: step 1 (fast vectors 190 to 290 ms per frame with Listen and Live on). No fix in progress. 14 Dec: the stages are timed since PR #358 ([stages] line) and PR #459 cut a pass from tools with no arguments. This audit found the real cause of the 14 to 20 s argument stage in the fill bench: the look tool required `earlier`; a model that means now leaves it out (every first reply that did so on main was about now), the call was refused and a second whole pass ran, which then answered true for about half of them. `earlier` is now optional (absent means false), so a camera question about now costs one argument pass, not two (about 10 s on a Pixel 5, and fewer wrong live-or-recall picks), and the look argument prompt is 19 percent smaller (1491 to 1211 characters); pinned in latency-budget-test and tools-router-test, benches in the PR. Not cut, and why: the sorter (4.6 to 9.8 s) is a serial pass before the camera opens; keeping the argument prompt read in needs a fourth kept base (LlmEngine MAX_BASES is 3) and a native change, and merging the passes needs a bench round each. Whether the 28 s target is now met is for the next Pixel [stages] line.'
   - id: app-vid-media-cards
     req: 'Answers show the photo, clip, strip of frames or link passage, with a fallback when the video has expired; a picture grid for "show me"'
@@ -2441,13 +2437,11 @@ requirements:
     req: 'Phone session: the camera reading a printed sign'
     source: '2026-11-29T00:40:12Z'
     kind: device-test
-    status: needs-device
+    status: open
     evidence:
       - 'PR #358'
       - 'retest: docs/retest/feat-vid-rig.md'
       - 'retest: docs/retest/feat-vid-recall.md'
-      - 'test: __tests__/latency-budget-test.ts'
-    device: 'docs/retest/feat-vid-recall.md: 3. Pixel latency with Listen and camera'
     note: '7 Dec Pixel 5 session: the sign text was read right 3 of 3 (feat-vid-recall.md step 3) but the whole answer took 39 to 41 s; feat-vid-rig.md L7 FAIL (39 to 48 s against 28 s). Same latency failure as app-vid-live-questions; see its note for the 14 Dec cause found and what is not cut.'
   - id: devtest-battery-gating
     req: 'Phone session: battery gating of background work'

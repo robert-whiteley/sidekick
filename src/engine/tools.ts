@@ -33,9 +33,6 @@ import {
   splitSharedContact,
   rangePrompt,
   fillTokens,
-  flagPrompt,
-  missingFlag,
-  parseFlag,
   ROUTER_SYSTEM,
   TO_USER,
   toolByName,
@@ -1554,18 +1551,6 @@ export async function fillTool(
     return v.ok ? { reply, args: v.args } : { reply, error: v.error, args: call.args };
   };
   let r = await tryOnce(prompt);
-  // A yes/no the reply left out is asked about on its own: a second whole fill pass would cost
-  // a prompt read and a reply again (docs/BENCH.md, Latency).
-  const flag = r.error ? missingFlag(spec, r.error, r.args) : null;
-  if (flag && r.args) {
-    const asked = parseFlag(
-      await ask(flagPrompt(question, spec, flag), ROUTER_SYSTEM, 8).catch(() => ''),
-    );
-    if (asked !== null) {
-      const v = validateCall({ tool, args: { ...r.args, [flag]: asked } }, [spec]);
-      if (v.ok) r = { reply: r.reply, args: v.args };
-    }
-  }
   // A call the schema refuses (a made-up argument name, a value outside the list) is asked once
   // more with the reason, so the model corrects it. A message to the user is refused on purpose.
   if (r.error && r.error !== TO_USER) {
