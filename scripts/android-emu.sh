@@ -219,7 +219,7 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
   language_packs sandbox knowledge_packs)
 # language_packs is in the default list (the search group): no model needed.
-# Only by name (not in the default list): media_edit, backup, interp_turns, photo_referent, expect_chat, expect_tick,
+# Only by name (not in the default list): media_edit, screens_large, backup, interp_turns, photo_referent, expect_chat, expect_tick,
 # expect_home, expect_textsize, live_info, screen_text, agent, downloads, tasks, tasks_limits, tasks_concurrency, capture_inbox.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
@@ -1185,6 +1185,40 @@ flow_screens() {
       fail=1
     fi
   done
+  home
+  return $fail
+}
+
+# Every page again at the settings the owner's phone and small phones put it under: 360dp wide
+# (720x1440 at 320 dpi), system font 1.3 and 2.0, light and dark. Screenshots are
+# $LOGS/lg-<font>-<light|dark>-<page>.png and the screen texts beside them; a page that does not
+# open fails. Only by name: it is for looking at (docs/retest/feat-polish-screens.md), not a gate.
+flow_screens_large() {
+  local p f mode fail=0 name
+  local pages=(settings settings/assistant settings/features settings/models settings/phone-search
+    settings/pictures settings/privacy settings/routines settings/camera settings/advanced
+    settings/backup settings/connections settings/connections/smart-home about about/privacy
+    about/licences storage memory whats-new erase captions interpret notes/none note/none person/none onboarding)
+  A shell wm size 720x1440 >/dev/null
+  A shell wm density 320 >/dev/null
+  for f in 1.3 2.0; do
+    A shell settings put system font_scale "$f" >/dev/null
+    for mode in light dark; do
+      A shell cmd uimode night "$([ $mode = dark ] && echo yes || echo no)" >/dev/null 2>&1
+      for p in "${pages[@]}"; do
+        A shell "am start -a android.intent.action.VIEW -d 'sidekick://$p'" >/dev/null
+        sleep 3
+        name=lg-$f-$mode-${p//\//-}
+        shot "$name"
+        texts >"$LOGS/$name.txt" 2>/dev/null
+        A shell dumpsys window | grep -a 'mCurrentFocus' | grep -q "$PKG" || { note "page $p did not open"; fail=1; }
+      done
+    done
+  done
+  A shell settings put system font_scale 1.0 >/dev/null
+  A shell cmd uimode night no >/dev/null 2>&1
+  A shell wm size reset >/dev/null
+  A shell wm density reset >/dev/null
   home
   return $fail
 }
