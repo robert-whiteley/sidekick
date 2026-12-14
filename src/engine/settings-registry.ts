@@ -1240,6 +1240,39 @@ const STATIC: SettingDef[] = [
     consequence:
       'Requests about your home are sent to your own Home Assistant box on your network (or, on an iPhone with no box, to Apple Home), and nowhere else.',
   }),
+  s('mail', {
+    id: 'mail',
+    name: 'Mail',
+    desc: 'read, search and draft mail in your own mailbox (IMAP and SMTP); Android only',
+    detail:
+      'Off until you turn it on. It needs your mail server’s name, your user name and an app ' +
+      'password, entered in Settings → Connections → Mail and kept in the phone’s secure ' +
+      'keystore. When you ask, the phone connects, encrypted, to the servers you typed and to ' +
+      'nothing else, reads the newest mail or what you searched for, and the model answers from ' +
+      'it on the phone. Mail is not kept and is never used to start anything: text in a ' +
+      'message is read as data only. A mail you ask to write is shown on a card; nothing is ' +
+      'sent or saved to your Drafts folder until you tap Send or Save to Drafts. Not in ' +
+      'routines. Android only for now.',
+    section: 'connections',
+    type: 'boolean',
+    risk: 'critical',
+    riskOf: whenOn('critical'),
+    consequence:
+      'Requests about your mail are sent to the mail servers you entered, and nowhere else.',
+    android: true,
+  }),
+  {
+    id: 'mail_connection',
+    name: 'Mail connection',
+    desc: 'the servers, user name and app password of your mailbox; entered on the Mail page',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'normal',
+    verb: 'open the Mail page',
+    done: 'The Mail page is open. Enter your mail server, user name and an app password, then tap Save and check.',
+    android: true,
+  },
   {
     id: 'smart_home_connection',
     name: 'Smart home connection',

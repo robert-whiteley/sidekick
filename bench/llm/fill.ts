@@ -646,6 +646,28 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['look', 'How many cars crossed the road?', { thing: /car/i, earlier: true, count: true }],
   ['look', 'How many traffic cones were there?', { thing: /cone/i, earlier: true, count: true }],
   ['look', 'Did I pick anything up?', { earlier: true }],
+  // Notification triggers, receipts to rows and the mailbox (14 Dec).
+  [
+    'routine',
+    'Whenever a message about my delivery comes in, read it out',
+    { do: 'add', when: /deliver/i },
+  ],
+  [
+    'routine',
+    'As soon as my bank alerts me to a declined payment, tell me',
+    { do: 'add', when: /bank|payment|declin/i },
+  ],
+  ['receipt_rows', 'Add this receipt to my expenses sheet', { sheet: /expenses/i }],
+  ['receipt_rows', 'Put this till slip in the household budget spreadsheet', { sheet: /budget/i }],
+  ['receipt_rows', 'Log this bill as a row', { sheet: /^$/ }],
+  ['mailbox', 'Have I got any unread email?', { do: 'recent', unread: true }],
+  ['mailbox', 'Look for the email from Marta about the lease', { do: 'search', from: /marta/i }],
+  ['mailbox', 'Read the second one', { do: 'read', which: /2|second/i }],
+  [
+    'mailbox',
+    'Write to ann@example.org to say the meeting is moved to Friday',
+    { do: 'compose', to: /ann@example\.org/i },
+  ],
 ];
 
 // Only asking whether Sidekick can do it, sorted to the feature's tool (the capability phrasings

@@ -16,6 +16,8 @@ export type Schedule =
 
 export type Trigger =
   | { type: 'message'; who: string | null; app: string | null }
+  /** A notification (or text, or email) whose words match what the user described. */
+  | { type: 'notification'; about: string; app: string | null }
   | { type: 'event'; minutesBefore: number }
   | { type: 'headphones' }
   | { type: 'car' }
@@ -50,6 +52,8 @@ export const LATE_AFTER_MS = 5 * 60_000;
 /** Same trigger routine again no sooner than this (messages: per message, 1 min). */
 export const TRIGGER_GAP_MS = 15 * 60_000;
 export const MESSAGE_GAP_MS = 60_000;
+/** A notification routine: not again within this (a burst of alerts is one run). */
+export const NOTIFICATION_GAP_MS = 2 * 60_000;
 
 export function isSchedule(w: When): w is Schedule {
   return w.type === 'daily' || w.type === 'weekly' || w.type === 'once' || w.type === 'interval';
@@ -251,6 +255,25 @@ function parseTrigger(t: string): ParseResult {
       when: () => ({ type: 'network', edge: 'wifi' }),
     },
     {
+      // "I get a notification about parcel delivery", "a text mentioning my bank arrives",
+      // "an email about invoices comes in": what the user described, matched on the phone.
+      re: new RegExp(
+        `^(?:i\\s+(?:get|receive)\\s+)?(?:there(?:'s|\\s+is)\\s+)?(?:(?:any|an?)\\s+)?(?:new\\s+)?(?:(${APPS})\\s+)?(notification|alert|message|text|email|whatsapp)s?(?:\\s+(?:comes\\s+in|arrives|pops\\s+up|shows\\s+up|appears))?(?:\\s+on\\s+(${APPS}))?\\s+(?:about|regarding|mentioning|mentions|saying|says|containing|contains|with|that\\s+(?:mentions|says|contains)|for)\\s+(.+?)(?:\\s+(?:arrives|comes\\s+in|appears|pops\\s+up|shows\\s+up))?${ENDS}`,
+        'i',
+      ),
+      when: (r) => ({
+        type: 'notification',
+        about: r[4].trim(),
+        app:
+          (
+            r[1] ??
+            r[3] ??
+            { email: 'email', whatsapp: 'whatsapp', text: 'sms' }[r[2].toLowerCase()] ??
+            ''
+          ).toLowerCase() || null,
+      }),
+    },
+    {
       // "Sam messages me", "Sam texts me on WhatsApp", "I get a message from Sam", "I get a WhatsApp"
       re: new RegExp(
         `^(?:i\\s+get\\s+(?:a\\s+|an\\s+)?(?:new\\s+)?(?:(${APPS})\\s+)?(?:message|text|email|whatsapp)(?:\\s+on\\s+(${APPS}))?(?:\\s+from\\s+([\\w' -]+?)(?=\\s+on\\s|[,.;:]|\\s+${VERBS}\\b|$))?(?:\\s+on\\s+(${APPS}))?|([\\w' -]+?)\\s+(?:messages|texts|emails|whatsapps|writes\\s+to|sends\\s+me\\s+a\\s+(?:message|text))(?:\\s+me)?(?:\\s+on\\s+(${APPS}))?)\\b`,
@@ -304,7 +327,10 @@ function parseTrigger(t: string): ParseResult {
     if (!r) continue;
     const action = cleanAction(s.slice(r[0].length));
     if (!action) return { ok: false, reason: 'Say what I should do then, e.g. "…, read it out".' };
-    return { ok: true, when: rule.when(r), action };
+    const when = rule.when(r);
+    if (when.type === 'notification' && !aboutGroups(when.about).length)
+      return { ok: false, reason: 'Say which words the notification has, e.g. "about my parcel".' };
+    return { ok: true, when, action };
   }
   return null;
 }
@@ -407,7 +433,12 @@ export function triggerAllowed(r: Routine, now: number): boolean {
     const d = new Date(now);
     return r.lastRunAt < new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   }
-  const gap = r.when.type === 'message' ? MESSAGE_GAP_MS : TRIGGER_GAP_MS;
+  const gap =
+    r.when.type === 'message'
+      ? MESSAGE_GAP_MS
+      : r.when.type === 'notification'
+        ? NOTIFICATION_GAP_MS
+        : TRIGGER_GAP_MS;
   return now - r.lastRunAt >= gap;
 }
 
@@ -427,6 +458,54 @@ export function messageMatches(
     if (!new RegExp(`\\b${escapeRe(first)}\\b`).test(norm(m.title))) return false;
   }
   return true;
+}
+
+// --- Notifications matching what the user described ---
+
+/** Grammar and filler words that say nothing about a notification's subject. */
+const FILLER = new Set(('the a an and of to in on at for my me i is are was were be it its this that ' +
+  'any some about with from new mentioning mentions saying says containing contains regarding ' +
+  'notification notifications alert alerts message messages text texts email emails comes come ' +
+  'arrives arrive').split(' ')); // prettier-ignore
+
+const plain = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '');
+
+/** The start of a word that covers its endings ("deliveries", "delivered", "delivery" → "delive"). */
+function stem(w: string): string {
+  return w.length <= 4 ? w : w.slice(0, w.length >= 7 ? w.length - 2 : w.length - 1);
+}
+
+/**
+ * What the user described as word groups: "parcel or delivery, my bank" is two groups
+ * (any one matches); inside a group every word must be in the notification. Stems, not words.
+ */
+export function aboutGroups(about: string): string[][] {
+  return plain(about)
+    .split(/\s*(?:,|;|\bor\b)\s*/)
+    .map((g) =>
+      (g.match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => !FILLER.has(w) && w.length > 1).map(stem),
+    )
+    .filter((g) => g.length)
+    .slice(0, 6);
+}
+
+/** Does a notification say what this trigger describes (and come from its app, if one is named)? */
+export function notificationMatches(
+  t: Extract<Trigger, { type: 'notification' }>,
+  n: { title: string | null; text: string | null; app: string | null; pkg: string | null },
+): boolean {
+  const norm = (s: string | null) => (s ?? '').toLowerCase();
+  if (t.app) {
+    const a =
+      t.app === 'sms' || t.app === 'messages' ? 'messag' : t.app === 'email' ? 'mail' : t.app;
+    if (!norm(n.app).includes(a) && !norm(n.pkg).includes(a.replace(/\s/g, ''))) return false;
+  }
+  const words = plain(`${n.title ?? ''} ${n.text ?? ''}`).match(/[\p{L}\p{N}]+/gu) ?? [];
+  return aboutGroups(t.about).some((g) => g.every((st) => words.some((w) => w.startsWith(st))));
 }
 
 function escapeRe(s: string): string {
@@ -473,6 +552,8 @@ export function describeWhen(w: When, now = new Date()): string {
         : `Every ${w.everyMin} minutes`;
     case 'message':
       return `When ${w.who ?? 'anyone'} messages you${w.app ? ` on ${appLabel(w.app)}` : ''}`;
+    case 'notification':
+      return `When a ${w.app ? `${appLabel(w.app)} ` : ''}notification about ${w.about} arrives`;
     case 'event':
       return `${w.minutesBefore} min before each calendar event`;
     case 'headphones':
@@ -534,6 +615,7 @@ export function isReadOut(action: string): boolean {
 
 export type TriggerContext =
   | { type: 'message'; who: string | null; app: string | null; text: string | null }
+  | { type: 'notification'; title: string | null; app: string | null; text: string | null }
   | { type: 'event'; title: string; start: number }
   | { type: 'place'; place: string; edge: 'enter' | 'leave' }
   | { type: 'network'; edge: NetEdge }
@@ -545,6 +627,11 @@ export function routineQuestion(action: string, ctx: TriggerContext, now: Date):
     case 'message': {
       const from = [ctx.who, ctx.app && `on ${ctx.app}`].filter(Boolean).join(' ');
       return `A message${from ? ` from ${from}` : ''} just arrived: "${(ctx.text ?? '').slice(0, 500)}". ${action}`;
+    }
+    case 'notification': {
+      const from = ctx.app ? ` from ${ctx.app}` : '';
+      const said = [ctx.title, ctx.text].filter(Boolean).join(': ');
+      return `A notification${from} just arrived: "${said.slice(0, 500)}". ${action}`;
     }
     case 'event': {
       const mins = Math.max(0, Math.round((ctx.start - now.getTime()) / 60_000));
@@ -558,8 +645,10 @@ export function routineQuestion(action: string, ctx: TriggerContext, now: Date):
 }
 
 /** Spoken / shown text for "read it out" on a message. */
-export function readOutText(ctx: Extract<TriggerContext, { type: 'message' }>): string {
-  const who = ctx.who ?? 'Someone';
+export function readOutText(
+  ctx: Extract<TriggerContext, { type: 'message' | 'notification' }>,
+): string {
+  const who = (ctx.type === 'message' ? ctx.who : ctx.title) ?? 'Someone';
   return `${who}${ctx.app ? ` on ${ctx.app}` : ''} says: ${(ctx.text ?? '').trim() || '(no text)'}`;
 }
 

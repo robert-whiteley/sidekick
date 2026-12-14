@@ -619,11 +619,13 @@ export const TOOLS: ToolSpec[] = [
     // todo_list or delete_event sent reminder deletes to the calendar instead, and "; list or
     // delete them" after the line cost 3 of the 202 (30 Nov). Setting one up and deleting wait
     // for a card (routines-tool.ts).
-    desc: 'my routines: you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, a summary at 6, read out messages from someone), or show or delete them',
+    desc: 'my routines: you carry out an instruction for me later, again and again, or when something arrives or happens (e.g. tell me the weather every morning, a summary at 6, read out messages from someone, when a notification arrives, when I get somewhere), or show or delete them',
     kind: 'action',
     args: {
       do: oneOf(['add', 'show', 'delete'], true),
-      when: s('to add: e.g. in 10 minutes, at 5pm, every day at 6pm, whenever Sam messages me'),
+      when: s(
+        'to add: e.g. in 10 minutes, at 5pm, every day at 6pm, whenever Sam messages me, when a notification about my parcel arrives, when I get home',
+      ),
       instruction: s('to add: what to do then; to delete: which routine'),
     },
   },
@@ -1003,7 +1005,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'missed',
-    desc: 'catch me up on what I missed: what came in during a meeting, a lunch or while I was busy or away (the unread notifications), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
+    desc: 'catch me up on what I missed: what came in during a meeting, a lunch or while I was busy or away (the unread notifications, not email), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
     kind: 'info',
     args: {
       about: s('what to find'),
@@ -1404,6 +1406,10 @@ export const NOT_IN_ROUTINES = new Set([
   'screen_text',
   // Voices heard are named by the user in the chat, never by a routine's text.
   'name_voice',
+  // A photo, a sheet and a mailbox belong to the chat: mail text from outside must never start
+  // a send, and the card needs the user.
+  'receipt_rows',
+  'mailbox',
 ]);
 const norm = (q: string) =>
   ` ${q

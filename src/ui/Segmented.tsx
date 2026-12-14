@@ -32,7 +32,7 @@ export function Segmented<T extends string | number>(props: {
             feedback="dim"
             style={[
               styles.seg,
-              i > 0 && { borderLeftWidth: 1, borderColor: c.border },
+              i > 0 && { borderStartWidth: 1, borderColor: c.border },
               on && { backgroundColor: c.primaryContainer },
             ]}
             accessibilityRole="radio"
@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
   label: { flexShrink: 1, textAlign: 'center' },
   seg: {
     flexShrink: 1,
-    minHeight: TOUCH - space.sm,
+    minHeight: TOUCH,
     paddingHorizontal: space.lg,
     flexDirection: 'row',
     alignItems: 'center',

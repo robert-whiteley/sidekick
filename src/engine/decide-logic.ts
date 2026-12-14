@@ -27,7 +27,14 @@ export const DECIDE_TOOLS: ToolSpec[] = TOOLS.filter(
  * that the phone read afresh (30–35 s on a Pixel 5, 1.0.3) and that pushed the others out of the
  * three it keeps (LlmEngine MAX_BASES). docs/BENCH.md, "Fewer tool lines".
  */
-export const TURN_TOOLS = new Set(['draft', 'edit_photo', 'lens_search', 'name_voice']);
+export const TURN_TOOLS = new Set([
+  'draft',
+  'edit_photo',
+  'lens_search',
+  'name_voice',
+  'receipt_rows',
+  'mailbox',
+]);
 
 /**
  * The tools in the sorter's kept prompt: everything but TURN_TOOLS, and smart_home only with
@@ -602,7 +609,8 @@ const COLD_GLOSS: Record<string, string> = {
   event: 'add an appointment to my calendar',
   reminder: 'remind me at a time, or a to-do',
   todo_list: 'my to-do and reminders list: read, add, tick off, change or delete one',
-  routine: 'you tell me or do something for me at a time, or again and again; my routines',
+  routine:
+    'you tell me or do something for me at a time, again and again, or when a message, notification or place happens; my routines',
   alarm: 'alarm clock at a clock time (wake me), or turn alarms off',
   timer: 'countdown timer for a length of time; cancel my timers',
   navigate: 'directions',
@@ -660,6 +668,8 @@ const COLD_GLOSS: Record<string, string> = {
   activity: 'did you do it: what you already added, sent, set or deleted for me',
   file_action: 'share, rename, move, delete or open the file just found',
   save_as: 'save or make a file (PDF, spreadsheet, slides…)',
+  receipt_rows: 'add the receipt in the photo as a row in my spreadsheet',
+  mailbox: 'my own email inbox: read, search or draft mail',
   screen_text: 'read my screen',
   name_voice: 'say who an unnamed voice in the meeting notes is',
   smart_home: 'my smart home: lights, locks, heating, devices, scenes',
@@ -814,6 +824,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Anything I should know about from while I was driving?', 'missed'],
   ['Prepare me for the meeting with the bank on Friday', 'calendar'],
   ['Is 26 December a public holiday in Canada?', 'holidays'],
+  ['As soon as the courier messages me, say it out loud', 'routine'],
   // The app's own chat, data and controls (phone feedback on 1.0.1; docs/BENCH.md).
   ['Wipe this conversation off the screen', 'new_chat'],
   ['The text in this app is too small for me', 'feedback'],

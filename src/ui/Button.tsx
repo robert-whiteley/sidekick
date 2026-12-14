@@ -1,5 +1,6 @@
 import { ActivityIndicator, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 
+import { t } from '@/i18n';
 import { Tappable } from './Tappable';
 import { AppText } from './Text';
 import { useColors } from './theme';
@@ -48,7 +49,7 @@ export function Button(props: {
       feedback="dim"
       disabled={props.disabled || props.busy}
       accessibilityRole="button"
-      accessibilityLabel={props.accessibilityLabel ?? props.title}
+      accessibilityLabel={t(props.accessibilityLabel ?? props.title)}
       accessibilityState={{ disabled: !!(props.disabled || props.busy), busy: !!props.busy }}
       style={[
         styles.base,
@@ -63,7 +64,7 @@ export function Button(props: {
       <View style={styles.inner}>
         {props.busy ? <ActivityIndicator size="small" color={fg} /> : null}
         <AppText variant="label" style={{ color: fg }}>
-          {props.title}
+          {t(props.title)}
         </AppText>
       </View>
     </Tappable>
@@ -77,8 +78,9 @@ export function ButtonRow({ children, start }: { children: React.ReactNode; star
 
 const styles = StyleSheet.create({
   base: { minHeight: 40, borderRadius: radius.md, justifyContent: 'center', overflow: 'hidden' },
-  box: { paddingHorizontal: space.xl, minHeight: TOUCH - space.sm },
-  text: { paddingHorizontal: space.md },
+  // Vertical padding so a label that wraps at a large font keeps room above and below it.
+  box: { paddingHorizontal: space.xl, paddingVertical: space.sm, minHeight: TOUCH - space.sm },
+  text: { paddingHorizontal: space.md, paddingVertical: space.sm },
   block: { alignSelf: 'stretch' },
   disabled: { opacity: 0.38 },
   inner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },

@@ -97,6 +97,8 @@ export async function decideRequest(
     file?: boolean;
     /** Smart home is switched on (the smart_home tool is offered only then). */
     smartHome?: boolean;
+    /** A mailbox is connected (Settings → Connections → Mail): the mailbox tool is offered only then. */
+    mail?: boolean;
     /** The chat's last exchange, when recent: read only when the model says the request replies to it. */
     previous?: { q: string; a: string };
     /** The things the chat dealt with lately, one line each (referents-logic.ts). */
@@ -153,10 +155,12 @@ export async function decideRequest(
       t.name !== 'card' &&
       (t.name !== 'edit_photo' || opts.photo) &&
       (t.name !== 'lens_search' || opts.photo) &&
+      (t.name !== 'receipt_rows' || opts.photo) &&
+      (t.name !== 'mailbox' || opts.mail) &&
       // With a photo sent, a question is about that photo, not the camera or an earlier photo.
       (t.name !== 'look' || !opts.photo) &&
       (t.name !== 'last_photo' || !opts.photo) &&
-      offeredNow(t.name, opts.device ?? {}) &&
+      offeredNow(t.name, { ...opts.device, photo: !!opts.photo, mail: !!opts.mail }) &&
       (t.name !== 'smart_home' || opts.smartHome) &&
       !(aboutAttached && NOT_WITH_FILE.has(t.name)),
   );
@@ -188,7 +192,13 @@ export async function decideRequest(
       false,
       opts.device?.view,
       opts.device?.captions,
-      opts.recent,
+      // The list of recent things goes with a reply to the chat's last exchange only, like the
+      // exchange itself: the reply pass has said whether the request needs what came before. On a
+      // request of its own the list pulled the sorter off ("Turn on online lookup" after an answer
+      // went to lookup, "Delete everything from the last hour" to timer: the emulator flows
+      // settings_by_voice and delete_confirm, from 8 Dec on). A "that" with no exchange before it
+      // (the chat idle for long) is read with the list, as there is no reply pass then.
+      !opts.previous || previous ? opts.recent : undefined,
     );
     const ask = (p: string) =>
       askLlm(p, null, () => {}, {

@@ -41,6 +41,7 @@ export function guideState(): GuideState {
     speakAnswers: safe(() => getSettings().speakAnswers),
     calendar: safe(() => isOn('calendar', 'read')),
     smartHome: safe(() => getSettings().smartHome),
+    mail: safe(() => getSettings().mail),
     health: safe(healthOffered),
     messages: safe(() => isOn('messages', 'read')),
     email: safe(() => isOn('email', 'send')),

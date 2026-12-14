@@ -13,6 +13,8 @@ import { addRoutine, listRoutines, setRoutinesStore } from '@/engine/routines-st
 
 jest.mock('@/engine/settings', () => ({ getSettings: () => ({}), updateSettings: () => {} }));
 jest.mock('@/engine/activity', () => ({ record: jest.fn() }));
+let mockLocationOn = false;
+jest.mock('@/engine/location-track', () => ({ hasLocationPermission: () => mockLocationOn }));
 jest.mock('@/integrations/open-item', () => ({
   screenLink: (label: string, href: string) => ({ label, open: `href:${href}` }),
 }));
@@ -68,6 +70,32 @@ describe('setting one up', () => {
     expect(listRoutines()).toMatchObject([
       { action: 'tell me the weather', when: { type: 'weekly', days: [1, 2, 3, 4, 5], hour: 8 } },
     ]);
+  });
+
+  it('a notification trigger is described on the card; a place says so when location is off', async () => {
+    const n = await routineTool(
+      {
+        do: 'add',
+        when: 'when a notification about my parcel arrives',
+        instruction: 'tell me what it says',
+      },
+      'When a notification about my parcel arrives, tell me what it says',
+      ask,
+      NOW,
+    );
+    expect((n as { text: string }).text).toMatch(
+      /^When a notification about my parcel arrives, I’ll tell you what it says/,
+    );
+    expect(cards().at(-1)!.text).toBe(
+      'Set up this routine? When a notification about my parcel arrives: tell me what it says.',
+    );
+    const place = { do: 'add', when: 'when I get home', instruction: 'tell me my to-dos' };
+    const off = await routineTool(place, 'When I get home tell me my to-dos', ask, NOW);
+    expect((off as { text: string }).text).toMatch(/Location is not allowed for Sidekick yet/);
+    mockLocationOn = true;
+    const on = await routineTool(place, 'When I get home tell me my to-dos', ask, NOW);
+    expect((on as { text: string }).text).not.toMatch(/Location/);
+    mockLocationOn = false;
   });
 
   it('reads the request itself when the words given are not a schedule', async () => {

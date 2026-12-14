@@ -233,6 +233,46 @@ def check_gh(w):
     if len(w) >= 3 and w[1] == 'api' and any(
             re.search(r'actions/workflows/release(\.ya?ml)?/dispatches', a) for a in w[2:]):
         ask(store, 'store')
+    check_gh_other_repo(w)
+
+
+OWN_REPO = 'robert-whiteley/sidekick'
+API_WRITE_FLAGS = {'-f', '-F', '--field', '--raw-field', '--input'}
+
+
+def check_gh_other_repo(w):
+    """This project changes nothing in other repositories (ledger proc-repo-isolation): a REST call
+    that writes (POST, PUT, PATCH, DELETE, or fields that make it a POST) to a repository other
+    than this one is refused. Reading another repository stays allowed."""
+    if len(w) < 3 or w[1] != 'api':
+        return
+    method = None
+    writes = False
+    path = None
+    i = 2
+    while i < len(w):
+        a = w[i]
+        if a in ('-X', '--method') and i + 1 < len(w):
+            method = w[i + 1].upper()
+            i += 2
+            continue
+        if a.startswith('--method='):
+            method = a.split('=', 1)[1].upper()
+        elif a in API_WRITE_FLAGS:
+            writes = True
+            i += 2
+            continue
+        elif not a.startswith('-') and path is None:
+            path = a
+        i += 1
+    if path is None:
+        return
+    m = re.match(r'/?repos/([^/\s]+)/([^/?\s]+)', path)
+    if not m or f'{m.group(1)}/{m.group(2)}'.lower() == OWN_REPO:
+        return
+    if method in ('POST', 'PUT', 'PATCH', 'DELETE') or (method is None and writes):
+        deny(f'This project changes nothing in other repositories ({m.group(1)}/{m.group(2)}): '
+             f'only {OWN_REPO} may be written to.')
 
 
 def check_ship(w):

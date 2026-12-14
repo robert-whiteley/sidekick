@@ -81,6 +81,7 @@ export default function NoteScreen() {
         placeholder="Note"
         accessibilityLabel="Note"
         multiline
+        maxLines={14}
       />
       {edited ? <Button title="Save" onPress={() => void save()} /> : null}
       <Section title="Send">

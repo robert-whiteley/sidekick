@@ -283,6 +283,8 @@ const table: Record<string, string> = {
   Sidekick: 'Sidekick',
   'Smart home': 'Casa intelligente',
   'Smart home connection': 'Connessione alla casa intelligente',
+  Mail: 'Posta',
+  'Mail connection': 'Connessione della posta',
   Sound: 'Suono',
   'Speak answers': 'Pronuncia le risposte',
   'Speech speed': 'Velocità della voce',
@@ -509,6 +511,9 @@ const table: Record<string, string> = {
   'Pause reading aloud': 'Metti in pausa la lettura ad alta voce',
   'Skip ahead': 'Vai avanti',
   'Remember this': 'Ricorda questo',
+  Erase: 'Cancella',
+  'There is no photo to erase from. Ask Sidekick about a photo, then tap “Brush over it”.':
+    'Non c’è nessuna foto da modificare. Chiedi a Sidekick di una foto, poi tocca «Brush over it».',
 };
 
 export default table;

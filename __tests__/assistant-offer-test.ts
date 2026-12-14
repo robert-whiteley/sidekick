@@ -1,4 +1,5 @@
 import { Notices } from '@/engine/notices';
+import { isBarCard } from '@/features/ask/bar-card';
 import {
   ASSISTANT_OFFER,
   ASSISTANT_OFFER_BUTTON,
@@ -24,6 +25,15 @@ test('a new Android user is offered it once, as a card with one button and Not n
   expect(card?.kind).toBe('decision');
   expect(card?.text).toContain('Make Sidekick your phone’s assistant');
   expect(card?.actions).toEqual([{ label: ASSISTANT_OFFER_BUTTON, id: 'open' }]);
+});
+
+test('the offer stays in the chat: it is never docked over a settings page', () => {
+  const list = new Notices();
+  offerAssistant('android', phone(), list);
+  const card = list.all.find((n) => n.key === ASSISTANT_OFFER)!;
+  expect(card.offer).toBe(true);
+  expect(isBarCard(card)).toBe(false);
+  expect(isBarCard({ ...card, offer: undefined })).toBe(true);
 });
 
 test('the button opens the phone’s own screen to choose it, and the card never comes back', () => {

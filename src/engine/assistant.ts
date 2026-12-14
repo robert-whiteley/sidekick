@@ -299,6 +299,11 @@ export type AnswerResult = {
    */
   makeFile?: FileAsk;
   /**
+   * With [notTool]: the model asked for the receipts in the photos attached to become rows of a
+   * sheet (receipts.ts); the caller holds the photos.
+   */
+  receipt?: { sheet: string };
+  /**
    * Asked with [heard]: the sorter said the line only named Sidekick and was not said to it
    * (ignore). Nothing was answered, saved or done; the caller takes the question off the chat.
    */
@@ -596,6 +601,13 @@ export function startNewChat(now = Date.now()) {
   rememberFound(null);
   forgetMeetingVoices();
   forgetMadeFiles();
+  // The mail listed in the old chat is not what "the second one" means in a new one.
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require('./mailbox-tool') as typeof import('./mailbox-tool')).forgetMailList();
+  } catch {
+    /* no mail on this phone */
+  }
   pendingQuestions.clear();
   // The old chat's cards and lines (an Allow card, "Deleted 1 reminder", Listen notes) and the
   // request waiting on a card go with it; the app's own notices stay (notices.ts `app`).
@@ -1571,6 +1583,22 @@ async function answerRequest(
         status('Making the file…');
         return finishPlan(await saveText(written.text, o.ask));
       }
+      case 'receipt': {
+        // With photos attached, the caller holds them (receipts.ts through the Ask screen).
+        if (opts?.attached)
+          return {
+            text: '',
+            usedPhoto: null,
+            sources: [],
+            ms: 0,
+            ttftMs: 0,
+            notTool: true,
+            receipt: { sheet: o.sheet },
+          };
+        if (!photoNow) return null;
+        const { receiptsToRows } = await import('./receipts');
+        return finishPlan(await receiptsToRows([photoNow], o.sheet, status, offRecord));
+      }
       case 'rules':
         return answer(o.text, null, onText, {
           ...opts,
@@ -2077,6 +2105,7 @@ async function answerRequest(
             ...(captionsNote ? { captions: captionsNote } : {}),
           },
           smartHome: !!getSettings().smartHome,
+          mail: !opts?.routine && !!getSettings().mail,
           heard: opts?.part || opts?.routine ? undefined : opts?.heard,
           onGettingReady: () => {
             gettingReady = true;

@@ -22,6 +22,7 @@ import {
   isReadOut,
   lateNote,
   messageMatches,
+  notificationMatches,
   readOutText,
   routineLabel,
   routineQuestion,
@@ -44,6 +45,15 @@ export type RoutinePayload =
   | { type: 'time'; at?: number }
   | {
       type: 'message';
+      ids?: string[];
+      title?: string | null;
+      text?: string | null;
+      app?: string | null;
+      pkg?: string | null;
+    }
+  | {
+      /** A notification some routine's described words matched (the native side pre-filters). */
+      type: 'notification';
       ids?: string[];
       title?: string | null;
       text?: string | null;
@@ -176,6 +186,27 @@ async function dispatch(p: RoutinePayload, now: number) {
       }
       return;
     }
+    case 'notification': {
+      const ctx: TriggerContext = {
+        type: 'notification',
+        title: p.title ?? null,
+        text: p.text ?? null,
+        app: p.app ?? null,
+      };
+      for (const r of list) {
+        if (r.when.type !== 'notification' || !triggerAllowed(r, now)) continue;
+        if (p.ids && !p.ids.includes(r.id)) continue;
+        const n = {
+          title: p.title ?? null,
+          text: p.text ?? null,
+          app: p.app ?? null,
+          pkg: p.pkg ?? null,
+        };
+        if (!notificationMatches(r.when, n)) continue;
+        await runOne(r, ctx, null, now);
+      }
+      return;
+    }
     case 'charging':
     case 'unlock':
       for (const r of list)
@@ -256,7 +287,7 @@ async function runOne(
   dueAt?: number,
 ): Promise<boolean> {
   const quick =
-    ctx.type === 'message' && isReadOut(r.action)
+    (ctx.type === 'message' || ctx.type === 'notification') && isReadOut(r.action)
       ? readOutText(ctx)
       : isBriefing(r.action)
         ? ((await d()
