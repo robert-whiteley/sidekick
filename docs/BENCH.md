@@ -4452,6 +4452,32 @@ Three tools read with a request, not in the kept sorter prompt: `receipt_rows` (
 
 The first run missed trigger requests (sent to reminder, email or texts), a question about a receipt (sent to receipt_rows) and mail asked as "messages" (sent to read_messages). The routine line (kept prompt, +64 characters) now names things that arrive or happen, the receipt line says it is for adding to a sheet, and the mailbox line says mail, not texts; trigger and mail misses stay in 7 of the 21 cases, so those are not claimed. The emulator run showed a real model sending "when a notification about my parcel arrives, read it out" to texts, answered "I can't read your texts or notifications yet" (the notification-access note), which is what the routine would also need. Nothing in the unchanged cases dropped.
 
+### Blind round 14 Dec: advice, language and long-input lines
+
+The answer prompt (BASE) gained two sentences (a question in another language is answered in it;
+an everyday problem gets concrete steps, safest first, a stated default instead of a question, no
+invented specifics): the Android prompt went from 1,380 to 1,626 characters and the iPhone one to
+1,863 (prompt budgets in `__tests__/prompt-sizes-test.ts` raised to 1,640 and 1,880). The
+translate tool's `text` argument and the translation prompt ask for only the phrase meant for the
+other person. Long messages (over 1,500 characters) get a summary-of-actions line and are cut to
+3,200 characters (answer) or 1,600 (arguments); a fill reply cut by the token limit is closed by
+code. Model benches, branch (with the f-008 prompt change merged in) against main in the same
+window (14 Dec, runs 49400161560 and 49400166113, CPU runner; an earlier pair, 49387622929 and
+49387628160 on the branch before that merge, gave decide held out 48/56 against 48/56, expect
+27/31 against 25/31, fill 507/577 both, and could not score context on either: part 1 crashed on
+main in `devices-logic.ts`, fixed on main since):
+
+| bench   | branch                                     | main                                       |
+| ------- | ------------------------------------------ | ------------------------------------------ |
+| decide  | 256/289, held out 48/56                    | 252/289, held out 46/56                    |
+| expect  | 142/177, held out 23/31                    | 147/177, held out 25/31                    |
+| fill    | 510/577 after the retry, 504 first try     | 507/577 after the retry, 501 first try     |
+| context | 95/112 (chat kept 48/56, fresh chat 47/56) | 95/112 (chat kept 47/56, fresh chat 48/56) |
+
+Held out did not drop beyond noise (decide up 2, expect down 2 of 31 here and up 2 in the first
+pair, context equal). The `[long]` log line prints the length of a long message, the prompt kept,
+the time to first text and the total, to measure the latency on a phone (retest row 3).
+
 ## Blind fixes, 14 Dec (branch fix/blind-b-1214)
 
 Findings f-001, f-005, f-006, f-008, f-012 and f-016 of the blind round 2026-12-14. Changes that touch the models: a short check after the sorter's pick (`ASKED_SYSTEM`: does the message ask the phone for the tool or lookup it was sorted to; one letter, not kept, an unread reply keeps the pick), a short check on a tool's short reply (`ACK_SYSTEM`, read only when the reply holds none of the numbers the tool read), and one sentence in the chat system prompt (an honest limit adds a way forward; +100 characters, Android 1,370 to 1,472, iPhone 1,607 to 1,709; both budgets in `__tests__/prompt-sizes-test.ts` raised). The sorter's kept prompt is unchanged.

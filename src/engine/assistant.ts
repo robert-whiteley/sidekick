@@ -112,6 +112,8 @@ import { forgottenNote } from '@/integrations/forget-logic';
 import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
 import { translatePrompt } from '@/integrations/translate';
+import { languageLine } from './written-language';
+import { budgetQuestion, isLongInput, longInputLine } from './long-input';
 import {
   asksAboutFollowups,
   followupContext,
@@ -2659,8 +2661,10 @@ async function answerRequest(
   let reachedModel = false;
   const recent = conv.idleFor(Date.now()) < IDLE_COMPACT_MS;
   const questionLine = questionPart(
-    fitQuestion(
-      recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question,
+    budgetQuestion(
+      fitQuestion(
+        recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question,
+      ),
     ) + (opts?.fileShape ? `\n${opts.fileShape}` : ''),
     new Date(),
     !!opts?.voiceAnswer,
@@ -2670,7 +2674,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionLine}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${languageLine(question)}${longInputLine(question)}${questionLine}`,
     // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
     // another turn of the same chat.
     async (prompt, t, o) =>
@@ -2783,6 +2787,11 @@ async function answerRequest(
     }
   }
   const { stats, webQuery } = looked;
+  // Timings for a long message, to see what budgeting the prompt saves (docs/BENCH.md).
+  if (isLongInput(question))
+    console.log(
+      `[long] ${question.length} chars, prompt kept ${questionLine.length}, first text after ${stats.ttftMs} ms, done in ${stats.totalMs} ms`,
+    );
   const web = looked.web.length ? looked.web : toolWeb;
   if (lookNow) {
     if (lookWanted.thing.trim()) lastLookThing = lookWanted.thing.trim();
