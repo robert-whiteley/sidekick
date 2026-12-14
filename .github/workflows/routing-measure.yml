@@ -53,7 +53,7 @@ jobs:
                       names.append(f"{'E' if lon >= 0 else 'W'}{abs(lon)}_{'N' if lat >= 0 else 'S'}{abs(lat)}")
               have = [n for n in names if n in tiles]
               size = sum(tiles[n] for n in have)
-              pbf = head(f"https://download.geofabrik.de/{geofabrik[c['code']]}-latest.osm.pbf")
+              pbf = head(f"https://ftp5.gwdg.de/pub/misc/openstreetmap/download.geofabrik.de/{geofabrik[c['code']]}-latest.osm.pbf")
               pbf_s = f"{pbf/1e6:.0f} MB" if isinstance(pbf, int) else pbf
               print(f"| {c['code']} | {pbf_s} | {len(have)} of {len(names)} | {size/1e6:.0f} MB |")
           print()
@@ -63,7 +63,7 @@ jobs:
         continue-on-error: true
         run: |
           mkdir gh && cd gh
-          curl -fsSL --retry 5 -o ie.pbf https://download.geofabrik.de/europe/ireland-and-northern-ireland-latest.osm.pbf
+          curl -fsSL --retry 5 -o ie.pbf https://ftp5.gwdg.de/pub/misc/openstreetmap/download.geofabrik.de/europe/ireland-and-northern-ireland-latest.osm.pbf
           curl -fsSL --retry 5 -o gh.jar https://github.com/graphhopper/graphhopper/releases/download/10.0/graphhopper-web-10.0.jar
           cat > config.yml <<'YML'
           graphhopper:
@@ -91,7 +91,7 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p va/custom_files && cd va
-          cp ../gh/ie.pbf custom_files/ || curl -fsSL --retry 5 -o custom_files/ie.pbf https://download.geofabrik.de/europe/ireland-and-northern-ireland-latest.osm.pbf
+          cp ../gh/ie.pbf custom_files/ || curl -fsSL --retry 5 -o custom_files/ie.pbf https://ftp5.gwdg.de/pub/misc/openstreetmap/download.geofabrik.de/europe/ireland-and-northern-ireland-latest.osm.pbf
           start=$(date +%s)
           timeout 1800 docker run --rm -v "$PWD/custom_files:/custom_files" -e serve_tiles=False -e build_tar=True -e force_rebuild=True \
             -e use_tiles_ignore_pbf=False ghcr.io/gis-ops/docker-valhalla/valhalla:latest > build.log 2>&1 || true
