@@ -15,6 +15,12 @@ object WakeCut {
    */
   const val LAG_SAMPLES = SAMPLE_RATE
 
+  /** The longest a line can be and be only "Hey Sidekick" (said slowly, with its pre-roll). */
+  const val ONLY_WAKE_MAX_SAMPLES = SAMPLE_RATE * 3 / 2
+
+  /** How far before a question's speech the wake word's detection point is reached for (see PreRoll.startAfterWake). */
+  const val WAKE_PREROLL_MS = 1500
+
   /**
    * How a line relates to the last wake word. [id]: that wake word (its sample index), so the
    * speech thread answers it once. [offset]: where it fired inside the line's audio, or -1 when
@@ -34,7 +40,10 @@ object WakeCut {
     if (segStart < wakeAt) {
       if (segEnd + lag < wakeAt) return null
       val offset = (wakeAt - audioStart).coerceIn(0L, segEnd - audioStart).toInt()
-      return Tag(wakeAt, offset, segEnd <= wakeAt)
+      // Only the wake word when the line ended before the spotter fired and is short enough to be
+      // just that: a longer one holds words said straight after it (the spotter fires late).
+      val alone = segEnd <= wakeAt && segEnd - audioStart <= ONLY_WAKE_MAX_SAMPLES
+      return Tag(wakeAt, offset, alone)
     }
     return if (segStart - wakeAt <= window) Tag(wakeAt, -1, false) else null
   }

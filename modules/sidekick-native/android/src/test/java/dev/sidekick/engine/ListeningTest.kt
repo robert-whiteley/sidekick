@@ -747,3 +747,37 @@ class TurnCutTest {
     assertEquals(TurnCut.How.WAIT, TurnCut.decide(complete = true, stillPaused = false, vadSpeech = true))
   }
 }
+
+class PreRollAfterWakeTest {
+  private val sec = 16_000L
+  private val max = 6_400 // 400 ms
+  private val wakeMax = 24_000 // 1.5 s
+
+  @Test
+  fun aLineThatBeganLateAfterTheWakeWordReachesBackToTheDetectionPoint() {
+    // Spotter fired at 10 s; the VAD noticed speech at 11.2 s: audio from 10 s, not 10.8 s.
+    assertEquals(10 * sec, PreRoll.startAfterWake(112 * sec / 10, 0, max, 10 * sec, wakeMax))
+  }
+
+  @Test
+  fun neverMoreThanTheLimitBeforeTheSpeech() {
+    assertEquals(125 * sec / 10 - wakeMax, PreRoll.startAfterWake(125 * sec / 10, 0, max, 10 * sec, wakeMax))
+  }
+
+  @Test
+  fun neverIntoTheLineBeforeIt() {
+    assertEquals(105 * sec / 10, PreRoll.startAfterWake(112 * sec / 10, 105 * sec / 10, max, 10 * sec, wakeMax))
+  }
+
+  @Test
+  fun noWakeWordOrALineBeforeItIsThePlainPreRoll() {
+    assertEquals(PreRoll.start(16_000, 0, max), PreRoll.startAfterWake(16_000, 0, max, -1, wakeMax))
+    assertEquals(PreRoll.start(16_000, 0, max), PreRoll.startAfterWake(16_000, 0, max, 20_000, wakeMax))
+  }
+
+  @Test
+  fun aLineBeginningRightAfterTheDetectionKeepsTheUsualPreRoll() {
+    // 200 ms after the spotter fired: the usual 400 ms pre-roll is already past the detection point.
+    assertEquals(11 * sec - max, PreRoll.startAfterWake(11 * sec, 0, max, 11 * sec - 3_200, wakeMax))
+  }
+}
