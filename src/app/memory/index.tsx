@@ -37,6 +37,12 @@ export default function MemoryScreen() {
   const [tab, setTab] = useState<Tab>(
     TABS.some((t) => t.id === params.tab) ? (params.tab as Tab) : 'you',
   );
+  // A link to another tab while this page is already open (the same screen is reused).
+  const [linked, setLinked] = useState(params.tab);
+  if (linked !== params.tab) {
+    setLinked(params.tab);
+    if (TABS.some((t) => t.id === params.tab)) setTab(params.tab as Tab);
+  }
   const [people, setPeople] = useState<Person[]>([]);
   const [facts, setFacts] = useState<Fact[]>([]);
   const [moments, setMoments] = useState<Moment[]>([]);

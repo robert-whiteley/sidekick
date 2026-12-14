@@ -100,6 +100,12 @@ describe('the docked Ask bar on a page', () => {
   });
 });
 
+describe('the Memory page', () => {
+  it('follows a link to another tab while it is already open', () => {
+    expect(read('src/app/memory/index.tsx')).toMatch(/linked !== params\.tab/);
+  });
+});
+
 describe('the captions screen at large text', () => {
   it('gives the title its own line and lets the controls wrap', () => {
     const src = read('src/features/captions/CaptionsScreen.tsx');
