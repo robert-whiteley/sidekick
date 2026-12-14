@@ -45,7 +45,7 @@ schedule, nothing after the fact. The session that runs the release does this, i
    benches do, and records the reply, the tool calls and actions, timings and errors per case. The
    transcript is the artifact `blind-transcript-<round>` and the file `blind/runs/<round>-<sha>.json`
    on the branch `blind-runs` (never main). A setup it cannot make (a photo, the mic, hardware) is
-   recorded as "skipped: needs device".
+   recorded as "skipped: needs device". The runner is a simulation of the app, so it does what the app does where it can: a request the sorter says holds several things is split with the app's own split pass and each part is sorted, filled and answered alone (`parts` in the transcript); a lookup is answered on the phone, as the app does with Online off; the clock is the round's own day. A tool is not run (no phone), so its turn says `(simulated: <tool> ...)` with `simulated: true`, never a bare "Done." that a judge would grade as the app's reply.
 3. **Break it.** Start `blind-breaker.yml` on the candidate commit (`gh workflow run blind-breaker.yml
 --ref main -f ref=<sha>`): monkey with several seeds and throttles; rotation, font scale 2.0, dark
    mode, locales de, ja and ar (RTL); airplane mode; background, kill and restore; low-memory trims;

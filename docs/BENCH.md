@@ -4451,3 +4451,20 @@ Three tools read with a request, not in the kept sorter prompt: `receipt_rows` (
 | fill                                          | 473/567 right after the retry | 481/576                  | see the PR               |
 
 The first run missed trigger requests (sent to reminder, email or texts), a question about a receipt (sent to receipt_rows) and mail asked as "messages" (sent to read_messages). The routine line (kept prompt, +64 characters) now names things that arrive or happen, the receipt line says it is for adding to a sheet, and the mailbox line says mail, not texts; trigger and mail misses stay in 7 of the 21 cases, so those are not claimed. The emulator run showed a real model sending "when a notification about my parcel arrives, read it out" to texts, answered "I can't read your texts or notifications yet" (the notification-access note), which is what the routine would also need. Nothing in the unchanged cases dropped.
+
+## Blind fixes, 14 Dec (branch fix/blind-b-1214)
+
+Findings f-001, f-005, f-006, f-008, f-012 and f-016 of the blind round 2026-12-14. Changes that touch the models: a short check after the sorter's pick (`ASKED_SYSTEM`: does the message ask the phone for the tool or lookup it was sorted to; one letter, not kept, an unread reply keeps the pick), a short check on a tool's short reply (`ACK_SYSTEM`, read only when the reply holds none of the numbers the tool read), and one sentence in the chat system prompt (an honest limit adds a way forward; +100 characters, Android 1,370 to 1,472, iPhone 1,607 to 1,709; both budgets in `__tests__/prompt-sizes-test.ts` raised). The sorter's kept prompt is unchanged.
+
+Benches (model-benches.yml, `bench=decide,expect,fill,agent`, one run each, the branch (run 49386924543) and main (run 49386928966) dispatched in the same window, 14 Dec):
+
+| Bench  | main                                   | branch                                 |
+| ------ | -------------------------------------- | -------------------------------------- |
+| decide | 251/289 (tune 205/233, held out 46/56) | 249/289 (tune 203/233, held out 46/56) |
+| fill   | 509/577                                | 509/577                                |
+| expect | 146/177 (held out 25/31)               | 146/177 (held out 24/31)               |
+| agent  | held out end to end 6/15               | held out end to end 7/15               |
+
+Held out did not drop beyond noise (decide 46 and 46, expect 25 and 24, agent 6 and 7). The decide bench's "heard in the reply window" went 9/12 to 7/12 and "state tools" 77 to 76: a case or two either way, as between any two runs. The check adds one pass of about 120 tokens read each time a tool or lookup is picked for a request of its own; phone time is a DEVICE row (`docs/retest/fix-blind-b-1214.md` row 1).
+
+The runner of the blind round itself (`bench/llm/blind.ts`) was part of several findings: it ran only the first tool of a request in several parts with the whole text (f-012), put `(looked up)` for every lookup (f-006), `Done.` for every tool (f-001) and worded dates from a fixed 28 Nov clock (f-008). It now splits as the app does, answers a lookup on the phone as the app does with Online off, marks a tool as simulated and uses the round's own day.
