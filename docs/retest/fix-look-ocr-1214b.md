@@ -1,0 +1,9 @@
+# Retest: a sign on screen is read by a look (fix/look-ocr-1214b)
+
+Nothing here was tried on a phone. Android, debug build with the replay feed (`scripts/video-fixtures/replay.sh`) or the real camera. Read the `[ocr]` and `[stages]` lines of each answer from the phone's log.
+
+What changed (14 Dec): the answer no longer takes the sorter's read of the camera frame when that read did not run (it threw, the OCR files were missing, the frame file was unreadable): it reads the frame again. Before, a failed sorter read was kept as "no text", the answer's `text read` stage was 4 ms, and the answer said there was no sign. Every read now logs one line with the frame size and the characters read (`[ocr] frame 768x432, 3 lines, 41 chars, 310 ms`), and a frame that is not a picture (file missing, empty, no pixels) is logged with its reason and never sent to OCR, whatever source made it (phone camera, USB camera, replay feed, kept frame).
+
+1. **[DEVICE: Pixel 5, replay build, camera on the walk video with a sign in view]** Say "Hey Sidekick, what does the sign say?" four times, at 1x and at 0.1x. Pass: each answer reads the sign; the log has `[ocr] frame WxH, N lines, C chars` with C above 0 for the frame the answer looked at, and `[stages] text read` is the real read time (hundreds of ms), not 4 ms. Write the `[ocr]` lines into the row. If C is 0 while the sign is plainly on screen, the line shows whether the frame was the problem (a tiny or odd size) or the reader.
+2. **[DEVICE: Pixel 5, OCR files not downloaded]** Delete the OCR model files (Settings, Storage), then ask the same question. Pass: the log says `[ocr] not ready: the text model files are not on the phone`, the answer still comes from the picture, and nothing hangs.
+3. **[DEVICE: Pixel 5, real camera]** Point the camera at a printed sign and ask what it says, then ask with the phone turned to landscape. Pass: both read the sign and the `[ocr]` line shows the frame's upright size.
