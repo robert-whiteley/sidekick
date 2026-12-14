@@ -14,7 +14,7 @@ permissions:
 jobs:
   measure:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,7 +81,7 @@ jobs:
                 port: 8989
           YML
           start=$(date +%s)
-          java -Xmx5g -jar gh.jar import config.yml > import.log 2>&1 || true
+          timeout 1500 java -Xmx5g -jar gh.jar import config.yml > import.log 2>&1 || true
           tail -5 import.log
           du -sb cache | awk '{printf "GraphHopper graph of Ireland (car, with speed-up): %.0f MB\n", $1/1e6}' | tee -a "$GITHUB_STEP_SUMMARY"
           ls -l ie.pbf | awk '{printf "OSM extract of Ireland: %.0f MB\n", $5/1e6}' | tee -a "$GITHUB_STEP_SUMMARY"
@@ -93,7 +93,7 @@ jobs:
           mkdir -p va/custom_files && cd va
           cp ../gh/ie.pbf custom_files/ || curl -fsSL --retry 5 -o custom_files/ie.pbf https://download.geofabrik.de/europe/ireland-and-northern-ireland-latest.osm.pbf
           start=$(date +%s)
-          docker run --rm -v "$PWD/custom_files:/custom_files" -e serve_tiles=False -e build_tar=True -e force_rebuild=True \
+          timeout 1800 docker run --rm -v "$PWD/custom_files:/custom_files" -e serve_tiles=False -e build_tar=True -e force_rebuild=True \
             -e use_tiles_ignore_pbf=False ghcr.io/gis-ops/docker-valhalla/valhalla:latest > build.log 2>&1 || true
           tail -5 build.log
           ls -l custom_files | tee -a "$GITHUB_STEP_SUMMARY"
