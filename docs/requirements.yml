@@ -4598,6 +4598,21 @@ requirements:
       - 'file: src/engine/decide-logic.ts'
     device: 'docs/retest/fix-context-full-routing-1214.md: 1, 2'
     note: 'One detector (isContextFull) for the runtime wordings found in the native library (not enough space, remaining capacity, token ids too long, max number of tokens, exceeds max_num_tokens or the KV cache or the cache capacity or the sequence length or the NPU context, task state 5 or 7) and the sums "A + B >= N". decide.ts picks the richest sorter prompt that fits what is left beside the kept prompt (SORT_LEVELS) and retries one level leaner on a full window.'
+  - id: app-setting-with-end
+    req: 'A one-off change of any phone setting with an end (until a time, for a length, overnight) is a setting: it changes now, is put back at the end where Android lets an app do it, and says honestly where it cannot, offering a reminder'
+    source: '2026-12-14 (phone test on 086628c: "mute the ringer until noon" had unparsed arguments and offered a reminder; "switch off Wi-Fi until half past six" went to a task and a smart-home card)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/routing-guards-test.ts'
+      - 'test: __tests__/setting-end-test.ts'
+      - 'test: __tests__/tools-router-test.ts'
+      - 'test: __tests__/phone-control-more-test.ts'
+      - 'file: src/integrations/setting-end.ts'
+      - 'file: src/engine/decide-logic.ts'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/integrations/RingerEndWorker.kt'
+    device: 'docs/retest/fix-setting-end-1214b.md: 1, 2, 3, 4'
+    note: 'Generalises oneOffStateIsSetting (#521) from routine-only and DND-only in practice to every tool it strays to, any phone setting named by its own words, and every way of saying the end (setting-end.ts). Arguments by code when the setting and value are plain (phoneSettingByCode). Ending: Do Not Disturb (existing worker) and the ringer (new RingerEndWorker, WorkManager, may run minutes late under battery saver); Wi-Fi, Bluetooth, airplane mode, hotspot, torch, rotation lock and brightness cannot be reverted by an app, so the reply says so and offers the reminder. Bench numbers in the PR. Not run: Kotlin tests (no Android toolchain in the cloud session).'
   - id: app-routing-state-with-end-and-catch-up
     req: 'A one-off change of a phone setting with an end time is a setting, not a routine; a catch-up request with no chat to recap, or with an evident away context, prefers the notifications summary'
     source: '2026-12-14 (phone test: a Do Not Disturb request got the Set up this routine card; a catch-up request got a 72 s chat recap)'

@@ -67,7 +67,7 @@ class IntegrationsModule : Module() {
     Function("streamVolume") { stream: String, dir: String, percent: Int ->
       PhoneControls.streamVolume(context, stream, dir, percent)
     }
-    Function("setRinger") { mode: String -> PhoneControls.setRinger(context, mode) }
+    Function("setRinger") { mode: String, untilMs: Double? -> PhoneControls.setRinger(context, mode, (untilMs ?: 0.0).toLong()) }
     Function("setAutoRotate") { on: Boolean -> PhoneControls.setAutoRotate(context, on) }
     Function("setScreenTimeout") { seconds: Int -> PhoneControls.setScreenTimeout(context, seconds) }
     Function("requestBluetoothOn") { PhoneControls.requestBluetoothOn(context, activity) }

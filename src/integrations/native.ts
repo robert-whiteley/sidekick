@@ -112,8 +112,8 @@ type IntegrationsNative = {
     dir: 'up' | 'down' | 'mute' | 'unmute' | 'max' | 'set',
     percent: number,
   ): number;
-  /** ring | vibrate | silent; false when Android refused. */
-  setRinger?(mode: string): boolean;
+  /** ring | vibrate | silent; false when Android refused. untilMs: when to put the ringer back as it was (epoch ms), 0 for no end. */
+  setRinger?(mode: string, untilMs?: number): boolean;
   /** Needs the "Modify system settings" access, like brightness. */
   setAutoRotate?(on: boolean): boolean;
   setScreenTimeout?(seconds: number): boolean;

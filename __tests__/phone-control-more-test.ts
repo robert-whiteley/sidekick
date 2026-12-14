@@ -99,6 +99,32 @@ describe('Android', () => {
     expect(native.setRinger).toHaveBeenCalledTimes(1);
   });
 
+  it('a ringer change with an end asks the phone to put it back, and says when', async () => {
+    const until = Date.now() + 3 * 3_600_000;
+    const r = await runControl({ type: 'ringer', mode: 'silent', until });
+    expect(native.setRinger).toHaveBeenCalledWith('silent', until);
+    expect(r).toMatchObject({
+      done: true,
+      text: expect.stringContaining('put the ringer back at'),
+    });
+    // No end: as before, with no end passed on.
+    await runControl({ type: 'ringer', mode: 'vibrate' });
+    expect(native.setRinger).toHaveBeenLastCalledWith('vibrate', 0);
+  });
+
+  it('a switch Android will not flip back says so and offers the reminder', async () => {
+    const until = Date.now() + 2 * 3_600_000;
+    const r = await runControl({ type: 'panel', kind: 'wifi', on: false, until });
+    expect(r).toMatchObject({
+      text: expect.stringMatching(/can’t switch Wi-Fi back at \d\d:\d\d myself.*remind me at/s),
+    });
+    const b = await runControl({ type: 'bluetooth', on: false, until });
+    expect(b).toMatchObject({ text: expect.stringContaining('remind me at') });
+    // No end said: no note.
+    const none = await runControl({ type: 'panel', kind: 'wifi', on: false });
+    expect((none as { text: string }).text).not.toContain('remind me');
+  });
+
   it('locks rotation and sets the nearest screen timeout Android offers', async () => {
     expect(await runControl({ type: 'rotation', auto: false })).toMatchObject({
       done: true,

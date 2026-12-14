@@ -105,7 +105,8 @@ export function dndUntilPhrase(question: string): string | null {
 
 export type Control =
   | { type: 'openApp'; name: string }
-  | { type: 'torch'; on: boolean | null }
+  /** [until] on a control: where the request says the change ends (ms); acted on only where Android lets an app end it (ringer, dnd). */
+  | { type: 'torch'; on: boolean | null; until?: number }
   | {
       type: 'volume';
       dir: 'up' | 'down' | 'mute' | 'unmute' | 'max' | 'set';
@@ -113,15 +114,15 @@ export type Control =
       /** Which slider; none: media. */
       stream?: VolumeStream;
     }
-  | { type: 'ringer'; mode: RingerMode }
+  | { type: 'ringer'; mode: RingerMode; until?: number }
   /** Auto-rotate on, or off (the screen stays as it is held now). */
-  | { type: 'rotation'; auto: boolean }
+  | { type: 'rotation'; auto: boolean; until?: number }
   /** How long until the screen turns off. */
   | { type: 'timeout'; seconds: number }
-  | { type: 'bluetooth'; on: boolean | null }
+  | { type: 'bluetooth'; on: boolean | null; until?: number }
   | { type: 'dnd'; on: boolean; until?: number }
-  | { type: 'brightness'; percent: number | 'auto' | 'up' | 'down' }
-  | { type: 'panel'; kind: PanelKind; on: boolean | null }
+  | { type: 'brightness'; percent: number | 'auto' | 'up' | 'down'; until?: number }
+  | { type: 'panel'; kind: PanelKind; on: boolean | null; until?: number }
   | { type: 'play'; query: string; app: string | null }
   | { type: 'screen' };
 

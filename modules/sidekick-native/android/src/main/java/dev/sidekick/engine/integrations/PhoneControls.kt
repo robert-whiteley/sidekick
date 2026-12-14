@@ -131,8 +131,12 @@ object PhoneControls {
     }
   }
 
-  /** ring | vibrate | silent. Silent needs Do Not Disturb access; false when Android refused. */
-  fun setRinger(ctx: Context, mode: String): Boolean {
+  /**
+   * ring | vibrate | silent. Silent needs Do Not Disturb access; false when Android refused.
+   * [untilMs] (silent or vibrate only): the ringer goes back to what it was then, by a WorkManager
+   * job like the Do Not Disturb end ([RingerEndWorker]). Any change by hand drops the pending end.
+   */
+  fun setRinger(ctx: Context, mode: String, untilMs: Long = 0L): Boolean {
     val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     val want = when (mode) {
       "silent" -> AudioManager.RINGER_MODE_SILENT
@@ -140,12 +144,32 @@ object PhoneControls {
       "ring" -> AudioManager.RINGER_MODE_NORMAL
       else -> return false
     }
-    return try {
+    val before = when (am.ringerMode) {
+      AudioManager.RINGER_MODE_SILENT -> "silent"
+      AudioManager.RINGER_MODE_VIBRATE -> "vibrate"
+      else -> "ring"
+    }
+    val ok = try {
       am.ringerMode = want
       am.ringerMode == want
     } catch (e: SecurityException) {
       false
     }
+    val wm = androidx.work.WorkManager.getInstance(ctx)
+    if (ok) wm.cancelUniqueWork("ringer-end")
+    if (ok && want != AudioManager.RINGER_MODE_NORMAL && untilMs > System.currentTimeMillis()) {
+      // Back to what it was before; a phone already on silent goes back to ringing.
+      val back = if (before == mode) "ring" else before
+      wm.enqueueUniqueWork(
+        "ringer-end",
+        androidx.work.ExistingWorkPolicy.REPLACE,
+        androidx.work.OneTimeWorkRequestBuilder<RingerEndWorker>()
+          .setInputData(androidx.work.workDataOf("mode" to back))
+          .setInitialDelay(untilMs - System.currentTimeMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
+          .build(),
+      )
+    }
+    return ok
   }
 
   /** Auto-rotate on or off. False without the "Modify system settings" permission. */
