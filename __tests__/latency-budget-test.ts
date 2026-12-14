@@ -127,7 +127,8 @@ describe('the argument pass of a camera question', () => {
     const look = toolByName('look')!;
     const p = fillPrompt('What does the sign say?', new Date(NOW), look);
     expect(p.length).toBeLessThan(1250);
-    expect(look.args.earlier.required).toBe(true);
+    // A request about now leaves `earlier` out; a refused call would be a second model pass.
+    expect(look.args.earlier.required).toBe(false);
     expect(Object.keys(look.args)).toContain('thing');
     const readMs = (tokensOf(p.length) / READ_TPS) * 1000;
     expect(readMs).toBeLessThan(5500);

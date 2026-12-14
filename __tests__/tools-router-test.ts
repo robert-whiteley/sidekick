@@ -792,13 +792,28 @@ test('the retry keeps the arguments the first reply had right', () => {
   });
 });
 
-test('fillTool: a look whose first reply left out `earlier` keeps `thing` after the retry', async () => {
-  const replies = ['{"thing": "gates", "count": true}', '{"earlier": true}'];
+test('fillTool: a look that leaves `earlier` out is about now and costs one model pass, not two', async () => {
+  // The fill bench (14 Dec): every first reply that left `earlier` out was about what the camera
+  // sees now; a required value made it a refused call and a second whole pass (10 s or more on a
+  // Pixel 5, the biggest stage of a live answer) that then answered true for about half of them.
+  let asked = 0;
+  const r = await fillTool('What does the sign say?', 'look', {
+    ask: async () => {
+      asked++;
+      return '{"thing": "sign"}';
+    },
+  });
+  expect(asked).toBe(1);
+  expect(r?.args).toEqual({ thing: 'sign' });
+  expect(r?.error).toBeUndefined();
+});
+
+test('fillTool: a look about the past still says so', async () => {
+  const replies = ['{"thing": "gates", "count": true, "earlier": true}'];
   const r = await fillTool('How many gates did I pass?', 'look', {
     ask: async () => replies.shift() ?? '',
   });
   expect(r?.args).toEqual({ thing: 'gates', count: true, earlier: true });
-  expect(r?.error).toBeUndefined();
 });
 
 describe('answers from the phone (h2h R10, R11, R13, R01, R06)', () => {

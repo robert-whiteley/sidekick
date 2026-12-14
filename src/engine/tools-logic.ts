@@ -895,9 +895,13 @@ export const TOOLS: ToolSpec[] = [
     kind: 'info',
     args: {
       thing: s('what to find or read, in a few words'),
+      // Not required: a model that means "now" leaves it out (the fill bench: 6 of 6 omissions on
+      // main were questions about now), and a required value made that a refused call, so a
+      // second whole model pass (10 s or more on a Pixel 5) that then answered true for about
+      // half of them. Absent means false (recall-logic flag()).
       earlier: bool(
-        true,
-        'true for the past tense (what I saw, left, passed, how many crossed); false for what is in front of the camera now',
+        false,
+        'true for the past tense (what I saw, left, passed, how many crossed); leave out for what is in front of the camera now',
       ),
       when: s('the time words the request says; leave out if none'),
       during: s('what was being said then, if said'),
