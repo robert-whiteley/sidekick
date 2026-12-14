@@ -230,7 +230,8 @@ export async function runDecideBench(
     } catch (e) {
       extra = { error: String(e) };
     }
-    const got = decisionLabel(d);
+    // look_now and look are one route (the camera); the split is measured by the fill bench and tests.
+    const got = decisionLabel(d).replace('do:look_now', 'do:look');
     // Lookup off: "answer" is right for a lookup question (no internet is offered).
     const want =
       it.want &&

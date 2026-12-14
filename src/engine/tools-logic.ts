@@ -893,12 +893,21 @@ export const TOOLS: ToolSpec[] = [
     args: { name: req() },
   },
   {
+    // The camera now, split from `look` so the sorter's own pick says "now": this tool has no
+    // arguments, so the argument pass (11 to 13 s of prompt on a Pixel 5) is not run for it
+    // (fillTool). `look` keeps the arguments for what was seen earlier.
+    name: 'look_now',
+    desc: 'say what the camera sees now (what this is, what a sign in view says), or again with my correction',
+    kind: 'info',
+    args: {},
+  },
+  {
     // The camera: its view now (assistant.ts answers from its last frames; camera off: it says
     // so), or what it saw earlier (memory/recall.ts searches the kept frames). The model says
     // which through the arguments; no word list does ("What am I looking at right now?" was
     // taken as a watch, camera on or off).
     name: 'look',
-    desc: 'say what the camera sees now (what I am looking at, what a sign in view says), or saw earlier (where I left something, when I last saw it, how many, show me the video), or again with my correction or hint about it',
+    desc: 'say what the camera saw earlier (where I left something, when I last saw it, how many I passed, show me the video); not now',
     kind: 'info',
     args: {
       thing: s('what to find or read, in a few words'),
@@ -1404,6 +1413,7 @@ export const NOT_IN_ROUTINES = new Set([
   // The chat screen's own: a routine has no chat to clear, no camera view and no feedback to give.
   'new_chat',
   'look',
+  'look_now',
   'last_photo',
   'show_saved',
   'feedback',

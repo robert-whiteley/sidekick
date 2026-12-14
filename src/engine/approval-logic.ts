@@ -141,6 +141,7 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   reminder: prop('device', null),
   name_place: rk('device', null),
   look: rk('device', null),
+  look_now: rk('device', null),
   watch: prop('device', null),
   stop_watching: rk('device', null),
   camera: rk('device', null),

@@ -1183,6 +1183,8 @@ async function toolOutcome(
       return showSaved(str(a.page));
     case 'last_photo':
       return { kind: 'answer', lastPhoto: true };
+    case 'look_now':
+      return { kind: 'answer', look: lookArgs({ earlier: false }) };
     case 'look': {
       const look = lookArgs(repairArgs('look', question, a));
       // A measure over the camera's whole range (how long, how many times): the scan, not one look.

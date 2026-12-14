@@ -101,6 +101,7 @@ const DEVICE_ONLY = new Set([
   'name_voice',
   'name_place',
   'look',
+  'look_now',
   'stop_watching',
   'camera',
   'camera_setting',

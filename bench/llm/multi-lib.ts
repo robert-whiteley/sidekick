@@ -67,7 +67,7 @@ export const wordLabels = (reply: string) =>
   reply
     .split(/[,\n]/)
     .filter((w) => w.trim())
-    .map((w) => decisionLabel(parseClassify(w, TOOLS)));
+    .map((w) => decisionLabel(parseClassify(w, TOOLS)).replace('do:look_now', 'do:look'));
 
 const LIST_MORE =
   ' If the request needs this tool more than once (for example two alarms), reply with a JSON ' +
@@ -137,7 +137,7 @@ export async function part(
   if (how === 'reply' || !prev) {
     setCurrent(id);
     const r = await decideRequest(text, prev ? { previous: prev } : {});
-    label = decisionLabel(r.decision);
+    label = decisionLabel(r.decision).replace('do:look_now', 'do:look');
     fillPrev = r.decision.kind === 'do' ? r.decision.previous : undefined;
   } else {
     const reply = await ask(decidePrompt(text, how === 'always' ? prev : undefined), SORTER, 5);
