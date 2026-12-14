@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
     paddingBottom: space.xxxl,
     gap: space.sm,
   },
-  section: { marginTop: space.lg, gap: space.xs },
+  section: { marginTop: space.lg, gap: space.sm },
   header: { paddingTop: space.sm, paddingBottom: space.xs },
   divider: { height: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
   field: { gap: space.xs },
