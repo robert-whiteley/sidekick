@@ -26,3 +26,5 @@ Result 14 Dec 2026 (Pixel 5, replay debug fb8d947f):
 - Row 2: **FAIL**. Camera open, volume up then down: the system volume panel showed and the volume changed, no photo. The camera is a Modal, a window of its own, whose keys never reach the MainActivity hook. Fix: robert-whiteley/sidekick#514 (recheck on its build).
 - Row 3: **PASS**. Camera closed: volume up and down went to the system volume as usual (volume panel shown).
 - Rows 1, 4, 5: not run here (emulator, iPhone).
+
+Result 14 Dec 2026 (Pixel 5, replay debug of robert-whiteley/sidekick#514, main e43bc1b7 + the fix): row 2 **PASS**. Camera open: volume up took a photo (Use photo / Retake shown), and after Retake, volume down took one. No volume panel and no volume change for either. While the photo waited for Use photo, the key changed the volume, as designed.
