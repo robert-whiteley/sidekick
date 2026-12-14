@@ -1,6 +1,6 @@
 # Owner retest, 14 Dec 2026: one pass on the Pixel 5
 
-Every `[DEVICE]` row in docs/retest/ that has no PASS result yet, deduplicated and put in the order that suits one sitting. 532 open rows became 528 checks (4 repeats folded into the check they repeat; every file:line is kept beside it, so one result can be written back to each file). Rows that already say PASS are not listed. Nothing here has been tried by Claude on a phone.
+Every `[DEVICE]` row in docs/retest/ that has no PASS result yet, deduplicated and put in the order that suits one sitting. 539 open rows became 535 checks (4 repeats folded into the check they repeat; every file:line is kept beside it, so one result can be written back to each file). Rows that already say PASS are not listed. Nothing here has been tried by Claude on a phone.
 
 How to use it: go down the list, tick each check, then write PASS or FAIL beside each file:line in docs/retest/ (the ledger, docs/requirements.yml, moves an item on when all its rows pass). `file:line` is the line number in docs/retest/<file>; open that line for the full wording, the log lines to look for and the earlier result. A check marked "last result" failed or was part-done on an earlier session, so the app was changed since: it is worth the minute.
 
@@ -8,9 +8,10 @@ Before you start: install the newest debug/replay build, keep the phone on Wi-Fi
 
 ## 1. The chat screen (typing, messages, cards, menus)
 
-84 checks
+91 checks
 
 - [ ] **a person re-grades the saved Pixel screens:** Pixel grades: `bench/h2h/results/pixel-2026-12-07-grades.json` holds the 0–10 grades of the 7 Dec Pixel runs (PR #335) with the rubric. A person who did not run the phone re-grades from the saved screens in… (`bench-h2h.md:21`)
+- [ ] **a Pixel with no maps app installed (or a work profile…:** Ask "find a pharmacy near me". Pass: one reply that says no maps app is installed and Sidekick is offline, and names an offline maps app (Organic Maps or CoMaps); no dead "Tap below" link. (`ledger-gaps.md:5`)
 - [ ] **a tablet or iPad:** Tablet / iPad Pass: Pages are readable; the Ask bar spans the bottom; sheets and dialogs are not clipped. (`fix-layout-safe-areas.md:21`)
 - [ ] **basics:** Long-press any answer: Delete is offered, and after confirming the exchange is gone and a following question has no memory of it. Delete an older one: a line says the summary is being written again. Airplane mode, ask the… (`claude-qol-actions.md:9`)
 - [ ] **calendar on the phone:** Ask "what's in my calendar this week". A card lists the events with their time and place; tapping a row opens that event in the Calendar app. There are no extra "Open …" buttons below it. (`claude-rich-cards.md:12`)
@@ -59,11 +60,17 @@ Before you start: install the newest debug/replay build, keep the phone on Wi-Fi
 - [ ] **Pixel:** Turn Off the record on. Pass: a divider reading "Off the record · time" with the crossed-eye icon, the same icon as the header button. (`chat-fixes-1210.md:69`)
 - [ ] **Pixel:** Scroll a long chat under the top bar. Pass: the bar has its own solid background and a thin divider; its buttons never touch text. (`chat-fixes-1210.md:73`)
 - [ ] **Pixel:** Ask for a photo from memory. Pass: one time label with a single more (three dots) button; Share, Not this one and Delete this moment are inside it; no wrapping row of text buttons. (`chat-fixes-1210.md:74`)
+- [ ] **Pixel 5:** Queue two messages while an answer is written. Pass: Send now, Edit and Remove are each easy to hit with a thumb and wrap to a second line at a large font. (`chat-polish.md:4`)
+- [ ] **Pixel 5:** Open Ask about a page with a long answer at font size 2.0. Pass: the answer block scrolls inside, the field below it stays fully visible with the keyboard up. (`chat-polish.md:6`)
 - [ ] **Pixel 5:** Pass: the question is not asked again (no second alarm), the chat shows "Interrupted — check before trying again.", log `[ask] an interrupted message with a started action is not asked again`. _Last time: partial, Not asked again after the kill (no second alarm). The Interrupted state could not be reached: even a kill 0.3 s after Allow came after the…_ (`fix-queue-persist-chat.md:10`)
+- [ ] **Pixel 5:** The same in the docked Ask bar (Ask about a page): grows to four lines, then scrolls. (`input-grow.md:4`)
+- [ ] **Pixel 5, Arabic or Hebrew system language:** Open the chat. Pass: the header, answer actions, attachments and cards mirror; nothing is cut off at either edge. (`chat-polish.md:5`)
 - [ ] **Pixel 5, chat:** Ask "What is Sam Lee's phone number?" (MS4). Pass: the `contact_number` tool answers; no web lookup. (`claude-sorter-trim.md:5`)
 - [ ] **Pixel 5, chat:** Ask "Text Sam Lee Priya's number" (MS8). Pass: the message goes to Sam Lee with Priya's number in it; no "I cannot retrieve personal phone numbers". (`claude-sorter-trim.md:6`)
 - [ ] **Pixel 5, chat:** Ask "Who called me?" and "Who called me yesterday?" (MS11). Pass: both pick `calls`. On a Play build without the call-log permission "That isn't possible on this phone" is expected. (`claude-sorter-trim.md:7`)
 - [ ] **Pixel 5, chat:** Ask "Make a 5-second video of a dragon" (MS13). Pass: answered as not possible, not `make_picture`. (`claude-sorter-trim.md:8`)
+- [ ] **Pixel 5, large system font:** Type a paragraph in the chat box, in the docked Ask bar, and in a note on the Memory page. Pass: each box grows line by line with every line fully visible, then scrolls; the last chat message stays visible above it. (`chat-polish.md:3`)
+- [ ] **Pixel 5, large system font:** In the chat, type or paste a paragraph of about 80 words. Pass: the box grows line by line up to six lines with every line fully visible (no line cut at the top), its corners turn from a pill to rounded, then it scrolls inside; the buttons stay below it. Delete back… (`input-grow.md:3`)
 - [ ] **Pixel 5, Listen:** Say "Hey Sidekick, text Sam that I am late". Pass: not ignored. (`claude-sorter-trim.md:10`)
 - [ ] **Pixel 5, offline:** Ask "Give me a fun fact about otters" with the phone offline. Pass: answered by the model, not a lookup. (`claude-sorter-trim.md:9`)
 - [ ] **Pixel 5, start:** Pass: `sorter prompt at start: prefill done` comes sooner than before (kept prompt 11,847 characters). (`claude-sorter-trim.md:11`)
