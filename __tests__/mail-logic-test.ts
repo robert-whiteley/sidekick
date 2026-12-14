@@ -8,6 +8,7 @@ import {
   parseReply,
   parseServer,
   pickMessage,
+  problemText,
   queryOf,
   requestJson,
   validHost,
@@ -96,6 +97,14 @@ describe('listing and picking', () => {
     expect(pickMessage(list, 'invoice')?.uid).toBe(2);
     expect(pickMessage(list, 'zzz')?.uid).toBe(1);
     expect(pickMessage([], '1')).toBeNull();
+  });
+});
+
+describe('problems in words', () => {
+  it('a connection problem ends its sentence before the advice', () => {
+    expect(problemText({ ok: false, kind: 'connect', error: 'I could not find that server' })).toBe(
+      'I could not find that server. Check the server name and that the phone is online.',
+    );
   });
 });
 

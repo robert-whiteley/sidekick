@@ -111,9 +111,9 @@ object Mail {
     } catch (e: MailError) {
       JSONObject().put("ok", false).put("kind", e.kind).put("error", e.message ?: "").toString()
     } catch (e: java.net.UnknownHostException) {
-      JSONObject().put("ok", false).put("kind", "connect").put("error", "I could not find that server").toString()
+      JSONObject().put("ok", false).put("kind", "connect").put("error", "I could not find that server.").toString()
     } catch (e: java.io.IOException) {
-      JSONObject().put("ok", false).put("kind", "connect").put("error", "The connection to the server failed").toString()
+      JSONObject().put("ok", false).put("kind", "connect").put("error", "The connection to the server failed.").toString()
     } catch (e: Exception) {
       JSONObject().put("ok", false).put("kind", "protocol").put("error", "The server answered in a way I do not understand").toString()
     }

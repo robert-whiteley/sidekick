@@ -146,7 +146,7 @@ export function problemText(r: Extract<MailReply, { ok: false }>): string {
     case 'auth':
       return 'The server did not accept the user name and app password. Check them (many providers need an app password made in the account’s security page).';
     case 'connect':
-      return `${r.error} Check the server name and that the phone is online.`;
+      return `${r.error.replace(/[.!?]*$/, '.')} Check the server name and that the phone is online.`;
     case 'refused':
       return r.error;
     default:

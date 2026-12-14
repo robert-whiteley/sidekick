@@ -854,7 +854,7 @@ flow_new_features() {
   type_text 'notarealpassword'
   keyboard_down
   tap '^Save and check$' || return 1
-  wait_for 'could not be reached|connection to the server failed|not reach|failed' 60 || { shot new_features_mail_check; note 'no reply to Save and check'; fail=1; }
+  wait_for 'could not find that server|connection to the server failed|not reach' 60 || { shot new_features_mail_check; note 'no reply to Save and check'; fail=1; }
   shot new_features_mail_checked
   home
   ask 'When a notification about my parcel arrives, read it out' || return 1
