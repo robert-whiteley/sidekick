@@ -75,6 +75,7 @@ describe('a forgetting verb with a span', () => {
   it('leaves a name, a plain recap and other tools alone', () => {
     expect(forgetSpanIsSetting(recap, 'Forget what Sam said yesterday', now)).toBe(recap);
     expect(forgetSpanIsSetting(recap, 'Recap the last ten minutes', now)).toBe(recap);
+    expect(forgetSpanIsSetting(recap, 'Delete everything about the trip today', now)).toBe(recap);
     const del = { kind: 'do', tool: 'delete_event' } as const;
     expect(forgetSpanIsSetting(del, 'Delete the meeting on Friday', now)).toBe(del);
   });

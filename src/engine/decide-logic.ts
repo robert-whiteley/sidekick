@@ -1101,7 +1101,9 @@ export function forgetSpanIsSetting(d: Decision, question: string, now: Date): D
   if (!range) return d;
   // Nothing but the span and a few plain words: no name (a capital) and no other number.
   const rest = question.replace(FORGET_VERB, '').trim();
-  if (/\p{Lu}/u.test(rest) || rest.split(/\s+/).length > 12) return d;
+  // A thing named ("about the trip") is a delete of that thing, not of a stretch of time.
+  if (/\p{Lu}/u.test(rest) || /\b(?:about|regarding|concerning)\b/i.test(rest)) return d;
+  if (rest.split(/\s+/).length > 12) return d;
   return { kind: 'do', tool: 'app_setting' };
 }
 

@@ -1075,7 +1075,7 @@ export const TOOLS: ToolSpec[] = [
     // Offered last among the exact-work tools: calculate, convert and date are tried first. The
     // model writes the code; the phone runs it in a sandbox with no network or files (sandbox.ts).
     name: 'run_js',
-    desc: 'exact work beyond one sum: counting, primes, sequences, digits of big powers, a list of numbers, dates or units, what a short program prints; you write a few lines of JavaScript and the phone runs them',
+    desc: 'exact work that is more than one sum: counting, primes, sequences, the digits of a big power, a whole list of numbers, dates or units; you write a few lines of JavaScript and the phone runs them',
     kind: 'info',
     args: {
       code: req(
