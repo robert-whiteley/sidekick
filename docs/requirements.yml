@@ -4400,17 +4400,36 @@ requirements:
     req: "Read, search, summarise and draft mail from the user's own mailbox over IMAP and SMTP (app password or the provider's OAuth); credentials and mail stay on the phone"
     source: '2026-12-13T15:49 (owner: implement every useful general feature)'
     kind: app
-    status: open
-    note: "competitor-features item 10 (M to L). Not started; needs the user's own host on the network list at run time (user-typed)."
+    status: needs-device
+    evidence:
+      - 'test: __tests__/mail-logic-test.ts'
+      - 'test: __tests__/mail-test.ts'
+      - 'test: __tests__/mailbox-tool-test.ts'
+      - 'test: __tests__/no-network-test.ts'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/mail/MailOpsTest.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/mail/Mail.kt'
+    device: 'docs/retest/new-features-1214.md: 6. Mail account, 7. Reading, 8. Draft and send'
+    note: 'Android only (stated in the Mail page and the tool reply). IMAP and SMTP are a small Kotlin client written for this (no library, so no new licence). The user-typed host is the only network target, like Home Assistant (USER_HOST in the no-network test); only encrypted connections. Read-only folder access (EXAMINE, BODY.PEEK); nothing is sent or saved until a card is tapped. Tested against fake IMAP and SMTP servers, not a real account.'
   - id: app-triggers-when-arrives
     req: 'Tasks and routines can start on an event, not only a time or place: a new text, a notification matching what the user described, a charger plugged in'
     source: '2026-12-13T15:49 (owner: implement every useful general feature)'
     kind: app
-    status: open
-    note: 'competitor-features item 11. Notifications and geofences are local; routines exist for time and place (app-v2-routines-router-location).'
+    status: needs-device
+    evidence:
+      - 'test: __tests__/routines-logic-test.ts'
+      - 'test: __tests__/routines-runtime-test.ts'
+      - 'test: __tests__/routines-tool-test.ts'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/routines/RoutinesMatchTest.kt'
+    device: 'docs/retest/new-features-1214.md: 1. Notification trigger, 2. List, pause, delete and battery, 3. Place without location'
+    note: 'A notification trigger is a routine (list, pause and delete in Settings → Routines): the phone matches the words of the notification natively and wakes the app only for a match, at most once in 2 minutes per routine. Texts, charger, place and the other triggers already existed; a place trigger now says when location is not allowed.'
   - id: app-receipts-to-rows
     req: 'Photos of receipts and documents become rows in a sheet or calendar entries: OCR, then the model fills a fixed JSON schema'
     source: '2026-12-13T15:49 (owner: implement every useful general feature)'
     kind: app
-    status: open
-    note: 'competitor-features item 12. Several receipt photos into a sheet works emergently through app-make-files; the class is not measured or bench-covered yet.'
+    status: needs-device
+    evidence:
+      - 'test: __tests__/receipts-logic-test.ts'
+      - 'test: __tests__/receipts-test.ts'
+      - 'file: bench/llm/decide.ts'
+    device: 'docs/retest/new-features-1214.md: 4. Receipt to a row, 5. A hard receipt'
+    note: 'A photo is read (OCR, then the model fills date, shop, items, total), a card shows the rows and the sheet, and only a tap appends them to a kept .xlsx sheet; the same receipt twice is not added again. Routing is in the decide and fill benches (nf-* cases).'

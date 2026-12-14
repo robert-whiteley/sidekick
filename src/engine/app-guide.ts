@@ -274,6 +274,8 @@ export type GuideState = {
   calendar: boolean;
   /** Smart home (the user's Home Assistant box) is switched on. */
   smartHome?: boolean;
+  /** A mailbox is connected (Settings → Connections → Mail). */
+  mail?: boolean;
   /** Health data can be read in this build (false: Android without Health Connect, 1.0.3). */
   health?: boolean;
   messages: boolean;
@@ -518,6 +520,17 @@ export const CAN_DO: GuideAbility[] = [
       s.smartHome
         ? null
         : need('setting', 'off until set up in Settings → Connections → Smart home'),
+  },
+  {
+    says: 'read, search and draft mail in the user’s own mailbox (nothing sent unasked)',
+    ios: false,
+    tools: ['mailbox'],
+    needs: (s) =>
+      s.mail ? null : need('setting', 'off until set up in Settings → Connections → Mail'),
+  },
+  {
+    says: 'add a photographed receipt to a spreadsheet the user names, after a card',
+    tools: ['receipt_rows'],
   },
   {
     says: 'exact sums, unit conversions, dates, time zones, public holidays, sun and moon, and exact work with a few lines of code',

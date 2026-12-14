@@ -35,6 +35,12 @@ fun ModuleDefinitionBuilder.moreFunctions(context: () -> Context, activity: () -
     }
   }
 
+  // The user's own mailbox over IMAP and SMTP (mail/Mail.kt): one request in as JSON, one answer
+  // out. The host is the one the user typed; the password is passed for this call only.
+  AsyncFunction("mailRun") { request: String, promise: Promise ->
+    dev.sidekick.engine.mail.Mail.runAsync(request, promise)
+  }
+
   // A video the user gave a link to, read in a player nobody sees (VideoPlayer.kt): captions and
   // pictures, nothing downloaded. The app asks (step) and reads back (poll); the page never calls.
   AsyncFunction("videoPlayerStart") { url: String, userAgent: String, script: String, timeoutMs: Int, promise: Promise ->

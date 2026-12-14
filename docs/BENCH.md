@@ -4169,7 +4169,7 @@ Findings that came only from running the real model, and the fixes:
 - Capability questions: "Can you edit photos?" and "Are you able to generate images …?" went to
   the feature's own tool (make_picture, alarm). The first made a task of it. help now takes
   "whether it can", with examples. Still routed to the feature in about half of the 11 phrasings
-  tried (decide app-can-*); for make_picture that path now answers yes, says the download is
+  tried (decide app-can-\*); for make_picture that path now answers yes, says the download is
   needed and links Make pictures (PICTURE_GET).
 - "What is off the record?" was sorted as a plain answer ("I have no information"). Now help,
   answered "the Off the record button, top left of the chat".
@@ -4252,7 +4252,7 @@ the openings of the most-read missing titles (`--gap-fill`: 7,938 of the 8,000 a
 query on the 154 MB file: 1 to 4 ms for a word, up to 107 ms to 1.4 s for a question of several common words (the phone is
 slower: to be timed on a Pixel 5, docs/retest/feat-offline-packs.md).
 
-**Code sandbox on an Android emulator** (flow `sandbox`, real QuickJS): 1..100 summed 5050, 2**100 as a
+**Code sandbox on an Android emulator** (flow `sandbox`, real QuickJS): 1..100 summed 5050, 2\*\*100 as a
 BigInt exact, `for(;;){}` stopped after 2.2 s with the timeout message, an array-filling loop stopped by
 the 16 MB limit and reported as memory, and the code's global names hold no network, file, timer or module
 function. The quickjs-kt AAR adds about 1 MB per ABI (0.44 MB compressed).
@@ -4339,3 +4339,15 @@ Three causes, none of them a skipped or disabled check:
   lag p95 (the index sustains 0.2 to 0.4 frames a second there, so a question that holds the CPU grows
   the lag to minutes; on the phone it must stay under 5 s). The table is a reading aid, as before:
   the flows fail on the rig checks, an unanswered group and `VIDEO_FLOOR`.
+
+## Receipts, mail and notification triggers, 14 Dec (branch claude/new-features-1214)
+
+Three tools read with a request, not in the kept sorter prompt: `receipt_rows` (offered only with a photo) and `mailbox` (only with a mailbox connected), and a notification trigger for `routine` (the `when` argument says so). Prompt budgets raised: the all-tools catalog +219 (15,659) and +223 without online lookup (15,263), the rare-state lines +298 (1,105; a photo, a draft and a mailbox at once), the app guide +193 and +206. The kept prompt (14,460 / 14,695) is unchanged. Held-out cases for decide (nf-\*) and fill (receipt_rows, mailbox, routine) are in bench/llm.
+
+| Bench                                         | main (2332bf2)                | first branch run         | after the line changes   |
+| --------------------------------------------- | ----------------------------- | ------------------------ | ------------------------ |
+| decide                                        | 241/289 (held out 46/56)      | 245/289 (held out 49/56) | 245/289 (held out 48/56) |
+| decide, own life and bugs (21 new nf-* cases) | 328/395                       | 342/416                  | 341/416                  |
+| fill                                          | 473/567 right after the retry | 481/576                  | see the PR               |
+
+The first run missed trigger requests (sent to reminder, email or texts), a question about a receipt (sent to receipt_rows) and mail asked as "messages" (sent to read_messages). The routine line (kept prompt, +64 characters) now names things that arrive or happen, the receipt line says it is for adding to a sheet, and the mailbox line says mail, not texts; trigger and mail misses stay in 7 of the 21 cases, so those are not claimed. The emulator run showed a real model sending "when a notification about my parcel arrives, read it out" to texts, answered "I can't read your texts or notifications yet" (the notification-access note), which is what the routine would also need. Nothing in the unchanged cases dropped.

@@ -29,6 +29,7 @@ const ALLOWED = [
   'src/integrations/google-tasks.ts',
   'src/integrations/drive-backup.ts',
   'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Downloads.kt', // model downloads
+  'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/mail/Mail.kt', // Mail (off until set up): the user's own mail server, see USER_HOST
   'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/StoreUpdate.kt', // "Is my app up to date?": asks the Play Store app, only when asked
   'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/PageRender.kt', // render.ts, Android
   'modules/sidekick-native/ios/PageRender.swift', // render.ts, iPhone
@@ -47,12 +48,13 @@ const USER_HOST: Record<string, RegExp> = {
 };
 
 const NETWORK =
-  /\bfetch\s*\(|[=:,(]\s*fetch\b|typeof fetch\b|XMLHttpRequest|new WebSocket|EventSource|privateFetch\s*\(|signedInFetch\s*\(|googleFetch\s*\(|\)\.upload\(|createDownloadResumable|createDownloadTask|downloadFileAsync|uploadAsync|checkForUpdateAsync|fetchUpdateAsync|java\.net\.URL\b|HttpURLConnection|URLSession|OkHttp|AppUpdateManager|\bSocket\(|\bWebView\s*\(|WKWebView\s*\(|\.loadUrl\s*\(|SidekickNative\.renderPage\b/;
+  /createSocket\s*\(|\bfetch\s*\(|[=:,(]\s*fetch\b|typeof fetch\b|XMLHttpRequest|new WebSocket|EventSource|privateFetch\s*\(|signedInFetch\s*\(|googleFetch\s*\(|\)\.upload\(|createDownloadResumable|createDownloadTask|downloadFileAsync|uploadAsync|checkForUpdateAsync|fetchUpdateAsync|java\.net\.URL\b|HttpURLConnection|URLSession|OkHttp|AppUpdateManager|\bSocket\(|\bWebView\s*\(|WKWebView\s*\(|\.loadUrl\s*\(|SidekickNative\.renderPage\b/;
 
 function files(dir: string): string[] {
   return fs.readdirSync(`${root}/${dir}`, { withFileTypes: true }).flatMap((e) => {
     const p = `${dir}/${e.name}`;
-    if (e.isDirectory()) return ['vendor', 'build', '.cxx', 'cpp'].includes(e.name) ? [] : files(p);
+    if (e.isDirectory())
+      return ['vendor', 'build', '.cxx', 'cpp', 'test'].includes(e.name) ? [] : files(p);
     return /\.(ts|tsx|kt|java|swift)$/.test(e.name) ? [p] : [];
   });
 }
@@ -122,6 +124,19 @@ describe('no network by default', () => {
       expect(src).toMatch(call);
       expect(ALLOWED).toContain(file);
     }
+  });
+
+  it('the mail connection reaches only the server the user entered', () => {
+    // Mail.kt opens one socket, to the saved IMAP or SMTP host, over TLS with the name checked.
+    const file = 'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/mail/Mail.kt';
+    const src = code(file);
+    expect(src).not.toMatch(/['"`][a-z][a-z0-9+.-]*:\/\//i);
+    expect(src.match(/\bSocket\(\)/g)).toEqual(['Socket()']);
+    expect(src.match(/\.connect\(/g)).toEqual(['.connect(']);
+    expect(src).toMatch(/\.connect\(InetSocketAddress\(host, port\)/);
+    expect(src.match(/createSocket\(/g)).toHaveLength(1);
+    expect(src).toMatch(/HostnameVerifier|verify\(/);
+    expect(ALLOWED).toContain(file);
   });
 
   it('no address in the code is unencrypted http', () => {

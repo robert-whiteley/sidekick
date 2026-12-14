@@ -285,6 +285,8 @@ const table: Record<string, string> = {
   Sidekick: 'Sidekick',
   'Smart home': 'Hogar inteligente',
   'Smart home connection': 'Conexión con el hogar inteligente',
+  Mail: 'Correo',
+  'Mail connection': 'Conexión de correo',
   Sound: 'Sonido',
   'Speak answers': 'Decir las respuestas en voz alta',
   'Speech speed': 'Velocidad de la voz',
