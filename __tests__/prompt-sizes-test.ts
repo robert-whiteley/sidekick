@@ -68,16 +68,16 @@ const BUDGETS: Budget[] = [
   {
     name: 'chat system prompt (Android)',
     text: systemPrompt('android'),
-    chars: 1385,
+    chars: 1480,
     date: '2026-12-14',
-    why: '1,306 characters: how to answer (the answer first), photos, notes, and the working shown for a puzzle (docs/BENCH.md, h2h reasoning).',
+    why: '1,472 characters (1,370 before an honest limit was told to add a way forward, 14 Dec, blind round f-008; docs/BENCH.md "Blind fixes, 14 Dec"): how to answer (the answer first), photos, notes, and the working shown for a puzzle (docs/BENCH.md, h2h reasoning).',
   },
   {
     name: 'chat system prompt (iPhone: with what the iPhone app cannot do)',
     text: systemPrompt('ios'),
-    chars: 1625,
-    date: '2026-12-07',
-    why: '1,543 characters: the Android prompt and the iPhone part.',
+    chars: 1720,
+    date: '2026-12-14',
+    why: '1,709 characters: the Android prompt and the iPhone part.',
   },
   {
     name: 'background listener addition',
