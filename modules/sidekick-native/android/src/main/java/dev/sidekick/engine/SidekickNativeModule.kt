@@ -85,7 +85,7 @@ class SidekickNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SidekickNative")
 
-    Events("onLlmText", "onWake", "onTranscript", "onPartialTranscript", "onQuestion", "onCaption", "onPlaybackLine", "onPlaybackState", "onListenError", "onBargeIn", "onMicLevel", "onVoiceIdle", "onUsbCamera", "onAudioDevices", "onMediaButton", "onCamera", "onMemoryPressure", "onPicture", "onWearAsk")
+    Events("onLlmText", "onWake", "onTranscript", "onPartialTranscript", "onQuestion", "onCaption", "onPlaybackLine", "onPlaybackState", "onListenError", "onBargeIn", "onMicLevel", "onVoiceIdle", "onUsbCamera", "onAudioDevices", "onMediaButton", "onCamera", "onMemoryPressure", "onPicture", "onWearAsk", "onVolumeShutter")
 
     OnCreate {
       MicLoop.listener = { name, body -> sendEvent(name, body) }
@@ -101,6 +101,7 @@ class SidekickNativeModule : Module() {
       dev.sidekick.engine.usb.MediaButtons.listener = { name, body -> sendEvent(name, body) }
       appContext.reactContext?.let { dev.sidekick.engine.usb.AudioRoutes.init(it) }
       WearRelay.listener = { body -> sendEvent("onWearAsk", body) }
+      VolumeShutter.listener = { name, body -> sendEvent(name, body) }
       // Measure Pocket once in the background (if downloaded and not yet decided).
       runCatching { Voice.decideSoon(context) }
     }
@@ -856,6 +857,7 @@ class SidekickNativeModule : Module() {
       if (on) dev.sidekick.engine.usb.AudioRoutes.beginAsk() else dev.sidekick.engine.usb.AudioRoutes.endAsk()
     }
     AsyncFunction("audioProbeSplit") { dev.sidekick.engine.usb.AudioRoutes.probeSplit() }
+    Function("volumeShutterEnable") { on: Boolean -> VolumeShutter.enable(on) }
     Function("mediaButtonsEnable") { on: Boolean -> dev.sidekick.engine.usb.MediaButtons.enable(context, on) }
 
     OnDestroy {
@@ -864,6 +866,8 @@ class SidekickNativeModule : Module() {
       PlaybackCapture.stop(context, "app closed")
       MemoryWatch.listener = null
       WearRelay.listener = null
+      VolumeShutter.listener = null
+      VolumeShutter.enable(false)
       Voice.onIdle = null
       dev.sidekick.engine.usb.UsbCameras.listener = null
       dev.sidekick.engine.usb.AudioRoutes.listener = null

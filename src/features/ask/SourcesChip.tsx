@@ -125,6 +125,7 @@ export const SourcesChip = memo(function SourcesChip({
                 hitSlop={4}
                 style={styles.item}
                 accessibilityRole="link"
+                accessibilityLabel={`${s.title}, ${sourceMeta(s)}`}
                 accessibilityHint={t('Opens in your browser')}
                 onPress={() => open(url)}
               >

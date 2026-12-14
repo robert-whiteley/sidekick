@@ -261,6 +261,7 @@ const Bubble = memo(function Bubble({
           // The bubble's words as its accessible name: screen readers and UI dumps always get
           // the text, however it is drawn inside (lists, tables, code, links).
           accessibilityLabel={user ? text : plainText(text)}
+          accessibilityRole={!user && speaking && onMute ? 'button' : 'text'}
           accessibilityActions={a11yActions}
           onAccessibilityAction={a11yActions ? onA11yAction : undefined}
           // Long-press selects the words (the system's own handles and Copy menu).

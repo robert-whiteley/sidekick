@@ -396,7 +396,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'recap',
-    desc: 'summary of a time span or of a topic from memory, or notes of a meeting heard; not what came in while I was busy or away',
+    desc: 'summary of what I saw, said or did over a time span or on a topic, from memory, or notes of a meeting heard; never the notifications that came in',
     kind: 'answer',
     args: {
       from: when('start'),
@@ -502,7 +502,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'calendar',
     // "On a day or in a week" took "What day of the week is Christmas Day?" from the date tool
     // (cloud bench, 29 Nov).
-    desc: 'say what is in my calendar: events, appointments and meetings at some time, or when one is; or get me ready for a meeting: what to know before it (people, notes, last time)',
+    desc: 'say what is in my calendar: events, appointments and meetings at some time, or when one is; or brief me, get me ready for a meeting: what to know before it (people, notes, last time)',
     kind: 'info',
     args: {
       when: s('the day or time span as said, e.g. today, tomorrow, Friday, this week'),
@@ -619,7 +619,7 @@ export const TOOLS: ToolSpec[] = [
     // todo_list or delete_event sent reminder deletes to the calendar instead, and "; list or
     // delete them" after the line cost 3 of the 202 (30 Nov). Setting one up and deleting wait
     // for a card (routines-tool.ts).
-    desc: 'my routines: you carry out an instruction for me later, again and again, or when something arrives or happens (e.g. tell me the weather every morning, read out messages from someone, when a notification arrives, when I get somewhere), or show or delete them',
+    desc: 'my routines: you carry out an instruction for me later, again and again, or when something arrives or happens (e.g. tell me the weather every morning, a summary at 6, read out messages from someone, when a notification arrives, when I get somewhere), or show or delete them',
     kind: 'action',
     args: {
       do: oneOf(['add', 'show', 'delete'], true),
@@ -745,12 +745,12 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'media',
-    desc: 'control what plays: pause, skip, stop, go back or forward some seconds, or say what plays',
+    desc: 'control what plays: pause, resume, skip, stop, go back or forward some seconds, or say what plays',
     kind: 'action',
     args: {
       command: {
         ...oneOf(['play', 'pause', 'skip', 'previous', 'stop', 'forward', 'back', 'what'], true),
-        desc: 'skip goes to the next song; forward, back move some seconds in this one',
+        desc: 'skip goes to the next song; forward or back (rewind) move some seconds in this one',
       },
       seconds: { type: 'number' },
     },
@@ -998,14 +998,14 @@ export const TOOLS: ToolSpec[] = [
         desc: 'the setting meant; for list, any setting of that part',
       },
       value: s('the new value or the item, as said (e.g. on, 30 days, front, a name)'),
-      minutes: num(1, 525600, false, 'to delete: how many minutes back from now (an hour is 60)'),
+      minutes: num(1, 525600, false, 'to delete: minutes back from now, as said (ten minutes: 10)'),
       from: when('to delete a stretch of time: where it starts'),
       to: when('to delete a stretch of time: where it ends (now if not said)'),
     },
   },
   {
     name: 'missed',
-    desc: 'catch me up: what happened or came in over a stretch of time, during a meeting, a lunch or while I was away (the unread notifications), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
+    desc: 'catch me up on what I missed: what came in during a meeting, a lunch or while I was busy or away (the unread notifications, not email), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
     kind: 'info',
     args: {
       about: s('what to find'),
@@ -1092,7 +1092,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Read from the offline rules in holidays-logic.ts: no list is downloaded.
     name: 'holidays',
-    desc: 'public and bank holidays: when one falls, the next ones (known on the phone, not a lookup)',
+    desc: 'public and bank holidays in any country: when one falls, whether a day is one, the next (known on the phone, not a lookup)',
     kind: 'info',
     args: {
       country: s('empty: here'),
@@ -1666,11 +1666,18 @@ export function withFirstArgs(
 export function argExample(tool: ToolSpec): string {
   const [name, a] = Object.entries(tool.args)[0] ?? [];
   if (!name || !a) return '{}';
-  return JSON.stringify({ [name]: sampleValue(a) }).replace(/":/g, '": ');
+  return JSON.stringify({ [name]: sampleValue(a, `${tool.name}.${name}`) }).replace(/":/g, '": ');
 }
 
-const sampleValue = (a: ArgSpec) =>
-  a.values?.[0] ?? (a.type === 'number' ? 1 : a.type === 'boolean' ? true : '...');
+/**
+ * Required booleans whose example shows false: a true one there was copied, so with `earlier`
+ * missing every look at what is in front of the camera came back `earlier: true` (fill bench, 14 Dec).
+ */
+const SAMPLE_FALSE = new Set(['look.earlier']);
+
+const sampleValue = (a: ArgSpec, key = '') =>
+  a.values?.[0] ??
+  (a.type === 'number' ? 1 : a.type === 'boolean' ? !SAMPLE_FALSE.has(key) : '...');
 
 /** The retry's example: every required argument (or the first one), with sample values. */
 export function requiredExample(tool: ToolSpec): string {
@@ -1678,7 +1685,9 @@ export function requiredExample(tool: ToolSpec): string {
   const required = all.filter(([, a]) => a.required);
   const shown = required.length ? required : all.slice(0, 1);
   if (!shown.length) return '{}';
-  return JSON.stringify(Object.fromEntries(shown.map(([n, a]) => [n, sampleValue(a)])))
+  return JSON.stringify(
+    Object.fromEntries(shown.map(([n, a]) => [n, sampleValue(a, `${tool.name}.${n}`)])),
+  )
     .replace(/":/g, '": ')
     .replace(/,"/g, ', "');
 }
@@ -1840,6 +1849,20 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     // Only text that reads as content (several words or figures), not a wrong one-word source.
     if (typeof c === 'string' && /[\s,;:\d]/.test(c.trim()) && c.trim().length > 8)
       call = { tool: 'save_as', args: { ...call.args, content: 'new' } };
+  }
+  // app_setting: a last-hour delete that names its own span (minutes other than 60, or from and
+  // to) is the stretch-of-time delete, so the span asked for goes, not the hour (fill bench, 14 Dec:
+  // "the last ten minutes" came back as delete_last_hour).
+  if (call.tool === 'app_setting' && call.args.setting === 'delete_last_hour') {
+    const m = call.args.minutes;
+    if ((typeof m === 'number' && m !== 60) || call.args.from != null || call.args.to != null)
+      call = { tool, args: { ...call.args, setting: 'delete_range' } };
+  }
+  // media: skip or previous with a number of seconds moves in this track (fill bench, 14 Dec).
+  if (call.tool === 'media' && typeof call.args.seconds === 'number') {
+    const c = call.args.command;
+    if (c === 'skip') call = { tool, args: { ...call.args, command: 'forward' } };
+    else if (c === 'previous') call = { tool, args: { ...call.args, command: 'back' } };
   }
   call = { tool, args: choiceKeyed(spec, call.args) };
   const out: Record<string, unknown> = {};

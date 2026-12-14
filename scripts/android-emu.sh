@@ -219,9 +219,9 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
   language_packs sandbox knowledge_packs)
 # language_packs is in the default list (the search group): no model needed.
-# Only by name (not in the default list): chat_polish, screens_large, media_edit, backup, interp_turns, photo_referent, expect_chat, expect_tick,
-# expect_home, expect_textsize, live_info, new_features, screen_text, agent, downloads, tasks, tasks_limits, tasks_concurrency, capture_inbox,
-# first_run_large, demo_screens.
+# Only by name (not in the default list): chat_polish, screens_large, media_edit, backup, interp_turns,
+# photo_referent, expect_chat, expect_tick, expect_home, expect_textsize, live_info, new_features, screen_text, agent,
+# downloads, tasks, tasks_limits, tasks_concurrency, capture_inbox, first_run_large, demo_screens, camera_volume.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
 # one before it gave. Text tools only (the emulator has no gallery photos): each ends with the second
@@ -1308,6 +1308,32 @@ flow_chat_polish() {
   tap '^Camera$' && { wait_for '^Take photo$' 30 && { sleep 3; shot polish_font16_camera; }; tap '^Close camera$' >/dev/null; }
   polish_env 1.0 reset reset 0 || true
   A shell settings put system accelerometer_rotation 1
+  return $fail
+}
+
+# The volume key as the shutter (docs/retest/feat-camera-volume-shutter.md): with the full-screen
+# camera open and ready, KEYCODE_VOLUME_UP takes the shot (the self-timer countdown shows); with the camera
+# closed the key does not open or shoot anything. By name only.
+flow_camera_volume() {
+  local fail=0
+  A shell pm grant "$PKG" android.permission.CAMERA >/dev/null 2>&1
+  A shell pm grant "$PKG" android.permission.RECORD_AUDIO >/dev/null 2>&1
+  home || return 1
+  A shell input keyevent KEYCODE_VOLUME_UP && sleep 2
+  has '^Use photo$|^Take photo$' && { note 'volume key with the camera closed opened the camera or took a shot'; fail=1; }
+  tap '^Camera$' || { note 'no camera button'; shot camera_volume_nobutton; return 1; }
+  wait_for '^Take photo$' 30 || { note 'the camera did not open'; shot camera_volume_missing; return 1; }
+  sleep 4
+  # The emulator has no camera to take a picture with, so the self-timer shows the key worked: a
+  # 10 s countdown starts the moment the key is pressed.
+  tap '^Self-timer off$' && sleep 1 && tap '^Self-timer 3 seconds$' && sleep 1
+  A shell input keyevent KEYCODE_VOLUME_UP && sleep 2
+  shot camera_volume_taken
+  has '^(10|[6-9])$' || { note 'camera: the volume key did not start the self-timer countdown'; fail=1; }
+  sleep 10
+  A shell input keyevent KEYCODE_VOLUME_DOWN && sleep 2
+  has '^(10|[6-9])$' || { note 'camera: volume down did not start the countdown'; fail=1; }
+  tap '^Close camera$' || fail=1
   return $fail
 }
 
