@@ -29,6 +29,7 @@ import {
 } from './phone-controls-logic';
 import { whileAsking } from '@/engine/permission-guard';
 import { parseStatus } from './phone-status-logic';
+import { cannotEndNote, endClock } from './setting-end';
 
 type Native = NonNullable<ReturnType<typeof integrationsNative>>;
 
@@ -165,7 +166,11 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
       const r = n.flashlight?.(c.on === null ? -1 : c.on ? 1 : 0) ?? -1;
       if (r < 0)
         return did(false, '', "This phone's torch isn't available (the camera may be using it).");
-      return did(true, r === 1 ? 'Torch on.' : 'Torch off.', '');
+      return did(
+        true,
+        `${r === 1 ? 'Torch on.' : 'Torch off.'}${cannotEndNote('the torch', c.until ?? null)}`,
+        '',
+      );
     }
     case 'volume': {
       if (!isOn('phone', 'volume')) return off('Volume');
@@ -199,9 +204,10 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
         vibrate: 'The phone is on vibrate.',
         silent: 'The phone is on silent.',
       };
+      const until = c.until && c.until > Date.now() ? c.until : 0;
       return did(
-        n.setRinger(c.mode),
-        say[c.mode],
+        n.setRinger(c.mode, until),
+        until ? `${say[c.mode]} I’ll put the ringer back at ${endClock(until)}.` : say[c.mode],
         'Android refused to change the ringer (Do Not Disturb may be on).',
       );
     }
@@ -211,7 +217,7 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
       if (!n.canWriteSettings()) return needAccess('writeSettings', 'change the rotation lock');
       return did(
         n.setAutoRotate(c.auto),
-        c.auto ? 'Auto-rotate is on.' : 'Rotation is locked.',
+        `${c.auto ? 'Auto-rotate is on.' : 'Rotation is locked.'}${cannotEndNote('the rotation lock', c.until ?? null)}`,
         "I couldn't change the rotation lock.",
       );
     }
@@ -254,7 +260,7 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
         n.openPanel('bluetooth'),
         c.on === null
           ? 'I opened the phone’s Bluetooth settings.'
-          : `Android only lets you turn Bluetooth ${c.on ? 'on' : 'off'} yourself, so I opened its switch.`,
+          : `Android only lets you turn Bluetooth ${c.on ? 'on' : 'off'} yourself, so I opened its switch.${cannotEndNote('Bluetooth', c.until ?? null)}`,
         "I couldn't open the Bluetooth settings.",
       );
     }
@@ -286,7 +292,11 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
         p = stepBrightness(now < 0 ? 50 : now, c.percent);
       } else p = c.percent;
       if (!n.setBrightness(p)) return did(false, '', "I couldn't change the brightness.");
-      return did(true, p < 0 ? 'Brightness is automatic.' : `Brightness ${p}%.`, '');
+      return did(
+        true,
+        `${p < 0 ? 'Brightness is automatic.' : `Brightness ${p}%.`}${cannotEndNote('the brightness', c.until ?? null)}`,
+        '',
+      );
     }
     case 'panel': {
       if (!isOn('phone', 'panels')) return off('Connection switches');
@@ -303,7 +313,7 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
         n.openPanel(c.kind),
         c.on === null
           ? `I opened the phone’s settings for ${name}.`
-          : `Android only lets you ${what} ${name} yourself, so I opened the switch.`,
+          : `Android only lets you ${what} ${name} yourself, so I opened the switch.${cannotEndNote(name, c.until ?? null)}`,
         `I couldn't open the ${name} settings.`,
       );
     }

@@ -55,7 +55,6 @@ import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
 import {
-  dndUntilPhrase,
   type Control,
   type PanelKind,
   RINGER_MODES,
@@ -90,6 +89,7 @@ import { parkedAnswerData } from './parked-data';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
+import { settingEnd } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
 import type { WebSource } from '@/web/lookup-logic';
 import {
@@ -1441,7 +1441,31 @@ async function toolOutcome(
   }
 }
 
-function settingControl(a: Record<string, unknown>, question = '', now = new Date()): Control {
+export function settingControl(
+  a: Record<string, unknown>,
+  question = '',
+  now = new Date(),
+): Control {
+  const c = settingControlNow(a, question, now);
+  // "… until noon", "… for two hours": where the change ends is read from the words (not a tool
+  // argument: the sorter prompt is at its budget). Do Not Disturb and the ringer end by
+  // themselves (phone-controls.ts); the other switches say they cannot, and offer a reminder.
+  const end = settingEnd(question, now);
+  if (!end || end <= now.getTime()) return c;
+  if (c.type === 'dnd') return c.on ? { ...c, until: end } : c;
+  if (c.type === 'ringer') return c.mode === 'ring' ? c : { ...c, until: end };
+  if (
+    c.type === 'torch' ||
+    c.type === 'rotation' ||
+    c.type === 'bluetooth' ||
+    c.type === 'panel' ||
+    c.type === 'brightness'
+  )
+    return { ...c, until: end };
+  return c;
+}
+
+function settingControlNow(a: Record<string, unknown>, question = '', now = new Date()): Control {
   const setting = str(a.setting);
   const on = typeof a.on === 'boolean' ? a.on : null;
   const level = a.level as number | undefined;
@@ -1450,11 +1474,7 @@ function settingControl(a: Record<string, unknown>, question = '', now = new Dat
     case 'torch':
       return { type: 'torch', on };
     case 'dnd': {
-      // "Until 8 tomorrow morning": the end is read from the words, not a tool argument (the
-      // sorter prompt is at its budget).
-      const phrase = dndUntilPhrase(question);
-      const end = on !== false && phrase ? parseWhen(phrase, now) : null;
-      return { type: 'dnd', on: on ?? true, ...(end ? { until: end.at } : {}) };
+      return { type: 'dnd', on: on ?? true };
     }
     case 'brightness':
       return {
