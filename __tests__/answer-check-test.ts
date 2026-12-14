@@ -1,4 +1,15 @@
-import { claimsSave, fixArithmetic, numbersFromRequest } from '@/engine/answer-check';
+import {
+  ACK_SYSTEM,
+  ackPrompt,
+  BARE_REPLY_CHARS,
+  claimsSave,
+  figuresOf,
+  fixArithmetic,
+  numbersFromRequest,
+  parseAnswered,
+  resultLines,
+  statesResult,
+} from '@/engine/answer-check';
 import { readDate } from '@/integrations/date-words';
 import { calculateTool } from '@/integrations/compute';
 
@@ -82,5 +93,48 @@ describe('dates written as numbers', () => {
   });
   it('says a number date that does not exist', () => {
     expect(iso('31/2/2027')).toBe('invalid');
+  });
+});
+
+describe('a value a tool read is in the reply', () => {
+  const battery = 'Battery: 54%\nCharging: no\nSaver: off';
+  test('figures are read as values, whatever the writing', () => {
+    expect([...figuresOf('07:30 and 1,200 steps, 3.5 km')].sort()).toEqual([
+      '1200',
+      '3.5',
+      '30',
+      '7',
+    ]);
+    expect(figuresOf('no digits here').size).toBe(0);
+  });
+  test('a short reply with none of the data is an acknowledgement', () => {
+    expect(statesResult('Done.', battery)).toBe(false);
+    expect(statesResult('I checked that for you.', battery)).toBe(false);
+  });
+  test('the value in the reply, any wording, states it', () => {
+    expect(statesResult('You have 54 percent left.', battery)).toBe(true);
+    expect(statesResult('Tomorrow at 7:30.', 'Next alarm: 07:30 tomorrow')).toBe(true);
+  });
+  test('data with no figures, or a reply that says more, is left to the model', () => {
+    expect(statesResult('Yes.', 'Wi-Fi: on\nBluetooth: off')).toBe(true);
+    const long =
+      'It is a little over half full, so it will last you well into the evening if you go easy.';
+    expect(long.length).toBeGreaterThan(BARE_REPLY_CHARS);
+    expect(statesResult(long, battery)).toBe(true);
+  });
+  test('the lines shown under a reply that left them out hold figures only, and are few', () => {
+    expect(resultLines(battery)).toBe('Battery: 54%');
+    const many = Array.from({ length: 12 }, (_, i) => `Row ${i}: ${i}`).join('\n');
+    expect(resultLines(many).split('\n')).toHaveLength(6);
+    expect(resultLines('x'.repeat(400) + ' 5')).toHaveLength(160);
+  });
+  test('the model says whether a short reply answers: a letter, never a word', () => {
+    expect(parseAnswered('B')).toBe(false);
+    expect(parseAnswered('A.')).toBe(true);
+    expect(parseAnswered('Yes')).toBeNull();
+    expect(ackPrompt('How much is left?', 'Done.')).toContain('Reply: "Done."');
+    expect(ACK_SYSTEM).toContain(
+      ackPrompt('How many steps did I take today?', 'I checked that for you.'),
+    );
   });
 });
