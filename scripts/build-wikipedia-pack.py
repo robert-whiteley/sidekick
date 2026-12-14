@@ -26,6 +26,7 @@ import argparse
 import importlib.util
 import json
 import os
+import re
 import sqlite3
 import sys
 import tempfile
@@ -52,6 +53,26 @@ CREATE VIRTUAL TABLE find USING fts5 (
 );
 CREATE TABLE about (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
+
+# Japanese (and Chinese) has no spaces between words, so the full-text index cannot split it: with
+# --cjk every such character is indexed as a word of its own (the app searches the characters of a
+# word as a phrase, which needs the full index detail), the text itself is stored as written.
+CJK = re.compile("([\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff])")
+
+
+def spaced(text):
+    return re.sub(r"\s+", " ", CJK.sub(r" \1 ", text)).strip()
+
+
+def schema(lang, cjk, legacy_index=False):
+    """The tables: English text is stemmed (porter); other languages are not, as that stemmer is
+    English; CJK is indexed character by character with full detail (phrases)."""
+    sql = SCHEMA
+    if lang != "en" or cjk:
+        sql = sql.replace("porter unicode61", "unicode61")
+    if cjk or legacy_index:
+        sql = sql.replace(", detail = column, columnsize = 0", "")
+    return sql
 
 
 # The encyclopedia script's own index (phrase search, column sizes): for the size measurement.
@@ -163,16 +184,19 @@ def read_views(path):
     return ranked
 
 
-def build(src, dest, snapshot="", lang="en", views=None, top=0, views_month="", legacy_index=False, probe=(), gap_fill=0):
+def build(src, dest, snapshot="", lang="en", views=None, top=0, views_month="", legacy_index=False, probe=(), gap_fill=0, cjk=False):
     ranked = read_views(views) if views else None
     if os.path.exists(dest):
         os.remove(dest)
     db = sqlite3.connect(dest)
-    db.executescript(SCHEMA.replace(LEGACY_INDEX, "") if legacy_index else SCHEMA)
+    db.executescript(schema(lang, cjk, legacy_index))
 
     def add(n, title, v, body):
         db.execute("INSERT INTO article (id, title, text, views) VALUES (?, ?, ?, ?)", (n, title, body, v))
-        db.execute("INSERT INTO find (rowid, title, text) VALUES (?, ?, ?)", (n, title, body))
+        if cjk:
+            db.execute("INSERT INTO find (rowid, title, text) VALUES (?, ?, ?)", (n, spaced(title), spaced(body)))
+        else:
+            db.execute("INSERT INTO find (rowid, title, text) VALUES (?, ?, ?)", (n, title, body))
 
     kept = {}  # ranked: title -> (views, opening); only the wanted titles are held in memory
     seen = set()
@@ -228,6 +252,7 @@ def build(src, dest, snapshot="", lang="en", views=None, top=0, views_month="", 
         "changes": "Only the opening of each article is kept; pages that list the meanings of a name and very short pages are left out."
         + (f" {filled} openings of very-much-read pages that the snapshot lacks are the page's current text." if filled else ""),
         "base_url": f"https://{lang}.wikipedia.org/wiki/",
+        "cjk": "1" if cjk else "0",
     }
     db.executemany("INSERT INTO about (key, value) VALUES (?, ?)", about.items())
     db.execute("INSERT INTO find (find) VALUES ('optimize')")
@@ -248,7 +273,8 @@ if __name__ == "__main__":
     ap.add_argument("--snapshot", default="")
     ap.add_argument("--lang", default="en")
     ap.add_argument("--views-month", default="")
+    ap.add_argument("--cjk", action="store_true", help="index every Han/kana character as a word (ja, zh)")
     ap.add_argument("--legacy-index", action="store_true", help="the encyclopedia script's full index")
     a = ap.parse_args()
-    n = build(a.articles, a.out, a.snapshot, a.lang, a.views, a.top, a.views_month, a.legacy_index, tuple(t for t in a.probe.split(",") if t), a.gap_fill)
+    n = build(a.articles, a.out, a.snapshot, a.lang, a.views, a.top, a.views_month, a.legacy_index, tuple(t for t in a.probe.split(",") if t), a.gap_fill, a.cjk)
     print(f"{n} articles, {os.path.getsize(a.out)} bytes")
