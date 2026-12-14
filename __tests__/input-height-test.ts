@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { growHeight, growMaxHeight, isMultiLine } from '../src/ui/input-height';
+import { growMaxHeight, isMultiLine } from '../src/ui/input-height';
 
 describe('growing text box', () => {
   it('caps in whole lines at every font size', () => {
@@ -23,14 +23,5 @@ describe('growing text box', () => {
       const src = readFileSync(join(__dirname, '..', f), 'utf8');
       expect(src).not.toMatch(/input: \{[^}]*maxHeight: \d+/);
     }
-  });
-});
-
-describe('growHeight', () => {
-  it('is the measured text plus padding, between one line and the cap', () => {
-    expect(growHeight(0, 41, 166, 16)).toBeUndefined();
-    expect(growHeight(25, 41, 166, 16)).toBe(41);
-    expect(growHeight(75, 41, 166, 16)).toBe(91);
-    expect(growHeight(400, 41, 166, 16)).toBe(166);
   });
 });

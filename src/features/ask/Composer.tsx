@@ -383,8 +383,10 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   button: { alignItems: 'center', justifyContent: 'center' },
+  // Not flex: 1: this is a child of a column, and a flex basis of 0 there made the field exactly
+  // its minimum height however much text it held (the text then drew above it).
   field: {
-    flex: 1,
+    alignSelf: 'stretch',
     flexDirection: 'row',
     alignItems: 'flex-end',
     paddingStart: space.lg,

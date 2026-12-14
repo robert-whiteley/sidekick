@@ -70,7 +70,7 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
     lineHeight: typeScale.chat.lineHeight,
     padding: space.sm * 2,
   });
-  const tailMax = useScrollCap(220);
+  const tailMax = useScrollCap(220, 0.5);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => {
     barInput = input;
