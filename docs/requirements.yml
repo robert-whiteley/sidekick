@@ -4235,7 +4235,7 @@ requirements:
       - 'doc: docs/research/offline-routing.md'
       - 'doc: docs/retest/packs-more.md'
     device: 'docs/retest/packs-more.md: 7. 8. 9. 10. 11.'
-    note: 'Places search ships (Overture places, one optional pack per country, about 37 MB download and 110 to 120 MB on the phone for GB, NL and JP; offline answer with distance and bearing; online it still hands off to the maps app). Routing is a measured limit, not built: BRouter (MIT) data is 124 MB (Portugal) to 1.3 GB (France) per country, 1.9 GB for the US, plus an on-device Java router, a directions tool and device verification; GraphHopper and Valhalla graphs were not measurable (mirror 404). Revisit with a region cut. Numbers in docs/research/offline-routing.md.'
+    note: 'Places search ships (Overture places, optional packs for GB, NL and JP published (other countries build from the same workflow), about 37 MB download and 110 to 120 MB on the phone for GB, NL and JP; offline answer with distance and bearing; online it still hands off to the maps app). Routing is a measured limit, not built: BRouter (MIT) data is 124 MB (Portugal) to 1.3 GB (France) per country, 1.9 GB for the US, plus an on-device Java router, a directions tool and device verification; GraphHopper and Valhalla graphs were not measurable (mirror 404). Revisit with a region cut. Numbers in docs/research/offline-routing.md.'
   - id: app-translation-bergamot
     req: 'Fast offline translation packs for the most used language pairs (Bergamot, MPL-2.0, about 10 times faster than Gemma), Gemma kept for the rest'
     source: '2026-12-13T15:49'
@@ -4258,7 +4258,7 @@ requirements:
       - 'file: .github/workflows/wikivoyage-pack.yml'
       - 'doc: docs/retest/packs-more.md'
     device: 'docs/retest/packs-more.md: 1. 2. 3. 4. 5. 6.'
-    note: 'Wikivoyage (English, CC BY-SA 4.0, 43 MB download, 32,370 guides) and Wikipedia in the eight other app languages (top 50,000 openings each, Japanese indexed by character) are built in CI, pinned, listed with sizes in Settings, credited in the legal screen and searched by the same look-up. Stack Exchange is not shipped: its terms could not be verified from the build sandbox and its policy on dumps and AI use needs the owner (docs/research/offline-routing.md).'
+    note: 'Wikivoyage (English, CC BY-SA 4.0, 43 MB download, 32,370 guides) and Wikipedia in the eight other app languages (top 50,000 openings each, 18 to 24 MB to download, Japanese indexed by character 60 MB) are built in CI, pinned, listed with sizes in Settings, credited in the legal screen and searched by the same look-up. Stack Exchange is not shipped: its terms could not be verified from the build sandbox and its policy on dumps and AI use needs the owner (docs/research/offline-routing.md).'
   - id: app-curated-web-index
     req: 'A curated, openly licensed "reference web" index (government health, docs, open textbooks) searchable offline and refreshed monthly'
     source: '2026-12-13T15:41 (owner: "top 100,000 websites indexed, sync once a day")'
