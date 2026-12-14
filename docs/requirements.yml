@@ -4660,3 +4660,16 @@ requirements:
       - 'file: scripts/claude-guard.py'
       - 'doc: bench/h2h/PIXEL-PROTOCOL.md'
     note: 'Reverses the earlier rules (leave Do Not Disturb, airplane mode and Wi-Fi alone; only Sidekick may be started; no personal-data queries; rm of phone files asks the owner).'
+  - id: app-share-all-variants
+    req: 'Every build variant (store, debug, replay) accepts the same shares: text, links, pictures, documents, audio, video and files, by single and multiple send; the built APK of the release and replay builds is checked for them'
+    source: '2026-12-14 (phone test on b80f74c: a picture shared from the Files app listed the store build but not the replay build; text links listed both)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/share-filters-test.ts'
+      - 'file: plugins/with-share-target.js'
+      - 'file: scripts/check-share-filters.mjs'
+      - 'file: .github/workflows/replay-apk.yml'
+      - 'file: .github/workflows/ci.yml'
+    device: 'docs/retest/fix-share-variants-1214c.md: 1, 2, 3'
+    note: 'No manifest difference between the variants was found by reading (same generated main activity, same plugin; the replay script and the debug manifest touch neither); SEND_MULTIPLE was missing and is added, and CI now fails a build whose manifest lacks any share filter. If the replay build is still missing on the phone, the cause is outside the manifest. The aapt2 steps and PhoneExtras.kt were not run here (no Android toolchain).'
