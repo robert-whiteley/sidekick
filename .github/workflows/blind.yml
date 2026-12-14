@@ -10,6 +10,7 @@ name: Blind round
 # first (docs/BLIND-TESTING.md). A push or a dispatch without a round takes the newest real round
 # (not "sample"); a dispatch can name any, "sample" too. `ref` runs the app code of another commit
 # with the cases of the commit the workflow was started on.
+# Trying a change before it is on main: push a branch blind-test/<name> (below).
 # Transcripts: the artefact "blind-transcript-<round>" (30 days) and, kept, blind/runs/<round>-<sha>.json
 # on the branch blind-runs (never main: main's history stays clean). The cases themselves are never
 # printed in a log or summary; cases that need a device are listed by id only.
