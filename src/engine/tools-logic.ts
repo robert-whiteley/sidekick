@@ -396,7 +396,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'recap',
-    desc: 'summary of a time span or of a topic from memory, or notes of a meeting heard; not what came in while I was busy or away',
+    desc: 'summary of what I saw, said or did over a time span or on a topic, from memory, or notes of a meeting heard; never the notifications that came in',
     kind: 'answer',
     args: {
       from: when('start'),
@@ -502,7 +502,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'calendar',
     // "On a day or in a week" took "What day of the week is Christmas Day?" from the date tool
     // (cloud bench, 29 Nov).
-    desc: 'say what is in my calendar: events, appointments and meetings at some time, or when one is; or get me ready for a meeting: what to know before it (people, notes, last time)',
+    desc: 'say what is in my calendar: events, appointments and meetings at some time, or when one is; or brief me, get me ready for a meeting: what to know before it (people, notes, last time)',
     kind: 'info',
     args: {
       when: s('the day or time span as said, e.g. today, tomorrow, Friday, this week'),
@@ -619,7 +619,7 @@ export const TOOLS: ToolSpec[] = [
     // todo_list or delete_event sent reminder deletes to the calendar instead, and "; list or
     // delete them" after the line cost 3 of the 202 (30 Nov). Setting one up and deleting wait
     // for a card (routines-tool.ts).
-    desc: 'my routines: you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, read out messages from someone), or show or delete them',
+    desc: 'my routines: you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, a summary at 6, read out messages from someone), or show or delete them',
     kind: 'action',
     args: {
       do: oneOf(['add', 'show', 'delete'], true),
@@ -743,7 +743,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'media',
-    desc: 'control what plays: pause, skip, stop, go back or forward some seconds, or say what plays',
+    desc: 'control what plays: pause, resume, skip, stop, go back or forward some seconds, or say what plays',
     kind: 'action',
     args: {
       command: {
@@ -1003,7 +1003,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'missed',
-    desc: 'catch me up: what happened or came in over a stretch of time, during a meeting, a lunch or while I was away (the unread notifications), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
+    desc: 'catch me up on what I missed: what came in during a meeting, a lunch or while I was busy or away (the unread notifications), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
     kind: 'info',
     args: {
       about: s('what to find'),
@@ -1090,7 +1090,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Read from the offline rules in holidays-logic.ts: no list is downloaded.
     name: 'holidays',
-    desc: 'public and bank holidays: when one falls, the next ones (known on the phone, not a lookup)',
+    desc: 'public and bank holidays in any country: when one falls, whether a day is one, the next (known on the phone, not a lookup)',
     kind: 'info',
     args: {
       country: s('empty: here'),
