@@ -8,6 +8,7 @@
 
 import { toChatMedia, type ChatMedia } from '@/features/media/answer-media';
 import { MEASURES, type Measure } from './ambient-logic';
+import { parseTimeRange } from './time-range';
 
 /** One stored frame or photo that the question's vector was compared with. */
 export type Candidate = {
@@ -102,19 +103,19 @@ export function askedInPast(question: string): boolean {
   );
 }
 
-/** `earlier` for a look that left it out: the other arguments that only make sense for the past, else the question's tense. */
+/**
+ * `earlier` for a look that left it out: a `when` that reads as a time range ("this morning", not
+ * "now": the model fills it with such words for questions about now), a line heard, "oldest" or a
+ * clip only make sense for the past; else the question's tense.
+ */
 export function defaultEarlier(
-  a: {
-    when?: unknown;
-    during?: unknown;
-    order?: unknown;
-    show?: unknown;
-  },
+  a: { when?: unknown; during?: unknown; order?: unknown; show?: unknown },
   question: string,
+  now: Date = new Date(),
 ): boolean {
   const said = (v: unknown) => typeof v === 'string' && v.trim() !== '';
   return (
-    said(a.when) ||
+    (said(a.when) && !!parseTimeRange(String(a.when), now)) ||
     said(a.during) ||
     a.order === 'oldest' ||
     a.show === 'clip' ||

@@ -687,5 +687,7 @@ describe('askedInPast and defaultEarlier (a look that left `earlier` out)', () =
     expect(defaultEarlier({ order: 'oldest' }, 'What is on it')).toBe(true);
     expect(defaultEarlier({ show: 'clip' }, 'Show it')).toBe(true);
     expect(defaultEarlier({ when: '  ' }, 'What is on it')).toBe(false);
+    // The model fills `when` with "now" for a question about now: not a time range.
+    expect(defaultEarlier({ when: 'now' }, 'How many are there right now')).toBe(false);
   });
 });
