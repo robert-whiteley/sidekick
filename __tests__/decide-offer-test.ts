@@ -332,12 +332,15 @@ test("the reply pass keeps its own short prompt read in, next to the sorter's", 
 
 test('look (what the live camera sees now) is offered unless a photo or file comes with the request', async () => {
   const plain = await systemFor({});
-  expect(plain).toMatch(/^look: .*what the camera sees now/m);
-  expect(plain).toMatch(/\nlook$/m); // its example
+  expect(plain).toMatch(/^look_now: .*what the camera sees now/m);
+  expect(plain).toMatch(/\nlook_now$/m); // its example
+  expect(plain).toMatch(/^look: .*saw earlier.*not now/m);
   expect(plain).toMatch(/^watch: .*not what it sees now/m);
-  expect(await pickFor('look', {})).toMatchObject({ tool: 'look' });
-  expect(await pickFor('look', { photo: true })).toEqual({ kind: 'answer' });
-  expect(await pickFor('look', { file: true })).toEqual({ kind: 'answer' });
+  for (const tool of ['look_now', 'look']) {
+    expect(await pickFor(tool, {})).toMatchObject({ tool });
+    expect(await pickFor(tool, { photo: true })).toEqual({ kind: 'answer' });
+    expect(await pickFor(tool, { file: true })).toEqual({ kind: 'answer' });
+  }
 });
 
 test("the app's own data and chat have tools of their own, apart from the phone's files", async () => {
@@ -376,7 +379,7 @@ test('with the live camera on, the request says so; the kept prompt is the same'
   expect(mockAsk.mock.calls[0][0]).toMatch(
     /^Request \(with the live camera on; .*\): What does the sign say\?$/,
   );
-  expect(await systemFor({})).toMatch(/^look: .*what a sign in view says/m);
+  expect(await systemFor({})).toMatch(/^look_now: .*what a sign in view says/m);
   // A photo sent is what the request is about, camera or not.
   mockAsk.mockClear();
   await decideRequest('What is this?', { photo: true, device: { cameraOn: true } });
