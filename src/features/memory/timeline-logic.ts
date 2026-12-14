@@ -1,3 +1,4 @@
+import { dateLocale, t } from '@/i18n';
 import type { Moment } from '@/memory/store';
 /** Groups items (newest first) into days with a plain heading: Today, Yesterday, "Mon 3 Nov". */
 export function groupByDay<T extends { at: number }>(
@@ -10,7 +11,7 @@ export function groupByDay<T extends { at: number }>(
     const k = startOfDay(it.at);
     if (k !== key) {
       key = k;
-      out.push({ day: dayLabel(k, now), items: [] });
+      out.push({ day: dayHeading(k, now), items: [] });
     }
     out[out.length - 1].items.push(it);
   }
@@ -38,19 +39,33 @@ export function dayLabel(at: number, now = new Date()): string {
   });
 }
 
+/** The same heading in the app's language (Today, Yesterday, the date in its format): for the screen. */
+export function dayHeading(at: number, now = new Date()): string {
+  const k = startOfDay(at);
+  const days = Math.round((startOfDay(now) - k) / 86_400_000);
+  if (days === 0) return t('Today');
+  if (days === 1) return t('Yesterday');
+  return new Date(k).toLocaleDateString(dateLocale(), {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    ...(new Date(k).getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+  });
+}
+
 /** Who or what a memory came from, as the Memory lists show it. */
 export function who(m: Moment): string {
-  if (m.kind === 'photo') return 'Photo';
-  if (m.kind === 'frame') return 'Camera';
-  if (m.kind === 'answer') return 'Asked Sidekick';
-  if (m.kind === 'picture') return 'Picture Sidekick drew';
-  if (m.kind === 'note') return 'Your note';
-  if (m.kind === 'conversation_note') return 'Conversation notes';
-  if (m.kind === 'file') return 'File';
-  if (m.kind === 'event') return 'Calendar';
-  if (m.kind === 'notification') return 'Notification';
-  if (m.kind === 'screen') return 'Screen';
-  if (m.kind === 'capture') return 'Remember this';
-  if (m.kind === 'question' || m.isOwner) return 'You';
-  return m.speakerName ?? (m.speakerId ? `Voice ${m.speakerId}` : 'Someone');
+  if (m.kind === 'photo') return t('Photo');
+  if (m.kind === 'frame') return t('Camera');
+  if (m.kind === 'answer') return t('Asked Sidekick');
+  if (m.kind === 'picture') return t('Picture Sidekick drew');
+  if (m.kind === 'note') return t('Your note');
+  if (m.kind === 'conversation_note') return t('Conversation notes');
+  if (m.kind === 'file') return t('File');
+  if (m.kind === 'event') return t('Calendar');
+  if (m.kind === 'notification') return t('Notification');
+  if (m.kind === 'screen') return t('Screen');
+  if (m.kind === 'capture') return t('Remember this');
+  if (m.kind === 'question' || m.isOwner) return t('You');
+  return m.speakerName ?? (m.speakerId ? t('Voice {id}', { id: m.speakerId }) : t('Someone'));
 }

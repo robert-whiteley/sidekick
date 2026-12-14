@@ -10,7 +10,7 @@ import { type PageId, PAGES, settingById } from '@/engine/settings-registry';
  * sentence. __tests__/settings-registry-test.ts fails for a row that is not backed by it.
  */
 
-const sentence = (desc: string) => {
+export const sentence = (desc: string) => {
   const d = desc.trim();
   const s = d.charAt(0).toUpperCase() + d.slice(1);
   return !s || /[.!?]$/.test(s) ? s : `${s}.`;
@@ -25,7 +25,7 @@ export function st(id: string, os: Os = currentOs()): RowText {
   const ios = os === 'ios';
   return {
     label: t((ios && def.nameIos) || def.name),
-    hint: sentence((ios && def.descIos) || def.desc),
+    hint: t(sentence((ios && def.descIos) || def.desc)),
     settingId: def.id,
   };
 }

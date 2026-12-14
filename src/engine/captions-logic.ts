@@ -5,6 +5,7 @@
  * on-device speech, one running text). Everything here is held in memory for the screen only:
  * nothing is saved unless the user taps Keep. Pure; tested.
  */
+import { t } from '@/i18n';
 import {
   addToCentroid,
   canStartNewVoice,
@@ -226,10 +227,12 @@ export function captionsFooter(o: {
   listening: boolean;
   offRecord: boolean;
 }): string {
-  if (o.ios) return 'Shown here only. Nothing is saved unless you tap Keep.';
+  if (o.ios) return t('Shown here only. Nothing is saved unless you tap Keep.');
   if (o.listening && !o.offRecord)
-    return 'Listen is on: it keeps what it usually keeps. These captions are not saved unless you tap Keep.';
-  return 'Shown here only. Nothing is saved unless you tap Keep.';
+    return t(
+      'Listen is on: it keeps what it usually keeps. These captions are not saved unless you tap Keep.',
+    );
+  return t('Shown here only. Nothing is saved unless you tap Keep.');
 }
 
 /** Captions this old or newer are still "what I just heard". */

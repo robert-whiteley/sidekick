@@ -3,7 +3,7 @@
  * source: what __tests__/i18n-test.ts holds each language's table to.
  *   - t('…') calls with the text written in the call;
  *   - <Page title="…"> and <Section title="…"> (translated inside those components);
- *   - the settings registry's row names and the settings pages' names and one-liners
+ *   - the settings registry's row names and one-liners, and the settings pages' names and one-liners
  *     (translated in features/settings/registry-text.ts);
  *   - the backup page's failure texts (shown through t()).
  */
@@ -14,6 +14,7 @@ import ts from 'typescript';
 import { FAILURE_TEXT } from '@/backup/backup-logic';
 import { PAGES } from '@/engine/settings-detail';
 import { REGISTRY } from '@/engine/settings-registry';
+import { sentence } from '@/features/settings/registry-text';
 
 const ROOT = join(__dirname, '..', 'src');
 
@@ -65,6 +66,10 @@ export const TRANSLATING: Readonly<Record<string, readonly string[]>> = {
   Segmented: ['accessibilityLabel'],
   ProgressBar: ['label'],
   Toggle: ['accessibilityLabel', 'accessibilityHint'],
+  // The chat's own small components, which put the text through t() themselves.
+  Btn: ['label'],
+  Action: ['label'],
+  MiniSwitch: ['label', 'hint'],
 };
 
 /** Props that carry words for a person to read or hear. */
@@ -163,17 +168,12 @@ export function scanJsx(code: string): { translated: string[]; raw: RawText[] } 
   return { translated, raw };
 }
 
-/** The screens' and components' source files (not the chat's: src/features/ask has its own pass). */
+/** The screens' and components' source files, the chat's (src/features/ask) included. */
 export function screenFiles(): string[] {
   return sources(ROOT).filter((f) => {
     const rel = f.slice(ROOT.length + 1).replace(/\\/g, '/');
     // bench.tsx is the developer speed test: raw engineering labels, never shown to an owner.
-    return (
-      /\.tsx$/.test(f) &&
-      /^(app|features)\//.test(rel) &&
-      !rel.startsWith('features/ask/') &&
-      rel !== 'app/bench.tsx'
-    );
+    return /\.tsx$/.test(f) && /^(app|features)\//.test(rel) && rel !== 'app/bench.tsx';
   });
 }
 
@@ -186,6 +186,9 @@ export function appStrings(): string[] {
   for (const def of REGISTRY) {
     all.add(def.name);
     if (def.nameIos) all.add(def.nameIos);
+    // The row's one line, as a sentence (registry-text.ts st()).
+    all.add(sentence(def.desc));
+    if (def.descIos) all.add(sentence(def.descIos));
   }
   for (const p of Object.values(PAGES)) {
     all.add(p.name);

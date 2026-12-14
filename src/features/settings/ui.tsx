@@ -99,6 +99,8 @@ export const styles = StyleSheet.create({
   pageButton: { alignSelf: 'flex-start' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   flex: { flex: 1 },
+  // The text of a row of text and buttons: wraps the buttons under it when the text would be squeezed (large text, small screens).
+  rowText: { flexGrow: 1, flexShrink: 1, flexBasis: 150, minWidth: 0 },
   tapRow: { minHeight: TOUCH, justifyContent: 'center' },
   item: { paddingVertical: space.sm, gap: space.xs },
   group: { gap: space.xs, marginTop: space.md },

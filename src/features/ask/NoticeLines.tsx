@@ -122,11 +122,11 @@ function ToolApprovalCard({
       style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}
     >
       <AppText variant="bodyStrong" style={{ color: theme.text }}>
-        {req.action} in {req.app}
+        {t('{action} in {app}', { action: req.action, app: req.app })}
       </AppText>
       {req.recipients.length ? (
         <AppText variant="bodySmall" style={{ color: theme.text }}>
-          To: {req.recipients.join(', ')}
+          {t('To: {recipients}', { recipients: req.recipients.join(', ') })}
         </AppText>
       ) : null}
       {req.content ? (
@@ -165,7 +165,9 @@ function ToolApprovalCard({
             title={a.label}
             disabled={a.id !== 'deny' && !ready}
             accessibilityLabel={
-              a.id !== 'deny' && !ready ? `${a.label}, available in a moment` : a.label
+              a.id !== 'deny' && !ready
+                ? t('{label}, available in a moment', { label: a.label })
+                : a.label
             }
             onPress={() => notices.act(n.key, a.id)}
           />
@@ -202,7 +204,9 @@ function ApprovalCard({ n, theme }: { n: Notice; theme: ChatTheme }) {
             variant="filled"
             title={approve.label}
             disabled={!ready}
-            accessibilityLabel={ready ? approve.label : `${approve.label}, available in a moment`}
+            accessibilityLabel={
+              ready ? approve.label : t('{label}, available in a moment', { label: approve.label })
+            }
             onPress={() => notices.act(n.key, approve.id)}
           />
         ) : null}
@@ -215,7 +219,9 @@ function ApprovalCard({ n, theme }: { n: Notice; theme: ChatTheme }) {
             variant="outlined"
             title={a.label}
             disabled={!ready}
-            accessibilityLabel={ready ? a.label : `${a.label}, available in a moment`}
+            accessibilityLabel={
+              ready ? a.label : t('{label}, available in a moment', { label: a.label })
+            }
             onPress={() => notices.act(n.key, a.id)}
           />
         ))}

@@ -1,6 +1,6 @@
 import { Image, ScrollView, Share, StyleSheet, View } from 'react-native';
 
-import { t } from '@/i18n';
+import { currentLanguage, t } from '@/i18n';
 import { type Attachment } from '@/engine/shared-doc-logic';
 import {
   AppText,
@@ -36,6 +36,7 @@ export function AttachmentBar(props: {
 }) {
   const s = useStyles();
   const a = props.attachment;
+  const pct = Math.round((a.progress ?? 0) * 100);
   const reading = stillReading(a);
   return (
     <View style={s.bar}>
@@ -45,7 +46,7 @@ export function AttachmentBar(props: {
             source={{ uri: `file://${a.thumbPath}` }}
             style={s.barThumb}
             resizeMethod="resize"
-            accessibilityLabel="Video still"
+            accessibilityLabel={t('Video still')}
           />
         ) : null}
         <AppText variant="bodySmall" style={styles.text} numberOfLines={2}>
@@ -66,7 +67,15 @@ export function AttachmentBar(props: {
       ) : reading ? (
         <View style={styles.progress}>
           <AppText variant="bodySmall" tone="muted">
-            {`${a.kind === 'video' ? 'Turning its speech into text' : 'Turning it into text'} on this phone… ${Math.round((a.progress ?? 0) * 100)}%. You can leave the app; it carries on.`}
+            {a.kind === 'video'
+              ? t(
+                  'Turning its speech into text on this phone… {pct}%. You can leave the app; it carries on.',
+                  { pct },
+                )
+              : t(
+                  'Turning it into text on this phone… {pct}%. You can leave the app; it carries on.',
+                  { pct },
+                )}
           </AppText>
           <ProgressBar
             fraction={a.progress ?? 0}
@@ -114,7 +123,7 @@ export function ComposerAttachments(props: {
               source={{ uri: `file://${c.path}` }}
               style={s.videoThumb}
               resizeMethod="resize"
-              accessibilityLabel={c.label}
+              accessibilityLabel={t(c.label)}
             />
             <View style={styles.videoPlay} pointerEvents="none">
               <Icon name="play" size={22} color={DARK_COLORS.onMedia} />
@@ -134,7 +143,7 @@ export function ComposerAttachments(props: {
               size={16}
               style={s.remove}
               onPress={() => props.onRemove(c.key)}
-              accessibilityLabel={`Remove ${c.label}`}
+              accessibilityLabel={t('Remove {label}', { label: t(c.label) })}
             />
           </View>
         ) : c.kind === 'photo' && c.path ? (
@@ -144,14 +153,16 @@ export function ComposerAttachments(props: {
               style={s.thumb}
               // Decoded at thumbnail size: a full photo kept as a bitmap is re-uploaded on redraws.
               resizeMethod="resize"
-              accessibilityLabel={`${c.label} attached`}
+              accessibilityLabel={t('{label} attached', { label: t(c.label) })}
             />
             <IconButton
               name="close"
               size={16}
               style={s.remove}
               onPress={() => props.onRemove(c.key)}
-              accessibilityLabel={`Remove ${c.label.toLowerCase()}`}
+              accessibilityLabel={t('Remove {label}', {
+                label: currentLanguage() === 'en' ? t(c.label).toLowerCase() : t(c.label),
+              })}
             />
           </View>
         ) : (
@@ -159,7 +170,7 @@ export function ComposerAttachments(props: {
             <Icon name="attach" size={18} color={colors.icon} />
             <View style={styles.fileText}>
               <AppText variant="bodySmall" numberOfLines={1}>
-                {c.label}
+                {t(c.label)}
               </AppText>
               {c.detail ? (
                 <AppText variant="bodySmall" tone="muted" numberOfLines={1}>
@@ -171,7 +182,7 @@ export function ComposerAttachments(props: {
               name="close"
               size={16}
               onPress={() => props.onRemove(c.key)}
-              accessibilityLabel={`Remove ${c.label}`}
+              accessibilityLabel={t('Remove {label}', { label: t(c.label) })}
             />
           </View>
         ),

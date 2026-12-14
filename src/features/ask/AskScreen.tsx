@@ -1,4 +1,4 @@
-import { t, useLanguage } from '@/i18n';
+import { t, tx, useLanguage } from '@/i18n';
 import { onListeningByVoice } from '@/engine/quick-commands';
 import { onNewChatRequest } from '@/engine/new-chat';
 import { pendingRequests } from '@/engine/pending-request';
@@ -348,13 +348,13 @@ const INTRO_NOTICE = 'intro';
 
 /** How the listening ends, shown beside "Listening 0:12" above the field. */
 const MIC_HINT = {
-  tap: 'Tap the mic when done',
-  hold: 'Let go when done',
+  tap: tx('Tap the mic when done'),
+  hold: tx('Let go when done'),
   /** Dictating into the field: the mic is the Send arrow, with Stop dictating beside it. */
-  send: 'Tap Send when done',
-  release: 'Let go to send, slide away to keep',
+  send: tx('Tap Send when done'),
+  release: tx('Let go to send, slide away to keep'),
   /** Voice chat: a pause ends your turn. */
-  voiceChat: 'Pause when done',
+  voiceChat: tx('Pause when done'),
 };
 
 const stripFile = (uri?: string) => uri?.replace(/^file:\/\//, '') ?? null;
@@ -381,6 +381,9 @@ function notSpokenWhy(enabled: boolean): string {
 }
 
 /** Tells a screen reader (TalkBack, VoiceOver) a line, e.g. that the answer has finished. */
+/** The status line while Listen waits for its wake phrase. */
+const listenStatus = () => t('Listening for “{phrase}”', { phrase: getSettings().wakePhrase });
+
 function announce(line: string) {
   if (!line) return;
   try {
@@ -621,7 +624,7 @@ export function AskScreen({
   useEffect(() => {
     if (interruptedOf(keptAtOpen.current ?? []).length) {
       console.log('[ask] an interrupted message with a started action is not asked again');
-      notices.post({ key: 'ask-interrupted', kind: 'info', text: INTERRUPTED_TEXT });
+      notices.post({ key: 'ask-interrupted', kind: 'info', text: t(INTERRUPTED_TEXT) });
     }
     keepAll();
   }, []);
@@ -917,7 +920,7 @@ export function AskScreen({
       started = true;
       ensureLlm(setStatus)
         .then(() => setStatus(''))
-        .catch((e) => setStatus(`The AI didn't load. ${friendlyMessage(e)}`))
+        .catch((e) => setStatus(t("The AI didn't load. {reason}", { reason: friendlyMessage(e) })))
         .finally(() => {
           busyRef.current = false;
           setPhase('idle');
@@ -956,7 +959,7 @@ export function AskScreen({
       const on = isListening();
       setListening((was) => {
         // Stopped elsewhere: drop the "Listening for …" line too.
-        if (was && !on) setStatus((st) => (st.startsWith('Listening for') ? '' : st));
+        if (was && !on) setStatus((st) => (st === listenStatus() ? '' : st));
         return on;
       });
     };
@@ -1013,7 +1016,7 @@ export function AskScreen({
   // Routines while the chat is open: shown and spoken like an answer (Settings › Routines).
   useEffect(() => {
     setRoutineUi(async (run) => {
-      const label = `Routine: ${routineLabel(run.routine)}`;
+      const label = t('Routine: {name}', { name: routineLabel(run.routine) });
       if (run.quick == null && !busyRef.current) {
         routineRef.current = { label: run.late ? `${label} ${run.late}` : label };
         await routineAskRef.current(run.question);
@@ -1108,7 +1111,7 @@ export function AskScreen({
       SidekickNative.addListener('onWake', () => {
         // The pictures a question is about are the ones from now, not from when it is answered.
         markAsk();
-        setStatus('Listening…');
+        setStatus(t('Listening…'));
       }),
       // The words so far, live while the user talks; the final text replaces them.
       SidekickNative.addListener('onPartialTranscript', (e) => {
@@ -1142,7 +1145,7 @@ export function AskScreen({
       }),
       // Talking over the answer stops it (natively): what is said next is asked first.
       SidekickNative.addListener('onBargeIn', () => {
-        setStatus('Listening…');
+        setStatus(t('Listening…'));
         console.log(`[ask] barge-in${busyRef.current ? ' while answering' : ''}`);
         armBargeWait(lastReplyRef.current);
         if (busyRef.current) {
@@ -1182,7 +1185,7 @@ export function AskScreen({
       }),
       // The cause is in the phone's log; the native side sends a fixed plain line.
       SidekickNative.addListener('onListenError', () =>
-        setStatus('Listening paused. Tap to resume.'),
+        setStatus(t('Listening paused. Tap to resume.')),
       ),
       { remove: clearBargeWait },
     ];
@@ -1255,7 +1258,7 @@ export function AskScreen({
       return;
     }
     if (!permission?.granted && !(await requestPermission()).granted) {
-      setStatus('Camera permission is needed.');
+      setStatus(t('Camera permission is needed.'));
       return;
     }
     // The recorder holds the camera while Live runs: one app can't hold it twice.
@@ -1280,13 +1283,13 @@ export function AskScreen({
       return;
     }
     if (!permission?.granted && !(await requestPermission()).granted) {
-      setStatus('Camera permission is needed.');
+      setStatus(t('Camera permission is needed.'));
       return;
     }
     // The preview hands the camera to the recorder: one app can't hold it twice.
     setUseCamera(false);
     setCameraReady(false);
-    if (!startLiveCamera()) setStatus("Couldn't start the live camera.");
+    if (!startLiveCamera()) setStatus(t("Couldn't start the live camera."));
     else if (takeModeIntro('live')) setModeHint(MODE_INTRO.live());
   };
 
@@ -1338,7 +1341,7 @@ export function AskScreen({
     const latest = listenTurn.begin();
     setListening(true);
     const err = await startListening()
-      .catch((e) => `Couldn't start listening. ${friendlyMessage(e)}`)
+      .catch((e) => t("Couldn't start listening. {reason}", { reason: friendlyMessage(e) }))
       .finally(() => latest() && (listenStartingRef.current = false));
     if (!latest()) {
       if (!err) {
@@ -1352,7 +1355,7 @@ export function AskScreen({
       setStatus(err);
       return;
     }
-    setStatus(`Listening for "${getSettings().wakePhrase}"`);
+    setStatus(listenStatus());
     // The first time: what Listen does, how to ask with it on, and where its notes go.
     if (takeListenIntro()) setListenIntro(true);
   };
@@ -1403,7 +1406,7 @@ export function AskScreen({
           setHolding(false);
           setAsking(false);
         }
-        setStatus('Microphone permission is needed.');
+        setStatus(t('Microphone permission is needed.'));
         return;
       }
       micAllowedRef.current = true;
@@ -1438,7 +1441,7 @@ export function AskScreen({
     }
     pttOnRef.current = false;
     listenCue('stop');
-    setStatus('Transcribing…');
+    setStatus(t('Transcribing…'));
     // Sending a dictation waits for the final words, but not for ever: past the cap, what was
     // heard so far (the live words keep coming meanwhile) is sent.
     const sending = !!dictationRef.current && end !== 'keep';
@@ -1460,7 +1463,7 @@ export function AskScreen({
         const hasSomething =
           !!questionRef.current.trim() || !!photoRef.current || filePendingRef.current;
         const send = end === 'send' ? hasSomething : end === 'release' && !!heard;
-        setStatus(heard || send ? '' : "I didn't catch that.");
+        setStatus(heard || send ? '' : t("I didn't catch that."));
         if (!send) return;
         dictationSendingRef.current = false;
         // Said, not typed: the answer is spoken back like any voice question.
@@ -1481,7 +1484,7 @@ export function AskScreen({
         voiceChat: voiceChatRef.current,
       });
       if (!out.ask) {
-        setStatus(out.notice === 'miss' ? "I didn't catch that." : '');
+        setStatus(out.notice === 'miss' ? t("I didn't catch that.") : '');
         voiceMissRef.current++;
         return;
       }
@@ -1491,7 +1494,7 @@ export function AskScreen({
     } catch (e) {
       // Dictation: what was heard so far stays in the field.
       dictationRef.current = null;
-      setStatus(`Couldn't hear you. ${friendlyMessage(e)}`);
+      setStatus(t("Couldn't hear you. {reason}", { reason: friendlyMessage(e) }));
     } finally {
       dictationSendingRef.current = false;
     }
@@ -1558,7 +1561,7 @@ export function AskScreen({
     voiceChatQuietRef.current = false;
     if (!micAllowedRef.current) {
       const allowed = await askMicPermission().catch(() => false);
-      if (!allowed) return void setStatus('Microphone permission is needed.');
+      if (!allowed) return void setStatus(t('Microphone permission is needed.'));
       micAllowedRef.current = true;
     }
     if (voiceChatRef.current) return;
@@ -1577,16 +1580,16 @@ export function AskScreen({
   // Native voice chat: a forgotten chat ends once nothing was heard or said for a while.
   useEffect(() => {
     if (!voiceChat || !voiceNative()) return;
-    const t = setInterval(() => {
+    const poll = setInterval(() => {
       if (busyRef.current || speakingIdRef.current !== null) voiceActiveAtRef.current = Date.now();
       else if (voiceChatIdle(voiceActiveAtRef.current, Date.now())) {
         voiceChatRef.current = false;
         setVoiceChat(false);
         SidekickNative.voiceChatStop?.();
-        setStatus('Voice chat ended: I heard nothing.');
+        setStatus(t('Voice chat ended: I heard nothing.'));
       }
     }, 5000);
-    return () => clearInterval(t);
+    return () => clearInterval(poll);
   }, [voiceChat]);
   // Push-to-talk voice chat (iPhone): each turn once nothing is being answered or said, listen (a
   // pause ends the turn). Two turns in a row with nothing said end the chat.
@@ -1597,7 +1600,7 @@ export function AskScreen({
       voiceChatRef.current = false;
       voiceMissRef.current = 0;
       setVoiceChat(false);
-      setStatus('Voice chat ended: I heard nothing.');
+      setStatus(t('Voice chat ended: I heard nothing.'));
       return;
     }
     const timer = setTimeout(() => {
@@ -1674,7 +1677,7 @@ export function AskScreen({
 
   const notSaved = () => {
     if (!offRecordRef.current) return false;
-    setStatus('Off the record: nothing is saved. Leave it to save photos.');
+    setStatus(t('Off the record: nothing is saved. Leave it to save photos.'));
     return true;
   };
 
@@ -1742,7 +1745,11 @@ export function AskScreen({
       setUseCamera(false);
       setCameraReady(false);
     } catch (e) {
-      setStatus(`Couldn't take the ${kind === 'video' ? 'video' : 'photo'}. ${friendlyMessage(e)}`);
+      setStatus(
+        kind === 'video'
+          ? t("Couldn't take the video. {reason}", { reason: friendlyMessage(e) })
+          : t("Couldn't take the photo. {reason}", { reason: friendlyMessage(e) }),
+      );
     } finally {
       setShotCount(null);
       setFilming(false);
@@ -1770,7 +1777,7 @@ export function AskScreen({
       void (async () => {
         if (!cameraReadyRef.current) {
           if (!permission?.granted && !(await requestPermission()).granted) {
-            setStatus('Camera permission is needed.');
+            setStatus(t('Camera permission is needed.'));
             return;
           }
           setUseCamera(true);
@@ -1801,7 +1808,7 @@ export function AskScreen({
     })();
     captureRef.current = { photo, at, mic };
     setCapturing(true);
-    setStatus('Captured · keep holding to add a voice note');
+    setStatus(t('Captured · keep holding to add a voice note'));
   };
 
   const captureEnd = async () => {
@@ -1821,9 +1828,9 @@ export function AskScreen({
       if (!path) throw new Error('no photo');
       await capturePhoto(path, note, c.at);
       toGallery(path);
-      setStatus(note ? `Saved photo with note: "${note}"` : 'Saved photo');
+      setStatus(note ? t('Saved photo with note: “{note}”', { note }) : t('Saved photo'));
     } catch (e) {
-      setStatus(`Couldn't save. ${friendlyMessage(e)}`);
+      setStatus(t("Couldn't save. {reason}", { reason: friendlyMessage(e) }));
     }
   };
 
@@ -1859,7 +1866,7 @@ export function AskScreen({
     const now = waitingNow(photoRef.current, pending);
     if (!now) return true;
     if (!roomForMore(moreRef.current)) {
-      setStatus(`A message can carry up to ${MAX_INPUTS} photos and files.`);
+      setStatus(t('A message can carry up to {n} photos and files.', { n: MAX_INPUTS }));
       return false;
     }
     setMore([...moreRef.current, now]);
@@ -1928,7 +1935,7 @@ export function AskScreen({
         });
         return;
       }
-      setStatus('Opening the file…');
+      setStatus(t('Opening the file…'));
       void attachmentFor(item)
         .then((a) => {
           if (!a) return;
@@ -1962,7 +1969,7 @@ export function AskScreen({
       .then((item) => item && openShared(item))
       .catch((e) => {
         console.log(`[attach] ${errorLabel(e)}`);
-        setStatus("Couldn't open the file picker.");
+        setStatus(t("Couldn't open the file picker."));
       });
   };
 
@@ -2023,7 +2030,7 @@ export function AskScreen({
 
   const replaceInApp = (text: string) => {
     const ok = integrationsNative()?.finishProcessText?.(text) ?? false;
-    setStatus(ok ? '' : 'That app is no longer waiting for the text. Copy it instead.');
+    setStatus(ok ? '' : t('That app is no longer waiting for the text. Copy it instead.'));
     if (ok) setAttachment(null);
   };
 
@@ -2586,8 +2593,8 @@ export function AskScreen({
           if (!a) {
             // Stopped only when the person stopped it; a file that could not be read says so.
             const said = stopReasonRef.current
-              ? 'Stopped.'
-              : 'I couldn’t read that to answer. Try sending it again.';
+              ? t('Stopped.')
+              : t('I couldn’t read that to answer. Try sending it again.');
             onAnswerText(said);
             return { ...r, text: said, notTool: undefined, makeFile: undefined };
           }
@@ -2611,7 +2618,9 @@ export function AskScreen({
           ? // A file that could not be read: said plainly, whatever the request was sorted as (it was
             // sorted to "make a PDF" and answered with a stale line; emulator h2h F11).
             Promise.resolve().then(() => {
-              const text = `${att.error} Close it with the ✕ to ask about something else.`;
+              const text = t('{error} Close it with the ✕ to ask about something else.', {
+                error: att.error ?? '',
+              });
               onAnswerText(text);
               return {
                 text,
@@ -2641,7 +2650,7 @@ export function AskScreen({
         cancelLlm();
         const waitedOn = watch.status;
         console.log(`[ask] no progress for ${STALL_MS / 1000} s (${logLabel(waitedOn)}); stopped`);
-        const message = imagePath ? STALLED_PHOTO_TEXT : STALLED_TEXT;
+        const message = t(imagePath ? STALLED_PHOTO_TEXT : STALLED_TEXT);
         recordFailure('it stalled: no progress for a while');
         // What was written so far stays; the plain line and Retry follow it in the bubble.
         const id = bubbleId;
@@ -2764,7 +2773,7 @@ export function AskScreen({
         setMessages((m) =>
           patchMessage(m, replyId, { text: allowed ? IPHONE.cameraOpened : IPHONE.takePhotoFirst }),
         );
-        if (!allowed) setStatus('Camera permission is needed.');
+        if (!allowed) setStatus(t('Camera permission is needed.'));
       }
       if (r.momentId != null) setMessages((m) => patchMessage(m, userId, { momentId: r.momentId }));
       if (!speak) conversation.current.answered(Date.now());
@@ -2820,7 +2829,7 @@ export function AskScreen({
       if (replyTo)
         SidekickNative.kvSet(
           answerKey(replyTo.token),
-          (written || FAILED_TEXT).slice(0, MAX_ANSWER_CHARS),
+          (written || t(FAILED_TEXT)).slice(0, MAX_ANSWER_CHARS),
         );
       busyRef.current = false;
       // Nothing is being written now: no bubble keeps its "writing" dot (chat-logic.ts).
@@ -2949,7 +2958,9 @@ export function AskScreen({
       const next = withVersion(m, (m.version ?? m.versions.length - 1) + step);
       if (next === m) return;
       apply((all) => all.map((x) => (x.id === id ? next : x)));
-      announce(`Version ${(next.version ?? 0) + 1} of ${next.versions?.length ?? 1}`);
+      announce(
+        t('Version {i} of {n}', { i: (next.version ?? 0) + 1, n: next.versions?.length ?? 1 }),
+      );
       if (m.offRecord) return;
       const momentId = await chooseAnswerVersion({
         question: q.text,
@@ -2979,14 +2990,15 @@ export function AskScreen({
     const latest = lastExchange(all);
     const isLast = !!latest && gone.has(latest.reply.id);
     showDialog(
-      'Delete this exchange?',
-      'The question and its answer leave the chat and memory.' +
-        (isLast
-          ? ''
-          : ' If the chat’s running summary held it, the summary is written again from what is left.'),
+      t('Delete this exchange?'),
+      isLast
+        ? t('The question and its answer leave the chat and memory.')
+        : t(
+            'The question and its answer leave the chat and memory. If the chat’s running summary held it, the summary is written again from what is left.',
+          ),
       [
         {
-          text: 'Delete',
+          text: t('Delete'),
           style: 'destructive',
           onPress: () => {
             haptic('tap');
@@ -3006,13 +3018,13 @@ export function AskScreen({
                   fadeMs: 10_000,
                   text:
                     how === 'rebuilt'
-                      ? 'Deleted. The chat’s summary is being written again without it.'
-                      : 'Deleted. The chat’s summary was cleared, as it could have held it.',
+                      ? t('Deleted. The chat’s summary is being written again without it.')
+                      : t('Deleted. The chat’s summary was cleared, as it could have held it.'),
                 });
             })();
           },
         },
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('Cancel'), style: 'cancel' },
       ],
     );
   };
@@ -3023,17 +3035,21 @@ export function AskScreen({
       const all = messagesRef.current;
       const n = sharedCount(all, m.id);
       if (!n) return;
-      showDialog('Share chat from here', `${n} message${n === 1 ? '' : 's'}, up to the latest.`, [
-        {
-          text: 'As text',
-          onPress: () => void Share.share({ message: chatAsText(all, m.id) }).catch(() => {}),
-        },
-        {
-          text: 'As a PDF',
-          onPress: () => void shareAsPdf(chatAsText(all, m.id, true), 'Sidekick chat'),
-        },
-        { text: 'Cancel', style: 'cancel' },
-      ]);
+      showDialog(
+        t('Share chat from here'),
+        n === 1 ? t('1 message, up to the latest.') : t('{n} messages, up to the latest.', { n }),
+        [
+          {
+            text: t('As text'),
+            onPress: () => void Share.share({ message: chatAsText(all, m.id) }).catch(() => {}),
+          },
+          {
+            text: t('As a PDF'),
+            onPress: () => void shareAsPdf(chatAsText(all, m.id, true), 'Sidekick chat'),
+          },
+          { text: t('Cancel'), style: 'cancel' },
+        ],
+      );
       return;
     }
     if (busyRef.current) return;
@@ -3104,7 +3120,7 @@ export function AskScreen({
   // Capture from the widget: one photo, no voice note; the camera closes again after.
   const quickCapture = async () => {
     if (!cameraOn) {
-      setStatus('Allow the camera to capture.');
+      setStatus(t('Allow the camera to capture.'));
       return;
     }
     if (notSaved()) return;
@@ -3115,9 +3131,9 @@ export function AskScreen({
       if (!path) throw new Error('no photo');
       await capturePhoto(path, null, at);
       toGallery(path);
-      setStatus('Saved photo');
+      setStatus(t('Saved photo'));
     } catch (e) {
-      setStatus(`Couldn't save. ${friendlyMessage(e)}`);
+      setStatus(t("Couldn't save. {reason}", { reason: friendlyMessage(e) }));
     } finally {
       setUseCamera(false);
       setCameraReady(false);
@@ -3127,14 +3143,14 @@ export function AskScreen({
   const saveScreen = async () => {
     if (notSaved()) return;
     if (!screen?.shot) {
-      setStatus('No screenshot to save (the app on screen may block them).');
+      setStatus(t('No screenshot to save (the app on screen may block them).'));
       return;
     }
     try {
       await capturePhoto(screen.shot, screenNote(screen.text), screen.at);
-      setStatus('Saved screenshot');
+      setStatus(t('Saved screenshot'));
     } catch (e) {
-      setStatus(`Couldn't save. ${friendlyMessage(e)}`);
+      setStatus(t("Couldn't save. {reason}", { reason: friendlyMessage(e) }));
     }
   };
 
@@ -3143,7 +3159,7 @@ export function AskScreen({
   const readScreen = async () => {
     if (!screen || busyRef.current) return;
     const at = Date.now();
-    setStatus('Reading the screen…');
+    setStatus(t('Reading the screen…'));
     const words = (await screenWords(screen).catch(() => '')) || NO_WORDS;
     setStatus('');
     const id = `a${at}`;
@@ -3161,7 +3177,7 @@ export function AskScreen({
       setScreen({ ...screen, shot: r.path, text: '', cropped: true, at: Date.now() });
     } catch (e) {
       console.log(`[screen] crop failed: ${errorLabel(e)}`);
-      setStatus("Couldn't cut that part out.");
+      setStatus(t("Couldn't cut that part out."));
     }
   };
 
@@ -3206,7 +3222,9 @@ export function AskScreen({
         SidekickNative.kvSet(ASSIST_KEY, null);
         if (!grab) {
           setStatus(
-            "Couldn't read the screen (the app on screen may block it, or Read the screen text is off in Settings).",
+            t(
+              "Couldn't read the screen (the app on screen may block it, or Read the screen text is off in Settings).",
+            ),
           );
           return;
         }
@@ -3682,11 +3700,11 @@ export function AskScreen({
                       feedback="dim"
                       onPress={showEarlier}
                       accessibilityRole="button"
-                      accessibilityLabel="Earlier conversation"
-                      accessibilityHint="Shows what was said before"
+                      accessibilityLabel={t('Earlier conversation')}
+                      accessibilityHint={t('Shows what was said before')}
                     >
                       <AppText variant="bodySmall" style={{ color: theme.faint }}>
-                        Earlier conversation
+                        {t('Earlier conversation')}
                       </AppText>
                     </Tappable>
                   ) : null}
@@ -3695,15 +3713,15 @@ export function AskScreen({
               {items.length === 0 && historyReady ? (
                 offRecord ? (
                   <AppText style={[styles.empty, { color: theme.faint }]}>
-                    Nothing you say here is saved.
+                    {t('Nothing you say here is saved.')}
                   </AppText>
                 ) : (
                   <View style={styles.greeting}>
                     <AppText variant="title" style={{ color: theme.text }}>
-                      How can I help?
+                      {t('How can I help?')}
                     </AppText>
                     <AppText style={{ color: theme.faint }}>
-                      Ask anything, or tap the camera.
+                      {t('Ask anything, or tap the camera.')}
                     </AppText>
                   </View>
                 )
@@ -3816,7 +3834,7 @@ export function AskScreen({
               onSave={() =>
                 void shareSheet(attachment).catch((e) => {
                   console.log(`[sheet] save failed: ${errorLabel(e)}`);
-                  setStatus("Couldn't save the sheet.");
+                  setStatus(t("Couldn't save the sheet."));
                 })
               }
             />
@@ -3855,7 +3873,7 @@ export function AskScreen({
           {editingQueued ? (
             <View style={styles.editing}>
               <AppText variant="bodySmall" style={[styles.flex, { color: theme.faint }]}>
-                Editing a queued message: it waits until you send.
+                {t('Editing a queued message: it waits until you send.')}
               </AppText>
               <TextButton
                 title={t('Cancel')}
@@ -3869,7 +3887,7 @@ export function AskScreen({
           ) : editing ? (
             <View style={styles.editing}>
               <AppText variant="bodySmall" style={[styles.flex, { color: theme.faint }]}>
-                Editing your last question: sending replaces it and its answer.
+                {t('Editing your last question: sending replaces it and its answer.')}
               </AppText>
               <TextButton
                 title={t('Cancel')}
@@ -3884,7 +3902,7 @@ export function AskScreen({
           {keepable ? (
             <View style={styles.editing}>
               <AppText variant="bodySmall" style={[styles.flex, { color: theme.faint }]}>
-                Shared to Sidekick. Keep it to ask about later?
+                {t('Shared to Sidekick. Keep it to ask about later?')}
               </AppText>
               <TextButton
                 title="Remember this"
@@ -3895,7 +3913,7 @@ export function AskScreen({
                     .then((r) => setStatus(savedReply(r).text))
                     .catch((e) => {
                       console.log(`[capture] share keep failed: ${errorLabel(e)}`);
-                      setStatus("Couldn't keep that.");
+                      setStatus(t("Couldn't keep that."));
                     });
                 }}
               />

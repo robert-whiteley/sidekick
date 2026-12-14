@@ -35,7 +35,7 @@ export function TimelineSection(props: {
           {d.items.map((m) => (
             <View key={m.id} style={styles.item}>
               <View style={styles.itemRow}>
-                <AppText variant="bodySmall" tone="muted" style={styles.flex}>
+                <AppText variant="bodySmall" tone="muted" style={styles.rowText}>
                   {time(m.at)} · {who(m)}
                   {m.place ? ` · ${m.place}` : ''}
                   {m.photoPath ? ` · ${t('photo')}` : ''}

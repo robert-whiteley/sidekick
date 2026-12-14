@@ -6,6 +6,7 @@
  * - driveBackup: drive.file (only files Sidekick itself creates: the backup export)
  * All inactive until the owner's OAuth client id is in app.json `expo.extra.google.androidClientId`.
  */
+import { t } from '@/i18n';
 import Constants from 'expo-constants';
 import { errorLabel, logWord } from '@/engine/log';
 import { type Fetch, type PrivateInit, signedInFetch } from '@/web/net';
@@ -57,16 +58,19 @@ export async function clearGoogleToken(token: string) {
 export function googleProblem(e: unknown): string {
   const text = e instanceof Error ? e.message : String(e);
   const code = /status (\d+)/.exec(text)?.[1];
-  if (!integrationsNative()) return 'Google sign-in is not available on this phone.';
-  if (!googleConfigured()) return 'Google sign-in is not set up in this build.';
+  if (!integrationsNative()) return t('Google sign-in is not available on this phone.');
+  if (!googleConfigured()) return t('Google sign-in is not set up in this build.');
   if (code === '10')
-    return 'Google does not recognise this build of Sidekick (its app name and signing key are not registered for Google sign-in), so it cannot connect. Builds from the store can.';
+    return t(
+      'Google does not recognise this build of Sidekick (its app name and signing key are not registered for Google sign-in), so it cannot connect. Builds from the store can.',
+    );
   if (code === '12501' || code === '16' || /cancel/i.test(text))
-    return 'Google sign-in was cancelled, so it stays off.';
+    return t('Google sign-in was cancelled, so it stays off.');
   if (code === '7' || code === '8')
-    return 'Google could not be reached. Check the internet and try again.';
-  if (/E_NO_ACTIVITY|Open Sidekick/.test(text)) return 'Open Sidekick on screen, then try again.';
-  return 'Google sign-in failed, so it stays off.';
+    return t('Google could not be reached. Check the internet and try again.');
+  if (/E_NO_ACTIVITY|Open Sidekick/.test(text))
+    return t('Open Sidekick on screen, then try again.');
+  return t('Google sign-in failed, so it stays off.');
 }
 
 export type GoogleConnect = { ok: true } | { ok: false; why: string };

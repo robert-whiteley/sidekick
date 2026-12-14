@@ -77,7 +77,11 @@ export default function ConnectionsSettings() {
                     ? t('On iPhone: {list}', {
                         list: i.switches
                           .filter((s) => a.only!.includes(s.id))
-                          .map((s) => s.label.replace(/ \(.*\)$/, '').toLowerCase())
+                          .map((s) =>
+                            t(s.label)
+                              .replace(/ \(.*\)$/, '')
+                              .toLowerCase(),
+                          )
                           .join(', '),
                       })
                     : profile.platform === 'ios'

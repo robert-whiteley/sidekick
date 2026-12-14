@@ -6,6 +6,7 @@
  * MAX_INPUTS), and they go together as one message, read as one (engine/many-inputs.ts).
  * Pure logic; tested in __tests__/composer-attachments-test.ts.
  */
+import { t, tx } from '@/i18n';
 import { type ChatInput, MAX_INPUTS, setName } from '@/engine/many-inputs-logic';
 import type { Attachment } from '@/engine/shared-doc-logic';
 import { durationLabel } from '@/engine/video-attach-logic';
@@ -56,19 +57,19 @@ export type SentFile = {
 export function attachmentTitle(a: Attachment): string {
   switch (a.kind) {
     case 'pdf':
-      return `PDF · ${a.name}`;
+      return t('PDF · {name}', { name: a.name });
     case 'audio':
-      return `Recording · ${a.name}`;
+      return t('Recording · {name}', { name: a.name });
     case 'page':
-      return `Web page · ${a.name}`;
+      return t('Web page · {name}', { name: a.name });
     case 'selection':
-      return `Selected text · ${(a.text ?? '').replace(/\s+/g, ' ').trim()}`;
+      return t('Selected text · {text}', { text: (a.text ?? '').replace(/\s+/g, ' ').trim() });
     case 'video':
-      return `Video · ${a.name}`;
+      return t('Video · {name}', { name: a.name });
     case 'set':
       return a.name.charAt(0).toUpperCase() + a.name.slice(1);
     default:
-      return `${a.typeLabel ?? 'Document'} · ${a.name}`;
+      return t('{type} · {name}', { type: t(a.typeLabel ?? tx('Document')), name: a.name });
   }
 }
 
@@ -109,8 +110,19 @@ export function inputsToSend(
 
 /** The chip a message sent with several things keeps in its bubble ("3 photos and 1 file"). */
 export function sentSet(inputs: ChatInput[]): SentFile {
-  const name = setName(inputs);
-  return { kind: 'set', name, label: name.charAt(0).toUpperCase() + name.slice(1) };
+  const photos = inputs.filter((i) => i.kind === 'photo').length;
+  const files = inputs.length - photos;
+  const parts = [
+    photos && (photos === 1 ? t('1 photo') : t('{n} photos', { n: photos })),
+    files && (files === 1 ? t('1 file') : t('{n} files', { n: files })),
+  ].filter(Boolean) as string[];
+  const label =
+    parts.length === 2 ? t('{a} and {b}', { a: parts[0], b: parts[1] }) : parts[0] || '';
+  return {
+    kind: 'set',
+    name: setName(inputs),
+    label: label.charAt(0).toUpperCase() + label.slice(1),
+  };
 }
 
 /** The chips above the composer: everything waiting, the newest photo or file last. */
@@ -121,7 +133,7 @@ export function composerChips(
 ): ComposerChip[] {
   const earlier = more.map((w): ComposerChip =>
     w.input.kind === 'photo'
-      ? { key: w.key, kind: 'photo', label: 'Photo', path: w.input.path }
+      ? { key: w.key, kind: 'photo', label: tx('Photo'), path: w.input.path }
       : fileChip(w.key, w.input.attachment),
   );
   return [...earlier, ...newestChips(photo, file)];
@@ -133,7 +145,7 @@ function newestChips(photo: ComposerPhoto | null, file: Attachment | null): Comp
       {
         key: `p${photo.at}`,
         kind: 'photo',
-        label: photo.from === 'camera' ? 'Photo' : 'Picture',
+        label: photo.from === 'camera' ? tx('Photo') : tx('Picture'),
         path: photo.path,
       },
     ];
@@ -146,7 +158,7 @@ function fileChip(key: string, file: Attachment): ComposerChip {
   const detail = file.error
     ? file.error
     : stillReading(file)
-      ? `Reading… ${Math.round((file.progress ?? 0) * 100)}%`
+      ? t('Reading… {pct}%', { pct: Math.round((file.progress ?? 0) * 100) })
       : undefined;
   if (file.kind === 'video' && file.thumbPath && !file.error)
     return {

@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Image, Platform, StyleSheet, View } from 'react-native';
 
-import { t } from '@/i18n';
+import { t, tx } from '@/i18n';
 import { type Draft, drafts, holdDraft, runAction } from '@/engine/actions';
 import { fileCardNote } from '@/integrations/share';
 import { requestForDraft } from '@/engine/approval-logic';
@@ -30,7 +30,7 @@ function mainText(d: Draft): string {
 function detail(d: Draft): string {
   switch (d.kind) {
     case 'email':
-      return d.fields.subject ? `Subject: ${d.fields.subject}` : '';
+      return d.fields.subject ? t('Subject: {subject}', { subject: d.fields.subject }) : '';
     case 'event': {
       const s = new Date(d.fields.start);
       const extra = extraLines(d.fields, Platform.OS === 'android');
@@ -58,7 +58,7 @@ function Attachments({ items, theme }: { items: ShareItem[]; theme: Theme }) {
             <Image
               source={{ uri: `file://${i.path}` }}
               style={styles.thumb}
-              accessibilityLabel={`Photo ${i.name}`}
+              accessibilityLabel={t('Photo {name}', { name: i.name })}
             />
           ) : null}
           <AppText variant="bodySmall" style={{ color: theme.text, flexShrink: 1 }}>
@@ -71,19 +71,19 @@ function Attachments({ items, theme }: { items: ShareItem[]; theme: Theme }) {
 }
 
 const ACTION: Record<Draft['kind'], string> = {
-  message: 'Send',
-  email: 'Send',
-  event: 'Add',
-  call: 'Call',
-  lens: 'Search with Google Lens',
+  message: tx('Send'),
+  email: tx('Send'),
+  event: tx('Add'),
+  call: tx('Call'),
+  lens: tx('Search with Google Lens'),
 };
 
 const STATUS: Record<Draft['status'], string> = {
   draft: '',
-  queued: 'Waiting for internet: sends by itself',
-  sent: 'Done',
-  failed: "Didn't work",
-  cancelled: 'Cancelled',
+  queued: tx('Waiting for internet: sends by itself'),
+  sent: tx('Done'),
+  failed: tx("Didn't work"),
+  cancelled: tx('Cancelled'),
 };
 
 /** A phone action waiting for the user's OK: nothing is sent until Send is tapped. */
@@ -120,10 +120,16 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
     d.scheduledAt && d.status === 'draft' ? sendsAtText(d.scheduledAt, new Date(now)) : '';
   const status =
     left > 0
-      ? `${d.scheduledAt ? 'Scheduling' : ACTION[d.kind] === 'Add' ? 'Adding' : ACTION[d.kind] === 'Call' ? 'Calling' : 'Sending'} in ${left} s`
+      ? d.scheduledAt
+        ? t('Scheduling in {n} s', { n: left })
+        : d.kind === 'event'
+          ? t('Adding in {n} s', { n: left })
+          : d.kind === 'call'
+            ? t('Calling in {n} s', { n: left })
+            : t('Sending in {n} s', { n: left })
       : d.status === 'queued' && d.scheduledAt
         ? (d.note ?? '')
-        : [STATUS[d.status], d.note].filter(Boolean).join(': ');
+        : [t(STATUS[d.status]), d.note].filter(Boolean).join(': ');
 
   return (
     <View style={[styles.card, { borderColor: theme.border }]}>
@@ -133,7 +139,7 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
       {open && d.kind !== 'event' ? (
         // Who it really goes to: the number or address, not only the name said (approval-logic.ts).
         <AppText variant="bodySmall" style={{ color: theme.faint }}>
-          To: {requestForDraft(d).recipients.join(', ')}
+          {t('To: {recipients}', { recipients: requestForDraft(d).recipients.join(', ') })}
         </AppText>
       ) : null}
       {detail(d) ? (
@@ -146,7 +152,7 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
           source={{ uri: d.fields.photo }}
           style={styles.photo}
           resizeMode="cover"
-          accessibilityLabel="The photo that would be sent to Google Lens"
+          accessibilityLabel={t('The photo that would be sent to Google Lens')}
         />
       ) : null}
       {d.kind !== 'call' &&
@@ -185,24 +191,24 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
       ) : null}
       {d.status === 'queued' && d.scheduledAt ? (
         <View style={styles.row}>
-          <Btn label="Cancel" onPress={() => drafts.cancel(id)} theme={theme} />
+          <Btn label={t('Cancel')} onPress={() => drafts.cancel(id)} theme={theme} />
         </View>
       ) : null}
       {open && (
         <View style={styles.row}>
           {editing ? (
-            <Btn label="Done" onPress={save} theme={theme} />
+            <Btn label={t('Done')} onPress={save} theme={theme} />
           ) : (
             <>
               <Btn
-                label={d.kind === 'event' && d.fields.eventId ? 'Save' : ACTION[d.kind]}
+                label={d.kind === 'event' && d.fields.eventId ? t('Save') : t(ACTION[d.kind])}
                 primary
                 onPress={() => void runAction(id)}
                 theme={theme}
               />
               {d.kind !== 'call' && d.kind !== 'lens' && (
                 <Btn
-                  label="Edit"
+                  label={t('Edit')}
                   onPress={() => {
                     holdDraft(id);
                     setEditing(true);
@@ -210,7 +216,7 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
                   theme={theme}
                 />
               )}
-              <Btn label="Cancel" onPress={() => drafts.cancel(id)} theme={theme} />
+              <Btn label={t('Cancel')} onPress={() => drafts.cancel(id)} theme={theme} />
             </>
           )}
         </View>
