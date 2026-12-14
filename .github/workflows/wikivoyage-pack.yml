@@ -76,18 +76,22 @@ jobs:
           { echo "archive bytes: $(stat -c %s "$archive")"; echo "archive sha256: $(sha256sum "$archive" | cut -d' ' -f1)"; echo "unpacked bytes: $(stat -c %s "$out")"; } | tee -a built.txt
           echo "OUT=$out" >> "$GITHUB_ENV"
           python3 - "$out" <<'PY' | tee -a built.txt
-          import sqlite3, sys, time
+          import math, sqlite3, sys, time
           db = sqlite3.connect(sys.argv[1])
           print(dict(db.execute("SELECT key, value FROM about")))
-          for q in ("things to see in lisbon", "eat in tokyo", "visa for thailand", "phrasebook"):
-              words = " OR ".join(q.split())
+          # What the app does: the 8 best by text match, then a push for the fuller guide.
+          for q in ("lisbon", "lisbon travel guide", "things to see in lisbon", "eat in tokyo", "visa for thailand", "spanish phrasebook", "hiking"):
+              words = " OR ".join(f'"{w}"' for w in q.split())
               t = time.time()
               got = db.execute(
-                  "SELECT a.title FROM find JOIN article a ON a.id = find.rowid WHERE find MATCH ? "
-                  "ORDER BY bm25(find, 10, 1) LIMIT 4", (words,)).fetchall()
-              print(q, "->", [t_ for (t_,) in got], f"{(time.time() - t) * 1000:.0f} ms")
-          for t in ("Paris", "Lisbon", "Tokyo"):
-              print(t, "in:", bool(db.execute("SELECT 1 FROM article WHERE title = ?", (t,)).fetchone()))
+                  "SELECT a.title, a.views, bm25(find, 10, 1) AS r FROM find JOIN article a ON a.id = find.rowid "
+                  "WHERE find MATCH ? ORDER BY r LIMIT 8", (words,)).fetchall()
+              best = sorted(got, key=lambda x: x[2] - 0.4 * math.log(1 + x[1]))[:4]
+              print(q, "->", [x[0] for x in best], f"{(time.time() - t) * 1000:.0f} ms")
+          for t in ("Paris", "Lisbon", "Tokyo", "Spanish phrasebook"):
+              r = db.execute("SELECT length(text) FROM article WHERE title = ?", (t,)).fetchone()
+              print(t, "chars kept:", r[0] if r else None)
+          print("pages with an entity left:", db.execute("SELECT count(*) FROM article WHERE text LIKE '%&nbsp;%' OR text LIKE '%&amp;%'").fetchone()[0])
           PY
           cat built.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

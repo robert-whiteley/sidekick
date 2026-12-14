@@ -114,6 +114,14 @@ def overture_rows(src, bbox, min_conf, cap, country):
     con = duckdb.connect()
     if path.startswith("s3://"):
         con.execute("INSTALL httpfs; LOAD httpfs; SET s3_region = 'us-west-2';")
+    cur = con.execute(
+        "SELECT count(*) FILTER (confidence >= 0.5), count(*) FILTER (confidence >= 0.7), count(*) FILTER (confidence >= 0.85), "
+        "count(*) FILTER (confidence >= 0.95) FROM read_parquet(?) "
+        "WHERE bbox.xmin >= ? AND bbox.xmax <= ? AND bbox.ymin >= ? AND bbox.ymax <= ? "
+        "AND (addresses[1].country = ? OR addresses[1].country IS NULL) AND names.primary IS NOT NULL",
+        [path, xmin, xmax, ymin, ymax, country],
+    )
+    print("named places in the country by confidence (>=0.5, >=0.7, >=0.85, >=0.95):", cur.fetchone(), file=sys.stderr)
     # More than the cap is read: closed places and those with another source licence are dropped
     # after, in Python (the same rule the tests run).
     cur = con.execute(
@@ -136,7 +144,7 @@ def licences(r):
     return {s.get("license") for s in (r.get("sources") or []) if s}
 
 
-def build(src, dest, country, bbox, release="", min_conf=0.5, cap=250000):
+def build(src, dest, country, bbox, release="", min_conf=0.5, cap=250000, max_other=0.01):
     if os.path.exists(dest):
         os.remove(dest)
     rows = jsonl_rows(src) if src.endswith(".jsonl") else overture_rows(src, bbox, min_conf, cap, country)
@@ -155,8 +163,8 @@ def build(src, dest, country, bbox, release="", min_conf=0.5, cap=250000):
         got.append(p)
     print("sources by licence:", by_licence, file=sys.stderr)
     print(f"left out for another source licence: {bad}", file=sys.stderr)
-    if bad > 0.01 * max(1, len(got) + bad):
-        raise SystemExit("more than 1% of the records have a source licence that is not CDLA-Permissive-2.0, Apache-2.0 or CC0-1.0")
+    if bad > max_other * max(1, len(got) + bad):
+        raise SystemExit(f"more than {max_other:.0%} of the records have a source licence that is not CDLA-Permissive-2.0, Apache-2.0 or CC0-1.0")
     got.sort(key=lambda p: (-p["conf"], p["name"]))
     got = got[:cap]
     db = sqlite3.connect(dest)
@@ -198,9 +206,10 @@ if __name__ == "__main__":
     ap.add_argument("--release", default="")
     ap.add_argument("--min-confidence", type=float, default=0.5)
     ap.add_argument("--max-rows", type=int, default=250000)
+    ap.add_argument("--max-other-licence", type=float, default=0.01, help="share of records with another source licence that stops the build")
     a = ap.parse_args()
     box = tuple(float(x) for x in a.bbox.split(","))
     if len(box) != 4:
         sys.exit("--bbox needs four numbers")
-    n = build(a.source, a.out, a.country, box, a.release or a.source.removeprefix("overture:"), a.min_confidence, a.max_rows)
+    n = build(a.source, a.out, a.country, box, a.release or a.source.removeprefix("overture:"), a.min_confidence, a.max_rows, a.max_other_licence)
     print(f"{n} places, {os.path.getsize(a.out)} bytes")

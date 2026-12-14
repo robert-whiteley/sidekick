@@ -21,6 +21,7 @@ licence with every answer. Run by .github/workflows/wikivoyage-pack.yml; tested 
 __tests__/knowledge-pack-build-test.ts.
 """
 import bz2
+import html
 import os
 import re
 import sqlite3
@@ -108,7 +109,7 @@ def clean(text):
     text = _TAG.sub("", text)
     text = text.replace("'''", "").replace("''", "")
     text = re.sub(r"__[A-Z]+__", "", text)
-    return text
+    return html.unescape(text).replace("\u00a0", " ")
 
 
 def tidy_line(line):
@@ -169,6 +170,12 @@ def render(text, max_chars=DEFAULT_MAX_CHARS):
         ls = by.get(h)
         if ls:
             parts.append(f"{h.capitalize()}\n" + "\n".join(fit(ls, SECTION_CHARS)))
+    # A guide with little in the usual sections (a phrasebook, a travel topic) keeps its other
+    # sections, in the order it has them, up to the limit.
+    if sum(len(p) for p in parts) < max_chars // 2:
+        for h, ls in secs:
+            if h and h not in SECTIONS and ls and h not in ("see also", "external links", "references"):
+                parts.append(f"{h.capitalize()}\n" + "\n".join(fit(ls, SECTION_CHARS)))
     body = "\n\n".join(parts)
     if len(body) > max_chars:
         body = body[:max_chars].rsplit("\n", 1)[0].rstrip() + "\n…"
@@ -198,7 +205,7 @@ def keep(title, text, body):
     if title == "Main Page" or len(body) < MIN_CHARS:
         return False
     # Pages that only point to other pages ("disambiguation") answer nothing.
-    return not re.search(r"\{\{\s*disambig", text[:2000], re.I)
+    return not re.search(r"\{\{\s*disamb", text[:2000], re.I) and not title.endswith("(disambiguation)")
 
 
 def build(src, dest, snapshot="", max_chars=DEFAULT_MAX_CHARS):
