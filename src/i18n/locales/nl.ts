@@ -510,6 +510,9 @@ const table: Record<string, string> = {
   'Pause reading aloud': 'Voorlezen pauzeren',
   'Skip ahead': 'Vooruit springen',
   'Remember this': 'Onthoud dit',
+  Erase: 'Wissen',
+  'There is no photo to erase from. Ask Sidekick about a photo, then tap “Brush over it”.':
+    'Er is geen foto om uit te wissen. Vraag Sidekick iets over een foto en tik dan op “Brush over it”.',
 };
 
 export default table;

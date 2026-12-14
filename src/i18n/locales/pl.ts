@@ -509,6 +509,9 @@ const table: Record<string, string> = {
   'Pause reading aloud': 'Wstrzymaj czytanie na głos',
   'Skip ahead': 'Przeskocz dalej',
   'Remember this': 'Zapamiętaj to',
+  Erase: 'Usuń',
+  'There is no photo to erase from. Ask Sidekick about a photo, then tap “Brush over it”.':
+    'Nie ma zdjęcia do edycji. Zapytaj Sidekicka o zdjęcie, a potem stuknij „Brush over it”.',
 };
 
 export default table;

@@ -37,6 +37,7 @@ import { type CaptionSource, PLAYING_NOTE, subtitlesTitle } from '@/engine/subti
 import { errorLabel } from '@/engine/log';
 import { getSettings } from '@/engine/settings';
 import { AppText, ForceScheme, IconButton, space, TextButton, useColors } from '@/ui';
+import { t } from '@/i18n';
 
 /** The captions' own version, so the screen redraws when a line or a word arrives. */
 let version = 0;
@@ -176,39 +177,45 @@ function Captions({
     >
       <Stack.Screen options={{ headerShown: false }} />
       <View style={st.bar}>
-        <IconButton
-          name="chevronLeft"
-          color={fg}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-          accessibilityLabel="Close captions"
-        />
-        <AppText variant="label" style={[st.title, { color: fg }]} accessibilityRole="header">
-          {playing ? subtitlesTitle(source.language, interpretLanguage('en')!) : 'Live captions'}
-        </AppText>
-        {playing ? (
-          <TextButton
-            title={running ? 'Stop' : 'Start'}
-            accessibilityLabel={running ? 'Stop subtitles' : 'Start subtitles'}
-            onPress={() => (running ? stopSubtitles() : startPlaying())}
+        <View style={st.titleRow}>
+          <IconButton
+            name="chevronLeft"
+            color={fg}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+            accessibilityLabel="Close captions"
           />
-        ) : null}
-        <TextButton
-          title="A−"
-          accessibilityLabel="Smaller text"
-          disabled={smallest}
-          onPress={() => setPrefs({ ...prefs, size: stepSize(size, false) })}
-        />
-        <TextButton
-          title="A+"
-          accessibilityLabel="Larger text"
-          disabled={largest}
-          onPress={() => setPrefs({ ...prefs, size: stepSize(size, true) })}
-        />
-        <TextButton
-          title={prefs.highContrast ? 'Contrast: high' : 'Contrast: normal'}
-          accessibilityLabel={`High contrast, ${prefs.highContrast ? 'on' : 'off'}`}
-          onPress={() => setPrefs({ ...prefs, highContrast: !prefs.highContrast })}
-        />
+          <AppText variant="label" style={[st.title, { color: fg }]} accessibilityRole="header">
+            {playing
+              ? subtitlesTitle(source.language, interpretLanguage('en')!)
+              : t('Live captions')}
+          </AppText>
+        </View>
+        <View style={st.controls}>
+          {playing ? (
+            <TextButton
+              title={running ? 'Stop' : 'Start'}
+              accessibilityLabel={running ? 'Stop subtitles' : 'Start subtitles'}
+              onPress={() => (running ? stopSubtitles() : startPlaying())}
+            />
+          ) : null}
+          <TextButton
+            title="A−"
+            accessibilityLabel="Smaller text"
+            disabled={smallest}
+            onPress={() => setPrefs({ ...prefs, size: stepSize(size, false) })}
+          />
+          <TextButton
+            title="A+"
+            accessibilityLabel="Larger text"
+            disabled={largest}
+            onPress={() => setPrefs({ ...prefs, size: stepSize(size, true) })}
+          />
+          <TextButton
+            title={prefs.highContrast ? 'Contrast: high' : 'Contrast: normal'}
+            accessibilityLabel={`High contrast, ${prefs.highContrast ? 'on' : 'off'}`}
+            onPress={() => setPrefs({ ...prefs, highContrast: !prefs.highContrast })}
+          />
+        </View>
       </View>
       <ScrollView
         ref={scroll}
@@ -296,7 +303,16 @@ function Captions({
 
 const st = StyleSheet.create({
   page: { flex: 1 },
-  bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.sm },
+  // The title has its own line and the controls wrap beneath it: at large text sizes on a narrow
+  // screen the title was squeezed to nothing and the notes below broke letter by letter.
+  bar: { paddingHorizontal: space.sm },
+  titleRow: { flexDirection: 'row', alignItems: 'center' },
+  controls: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    paddingStart: space.sm,
+  },
   title: { flex: 1 },
   scroll: { flex: 1 },
   content: { padding: space.lg, gap: space.lg },
@@ -307,10 +323,11 @@ const st = StyleSheet.create({
   live: { opacity: 0.8 },
   foot: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: space.sm,
     paddingHorizontal: space.lg,
     paddingVertical: space.sm,
   },
-  note: { flex: 1 },
+  note: { flexBasis: '100%' },
 });

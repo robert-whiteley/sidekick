@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
+import { t } from '@/i18n';
 import { Icon } from './Icon';
 import { Tappable } from './Tappable';
 import { AppText } from './Text';
@@ -21,13 +22,15 @@ export function OptionItem(props: {
       style={styles.row}
       accessibilityRole="radio"
       accessibilityState={{ checked: props.selected }}
-      accessibilityLabel={props.supporting ? `${props.label}, ${props.supporting}` : props.label}
+      accessibilityLabel={
+        props.supporting ? `${t(props.label)}, ${t(props.supporting)}` : t(props.label)
+      }
     >
       <View style={styles.text}>
-        <AppText variant={props.selected ? 'bodyStrong' : 'body'}>{props.label}</AppText>
+        <AppText variant={props.selected ? 'bodyStrong' : 'body'}>{t(props.label)}</AppText>
         {props.supporting ? (
           <AppText variant="bodySmall" tone="muted">
-            {props.supporting}
+            {t(props.supporting)}
           </AppText>
         ) : null}
       </View>
