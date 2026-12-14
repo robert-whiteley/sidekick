@@ -24,6 +24,7 @@ import {
   parseCardAnswer,
   parseClassify,
   photoEditNotPicture,
+  switchNotReminder,
   parseDeleteKind,
   parseReply,
   REPLY_SYSTEM,
@@ -319,6 +320,7 @@ export async function decideRequest(
     r.reply = `${r.reply} > convert`;
   }
   r.decision = photoEditNotPicture(r.decision, question, !!opts.photo);
+  r.decision = switchNotReminder(r.decision, question);
   if (opts.card) r.reply = `card other > ${r.reply}`;
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;

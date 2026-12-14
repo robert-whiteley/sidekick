@@ -68,14 +68,14 @@ const BUDGETS: Budget[] = [
   {
     name: 'chat system prompt (Android)',
     text: systemPrompt('android'),
-    chars: 1340,
-    date: '2026-12-07',
+    chars: 1385,
+    date: '2026-12-14',
     why: '1,306 characters: how to answer (the answer first), photos, notes, and the working shown for a puzzle (docs/BENCH.md, h2h reasoning).',
   },
   {
     name: 'chat system prompt (iPhone: with what the iPhone app cannot do)',
     text: systemPrompt('ios'),
-    chars: 1580,
+    chars: 1625,
     date: '2026-12-07',
     why: '1,543 characters: the Android prompt and the iPhone part.',
   },
@@ -95,9 +95,10 @@ const BUDGETS: Budget[] = [
     // 10 Dec (general assistant): +112 characters: the links tool line (find or book a table, hotel, tickets, price, trade, takeaway, parking, recipe, film as links) and trains in the trip line; bench in docs/BENCH.md "General assistant, 10 Dec".
     // 10 Dec (general assistant, second bench): +210 characters over the first: four worked examples that send a table, a hotel, a tradesman and tickets to links (the first decide bench sent them to lookup, trip and navigate); docs/BENCH.md "General assistant, 10 Dec".
     // 13 Dec (Remember this, catch me up, meeting brief): +462 characters over main in the note, recap, missed, calendar, remember, edit_photo, activity and save_as tool lines (the rare-state lines +21, the plan pass +12) (the note keeps what I sent or copied; a catch-me-up, a brief and a picture were each routed to a neighbouring tool in the first bench); the arguments (since, brief, of) are not in the sorter's catalog. Bench in docs/BENCH.md "Remember this, catch me up and the brief, 13 Dec".
+    // 14 Dec (routing classes): +about 420 characters over main with the receipts and mail lines: lookup not for facts that stay the same, four examples (a catch-up on what came in, a briefing before a meeting, a public holiday abroad, a trigger), sharper recap, missed, holidays, routine, media and calendar lines, recipes in the links line; bench in docs/BENCH.md "Routing classes, 14 Dec".
     // 13 Dec (code sandbox): +290 characters over main: the run_js tool line, and calculate saying it is for one sum (the sorter picked calculate for primes, sequences and lists in the first bench; decide 216/252 after, docs/BENCH.md "Offline packs and code sandbox"); the plan pass +70, the rare-state lines unchanged.
     // 14 Dec (receipts to rows, mail): +219 characters: the receipt_rows and mailbox tool lines (offered only with a photo or a connected mailbox, so not in the kept prompt); docs/BENCH.md "Receipts, mail and notification triggers, 14 Dec".
-    chars: 15800,
+    chars: 16190,
     date: '2026-12-13',
     why:
       '12,684 characters (12,439 before remember, notes, texts and missed said how to tell a stated fact from a note and a question to look up in texts, 7 Dec): 12,439 characters (12,325 before the birthdays line named days until one and the date line sent a person’s birthday to birthdays, 7 Dec; texts and notifications took an `about`): 11,574 characters (11,531 before the listening line took in live captions, 6 Dec; 11,458 before phone_setting named the ringer, auto-rotate, the screen timeout and turning Bluetooth or Wi-Fi on or off, 5 Dec; 11,410 before the example of asking whether a switch is on, 5 Dec; 11,320 before phone_info and phone_setting said which reads and which changes, 5 Dec; 11,176 before the phone_info line named the phone’s state it reads: memory, Bluetooth, Wi-Fi and other switches, volume, brightness, model and system version, installed apps, 5 Dec; 11,086 before the help line named Sidekick’s own state: version, updates, what’s new, models, storage and memory use, permissions, 5 Dec; 10,983 before the card line, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
@@ -117,7 +118,7 @@ const BUDGETS: Budget[] = [
     // 10 Dec (general assistant): +112 characters: the links tool line (find or book a table, hotel, tickets, price, trade, takeaway, parking, recipe, film as links) and trains in the trip line; bench in docs/BENCH.md "General assistant, 10 Dec".
     // 10 Dec (general assistant, second bench): +210 characters over the first: four worked examples that send a table, a hotel, a tradesman and tickets to links (the first decide bench sent them to lookup, trip and navigate); docs/BENCH.md "General assistant, 10 Dec".
     // 13 Dec (Remember this, catch me up, meeting brief): +462 characters over main in the note, recap, missed, calendar, remember, edit_photo, activity and save_as tool lines (the rare-state lines +21, the plan pass +12) (the note keeps what I sent or copied; a catch-me-up, a brief and a picture were each routed to a neighbouring tool in the first bench); the arguments (since, brief, of) are not in the sorter's catalog. Bench in docs/BENCH.md "Remember this, catch me up and the brief, 13 Dec".
-    chars: 14460,
+    chars: 14880,
     date: '2026-12-13',
     why:
       '11,745 characters (11,500 before remember, notes, texts and missed said how to tell a stated fact from a note and a question to look up in texts, 7 Dec): 11,500 characters (11,386 before the birthdays line named days until one and the date line sent a person’s birthday to birthdays, 7 Dec; texts and notifications took an `about`): 11,124 characters (10,943 before the camera’s lines, 5 Dec; 10,790 before phone_setting named the ringer, auto-rotate, the screen timeout and turning Bluetooth or Wi-Fi on or off, 5 Dec; 10,742 before the example of asking whether a switch is on, 5 Dec; 10,652 before phone_info and phone_setting said which reads and which changes, 5 Dec; 10,508 before the phone_info line named the phone’s state, 5 Dec; 10,418 before the help line named Sidekick’s own state, 5 Dec; 10,315 before the card line: a yes or no to a confirmation card, which can act only while one waits, 2 Dec; 10,259 before the routine and delete_event lines, 2 Dec; 10,148 before the word-from-the-list line, the date line and its example, 1 Dec): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
@@ -133,7 +134,7 @@ const BUDGETS: Budget[] = [
     // 10 Dec (general assistant): +112 characters: the links tool line (find or book a table, hotel, tickets, price, trade, takeaway, parking, recipe, film as links) and trains in the trip line; bench in docs/BENCH.md "General assistant, 10 Dec".
     // 10 Dec (general assistant, second bench): +210 characters over the first: four worked examples that send a table, a hotel, a tradesman and tickets to links (the first decide bench sent them to lookup, trip and navigate); docs/BENCH.md "General assistant, 10 Dec".
     // 13 Dec (Remember this, catch me up, meeting brief): +462 characters over main in the note, recap, missed, calendar, remember, edit_photo, activity and save_as tool lines (the rare-state lines +21, the plan pass +12) (the note keeps what I sent or copied; a catch-me-up, a brief and a picture were each routed to a neighbouring tool in the first bench); the arguments (since, brief, of) are not in the sorter's catalog. Bench in docs/BENCH.md "Remember this, catch me up and the brief, 13 Dec".
-    chars: 14695,
+    chars: 15115,
     date: '2026-12-13',
     why: '11,980 characters (11,735 before remember, notes, texts and missed said how to tell a stated fact from a note and a question to look up in texts, 7 Dec): 11,735 characters (11,621 before the birthdays line named days until one and the date line sent a person’s birthday to birthdays, 7 Dec; texts and notifications took an `about`): 11,359 characters (11,178 before the camera’s lines, 5 Dec): the same and the smart_home line and example. On 6 Dec as the kept prompt (+76). On 8 Dec the sorter took in seek, timer and alarm wording, contacts, calls, phone_info and make_picture wording, a timer kind in the delete pass, months in the date line and seven examples (+525 characters over main: the Pixel 5 phone check d00fc85 routing misses); bench in docs/BENCH.md. On 8 Dec (second change) the sorter’s wording was tightened across its tool lines and nine overlapping examples were dropped: 12,088 characters, below the 12,105 before the phone-check change; bench in docs/BENCH.md. On 8 Dec (language packs) the translate line took in "or download a language" (+24 characters): the model can fetch a language’s offline pack; docs/BENCH.md, "Language packs". On 8 Dec (compound tasks) the several line named a request that needs another thing done first and three examples were added (+270 characters); bench in docs/BENCH.md, "Compound tasks". On 13 Dec live general info added holidays, sun_moon, trending and alerts and two time_in arguments (about +400 characters on the sorter prompt, the tool lines naming what each is not); bench in docs/BENCH.md, "Live general info".',
   },
@@ -165,7 +166,7 @@ const BUDGETS: Budget[] = [
     // 10 Dec (general assistant, second bench): +210 characters over the first: four worked examples that send a table, a hotel, a tradesman and tickets to links (the first decide bench sent them to lookup, trip and navigate); docs/BENCH.md "General assistant, 10 Dec".
     // 13 Dec (Remember this, catch me up, meeting brief): +462 characters over main in the note, recap, missed, calendar, remember, edit_photo, activity and save_as tool lines (the rare-state lines +21, the plan pass +12) (the note keeps what I sent or copied; a catch-me-up, a brief and a picture were each routed to a neighbouring tool in the first bench); the arguments (since, brief, of) are not in the sorter's catalog. Bench in docs/BENCH.md "Remember this, catch me up and the brief, 13 Dec".
     // 14 Dec (receipts to rows, mail): +223 characters: the same two tool lines; docs/BENCH.md "Receipts, mail and notification triggers, 14 Dec".
-    chars: 15400,
+    chars: 15755,
     date: '2026-12-13',
     why: '12,377 characters (12,132 before remember, notes, texts and missed said how to tell a stated fact from a note and a question to look up in texts, 7 Dec): 12,132 characters (12,018 before the birthdays line named days until one and the date line sent a person’s birthday to birthdays, 7 Dec; texts and notifications took an `about`): 11,668 characters (11,487 before the camera’s lines, 5 Dec): the same without the lookup and news lines and their examples. On 6 Dec the lookup line took in opening hours and terms the model does not know, and (all-tools rows) lens_search was added; bench in docs/BENCH.md. On 8 Dec the sorter took in seek, timer and alarm wording, contacts, calls, phone_info and make_picture wording, a timer kind in the delete pass, months in the date line and seven examples (+525 characters over main: the Pixel 5 phone check d00fc85 routing misses); bench in docs/BENCH.md. On 8 Dec (second change) the sorter’s wording was tightened across its tool lines and nine overlapping examples were dropped: 12,422 characters, below the 12,502 before the phone-check change; bench in docs/BENCH.md. On 8 Dec (language packs) the translate line took in "or download a language" (+24 characters): the model can fetch a language’s offline pack; docs/BENCH.md, "Language packs". On 8 Dec (compound tasks) the several line named a request that needs another thing done first and three examples were added (+270 characters); bench in docs/BENCH.md, "Compound tasks". On 13 Dec live general info added holidays, sun_moon, trending and alerts and two time_in arguments (about +400 characters on the sorter prompt, the tool lines naming what each is not); bench in docs/BENCH.md, "Live general info".',
   },
@@ -174,7 +175,7 @@ const BUDGETS: Budget[] = [
     text: AGENT_SYSTEM,
     // 10 Dec (agent quality): +95 characters: the trip tool and navigate lines in the plan’s tool list (first agent bench: a plan of several legs chose navigate or research, and one trip then ended it, so the lines say once per leg and one place); bench in docs/BENCH.md "Agent quality, 10 Dec".
     // 10 Dec (general assistant): +99 characters: the links tool line (find or book a table, hotel, tickets, price, trade, takeaway, parking, recipe, film as links) and trains in the trip line; bench in docs/BENCH.md "General assistant, 10 Dec".
-    chars: 4190,
+    chars: 4260,
     date: '2026-12-13',
     why: 'The rules of a plan (one step at a time, or the whole plan) and a line for each tool a plan may name (the catalog shortened); the worked plans are picked for the request and sent with it, not in this prompt. Read once and kept in the prefix cache like the sorter, and only for a request the sorter gave several words. Bench in docs/BENCH.md, "Compound tasks".',
   },

@@ -108,7 +108,7 @@ const SHORT: Record<string, string> = {
   navigate: 'start live directions to one place',
   trip: 'links for one leg, used once per leg: flights, train, drive, walk (gives links)',
   links:
-    'links for a table, hotel, tickets, price, trade, takeaway, parking, recipe, film (gives links)',
+    'links for a table, hotel, tickets, shopping prices, trade, takeaway, parking, charging, recipe, film (gives links)',
   call: 'phone someone',
 };
 
@@ -656,9 +656,12 @@ export const isYes = (reply: string) => /^\W*yes\b/i.test(reply.trim());
 export const MISSING_LINE = (step: PlanStep) =>
   `I found nothing for “${step.do.replace(/\{\d+\}/g, '…').slice(0, 80)}”, so I stopped there.`;
 
+/** The tools whose several parts the sorter names with one word: errands that end in links. */
+export const ERRAND_TOOLS = new Set(['links', 'trip']);
+
 /** Words that begin a part of a request: what is asked of the assistant ("find", "book", ...). */
 const ASKS =
-  /^(?:please\s+)?(?:also\s+)?(?:find|book|get|compare|show|buy|order|check|plan|tell|look|search|reserve|send|text|call|collect|post|pick|drive|park|charge|stream|watch|make|set|add|remind|navigate|take|work|give|list|arrange|sort|organi[sz]e|grab|fetch|ring|email|message|write|schedule|cancel|pay|print|download|share|open|play)\b/i;
+  /^(?:please\s+)?(?:also\s+)?(?:(?:i\s+)?(?:need|want|have|got|must|would like|'d like)\s+to\s+|first\s+)?(?:drop|find|book|get|compare|show|buy|order|check|plan|tell|look|search|reserve|send|text|call|collect|post|pick|drive|park|charge|stream|watch|make|set|add|remind|navigate|take|work|give|list|arrange|sort|organi[sz]e|grab|fetch|ring|email|message|write|schedule|cancel|pay|print|download|share|open|play)\b/i;
 
 /**
  * How many things a request asks for, counted by the code from its words: the pieces between
