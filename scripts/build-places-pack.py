@@ -5,7 +5,7 @@ index, which the app downloads on request and searches on the phone ("cafes near
 pharmacy", with no signal; src/engine/knowledge-packs.ts, src/engine/places-logic.ts).
 
   python3 scripts/build-places-pack.py <source> <out.sqlite> --country GB --bbox xmin,ymin,xmax,ymax
-      [--release 2026-11-18.0] [--min-confidence 0.5] [--max-rows 250000]
+      [--release 2026-11-18.0] [--min-confidence 0.6] [--max-rows 600000]
 
 <source> is a .jsonl file of places (the tests), a .parquet file or glob, or "overture:<release>"
 (for example overture:2026-11-18.0), which reads the Overture Maps places theme straight from its
@@ -17,7 +17,7 @@ AllThePlaces and PinMeTo, and the notice names Overture Maps Foundation.
 
 What is kept: places with a name, in the country (the address's country, or none given), open
 (not permanently closed), with a confidence of at least --min-confidence, the most confident
---max-rows of them (the size limit of the edition). Per place: name, kind (the category as plain
+--max-rows of them (the size limit of the edition), the everyday categories first (food and drink, health care, shopping, lodging, transport, entertainment, public services), then the rest. Per place: name, kind (the category as plain
 words, "coffee shop"), position, address line, phone, website. The full-text index covers the
 name and every word of the category and its parents ("restaurant" finds a "mexican restaurant").
 Opening hours are not in Overture's places, so the pack has none.
@@ -34,6 +34,10 @@ import sys
 SOURCE = "Overture Maps Foundation, places theme"
 LICENCE = "CDLA-Permissive-2.0 (https://cdla.dev/permissive-2-0/)"
 OK_LICENCES = {"CDLA-Permissive-2.0", "Apache-2.0", "CC0-1.0"}
+# The first level of Overture's category hierarchy that people look for on the go; places of these
+# come first when the edition's size limit cuts the list, then the rest, each by confidence.
+EVERYDAY = ["food_and_drink", "health_care", "shopping", "lodging", "travel_and_transportation",
+            "arts_and_entertainment", "community_and_government"]
 SCHEMA = """
 PRAGMA journal_mode = OFF;
 PRAGMA synchronous = OFF;
@@ -91,6 +95,7 @@ def to_place(r):
         "phone": ((r.get("phones") or [""])[0] or "").strip(),
         "web": host((r.get("websites") or [""])[0]),
         "conf": round(float(r.get("confidence") or 0), 2),
+        "everyday": bool((tax.get("hierarchy") or [""])[0] in EVERYDAY),
         "country": addr.get("country") or "",
     }
 
@@ -122,14 +127,23 @@ def overture_rows(src, bbox, min_conf, cap, country):
         [path, xmin, xmax, ymin, ymax, country],
     )
     print("named places in the country by confidence (>=0.5, >=0.7, >=0.85, >=0.95):", cur.fetchone(), file=sys.stderr)
+    cur = con.execute(
+        "SELECT taxonomy.hierarchy[1] AS top, count(*) AS n FROM read_parquet(?) "
+        "WHERE bbox.xmin >= ? AND bbox.xmax <= ? AND bbox.ymin >= ? AND bbox.ymax <= ? "
+        "AND (addresses[1].country = ? OR addresses[1].country IS NULL) AND names.primary IS NOT NULL AND confidence >= ? "
+        "GROUP BY 1 ORDER BY 2 DESC",
+        [path, xmin, xmax, ymin, ymax, country, min_conf],
+    )
+    print(f"named places at confidence >= {min_conf} by top category:", cur.fetchall(), file=sys.stderr)
     # More than the cap is read: closed places and those with another source licence are dropped
     # after, in Python (the same rule the tests run).
     cur = con.execute(
         f"SELECT {COLUMNS} FROM read_parquet(?) "
         "WHERE bbox.xmin >= ? AND bbox.xmax <= ? AND bbox.ymin >= ? AND bbox.ymax <= ? "
         "AND (addresses[1].country = ? OR addresses[1].country IS NULL) "
-        "AND names.primary IS NOT NULL AND confidence >= ? ORDER BY confidence DESC LIMIT ?",
-        [path, xmin, xmax, ymin, ymax, country, min_conf, cap * 2],
+        "AND names.primary IS NOT NULL AND confidence >= ? "
+        "ORDER BY list_contains(?, taxonomy.hierarchy[1]) DESC NULLS LAST, confidence DESC LIMIT ?",
+        [path, xmin, xmax, ymin, ymax, country, min_conf, EVERYDAY, cap * 2],
     )
     names = [d[0] for d in cur.description]
     while True:
@@ -144,7 +158,7 @@ def licences(r):
     return {s.get("license") for s in (r.get("sources") or []) if s}
 
 
-def build(src, dest, country, bbox, release="", min_conf=0.5, cap=250000, max_other=0.01):
+def build(src, dest, country, bbox, release="", min_conf=0.6, cap=600000, max_other=0.01):
     if os.path.exists(dest):
         os.remove(dest)
     rows = jsonl_rows(src) if src.endswith(".jsonl") else overture_rows(src, bbox, min_conf, cap, country)
@@ -165,7 +179,7 @@ def build(src, dest, country, bbox, release="", min_conf=0.5, cap=250000, max_ot
     print(f"left out for another source licence: {bad}", file=sys.stderr)
     if bad > max_other * max(1, len(got) + bad):
         raise SystemExit(f"more than {max_other:.0%} of the records have a source licence that is not CDLA-Permissive-2.0, Apache-2.0 or CC0-1.0")
-    got.sort(key=lambda p: (-p["conf"], p["name"]))
+    got.sort(key=lambda p: (not p["everyday"], -p["conf"], p["name"]))
     got = got[:cap]
     db = sqlite3.connect(dest)
     db.executescript(SCHEMA)
@@ -183,7 +197,7 @@ def build(src, dest, country, bbox, release="", min_conf=0.5, cap=250000, max_ot
         "places": str(len(got)),
         "min_confidence": str(min_conf),
         "sources": "Meta, Microsoft, Foursquare, Uberall, AllThePlaces, PinMeTo (as named in the Overture release)",
-        "changes": f"Only named places of {country} that are open and of confidence {min_conf} or more, the most confident {cap} at most; name, kind, position, address, phone and website; no hours.",
+        "changes": f"Only named places of {country} that are open and of confidence {min_conf} or more, at most {cap}: everyday categories first, then by confidence; name, kind, position, address, phone and website; no hours.",
         "base_url": "",
     }
     db.executemany("INSERT INTO about (key, value) VALUES (?, ?)", about.items())
@@ -192,8 +206,7 @@ def build(src, dest, country, bbox, release="", min_conf=0.5, cap=250000, max_ot
     db.execute("VACUUM")
     db.close()
     if got:
-        for t in (0.5, 0.7, 0.9):
-            print(f"confidence >= {t}: {sum(1 for p in got if p['conf'] >= t)}", file=sys.stderr)
+        print(f"kept: {len(got)} places, {sum(1 for p in got if p['everyday'])} of everyday categories, lowest confidence {min(p['conf'] for p in got)}", file=sys.stderr)
     return len(got)
 
 
@@ -204,8 +217,8 @@ if __name__ == "__main__":
     ap.add_argument("--country", required=True, help="ISO 3166 alpha-2 code, as in Overture's addresses")
     ap.add_argument("--bbox", required=True, help="xmin,ymin,xmax,ymax of the country (a coarse box: the address's country decides)")
     ap.add_argument("--release", default="")
-    ap.add_argument("--min-confidence", type=float, default=0.5)
-    ap.add_argument("--max-rows", type=int, default=250000)
+    ap.add_argument("--min-confidence", type=float, default=0.6)
+    ap.add_argument("--max-rows", type=int, default=600000)
     ap.add_argument("--max-other-licence", type=float, default=0.01, help="share of records with another source licence that stops the build")
     a = ap.parse_args()
     box = tuple(float(x) for x in a.bbox.split(","))

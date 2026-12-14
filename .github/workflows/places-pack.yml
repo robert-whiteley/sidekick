@@ -22,10 +22,10 @@ on:
         default: '2026-11-18.0'
       min_confidence:
         description: 'Lowest confidence kept'
-        default: '0.5'
+        default: '0.6'
       max_rows:
         description: 'Most places per country (the size limit of the edition)'
-        default: '250000'
+        default: '600000'
       build:
         description: 'Build number of the release (a rebuilt file gets the next one)'
         default: '1'
@@ -68,8 +68,8 @@ jobs:
       CC: ${{ matrix.country.code }}
       BBOX: ${{ matrix.country.bbox }}
       RELEASE: ${{ inputs.release || '2026-11-18.0' }}
-      MINCONF: ${{ inputs.min_confidence || '0.5' }}
-      MAXROWS: ${{ inputs.max_rows || '250000' }}
+      MINCONF: ${{ inputs.min_confidence || '0.6' }}
+      MAXROWS: ${{ inputs.max_rows || '600000' }}
       BUILD: ${{ inputs.build || '1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -130,7 +130,7 @@ jobs:
             echo
             echo "Named places of ${{ matrix.country.name }} from the Overture Maps places theme, release $RELEASE (https://overturemaps.org), built by scripts/build-places-pack.py."
             echo
-            echo "Data by Overture Maps Foundation and its sources (Meta, Microsoft, Foursquare, Uberall, AllThePlaces, PinMeTo), licensed CDLA-Permissive-2.0 (https://cdla.dev/permissive-2-0/). Changes: only named places that are open and of confidence $MINCONF or more, the most confident $MAXROWS at most; name, kind, position, address, phone and website; no opening hours."
+            echo "Data by Overture Maps Foundation and its sources (Meta, Microsoft, Foursquare, Uberall, AllThePlaces, PinMeTo), licensed CDLA-Permissive-2.0 (https://cdla.dev/permissive-2-0/). Changes: only named places that are open and of confidence $MINCONF or more, $MAXROWS at most (everyday categories first, then by confidence); name, kind, position, address, phone and website; no opening hours."
             echo
             echo '```'
             cat built.txt

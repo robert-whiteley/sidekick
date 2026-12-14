@@ -710,9 +710,16 @@ flow_knowledge_packs() {
     'wikipedia.org/wiki/Mercury_(planet)' '"word":\["Wiktionary (offline pack)"\]' '"none":0'; do
     echo "$line" | grep -q "$want" || { note "knowledge: no $want in: $line"; fail=1; }
   done
+  # The travel guides, Japanese and places packs are checked once they are published (null before).
+  for want in '"trip":\["Wikivoyage (offline pack): Lisbon"\]' '"tokyo":\["東 京 都"\]' '"placesInstalled":true' \
+    '"near":\["Closest on this phone[^"]*","1. Corner Pharmacy, pharmacy, [0-9]* m [a-z-]*: 2 High St, Oxford; +44 1865 000001"'; do
+    key=$(echo "$want" | sed -E 's/^"([a-zA-Z]+)".*/\1/')
+    echo "$line" | grep -q "\"$key\":null" && continue
+    echo "$line" | grep -q "$want" || { note "knowledge: no $want in: $line"; fail=1; }
+  done
   A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/knowledge-packs'" >/dev/null
   wait_for 'Offline knowledge' 60 || fail=1
-  for want in 'Wikipedia' 'Dictionary' 'Download'; do
+  for want in 'Wikipedia' 'Dictionary' 'Download' 'Reference'; do
     has "$want" || { note "the page does not show /$want/"; fail=1; }
   done
   sleep 2
