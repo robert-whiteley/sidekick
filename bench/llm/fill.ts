@@ -760,6 +760,9 @@ test('fill', async () => {
       : Object.entries(it.want ?? {}).find(([k, x]) => {
           const v = (r.args as Record<string, unknown>)[k];
           if (typeof x === 'function') return !(x as (v: unknown) => boolean)(v);
+          // An optional yes/no left out is false: the app reads it so (recall-logic flag), and
+          // the look tool's `earlier` is left out by a model that means now.
+          if (v === undefined && x === false && it.spec.args[k]?.type === 'boolean') return false;
           return x instanceof RegExp ? !x.test(String(v ?? '')) : v !== x;
         });
     if (off)
