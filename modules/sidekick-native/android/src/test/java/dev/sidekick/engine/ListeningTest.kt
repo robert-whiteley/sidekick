@@ -39,11 +39,22 @@ class TurnEndTest {
   @Test
   fun blipsAndInBetweenProbabilitiesDoNotStartAPause() {
     val t = TurnEnd()
-    t.feedN(5, 0.9f) // 160 ms: shorter than the VAD's minimum speech
+    t.feedN(3, 0.9f) // 96 ms: shorter than the VAD's minimum speech
     assertTrue(t.feedN(8, 0.1f).none { it == TurnEnd.Step.CHECK })
     val u = TurnEnd()
     u.feedN(10, 0.9f)
     assertTrue(u.feedN(20, 0.4f).none { it == TurnEnd.Step.CHECK }) // neither speech nor quiet
+  }
+
+  @Test
+  fun aOneWordReplyOfAboutTwoTenthsOfASecondIsATurn() {
+    // "Yes." is about 0.2 s of speech: the VAD's minimum must be under it, or the line was
+    // dropped inside the VAD with no log line at all (Pixel 5, reply window).
+    assertTrue(TurnEnd.VAD_MIN_SPEECH_SEC <= 0.2f)
+    assertEquals((TurnEnd.VAD_MIN_SPEECH_SEC * 1000).toInt(), TurnEnd.MIN_SPEECH_MS)
+    val t = TurnEnd()
+    assertTrue(t.feedN(7, 0.9f).all { it == TurnEnd.Step.NONE }) // 224 ms
+    assertEquals(TurnEnd.Step.CHECK, t.feedN(8, 0.1f).last())
   }
 
   @Test

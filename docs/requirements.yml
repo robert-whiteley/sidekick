@@ -4623,6 +4623,16 @@ requirements:
       - 'file: src/engine/decide-logic.ts'
     device: 'docs/retest/fix-context-full-routing-1214.md: 3, 4'
     note: 'Structural rules in code after the sort (oneOffStateIsSetting, catchUpIsNotifications), not phrase lists and not in the kept prompt; bench numbers in the PR.'
+  - id: app-short-reply-heard
+    req: 'A spoken one-word reply ("Yes.") in the reply window is heard and logged, never dropped before any log line'
+    source: '2026-12-14 (phone test on 086628c: a spoken "Yes." with the mic open sometimes left no log line at all)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/ListeningTest.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/SpeechEngine.kt'
+    device: 'docs/retest/fix-short-reply-1214b.md: 1, 2, 3'
+    note: 'Cause in code: the main VAD had minSpeechDuration 0.3 s and sherpa drops shorter speech without a segment, so a "Yes." of about 0.2 s never reached MicLoop (whose own minimum for a likely question, 0.25 s, was unreachable). Now 0.15 s (TurnEnd.VAD_MIN_SPEECH_SEC), with the turn check and the likely-question minimum following. Kotlin tests not run in the cloud session.'
   - id: proc-blind-testing
     req: 'Blind testing: cases written by a session that does not know the app, hidden from the sessions that fix things, fresh each round, graded by a separate judge that does not know which app answered, plus a breaker that tries to crash the app. It runs before every release on the commit being released; every finding is fixed (the judge re-runs the same round to confirm), or answered by the owner, or shown a model limit, before shipping. No pass-rate threshold'
     source: '2026-12-14 (owner: "the AI that writes the test be completely separate from any session / AI that knows what the app does"; "it should automatically be triggered ... Myself or claude will not remember to run it ad-hoc. It probably also shouldn''t require a hard pass"; on whether to ship first and fix later: "why send the work out? it''s like not urgent."; "For my decisions, it should wait for me before shipping")'
