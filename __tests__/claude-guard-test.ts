@@ -9,7 +9,9 @@ const cp = jest.requireActual<{
 }>('child_process');
 const fs = jest.requireActual<{
   mkdtempSync: (p: string) => string;
-  mkdirSync: (p: string) => void;
+  mkdirSync: (p: string, o?: { recursive: boolean }) => void;
+  existsSync: (p: string) => boolean;
+  unlinkSync: (p: string) => void;
   writeFileSync: (p: string, d: string) => void;
 }>('fs');
 const os = jest.requireActual<{ tmpdir: () => string }>('os');
@@ -429,5 +431,101 @@ describe("the owner's go-ahead in this session", () => {
         transcript_path: none,
       }),
     ).toBe('ask');
+  });
+});
+
+// Blind testing (docs/BLIND-TESTING.md): an accidental-tuning guard. Cases and transcripts are hidden
+// from sessions that fix things; a session with .blind-role cannot read the app's internals.
+describe('blind testing guard', () => {
+  const proj = `${tmp}/blindproj`;
+  for (const d of [
+    'src/engine',
+    'bench/llm',
+    'modules',
+    '__tests__',
+    'docs/retest',
+    'blind/cases',
+    'blind/runs',
+    'blind/findings',
+    'fastlane/metadata/android/en-GB',
+  ])
+    fs.mkdirSync(`${proj}/${d}`, { recursive: true });
+  for (const f of [
+    'README.md',
+    'docs/requirements.yml',
+    'src/engine/prompts.ts',
+    'blind/cases/r.json',
+  ])
+    fs.writeFileSync(`${proj}/${f}`, 'x');
+  const go = (input: object, role: boolean): Result => {
+    const marker = `${proj}/.blind-role`;
+    if (role) fs.writeFileSync(marker, '');
+    else if (fs.existsSync(marker)) fs.unlinkSync(marker);
+    const r = cp.spawnSync('python3', [`${root}/scripts/claude-guard.py`], {
+      input: JSON.stringify({ cwd: proj, ...input }),
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        SIDEKICK_PHONE_LOCK: lockHeld,
+        CLAUDE_PROJECT_DIR: proj,
+        CLAUDE_CONFIG_DIR: claudeHome,
+      },
+    });
+    if (r.status === 2) return 'deny';
+    if (r.status !== 0) throw new Error(r.stderr);
+    return 'ok';
+  };
+  const tool = (name: string, tool_input: object, role: boolean) =>
+    go({ tool_name: name, tool_input }, role);
+  const sh = (command: string, role: boolean) => tool('Bash', { command }, role);
+
+  it('hides blind/cases and blind/runs from an ordinary session, whatever the tool', () => {
+    expect(tool('Read', { file_path: `${proj}/blind/cases/r.json` }, false)).toBe('deny');
+    expect(tool('Read', { file_path: 'blind/runs/x.json' }, false)).toBe('deny');
+    expect(tool('Grep', { pattern: 'a', path: 'blind/cases' }, false)).toBe('deny');
+    expect(tool('Grep', { pattern: 'a', glob: 'blind/cases/*.json' }, false)).toBe('deny');
+    expect(tool('Glob', { pattern: 'blind/**' }, false)).toBe('deny');
+    expect(tool('Edit', { file_path: `${proj}/blind/cases/r.json`, new_string: 'y' }, false)).toBe(
+      'deny',
+    );
+    expect(sh('cat blind/cases/r.json', false)).toBe('deny');
+    expect(sh('git diff -- blind/runs', false)).toBe('deny');
+  });
+
+  it('lets an ordinary session read the findings, and mention the folders in a message', () => {
+    expect(tool('Read', { file_path: `${proj}/blind/findings/r.json` }, false)).toBe('ok');
+    expect(tool('Read', { file_path: `${proj}/src/engine/prompts.ts` }, false)).toBe('ok');
+    expect(sh('cat blind/findings/r.json', false)).toBe('ok');
+    expect(sh('git commit -m "retire the cases in blind/cases after a new round"', false)).toBe(
+      'ok',
+    );
+  });
+
+  it('blind role: no app internals, only blind/, the listing and the README', () => {
+    expect(tool('Read', { file_path: `${proj}/src/engine/prompts.ts` }, true)).toBe('deny');
+    expect(tool('Read', { file_path: 'docs/requirements.yml' }, true)).toBe('deny');
+    expect(tool('Read', { file_path: 'bench/llm/agent.ts' }, true)).toBe('deny');
+    expect(tool('Grep', { pattern: 'a', path: 'modules' }, true)).toBe('deny');
+    expect(tool('Grep', { pattern: 'a' }, true)).toBe('deny');
+    expect(tool('Glob', { pattern: '**/*.ts', path: '__tests__' }, true)).toBe('deny');
+    expect(sh('cat src/engine/prompts.ts', true)).toBe('deny');
+    expect(sh('ls docs/retest', true)).toBe('deny');
+    expect(sh('rg needle', true)).toBe('deny');
+    expect(sh('git show HEAD', true)).toBe('deny');
+    expect(tool('Write', { file_path: `${proj}/src/x.ts`, content: 'y' }, true)).toBe('deny');
+  });
+
+  it('blind role: may read and write blind/, read the listing and the README, and use git', () => {
+    expect(tool('Read', { file_path: `${proj}/blind/cases/r.json` }, true)).toBe('ok');
+    expect(tool('Write', { file_path: `${proj}/blind/cases/new.json`, content: '[]' }, true)).toBe(
+      'ok',
+    );
+    expect(tool('Read', { file_path: 'fastlane/metadata/android/en-GB' }, true)).toBe('ok');
+    expect(tool('Read', { file_path: 'README.md' }, true)).toBe('ok');
+    expect(tool('Grep', { pattern: 'a', path: 'blind' }, true)).toBe('ok');
+    expect(sh('git add blind/cases/new.json', true)).toBe('ok');
+    expect(sh('git commit -m "a round about the src folder"', true)).toBe('ok');
+    expect(sh('rg needle blind/findings', true)).toBe('ok');
+    expect(sh('git diff -- blind/cases', true)).toBe('ok');
   });
 });

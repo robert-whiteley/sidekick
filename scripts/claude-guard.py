@@ -5,7 +5,8 @@ Silent when a call is fine. Blocks with exit 2 and one line on stderr, or asks t
 (permissionDecision "ask") for things only the owner may approve, unless the owner's own message in
 this session already approved that kind of step (owner_approved). Commands are parsed like a shell
 (quotes, heredocs, ;, &&, |, $(...)), so text inside a commit message or a grep pattern never
-matches; only real commands do. Tests: __tests__/claude-guard-test.ts.
+matches; only real commands do. Blind testing (docs/BLIND-TESTING.md) is guarded too: see blind_check below.
+Tests: __tests__/claude-guard-test.ts.
 """
 import json
 import os
@@ -823,6 +824,136 @@ def check_command(cmd, cwd, roots):
             check_adb(w)
 
 
+# ---------- blind testing: an accidental-tuning guard, not a security boundary ----------
+# docs/BLIND-TESTING.md. Cases and transcripts (blind/cases, blind/runs) are hidden from sessions that
+# fix things, so nobody tunes to them. A session that writes the cases (file .blind-role in the project
+# folder, git-ignored) is kept from reading the app's internals, so the cases are written blind. Neither
+# stops a determined reader; both stop the accident (a grep that lands on a case, a read of a prompt).
+
+HIDDEN_BLIND = re.compile(r'(^|/)blind/(cases|runs)(/|$)')
+HIDDEN_GLOB = re.compile(r'blind/(cases|runs|\*)')
+BLIND_WHY = ('blind/cases and blind/runs hold the hidden test cases and their transcripts: a session that fixes '
+             'things must not read them, or it would tune to them. Read blind/findings/ instead (what failed, '
+             'in other words), and fix the class of problem.')
+# What a blind-role session may touch inside the project: nothing else is read (an allowlist, so a new
+# internal folder is hidden too). The listed internals: src, bench, prompts, docs/requirements.yml,
+# docs/retest, modules, android, ios, __tests__.
+BLIND_OK_DIRS = ('blind', 'fastlane/metadata', '.claude')
+BLIND_OK_FILES = {'README.md', 'store.config.json', '.blind-role', 'docs/BLIND-TESTING.md'}
+BLIND_OK_SCRIPTS = re.compile(r'^scripts/(blind-|claude-guard)')
+BLIND_WRITE_OK = ('blind', '.blind-role')
+BLIND_SEARCH = {'rg', 'ag', 'ack', 'fd', 'find', 'tree', 'grep', 'egrep', 'fgrep'}
+BLIND_GIT_READS = {'grep', 'show', 'cat-file', 'blame', 'diff', 'ls-files', 'ls-tree', 'archive'}
+
+
+def blind_role(proj):
+    return bool(proj) and os.path.exists(os.path.join(proj, '.blind-role'))
+
+
+def blind_rel(path, cwd, proj):
+    """path relative to the project folder, or None when it is outside it."""
+    full = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
+    root = os.path.realpath(proj)
+    if full == root:
+        return ''
+    return os.path.relpath(full, root) if full.startswith(root + os.sep) else None
+
+
+def blind_allowed(rel, write=False):
+    if rel is None:
+        return True  # outside the project: not the app
+    if write:
+        return rel == '' or rel.split(os.sep)[0] in BLIND_WRITE_OK
+    return (rel == '' or rel in BLIND_OK_FILES or any(rel == d or rel.startswith(d + '/') for d in BLIND_OK_DIRS)
+            or bool(BLIND_OK_SCRIPTS.match(rel)))
+
+
+def blind_deny_role(rel):
+    top = rel.split(os.sep)[0]
+    deny(f'Blind role: {top}/ is app internals ({rel}). The cases you write must come from what a user can see, '
+         'not from the code or its prompts, or the tests only measure what the app already does. '
+         'You may read blind/, the store listing (fastlane/metadata/) and the README. Describe the behaviour you want '
+         'to test as a user would, and let the run show what the app does.')
+
+
+def blind_check(tool, inp, cwd, proj):
+    """Hidden cases and transcripts for everyone; internals hidden from the blind writer."""
+    role = blind_role(proj)
+    paths, globs, write = [], [], tool in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
+    if tool in ('Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
+        paths = [inp.get('file_path') or inp.get('notebook_path') or '']
+    elif tool in ('Grep', 'Glob'):
+        paths = [inp.get('path') or '']
+        globs = [inp.get('glob') or '', inp.get('pattern') if tool == 'Glob' else '']
+        if role and not inp.get('path'):
+            deny('Blind role: search with an explicit path under blind/ (a search of the whole project reads '
+                 'the app\'s code, which the blind writer must not see).')
+    for g in filter(None, globs):
+        if not role and HIDDEN_GLOB.search(g):
+            deny(BLIND_WHY)
+    for pth in filter(None, paths):
+        full = os.path.realpath(os.path.join(cwd, os.path.expanduser(pth)))
+        if not role and HIDDEN_BLIND.search(full + '/'):
+            deny(BLIND_WHY)
+        if role:
+            rel = blind_rel(pth, cwd, proj)
+            if not blind_allowed(rel, write):
+                if write:
+                    deny(f'Blind role: you only write under blind/ ({rel}); the app is not yours to change here.')
+                blind_deny_role(rel)
+
+
+def blind_check_command(cmd, cwd, proj):
+    role = blind_role(proj)
+    for w in segments(cmd):
+        p = prog(w)
+        words = [a for a in w[1:] if a and not re.search(r'\s', a)]  # prose (a message) has spaces: not a path
+        skip = False
+        paths = []
+        for a in words:
+            if skip:
+                skip = False
+                continue
+            if a in ('-m', '--message', '-b', '--body', '-t', '--title'):
+                skip = True
+                continue
+            if a.startswith('-') and '=' not in a:
+                continue
+            paths.append(a.split('=', 1)[1] if a.startswith('-') else a)
+        for a in paths:
+            if not role and HIDDEN_BLIND.search(a.strip('/') + '/') and not a.startswith('http'):
+                deny(BLIND_WHY)
+            if not role and HIDDEN_BLIND.search(os.path.join(cwd, a).replace('\\', '/') + '/') and os.path.exists(os.path.join(cwd, a)):
+                deny(BLIND_WHY)
+        if not role:
+            continue
+        top = set(os.listdir(os.path.realpath(proj)))
+        writes = p in ('tee', 'touch', 'cp', 'mv', 'install', 'ln', 'mkdir', 'rm')
+        explicit_ok = False
+        for i, a in enumerate(paths):
+            rel = blind_rel(a, cwd, proj)
+            if not rel or rel.split(os.sep)[0] not in top:
+                continue  # outside the project, the project itself, or not a path at all (a word)
+            if not blind_allowed(rel, write=writes and i == len(paths) - 1):
+                if writes and i == len(paths) - 1:
+                    deny(f'Blind role: you only write under blind/ ({rel}); the app is not yours to change here.')
+                blind_deny_role(rel)
+            explicit_ok = True
+        if p == 'git':
+            sub = next((x for x in w[1:] if not x.startswith('-')), '')
+            if sub in BLIND_GIT_READS or (sub == 'log' and any(x in ('-p', '--patch', '-S', '-G') for x in w)):
+                spec = w[w.index('--') + 1:] if '--' in w else []
+                if not spec or not all(blind_allowed(blind_rel(x, cwd, proj)) and blind_rel(x, cwd, proj) != '' for x in spec):
+                    deny('Blind role: git ' + sub + ' would show the app\'s code. Name a path under blind/ after "--".')
+        elif p in BLIND_SEARCH and not (p in ('grep', 'egrep', 'fgrep') and not any(x in w for x in ('-r', '-R', '--recursive', '-d'))):
+            if not explicit_ok:
+                deny('Blind role: search with an explicit path under blind/ (a search of the project reads the app\'s code).')
+        elif p == 'gh' and 'api' in w:
+            m = re.search(r'/contents/([^\s?]*)', ' '.join(w))
+            if m and not blind_allowed(m.group(1).rstrip('/')):
+                blind_deny_role(m.group(1))
+
+
 # ---------- file edits ----------
 
 def project_root_of(path):
@@ -920,8 +1051,10 @@ def main():
     inp = data.get('tool_input') or {}
     cwd = data.get('cwd') or os.getcwd()
     try:
+        proj = os.environ.get('CLAUDE_PROJECT_DIR') or cwd
+        blind_check(tool, inp, cwd, proj)
         if tool == 'Bash':
-            proj = os.environ.get('CLAUDE_PROJECT_DIR') or cwd
+            blind_check_command(inp.get('command', ''), cwd, proj)
             roots = [os.path.realpath(r) for r in (proj, cwd, '/tmp', os.environ.get('TMPDIR', '/tmp'))]
             top = os.popen(f'git -C {shlex.quote(cwd)} rev-parse --show-toplevel 2>/dev/null').read().strip()
             if top:

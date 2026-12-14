@@ -186,3 +186,10 @@ goes through GitHub Actions instead, so it works the same from the cloud or the 
 ## Skipping the release gate (owner decision, 8 Dec 2026)
 
 `release.yml` has a `skip_gate` input (default false). When true, the `gate` job (open `app` and `release` requirements in `docs/requirements.yml`, red or unfinished heavy checks on main) is skipped and the plan job runs. The owner decided on 8 Dec 2026: "full builds for everyone, no one uses the app now anyway, except me." Use it only on the owner's say-so: `gh workflow run release.yml -f skip_gate=true`.
+
+## Blind round before every release
+
+`release.yml` fails early (job `blind`) unless a blind run exists for the commit being released and the
+round's findings (`blind/findings/<round>.json`) are all resolved: nothing open, nothing waiting for the
+owner. Write, run, judge, fix and confirm the round first: [BLIND-TESTING.md](BLIND-TESTING.md). The
+`skip_blind` input is the emergency override (the owner's call); `skip_gate` does not skip it.
