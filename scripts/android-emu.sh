@@ -652,9 +652,11 @@ flow_first_run() {
     if has 'What should Sidekick be able to use|^Allow ticked$|Sidekick is ready: choose above'; then
       shot "first_run_picker_$picker_n"; picker_n=$((picker_n + 1))
       # Scroll down to the buttons, a screenshot after each swipe (large text makes the list long).
-      local sw=0
-      while ! has '^Not now$' && [ $sw -lt 6 ]; do
-        A shell input swipe 540 1700 540 400 300; sleep 1
+      # (The swipe is in fractions of the screen: wm size is 720x1440 in the large-text run.)
+      local sw=0 w h
+      read -r w h < <(A shell wm size | tr -d '\r' | tail -1 | sed 's/.*: *//; s/x/ /')
+      while ! has '^Not now$' && [ $sw -lt 6 ] && [ $picker_n -lt 40 ]; do
+        A shell input swipe $((w / 2)) $((h * 7 / 10)) $((w / 2)) $((h * 2 / 10)) 300; sleep 1
         shot "first_run_picker_$picker_n"; picker_n=$((picker_n + 1)); sw=$((sw + 1))
       done
       has '^Not now$' && { note 'integration picker: Not now'; tap '^Not now$'; }
