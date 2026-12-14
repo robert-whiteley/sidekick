@@ -4,6 +4,8 @@
  * can't run yet ("Needs Notification access").
  */
 
+import { tx } from '@/i18n';
+
 /** The permissions integrations run on (engine/access.ts). */
 export type AccessId =
   | 'calendar'
@@ -56,207 +58,245 @@ export type Integration = {
 export const INTEGRATIONS: Integration[] = [
   {
     id: 'calendar',
-    name: 'Calendar',
-    description: 'Answer from your calendar and add or change events after you confirm.',
+    name: tx('Calendar'),
+    description: tx('Answer from your calendar and add or change events after you confirm.'),
     switches: [
-      { id: 'read', label: 'Read my calendar', default: true },
-      { id: 'write', label: 'Add and change events', default: true },
+      { id: 'read', label: tx('Read my calendar'), default: true },
+      { id: 'write', label: tx('Add and change events'), default: true },
     ],
-    needs: 'Calendar permission (asked the first time)',
+    needs: tx('Calendar permission (asked the first time)'),
     access: ['calendar'],
   },
   {
     id: 'alarms',
-    name: 'Alarms and timers',
-    description: 'Set alarms and timers in your Clock app.',
-    switches: [{ id: 'set', label: 'Set alarms and timers', default: true }],
+    name: tx('Alarms and timers'),
+    description: tx('Set alarms and timers in your Clock app.'),
+    switches: [{ id: 'set', label: tx('Set alarms and timers'), default: true }],
     androidOnly: true,
   },
   {
     id: 'phone',
-    name: 'Phone controls',
-    description:
+    name: tx('Phone controls'),
+    description: tx(
       'Open apps, torch, each volume, the ringer, Do Not Disturb, brightness, auto-rotate, the screen timeout, and "play X on Spotify". Wi-Fi, Bluetooth, mobile data and airplane mode open their switch: Android doesn’t let apps flip them.',
-    descriptionIphone:
+    ),
+    descriptionIphone: tx(
       'Open the common apps by name, the torch and the screen brightness, and "play X on Spotify" or "on YouTube": the app opens at the search, and a song from your music library plays at once. iPhone lets apps change nothing else of the phone or see which apps are installed; asked for another switch, Sidekick says where it is.',
+    ),
     switches: [
-      { id: 'apps', label: 'Open apps by name', default: true, iphone: true },
-      { id: 'torch', label: 'Torch', default: true, iphone: true },
-      { id: 'volume', label: 'Volume and ringer', default: true },
-      { id: 'dnd', label: 'Do Not Disturb', default: true },
+      { id: 'apps', label: tx('Open apps by name'), default: true, iphone: true },
+      { id: 'torch', label: tx('Torch'), default: true, iphone: true },
+      { id: 'volume', label: tx('Volume and ringer'), default: true },
+      { id: 'dnd', label: tx('Do Not Disturb'), default: true },
       {
         id: 'brightness',
-        label: 'Screen brightness, rotation and timeout',
+        label: tx('Screen brightness, rotation and timeout'),
         default: true,
         iphone: true,
       },
-      { id: 'panels', label: 'Open Wi-Fi, Bluetooth, data and airplane switches', default: true },
+      {
+        id: 'panels',
+        label: tx('Open Wi-Fi, Bluetooth, data and airplane switches'),
+        default: true,
+      },
       {
         id: 'play',
-        label: 'Play songs, albums and podcasts by name',
+        label: tx('Play songs, albums and podcasts by name'),
         default: true,
         iphone: true,
       },
     ],
     androidOnly: true,
-    needs: 'Do Not Disturb access and "Modify system settings" (asked the first time)',
-    needsIphone: 'Media & Apple Music, for songs in your music library (asked the first time)',
+    needs: tx('Do Not Disturb access and "Modify system settings" (asked the first time)'),
+    needsIphone: tx('Media & Apple Music, for songs in your music library (asked the first time)'),
     access: ['dnd', 'writeSettings'],
   },
   {
     id: 'phoneInfo',
-    name: 'Phone info',
-    description:
+    name: tx('Phone info'),
+    description: tx(
       'Battery, storage, memory, what is switched on (Bluetooth, Wi-Fi, sound, display), steps and screen time when you ask; read or copy the clipboard; ring the phone when you can’t find it.',
+    ),
     switches: [
-      { id: 'battery', label: 'Battery, storage and phone status', default: true, iphone: true },
-      { id: 'steps', label: 'Steps (from the phone’s step counter)', default: true, iphone: true },
-      { id: 'screenTime', label: 'Screen time per app', default: true },
-      { id: 'clipboard', label: 'Read and copy the clipboard', default: true },
-      { id: 'findPhone', label: 'Find my phone (rings for 30 s)', default: true },
+      {
+        id: 'battery',
+        label: tx('Battery, storage and phone status'),
+        default: true,
+        iphone: true,
+      },
+      {
+        id: 'steps',
+        label: tx('Steps (from the phone’s step counter)'),
+        default: true,
+        iphone: true,
+      },
+      { id: 'screenTime', label: tx('Screen time per app'), default: true },
+      { id: 'clipboard', label: tx('Read and copy the clipboard'), default: true },
+      { id: 'findPhone', label: tx('Find my phone (rings for 30 s)'), default: true },
     ],
     androidOnly: true,
-    needs: 'Physical activity for steps and Usage access for screen time (asked the first time)',
-    needsIphone: 'Motion & Fitness for steps (asked the first time)',
+    needs: tx(
+      'Physical activity for steps and Usage access for screen time (asked the first time)',
+    ),
+    needsIphone: tx('Motion & Fitness for steps (asked the first time)'),
     access: ['usage'],
   },
   {
     id: 'appLinks',
-    name: 'Other apps',
-    description:
+    name: tx('Other apps'),
+    description: tx(
       'Order a ride (Uber with the destination set; Bolt, Lyft, FREENOW open ready), navigate with Waze, and search YouTube, Spotify, Amazon, the Play Store, Maps or the web. You finish in that app.',
-    descriptionIphone:
+    ),
+    descriptionIphone: tx(
       'Order a ride (Uber with the destination set; Lyft opens ready), navigate with Waze, and search YouTube, Spotify, Amazon, Maps or the web. You finish in that app.',
+    ),
     switches: [
-      { id: 'rides', label: 'Rides', default: true, iphone: true },
-      { id: 'search', label: 'Search and Waze', default: true, iphone: true },
+      { id: 'rides', label: tx('Rides'), default: true, iphone: true },
+      { id: 'search', label: tx('Search and Waze'), default: true, iphone: true },
     ],
     androidOnly: true,
   },
   {
     id: 'automations',
-    name: 'Your automations',
-    description: 'Run your own Tasker tasks by name.',
-    descriptionIphone: 'Run your own shortcuts from the Shortcuts app by name.',
-    switches: [{ id: 'run', label: 'Run my automations by name', default: true }],
-    needs: 'Tasker, with Preferences → Misc → Allow External Access turned on',
-    needsIphone: 'A shortcut with that name in the Shortcuts app',
+    name: tx('Your automations'),
+    description: tx('Run your own Tasker tasks by name.'),
+    descriptionIphone: tx('Run your own shortcuts from the Shortcuts app by name.'),
+    switches: [{ id: 'run', label: tx('Run my automations by name'), default: true }],
+    needs: tx('Tasker, with Preferences → Misc → Allow External Access turned on'),
+    needsIphone: tx('A shortcut with that name in the Shortcuts app'),
   },
   {
     id: 'health',
-    name: 'Health',
-    description:
+    name: tx('Health'),
+    description: tx(
       'Answer about your steps, distance, sleep, heart rate and workouts from the phone’s health data. Read when you ask; nothing is stored or sent.',
-    switches: [{ id: 'read', label: 'Read health data when asked', default: true }],
-    needs: 'Health Connect, and its permission for each kind of data (asked the first time)',
-    needsIphone: 'Apple Health permission for each kind of data (asked the first time)',
+    ),
+    switches: [{ id: 'read', label: tx('Read health data when asked'), default: true }],
+    needs: tx('Health Connect, and its permission for each kind of data (asked the first time)'),
+    needsIphone: tx('Apple Health permission for each kind of data (asked the first time)'),
   },
   {
     id: 'contacts',
-    name: 'Contacts',
-    description:
+    name: tx('Contacts'),
+    description: tx(
       'Find numbers and email addresses for the people you name, and change or delete a contact after you confirm.',
+    ),
     switches: [
-      { id: 'read', label: 'Look up contacts', default: true },
-      { id: 'birthdays', label: 'Answer about birthdays', default: true },
-      { id: 'write', label: 'Change and delete contacts (you confirm each one)', default: true },
+      { id: 'read', label: tx('Look up contacts'), default: true },
+      { id: 'birthdays', label: tx('Answer about birthdays'), default: true },
+      {
+        id: 'write',
+        label: tx('Change and delete contacts (you confirm each one)'),
+        default: true,
+      },
     ],
-    needs: 'Contacts permission (asked the first time)',
+    needs: tx('Contacts permission (asked the first time)'),
     access: ['contacts', 'contactsWrite'],
   },
   {
     id: 'calls',
-    name: 'Phone calls',
-    description: 'Call someone after you tap Call.',
+    name: tx('Phone calls'),
+    description: tx('Call someone after you tap Call.'),
     switches: [
-      { id: 'direct', label: 'Call straight away (no dialler step)', default: true },
+      { id: 'direct', label: tx('Call straight away (no dialler step)'), default: true },
       {
         id: 'log',
-        label: 'Who called and missed calls (when Sidekick is your assistant)',
+        label: tx('Who called and missed calls (when Sidekick is your assistant)'),
         default: true,
       },
     ],
     androidOnly: true,
-    needs: 'Phone permission for straight-away calls (asked the first time)',
+    needs: tx('Phone permission for straight-away calls (asked the first time)'),
     access: ['assistant'],
   },
   {
     id: 'maps',
-    name: 'Maps and directions',
-    description: 'Start directions in your maps app.',
-    switches: [{ id: 'navigate', label: 'Open directions', default: true }],
+    name: tx('Maps and directions'),
+    description: tx('Start directions in your maps app.'),
+    switches: [{ id: 'navigate', label: tx('Open directions'), default: true }],
   },
   {
     id: 'media',
-    name: 'Music and media',
-    description: "Play, pause, skip, jump ahead or back, and tell you what's playing.",
-    descriptionIphone:
+    name: tx('Music and media'),
+    description: tx("Play, pause, skip, jump ahead or back, and tell you what's playing."),
+    descriptionIphone: tx(
       "Play from your music library, and play, pause, skip and say what's playing in Apple's Music app. Other apps can't be controlled on iPhone.",
+    ),
     switches: [
-      { id: 'control', label: 'Control playback', default: true, iphone: true },
-      { id: 'nowPlaying', label: "Say what's playing", default: true, iphone: true },
+      { id: 'control', label: tx('Control playback'), default: true, iphone: true },
+      { id: 'nowPlaying', label: tx("Say what's playing"), default: true, iphone: true },
     ],
     androidOnly: true,
-    needs: 'Notification access',
-    needsIphone: 'Media & Apple Music (asked the first time)',
+    needs: tx('Notification access'),
+    needsIphone: tx('Media & Apple Music (asked the first time)'),
     access: ['notifications'],
   },
   {
     id: 'notifications',
-    name: 'Notifications',
-    description:
+    name: tx('Notifications'),
+    description: tx(
       'Read your notifications to you when you ask. Nothing is kept unless you turn on the memory source.',
-    switches: [{ id: 'read', label: 'Read notifications when asked', default: true }],
+    ),
+    switches: [{ id: 'read', label: tx('Read notifications when asked'), default: true }],
     androidOnly: true,
-    needs: 'Notification access',
+    needs: tx('Notification access'),
     access: ['notifications'],
   },
   {
     id: 'messages',
-    name: 'Messages',
-    description:
+    name: tx('Messages'),
+    description: tx(
       'WhatsApp, Messages, Telegram, Signal: read new messages, reply from the chat, start new conversations.',
+    ),
     switches: [
-      { id: 'read', label: 'Read new messages when asked', default: true },
-      { id: 'reply', label: 'Reply from Sidekick (through the notification)', default: true },
-      { id: 'compose', label: 'Write new messages (opens the app ready to send)', default: true },
+      { id: 'read', label: tx('Read new messages when asked'), default: true },
+      { id: 'reply', label: tx('Reply from Sidekick (through the notification)'), default: true },
+      {
+        id: 'compose',
+        label: tx('Write new messages (opens the app ready to send)'),
+        default: true,
+      },
       {
         id: 'sms',
-        label: 'Read texts and send them directly (when Sidekick is your assistant)',
+        label: tx('Read texts and send them directly (when Sidekick is your assistant)'),
         default: true,
       },
     ],
     androidOnly: true,
-    needs: 'Notification access for reading and replying',
+    needs: tx('Notification access for reading and replying'),
     access: ['notifications', 'assistant'],
   },
   {
     id: 'email',
-    name: 'Email (Gmail)',
-    description: 'Send emails you approve from your Gmail account. Sidekick cannot read your mail.',
-    switches: [{ id: 'send', label: 'Send emails from Sidekick', default: true }],
+    name: tx('Email (Gmail)'),
+    description: tx(
+      'Send emails you approve from your Gmail account. Sidekick cannot read your mail.',
+    ),
+    switches: [{ id: 'send', label: tx('Send emails from Sidekick'), default: true }],
     androidOnly: true,
-    needs: 'Sign in with Google the first time you send',
+    needs: tx('Sign in with Google the first time you send'),
     google: 'gmail',
   },
   {
     id: 'googleTasks',
-    name: 'Google Tasks',
-    description:
+    name: tx('Google Tasks'),
+    description: tx(
       'Keep your Sidekick to-dos and reminders in step with Google Tasks, both ways. Sends only the to-do titles, dates and done state.',
-    switches: [{ id: 'sync', label: 'Sync with Google Tasks', default: false }],
+    ),
+    switches: [{ id: 'sync', label: tx('Sync with Google Tasks'), default: false }],
     androidOnly: true,
-    needs: 'Sign in with Google',
+    needs: tx('Sign in with Google'),
     google: 'tasks',
   },
   {
     id: 'driveBackup',
-    name: 'Google Drive backup',
-    description:
+    name: tx('Google Drive backup'),
+    description: tx(
       'Save your Sidekick export to your Google Drive. Sidekick can only see the backup files it made.',
-    switches: [{ id: 'backup', label: 'Back up to Google Drive', default: false }],
+    ),
+    switches: [{ id: 'backup', label: tx('Back up to Google Drive'), default: false }],
     androidOnly: true,
-    needs: 'Sign in with Google',
+    needs: tx('Sign in with Google'),
     google: 'drive',
   },
 ];

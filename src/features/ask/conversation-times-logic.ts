@@ -5,7 +5,8 @@
  * ones as the phone's clock ("14:05" or "2:05 pm"). Conversations break where the notes break
  * them (splitConversations), so the panel and the notes agree. Pure; tested.
  */
-import { dayLabel, startOfDay } from '@/features/memory/timeline-logic';
+import { t } from '@/i18n';
+import { dayHeading, dayLabel, startOfDay } from '@/features/memory/timeline-logic';
 import { splitConversations } from '@/memory/conversation-note-logic';
 
 /** A line this close to the one before it shares that group's time (a burst of talk). */
@@ -37,23 +38,24 @@ export function clockTime(at: number, hour12?: boolean): string {
 /** Short time for the screen: "just now", "4 min ago", then "14:05". */
 export function shortTime(at: number, now: number, hour12?: boolean): string {
   const age = now - at;
-  if (age < MIN) return 'just now';
-  if (age < RELATIVE_MS) return `${Math.floor(age / MIN)} min ago`;
+  if (age < MIN) return t('just now');
+  if (age < RELATIVE_MS) return t('{n} min ago', { n: Math.floor(age / MIN) });
   return clockTime(at, hour12);
 }
 
 /** The same time in words for TalkBack: "4 minutes ago", "at 14:05", "yesterday at 14:05". */
 export function spokenTime(at: number, now: number, hour12?: boolean): string {
   const age = now - at;
-  if (age < MIN) return 'just now';
+  if (age < MIN) return t('just now');
   if (age < RELATIVE_MS) {
     const m = Math.floor(age / MIN);
-    return `${m} ${m === 1 ? 'minute' : 'minutes'} ago`;
+    return m === 1 ? t('1 minute ago') : t('{n} minutes ago', { n: m });
   }
   const clock = clockTime(at, hour12);
   const day = dayLabel(at, new Date(now));
-  if (day === 'Today') return `at ${clock}`;
-  return `${day === 'Yesterday' ? 'yesterday' : day} at ${clock}`;
+  if (day === 'Today') return t('at {time}', { time: clock });
+  if (day === 'Yesterday') return t('yesterday at {time}', { time: clock });
+  return t('{day} at {time}', { day: dayHeading(at, new Date(now)), time: clock });
 }
 
 /** A gap as the divider says it: "25 min later", "1 h 20 min later" (and in full words). */
@@ -61,11 +63,15 @@ export function gapLabel(ms: number): { label: string; spoken: string } {
   const mins = Math.max(1, Math.round(ms / MIN));
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-  if (!h) return { label: `${m} min later`, spoken: `${plural(m, 'minute')} later` };
+  const minutes = (n: number) => (n === 1 ? t('1 minute') : t('{n} minutes', { n }));
+  const hours = (n: number) => (n === 1 ? t('1 hour') : t('{n} hours', { n }));
+  if (!h)
+    return { label: t('{n} min later', { n: m }), spoken: t('{span} later', { span: minutes(m) }) };
   return {
-    label: m ? `${h} h ${m} min later` : `${h} h later`,
-    spoken: m ? `${plural(h, 'hour')} ${plural(m, 'minute')} later` : `${plural(h, 'hour')} later`,
+    label: m ? t('{h} h {m} min later', { h, m }) : t('{h} h later', { h }),
+    spoken: m
+      ? t('{hours} {minutes} later', { hours: hours(h), minutes: minutes(m) })
+      : t('{span} later', { span: hours(h) }),
   };
 }
 
@@ -93,7 +99,7 @@ export function conversationRows<T extends { at: number }>(
       let fresh = false;
       if (d !== day) {
         if (headings || !Number.isNaN(day)) {
-          rows.push({ kind: 'day', key: `day-${d}`, label: dayLabel(l.at, new Date(now)) });
+          rows.push({ kind: 'day', key: `day-${d}`, label: dayHeading(l.at, new Date(now)) });
         }
         day = d;
         fresh = true;
@@ -103,7 +109,7 @@ export function conversationRows<T extends { at: number }>(
           kind: 'break',
           key: `break-${l.at}`,
           label: gap.label,
-          a11y: `New conversation, ${gap.spoken}`,
+          a11y: t('New conversation, {gap}', { gap: gap.spoken }),
         });
         fresh = true;
       }

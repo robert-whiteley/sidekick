@@ -1041,6 +1041,702 @@ const table: Record<string, string> = {
     'Gebruik een app-wachtwoord dat je op de beveiligingspagina van je mailaccount hebt gemaakt, niet je hoofdwachtwoord. Voor inkomende mail wordt poort 993 (SSL/TLS) gebruikt, tenzij je een andere toevoegt, zoals imap.example.org:993; uitgaand gebruikt 465, of voeg :587 toe voor STARTTLS.',
   'User name': 'Gebruikersnaam',
   'your email address': 'je e-mailadres',
+  '(auto)': '(automatisch)',
+  '1 file': '1 bestand',
+  '1 hour': '1 uur',
+  '1 message is waiting its turn.': '1 bericht wacht op zijn beurt.',
+  '1 message, up to the latest.': '1 bericht, tot en met het laatste.',
+  '1 minute': '1 minuut',
+  '1 minute ago': '1 minuut geleden',
+  '1 photo': '1 foto',
+  'A document, spreadsheet, picture, recording, video or any file to ask about':
+    'Een document, spreadsheet, afbeelding, opname, video of elk ander bestand om iets over te vragen',
+  'A message can carry up to {n} photos and files.':
+    'Een bericht kan maximaal {n} foto’s en bestanden bevatten.',
+  'About “{subject}”': 'Over ‘{subject}’',
+  'Adding in {n} s': 'Toevoegen over {n} s',
+  'Allow the camera to capture.': 'Geef de camera toestemming om op te nemen.',
+  'Answer ready': 'Antwoord klaar',
+  'Answer: {text}': 'Antwoord: {text}',
+  'Answered in {n} s': 'Beantwoord in {n} s',
+  'As a PDF': 'Als pdf',
+  'As text': 'Als tekst',
+  'Ask anything, or tap the camera.': 'Vraag iets, of tik op de camera.',
+  'Asked Sidekick': 'Vroeg Sidekick',
+  'Asking about the part you picked': 'Vraag over het gekozen deel',
+  'Asking about the shared picture': 'Vraag over de gedeelde afbeelding',
+  'Asking about your screen': 'Vraag over je scherm',
+  'Asking about your screen (text only)': 'Vraag over je scherm (alleen tekst)',
+  'At {time}': 'Op {time}',
+  'Attached: {name}': 'Bijlage: {name}',
+  'Back camera': 'Camera achterkant',
+  Call: 'Bellen',
+  'Calling in {n} s': 'Bellen over {n} s',
+  'Camera memory is off': 'Cameraheugen staat uit',
+  'Camera permission is needed.': 'Cameratoestemming is nodig.',
+  Cancelled: 'Geannuleerd',
+  'Captured · keep holding to add a voice note':
+    'Vastgelegd · blijf vasthouden om een spraaknotitie toe te voegen',
+  Copied: 'Gekopieerd',
+  Copy: 'Kopiëren',
+  "Couldn't connect. Check your internet and try again.":
+    'Verbinden is niet gelukt. Controleer je internet en probeer het opnieuw.',
+  "Couldn't cut that part out.": 'Dat deel kon niet worden uitgesneden.',
+  "Couldn't hear you. {reason}": 'Ik kon je niet horen. {reason}',
+  "Couldn't keep that.": 'Dat kon niet worden bewaard.',
+  "Couldn't open the file picker.": 'De bestandskiezer kon niet worden geopend.',
+  "Couldn't read the screen (the app on screen may block it, or Read the screen text is off in Settings).":
+    'Het scherm kon niet worden gelezen (de app op het scherm blokkeert dit misschien, of ‘Schermtekst lezen’ staat uit in Instellingen).',
+  "Couldn't save the sheet.": 'Het blad kon niet worden opgeslagen.',
+  "Couldn't save. {reason}": 'Opslaan is niet gelukt. {reason}',
+  "Couldn't start listening. {reason}": 'Luisteren kon niet starten. {reason}',
+  "Couldn't start the live camera.": 'De live camera kon niet starten.',
+  "Couldn't take the photo. {reason}": 'De foto kon niet worden genomen. {reason}',
+  "Couldn't take the video. {reason}": 'De video kon niet worden opgenomen. {reason}',
+  'Delete this exchange?': 'Deze uitwisseling verwijderen?',
+  'Delete this moment?': 'Dit moment verwijderen?',
+  'Deleted that moment.': 'Moment verwijderd.',
+  'Deleted. The chat’s summary is being written again without it.':
+    'Verwijderd. De samenvatting van de chat wordt opnieuw geschreven zonder dit.',
+  'Deleted. The chat’s summary was cleared, as it could have held it.':
+    'Verwijderd. De samenvatting van de chat is gewist, omdat die het kon bevatten.',
+  "Didn't work": 'Mislukt',
+  Document: 'Document',
+  'E-book': 'E-boek',
+  'Earlier conversation': 'Eerder gesprek',
+  Editing: 'Bewerken',
+  'Editing a queued message: it waits until you send.':
+    'Je bewerkt een wachtend bericht: het wacht tot je verstuurt.',
+  'Editing your last question: sending replaces it and its answer.':
+    'Je bewerkt je laatste vraag: versturen vervangt die en het antwoord.',
+  'Email it': 'Mailen',
+  File: 'Bestand',
+  'File {i} of {n}: {status}': 'Bestand {i} van {n}: {status}',
+  'From earlier in this chat, {day}: {quote}. Go to it':
+    'Eerder in deze chat, {day}: {quote}. Ga ernaartoe',
+  'From your memory · {label}': 'Uit je geheugen · {label}',
+  'Front camera': 'Camera voorkant',
+  'Getting ready, sends by itself': 'Wordt voorbereid, verstuurt vanzelf',
+  'How can I help?': 'Waarmee kan ik helpen?',
+  'I couldn’t make the file.': 'Ik kon het bestand niet maken.',
+  'I couldn’t read that to answer. Try sending it again.':
+    'Ik kon dit niet lezen om te antwoorden. Probeer het opnieuw te versturen.',
+  "I didn't catch that.": 'Dat heb ik niet verstaan.',
+  "I stopped to listen, but didn't catch what you said. Please say it again.":
+    'Ik stopte om te luisteren, maar verstond niet wat je zei. Zeg het alsjeblieft nog eens.',
+  'Instructions only: nothing around you is transcribed; say “Sidekick …” or hold the mic.':
+    'Alleen opdrachten: niets om je heen wordt uitgeschreven; zeg ‘Sidekick …’ of houd de microfoon ingedrukt.',
+  'Interrupted — check before trying again.':
+    'Onderbroken — controleer het voordat je het opnieuw probeert.',
+  'It waits until this answer is finished': 'Het wacht tot dit antwoord klaar is',
+  'Keep it': 'Bewaren',
+  'Let go to send, slide away to keep': 'Loslaten om te versturen, wegschuiven om te bewaren',
+  'Let go when done': 'Laat los als je klaar bent',
+  'Listen is on with Instructions only: I wait for {wake} and nothing else around you is written down or kept. {ask}':
+    'Luisteren staat aan, alleen voor opdrachten: ik wacht op {wake} en niets anders om je heen wordt opgeschreven of bewaard. {ask}',
+  'Listen is on: I write down what is said around you and keep it, with short notes of each conversation, in Memory (the menu at the top left). {ask} Anything else you say is kept, not answered.':
+    'Luisteren staat aan: ik schrijf op wat er om je heen wordt gezegd en bewaar het, met korte notities per gesprek, in Geheugen (het menu linksboven). {ask} Al het andere dat je zegt wordt bewaard, niet beantwoord.',
+  'Listen is on: what is said around you is shown here as it is heard, but not kept. {ask} Anything else you say is not answered.':
+    'Luisteren staat aan: wat er om je heen wordt gezegd, wordt hier getoond zodra het gehoord wordt, maar niet bewaard. {ask} Al het andere dat je zegt wordt niet beantwoord.',
+  'Listening paused. Tap to resume.': 'Luisteren is gepauzeerd. Tik om te hervatten.',
+  'Listening {time}': 'Luisteren {time}',
+  'Listening, tap when done': 'Ik luister, tik als je klaar bent',
+  'Listening. {hint}': 'Ik luister. {hint}',
+  'Long-press to select text': 'Lang indrukken om tekst te selecteren',
+  'Look it up online': 'Online opzoeken',
+  'Microphone permission is needed.': 'Microfoontoestemming is nodig.',
+  'New conversation, {gap}': 'Nieuw gesprek, {gap}',
+  Next: 'Volgende',
+  'No screenshot to save (the app on screen may block them).':
+    'Geen schermafbeelding om op te slaan (de app op het scherm blokkeert die misschien).',
+  'Not keeping video: storage is low. {cam}':
+    'Video wordt niet bewaard: opslag is bijna vol. {cam}',
+  'Nothing heard yet.': 'Nog niets gehoord.',
+  'Nothing you say here is saved.': 'Niets van wat je hier zegt wordt bewaard.',
+  Notification: 'Melding',
+  'Off the record: nothing is saved. Leave it to save photos.':
+    'Vertrouwelijk: er wordt niets bewaard. Verlaat deze modus om foto’s op te slaan.',
+  Offline: 'Offline',
+  'Offline · no internet': 'Offline · geen internet',
+  'Offline: answers come only from this phone. Tap to allow online lookup.':
+    'Offline: antwoorden komen alleen van deze telefoon. Tik om online opzoeken toe te staan.',
+  'Offline: no internet. Answers come only from this phone.':
+    'Offline: geen internet. Antwoorden komen alleen van deze telefoon.',
+  'One-time setup': 'Eenmalige installatie',
+  Online: 'Online',
+  'Online: questions may be looked up on Wikipedia and DuckDuckGo. Tap to go offline.':
+    'Online: vragen mogen worden opgezocht op Wikipedia en DuckDuckGo. Tik om offline te gaan.',
+  'Only hear what I say to Sidekick': 'Alleen horen wat ik tegen Sidekick zeg',
+  'Open saved facts': 'Opgeslagen feiten openen',
+  'Open {title}': '{title} openen',
+  'Opening the browser…': 'Browser wordt geopend…',
+  'Opening the file…': 'Bestand wordt geopend…',
+  'Opens in your browser': 'Opent in je browser',
+  'Opens your email app with a draft saying the reason and what was asked for. You can change it before sending; the picture isn’t attached. Reports help make the picture tool safer.':
+    'Opent je mail-app met een concept met de reden en wat er gevraagd was. Je kunt het vóór het versturen aanpassen; de afbeelding wordt niet bijgevoegd. Meldingen helpen de afbeeldingstool veiliger te maken.',
+  PDF: 'PDF',
+  'PDF · {name}': 'PDF · {name}',
+  'Pause when done': 'Pauzeer als je klaar bent',
+  'Paused while the phone is locked': 'Gepauzeerd terwijl de telefoon op slot zit',
+  'Paused. {cam} is not filming': 'Gepauzeerd. {cam} filmt niet',
+  'Person {n}': 'Persoon {n}',
+  'Photo {name}': 'Foto {name}',
+  Picture: 'Afbeelding',
+  'Picture Sidekick drew': 'Afbeelding die Sidekick tekende',
+  'Picture from {time}': 'Afbeelding van {time}',
+  'Play video {name}': 'Video {name} afspelen',
+  'Play video {name}, {length}': 'Video {name} afspelen, {length}',
+  Queued: 'In de wachtrij',
+  'Reading the recording': 'Opname wordt gelezen',
+  'Reading the screen…': 'Scherm wordt gelezen…',
+  'Reading the video': 'Video wordt gelezen',
+  'Reading {name}…': '{name} wordt gelezen…',
+  'Reading {name}… {pct}%': '{name} wordt gelezen… {pct}%',
+  'Reading… {pct}%': 'Lezen… {pct}%',
+  Recording: 'Opname',
+  'Recording · {name}': 'Opname · {name}',
+  'Remove {label}': '{label} verwijderen',
+  'Report this picture': 'Deze afbeelding melden',
+  'Routine: {name}': 'Routine: {name}',
+  'Saved photo': 'Foto opgeslagen',
+  'Saved photo with note: “{note}”': 'Foto opgeslagen met notitie: ‘{note}’',
+  'Saved screenshot': 'Schermafbeelding opgeslagen',
+  'Scheduling in {n} s': 'Plannen over {n} s',
+  Screen: 'Scherm',
+  'Search the web in your browser': 'Zoek op het web in je browser',
+  'Search with Google Lens': 'Zoeken met Google Lens',
+  'Selected text · {text}': 'Geselecteerde tekst · {text}',
+  'Send now': 'Nu versturen',
+  'Send the report?': 'Melding versturen?',
+  'Sending in {n} s': 'Versturen over {n} s',
+  'Share as PDF': 'Delen als pdf',
+  'Share as a Word file': 'Delen als Word-bestand',
+  'Share chat from here': 'Chat vanaf hier delen',
+  'Share the PDF anyway': 'Toch de pdf delen',
+  'Share {name}': '{name} delen',
+  'Shared to Sidekick. Keep it to ask about later?':
+    'Gedeeld met Sidekick. Bewaren om er later naar te vragen?',
+  'Show what is heard, here': 'Toon hier wat er gehoord wordt',
+  'Show {n} more': 'Nog {n} tonen',
+  'Shows what was said before': 'Toont wat eerder is gezegd',
+  "Sidekick couldn't read or save that just now. Try again.":
+    'Sidekick kon dat net niet lezen of opslaan. Probeer het opnieuw.',
+  'Sidekick downloads its AI once ({size}, best on Wi-Fi), then runs on this phone.':
+    'Sidekick downloadt zijn AI eenmalig ({size}, bij voorkeur via wifi) en draait daarna op deze telefoon.',
+  'Sidekick needs your permission for that. You can allow it in Settings.':
+    'Sidekick heeft hiervoor je toestemming nodig. Je kunt die geven in Instellingen.',
+  Slides: 'Dia’s',
+  'Slowed down to save battery': 'Vertraagd om batterij te sparen',
+  'Slowed down: the phone is short of memory': 'Vertraagd: de telefoon heeft weinig geheugen',
+  'Slowed down: the phone is warm': 'Vertraagd: de telefoon is warm',
+  'Some letters here can’t be shown in a PDF made on the phone (they would show as “?”). A Word file keeps every script.':
+    'Sommige letters hier kunnen niet worden getoond in een pdf die op de telefoon is gemaakt (ze verschijnen als ‘?’). Een Word-bestand behoudt elk schrift.',
+  'Something went wrong answering that. Try again.':
+    'Er ging iets mis bij het antwoorden. Probeer het opnieuw.',
+  'Something went wrong. Try again.': 'Er ging iets mis. Probeer het opnieuw.',
+  'Sorry, looking at the picture took too long on this phone, so I stopped. Please try again, or ask about the text in it.':
+    'Sorry, het bekijken van de afbeelding duurde te lang op deze telefoon, dus ik ben gestopt. Probeer het opnieuw, of vraag naar de tekst erin.',
+  'Sorry, that took too long on this phone, so I stopped. Please try again.':
+    'Sorry, dat duurde te lang op deze telefoon, dus ik ben gestopt. Probeer het opnieuw.',
+  'Sources · {n}': 'Bronnen · {n}',
+  Spreadsheet: 'Spreadsheet',
+  'Stopped.': 'Gestopt.',
+  'Stops listening and asks what you said': 'Stopt met luisteren en vraagt wat je zei',
+  'Stops listening and sends what you said': 'Stopt met luisteren en verstuurt wat je zei',
+  'Stops listening and sends what you said. It waits until this answer is finished.':
+    'Stopt met luisteren en verstuurt wat je zei. Het wacht tot dit antwoord klaar is.',
+  'Stops listening. Your words stay in the box to edit or send.':
+    'Stopt met luisteren. Je woorden blijven in het vak staan om te bewerken of te versturen.',
+  'Stops the answer being written': 'Stopt het schrijven van het antwoord',
+  'Subject: {subject}': 'Onderwerp: {subject}',
+  Talk: 'Praten',
+  'Tap Send when done': 'Tik op Versturen als je klaar bent',
+  'Tap the mic when done': 'Tik op de microfoon als je klaar bent',
+  'Tap to stop reading aloud. Long-press to select text':
+    'Tik om het voorlezen te stoppen. Lang indrukken om tekst te selecteren',
+  'Tap to talk, then tap Send. Or hold to talk and let go to send.':
+    'Tik om te praten en tik dan op Versturen. Of houd ingedrukt om te praten en laat los om te versturen.',
+  'Tell the developer this picture is harmful or wrong':
+    'Meld aan de ontwikkelaar dat deze afbeelding schadelijk of onjuist is',
+  Text: 'Tekst',
+  'That app is no longer waiting for the text. Copy it instead.':
+    'Die app wacht niet meer op de tekst. Kopieer hem in plaats daarvan.',
+  "The AI didn't load. {reason}": 'De AI is niet geladen. {reason}',
+  'The answer is in Sidekick on your phone.': 'Het antwoord staat in Sidekick op je telefoon.',
+  'The photo that would be sent to Google Lens': 'De foto die naar Google Lens zou worden gestuurd',
+  'The picture, the video of it and what was written down about it are removed from this phone.':
+    'De afbeelding, de video ervan en wat erover is genoteerd worden van deze telefoon verwijderd.',
+  'The question and its answer leave the chat and memory.':
+    'De vraag en het antwoord verdwijnen uit de chat en het geheugen.',
+  'The question and its answer leave the chat and memory. If the chat’s running summary held it, the summary is written again from what is left.':
+    'De vraag en het antwoord verdwijnen uit de chat en het geheugen. Als de lopende samenvatting van de chat ze bevatte, wordt die opnieuw geschreven met wat er overblijft.',
+  'The video file is no longer on this phone, so it can’t be played here.':
+    'Het videobestand staat niet meer op deze telefoon en kan hier niet worden afgespeeld.',
+  "There isn't enough room on this phone. Free some space, then try again.":
+    'Er is niet genoeg ruimte op deze telefoon. Maak wat ruimte vrij en probeer het opnieuw.',
+  'Thought {n} s': '{n} s nagedacht',
+  'To ask me something, say {wake} first, or use the mic or the keyboard.':
+    'Om mij iets te vragen, zeg eerst {wake} of gebruik de microfoon of het toetsenbord.',
+  'To: {recipients}': 'Aan: {recipients}',
+  Today: 'Vandaag',
+  'Transcribing…': 'Transcriberen…',
+  'Turning it into text on this phone… {pct}%. You can leave the app; it carries on.':
+    'Wordt op deze telefoon omgezet in tekst… {pct}%. Je kunt de app verlaten; het gaat door.',
+  'Turning its speech into text on this phone… {pct}%. You can leave the app; it carries on.':
+    'De spraak wordt op deze telefoon omgezet in tekst… {pct}%. Je kunt de app verlaten; het gaat door.',
+  'USB camera': 'USB-camera',
+  'Version {i} of {n}': 'Versie {i} van {n}',
+  'Video still': 'Videostilstand',
+  'Video · {name}': 'Video · {name}',
+  'Voice chat ended: I heard nothing.': 'Spraakchat beëindigd: ik hoorde niets.',
+  'Voice {id}': 'Stem {id}',
+  'Waiting for internet: sends by itself': 'Wacht op internet: verstuurt vanzelf',
+  'Watching. {cam}': 'Kijkt mee. {cam}',
+  'Web page': 'Webpagina',
+  'Web page · {name}': 'Webpagina · {name}',
+  'What is wrong with it?': 'Wat is er mis mee?',
+  'Word document': 'Word-document',
+  Yesterday: 'Gisteren',
+  'Your note': 'Je notitie',
+  Zip: 'Zip',
+  'a video link': 'een videolink',
+  'answered in {n} s': 'in {n} s beantwoord',
+  'at {time}': 'om {time}',
+  'just now': 'zojuist',
+  'low {temp}': 'laagste {temp}',
+  'not saved': 'niet opgeslagen',
+  'not sent': 'niet verstuurd',
+  'yesterday at {time}': 'gisteren om {time}',
+  '{action} in {app}': '{action} in {app}',
+  '{a} and {b}': '{a} en {b}',
+  '{day} at {time}': '{day} om {time}',
+  '{error} Close it with the ✕ to ask about something else.':
+    '{error} Sluit het met de ✕ om iets anders te vragen.',
+  '{hours} {minutes} later': '{hours} {minutes} later',
+  '{h} h later': '{h} u later',
+  '{h} h {m} min later': '{h} u {m} min later',
+  '{i} of {n} · {question}': '{i} van {n} · {question}',
+  '{label} attached': '{label} bijgevoegd',
+  '{label}, available in a moment': '{label}, zo beschikbaar',
+  '{label}. Hide the sources': '{label}. Bronnen verbergen',
+  '{label}. Show the sources': '{label}. Bronnen tonen',
+  '{lens} camera': '{lens}camera',
+  '{n} files': '{n} bestanden',
+  '{n} hours': '{n} uur',
+  '{n} messages are waiting their turn.': '{n} berichten wachten op hun beurt.',
+  '{n} messages, up to the latest.': '{n} berichten, tot en met het laatste.',
+  '{n} min ago': '{n} min geleden',
+  '{n} min later': '{n} min later',
+  '{n} minutes': '{n} minuten',
+  '{n} minutes ago': '{n} minuten geleden',
+  '{reason}. {cam}': '{reason}. {cam}',
+  '{span} later': '{span} later',
+  '{status} · {n} s': '{status} · {n} s',
+  '{type} · {name}': '{type} · {name}',
+  '{who}, {when}: {text}': '{who}, {when}: {text}',
+  '…and {n} more': '… en nog {n}',
+  'Listening for “{phrase}”': 'Ik luister naar ‘{phrase}’',
+  '24 more European languages heard and translated into English (0.5 GB on Wi-Fi).':
+    '24 andere Europese talen worden gehoord en naar het Engels vertaald (0,5 GB via wifi).',
+  '480p video (about 0.27 GB an hour) and fewer frames, for longer on one charge.':
+    '480p-video (ongeveer 0,27 GB per uur) en minder beelden, voor langer gebruik op één lading.',
+  'A SearXNG address (https) used for online lookups; empty for none.':
+    'Een SearXNG-adres (https) voor online opzoeken; leeg voor geen.',
+  'A Sidekick keyboard with a microphone: tap it and speak to type in any app (switched on in the phone’s keyboard settings).':
+    'Een Sidekick-toetsenbord met microfoon: tik erop en spreek om in elke app te typen (aan te zetten in de toetsenbordinstellingen van de telefoon).',
+  'A backup of everything, to your Google Drive.': 'Een back-up van alles naar je Google Drive.',
+  'A card asks first each time Sidekick reads or uses another app or phone function; sending, sharing or deleting always asks, even when this is off.':
+    'Een kaart vraagt eerst elke keer dat Sidekick een andere app of telefoonfunctie leest of gebruikt; versturen, delen of verwijderen vraagt altijd, ook als dit uit staat.',
+  'A light tick on send, cancel and when listening starts.':
+    'Een lichte tik bij versturen, annuleren en wanneer het luisteren begint.',
+  'A plugged-in USB camera or the phone camera.':
+    'Een aangesloten USB-camera of de telefooncamera.',
+  'A read-only copy of your contacts, for numbers and naming voices.':
+    'Een alleen-lezen kopie van je contacten, voor nummers en het benoemen van stemmen.',
+  'A searchable memory copy of events; asking about your calendar works without it.':
+    'Een doorzoekbare geheugenkopie van afspraken; vragen over je agenda werkt ook zonder.',
+  'A shortcut with that name in the Shortcuts app':
+    'Een opdracht met die naam in de Opdrachten-app',
+  'Add a folder (the folder picker opens) or remove one by name.':
+    'Een map toevoegen (de mapkiezer opent) of er een op naam verwijderen.',
+  'Add a photo folder (the folder picker opens) or remove one by name.':
+    'Een fotomap toevoegen (de mapkiezer opent) of er een op naam verwijderen.',
+  'Add and change events': 'Afspraken toevoegen en wijzigen',
+  'Add files (the file picker opens) or remove one by name.':
+    'Bestanden toevoegen (de bestandskiezer opent) of er een op naam verwijderen.',
+  'Add the Ask Sidekick tile.': 'De tegel ‘Vraag het Sidekick’ toevoegen.',
+  'Add the Sidekick widget.': 'De Sidekick-widget toevoegen.',
+  'Add the place you are at now, or remove one by name.':
+    'Voeg de plek toe waar je nu bent, of verwijder er een op naam.',
+  'After a 5 s countdown, at once, or ask first.': 'Na 5 s aftellen, meteen, of eerst vragen.',
+  'After you tap the mic, stop listening when you pause for a few seconds.':
+    'Na een tik op de microfoon stopt het luisteren als je een paar seconden pauzeert.',
+  'Alarms and timers': 'Wekkers en timers',
+  'All memories, people, facts, photos, video, settings and models.':
+    'Alle herinneringen, personen, feiten, foto’s, video’s, instellingen en modellen.',
+  'An encrypted backup file to keep, and restoring from one.':
+    'Een versleuteld back-upbestand om te bewaren, en terugzetten vanuit een bestand.',
+  'An iPhone doesn’t let an app read the sound of another app or of a call, so I can’t subtitle what the phone is playing. Live captions can show what the microphone hears, so play it out loud next to the phone.':
+    'Een iPhone laat een app het geluid van een andere app of van een gesprek niet lezen, dus ik kan niet ondertitelen wat de telefoon afspeelt. Live ondertitels kunnen tonen wat de microfoon hoort, dus speel het hardop af naast de telefoon.',
+  'Android asks before Sidekick may read what the phone is playing. You said no, so subtitles are off. Tap Start to be asked again.':
+    'Android vraagt of Sidekick mag lezen wat de telefoon afspeelt. Je zei nee, dus ondertitels staan uit. Tik op Start om het opnieuw te worden gevraagd.',
+  'Android gives the phone’s playing sound only to apps with the microphone permission. Allow the microphone for Sidekick, then tap Start.':
+    'Android geeft het geluid dat de telefoon afspeelt alleen aan apps met microfoontoestemming. Geef Sidekick toegang tot de microfoon en tik dan op Start.',
+  'Android only': 'Alleen Android',
+  'Android’s Alarms & reminders permission, so nothing runs late.':
+    'De Android-toestemming ‘Wekkers en herinneringen’, zodat niets te laat gebeurt.',
+  'Answer about birthdays': 'Antwoorden over verjaardagen',
+  'Answer about your steps, distance, sleep, heart rate and workouts from the phone’s health data.':
+    'Antwoorden over je stappen, afstand, slaap, hartslag en trainingen uit de gezondheidsgegevens van de telefoon.',
+  'Answer about your steps, distance, sleep, heart rate and workouts from the phone’s health data. Read when you ask; nothing is stored or sent.':
+    'Antwoorden over je stappen, afstand, slaap, hartslag en trainingen uit de gezondheidsgegevens van de telefoon. Gelezen als je het vraagt; niets wordt opgeslagen of verstuurd.',
+  'Answer from your calendar and add or change events after you confirm.':
+    'Antwoorden uit je agenda en afspraken toevoegen of wijzigen nadat je bevestigt.',
+  'Apple Health permission for each kind of data (asked the first time)':
+    'Apple Gezondheid-toestemming voor elk soort gegevens (wordt de eerste keer gevraagd)',
+  'Apple Home didn’t give me your home. Allow Sidekick under Settings → Privacy & Security → HomeKit, and check the home is set up in the Home app.':
+    'Apple Woning gaf me je woning niet. Geef Sidekick toegang onder Instellingen → Privacy en beveiliging → HomeKit en controleer of de woning is ingesteld in de Woning-app.',
+  'Apple Home refused that.': 'Apple Woning weigerde dat.',
+  'Ask me, allow, or Wi-Fi only.': 'Mij vragen, toestaan of alleen wifi.',
+  'Audio for listening back (about 7 MB an hour of speech).':
+    'Audio om terug te luisteren (ongeveer 7 MB per uur spraak).',
+  'Back up to Google Drive': 'Back-up naar Google Drive',
+  'Battery, storage and phone status': 'Batterij, opslag en telefoonstatus',
+  'Battery, storage, memory, what is switched on (Bluetooth, Wi-Fi, sound, display), steps and screen time when you ask; read or copy the clipboard; ring the phone when you can’t find it.':
+    'Batterij, opslag, geheugen, wat aan staat (Bluetooth, wifi, geluid, scherm), stappen en schermtijd als je het vraagt; het klembord lezen of kopiëren; de telefoon laten overgaan als je hem niet kunt vinden.',
+  'Calendar permission (asked the first time)': 'Agendatoestemming (wordt de eerste keer gevraagd)',
+  'Call someone after you tap Call.': 'Iemand bellen nadat je op Bellen tikt.',
+  'Call straight away (no dialler step)': 'Meteen bellen (zonder tussenstap in de belapp)',
+  'Camera frames remembered each second.': 'Camerabeelden die elke seconde worden onthouden.',
+  'Camera, headphone or phone microphone.': 'Camera-, hoofdtelefoon- of telefoonmicrofoon.',
+  'Captions need a newer version of the app.':
+    'Ondertitels hebben een nieuwere versie van de app nodig.',
+  'Change and delete contacts (you confirm each one)':
+    'Contacten wijzigen en verwijderen (je bevestigt elk contact)',
+  'Contacts permission (asked the first time)':
+    'Contactentoestemming (wordt de eerste keer gevraagd)',
+  'Control playback': 'Weergave bedienen',
+  'Copy all your data to a folder you choose.': 'Kopieer al je gegevens naar een map naar keuze.',
+  'Delete what Sidekick learned of how you sound; it learns it again from your next questions.':
+    'Wis wat Sidekick heeft geleerd over hoe je klinkt; het leert dat opnieuw van je volgende vragen.',
+  'Delete what was read from your photos; it is read again, newest first.':
+    'Wis wat uit je foto’s is gelezen; het wordt opnieuw gelezen, de nieuwste eerst.',
+  'Do Not Disturb': 'Niet storen',
+  'Do Not Disturb access and "Modify system settings" (asked the first time)':
+    'Toegang tot ‘Niet storen’ en ‘Systeeminstellingen wijzigen’ (wordt de eerste keer gevraagd)',
+  'Download better AI models on Wi-Fi while charging and switch automatically.':
+    'Betere AI-modellen downloaden via wifi tijdens het opladen en automatisch overschakelen.',
+  'Email (Gmail)': 'E-mail (Gmail)',
+  Event: 'Afspraak',
+  'Events you ask for: added after a 5 s countdown, at once, or ask first (messages, emails and calls always wait for your tap).':
+    'Afspraken waar je om vraagt: toegevoegd na 5 s aftellen, meteen, of eerst vragen (berichten, e-mails en gesprekken wachten altijd op je tik).',
+  'Every remembered position and the town names on memories.':
+    'Elke onthouden positie en de plaatsnamen bij herinneringen.',
+  'Everything from the last few minutes or hours, or from between two times.':
+    'Alles van de laatste minuten of uren, of tussen twee tijdstippen.',
+  'Everything from the last hour.': 'Alles van het laatste uur.',
+  'Everything from today.': 'Alles van vandaag.',
+  'Everything kept from notes, folders, calendar, contacts or notifications.':
+    'Alles wat bewaard is uit notities, mappen, agenda, contacten of meldingen.',
+  'Face ID or the iPhone’s passcode to open Sidekick.':
+    'Face ID of de toegangscode van de iPhone om Sidekick te openen.',
+  'Face, fingerprint or the phone’s PIN to open Sidekick.':
+    'Gezicht, vingerafdruk of de pincode van de telefoon om Sidekick te openen.',
+  'Find my phone (rings for 30 s)': 'Mijn telefoon zoeken (gaat 30 s over)',
+  'Find numbers and email addresses for the people you name, and change or delete a contact after you confirm.':
+    'Nummers en e-mailadressen vinden van de mensen die je noemt, en een contact wijzigen of verwijderen nadat je bevestigt.',
+  'Find photos and screenshots by what they show and the words in them.':
+    'Foto’s en schermafbeeldingen vinden aan de hand van wat ze tonen en de woorden erin.',
+  'Frees 0.7 GB; pictures already made stay.':
+    'Maakt 0,7 GB vrij; al gemaakte afbeeldingen blijven.',
+  'Google Tasks': 'Google Taken',
+  'Google could not be reached. Check the internet and try again.':
+    'Google was niet te bereiken. Controleer je internet en probeer het opnieuw.',
+  'Google does not recognise this build of Sidekick (its app name and signing key are not registered for Google sign-in), so it cannot connect. Builds from the store can.':
+    'Google herkent deze build van Sidekick niet (de appnaam en ondertekeningssleutel zijn niet geregistreerd voor inloggen met Google), dus verbinden lukt niet. Builds uit de store kunnen dat wel.',
+  'Google sign-in failed, so it stays off.': 'Inloggen met Google is mislukt, dus het blijft uit.',
+  'Google sign-in is not available on this phone.':
+    'Inloggen met Google is niet beschikbaar op deze telefoon.',
+  'Google sign-in is not set up in this build.':
+    'Inloggen met Google is niet ingesteld in deze build.',
+  'Google sign-in was cancelled, so it stays off.':
+    'Inloggen met Google is geannuleerd, dus het blijft uit.',
+  'Headphones or the phone speaker.': 'Hoofdtelefoon of de telefoonluidspreker.',
+  Health: 'Gezondheid',
+  'Health Connect, and its permission for each kind of data (asked the first time)':
+    'Health Connect en de toestemming ervan voor elk soort gegevens (wordt de eerste keer gevraagd)',
+  'Higher reads small text better but answers more slowly.':
+    'Hoger leest kleine tekst beter, maar antwoordt langzamer.',
+  'How fast answers are spoken, 50% to 200%.':
+    'Hoe snel antwoorden worden uitgesproken, 50% tot 200%.',
+  'I couldn’t reach Apple Home. Open the Home app and check the home and its hub (Apple TV or HomePod) are online.':
+    'Ik kon Apple Woning niet bereiken. Open de Woning-app en controleer of de woning en de hub (Apple TV of HomePod) online zijn.',
+  'I couldn’t reach your Home Assistant box. Check that the phone is on your home Wi-Fi and the address in Settings → Connections → Smart home is right.':
+    'Ik kon je Home Assistant-box niet bereiken. Controleer of de telefoon op je wifi thuis zit en of het adres in Instellingen → Koppelingen → Slim huis klopt.',
+  'In driving and walking mode, say who is calling and answer or decline when you say so.':
+    'In rij- en loopmodus zeggen wie er belt en opnemen of weigeren als je dat zegt.',
+  'Keep photos you ask about, so later questions can look again.':
+    'Foto’s waarover je vraagt bewaren, zodat latere vragen ze opnieuw kunnen bekijken.',
+  'Keep the text of other apps’ notifications.': 'De tekst van meldingen van andere apps bewaren.',
+  'Keep transcripts of what is said around you while listening.':
+    'Transcripties bewaren van wat er om je heen wordt gezegd tijdens het luisteren.',
+  'Keep your Sidekick to-dos and reminders in step with Google Tasks, both ways.':
+    'Houd je Sidekick-taken en herinneringen gelijk met Google Taken, in beide richtingen.',
+  'Keep your Sidekick to-dos and reminders in step with Google Tasks, both ways. Sends only the to-do titles, dates and done state.':
+    'Houd je Sidekick-taken en herinneringen gelijk met Google Taken, in beide richtingen. Alleen de titels, datums en de status afgerond worden verstuurd.',
+  'Languages whose speech model is kept for interpreting.':
+    'Talen waarvan het spraakmodel wordt bewaard voor het tolken.',
+  'Lets Sidekick add, read, tick off, change and delete reminders in the iPhone’s Reminders app; asked the first time you need it.':
+    'Laat Sidekick herinneringen toevoegen, lezen, afvinken, wijzigen en verwijderen in de Herinneringen-app van de iPhone; wordt gevraagd de eerste keer dat het nodig is.',
+  'Lets Sidekick change a contact’s number, email, name or company and delete a contact, each only after you confirm on a card; asked the first time you need it.':
+    'Laat Sidekick het nummer, e-mailadres, de naam of het bedrijf van een contact wijzigen en een contact verwijderen, telkens pas nadat je op een kaart bevestigt; wordt gevraagd de eerste keer dat het nodig is.',
+  'Lets Sidekick change the screen brightness when you ask.':
+    'Laat Sidekick de schermhelderheid wijzigen als je erom vraagt.',
+  'Lets Sidekick find and show your photos when you ask.':
+    'Laat Sidekick je foto’s zoeken en tonen als je erom vraagt.',
+  'Lets Sidekick find the number or email of a person you name.':
+    'Laat Sidekick het nummer of e-mailadres vinden van een persoon die je noemt.',
+  'Lets Sidekick read and answer your messages and control music.':
+    'Laat Sidekick je berichten lezen en beantwoorden en muziek bedienen.',
+  'Lets Sidekick read your calendar and change events after you confirm.':
+    'Laat Sidekick je agenda lezen en afspraken wijzigen nadat je bevestigt.',
+  'Lets Sidekick say where you are and what is near.':
+    'Laat Sidekick zeggen waar je bent en wat er in de buurt is.',
+  'Lets Sidekick see how long each app was open, for screen time.':
+    'Laat Sidekick zien hoe lang elke app open was, voor de schermtijd.',
+  'Lets Sidekick show reminders and answers that were waiting.':
+    'Laat Sidekick herinneringen en antwoorden tonen die op je wachtten.',
+  'Lets Sidekick start a call itself, after you confirm on a card.':
+    'Laat Sidekick zelf een gesprek starten, nadat je op een kaart bevestigt.',
+  'Lets Sidekick switch Do Not Disturb on and off when you ask.':
+    'Laat Sidekick ‘Niet storen’ aan- en uitzetten als je erom vraagt.',
+  'Listen is on: it keeps what it usually keeps. These captions are not saved unless you tap Keep.':
+    'Luisteren staat aan: het bewaart wat het gewoonlijk bewaart. Deze ondertitels worden niet opgeslagen tenzij je op Bewaren tikt.',
+  'Listening pauses every day between the start and end times.':
+    'Het luisteren pauzeert elke dag tussen de begin- en eindtijd.',
+  'Location track, named places and parking, kept on the phone.':
+    'Locatiespoor, benoemde plaatsen en parkeerplek, bewaard op de telefoon.',
+  'Look things up on Wikipedia and DuckDuckGo (sends only the question).':
+    'Dingen opzoeken op Wikipedia en DuckDuckGo (verstuurt alleen de vraag).',
+  'Look up contacts': 'Contacten opzoeken',
+  'Make Sidekick the assistant this phone opens, in place of the built-in one.':
+    'Maak Sidekick de assistent die deze telefoon opent, in plaats van de ingebouwde.',
+  'Maps and directions': 'Kaarten en routes',
+  'Media & Apple Music (asked the first time)':
+    'Media en Apple Music (wordt de eerste keer gevraagd)',
+  'Media & Apple Music, for songs in your music library (asked the first time)':
+    'Media en Apple Music, voor nummers in je muziekbibliotheek (wordt de eerste keer gevraagd)',
+  Messages: 'Berichten',
+  'Microphone permission is needed for captions.':
+    'Voor ondertitels is microfoontoestemming nodig.',
+  'Microphone permission is needed for captions. Android won’t ask again: allow it in the phone’s settings.':
+    'Voor ondertitels is microfoontoestemming nodig. Android vraagt het niet opnieuw: sta het toe in de instellingen van de telefoon.',
+  'Minutes away before the lock asks again.': 'Minuten weg voordat het slot opnieuw vraagt.',
+  'Motion & Fitness for steps (asked the first time)':
+    'Beweging en fitness voor stappen (wordt de eerste keer gevraagd)',
+  'Music and media': 'Muziek en media',
+  'No photo reading on battery below this level.':
+    'Geen foto’s lezen op batterij onder dit niveau.',
+  'Not possible on iPhone: Apple doesn’t allow it':
+    'Niet mogelijk op iPhone: Apple staat het niet toe',
+  'Notes of each conversation heard with Listen on.':
+    'Notities van elk gesprek dat is gehoord terwijl Luisteren aan stond.',
+  'Notes you type for Sidekick to remember.': 'Notities die je typt zodat Sidekick ze onthoudt.',
+  'Nothing to subtitle.': 'Niets om te ondertitelen.',
+  'Notification access for reading and replying':
+    'Toegang tot meldingen om te lezen en te antwoorden',
+  'Older memories are deleted automatically.':
+    'Oudere herinneringen worden automatisch verwijderd.',
+  'Only keep other people’s speech after they agree; Automatic follows the local law.':
+    'De spraak van anderen alleen bewaren nadat ze akkoord gaan; Automatisch volgt de lokale wet.',
+  'Open Sidekick on screen, then try again.': 'Open Sidekick op het scherm en probeer het opnieuw.',
+  'Open Wi-Fi, Bluetooth, data and airplane switches':
+    'Schakelaars voor wifi, bluetooth, data en vliegtuigmodus openen',
+  'Open apps by name': 'Apps openen op naam',
+  'Open apps, torch, each volume, the ringer, Do Not Disturb, brightness, auto-rotate, the screen timeout, and "play X on Spotify".':
+    'Opent apps, zaklamp, elk volume, de beltoon, ‘Niet storen’, helderheid, automatisch draaien, de schermtime-out en ‘speel X op Spotify’.',
+  'Open apps, torch, each volume, the ringer, Do Not Disturb, brightness, auto-rotate, the screen timeout, and "play X on Spotify". Wi-Fi, Bluetooth, mobile data and airplane mode open their switch: Android doesn’t let apps flip them.':
+    'Opent apps, zaklamp, elk volume, de beltoon, ‘Niet storen’, helderheid, automatisch draaien, de schermtime-out en ‘speel X op Spotify’. Wifi, bluetooth, mobiele data en vliegtuigmodus openen hun schakelaar: Android laat apps ze niet omzetten.',
+  'Open directions': 'Route openen',
+  'Open the common apps by name, the torch and the screen brightness, and "play X on Spotify" or "on YouTube": the app opens at the search, and a song from your music library plays at once. iPhone lets apps change nothing else of the phone or see which apps are installed; asked for another switch, Sidekick says where it is.':
+    'Opent veelgebruikte apps op naam, de zaklamp en de schermhelderheid, en ‘speel X op Spotify’ of ‘op YouTube’: de app opent bij de zoekopdracht en een nummer uit je muziekbibliotheek wordt meteen afgespeeld. De iPhone laat apps niets anders aan de telefoon wijzigen of zien welke apps zijn geïnstalleerd; bij een andere schakelaar zegt Sidekick waar die staat.',
+  'Order a ride (Uber with the destination set; Bolt, Lyft, FREENOW open ready), navigate with Waze, and search YouTube, Spotify, Amazon, the Play Store, Maps or the web.':
+    'Een rit bestellen (Uber met de bestemming ingesteld; Bolt, Lyft, FREENOW openen klaar), navigeren met Waze en zoeken in YouTube, Spotify, Amazon, de Play Store, Maps of het web.',
+  'Order a ride (Uber with the destination set; Bolt, Lyft, FREENOW open ready), navigate with Waze, and search YouTube, Spotify, Amazon, the Play Store, Maps or the web. You finish in that app.':
+    'Een rit bestellen (Uber met de bestemming ingesteld; Bolt, Lyft, FREENOW openen klaar), navigeren met Waze en zoeken in YouTube, Spotify, Amazon, de Play Store, Maps of het web. Je rondt af in die app.',
+  'Order a ride (Uber with the destination set; Lyft opens ready), navigate with Waze, and search YouTube, Spotify, Amazon, Maps or the web.':
+    'Een rit bestellen (Uber met de bestemming ingesteld; Lyft opent klaar), navigeren met Waze en zoeken in YouTube, Spotify, Amazon, Maps of het web.',
+  'Order a ride (Uber with the destination set; Lyft opens ready), navigate with Waze, and search YouTube, Spotify, Amazon, Maps or the web. You finish in that app.':
+    'Een rit bestellen (Uber met de bestemming ingesteld; Lyft opent klaar), navigeren met Waze en zoeken in YouTube, Spotify, Amazon, Maps of het web. Je rondt af in die app.',
+  'Other apps': 'Andere apps',
+  'Phone controls': 'Telefoonbediening',
+  'Phone info': 'Telefooninfo',
+  'Phone permission for straight-away calls (asked the first time)':
+    'Telefoontoestemming voor directe gesprekken (wordt de eerste keer gevraagd)',
+  'Photos you take in Sidekick also go to the phone’s own photos.':
+    'Foto’s die je in Sidekick maakt, komen ook in de eigen foto’s van de telefoon.',
+  'Physical activity for steps and Usage access for screen time (asked the first time)':
+    'Lichamelijke activiteit voor stappen en gebruikstoegang voor schermtijd (wordt de eerste keer gevraagd)',
+  'Pick which photos Sidekick may see (the phone’s own picker opens).':
+    'Kies welke foto’s Sidekick mag zien (de keuzelijst van de telefoon opent).',
+  "Play from your music library, and play, pause, skip and say what's playing in Apple's Music app.":
+    'Afspelen uit je muziekbibliotheek, en afspelen, pauzeren, overslaan en zeggen wat er speelt in de Apple Muziek-app.',
+  "Play from your music library, and play, pause, skip and say what's playing in Apple's Music app. Other apps can't be controlled on iPhone.":
+    'Afspelen uit je muziekbibliotheek, en afspelen, pauzeren, overslaan en zeggen wat er speelt in de Apple Muziek-app. Andere apps kunnen op de iPhone niet worden bediend.',
+  'Play songs, albums and podcasts by name': 'Nummers, albums en podcasts afspelen op naam',
+  "Play, pause, skip, jump ahead or back, and tell you what's playing.":
+    'Afspelen, pauzeren, overslaan, vooruit of terug springen en zeggen wat er speelt.',
+  'Propose to-dos, events and reminders from what is said (each waits for approval).':
+    'Taken, afspraken en herinneringen voorstellen op basis van wat er gezegd wordt (elk wacht op goedkeuring).',
+  'RSS or Atom feeds (https) read for news questions.':
+    'RSS- of Atom-feeds (https) worden gelezen voor nieuwsvragen.',
+  'Read a message aloud and wait for yes before it sends.':
+    'Een bericht hardop voorlezen en wachten op ja voordat het wordt verstuurd.',
+  'Read and copy the clipboard': 'Het klembord lezen en kopiëren',
+  'Read documents, spreadsheets and PDFs in folders and files you pick.':
+    'Documenten, spreadsheets en pdf’s lezen in mappen en bestanden die je kiest.',
+  'Read health data when asked': 'Gezondheidsgegevens lezen als erom wordt gevraagd',
+  'Read my calendar': 'Mijn agenda lezen',
+  'Read new messages as they arrive.': 'Nieuwe berichten lezen zodra ze binnenkomen.',
+  'Read new messages when asked': 'Nieuwe berichten lezen als erom wordt gevraagd',
+  'Read new photos a little at a time on battery too (off: only while charging).':
+    'Nieuwe foto’s ook op batterij beetje bij beetje lezen (uit: alleen tijdens het opladen).',
+  'Read notifications when asked': 'Meldingen lezen als erom wordt gevraagd',
+  'Read texts and send them directly (when Sidekick is your assistant)':
+    'Sms’jes lezen en direct versturen (als Sidekick je assistent is)',
+  'Read your notifications to you when you ask.': 'Je meldingen voorlezen als je erom vraagt.',
+  'Read your notifications to you when you ask. Nothing is kept unless you turn on the memory source.':
+    'Je meldingen voorlezen als je erom vraagt. Er wordt niets bewaard tenzij je de geheugenbron aanzet.',
+  'Read, search and draft mail in your own mailbox (IMAP and SMTP); Android only.':
+    'Mail lezen, zoeken en opstellen in je eigen mailbox (IMAP en SMTP); alleen Android.',
+  'Reads what this phone plays, on the phone; nothing is saved unless you tap Keep. Calls, and apps that block capture (most paid video and music apps), stay silent here. Use split screen to watch while you read.':
+    'Leest wat deze telefoon afspeelt, op de telefoon; er wordt niets opgeslagen tenzij je op Bewaren tikt. Gesprekken en apps die opnemen blokkeren (de meeste betaalde video- en muziekapps) blijven hier stil. Gebruik gesplitst scherm om te kijken terwijl je leest.',
+  'Recent frames looked at for a question.': 'Recente beelden die voor een vraag zijn bekeken.',
+  'Recommended for this phone, or a fixed model.':
+    'Aanbevolen voor deze telefoon, of een vast model.',
+  Reminder: 'Herinnering',
+  'Reply from Sidekick (through the notification)': 'Antwoorden vanuit Sidekick (via de melding)',
+  Rides: 'Ritten',
+  'Rolling camera video (about 0.5 GB an hour).':
+    'Doorlopende camerabeelden (ongeveer 0,5 GB per uur).',
+  'Run my automations by name': 'Mijn automatiseringen uitvoeren op naam',
+  'Run your own Tasker tasks by name.': 'Voer je eigen Tasker-taken uit op naam.',
+  'Run your own shortcuts from the Shortcuts app by name.':
+    'Voer je eigen snelkoppelingen uit de Opdrachten-app uit op naam.',
+  'Save your Sidekick export to your Google Drive.':
+    'Sla je Sidekick-export op in je Google Drive.',
+  'Save your Sidekick export to your Google Drive. Sidekick can only see the backup files it made.':
+    'Sla je Sidekick-export op in je Google Drive. Sidekick ziet alleen de back-upbestanden die het zelf heeft gemaakt.',
+  'Say answers out loud.': 'Antwoorden hardop uitspreken.',
+  'Say what is about to be added and wait for yes.':
+    'Zeggen wat er gaat worden toegevoegd en wachten op ja.',
+  "Say what's playing": 'Zeggen wat er speelt',
+  'Screen brightness, rotation and timeout': 'Schermhelderheid, rotatie en time-out',
+  'Screen time per app': 'Schermtijd per app',
+  'Search and Waze': 'Zoeken en Waze',
+  'Send emails from Sidekick': 'E-mails versturen vanuit Sidekick',
+  'Send emails you approve from your Gmail account.':
+    'Verstuur e-mails die je goedkeurt vanuit je Gmail-account.',
+  'Send emails you approve from your Gmail account. Sidekick cannot read your mail.':
+    'Verstuur e-mails die je goedkeurt vanuit je Gmail-account. Sidekick kan je mail niet lezen.',
+  'Set alarms and timers': 'Wekkers en timers instellen',
+  'Set alarms and timers in your Clock app.': 'Stel wekkers en timers in in je Klok-app.',
+  'Show what is said on the main screen while listening (display only).':
+    'Tonen wat er gezegd wordt op het hoofdscherm tijdens het luisteren (alleen weergave).',
+  'Shown here only. Nothing is saved unless you tap Keep.':
+    'Alleen hier getoond. Er wordt niets opgeslagen tenzij je op Bewaren tikt.',
+  'Sign in with Google': 'Inloggen met Google',
+  'Sign in with Google the first time you send':
+    'Inloggen met Google de eerste keer dat je verstuurt',
+  'Small app fixes on Wi-Fi, without an App Store update.':
+    'Kleine app-fixes via wifi, zonder App Store-update.',
+  'Small app updates on Wi-Fi; off means the app never contacts Expo.':
+    'Kleine app-updates via wifi; uit betekent dat de app nooit contact opneemt met Expo.',
+  'Space left free for the phone.': 'Ruimte die vrij blijft voor de telefoon.',
+  'Speech Recognition permission is needed for captions.':
+    'Voor ondertitels is toestemming voor spraakherkenning nodig.',
+  'Speech models are not downloaded yet.': 'De spraakmodellen zijn nog niet gedownload.',
+  'Spoken answers, read-back and bigger buttons when driving or walking.':
+    'Gesproken antwoorden, terugluisteren en grotere knoppen tijdens het rijden of lopen.',
+  'Spoken answers, read-back and bigger buttons.':
+    'Gesproken antwoorden, terugluisteren en grotere knoppen.',
+  'Start directions in your maps app.': 'Start de route in je kaarten-app.',
+  'Steps (from the phone’s step counter)': 'Stappen (van de stappenteller van de telefoon)',
+  'Still frames from the camera.': 'Stilstaande beelden van de camera.',
+  'Stop reading new photos and files for now.':
+    'Het lezen van nieuwe foto’s en bestanden voorlopig stoppen.',
+  'Subtitles for playing audio need Android 10 or later.':
+    'Ondertitels voor afgespeeld geluid vereisen Android 10 of nieuwer.',
+  'Subtitles for what the phone is playing need Android 10 or later. Live captions can show what the microphone hears instead.':
+    'Ondertitels voor wat de telefoon afspeelt vereisen Android 10 of nieuwer. Live ondertitels kunnen in plaats daarvan tonen wat de microfoon hoort.',
+  'Subtitles: {from} → {to}': 'Ondertitels: {from} → {to}',
+  'Subtitles: {name}': 'Ondertitels: {name}',
+  'Suggest saving facts about health, beliefs, sexuality, politics or money.':
+    'Voorstellen om feiten over gezondheid, overtuigingen, seksualiteit, politiek of geld op te slaan.',
+  'Suggest the local language when you are in another country, and get it on Wi-Fi.':
+    'De lokale taal voorstellen als je in een ander land bent, en die via wifi ophalen.',
+  'Switch lights, heating and other devices through Apple Home (iPhone) or your own Home Assistant box on your Wi-Fi.':
+    'Schakel verlichting, verwarming en andere apparaten via Apple Woning (iPhone) of je eigen Home Assistant-box op je wifi.',
+  'Sync with Google Tasks': 'Synchroniseren met Google Taken',
+  'Tasker, with Preferences → Misc → Allow External Access turned on':
+    'Tasker, met Voorkeuren → Overig → Externe toegang toestaan ingeschakeld',
+  'Tell me with a notification when a task finishes or needs me while Sidekick is not open.':
+    'Laat me met een melding weten wanneer een taak klaar is of mij nodig heeft terwijl Sidekick niet open is.',
+  'That address answered, but not as Home Assistant. Check the address in Settings → Connections → Smart home.':
+    'Dat adres antwoordde, maar niet als Home Assistant. Controleer het adres in Instellingen → Koppelingen → Slim huis.',
+  'The address and access token of your Home Assistant box; entered on the Smart home page.':
+    'Het adres en het toegangstoken van je Home Assistant-box; ingevoerd op de Slim huis-pagina.',
+  'The language of the app’s text and of answers; Recommended follows the phone.':
+    'De taal van de app-teksten en van antwoorden; Aanbevolen volgt de telefoon.',
+  'The live camera keeps remembering with the screen off.':
+    'De livecamera blijft onthouden met het scherm uit.',
+  'The natural voice or the phone’s own voice.':
+    'De natuurlijke stem of de eigen stem van de telefoon.',
+  'The optional 0.7 GB model for making pictures; its terms are shown first.':
+    'Het optionele model van 0,7 GB voor het maken van afbeeldingen; de voorwaarden worden eerst getoond.',
+  'The servers, user name and app password of your mailbox; entered on the Mail page.':
+    'De servers, de gebruikersnaam en het app-wachtwoord van je mailbox; ingevoerd op de Mail-pagina.',
+  'The small pictures that stay after stills are deleted.':
+    'De kleine afbeeldingen die blijven nadat stilstaande beelden zijn verwijderd.',
+  'The {language} speech model isn’t on this phone yet. Open the interpreter for {language} once to download it, then come back.':
+    'Het spraakmodel voor {language} staat nog niet op deze telefoon. Open de tolk voor {language} één keer om het te downloaden en kom dan terug.',
+  'Things Sidekick does by itself; pause, resume or delete one by name.':
+    'Dingen die Sidekick zelf doet; pauzeer, hervat of verwijder er een op naam.',
+  'Time each chip again on the next question and use the fastest.':
+    'Meet elke chip opnieuw bij de volgende vraag en gebruik de snelste.',
+  'To-do': 'Taak',
+  Torch: 'Zaklamp',
+  'Use memories but save nothing until you leave it (or restart).':
+    'Herinneringen gebruiken maar niets opslaan totdat je het verlaat (of opnieuw start).',
+  'Volume and ringer': 'Volume en beltoon',
+  'What you say to start a question.': 'Wat je zegt om een vraag te beginnen.',
+  'WhatsApp, Messages, Telegram, Signal: read new messages, reply from the chat, start new conversations.':
+    'WhatsApp, Berichten, Telegram, Signal: nieuwe berichten lezen, antwoorden vanuit de chat, nieuwe gesprekken beginnen.',
+  'When listening pauses (24-hour time).': 'Wanneer het luisteren pauzeert (24-uursnotatie).',
+  'When listening starts again (24-hour time).':
+    'Wanneer het luisteren weer begint (24-uursnotatie).',
+  'Where new notes are kept: in Sidekick, or handed to a notes app on your phone.':
+    'Waar nieuwe notities worden bewaard: in Sidekick of doorgegeven aan een notitie-app op je telefoon.',
+  'Where new reminders and to-dos are kept: Sidekick’s own list, or the iPhone’s Reminders app.':
+    'Waar nieuwe herinneringen en taken worden bewaard: Sidekicks eigen lijst of de Herinneringen-app van de iPhone.',
+  'Where the phone was while Sidekick was open, kept on the phone.':
+    'Waar de telefoon was terwijl Sidekick open was, bewaard op de telefoon.',
+  'Which side of the phone films.': 'Welke kant van de telefoon filmt.',
+  'Who called and missed calls (when Sidekick is your assistant)':
+    'Wie er belde en gemiste oproepen (als Sidekick je assistent is)',
+  'With other people: nothing around you is transcribed or kept.':
+    'Met andere mensen: niets om je heen wordt getranscribeerd of bewaard.',
+  'Write new messages (opens the app ready to send)':
+    'Nieuwe berichten schrijven (opent de app klaar om te versturen)',
+  'Write what each stored frame shows while idle, so later questions work.':
+    'Tijdens inactiviteit opschrijven wat elk opgeslagen beeld toont, zodat latere vragen werken.',
+  'Your Home Assistant box refused that.': 'Je Home Assistant-box weigerde dat.',
+  'Your Home Assistant box refused the access token. Make a new long-lived access token there and enter it in Settings → Connections → Smart home.':
+    'Je Home Assistant-box weigerde het toegangstoken. Maak daar een nieuw langlevend toegangstoken en voer het in bij Instellingen → Koppelingen → Slim huis.',
+  'Your automations': 'Je automatiseringen',
+  today: 'vandaag',
+  tomorrow: 'morgen',
+  yesterday: 'gisteren',
 };
 
 export default table;

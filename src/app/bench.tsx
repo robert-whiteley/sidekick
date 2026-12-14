@@ -36,6 +36,7 @@ import { runPhotoEditBench } from '@/engine/photo-edit-bench';
 import { runPictureBench } from '@/engine/picture-bench';
 import { runResearchBench } from '@/engine/research-bench';
 import { EMBED_DIMS } from '@/memory/db';
+import { loadDemoData } from '@/memory/demo-data';
 import { cosine } from '@/memory/voices';
 import { runBackgroundBench, runDecideBench, runThinkingBench } from '@/engine/decide-bench';
 import { runFlowsBench } from '@/engine/flows-bench';
@@ -132,7 +133,7 @@ export default function BenchScreen() {
   };
 
   // Answers, routing and recall bench (src/engine/answers-bench.ts): JSON lines on logcat.
-  // Started by deep link too: sidekick://bench?run=answers|recall-load|recall|recall-search|
+  // Started by deep link too: sidekick://bench?run=answers|recall-load|demo-load|recall|recall-search|
   // recall-clear|facts|research|photo-edit|decide|thinking|background|flows [&only=<id prefixes>]
   // [&size=<rows>] [&variant=<decide variant or thinking budget>] [&part=<k>/<n>, decide: every
   // n-th case from the k-th] (src/engine/decide-bench.ts).
@@ -153,6 +154,7 @@ export default function BenchScreen() {
           only,
         );
       else if (what === 'recall-load') await loadRecallData(size ?? 100, quiet);
+      else if (what === 'demo-load') await loadDemoData(quiet);
       else if (what === 'recall') await runRecallBench(quiet, only);
       else if (what === 'recall-wild-load') await loadRecallData(size ?? 100, quiet, 'wild');
       else if (what === 'recall-wild') await runRecallBench(quiet, only, 'wild');

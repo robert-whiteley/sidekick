@@ -3,6 +3,7 @@
  * Tested in __tests__/chat-logic-test.ts.
  */
 import type { AnswerSource } from '@/engine/answer-source';
+import { t, tx } from '@/i18n';
 import { ANSWER_FAILED_TEXT } from '@/engine/friendly-error';
 import { CARD_TYPES, type ResultCard } from '@/engine/cards';
 import type { Draft } from '@/integrations/types';
@@ -245,10 +246,10 @@ export const nearTop = (s: ScrollMetrics, slack = NEAR_TOP_PT) => s.offsetY <= s
  */
 export const ANNOUNCE_MAX_CHARS = 300;
 export function finishedAnnouncement(text: string, spokenAloud: boolean): string {
-  const t = text.trim();
-  if (!t || spokenAloud) return '';
-  if (t.length > ANNOUNCE_MAX_CHARS) return 'Answer ready';
-  return `Answer: ${t}`;
+  const said = text.trim();
+  if (!said || spokenAloud) return '';
+  if (said.length > ANNOUNCE_MAX_CHARS) return t('Answer ready');
+  return t('Answer: {text}', { text: said });
 }
 
 /** A press on the mic shorter than this is a tap: listen until tapped again. */
@@ -507,7 +508,7 @@ export function parseShown(raw: string | null | undefined): Shown | undefined {
  */
 export function restoredDraft(d: Draft): Draft {
   if (d.status !== 'draft') return d;
-  return { ...d, status: 'cancelled', note: 'not sent', sendAt: undefined };
+  return { ...d, status: 'cancelled', note: t('not sent'), sendAt: undefined };
 }
 
 /** A saved card, when it reads as one this build draws; anything else shows the words. */
@@ -622,7 +623,7 @@ export function settlePending(msgs: ChatMessage[]): ChatMessage[] {
 /** Status line for the words heard so far: the last few words, so a long question still fits. */
 export function partialStatus(text: string, maxWords = 14): string {
   const words = text.trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return 'Listening…';
+  if (!words.length) return t('Listening…');
   const shown = words.length > maxWords ? `…${words.slice(-maxWords).join(' ')}` : words.join(' ');
   return `“${shown}…”`;
 }
@@ -633,8 +634,9 @@ export function partialStatus(text: string, maxWords = 14): string {
  */
 export const BARGE_WAIT_MS = 15_000;
 
-export const NOT_HEARD_AFTER_BARGE =
-  "I stopped to listen, but didn't catch what you said. Please say it again.";
+export const NOT_HEARD_AFTER_BARGE = tx(
+  "I stopped to listen, but didn't catch what you said. Please say it again.",
+);
 
 /**
  * Nothing was heard after talking over the answer [replyId]: its empty bubble (stopped before a
@@ -647,8 +649,8 @@ export function quietAfterBargeIn(
 ): ChatMessage[] {
   const reply = replyId ? msgs.find((m) => m.id === replyId) : undefined;
   if (reply && !reply.text.trim())
-    return patchMessage(msgs, reply.id, { text: NOT_HEARD_AFTER_BARGE, pending: false });
-  return [...msgs, { id: `a${at}b`, role: 'assistant', text: NOT_HEARD_AFTER_BARGE, at }];
+    return patchMessage(msgs, reply.id, { text: t(NOT_HEARD_AFTER_BARGE), pending: false });
+  return [...msgs, { id: `a${at}b`, role: 'assistant', text: t(NOT_HEARD_AFTER_BARGE), at }];
 }
 
 /** The memory tick's wait while the app is open: 30 s after work, up to 2 min while idle. */
@@ -715,9 +717,11 @@ export function sharedCount(msgs: ChatMessage[], fromId?: string): number {
  * "Thought 7 s · answered in 12 s": the details line of the long-press menu, so the times are
  * there on demand and never in the bubble. Undefined when nothing was timed (a card, history).
  */
-export function timingLine(t?: { thoughtMs: number; answerMs: number }): string | undefined {
-  if (!t || !(t.answerMs > 0)) return undefined;
+export function timingLine(timing?: { thoughtMs: number; answerMs: number }): string | undefined {
+  if (!timing || !(timing.answerMs > 0)) return undefined;
   const secs = (ms: number) => (ms < 950 ? '<1' : String(Math.round(ms / 1000)));
-  const thought = t.thoughtMs > 0 ? `Thought ${secs(t.thoughtMs)} s · ` : '';
-  return `${thought}${thought ? 'answered' : 'Answered'} in ${secs(t.answerMs)} s`;
+  const n = secs(timing.answerMs);
+  return timing.thoughtMs > 0
+    ? `${t('Thought {n} s', { n: secs(timing.thoughtMs) })} · ${t('answered in {n} s', { n })}`
+    : t('Answered in {n} s', { n });
 }

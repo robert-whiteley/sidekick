@@ -3,7 +3,7 @@
  * phone's language. Fails on text written straight into JSX (`<AppText>Save</AppText>`,
  * `{ok ? 'Yes' : 'No'}`) and on a text prop (title, label, placeholder, accessibilityLabel, …)
  * given a string on a tag that does not translate it (see TRANSLATING in scripts/i18n-strings.ts).
- * Covers src/app and src/features; the chat (src/features/ask) is held to it by its own pass.
+ * Covers src/app and src/features, the chat (src/features/ask) included.
  * Wrap the text: `{t('Save')}`, or with values `{t('Kept since {date}', { date })}`.
  */
 import { readFileSync } from 'fs';
@@ -13,6 +13,7 @@ import { scanJsx, screenFiles } from '../scripts/i18n-strings';
 /** Text that is not a sentence of ours to translate, with the reason. Key: "file: text". */
 const ALLOWED: Record<string, string> = {
   'app/about/index.tsx: Sidekick': 'the product name, followed by the version number',
+  'features/ask/AskBar.tsx: Sidekick': 'the product name, the docked bar’s heading',
 };
 
 describe('screens print only translated text', () => {

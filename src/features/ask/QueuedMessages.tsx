@@ -56,9 +56,9 @@ export function QueuedMessages({
         <AppText variant="bodySmall" style={{ color: theme.faint }}>
           {queuedLabel(i, editingId === m.id, gettingReady)}
         </AppText>
-        {gettingReady ? null : <Action label="Send now" onPress={() => onSendNow(m.id)} />}
-        <Action label="Edit" onPress={() => onEdit(m.id)} />
-        <Action label="Remove" onPress={() => onRemove(m.id)} />
+        {gettingReady ? null : <Action label={t('Send now')} onPress={() => onSendNow(m.id)} />}
+        <Action label={t('Edit')} onPress={() => onEdit(m.id)} />
+        <Action label={t('Remove')} onPress={() => onRemove(m.id)} />
       </View>
     </View>
   ));
@@ -67,12 +67,12 @@ export function QueuedMessages({
 /** What a waiting message says about itself. */
 export const queuedLabel = (index: number, editing: boolean, gettingReady: boolean) =>
   editing
-    ? 'Editing'
+    ? t('Editing')
     : gettingReady
-      ? 'Getting ready, sends by itself'
+      ? t('Getting ready, sends by itself')
       : index === 0
-        ? 'Next'
-        : 'Queued';
+        ? t('Next')
+        : t('Queued');
 
 function Action({ label, onPress }: { label: string; onPress: () => void }) {
   return (

@@ -141,7 +141,9 @@ export const CONTROLS: GuideControl[] = [
       'send (slide away to keep the words).',
     file: COMPOSER,
     marks: [
-      "accessibilityLabel={dictating ? 'Send' : micOn ? 'Listening, tap when done' : 'Talk'}",
+      "dictating ? t('Send') : micOn ? t('Listening, tap when done') : t('Talk')",
+      // The "Listening 0:12" line above the field, named for a screen reader.
+      "t('Listening. {hint}', { hint: t(hint) })",
       "accessibilityLabel={t('Stop dictating')}",
       'onPressIn={(e) => onMicIn(touchAt(e))}',
     ],

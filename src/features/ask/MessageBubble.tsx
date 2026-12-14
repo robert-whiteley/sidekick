@@ -64,7 +64,7 @@ function VersionSwitch({
       <AppText
         variant="bodySmall"
         style={{ color: theme.muted }}
-        accessibilityLabel={`Version ${i + 1} of ${n}`}
+        accessibilityLabel={t('Version {i} of {n}', { i: i + 1, n })}
       >
         {`${i + 1}/${n}`}
       </AppText>
@@ -224,11 +224,11 @@ const Bubble = memo(function Bubble({
         ))}
       {user && m.file?.thumbPath ? (
         <VideoAttachment file={m.file} />
-      ) : user && m.file && !(photos.length > 1 && /^\d+ photos?$/i.test(m.file.label)) ? (
+      ) : user && m.file && !(photos.length > 1 && m.file.kind === 'set') ? (
         <View
           style={[styles.file, { borderColor: theme.border }]}
           accessible
-          accessibilityLabel={`Attached: ${m.file.label}`}
+          accessibilityLabel={t('Attached: {name}', { name: m.file.label })}
         >
           <Icon name="attach" size={18} color={theme.icon} />
           <AppText
@@ -243,7 +243,11 @@ const Bubble = memo(function Bubble({
       {!user && m.part && m.part.of > 1 ? (
         // One of several things asked at once: which part this reply is for (nothing for one).
         <AppText variant="bodySmall" numberOfLines={1} style={{ color: theme.muted }}>
-          {`${m.part.index + 1} of ${m.part.of} · ${m.part.question}`}
+          {t('{i} of {n} · {question}', {
+            i: m.part.index + 1,
+            n: m.part.of,
+            question: m.part.question,
+          })}
         </AppText>
       ) : null}
       {!user && m.taskDone ? <TaskLine d={m.taskDone} theme={theme} /> : null}
@@ -262,8 +266,8 @@ const Bubble = memo(function Bubble({
           // Long-press selects the words (the system's own handles and Copy menu).
           accessibilityHint={
             !user && speaking && onMute
-              ? 'Tap to stop reading aloud. Long-press to select text'
-              : 'Long-press to select text'
+              ? t('Tap to stop reading aloud. Long-press to select text')
+              : t('Long-press to select text')
           }
           style={user ? [styles.user, { backgroundColor: theme.userBubble }] : styles.assistant}
         >
@@ -326,7 +330,7 @@ const Bubble = memo(function Bubble({
       ) : null}
       {!user && m.stopped && !m.pending ? (
         <AppText variant="bodySmall" style={{ color: theme.muted }}>
-          Stopped
+          {t('Stopped')}
         </AppText>
       ) : null}
       {!user && m.picture ? (
@@ -335,10 +339,10 @@ const Bubble = memo(function Bubble({
           feedback="dim"
           onPress={() => reportPicture(m.picture!.prompt)}
           accessibilityRole="button"
-          accessibilityHint="Tell the developer this picture is harmful or wrong"
+          accessibilityHint={t('Tell the developer this picture is harmful or wrong')}
         >
           <AppText variant="bodySmall" style={{ color: theme.muted }}>
-            Report this picture
+            {t('Report this picture')}
           </AppText>
         </Tappable>
       ) : null}

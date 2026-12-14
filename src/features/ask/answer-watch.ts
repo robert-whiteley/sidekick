@@ -4,16 +4,19 @@
  * has happened for STALL_MS (no new step, no words), the chat stops waiting and says so plainly.
  * Pure logic; AskScreen runs the clock. Tested in __tests__/answer-watch-test.ts.
  */
+import { t, tx } from '@/i18n';
 
 /** A step's line shows its seconds once it has taken this long. */
 export const SHOW_SECONDS_AFTER_MS = 3_000;
 /** Nothing new for this long (no step, no words): stop waiting. */
 export const STALL_MS = 120_000;
 
-export const STALLED_TEXT =
-  'Sorry, that took too long on this phone, so I stopped. Please try again.';
-export const STALLED_PHOTO_TEXT =
-  'Sorry, looking at the picture took too long on this phone, so I stopped. Please try again, or ask about the text in it.';
+export const STALLED_TEXT = tx(
+  'Sorry, that took too long on this phone, so I stopped. Please try again.',
+);
+export const STALLED_PHOTO_TEXT = tx(
+  'Sorry, looking at the picture took too long on this phone, so I stopped. Please try again, or ask about the text in it.',
+);
 
 /**
  * Longest a question waits for the background passes it stops (facts, names, notes…) to end
@@ -38,7 +41,10 @@ export function endsWithin(work: Promise<unknown>, ms: number): Promise<boolean>
 /** "Reading the picture · 12 s" once a step is slow (3 s); the plain line before that. */
 export function progressLine(status: string, stepMs: number): string {
   if (!status || stepMs < SHOW_SECONDS_AFTER_MS) return status;
-  return `${status.replace(/[….]+$/, '')} · ${Math.floor(stepMs / 1000)} s`;
+  return t('{status} · {n} s', {
+    status: status.replace(/[….]+$/, ''),
+    n: Math.floor(stepMs / 1000),
+  });
 }
 
 /** The clock of one answer: when its current step began and when anything last happened. */

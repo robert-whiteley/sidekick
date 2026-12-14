@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Image, Modal, StyleSheet, View } from 'react-native';
 
 import { durationLabel } from '@/engine/video-attach-logic';
+import { t } from '@/i18n';
 import {
   AppText,
   DARK_COLORS,
@@ -45,7 +46,14 @@ export function VideoAttachment({ file }: { file: SentFile }) {
         feedback="dim"
         onPress={tap}
         accessibilityRole="button"
-        accessibilityLabel={`Play video ${file.name}${file.durationMs ? `, ${durationLabel(file.durationMs)}` : ''}`}
+        accessibilityLabel={
+          file.durationMs
+            ? t('Play video {name}, {length}', {
+                name: file.name,
+                length: durationLabel(file.durationMs),
+              })
+            : t('Play video {name}', { name: file.name })
+        }
         style={styles.box}
       >
         <Image
@@ -69,7 +77,7 @@ export function VideoAttachment({ file }: { file: SentFile }) {
       </Tappable>
       {gone ? (
         <AppText variant="bodySmall" tone="muted">
-          The video file is no longer on this phone, so it can&apos;t be played here.
+          {t('The video file is no longer on this phone, so it can’t be played here.')}
         </AppText>
       ) : null}
       {open && play ? <Viewer uri={fileUri(play)} onClose={() => setOpen(false)} /> : null}

@@ -10,6 +10,7 @@ import type {
   TimeCard,
   WeatherCard,
 } from '@/engine/cards';
+import { t } from '@/i18n';
 import { AppText, radius, space, Tappable } from '@/ui';
 
 import { Icon } from './Icon';
@@ -43,7 +44,7 @@ function Weather({ c, theme }: { c: WeatherCard; theme: ChatTheme }) {
             ) : null}
             {c.lo != null ? (
               <AppText variant="bodySmall" style={{ color: theme.muted }}>
-                {`low ${deg(c.lo)}`}
+                {t('low {temp}', { temp: deg(c.lo) })}
               </AppText>
             ) : null}
           </View>
@@ -211,7 +212,7 @@ function Events({
             feedback="dim"
             style={styles.row}
             accessibilityRole="button"
-            accessibilityLabel={`Open ${r.title}`}
+            accessibilityLabel={t('Open {title}', { title: r.title })}
             onPress={() => onOpen(r.open!)}
           >
             {body}
@@ -224,7 +225,7 @@ function Events({
       })}
       {c.more ? (
         <AppText variant="caption" style={{ color: theme.muted }}>
-          {`…and ${c.more} more`}
+          {t('…and {n} more', { n: c.more })}
         </AppText>
       ) : null}
     </Frame>

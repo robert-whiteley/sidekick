@@ -12,8 +12,8 @@ import { getSettings, updateSettings } from '@/engine/settings';
 import {
   type Followup,
   type FollowupKind,
-  formatDue,
-  kindLabel,
+  formatDueShown,
+  kindShown,
   parseWhen,
 } from '@/memory/followup-logic';
 import {
@@ -80,10 +80,10 @@ export function FollowupsSection({ part = 'both' }: { part?: 'settings' | 'list'
   const now = new Date();
 
   const line = (f: Followup) => {
-    const due = formatDue(f, now);
+    const due = formatDueShown(f, now);
     return (
       <AppText style={styles.flex} tone={f.status === 'done' ? 'muted' : 'default'}>
-        {`${kindLabel(f.kind)}: ${f.personName ? `${f.personName} — ` : ''}${f.title}${due ? ` · ${due}` : f.whenText ? ` · "${f.whenText}"` : ''}`}
+        {`${kindShown(f.kind)}: ${f.personName ? `${f.personName} — ` : ''}${f.title}${due ? ` · ${due}` : f.whenText ? ` · “${f.whenText}”` : ''}`}
       </AppText>
     );
   };
@@ -192,9 +192,9 @@ function Editor({ f, onDone }: { f: Followup; onDone: () => void }) {
   const parsed = when.trim() ? parseWhen(when, new Date()) : null;
   const unchanged = when === f.whenText;
   const preview = unchanged
-    ? formatDue(f, new Date())
+    ? formatDueShown(f, new Date())
     : parsed
-      ? formatDue({ dueAt: parsed.at, allDay: parsed.allDay }, new Date())
+      ? formatDueShown({ dueAt: parsed.at, allDay: parsed.allDay }, new Date())
       : '';
 
   const save = async () => {
@@ -212,7 +212,7 @@ function Editor({ f, onDone }: { f: Followup; onDone: () => void }) {
     <View style={styles.item}>
       <Segmented
         accessibilityLabel={t('Kind')}
-        options={KINDS.map((k) => ({ value: k, label: kindLabel(k) }))}
+        options={KINDS.map((k) => ({ value: k, label: kindShown(k) }))}
         value={kind}
         onChange={setKind}
       />
