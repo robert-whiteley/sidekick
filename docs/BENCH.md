@@ -3,6 +3,48 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Routing classes, 14 Dec 2026 (branch claude/routing-1214)
+
+Classes fixed, not cases: near-pair tool lines and three-plus-one made-up examples in the sorter (a catch-up on what
+came in is not a recap from memory, a briefing is a calendar read, a public holiday abroad is `holidays`, a
+trigger is a routine, notifications are not email, lookup is not for facts that stay the same); structural checks
+instead of prompt text (a switch turned on or off is never a reminder; a last-hour delete that names its own span
+is the stretch-of-time delete; skip or previous with seconds moves in the track; the retry example for `look`
+shows `earlier` false); errands of one kind enter the agent loop on the request's own parts, and the plan's links
+line names charging, shopping and recipes; the chat prompt says a short follow-up (more detail, yes please)
+carries on the chat above (+64 characters, chat budget raised to 1,385 / 1,625; the sorter budgets by about 420
+over main with the receipts and mail lines, the plan pass to 4,260).
+
+| Bench   | main (2332bf2 / after #496)           | this branch (84ab666)                           |
+| ------- | ------------------------------------- | ----------------------------------------------- |
+| decide  | 241/289 (held out 46/56); 245 (48/56) | 251/289 (tune 203/233, held out 48/56)          |
+| fill    | 477/567; 481/576 after #496           | 487/576                                         |
+| context | 97/112                                | 100/112                                         |
+| expect  | 152/177 (conv 14/19, held out 27/31)  | 149/177 (conv 15/19, held out 25/31): see below |
+| agent   | 27/49 (held out 7/15; errands 2/4)    | 30/49 (held out 5/15; errands 1/4, travel 4/4)  |
+
+Run-to-run noise is large (one run per side; the same sorter prompt scored decide 241 and 245, a bench of only
+the chat prompt's sentence 245 against 241). The first commit alone (lines and chat sentence) scored decide 245
+(held out 45/56), context 99/112, fill 475, expect 151/177 (held out 27/31), agent 29/49 (held out 6/15).
+
+Not fixed by wording: "catch me up" (three cases) and the holiday cases (four) stayed on recap, date and lookup
+in the first run; the examples were added after it. Fill: the media and last-ten-minutes cases pass now
+(unit-tested in `__tests__/fill-normalise-test.ts`); the eight `look` retries still return `earlier: true`
+whatever the example shows, and the 22 `help` rows are a bench artefact (the harness scores any `help` call
+as "asked whether it can"). Errands: ev-trip still ran one of its two links, shop-and-recipe went to a search.
+
+### qol-annoy-prompt: the no-preamble sentence against none (branch claude/routing-ab-1214)
+
+The chat prompt without "Begin with the answer itself: no greeting, no apology... ask back only when you cannot
+answer without it", the rest of main unchanged: decide 245/289 (main with it 241), fill 475/567 (477), context
+97/112 (97), multi 46/53 (46), expect 148/177 (152; conv 12/19 against 14/19). The sentence is no worse
+anywhere beyond noise and better on the follow-up group, so it stays.
+
+### Reasoning (h2h-gap-reasoning)
+
+G01-G12 (logic chains, shuffles, word problems) stay 0/12 on Gemma E2B with thinking off; the date and sum
+tools carry the rest (G15, G17, G19b, G19c pass; reasoning 7/24 on the emulator, 8 Dec). A documented model limit.
+
 ## Search quality: reading the web in the app (13 Dec 2026, branch claude/search-quality-1213)
 
 What changed: DuckDuckGo html, then lite, with operators, region, date filter, page 2 and polite limits

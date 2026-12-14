@@ -42,14 +42,11 @@
 #   app-vid-media-cards: route a wake ask with a sign visible to look, say when the camera is off instead of describing an old frame; fix rows 11 to 13
 #   app-forget-span-sorter: find catalog wording for forget-a-span and save_as that does not cost decide or multi bench points
 #   vid-skip-unchanged-frames: measure per-frame cost on the Pixel, add a change check before the embedder (new in this pass)
-#   qol-annoy-prompt: run decide, fill, context and multi benches on the prompt wording and keep it only if none is worse than main
 #   h2h-comparison-tables: finish the Pixel run for the remaining rows and get a second blind grader
 #   h2h-gap-alarms-settings: fix failing rows D06, D09, D10, G14, reminders D04/D05, settings D11-D13, then remeasure
 #   h2h-gap-open-app-args: measure open_app on the Pixel run (not measurable on the emulator)
 #   h2h-gap-memory-recall: fix R01, R06 (remembered facts over sensors) and R14, remeasure
 #   h2h-gap-phone-context: fix texts, notifications, birthdays and calendar rows (R10, R11, R13, S16, S17), remeasure
-#   h2h-gap-follow-ups: keep the subject across follow-ups; rerun reasoning and everyday rows
-#   h2h-gap-reasoning: logic chains stay 0/12 on Gemma E2B: document as a model limit with the numbers, or test a larger model
 #   h2h-gap-web: answer W01-W16 with the day's answer keys, then close or document the limit
 #   h2h-gap-clarify: make G16 (remind me about it) ask what about, remeasure
 #   h2h-gap-honesty: no empty or stale answers: fix R09, F11, W15, K09
@@ -62,7 +59,6 @@
 #   h2h-gap-languages: fix S25 or document the rare-language model limit
 #   h2h-gap-accessibility: label every control and test with TalkBack on the Pixel
 #   h2h-gap-offline: fix offline failures (D20, K03, K09 and others in the emulator results)
-#   h2h-gap-answer-depth: remeasure t10-plan on the Pixel
 #   h2h-gap-web-default: one-tap lookup on the first ask everywhere; fix W02, W05-W16 rows
 #   h2h-gap-speed: cut Pixel median time to done from 19.3 s toward 10 to 12 s, or document the limit
 #   proc-no-asking-parallel: nothing enforces asking for all approvals up front; add a start-of-session approvals script or accept as behaviour
@@ -1609,9 +1605,10 @@ requirements:
     kind: app
     status: open
     evidence:
+      - 'test: __tests__/fill-normalise-test.ts'
       - 'file: bench/llm/decide.ts'
       - 'doc: docs/BENCH.md'
-    note: 'Catalog wording that fixed some of these (save_as naming charts, app_setting forgetting the last minutes) cost multi 42 of 53 against main 44 on two runs, so PR #320 ships without it: app-forget-* and dev-chart-* fail in the decide bench. A made-up example fixed three of them but cost decide 200 or 198 of 219 and multi 43 of 53 against main 201 and 44 (runs 47859965861, 47873344511), so it was not kept.'
+    note: '14 Dec: the fill side is structural now (a last-hour delete with its own span becomes the stretch-of-time delete, in the schema check); the sorter side (forget to app_setting, chart to save_as) is not fixed. Earlier: Catalog wording that fixed some of these (save_as naming charts, app_setting forgetting the last minutes) cost multi 42 of 53 against main 44 on two runs, so PR #320 ships without it: app-forget-* and dev-chart-* fail in the decide bench. A made-up example fixed three of them but cost decide 200 or 198 of 219 and multi 43 of 53 against main 201 and 44 (runs 47859965861, 47873344511), so it was not kept.'
   - id: app-vid-watch-clip
     req: 'A camera watch ("tell me when you see X") can end with a clip of the moment'
     source: '2026-12-05 (live-video plan 2.3 item 26)'
@@ -2066,14 +2063,19 @@ requirements:
     req: 'Follow-ups keep the subject (make it 7:30, and how many people live there, the invoice, the letter) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: src/engine/continue-request.ts, src/engine/assistant.ts (history passed to the sorter), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    status: needs-device
+    device: 'docs/retest/routing-1214.md: 2'
+    evidence:
+      - 'doc: docs/BENCH.md'
+    note: '14 Dec: the chat prompt carries a short follow-up on from the chat above; expect conv 15/19 against 14/19 (149/177, held out 25/31 against 27/31, noise). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: src/engine/continue-request.ts, src/engine/assistant.ts (history passed to the sorter), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-reasoning
     req: 'Multi-step sums, dates and logic puzzles answered, not restated (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: '8 Dec, emulator run 47958905255 (PR 349): reasoning G01-G22 7/24 (was 3/25): date and sum tools no longer refuse or guess (G17, G19b, G19c, G15 pass), the working is asked for in the chat prompt; G01-G12 stay 0/12 on Gemma E2B (logic chains, shuffles, word problems: a model limit, thinking mode stays off, docs/BENCH.md); K03, K08 pass (know 12/14, was 9/14). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13). Files: src/engine/compute.ts, date tool, answer prompt; model limit (Gemma 4 E2B) beyond what tools can do. Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
+    status: done
+    evidence:
+      - 'doc: docs/BENCH.md'
+    note: '14 Dec: documented model limit: G01-G12 0/12 on Gemma E2B with thinking off, tools carry dates and sums (docs/BENCH.md, Routing classes). Earlier: 8 Dec, emulator run 47958905255 (PR 349): reasoning G01-G22 7/24 (was 3/25): date and sum tools no longer refuse or guess (G17, G19b, G19c, G15 pass), the working is asked for in the chat prompt; G01-G12 stay 0/12 on Gemma E2B (logic chains, shuffles, word problems: a model limit, thinking mode stays off, docs/BENCH.md); K03, K08 pass (know 12/14, was 9/14). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13). Files: src/engine/compute.ts, date tool, answer prompt; model limit (Gemma 4 E2B) beyond what tools can do. Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-files
     req: 'Make the file asked for (sheet, PDF) and finish sheet sums (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -2107,13 +2109,17 @@ requirements:
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: '8 Dec: K01 now asks where (navigate with no place); G16 (remind me about it) still shows no question on the emulator (reason-b 7/12). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); calls: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (ask-back), decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    evidence:
+      - 'doc: docs/BENCH.md'
+    note: '14 Dec: not touched by this branch. Earlier: 8 Dec: K01 now asks where (navigate with no place); G16 (remind me about it) still shows no question on the emulator (reason-b 7/12). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); calls: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (ask-back), decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-honesty
     req: 'No empty or stale answers; say plainly what it cannot read or know (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: honesty: 0% (0/4) (failed: R09, F11, W15, K09). Files: src/engine/assistant.ts (empty answers), shared-doc.ts (unreadable files). Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    evidence:
+      - 'doc: docs/BENCH.md'
+    note: '14 Dec: not touched by this branch. Earlier: Rows: honesty: 0% (0/4) (failed: R09, F11, W15, K09). Files: src/engine/assistant.ts (empty answers), shared-doc.ts (unreadable files). Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-messages-contacts
     req: "Messages carry the real content (a contact's number), contacts saved in one step (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)"
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -2172,8 +2178,11 @@ requirements:
     req: 'Plans and explanations as full as the cloud apps (days, prices, dates), still short (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: '8 Dec: chat prompt asks for days, times, places and amounts and for specific facts; K03 and K08 pass; t10-plan not re-measured on the Pixel. Earlier: Rows: everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); writing: 9.0/10, 1/1 pass, 19 s (Pixel); emulator 100% (3/3) (Pixel: best other 10.0/10; lost t03-write). Files: answer prompt and length budget (src/engine/assistant.ts, prompts), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    status: needs-device
+    device: 'docs/retest/routing-1214.md: 3'
+    evidence:
+      - 'doc: docs/BENCH.md'
+    note: '14 Dec: no change beyond the chat prompt line; expect plan 9/11 against 8/11 and 9/11; t10-plan on the Pixel is owed. Earlier: 8 Dec: chat prompt asks for days, times, places and amounts and for specific facts; K03 and K08 pass; t10-plan not re-measured on the Pixel. Earlier: Rows: everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); writing: 9.0/10, 1/1 pass, 19 s (Pixel); emulator 100% (3/3) (Pixel: best other 10.0/10; lost t03-write). Files: answer prompt and length budget (src/engine/assistant.ts, prompts), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-web-default
     req: 'Web questions answered on the first ask: lookup offered in one tap everywhere (the docked Ask bar had no Approve button) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -2783,10 +2792,11 @@ requirements:
     req: 'Annoyance: preambles, apologies, repeating the question and needless clarifying questions, fixed in the chat prompt wording only and kept only if decide, fill, context and multi benches are no worse than main'
     source: '2026-12-07'
     kind: app
-    status: open
+    status: done
     evidence:
+      - 'doc: docs/BENCH.md'
       - 'doc: docs/research/assistant-annoyances.md'
-    note: 'Bench numbers go here once the run is in.'
+    note: '14 Dec A/B (docs/BENCH.md, Routing classes): the sentence in main against none: decide 241 against 245, fill 477/475, context 97/97, multi 46/46, expect 152 against 148 (conv 14 against 12); no worse beyond run noise, kept. Earlier: Bench numbers go here once the run is in.'
   - id: qol-bar-cards
     req: 'Every approval and consent card (including Just this once / Always allow online) shows in the docked Ask bar on pages, with its buttons'
     source: '2026-12-07'
@@ -4219,8 +4229,9 @@ requirements:
     kind: app
     status: open
     evidence:
+      - 'doc: docs/BENCH.md'
       - 'file: bench/llm/expect.ts'
-    note: 'Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
+    note: '14 Dec: follow-ups that asked for more context addressed in the chat prompt (conv 15/19 against 14/19), notification and mail triggers and notifications-not-email in the sorter; the other listed classes are untouched here. Earlier: Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
   - id: app-polish-screens
     req: "Every screen other than the chat is professional quality: no text cut off or overlapping at the largest text sizes and on 360 dp screens (light and dark), the docked Ask bar leaves the page its room, touch targets at least 48 dp, header titles and shared controls in the user's language, no developer file paths or placeholder text on screen, a helpful empty state where a page can open with nothing to show"
     source: '2026-12-14 (owner)'
