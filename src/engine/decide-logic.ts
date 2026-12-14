@@ -251,6 +251,7 @@ export const NOT_WITH_FILE = new Set([
   'camera_setting',
   'find_on_phone',
   'look',
+  'look_now',
   'last_photo',
   'clipboard',
   'phone_info',
@@ -630,7 +631,8 @@ const COLD_GLOSS: Record<string, string> = {
   health: 'my sleep, steps, heart rate, workouts',
   location: 'where I am, was or parked; places near here',
   name_place: 'name the place I am at',
-  look: 'what the live camera sees now, or look again at its last view',
+  look: 'what the live camera saw earlier or over a time',
+  look_now: 'what the live camera sees now, or look again at its last view',
   watch: 'tell me when the camera sees something',
   find_phone: 'ring this phone',
   speech_speed: 'how fast you speak',
@@ -841,7 +843,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Any tickets for the Bath Christmas concert?', 'links'],
   ['List the people you have saved', 'show_saved'],
   ['What was in the picture I sent a minute ago?', 'last_photo'],
-  ['What can you see at the moment?', 'look'],
+  ['What can you see at the moment?', 'look_now'],
   // Its own settings for a goal, and itself as the phone's assistant (sorter misses, wave 1).
   ['Which of your settings should I change so you answer faster?', 'help'],
   ['Be this phone’s assistant app from now on', 'app_setting'],
@@ -1148,7 +1150,15 @@ export function catchUpIsNotifications(
  * (time-range.ts). Only from the tools the verb pulls to; a delete of one thing keeps its tool.
  */
 const FORGET_VERB = /^\W*(?:please\s+)?(?:forget|erase|wipe|delete|clear|remove)\b/i;
-const PULLED_BY_VERB = new Set(['recap', 'missed', 'activity', 'look', 'memory_search', 'timer']);
+const PULLED_BY_VERB = new Set([
+  'recap',
+  'missed',
+  'activity',
+  'look',
+  'look_now',
+  'memory_search',
+  'timer',
+]);
 
 export function forgetSpanIsSetting(d: Decision, question: string, now: Date): Decision {
   const pulled = d.kind === 'answer' || (d.kind === 'do' && PULLED_BY_VERB.has(d.tool));

@@ -1180,3 +1180,22 @@ describe('a tool with no arguments is not filled by the model', () => {
     expect(ask).not.toHaveBeenCalled();
   });
 });
+
+describe('look is split in two: now has no arguments, earlier keeps them', () => {
+  it('look_now takes no argument pass and answers from the live view', async () => {
+    const { askLlm } = jest.requireMock('@/engine/llm') as { askLlm: jest.Mock };
+    askLlm.mockClear();
+    const pick = await fillTool('What does this sign say?', 'look_now', { now: NOW });
+    expect(pick).toMatchObject({ tool: 'look_now', args: {}, ms: 0 });
+    expect(askLlm).not.toHaveBeenCalled();
+    expect(await runTool('look_now', {}, 'What does this sign say?', quiet, NOW)).toEqual({
+      kind: 'answer',
+      look: expect.objectContaining({ earlier: false, thing: '' }),
+    });
+  });
+
+  it('look still takes arguments for what was seen earlier', () => {
+    expect(Object.keys(TOOLS.find((t) => t.name === 'look')!.args)).toContain('when');
+    expect(TOOLS.find((t) => t.name === 'look_now')!.args).toEqual({});
+  });
+});
