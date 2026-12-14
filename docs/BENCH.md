@@ -4461,22 +4461,22 @@ invented specifics): the Android prompt went from 1,380 to 1,626 characters and 
 translate tool's `text` argument and the translation prompt ask for only the phrase meant for the
 other person. Long messages (over 1,500 characters) get a summary-of-actions line and are cut to
 3,200 characters (answer) or 1,600 (arguments); a fill reply cut by the token limit is closed by
-code. Model benches, branch against main in the same window (14 Dec, runs 49387622929 and
-49387628160, CPU runner):
+code. Model benches, branch (with the f-008 prompt change merged in) against main in the same
+window (14 Dec, runs 49400161560 and 49400166113, CPU runner; an earlier pair, 49387622929 and
+49387628160 on the branch before that merge, gave decide held out 48/56 against 48/56, expect
+27/31 against 25/31, fill 507/577 both, and could not score context on either: part 1 crashed on
+main in `devices-logic.ts`, fixed on main since):
 
-| bench   | branch                                 | main                                   |
-| ------- | -------------------------------------- | -------------------------------------- |
-| decide  | 253/289, held out 48/56                | 252/289, held out 48/56                |
-| expect  | 150/177, held out 27/31                | 146/177, held out 25/31                |
-| fill    | 507/577 after the retry, 503 first try | 507/577 after the retry, 503 first try |
-| context | part 1/4 crashed on both (below)       | part 1/4 crashed on both               |
+| bench   | branch                                     | main                                       |
+| ------- | ------------------------------------------ | ------------------------------------------ |
+| decide  | 256/289, held out 48/56                    | 252/289, held out 46/56                    |
+| expect  | 142/177, held out 23/31                    | 147/177, held out 25/31                    |
+| fill    | 510/577 after the retry, 504 first try     | 507/577 after the retry, 501 first try     |
+| context | 95/112 (chat kept 48/56, fresh chat 47/56) | 95/112 (chat kept 47/56, fresh chat 48/56) |
 
-The context bench could not be scored on either: its part 1 fails on main with `TypeError: Cannot
-read properties of undefined (reading 'length')` at `src/engine/devices-logic.ts:39` (`listInputs`
-called from `app-settings.ts` `currentValue`, a device list the bench does not stub), unrelated to
-this change. Parts 2 to 4 ran on both and passed their jobs. The new `[long]` log line prints the
-length of a long message, the prompt kept, the time to first text and the total, to measure the
-latency on a phone (retest row 3).
+Held out did not drop beyond noise (decide up 2, expect down 2 of 31 here and up 2 in the first
+pair, context equal). The `[long]` log line prints the length of a long message, the prompt kept,
+the time to first text and the total, to measure the latency on a phone (retest row 3).
 
 ## Blind fixes, 14 Dec (branch fix/blind-b-1214)
 
