@@ -34,7 +34,10 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # Advisory: a failed build (Maven rate limits, say) leaves the breaker unrun, never the run red.
     continue-on-error: true
+    outputs:
+      ok: ${{ steps.done.outputs.ok }}
     env:
       SIDEKICK_EMU_TELEPHONY: '1'
       SIDEKICK_A11Y: '1'
@@ -78,10 +81,12 @@ jobs:
           name: breaker-apk
           path: apk/app-release.apk
           retention-days: 3
+      - id: done
+        run: echo "ok=true" >> "$GITHUB_OUTPUT"
 
   breaker:
     needs: apk
-    if: ${{ !cancelled() && needs.apk.result == 'success' }}
+    if: ${{ !cancelled() && needs.apk.outputs.ok == 'true' }}
     runs-on: ubuntu-latest
     # The emulator's own limits (android-emu.yml): 60 minutes a job; the breaker keeps to 40 of them.
     timeout-minutes: 60
