@@ -1478,6 +1478,27 @@ requirements:
       - 'PR #305'
       - 'PR #310'
       - 'test: __tests__/frames-fast-test.ts'
+  - id: app-look-ocr-frame
+    req: 'A camera look reads the text of a real, upright frame whatever the frame source; an OCR read that did not run is never taken for "no text"'
+    source: '2026-12-14 (phone test: "what does the sign say" answered "no visible text on a sign" four times on the replay feed, text read 4 ms)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/frame-ocr-test.ts'
+      - 'file: src/engine/photo-ocr.ts'
+    device: 'docs/retest/fix-look-ocr-1214b.md: 1, 2, 3'
+    note: 'Cause found in code: the sorter starts the read of the frame (camera-view.ts) and the answer took that read as it was, a failed one included (it was swallowed without a log), so the answer had no text in 4 ms. Not proven to be the only cause of the phone failure: the picture model saw the same frame and also found no sign, so the frame itself may be small (ring frames are 768 px) or off; the new [ocr] line (frame size, lines, characters) settles it on the next run.'
+  - id: app-camera-look-split
+    req: 'A camera question about now is a tool with no arguments, so the sorter carries the now-or-earlier signal and the camera answer does not wait for an argument pass'
+    source: '2026-12-14 (phone test on 086628c after PR #502: args 11 to 13 s, total 33 to 43 s, against 10 s and 28 s; owner: no word lists)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'test: __tests__/decide-offer-test.ts'
+      - 'file: src/engine/tools-logic.ts'
+    device: 'docs/retest/fix-look-split-1214b.md: 1, 2, 3, 4'
+    note: 'look_now (no arguments, so fillTool skips the pass) and look (earlier, with arguments). The decide, multi and limits benches count look_now as do:look (one route: the camera); the fill bench is unchanged by construction (fill of look unchanged). Estimate: args 11 to 13 s to 0 for questions about now, total 33 to 43 s to about 21 to 31 s; recall unchanged. Bench numbers in the PR. Not measured on a phone.'
   - id: app-vid-recall
     req: 'Instant recall of anything seen with the photo or clip of the moment ("where did I leave my keys", when last seen, how many, what a sign said)'
     source: '2026-12-05T18:53:52Z'
@@ -4672,6 +4693,27 @@ requirements:
       - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/WakeCut.kt'
     device: 'docs/retest/fix-wake-preroll-1214c.md: 1, 2, 3'
     note: 'The exact loss was not seen in a log; two gaps that fit it are closed (pre-roll only 400 ms from the VAD start, and a long pre-detection line dropped untranscribed). JVM tests run with the Kotlin compiler outside Gradle; MicLoop.kt not compiled (no Android toolchain).'
+  - id: app-lights-end-not-brightness
+    req: 'A request to switch a named light, lamp or room device off or on until a time is the smart-home tool, never screen brightness; brightness needs the screen or display named, or nothing named'
+    source: '2026-12-14 (phone test on b80f74c: a request for named lights with a room until a time went to phone_setting brightness level 0)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/routing-guards-test.ts'
+      - 'file: src/engine/decide-logic.ts'
+      - 'file: src/integrations/setting-end.ts'
+    device: 'docs/retest/fix-lights-wifi-note-1214c.md: 1, 2'
+    note: 'Structural (namesOtherThing in setting-end.ts, used by oneOffStateIsSetting): no phrase list; the sorter and prompts are unchanged, so no decide or fill bench was needed.'
+  - id: app-wifi-end-honest-note
+    req: 'A Wi-Fi (or other switch an app cannot flip) change with an end says it cannot switch it back at that time and offers a reminder, even when the model left the on/off value out'
+    source: '2026-12-14 (phone test on b80f74c: Wi-Fi for an hour opened the panel with no note and no reminder offer)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: src/engine/tools.ts'
+    device: 'docs/retest/fix-lights-wifi-note-1214c.md: 3'
+    note: 'Cause: with on/off missing the control was a plain "open the settings" with no note; the value is now read from the verb by code (phoneSettingByCode) in settingControl.'
   - id: app-routine-spoken-time
     req: 'A routine at a spoken or part-of-day time ("every night at ten") keeps that time (22:00) and a clean card text'
     source: '2026-12-14 (phone test on b80f74c: "every night at ten" showed 21:00 and garbled text)'
@@ -4682,3 +4724,59 @@ requirements:
       - 'file: src/engine/routines-logic.ts'
     device: 'docs/retest/fix-routine-clock-words-1214c.md: 1, 2'
     note: 'Not a timezone or DST fault: the parser read only digits after "at", so the word was left in the action and the part-of-day default (21:00) won.'
+  - id: app-blind-pick-must-be-asked
+    req: 'A tool or a lookup runs only when the message asks the phone for it: a problem told, or advice asked, is answered in words (no unasked reminder, place lookup or directions). The model judges it, never a word list'
+    source: '2026-12-14 (blind round 2026-12-14, f-005 and f-006: advice requests fired unrelated actions and lookups)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/decide-offer-test.ts'
+      - 'file: src/engine/decide.ts'
+      - 'file: src/engine/decide-logic.ts'
+    device: 'docs/retest/fix-blind-b-1214.md: 1'
+    note: 'A short forced-choice pass (ASKED_SYSTEM, one letter, not kept) after the sorter picks a tool or a lookup; unread or failed keeps the pick. Bench numbers in docs/BENCH.md "Blind fixes, 14 Dec".'
+  - id: app-tool-value-stated
+    req: 'A tool that read a value (a level, a count, a time) is answered with the value; a bare acknowledgement is checked and the read lines are shown under it'
+    source: '2026-12-14 (blind round 2026-12-14, f-001: replies after a device or data tool never gave the value asked for)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/answer-check-test.ts'
+      - 'test: __tests__/data-answer-test.ts'
+      - 'file: src/engine/answer-check.ts'
+      - 'file: src/engine/data-answer.ts'
+    device: 'docs/retest/fix-blind-b-1214.md: 2, 3'
+    note: 'Structure first (the data numbers against the reply, and its length), then the model says whether a short reply answers (a yes to a yes-or-no does). The blind runner itself put "Done." for every tool, which was part of the finding: it now says the tool was simulated.'
+  - id: app-recap-default-span
+    req: 'A recap with no span said defaults to today, or to since the last day anything was kept when nothing was today, and says so; it never runs over an empty range'
+    source: '2026-12-14 (blind round 2026-12-14, f-016: a recap ran with an empty time range and produced no summary)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/recap-logic-test.ts'
+      - 'file: src/engine/recap.ts'
+      - 'file: src/memory/recap-logic.ts'
+    device: 'docs/retest/fix-blind-b-1214.md: 4'
+    note: 'defaultRecapSpan; the app already took no span as today, the new part is the reach back and the pointer when there is nothing.'
+  - id: app-honest-limit-pointer
+    req: 'An honest limit includes a concrete way forward (a setting, an app or what to ask), in the chat prompt and in limits written in code'
+    source: '2026-12-14 (blind round 2026-12-14, f-008: limits with no pointer; a wrong date)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/honest-pointer-test.ts'
+      - 'file: src/engine/prompts.ts'
+      - 'file: src/memory/recap-logic.ts'
+    device: 'docs/retest/fix-blind-b-1214.md: 6'
+    note: 'The wrong date came from the blind runner (a fixed 28 Nov clock), not the app, whose every question carries the real date (questionPart); the runner now uses the round day. The chat system prompt budget was raised by 100 characters (prompt-sizes-test, docs/BENCH.md).'
+  - id: proc-blind-runner-faithful
+    req: 'The blind runner does what the app does with a request in several parts, a lookup and a tool, and says what it did not run, so a judge never grades a placeholder as the app (f-012, f-006, f-001)'
+    source: '2026-12-14 (blind round 2026-12-14, f-012, f-006, f-001, and the date in f-008)'
+    kind: process
+    status: done
+    evidence:
+      - 'test: __tests__/blind-lib-test.ts'
+      - 'file: bench/llm/blind.ts'
+      - 'file: bench/llm/blind-lib.ts'
+      - 'doc: docs/BLIND-TESTING.md'
+    note: "Parts are split with the app's own split pass (multi.ts) and each is sorted and filled alone; a lookup is answered on the phone as the app does with Online off; a tool is marked simulated; the clock is the round day."

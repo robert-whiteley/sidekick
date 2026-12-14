@@ -89,7 +89,7 @@ import { parkedAnswerData } from './parked-data';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
-import { settingEnd } from '@/integrations/setting-end';
+import { phoneSettingByCode, settingEnd } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
 import type { WebSource } from '@/web/lookup-logic';
 import {
@@ -1155,6 +1155,8 @@ async function toolOutcome(
       return showSaved(str(a.page));
     case 'last_photo':
       return { kind: 'answer', lastPhoto: true };
+    case 'look_now':
+      return { kind: 'answer', look: lookArgs({ earlier: false }) };
     case 'look': {
       const look = lookArgs(repairArgs('look', question, a));
       // A measure over the camera's whole range (how long, how many times): the scan, not one look.
@@ -1458,7 +1460,17 @@ export function settingControl(
   question = '',
   now = new Date(),
 ): Control {
-  const c = settingControlNow(a, question, now);
+  // The model may leave the value out ("Wi-Fi for an hour" with no on / off): without it the
+  // panel opens with no word of the end. The verb in the words gives it, by code.
+  const named = phoneSettingByCode(question);
+  const args =
+    typeof a.on !== 'boolean' &&
+    named &&
+    typeof named.on === 'boolean' &&
+    named.setting === a.setting
+      ? { ...a, on: named.on }
+      : a;
+  const c = settingControlNow(args, question, now);
   // "… until noon", "… for two hours": where the change ends is read from the words (not a tool
   // argument: the sorter prompt is at its budget). Do Not Disturb and the ringer end by
   // themselves (phone-controls.ts); the other switches say they cannot, and offer a reminder.

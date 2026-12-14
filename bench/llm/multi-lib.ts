@@ -67,7 +67,7 @@ export const wordLabels = (reply: string) =>
   reply
     .split(/[,\n]/)
     .filter((w) => w.trim())
-    .map((w) => decisionLabel(parseClassify(w, TOOLS)));
+    .map((w) => decisionLabel(parseClassify(w, TOOLS)).replace('do:look_now', 'do:look'));
 
 const LIST_MORE =
   ' If the request needs this tool more than once (for example two alarms), reply with a JSON ' +
@@ -76,7 +76,13 @@ const LIST_MORE =
 // --- The steps ---
 
 /** fillTool's steps (src/engine/tools.ts can't load under jest; see fill.ts). */
-export async function fill(ask: Ask, q: string, tool: string, prev?: Prev): Promise<Got> {
+export async function fill(
+  ask: Ask,
+  q: string,
+  tool: string,
+  prev?: Prev,
+  now: Date = NOW,
+): Promise<Got> {
   const spec = toolByName(tool)!;
   const tryOnce = async (prompt: string) => {
     const reply = await ask(prompt, ROUTER_SYSTEM, 140);
@@ -87,10 +93,10 @@ export async function fill(ask: Ask, q: string, tool: string, prev?: Prev): Prom
     return v.ok ? { error: '', args: v.args } : { error: v.error };
   };
   let r: { error: string; args?: Record<string, unknown> } = await tryOnce(
-    fillPrompt(q, NOW, spec, prev),
+    fillPrompt(q, now, spec, prev),
   );
   if (r.error && r.error !== 'none' && r.error !== TO_USER)
-    r = await tryOnce(fillRetryPrompt(q, NOW, spec, r.error, prev));
+    r = await tryOnce(fillRetryPrompt(q, now, spec, r.error, prev));
   return { label: `do:${tool}`, text: q, args: r.args, error: r.error || undefined };
 }
 
@@ -137,7 +143,7 @@ export async function part(
   if (how === 'reply' || !prev) {
     setCurrent(id);
     const r = await decideRequest(text, prev ? { previous: prev } : {});
-    label = decisionLabel(r.decision);
+    label = decisionLabel(r.decision).replace('do:look_now', 'do:look');
     fillPrev = r.decision.kind === 'do' ? r.decision.previous : undefined;
   } else {
     const reply = await ask(decidePrompt(text, how === 'always' ? prev : undefined), SORTER, 5);
