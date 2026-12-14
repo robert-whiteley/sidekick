@@ -1085,6 +1085,62 @@ export function switchNotReminder(d: Decision, question: string): Decision {
 }
 
 /**
+ * A one-off change of the phone's state that ends at a time ("mute the ringer until noon", "switch
+ * off Wi-Fi for the next hour") is a setting with an end, not a routine: the time words and "later"
+ * pulled the small model to routine (phone, 14 Dec: a Do Not Disturb request got the "Set up this
+ * routine" card). By structure, not by phrase: the request opens by switching something on or
+ * off, names where it ends (until, till, for the next …, for an hour), and says nothing of
+ * repeating (every, each, daily, weekdays, whenever, when something arrives, from now on) or of
+ * being told or reminded.
+ */
+const STATE_CHANGE =
+  /^\W*(?:(?:please|hey|ok|okay)\W+)*(?:(?:can|could|would|will)\s+you\s+)?(?:(?:turn|switch)\s+(?:on|off)|enable|disable|mute|unmute|silence)\b/i;
+const ENDS_AT =
+  /\b(?:until|till|for\s+the\s+(?:next|rest\s+of|whole)|for\s+(?:an?|one|two|three|four|five|six|eight|ten|\d+)\s+(?:hours?|minutes?|days?|nights?)|overnight)\b/i;
+const REPEATS =
+  /\b(?:every|each|daily|nightly|weekly|monthly|weekdays?|weekends?|(?:mon|tues|wednes|thurs|fri|satur|sun)days|whenever|as\s+soon\s+as|again\s+and\s+again|from\s+now\s+on|always|when\s+(?:i|we|my|a|an|the|someone|somebody|\w+\s+(?:messages|calls|texts|emails|arrives|gets))\b)/i;
+const TOLD =
+  /\b(?:tell|read|say|announce|send|text|message|email|call|ring)\s+(?:me|us|out|aloud)\b/i;
+
+export function oneOffStateIsSetting(d: Decision, question: string): Decision {
+  return d.kind === 'do' &&
+    d.tool === 'routine' &&
+    STATE_CHANGE.test(question) &&
+    ENDS_AT.test(question) &&
+    !REPEATS.test(question) &&
+    !TOLD.test(question) &&
+    !ASKS_REMINDING.test(question)
+    ? { kind: 'do', tool: 'phone_setting' }
+    : d;
+}
+
+/**
+ * A request to be caught up, to be brought up to speed, with nothing said of what on, is about what
+ * came in while the owner was elsewhere: the kept notifications (missed). It went to a recap of
+ * the chat instead, 72 s on the phone, with the chat empty. By structure: a catch-up verb frame
+ * with no topic after it ("on the match", "about the budget", "on our chat" name one), picked as a
+ * recap or an answer, when there is no chat exchange to recap or the request says the owner was
+ * away (while I was …, since I left, after the flight, over lunch).
+ */
+const CATCH_UP =
+  /\b(?:catch|bring|fill)\s+(?:me|us)\s+(?:up|in)\b|\bup\s+to\s+speed\b|\bwhat(?:'ve|\s+have|\s+did)\s+i\s+(?:missed?|been\s+missing)\b/i;
+const CATCH_UP_TOPIC =
+  /\b(?:up|in|speed)\s+(?:on|about|with)\s+(?!(?:what|everything|anything|all|whatever)\b)\S/i;
+const AWAY =
+  /\b(?:while|since|after|during|when)\s+(?:i|we)\b|\b(?:over|during|through)\s+(?:lunch|dinner|the\s+(?:morning|afternoon|evening|night|weekend|flight|drive|meeting|class|day))\b|\bi'?m\s+back\b|\bback\s+(?:from|at|home)\b|\bI\s+(?:just\s+)?(?:got|woke|landed|arrived)\b/i;
+
+export function catchUpIsNotifications(
+  d: Decision,
+  question: string,
+  /** The chat has a recent exchange that a recap could be about. */
+  chat: boolean,
+): Decision {
+  const recapish = d.kind === 'answer' || (d.kind === 'do' && d.tool === 'recap');
+  if (!recapish || !CATCH_UP.test(question) || CATCH_UP_TOPIC.test(question)) return d;
+  return !chat || AWAY.test(question) ? { kind: 'do', tool: 'missed' } : d;
+}
+
+/**
  * "Forget the last ten minutes" opens with a verb the small model reads as the thing to do with
  * the minutes (a recap, what came in, the activity list): a forgetting verb that takes a span of
  * time and nothing else (no name or number besides the span, a few words at most) is Sidekick
@@ -1129,3 +1185,34 @@ export function cameraSettingIsPhotoEdit(d: Decision, photo: boolean): Decision 
     ? { kind: 'do', tool: 'edit_photo' }
     : d;
 }
+
+/**
+ * How much of the request's context the sorter's prompt may carry. The kept prompt fills most of
+ * the model's window (~3,700 of 4,096 tokens), so what is left is small, and the camera's state,
+ * the last exchange and the recent list can overflow it. Levels run from everything to the
+ * request's own words, each one leaner: the first that fits the budget is used (decide.ts).
+ */
+export type SortLevel = {
+  /** The last exchange, for a reply or a correction. */
+  previous: boolean;
+  /** The list of recent things ("that"). */
+  recent: boolean;
+  /** The camera's view line and the captions' context. */
+  view: boolean;
+  /** Characters of the request kept; the state of the app (camera, file, photo) always stays. */
+  clip?: number;
+};
+
+export const SORT_LEVELS: SortLevel[] = [
+  { previous: true, recent: true, view: true },
+  { previous: true, recent: false, view: true },
+  { previous: false, recent: false, view: true },
+  { previous: false, recent: false, view: false },
+  { previous: false, recent: false, view: false, clip: 400 },
+];
+
+/** Tokens left for the sorter's prompt beside [systemChars] of kept prompt (4 characters a token). */
+export const SORT_ANSWER_TOKENS = 6;
+export const SORT_MARGIN_TOKENS = 24;
+export const sortBudgetTokens = (systemChars: number): number =>
+  4096 - Math.ceil(systemChars / 4) - SORT_ANSWER_TOKENS - SORT_MARGIN_TOKENS;

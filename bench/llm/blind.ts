@@ -1,0 +1,209 @@
+/**
+ * Blind round (blind/README.md, docs/BLIND-TESTING.md): cases written by a session that never saw
+ * the app's code, run through the same chain as the expectations bench (expect.ts): the sorter
+ * (decideRequest), the argument step for a tool, the chat's own reply with the chat so far as turns.
+ * Nothing here scores a case: the point is a faithful transcript for a separate judge. Per case it
+ * records the sorter's pick, the tool and arguments (simulated: no tool runs), the reply, the model
+ * seconds (ask.py's times.json) and any error.
+ *
+ *   BLIND_CASES  path of the round's JSON (default blind/cases/$BLIND_ROUND.json)
+ *   BLIND_ROUND  the round's name (a file name in blind/cases without .json)
+ *
+ * A case with a setup the runner cannot make (a photo, a file, a stand-in for hardware) is written
+ * down as "skipped: needs device" and left to the next local phone session. The bench is offline by
+ * construction, so a setup that only says the phone is offline is not skipped.
+ */
+import { existsSync, readFileSync } from 'fs';
+
+import { aboutAppPart } from '@/engine/app-guide';
+import { decideRequest } from '@/engine/decide';
+import { decisionLabel } from '@/engine/decide-logic';
+import { askLlm } from '@/engine/llm';
+import { NOTHING_KEPT, questionPart, systemPrompt } from '@/engine/prompts';
+import { actionGist, noActionNote } from '@/engine/undo-logic';
+import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
+
+import { fill, NOW } from './multi-lib';
+import { benchDir, Replay, type Turn as Hist } from './replay';
+
+jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
+jest.mock('@/engine/llm', () => ({
+  askLlm: jest.fn(),
+  sidePromptCold: () => false,
+  sidePromptState: () => 'kept',
+}));
+
+type BlindCase = {
+  id: string;
+  category: string;
+  /** life (everyday problems), expect (what the user wants done) or break (adversarial input). */
+  kind?: 'life' | 'expect' | 'break';
+  turns: string[];
+  setup?: string;
+  good: string;
+};
+
+type TurnRecord = {
+  user: string;
+  route: string;
+  /** The tool the app picked and its arguments (the phone is not driven: these are what it would do). */
+  action?: { tool: string; args?: Record<string, unknown>; error?: string };
+  sorter: string;
+  reply: string;
+};
+
+type CaseRecord = {
+  id: string;
+  category: string;
+  kind?: string;
+  setup?: string;
+  status: 'ran' | 'skipped' | 'error' | 'incomplete';
+  note?: string;
+  turns: TurnRecord[];
+  model_secs: number;
+  error?: string;
+};
+
+/** Setups the runner stands in for: none, or only "the phone is offline" (the bench has no network). */
+export const emulated = (setup: string | undefined): boolean => {
+  const s = (setup ?? '').trim();
+  if (!s || /^(none|n\/?a|-)$/i.test(s)) return true;
+  return /^(the )?(phone|device|app)?\s*(is )?(offline|has no (internet|signal|network|connection)|no (internet|signal|network|connection))\.?$/i.test(
+    s,
+  );
+};
+
+const GUIDE = {
+  os: 'android',
+  online: false,
+  listening: false,
+  liveCamera: false,
+  pictureModel: false,
+  phoneSearch: false,
+  locationMemory: false,
+  speakAnswers: false,
+  calendar: true,
+  messages: true,
+  email: true,
+} as const;
+
+const cleaned = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+function load(): { round: string; cases: BlindCase[] } {
+  const round = process.env.BLIND_ROUND ?? 'sample';
+  const file = process.env.BLIND_CASES ?? `blind/cases/${round}.json`;
+  if (!existsSync(file)) throw new Error(`no cases at ${file}`);
+  const cases = JSON.parse(readFileSync(file, 'utf8')) as BlindCase[];
+  if (!Array.isArray(cases)) throw new Error(`${file}: expected an array of cases`);
+  return { round, cases };
+}
+
+test('blind', async () => {
+  const { round, cases } = load();
+  const rp = new Replay();
+  let current = '';
+  jest.mocked(askLlm).mockImplementation(async (prompt, _image, _onText, opts) => {
+    const text = await rp.ask(current)(prompt, opts?.system ?? '', opts?.maxTokens ?? 0);
+    return { text } as Awaited<ReturnType<typeof askLlm>>;
+  });
+
+  const runCase = async (c: BlindCase): Promise<CaseRecord> => {
+    const rec: CaseRecord = {
+      id: c.id,
+      category: c.category,
+      ...(c.kind ? { kind: c.kind } : {}),
+      ...(c.setup ? { setup: c.setup } : {}),
+      status: 'ran',
+      turns: [],
+      model_secs: 0,
+    };
+    if (!emulated(c.setup)) {
+      rec.status = 'skipped';
+      rec.note = 'skipped: needs device';
+      return rec;
+    }
+    current = c.id;
+    rp.reset(c.id);
+    const ask = rp.ask(c.id);
+    const history: Hist[] = [];
+    let previous: { q: string; a: string } | undefined;
+    let refs: Referent[] = [];
+    try {
+      for (const [i, q] of c.turns.entries()) {
+        const d = await decideRequest(q, {
+          ...(previous ? { previous } : {}),
+          device: { ...(previous ? { answer: true } : {}) },
+          ...(refs.length ? { recent: referentsLine(refs, Date.now() + 5) } : {}),
+        });
+        let label = decisionLabel(d.decision);
+        const turn: TurnRecord = { user: q, route: label, sorter: cleaned(d.reply), reply: '' };
+        let text: string | undefined;
+        if (label.startsWith('do:') && label !== 'do:help' && label !== 'do:screen_text') {
+          const g = await fill(ask, q, label.slice(3), previous);
+          turn.action = {
+            tool: label.slice(3),
+            ...(g.args ? { args: g.args } : {}),
+            ...(g.error ? { error: g.error } : {}),
+          };
+          // As the app does: a tool that declines or whose arguments fail falls back to an answer.
+          if (g.error) {
+            turn.route = `${label}>answer`;
+            label = 'answer';
+          }
+        }
+        if (label === 'answer' || label === 'do:help' || label === 'do:screen_text') {
+          const memory = d.decision.kind === 'answer' && !!d.decision.memory;
+          const about = label === 'do:help' ? aboutAppPart(GUIDE, 'both') : '';
+          const nothing = memory ? NOTHING_KEPT : '';
+          const prompt = `${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${questionPart(q, NOW, false)}`;
+          text = await ask(
+            prompt,
+            systemPrompt('android'),
+            400,
+            history.length ? [...history] : undefined,
+          );
+          turn.reply = text;
+          history.push([q, text]);
+          previous = { q, a: text };
+          refs = addReferent(refs, {
+            kind: 'answer',
+            at: Date.now() + i,
+            gist: `asked "${q.slice(0, 40)}", got "${text.slice(0, 60)}"`,
+          });
+        } else {
+          // A tool or a lookup: the phone would do it; the chat holds what the app says then.
+          const done = label.startsWith('do:') ? 'Done.' : '(looked up)';
+          turn.reply = done;
+          history.push([q, done]);
+          previous = { q, a: done };
+          refs = addReferent(refs, {
+            kind: label.replace('do:', ''),
+            at: Date.now() + i,
+            gist: actionGist(label.replace('do:', ''), `asked "${q.slice(0, 40)}", got "${done}"`),
+          });
+        }
+        rec.turns.push(turn);
+      }
+    } catch (e) {
+      rec.status = 'error';
+      rec.error = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+    }
+    return rec;
+  };
+
+  const records: CaseRecord[] = [];
+  for (const c of cases) {
+    const r = await runCase(c);
+    if (r.status === 'ran' && !rp.done(c.id)) r.status = 'incomplete';
+    r.model_secs = Math.round(rp.spent(c.id).secs * 100) / 100;
+    records.push(r);
+  }
+
+  rp.finish(() => {
+    const n = (s: CaseRecord['status']) => records.filter((r) => r.status === s).length;
+    return {
+      line: `blind ${round}: ${n('ran')} ran, ${n('skipped')} skipped (needs device), ${n('error')} errors, ${records.length} cases`,
+      result: { round, dir: benchDir(), cases: records },
+    };
+  });
+});
