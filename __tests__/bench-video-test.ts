@@ -1,6 +1,7 @@
 /** The video bench's scoring and question table (bench/video): no model, no video needed. */
 import * as fs from 'fs';
 import { execFileSync } from 'child_process';
+import * as os from 'os';
 import * as path from 'path';
 
 import { PHONE_TESTS, QUESTIONS } from '../bench/video/questions';
@@ -122,6 +123,37 @@ describe('the phone result script', () => {
   const sample = path.join(__dirname, '../bench/video/sample-logcat.txt');
   const run = (...a: string[]) =>
     execFileSync('python3', ['-I', script, sample, ...a], { encoding: 'utf8' });
+
+  test("with --emulator the limits are the emulator's, not the Pixel 5's", () => {
+    const out = run('--emulator');
+    expect(out).toMatch(/\(emulator limits\)/);
+    expect(out).toMatch(/frame embed p95\s+900\s+<= 8000 ms\s+pass/);
+    expect(out).toMatch(/replay frame lag max\s+20\s+<= 1000 ms\s+pass/);
+  });
+
+  test('replay lag is measured replay by replay, each with its own speed', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-results-'));
+    const log = path.join(dir, 'two.log');
+    const start = (t: number, speed: string) =>
+      `${t}.000 I SidekickReplay: [replay] started file=A.mp4 startedAt=1 durationMs=90000 speed=${speed} loop=true`;
+    const frame = (t: number, at: number, v: number) =>
+      `${t}.000 I SidekickReplay: [replay] frame at=${at} video=${v}`;
+    fs.writeFileSync(
+      log,
+      [
+        start(1000, '1.0'),
+        frame(1001, 1001000, 1),
+        frame(1003, 1003000, 3),
+        start(2000, '2.0'),
+        frame(2001, 2001000, 2),
+        frame(2003, 2003000, 6),
+      ].join('\n') + '\n',
+    );
+    const out = execFileSync('python3', ['-I', script, log], { encoding: 'utf8' });
+    // Read with the first replay's speed, the second run would show 2 s of error.
+    expect(out).toMatch(/replay frame lag max\s+0\s/);
+    fs.rmSync(dir, { recursive: true });
+  });
 
   test('reads the live-video log lines and checks them against the targets', () => {
     const out = run('--test', 'L1');

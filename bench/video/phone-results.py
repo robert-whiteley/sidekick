@@ -4,11 +4,14 @@
 latency targets of section 5.5.
 
     adb logcat -d -v epoch > run.log
-    python3 bench/video/phone-results.py run.log [--since EPOCH] [--test L1] [--csv]
+    python3 bench/video/phone-results.py run.log [--since EPOCH] [--test L1] [--csv] [--emulator]
 
   --since EPOCH   only lines at or after this phone time (seconds since 1970; `adb shell date +%s`)
   --test ID       a phone test id: prints that test's targets next to what was measured
   --csv           one row per measurement (test id, metric, value, target, pass) for the sheet
+  --emulator      the emulator's limits (EMULATOR_TARGETS) instead of the phone's: the same lines read
+                  on x86 CPU emulation next to a model that holds the CPU, which the Pixel 5 targets
+                  were never meant for. The android-emu.yml video flows pass it (also SIDEKICK_EMU=1).
 
 Lines it reads (names fixed by the plan, section 8; [replay] is the replay camera's own):
   [frame] embedded in N ms (fast)        [frame] ocr N ms boxes=B
@@ -19,7 +22,7 @@ Lines it reads (names fixed by the plan, section 8; [replay] is the replay camer
   [video] captions via=X N lines in N ms / frames N at t=... in N ms / done source=ID in N ms
   [replay] started file=... startedAt=EPOCH_MS / frame at=EPOCH_MS video=SECONDS
 """
-import csv, re, statistics, sys
+import csv, os, re, statistics, sys
 
 TARGETS = {  # metric: (limit, unit), plan 5.5
     'frame embed p50': (300, 'ms'), 'frame embed p95': (800, 'ms'),
@@ -28,6 +31,21 @@ TARGETS = {  # metric: (limit, unit), plan 5.5
     'recall retrieval p50': (1000, 'ms'), 'recall retrieval p95': (2000, 'ms'),
     'replay frame lag max': (1000, 'ms'),
     'index lag p95': (5000, 'ms'),
+}
+# The same checks on the Android emulator (CPU only, 4 cores shared with the model, the camera replayed
+# from a file). Measured there on 13-14 Dec 2026 (android-emu.yml video_live): frame embed p50 739 to
+# 1,329 ms and p95 2.5 to 3.2 s (about 4 times the Pixel 5's targets), the index sustaining 0.2 to 0.4
+# frames a second so its lag grows while a question holds the CPU (p95 8 s to 160 s). So the speed
+# limits are set to about 10 times the phone's, which still fails a hung or 10 times slower
+# pipeline, and the lag limit to the time in which a seen thing must be searchable at all. The replay
+# clock does not depend on the CPU, so its limit is the phone's. docs/BENCH.md "Emulator limits".
+EMULATOR_TARGETS = {
+    'frame embed p50': (3000, 'ms'), 'frame embed p95': (8000, 'ms'),
+    'ocr p95': (29000, 'ms'),
+    'look first word p50': (80000, 'ms'), 'look done p50': (220000, 'ms'),
+    'recall retrieval p50': (10000, 'ms'), 'recall retrieval p95': (20000, 'ms'),
+    'replay frame lag max': (1000, 'ms'),
+    'index lag p95': (300000, 'ms'),
 }
 TEST_TARGETS = {  # test id: (first word ms, done ms) from bench/video/questions.ts PHONE_TESTS
     'L1': (8000, 22000), 'L2': (8000, 22000), 'L3': (8000, 22000), 'L4': (8000, 22000), 'L5': (8000, 22000),
@@ -116,17 +134,29 @@ def measure(ev):
     if vid:
         r['video lines'] = len(vid)
     # replay: do the frames' times follow the clock the video started on? (plan: within 1 s)
-    st = next((m for _, msg in ev for m in [re.search(r'\[replay\] started .*durationMs=(\d+) speed=([\d.]+)', msg)] if m), None)
-    frames = [(int(m[1]), float(m[2])) for _, msg in ev for m in [re.search(r'\[replay\] frame at=(\d+) video=([\d.]+)', msg)] if m]
+    # Each replay has its own start line (video length, speed) and its frames come before the next
+    # start: a log with several replays (the rig checks run four, at 1x, 2x and once without a loop)
+    # is measured run by run, never with the first run's speed.
+    runs, cur = [], None
+    for _, msg in ev:
+        st = re.search(r'\[replay\] started .*durationMs=(\d+) speed=([\d.]+)', msg)
+        fr = re.search(r'\[replay\] frame at=(\d+) video=([\d.]+)', msg)
+        if st:
+            cur = (int(st[1]) / 1000.0, float(st[2]), [])
+            runs.append(cur)
+        elif fr and cur:
+            cur[2].append((int(fr[1]), float(fr[2])))
+    frames = [f for _, _, fs in runs for f in fs]
     if frames:
         r['replay frames'] = len(frames)
-    if len(frames) > 1 and st:
-        dur, speed = int(st[1]) / 1000.0, float(st[2])
-        errs = []
-        for (a1, v1), (a2, v2) in zip(frames, frames[1:]):
+    gaps, errs = [], []
+    for dur, speed, fs in runs:
+        for (a1, v1), (a2, v2) in zip(fs, fs[1:]):
             dv = (v2 - v1) % dur  # a loop wraps the video second back to 0
             errs.append(abs(dv - (a2 - a1) / 1000.0 * speed) * 1000)
-        r['replay frame gap p50 ms'] = pct([b[0] - a[0] for a, b in zip(frames, frames[1:])], 50)
+            gaps.append(a2 - a1)
+    if errs:
+        r['replay frame gap p50 ms'] = pct(gaps, 50)
         r['replay frame lag max'] = max(errs)
     return r
 
@@ -138,15 +168,19 @@ def main(argv):
     test = argv[argv.index('--test') + 1] if '--test' in argv else None
     ev = parse(argv[1], since)
     r = measure(ev)
+    emu = '--emulator' in argv or os.environ.get('SIDEKICK_EMU') == '1'
+    targets = EMULATOR_TARGETS if emu else TARGETS
     rows = []
     for k, v in r.items():
         if v is None:
             continue
-        lim = TARGETS.get(k)
+        lim = targets.get(k)
         ok = '' if lim is None else ('pass' if v <= lim[0] else 'FAIL')
         rows.append((test or '', k, v, '' if lim is None else f'<= {lim[0]} {lim[1]}', ok))
     if test in TEST_TARGETS:
         fw, dn = TEST_TARGETS[test]
+        if emu:  # the same 10 times as the limits above
+            fw, dn = (fw and fw * 10), (dn and dn * 10)
         for k, lim in (('look first word p50', fw), ('look done p50', dn)):
             if lim is not None and k in r:
                 rows = [x for x in rows if x[1] != k]
@@ -156,7 +190,7 @@ def main(argv):
         w.writerow(['test', 'metric', 'value', 'target', 'result'])
         w.writerows(rows)
     else:
-        print(f'{len(ev)} lines read')
+        print(f'{len(ev)} lines read' + (' (emulator limits)' if emu else ''))
         for _, k, v, t, ok in rows:
             print(f'  {k:32} {v:>10g}  {t:14} {ok}')
         if not rows:
