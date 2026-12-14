@@ -496,6 +496,9 @@ const table: Record<string, string> = {
   'Pause reading aloud': '読み上げを一時停止',
   'Skip ahead': '先へ進む',
   'Remember this': '覚えておく',
+  Erase: '消去',
+  'There is no photo to erase from. Ask Sidekick about a photo, then tap “Brush over it”.':
+    '消去する写真がありません。写真についてSidekickに聞いてから「Brush over it」をタップしてください。',
 };
 
 export default table;
