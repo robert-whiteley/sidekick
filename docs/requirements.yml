@@ -4219,3 +4219,21 @@ requirements:
       - 'file: scripts/android-emu.sh'
       - 'doc: docs/retest/chat-polish.md'
     note: 'Emulator flow chat_polish (by name: -f flows=chat_polish).'
+  - id: ux-chat-polish-contrast
+    req: 'Quiet text (system lines, placeholders, captions) is readable on the light and dark themes: 4.5:1 on the page and on the field'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/bubble-contrast-test.ts'
+      - 'file: src/ui/tokens.ts'
+    note: 'The light faint grey was 3.3:1 on white (placeholder and small notice lines); now 5.0:1. Dark faint raised to 4.6:1 on the raised surface.'
+  - id: ux-chat-polish-dock
+    req: 'A one-time offer (Make Sidekick your assistant) is shown in the chat only; the docked Ask bar on a page shows only what waits for a tap on that page, so it never covers a third of a settings page'
+    source: '2026-12-14 (owner: professional quality; emulator screenshots at font scale 2.0)'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/assistant-offer-test.ts'
+      - 'file: src/features/ask/bar-card.ts'
+    note: 'Notice.offer; isBarCard skips it. The bar answer block scrolls inside a cap in lines at the font size.'

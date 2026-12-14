@@ -1200,6 +1200,14 @@ polish_pass() { # <tag>: the chat empty, with a long text typed (keyboard up), t
   shot "polish_${tag}_typing"
   # The Send button must stay on screen however tall the box grows.
   has '^Send$' || { note "polish $tag: Send is off the screen with a long text"; fail=1; }
+  # An unsent draft is kept across restarts: empty the box (cursor to the end, then Delete many
+  # times in one command) so the next pass starts clean, after the shot of it shrinking back.
+  A shell input keyevent KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq 1 200))
+  sleep 2
+  shot "polish_${tag}_half"
+  A shell input keyevent KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq 1 200))
+  sleep 2
+  shot "polish_${tag}_cleared"
   A shell input keyevent KEYCODE_BACK
   sleep 1
   shot "polish_${tag}_typed_nokb"
