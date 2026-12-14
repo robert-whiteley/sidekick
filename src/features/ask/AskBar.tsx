@@ -1,14 +1,7 @@
 // ui-exception-file: the docked ask bar is the chat composer's small twin (a rounded field with a send button)
 import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import {
-  Keyboard,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import {
   AppText,
@@ -31,9 +24,9 @@ import { t } from '@/i18n';
 import { type ChatBridge, chatBridge, DEFAULT_ABOUT_QUESTION } from './chat-bridge';
 import { Icon } from './Icon';
 import { focusWhenSheetGone } from './keyboard-focus';
+import { useGrowingInput, useScrollCap } from '@/ui/input-height';
 import { MessageBubble } from './MessageBubble';
-import type { Notice } from '@/engine/notices';
-import { ASSISTANT_OFFER } from '@/features/onboarding/assistant-offer';
+import { isBarCard } from './bar-card';
 import { NoticeItem, useNotices } from './NoticeLines';
 import { DARK, LIGHT } from './theme';
 
@@ -43,13 +36,6 @@ export function dismissBarKeyboard() {
   const i = barInput?.current;
   if (i?.isFocused()) i.blur();
 }
-
-/** A notice the bar shows: a card waiting for a tap, or a short line of what was just done. */
-export const isBarCard = (n: Notice): boolean =>
-  // The "make Sidekick your assistant" offer waits in the chat: on a page it filled half the
-  // screen at large text sizes and was cut off by the bar's height (emulator, 360 dp, font 1.3).
-  n.key !== ASSISTANT_OFFER &&
-  (n.kind === 'decision' || (n.kind === 'info' && (!!n.actions?.length || !!n.fadeMs)));
 
 /**
  * "Ask Sidekick", docked at the bottom of every page that isn't the chat. It is the main chat,
@@ -61,8 +47,6 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
   const st = useStyles();
   const insets = useInsets();
   const bottom = useBottomInset();
-  // A card or answer never takes more than a third of the page above it (small screens, big text).
-  const { height: screenHeight } = useWindowDimensions();
   const c = useColors();
   const theme = useScheme() === 'dark' ? DARK : LIGHT;
   // Re-read on every change of the bridge (a new tail, subject or sender).
@@ -80,6 +64,13 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
   const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
+  // Grows with the text up to four lines at the phone's font size, then scrolls.
+  const grow = useGrowingInput({
+    lines: 4,
+    lineHeight: typeScale.chat.lineHeight,
+    padding: space.sm * 2,
+  });
+  const tailMax = useScrollCap(220, 0.5);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => {
     barInput = input;
@@ -161,10 +152,7 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
                 <Icon name="chevron" size={18} color={theme.faint} />
               </Tappable>
             ) : (
-              <ScrollView
-                style={[styles.tail, { maxHeight: Math.min(220, screenHeight * 0.33) }]}
-                contentContainerStyle={styles.tailBody}
-              >
+              <ScrollView style={{ maxHeight: tailMax }} contentContainerStyle={styles.tailBody}>
                 {tail.question ? <MessageBubble m={tail.question} theme={theme} /> : null}
                 {tail.reply ? (
                   <MessageBubble m={tail.reply} theme={theme} progress={tail.progress} />
@@ -206,7 +194,9 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
           {/* Enter sends (a short question from a page); long text still wraps. */}
           <TextInput
             ref={input}
-            style={[styles.input, { color: c.text }]}
+            style={[styles.input, { color: c.text }, grow.style]}
+            onContentSizeChange={grow.onContentSizeChange}
+            scrollEnabled={grow.scrollEnabled}
             value={text}
             onChangeText={setText}
             onFocus={() => setOpen(true)}
@@ -276,7 +266,6 @@ const useStyles = makeStyles((c) => ({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   head: { flexDirection: 'row', alignItems: 'center' },
-  tail: { maxHeight: 220 },
   compact: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.xs },
   tailBody: { gap: space.sm, paddingBottom: space.sm },
   about: { gap: space.sm, alignItems: 'flex-start' },
@@ -294,7 +283,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     justifyContent: 'center',
   },
-  input: { ...typeScale.chat, maxHeight: 96, paddingVertical: space.sm },
+  input: { ...typeScale.chat, paddingVertical: space.sm },
   send: {
     width: TOUCH,
     height: TOUCH,

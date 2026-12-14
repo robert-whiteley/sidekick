@@ -56,6 +56,7 @@ export function offerAssistant(platform: string, native: Native, list: NoticeLis
     {
       key: ASSISTANT_OFFER,
       kind: 'decision',
+      offer: true,
       text: ASSISTANT_OFFER_TEXT,
       actions: [{ label: ASSISTANT_OFFER_BUTTON, id: 'open' }],
     },
