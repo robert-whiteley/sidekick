@@ -103,16 +103,17 @@ export function askedInPast(question: string): boolean {
   );
 }
 
-/** Most words of a request the code settles alone: a longer one has more in it than "what is this". */
+/** Most words of a request the code settles alone: a longer one has more in it than a plain look. */
 const SIMPLE_LOOK_WORDS = 10;
 
 /**
- * A look that needs no argument pass: a short request in the present tense that points at what is
- * in front of the camera ("this", "that", "here", "now", "see", "read", "says"), with nothing the
- * arguments would carry: no past (askedInPast), no time words, no number, no count, clip, search or
- * correction, and no earlier exchange it carries on from. Its arguments are then fixed (a view now,
- * nothing to search for): the whole argument pass, 11 to 13 s of prompt on a Pixel 5, is not run.
- * Only ever errs towards the model: anything that is not plainly this goes through the pass as before.
+ * A look that needs no argument pass, decided with no list of words: a short request with no
+ * number, no time the date reader finds (time-range.ts), no past (askedInPast, the grammar rule
+ * #502 already uses for `earlier`) and no earlier exchange it carries on from. Its arguments are
+ * then the defaults, a view of now with nothing to search for, and the 11 to 13 s argument pass
+ * (a prompt read on a Pixel 5) is not run. Everything else, and anything the code cannot tell, goes
+ * through the model as before. Known cost: a short present-tense request for a clip, a count or a
+ * search for a thing is also taken as a view of now (the answer is then from the live view).
  * Null when the model is needed.
  */
 export function liveLookByCode(
@@ -123,18 +124,6 @@ export function liveLookByCode(
   if (!q || opts.followUp) return null;
   if (q.split(/\s+/).length > SIMPLE_LOOK_WORDS || /\d/.test(q)) return null;
   if (askedInPast(q) || parseTimeRange(q, opts.now ?? new Date())) return null;
-  if (
-    /\b(how (many|much|long|often)|count|video|clip|film|record(ed|ing)?|show|find|where|when|ever|again|instead|wrong|not|no|since|until|always|usually|first|oldest|newest|compare|watch|remind|tell me when)\b/i.test(
-      q,
-    )
-  )
-    return null;
-  if (
-    !/\b(this|that|these|those|here|now|in front|in view|looking at|see|seeing|reads?|says?|saying)\b/i.test(
-      q,
-    )
-  )
-    return null;
   return { thing: '', earlier: false };
 }
 

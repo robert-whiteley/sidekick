@@ -696,28 +696,23 @@ describe('askedInPast and defaultEarlier (a look that left `earlier` out)', () =
 describe('a look with no argument pass', () => {
   const now = new Date(2026, 11, 14, 10, 0);
 
-  test('a short present-tense request about what is in front is settled by code', () => {
+  test('a short request with no past, time, number or follow-up is settled by code', () => {
     for (const q of [
       'What does this label say?',
       'Can you read that notice?',
       'What am I looking at right now?',
-      'What is written here?',
     ])
       expect(liveLookByCode(q, { now })).toEqual({ thing: '', earlier: false });
   });
 
-  test('the past, a time, a count, a clip, a search or a number go through the model', () => {
+  test('the past, a time, a number or a long request go through the model', () => {
     for (const q of [
       'What did that label say?',
       'What was on this board yesterday?',
-      'How many cups are on this shelf?',
-      'Show me the clip of this',
-      'Where did I see this label?',
-      'What does this say at 5 pm?',
       'What does this say this morning?',
-      'No, that is the other one, read it again',
-      'Read every line of this long notice and tell me what each of the three paragraphs means for me',
-      'Tell me something',
+      'What does this say at 5 pm?',
+      'How many cups are on the shelf, 3 or 4?',
+      'Read every line of this long notice and tell me what each of the three paragraphs means',
     ])
       expect(liveLookByCode(q, { now })).toBeNull();
   });
