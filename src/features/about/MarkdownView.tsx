@@ -38,7 +38,7 @@ export function MarkdownView({ md, skipTitle }: { md: string; skipTitle?: boolea
               <AppText
                 key={i}
                 variant="bodySmall"
-                style={{ paddingLeft: space.md + b.depth * space.lg }}
+                style={{ paddingStart: space.md + b.depth * space.lg }}
               >
                 {'•  '}
                 {b.text}

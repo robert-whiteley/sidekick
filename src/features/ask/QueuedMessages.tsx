@@ -76,7 +76,13 @@ export const queuedLabel = (index: number, editing: boolean, gettingReady: boole
 
 function Action({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Tappable feedback="dim" onPress={onPress} accessibilityRole="button">
+    <Tappable
+      target
+      feedback="dim"
+      onPress={onPress}
+      accessibilityRole="button"
+      style={styles.action}
+    >
       <AppText variant="bodySmall" tone="primary">
         {label}
       </AppText>
@@ -94,5 +100,13 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   thumb: { width: 96, height: 96, borderRadius: radius.md, opacity: 0.6 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  // Wraps at a large font instead of running off the screen; each action keeps a 48 dp target.
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    columnGap: space.sm,
+  },
+  action: { paddingHorizontal: space.xs },
 });

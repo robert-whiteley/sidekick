@@ -18,7 +18,9 @@ test.each([
   '%s: secondary text meets 4.5:1 and icons 3:1, and both are quieter than the answer',
   (_n, t) => {
     expect(contrast(t.muted, t.bg)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(t.faint, t.bg)).toBeGreaterThanOrEqual(3);
+    // Faint is real text too (system lines, placeholders, captions): 4.5:1 on the page and the field.
+    expect(contrast(t.faint, t.bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t.faint, t.field)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t.muted, t.bg)).toBeLessThan(contrast(t.text, t.bg));
   },
 );
