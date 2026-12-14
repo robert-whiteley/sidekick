@@ -561,7 +561,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
     'did or noted, people I know, and recaps.\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know) that no tool below covers, not a person’s phone number or email (that is contact_number).\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know) that no tool below covers, not facts that stay the same (answer), not a person’s phone number or email (that is contact_number).\n' +
         'news: the latest news or headlines, in general or on a topic.\n'
       : '') +
     'Or the phone tool that does what I ask (only when I want the phone to do that now):\n' +
@@ -809,6 +809,11 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Wake me at quarter past six', 'alarm'],
   ['Get Italian ready to use offline', 'translate'],
   ['Have I got anything on this Thursday?', 'calendar'],
+  // Near pairs the first bench of the tool lines left wrong (14 Dec): a catch-up on what came in is
+  // not a recap from memory, a briefing is not a reminder, a holiday is not a date sum.
+  ['Anything I should know about from while I was driving?', 'missed'],
+  ['Prepare me for the meeting with the bank on Friday', 'calendar'],
+  ['Is 26 December a public holiday in Canada?', 'holidays'],
   // The app's own chat, data and controls (phone feedback on 1.0.1; docs/BENCH.md).
   ['Wipe this conversation off the screen', 'new_chat'],
   ['The text in this app is too small for me', 'feedback'],
