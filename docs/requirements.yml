@@ -4681,6 +4681,18 @@ requirements:
       - 'file: scripts/claude-guard.py'
       - 'doc: bench/h2h/PIXEL-PROTOCOL.md'
     note: 'Reverses the earlier rules (leave Do Not Disturb, airplane mode and Wi-Fi alone; only Sidekick may be started; no personal-data queries; rm of phone files asks the owner).'
+  - id: app-wake-first-words-kept
+    req: 'Speech said straight after the wake word is kept: the question holds its first words (audio reaches back to the wake-word detection point, with pre-roll), and a line longer than the wake word alone is never dropped as "wake word alone"'
+    source: '2026-12-14 (phone test on b80f74c: after "Hey Sidekick" the first words of the question were lost)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/ListeningTest.kt'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/WakeCutTest.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/MicLoop.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/WakeCut.kt'
+    device: 'docs/retest/fix-wake-preroll-1214c.md: 1, 2, 3'
+    note: 'The exact loss was not seen in a log; two gaps that fit it are closed (pre-roll only 400 ms from the VAD start, and a long pre-detection line dropped untranscribed). JVM tests run with the Kotlin compiler outside Gradle; MicLoop.kt not compiled (no Android toolchain).'
   - id: app-reply-window-yes-gates
     req: 'A spoken one-word reply in the reply window after a card is heard even when the VAD drops it, and every gate it can be dropped at leaves a log line'
     source: '2026-12-14 (phone test on b80f74c, after #526: three spoken "Yes." with the window open left no log line and deleted nothing)'

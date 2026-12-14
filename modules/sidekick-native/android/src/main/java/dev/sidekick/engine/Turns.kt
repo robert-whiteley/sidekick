@@ -1190,6 +1190,19 @@ object PreRoll {
   const val MS = 400
 
   fun start(segStart: Long, prevEnd: Long, max: Int): Long = maxOf(segStart - max, prevEnd, 0L)
+
+  /**
+   * As [start], for a line that began after the wake word was heard ([wakeAt], where the spotter
+   * fired; -1 when there is none): its audio reaches back to the detection point, up to
+   * [wakeMax] samples before the line's speech, never into the line before it. The VAD notices
+   * speech late (its minimum, its threshold), and a question said straight after the wake word
+   * began with its first words in that gap, which the plain pre-roll of [max] did not reach.
+   */
+  fun startAfterWake(segStart: Long, prevEnd: Long, max: Int, wakeAt: Long, wakeMax: Int): Long {
+    val plain = start(segStart, prevEnd, max)
+    if (wakeAt < 0 || segStart < wakeAt) return plain
+    return minOf(plain, maxOf(wakeAt, segStart - wakeMax, prevEnd, 0L))
+  }
 }
 
 /**

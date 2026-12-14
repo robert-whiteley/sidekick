@@ -30,6 +30,15 @@ class WakeCutTest {
   }
 
   @Test
+  fun aLongLineThatEndedBeforeTheSpotterFiredHoldsMoreThanTheWakeWord() {
+    // The spotter fires late: a line of 2.4 s that ended just before it is "Hey Sidekick" and the
+    // first words of the question, which are not dropped untranscribed.
+    val tag = WakeCut.tag(0, 0, 24 * sec / 10, wakeAt = 25 * sec / 10, window = window)!!
+    assertFalse(tag.onlyWake)
+    assertEquals((24 * sec / 10).toInt(), tag.offset)
+  }
+
+  @Test
   fun aQuestionAfterAPauseFollowsTheWakeWord() {
     val tag = WakeCut.tag(2 * sec, 2 * sec, 4 * sec, wakeAt = sec, window = window)!!
     assertEquals(-1, tag.offset)
