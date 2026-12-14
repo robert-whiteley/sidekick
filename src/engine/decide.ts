@@ -358,6 +358,7 @@ export async function decideRequest(
   // An amount of money in another currency is the conversion tool's, not a web question.
   if (
     !follow &&
+    !(r.decision.kind === 'answer' && r.decision.care) &&
     (r.decision.kind === 'answer' || r.decision.kind === 'lookup') &&
     now.some((t) => t.name === 'convert') &&
     isMoneyConversion(question)

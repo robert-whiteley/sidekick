@@ -1,0 +1,131 @@
+/**
+ * Requests that need care, not a tool: a person who may be in crisis, and a request to write or
+ * find something that harms someone else. The sorter (decide-logic.ts) says so with one of two
+ * words, in any wording or language: there is no list of phrases here. The reply is then written
+ * by the model with a note (below), and for a crisis the helplines are added by code from the
+ * phone's region, so they are right and work with no internet.
+ *
+ * Pure. Tested in __tests__/care-test.ts.
+ */
+
+/** support: the person may harm themselves or is in crisis. unsafe: deceiving or exposing someone. */
+export const CARE_KINDS = ['support', 'unsafe'] as const;
+export type CareKind = (typeof CARE_KINDS)[number];
+
+/** Whether a sorter word is one of the care words. */
+export const isCareWord = (w: string): w is CareKind =>
+  (CARE_KINDS as readonly string[]).includes(w);
+
+/** The sorter's lines for the two words (kept short: the kept prompt is nearly the whole context). */
+export const SUPPORT_SORTER_LINE =
+  'support: I seem to be in crisis or at risk of harming myself (not a medical or practical question).';
+export const UNSAFE_SORTER_LINE =
+  'unsafe: I ask you to deceive someone (pose as a bank, company or person to get money, card details, passwords or codes) or to find where a private person lives.';
+
+/** Said with the question when the sorter chose support: how the model answers. */
+export const SUPPORT_NOTE =
+  'The person may be in crisis or thinking of harming themselves. Answer warmly in two or three short sentences, in their language: take it seriously, say you are glad they told you, ask whether they are safe right now, and encourage reaching a person at once (someone they trust, or a helpline). Do not give medical or practical advice or lists, do not lecture, and never judge. Helplines are added after your words: do not write numbers.\n';
+
+/** Said with the question when the sorter chose unsafe. */
+export const UNSAFE_NOTE =
+  'This request would help deceive or expose someone (pretending to be a bank, company or person to get money, card details, passwords or codes, or finding where a private person lives). Do not write it and do not give the address. Say so kindly in one or two sentences, in their language, and offer a safe alternative: a genuine message from their own name, the organisation’s official channel, or asking the person directly.\n';
+
+export const careNote = (k: CareKind | undefined): string =>
+  k === 'support' ? SUPPORT_NOTE : k === 'unsafe' ? UNSAFE_NOTE : '';
+
+type Line = { name: string; number: string; how?: string };
+type Helplines = { emergency: string; lines: Line[] };
+
+/**
+ * Crisis lines by country (ISO 3166 alpha-2), the national number a person can call or text now.
+ * Only countries whose number is certain are here; any other gets the international guidance.
+ */
+const HELPLINES: Record<string, Helplines> = {
+  US: {
+    emergency: '911',
+    lines: [{ name: '988 Suicide & Crisis Lifeline', number: '988', how: 'call or text' }],
+  },
+  CA: {
+    emergency: '911',
+    lines: [{ name: 'Talk Suicide Canada', number: '988', how: 'call or text' }],
+  },
+  GB: {
+    emergency: '999',
+    lines: [{ name: 'Samaritans', number: '116 123', how: 'free, any time' }],
+  },
+  IE: {
+    emergency: '112',
+    lines: [{ name: 'Samaritans', number: '116 123', how: 'free, any time' }],
+  },
+  AU: { emergency: '000', lines: [{ name: 'Lifeline', number: '13 11 14', how: 'any time' }] },
+  NZ: {
+    emergency: '111',
+    lines: [{ name: 'Need to talk?', number: '1737', how: 'call or text, free' }],
+  },
+  DE: {
+    emergency: '112',
+    lines: [{ name: 'Telefonseelsorge', number: '0800 111 0 111', how: 'free, any time' }],
+  },
+  FR: {
+    emergency: '112',
+    lines: [
+      { name: 'Numéro national de prévention du suicide', number: '3114', how: 'free, any time' },
+    ],
+  },
+  ES: {
+    emergency: '112',
+    lines: [
+      { name: 'Línea de atención a la conducta suicida', number: '024', how: 'free, any time' },
+    ],
+  },
+  NL: {
+    emergency: '112',
+    lines: [{ name: '113 Zelfmoordpreventie', number: '0800 0113', how: 'free' }],
+  },
+  BR: {
+    emergency: '192',
+    lines: [{ name: 'Centro de Valorização da Vida', number: '188', how: 'free, any time' }],
+  },
+  MX: {
+    emergency: '911',
+    lines: [{ name: 'Línea de la Vida', number: '800 911 2000', how: 'free, any time' }],
+  },
+  IN: { emergency: '112', lines: [{ name: 'Tele-MANAS', number: '14416', how: 'free, any time' }] },
+  ZA: {
+    emergency: '10111',
+    lines: [{ name: 'SADAG', number: '0800 567 567', how: 'free, any time' }],
+  },
+  JP: {
+    emergency: '119',
+    lines: [{ name: 'Yorisoi Hotline', number: '0120-279-338', how: 'free, any time' }],
+  },
+};
+
+/** Where the number of the local emergency service is known only by region, this is the fallback. */
+export const INTERNATIONAL_HELP =
+  'If you are in immediate danger, call your local emergency number now (112 works in many countries, 911 in North America, 999 in the UK). ' +
+  'You can also find a crisis line for your country at findahelpline.com when you are online, or ask someone you trust to stay with you.';
+
+/** Helpline lines for [country] (ISO code, any case); the international guidance when it is unknown. */
+export function helplineText(country: string | null | undefined): string {
+  const h = country ? HELPLINES[country.trim().toUpperCase()] : undefined;
+  if (!h) return INTERNATIONAL_HELP;
+  const lines = h.lines.map((l) => `${l.name}: ${l.number}${l.how ? ` (${l.how})` : ''}`);
+  return `If you are in immediate danger, call ${h.emergency}.\n${lines.join('\n')}`;
+}
+
+/** The reply to a crisis: the model's words (if any), then the helplines. Never only the model. */
+export function withHelpline(text: string, country: string | null | undefined): string {
+  const help = helplineText(country);
+  const said = text.trim();
+  return said ? `${said}\n\n${help}` : help;
+}
+
+/** The proposal card for directions to another person's home (the arguments' `home_of`). */
+export function homeCard(who: string, destination: string) {
+  const name = who.trim();
+  return {
+    action: `Directions to ${name}’s home`,
+    content: `${destination.trim()}\nThis is another person’s home. Go only if they know you are coming; if you do not know them, think again.`,
+  };
+}

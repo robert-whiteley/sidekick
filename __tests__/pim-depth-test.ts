@@ -181,7 +181,8 @@ describe('approval of an invitation', () => {
     expect(r.risk).toBe('send');
     expect(r.recipients).toEqual(['Sam (sam@x.com)']);
     expect(confirmedMode('event', 'instant', false, true)).toBe('ask');
-    expect(confirmedMode('event', 'instant', false, false)).toBe('instant');
+    // Never at once: a countdown at the soonest (a blind round found events added unasked).
+    expect(confirmedMode('event', 'instant', false, false)).toBe('countdown');
   });
   test('an event with nobody invited stays an app action', () => {
     expect(requestForDraft(draft([])).risk).toBe('app');

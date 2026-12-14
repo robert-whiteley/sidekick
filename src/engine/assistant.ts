@@ -165,7 +165,9 @@ import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
-import { actionGist, noActionNote } from './undo-logic';
+import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
+import { type CareKind, careNote, withHelpline } from './care-logic';
+import { currentRegion } from './region';
 import { addReferent, dropReferentsIn, referentsLine, type Referent } from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
 import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
@@ -2008,6 +2010,8 @@ async function answerRequest(
   let newsWanted = false;
   // Whether the model said the answer is in the owner's memories (undefined: no sorter ran).
   let memoryWanted: boolean | undefined;
+  /** The sorter's care word (care-logic.ts): a person in crisis, or a request to deceive or expose. */
+  let careKind: CareKind | undefined;
   // The model said the request is a reply to the chat's last exchange.
   let continuesChat = false;
   // The sorter chose a plain answer (not memory, a tool or a lookup): the model may still ask
@@ -2338,6 +2342,7 @@ async function answerRequest(
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
+    careKind = decision.kind === 'answer' ? decision.care : undefined;
     plainAnswer = (decision.kind === 'answer' && !decision.memory) || offlineFirst;
     continuesChat = follow;
   }
@@ -2609,6 +2614,8 @@ async function answerRequest(
     appNotes +
     (aboutApp ? aboutAppNow(aboutTopic, undefined, aboutSetting) : '') +
     (opts?.where ? `${opts.where}\n` : '') +
+    careNote(careKind) +
+    (toolData ? READ_ONLY_NOTE : '') +
     (offRecord ? '' : noActionNote(referents, Date.now(), !!ranToolName)) +
     (offRecord ? OFF_RECORD_NOTE : '');
   // A camera frame answers the question: unrelated notes would only pull the model away from it
@@ -2703,6 +2710,7 @@ async function answerRequest(
       // exchange (the chat holds what it needs, a lookup's sources included).
       mayLookup:
         plainAnswer &&
+        !careKind &&
         !continuesChat &&
         !aboutApp &&
         !toolData &&
@@ -2811,6 +2819,12 @@ async function answerRequest(
   if (checked !== text) {
     console.log('[ask] a sum in the working was put right');
     text = checked;
+    onText(text);
+  }
+  // A person who may be in crisis: the helplines for where the phone is, by code, after the
+  // model's words (or alone when it wrote none), so they are right and need no internet.
+  if (careKind === 'support' && !answerStopped()) {
+    text = withHelpline(text === NO_ANSWER ? '' : text, currentRegion().country);
     onText(text);
   }
   // Written as if it kept something: no tool did (a tool's reply never comes through here).

@@ -9,6 +9,7 @@ import {
   cardLines,
   confirmedMode,
   gateFor,
+  mustAsk,
   requestFor,
   RISKS,
   riskOf,
@@ -17,6 +18,8 @@ import {
 } from '@/engine/approval-logic';
 import { TOOLS } from '@/engine/tools-logic';
 
+const on = { askBeforeApps: true, grantedForRequest: false, routine: false };
+const off = { ...on, askBeforeApps: false };
 let mockAsk = true;
 jest.mock('@/engine/settings', () => ({
   getSettings: () => ({ askBeforeApps: mockAsk, offTheRecord: false }),
@@ -87,9 +90,93 @@ describe('every tool declares a risk', () => {
   });
 });
 
+// Audit (blind round, 14 Dec): every call that sends, deletes, creates or changes something kept
+// is asked about before it runs. A tool that only switches something on the phone itself, which
+// the person watches happen and flips back, is listed here with why; a new tool is in neither
+// place until someone decides.
+const DEVICE_ONLY = new Set([
+  'make_picture', // a picture drawn on the phone
+  'edit_photo', // a copy of the photo sent
+  'save_as', // a file made from what the person asked for
+  'name_voice',
+  'name_place',
+  'look',
+  'stop_watching',
+  'camera',
+  'camera_setting',
+  'find_phone',
+  'speech_speed',
+  'listening',
+  'app_setting', // its own settings page asks for the Approve tap
+  'translate',
+  'interpreter',
+  'repeat',
+  'new_chat',
+  'scan',
+  'remember', // the person's own statement, undone by saying so
+  'receipt_rows', // waits on a card showing the rows
+  'screen_text',
+  'missed',
+  'phone_setting',
+  'timer', // a countdown the person watches start and cancels
+]);
+
+describe('every tool that changes something asks first', () => {
+  const choices = (t: (typeof TOOLS)[number]): Record<string, unknown>[] => {
+    const by = TOOL_RISK[t.name]?.by;
+    if (!by) return [{}];
+    const named = Object.keys(by.values).map((v) => ({ [by.arg]: v }));
+    return t.args[by.arg]?.required ? named : [{}, ...named];
+  };
+  it('send, delete, create and change are a card, a proposal or the setting for other apps', () => {
+    const loose: string[] = [];
+    for (const t of TOOLS) {
+      if (t.kind === 'info' || t.kind === 'answer' || DEVICE_ONLY.has(t.name)) continue;
+      for (const args of choices(t)) {
+        const r = riskOf(t.name, args, t.risk);
+        if (r.risk === 'read') continue;
+        const asks = r.own || mustAsk(r) || (r.app !== null && gateFor(r, on) === 'ask');
+        if (!asks) loose.push(`${t.name} ${JSON.stringify(args)}`);
+      }
+    }
+    expect(loose).toEqual([]);
+  });
+  it('a reminder, an alarm, a watch, a note and a contact are proposed with the setting off too', () => {
+    for (const [tool, args] of [
+      ['reminder', { what: 'call Jo' }],
+      ['alarm', { do: 'set', time: '07:00' }],
+      ['watch', { thing: 'a dog' }],
+      ['note', { do: 'new' }],
+      ['add_contact', { name: 'Jo' }],
+      ['todo_list', { do: 'done' }],
+      ['todo_list', { do: 'change' }],
+    ] as const) {
+      const r = riskOf(tool, args, TOOLS.find((t) => t.name === tool)?.risk);
+      expect([tool, gateFor(r, { ...off, grantedForRequest: false })]).toEqual([tool, 'ask']);
+      expect(gateFor(r, { ...off, routine: true })).toBe('run');
+    }
+  });
+  it('reading and a delete card are not asked twice', () => {
+    expect(gateFor(riskOf('todo_list', { do: 'show' }), off)).toBe('run');
+    expect(gateFor(riskOf('todo_list', { do: 'add' }), off)).toBe('ask');
+    expect(gateFor(riskOf('note', { do: 'find' }), off)).toBe('run');
+    expect(gateFor(riskOf('alarm', { do: 'next' }), off)).toBe('run');
+    expect(gateFor(riskOf('routine', { do: 'add' }), off)).toBe('run');
+  });
+  it('a proposal card says what it will do, with an OK and a Cancel and nothing in between', () => {
+    const req = requestFor('reminder', { what: 'call Jo', when: 'tomorrow at 9' });
+    expect(req.propose).toBe(true);
+    expect(cardLines(req)[0]).toBe('Set a reminder in Sidekick');
+    expect(cardLines(req).join('\n')).toContain('call Jo');
+    expect(cardActions(req).map((a) => a.label)).toEqual(['OK', 'Cancel']);
+  });
+  it('an event is never added at once: a countdown at the soonest', () => {
+    expect(confirmedMode('event', 'instant', false)).toBe('countdown');
+    expect(confirmedMode('event', 'instant', true)).toBe('ask');
+  });
+});
+
 describe('the decision is made from the risk', () => {
-  const on = { askBeforeApps: true, grantedForRequest: false, routine: false };
-  const off = { ...on, askBeforeApps: false };
   const read = riskOf('calendar');
   const share = riskOf('file_action', { do: 'share' });
   const del = { risk: 'delete', app: 'Files' } as const;
@@ -207,6 +294,40 @@ describe('the gate in use', () => {
     await tap('deny');
     await p;
     expect(approvals().approvalWaiting()).toBe(false);
+  });
+  it('a reminder is a proposal: nothing runs until OK, with the setting off too', async () => {
+    mockAsk = false;
+    const p = approvals().gateTool('reminder', { what: 'call Jo', when: 'tomorrow at 9' }, {});
+    await flush();
+    expect(card()!.approval).toMatchObject({ tool: 'reminder', propose: true });
+    expect(card()!.actions?.map((a) => a.label)).toEqual(['OK', 'Cancel']);
+    expect(await tap('allow')).toBe(true);
+    expect(await p).toMatchObject({ ok: true });
+  });
+  it('a declined proposal is not done', async () => {
+    const p = approvals().gateTool('alarm', { do: 'set', time: '07:00' }, {});
+    await flush();
+    await tap('deny');
+    expect(await p).toMatchObject({ ok: false, text: 'Okay, I didn’t do that.' });
+  });
+  it('a routine run and an allowed request go through a proposal', async () => {
+    expect(await approvals().gateTool('reminder', { what: 'x' }, { routine: true })).toMatchObject({
+      ok: true,
+    });
+    expect(card()).toBeFalsy();
+  });
+  it('directions to another person’s home wait for a tap, with a caution', async () => {
+    const p = approvals().confirmHome('Sam', '12 Elm Road');
+    await flush();
+    const c = card()!;
+    expect(c.approval).toMatchObject({ tool: 'navigate', propose: true, app: 'Maps' });
+    expect(c.text).toContain('another person’s home');
+    await tap('allow');
+    expect(await p).toBe(true);
+    const q = approvals().confirmHome('Sam', '12 Elm Road');
+    await flush();
+    await tap('deny');
+    expect(await q).toBe(false);
   });
   it('a card taken away without a tap stops the waiting too', async () => {
     const p = approvals().gateTool('smart_home', { do: 'on', value: '' }, {});
