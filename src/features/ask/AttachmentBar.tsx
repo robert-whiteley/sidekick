@@ -1,6 +1,6 @@
 import { Image, ScrollView, Share, StyleSheet, View } from 'react-native';
 
-import { t } from '@/i18n';
+import { currentLanguage, t } from '@/i18n';
 import { type Attachment } from '@/engine/shared-doc-logic';
 import {
   AppText,
@@ -160,7 +160,9 @@ export function ComposerAttachments(props: {
               size={16}
               style={s.remove}
               onPress={() => props.onRemove(c.key)}
-              accessibilityLabel={t('Remove {label}', { label: t(c.label) })}
+              accessibilityLabel={t('Remove {label}', {
+                label: currentLanguage() === 'en' ? t(c.label).toLowerCase() : t(c.label),
+              })}
             />
           </View>
         ) : (
