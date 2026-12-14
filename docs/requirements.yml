@@ -1478,6 +1478,16 @@ requirements:
       - 'PR #305'
       - 'PR #310'
       - 'test: __tests__/frames-fast-test.ts'
+  - id: app-look-ocr-frame
+    req: 'A camera look reads the text of a real, upright frame whatever the frame source; an OCR read that did not run is never taken for "no text"'
+    source: '2026-12-14 (phone test: "what does the sign say" answered "no visible text on a sign" four times on the replay feed, text read 4 ms)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/frame-ocr-test.ts'
+      - 'file: src/engine/photo-ocr.ts'
+    device: 'docs/retest/fix-look-ocr-1214b.md: 1, 2, 3'
+    note: 'Cause found in code: the sorter starts the read of the frame (camera-view.ts) and the answer took that read as it was, a failed one included (it was swallowed without a log), so the answer had no text in 4 ms. Not proven to be the only cause of the phone failure: the picture model saw the same frame and also found no sign, so the frame itself may be small (ring frames are 768 px) or off; the new [ocr] line (frame size, lines, characters) settles it on the next run.'
   - id: app-vid-recall
     req: 'Instant recall of anything seen with the photo or clip of the moment ("where did I leave my keys", when last seen, how many, what a sign said)'
     source: '2026-12-05T18:53:52Z'
