@@ -292,6 +292,25 @@ test('a request that stands alone is sorted without the last exchange', async ()
   expect(r.decision).toEqual({ kind: 'answer', memory: true });
 });
 
+test('the list of recent things goes with a reply to the last exchange, not a request of its own', async () => {
+  const previous = { q: 'Capital of Peru?', a: 'Lima.' };
+  const recent =
+    'Recent in this chat, newest first:\n1. answer, 1 min ago: asked "Capital of Peru?"\n';
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'B' }).mockResolvedValueOnce({ text: 'answer' });
+  await decideRequest('Who wrote Hamlet?', { previous, recent });
+  expect(mockAsk.mock.calls[1][0]).not.toContain('Recent in this chat');
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'A' }).mockResolvedValueOnce({ text: 'answer' });
+  await decideRequest('and Chile?', { previous, recent });
+  expect(mockAsk.mock.calls[1][0]).toContain('Recent in this chat');
+  // No exchange before it, so no reply pass: the list is all there is to read "that" against.
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'answer' });
+  await decideRequest('translate that', { recent });
+  expect(mockAsk.mock.calls[0][0]).toContain('Recent in this chat');
+});
+
 test('with no recent exchange there is no reply pass', async () => {
   mockAsk.mockClear();
   mockAsk.mockResolvedValueOnce({ text: 'answer' });
