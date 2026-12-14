@@ -1388,8 +1388,20 @@ async function toolOutcome(
           birthday: str(a.birthday),
         }),
       };
-    case 'contact_number':
-      return { kind: 'plan', plan: await contactNumber(str(a.name)) };
+    case 'contact_number': {
+      const plan = await contactNumber(str(a.name));
+      // No contact has it: a number the user told Sidekick to remember ("the plumber is Dan,
+      // 07700 900123") is in the saved facts and notes, so the answer looks there (Pixel 5, 14 Dec:
+      // "what is the plumber's number" said only that no contact matched).
+      if (plan.kind === 'reply') {
+        const { hasContactNumber } =
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          require('@/memory/sources') as typeof import('@/memory/sources');
+        if (!(await hasContactNumber(str(a.name)).catch(() => true)))
+          return { kind: 'answer', data: `${plan.text}\n`, withMemory: true };
+      }
+      return { kind: 'plan', plan };
+    }
     case 'change_contact':
     case 'delete_contact': {
       // Never from a routine: the card needs the user.

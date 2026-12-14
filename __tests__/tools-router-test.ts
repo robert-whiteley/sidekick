@@ -28,6 +28,10 @@ jest.mock('@/engine/sandbox', () => ({ runCode: (c: string) => mockRunCode(c) })
 jest.mock('@/engine/interpreter', () => ({ openInterpreter: jest.fn(() => 'Interpreting') }));
 jest.mock('@/engine/actions', () => ({
   planIntent: jest.fn(),
+  contactNumber: jest.fn(async (n: string) => ({
+    kind: 'reply',
+    text: `I couldn't find a phone number for ${n} in your contacts.`,
+  })),
   readCalendar: jest.fn(),
   planTelephony: jest.fn(),
   moveEventTo: jest.fn(),
@@ -35,6 +39,8 @@ jest.mock('@/engine/actions', () => ({
   scheduleDraft: (plan: { kind: string; draft?: object } | null, at: number) =>
     plan?.kind === 'draft' ? { kind: 'draft', draft: { ...plan.draft, scheduledAt: at } } : plan,
 }));
+const mockHasNumber = jest.fn(async (_n: string) => false);
+jest.mock('@/memory/sources', () => ({ hasContactNumber: (n: string) => mockHasNumber(n) }));
 jest.mock('@/integrations/share', () => ({ resolveAttach: jest.fn() }));
 jest.mock('@/integrations/contacts', () => ({
   findContact: jest.fn(async () => null),
@@ -616,6 +622,24 @@ describe('running a tool', () => {
       tool: 'message',
       args: { to: 'Sam Lee.', text: 'I am late' },
     });
+  });
+
+  it('a number no contact has is looked for in what I asked to remember', async () => {
+    const r = await runTool(
+      'contact_number',
+      { name: 'Dan' },
+      "what is the plumber's number",
+      quiet,
+      NOW,
+    );
+    expect(r).toEqual({
+      kind: 'answer',
+      data: "I couldn't find a phone number for Dan in your contacts.\n",
+      withMemory: true,
+    });
+    mockHasNumber.mockResolvedValueOnce(true);
+    const found = await runTool('contact_number', { name: 'Dan' }, "Dan's number", quiet, NOW);
+    expect(found?.kind).toBe('plan');
   });
 
   it("a shared contact's number goes into the text", async () => {
