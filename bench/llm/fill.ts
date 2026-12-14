@@ -10,6 +10,7 @@ import {
   fillPrompt,
   fillRetryPrompt,
   withFirstArgs,
+  repairArgs,
   parseFillReply,
   splitSharedContact,
   fillTokens,
@@ -734,7 +735,9 @@ test('fill', async () => {
         if (split) call.args = split;
       }
       const v = validateCall(call, [it.spec]);
-      return v.ok ? { reply, error: '', args: v.args } : { reply, error: v.error, args: call.args };
+      return v.ok
+        ? { reply, error: '', args: repairArgs(it.spec.name, it.q, v.args) }
+        : { reply, error: v.error, args: call.args };
     };
     let r = await tryOnce(fillPrompt(it.q, now, it.spec, it.previous));
     const first = r.error;
@@ -750,7 +753,9 @@ test('fill', async () => {
           (r as { args?: Record<string, unknown> }).args,
         );
         const v = validateCall({ tool: it.spec.name, args: merged }, [it.spec]);
-        r = v.ok ? { reply: r.reply, error: '', args: v.args } : { ...r, args: merged };
+        r = v.ok
+          ? { reply: r.reply, error: '', args: repairArgs(it.spec.name, it.q, v.args) }
+          : { ...r, args: merged };
       }
     }
     // A valid call with another value than the request means (where_now for "the nearest

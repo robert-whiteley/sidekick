@@ -2511,6 +2511,10 @@ async function answerRequest(
     );
   // The photo's exact text (OCR, ~1 s) helps the model read numbers and names right.
   if (image) status('Reading the text in the picture…');
+  // The model loads while the text is read (when it was unloaded: both took seconds, one after the other).
+  const modelReady = SidekickNative.llmIsLoaded()
+    ? null
+    : (status('Loading the model…'), ensureLlm().catch(() => {})); // a failure is reported by the question itself
   const [ocrText, codes] = await Promise.all([
     photoTextOrNull(image),
     photoNow ? scanCodes(photoNow) : Promise.resolve([]),
@@ -2518,10 +2522,7 @@ async function answerRequest(
   if (lookNow) stages.mark('text read');
   // The slow steps get their own lines (the chat counts their seconds): loading the model again,
   // and the model looking at the picture (on the iPhone's CPU, tens of seconds).
-  if (!SidekickNative.llmIsLoaded()) {
-    status('Loading the model…');
-    await ensureLlm().catch(() => {}); // a failure is reported by the question itself
-  }
+  await modelReady;
   if (image) status('Looking at the picture…');
   // A QR code or barcode in the photo: its content for the model, and a card with its buttons.
   if (codes.length) postCodeCards(codes);
