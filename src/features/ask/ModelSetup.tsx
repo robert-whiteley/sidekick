@@ -27,8 +27,12 @@ export function ModelSetup({ onReady }: { onReady: () => void }) {
     setError('');
     try {
       for (const [i, f] of files.entries()) {
-        await downloadFile(f, (t, fr) => {
-          setStatus(files.length > 1 ? `File ${i + 1} of ${files.length}: ${t}` : t);
+        await downloadFile(f, (msg, fr) => {
+          setStatus(
+            files.length > 1
+              ? t('File {i} of {n}: {status}', { i: i + 1, n: files.length, status: msg })
+              : msg,
+          );
           setFraction(fr);
         });
       }
@@ -48,14 +52,16 @@ export function ModelSetup({ onReady }: { onReady: () => void }) {
   );
   return (
     <View style={styles.card}>
-      <AppText variant="title">One-time setup</AppText>
+      <AppText variant="title">{t('One-time setup')}</AppText>
       <AppText>
-        Sidekick downloads its AI once ({size}, best on Wi-Fi), then runs on this phone.
+        {t('Sidekick downloads its AI once ({size}, best on Wi-Fi), then runs on this phone.', {
+          size,
+        })}
       </AppText>
       {busy ? (
         <>
-          <ProgressBar fraction={fraction} label="Download progress" />
-          <AppText>{status || 'Starting…'}</AppText>
+          <ProgressBar fraction={fraction} label={t('Download progress')} />
+          <AppText>{status || t('Starting…')}</AppText>
         </>
       ) : (
         <Button title={t('Download')} variant="filled" block onPress={() => void start()} />

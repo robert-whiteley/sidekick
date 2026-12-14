@@ -1037,6 +1037,708 @@ const table: Record<string, string> = {
     'Verwende ein App-Passwort, das du auf der Sicherheitsseite deines Mail-Kontos erstellt hast, nicht dein Hauptpasswort. Für eingehende Mail wird Port 993 (SSL/TLS) verwendet, außer du gibst einen anderen an, etwa imap.example.org:993; ausgehend wird 465 verwendet, oder füge :587 für STARTTLS hinzu.',
   'User name': 'Benutzername',
   'your email address': 'deine E-Mail-Adresse',
+  '(auto)': '(automatisch)',
+  '1 file': '1 Datei',
+  '1 hour': '1 Stunde',
+  '1 message is waiting its turn.': '1 Nachricht wartet.',
+  '1 message, up to the latest.': '1 Nachricht, bis zur neuesten.',
+  '1 minute': '1 Minute',
+  '1 minute ago': 'vor 1 Minute',
+  '1 photo': '1 Foto',
+  'A document, spreadsheet, picture, recording, video or any file to ask about':
+    'Ein Dokument, eine Tabelle, ein Bild, eine Aufnahme, ein Video oder irgendeine Datei, zu der du fragen möchtest',
+  'A message can carry up to {n} photos and files.':
+    'Eine Nachricht kann bis zu {n} Fotos und Dateien enthalten.',
+  'About “{subject}”': 'Zu „{subject}“',
+  'Adding in {n} s': 'Hinzufügen in {n} s',
+  'Allow the camera to capture.': 'Erlaube der Kamera die Aufnahme.',
+  'Answer ready': 'Antwort bereit',
+  'Answer: {text}': 'Antwort: {text}',
+  'Answered in {n} s': 'Beantwortet in {n} s',
+  'As a PDF': 'Als PDF',
+  'As text': 'Als Text',
+  'Ask anything, or tap the camera.': 'Frag mich etwas oder tippe auf die Kamera.',
+  'Asked Sidekick': 'Sidekick gefragt',
+  'Asking about the part you picked': 'Frage zum gewählten Ausschnitt',
+  'Asking about the shared picture': 'Frage zum geteilten Bild',
+  'Asking about your screen': 'Frage zu deinem Bildschirm',
+  'Asking about your screen (text only)': 'Frage zu deinem Bildschirm (nur Text)',
+  'At {time}': 'Bei {time}',
+  'Attached: {name}': 'Angehängt: {name}',
+  'Back camera': 'Rückkamera',
+  Call: 'Anrufen',
+  'Calling in {n} s': 'Anruf in {n} s',
+  'Camera memory is off': 'Kameragedächtnis ist aus',
+  'Camera permission is needed.': 'Die Kameraberechtigung wird benötigt.',
+  Cancelled: 'Abgebrochen',
+  'Captured · keep holding to add a voice note':
+    'Aufgenommen · weiter halten, um eine Sprachnotiz hinzuzufügen',
+  Copied: 'Kopiert',
+  Copy: 'Kopieren',
+  "Couldn't connect. Check your internet and try again.":
+    'Keine Verbindung. Prüfe dein Internet und versuche es erneut.',
+  "Couldn't cut that part out.": 'Dieser Ausschnitt ließ sich nicht herausschneiden.',
+  "Couldn't hear you. {reason}": 'Ich konnte dich nicht hören. {reason}',
+  "Couldn't keep that.": 'Das ließ sich nicht speichern.',
+  "Couldn't open the file picker.": 'Die Dateiauswahl ließ sich nicht öffnen.',
+  "Couldn't read the screen (the app on screen may block it, or Read the screen text is off in Settings).":
+    'Der Bildschirm ließ sich nicht lesen (die App auf dem Bildschirm blockiert es vielleicht, oder „Bildschirmtext lesen“ ist in den Einstellungen aus).',
+  "Couldn't save the sheet.": 'Die Tabelle ließ sich nicht speichern.',
+  "Couldn't save. {reason}": 'Speichern fehlgeschlagen. {reason}',
+  "Couldn't start listening. {reason}": 'Zuhören ließ sich nicht starten. {reason}',
+  "Couldn't start the live camera.": 'Die Live-Kamera ließ sich nicht starten.',
+  "Couldn't take the photo. {reason}": 'Das Foto ließ sich nicht aufnehmen. {reason}',
+  "Couldn't take the video. {reason}": 'Das Video ließ sich nicht aufnehmen. {reason}',
+  'Delete this exchange?': 'Diesen Austausch löschen?',
+  'Delete this moment?': 'Diesen Moment löschen?',
+  'Deleted that moment.': 'Moment gelöscht.',
+  'Deleted. The chat’s summary is being written again without it.':
+    'Gelöscht. Die Zusammenfassung des Chats wird ohne diesen Teil neu geschrieben.',
+  'Deleted. The chat’s summary was cleared, as it could have held it.':
+    'Gelöscht. Die Zusammenfassung des Chats wurde geleert, da sie es enthalten haben könnte.',
+  "Didn't work": 'Hat nicht geklappt',
+  Document: 'Dokument',
+  'E-book': 'E-Book',
+  'Earlier conversation': 'Frühere Unterhaltung',
+  Editing: 'Bearbeiten',
+  'Editing a queued message: it waits until you send.':
+    'Eine wartende Nachricht wird bearbeitet: Sie wartet, bis du sendest.',
+  'Editing your last question: sending replaces it and its answer.':
+    'Deine letzte Frage wird bearbeitet: Beim Senden ersetzt sie die Frage und ihre Antwort.',
+  'Email it': 'Per E-Mail senden',
+  File: 'Datei',
+  'File {i} of {n}: {status}': 'Datei {i} von {n}: {status}',
+  'From earlier in this chat, {day}: {quote}. Go to it':
+    'Von früher in diesem Chat, {day}: {quote}. Dorthin springen',
+  'From your memory · {label}': 'Aus deinem Gedächtnis · {label}',
+  'Front camera': 'Frontkamera',
+  'Getting ready, sends by itself': 'Wird vorbereitet, wird von selbst gesendet',
+  'How can I help?': 'Wie kann ich helfen?',
+  'I couldn’t make the file.': 'Ich konnte die Datei nicht erstellen.',
+  'I couldn’t read that to answer. Try sending it again.':
+    'Ich konnte das nicht lesen, um zu antworten. Versuche, es erneut zu senden.',
+  "I didn't catch that.": 'Das habe ich nicht verstanden.',
+  "I stopped to listen, but didn't catch what you said. Please say it again.":
+    'Ich habe angehalten, um zuzuhören, aber nicht verstanden, was du gesagt hast. Sag es bitte noch einmal.',
+  'Instructions only: nothing around you is transcribed; say “Sidekick …” or hold the mic.':
+    'Nur Anweisungen: Nichts um dich herum wird mitgeschrieben; sage „Sidekick …“ oder halte das Mikrofon gedrückt.',
+  'Interrupted — check before trying again.':
+    'Unterbrochen – prüfe das, bevor du es erneut versuchst.',
+  'It waits until this answer is finished': 'Es wartet, bis diese Antwort fertig ist',
+  'Keep it': 'Behalten',
+  'Let go to send, slide away to keep': 'Loslassen zum Senden, wegschieben zum Behalten',
+  'Let go when done': 'Loslassen, wenn du fertig bist',
+  'Listen is on with Instructions only: I wait for {wake} and nothing else around you is written down or kept. {ask}':
+    'Zuhören ist an, nur für Anweisungen: Ich warte auf {wake}, und nichts sonst um dich herum wird aufgeschrieben oder behalten. {ask}',
+  'Listen is on: I write down what is said around you and keep it, with short notes of each conversation, in Memory (the menu at the top left). {ask} Anything else you say is kept, not answered.':
+    'Zuhören ist an: Ich schreibe auf, was um dich herum gesagt wird, und behalte es mit kurzen Notizen zu jedem Gespräch im Gedächtnis (Menü oben links). {ask} Alles andere, was du sagst, wird gespeichert, aber nicht beantwortet.',
+  'Listen is on: what is said around you is shown here as it is heard, but not kept. {ask} Anything else you say is not answered.':
+    'Zuhören ist an: Was um dich herum gesagt wird, wird hier angezeigt, sobald es gehört wird, aber nicht gespeichert. {ask} Alles andere, was du sagst, wird nicht beantwortet.',
+  'Listening paused. Tap to resume.': 'Zuhören pausiert. Tippe zum Fortsetzen.',
+  'Listening {time}': 'Zuhören {time}',
+  'Listening, tap when done': 'Ich höre zu, tippe, wenn du fertig bist',
+  'Listening. {hint}': 'Ich höre zu. {hint}',
+  'Long-press to select text': 'Lange drücken, um Text auszuwählen',
+  'Look it up online': 'Online nachschlagen',
+  'Microphone permission is needed.': 'Die Mikrofonberechtigung wird benötigt.',
+  'New conversation, {gap}': 'Neue Unterhaltung, {gap}',
+  Next: 'Als Nächstes',
+  'No screenshot to save (the app on screen may block them).':
+    'Kein Screenshot zum Speichern (die App auf dem Bildschirm blockiert sie vielleicht).',
+  'Not keeping video: storage is low. {cam}':
+    'Video wird nicht gespeichert: Speicherplatz ist knapp. {cam}',
+  'Nothing heard yet.': 'Noch nichts gehört.',
+  'Nothing you say here is saved.': 'Nichts, was du hier sagst, wird gespeichert.',
+  Notification: 'Benachrichtigung',
+  'Off the record: nothing is saved. Leave it to save photos.':
+    'Vertraulich: Nichts wird gespeichert. Verlasse den Modus, um Fotos zu speichern.',
+  Offline: 'Offline',
+  'Offline · no internet': 'Offline · kein Internet',
+  'Offline: answers come only from this phone. Tap to allow online lookup.':
+    'Offline: Antworten kommen nur von diesem Handy. Tippe, um Online-Suche zu erlauben.',
+  'Offline: no internet. Answers come only from this phone.':
+    'Offline: kein Internet. Antworten kommen nur von diesem Handy.',
+  'One-time setup': 'Einmalige Einrichtung',
+  Online: 'Online',
+  'Online: questions may be looked up on Wikipedia and DuckDuckGo. Tap to go offline.':
+    'Online: Fragen dürfen bei Wikipedia und DuckDuckGo nachgeschlagen werden. Tippe, um offline zu gehen.',
+  'Only hear what I say to Sidekick': 'Nur hören, was ich zu Sidekick sage',
+  'Open saved facts': 'Gespeicherte Fakten öffnen',
+  'Open {title}': '{title} öffnen',
+  'Opening the browser…': 'Browser wird geöffnet …',
+  'Opening the file…': 'Datei wird geöffnet …',
+  'Opens in your browser': 'Öffnet sich in deinem Browser',
+  'Opens your email app with a draft saying the reason and what was asked for. You can change it before sending; the picture isn’t attached. Reports help make the picture tool safer.':
+    'Öffnet deine E-Mail-App mit einem Entwurf, der den Grund und die Anfrage nennt. Du kannst ihn vor dem Senden ändern; das Bild wird nicht angehängt. Meldungen helfen, das Bildwerkzeug sicherer zu machen.',
+  PDF: 'PDF',
+  'PDF · {name}': 'PDF · {name}',
+  'Pause when done': 'Pause, wenn du fertig bist',
+  'Paused while the phone is locked': 'Pausiert, solange das Handy gesperrt ist',
+  'Paused. {cam} is not filming': 'Pausiert. {cam} filmt nicht',
+  'Person {n}': 'Person {n}',
+  'Photo {name}': 'Foto {name}',
+  Picture: 'Bild',
+  'Picture Sidekick drew': 'Bild, das Sidekick gezeichnet hat',
+  'Picture from {time}': 'Bild von {time}',
+  'Play video {name}': 'Video {name} abspielen',
+  'Play video {name}, {length}': 'Video {name} abspielen, {length}',
+  Queued: 'In der Warteschlange',
+  'Reading the recording': 'Aufnahme wird gelesen',
+  'Reading the screen…': 'Bildschirm wird gelesen …',
+  'Reading the video': 'Video wird gelesen',
+  'Reading {name}…': '{name} wird gelesen …',
+  'Reading {name}… {pct}%': '{name} wird gelesen … {pct} %',
+  'Reading… {pct}%': 'Wird gelesen … {pct} %',
+  Recording: 'Aufnahme',
+  'Recording · {name}': 'Aufnahme · {name}',
+  'Remove {label}': '{label} entfernen',
+  'Report this picture': 'Dieses Bild melden',
+  'Routine: {name}': 'Routine: {name}',
+  'Saved photo': 'Foto gespeichert',
+  'Saved photo with note: “{note}”': 'Foto mit Notiz gespeichert: „{note}“',
+  'Saved screenshot': 'Screenshot gespeichert',
+  'Scheduling in {n} s': 'Planung in {n} s',
+  Screen: 'Bildschirm',
+  'Search the web in your browser': 'Im Browser im Web suchen',
+  'Search with Google Lens': 'Mit Google Lens suchen',
+  'Selected text · {text}': 'Ausgewählter Text · {text}',
+  'Send now': 'Jetzt senden',
+  'Send the report?': 'Meldung senden?',
+  'Sending in {n} s': 'Senden in {n} s',
+  'Share as PDF': 'Als PDF teilen',
+  'Share as a Word file': 'Als Word-Datei teilen',
+  'Share chat from here': 'Chat ab hier teilen',
+  'Share the PDF anyway': 'Trotzdem als PDF teilen',
+  'Share {name}': '{name} teilen',
+  'Shared to Sidekick. Keep it to ask about later?':
+    'Mit Sidekick geteilt. Behalten, um später dazu zu fragen?',
+  'Show what is heard, here': 'Zeigen, was gehört wird, hier',
+  'Show {n} more': '{n} weitere anzeigen',
+  'Shows what was said before': 'Zeigt, was vorher gesagt wurde',
+  "Sidekick couldn't read or save that just now. Try again.":
+    'Sidekick konnte das gerade nicht lesen oder speichern. Versuche es erneut.',
+  'Sidekick downloads its AI once ({size}, best on Wi-Fi), then runs on this phone.':
+    'Sidekick lädt seine KI einmalig herunter ({size}, am besten per WLAN) und läuft dann auf diesem Handy.',
+  'Sidekick needs your permission for that. You can allow it in Settings.':
+    'Sidekick braucht dafür deine Erlaubnis. Du kannst sie in den Einstellungen erteilen.',
+  Slides: 'Folien',
+  'Slowed down to save battery': 'Gedrosselt, um Akku zu sparen',
+  'Slowed down: the phone is short of memory': 'Gedrosselt: Dem Handy fehlt Arbeitsspeicher',
+  'Slowed down: the phone is warm': 'Gedrosselt: Das Handy ist warm',
+  'Some letters here can’t be shown in a PDF made on the phone (they would show as “?”). A Word file keeps every script.':
+    'Einige Buchstaben hier lassen sich in einer auf dem Handy erstellten PDF nicht darstellen (sie erscheinen als „?“). Eine Word-Datei behält jede Schrift.',
+  'Something went wrong answering that. Try again.':
+    'Beim Beantworten ist etwas schiefgelaufen. Versuche es erneut.',
+  'Something went wrong. Try again.': 'Etwas ist schiefgelaufen. Versuche es erneut.',
+  'Sorry, looking at the picture took too long on this phone, so I stopped. Please try again, or ask about the text in it.':
+    'Entschuldigung, das Ansehen des Bildes dauerte auf diesem Handy zu lange, deshalb habe ich abgebrochen. Versuche es bitte erneut oder frage nach dem Text darin.',
+  'Sorry, that took too long on this phone, so I stopped. Please try again.':
+    'Entschuldigung, das dauerte auf diesem Handy zu lange, deshalb habe ich abgebrochen. Versuche es bitte erneut.',
+  'Sources · {n}': 'Quellen · {n}',
+  Spreadsheet: 'Tabelle',
+  'Stopped.': 'Gestoppt.',
+  'Stops listening and asks what you said':
+    'Beendet das Zuhören und fragt nach dem, was du gesagt hast',
+  'Stops listening and sends what you said': 'Beendet das Zuhören und sendet, was du gesagt hast',
+  'Stops listening and sends what you said. It waits until this answer is finished.':
+    'Beendet das Zuhören und sendet, was du gesagt hast. Es wartet, bis diese Antwort fertig ist.',
+  'Stops listening. Your words stay in the box to edit or send.':
+    'Beendet das Zuhören. Deine Worte bleiben im Feld, zum Bearbeiten oder Senden.',
+  'Stops the answer being written': 'Stoppt das Schreiben der Antwort',
+  'Subject: {subject}': 'Betreff: {subject}',
+  Talk: 'Sprechen',
+  'Tap Send when done': 'Tippe auf Senden, wenn du fertig bist',
+  'Tap the mic when done': 'Tippe auf das Mikrofon, wenn du fertig bist',
+  'Tap to stop reading aloud. Long-press to select text':
+    'Tippen, um das Vorlesen zu stoppen. Lange drücken, um Text auszuwählen',
+  'Tap to talk, then tap Send. Or hold to talk and let go to send.':
+    'Tippe zum Sprechen, dann auf Senden. Oder halte zum Sprechen und lasse zum Senden los.',
+  'Tell the developer this picture is harmful or wrong':
+    'Dem Entwickler melden, dass dieses Bild schädlich oder falsch ist',
+  Text: 'Text',
+  'That app is no longer waiting for the text. Copy it instead.':
+    'Diese App wartet nicht mehr auf den Text. Kopiere ihn stattdessen.',
+  "The AI didn't load. {reason}": 'Die KI wurde nicht geladen. {reason}',
+  'The answer is in Sidekick on your phone.': 'Die Antwort ist in Sidekick auf deinem Handy.',
+  'The photo that would be sent to Google Lens': 'Das Foto, das an Google Lens gesendet würde',
+  'The picture, the video of it and what was written down about it are removed from this phone.':
+    'Das Bild, das Video dazu und alles, was darüber notiert wurde, werden von diesem Handy entfernt.',
+  'The question and its answer leave the chat and memory.':
+    'Die Frage und ihre Antwort verschwinden aus dem Chat und dem Gedächtnis.',
+  'The question and its answer leave the chat and memory. If the chat’s running summary held it, the summary is written again from what is left.':
+    'Die Frage und ihre Antwort verschwinden aus dem Chat und dem Gedächtnis. Falls die laufende Zusammenfassung des Chats sie enthielt, wird sie aus dem Rest neu geschrieben.',
+  'The video file is no longer on this phone, so it can’t be played here.':
+    'Die Videodatei ist nicht mehr auf diesem Handy und kann hier nicht abgespielt werden.',
+  "There isn't enough room on this phone. Free some space, then try again.":
+    'Auf diesem Handy ist nicht genug Platz. Schaffe etwas Platz und versuche es erneut.',
+  'Thought {n} s': '{n} s nachgedacht',
+  'To ask me something, say {wake} first, or use the mic or the keyboard.':
+    'Um mir etwas zu sagen, sage zuerst {wake} oder nutze das Mikrofon oder die Tastatur.',
+  'To: {recipients}': 'An: {recipients}',
+  Today: 'Heute',
+  'Transcribing…': 'Wird transkribiert …',
+  'Turning it into text on this phone… {pct}%. You can leave the app; it carries on.':
+    'Wird auf diesem Handy in Text umgewandelt … {pct} %. Du kannst die App verlassen; es läuft weiter.',
+  'Turning its speech into text on this phone… {pct}%. You can leave the app; it carries on.':
+    'Die Sprache wird auf diesem Handy in Text umgewandelt … {pct} %. Du kannst die App verlassen; es läuft weiter.',
+  'USB camera': 'USB-Kamera',
+  'Version {i} of {n}': 'Version {i} von {n}',
+  'Video still': 'Videostandbild',
+  'Video · {name}': 'Video · {name}',
+  'Voice chat ended: I heard nothing.': 'Sprach-Chat beendet: Ich habe nichts gehört.',
+  'Voice {id}': 'Stimme {id}',
+  'Waiting for internet: sends by itself': 'Wartet auf Internet: wird von selbst gesendet',
+  'Watching. {cam}': 'Beobachtet. {cam}',
+  'Web page': 'Webseite',
+  'Web page · {name}': 'Webseite · {name}',
+  'What is wrong with it?': 'Was stimmt damit nicht?',
+  'Word document': 'Word-Dokument',
+  Yesterday: 'Gestern',
+  'Your note': 'Deine Notiz',
+  Zip: 'Zip',
+  'a video link': 'einen Videolink',
+  'answered in {n} s': 'in {n} s beantwortet',
+  'at {time}': 'um {time}',
+  'just now': 'gerade eben',
+  'low {temp}': 'Tiefst {temp}',
+  'not saved': 'nicht gespeichert',
+  'not sent': 'nicht gesendet',
+  'yesterday at {time}': 'gestern um {time}',
+  '{action} in {app}': '{action} in {app}',
+  '{a} and {b}': '{a} und {b}',
+  '{day} at {time}': '{day} um {time}',
+  '{error} Close it with the ✕ to ask about something else.':
+    '{error} Schließe es mit dem ✕, um etwas anderes zu fragen.',
+  '{hours} {minutes} later': '{hours} {minutes} später',
+  '{h} h later': '{h} Std. später',
+  '{h} h {m} min later': '{h} Std. {m} Min. später',
+  '{i} of {n} · {question}': '{i} von {n} · {question}',
+  '{label} attached': '{label} angehängt',
+  '{label}, available in a moment': '{label}, gleich verfügbar',
+  '{label}. Hide the sources': '{label}. Quellen ausblenden',
+  '{label}. Show the sources': '{label}. Quellen anzeigen',
+  '{lens} camera': '{lens}-Kamera',
+  '{n} files': '{n} Dateien',
+  '{n} hours': '{n} Stunden',
+  '{n} messages are waiting their turn.': '{n} Nachrichten warten.',
+  '{n} messages, up to the latest.': '{n} Nachrichten, bis zur neuesten.',
+  '{n} min ago': 'vor {n} Min.',
+  '{n} min later': '{n} Min. später',
+  '{n} minutes': '{n} Minuten',
+  '{n} minutes ago': 'vor {n} Minuten',
+  '{reason}. {cam}': '{reason}. {cam}',
+  '{span} later': '{span} später',
+  '{status} · {n} s': '{status} · {n} s',
+  '{type} · {name}': '{type} · {name}',
+  '{who}, {when}: {text}': '{who}, {when}: {text}',
+  '…and {n} more': '… und {n} weitere',
+  'Listening for “{phrase}”': 'Ich höre auf „{phrase}“',
+  '24 more European languages heard and translated into English (0.5 GB on Wi-Fi).':
+    '24 weitere europäische Sprachen werden gehört und ins Englische übersetzt (0,5 GB per WLAN).',
+  '480p video (about 0.27 GB an hour) and fewer frames, for longer on one charge.':
+    '480p-Video (etwa 0,27 GB pro Stunde) und weniger Bilder, für längere Laufzeit pro Ladung.',
+  'A SearXNG address (https) used for online lookups; empty for none.':
+    'Eine SearXNG-Adresse (https) für Online-Suchen; leer für keine.',
+  'A Sidekick keyboard with a microphone: tap it and speak to type in any app (switched on in the phone’s keyboard settings).':
+    'Eine Sidekick-Tastatur mit Mikrofon: Tippe darauf und sprich, um in jeder App zu schreiben (in den Tastatureinstellungen des Handys aktivieren).',
+  'A backup of everything, to your Google Drive.': 'Ein Backup von allem auf dein Google Drive.',
+  'A card asks first each time Sidekick reads or uses another app or phone function; sending, sharing or deleting always asks, even when this is off.':
+    'Eine Karte fragt jedes Mal zuerst, wenn Sidekick eine andere App oder Telefonfunktion liest oder nutzt; Senden, Teilen oder Löschen fragt immer, auch wenn dies aus ist.',
+  'A light tick on send, cancel and when listening starts.':
+    'Ein leichtes Tippen beim Senden, Abbrechen und wenn das Zuhören beginnt.',
+  'A plugged-in USB camera or the phone camera.':
+    'Eine angeschlossene USB-Kamera oder die Handykamera.',
+  'A read-only copy of your contacts, for numbers and naming voices.':
+    'Eine schreibgeschützte Kopie deiner Kontakte, für Nummern und zum Benennen von Stimmen.',
+  'A searchable memory copy of events; asking about your calendar works without it.':
+    'Eine durchsuchbare Gedächtniskopie der Termine; Fragen zu deinem Kalender funktionieren auch ohne sie.',
+  'A shortcut with that name in the Shortcuts app':
+    'Ein Kurzbefehl mit diesem Namen in der Kurzbefehle-App',
+  'Add a folder (the folder picker opens) or remove one by name.':
+    'Einen Ordner hinzufügen (die Ordnerauswahl öffnet sich) oder einen per Namen entfernen.',
+  'Add a photo folder (the folder picker opens) or remove one by name.':
+    'Einen Fotoordner hinzufügen (die Ordnerauswahl öffnet sich) oder einen per Namen entfernen.',
+  'Add and change events': 'Termine hinzufügen und ändern',
+  'Add files (the file picker opens) or remove one by name.':
+    'Dateien hinzufügen (die Dateiauswahl öffnet sich) oder eine per Namen entfernen.',
+  'Add the Ask Sidekick tile.': 'Die Kachel „Sidekick fragen“ hinzufügen.',
+  'Add the Sidekick widget.': 'Das Sidekick-Widget hinzufügen.',
+  'Add the place you are at now, or remove one by name.':
+    'Den Ort hinzufügen, an dem du gerade bist, oder einen per Namen entfernen.',
+  'After a 5 s countdown, at once, or ask first.': 'Nach 5 s Countdown, sofort oder erst fragen.',
+  'After you tap the mic, stop listening when you pause for a few seconds.':
+    'Nach dem Tippen auf das Mikrofon wird das Zuhören beendet, wenn du ein paar Sekunden pausierst.',
+  'Alarms and timers': 'Wecker und Timer',
+  'All memories, people, facts, photos, video, settings and models.':
+    'Alle Erinnerungen, Personen, Fakten, Fotos, Videos, Einstellungen und Modelle.',
+  'An encrypted backup file to keep, and restoring from one.':
+    'Eine verschlüsselte Backup-Datei zum Aufbewahren und das Wiederherstellen daraus.',
+  'An iPhone doesn’t let an app read the sound of another app or of a call, so I can’t subtitle what the phone is playing. Live captions can show what the microphone hears, so play it out loud next to the phone.':
+    'Ein iPhone erlaubt einer App nicht, den Ton einer anderen App oder eines Anrufs zu lesen, daher kann ich nicht untertiteln, was das Handy abspielt. Live-Untertitel können zeigen, was das Mikrofon hört, spiele es also laut neben dem Handy ab.',
+  'Android asks before Sidekick may read what the phone is playing. You said no, so subtitles are off. Tap Start to be asked again.':
+    'Android fragt, bevor Sidekick lesen darf, was das Handy abspielt. Du hast Nein gesagt, daher sind die Untertitel aus. Tippe auf Start, um erneut gefragt zu werden.',
+  'Android gives the phone’s playing sound only to apps with the microphone permission. Allow the microphone for Sidekick, then tap Start.':
+    'Android gibt den Ton des Handys nur Apps mit Mikrofonberechtigung. Erlaube Sidekick das Mikrofon und tippe dann auf Start.',
+  'Android only': 'Nur Android',
+  'Android’s Alarms & reminders permission, so nothing runs late.':
+    'Androids Berechtigung „Wecker & Erinnerungen“, damit nichts zu spät läuft.',
+  'Answer about birthdays': 'Fragen zu Geburtstagen beantworten',
+  'Answer about your steps, distance, sleep, heart rate and workouts from the phone’s health data.':
+    'Antworten zu deinen Schritten, Strecken, Schlaf, Herzfrequenz und Workouts aus den Gesundheitsdaten des Handys.',
+  'Answer about your steps, distance, sleep, heart rate and workouts from the phone’s health data. Read when you ask; nothing is stored or sent.':
+    'Antworten zu deinen Schritten, Strecken, Schlaf, Herzfrequenz und Workouts aus den Gesundheitsdaten des Handys. Gelesen wird nur, wenn du fragst; nichts wird gespeichert oder gesendet.',
+  'Answer from your calendar and add or change events after you confirm.':
+    'Antworten aus deinem Kalender und Termine hinzufügen oder ändern, nachdem du bestätigt hast.',
+  'Apple Health permission for each kind of data (asked the first time)':
+    'Apple-Health-Berechtigung für jede Datenart (wird beim ersten Mal abgefragt)',
+  'Apple Home didn’t give me your home. Allow Sidekick under Settings → Privacy & Security → HomeKit, and check the home is set up in the Home app.':
+    'Apple Home hat mir dein Zuhause nicht gegeben. Erlaube Sidekick unter Einstellungen → Datenschutz & Sicherheit → HomeKit und prüfe, ob das Zuhause in der Home-App eingerichtet ist.',
+  'Apple Home refused that.': 'Apple Home hat das abgelehnt.',
+  'Ask me, allow, or Wi-Fi only.': 'Mich fragen, erlauben oder nur WLAN.',
+  'Audio for listening back (about 7 MB an hour of speech).':
+    'Audio zum Nachhören (etwa 7 MB pro Stunde Sprache).',
+  'Back up to Google Drive': 'Auf Google Drive sichern',
+  'Battery, storage and phone status': 'Akku, Speicher und Handystatus',
+  'Battery, storage, memory, what is switched on (Bluetooth, Wi-Fi, sound, display), steps and screen time when you ask; read or copy the clipboard; ring the phone when you can’t find it.':
+    'Akku, Speicher, Arbeitsspeicher, was eingeschaltet ist (Bluetooth, WLAN, Ton, Display), Schritte und Bildschirmzeit auf Nachfrage; die Zwischenablage lesen oder kopieren; das Handy klingeln lassen, wenn du es nicht findest.',
+  'Calendar permission (asked the first time)':
+    'Kalenderberechtigung (wird beim ersten Mal abgefragt)',
+  'Call someone after you tap Call.': 'Jemanden anrufen, nachdem du auf Anrufen getippt hast.',
+  'Call straight away (no dialler step)': 'Sofort anrufen (ohne Wähl-App-Schritt)',
+  'Camera frames remembered each second.': 'Kamerabilder, die pro Sekunde gemerkt werden.',
+  'Camera, headphone or phone microphone.': 'Kamera-, Kopfhörer- oder Handymikrofon.',
+  'Captions need a newer version of the app.': 'Untertitel brauchen eine neuere Version der App.',
+  'Change and delete contacts (you confirm each one)':
+    'Kontakte ändern und löschen (du bestätigst jeden einzeln)',
+  'Contacts permission (asked the first time)':
+    'Kontaktberechtigung (wird beim ersten Mal abgefragt)',
+  'Control playback': 'Wiedergabe steuern',
+  'Copy all your data to a folder you choose.':
+    'Alle deine Daten in einen Ordner deiner Wahl kopieren.',
+  'Delete what Sidekick learned of how you sound; it learns it again from your next questions.':
+    'Löschen, was Sidekick über deine Stimme gelernt hat; es lernt sie aus deinen nächsten Fragen neu.',
+  'Delete what was read from your photos; it is read again, newest first.':
+    'Löschen, was aus deinen Fotos gelesen wurde; es wird erneut gelesen, die neuesten zuerst.',
+  'Do Not Disturb': 'Nicht stören',
+  'Do Not Disturb access and "Modify system settings" (asked the first time)':
+    'Zugriff auf „Nicht stören“ und „Systemeinstellungen ändern“ (wird beim ersten Mal abgefragt)',
+  'Download better AI models on Wi-Fi while charging and switch automatically.':
+    'Bessere KI-Modelle per WLAN während des Ladens herunterladen und automatisch wechseln.',
+  'Email (Gmail)': 'E-Mail (Gmail)',
+  Event: 'Termin',
+  'Events you ask for: added after a 5 s countdown, at once, or ask first (messages, emails and calls always wait for your tap).':
+    'Termine, um die du bittest: nach 5 s Countdown hinzugefügt, sofort oder erst nachgefragt (Nachrichten, E-Mails und Anrufe warten immer auf dein Tippen).',
+  'Every remembered position and the town names on memories.':
+    'Jede gemerkte Position und die Ortsnamen an den Erinnerungen.',
+  'Everything from the last few minutes or hours, or from between two times.':
+    'Alles aus den letzten Minuten oder Stunden oder zwischen zwei Zeitpunkten.',
+  'Everything from the last hour.': 'Alles aus der letzten Stunde.',
+  'Everything from today.': 'Alles von heute.',
+  'Everything kept from notes, folders, calendar, contacts or notifications.':
+    'Alles, was aus Notizen, Ordnern, Kalender, Kontakten oder Benachrichtigungen behalten wurde.',
+  'Face ID or the iPhone’s passcode to open Sidekick.':
+    'Face ID oder der Code des iPhones, um Sidekick zu öffnen.',
+  'Face, fingerprint or the phone’s PIN to open Sidekick.':
+    'Gesicht, Fingerabdruck oder die PIN des Handys, um Sidekick zu öffnen.',
+  'Find my phone (rings for 30 s)': 'Mein Handy finden (klingelt 30 s)',
+  'Find numbers and email addresses for the people you name, and change or delete a contact after you confirm.':
+    'Nummern und E-Mail-Adressen der genannten Personen finden und einen Kontakt ändern oder löschen, nachdem du bestätigt hast.',
+  'Find photos and screenshots by what they show and the words in them.':
+    'Fotos und Screenshots nach dem finden, was sie zeigen, und nach den Wörtern darin.',
+  'Frees 0.7 GB; pictures already made stay.':
+    'Gibt 0,7 GB frei; bereits erstellte Bilder bleiben.',
+  'Google Tasks': 'Google Tasks',
+  'Google could not be reached. Check the internet and try again.':
+    'Google war nicht erreichbar. Prüfe das Internet und versuche es erneut.',
+  'Google does not recognise this build of Sidekick (its app name and signing key are not registered for Google sign-in), so it cannot connect. Builds from the store can.':
+    'Google erkennt diese Version von Sidekick nicht (App-Name und Signaturschlüssel sind nicht für die Google-Anmeldung registriert), daher kann sie sich nicht verbinden. Versionen aus dem Store können das.',
+  'Google sign-in failed, so it stays off.':
+    'Die Google-Anmeldung ist fehlgeschlagen, daher bleibt sie aus.',
+  'Google sign-in is not available on this phone.':
+    'Die Google-Anmeldung ist auf diesem Handy nicht verfügbar.',
+  'Google sign-in is not set up in this build.':
+    'Die Google-Anmeldung ist in dieser Version nicht eingerichtet.',
+  'Google sign-in was cancelled, so it stays off.':
+    'Die Google-Anmeldung wurde abgebrochen, daher bleibt sie aus.',
+  'Headphones or the phone speaker.': 'Kopfhörer oder der Lautsprecher des Handys.',
+  Health: 'Gesundheit',
+  'Health Connect, and its permission for each kind of data (asked the first time)':
+    'Health Connect und dessen Berechtigung für jede Datenart (wird beim ersten Mal abgefragt)',
+  'Higher reads small text better but answers more slowly.':
+    'Höher liest kleinen Text besser, antwortet aber langsamer.',
+  'How fast answers are spoken, 50% to 200%.':
+    'Wie schnell Antworten gesprochen werden, 50 % bis 200 %.',
+  'I couldn’t reach Apple Home. Open the Home app and check the home and its hub (Apple TV or HomePod) are online.':
+    'Ich konnte Apple Home nicht erreichen. Öffne die Home-App und prüfe, ob das Zuhause und seine Zentrale (Apple TV oder HomePod) online sind.',
+  'I couldn’t reach your Home Assistant box. Check that the phone is on your home Wi-Fi and the address in Settings → Connections → Smart home is right.':
+    'Ich konnte deine Home-Assistant-Box nicht erreichen. Prüfe, ob das Handy im WLAN zu Hause ist und die Adresse unter Einstellungen → Verbindungen → Smart Home stimmt.',
+  'In driving and walking mode, say who is calling and answer or decline when you say so.':
+    'Im Fahr- und Gehmodus sagen, wer anruft, und annehmen oder ablehnen, wenn du es sagst.',
+  'Keep photos you ask about, so later questions can look again.':
+    'Fotos, zu denen du fragst, behalten, damit spätere Fragen sie erneut ansehen können.',
+  'Keep the text of other apps’ notifications.':
+    'Den Text der Benachrichtigungen anderer Apps behalten.',
+  'Keep transcripts of what is said around you while listening.':
+    'Transkripte dessen behalten, was um dich herum beim Zuhören gesagt wird.',
+  'Keep your Sidekick to-dos and reminders in step with Google Tasks, both ways.':
+    'Deine Sidekick-Aufgaben und Erinnerungen in beide Richtungen mit Google Tasks abgleichen.',
+  'Keep your Sidekick to-dos and reminders in step with Google Tasks, both ways. Sends only the to-do titles, dates and done state.':
+    'Deine Sidekick-Aufgaben und Erinnerungen in beide Richtungen mit Google Tasks abgleichen. Gesendet werden nur die Titel, Daten und der Erledigt-Status.',
+  'Languages whose speech model is kept for interpreting.':
+    'Sprachen, deren Sprachmodell zum Dolmetschen behalten wird.',
+  'Lets Sidekick add, read, tick off, change and delete reminders in the iPhone’s Reminders app; asked the first time you need it.':
+    'Erlaubt Sidekick, Erinnerungen in der Erinnerungen-App des iPhones hinzuzufügen, zu lesen, abzuhaken, zu ändern und zu löschen; wird beim ersten Mal abgefragt.',
+  'Lets Sidekick change a contact’s number, email, name or company and delete a contact, each only after you confirm on a card; asked the first time you need it.':
+    'Erlaubt Sidekick, Nummer, E-Mail, Namen oder Firma eines Kontakts zu ändern und einen Kontakt zu löschen, jeweils erst nach deiner Bestätigung auf einer Karte; wird beim ersten Mal abgefragt.',
+  'Lets Sidekick change the screen brightness when you ask.':
+    'Erlaubt Sidekick, die Bildschirmhelligkeit zu ändern, wenn du darum bittest.',
+  'Lets Sidekick find and show your photos when you ask.':
+    'Erlaubt Sidekick, deine Fotos zu finden und zu zeigen, wenn du darum bittest.',
+  'Lets Sidekick find the number or email of a person you name.':
+    'Erlaubt Sidekick, die Nummer oder E-Mail einer genannten Person zu finden.',
+  'Lets Sidekick read and answer your messages and control music.':
+    'Erlaubt Sidekick, deine Nachrichten zu lesen und zu beantworten und Musik zu steuern.',
+  'Lets Sidekick read your calendar and change events after you confirm.':
+    'Erlaubt Sidekick, deinen Kalender zu lesen und Termine zu ändern, nachdem du bestätigt hast.',
+  'Lets Sidekick say where you are and what is near.':
+    'Erlaubt Sidekick zu sagen, wo du bist und was in der Nähe ist.',
+  'Lets Sidekick see how long each app was open, for screen time.':
+    'Erlaubt Sidekick zu sehen, wie lange jede App geöffnet war, für die Bildschirmzeit.',
+  'Lets Sidekick show reminders and answers that were waiting.':
+    'Erlaubt Sidekick, wartende Erinnerungen und Antworten anzuzeigen.',
+  'Lets Sidekick start a call itself, after you confirm on a card.':
+    'Erlaubt Sidekick, einen Anruf selbst zu starten, nachdem du auf einer Karte bestätigt hast.',
+  'Lets Sidekick switch Do Not Disturb on and off when you ask.':
+    'Erlaubt Sidekick, „Nicht stören“ ein- und auszuschalten, wenn du darum bittest.',
+  'Listen is on: it keeps what it usually keeps. These captions are not saved unless you tap Keep.':
+    'Zuhören ist an: Es behält, was es üblicherweise behält. Diese Untertitel werden nur gespeichert, wenn du auf Behalten tippst.',
+  'Listening pauses every day between the start and end times.':
+    'Das Zuhören pausiert jeden Tag zwischen der Start- und der Endzeit.',
+  'Location track, named places and parking, kept on the phone.':
+    'Standortverlauf, benannte Orte und Parkplatz, auf dem Handy gespeichert.',
+  'Look things up on Wikipedia and DuckDuckGo (sends only the question).':
+    'Dinge bei Wikipedia und DuckDuckGo nachschlagen (sendet nur die Frage).',
+  'Look up contacts': 'Kontakte nachschlagen',
+  'Make Sidekick the assistant this phone opens, in place of the built-in one.':
+    'Sidekick zum Assistenten machen, den dieses Handy öffnet, anstelle des eingebauten.',
+  'Maps and directions': 'Karten und Wegbeschreibungen',
+  'Media & Apple Music (asked the first time)':
+    'Medien & Apple Music (wird beim ersten Mal abgefragt)',
+  'Media & Apple Music, for songs in your music library (asked the first time)':
+    'Medien & Apple Music, für Songs in deiner Musikmediathek (wird beim ersten Mal abgefragt)',
+  Messages: 'Nachrichten',
+  'Microphone permission is needed for captions.':
+    'Für Untertitel wird die Mikrofonberechtigung benötigt.',
+  'Microphone permission is needed for captions. Android won’t ask again: allow it in the phone’s settings.':
+    'Für Untertitel wird die Mikrofonberechtigung benötigt. Android fragt nicht noch einmal: Erlaube sie in den Einstellungen des Handys.',
+  'Minutes away before the lock asks again.': 'Minuten Abwesenheit, bevor die Sperre erneut fragt.',
+  'Motion & Fitness for steps (asked the first time)':
+    'Bewegung & Fitness für Schritte (wird beim ersten Mal abgefragt)',
+  'Music and media': 'Musik und Medien',
+  'No photo reading on battery below this level.':
+    'Kein Fotolesen im Akkubetrieb unter diesem Stand.',
+  'Not possible on iPhone: Apple doesn’t allow it':
+    'Auf dem iPhone nicht möglich: Apple erlaubt es nicht',
+  'Notes of each conversation heard with Listen on.':
+    'Notizen zu jedem Gespräch, das bei eingeschaltetem Zuhören gehört wurde.',
+  'Notes you type for Sidekick to remember.':
+    'Notizen, die du eingibst, damit Sidekick sie sich merkt.',
+  'Nothing to subtitle.': 'Nichts zu untertiteln.',
+  'Notification access for reading and replying':
+    'Benachrichtigungszugriff zum Lesen und Antworten',
+  'Older memories are deleted automatically.': 'Ältere Erinnerungen werden automatisch gelöscht.',
+  'Only keep other people’s speech after they agree; Automatic follows the local law.':
+    'Die Sprache anderer nur nach ihrer Zustimmung behalten; Automatisch folgt dem örtlichen Recht.',
+  'Open Sidekick on screen, then try again.':
+    'Öffne Sidekick auf dem Bildschirm und versuche es dann erneut.',
+  'Open Wi-Fi, Bluetooth, data and airplane switches':
+    'Schalter für WLAN, Bluetooth, Daten und Flugmodus öffnen',
+  'Open apps by name': 'Apps nach Namen öffnen',
+  'Open apps, torch, each volume, the ringer, Do Not Disturb, brightness, auto-rotate, the screen timeout, and "play X on Spotify".':
+    'Apps, Taschenlampe, jede Lautstärke, den Klingelton, „Nicht stören“, Helligkeit, automatisches Drehen, die Bildschirmzeit und „spiele X auf Spotify“.',
+  'Open apps, torch, each volume, the ringer, Do Not Disturb, brightness, auto-rotate, the screen timeout, and "play X on Spotify". Wi-Fi, Bluetooth, mobile data and airplane mode open their switch: Android doesn’t let apps flip them.':
+    'Apps, Taschenlampe, jede Lautstärke, den Klingelton, „Nicht stören“, Helligkeit, automatisches Drehen, die Bildschirmzeit und „spiele X auf Spotify“. WLAN, Bluetooth, mobile Daten und Flugmodus öffnen ihren Schalter: Android lässt Apps sie nicht umlegen.',
+  'Open directions': 'Route öffnen',
+  'Open the common apps by name, the torch and the screen brightness, and "play X on Spotify" or "on YouTube": the app opens at the search, and a song from your music library plays at once. iPhone lets apps change nothing else of the phone or see which apps are installed; asked for another switch, Sidekick says where it is.':
+    'Öffnet gängige Apps nach Namen, die Taschenlampe und die Bildschirmhelligkeit sowie „spiele X auf Spotify“ oder „auf YouTube“: Die App öffnet sich bei der Suche, und ein Song aus deiner Musikmediathek wird sofort abgespielt. Das iPhone erlaubt Apps nichts anderes am Handy und zeigt nicht, welche Apps installiert sind; bei einem anderen Schalter sagt Sidekick, wo er ist.',
+  'Order a ride (Uber with the destination set; Bolt, Lyft, FREENOW open ready), navigate with Waze, and search YouTube, Spotify, Amazon, the Play Store, Maps or the web.':
+    'Eine Fahrt bestellen (Uber mit gesetztem Ziel; Bolt, Lyft, FREENOW öffnen sich bereit), mit Waze navigieren und YouTube, Spotify, Amazon, den Play Store, Karten oder das Web durchsuchen.',
+  'Order a ride (Uber with the destination set; Bolt, Lyft, FREENOW open ready), navigate with Waze, and search YouTube, Spotify, Amazon, the Play Store, Maps or the web. You finish in that app.':
+    'Eine Fahrt bestellen (Uber mit gesetztem Ziel; Bolt, Lyft, FREENOW öffnen sich bereit), mit Waze navigieren und YouTube, Spotify, Amazon, den Play Store, Karten oder das Web durchsuchen. Du schließt in dieser App ab.',
+  'Order a ride (Uber with the destination set; Lyft opens ready), navigate with Waze, and search YouTube, Spotify, Amazon, Maps or the web.':
+    'Eine Fahrt bestellen (Uber mit gesetztem Ziel; Lyft öffnet sich bereit), mit Waze navigieren und YouTube, Spotify, Amazon, Karten oder das Web durchsuchen.',
+  'Order a ride (Uber with the destination set; Lyft opens ready), navigate with Waze, and search YouTube, Spotify, Amazon, Maps or the web. You finish in that app.':
+    'Eine Fahrt bestellen (Uber mit gesetztem Ziel; Lyft öffnet sich bereit), mit Waze navigieren und YouTube, Spotify, Amazon, Karten oder das Web durchsuchen. Du schließt in dieser App ab.',
+  'Other apps': 'Andere Apps',
+  'Phone controls': 'Handysteuerung',
+  'Phone info': 'Handyinfo',
+  'Phone permission for straight-away calls (asked the first time)':
+    'Telefonberechtigung für sofortige Anrufe (wird beim ersten Mal abgefragt)',
+  'Photos you take in Sidekick also go to the phone’s own photos.':
+    'Fotos, die du in Sidekick machst, landen auch in den Fotos des Handys.',
+  'Physical activity for steps and Usage access for screen time (asked the first time)':
+    'Körperliche Aktivität für Schritte und Nutzungszugriff für die Bildschirmzeit (wird beim ersten Mal abgefragt)',
+  'Pick which photos Sidekick may see (the phone’s own picker opens).':
+    'Wähle, welche Fotos Sidekick sehen darf (die Auswahl des Handys öffnet sich).',
+  "Play from your music library, and play, pause, skip and say what's playing in Apple's Music app.":
+    'Aus deiner Musikmediathek abspielen sowie in Apples Musik-App abspielen, pausieren, überspringen und sagen, was läuft.',
+  "Play from your music library, and play, pause, skip and say what's playing in Apple's Music app. Other apps can't be controlled on iPhone.":
+    'Aus deiner Musikmediathek abspielen sowie in Apples Musik-App abspielen, pausieren, überspringen und sagen, was läuft. Andere Apps lassen sich auf dem iPhone nicht steuern.',
+  'Play songs, albums and podcasts by name': 'Songs, Alben und Podcasts nach Namen abspielen',
+  "Play, pause, skip, jump ahead or back, and tell you what's playing.":
+    'Abspielen, pausieren, überspringen, vor- oder zurückspringen und sagen, was läuft.',
+  'Propose to-dos, events and reminders from what is said (each waits for approval).':
+    'Aufgaben, Termine und Erinnerungen aus dem Gesagten vorschlagen (jeder wartet auf Zustimmung).',
+  'RSS or Atom feeds (https) read for news questions.':
+    'RSS- oder Atom-Feeds (https) werden für Nachrichtenfragen gelesen.',
+  'Read a message aloud and wait for yes before it sends.':
+    'Eine Nachricht vorlesen und auf Ja warten, bevor sie gesendet wird.',
+  'Read and copy the clipboard': 'Die Zwischenablage lesen und kopieren',
+  'Read documents, spreadsheets and PDFs in folders and files you pick.':
+    'Dokumente, Tabellen und PDFs in Ordnern und Dateien lesen, die du auswählst.',
+  'Read health data when asked': 'Gesundheitsdaten auf Wunsch lesen',
+  'Read my calendar': 'Meinen Kalender lesen',
+  'Read new messages as they arrive.': 'Neue Nachrichten vorlesen, sobald sie ankommen.',
+  'Read new messages when asked': 'Neue Nachrichten auf Wunsch lesen',
+  'Read new photos a little at a time on battery too (off: only while charging).':
+    'Neue Fotos auch im Akkubetrieb nach und nach lesen (aus: nur beim Laden).',
+  'Read notifications when asked': 'Benachrichtigungen auf Wunsch lesen',
+  'Read texts and send them directly (when Sidekick is your assistant)':
+    'SMS lesen und direkt senden (wenn Sidekick dein Assistent ist)',
+  'Read your notifications to you when you ask.':
+    'Deine Benachrichtigungen vorlesen, wenn du darum bittest.',
+  'Read your notifications to you when you ask. Nothing is kept unless you turn on the memory source.':
+    'Deine Benachrichtigungen vorlesen, wenn du darum bittest. Nichts wird behalten, außer du schaltest die Gedächtnisquelle ein.',
+  'Read, search and draft mail in your own mailbox (IMAP and SMTP); Android only.':
+    'E-Mails in deinem eigenen Postfach lesen, durchsuchen und entwerfen (IMAP und SMTP); nur Android.',
+  'Reads what this phone plays, on the phone; nothing is saved unless you tap Keep. Calls, and apps that block capture (most paid video and music apps), stay silent here. Use split screen to watch while you read.':
+    'Liest, was dieses Handy abspielt, auf dem Handy; nichts wird gespeichert, außer du tippst auf Behalten. Anrufe und Apps, die Aufnahmen blockieren (die meisten bezahlten Video- und Musik-Apps), bleiben hier stumm. Nutze den geteilten Bildschirm, um beim Lesen zuzusehen.',
+  'Recent frames looked at for a question.': 'Zuletzt für eine Frage angesehene Bilder.',
+  'Recommended for this phone, or a fixed model.':
+    'Für dieses Handy empfohlen oder ein festes Modell.',
+  Reminder: 'Erinnerung',
+  'Reply from Sidekick (through the notification)':
+    'Von Sidekick antworten (über die Benachrichtigung)',
+  Rides: 'Fahrten',
+  'Rolling camera video (about 0.5 GB an hour).':
+    'Fortlaufendes Kameravideo (etwa 0,5 GB pro Stunde).',
+  'Run my automations by name': 'Meine Automatisierungen nach Namen ausführen',
+  'Run your own Tasker tasks by name.': 'Deine eigenen Tasker-Aufgaben nach Namen ausführen.',
+  'Run your own shortcuts from the Shortcuts app by name.':
+    'Deine eigenen Kurzbefehle aus der Kurzbefehle-App nach Namen ausführen.',
+  'Save your Sidekick export to your Google Drive.':
+    'Deinen Sidekick-Export in deinem Google Drive speichern.',
+  'Save your Sidekick export to your Google Drive. Sidekick can only see the backup files it made.':
+    'Deinen Sidekick-Export in deinem Google Drive speichern. Sidekick sieht nur die Sicherungsdateien, die es selbst erstellt hat.',
+  'Say answers out loud.': 'Antworten laut aussprechen.',
+  'Say what is about to be added and wait for yes.':
+    'Sagen, was hinzugefügt werden soll, und auf Ja warten.',
+  "Say what's playing": 'Sagen, was gerade läuft',
+  'Screen brightness, rotation and timeout': 'Bildschirmhelligkeit, Drehung und Zeitlimit',
+  'Screen time per app': 'Bildschirmzeit pro App',
+  'Search and Waze': 'Suche und Waze',
+  'Send emails from Sidekick': 'E-Mails von Sidekick senden',
+  'Send emails you approve from your Gmail account.':
+    'E-Mails, die du freigibst, von deinem Gmail-Konto senden.',
+  'Send emails you approve from your Gmail account. Sidekick cannot read your mail.':
+    'E-Mails, die du freigibst, von deinem Gmail-Konto senden. Sidekick kann deine E-Mails nicht lesen.',
+  'Set alarms and timers': 'Wecker und Timer stellen',
+  'Set alarms and timers in your Clock app.': 'Wecker und Timer in deiner Uhr-App stellen.',
+  'Show what is said on the main screen while listening (display only).':
+    'Beim Zuhören anzeigen, was gesagt wird, auf dem Hauptbildschirm (nur Anzeige).',
+  'Shown here only. Nothing is saved unless you tap Keep.':
+    'Nur hier angezeigt. Nichts wird gespeichert, außer du tippst auf Behalten.',
+  'Sign in with Google': 'Mit Google anmelden',
+  'Sign in with Google the first time you send': 'Beim ersten Senden mit Google anmelden',
+  'Small app fixes on Wi-Fi, without an App Store update.':
+    'Kleine App-Korrekturen per WLAN, ohne App-Store-Update.',
+  'Small app updates on Wi-Fi; off means the app never contacts Expo.':
+    'Kleine App-Updates per WLAN; aus bedeutet, dass die App nie Expo kontaktiert.',
+  'Space left free for the phone.': 'Speicherplatz, der für das Handy frei bleibt.',
+  'Speech Recognition permission is needed for captions.':
+    'Für Untertitel wird die Berechtigung für die Spracherkennung benötigt.',
+  'Speech models are not downloaded yet.': 'Die Sprachmodelle sind noch nicht heruntergeladen.',
+  'Spoken answers, read-back and bigger buttons when driving or walking.':
+    'Gesprochene Antworten, Vorlesen und größere Tasten beim Fahren oder Gehen.',
+  'Spoken answers, read-back and bigger buttons.':
+    'Gesprochene Antworten, Vorlesen und größere Tasten.',
+  'Start directions in your maps app.': 'Die Route in deiner Karten-App starten.',
+  'Steps (from the phone’s step counter)': 'Schritte (vom Schrittzähler des Handys)',
+  'Still frames from the camera.': 'Einzelbilder von der Kamera.',
+  'Stop reading new photos and files for now.':
+    'Das Lesen neuer Fotos und Dateien vorerst anhalten.',
+  'Subtitles for playing audio need Android 10 or later.':
+    'Untertitel für abgespieltes Audio benötigen Android 10 oder neuer.',
+  'Subtitles for what the phone is playing need Android 10 or later. Live captions can show what the microphone hears instead.':
+    'Untertitel für das, was das Handy abspielt, benötigen Android 10 oder neuer. Live-Untertitel können stattdessen zeigen, was das Mikrofon hört.',
+  'Subtitles: {from} → {to}': 'Untertitel: {from} → {to}',
+  'Subtitles: {name}': 'Untertitel: {name}',
+  'Suggest saving facts about health, beliefs, sexuality, politics or money.':
+    'Vorschlagen, Fakten zu Gesundheit, Glauben, Sexualität, Politik oder Geld zu speichern.',
+  'Suggest the local language when you are in another country, and get it on Wi-Fi.':
+    'Die Landessprache vorschlagen, wenn du in einem anderen Land bist, und sie per WLAN laden.',
+  'Switch lights, heating and other devices through Apple Home (iPhone) or your own Home Assistant box on your Wi-Fi.':
+    'Lichter, Heizung und andere Geräte über Apple Home (iPhone) oder deine eigene Home-Assistant-Box im WLAN schalten.',
+  'Sync with Google Tasks': 'Mit Google Tasks synchronisieren',
+  'Tasker, with Preferences → Misc → Allow External Access turned on':
+    'Tasker, mit eingeschaltetem Einstellungen → Sonstiges → Externen Zugriff erlauben',
+  'Tell me with a notification when a task finishes or needs me while Sidekick is not open.':
+    'Mich per Benachrichtigung informieren, wenn eine Aufgabe fertig ist oder mich braucht, während Sidekick nicht geöffnet ist.',
+  'That address answered, but not as Home Assistant. Check the address in Settings → Connections → Smart home.':
+    'Diese Adresse hat geantwortet, aber nicht als Home Assistant. Prüfe die Adresse unter Einstellungen → Verbindungen → Smart Home.',
+  'The address and access token of your Home Assistant box; entered on the Smart home page.':
+    'Die Adresse und das Zugriffstoken deiner Home-Assistant-Box; eingegeben auf der Smart-Home-Seite.',
+  'The language of the app’s text and of answers; Recommended follows the phone.':
+    'Die Sprache der App-Texte und der Antworten; Empfohlen folgt dem Handy.',
+  'The live camera keeps remembering with the screen off.':
+    'Die Live-Kamera merkt sich weiter Dinge, auch bei ausgeschaltetem Bildschirm.',
+  'The natural voice or the phone’s own voice.':
+    'Die natürliche Stimme oder die eigene Stimme des Handys.',
+  'The optional 0.7 GB model for making pictures; its terms are shown first.':
+    'Das optionale 0,7-GB-Modell zum Erstellen von Bildern; seine Bedingungen werden zuerst angezeigt.',
+  'The servers, user name and app password of your mailbox; entered on the Mail page.':
+    'Die Server, der Benutzername und das App-Passwort deines Postfachs; eingegeben auf der Mail-Seite.',
+  'The small pictures that stay after stills are deleted.':
+    'Die kleinen Bilder, die bleiben, nachdem Einzelbilder gelöscht wurden.',
+  'The {language} speech model isn’t on this phone yet. Open the interpreter for {language} once to download it, then come back.':
+    'Das Sprachmodell für {language} ist noch nicht auf diesem Handy. Öffne den Dolmetscher für {language} einmal, um es herunterzuladen, und komm dann zurück.',
+  'Things Sidekick does by itself; pause, resume or delete one by name.':
+    'Dinge, die Sidekick selbst erledigt; eines nach Namen pausieren, fortsetzen oder löschen.',
+  'Time each chip again on the next question and use the fastest.':
+    'Jeden Chip bei der nächsten Frage erneut messen und den schnellsten verwenden.',
+  'To-do': 'Aufgabe',
+  Torch: 'Taschenlampe',
+  'Use memories but save nothing until you leave it (or restart).':
+    'Erinnerungen nutzen, aber nichts speichern, bis du es verlässt (oder neu startest).',
+  'Volume and ringer': 'Lautstärke und Klingelton',
+  'What you say to start a question.': 'Was du sagst, um eine Frage zu beginnen.',
+  'WhatsApp, Messages, Telegram, Signal: read new messages, reply from the chat, start new conversations.':
+    'WhatsApp, Nachrichten, Telegram, Signal: neue Nachrichten lesen, im Chat antworten, neue Unterhaltungen beginnen.',
+  'When listening pauses (24-hour time).': 'Wann das Zuhören pausiert (24-Stunden-Zeit).',
+  'When listening starts again (24-hour time).':
+    'Wann das Zuhören wieder beginnt (24-Stunden-Zeit).',
+  'Where new notes are kept: in Sidekick, or handed to a notes app on your phone.':
+    'Wo neue Notizen gespeichert werden: in Sidekick oder an eine Notizen-App auf deinem Handy übergeben.',
+  'Where new reminders and to-dos are kept: Sidekick’s own list, or the iPhone’s Reminders app.':
+    'Wo neue Erinnerungen und Aufgaben gespeichert werden: in Sidekicks eigener Liste oder in der Erinnerungen-App des iPhones.',
+  'Where the phone was while Sidekick was open, kept on the phone.':
+    'Wo das Handy war, während Sidekick geöffnet war, auf dem Handy gespeichert.',
+  'Which side of the phone films.': 'Welche Seite des Handys filmt.',
+  'Who called and missed calls (when Sidekick is your assistant)':
+    'Wer angerufen hat und verpasste Anrufe (wenn Sidekick dein Assistent ist)',
+  'With other people: nothing around you is transcribed or kept.':
+    'Mit anderen Menschen: Nichts um dich herum wird transkribiert oder behalten.',
+  'Write new messages (opens the app ready to send)':
+    'Neue Nachrichten schreiben (öffnet die App sendebereit)',
+  'Write what each stored frame shows while idle, so later questions work.':
+    'Im Leerlauf aufschreiben, was jedes gespeicherte Bild zeigt, damit spätere Fragen funktionieren.',
+  'Your Home Assistant box refused that.': 'Deine Home-Assistant-Box hat das abgelehnt.',
+  'Your Home Assistant box refused the access token. Make a new long-lived access token there and enter it in Settings → Connections → Smart home.':
+    'Deine Home-Assistant-Box hat das Zugriffstoken abgelehnt. Erstelle dort ein neues langlebiges Zugriffstoken und gib es unter Einstellungen → Verbindungen → Smart Home ein.',
+  'Your automations': 'Deine Automatisierungen',
+  today: 'heute',
+  tomorrow: 'morgen',
+  yesterday: 'gestern',
 };
 
 export default table;

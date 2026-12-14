@@ -28,6 +28,7 @@ import {
   namedList,
   namesItem,
   sharesTwoWords,
+  sharedWords,
   onList,
   reminderLine,
   type ReminderItem,
@@ -274,6 +275,25 @@ export async function remindersTool(
         `[reminders] no exact match for a delete: ${close.length} close of ${items.length}`,
       );
       if (close.length === 1) chosen = close;
+      // Several close ones ("to water the test plan", heard for "plants", with other test to-dos
+      // on the list; Pixel 5, 14 Dec): the one sharing the most words, else the user is asked
+      // which, never told it isn't there.
+      if (close.length > 1) {
+        // Most shared words first; on a tie, the item with the fewest words of its own besides.
+        const score = (r: ReminderItem) =>
+          sharedWords(thing, r.title, named) - sharedWords(r.title, r.title, named) / 1000;
+        const best = Math.max(...close.map(score));
+        const top = close.filter((r) => score(r) === best);
+        if (top.length === 1) chosen = top;
+        else
+          return reply(
+            `Which one should I delete: ${top
+              .slice(0, 5)
+              .map((r) => `“${r.title}”`)
+              .join(' or ')}?`,
+            [store.link],
+          );
+      }
     }
     if (!chosen.length) {
       const where = named ? `your ${named} list` : name;

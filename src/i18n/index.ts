@@ -15,7 +15,7 @@
 import { useSyncExternalStore } from 'react';
 
 import type { Settings } from '@/engine/settings';
-import { fill, type Lang, pickLanguage } from './language-logic';
+import { fill, type Lang, languageOfLocale, pickLanguage } from './language-logic';
 
 type Table = Readonly<Record<string, string>>;
 
@@ -105,6 +105,17 @@ function ensure(): Lang {
   lastLocale ||= phoneLocale();
   switchTo(pickLanguage(choice, lastLocale));
   return lang ?? 'en';
+}
+
+/**
+ * The locale for dates and numbers shown to the user: the phone's own (region and all) while the
+ * app is in the phone's language, else the app's language, so a German app on an English phone
+ * does not print "Mon 3 Nov".
+ */
+export function dateLocale(): string | undefined {
+  const l = ensure();
+  lastLocale ||= phoneLocale();
+  return languageOfLocale(lastLocale) === l ? undefined : l;
 }
 
 /** The language the app's text is in now. */

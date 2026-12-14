@@ -17,7 +17,7 @@ import {
 } from '@/memory/store';
 import { contactNameMatches } from '@/memory/names';
 import { contactNames } from '@/memory/sources';
-import { formatDue, type Followup } from '@/memory/followup-logic';
+import { formatDueShown, type Followup } from '@/memory/followup-logic';
 import { dismissFollowup, updateFollowup } from '@/memory/followups';
 import { speakerLabel, type ConversationSummary } from '@/memory/people-logic';
 import {
@@ -228,7 +228,7 @@ export default function PersonScreen() {
             <View key={f.id} style={styles.item}>
               <AppText tone={f.status === 'done' ? 'muted' : 'default'}>
                 {f.title}
-                {formatDue(f, now) ? ` · ${formatDue(f, now)}` : ''}
+                {formatDueShown(f, now) ? ` · ${formatDueShown(f, now)}` : ''}
               </AppText>
               <View style={styles.itemRow}>
                 <AppText variant="bodySmall" tone="muted" style={styles.flex}>

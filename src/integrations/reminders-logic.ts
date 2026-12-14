@@ -246,6 +246,12 @@ export function sharesTwoWords(said: string, title: string, list: string | null 
   );
 }
 
+/** How many of the thing's words the title has (word forms matched as in [sharesTwoWords]). */
+export function sharedWords(said: string, title: string, list: string | null = null): number {
+  const t = thingWords(title, list);
+  return thingWords(said, list).filter((w) => t.some((x) => sameWord(w, x))).length;
+}
+
 /** (see sharesThing) */
 export function sharesThing(said: string, title: string, list: string | null = null): boolean {
   const s = thingWords(said, list);

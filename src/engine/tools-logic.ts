@@ -12,6 +12,7 @@
  */
 
 import { ATTACH_CHOICES } from '@/integrations/share-logic';
+import { isStandInSubject, STAND_IN_ERROR } from './clarify-logic';
 import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
 import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-logic';
@@ -1077,7 +1078,9 @@ export const TOOLS: ToolSpec[] = [
     desc: 'exact work that is more than one sum: counting, primes, sequences, the digits of a big power, a whole list of numbers, dates or units; you write a few lines of JavaScript and the phone runs them',
     kind: 'info',
     args: {
-      code: req('JavaScript; its last expression is the answer'),
+      code: req(
+        'JavaScript; its last expression is the answer; a program in another language is written out in JavaScript',
+      ),
     },
   },
   {
@@ -1711,6 +1714,8 @@ export function parseFillReply(reply: string, tool: string): ToolCall | null {
   if (r.none === true || r.tool === 'none') return { tool: 'none', args: {} };
   // Only asking whether Sidekick can do it: the help tool answers (assistant.ts).
   if (r.help === true && tool !== 'help') return { tool: 'help', args: {} };
+  // The help tool's own call with nothing else in it ({"help":true}): no arguments.
+  if (r.help === true && Object.keys(r).length === 1) return { tool, args: {} };
   // Also accepted: the router's own shape {"tool":…, "args":{…}}.
   // And the arguments under the tool's own name, {"listening":{"on":false}} (seen on the phone),
   // or the value of the tool's one required argument there, {"help": "settings"} (cloud bench).
@@ -1839,6 +1844,15 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
       ),
     ),
   };
+  // A reminder whose subject is only "it" or "do that": asked again with the exchange before it,
+  // and asked back to the user when there is none (clarify-logic.ts).
+  if (
+    call.tool === 'reminder' &&
+    typeof call.args.what === 'string' &&
+    call.args.what.trim() &&
+    isStandInSubject(call.args.what)
+  )
+    return { ok: false, error: STAND_IN_ERROR };
   if (call.tool === 'help') call = { tool: 'help', args: helpArgs(call.args, spec) };
   if (call.tool === 'phone_info')
     call = { tool: 'phone_info', args: phoneInfoArgs(call.args, spec) };

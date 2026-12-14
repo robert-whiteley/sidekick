@@ -3,6 +3,7 @@
  * captured. Pure logic (prompt, parsing, dates, dedup, digest) so it can be tested off the phone.
  * Nothing here acts: proposals are saved as "suggested" and wait for the user.
  */
+import { dateLocale, t, tx } from '@/i18n';
 import { captureForFollowups } from './capture-logic';
 import { askedPart } from './search-logic';
 import { nextOccurrence, parseRepeat, type Repeat } from './repeat-logic';
@@ -455,11 +456,13 @@ export function newProposals<T extends Pick<Followup, 'title' | 'dueAt'>>(
 // --- Showing them ---
 
 const KIND_LABEL: Record<FollowupKind, string> = {
-  todo: 'To-do',
-  event: 'Event',
-  reminder: 'Reminder',
+  todo: tx('To-do'),
+  event: tx('Event'),
+  reminder: tx('Reminder'),
 };
 export const kindLabel = (k: FollowupKind) => KIND_LABEL[k];
+/** The same label in the app's language, for the screen (the prompt keeps kindLabel). */
+export const kindShown = (k: FollowupKind) => t(KIND_LABEL[k]);
 
 export function formatDue(f: Pick<Followup, 'dueAt' | 'allDay'>, now: Date): string {
   if (f.dueAt == null) return '';
@@ -475,6 +478,27 @@ export function formatDue(f: Pick<Followup, 'dueAt' | 'allDay'>, now: Date): str
           : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   if (f.allDay) return dayName;
   return `${dayName} ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+}
+
+/** When something is due, in the app's language and the phone's time format: for the screen (the prompt keeps formatDue). */
+export function formatDueShown(f: Pick<Followup, 'dueAt' | 'allDay'>, now: Date): string {
+  if (f.dueAt == null) return '';
+  const d = new Date(f.dueAt);
+  const diff = Math.round((atDay(d, 0).getTime() - atDay(now, 0).getTime()) / DAY);
+  const dayName =
+    diff === 0
+      ? t('today')
+      : diff === 1
+        ? t('tomorrow')
+        : diff === -1
+          ? t('yesterday')
+          : d.toLocaleDateString(dateLocale(), {
+              weekday: 'short',
+              day: 'numeric',
+              month: 'short',
+            });
+  if (f.allDay) return dayName;
+  return `${dayName} ${d.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}`;
 }
 
 const isOpen = (f: Followup) => f.status === 'approved';

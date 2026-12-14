@@ -44,6 +44,7 @@ import { cancelOwnTimers, startOwnTimer } from './own-timer';
 import { daysText } from '@/integrations/alarm-logic';
 import { clockLink, conversationLink, eventLink } from '@/integrations/open-item';
 import { findContact } from '@/integrations/contacts';
+import { askWhichContact } from './clarify';
 import { birthdayText, parseBirthday } from '@/integrations/contact-edit-logic';
 import { gmailConfigured, OfflineError, sendGmail } from '@/integrations/gmail';
 import {
@@ -142,7 +143,9 @@ class Drafts {
   cancel(id: string) {
     stopAutoSend(id);
     const d = this.get(id);
-    if (d && (d.status === 'draft' || d.status === 'queued')) {
+    // A failed one too: its card still offers Cancel next to Send again (Pixel 5, 14 Dec: the tap did
+    // nothing).
+    if (d && (d.status === 'draft' || d.status === 'queued' || d.status === 'failed')) {
       if (d.status === 'queued') void outbox.remove(id).catch(() => {});
       if (d.scheduledAt) void sendNotifier?.cancel(id).catch(() => {});
       const cancelled = { ...d, status: 'cancelled' } as Draft;
@@ -641,6 +644,13 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       // The iPhone sends nothing by itself: Messages and the share sheet open (share.ts).
       if (!native && !canShareFiles()) return notOnPhone();
       if (!isOn('messages', 'compose')) return off('Writing messages');
+      // Two contacts fit the name: asked which, the reply comes back as the person (clarify.ts).
+      const which = await askWhichContact(
+        'message',
+        { to: intent.name, text: intent.text, app: intent.app },
+        intent.name,
+      );
+      if (which) return { kind: 'reply', text: which };
       const c = await findContact(intent.name).catch(() => null);
       const draft = makeDraft(
         'message',
@@ -658,6 +668,12 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       return { kind: 'draft', draft };
     }
     case 'email': {
+      const which = await askWhichContact(
+        'email',
+        { to: intent.name, subject: intent.subject, body: intent.body },
+        intent.name,
+      );
+      if (which) return { kind: 'reply', text: which };
       const c = await findContact(intent.name).catch(() => null);
       const draft = makeDraft(
         'email',
@@ -676,6 +692,8 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
     }
     case 'call': {
       if (!native && Platform.OS !== 'ios') return notOnPhone();
+      const which = await askWhichContact('call', { to: intent.name }, intent.name);
+      if (which) return { kind: 'reply', text: which };
       const c = await findContact(intent.name).catch(() => null);
       const draft = makeDraft(
         'call',

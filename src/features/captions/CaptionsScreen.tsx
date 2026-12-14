@@ -227,7 +227,7 @@ function Captions({
       >
         {problem ? (
           <AppText style={words} accessibilityLiveRegion="polite">
-            {problem}
+            {t(problem)}
           </AppText>
         ) : captions.empty ? (
           <AppText style={[words, st.waiting]}>
@@ -273,7 +273,7 @@ function Captions({
             ? `${t('On iPhone the speakers can’t be told apart, and captions stop when you leave this screen.')} `
             : ''}
           {playing
-            ? PLAYING_NOTE
+            ? t(PLAYING_NOTE)
             : offRecord
               ? t('Off the record: shown here only, and can’t be kept.')
               : captionsFooter({ ios, listening: SidekickNative.listenActive(), offRecord })}

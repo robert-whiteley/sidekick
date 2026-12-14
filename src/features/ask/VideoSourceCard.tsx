@@ -10,6 +10,7 @@ import {
   readingLine,
   type ChatMedia,
 } from '@/features/media/answer-media';
+import { t } from '@/i18n';
 import {
   AppText,
   Card,
@@ -71,7 +72,7 @@ export function VideoSourceCard({
               </AppText>
             ) : null}
             <AppText variant="caption" tone="muted" style={styles.at}>
-              {`At ${at}`}
+              {t('At {time}', { time: at })}
             </AppText>
           </View>
         </View>

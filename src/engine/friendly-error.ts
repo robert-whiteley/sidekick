@@ -7,6 +7,7 @@
  * __tests__/friendly-error-test.ts checks the mapper; __tests__/no-raw-errors-test.ts fails when
  * UI code prints an error's own text.
  */
+import { t, tx } from '@/i18n';
 
 export type FriendlyKind =
   'answer' | 'storage' | 'data' | 'network' | 'permission' | 'stopped' | 'other';
@@ -20,16 +21,16 @@ export type Friendly = {
 };
 
 const TEXT: Record<FriendlyKind, string> = {
-  answer: 'Something went wrong answering that. Try again.',
-  storage: "There isn't enough room on this phone. Free some space, then try again.",
-  data: "Sidekick couldn't read or save that just now. Try again.",
-  network: "Couldn't connect. Check your internet and try again.",
-  permission: 'Sidekick needs your permission for that. You can allow it in Settings.',
-  stopped: 'Stopped.',
-  other: 'Something went wrong. Try again.',
+  answer: tx('Something went wrong answering that. Try again.'),
+  storage: tx("There isn't enough room on this phone. Free some space, then try again."),
+  data: tx("Sidekick couldn't read or save that just now. Try again."),
+  network: tx("Couldn't connect. Check your internet and try again."),
+  permission: tx('Sidekick needs your permission for that. You can allow it in Settings.'),
+  stopped: tx('Stopped.'),
+  other: tx('Something went wrong. Try again.'),
 };
 
-/** What the owner sees when an answer fails (chat bubble, spoken line). */
+/** What the owner sees when an answer fails (chat bubble, spoken line): the English key, shown through t(). */
 export const ANSWER_FAILED_TEXT = TEXT.answer;
 
 function parts(e: unknown): { code: string; name: string; text: string } {
@@ -73,7 +74,7 @@ export function friendlyError(e: unknown): Friendly {
   )
     kind = 'data';
   else kind = 'other';
-  return { kind, message: TEXT[kind], retry: kind !== 'stopped' && kind !== 'permission' };
+  return { kind, message: t(TEXT[kind]), retry: kind !== 'stopped' && kind !== 'permission' };
 }
 
 /** Shorthand: the words for [e]. */
@@ -82,5 +83,5 @@ export const friendlyMessage = (e: unknown): string => friendlyError(e).message;
 /** The words for a failed answer: any unclassified failure there is "went wrong answering". */
 export function answerFailure(e: unknown): string {
   const f = friendlyError(e);
-  return f.kind === 'other' ? TEXT.answer : f.message;
+  return f.kind === 'other' ? t(TEXT.answer) : f.message;
 }

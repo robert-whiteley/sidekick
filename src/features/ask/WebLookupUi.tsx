@@ -6,6 +6,7 @@ import { getSettings, onSettingsChange } from '@/engine/settings';
 import { setOnlineLookup } from './go-offline';
 import { browserSearchQuery } from '@/web/lookup';
 import { searchUrl } from '@/web/search-engine';
+import { t } from '@/i18n';
 import { AppText, makeStyles, radius, space, Tappable, TOUCH } from '@/ui';
 
 /**
@@ -34,14 +35,14 @@ export function OnlineBadge({ used }: { used: boolean }) {
       accessibilityState={{ checked: enabled }}
       accessibilityLabel={
         online
-          ? 'Online: questions may be looked up on Wikipedia and DuckDuckGo. Tap to go offline.'
+          ? t('Online: questions may be looked up on Wikipedia and DuckDuckGo. Tap to go offline.')
           : enabled
-            ? 'Offline: no internet. Answers come only from this phone.'
-            : 'Offline: answers come only from this phone. Tap to allow online lookup.'
+            ? t('Offline: no internet. Answers come only from this phone.')
+            : t('Offline: answers come only from this phone. Tap to allow online lookup.')
       }
     >
       <AppText variant="label" style={[st.badgeText, online && st.onText]}>
-        {!online && enabled ? 'Offline · no internet' : label}
+        {!online && enabled ? t('Offline · no internet') : online ? t('Online') : t('Offline')}
       </AppText>
     </Tappable>
   );
@@ -84,7 +85,7 @@ export function WebSearchLink({
       onPress={() => void onPress()}
     >
       <AppText variant="bodySmall" tone="primary">
-        {opening ? 'Opening the browser…' : 'Search the web in your browser'}
+        {opening ? t('Opening the browser…') : t('Search the web in your browser')}
       </AppText>
     </Tappable>
   );

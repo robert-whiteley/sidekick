@@ -48,7 +48,7 @@ export default function SmartHomeSettings() {
     const problem = await checkHomeAssistant({ url, token: useToken });
     setBusy(false);
     if (problem) {
-      setNote(problemText(problem));
+      setNote(t(problemText(problem)));
       return;
     }
     await saveHomeAssistant(url, useToken);

@@ -4,8 +4,8 @@
  * model's context and in memory. "Earlier conversation" (or a search, or a quoted line under an
  * answer) brings the past back, with a heading for each day. Pure; tested in fresh-view-test.ts.
  */
-import { t } from '@/i18n';
-import { dayLabel, startOfDay } from '@/features/memory/timeline-logic';
+import { dateLocale, t } from '@/i18n';
+import { dayHeading, startOfDay } from '@/features/memory/timeline-logic';
 
 import type { ChatMessage } from './chat-logic';
 
@@ -70,7 +70,7 @@ export function dayHeadings(
   for (const it of items) {
     const day = startOfDay(it.at);
     if (day !== prev && !(prev === undefined && day === startOfDay(today)))
-      out.set(it.key, dayLabel(it.at, today));
+      out.set(it.key, dayHeading(it.at, today));
     prev = day;
   }
   return out;
@@ -81,13 +81,13 @@ function dayWord(at: number, now: number): string {
   const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
   if (days === 0 || days === 1) {
     try {
-      const w = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(-days, 'day');
+      const w = new Intl.RelativeTimeFormat(dateLocale(), { numeric: 'auto' }).format(-days, 'day');
       return w.charAt(0).toLocaleUpperCase() + w.slice(1);
     } catch {
       // no Intl relative words: the English ones below
     }
   }
-  return dayLabel(at, new Date(now));
+  return dayHeading(at, new Date(now));
 }
 
 /**

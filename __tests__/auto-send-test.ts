@@ -83,3 +83,9 @@ test('editing stops the countdown; no recipient never auto-sends; ask waits', as
   expect(drafts.get('d')?.status).toBe('draft');
   expect(drafts.get('e')?.status).toBe('draft');
 });
+
+test('a draft whose send failed can still be cancelled from its card', () => {
+  drafts.put({ ...msg('f'), status: 'failed' } as Draft);
+  drafts.cancel('f');
+  expect(drafts.get('f')?.status).toBe('cancelled');
+});

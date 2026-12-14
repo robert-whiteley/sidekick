@@ -23,18 +23,20 @@ export function SeenCard({ media, topic }: { media: ChatMedia; topic?: string })
   if (gone)
     return (
       <AppText variant="bodySmall" tone="muted" style={styles.note}>
-        Deleted that moment.
+        {t('Deleted that moment.')}
       </AppText>
     );
 
   const askDelete = () =>
     showDialog(
-      'Delete this moment?',
-      'The picture, the video of it and what was written down about it are removed from this phone.',
+      t('Delete this moment?'),
+      t(
+        'The picture, the video of it and what was written down about it are removed from this phone.',
+      ),
       [
-        { text: 'Keep it', style: 'cancel' },
+        { text: t('Keep it'), style: 'cancel' },
         {
-          text: 'Delete',
+          text: t('Delete'),
           style: 'destructive',
           onPress: () => {
             if (shown.momentId != null) void deleteMoment(shown.momentId).then(() => setGone(true));

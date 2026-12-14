@@ -16,6 +16,7 @@ import {
   NOT_PLANNED,
   parsePlan,
   planToolLines,
+  splitErrand,
   type PlanStep,
   type StepResult,
 } from '@/engine/agent-logic';
@@ -106,8 +107,56 @@ describe('the plan', () => {
   });
 });
 
+describe('an errand step that holds several errands of one kind', () => {
+  it('splits into the things themselves, sharing a place named once', () => {
+    expect(splitErrand('Find charging points and parking near the Roman Baths in Bath')).toEqual([
+      'Find charging points near the Roman Baths in Bath',
+      'parking near the Roman Baths in Bath',
+    ]);
+    expect(splitErrand('Find a hotel in Bath, a table for two')).toEqual([
+      'Find a hotel in Bath',
+      'a table for two in Bath',
+    ]);
+  });
+  it('leaves one thing alone', () => {
+    expect(splitErrand('Find a recipe for fish and chips')).toEqual([
+      'Find a recipe for fish and chips',
+    ]);
+    expect(splitErrand('Compare prices for a Dyson V15')).toEqual([
+      'Compare prices for a Dyson V15',
+    ]);
+  });
+});
+
 describe('running a plan', () => {
   const base = { stopped: () => false, judge: async () => true };
+
+  it('runs each errand of a links step when the request has more parts than the plan has steps', async () => {
+    const plan: PlanStep[] = [
+      { tool: 'links', do: 'Find charging points and parking near the Roman Baths in Bath' },
+    ];
+    const run = async (parts: number) => {
+      const seen: string[] = [];
+      const out = await runPlan(plan, {
+        ...base,
+        parts,
+        exec: async (_step, request, input) => {
+          seen.push(`${input.at}: ${request}`);
+          return { result: { text: `links for ${request}`, items: [] }, raw: request };
+        },
+      });
+      return { seen, out };
+    };
+    const two = await run(2);
+    expect(two.seen).toEqual([
+      '1: Find charging points near the Roman Baths in Bath',
+      '2: parking near the Roman Baths in Bath',
+    ]);
+    expect(two.out[0].raw).toHaveLength(2);
+    expect(two.out[0].result?.text).toMatch(/charging[\s\S]*parking/);
+    // The request has one part: the step runs as written.
+    expect((await run(1)).seen).toHaveLength(1);
+  });
 
   it('passes each step what the earlier ones found: items, text and the attachments', async () => {
     const plan = parsePlan(

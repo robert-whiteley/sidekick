@@ -11,6 +11,7 @@
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
 
+import { tx } from '@/i18n';
 import SidekickNative from '../../modules/sidekick-native';
 import { CaptionSession, keptTitle, savedSize } from './captions-logic';
 import { captionsOn, setCaptionsHeard, setCaptionsOn } from './captions-state';
@@ -73,8 +74,10 @@ export async function startCaptions(): Promise<string | null> {
 }
 
 /** What the screen says when the microphone is refused, and offers the phone's settings for. */
-export const MIC_REFUSED = 'Microphone permission is needed for captions.';
-export const MIC_BLOCKED = `${MIC_REFUSED} Android won’t ask again: allow it in the phone’s settings.`;
+export const MIC_REFUSED = tx('Microphone permission is needed for captions.');
+export const MIC_BLOCKED = tx(
+  'Microphone permission is needed for captions. Android won’t ask again: allow it in the phone’s settings.',
+);
 
 /** True for the lines above: the screen then offers the phone's settings. */
 export const needsSettings = (problem: string | null) =>
@@ -91,7 +94,7 @@ async function begin(): Promise<string | null> {
     const ok = await whileAsking(async () =>
       SidekickNative.speechRequestAccess?.().catch(() => false),
     );
-    if (ok === false) return 'Speech Recognition permission is needed for captions.';
+    if (ok === false) return tx('Speech Recognition permission is needed for captions.');
     captions.reset();
     subs = [
       SidekickNative.addListener('onPartialTranscript', (e) => {
@@ -100,8 +103,8 @@ async function begin(): Promise<string | null> {
     ];
     SidekickNative.pttStart();
   } else {
-    if (!speechModelsReady()) return 'Speech models are not downloaded yet.';
-    if (!SidekickNative.captionsStart) return 'Captions need a newer version of the app.';
+    if (!speechModelsReady()) return tx('Speech models are not downloaded yet.');
+    if (!SidekickNative.captionsStart) return tx('Captions need a newer version of the app.');
     // Known voices are read once, so a line is labelled without a database read.
     const known = await knownVoices().catch((e) => {
       console.log(`[captions] known voices not read: ${errorLabel(e)}`);

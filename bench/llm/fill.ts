@@ -63,6 +63,11 @@ const gives = (expected: string) => (code: unknown) => {
 const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['find_on_phone', 'Find the photo of the parking ticket I took last week'],
   ['run_js', 'What is the sum of all the prime numbers below 1000?', { code: gives('76127') }],
+  [
+    'run_js',
+    'What would this Python print: print(sum(n * n for n in range(1, 5)))',
+    { code: gives('30') },
+  ],
   ['run_js', 'Give me the 40th Fibonacci number', { code: gives('102334155') }],
   [
     'run_js',
@@ -748,7 +753,9 @@ test('fill', async () => {
       if (!call) return { reply, error: 'unparsed' };
       if (call.tool === 'none') return { reply, error: 'none' };
       // Asking whether it can: right for a CAN case, and wrong for a request to do the thing.
-      if (call.tool === 'help') return { reply, error: it.help ? '' : 'asked whether it can' };
+      // As fillTool does: for the help tool's own rows the call is the answer, not a question of can.
+      if (call.tool === 'help' && it.spec.name !== 'help')
+        return { reply, error: it.help ? '' : 'asked whether it can' };
       if (it.help) return { reply, error: 'did not say it only asks whether it can' };
       // As fillTool does (contacts here are made up).
       if (it.spec.name === 'message') {

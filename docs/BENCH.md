@@ -3,6 +3,60 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Routing classes, second pass, 14 Dec 2026 (branch claude/routing-2-1214)
+
+What changed, as classes (all in code, no sorter or chat wording except where said): asking back when a
+request points at something the chat never named; a forgetting verb with a span; a chart; a photo edit
+asked as a camera setting; an old kept forecast; a time in a place named in another language; the plan
+executor and errand steps; and what the fill bench scores for the `help` tool.
+
+- **Asking back** (`src/engine/clarify-logic.ts`, `clarify.ts`; `__tests__/clarify-test.ts`). "There" with no
+  place behind it (the tool's place argument empty, a stand-in, or a place the request never names while the
+  chat holds nothing: a new chat, no recent things) asks "Which place do you mean?" or, for directions and
+  trips, "Where do you want to go?"; "remind me about it" with only a pronoun as the subject asks what, and
+  with a resolved subject keeps the model's subject instead of the pronoun (the request's own words were used
+  before: a dated "remind me about that tomorrow" was saved as "that"). A reminder subject that is only
+  "do that" is refused by the argument check with the reason, so the retry (which carries the exchange
+  before it) writes the thing; with no exchange before it there is no retry and the tool asks. Two contacts for one name ("Text Sam") already asked
+  through the tools; the typed-command rules (message, email, call) now ask the same way, one shared
+  function. Not for parts of a longer request or steps of a plan (the same request names the place).
+- **Forget and charts** (`decide-logic.ts`, applied in `decide.ts` after the sorter): a forgetting verb whose
+  object is only a span of time (read by the time reader, no name or topic in it) is the forget setting, whatever
+  the verb pulled the sorter to (recap, what came in, activity); "make a bar chart of that" is the file tool
+  (the app's chart code), not the picture maker; a camera setting asked with a photo sent is a photo edit.
+- **Honesty.** A kept forecast that could not be refreshed says how old it is (3 hours or more), and one that
+  ended before now is not shown ("only an old one"); an empty model reply is asked again and then said plainly,
+  and an unreadable file says so by name (both from 8 Dec, rechecked here, `NO_ANSWER`, `unreadableText`). On the emulator F11 passes; R09 (a memory answer that came back empty) still fails and
+  is open; W15 and K09 (a false premise taken for granted) stay a documented limit of the 2B
+  model: a line in the web answer prompt did not move the lookup bench's false-premise rows (8 Dec, above).
+- **Languages.** A place in another language is turned into its English name by the model once ("Nueva
+  York"), looked up in the zone table, and the rows go to the answer when the request is not English
+  (`notEnglish`), so the answer comes back in the asker's language (S25).
+- **Plan executor and errands.** A `links` step that holds several errands of one kind ("find charging points
+  and parking near the Roman Baths in Bath") runs each, one after the other, when the request has more parts than the plan
+  has steps (`splitErrand`, `runPlan`'s `parts`; a place named once goes to the others). The plan line for
+  `app_search` says prices are links.
+- **Fill scoring (the 22 `help` rows).** The bench scored any call to the `help` tool as "asked whether it can",
+  also when the tool being filled was `help` itself. That is wrong: for the help tool the call is the answer, and
+  the app made the same mistake (`fillTool` turned it into an empty "can you" help and dropped its arguments: the
+  setting or the topic asked about). Fixed in the app (`fillTool`, `parseFillReply`: {"help":true} for the help
+  tool is an empty call) and in the harness. Before: fill 486/576 on main (22 rows `help` wrong by this rule);
+  after: see the table. The CAN rows (a request that only asks whether Sidekick can, filled for another tool)
+  score as before.
+
+| Bench   | main (bdb58c3), same window            | this branch                            |
+| ------- | -------------------------------------- | -------------------------------------- |
+| decide  | 251/289 (tune 203/233, held out 48/56) | 250/289 (tune 203/233, held out 47/56) |
+| fill    | 486/576 (459 first try)                | 505/578 (480 first try)                |
+| context | 97/112                                 | 96/112                                 |
+| expect  | 151/177 (conv 15/19, held out 27/31)   | 150/177 (conv 14/19, held out 27/31)   |
+| agent   | 30/49 (held out 6/15; errands 1/4)     | 30/49 (held out 6/15; errands 4/4)     |
+| multi   | 46/53                                  | 45/53                                  |
+
+Not kept: "what a short program prints" in the `run_js` line (decide 247/290, held out 46/56: five `js-*` cases
+lost, one gained, all the rest unchanged within noise); the line stays as on main, X05 passes on the emulator without it
+(offline repeat, 14 Dec). The decide cases gained none; the chat and sorter prompts are the same size as main.
+
 ## Routing classes, 14 Dec 2026 (branch claude/routing-1214)
 
 Classes fixed, not cases: near-pair tool lines and three-plus-one made-up examples in the sorter (a catch-up on what

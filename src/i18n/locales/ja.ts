@@ -1019,6 +1019,688 @@ const table: Record<string, string> = {
     'メインのパスワードではなく、メールアカウントのセキュリティページで作成したアプリパスワードを使ってください。受信にはポート993(SSL/TLS)を使います。imap.example.org:993のように別のポートを付けることもできます。送信は465を使い、STARTTLSなら:587を付けます。',
   'User name': 'ユーザー名',
   'your email address': 'メールアドレス',
+  '(auto)': '(自動)',
+  '1 file': '1 件のファイル',
+  '1 hour': '1 時間',
+  '1 message is waiting its turn.': '1 件のメッセージが順番待ちです。',
+  '1 message, up to the latest.': '1 件のメッセージ(最新まで)。',
+  '1 minute': '1 分',
+  '1 minute ago': '1 分前',
+  '1 photo': '1 枚の写真',
+  'A document, spreadsheet, picture, recording, video or any file to ask about':
+    '質問したい書類、表計算、画像、録音、動画など、どんなファイルでも',
+  'A message can carry up to {n} photos and files.':
+    '1 通のメッセージに添付できる写真とファイルは最大 {n} 個です。',
+  'About “{subject}”': '「{subject}」について',
+  'Adding in {n} s': '{n} 秒後に追加',
+  'Allow the camera to capture.': '撮影するにはカメラを許可してください。',
+  'Answer ready': '回答の準備ができました',
+  'Answer: {text}': '回答:{text}',
+  'Answered in {n} s': '{n} 秒で回答',
+  'As a PDF': 'PDF で',
+  'As text': 'テキストで',
+  'Ask anything, or tap the camera.': '何でも聞いてください。カメラをタップしてもOKです。',
+  'Asked Sidekick': 'Sidekick に質問',
+  'Asking about the part you picked': '選んだ部分について質問中',
+  'Asking about the shared picture': '共有した画像について質問中',
+  'Asking about your screen': '画面について質問中',
+  'Asking about your screen (text only)': '画面について質問中(テキストのみ)',
+  'At {time}': '{time} から',
+  'Attached: {name}': '添付:{name}',
+  'Back camera': '背面カメラ',
+  Call: '電話する',
+  'Calling in {n} s': '{n} 秒後に発信',
+  'Camera memory is off': 'カメラの記憶はオフです',
+  'Camera permission is needed.': 'カメラの許可が必要です。',
+  Cancelled: 'キャンセルしました',
+  'Captured · keep holding to add a voice note':
+    '撮影しました · 押し続けると音声メモを追加できます',
+  Copied: 'コピーしました',
+  Copy: 'コピー',
+  "Couldn't connect. Check your internet and try again.":
+    '接続できませんでした。インターネット接続を確認して、もう一度お試しください。',
+  "Couldn't cut that part out.": 'その部分を切り抜けませんでした。',
+  "Couldn't hear you. {reason}": '聞き取れませんでした。{reason}',
+  "Couldn't keep that.": '保存できませんでした。',
+  "Couldn't open the file picker.": 'ファイル選択を開けませんでした。',
+  "Couldn't read the screen (the app on screen may block it, or Read the screen text is off in Settings).":
+    '画面を読み取れませんでした(表示中のアプリがブロックしているか、設定で「画面のテキストを読む」がオフです)。',
+  "Couldn't save the sheet.": 'シートを保存できませんでした。',
+  "Couldn't save. {reason}": '保存できませんでした。{reason}',
+  "Couldn't start listening. {reason}": '聞き取りを開始できませんでした。{reason}',
+  "Couldn't start the live camera.": 'ライブカメラを開始できませんでした。',
+  "Couldn't take the photo. {reason}": '写真を撮れませんでした。{reason}',
+  "Couldn't take the video. {reason}": '動画を撮影できませんでした。{reason}',
+  'Delete this exchange?': 'このやり取りを削除しますか?',
+  'Delete this moment?': 'この瞬間を削除しますか?',
+  'Deleted that moment.': 'その瞬間を削除しました。',
+  'Deleted. The chat’s summary is being written again without it.':
+    '削除しました。チャットの要約を、削除した内容なしで書き直しています。',
+  'Deleted. The chat’s summary was cleared, as it could have held it.':
+    '削除しました。チャットの要約に含まれていた可能性があるため、要約を消去しました。',
+  "Didn't work": 'うまくいきませんでした',
+  Document: 'ドキュメント',
+  'E-book': '電子書籍',
+  'Earlier conversation': '以前の会話',
+  Editing: '編集中',
+  'Editing a queued message: it waits until you send.':
+    '待機中のメッセージを編集中です。送信するまで待機します。',
+  'Editing your last question: sending replaces it and its answer.':
+    '直前の質問を編集中です。送信すると、その質問と回答が置き換わります。',
+  'Email it': 'メールで送る',
+  File: 'ファイル',
+  'File {i} of {n}: {status}': 'ファイル {i}/{n}:{status}',
+  'From earlier in this chat, {day}: {quote}. Go to it':
+    'このチャットの以前の内容、{day}:{quote}。そこへ移動',
+  'From your memory · {label}': 'あなたの記憶から · {label}',
+  'Front camera': '前面カメラ',
+  'Getting ready, sends by itself': '準備中。自動で送信されます',
+  'How can I help?': 'どうしましたか?',
+  'I couldn’t make the file.': 'ファイルを作成できませんでした。',
+  'I couldn’t read that to answer. Try sending it again.':
+    '読み取れず、回答できませんでした。もう一度送ってみてください。',
+  "I didn't catch that.": '聞き取れませんでした。',
+  "I stopped to listen, but didn't catch what you said. Please say it again.":
+    '聞くために止まりましたが、聞き取れませんでした。もう一度お願いします。',
+  'Instructions only: nothing around you is transcribed; say “Sidekick …” or hold the mic.':
+    '指示のみ:周囲の音は書き起こされません。「Sidekick …」と言うか、マイクを押し続けてください。',
+  'Interrupted — check before trying again.': '中断されました。もう一度試す前に確認してください。',
+  'It waits until this answer is finished': 'この回答が終わるまで待機します',
+  'Keep it': '残す',
+  'Let go to send, slide away to keep': '離すと送信、横にスライドすると保持',
+  'Let go when done': '終わったら離す',
+  'Listen is on with Instructions only: I wait for {wake} and nothing else around you is written down or kept. {ask}':
+    '聞き取りはオンで、指示のみです。{wake} を待ち、周囲の音は書き留めたり保存したりしません。{ask}',
+  'Listen is on: I write down what is said around you and keep it, with short notes of each conversation, in Memory (the menu at the top left). {ask} Anything else you say is kept, not answered.':
+    '聞き取りはオンです。周囲の会話を書き留め、会話ごとの短いメモと一緒に「記憶」(左上のメニュー)に保存します。{ask} それ以外の発言は保存されますが、返答はしません。',
+  'Listen is on: what is said around you is shown here as it is heard, but not kept. {ask} Anything else you say is not answered.':
+    '聞き取りはオンです。周囲の会話は聞こえた順にここに表示されますが、保存されません。{ask} それ以外の発言には返答しません。',
+  'Listening paused. Tap to resume.': '聞き取りを一時停止中です。タップで再開します。',
+  'Listening {time}': '聞き取り中 {time}',
+  'Listening, tap when done': '聞き取り中、終わったらタップ',
+  'Listening. {hint}': '聞き取り中。{hint}',
+  'Long-press to select text': '長押しでテキストを選択',
+  'Look it up online': 'オンラインで調べる',
+  'Microphone permission is needed.': 'マイクの許可が必要です。',
+  'New conversation, {gap}': '新しい会話、{gap}',
+  Next: '次',
+  'No screenshot to save (the app on screen may block them).':
+    '保存できるスクリーンショットがありません(表示中のアプリがブロックしている可能性があります)。',
+  'Not keeping video: storage is low. {cam}': '動画は保存していません:空き容量が少ないです。{cam}',
+  'Nothing heard yet.': 'まだ何も聞こえていません。',
+  'Nothing you say here is saved.': 'ここで話した内容は何も保存されません。',
+  Notification: '通知',
+  'Off the record: nothing is saved. Leave it to save photos.':
+    'オフレコ:何も保存されません。写真を保存するには、このモードを終了してください。',
+  Offline: 'オフライン',
+  'Offline · no internet': 'オフライン · インターネットなし',
+  'Offline: answers come only from this phone. Tap to allow online lookup.':
+    'オフライン:回答はこのスマホの中だけから出します。タップするとオンライン検索を許可します。',
+  'Offline: no internet. Answers come only from this phone.':
+    'オフライン:インターネットに接続していません。回答はこのスマホの中だけから出します。',
+  'One-time setup': '初回セットアップ',
+  Online: 'オンライン',
+  'Online: questions may be looked up on Wikipedia and DuckDuckGo. Tap to go offline.':
+    'オンライン:質問を Wikipedia と DuckDuckGo で調べることがあります。タップするとオフラインにします。',
+  'Only hear what I say to Sidekick': 'Sidekick への話しかけだけを聞く',
+  'Open saved facts': '保存した情報を開く',
+  'Open {title}': '{title} を開く',
+  'Opening the browser…': 'ブラウザを開いています…',
+  'Opening the file…': 'ファイルを開いています…',
+  'Opens in your browser': 'ブラウザで開きます',
+  'Opens your email app with a draft saying the reason and what was asked for. You can change it before sending; the picture isn’t attached. Reports help make the picture tool safer.':
+    'メールアプリを開き、理由と依頼内容を書いた下書きを表示します。送信前に編集できます。画像は添付されません。報告は画像ツールをより安全にするのに役立ちます。',
+  PDF: 'PDF',
+  'PDF · {name}': 'PDF · {name}',
+  'Pause when done': '終わったら間を空ける',
+  'Paused while the phone is locked': 'スマホのロック中は一時停止',
+  'Paused. {cam} is not filming': '一時停止中。{cam} は撮影していません',
+  'Person {n}': '人物 {n}',
+  'Photo {name}': '写真 {name}',
+  Picture: '画像',
+  'Picture Sidekick drew': 'Sidekick が描いた画像',
+  'Picture from {time}': '{time} の画像',
+  'Play video {name}': '動画 {name} を再生',
+  'Play video {name}, {length}': '動画 {name}(長さ {length})を再生',
+  Queued: '待機中',
+  'Reading the recording': '録音を読み取り中',
+  'Reading the screen…': '画面を読み取り中…',
+  'Reading the video': '動画を読み取り中',
+  'Reading {name}…': '{name} を読み取り中…',
+  'Reading {name}… {pct}%': '{name} を読み取り中… {pct}%',
+  'Reading… {pct}%': '読み取り中… {pct}%',
+  Recording: '録音',
+  'Recording · {name}': '録音 · {name}',
+  'Remove {label}': '{label} を削除',
+  'Report this picture': 'この画像を報告',
+  'Routine: {name}': 'ルーティン:{name}',
+  'Saved photo': '写真を保存しました',
+  'Saved photo with note: “{note}”': 'メモ付きで写真を保存しました:「{note}」',
+  'Saved screenshot': 'スクリーンショットを保存しました',
+  'Scheduling in {n} s': '{n} 秒後に予約',
+  Screen: '画面',
+  'Search the web in your browser': 'ブラウザでウェブ検索',
+  'Search with Google Lens': 'Google レンズで検索',
+  'Selected text · {text}': '選択したテキスト · {text}',
+  'Send now': '今すぐ送信',
+  'Send the report?': '報告を送りますか?',
+  'Sending in {n} s': '{n} 秒後に送信',
+  'Share as PDF': 'PDF として共有',
+  'Share as a Word file': 'Word ファイルとして共有',
+  'Share chat from here': 'ここからチャットを共有',
+  'Share the PDF anyway': 'それでも PDF を共有',
+  'Share {name}': '{name} を共有',
+  'Shared to Sidekick. Keep it to ask about later?':
+    'Sidekick に共有されました。後で質問できるように残しますか?',
+  'Show what is heard, here': '聞こえた内容をここに表示',
+  'Show {n} more': 'さらに {n} 件を表示',
+  'Shows what was said before': '以前の発言を表示します',
+  "Sidekick couldn't read or save that just now. Try again.":
+    'Sidekick は今、それを読み取れないか保存できませんでした。もう一度お試しください。',
+  'Sidekick downloads its AI once ({size}, best on Wi-Fi), then runs on this phone.':
+    'Sidekick は AI を一度だけダウンロードし({size}、Wi-Fi 推奨)、その後はこのスマホ上で動作します。',
+  'Sidekick needs your permission for that. You can allow it in Settings.':
+    'これには許可が必要です。設定で許可できます。',
+  Slides: 'スライド',
+  'Slowed down to save battery': 'バッテリー節約のため低速化中',
+  'Slowed down: the phone is short of memory': '低速化中:スマホのメモリが不足しています',
+  'Slowed down: the phone is warm': '低速化中:スマホが熱くなっています',
+  'Some letters here can’t be shown in a PDF made on the phone (they would show as “?”). A Word file keeps every script.':
+    'ここには、スマホで作る PDF では表示できない文字があります(「?」になります)。Word ファイルならすべての文字を保てます。',
+  'Something went wrong answering that. Try again.':
+    '回答中に問題が発生しました。もう一度お試しください。',
+  'Something went wrong. Try again.': '問題が発生しました。もう一度お試しください。',
+  'Sorry, looking at the picture took too long on this phone, so I stopped. Please try again, or ask about the text in it.':
+    '申し訳ありません。このスマホで画像を見るのに時間がかかりすぎたため、中止しました。もう一度試すか、画像内の文字について質問してください。',
+  'Sorry, that took too long on this phone, so I stopped. Please try again.':
+    '申し訳ありません。このスマホでは時間がかかりすぎたため、中止しました。もう一度お試しください。',
+  'Sources · {n}': '出典 · {n}',
+  Spreadsheet: 'スプレッドシート',
+  'Stopped.': '停止しました。',
+  'Stops listening and asks what you said': '聞き取りを止めて、話した内容を質問します',
+  'Stops listening and sends what you said': '聞き取りを止めて、話した内容を送信します',
+  'Stops listening and sends what you said. It waits until this answer is finished.':
+    '聞き取りを止めて、話した内容を送信します。この回答が終わるまで待機します。',
+  'Stops listening. Your words stay in the box to edit or send.':
+    '聞き取りを止めます。話した内容は入力欄に残り、編集や送信ができます。',
+  'Stops the answer being written': '回答の作成を止めます',
+  'Subject: {subject}': '件名:{subject}',
+  Talk: '話す',
+  'Tap Send when done': '終わったら送信をタップ',
+  'Tap the mic when done': '終わったらマイクをタップ',
+  'Tap to stop reading aloud. Long-press to select text':
+    'タップで読み上げを停止。長押しでテキストを選択',
+  'Tap to talk, then tap Send. Or hold to talk and let go to send.':
+    'タップして話し、送信をタップします。または押し続けて話し、離すと送信します。',
+  'Tell the developer this picture is harmful or wrong':
+    'この画像が有害または不適切であることを開発者に伝えます',
+  Text: 'テキスト',
+  'That app is no longer waiting for the text. Copy it instead.':
+    'そのアプリはもうテキストを待っていません。代わりにコピーしてください。',
+  "The AI didn't load. {reason}": 'AI を読み込めませんでした。{reason}',
+  'The answer is in Sidekick on your phone.': '回答はスマホの Sidekick にあります。',
+  'The photo that would be sent to Google Lens': 'Google レンズに送られる写真',
+  'The picture, the video of it and what was written down about it are removed from this phone.':
+    '画像、その動画、そして書き留めた内容がこのスマホから削除されます。',
+  'The question and its answer leave the chat and memory.':
+    '質問とその回答はチャットと記憶から削除されます。',
+  'The question and its answer leave the chat and memory. If the chat’s running summary held it, the summary is written again from what is left.':
+    '質問とその回答はチャットと記憶から削除されます。チャットの要約に含まれていた場合は、残った内容から要約を書き直します。',
+  'The video file is no longer on this phone, so it can’t be played here.':
+    '動画ファイルがこのスマホにないため、ここでは再生できません。',
+  "There isn't enough room on this phone. Free some space, then try again.":
+    'このスマホの空き容量が足りません。容量を空けてから、もう一度お試しください。',
+  'Thought {n} s': '{n} 秒考えました',
+  'To ask me something, say {wake} first, or use the mic or the keyboard.':
+    '何かを聞くには、先に {wake} と言うか、マイクやキーボードを使ってください。',
+  'To: {recipients}': '宛先:{recipients}',
+  Today: '今日',
+  'Transcribing…': '文字起こし中…',
+  'Turning it into text on this phone… {pct}%. You can leave the app; it carries on.':
+    'このスマホでテキストに変換中… {pct}%。アプリを離れても処理は続きます。',
+  'Turning its speech into text on this phone… {pct}%. You can leave the app; it carries on.':
+    'このスマホで音声をテキストに変換中… {pct}%。アプリを離れても処理は続きます。',
+  'USB camera': 'USB カメラ',
+  'Version {i} of {n}': 'バージョン {i}/{n}',
+  'Video still': '動画の静止画',
+  'Video · {name}': '動画 · {name}',
+  'Voice chat ended: I heard nothing.': '音声チャットを終了しました:何も聞こえませんでした。',
+  'Voice {id}': '声 {id}',
+  'Waiting for internet: sends by itself': 'インターネット待ち:自動で送信されます',
+  'Watching. {cam}': '見守り中。{cam}',
+  'Web page': 'ウェブページ',
+  'Web page · {name}': 'ウェブページ · {name}',
+  'What is wrong with it?': '何が問題ですか?',
+  'Word document': 'Word 文書',
+  Yesterday: '昨日',
+  'Your note': 'あなたのメモ',
+  Zip: 'Zip',
+  'a video link': '動画のリンク',
+  'answered in {n} s': '{n} 秒で回答',
+  'at {time}': '{time}',
+  'just now': 'たった今',
+  'low {temp}': '最低 {temp}',
+  'not saved': '未保存',
+  'not sent': '未送信',
+  'yesterday at {time}': '昨日 {time}',
+  '{action} in {app}': '{app} で{action}',
+  '{a} and {b}': '{a}と{b}',
+  '{day} at {time}': '{day} {time}',
+  '{error} Close it with the ✕ to ask about something else.':
+    '{error} ✕ で閉じると、別のことを質問できます。',
+  '{hours} {minutes} later': '{hours}{minutes}後',
+  '{h} h later': '{h} 時間後',
+  '{h} h {m} min later': '{h} 時間 {m} 分後',
+  '{i} of {n} · {question}': '{i}/{n} · {question}',
+  '{label} attached': '{label} を添付済み',
+  '{label}, available in a moment': '{label}、まもなく使えます',
+  '{label}. Hide the sources': '{label}。出典を隠す',
+  '{label}. Show the sources': '{label}。出典を表示',
+  '{lens} camera': '{lens} カメラ',
+  '{n} files': '{n} 件のファイル',
+  '{n} hours': '{n} 時間',
+  '{n} messages are waiting their turn.': '{n} 件のメッセージが順番待ちです。',
+  '{n} messages, up to the latest.': '{n} 件のメッセージ(最新まで)。',
+  '{n} min ago': '{n} 分前',
+  '{n} min later': '{n} 分後',
+  '{n} minutes': '{n} 分',
+  '{n} minutes ago': '{n} 分前',
+  '{reason}. {cam}': '{reason}。{cam}',
+  '{span} later': '{span}後',
+  '{status} · {n} s': '{status} · {n} 秒',
+  '{type} · {name}': '{type} · {name}',
+  '{who}, {when}: {text}': '{who}、{when}:{text}',
+  '…and {n} more': '…ほか {n} 件',
+  'Listening for “{phrase}”': '「{phrase}」を待っています',
+  '24 more European languages heard and translated into English (0.5 GB on Wi-Fi).':
+    'ヨーロッパの他の24言語を聞き取り、英語に翻訳します(Wi-Fi で 0.5 GB)。',
+  '480p video (about 0.27 GB an hour) and fewer frames, for longer on one charge.':
+    '480p の動画(1時間あたり約 0.27 GB)でフレーム数も減らし、1回の充電で長持ちさせます。',
+  'A SearXNG address (https) used for online lookups; empty for none.':
+    'オンライン検索に使う SearXNG のアドレス(https)。空欄なら使いません。',
+  'A Sidekick keyboard with a microphone: tap it and speak to type in any app (switched on in the phone’s keyboard settings).':
+    'マイク付きの Sidekick キーボード。タップして話すと、どのアプリでも入力できます(スマホのキーボード設定でオンにします)。',
+  'A backup of everything, to your Google Drive.':
+    'すべてのバックアップを Google ドライブに保存します。',
+  'A card asks first each time Sidekick reads or uses another app or phone function; sending, sharing or deleting always asks, even when this is off.':
+    'Sidekick が他のアプリやスマホの機能を読み取ったり使ったりするたびに、先にカードで確認します。送信・共有・削除は、これがオフでも必ず確認します。',
+  'A light tick on send, cancel and when listening starts.':
+    '送信・キャンセル・聞き取り開始時に軽く振動します。',
+  'A plugged-in USB camera or the phone camera.': '接続した USB カメラ、またはスマホのカメラ。',
+  'A read-only copy of your contacts, for numbers and naming voices.':
+    '連絡先の読み取り専用コピーです。電話番号の検索や声の名前付けに使います。',
+  'A searchable memory copy of events; asking about your calendar works without it.':
+    '予定を記憶に検索できる形でコピーします。カレンダーへの質問はこれがなくても使えます。',
+  'A shortcut with that name in the Shortcuts app':
+    '「ショートカット」アプリにある、その名前のショートカット',
+  'Add a folder (the folder picker opens) or remove one by name.':
+    'フォルダを追加する(フォルダ選択が開きます)か、名前を指定して削除します。',
+  'Add a photo folder (the folder picker opens) or remove one by name.':
+    '写真フォルダを追加する(フォルダ選択が開きます)か、名前を指定して削除します。',
+  'Add and change events': '予定の追加と変更',
+  'Add files (the file picker opens) or remove one by name.':
+    'ファイルを追加する(ファイル選択が開きます)か、名前を指定して削除します。',
+  'Add the Ask Sidekick tile.': '「Sidekick に聞く」タイルを追加します。',
+  'Add the Sidekick widget.': 'Sidekick ウィジェットを追加します。',
+  'Add the place you are at now, or remove one by name.':
+    '今いる場所を追加するか、名前を指定して削除します。',
+  'After a 5 s countdown, at once, or ask first.':
+    '5 秒のカウントダウンの後、すぐに、または先に確認します。',
+  'After you tap the mic, stop listening when you pause for a few seconds.':
+    'マイクをタップした後、数秒間話を止めると聞き取りを終了します。',
+  'Alarms and timers': 'アラームとタイマー',
+  'All memories, people, facts, photos, video, settings and models.':
+    'すべての記憶、人物、情報、写真、動画、設定、モデル。',
+  'An encrypted backup file to keep, and restoring from one.':
+    '保管用の暗号化バックアップファイルと、そこからの復元。',
+  'An iPhone doesn’t let an app read the sound of another app or of a call, so I can’t subtitle what the phone is playing. Live captions can show what the microphone hears, so play it out loud next to the phone.':
+    'iPhone では、アプリが他のアプリや通話の音を読み取ることができないため、スマホで再生中の音声に字幕をつけることはできません。ライブ字幕ならマイクが聞いた音を表示できるので、スマホの近くで音を出してください。',
+  'Android asks before Sidekick may read what the phone is playing. You said no, so subtitles are off. Tap Start to be asked again.':
+    'Android は、スマホで再生中の音声を Sidekick が読み取る前に確認します。許可しなかったため、字幕はオフです。もう一度確認するには「開始」をタップしてください。',
+  'Android gives the phone’s playing sound only to apps with the microphone permission. Allow the microphone for Sidekick, then tap Start.':
+    'Android は、再生中の音声をマイクの許可があるアプリにだけ渡します。Sidekick にマイクを許可してから「開始」をタップしてください。',
+  'Android only': 'Android のみ',
+  'Android’s Alarms & reminders permission, so nothing runs late.':
+    'Android の「アラームとリマインダー」の権限です。これで遅れずに実行されます。',
+  'Answer about birthdays': '誕生日についての質問に答える',
+  'Answer about your steps, distance, sleep, heart rate and workouts from the phone’s health data.':
+    'スマホの健康データから、歩数・距離・睡眠・心拍数・運動について答えます。',
+  'Answer about your steps, distance, sleep, heart rate and workouts from the phone’s health data. Read when you ask; nothing is stored or sent.':
+    'スマホの健康データから、歩数・距離・睡眠・心拍数・運動について答えます。質問されたときだけ読み取り、保存も送信もしません。',
+  'Answer from your calendar and add or change events after you confirm.':
+    'カレンダーから答え、確認後に予定を追加・変更します。',
+  'Apple Health permission for each kind of data (asked the first time)':
+    'データの種類ごとの Apple ヘルスケアの許可(初回に確認します)',
+  'Apple Home didn’t give me your home. Allow Sidekick under Settings → Privacy & Security → HomeKit, and check the home is set up in the Home app.':
+    'Apple ホームから家の情報を取得できませんでした。「設定」→「プライバシーとセキュリティ」→「HomeKit」で Sidekick を許可し、ホームアプリで家が設定されているか確認してください。',
+  'Apple Home refused that.': 'Apple ホームに拒否されました。',
+  'Ask me, allow, or Wi-Fi only.': '確認する、許可する、Wi-Fi のみのいずれか。',
+  'Audio for listening back (about 7 MB an hour of speech).':
+    '聞き返し用の音声(音声1時間あたり約 7 MB)。',
+  'Back up to Google Drive': 'Google ドライブにバックアップ',
+  'Battery, storage and phone status': 'バッテリー、ストレージ、スマホの状態',
+  'Battery, storage, memory, what is switched on (Bluetooth, Wi-Fi, sound, display), steps and screen time when you ask; read or copy the clipboard; ring the phone when you can’t find it.':
+    'バッテリー、ストレージ、メモリ、オンになっているもの(Bluetooth、Wi-Fi、音、画面)、歩数、画面の使用時間を質問に応じて答えます。クリップボードの読み取りとコピー、見つからないときの呼び出しにも対応します。',
+  'Calendar permission (asked the first time)': 'カレンダーの許可(初回に確認します)',
+  'Call someone after you tap Call.': '「電話する」をタップした後に誰かに電話をかけます。',
+  'Call straight away (no dialler step)': 'すぐに発信(ダイヤル画面を経由しない)',
+  'Camera frames remembered each second.': '1秒ごとに記憶するカメラのフレーム数。',
+  'Camera, headphone or phone microphone.': 'カメラ、ヘッドホン、またはスマホのマイク。',
+  'Captions need a newer version of the app.':
+    '字幕を使うには、アプリの新しいバージョンが必要です。',
+  'Change and delete contacts (you confirm each one)': '連絡先の変更と削除(1件ずつ確認します)',
+  'Contacts permission (asked the first time)': '連絡先の許可(初回に確認します)',
+  'Control playback': '再生を操作',
+  'Copy all your data to a folder you choose.': 'すべてのデータを選んだフォルダにコピーします。',
+  'Delete what Sidekick learned of how you sound; it learns it again from your next questions.':
+    'Sidekick が覚えたあなたの声の特徴を削除します。次の質問からまた学習します。',
+  'Delete what was read from your photos; it is read again, newest first.':
+    '写真から読み取った内容を削除します。新しいものから順に再度読み取ります。',
+  'Do Not Disturb': 'おやすみモード',
+  'Do Not Disturb access and "Modify system settings" (asked the first time)':
+    '「サイレントモード」へのアクセスと「システム設定の変更」(初回に確認します)',
+  'Download better AI models on Wi-Fi while charging and switch automatically.':
+    '充電中に Wi-Fi でより良い AI モデルをダウンロードし、自動で切り替えます。',
+  'Email (Gmail)': 'メール(Gmail)',
+  Event: '予定',
+  'Events you ask for: added after a 5 s countdown, at once, or ask first (messages, emails and calls always wait for your tap).':
+    '依頼した予定:5 秒のカウントダウン後、すぐに、または先に確認して追加します(メッセージ、メール、通話は常にタップを待ちます)。',
+  'Every remembered position and the town names on memories.':
+    '記憶している位置情報すべてと、記憶に付いた地名。',
+  'Everything from the last few minutes or hours, or from between two times.':
+    '直近の数分または数時間、または2つの時刻の間のすべて。',
+  'Everything from the last hour.': '直近1時間のすべて。',
+  'Everything from today.': '今日のすべて。',
+  'Everything kept from notes, folders, calendar, contacts or notifications.':
+    'メモ、フォルダ、カレンダー、連絡先、通知から保存したものすべて。',
+  'Face ID or the iPhone’s passcode to open Sidekick.':
+    'Face ID または iPhone のパスコードで Sidekick を開きます。',
+  'Face, fingerprint or the phone’s PIN to open Sidekick.':
+    '顔、指紋、またはスマホの PIN で Sidekick を開きます。',
+  'Find my phone (rings for 30 s)': 'スマホを探す(30 秒間鳴らします)',
+  'Find numbers and email addresses for the people you name, and change or delete a contact after you confirm.':
+    '名前を挙げた人の電話番号やメールアドレスを調べ、確認後に連絡先を変更・削除します。',
+  'Find photos and screenshots by what they show and the words in them.':
+    '写真やスクリーンショットを、写っているものや含まれる文字から探します。',
+  'Frees 0.7 GB; pictures already made stay.': '0.7 GB が空きます。作成済みの画像は残ります。',
+  'Google Tasks': 'Google ToDo リスト',
+  'Google could not be reached. Check the internet and try again.':
+    'Google に接続できませんでした。インターネット接続を確認して、もう一度お試しください。',
+  'Google does not recognise this build of Sidekick (its app name and signing key are not registered for Google sign-in), so it cannot connect. Builds from the store can.':
+    'Google はこのビルドの Sidekick を認識しません(アプリ名と署名キーが Google ログイン用に登録されていません)。そのため接続できません。ストア版なら接続できます。',
+  'Google sign-in failed, so it stays off.': 'Google ログインに失敗したため、オフのままです。',
+  'Google sign-in is not available on this phone.':
+    'このスマホでは Google ログインを利用できません。',
+  'Google sign-in is not set up in this build.':
+    'このビルドでは Google ログインが設定されていません。',
+  'Google sign-in was cancelled, so it stays off.':
+    'Google ログインがキャンセルされたため、オフのままです。',
+  'Headphones or the phone speaker.': 'ヘッドホンまたはスマホのスピーカー。',
+  Health: 'ヘルスケア',
+  'Health Connect, and its permission for each kind of data (asked the first time)':
+    'Health Connect と、データの種類ごとの許可(初回に確認します)',
+  'Higher reads small text better but answers more slowly.':
+    '高いほど小さな文字をうまく読めますが、回答は遅くなります。',
+  'How fast answers are spoken, 50% to 200%.': '回答を読み上げる速さ(50%〜200%)。',
+  'I couldn’t reach Apple Home. Open the Home app and check the home and its hub (Apple TV or HomePod) are online.':
+    'Apple ホームに接続できませんでした。ホームアプリを開き、家とそのハブ(Apple TV または HomePod)がオンラインか確認してください。',
+  'I couldn’t reach your Home Assistant box. Check that the phone is on your home Wi-Fi and the address in Settings → Connections → Smart home is right.':
+    'Home Assistant に接続できませんでした。スマホが自宅の Wi-Fi に接続されているか、「設定」→「接続」→「スマートホーム」のアドレスが正しいか確認してください。',
+  'In driving and walking mode, say who is calling and answer or decline when you say so.':
+    '運転・歩行モードでは、誰からの電話か読み上げ、あなたの指示で応答または拒否します。',
+  'Keep photos you ask about, so later questions can look again.':
+    '質問した写真を保存し、後の質問でもう一度見られるようにします。',
+  'Keep the text of other apps’ notifications.': '他のアプリの通知のテキストを保存します。',
+  'Keep transcripts of what is said around you while listening.':
+    '聞き取り中に周囲で話された内容の文字起こしを保存します。',
+  'Keep your Sidekick to-dos and reminders in step with Google Tasks, both ways.':
+    'Sidekick の ToDo とリマインダーを Google ToDo リストと双方向で同期します。',
+  'Keep your Sidekick to-dos and reminders in step with Google Tasks, both ways. Sends only the to-do titles, dates and done state.':
+    'Sidekick の ToDo とリマインダーを Google ToDo リストと双方向で同期します。送るのは ToDo のタイトル、日付、完了状態だけです。',
+  'Languages whose speech model is kept for interpreting.':
+    '通訳のために音声モデルを保持している言語。',
+  'Lets Sidekick add, read, tick off, change and delete reminders in the iPhone’s Reminders app; asked the first time you need it.':
+    'iPhone の「リマインダー」アプリで、Sidekick がリマインダーの追加、読み取り、完了、変更、削除をできるようにします。必要になった最初のときに確認します。',
+  'Lets Sidekick change a contact’s number, email, name or company and delete a contact, each only after you confirm on a card; asked the first time you need it.':
+    '連絡先の電話番号、メール、名前、会社名の変更と連絡先の削除を Sidekick に許可します。いずれもカードで確認した後にのみ実行します。必要になった最初のときに確認します。',
+  'Lets Sidekick change the screen brightness when you ask.':
+    '頼まれたときに Sidekick が画面の明るさを変更できるようにします。',
+  'Lets Sidekick find and show your photos when you ask.':
+    '頼まれたときに Sidekick があなたの写真を探して表示できるようにします。',
+  'Lets Sidekick find the number or email of a person you name.':
+    '名前を挙げた人の電話番号やメールアドレスを Sidekick が調べられるようにします。',
+  'Lets Sidekick read and answer your messages and control music.':
+    'Sidekick がメッセージを読んで返信し、音楽を操作できるようにします。',
+  'Lets Sidekick read your calendar and change events after you confirm.':
+    'Sidekick がカレンダーを読み取り、確認後に予定を変更できるようにします。',
+  'Lets Sidekick say where you are and what is near.':
+    'あなたの現在地と近くにあるものを Sidekick が答えられるようにします。',
+  'Lets Sidekick see how long each app was open, for screen time.':
+    '画面使用時間のために、各アプリがどれだけ開かれていたかを Sidekick が確認できるようにします。',
+  'Lets Sidekick show reminders and answers that were waiting.':
+    '待っていたリマインダーや回答を Sidekick が表示できるようにします。',
+  'Lets Sidekick start a call itself, after you confirm on a card.':
+    'カードで確認した後、Sidekick が自分で電話をかけられるようにします。',
+  'Lets Sidekick switch Do Not Disturb on and off when you ask.':
+    '頼まれたときに Sidekick がサイレントモードをオン・オフできるようにします。',
+  'Listen is on: it keeps what it usually keeps. These captions are not saved unless you tap Keep.':
+    '聞き取りがオンです。通常どおり保存されるものは保存されます。この字幕は「残す」をタップしない限り保存されません。',
+  'Listening pauses every day between the start and end times.':
+    '聞き取りは毎日、開始時刻から終了時刻の間は一時停止します。',
+  'Location track, named places and parking, kept on the phone.':
+    '位置の履歴、名前を付けた場所、駐車位置を、スマホの中に保存します。',
+  'Look things up on Wikipedia and DuckDuckGo (sends only the question).':
+    'Wikipedia と DuckDuckGo で調べます(送るのは質問だけです)。',
+  'Look up contacts': '連絡先を調べる',
+  'Make Sidekick the assistant this phone opens, in place of the built-in one.':
+    'このスマホが開くアシスタントを、標準のものから Sidekick に変更します。',
+  'Maps and directions': '地図と経路案内',
+  'Media & Apple Music (asked the first time)': 'メディアと Apple Music(初回に確認します)',
+  'Media & Apple Music, for songs in your music library (asked the first time)':
+    'メディアと Apple Music(ミュージックライブラリの曲用、初回に確認します)',
+  Messages: 'メッセージ',
+  'Microphone permission is needed for captions.': '字幕にはマイクの許可が必要です。',
+  'Microphone permission is needed for captions. Android won’t ask again: allow it in the phone’s settings.':
+    '字幕にはマイクの許可が必要です。Android は再度確認しないため、スマホの設定で許可してください。',
+  'Minutes away before the lock asks again.': 'ロックが再度求められるまでの離れている時間(分)。',
+  'Motion & Fitness for steps (asked the first time)':
+    '歩数用の「モーションとフィットネス」(初回に確認します)',
+  'Music and media': '音楽とメディア',
+  'No photo reading on battery below this level.':
+    'バッテリー残量がこれを下回ると、写真の読み取りを行いません。',
+  'Not possible on iPhone: Apple doesn’t allow it':
+    'iPhone では利用できません:Apple が許可していません',
+  'Notes of each conversation heard with Listen on.':
+    '聞き取りがオンのときに聞いた会話ごとのメモ。',
+  'Notes you type for Sidekick to remember.': 'Sidekick に覚えてもらうために入力したメモ。',
+  'Nothing to subtitle.': '字幕をつけるものがありません。',
+  'Notification access for reading and replying': '読み取りと返信のための通知へのアクセス',
+  'Older memories are deleted automatically.': '古い記憶は自動的に削除されます。',
+  'Only keep other people’s speech after they agree; Automatic follows the local law.':
+    '他の人の話し声は、本人の同意後にのみ保存します。「自動」は現地の法律に従います。',
+  'Open Sidekick on screen, then try again.':
+    'Sidekick を画面に表示してから、もう一度お試しください。',
+  'Open Wi-Fi, Bluetooth, data and airplane switches':
+    'Wi-Fi、Bluetooth、モバイルデータ、機内モードのスイッチを開く',
+  'Open apps by name': 'アプリを名前で開く',
+  'Open apps, torch, each volume, the ringer, Do Not Disturb, brightness, auto-rotate, the screen timeout, and "play X on Spotify".':
+    'アプリ、ライト、各音量、着信音、サイレントモード、明るさ、自動回転、画面のタイムアウトを操作し、「Spotify で X を再生」にも対応します。',
+  'Open apps, torch, each volume, the ringer, Do Not Disturb, brightness, auto-rotate, the screen timeout, and "play X on Spotify". Wi-Fi, Bluetooth, mobile data and airplane mode open their switch: Android doesn’t let apps flip them.':
+    'アプリ、ライト、各音量、着信音、サイレントモード、明るさ、自動回転、画面のタイムアウトを操作し、「Spotify で X を再生」にも対応します。Wi-Fi、Bluetooth、モバイルデータ、機内モードはスイッチの画面を開きます。Android ではアプリから切り替えられません。',
+  'Open directions': '経路を開く',
+  'Open the common apps by name, the torch and the screen brightness, and "play X on Spotify" or "on YouTube": the app opens at the search, and a song from your music library plays at once. iPhone lets apps change nothing else of the phone or see which apps are installed; asked for another switch, Sidekick says where it is.':
+    'よく使うアプリを名前で開き、ライトと画面の明るさを操作し、「Spotify で X を再生」「YouTube で再生」にも対応します。アプリは検索画面で開き、ミュージックライブラリの曲はすぐに再生されます。iPhone ではアプリがそれ以外の設定を変更したり、インストール済みのアプリを調べたりできないため、他のスイッチを頼まれた場合は Sidekick がその場所を案内します。',
+  'Order a ride (Uber with the destination set; Bolt, Lyft, FREENOW open ready), navigate with Waze, and search YouTube, Spotify, Amazon, the Play Store, Maps or the web.':
+    '配車を依頼(Uber は目的地を設定済み、Bolt、Lyft、FREENOW は準備した状態で開きます)、Waze でナビ、YouTube、Spotify、Amazon、Play ストア、地図、ウェブを検索します。',
+  'Order a ride (Uber with the destination set; Bolt, Lyft, FREENOW open ready), navigate with Waze, and search YouTube, Spotify, Amazon, the Play Store, Maps or the web. You finish in that app.':
+    '配車を依頼(Uber は目的地を設定済み、Bolt、Lyft、FREENOW は準備した状態で開きます)、Waze でナビ、YouTube、Spotify、Amazon、Play ストア、地図、ウェブを検索します。仕上げはそのアプリで行います。',
+  'Order a ride (Uber with the destination set; Lyft opens ready), navigate with Waze, and search YouTube, Spotify, Amazon, Maps or the web.':
+    '配車を依頼(Uber は目的地を設定済み、Lyft は準備した状態で開きます)、Waze でナビ、YouTube、Spotify、Amazon、地図、ウェブを検索します。',
+  'Order a ride (Uber with the destination set; Lyft opens ready), navigate with Waze, and search YouTube, Spotify, Amazon, Maps or the web. You finish in that app.':
+    '配車を依頼(Uber は目的地を設定済み、Lyft は準備した状態で開きます)、Waze でナビ、YouTube、Spotify、Amazon、地図、ウェブを検索します。仕上げはそのアプリで行います。',
+  'Other apps': 'その他のアプリ',
+  'Phone controls': 'スマホの操作',
+  'Phone info': 'スマホの情報',
+  'Phone permission for straight-away calls (asked the first time)':
+    'すぐに発信するための電話の許可(初回に確認します)',
+  'Photos you take in Sidekick also go to the phone’s own photos.':
+    'Sidekick で撮った写真は、スマホの写真アプリにも保存されます。',
+  'Physical activity for steps and Usage access for screen time (asked the first time)':
+    '歩数用の身体活動と、画面使用時間用の使用状況へのアクセス(初回に確認します)',
+  'Pick which photos Sidekick may see (the phone’s own picker opens).':
+    'Sidekick が見てよい写真を選びます(スマホの選択画面が開きます)。',
+  "Play from your music library, and play, pause, skip and say what's playing in Apple's Music app.":
+    'ミュージックライブラリから再生でき、Apple のミュージックアプリでの再生、一時停止、スキップ、再生中の曲の読み上げもできます。',
+  "Play from your music library, and play, pause, skip and say what's playing in Apple's Music app. Other apps can't be controlled on iPhone.":
+    'ミュージックライブラリから再生でき、Apple のミュージックアプリでの再生、一時停止、スキップ、再生中の曲の読み上げもできます。他のアプリは iPhone では操作できません。',
+  'Play songs, albums and podcasts by name': '曲、アルバム、ポッドキャストを名前で再生',
+  "Play, pause, skip, jump ahead or back, and tell you what's playing.":
+    '再生、一時停止、スキップ、早送り・巻き戻しを行い、再生中の曲を伝えます。',
+  'Propose to-dos, events and reminders from what is said (each waits for approval).':
+    '話された内容から ToDo、予定、リマインダーを提案します(いずれも承認を待ちます)。',
+  'RSS or Atom feeds (https) read for news questions.':
+    'ニュースの質問のために RSS または Atom フィード(https)を読みます。',
+  'Read a message aloud and wait for yes before it sends.':
+    'メッセージを読み上げ、「はい」を待ってから送信します。',
+  'Read and copy the clipboard': 'クリップボードを読み取り・コピーする',
+  'Read documents, spreadsheets and PDFs in folders and files you pick.':
+    '選んだフォルダやファイルにあるドキュメント、スプレッドシート、PDF を読みます。',
+  'Read health data when asked': '頼まれたときにヘルスデータを読み取る',
+  'Read my calendar': 'カレンダーを読み取る',
+  'Read new messages as they arrive.': '新しいメッセージを届いたときに読み上げます。',
+  'Read new messages when asked': '頼まれたときに新しいメッセージを読む',
+  'Read new photos a little at a time on battery too (off: only while charging).':
+    'バッテリー駆動中も新しい写真を少しずつ読み取ります(オフ:充電中のみ)。',
+  'Read notifications when asked': '頼まれたときに通知を読む',
+  'Read texts and send them directly (when Sidekick is your assistant)':
+    'SMS を読み取り、直接送信する(Sidekick がアシスタントのとき)',
+  'Read your notifications to you when you ask.': '頼まれたときに通知を読み上げます。',
+  'Read your notifications to you when you ask. Nothing is kept unless you turn on the memory source.':
+    '頼まれたときに通知を読み上げます。記憶ソースをオンにしない限り、何も保存されません。',
+  'Read, search and draft mail in your own mailbox (IMAP and SMTP); Android only.':
+    '自分のメールボックス(IMAP と SMTP)でメールの読み取り、検索、下書きを行います。Android のみ。',
+  'Reads what this phone plays, on the phone; nothing is saved unless you tap Keep. Calls, and apps that block capture (most paid video and music apps), stay silent here. Use split screen to watch while you read.':
+    'このスマホで再生されている音声をスマホ上で読み取ります。「残す」をタップしない限り何も保存されません。通話や、キャプチャを禁止するアプリ(有料の動画・音楽アプリの多く)の音声は取得できません。分割画面を使うと、読みながら視聴できます。',
+  'Recent frames looked at for a question.': '質問のために確認した直近のフレーム。',
+  'Recommended for this phone, or a fixed model.': 'このスマホにおすすめ、または固定のモデル。',
+  Reminder: 'リマインダー',
+  'Reply from Sidekick (through the notification)': 'Sidekick から返信する(通知経由)',
+  Rides: '配車',
+  'Rolling camera video (about 0.5 GB an hour).': 'カメラの連続ビデオ(1 時間あたり約 0.5 GB)。',
+  'Run my automations by name': '自分のオートメーションを名前で実行する',
+  'Run your own Tasker tasks by name.': '自分の Tasker タスクを名前で実行します。',
+  'Run your own shortcuts from the Shortcuts app by name.':
+    '「ショートカット」アプリの自分のショートカットを名前で実行します。',
+  'Save your Sidekick export to your Google Drive.':
+    'Sidekick のエクスポートを Google ドライブに保存します。',
+  'Save your Sidekick export to your Google Drive. Sidekick can only see the backup files it made.':
+    'Sidekick のエクスポートを Google ドライブに保存します。Sidekick が見られるのは、自分で作成したバックアップファイルだけです。',
+  'Say answers out loud.': '回答を声に出して読み上げます。',
+  'Say what is about to be added and wait for yes.':
+    '追加される内容を読み上げ、「はい」を待ちます。',
+  "Say what's playing": '再生中の曲を伝える',
+  'Screen brightness, rotation and timeout': '画面の明るさ、回転、タイムアウト',
+  'Screen time per app': 'アプリごとの画面使用時間',
+  'Search and Waze': '検索と Waze',
+  'Send emails from Sidekick': 'Sidekick からメールを送る',
+  'Send emails you approve from your Gmail account.':
+    '承認したメールを Gmail アカウントから送信します。',
+  'Send emails you approve from your Gmail account. Sidekick cannot read your mail.':
+    '承認したメールを Gmail アカウントから送信します。Sidekick はメールを読むことはできません。',
+  'Set alarms and timers': 'アラームとタイマーを設定する',
+  'Set alarms and timers in your Clock app.': '時計アプリでアラームとタイマーを設定します。',
+  'Show what is said on the main screen while listening (display only).':
+    '聞き取り中、話された内容をメイン画面に表示します(表示のみ)。',
+  'Shown here only. Nothing is saved unless you tap Keep.':
+    'ここにだけ表示されます。「残す」をタップしない限り何も保存されません。',
+  'Sign in with Google': 'Google でログイン',
+  'Sign in with Google the first time you send': '初めて送信するときに Google でログイン',
+  'Small app fixes on Wi-Fi, without an App Store update.':
+    'App Store のアップデートなしで、Wi-Fi 経由で小さな修正を適用します。',
+  'Small app updates on Wi-Fi; off means the app never contacts Expo.':
+    'Wi-Fi 経由で小さなアプリ更新を適用します。オフにすると、アプリは Expo に一切接続しません。',
+  'Space left free for the phone.': 'スマホ用に空けておく容量。',
+  'Speech Recognition permission is needed for captions.': '字幕には音声認識の許可が必要です。',
+  'Speech models are not downloaded yet.': '音声モデルはまだダウンロードされていません。',
+  'Spoken answers, read-back and bigger buttons when driving or walking.':
+    '運転中や歩行中は、音声での回答、読み返し、大きなボタンを使います。',
+  'Spoken answers, read-back and bigger buttons.':
+    '音声での回答、読み返し、大きなボタンを使います。',
+  'Start directions in your maps app.': '経路案内を地図アプリで開始します。',
+  'Steps (from the phone’s step counter)': '歩数(スマホの歩数計から)',
+  'Still frames from the camera.': 'カメラの静止フレーム。',
+  'Stop reading new photos and files for now.':
+    '新しい写真とファイルの読み取りを一時的に止めます。',
+  'Subtitles for playing audio need Android 10 or later.':
+    '再生中の音声の字幕には Android 10 以降が必要です。',
+  'Subtitles for what the phone is playing need Android 10 or later. Live captions can show what the microphone hears instead.':
+    'スマホで再生中の音声の字幕には Android 10 以降が必要です。代わりに、ライブ字幕でマイクが聞いた内容を表示できます。',
+  'Subtitles: {from} → {to}': '字幕:{from} → {to}',
+  'Subtitles: {name}': '字幕:{name}',
+  'Suggest saving facts about health, beliefs, sexuality, politics or money.':
+    '健康、信条、性、政治、お金に関する事柄の保存を提案します。',
+  'Suggest the local language when you are in another country, and get it on Wi-Fi.':
+    '別の国にいるときに現地の言語を提案し、Wi-Fi で取得します。',
+  'Switch lights, heating and other devices through Apple Home (iPhone) or your own Home Assistant box on your Wi-Fi.':
+    'Apple ホーム(iPhone)または Wi-Fi 上の自分の Home Assistant 経由で、照明、暖房、その他の機器を操作します。',
+  'Sync with Google Tasks': 'Google ToDo リストと同期する',
+  'Tasker, with Preferences → Misc → Allow External Access turned on':
+    'Tasker(「設定」→「その他」→「外部アクセスを許可」をオンにしてください)',
+  'Tell me with a notification when a task finishes or needs me while Sidekick is not open.':
+    'Sidekick が開かれていないときに、タスクが完了したり私の操作が必要になったりしたら通知で知らせます。',
+  'That address answered, but not as Home Assistant. Check the address in Settings → Connections → Smart home.':
+    'そのアドレスは応答しましたが、Home Assistant ではありませんでした。「設定」→「接続」→「スマートホーム」のアドレスを確認してください。',
+  'The address and access token of your Home Assistant box; entered on the Smart home page.':
+    'Home Assistant のアドレスとアクセストークン。スマートホームのページで入力します。',
+  'The language of the app’s text and of answers; Recommended follows the phone.':
+    'アプリの文言と回答の言語。「おすすめ」はスマホの設定に従います。',
+  'The live camera keeps remembering with the screen off.':
+    'ライブカメラは、画面がオフでも記憶を続けます。',
+  'The natural voice or the phone’s own voice.': '自然な音声、またはスマホ標準の音声。',
+  'The optional 0.7 GB model for making pictures; its terms are shown first.':
+    '画像を作るための任意の 0.7 GB モデル。最初に利用条件が表示されます。',
+  'The servers, user name and app password of your mailbox; entered on the Mail page.':
+    'メールボックスのサーバー、ユーザー名、アプリパスワード。メールのページで入力します。',
+  'The small pictures that stay after stills are deleted.':
+    '静止フレームを削除した後に残る小さな画像。',
+  'The {language} speech model isn’t on this phone yet. Open the interpreter for {language} once to download it, then come back.':
+    '{language} の音声モデルはまだこのスマホにありません。{language} の通訳を一度開いてダウンロードしてから、戻ってきてください。',
+  'Things Sidekick does by itself; pause, resume or delete one by name.':
+    'Sidekick が自動で行うこと。名前を指定して一時停止、再開、削除ができます。',
+  'Time each chip again on the next question and use the fastest.':
+    '次の質問で各チップの速度をもう一度測り、最も速いものを使います。',
+  'To-do': 'ToDo',
+  Torch: 'ライト',
+  'Use memories but save nothing until you leave it (or restart).':
+    '記憶は使いますが、モードを終了する(または再起動する)まで何も保存しません。',
+  'Volume and ringer': '音量と着信音',
+  'What you say to start a question.': '質問を始めるときに言う言葉。',
+  'WhatsApp, Messages, Telegram, Signal: read new messages, reply from the chat, start new conversations.':
+    'WhatsApp、メッセージ、Telegram、Signal:新しいメッセージを読み、チャットから返信し、新しい会話を始めます。',
+  'When listening pauses (24-hour time).': '聞き取りを一時停止する時刻(24 時間表記)。',
+  'When listening starts again (24-hour time).': '聞き取りを再開する時刻(24 時間表記)。',
+  'Where new notes are kept: in Sidekick, or handed to a notes app on your phone.':
+    '新しいメモの保存先:Sidekick 内、またはスマホのメモアプリに渡します。',
+  'Where new reminders and to-dos are kept: Sidekick’s own list, or the iPhone’s Reminders app.':
+    '新しいリマインダーと ToDo の保存先:Sidekick の専用リスト、または iPhone の「リマインダー」アプリ。',
+  'Where the phone was while Sidekick was open, kept on the phone.':
+    'Sidekick が開いていた間にスマホがあった場所を、スマホの中に保存します。',
+  'Which side of the phone films.': 'スマホのどちら側で撮影するか。',
+  'Who called and missed calls (when Sidekick is your assistant)':
+    '誰から着信があったか、不在着信(Sidekick がアシスタントのとき)',
+  'With other people: nothing around you is transcribed or kept.':
+    '他の人と一緒のとき:周囲の音声は文字起こしも保存もされません。',
+  'Write new messages (opens the app ready to send)':
+    '新しいメッセージを作成する(送信できる状態でアプリを開きます)',
+  'Write what each stored frame shows while idle, so later questions work.':
+    'アイドル中に、保存した各フレームの内容を書き出し、後の質問に答えられるようにします。',
+  'Your Home Assistant box refused that.': 'Home Assistant に拒否されました。',
+  'Your Home Assistant box refused the access token. Make a new long-lived access token there and enter it in Settings → Connections → Smart home.':
+    'Home Assistant にアクセストークンを拒否されました。そこで新しい長期アクセストークンを作成し、「設定」→「接続」→「スマートホーム」に入力してください。',
+  'Your automations': 'あなたのオートメーション',
+  today: '今日',
+  tomorrow: '明日',
+  yesterday: '昨日',
 };
 
 export default table;

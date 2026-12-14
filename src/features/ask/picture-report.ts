@@ -8,12 +8,13 @@ import { Linking } from 'react-native';
 
 import { supportEmail } from '@/engine/feedback';
 import { REPORT_REASONS, reportMailto } from '@/engine/picture-logic';
+import { t } from '@/i18n';
 import { showDialog } from '@/ui';
 
 export function reportPicture(prompt: string) {
-  showDialog('Report this picture', 'What is wrong with it?', [
+  showDialog(t('Report this picture'), t('What is wrong with it?'), [
     ...REPORT_REASONS.map((reason) => ({ text: reason, onPress: () => confirm(reason, prompt) })),
-    { text: 'Cancel', style: 'cancel' as const },
+    { text: t('Cancel'), style: 'cancel' as const },
   ]);
 }
 
@@ -25,12 +26,13 @@ function confirm(reason: string, prompt: string) {
     version: Application.nativeApplicationVersion,
   });
   showDialog(
-    'Send the report?',
-    'Opens your email app with a draft saying the reason and what was asked for. You can change ' +
-      'it before sending; the picture isn’t attached. Reports help make the picture tool safer.',
+    t('Send the report?'),
+    t(
+      'Opens your email app with a draft saying the reason and what was asked for. You can change it before sending; the picture isn’t attached. Reports help make the picture tool safer.',
+    ),
     [
-      { text: 'Email it', onPress: () => void Linking.openURL(url).catch(() => {}) },
-      { text: 'Not now', style: 'cancel' },
+      { text: t('Email it'), onPress: () => void Linking.openURL(url).catch(() => {}) },
+      { text: t('Not now'), style: 'cancel' },
     ],
   );
 }

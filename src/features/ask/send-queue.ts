@@ -3,6 +3,7 @@
  * editable and removable until they start) and are answered in turn. "Send now" stops the
  * answer and puts the message first. Pure logic; tested in __tests__/send-queue-test.ts.
  */
+import { tx } from '@/i18n';
 import type { Heard } from '@/engine/decide-logic';
 import type { ChatInput } from '@/engine/many-inputs-logic';
 
@@ -145,7 +146,7 @@ const isQueued = (m: unknown): m is QueuedMessage =>
 /** Kept messages whose action already started: not asked again, the chat says so instead. */
 export const interruptedOf = (kept: QueuedMessage[]) => kept.filter((m) => m.acted);
 export const askAgainOf = (kept: QueuedMessage[]) => kept.filter((m) => !m.acted);
-export const INTERRUPTED_TEXT = 'Interrupted — check before trying again.';
+export const INTERRUPTED_TEXT = tx('Interrupted — check before trying again.');
 
 /**
  * The kept messages a chat opens with, in the order they were sent: those sent in the last

@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 
+import { t } from '@/i18n';
 import SidekickNative from '../../../modules/sidekick-native';
 import { type ChatBridge, chatBridge } from './chat-bridge';
 import {
@@ -33,8 +34,8 @@ export function answerForWatch(
       if (r) finish(r);
     };
     const stop = bridge.subscribe(look);
-    wait(() => finish({ status: 'failed', text: WEAR_SEE_PHONE }), WEAR_ANSWER_MAX_MS);
-    if (!bridge.send(text)) finish({ status: 'failed', text: WEAR_SEE_PHONE });
+    wait(() => finish({ status: 'failed', text: t(WEAR_SEE_PHONE) }), WEAR_ANSWER_MAX_MS);
+    if (!bridge.send(text)) finish({ status: 'failed', text: t(WEAR_SEE_PHONE) });
   });
 }
 

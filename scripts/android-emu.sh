@@ -632,8 +632,17 @@ flow_first_run() {
   sleep 5
   has '^Download now$' && { note 'on mobile data: Download now'; tap '^Download now$'; }
   # The rest of the downloads take a few minutes on a runner; a download error fails at once.
-  local end=$((SECONDS + 600))
+  local end=$((SECONDS + 600)) seen='' sig steps=0
   until has '^Ask Sidekick$'; do
+    # A screenshot of every new screen of the first run (a step, a progress line, an error), by
+    # what its texts say: first_run_step_<n>.
+    sig=$(python3 "$UI" texts "$DUMP" 2>/dev/null | sed 's/[0-9][0-9.,%]*//g' | md5sum | cut -c1-12)
+    if [ "$sig" != "$seen" ] && [ $steps -lt 40 ]; then
+      seen=$sig
+      shot "first_run_step_$steps"
+      python3 "$UI" texts "$DUMP" >"$LOGS/first_run_step_$steps.txt" 2>/dev/null
+      steps=$((steps + 1))
+    fi
     grep -q 'could not be downloaded' "$DUMP" && { note "download failed: $(grep -o '[^"]*could not be downloaded[^"]*' "$DUMP" | head -1)"; return 1; }
     [ $SECONDS -ge $end ] && { note 'first-run downloads not done after 10 minutes'; return 1; }
     # The picker of what Sidekick may use holds the chat until it is answered: Not now asks the
@@ -642,8 +651,14 @@ flow_first_run() {
     # the heading is off the top, so the picker is also known by its buttons.
     if has 'What should Sidekick be able to use|^Allow ticked$|Sidekick is ready: choose above'; then
       shot "first_run_picker_$picker_n"; picker_n=$((picker_n + 1))
-      has '^Not now$' || { A shell input swipe 540 1700 540 400 300; sleep 1; }
-      shot "first_run_picker_$picker_n"; picker_n=$((picker_n + 1))
+      # Scroll down to the buttons, a screenshot after each swipe (large text makes the list long).
+      # (The swipe is in fractions of the screen: wm size is 720x1440 in the large-text run.)
+      local sw=0 w h
+      read -r w h < <(A shell wm size | tr -d '\r' | tail -1 | sed 's/.*: *//; s/x/ /')
+      while ! has '^Not now$' && [ $sw -lt 6 ] && [ $picker_n -lt 40 ]; do
+        A shell input swipe $((w / 2)) $((h * 7 / 10)) $((w / 2)) $((h * 2 / 10)) 300; sleep 1
+        shot "first_run_picker_$picker_n"; picker_n=$((picker_n + 1)); sw=$((sw + 1))
+      done
       has '^Not now$' && { note 'integration picker: Not now'; tap '^Not now$'; }
     fi
     not_responding
@@ -1397,10 +1412,13 @@ flow_first_run_large() {
   return $fail
 }
 
-# The Memory tabs, the dialogs and sheets with realistic data in them: recall data loaded (people,
-# notes, facts, to-dos), one note kept by hand, then every tab at 360dp, text 1.3 and 2.0, light
-# and dark; the tab strip at 2.0 must show its fade and scroll to the last tab. Screenshots are
-# $LOGS/demo-<font>-<mode>-<tab>.png. Only by name: `-f flows=demo_screens`.
+# The Memory tabs, a dialog and a sheet with realistic data in them. The data is made up by the
+# bench (sidekick://bench?run=demo-load, src/memory/demo-data.ts: people with lines said and notes,
+# a conversation note, notes, to-dos, facts; it works only on a phone with the bench-links file,
+# which this script writes), on top of recall-load's embedded memories. Then every tab at 360dp,
+# text 1.3 and 2.0, light and dark; the tab strip at 2.0 must show its fade and scroll to the last
+# tab. A person's page, the Timeline's delete dialog and the chat's More sheet are shot too.
+# Screenshots are $LOGS/demo-<font>-<mode>-<tab>.png. Only by name: `-f flows=demo_screens`.
 flow_demo_screens() {
   local f mode tab fail=0 name
   # The first run must be finished (the demo data is embedded with the real model).
@@ -1408,16 +1426,10 @@ flow_demo_screens() {
   wait_for '^Ask Sidekick$' 600 || { note 'the app is not ready (first run not finished)'; return 1; }
   bench 'run=recall-load&size=60'
   wait_log '\[recall\] load ' 300 || note 'no sign that the demo data loaded'
+  bench 'run=demo-load'
+  wait_log '\[demo\] load ' 120 || { note 'the demo people, notes and to-dos did not load'; return 1; }
   A shell wm size 720x1440 >/dev/null
   A shell wm density 320 >/dev/null
-  A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=inbox'" >/dev/null
-  wait_for '^Remember this$' 60 || fail=1
-  tap '^Write something to keep$' && {
-    type_text 'Ask Maria about the school trip form before Friday'
-    keyboard_down
-    tap '^Keep$'
-    wait_for '^Kept' 30 || note 'no Kept line'
-  }
   for f in 1.3 2.0; do
     A shell settings put system font_scale "$f" >/dev/null
     for mode in light dark; do
@@ -1429,11 +1441,28 @@ flow_demo_screens() {
         shot "$name"
         texts >"$LOGS/$name.txt" 2>/dev/null
         A shell dumpsys window | grep -a 'mCurrentFocus' | grep -q "$PKG" || { note "tab $tab did not open"; fail=1; }
+        # The data must be there: the pages that were empty before the demo data.
+        case $tab in
+          people) grep -q 'Maria' "$LOGS/$name.txt" || { note "demo: no Maria on the People tab at $f $mode"; fail=1; } ;;
+          notes) grep -q 'Shopping' "$LOGS/$name.txt" || { note "demo: no Shopping note on the Notes tab at $f $mode"; fail=1; } ;;
+          timeline) grep -q 'lemon cake\|school trip' "$LOGS/$name.txt" || { note "demo: no lines on the Timeline at $f $mode"; fail=1; } ;;
+        esac
       done
-      # The first note and the first person, open, for the detail pages and their dialogs.
+      # The dialog: the Timeline's Delete asks first; Cancel leaves the memory alone.
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=timeline'" >/dev/null
+      sleep 3
+      tap '^Delete$' >/dev/null 2>&1 && { sleep 2; shot "demo-$f-$mode-dialog"; tap '^Cancel$' >/dev/null 2>&1 || A shell input keyevent KEYCODE_BACK; sleep 1; }
+      # A person's page (the first name on the People tab).
       A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=people'" >/dev/null
-      sleep 2
-      tap '^[A-Z][a-z]+( [A-Z][a-z]+)?$' >/dev/null 2>&1 && { sleep 2; shot "demo-$f-$mode-person"; }
+      sleep 3
+      tap 'Maria Lopez' >/dev/null 2>&1 && { sleep 3; shot "demo-$f-$mode-person"; texts >"$LOGS/demo-$f-$mode-person.txt" 2>/dev/null; }
+      # A note, open.
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=notes'" >/dev/null
+      sleep 3
+      tap 'Shopping.*' >/dev/null 2>&1 && { sleep 3; shot "demo-$f-$mode-note"; }
+      # The sheet: the chat's More menu.
+      home
+      tap '^More$' >/dev/null 2>&1 && { sleep 2; shot "demo-$f-$mode-sheet"; A shell input keyevent KEYCODE_BACK; sleep 1; }
     done
   done
   A shell settings put system font_scale 1.0 >/dev/null
@@ -2332,7 +2361,9 @@ case "${1:-}" in
     # first_run always comes first: the other flows need a set-up app (SET_UP=1: the app on this
     # emulator is set up already, as on a laptop emulator used before).
     [ $# -gt 0 ] || set -- "${FLOWS[@]:1}"
-    [ "$1" = first_run ] || [ "${SET_UP:-}" = 1 ] || set -- first_run "$@"
+    # first_run_large is a first run itself (at 360dp, text 2.0): it runs first, in place of first_run.
+    case " $* " in *" first_run_large "*) set -- first_run_large $(for x in "$@"; do [ "$x" = first_run_large ] || echo "$x"; done) ;; esac
+    [ "$1" = first_run ] || [ "$1" = first_run_large ] || [ "${SET_UP:-}" = 1 ] || set -- first_run "$@"
     A logcat -c
     A logcat -v time ReactNativeJS:V AndroidRuntime:E '*:S' >"$LOGS/app.log" 2>&1 &
     applog=$!
@@ -2342,7 +2373,7 @@ case "${1:-}" in
     for f in "$@"; do
       note "flow $f"
       t0=$SECONDS
-      [ "$f" = first_run ] || idle >/dev/null || true
+      [ "$f" = first_run ] || [ "$f" = first_run_large ] || idle >/dev/null || true
       if "flow_$f"; then r=PASS; else r=FAIL; fi
       shot "$f"
       texts >"$LOGS/$f-screen.txt" 2>/dev/null || true
@@ -2355,7 +2386,7 @@ case "${1:-}" in
         tr '\n' ' ' <"$LOGS/$f-screen.txt" | tail -c 1800 | sed "s/^/  $f screen: /"
         echo
       fi
-      [ "$f" = first_run ] && [ $r = FAIL ] && break # nothing else can run without it
+      { [ "$f" = first_run ] || [ "$f" = first_run_large ]; } && [ $r = FAIL ] && break # nothing else can run without it
       home >/dev/null 2>&1 || true
     done
     kill "$applog" "$syslog" 2>/dev/null

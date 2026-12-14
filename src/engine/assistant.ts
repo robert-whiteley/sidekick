@@ -1176,6 +1176,8 @@ async function answerAgent(
   before?: { q: string; a: string },
   /** One step at a time: what the next step is, given what the steps so far gave. */
   more?: (done: Done[]) => Promise<PlanStep | null>,
+  /** How many things the request asks for (agent-run.ts). */
+  errandParts?: number,
 ): Promise<AnswerResult> {
   const t0 = Date.now();
   const sent: Item | null = photoNow
@@ -1207,6 +1209,7 @@ async function answerAgent(
   );
   const outcomes = await runPlan<AnswerResult>(plan, {
     sent,
+    parts: errandParts,
     width,
     stopped: answerStopped,
     cards: cardsAsked,
@@ -2111,15 +2114,20 @@ async function answerRequest(
             gettingReady = true;
             status(GETTING_READY);
           },
-        }).catch(() => ({
-          decision: { kind: 'answer' } as Decision,
-          ms: 0,
-          reply: '',
-          follow: false,
-          several: false,
-          cold: false,
-          sorter: null,
-        }));
+        }).catch((e: unknown) => {
+          // Answered plainly instead; the cause is logged (phone, 14 Dec: "delete my to-do" got
+          // `[decide] answer (-) in 0 ms` and a plain answer, with nothing saying why).
+          console.log(`[decide] failed, answered plainly: ${errorLabel(e)}`);
+          return {
+            decision: { kind: 'answer' } as Decision,
+            ms: 0,
+            reply: '',
+            follow: false,
+            several: false,
+            cold: false,
+            sorter: null,
+          };
+        });
     // Ready now: the line that said so gives way to the answer's own steps.
     if (gettingReady) status('Thinking…');
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
@@ -2194,6 +2202,7 @@ async function answerRequest(
                 return r.step;
               }
             : undefined,
+          Math.max(guess.length, requestParts(question)),
         );
       // The sorter gave a word for each of several things: said "1" by the planner, they are still
       // asked for as parts, so none is left behind (a calculation with a text after it ran only the sum).
@@ -2280,6 +2289,8 @@ async function answerRequest(
         const outcome = await runTool(fill.tool, fill.args, question, {
           routine: opts?.routine,
           offRecord,
+          // Nothing earlier in the chat for a "there" or an "it" to mean: asked, never guessed.
+          chatEmpty: !opts?.part && !opts?.agentStep && !opts?.inTask && !recentTurn && !recent,
           attach: {
             photo: photoNow,
             file: opts?.attachedFile,
