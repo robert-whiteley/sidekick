@@ -120,9 +120,8 @@ const table: Record<string, string> = {
   Language: 'Taal',
   Languages: 'Talen',
   'Offline knowledge': 'Offline kennis',
-  Packs: 'Pakketten',
-  'Wikipedia and a dictionary on this phone, for answers without internet.':
-    'Wikipedia en een woordenboek op deze telefoon, voor antwoorden zonder internet.',
+  'Wikipedia, travel guides, a dictionary and places on this phone, for answers without internet.':
+    'Wikipedia, reisgidsen, een woordenboek en plaatsen op deze telefoon, voor antwoorden zonder internet.',
   'Language packs': 'Taalpakketten',
   'Language packs when travelling': 'Taalpakketten onderweg',
   'Languages Sidekick can speak and hear without internet.':
@@ -284,6 +283,8 @@ const table: Record<string, string> = {
   Sidekick: 'Sidekick',
   'Smart home': 'Slim huis',
   'Smart home connection': 'Verbinding met slim huis',
+  Mail: 'E-mail',
+  'Mail connection': 'E-mailverbinding',
   Sound: 'Geluid',
   'Speak answers': 'Antwoorden uitspreken',
   'Speech speed': 'Spreeksnelheid',
@@ -869,8 +870,8 @@ const table: Record<string, string> = {
   Start: 'Starten',
   'Start again from the suggested list': 'Opnieuw beginnen met de voorgestelde lijst',
   'Start subtitles': 'Ondertiteling starten',
-  'Start with when: “Every day at 6pm …”, “Every Monday at 8 …” or “Whenever Sam messages me, …”.':
-    'Begin met het wanneer: ‘Elke dag om 18.00 uur …’, ‘Elke maandag om 8 …’ of ‘Wanneer Sam me een bericht stuurt, …’.',
+  'Start with when: "Every day at 6pm …", "Whenever Sam messages me, …" or "When a notification about my parcel arrives, …".':
+    'Begin met het wanneer: ‘Elke dag om 18.00 uur …’, ‘Wanneer Sam me een bericht stuurt, …’ of ‘Wanneer er een melding over mijn pakket binnenkomt, …’.',
   'Starting…': 'Starten…',
   'Stop excluding {app}': '{app} niet meer uitsluiten',
   'Stop subtitles': 'Ondertiteling stoppen',
@@ -1021,6 +1022,25 @@ const table: Record<string, string> = {
   '{phone} · {speed} for AI': '{phone} · {speed} voor AI',
   '"{word}" can\'t be used as a wake word (unsupported letters). Keeping "{kept}".':
     '‘{word}’ kan niet als wekwoord worden gebruikt (niet-ondersteunde letters). ‘{kept}’ blijft behouden.',
+  'App password': 'App-wachtwoord',
+  'Ask Sidekick to read your newest mail, find a message, or write a draft, using your own mailbox.':
+    'Laat Sidekick je nieuwste mail lezen, een bericht zoeken of een concept schrijven, met je eigen mailbox.',
+  'Connected. Mail is on: ask about your mail in the chat.':
+    'Verbonden. Mail staat aan: vraag in de chat naar je mail.',
+  'Incoming mail server (IMAP)': 'Server voor inkomende mail (IMAP)',
+  'Mail works on Android only for now: this phone cannot connect a mailbox.':
+    'Mail werkt voorlopig alleen op Android: deze telefoon kan geen mailbox verbinden.',
+  'Outgoing mail server (SMTP), if different':
+    'Server voor uitgaande mail (SMTP), als die anders is',
+  'Paste the app password': 'Plak het app-wachtwoord',
+  'Sidekick connects to the servers you type below and to nothing else, always encrypted, and only while you ask. Your mail is read on this phone and is not kept; the password stays in the secure keystore, not in exports or backups. Nothing is sent or saved to your mailbox until you tap Send or Save to Drafts on the card showing the mail.':
+    'Sidekick maakt alleen verbinding met de servers die je hieronder invult, altijd versleuteld en alleen als je het vraagt. Je mail wordt op deze telefoon gelezen en niet bewaard; het wachtwoord blijft in de beveiligde sleutelopslag, niet in exports of back-ups. Er wordt niets naar je mailbox gestuurd of opgeslagen tot je op de kaart met de mail op Verzenden of Opslaan als concept tikt.',
+  'The mail settings and password were removed from this phone.':
+    'De mailinstellingen en het wachtwoord zijn van deze telefoon verwijderd.',
+  'Use an app password made in your mail account’s security page, not your main password. Port 993 (SSL/TLS) is used for incoming mail unless you add another, such as imap.example.org:993; outgoing uses 465, or add :587 for STARTTLS.':
+    'Gebruik een app-wachtwoord dat je op de beveiligingspagina van je mailaccount hebt gemaakt, niet je hoofdwachtwoord. Voor inkomende mail wordt poort 993 (SSL/TLS) gebruikt, tenzij je een andere toevoegt, zoals imap.example.org:993; uitgaand gebruikt 465, of voeg :587 toe voor STARTTLS.',
+  'User name': 'Gebruikersnaam',
+  'your email address': 'je e-mailadres',
 };
 
 export default table;

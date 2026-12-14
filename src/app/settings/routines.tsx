@@ -34,7 +34,7 @@ export default function RoutinesSettings() {
     if (!r) {
       setMsg(
         t(
-          'Start with when: “Every day at 6pm …”, “Every Monday at 8 …” or “Whenever Sam messages me, …”.',
+          'Start with when: "Every day at 6pm …", "Whenever Sam messages me, …" or "When a notification about my parcel arrives, …".',
         ),
       );
       return;

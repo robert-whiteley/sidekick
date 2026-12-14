@@ -120,9 +120,8 @@ const table: Record<string, string> = {
   Language: 'Idioma',
   Languages: 'Idiomas',
   'Offline knowledge': 'Conhecimento offline',
-  Packs: 'Pacotes',
-  'Wikipedia and a dictionary on this phone, for answers without internet.':
-    'Wikipédia e um dicionário neste telefone, para respostas sem internet.',
+  'Wikipedia, travel guides, a dictionary and places on this phone, for answers without internet.':
+    'Wikipédia, guias de viagem, um dicionário e locais neste telefone, para respostas sem internet.',
   'Language packs': 'Pacotes de idiomas',
   'Language packs when travelling': 'Pacotes de idiomas em viagem',
   'Languages Sidekick can speak and hear without internet.':
@@ -283,6 +282,8 @@ const table: Record<string, string> = {
   Sidekick: 'Sidekick',
   'Smart home': 'Casa inteligente',
   'Smart home connection': 'Conexão com a casa inteligente',
+  Mail: 'E-mail',
+  'Mail connection': 'Ligação de e-mail',
   Sound: 'Som',
   'Speak answers': 'Falar as respostas',
   'Speech speed': 'Velocidade da fala',
@@ -864,8 +865,8 @@ const table: Record<string, string> = {
   Start: 'Iniciar',
   'Start again from the suggested list': 'Começar de novo com a lista sugerida',
   'Start subtitles': 'Iniciar legendas',
-  'Start with when: “Every day at 6pm …”, “Every Monday at 8 …” or “Whenever Sam messages me, …”.':
-    'Comece pelo quando: “Todo dia às 18h …”, “Toda segunda às 8 …” ou “Sempre que o Sam me mandar mensagem, …”.',
+  'Start with when: "Every day at 6pm …", "Whenever Sam messages me, …" or "When a notification about my parcel arrives, …".':
+    'Comece pelo quando: “Todo dia às 18h …”, “Sempre que o Sam me mandar mensagem, …” ou “Quando chegar uma notificação sobre minha encomenda, …”.',
   'Starting…': 'Iniciando…',
   'Stop excluding {app}': 'Parar de excluir {app}',
   'Stop subtitles': 'Parar legendas',
@@ -1016,6 +1017,25 @@ const table: Record<string, string> = {
   '{phone} · {speed} for AI': '{phone} · {speed} para IA',
   '"{word}" can\'t be used as a wake word (unsupported letters). Keeping "{kept}".':
     '“{word}” não pode ser usada como palavra de ativação (letras não compatíveis). Mantendo “{kept}”.',
+  'App password': 'Senha de app',
+  'Ask Sidekick to read your newest mail, find a message, or write a draft, using your own mailbox.':
+    'Peça ao Sidekick para ler seu e-mail mais recente, encontrar uma mensagem ou escrever um rascunho, usando sua própria caixa de entrada.',
+  'Connected. Mail is on: ask about your mail in the chat.':
+    'Conectado. O e-mail está ativado: pergunte sobre seu e-mail no chat.',
+  'Incoming mail server (IMAP)': 'Servidor de e-mail de entrada (IMAP)',
+  'Mail works on Android only for now: this phone cannot connect a mailbox.':
+    'O e-mail só funciona no Android por enquanto: este celular não consegue conectar uma caixa de entrada.',
+  'Outgoing mail server (SMTP), if different':
+    'Servidor de e-mail de saída (SMTP), se for diferente',
+  'Paste the app password': 'Cole a senha de app',
+  'Sidekick connects to the servers you type below and to nothing else, always encrypted, and only while you ask. Your mail is read on this phone and is not kept; the password stays in the secure keystore, not in exports or backups. Nothing is sent or saved to your mailbox until you tap Send or Save to Drafts on the card showing the mail.':
+    'O Sidekick só se conecta aos servidores que você digita abaixo, sempre criptografado e somente quando você pede. Seu e-mail é lido neste celular e não é guardado; a senha fica no cofre seguro, não em exportações nem backups. Nada é enviado ou salvo na sua caixa de entrada até você tocar em Enviar ou Salvar em rascunhos no cartão do e-mail.',
+  'The mail settings and password were removed from this phone.':
+    'As configurações de e-mail e a senha foram removidas deste celular.',
+  'Use an app password made in your mail account’s security page, not your main password. Port 993 (SSL/TLS) is used for incoming mail unless you add another, such as imap.example.org:993; outgoing uses 465, or add :587 for STARTTLS.':
+    'Use uma senha de app criada na página de segurança da sua conta de e-mail, não a senha principal. Para e-mail de entrada, a porta 993 (SSL/TLS) é usada, a menos que você adicione outra, como imap.example.org:993; a de saída usa 465, ou adicione :587 para STARTTLS.',
+  'User name': 'Nome de usuário',
+  'your email address': 'seu endereço de e-mail',
 };
 
 export default table;

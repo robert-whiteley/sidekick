@@ -119,9 +119,8 @@ const table: Record<string, string> = {
   Language: '言語',
   Languages: '言語',
   'Offline knowledge': 'オフラインの知識',
-  Packs: 'パック',
-  'Wikipedia and a dictionary on this phone, for answers without internet.':
-    'このスマートフォン内のWikipediaと辞書。インターネットなしで答えます。',
+  'Wikipedia, travel guides, a dictionary and places on this phone, for answers without internet.':
+    'このスマートフォン内のWikipedia、旅行ガイド、辞書、場所の情報。インターネットなしで答えます。',
   'Language packs': '言語パック',
   'Language packs when travelling': '旅行中の言語パック',
   'Languages Sidekick can speak and hear without internet.':
@@ -278,6 +277,8 @@ const table: Record<string, string> = {
   Sidekick: 'Sidekick',
   'Smart home': 'スマートホーム',
   'Smart home connection': 'スマートホームの接続',
+  Mail: 'メール',
+  'Mail connection': 'メール接続',
   Sound: 'サウンド',
   'Speak answers': '回答を読み上げる',
   'Speech speed': '話す速さ',
@@ -851,8 +852,8 @@ const table: Record<string, string> = {
   Start: '開始',
   'Start again from the suggested list': 'おすすめのリストからやり直す',
   'Start subtitles': '字幕を開始',
-  'Start with when: “Every day at 6pm …”, “Every Monday at 8 …” or “Whenever Sam messages me, …”.':
-    'いつ行うかから始めてください:「毎日18時に…」「毎週月曜の8時に…」「サムからメッセージが来たら…」など。',
+  'Start with when: "Every day at 6pm …", "Whenever Sam messages me, …" or "When a notification about my parcel arrives, …".':
+    'いつ行うかから始めてください:「毎日18時に…」「サムからメッセージが来たら…」「荷物の通知が届いたら…」など。',
   'Starting…': '開始しています…',
   'Stop excluding {app}': '{app}の除外を解除',
   'Stop subtitles': '字幕を停止',
@@ -1000,6 +1001,24 @@ const table: Record<string, string> = {
   '{phone} · {speed} for AI': '{phone} ・ AI 処理は{speed}',
   '"{word}" can\'t be used as a wake word (unsupported letters). Keeping "{kept}".':
     '「{word}」はウェイクワードに使えません(対応していない文字)。「{kept}」のままにします。',
+  'App password': 'アプリパスワード',
+  'Ask Sidekick to read your newest mail, find a message, or write a draft, using your own mailbox.':
+    '自分のメールボックスを使って、最新のメールを読む、メッセージを探す、下書きを書くをSidekickに頼めます。',
+  'Connected. Mail is on: ask about your mail in the chat.':
+    '接続しました。メールがオンです。チャットでメールについて聞いてみてください。',
+  'Incoming mail server (IMAP)': '受信メールサーバー(IMAP)',
+  'Mail works on Android only for now: this phone cannot connect a mailbox.':
+    'メールは今のところAndroidでのみ使えます。このスマホではメールボックスに接続できません。',
+  'Outgoing mail server (SMTP), if different': '送信メールサーバー(SMTP)(異なる場合)',
+  'Paste the app password': 'アプリパスワードを貼り付け',
+  'Sidekick connects to the servers you type below and to nothing else, always encrypted, and only while you ask. Your mail is read on this phone and is not kept; the password stays in the secure keystore, not in exports or backups. Nothing is sent or saved to your mailbox until you tap Send or Save to Drafts on the card showing the mail.':
+    'Sidekickは、下に入力したサーバーにのみ、常に暗号化して、聞いたときだけ接続します。メールはこのスマホで読むだけで保存されません。パスワードは安全なキーストアに残り、エクスポートやバックアップには含まれません。メールを表示するカードで「送信」または「下書きに保存」をタップするまで、メールボックスには何も送信・保存されません。',
+  'The mail settings and password were removed from this phone.':
+    'メール設定とパスワードをこのスマホから削除しました。',
+  'Use an app password made in your mail account’s security page, not your main password. Port 993 (SSL/TLS) is used for incoming mail unless you add another, such as imap.example.org:993; outgoing uses 465, or add :587 for STARTTLS.':
+    'メインのパスワードではなく、メールアカウントのセキュリティページで作成したアプリパスワードを使ってください。受信にはポート993(SSL/TLS)を使います。imap.example.org:993のように別のポートを付けることもできます。送信は465を使い、STARTTLSなら:587を付けます。',
+  'User name': 'ユーザー名',
+  'your email address': 'メールアドレス',
 };
 
 export default table;

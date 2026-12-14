@@ -122,6 +122,8 @@ export type Settings = {
    * (integrations/home-assistant.ts).
    */
   smartHome: boolean;
+  /** A mailbox is connected (Settings → Connections → Mail): the mailbox tool is offered. */
+  mail: boolean;
   /** Online lookup (Wikipedia, DuckDuckGo): off by default; sends only the question text. */
   webLookup: boolean;
   /** Optional user-chosen SearXNG instance (https, JSON format enabled); empty = not used. */
@@ -268,6 +270,7 @@ export const DEFAULTS: Settings = {
   remindersIn: 'sidekick',
   notesIn: 'sidekick',
   smartHome: false,
+  mail: false,
   webLookup: false,
   searxngUrl: '',
   newsFeeds: [],

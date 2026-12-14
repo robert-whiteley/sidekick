@@ -534,6 +534,7 @@ describe('the rules of a backup', () => {
     const elsewhere = new Set([
       'sidekick.db.key',
       'sidekick.home-assistant',
+      'sidekick.mail',
       'sidekick.backup.passphrase',
       'conversationNotes.until',
       'conversationNotes.live',

@@ -220,7 +220,7 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   language_packs sandbox knowledge_packs)
 # language_packs is in the default list (the search group): no model needed.
 # Only by name (not in the default list): chat_polish, screens_large, media_edit, backup, interp_turns, photo_referent, expect_chat, expect_tick,
-# expect_home, expect_textsize, live_info, screen_text, agent, downloads, tasks, tasks_limits, tasks_concurrency, capture_inbox,
+# expect_home, expect_textsize, live_info, new_features, screen_text, agent, downloads, tasks, tasks_limits, tasks_concurrency, capture_inbox,
 # first_run_large, demo_screens.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
@@ -713,9 +713,16 @@ flow_knowledge_packs() {
     'wikipedia.org/wiki/Mercury_(planet)' '"word":\["Wiktionary (offline pack)"\]' '"none":0'; do
     echo "$line" | grep -q "$want" || { note "knowledge: no $want in: $line"; fail=1; }
   done
+  # The travel guides, Japanese and places packs are checked once they are published (null before).
+  for want in '"trip":\["Wikivoyage (offline pack): Lisbon"\]' '"tokyo":\["東 京 都"\]' '"placesInstalled":true' \
+    '"near":\["Closest on this phone[^"]*","1. Corner Pharmacy, pharmacy, [0-9]* m [a-z-]*: 2 High St, Oxford; +44 1865 000001"'; do
+    key=$(echo "$want" | sed -E 's/^"([a-zA-Z]+)".*/\1/')
+    echo "$line" | grep -q "\"$key\":null" && continue
+    echo "$line" | grep -q "$want" || { note "knowledge: no $want in: $line"; fail=1; }
+  done
   A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/knowledge-packs'" >/dev/null
   wait_for 'Offline knowledge' 60 || fail=1
-  for want in 'Wikipedia' 'Dictionary' 'Download'; do
+  for want in 'Wikipedia' 'Dictionary' 'Download' 'Reference'; do
     has "$want" || { note "the page does not show /$want/"; fail=1; }
   done
   sleep 2
@@ -833,6 +840,39 @@ flow_screen_text() {
   # Back to the default: Android's switch off again; nothing more is read.
   A shell settings put secure enabled_accessibility_services ''
   home
+  return $fail
+}
+
+# new_features: the mail page (Settings > Connections > Mail) and a routine on a notification. The
+# page is opened, a server that does not exist is typed with a made-up user name and password, and
+# Save and check must say the server could not be reached (no mail account is used); then a routine
+# that starts when a notification about a parcel arrives is asked for in the chat and its card read.
+# By name: `-f flows=new_features` (or `Emu-Flows: new_features` on an android-emu/ branch).
+flow_new_features() {
+  local fail=0
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/connections/mail'" >/dev/null
+  wait_for 'Incoming mail server' 60 || { shot new_features_mail_missing; note 'no Mail page'; return 1; }
+  shot new_features_mail_page
+  has 'Android' || { note 'the page does not say it is Android only'; fail=1; }
+  tap 'imap.example.org' || return 1
+  type_text 'mail.invalid'
+  keyboard_down
+  tap 'your email address' || return 1
+  type_text 'someone'
+  keyboard_down
+  tap 'Paste the app password' || return 1
+  type_text 'notarealpassword'
+  keyboard_down
+  tap '^Save and check$' || return 1
+  wait_for 'could not find that server|connection to the server failed|not reach' 60 || { shot new_features_mail_check; note 'no reply to Save and check'; fail=1; }
+  shot new_features_mail_checked
+  home
+  ask 'When a notification about my parcel arrives, read it out' || return 1
+  shot new_features_routine_card
+  has 'parcel|notifications yet' || { note 'neither a routine card nor the notification access note'; fail=1; }
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/routines'" >/dev/null
+  sleep 4
+  shot new_features_routines_page
   return $fail
 }
 
@@ -1288,7 +1328,7 @@ flow_screens_large() {
   local p f mode fail=0 name
   local pages=(settings settings/assistant settings/features settings/models settings/phone-search
     settings/pictures settings/privacy settings/routines settings/camera settings/advanced
-    settings/backup settings/connections settings/connections/smart-home settings/connections/none
+    settings/backup settings/connections settings/connections/mail settings/connections/smart-home settings/connections/none
     settings/screen settings/knowledge-packs settings/language-packs tasks about about/privacy
     about/licences storage memory whats-new erase captions interpret notes/none note/none person/none onboarding)
   A shell wm size 720x1440 >/dev/null

@@ -80,7 +80,6 @@ describe('first word of a plain typed question, Pixel 5 estimate', () => {
     ['full chat (last exchange, four things listed)', true, 4, 6300],
   ])('%s', (_name, previous, listed, ceiling) => {
     const r = plainChat(previous as boolean, listed as number);
-    // eslint-disable-next-line no-console
     console.log(
       `[latency] ${_name}: ${r.passes} passes, ${r.ms.map((s) => `${s.name} ${s.ms}`).join(' + ')} = ${r.total} ms`,
     );

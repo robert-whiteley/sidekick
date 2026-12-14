@@ -120,6 +120,11 @@ export default function ConnectionsSettings() {
       <Section title="Smart home">
         <NavRow {...st('smart_home')} href="/settings/connections/smart-home" />
       </Section>
+      {onIphone() ? null : (
+        <Section title="Mail">
+          <NavRow {...st('mail')} href="/settings/connections/mail" />
+        </Section>
+      )}
       <SourcesSection onChanged={() => {}} />
     </Page>
   );
