@@ -94,15 +94,46 @@ export function fitQuestion(q: string): string {
 }
 
 /**
- * The model said its chat is full (or the prompt too long for it). LiteRT-LM 0.19 often reports
- * a full chat only as "Task failed with state: 7" (DependentTaskFailed: the prefill before the
- * answer failed) or state 5 (MaxNumTokensReached), seen on the Pixel 5 after ~2900 chat tokens.
+ * The model said its window is full: the prompt did not fit beside what is already read in. Every
+ * way the LiteRT-LM runtime (0.19/0.20, read from the native library's own strings) says so:
+ *  - "Not enough space left in the context window for the input: 3722 + 391 >= 4096" (the used
+ *    steps plus the input's tokens against the window: checked by the numbers, so a reworded
+ *    message still counts);
+ *  - "Prefill input length exceeds available state entries (remaining capacity: 371)";
+ *  - "Input token ids are too long. Exceeding the maximum number of tokens allowed: N";
+ *  - "Max number of tokens reached, the context window is full." / "Reached maximum number of
+ *    tokens." (the answer ran into the end);
+ *  - the executor's "(N) exceeds max_num_tokens (M)", "... the KV cache size", "... cache
+ *    capacity (M)", "... max sequence length (M)", "... NPU context size (M)", "... maximum
+ *    available/supported signature length (M)", read by the numbers too;
+ *  - a bare "Task failed with state: 7" (DependentTaskFailed: the prefill before the answer
+ *    failed) or 5 (MaxNumTokensReached), seen on the Pixel 5 after ~2900 chat tokens.
  */
+const FULL_WORDING = new RegExp(
+  [
+    'context window',
+    'context (?:is )?full',
+    'window is full',
+    '(?:maximum|max) number of tokens',
+    'token ids are too long',
+    'exceeds (?:the )?(?:available state entries|kv.?cache|max_num_tokens|max sequence length)',
+    'exceeds (?:the )?(?:maximum )?(?:available |supported )?(?:signature length|npu context size)',
+    'exceeds cache capacity',
+    'remaining capacity',
+    'prefill (?:input )?length exceeds',
+    'task failed with state: [57]\\b',
+  ].join('|'),
+  'i',
+);
+
 export function isContextFull(e: unknown): boolean {
   const m = e instanceof Error ? e.message : String(e);
-  return /context window|maximum number of tokens|token ids are too long|task failed with state: [57]\b/i.test(
-    m,
-  );
+  if (FULL_WORDING.test(m)) return true;
+  // By the numbers: "A + B >= N" (used + input against the window) and "(A) exceeds ... (N)".
+  const sum = /(\d+)\s*\+\s*(\d+)\s*>=?\s*(\d+)/.exec(m);
+  if (sum && +sum[1] + +sum[2] >= +sum[3] && +sum[3] >= 256) return true;
+  const over = /\((\d+)\)\s*exceeds\b[^()]{0,60}\((\d+)\)/i.exec(m);
+  return !!over && +over[1] > +over[2];
 }
 
 /** One question and answer, as shown in the chat (not the memory notes sent with it). */

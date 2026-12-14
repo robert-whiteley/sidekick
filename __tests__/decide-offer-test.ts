@@ -15,7 +15,9 @@ import {
   parseDeleteKind,
   sorterLabel,
   sorterSystem,
+  sortBudgetTokens,
 } from '@/engine/decide-logic';
+import { tokensOf } from '@/engine/conversation';
 import { TOOLS } from '@/engine/tools-logic';
 
 const mockAsk = jest.fn(async (..._a: unknown[]) => ({ text: 'answer' }));
@@ -556,6 +558,39 @@ test('a request that overflows the room left beside the kept prompt is sorted ag
   expect(r.decision).toEqual({ kind: 'do', tool: 'todo_list' });
   expect(mockAsk).toHaveBeenCalledTimes(2);
   expect(mockAsk.mock.calls[1][0] as string).not.toMatch(/a to-do: Water the test plants/);
+});
+
+// Phone, 14 Dec: "Hey Sidekick, what does the sign say?" with the camera on: "Not enough space left
+// in the context window ... 3722 + 391 >= 4096". The prompt is budgeted before the call, and a
+// runtime that still says it is full (any wording) is asked again one level leaner.
+test('with the camera on, the prompt that goes to the sorter fits the room left beside the kept prompt', async () => {
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'look' });
+  await decideRequest('what does the sign say', {
+    previous: { q: 'what is on the shelf '.repeat(12), a: 'a long earlier answer '.repeat(20) },
+    recent: 'Recent things: 1. a note, 2 minutes ago: '.padEnd(500, 'x'),
+    device: { cameraOn: true, view: 'v'.repeat(300), captions: 'c'.repeat(300) } as never,
+  });
+  const call = mockAsk.mock.calls.find((c) => (c[3] as { pass?: string }).pass === 'sorter')!;
+  const system = (call[3] as { system: string }).system;
+  const prompt = call[0] as string;
+  expect(tokensOf(prompt.length)).toBeLessThanOrEqual(sortBudgetTokens(system.length));
+  expect(prompt).toContain('what does the sign say');
+  expect(prompt).toMatch(/camera/);
+});
+
+test.each([
+  'Status Code: 9. Message: Not enough space left in the context window for the input: 3722 + 391 >= 4096',
+  'Input token ids are too long. Exceeding the maximum number of tokens allowed: 4096',
+  'Max number of tokens reached, the context window is full.',
+  'Required tokens (4300) exceeds max_num_tokens (4096)',
+  'Task failed with state: 7',
+])('a full window said as "%s" is sorted again, leaner', async (said) => {
+  mockAsk.mockClear();
+  mockAsk.mockRejectedValueOnce(new Error(said)).mockResolvedValueOnce({ text: 'look' });
+  const r = await decideRequest('what does the sign say', { device: { cameraOn: true } as never });
+  expect(r.decision).toEqual({ kind: 'do', tool: 'look' });
+  expect(mockAsk).toHaveBeenCalledTimes(2);
 });
 
 test('another failure of the sorter still fails (the caller answers plainly and logs it)', async () => {

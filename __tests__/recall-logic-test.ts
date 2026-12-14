@@ -672,3 +672,22 @@ describe('counting over glances', () => {
     expect(glanceCount(list, [{ at: 0, n: null }])).toBeNull();
   });
 });
+
+describe('askedInPast and defaultEarlier (a look that left `earlier` out)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { askedInPast, defaultEarlier } = require('@/memory/recall-logic');
+  it('reads the tense of the question, not what it is about', () => {
+    expect(askedInPast('Where did I leave it?')).toBe(true);
+    expect(askedInPast('What was on the shelf yesterday')).toBe(true);
+    expect(askedInPast('What is this?')).toBe(false);
+    expect(askedInPast('What does the sign say?')).toBe(false);
+  });
+  it('other arguments that only make sense for the past settle it first', () => {
+    expect(defaultEarlier({ when: 'today' }, 'What is on it')).toBe(true);
+    expect(defaultEarlier({ order: 'oldest' }, 'What is on it')).toBe(true);
+    expect(defaultEarlier({ show: 'clip' }, 'Show it')).toBe(true);
+    expect(defaultEarlier({ when: '  ' }, 'What is on it')).toBe(false);
+    // The model fills `when` with "now" for a question about now: not a time range.
+    expect(defaultEarlier({ when: 'now' }, 'How many are there right now')).toBe(false);
+  });
+});

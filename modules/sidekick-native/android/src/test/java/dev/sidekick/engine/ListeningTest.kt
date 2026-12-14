@@ -564,6 +564,20 @@ class MissedWindowTest {
   }
 
   @Test
+  fun aLateReplyWithSpokenAnswersOffIsStillNamed() {
+    // A card with nothing said aloud: the window opens by awaitReply alone (no speaking, no finished),
+    // closes by time, and a "Yes." 4 s later is asked about after the same checks the mic loop makes.
+    val t = Turns()
+    t.awaitReply(10_000)
+    val late = 10_000 + Turns.FOLLOW_UP_MS + 4_000
+    assertFalse(t.isFollowUp(late, late + 800)) // the line is not a reply...
+    assertEquals("began 4000 ms after the reply window closed", t.missedWindow(late)) // ...and says why
+    // The window state is not cleared by the check or by the clock running past the close.
+    assertEquals(Turns.State.IDLE, t.state(late + 5_000))
+    assertEquals("began 4000 ms after the reply window closed", t.missedWindow(late))
+  }
+
+  @Test
   fun nothingIsSaidOnceTheReplyWasTakenOrBeforeAnyWindow() {
     val t = Turns()
     assertNull(t.missedWindow(5_000))

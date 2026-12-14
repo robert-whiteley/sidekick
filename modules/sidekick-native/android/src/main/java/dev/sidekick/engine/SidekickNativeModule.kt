@@ -857,7 +857,11 @@ class SidekickNativeModule : Module() {
       if (on) dev.sidekick.engine.usb.AudioRoutes.beginAsk() else dev.sidekick.engine.usb.AudioRoutes.endAsk()
     }
     AsyncFunction("audioProbeSplit") { dev.sidekick.engine.usb.AudioRoutes.probeSplit() }
-    Function("volumeShutterEnable") { on: Boolean -> VolumeShutter.enable(on) }
+    Function("volumeShutterEnable") { on: Boolean ->
+      VolumeShutter.enable(on)
+      // The camera is a Modal: its keys go to its own window, not to MainActivity.
+      if (on) appContext.currentActivity?.let { VolumeShutter.takeKeysOf(it) }
+    }
     Function("mediaButtonsEnable") { on: Boolean -> dev.sidekick.engine.usb.MediaButtons.enable(context, on) }
 
     OnDestroy {

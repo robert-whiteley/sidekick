@@ -1,0 +1,3 @@
+# Search tools skip the hidden blind cases and transcripts (scripts/claude-guard.py, docs/BLIND-TESTING.md)
+blind/cases/
+blind/runs/
