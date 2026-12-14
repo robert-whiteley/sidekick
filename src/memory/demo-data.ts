@@ -3,6 +3,7 @@ import { BENCH_PREFIX } from './bench-data';
 import { saveNote } from './notes';
 import { noteText } from './notes-logic';
 import { addFollowup } from './followups';
+import { addActivity } from './activity';
 
 /**
  * Realistic made-up data for looking at the Memory pages (people, notes, to-dos, facts, a
@@ -35,6 +36,36 @@ const FACTS = [
   'I do not eat peanuts.',
   'I park behind the library on Mondays.',
   'Likes sailing.',
+];
+
+const ACTIVITY: {
+  tool: string;
+  kind: 'calendar' | 'alarm' | 'message';
+  app: string;
+  item: string;
+  note: string;
+}[] = [
+  {
+    tool: 'event',
+    kind: 'calendar',
+    app: 'Calendar',
+    item: 'Piano recital',
+    note: 'Added to your calendar for Thursday at 6 pm.',
+  },
+  {
+    tool: 'alarm',
+    kind: 'alarm',
+    app: 'Clock',
+    item: 'Alarm 7:00',
+    note: 'Set the alarm for 7:00.',
+  },
+  {
+    tool: 'message',
+    kind: 'message',
+    app: 'WhatsApp',
+    item: 'Maria Lopez',
+    note: 'Opened the message to Maria, ready to send.',
+  },
 ];
 
 const LINES: [number, number, string][] = [
@@ -133,5 +164,17 @@ export async function loadDemoData(log: (line: string) => void): Promise<void> {
       i < 3 ? 'saved' : 'suggested',
       now - i * DAY,
     ]);
+  await db.execute(
+    `DELETE FROM activity WHERE item IN (${marks(ACTIVITY.map((a) => a.item))})`,
+    ACTIVITY.map((a) => a.item),
+  );
+  for (const [i, a] of ACTIVITY.entries())
+    await addActivity({
+      ...a,
+      at: now - i * 3_600_000,
+      open: null,
+      status: 'done',
+      by: 'sidekick',
+    });
   log(`[demo] load ${JSON.stringify({ people: ids.length, lines: n, notes: NOTES.length })}`);
 }

@@ -187,7 +187,7 @@ export function InboxSection() {
               const due = formatDueShown(f, new Date());
               return (
                 <View key={f.id} style={styles.itemRow}>
-                  <AppText style={styles.flex} variant="bodySmall">
+                  <AppText style={styles.rowText} variant="bodySmall">
                     {`${t('Suggested {kind}', { kind: currentLanguage() === 'en' ? kindShown(f.kind).toLowerCase() : kindShown(f.kind) })}: ${f.title}${due ? ` · ${due}` : ''}`}
                   </AppText>
                   <TextButton title="Approve" onPress={() => void approve(f)} />

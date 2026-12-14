@@ -1427,11 +1427,11 @@ flow_demo_screens() {
       # A person's page (the first name on the People tab).
       A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=people'" >/dev/null
       sleep 3
-      tap 'Maria' >/dev/null 2>&1 && { sleep 3; shot "demo-$f-$mode-person"; texts >"$LOGS/demo-$f-$mode-person.txt" 2>/dev/null; }
+      tap 'Maria Lopez' >/dev/null 2>&1 && { sleep 3; shot "demo-$f-$mode-person"; texts >"$LOGS/demo-$f-$mode-person.txt" 2>/dev/null; }
       # A note, open.
       A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=notes'" >/dev/null
       sleep 3
-      tap 'Shopping' >/dev/null 2>&1 && { sleep 3; shot "demo-$f-$mode-note"; }
+      tap 'Shopping.*' >/dev/null 2>&1 && { sleep 3; shot "demo-$f-$mode-note"; }
       # The sheet: the chat's More menu.
       home
       tap '^More$' >/dev/null 2>&1 && { sleep 2; shot "demo-$f-$mode-sheet"; A shell input keyevent KEYCODE_BACK; sleep 1; }
@@ -2333,7 +2333,8 @@ case "${1:-}" in
     # first_run always comes first: the other flows need a set-up app (SET_UP=1: the app on this
     # emulator is set up already, as on a laptop emulator used before).
     [ $# -gt 0 ] || set -- "${FLOWS[@]:1}"
-    # first_run_large is a first run itself (at 360dp, text 2.0): nothing may run before it.
+    # first_run_large is a first run itself (at 360dp, text 2.0): it runs first, in place of first_run.
+    case " $* " in *" first_run_large "*) set -- first_run_large $(for x in "$@"; do [ "$x" = first_run_large ] || echo "$x"; done) ;; esac
     [ "$1" = first_run ] || [ "$1" = first_run_large ] || [ "${SET_UP:-}" = 1 ] || set -- first_run "$@"
     A logcat -c
     A logcat -v time ReactNativeJS:V AndroidRuntime:E '*:S' >"$LOGS/app.log" 2>&1 &

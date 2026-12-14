@@ -82,7 +82,7 @@ export function FollowupsSection({ part = 'both' }: { part?: 'settings' | 'list'
   const line = (f: Followup) => {
     const due = formatDueShown(f, now);
     return (
-      <AppText style={styles.flex} tone={f.status === 'done' ? 'muted' : 'default'}>
+      <AppText style={styles.rowText} tone={f.status === 'done' ? 'muted' : 'default'}>
         {`${kindShown(f.kind)}: ${f.personName ? `${f.personName} — ` : ''}${f.title}${due ? ` · ${due}` : f.whenText ? ` · “${f.whenText}”` : ''}`}
       </AppText>
     );

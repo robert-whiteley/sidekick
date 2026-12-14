@@ -32,7 +32,7 @@ export function PeopleSection({ people, onChanged }: { people: Person[]; onChang
       {broadcast.length > 0 && (
         <View style={styles.item}>
           <View style={styles.itemRow}>
-            <AppText style={styles.flex} variant="bodySmall" tone="muted">
+            <AppText style={styles.rowText} variant="bodySmall" tone="muted">
               {broadcastSummary(broadcast.length)}
             </AppText>
             <TextButton
@@ -96,7 +96,7 @@ function PersonRow({ person, onChanged }: { person: Person; onChanged: () => voi
           />
         ) : (
           <Tappable
-            style={[styles.flex, styles.tapRow]}
+            style={[styles.rowText, styles.tapRow]}
             accessibilityRole="link"
             onPress={() =>
               router.push({ pathname: '/person/[id]', params: { id: String(person.id) } })
@@ -128,7 +128,7 @@ function PersonRow({ person, onChanged }: { person: Person; onChanged: () => voi
       </View>
       {person.suggestedName && !person.isOwner && (
         <View style={styles.itemRow}>
-          <AppText style={styles.flex}>
+          <AppText style={styles.rowText}>
             {t('Is this {name}?', { name: person.suggestedName })}
           </AppText>
           <TextButton
