@@ -5,6 +5,7 @@
  */
 
 import { platformText } from '@/engine/platform-text';
+import { tx } from '@/i18n';
 
 export type MobilePref = 'ask' | 'auto' | 'off';
 
@@ -45,23 +46,27 @@ export function introMessage(): IntroMessage {
 /** The explainer shown while the download runs, in plain words. */
 export const EXPLAINER: { title: string; body: string }[] = [
   {
-    title: 'What Sidekick does',
+    title: tx('What Sidekick does'),
     body: platformText('explainerWhat'),
   },
   {
-    title: 'Your data stays on your phone',
-    body: 'No account, no cloud. Nothing you say, show or type is sent to anyone.',
+    title: tx('Your data stays on your phone'),
+    body: tx('No account, no cloud. Nothing you say, show or type is sent to anyone.'),
   },
   {
-    title: 'Works offline',
-    body: 'Everything works with no internet, even in airplane mode. Only web search goes online, and only if you turn it on.',
+    title: tx('Works offline'),
+    body: tx(
+      'Everything works with no internet, even in airplane mode. Only web search goes online, and only if you turn it on.',
+    ),
   },
   {
-    title: "What it's good at",
+    title: tx("What it's good at"),
     body: platformText('explainerGoodAt'),
   },
   {
-    title: 'Its limits',
-    body: "It's a small AI that runs on your phone, so it isn't an expert on deep specifics and can get things wrong. Check anything important.",
+    title: tx('Its limits'),
+    body: tx(
+      "It's a small AI that runs on your phone, so it isn't an expert on deep specifics and can get things wrong. Check anything important.",
+    ),
   },
 ];

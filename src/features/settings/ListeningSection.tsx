@@ -10,6 +10,10 @@ import { forgetOwnerVoice, ownerVoice } from '@/memory/store';
 import { st } from './registry-text';
 import { Button, Row, Section } from './ui';
 import { AppText, PickerRow, TextField, useSaveOnBlur } from '@/ui';
+import { t } from '@/i18n';
+
+/** The phrase shown as an example in the field: said aloud as written, so not translated. */
+const WAKE_EXAMPLE = 'Hey Sidekick';
 
 const CONSENT_OPTIONS: { value: ConsentChoice; label: string }[] = [
   { value: 'auto', label: 'Automatic' },
@@ -60,19 +64,22 @@ export function ListeningSection({
     const p = phrase.trim();
     if (p === s.wakePhrase) return;
     if (!p) {
-      setMsg(`The wake word can't be empty. Keeping "${s.wakePhrase}".`);
+      setMsg(t('The wake word can\'t be empty. Keeping "{word}".', { word: s.wakePhrase }));
       return;
     }
     const r = wakeLine(p);
     if (r.phrase.toLowerCase() !== p.toLowerCase()) {
       // Shown where it is typed, and kept as typed so it can be corrected, not put back.
       setMsg(
-        `"${p}" can't be used as a wake word (unsupported letters). Keeping "${s.wakePhrase}".`,
+        t('"{word}" can\'t be used as a wake word (unsupported letters). Keeping "{kept}".', {
+          word: p,
+          kept: s.wakePhrase,
+        }),
       );
       return;
     }
     set({ wakePhrase: p });
-    setMsg(`Wake word set to "${p}".`);
+    setMsg(t('Wake word set to "{word}".', { word: p }));
   };
   // Saved when the field is left or the keyboard closes, as well as on Enter.
   const saveOnBlur = useSaveOnBlur(saveWake);
@@ -102,7 +109,7 @@ export function ListeningSection({
                 value={phrase}
                 onChangeText={setPhrase}
                 {...saveOnBlur}
-                placeholder="Hey Sidekick"
+                placeholder={WAKE_EXAMPLE}
                 autoCapitalize="words"
               />
               <Button title="Save wake word" onPress={saveWake} />
@@ -141,7 +148,9 @@ export function ListeningSection({
           />
           <AppText variant="bodySmall" tone="muted">
             {voiceKnown === false
-              ? 'Sidekick doesn’t know your voice yet; it learns it from your next spoken questions.'
+              ? t(
+                  'Sidekick doesn’t know your voice yet; it learns it from your next spoken questions.',
+                )
               : st('forget_my_voice').hint}
           </AppText>
         </>

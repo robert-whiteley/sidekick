@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
+import { t, useLanguage } from '@/i18n';
 import { Tappable } from './Tappable';
 import { AppText } from './Text';
 import { useColors } from './theme';
@@ -16,11 +17,12 @@ export function Segmented<T extends string | number>(props: {
   accessibilityLabel?: string;
 }) {
   const c = useColors();
+  useLanguage();
   return (
     <View
       style={[styles.group, { borderColor: c.border }]}
       accessibilityRole="radiogroup"
-      accessibilityLabel={props.accessibilityLabel}
+      accessibilityLabel={props.accessibilityLabel ? t(props.accessibilityLabel) : undefined}
     >
       {props.options.map((o, i) => {
         const on = o.value === props.value;
@@ -43,7 +45,7 @@ export function Segmented<T extends string | number>(props: {
               // Wraps at large text sizes (one line clipped, or ran off the screen).
               style={[styles.label, { color: on ? c.onPrimaryContainer : c.text }]}
             >
-              {o.label}
+              {t(o.label)}
             </AppText>
           </Tappable>
         );

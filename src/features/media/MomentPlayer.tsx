@@ -43,6 +43,7 @@ import {
   useInsets,
   useOnScreen,
 } from '@/ui';
+import { t } from '@/i18n';
 
 const MEDIA = DARK_COLORS;
 
@@ -289,7 +290,7 @@ function VideoTimeline({
             style={styles.tap}
             onPress={() => nudge(-5)}
             accessibilityRole="button"
-            accessibilityLabel="Back 5 seconds"
+            accessibilityLabel={t('Back 5 seconds')}
           />
           <Tappable
             feedback="none"
@@ -298,7 +299,7 @@ function VideoTimeline({
             onPress={() => ctl.toggle(playing)}
             onLongPress={onExpand}
             accessibilityRole="button"
-            accessibilityLabel={playing ? 'Pause' : 'Play'}
+            accessibilityLabel={playing ? t('Pause') : t('Play')}
           >
             {!playing && (
               <View style={styles.play}>
@@ -312,7 +313,7 @@ function VideoTimeline({
             style={styles.tap}
             onPress={() => nudge(5)}
             accessibilityRole="button"
-            accessibilityLabel="Forward 5 seconds"
+            accessibilityLabel={t('Forward 5 seconds')}
           />
         </View>
       </View>
@@ -365,7 +366,7 @@ function ScrubBar(p: { fraction: number; moment: number; onSeek: (f: number) => 
       style={styles.scrub}
       onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width || 1)}
       accessibilityRole="adjustable"
-      accessibilityLabel="Video position"
+      accessibilityLabel={t('Video position')}
       onStartShouldSetResponder={() => true}
       onMoveShouldSetResponder={() => true}
       onResponderGrant={at}
@@ -418,7 +419,7 @@ function PhotoMoment({ momentAt, path, topic, actions = true, full, onExpand }: 
   if (!frames.length)
     return path ? (
       <AppText variant="caption" tone="muted" style={styles.goneText}>
-        Photo no longer kept
+        {t('Photo no longer kept')}
       </AppText>
     ) : null;
   const current = frames[Math.min(index, frames.length - 1)];
@@ -503,22 +504,22 @@ type Zoom = { scale: number; x: number; y: number };
 
 /** A photo with pinch-to-zoom and drag when zoomed (full screen); tap opens full screen. */
 function ZoomImage({ path, full, onTap }: { path: string; full: boolean; onTap: () => void }) {
-  const [t, setT] = useState<Zoom>({ scale: 1, x: 0, y: 0 });
+  const [zoom, setZoom] = useState<Zoom>({ scale: 1, x: 0, y: 0 });
   const [pinch] = useState(() => new Pinch());
   const [origin, setOrigin] = useState({ x: 0, y: 0 });
   const zoomHandlers = {
     onStartShouldSetResponder: () => true,
     onMoveShouldSetResponder: (e: GestureResponderEvent) =>
-      e.nativeEvent.touches.length === 2 || t.scale > 1,
+      e.nativeEvent.touches.length === 2 || zoom.scale > 1,
     onResponderGrant: (e: GestureResponderEvent) => {
       pinch.start();
       setOrigin({ x: e.nativeEvent.pageX, y: e.nativeEvent.pageY });
     },
     onResponderMove: (e: GestureResponderEvent) => {
-      const z = pinch.move(e, e.nativeEvent.pageX - origin.x, e.nativeEvent.pageY - origin.y, t);
-      if (z) setT(z);
+      const z = pinch.move(e, e.nativeEvent.pageX - origin.x, e.nativeEvent.pageY - origin.y, zoom);
+      if (z) setZoom(z);
     },
-    onResponderRelease: () => setT(pinch.end(t)),
+    onResponderRelease: () => setZoom(pinch.end(zoom)),
   };
   return (
     <View style={full ? styles.fullMedia : styles.media} {...(full ? zoomHandlers : {})}>
@@ -529,14 +530,14 @@ function ZoomImage({ path, full, onTap }: { path: string; full: boolean; onTap: 
         onPress={full ? undefined : onTap}
         disabled={full}
         accessibilityRole={full ? 'image' : 'button'}
-        accessibilityLabel={full ? 'Photo' : 'Open full screen'}
+        accessibilityLabel={full ? t('Photo') : t('Open full screen')}
       >
         <Image
           source={{ uri: uri(path) }}
           resizeMode="contain"
           style={[
             StyleSheet.absoluteFill,
-            { transform: [{ translateX: t.x }, { translateY: t.y }, { scale: t.scale }] },
+            { transform: [{ translateX: zoom.x }, { translateY: zoom.y }, { scale: zoom.scale }] },
           ]}
         />
       </Tappable>

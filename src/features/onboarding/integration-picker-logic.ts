@@ -7,6 +7,7 @@
  * Pure (what is offered, per platform, and what each answer means); the screen is
  * IntegrationPicker.tsx. Tested in __tests__/integration-picker-test.ts.
  */
+import { tx } from '@/i18n';
 import type { AccessId } from '@/integrations/registry';
 
 export type PickItem = {
@@ -24,54 +25,54 @@ export type PickItem = {
 export const CORE_PICKS: PickItem[] = [
   {
     id: 'contacts',
-    name: 'Contacts',
-    why: 'find a number or email when you say a name',
+    name: tx('Contacts'),
+    why: tx('find a number or email when you say a name'),
     access: { android: 'contacts', ios: 'contacts' },
   },
   {
     id: 'calendar',
-    name: 'Calendar',
-    why: 'tell you what is coming up and add events after you confirm',
+    name: tx('Calendar'),
+    why: tx('tell you what is coming up and add events after you confirm'),
     access: { android: 'calendar', ios: 'calendar' },
   },
   {
     id: 'photos',
-    name: 'Photos',
-    why: 'find and show photos when you ask',
+    name: tx('Photos'),
+    why: tx('find and show photos when you ask'),
     access: { android: 'photos', ios: 'photos' },
   },
   {
     id: 'messages',
-    name: 'Messages and notifications',
-    why: 'read what you missed and answer messages after you confirm; show reminders',
+    name: tx('Messages and notifications'),
+    why: tx('read what you missed and answer messages after you confirm; show reminders'),
     access: { android: 'notifications', ios: 'alerts' },
   },
   {
     id: 'email',
-    name: 'Email',
-    why: 'write an email in your email app, ready for you to send',
+    name: tx('Email'),
+    why: tx('write an email in your email app, ready for you to send'),
     access: { android: null, ios: null },
-    noPermission: 'Nothing to allow: it opens your email app.',
+    noPermission: tx('Nothing to allow: it opens your email app.'),
   },
   {
     id: 'music',
-    name: 'Music and video',
-    why: 'play songs and videos in your music apps',
+    name: tx('Music and video'),
+    why: tx('play songs and videos in your music apps'),
     access: { android: null, ios: null },
-    noPermission: 'Nothing to allow: it opens your music app.',
+    noPermission: tx('Nothing to allow: it opens your music app.'),
   },
   {
     id: 'location',
-    name: 'Location',
-    why: 'say where you are and what is near',
+    name: tx('Location'),
+    why: tx('say where you are and what is near'),
     access: { android: 'location', ios: 'location' },
   },
   {
     id: 'calls',
-    name: 'Phone calls',
-    why: 'call someone after you confirm on a card',
+    name: tx('Phone calls'),
+    why: tx('call someone after you confirm on a card'),
     access: { android: 'phoneCalls', ios: null },
-    noPermission: 'Nothing to allow: the phone starts the call after you confirm.',
+    noPermission: tx('Nothing to allow: the phone starts the call after you confirm.'),
   },
 ];
 
@@ -95,10 +96,11 @@ export function outcomeOf(
 }
 
 export const OUTCOME_TEXT: Record<PickOutcome, string> = {
-  allowed: 'Allowed',
-  'not-allowed':
+  allowed: tx('Allowed'),
+  'not-allowed': tx(
     'Not allowed. You can allow it later in Settings → Connections, or when you ask for it.',
-  'open-settings': 'Not allowed. The phone will not ask again: open its settings to allow it.',
-  later: 'Choose in the screen that opened, then come back.',
+  ),
+  'open-settings': tx('Not allowed. The phone will not ask again: open its settings to allow it.'),
+  later: tx('Choose in the screen that opened, then come back.'),
   none: '',
 };

@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
+import { t } from '@/i18n';
 import { useColors } from './theme';
 
 /** A determinate progress bar (downloads, storage used). fraction 0–1. */
@@ -10,7 +11,7 @@ export function ProgressBar({ fraction, label }: { fraction: number; label?: str
     <View
       style={[styles.bar, { backgroundColor: c.surfaceHigh }]}
       accessibilityRole="progressbar"
-      accessibilityLabel={label}
+      accessibilityLabel={label ? t(label) : undefined}
       accessibilityValue={{ min: 0, max: 100, now: pct }}
     >
       <View style={[styles.fill, { width: `${pct}%`, backgroundColor: c.primary }]} />

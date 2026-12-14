@@ -4,8 +4,7 @@ import { phoneFeatures, readDeviceProfile, speedTier } from '@/engine/device-pro
 import { Page } from '@/features/settings/Page';
 import { Section } from '@/features/settings/ui';
 import { AppText, Icon, ListRow, useColors } from '@/ui';
-
-const TIER = { high: 'fast', mid: 'medium', low: 'slower' };
+import { t } from '@/i18n';
 
 export default function PhoneFeatures() {
   const c = useColors();
@@ -14,14 +13,17 @@ export default function PhoneFeatures() {
   return (
     <Page title="Phone features">
       <AppText variant="bodySmall" tone="muted">
-        {`${p.manufacturer} ${p.model}`.trim() || 'This phone'} · {TIER[speedTier(p)]} for AI
+        {t('{phone} · {speed} for AI', {
+          phone: `${p.manufacturer} ${p.model}`.trim() || t('This phone'),
+          speed: { high: t('fast'), mid: t('medium'), low: t('slower') }[speedTier(p)],
+        })}
       </AppText>
       <Section title="On this phone">
         {features.map((f) => (
           <ListRow
             key={f.id}
             title={f.name}
-            supporting={f.available ? 'Available' : (f.why ?? 'Not available on this phone')}
+            supporting={f.available ? t('Available') : (f.why ?? t('Not available on this phone'))}
             trailing={
               <Icon
                 name={f.available ? 'check' : 'close'}

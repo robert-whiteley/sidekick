@@ -11,6 +11,7 @@ import {
 import { type RowText, st } from './registry-text';
 import { ChoiceRow, Section } from './ui';
 import { AppText } from '@/ui';
+import { t } from '@/i18n';
 
 /** One row of devices: Recommended is the automatic pick; a tap pins another one. */
 function DeviceRow(props: {
@@ -34,7 +35,7 @@ function DeviceRow(props: {
       />
       {unavailable.map((d) => (
         <AppText key={d.key} variant="bodySmall" tone="muted">
-          {d.name}: {d.why ?? 'not available'}
+          {d.name}: {d.why ?? t('not available')}
         </AppText>
       ))}
     </>

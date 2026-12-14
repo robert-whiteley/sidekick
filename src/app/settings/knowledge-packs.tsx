@@ -17,6 +17,7 @@ import {
 import { formatBytes } from '@/engine/storage';
 import { currentSpace } from '@/engine/storage-guard';
 import { AppText, Button, ListRow, ProgressBar, showDialog } from '@/ui';
+import { t } from '@/i18n';
 
 /**
  * Settings → Assistant → Offline knowledge: the optional Wikipedia and dictionary packs. Each
@@ -34,12 +35,17 @@ export default function KnowledgePacksScreen() {
     <Page title={pageText('knowledgePacks').label}>
       <AppText variant="bodySmall" tone="muted">
         {ios
-          ? 'Offline packs are not on the iPhone yet.'
-          : 'Optional files that let Sidekick look things up without the internet, and quickly with it. Nothing is downloaded until you tap Download. They are used only on this phone.'}
+          ? t('Offline packs are not on the iPhone yet.')
+          : t(
+              'Optional files that let Sidekick look things up without the internet, and quickly with it. Nothing is downloaded until you tap Download. They are used only on this phone.',
+            )}
       </AppText>
       {ios ? null : (
         <AppText variant="body">
-          {`Offline knowledge uses ${formatBytes(packsBytes())} on this phone. ${free} free.`}
+          {t('Offline knowledge uses {size} on this phone. {free} free.', {
+            size: formatBytes(packsBytes()),
+            free,
+          })}
         </AppText>
       )}
       {ios ? null : (
@@ -96,7 +102,7 @@ function PackRow({ r }: { r: PackStatus }) {
     <>
       <ListRow title={pack.name} supporting={supporting} trailing={action} />
       {r.phase === 'downloading' ? (
-        <ProgressBar fraction={r.fraction} label={`Downloading ${pack.name}`} />
+        <ProgressBar fraction={r.fraction} label={t('Downloading {name}', { name: pack.name })} />
       ) : null}
     </>
   );

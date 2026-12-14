@@ -4160,6 +4160,17 @@ requirements:
     evidence:
       - 'file: bench/llm/expect.ts'
     note: 'Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
+  - id: app-notification-icon
+    req: 'The notification small icon is the Sidekick glyph (white, transparent, crisp at 24 dp), not the app launcher icon or a grey square, in routine and reminder notifications'
+    source: '2026-12-14 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: modules/sidekick-native/android/src/main/res/drawable/ic_stat_sidekick.xml'
+      - 'file: assets/notification-icon.png'
+      - 'retest: docs/retest/feat-polish-2.md'
+    device: 'docs/retest/feat-polish-2.md: 2. notification small icon'
+    note: 'Vector drawable for the native routine notifications and the expo-notifications plugin icon and colour; mic, camera and screen cues keep the stock system icons on purpose.'
   - id: app-polish-screens
     req: "Every screen other than the chat is professional quality: no text cut off or overlapping at the largest text sizes and on 360 dp screens (light and dark), the docked Ask bar leaves the page its room, touch targets at least 48 dp, header titles and shared controls in the user's language, no developer file paths or placeholder text on screen, a helpful empty state where a page can open with nothing to show"
     source: '2026-12-14 (owner)'
@@ -4167,7 +4178,10 @@ requirements:
     status: needs-device
     evidence:
       - 'test: __tests__/polish-screens-test.ts'
+      - 'test: __tests__/no-raw-text-test.ts'
+      - 'test: __tests__/tabs-test.tsx'
       - 'file: scripts/android-emu.sh'
       - 'retest: docs/retest/feat-polish-screens.md'
+      - 'retest: docs/retest/feat-polish-2.md'
     device: 'docs/retest/feat-polish-screens.md: 1. docked bar at the largest text size'
-    note: 'Emulator pass (flow screens_large: 25 pages, 360 dp, text 1.3 and 2.0, light and dark) found and fixed: the assistant offer filling the docked bar on every page, the captions title and notes breaking at large text, header titles truncated at 200%, Erase opened without a photo, a file path in Licences, untranslated shared buttons, dialogs, sheets and rows. Left: strings in raw JSX outside shared components are still English in other languages (needs a translation pass per screen).'
+    note: 'Emulator pass (flow screens_large: 25 pages, 360 dp, text 1.3 and 2.0, light and dark) found and fixed: the assistant offer filling the docked bar on every page, the captions title and notes breaking at large text, header titles truncated at 200%, Erase opened without a photo, a file path in Licences, untranslated shared buttons, dialogs, sheets and rows. Second pass (PR #500 follow-up): every raw JSX string outside src/features/ask is in t() with de/es/fr/it/ja/nl/pl/pt text and a guard test fails on a new one; Memory tabs show an edge fade and scroll the chosen tab into view. Left: engine-sourced English (integration descriptions, day labels, some error texts) and src/features/ask (chat-polish agent); device checks in docs/retest/feat-polish-2.md.'

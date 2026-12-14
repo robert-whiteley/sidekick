@@ -103,7 +103,7 @@ function Captions({
         .then(setProblem)
         .catch((e) => {
           console.log(`[captions] did not start: ${errorLabel(e)}`);
-          setProblem('Captions could not start.');
+          setProblem(t('Captions could not start.'));
         });
     start();
     // Our own microphone question puts the app behind for a moment: that is the dialog, not
@@ -128,7 +128,7 @@ function Captions({
       .then(setProblem)
       .catch((e) => {
         console.log(`[subtitles] did not start: ${errorLabel(e)}`);
-        setProblem('Subtitles could not start. Tap Start to try again.');
+        setProblem(t('Subtitles could not start. Tap Start to try again.'));
       });
   // What the phone plays: started once when the screen opens for it (Android then asks). With
   // the app left behind, it stops and stays stopped: starting again means asking again, which
@@ -212,7 +212,9 @@ function Captions({
           />
           <TextButton
             title={prefs.highContrast ? 'Contrast: high' : 'Contrast: normal'}
-            accessibilityLabel={`High contrast, ${prefs.highContrast ? 'on' : 'off'}`}
+            accessibilityLabel={
+              prefs.highContrast ? t('High contrast, on') : t('High contrast, off')
+            }
             onPress={() => setPrefs({ ...prefs, highContrast: !prefs.highContrast })}
           />
         </View>
@@ -229,7 +231,11 @@ function Captions({
           </AppText>
         ) : captions.empty ? (
           <AppText style={[words, st.waiting]}>
-            {!playing ? 'Listening…' : running ? 'Waiting for sound…' : 'Subtitles are off.'}
+            {!playing
+              ? t('Listening…')
+              : running
+                ? t('Waiting for sound…')
+                : t('Subtitles are off.')}
           </AppText>
         ) : null}
         {problem && !playing && needsSettings(problem) ? (
@@ -264,12 +270,12 @@ function Captions({
       <View style={st.foot}>
         <AppText variant="caption" style={[st.note, { color: fg }]}>
           {ios
-            ? 'On iPhone the speakers can’t be told apart, and captions stop when you leave this screen. '
+            ? `${t('On iPhone the speakers can’t be told apart, and captions stop when you leave this screen.')} `
             : ''}
           {playing
             ? PLAYING_NOTE
             : offRecord
-              ? 'Off the record: shown here only, and can’t be kept.'
+              ? t('Off the record: shown here only, and can’t be kept.')
               : captionsFooter({ ios, listening: SidekickNative.listenActive(), offRecord })}
         </AppText>
         {canSubtitlePlaying() ? (

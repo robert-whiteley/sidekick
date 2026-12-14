@@ -5,6 +5,7 @@ import { StyleSheet } from 'react-native';
 import SidekickNative from '../../../modules/sidekick-native';
 import { clipLabel } from './media-logic';
 import { AppText, Button, space } from '@/ui';
+import { t } from '@/i18n';
 
 /** A saved speech clip: a small play / stop button, or a note once the audio is no longer kept. */
 export function AudioClip({ path }: { path: string }) {
@@ -18,7 +19,7 @@ export function AudioClip({ path }: { path: string }) {
   if (!kept)
     return (
       <AppText variant="caption" tone="muted" style={styles.gone}>
-        Audio no longer kept
+        {t('Audio no longer kept')}
       </AppText>
     );
   return <Player path={path} />;

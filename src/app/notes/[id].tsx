@@ -10,6 +10,7 @@ import { noteAppLabel } from '@/integrations/note-apps-logic';
 import { deleteNotes, getNote, updateNote } from '@/memory/notes';
 import { type Note, noteName, noteText, splitNote } from '@/memory/notes-logic';
 import { AppText, TextField } from '@/ui';
+import { t } from '@/i18n';
 
 /** One note kept in Sidekick: edit it, delete it, or send it to a notes app. */
 export default function NoteScreen() {
@@ -43,7 +44,7 @@ export default function NoteScreen() {
     return (
       <Page title="Note">
         <AppText variant="bodySmall" tone="muted">
-          This note was deleted.
+          {t('This note was deleted.')}
         </AppText>
       </Page>
     );
@@ -51,10 +52,10 @@ export default function NoteScreen() {
   const text = noteText(title, body);
   const edited = text !== note.text.trim();
   const save = async () => {
-    if (!text) return setMsg('A note needs some words.');
+    if (!text) return setMsg(t('A note needs some words.'));
     const ok = await updateNote(note.id, text);
     if (ok) setNote({ ...note, text });
-    setMsg(ok ? 'Saved.' : 'This note was deleted.');
+    setMsg(ok ? t('Saved.') : t('This note was deleted.'));
   };
   const send = async (pkg: string | null) => setMsg(await openNoteIn(note.id, pkg));
   // The chosen app first, then the other notes apps on the phone.
@@ -67,19 +68,21 @@ export default function NoteScreen() {
   return (
     <Page title="Note">
       <AppText variant="bodySmall" tone="muted">
-        Kept in Sidekick since {formatTime(note.at)}; edit it, delete it or send it to a notes app.
+        {t('Kept in Sidekick since {when}; edit it, delete it or send it to a notes app.', {
+          when: formatTime(note.at),
+        })}
       </AppText>
       <TextField
         value={title}
         onChangeText={setTitle}
         placeholder="Title"
-        accessibilityLabel="Title"
+        accessibilityLabel={t('Title')}
       />
       <TextField
         value={body}
         onChangeText={setBody}
         placeholder="Note"
-        accessibilityLabel="Note"
+        accessibilityLabel={t('Note')}
         multiline
       />
       {edited ? <Button title="Save" onPress={() => void save()} /> : null}
@@ -88,7 +91,7 @@ export default function NoteScreen() {
           {targets.map((pkg) => (
             <Button
               key={pkg}
-              title={`Open in ${noteAppLabel(pkg, apps)}`}
+              title={t('Open in {app}', { app: noteAppLabel(pkg, apps) })}
               onPress={() => void send(pkg)}
             />
           ))}

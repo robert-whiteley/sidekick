@@ -5,6 +5,7 @@ import { AppState, StyleSheet, View } from 'react-native';
 import { needsUnlock } from '@/engine/app-lock-logic';
 import { getSettings, onSettingsChange } from '@/engine/settings';
 import { AppText, Button, space, useColors } from '@/ui';
+import { t } from '@/i18n';
 
 /**
  * Covers the app until the owner unlocks it (Settings → Privacy → App lock). The cover is drawn
@@ -79,7 +80,7 @@ export function AppLockGate({ children }: { children: ReactNode }) {
       {children}
       {locked ? (
         <View style={[StyleSheet.absoluteFill, styles.cover, { backgroundColor: c.bg }]}>
-          <AppText variant="title">Sidekick is locked</AppText>
+          <AppText variant="title">{t('Sidekick is locked')}</AppText>
           <Button title="Unlock" variant="filled" onPress={() => void unlock()} />
         </View>
       ) : null}

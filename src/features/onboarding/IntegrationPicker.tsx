@@ -4,6 +4,7 @@ import { AppState, Linking, Platform, StyleSheet, View } from 'react-native';
 import { type AccessId, accessState, requestAccess } from '@/engine/access';
 import { AppText, Button, Card, space, Toggle } from '@/ui';
 import { OUTCOME_TEXT, outcomeOf, type PickOutcome, picksFor } from './integration-picker-logic';
+import { t } from '@/i18n';
 
 /**
  * First run: what should Sidekick be able to use? Each item the user ticks is asked of the phone
@@ -57,29 +58,29 @@ export function IntegrationPicker({ onDone }: { onDone: () => void }) {
   const asked = Object.values(outcome).length > 0;
   return (
     <Card>
-      <AppText variant="bodyStrong">What should Sidekick be able to use?</AppText>
+      <AppText variant="bodyStrong">{t('What should Sidekick be able to use?')}</AppText>
       <AppText variant="bodySmall" tone="muted">
-        Tick what you want. The phone asks about each one only when you tap Allow. Anything else
-        asks the first time you need it. Every time Sidekick uses another app, a card asks first;
-        you can change that in Settings.
+        {t(
+          'Tick what you want. The phone asks about each one only when you tap Allow. Anything else asks the first time you need it. Every time Sidekick uses another app, a card asks first; you can change that in Settings.',
+        )}
       </AppText>
       {items.map((p) => (
         <View key={p.id} style={styles.item}>
           <View style={styles.text}>
-            <AppText variant="bodyStrong">{p.name}</AppText>
+            <AppText variant="bodyStrong">{t(p.name)}</AppText>
             <AppText variant="bodySmall" tone="muted">
-              {p.why}
+              {t(p.why)}
             </AppText>
             {outcome[p.id] && outcome[p.id] !== 'none' ? (
               <AppText
                 variant="bodySmall"
                 tone={outcome[p.id] === 'allowed' ? 'default' : 'danger'}
               >
-                {OUTCOME_TEXT[outcome[p.id]]}
+                {t(OUTCOME_TEXT[outcome[p.id]])}
               </AppText>
             ) : p.permission ? null : (
               <AppText variant="bodySmall" tone="muted">
-                {p.noPermission}
+                {p.noPermission ? t(p.noPermission) : null}
               </AppText>
             )}
             {outcome[p.id] === 'open-settings' || outcome[p.id] === 'not-allowed' ? (
@@ -93,8 +94,8 @@ export function IntegrationPicker({ onDone }: { onDone: () => void }) {
           {p.permission ? (
             <Toggle
               value={!!ticked[p.id]}
-              onChange={(v) => setTicked((t) => ({ ...t, [p.id]: v }))}
-              accessibilityLabel={`Allow ${p.name}`}
+              onChange={(v) => setTicked((prev) => ({ ...prev, [p.id]: v }))}
+              accessibilityLabel={t('Allow {name}', { name: t(p.name) })}
             />
           ) : null}
         </View>

@@ -13,6 +13,7 @@ import { st } from '@/features/settings/registry-text';
 import { switchSettingId } from '@/engine/settings-registry';
 import { Row, Section } from '@/features/settings/ui';
 import { AppText, useOnScreen } from '@/ui';
+import { t } from '@/i18n';
 
 export default function ConnectionSettings() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -25,7 +26,7 @@ export default function ConnectionSettings() {
     return (
       <Page title="Connection">
         <AppText variant="bodySmall" tone="muted">
-          Not found.
+          {t('Not found.')}
         </AppText>
       </Page>
     );
@@ -78,7 +79,7 @@ export default function ConnectionSettings() {
         {a.available ? item.access?.map((x) => <AccessRow key={x} id={x} />) : null}
         {a.available && needs ? (
           <AppText variant="bodySmall" tone="muted">
-            Needs: {needs}
+            {t('Needs: {needs}', { needs })}
           </AppText>
         ) : null}
       </Section>

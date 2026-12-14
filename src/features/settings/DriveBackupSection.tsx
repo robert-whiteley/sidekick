@@ -10,6 +10,7 @@ import { pageText } from './registry-text';
 import { Button, formatTime, NavRow, Section } from './ui';
 import { useSettings } from './useSettings';
 import { AppText } from '@/ui';
+import { t } from '@/i18n';
 
 /** Settings → Privacy: the Google Drive backup (weekly on Wi-Fi + charging) and "Back up now". */
 export function DriveBackupSection() {
@@ -30,9 +31,9 @@ export function DriveBackupSection() {
       <AppText variant="bodySmall" tone="muted">
         {on
           ? s.lastDriveBackupAt
-            ? `Last backup: ${formatTime(s.lastDriveBackupAt)}.`
-            : 'Not backed up yet.'
-          : 'Off: turn on “Back up to Google Drive” in Connections.'}
+            ? t('Last backup: {when}.', { when: formatTime(s.lastDriveBackupAt) })
+            : t('Not backed up yet.')
+          : t('Off: turn on “Back up to Google Drive” in Connections.')}
       </AppText>
       {on ? (
         <Button
@@ -43,7 +44,7 @@ export function DriveBackupSection() {
             setMsg('');
             void backupNow()
               .then((ok) =>
-                setMsg(ok ? 'Backed up to Google Drive.' : 'Backup failed; see the chat.'),
+                setMsg(ok ? t('Backed up to Google Drive.') : t('Backup failed; see the chat.')),
               )
               .finally(() => setBusy(false));
           }}
@@ -53,8 +54,9 @@ export function DriveBackupSection() {
       )}
       {on && encrypted === false ? (
         <AppText variant="bodySmall" tone="muted">
-          These backups are not encrypted and can’t be restored in the app. Set a passphrase under
-          Backup and restore to change that.
+          {t(
+            'These backups are not encrypted and can’t be restored in the app. Set a passphrase under Backup and restore to change that.',
+          )}
         </AppText>
       ) : null}
       {msg ? (

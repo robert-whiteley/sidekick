@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Animated, Pressable, StyleSheet } from 'react-native';
 
+import { t } from '@/i18n';
 import { useColors } from './theme';
 
 const W = 52;
@@ -35,8 +36,8 @@ export function Toggle(props: {
       disabled={props.disabled}
       hitSlop={8}
       accessibilityRole="switch"
-      accessibilityLabel={props.accessibilityLabel}
-      accessibilityHint={props.accessibilityHint}
+      accessibilityLabel={t(props.accessibilityLabel)}
+      accessibilityHint={props.accessibilityHint ? t(props.accessibilityHint) : undefined}
       accessibilityState={{ checked: props.value, disabled: props.disabled }}
       style={[
         styles.track,

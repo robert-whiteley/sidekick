@@ -1,5 +1,7 @@
 import { Platform } from 'react-native';
 
+import { tx } from '@/i18n';
+
 /**
  * Texts that differ between Android and iPhone, in one place. The iPhone app has no background
  * listening, wake word, live camera, routines, notification reading or Google sign-in (ADR 0006
@@ -92,14 +94,20 @@ const TEXTS = {
       'Tap the camera button to take a photo and ask about it, or tell me something to remember.',
   },
   explainerWhat: {
-    android:
+    android: tx(
       'An assistant that sees and hears what you do, remembers it, and answers questions about it.',
-    ios: 'An assistant you ask by voice or text. Show it a photo or tell it something, and it remembers and answers questions about it.',
+    ),
+    ios: tx(
+      'An assistant you ask by voice or text. Show it a photo or tell it something, and it remembers and answers questions about it.',
+    ),
   },
   explainerGoodAt: {
-    android:
+    android: tx(
       "Remembering what you saw and heard, reminders, drafting messages and emails, and telling you about what's in front of you.",
-    ios: "Remembering what you told it and showed it, reminders, calendar events, and telling you about what's in your photos.",
+    ),
+    ios: tx(
+      "Remembering what you told it and showed it, reminders, calendar events, and telling you about what's in your photos.",
+    ),
   },
 } satisfies Record<string, Pair>;
 

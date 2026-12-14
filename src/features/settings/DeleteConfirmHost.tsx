@@ -13,6 +13,7 @@ import {
 } from '@/engine/delete-confirm';
 import { exportAllData } from '@/engine/data-export';
 import { AppText, Button, Sheet, space, TextField } from '@/ui';
+import { t } from '@/i18n';
 
 /**
  * The delete confirmation (engine/delete-confirm.ts), mounted once at the root: what is deleted,
@@ -56,16 +57,22 @@ function DeleteSheet({ req }: { req: DeleteRequest }) {
         {req.lines.map((l) => (
           <AppText key={l}>{l}</AppText>
         ))}
-        <AppText tone="danger">This can’t be undone.</AppText>
+        <AppText tone="danger">{t('This can’t be undone.')}</AppText>
         {req.exportFirst ? (
           <Button
             variant="outlined"
             title="Export everything first"
             onPress={() => {
-              setNote('Choose a folder for the export…');
+              setNote(t('Choose a folder for the export…'));
               void exportAllData()
-                .then((r) => setNote(r ? `Exported ${r.files} files to "${r.folder}".` : ''))
-                .catch((e: unknown) => setNote(`Export failed. ${friendlyMessage(e)}`));
+                .then((r) =>
+                  setNote(
+                    r
+                      ? t('Exported {n} files to “{folder}”.', { n: r.files, folder: r.folder })
+                      : '',
+                  ),
+                )
+                .catch((e: unknown) => setNote(`${t('Export failed.')} ${friendlyMessage(e)}`));
             }}
           />
         ) : null}
@@ -75,7 +82,7 @@ function DeleteSheet({ req }: { req: DeleteRequest }) {
           </AppText>
         ) : null}
         <TextField
-          label={`Type ${DELETE_WORD} to confirm`}
+          label={t('Type {word} to confirm', { word: DELETE_WORD })}
           value={typed}
           onChangeText={setTyped}
           autoCapitalize="characters"
