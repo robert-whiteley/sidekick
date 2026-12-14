@@ -1,4 +1,5 @@
 import {
+  defaultRecapSpan,
   findStretch,
   RECAP_BUDGET,
   recapPrompt,
@@ -116,3 +117,28 @@ describe('recap pictures (live-video plan 2.3 #27)', () => {
   });
 });
 const DAY_MS = 86_400_000;
+
+describe('the span of a recap that named none (blind round f-016)', () => {
+  const now = new Date(2026, 11, 14, 0, 20).getTime();
+  const midnight = new Date(2026, 11, 14).getTime();
+  const sat = new Date(2026, 11, 12, 21, 40).getTime();
+
+  test('today when something was kept today, or nothing earlier is known', () => {
+    expect(defaultRecapSpan(now, false, sat)).toEqual({ from: midnight, to: now, label: 'today' });
+    expect(defaultRecapSpan(now, true, null)).toEqual({ from: midnight, to: now, label: 'today' });
+  });
+
+  test('a quiet today reaches back to the day of the last thing kept', () => {
+    const span = defaultRecapSpan(now, true, sat);
+    expect(span.from).toBe(new Date(2026, 11, 12).getTime());
+    expect(span.to).toBe(now);
+    expect(span.label).toBe('from Saturday 00:00');
+  });
+
+  test('the range is never empty or backwards', () => {
+    for (const last of [null, sat, now - 1]) {
+      const s = defaultRecapSpan(now, true, last);
+      expect(s.from).toBeLessThan(s.to);
+    }
+  });
+});
