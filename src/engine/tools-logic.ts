@@ -748,7 +748,7 @@ export const TOOLS: ToolSpec[] = [
     args: {
       command: {
         ...oneOf(['play', 'pause', 'skip', 'previous', 'stop', 'forward', 'back', 'what'], true),
-        desc: 'skip goes to the next song; forward, back move some seconds in this one',
+        desc: 'skip goes to the next song; forward or back (rewind) move some seconds in this one',
       },
       seconds: { type: 'number' },
     },
@@ -996,7 +996,7 @@ export const TOOLS: ToolSpec[] = [
         desc: 'the setting meant; for list, any setting of that part',
       },
       value: s('the new value or the item, as said (e.g. on, 30 days, front, a name)'),
-      minutes: num(1, 525600, false, 'to delete: how many minutes back from now (an hour is 60)'),
+      minutes: num(1, 525600, false, 'to delete: minutes back from now, as said (ten minutes: 10)'),
       from: when('to delete a stretch of time: where it starts'),
       to: when('to delete a stretch of time: where it ends (now if not said)'),
     },
@@ -1645,11 +1645,18 @@ export function withFirstArgs(
 export function argExample(tool: ToolSpec): string {
   const [name, a] = Object.entries(tool.args)[0] ?? [];
   if (!name || !a) return '{}';
-  return JSON.stringify({ [name]: sampleValue(a) }).replace(/":/g, '": ');
+  return JSON.stringify({ [name]: sampleValue(a, `${tool.name}.${name}`) }).replace(/":/g, '": ');
 }
 
-const sampleValue = (a: ArgSpec) =>
-  a.values?.[0] ?? (a.type === 'number' ? 1 : a.type === 'boolean' ? true : '...');
+/**
+ * Required booleans whose example shows false: a true one there was copied, so with `earlier`
+ * missing every look at what is in front of the camera came back `earlier: true` (fill bench, 14 Dec).
+ */
+const SAMPLE_FALSE = new Set(['look.earlier']);
+
+const sampleValue = (a: ArgSpec, key = '') =>
+  a.values?.[0] ??
+  (a.type === 'number' ? 1 : a.type === 'boolean' ? !SAMPLE_FALSE.has(key) : '...');
 
 /** The retry's example: every required argument (or the first one), with sample values. */
 export function requiredExample(tool: ToolSpec): string {
@@ -1657,7 +1664,9 @@ export function requiredExample(tool: ToolSpec): string {
   const required = all.filter(([, a]) => a.required);
   const shown = required.length ? required : all.slice(0, 1);
   if (!shown.length) return '{}';
-  return JSON.stringify(Object.fromEntries(shown.map(([n, a]) => [n, sampleValue(a)])))
+  return JSON.stringify(
+    Object.fromEntries(shown.map(([n, a]) => [n, sampleValue(a, `${tool.name}.${n}`)])),
+  )
     .replace(/":/g, '": ')
     .replace(/,"/g, ', "');
 }
@@ -1819,6 +1828,20 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     // Only text that reads as content (several words or figures), not a wrong one-word source.
     if (typeof c === 'string' && /[\s,;:\d]/.test(c.trim()) && c.trim().length > 8)
       call = { tool: 'save_as', args: { ...call.args, content: 'new' } };
+  }
+  // app_setting: a last-hour delete that names its own span (minutes other than 60, or from and
+  // to) is the stretch-of-time delete, so the span asked for goes, not the hour (fill bench, 14 Dec:
+  // "the last ten minutes" came back as delete_last_hour).
+  if (call.tool === 'app_setting' && call.args.setting === 'delete_last_hour') {
+    const m = call.args.minutes;
+    if ((typeof m === 'number' && m !== 60) || call.args.from != null || call.args.to != null)
+      call = { tool, args: { ...call.args, setting: 'delete_range' } };
+  }
+  // media: skip or previous with a number of seconds moves in this track (fill bench, 14 Dec).
+  if (call.tool === 'media' && typeof call.args.seconds === 'number') {
+    const c = call.args.command;
+    if (c === 'skip') call = { tool, args: { ...call.args, command: 'forward' } };
+    else if (c === 'previous') call = { tool, args: { ...call.args, command: 'back' } };
   }
   call = { tool, args: choiceKeyed(spec, call.args) };
   const out: Record<string, unknown> = {};
