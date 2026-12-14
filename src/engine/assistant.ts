@@ -2111,15 +2111,20 @@ async function answerRequest(
             gettingReady = true;
             status(GETTING_READY);
           },
-        }).catch(() => ({
-          decision: { kind: 'answer' } as Decision,
-          ms: 0,
-          reply: '',
-          follow: false,
-          several: false,
-          cold: false,
-          sorter: null,
-        }));
+        }).catch((e: unknown) => {
+          // Answered plainly instead; the cause is logged (phone, 14 Dec: "delete my to-do" got
+          // `[decide] answer (-) in 0 ms` and a plain answer, with nothing saying why).
+          console.log(`[decide] failed, answered plainly: ${errorLabel(e)}`);
+          return {
+            decision: { kind: 'answer' } as Decision,
+            ms: 0,
+            reply: '',
+            follow: false,
+            several: false,
+            cold: false,
+            sorter: null,
+          };
+        });
     // Ready now: the line that said so gives way to the answer's own steps.
     if (gettingReady) status('Thinking…');
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';

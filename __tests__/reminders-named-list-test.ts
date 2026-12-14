@@ -200,6 +200,43 @@ describe('which item a request names', () => {
     expect(out).toMatchObject({ text: expect.stringMatching(/Water the test plants/) });
     expect(continueAfter).toHaveBeenCalledTimes(1);
   });
+  it('several close items: the one sharing the most words goes to the confirm card', async () => {
+    const { continueAfter } = jest.requireMock('@/engine/continue-request') as {
+      continueAfter: jest.Mock;
+    };
+    continueAfter.mockClear();
+    mockItems.mockResolvedValue([
+      item(5, 'Water the test plants'),
+      item(6, 'Test plants arrive'),
+      item(7, 'Water the garden test bed'),
+    ]);
+    const ask = jest.fn(async () => '{"items":[]}');
+    const out = await remindersTool(
+      { do: 'delete', when: '', title: 'to water the test plan' },
+      'Delete my to-do to water the test plan',
+      ask,
+      NOW,
+    );
+    expect(out).toMatchObject({ text: expect.stringMatching(/Water the test plants/) });
+    expect(continueAfter).toHaveBeenCalledTimes(1);
+  });
+  it('several equally close items: asks which, never says it is not there', async () => {
+    mockItems.mockResolvedValue([
+      item(5, 'Water the test plants'),
+      item(6, 'Water the test plants'),
+      item(7, 'Buy potting soil'),
+    ]);
+    const ask = jest.fn(async () => '{"items":[]}');
+    const out = await remindersTool(
+      { do: 'delete', when: '', title: 'to water the test plan' },
+      'Delete my to-do to water the test plan',
+      ask,
+      NOW,
+    );
+    expect(out).toMatchObject({
+      text: 'Which one should I delete: “Water the test plants” or “Water the test plants”?',
+    });
+  });
   it('a list named in the request: only its items, and plainly when the thing is not on it', async () => {
     mockItems.mockResolvedValue([item(2, 'Buy bread'), item(4, 'Test cheese (shopping list)')]);
     const ask = jest.fn(async () => '{"items":[]}');
