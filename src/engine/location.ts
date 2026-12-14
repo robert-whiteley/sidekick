@@ -12,6 +12,7 @@
  * Online lookup on: the position rounded to ~1 km for a weather question (MET Norway), and a
  * street-name lookup through Android's Geocoder for "where am I" / "where did I park".
  */
+import { wordsIn } from './location-logic';
 import { AppState } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
@@ -424,15 +425,22 @@ export function findTown(name: string): { name: string; lat: number; lon: number
 /**
  * A position for a live-info tool (alerts, sun and moon): the named town from the offline list,
  * else where the phone is now (asking for location once if needed). Else words to say instead.
+ * A place that is no known town and was never said in `question` is the model's own word for
+ * "where I am" (it filled "here" for "near me": Pixel 5, 14 Dec), so it means the phone's place.
  */
+export { wordsIn };
+
 export async function positionFor(
   said: string,
+  question?: string | null,
 ): Promise<{ pos: LatLon; label: string | null } | { text: string }> {
   const name = said.trim();
   if (name) {
     const t = findTown(name);
     if (t) return { pos: t, label: t.name };
-    return { text: `I don't know a place called ${name}. Try a bigger town nearby.` };
+    if (!question || wordsIn(name, question)) {
+      return { text: `I don't know a place called ${name}. Try a bigger town nearby.` };
+    }
   }
   if (!hasPermission()) {
     const perm = await needPermission();

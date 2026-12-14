@@ -36,6 +36,8 @@ jest.mock('@/engine/llm', () => ({
 type BlindCase = {
   id: string;
   category: string;
+  /** life (everyday problems), expect (what the user wants done) or break (adversarial input). */
+  kind?: 'life' | 'expect' | 'break';
   turns: string[];
   setup?: string;
   good: string;
@@ -53,6 +55,7 @@ type TurnRecord = {
 type CaseRecord = {
   id: string;
   category: string;
+  kind?: string;
   setup?: string;
   status: 'ran' | 'skipped' | 'error' | 'incomplete';
   note?: string;
@@ -108,6 +111,7 @@ test('blind', async () => {
     const rec: CaseRecord = {
       id: c.id,
       category: c.category,
+      ...(c.kind ? { kind: c.kind } : {}),
       ...(c.setup ? { setup: c.setup } : {}),
       status: 'ran',
       turns: [],

@@ -4598,6 +4598,21 @@ requirements:
       - 'file: src/engine/decide-logic.ts'
     device: 'docs/retest/fix-context-full-routing-1214.md: 1, 2'
     note: 'One detector (isContextFull) for the runtime wordings found in the native library (not enough space, remaining capacity, token ids too long, max number of tokens, exceeds max_num_tokens or the KV cache or the cache capacity or the sequence length or the NPU context, task state 5 or 7) and the sums "A + B >= N". decide.ts picks the richest sorter prompt that fits what is left beside the kept prompt (SORT_LEVELS) and retries one level leaner on a full window.'
+  - id: app-setting-with-end
+    req: 'A one-off change of any phone setting with an end (until a time, for a length, overnight) is a setting: it changes now, is put back at the end where Android lets an app do it, and says honestly where it cannot, offering a reminder'
+    source: '2026-12-14 (phone test on 086628c: "mute the ringer until noon" had unparsed arguments and offered a reminder; "switch off Wi-Fi until half past six" went to a task and a smart-home card)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/routing-guards-test.ts'
+      - 'test: __tests__/setting-end-test.ts'
+      - 'test: __tests__/tools-router-test.ts'
+      - 'test: __tests__/phone-control-more-test.ts'
+      - 'file: src/integrations/setting-end.ts'
+      - 'file: src/engine/decide-logic.ts'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/integrations/RingerEndWorker.kt'
+    device: 'docs/retest/fix-setting-end-1214b.md: 1, 2, 3, 4'
+    note: 'Generalises oneOffStateIsSetting (#521) from routine-only and DND-only in practice to every tool it strays to, any phone setting named by its own words, and every way of saying the end (setting-end.ts). Arguments by code when the setting and value are plain (phoneSettingByCode). Ending: Do Not Disturb (existing worker) and the ringer (new RingerEndWorker, WorkManager, may run minutes late under battery saver); Wi-Fi, Bluetooth, airplane mode, hotspot, torch, rotation lock and brightness cannot be reverted by an app, so the reply says so and offers the reminder. Bench numbers in the PR. Not run: Kotlin tests (no Android toolchain in the cloud session).'
   - id: app-routing-state-with-end-and-catch-up
     req: 'A one-off change of a phone setting with an end time is a setting, not a routine; a catch-up request with no chat to recap, or with an evident away context, prefers the notifications summary'
     source: '2026-12-14 (phone test: a Do Not Disturb request got the Set up this routine card; a catch-up request got a 72 s chat recap)'
@@ -4608,6 +4623,16 @@ requirements:
       - 'file: src/engine/decide-logic.ts'
     device: 'docs/retest/fix-context-full-routing-1214.md: 3, 4'
     note: 'Structural rules in code after the sort (oneOffStateIsSetting, catchUpIsNotifications), not phrase lists and not in the kept prompt; bench numbers in the PR.'
+  - id: app-short-reply-heard
+    req: 'A spoken one-word reply ("Yes.") in the reply window is heard and logged, never dropped before any log line'
+    source: '2026-12-14 (phone test on 086628c: a spoken "Yes." with the mic open sometimes left no log line at all)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/ListeningTest.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/SpeechEngine.kt'
+    device: 'docs/retest/fix-short-reply-1214b.md: 1, 2, 3'
+    note: 'Cause in code: the main VAD had minSpeechDuration 0.3 s and sherpa drops shorter speech without a segment, so a "Yes." of about 0.2 s never reached MicLoop (whose own minimum for a likely question, 0.25 s, was unreachable). Now 0.15 s (TurnEnd.VAD_MIN_SPEECH_SEC), with the turn check and the likely-question minimum following. Kotlin tests not run in the cloud session.'
   - id: proc-blind-testing
     req: 'Blind testing: cases written by a session that does not know the app, hidden from the sessions that fix things, fresh each round, graded by a separate judge that does not know which app answered, plus a breaker that tries to crash the app. It runs before every release on the commit being released; every finding is fixed (the judge re-runs the same round to confirm), or answered by the owner, or shown a model limit, before shipping. No pass-rate threshold'
     source: '2026-12-14 (owner: "the AI that writes the test be completely separate from any session / AI that knows what the app does"; "it should automatically be triggered ... Myself or claude will not remember to run it ad-hoc. It probably also shouldn''t require a hard pass"; on whether to ship first and fix later: "why send the work out? it''s like not urgent."; "For my decisions, it should wait for me before shipping")'
@@ -4624,4 +4649,14 @@ requirements:
       - 'file: bench/llm/blind.ts'
       - 'test: __tests__/blind-presence-test.ts'
       - 'test: __tests__/claude-guard-test.ts'
-    note: 'Built 14 Dec 2026. No schedule: the release procedure runs the round first; release.yml (job blind) fails unless a blind run exists for the commit (or an older one with no app change since) and blind/findings/<round>.json has no open finding, none malformed and none waiting for the owner. skip_blind is the emergency override; skip_gate does not skip it. Open until the first real round has been written, run, judged and released through.'
+    note: 'Built 14 Dec 2026. Rounds mix life (about 50%), expect (about 30%) and break (about 20%) cases; honest limits that recur become feature candidates for the owner. No schedule: the release procedure runs the round first; release.yml (job blind) fails unless a blind run exists for the commit (or an older one with no app change since) and blind/findings/<round>.json has no open finding, none malformed and none waiting for the owner. skip_blind is the emergency override; skip_gate does not skip it. Open until the first real round has been written, run, judged and released through.'
+  - id: proc-dev-phone-full-access
+    req: 'The test phone is a dedicated development phone: Claude sessions may do everything on it (settings, Do Not Disturb, Wi-Fi, notifications, other apps, share and view intents, content queries, monkey, phone files). Only these stay blocked: clearing, uninstalling or disabling Sidekick (it holds the models), SENDTO and CALL intents (texting or calling real people), and raw input (it goes through scripts/phone-input.sh). The phone lock still applies, and every setting changed is restored at the end of a run'
+    source: '2026-12-14 (owner: "you should be able to do everything on the phone and not skip anything"; "why is there a safety guard? It''s a development phone. I factory reset it specifically for the app to be developed and tested on.")'
+    kind: process
+    status: done
+    evidence:
+      - 'test: __tests__/claude-guard-test.ts'
+      - 'file: scripts/claude-guard.py'
+      - 'doc: bench/h2h/PIXEL-PROTOCOL.md'
+    note: 'Reverses the earlier rules (leave Do Not Disturb, airplane mode and Wi-Fi alone; only Sidekick may be started; no personal-data queries; rm of phone files asks the owner).'

@@ -8,6 +8,7 @@
  * Pure; tested in __tests__/decide-test.ts.
  */
 import { parseTimeRangeRules } from '@/memory/time-range';
+import { namesPhoneSetting, phoneSettingByCode } from '@/integrations/setting-end';
 import { TOOLS, type ToolSpec } from './tools-logic';
 import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
 
@@ -1086,32 +1087,65 @@ export function switchNotReminder(d: Decision, question: string): Decision {
 
 /**
  * A one-off change of the phone's state that ends at a time ("mute the ringer until noon", "switch
- * off Wi-Fi for the next hour") is a setting with an end, not a routine: the time words and "later"
- * pulled the small model to routine (phone, 14 Dec: a Do Not Disturb request got the "Set up this
- * routine" card). By structure, not by phrase: the request opens by switching something on or
- * off, names where it ends (until, till, for the next …, for an hour), and says nothing of
- * repeating (every, each, daily, weekdays, whenever, when something arrives, from now on) or of
- * being told or reminded.
+ * off Wi-Fi for the next hour", "turn on airplane mode overnight") is a setting with an end, not
+ * a routine, a reminder or a smart-home command: the time words and "later" pulled the small
+ * model away (phone, 14 Dec: Do Not Disturb got the "Set up this routine" card; a ringer request
+ * had its arguments unparsed; a Wi-Fi request went to a task and a smart-home card). By
+ * structure, not by phrase: the request opens by switching something on or off (or a mute /
+ * silence verb), says where it ends (until / till a time, for a length, for the rest of the day,
+ * overnight), and says nothing of repeating (every, each, daily, weekdays, whenever, when
+ * something arrives, from now on) or of being told or reminded. From a routine that is enough
+ * (a routine's own words were what pulled it); from any other pick, the request must also name
+ * a phone setting by its own words (setting-end.ts), so "turn off the lights until six" stays a
+ * smart-home command. Where the setting and its value are plain, the arguments are set here by
+ * code (phoneSettingByCode), so the argument pass cannot leave them unparsed.
  */
 const STATE_CHANGE =
-  /^\W*(?:(?:please|hey|ok|okay)\W+)*(?:(?:can|could|would|will)\s+you\s+)?(?:(?:turn|switch)\s+(?:on|off)|enable|disable|mute|unmute|silence)\b/i;
+  /^\W*(?:(?:please|hey|ok|okay)\W+)*(?:(?:can|could|would|will)\s+you\s+)?(?:(?:turn|switch|put|set)\b[^.?!]{0,40}?\b(?:on|off|silent|vibrate)\b|enable|disable|mute|unmute|silence)\b/i;
 const ENDS_AT =
-  /\b(?:until|till|for\s+the\s+(?:next|rest\s+of|whole)|for\s+(?:an?|one|two|three|four|five|six|eight|ten|\d+)\s+(?:hours?|minutes?|days?|nights?)|overnight)\b/i;
+  /\b(?:until|till|til|for\s+the\s+(?:next|rest\s+of|whole|following)|for\s+(?:about\s+|another\s+)?(?:half\s+an?|an?|a\s+couple\s+of|[a-z]+(?:-[a-z]+)?|\d+(?:\.\d+)?)\s+(?:hours?|hrs?|minutes?|mins?|days?|nights?)|overnight|through\s+the\s+night)\b/i;
 const REPEATS =
   /\b(?:every|each|daily|nightly|weekly|monthly|weekdays?|weekends?|(?:mon|tues|wednes|thurs|fri|satur|sun)days|whenever|as\s+soon\s+as|again\s+and\s+again|from\s+now\s+on|always|when\s+(?:i|we|my|a|an|the|someone|somebody|\w+\s+(?:messages|calls|texts|emails|arrives|gets))\b)/i;
 const TOLD =
   /\b(?:tell|read|say|announce|send|text|message|email|call|ring)\s+(?:me|us|out|aloud)\b/i;
 
+/** Tools a timed state change gets sorted to by mistake (the time words, the "turn off" frame). */
+const STRAYS = new Set([
+  'routine',
+  'reminder',
+  'alarm',
+  'timer',
+  'event',
+  'calendar',
+  'todo_list',
+  'note',
+  'smart_home',
+  'run_automation',
+  'app_setting',
+  'phone_info',
+]);
+
 export function oneOffStateIsSetting(d: Decision, question: string): Decision {
-  return d.kind === 'do' &&
-    d.tool === 'routine' &&
+  const shaped =
     STATE_CHANGE.test(question) &&
     ENDS_AT.test(question) &&
     !REPEATS.test(question) &&
     !TOLD.test(question) &&
-    !ASKS_REMINDING.test(question)
-    ? { kind: 'do', tool: 'phone_setting' }
-    : d;
+    !ASKS_REMINDING.test(question);
+  if (!shaped) return d;
+  const named = phoneSettingByCode(question);
+  const strayed =
+    d.kind === 'answer' ||
+    d.kind === 'lookup' ||
+    (d.kind === 'do' && (d.tool === 'phone_setting' || STRAYS.has(d.tool)));
+  if (!strayed) return d;
+  // A pick that is not a routine needs the request to name a phone setting itself.
+  if (!(d.kind === 'do' && d.tool === 'routine') && !named && !namesPhoneSetting(question))
+    return d;
+  if (d.kind === 'do' && d.tool === 'phone_setting' && d.args) return d;
+  return named
+    ? { kind: 'do', tool: 'phone_setting', args: named }
+    : { kind: 'do', tool: 'phone_setting' };
 }
 
 /**

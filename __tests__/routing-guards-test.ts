@@ -3,18 +3,18 @@ import { catchUpIsNotifications, oneOffStateIsSetting } from '../src/engine/deci
 const routine = { kind: 'do', tool: 'routine' } as const;
 const recap = { kind: 'do', tool: 'recap' } as const;
 const answer = { kind: 'answer' } as const;
-const setting = { kind: 'do', tool: 'phone_setting' };
 const missed = { kind: 'do', tool: 'missed' };
 
 describe('a one-off state change with an end time is a setting, not a routine', () => {
   it.each([
-    'Switch off Wi-Fi until half past six this evening',
-    'Mute the ringer until noon',
-    'Turn off Bluetooth for the next two hours',
-    'Please silence my phone till 3pm',
-    'Could you turn on airplane mode overnight',
-  ])('%s', (q) => {
-    expect(oneOffStateIsSetting(routine, q)).toEqual(setting);
+    ['Put my phone on vibrate for the next three hours', { setting: 'ringer', change: 'vibrate' }],
+    ['Disable Bluetooth until a quarter past nine tonight', { setting: 'bluetooth', on: false }],
+    ['Please enable airplane mode overnight', { setting: 'airplane', on: true }],
+    ['Switch the hotspot off for forty minutes', { setting: 'hotspot', on: false }],
+    ['Silence the ringer until lunchtime', { setting: 'ringer', change: 'silent' }],
+    ['Turn off mobile data for the rest of the evening', { setting: 'internet', on: false }],
+  ])('%s', (q, args) => {
+    expect(oneOffStateIsSetting(routine, q)).toEqual({ kind: 'do', tool: 'phone_setting', args });
   });
 
   it.each([
@@ -29,8 +29,37 @@ describe('a one-off state change with an end time is a setting, not a routine', 
     expect(oneOffStateIsSetting(routine, q)).toBe(routine);
   });
 
-  it('only changes a routine pick', () => {
-    expect(oneOffStateIsSetting(answer, 'Mute the ringer until noon')).toBe(answer);
+  it('is rescued from every tool it strays to, when the request names the setting', () => {
+    for (const d of [
+      { kind: 'do', tool: 'reminder' },
+      { kind: 'do', tool: 'smart_home' },
+      { kind: 'do', tool: 'phone_setting' },
+      { kind: 'do', tool: 'todo_list' },
+      { kind: 'answer' },
+    ] as const)
+      expect(oneOffStateIsSetting(d, 'Disable Wi-Fi for the next ninety minutes')).toEqual({
+        kind: 'do',
+        tool: 'phone_setting',
+        args: { setting: 'wifi', on: false },
+      });
+  });
+
+  it('a smart-home or other pick that names no phone setting is left alone', () => {
+    const home = { kind: 'do', tool: 'smart_home' } as const;
+    expect(oneOffStateIsSetting(home, 'Turn off the kitchen lights until six')).toBe(home);
+    expect(oneOffStateIsSetting(home, 'Mute the television for an hour')).toBe(home);
+  });
+
+  it('two settings named, or an unplain value: the model fills, the pick is the setting', () => {
+    expect(oneOffStateIsSetting(routine, 'Turn off Wi-Fi and Bluetooth until noon')).toEqual({
+      kind: 'do',
+      tool: 'phone_setting',
+    });
+  });
+
+  it('only changes the picks it knows to stray', () => {
+    const photo = { kind: 'do', tool: 'edit_photo' } as const;
+    expect(oneOffStateIsSetting(photo, 'Silence the ringer until noon')).toBe(photo);
   });
 });
 
