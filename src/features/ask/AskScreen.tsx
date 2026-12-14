@@ -2540,6 +2540,19 @@ export function AskScreen({
               : undefined,
         };
       };
+      // Receipts in the attached photos as rows of a sheet (receipts.ts): a card first.
+      const receiptsFrom = async (
+        a: Attachment,
+        sheet: string,
+      ): Promise<Awaited<ReturnType<typeof answerQuestion>>> => {
+        const t0 = Date.now();
+        const photos = a.photos?.length ? a.photos : a.kind === 'image' && a.path ? [a.path] : [];
+        const { receiptsToRows } = await import('@/engine/receipts');
+        const plan = await receiptsToRows(photos, sheet, showStep, offRecordNow);
+        const text = plan.kind === 'reply' ? plan.text : '';
+        onAnswerText(text);
+        return { text, usedPhoto: null, sources: [], ms: Date.now() - t0, ttftMs: 0, local: true };
+      };
       // With a file attached the model still sorts the request first: "turn off spoken answers"
       // changes the setting instead of being answered about the file.
       // The request is sorted first; only when it is about what was sent is that read. Several
@@ -2560,7 +2573,7 @@ export function AskScreen({
               ? { path: att.path, name: att.name }
               : undefined,
         }).then(async (r) => {
-          if (!r.makeFile && !r.notTool) return r;
+          if (!r.makeFile && !r.notTool && !r.receipt) return r;
           const a = await get();
           if (!a) {
             // Stopped only when the person stopped it; a file that could not be read says so.
@@ -2570,7 +2583,11 @@ export function AskScreen({
             onAnswerText(said);
             return { ...r, text: said, notTool: undefined, makeFile: undefined };
           }
-          return r.makeFile ? fileFrom(a, r.makeFile) : aboutFile(a);
+          return r.receipt
+            ? receiptsFrom(a, r.receipt.sheet)
+            : r.makeFile
+              ? fileFrom(a, r.makeFile)
+              : aboutFile(a);
         });
       const answering: Promise<Awaited<ReturnType<typeof answerQuestion>>> = manyNow
         ? about(async () => {

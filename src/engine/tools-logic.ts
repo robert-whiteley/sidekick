@@ -623,7 +623,9 @@ export const TOOLS: ToolSpec[] = [
     kind: 'action',
     args: {
       do: oneOf(['add', 'show', 'delete'], true),
-      when: s('to add: e.g. in 10 minutes, at 5pm, every day at 6pm, whenever Sam messages me'),
+      when: s(
+        'to add: e.g. in 10 minutes, at 5pm, every day at 6pm, whenever Sam messages me, when a notification about my parcel arrives, when I get home',
+      ),
       instruction: s('to add: what to do then; to delete: which routine'),
     },
   },
@@ -1404,6 +1406,10 @@ export const NOT_IN_ROUTINES = new Set([
   'screen_text',
   // Voices heard are named by the user in the chat, never by a routine's text.
   'name_voice',
+  // A photo, a sheet and a mailbox belong to the chat: mail text from outside must never start
+  // a send, and the card needs the user.
+  'receipt_rows',
+  'mailbox',
 ]);
 const norm = (q: string) =>
   ` ${q

@@ -143,6 +143,36 @@ it('message trigger with a model action gets the message as context', async () =
   );
 });
 
+it('notification trigger: only what matches the words wakes a run, and the plan says so', async () => {
+  routineRequest(
+    'when a notification about parcel delivery arrives, tell me what it says',
+    new Date(T(12)),
+  );
+  await syncPlan();
+  const plan = JSON.parse(plans.at(-1)!);
+  expect(plan.about).toEqual([
+    { id: listRoutines()[0].id, app: '', groups: [['parce', 'delive']] },
+  ]);
+  await handleRoutineEvent(
+    { type: 'notification', title: 'Sam', text: 'lunch?', app: 'Messages' },
+    T(13),
+  );
+  expect(answered).toEqual([]);
+  await handleRoutineEvent(
+    { type: 'notification', title: 'Courier', text: 'Your parcel delivery is today', app: 'Mail' },
+    T(13),
+  );
+  expect(answered).toEqual([
+    'A notification from Mail just arrived: "Courier: Your parcel delivery is today". tell me what it says',
+  ]);
+  // A second one a minute later is part of the same burst.
+  await handleRoutineEvent(
+    { type: 'notification', title: 'Courier', text: 'parcel delivery update', app: 'Mail' },
+    T(13, 1),
+  );
+  expect(answered.length).toBe(1);
+});
+
 it('car vs headphones, place and the chat screen', async () => {
   routineRequest('when I get in the car tell me my to-dos', new Date(T(12)));
   routineRequest('when I connect my headphones, tell me my next meeting', new Date(T(12)));
