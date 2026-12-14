@@ -8,6 +8,7 @@
  * the wait, at an empty, a typical and a full chat.
  */
 import { decidePrompt, replyPrompt } from '@/engine/decide-logic';
+import { fillPrompt, toolByName } from '@/engine/tools-logic';
 import { referentsLine, type Referent } from '@/engine/referents-logic';
 import { questionPart } from '@/engine/prompts';
 import {
@@ -80,7 +81,6 @@ describe('first word of a plain typed question, Pixel 5 estimate', () => {
     ['full chat (last exchange, four things listed)', true, 4, 6300],
   ])('%s', (_name, previous, listed, ceiling) => {
     const r = plainChat(previous as boolean, listed as number);
-    // eslint-disable-next-line no-console
     console.log(
       `[latency] ${_name}: ${r.passes} passes, ${r.ms.map((s) => `${s.name} ${s.ms}`).join(' + ')} = ${r.total} ms`,
     );
@@ -115,5 +115,21 @@ describe('a chat that restarts reads a bounded start', () => {
     expect(sizes[2]).toBe(sizes[1]);
     expect(sizes[2]).toBeLessThan(DEFAULT_BUDGET_TOKENS + SUMMARIES_MAX_TOKENS + 400);
     expect(sizes[2]).toBeLessThan(HARD_LIMIT_TOKENS - 450);
+  });
+});
+
+describe('the argument pass of a camera question', () => {
+  // The camera answers took 39 to 53 s on the Pixel 5 (7 Dec 2026) and the argument pass was the
+  // biggest stage (14 to 20 s). It is read fresh each time (not one of the 3 kept prompts), at
+  // about 58 tokens a second, so every character of the look tool's schema is time before the
+  // camera is even opened.
+  test('the look fill prompt is small and keeps what the model must decide', () => {
+    const look = toolByName('look')!;
+    const p = fillPrompt('What does the sign say?', new Date(NOW), look);
+    expect(p.length).toBeLessThan(1250);
+    expect(look.args.earlier.required).toBe(true);
+    expect(Object.keys(look.args)).toContain('thing');
+    const readMs = (tokensOf(p.length) / READ_TPS) * 1000;
+    expect(readMs).toBeLessThan(5500);
   });
 });

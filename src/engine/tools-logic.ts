@@ -897,20 +897,14 @@ export const TOOLS: ToolSpec[] = [
       thing: s('what to find or read, in a few words'),
       earlier: bool(
         true,
-        'true when I ask about the past (what I saw, did, left or passed, what something said or was): where I left something, when I saw it, how many I passed, how many crossed or were there (said in the past tense); false only for what is in front of the camera now: what this says, what that is, is it moving, how many are there now',
+        'true for the past tense (what I saw, left, passed, how many crossed); false for what is in front of the camera now',
       ),
-      when: s(
-        'the time words the request says (five minutes ago, this morning); leave out if none',
-      ),
+      when: s('the time words the request says; leave out if none'),
       during: s('what was being said then, if said'),
       count: bool(false, 'how many'),
       show: oneOf(['photo', 'clip'], false, 'clip when asked for the video'),
       order: oneOf(['newest', 'oldest'], false, 'oldest for the first time, else newest'),
-      measure: oneOf(
-        [...MEASURES],
-        false,
-        'whole range: duration, times (how many), when (arrived, left), state (still), changes',
-      ),
+      measure: oneOf([...MEASURES], false, 'whole range: duration, times, when, state, changes'),
     },
   },
   {

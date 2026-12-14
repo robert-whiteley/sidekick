@@ -72,6 +72,15 @@ const table: [string, Result][] = [
   ['gh pr create --body "run gh workflow run release.yml later"', 'ok'],
   ['gh api -X POST repos/o/r/actions/workflows/release.yml/dispatches -f ref=main', 'ask'],
   ['gh api repos/o/r/actions/workflows/release.yml/runs', 'ok'],
+  // nothing is changed in other repositories; reading them and writing to this one are fine
+  ['gh api -X POST repos/someone/else/issues -f title=x', 'deny'],
+  ['gh api repos/someone/else/pulls -f title=x -f head=a -f base=main', 'deny'],
+  ['gh api --method DELETE /repos/someone/else/git/refs/heads/x', 'deny'],
+  ['gh api -X PATCH repos/someone/else/pulls/3 -f state=closed', 'deny'],
+  ['gh api repos/someone/else/pulls?state=closed', 'ok'],
+  ['gh api -X GET repos/someone/else/issues -f state=open', 'ok'],
+  ['gh api -X POST repos/robert-whiteley/sidekick/pulls -f title=x', 'ok'],
+  ['gh api repos/robert-whiteley/sidekick/pulls -f title=x', 'ok'],
   // ship.mjs starts release.yml itself with --release, and only then.
   ['node scripts/ship.mjs my-branch --retry-failed --release', 'ask'],
   ['node scripts/ship.mjs 12 --release --track alpha', 'ask'],
