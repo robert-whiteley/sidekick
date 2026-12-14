@@ -218,9 +218,7 @@ export async function decideRequest(
         return { text: (await ask(prompt)).text, prompt, ask };
       } catch (e) {
         if (!contextFull(e) || level >= levels.length - 1) throw e;
-        console.log(
-          `[decide] the request did not fit beside the kept prompt; leaner (${level + 1})`,
-        );
+        console.log('[decide] the request did not fit beside the kept prompt; sorted leaner');
         level++;
       }
     }
