@@ -219,7 +219,7 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
   language_packs sandbox knowledge_packs)
 # language_packs is in the default list (the search group): no model needed.
-# Only by name (not in the default list): chat_polish, media_edit, backup, interp_turns, photo_referent, expect_chat, expect_tick,
+# Only by name (not in the default list): chat_polish, screens_large, media_edit, backup, interp_turns, photo_referent, expect_chat, expect_tick,
 # expect_home, expect_textsize, live_info, screen_text, agent, downloads, tasks, tasks_limits, tasks_concurrency, capture_inbox,
 # first_run_large, demo_screens.
 
@@ -1337,6 +1337,9 @@ flow_first_run_large() {
 # $LOGS/demo-<font>-<mode>-<tab>.png. Only by name: `-f flows=demo_screens`.
 flow_demo_screens() {
   local f mode tab fail=0 name
+  # The first run must be finished (the demo data is embedded with the real model).
+  home
+  wait_for '^Ask Sidekick$' 600 || { note 'the app is not ready (first run not finished)'; return 1; }
   bench 'run=recall-load&size=60'
   wait_log '\[recall\] load ' 300 || note 'no sign that the demo data loaded'
   A shell wm size 720x1440 >/dev/null
