@@ -28,6 +28,47 @@ function ok(text: string) {
   return r;
 }
 
+describe('parseRoutine: a spoken time and a part of the day', () => {
+  it.each([
+    ['every night at ten turn the ringer off', 22, 0, 'turn the ringer off'],
+    ['every night at ten, silence my phone', 22, 0, 'silence my phone'],
+    ['every night at 10 put the phone on silent', 22, 0, 'put the phone on silent'],
+    [
+      "each night at half past ten tell me tomorrow's weather",
+      22,
+      30,
+      "tell me tomorrow's weather",
+    ],
+    ['every evening at six read my to-dos', 18, 0, 'read my to-dos'],
+    ['every morning at seven brief me', 7, 0, 'brief me'],
+    ['every morning at ten thirty list my events', 10, 30, 'list my events'],
+    ['every night at quarter to eleven brief me', 22, 45, 'brief me'],
+    ["every night at eleven o'clock brief me", 23, 0, 'brief me'],
+    ['every day at ten at night brief me', 22, 0, 'brief me'],
+    ['every day at 7 in the morning brief me', 7, 0, 'brief me'],
+    ['every night at 10pm brief me', 22, 0, 'brief me'],
+    ['every night at 9:15 brief me', 21, 15, 'brief me'],
+    ['every afternoon at three check the news', 15, 0, 'check the news'],
+    ['every night at midnight brief me', 0, 0, 'brief me'],
+    ['every night brief me', 21, 0, 'brief me'],
+    ['every day at noon brief me', 12, 0, 'brief me'],
+  ])('%s', (text, hour, minute, action) => {
+    const r = ok(text);
+    expect(r.when).toEqual({ type: 'daily', hour, minute });
+    expect(r.action).toBe(action);
+  });
+  it('the card says the time and the action cleanly', () => {
+    const r = ok('every night at ten turn the ringer off');
+    expect(confirmation({ when: r.when, action: r.action })).toBe(
+      "OK. Every day at 22:00, I'll turn the ringer off. Change or pause it in Settings → Assistant → Routines.",
+    );
+  });
+  it('weekly with a part of the day', () => {
+    const r = ok('every Friday night at nine brief me');
+    expect(r.when).toEqual({ type: 'weekly', days: [5], hour: 21, minute: 0 });
+  });
+});
+
 describe('parseRoutine: scheduled', () => {
   it('every day at 6pm', () => {
     const r = ok('every day at 6pm give me a recap of my day');
