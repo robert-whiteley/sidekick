@@ -1792,6 +1792,18 @@ replay() {
   A shell am start -a dev.sidekick.debug.REPLAY "${args[@]}" >/dev/null
 }
 replay_stop() { A shell am start -a dev.sidekick.debug.REPLAY --ez stop true >/dev/null 2>&1; }
+# replay_wait <since ms> [seconds]: until the replay started after that time has logged its own
+# start line (the app starts it from the intent, which can take a while on a loaded emulator).
+replay_wait() {
+  local end=$((SECONDS + ${2:-90})) t
+  while [ $SECONDS -lt $end ]; do
+    t=$(grep -a '\[replay\] started' "$VLOG" 2>/dev/null | tail -1 | awk '{printf "%d", $1 * 1000}')
+    [ "${t:-0}" -ge "$1" ] && return 0
+    sleep 2
+  done
+  note 'the replay did not log its start in time'
+  return 1
+}
 # grep -c prints 0 and exits 1 when nothing matches, so `|| echo 0` would print two lines.
 frames_seen() { local n; n=$(grep -ac '\[replay\] frame' "$VLOG" 2>/dev/null) || true; echo "${n:-0}"; }
 # wait_frames <n more than now> [seconds]: until the replay camera has handed that many more frames on.
@@ -1950,13 +1962,17 @@ video_ask() {
 # rig_checks: the replay camera itself (feat-vid-rig G12, G15, G16, G17), from the replay's own log.
 rig_checks() {
   local fail=0 since
-  since=$(devms); replay SK-WALK-01 1.0 36; sleep 12
+  # Each check starts a replay and reads the frames after its own "[replay] started" line. On a busy
+  # emulator the app took longer than a fixed sleep to start the new replay, and the check then read
+  # the frames of the one before (G17 "first frame video=8.9, wanted about 36", 13 and 14 Dec):
+  # replay_wait waits for the new replay's own start line first.
+  since=$(devms); replay SK-WALK-01 1.0 36; replay_wait "$since"; sleep 12
   python3 "$EMU_SCORE" rig "$VLOG" start "$since" 36 | sed 's/^/G17 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
-  since=$(devms); replay SK-WALK-01 2.0 0; sleep 25
+  since=$(devms); replay SK-WALK-01 2.0 0; replay_wait "$since"; sleep 25
   python3 "$EMU_SCORE" rig "$VLOG" speed "$since" 2 | sed 's/^/G15 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
-  since=$(devms); replay SK-WALK-01 1.0 0; sleep 40
+  since=$(devms); replay SK-WALK-01 1.0 0; replay_wait "$since"; sleep 40
   python3 "$EMU_SCORE" rig "$VLOG" lag "$since" | sed 's/^/G12 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
-  since=$(devms); replay SK-WALK-01 1.0 80 noloop; sleep 16
+  since=$(devms); replay SK-WALK-01 1.0 80 noloop; replay_wait "$since"; sleep 16
   python3 "$EMU_SCORE" rig "$VLOG" end "$since" 90 | sed 's/^/G16 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
   logged 'FATAL EXCEPTION' && fail=1
   grep -aq '\[replay\] failed' "$VLOG" && { note 'the replay camera failed'; fail=1; }
@@ -2042,7 +2058,7 @@ run_video_group() {
   [ "${PIPESTATUS[0]}" = 0 ] || fail=1
   # What the camera's journal took in (frames kept, embedded, the time each pass took), to read a miss against.
   { echo "journal: $(grep -ac 'journaled' "$VLOG") passes; last:"; grep -a 'journaled' "$VLOG" | tail -3 | cut -c1-160; } | tee -a "$LOGS/results.txt"
-  if python3 "$HERE/../bench/video/phone-results.py" "$VLOG" >"$LOGS/$g-measure.txt" 2>&1; then head -20 "$LOGS/$g-measure.txt"; fi
+  if python3 "$HERE/../bench/video/phone-results.py" "$VLOG" --emulator >"$LOGS/$g-measure.txt" 2>&1; then head -20 "$LOGS/$g-measure.txt"; fi
   return $fail
 }
 flow_video_live() { run_video_group video_live; }
