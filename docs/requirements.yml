@@ -4227,20 +4227,38 @@ requirements:
     req: 'Own offline routing and places search on the phone from region packs (Valhalla on OpenStreetMap tiles, GeoNames and Overture places), for directions, distances, cafes near me and opening hours with no signal'
     source: '2026-12-13T15:49'
     kind: app
-    status: open
-    note: 'Large (a native routing engine, per-country packs built in CI); oss-capabilities items 4 and 5. Not started. Needs a pack build workflow and a size decision before it is worth the storage.'
+    status: needs-device
+    evidence:
+      - 'test: __tests__/places-extras-test.ts'
+      - 'test: __tests__/more-packs-test.ts'
+      - 'file: scripts/build-places-pack.py'
+      - 'doc: docs/research/offline-routing.md'
+      - 'doc: docs/retest/packs-more.md'
+    device: 'docs/retest/packs-more.md: 7. 8. 9. 10. 11.'
+    note: 'Places search ships (Overture places, one optional pack per country, about 37 MB download and 110 to 120 MB on the phone for GB, NL and JP; offline answer with distance and bearing; online it still hands off to the maps app). Routing is a measured limit, not built: BRouter (MIT) data is 124 MB (Portugal) to 1.3 GB (France) per country, 1.9 GB for the US, plus an on-device Java router, a directions tool and device verification; GraphHopper and Valhalla graphs were not measurable (mirror 404). Revisit with a region cut. Numbers in docs/research/offline-routing.md.'
   - id: app-translation-bergamot
     req: 'Fast offline translation packs for the most used language pairs (Bergamot, MPL-2.0, about 10 times faster than Gemma), Gemma kept for the rest'
     source: '2026-12-13T15:49'
     kind: app
-    status: open
-    note: 'ADR 0006 held it back: needs a native engine on both platforms and about 40 MB per language. Do it only if the Gemma translation turn proves too slow on a phone (app-interpreter-latency).'
+    status: needs-device
+    evidence:
+      - 'doc: docs/research/offline-translation.md'
+      - 'doc: docs/retest/packs-more.md'
+    device: 'docs/retest/packs-more.md: 12.'
+    note: 'Measured: Gemma on a Pixel 5 takes 5.3 s a turn (p90 6.0 s, first words 3.2 s) against a 2 s text target, so the dedicated engine is justified on paper, but it is not built: Bergamot has only a WebAssembly build upstream, the Mozilla model repository is unmaintained and its large files are gone from LFS (HTTP 410), and the interpreter takes control decisions in the same Gemma reply. Stays decided-not-built until the phone row confirms the speed and the models can be hosted; numbers in docs/research/offline-translation.md.'
   - id: app-reference-packs-more
     req: 'More offline reference packs beyond Wikipedia openings and the dictionary: Wikivoyage (travel), selected Stack Exchange sites, other-language Wikipedia leads, with attribution and a licence per pack'
     source: '2026-12-13T15:41'
     kind: app
-    status: open
-    note: 'offline-search.md phase 1; the pack pipeline (scripts/build-encyclopedia.py, app-wikipedia-pack) is the pattern. Not started.'
+    status: needs-device
+    evidence:
+      - 'test: __tests__/more-packs-test.ts'
+      - 'test: __tests__/knowledge-packs-logic-test.ts'
+      - 'file: scripts/build-wikivoyage-pack.py'
+      - 'file: .github/workflows/wikivoyage-pack.yml'
+      - 'doc: docs/retest/packs-more.md'
+    device: 'docs/retest/packs-more.md: 1. 2. 3. 4. 5. 6.'
+    note: 'Wikivoyage (English, CC BY-SA 4.0, 43 MB download, 32,370 guides) and Wikipedia in the eight other app languages (top 50,000 openings each, Japanese indexed by character) are built in CI, pinned, listed with sizes in Settings, credited in the legal screen and searched by the same look-up. Stack Exchange is not shipped: its terms could not be verified from the build sandbox and its policy on dumps and AI use needs the owner (docs/research/offline-routing.md).'
   - id: app-curated-web-index
     req: 'A curated, openly licensed "reference web" index (government health, docs, open textbooks) searchable offline and refreshed monthly'
     source: '2026-12-13T15:41 (owner: "top 100,000 websites indexed, sync once a day")'
