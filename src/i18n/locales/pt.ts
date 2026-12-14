@@ -120,9 +120,8 @@ const table: Record<string, string> = {
   Language: 'Idioma',
   Languages: 'Idiomas',
   'Offline knowledge': 'Conhecimento offline',
-  Packs: 'Pacotes',
-  'Wikipedia and a dictionary on this phone, for answers without internet.':
-    'Wikipédia e um dicionário neste telefone, para respostas sem internet.',
+  'Wikipedia, travel guides, a dictionary and places on this phone, for answers without internet.':
+    'Wikipédia, guias de viagem, um dicionário e locais neste telefone, para respostas sem internet.',
   'Language packs': 'Pacotes de idiomas',
   'Language packs when travelling': 'Pacotes de idiomas em viagem',
   'Languages Sidekick can speak and hear without internet.':
