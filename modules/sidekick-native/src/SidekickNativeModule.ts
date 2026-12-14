@@ -524,6 +524,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * returns its content address; null when the phone cannot (the app then asks for a folder).
    */
   saveToDownloads?(path: string, name: string, mime: string): Promise<string | null>;
+  /**
+   * Android: one request to the user's own mailbox over IMAP and SMTP (mail/Mail.kt), as JSON in
+   * and JSON out (src/integrations/mail.ts builds both). Undefined on iPhone.
+   */
+  mailRun?(request: string): Promise<string>;
   /** Android: whether this phone's CPU can make pictures (64-bit ARM with dot product, FP16). */
   pictureSupported?(): boolean;
   /**

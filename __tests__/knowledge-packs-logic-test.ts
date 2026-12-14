@@ -16,9 +16,10 @@ const wiki = packById('wikipedia')!;
 const dict = packById('dictionary')!;
 
 describe('the pack list', () => {
-  it('has the two packs, each a pinned release file of this repository, CC BY-SA', () => {
-    expect(KNOWLEDGE_PACKS.map((p) => p.id)).toEqual(['wikipedia', 'dictionary']);
-    for (const p of KNOWLEDGE_PACKS) {
+  it('has the text packs, each a pinned release file of this repository, CC BY-SA', () => {
+    const text = KNOWLEDGE_PACKS.filter((p) => p.kind !== 'places');
+    expect(text.map((p) => p.id).slice(0, 3)).toEqual(['wikipedia', 'wikivoyage', 'dictionary']);
+    for (const p of text) {
       expect(p.file.url).toMatch(
         /^https:\/\/github\.com\/[\w-]+\/[\w-]+\/releases\/download\/packs-[\w.-]+\/[\w.-]+\.tar\.bz2$/,
       );

@@ -82,6 +82,14 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   edit_photo: rk('device', null),
   lens_search: rk('send', 'Google Lens'),
   save_as: rk('device', null),
+  // The rows wait on a card showing them; nothing is written before the tap.
+  receipt_rows: rk('device', null, true),
+  // Mail is read for the user's own answer; a draft or a send is its own card with Send.
+  mailbox: {
+    risk: 'read',
+    app: 'Mail',
+    by: { arg: 'do', values: { compose: { risk: 'send', own: true } } },
+  },
   name_voice: rk('device', null),
   remember: {
     risk: 'device',

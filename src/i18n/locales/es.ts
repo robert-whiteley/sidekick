@@ -121,9 +121,8 @@ const table: Record<string, string> = {
   Language: 'Idioma',
   Languages: 'Idiomas',
   'Offline knowledge': 'Conocimiento sin conexión',
-  Packs: 'Paquetes',
-  'Wikipedia and a dictionary on this phone, for answers without internet.':
-    'Wikipedia y un diccionario en este teléfono, para respuestas sin internet.',
+  'Wikipedia, travel guides, a dictionary and places on this phone, for answers without internet.':
+    'Wikipedia, guías de viaje, un diccionario y lugares en este teléfono, para respuestas sin internet.',
   'Language packs': 'Paquetes de idiomas',
   'Language packs when travelling': 'Paquetes de idiomas al viajar',
   'Languages Sidekick can speak and hear without internet.':
@@ -285,6 +284,8 @@ const table: Record<string, string> = {
   Sidekick: 'Sidekick',
   'Smart home': 'Hogar inteligente',
   'Smart home connection': 'Conexión con el hogar inteligente',
+  Mail: 'Correo',
+  'Mail connection': 'Conexión de correo',
   Sound: 'Sonido',
   'Speak answers': 'Decir las respuestas en voz alta',
   'Speech speed': 'Velocidad de la voz',
@@ -511,6 +512,9 @@ const table: Record<string, string> = {
   'Pause reading aloud': 'Pausar la lectura en voz alta',
   'Skip ahead': 'Saltar adelante',
   'Remember this': 'Recordar esto',
+  Erase: 'Borrar',
+  'There is no photo to erase from. Ask Sidekick about a photo, then tap “Brush over it”.':
+    'No hay ninguna foto para borrar. Pregunta a Sidekick por una foto y toca «Brush over it».',
 };
 
 export default table;

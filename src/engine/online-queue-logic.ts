@@ -111,6 +111,8 @@ export const TOOL_NET: Record<string, NetNeed> = {
   run_automation: 'app', // the Shortcuts app or Tasker runs it
   health: 'offline',
   smart_home: 'offline', // the user's own box on the home network, not the internet
+  receipt_rows: 'offline', // read and written on the phone
+  mailbox: 'now', // the user's own mail server: needs the internet at the moment of asking
   birthdays: 'offline',
   weather: 'queue',
   location: 'partly',

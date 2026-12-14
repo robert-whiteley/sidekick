@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 
+import { t } from '@/i18n';
 import { Button } from './Button';
 import { useInsets } from './insets';
 import { useOnScreen } from './on-screen';
@@ -135,16 +136,16 @@ export function DialogHost() {
         <Pressable
           style={[StyleSheet.absoluteFill, s.scrim]}
           onPress={() => close(cancel)}
+          accessibilityLabel={t('Close')}
           accessibilityRole="button"
-          accessibilityLabel="Close"
         />
         <View style={s.box} accessibilityViewIsModal>
           <AppText variant="titleSmall" accessibilityRole="header">
-            {req.title}
+            {t(req.title)}
           </AppText>
           {req.message ? (
             <ScrollView style={styles.body}>
-              <AppText tone="muted">{req.message}</AppText>
+              <AppText tone="muted">{t(req.message)}</AppText>
             </ScrollView>
           ) : null}
           <View style={styles.actions}>

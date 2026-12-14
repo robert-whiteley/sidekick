@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
   label: { flexShrink: 1, textAlign: 'center' },
   seg: {
     flexShrink: 1,
-    minHeight: TOUCH - space.sm,
+    minHeight: TOUCH,
     paddingHorizontal: space.lg,
     flexDirection: 'row',
     alignItems: 'center',

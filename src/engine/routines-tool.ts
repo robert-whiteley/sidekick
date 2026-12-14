@@ -36,6 +36,22 @@ type Reply = Extract<PlannedAction, { kind: 'reply' }>;
 const reply = (text: string, links?: ItemLink[]): Reply => ({ kind: 'reply', text, links });
 const LINK = screenLink('Open routines', '/settings/routines');
 
+const PLACE_NOTE =
+  ' Location is not allowed for Sidekick yet, so this will not start until you allow it (Settings → Privacy).';
+
+/** Location permission as the phone has it now (never asked for here). */
+function locationAllowed(): boolean {
+  try {
+    /* eslint-disable @typescript-eslint/no-require-imports */
+    const { hasLocationPermission } =
+      require('./location-track') as typeof import('./location-track');
+    /* eslint-enable @typescript-eslint/no-require-imports */
+    return hasLocationPermission();
+  } catch {
+    return true;
+  }
+}
+
 export type RoutineCall = { do: string; when: string; instruction: string };
 
 /** One routine as the user knows it: "Weekdays at 08:00: tell me the weather (paused)". */
@@ -163,12 +179,14 @@ export async function routineTool(
       return true;
     },
   });
+  // A place is only noticed with location allowed: say so rather than asking for it now.
+  const where = when.type === 'place' && !locationAllowed() ? PLACE_NOTE : '';
   // Without "Alarms & reminders" Android delays the alarm; the card after setting up offers it.
   const late =
     isSchedule(when) && !exactRoutinesAllowed()
       ? ' With the app closed it may run a few minutes late until you allow on-time alarms.'
       : '';
   return reply(
-    `${describeWhen(when, now)}, I’ll ${inReplyVoice(action)}. Tap Set up below to start it.${late}`,
+    `${describeWhen(when, now)}, I’ll ${inReplyVoice(action)}. Tap Set up below to start it.${late}${where}`,
   );
 }

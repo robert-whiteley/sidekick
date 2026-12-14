@@ -1,6 +1,7 @@
 import { type ReactNode, useContext } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { t } from '@/i18n';
 import { Icon, type IconName } from './Icon';
 import { RowHelpContext } from './RowHelp';
 import { Tappable } from './Tappable';
@@ -39,11 +40,11 @@ export function ListRow(props: {
       {props.icon ? <Icon name={props.icon} size={24} color={c.icon} /> : null}
       <View style={styles.text}>
         <AppText variant="body" tone={props.danger ? 'danger' : 'default'}>
-          {props.title}
+          {t(props.title)}
         </AppText>
         {props.supporting ? (
           <AppText variant="bodySmall" tone="muted">
-            {props.supporting}
+            {t(props.supporting)}
           </AppText>
         ) : null}
       </View>

@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 
+import { t } from '@/i18n';
 import { useBottomInset, useInsets } from './insets';
 import { useOnScreen } from './on-screen';
 import { AppText } from './Text';
@@ -66,8 +67,8 @@ export function Sheet(props: {
         <Pressable
           style={s.scrim}
           onPress={props.onClose}
+          accessibilityLabel={t('Close')}
           accessibilityRole="button"
-          accessibilityLabel="Close"
         />
         <View
           style={[
@@ -78,7 +79,7 @@ export function Sheet(props: {
           <View {...swipe.panHandlers}>
             <View style={s.grabber} />
             <AppText variant="titleSmall" style={styles.title} accessibilityRole="header">
-              {props.title}
+              {t(props.title)}
             </AppText>
           </View>
           <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">

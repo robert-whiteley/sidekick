@@ -170,11 +170,17 @@ async function sandboxStep() {
 async function knowledgeStep() {
   const { open } = await import('@op-engineering/op-sqlite');
   const packs = await import('./knowledge-packs');
-  const { packById } = await import('./knowledge-packs-logic');
+  const { KNOWLEDGE_PACKS, packById } = await import('./knowledge-packs-logic');
   const { modelsDir } = await import('./paths');
   const wiki = packById('wikipedia')!;
   const dict = packById('dictionary')!;
-  const had = [wiki, dict].filter(packs.isPackInstalled).map((p) => p.id);
+  const voyage = packById('wikivoyage');
+  const ja = packById('wikipedia-ja');
+  const places = KNOWLEDGE_PACKS.find((p) => p.kind === 'places');
+  const had = [wiki, dict, voyage, ja, places]
+    .filter((p): p is NonNullable<typeof p> => !!p)
+    .filter(packs.isPackInstalled)
+    .map((p) => p.id);
   if (had.length) return { skipped: 'a real pack is installed' };
   const make = (name: string, sql: string[]) => {
     const db = open({ name, location: modelsDir() });
@@ -195,13 +201,53 @@ async function knowledgeStep() {
     'CREATE TABLE about (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
     "INSERT INTO entry VALUES (1, 'serendipity', 'serendipity', 'noun: (1) finding something good by chance')",
   ]);
+  // The other packs, from made-up databases of the same tables (only those that are published).
+  const article = (db: string, tok: string, about: string, rows: string[]) =>
+    make(db, [
+      'CREATE TABLE article (id INTEGER PRIMARY KEY, title TEXT NOT NULL, text TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0)',
+      `CREATE VIRTUAL TABLE find USING fts5 (title, text, content = 'article', content_rowid = 'id', tokenize = '${tok}')`,
+      'CREATE TABLE about (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+      about,
+      ...rows,
+      'INSERT INTO find (rowid, title, text) SELECT id, title, text FROM article',
+    ]);
+  if (voyage)
+    article(
+      voyage.db,
+      'porter unicode61',
+      "INSERT INTO about VALUES ('base_url', 'https://en.wikivoyage.org/wiki/')",
+      [
+        "INSERT INTO article VALUES (1, 'Lisbon', 'Lisbon is the capital of Portugal. Eat custard tarts in Belem.', 5000)",
+      ],
+    );
+  if (ja)
+    // Japanese is indexed by character (scripts/build-wikipedia-pack.py --cjk).
+    article(ja.db, 'unicode61', "INSERT INTO about VALUES ('cjk', '1')", [
+      "INSERT INTO article VALUES (1, '東 京 都', '東 京 都 は 日 本 の 首 都 で あ る', 900)",
+    ]);
+  if (places)
+    make(places.db, [
+      "CREATE TABLE place (id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, addr TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', web TEXT NOT NULL DEFAULT '', conf REAL NOT NULL DEFAULT 0)",
+      "CREATE VIRTUAL TABLE find USING fts5 (name, kinds, content = 'place', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2')",
+      'CREATE TABLE about (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+      "INSERT INTO place VALUES (1, 'Corner Pharmacy', 'pharmacy', 51.753, -1.26, '2 High St, Oxford', '+44 1865 000001', '', 0.9)",
+      "INSERT INTO place VALUES (2, 'Far Pharmacy', 'pharmacy', 51.9, -1.1, '', '', '', 0.9)",
+      'INSERT INTO find (rowid, name, kinds) SELECT id, name, kind FROM place',
+    ]);
   try {
     const installed = packs.anyPackInstalled();
     const dictionary = packs.dictionaryInstalled();
     const planet = await packs.searchPacks('mercury planet smallest');
     const word = await packs.searchPacks('what does serendipity mean', 'serendipity');
     const none = await packs.searchPacks('zzzz qqqq');
+    const trip = voyage ? await packs.searchPacks('lisbon tarts') : null;
+    const tokyo = ja ? await packs.searchPacks('東京') : null;
+    const near = places ? packs.placesAnswer('pharmacy', { lat: 51.752, lon: -1.2577 }) : null;
     return {
+      trip: trip?.map((x) => `${x.name}: ${x.title}`) ?? null,
+      tokyo: tokyo?.map((x) => x.title) ?? null,
+      placesInstalled: places ? packs.placesInstalled() : null,
+      near: near ? near.split('\n').slice(0, 3) : null,
       installed,
       dictionary,
       planet: planet.map((x) => x.title),
@@ -212,6 +258,7 @@ async function knowledgeStep() {
   } finally {
     packs.deletePack('wikipedia');
     packs.deletePack('dictionary');
+    for (const p of [voyage, ja, places]) if (p) packs.deletePack(p.id);
   }
 }
 

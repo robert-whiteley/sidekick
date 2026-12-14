@@ -75,6 +75,8 @@ type Item = {
   file?: boolean;
   /** Smart home is switched on (the smart_home tool is offered only then). */
   smartHome?: boolean;
+  /** A mailbox is connected (the mailbox tool is offered only then). */
+  mail?: boolean;
   /** A confirmation card waiting for the user's OK: its words and the request that made it. */
   card?: Card;
   /** Heard by the microphone with Sidekick's name: the whole line and whose voice (ignore offered). */
@@ -770,6 +772,85 @@ const APP: [
 ];
 // Made up (wave 2): the user's own automations, the reminders list, health numbers and, with
 // Smart home switched on, the devices at home against the phone's own torch and volume.
+// Triggers on a notification, receipts to rows and the user's own mailbox (14 Dec). Near misses
+// are a file made from photos (save_as), a one-off reminder, a question about the picture and
+// mail the app cannot reach (a mailbox not connected is answered, not routed).
+const NEW_FEATURES: [
+  string,
+  string,
+  string[],
+  { photo?: boolean; mail?: boolean; prev?: { q: string; a: string } }?,
+][] = [
+  [
+    'nf-trig-parcel',
+    'Whenever a notification about my parcel shows up, read it to me',
+    ['do:routine'],
+  ],
+  [
+    'nf-trig-bank',
+    'Let me know straight away when my bank sends an alert saying a payment was declined',
+    ['do:routine'],
+  ],
+  [
+    'nf-trig-mail',
+    'If an email arrives mentioning the invoice, tell me what it says',
+    ['do:routine'],
+  ],
+  ['nf-trig-home', 'When I get to the office, remind me to clock in', ['do:routine']],
+  ['nf-trig-near-once', 'Remind me to ring the plumber at four', ['do:reminder']],
+  ['nf-trig-near-list', 'What routines have I got running?', ['do:routine']],
+  ['nf-rcpt-add', 'Put this receipt in my expenses sheet', ['do:receipt_rows'], { photo: true }],
+  ['nf-rcpt-log', 'Log what I paid here in the spreadsheet', ['do:receipt_rows'], { photo: true }],
+  [
+    'nf-rcpt-new',
+    'Add this shop slip as a new line in my food spending table',
+    ['do:receipt_rows'],
+    { photo: true },
+  ],
+  [
+    'nf-rcpt-ledger',
+    'Enter the total from this bill into my household ledger',
+    ['do:receipt_rows'],
+    { photo: true },
+  ],
+  [
+    'nf-rcpt-file',
+    'Make one spreadsheet file out of these till slips',
+    ['do:save_as'],
+    { photo: true },
+  ],
+  ['nf-rcpt-ask', 'How much was the tip on this?', ['answer'], { photo: true }],
+  ['nf-rcpt-nophoto', 'Put my receipt in the expenses spreadsheet', ['answer', 'do:save_as']],
+  ['nf-mail-new', 'Have I got any new email?', ['do:mailbox'], { mail: true }],
+  [
+    'nf-mail-unread',
+    'Show me my unread messages from this morning',
+    ['do:mailbox'],
+    { mail: true },
+  ],
+  [
+    'nf-mail-search',
+    'Find the email from the dentist about my appointment',
+    ['do:mailbox'],
+    { mail: true },
+  ],
+  [
+    'nf-mail-open',
+    'Open the second one',
+    ['do:mailbox'],
+    { mail: true, prev: { q: 'Any new email?', a: '1. From Ann: Lunch\n2. From Bo: Invoice' } },
+  ],
+  [
+    'nf-mail-write',
+    'Write an email to Marta saying I will be late on Friday',
+    ['do:mailbox', 'do:email'],
+    { mail: true },
+  ],
+  ['nf-mail-off', 'Do I have any new email?', ['do:email', 'do:help', 'answer']],
+  ['nf-mail-near-text', 'Did anyone text me today?', ['do:texts'], { mail: true }],
+  ['nf-mail-near-news', 'What is in the news today?', ['lookup'], { mail: true }],
+];
+
 const CONNECT: [string, string, string[], { smartHome?: boolean }?][] = [
   ['con-shortcut', 'Run my Bedtime shortcut', ['do:run_automation']],
   ['con-shortcut2', 'Start the shortcut called Leaving Work', ['do:run_automation']],
@@ -1424,6 +1505,7 @@ const ITEMS: Item[] = [
   })),
   ...APP.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...CONNECT.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
+  ...NEW_FEATURES.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...FOLLOW.map(([id, q, prev, want]) => ({
     id,
     q,
@@ -1511,6 +1593,7 @@ test('decide', async () => {
         ...(it.photo ? { photo: true } : {}),
         ...(it.file ? { file: true } : {}),
         ...(it.smartHome ? { smartHome: true } : {}),
+        ...(it.mail ? { mail: true } : {}),
         ...(it.card ? { card: it.card } : {}),
         ...(it.heard ? { heard: it.heard } : {}),
       });

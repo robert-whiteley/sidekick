@@ -2,7 +2,7 @@
 
 Nothing in the app changed; this is a benchmark. The phone part is the protocol itself.
 
-1. Take the phone (`scripts/phone-lock.sh take h2h`) and follow `bench/h2h/PIXEL-PROTOCOL.md` for
+1. **[DEVICE: Pixel run of Gemini, ChatGPT and Sidekick]** Take the phone (`scripts/phone-lock.sh take h2h`) and follow `bench/h2h/PIXEL-PROTOCOL.md` for
    `gemini`, `chatgpt` and `sidekick` (the owner's setup list first).
 2. Pass: `bash bench/h2h/pixel.sh score gemini chatgpt sidekick` prints one row per assistant with
    success, time to first useful output and to done, offline and cost, and writes
@@ -15,10 +15,10 @@ Nothing in the app changed; this is a benchmark. The phone part is the protocol 
    grader who did not run the tests fills the 0–10 scores, then `score.py caps … --judged
 /tmp/sheet.json` gives the rows of `docs/research/assistant-comparison-tables.md`. Pass: every
    row has a measured cell for each assistant run, with n.
-6. Tasks marked `skip:` for the emulator (wake word, lock screen, keyboard, widget, shortcuts, car,
+6. **[DEVICE: the skipped tasks by hand on the Pixel]** Tasks marked `skip:` for the emulator (wake word, lock screen, keyboard, widget, shortcuts, car,
    watch, notification reply, ringing call, smart home, music, voice chat, interpreter, TalkBack)
    are run by hand on the phone as `PIXEL-PROTOCOL.md` section 4 says.
-7. Pixel grades: `bench/h2h/results/pixel-2026-12-07-grades.json` holds the 0–10 grades of the 7 Dec
+7. **[DEVICE: a person re-grades the saved Pixel screens]** Pixel grades: `bench/h2h/results/pixel-2026-12-07-grades.json` holds the 0–10 grades of the 7 Dec
    Pixel runs (PR #335) with the rubric. A person who did not run the phone re-grades from the saved
    screens in `bench/h2h/pixel-results/` without looking at the file first; pass: no grade differs by
    more than 2, else the two talk it through and the file is corrected.
