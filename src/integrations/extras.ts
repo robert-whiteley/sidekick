@@ -147,7 +147,9 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
         );
       // Offline: a browser search waits for the user's tap on the link under the reply.
       if (!online)
-        return { kind: 'reply', text: offlineSearchLine(e.app, e.query), browserQuery: e.query };
+        return e.app === 'maps'
+          ? reply(offlineSearchLine(e.app, e.query))
+          : { kind: 'reply', text: offlineSearchLine(e.app, e.query), browserQuery: e.query };
       if (n.openLink(link.web, ''))
         return did(
           true,
