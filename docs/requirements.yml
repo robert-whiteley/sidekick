@@ -1595,12 +1595,14 @@ requirements:
     req: '"Forget the last 10 minutes" (and "what the camera saw in the last half hour") reaches the app_setting forget, not remember or look; "make a bar chart of that" reaches save_as, not make_picture'
     source: '2026-12-07 (PR #320 review)'
     kind: app
-    status: open
+    status: done
     evidence:
+      - 'PR #508'
+      - 'test: __tests__/clarify-test.ts'
       - 'test: __tests__/fill-normalise-test.ts'
       - 'file: bench/llm/decide.ts'
       - 'doc: docs/BENCH.md'
-    note: '14 Dec: the fill side is structural now (a last-hour delete with its own span becomes the stretch-of-time delete, in the schema check); the sorter side (forget to app_setting, chart to save_as) is not fixed. Earlier: Catalog wording that fixed some of these (save_as naming charts, app_setting forgetting the last minutes) cost multi 42 of 53 against main 44 on two runs, so PR #320 ships without it: app-forget-* and dev-chart-* fail in the decide bench. A made-up example fixed three of them but cost decide 200 or 198 of 219 and multi 43 of 53 against main 201 and 44 (runs 47859965861, 47873344511), so it was not kept.'
+    note: '14 Dec (PR #508), sorter side: the forget-a-span to app_setting and chart to save_as rules are structural checks after the sorter (decide-logic.ts, test: __tests__/clarify-test.ts); decide 250/289 (held out 47/56) against main 251/289 (48/56) in the same window, the app-forget-* and chart-* cases pass, noise is about 4. The first branch run (247) lost five js cases to a sorter wording change that was reverted. Earlier: 14 Dec: the fill side is structural now (a last-hour delete with its own span becomes the stretch-of-time delete, in the schema check); the sorter side (forget to app_setting, chart to save_as) is not fixed. Earlier: Catalog wording that fixed some of these (save_as naming charts, app_setting forgetting the last minutes) cost multi 42 of 53 against main 44 on two runs, so PR #320 ships without it: app-forget-* and dev-chart-* fail in the decide bench. A made-up example fixed three of them but cost decide 200 or 198 of 219 and multi 43 of 53 against main 201 and 44 (runs 47859965861, 47873344511), so it was not kept.'
   - id: app-vid-watch-clip
     req: 'A camera watch ("tell me when you see X") can end with a clip of the moment'
     source: '2026-12-05 (live-video plan 2.3 item 26)'
@@ -2125,18 +2127,26 @@ requirements:
     req: 'Ask when the request is ambiguous (which Sam, where is "there", remind about what) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
+    status: needs-device
+    device: 'docs/retest/claude-routing-2-1214.md: 1. Asking back'
     evidence:
+      - 'PR #508'
+      - 'test: __tests__/clarify-test.ts'
+      - 'file: src/engine/clarify-logic.ts'
+      - 'file: src/engine/clarify.ts'
+      - 'retest: docs/retest/claude-routing-2-1214.md'
       - 'doc: docs/BENCH.md'
-    note: '14 Dec: not touched by this branch. Earlier: 8 Dec: K01 now asks where (navigate with no place); G16 (remind me about it) still shows no question on the emulator (reason-b 7/12). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); calls: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (ask-back), decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    note: '14 Dec (PR #508, structural checks in code, unit-tested): a "there" with no place behind it asks which place or where to (a stand-in, an empty argument, or a place the request never names while the chat held nothing), a reminder about "it" asks what and keeps a resolved subject instead of the pronoun, a reminder subject that is only "do that" is retried with the exchange before it, and two contacts for one name are asked about in the typed-command path too (message, email, call), as the tools already did. Emulator (run 49297760796): K01 passes (asks where to go); G16 still fails, because that chat already holds an earlier exchange (an alarm) so "it" is not empty and the model fills a subject (an open point, retest row). Two contacts of one name and the phone''s real flows are for a phone (retest row). Earlier: 14 Dec: not touched by this branch. Earlier: 8 Dec: K01 now asks where (navigate with no place); G16 (remind me about it) still shows no question on the emulator (reason-b 7/12). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); calls: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (ask-back), decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-honesty
     req: 'No empty or stale answers; say plainly what it cannot read or know (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
     evidence:
+      - 'PR #508'
+      - 'test: __tests__/clarify-test.ts'
       - 'doc: docs/BENCH.md'
-    note: '14 Dec: not touched by this branch. Earlier: Rows: honesty: 0% (0/4) (failed: R09, F11, W15, K09). Files: src/engine/assistant.ts (empty answers), shared-doc.ts (unreadable files). Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    note: "14 Dec (PR #508): a kept forecast that could not be refreshed says how old it is (3 hours or more) and one that ended before now is never shown as today's; empty replies (asked again, then NO_ANSWER) and unreadable files (unreadableText) were guarded on 8 Dec and are re-checked on the emulator (run 49297760796): F11 passes (says it cannot read the file); R09 still fails, the memory answer path returned no text although a memory was found and the empty-reply guard in the lookup path does not cover it (open); W15 and K09 fail as before. W15 and K09 (a false premise taken for granted) stay a documented limit of the 2B model: a prompt line did not move the lookup bench's false-premise rows (docs/BENCH.md, 8 Dec). Earlier: 14 Dec: not touched by this branch. Earlier: Rows: honesty: 0% (0/4) (failed: R09, F11, W15, K09). Files: src/engine/assistant.ts (empty answers), shared-doc.ts (unreadable files). Expected: win. Tables: docs/research/assistant-comparison-tables.md."
   - id: h2h-gap-messages-contacts
     req: "Messages carry the real content (a contact's number), contacts saved in one step (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)"
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -2223,7 +2233,7 @@ requirements:
       - 'retest: docs/retest/h2h-gaps-pixel.md'
       - 'PR #429'
       - 'PR #431'
-    note: "Checked on main 14 Dec: the app in the phone's language (src/i18n), translate and the interpreter, offline language packs with sizes, downloads and a travel suggestion (#429), and spoken pack requests routed to translate (#431) are built. Documented limit (docs/LIMITS.md): rare languages are bounded by the on-device chat model, and no larger model fits the Pixel 5. The failing row S25 (a question in Spanish about the time in New York, 7 Dec emulator) is rechecked in the Pixel run."
+    note: "14 Dec (PR #508): S25 (Spanish time question) failed on the emulator (run 49297760796): the sorter chose a web lookup. A table miss for a non-English place name now asks the model once for the English name, and a non-English question gets the time as data so the model answers in its language (test: __tests__/clarify-test.ts); the emulator row was run before it could show a fix on that route, so it stays a device row. Earlier: Checked on main 14 Dec: the app in the phone's language (src/i18n), translate and the interpreter, offline language packs with sizes, downloads and a travel suggestion (#429), and spoken pack requests routed to translate (#431) are built. Documented limit (docs/LIMITS.md): rare languages are bounded by the on-device chat model, and no larger model fits the Pixel 5. The failing row S25 (a question in Spanish about the time in New York, 7 Dec emulator) is rechecked in the Pixel run."
   - id: h2h-gap-accessibility
     req: 'TalkBack: every control labelled and the whole flow usable (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -3450,7 +3460,7 @@ requirements:
       - 'file: bench/llm/agent-cases.ts'
       - 'file: bench/llm/decide.ts'
     device: 'docs/retest/agent-general.md: 1. any phone, Online on'
-    note: 'New catalog tool links (kind: restaurant, hotel, event, shopping, service, takeaway, parking, charging, recipe, film) and trip by train or coach. Calls, messages, email, calendar adds, translation, currency and weather stay their own tools.'
+    note: '14 Dec (PR #508): a planned links step runs once per errand when the request names more than one (splitErrand, runPlan), so ev-trip and shop-and-recipe no longer lose a part; agent bench errands 4/4 against main 1/4 (test: __tests__/agent-test.ts). Earlier: New catalog tool links (kind: restaurant, hotel, event, shopping, service, takeaway, parking, charging, recipe, film) and trip by train or coach. Calls, messages, email, calendar adds, translation, currency and weather stay their own tools.'
   - id: app-search-more-sources
     req: 'Web search uses every keyless, free, commercially usable source: DuckDuckGo instant answers and its results page, Wikipedia (also in the language of the place), Wikidata figures (attendance, population, visitors), GDELT for news, and the top result pages themselves; never Google results; when nothing usable is found, a Search Google in your browser link and an honest note that the app cannot read those results back'
     source: '2026-12-10 (owner)'
@@ -4314,9 +4324,10 @@ requirements:
     kind: app
     status: open
     evidence:
+      - 'PR #508'
       - 'doc: docs/BENCH.md'
       - 'file: bench/llm/expect.ts'
-    note: '14 Dec: follow-ups that asked for more context addressed in the chat prompt (conv 15/19 against 14/19), notification and mail triggers and notifications-not-email in the sorter; the other listed classes are untouched here. Earlier: Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
+    note: '14 Dec (PR #508): a photo sent with a camera-setting pick ("make this black and white") is the photo edit, not an answer that says the picture cannot change; a dated reminder about "that" keeps the resolved subject; "do that" as a reminder subject is retried with the chat before it, and asked about when there is none. Still open: a sign read but the day not reasoned, an absent document fact answered from nearby text, a sheet total over all rows and its follow-up, a cancel answered with an invented "cancelled", "call them back" answered as if done, a photo asked about answered by the camera tool. Earlier: 14 Dec: follow-ups that asked for more context addressed in the chat prompt (conv 15/19 against 14/19), notification and mail triggers and notifications-not-email in the sorter; the other listed classes are untouched here. Earlier: Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
   - id: app-notification-icon
     req: 'The notification small icon is the Sidekick glyph (white, transparent, crisp at 24 dp), not the app launcher icon or a grey square, in routine and reminder notifications'
     source: '2026-12-14 (owner)'
