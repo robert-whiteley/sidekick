@@ -2334,7 +2334,29 @@ requirements:
     source: '2026-12-06 (issue #296)'
     kind: process
     status: open
-    note: 'Main checks were fully green at c2e36d9 (run 47770781030, 7 Dec); the newer runs (5bcd176, 42b8069) were still running on 7 Dec, so the issue was left open until the newest run finishes green.'
+    note: 'Issue #439 is the open one. Causes found and fixed on 14 Dec (docs/BENCH.md "Emulator limits and the red heavy checks"); closed once the first main run after the fix is green.'
+  - id: proc-main-checks-green
+    req: 'Every failing job of the latest Main checks and Android emulator checks runs on main is a real bug (fixed), a flaky flow (made robust) or an emulator speed limit (limits that fit the emulator, documented); no test skipped or disabled to get green'
+    source: '2026-12-14'
+    kind: process
+    status: open
+    evidence:
+      - 'doc: docs/BENCH.md'
+      - 'test: __tests__/decide-offer-test.ts'
+      - 'test: __tests__/bench-video-test.ts'
+      - 'flow: settings_by_voice'
+      - 'flow: delete_confirm'
+      - 'flow: video_live'
+    note: 'Changed 14 Dec: the recent-things list reaches the sorter only with a reply (settings_by_voice, delete_confirm, qol); video_live rig checks wait for their replay; the video table has emulator limits. Done when the main run after the merge is green.'
+  - id: proc-dependabot-alerts
+    req: 'GitHub reports 21 vulnerabilities on main (13 high): list them, fix what can be fixed safely without breaking the Expo SDK pins, say which changes affect the native build, dismiss nothing'
+    source: '2026-12-14'
+    kind: process
+    status: open
+    evidence:
+      - 'file: package.json'
+      - 'file: package-lock.json'
+    note: 'The 13 high (@xmldom/xmldom <= 0.8.14 under @bacons/xcode) and the uuid and low minimatch ones are fixed by overrides and a patch update; this changes the native fingerprint of both platforms (config plugin package files are sources). glob (3) and minimatch (2) moderate under jest, jest-expo and the config plugins need glob 14 and minimatch 11 and stay open.'
 
   # ---------------------------------------------------------------- device tests
   - id: devtest-default-assistant

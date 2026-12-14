@@ -4306,3 +4306,32 @@ expect 139/177.
 Dictionary text: the first build showed fragments ("spast of go", "ed-form of wend", doubled commas, empty senses). The real pages use `{{infl of|en|go||spast}}`-style tags and short template names, so the parser now spells tags and short names out, shows anything unknown as "inflected form of" or "form of", tidies punctuation left by removed templates, and drops senses without words (`__tests__/knowledge-pack-build-test.ts`, a sample of template shapes).
 
 **Bench results after merging main (981a6ba3, 14 Dec 2026; main added cases, so counts differ from the table above).** decide 246/289 (85.1%, held out 46/56; 195/229 = 85.2% before); fill 474/567 after the retry, 452 first try (83.6%; 410/495 = 82.8% before); agent step by step 27/49 (26 to 28 before); context 98/112. Each held its earlier rate, one bench at a time.
+
+## Emulator limits and the red heavy checks (14 Dec 2026)
+
+Main's heavy checks (`Main checks`, which waits for `Android emulator checks`) were red from 8 Dec on.
+Three causes, none of them a skipped or disabled check:
+
+- **Chat flows `settings_by_voice` and `delete_confirm` (real bug, since #428).** The list of recent
+  things went before every request the sorter read, also one that stands alone. On the emulator the
+  sorter then picked `lookup` for "Turn on online lookup" and `timer` for "Delete everything from the
+  last hour" (every main run from 8 Dec 18:23; both passed at 15:46, before the list). The decide
+  bench never showed it: its ordinary items carry no list. The list now goes with a reply to the
+  last exchange only (decide.ts, as the exchange itself does): the reply pass has said whether the
+  request needs what came before. `qol` (its status-chip steps route through the same setting
+  requests) failed for the same reason.
+- **`video_live` (flaky rig check).** The flow fails on G17 ("first frame video=8.9, wanted about 36"),
+  not on the speed table: the check read frames of the replay before when the app was slow to start
+  the new one. Each rig check now waits for its own `[replay] started` line (`replay_wait`).
+  `generate failed (side, cpu)` in the log is a cancelled pass (a new request replaced it:
+  `CancellationException: Task cancelled`), logged as a warning; not a failure.
+- **The measurement table of the video flows (measurement bug, then emulator limits).** It printed the
+  Pixel 5 targets (embed p50 300 ms, index lag p95 5 s) for a CPU-only emulator that shares four cores with
+  the model, and measured replay lag with the first replay's speed for all four replays of the rig
+  checks (13 to 16 s "lag"; the rig's own G12 check says 56 to 86 ms). It is now measured replay by
+  replay, and `phone-results.py --emulator` (what `android-emu.sh` passes) uses the emulator's limits:
+  about 10 times the phone's for embed, OCR, first word and retrieval (embed p50 3 s, p95 8 s; seen
+  on 13 and 14 Dec: p50 0.7 to 1.3 s, p95 2.5 to 3.2 s), the replay clock's 1 s unchanged, and 300 s for index
+  lag p95 (the index sustains 0.2 to 0.4 frames a second there, so a question that holds the CPU grows
+  the lag to minutes; on the phone it must stay under 5 s). The table is a reading aid, as before:
+  the flows fail on the rig checks, an unanswered group and `VIDEO_FLOOR`.
