@@ -69,3 +69,6 @@ modules/sidekick-native/ios/Resources/
 /scripts/video-fixtures/out/
 __pycache__/
 bench-out/
+
+# the blind writer session marks itself with this file (scripts/claude-guard.py, docs/BLIND-TESTING.md)
+/.blind-role
