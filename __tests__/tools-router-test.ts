@@ -1245,6 +1245,15 @@ describe('a setting with an end becomes a control with its end', () => {
     ).toEqual({ type: 'bluetooth', on: false, until: settingNow.getTime() + 3_600_000 });
   });
 
+  it('a value the model left out is read from the verb, so the note is not lost', () => {
+    expect(
+      settingControl({ setting: 'wifi' }, 'Switch off the Wi-Fi for an hour', settingNow),
+    ).toEqual({ type: 'panel', kind: 'wifi', on: false, until: settingNow.getTime() + 3_600_000 });
+    expect(
+      settingControl({ setting: 'bluetooth' }, 'Enable Bluetooth until 6pm', settingNow),
+    ).toEqual({ type: 'bluetooth', on: true, until: settingAt(18) });
+  });
+
   it('no end said: the control is as it was', () => {
     expect(settingControl({ setting: 'wifi', on: false }, 'Turn Wi-Fi off', settingNow)).toEqual({
       type: 'panel',

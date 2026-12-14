@@ -5,6 +5,25 @@ const recap = { kind: 'do', tool: 'recap' } as const;
 const answer = { kind: 'answer' } as const;
 const missed = { kind: 'do', tool: 'missed' };
 
+describe('screen brightness needs the screen named, or nothing named', () => {
+  const phone = { kind: 'do', tool: 'phone_setting' } as const;
+  it.each([
+    'Switch off the bedroom lamp until seven',
+    'Turn the study lights off for two hours',
+    'Turn off the hallway lights until half past ten',
+    'Put the garden spotlight off for the rest of the evening',
+  ])('a named thing is the home, not the phone: %s', (q) => {
+    expect(oneOffStateIsSetting(phone, q)).toEqual({ kind: 'do', tool: 'smart_home' });
+  });
+  it.each([
+    'Turn off the screen until six',
+    'Turn down the display brightness for an hour',
+    'Turn it off until six',
+  ])('screen named or nothing named stays the phone: %s', (q) => {
+    expect(oneOffStateIsSetting(phone, q)).toBe(phone);
+  });
+});
+
 describe('a one-off state change with an end time is a setting, not a routine', () => {
   it.each([
     ['Put my phone on vibrate for the next three hours', { setting: 'ringer', change: 'vibrate' }],

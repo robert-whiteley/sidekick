@@ -8,7 +8,7 @@
  * Pure; tested in __tests__/decide-test.ts.
  */
 import { parseTimeRangeRules } from '@/memory/time-range';
-import { namesPhoneSetting, phoneSettingByCode } from '@/integrations/setting-end';
+import { namesOtherThing, namesPhoneSetting, phoneSettingByCode } from '@/integrations/setting-end';
 import { TOOLS, type ToolSpec } from './tools-logic';
 import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
 
@@ -1140,8 +1140,13 @@ export function oneOffStateIsSetting(d: Decision, question: string): Decision {
     (d.kind === 'do' && (d.tool === 'phone_setting' || STRAYS.has(d.tool)));
   if (!strayed) return d;
   // A pick that is not a routine needs the request to name a phone setting itself.
-  if (!(d.kind === 'do' && d.tool === 'routine') && !named && !namesPhoneSetting(question))
+  if (!(d.kind === 'do' && d.tool === 'routine') && !named && !namesPhoneSetting(question)) {
+    // Screen brightness is the phone's only when the screen or display is named, or nothing is;
+    // a named light, lamp or room is the home's, whatever the model filled in for it.
+    if (d.kind === 'do' && d.tool === 'phone_setting' && namesOtherThing(question))
+      return { kind: 'do', tool: 'smart_home' };
     return d;
+  }
   if (d.kind === 'do' && d.tool === 'phone_setting' && d.args) return d;
   return named
     ? { kind: 'do', tool: 'phone_setting', args: named }

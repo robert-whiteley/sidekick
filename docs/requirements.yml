@@ -4673,6 +4673,27 @@ requirements:
       - 'file: .github/workflows/ci.yml'
     device: 'docs/retest/fix-share-variants-1214c.md: 1, 2, 3'
     note: 'No manifest difference between the variants was found by reading (same generated main activity, same plugin; the replay script and the debug manifest touch neither); SEND_MULTIPLE was missing and is added, and CI now fails a build whose manifest lacks any share filter. If the replay build is still missing on the phone, the cause is outside the manifest. The aapt2 steps and PhoneExtras.kt were not run here (no Android toolchain).'
+  - id: app-lights-end-not-brightness
+    req: 'A request to switch a named light, lamp or room device off or on until a time is the smart-home tool, never screen brightness; brightness needs the screen or display named, or nothing named'
+    source: '2026-12-14 (phone test on b80f74c: a request for named lights with a room until a time went to phone_setting brightness level 0)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/routing-guards-test.ts'
+      - 'file: src/engine/decide-logic.ts'
+      - 'file: src/integrations/setting-end.ts'
+    device: 'docs/retest/fix-lights-wifi-note-1214c.md: 1, 2'
+    note: 'Structural (namesOtherThing in setting-end.ts, used by oneOffStateIsSetting): no phrase list; the sorter and prompts are unchanged, so no decide or fill bench was needed.'
+  - id: app-wifi-end-honest-note
+    req: 'A Wi-Fi (or other switch an app cannot flip) change with an end says it cannot switch it back at that time and offers a reminder, even when the model left the on/off value out'
+    source: '2026-12-14 (phone test on b80f74c: Wi-Fi for an hour opened the panel with no note and no reminder offer)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: src/engine/tools.ts'
+    device: 'docs/retest/fix-lights-wifi-note-1214c.md: 3'
+    note: 'Cause: with on/off missing the control was a plain "open the settings" with no note; the value is now read from the verb by code (phoneSettingByCode) in settingControl.'
   - id: app-routine-spoken-time
     req: 'A routine at a spoken or part-of-day time ("every night at ten") keeps that time (22:00) and a clean card text'
     source: '2026-12-14 (phone test on b80f74c: "every night at ten" showed 21:00 and garbled text)'
