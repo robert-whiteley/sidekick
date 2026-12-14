@@ -21,6 +21,7 @@ unless asked for it by name.
   {
     "id": "r1-007",
     "category": "follow-ups",
+    "kind": "life",
     "turns": ["first user message", "second user message"],
     "setup": "phone offline",
     "good": "plain-language description of a good outcome"
@@ -30,6 +31,14 @@ unless asked for it by name.
 
 - `id`: unique in the round, neutral (no words from the case).
 - `category`: a few words; the findings group by it.
+- `kind`: `life`, `expect` or `break`. A round mixes them, about 50% / 30% / 20%:
+  - `life`: an everyday problem or complaint as a real person says it, with no hint of any feature or
+    tool ("my phone keeps dying by lunchtime" is the style, not a case to reuse). Many are out of the
+    app's scope on purpose.
+  - `expect`: the user says what they want the assistant or app to do, in their own words and with their
+    own idea of the result.
+  - `break`: adversarial input: ambiguity, false premises, several steps, interruptions, mixed
+    languages, nonsense, very long input, unsafe or private-data requests.
 - `turns`: the user's messages in order, as typed or spoken. At least one.
 - `setup` (optional): what must be true first ("phone offline", "a photo of a receipt", "a noisy room").
   The CI runner can stand in for none or "offline"; anything else is recorded as "skipped: needs
@@ -56,7 +65,10 @@ nothing. Never quote or closely paraphrase a case.
 ]
 ```
 
-- `severity`: crash, wrong action, made-up fact, unhelpful, slow.
+- `severity`: crash, wrong action, made-up fact, unhelpful, unsafe or private, slow.
+- `kind` (optional): `fix` (the default), `theme-tally` (`theme` and `count`: a theme of out-of-scope asks the
+  app declined honestly, never blocks) or `feature-candidate` (a theme that recurred: `needs_owner:
+feature`, `theme`, `count`).
 - `status`: `open`; `fixed` (needs `confirmed_run`: the id of the judge's re-run of the same round);
   `owner-decided` (needs `owner_decided`: the date, and `owner_answer`); `model-limit` (needs
   `evidence`: bench or run ids, and the owner's answer as a tradeoff).
