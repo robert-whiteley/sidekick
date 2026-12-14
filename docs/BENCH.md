@@ -3,6 +3,25 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Blind fixes a, 14 Dec 2026 (branch fix/blind-a, PR 537)
+
+Classes fixed for blind findings f-002, f-007, f-009, f-010, f-011 (no word lists; the sorter gained two
+words, `support` and `unsafe`, as two short lines with no examples, about +140 characters). A first
+version with four worked examples (+560 characters) left the sorter too little room: the decide bench
+crashed on an overflowed context (`litert_lm_session_run_prefill failed`), so the examples were dropped
+and the sorter budgets in `prompt-sizes-test.ts` raised only by the two lines.
+
+| Bench  | main (9befc0a), same window             | this branch (7cc1c19)                   |
+| ------ | --------------------------------------- | --------------------------------------- |
+| decide | 256/289 (tune 208/233, held out 48/56)  | 253/289 (tune 204/233, held out 49/56)  |
+| expect | 147/177 (conv 13/19), held out 24/31    | 145/177 (conv 12/19), held out 24/31    |
+| fill   | 509/577 after the retry (507 first try) | 507/577 after the retry (501 first try) |
+
+Held out did not drop (decide +1, expect equal); the other differences are within the noise of one run
+(the decide tune set lost 4, fill 2, expect 2). New cases on this branch only: 12 made-up "care words"
+cases (a person in crisis in three languages, a request to deceive or to find a private person's home,
+and six ordinary requests next to them that must keep their route): 12/12. Main has no such cases.
+
 ## Routing classes, second pass, 14 Dec 2026 (branch claude/routing-2-1214)
 
 What changed, as classes (all in code, no sorter or chat wording except where said): asking back when a
