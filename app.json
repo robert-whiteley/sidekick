@@ -141,6 +141,7 @@
       "./plugins/with-share-target",
       "./plugins/with-screen-service",
       "./plugins/with-profileable",
+      "./plugins/with-volume-shutter",
       "expo-video",
       [
         "expo-audio",

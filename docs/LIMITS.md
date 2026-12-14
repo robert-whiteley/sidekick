@@ -351,3 +351,38 @@ Pixel 5 on USB (450 mA) then an AC charger, battery 31–39%, up to 34 °C, ther
 - Restored: Sidekick network unblocked, Live camera off, Listen off (service stopped from the
   notification; as found), lens Back and 0.5 frames per second (Recommended), Online lookup on,
   night mode on, screen-stay-on back to off. Phone left locked for the owner to unlock.
+
+## Head-to-head gaps that are limits (14 Dec 2026)
+
+Numbers from `docs/research/assistant-comparison-tables.md` (Pixel 5, 12 tasks; emulator, 148 tasks).
+Each is a limit of the rules (no paid service, no account, offline first) or of what a phone can
+hold, not a bug left unfixed. The work that can be done is built and listed in the item's note in
+`docs/requirements.yml`.
+
+- **Android Auto** (`h2h-gap-car-watch`): Google Play has no category for an assistant, a voice chat or
+  an "ask a question" app, and the car app quality rules (PC-1, MF-5, IN-1) close the two ways that
+  would work technically. Not built; the car's own assistant stays the way in
+  (`docs/decisions/0011-android-auto.md`).
+- **Wear OS** (`h2h-gap-car-watch`): the phone half is built (`WearRelay.kt`,
+  `src/features/ask/wear-relay.ts`). The watch app is a second app with its own Play track and form
+  factor, which only the owner can add in the Play Console, and nothing in CI can pair a watch to
+  test it (`docs/decisions/0012-wear-os.md`).
+- **Video generation** (`h2h-gap-create`): no on-device video model fits a phone today (X03: 0/1 on
+  the emulator; the open video models are far larger than the picture model and meant for a
+  server GPU). Sidekick says so plainly and offers pictures, the video player and the editing it
+  does have. Picture quality: the on-device model (SDXS-512, 0.7 GB) drew the test cat at 7.0/10 in
+  47 s on the Pixel against 9 to 10 out of 10 from cloud models many times its size.
+- **Running code** (`h2h-gap-create`): the sandbox runs JavaScript only (`JsSandbox.kt`); there is no
+  commercial-safe Python interpreter small enough to ship, so "what does this Python print" is
+  answered by the model (X05: 1/2).
+- **Smart home beyond Home Assistant and Apple Home** (`h2h-gap-home-automation`): Google Home and
+  Alexa both need an account and a cloud registration (Google's Home APIs a Cloud OAuth client), which
+  the no-accounts rule rules out. Home Assistant (a box the owner runs) and HomeKit (iPhone) are built.
+- **Rare languages** (`h2h-gap-languages`): the chat model is strong in the common languages and
+  weak in the rest; no larger model fits the Pixel 5. Translation, the interpreter and the language
+  packs cover what the on-device speech and text models support; the phone's list says which.
+- **Speed** (`h2h-gap-speed`): the Pixel 5 median from send to settled was 19.3 s against 9.9 s
+  (Gemini) and 12.1 s (ChatGPT). A phone with CPU only decodes about 5 to 6 words a second
+  (table "Speed" above); a cloud model on a server GPU is many times faster, and the work that is
+  ours (model load 4.6 to 6.3 s, first word 1.3 s, cached starts, tool round trips) is already
+  tuned. A phone with a GPU or NPU narrows it (`docs/retest/hw-accel.md`).

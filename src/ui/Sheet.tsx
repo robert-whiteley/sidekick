@@ -63,7 +63,12 @@ export function Sheet(props: {
           so a field near the bottom and the buttons under it were hidden while typing (the
           DELETE sheet in the cloud emulator flows). */}
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
-        <Pressable style={s.scrim} onPress={props.onClose} accessibilityLabel="Close" />
+        <Pressable
+          style={s.scrim}
+          onPress={props.onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+        />
         <View
           style={[
             s.sheet,

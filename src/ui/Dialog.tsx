@@ -135,6 +135,7 @@ export function DialogHost() {
         <Pressable
           style={[StyleSheet.absoluteFill, s.scrim]}
           onPress={() => close(cancel)}
+          accessibilityRole="button"
           accessibilityLabel="Close"
         />
         <View style={s.box} accessibilityViewIsModal>

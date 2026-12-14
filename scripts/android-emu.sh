@@ -219,7 +219,7 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
   language_packs sandbox knowledge_packs)
 # language_packs is in the default list (the search group): no model needed.
-# Only by name (not in the default list): media_edit, backup, interp_turns, photo_referent, expect_chat, expect_tick,
+# Only by name (not in the default list): camera_volume, media_edit, backup, interp_turns, photo_referent, expect_chat, expect_tick,
 # expect_home, expect_textsize, live_info, screen_text, agent, downloads, tasks, tasks_limits, tasks_concurrency, capture_inbox.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
@@ -1162,6 +1162,34 @@ flow_camera_ui() {
     has '^Take photo$' || { note 'camera: Retake did not return to the preview'; fail=1; }
   else
     note 'camera: no review after the shutter (the emulator may give no picture)'
+  fi
+  tap '^Close camera$' || fail=1
+  return $fail
+}
+
+# The volume key as the shutter (docs/retest/feat-camera-volume-shutter.md): with the full-screen
+# camera open and ready, KEYCODE_VOLUME_UP takes the photo (the review shows); with the camera
+# closed the key does not open or shoot anything. By name only.
+flow_camera_volume() {
+  local fail=0
+  A shell pm grant "$PKG" android.permission.CAMERA >/dev/null 2>&1
+  A shell pm grant "$PKG" android.permission.RECORD_AUDIO >/dev/null 2>&1
+  home || return 1
+  A shell input keyevent KEYCODE_VOLUME_UP && sleep 2
+  has '^Use photo$|^Take photo$' && { note 'volume key with the camera closed opened the camera or took a shot'; fail=1; }
+  tap '^Camera$' || { note 'no camera button'; shot camera_volume_nobutton; return 1; }
+  wait_for '^Take photo$' 30 || { note 'the camera did not open'; shot camera_volume_missing; return 1; }
+  sleep 4
+  A shell input keyevent KEYCODE_VOLUME_UP && sleep 5
+  shot camera_volume_taken
+  if has '^Use photo$'; then
+    tap '^Retake$' && sleep 2
+    A shell input keyevent KEYCODE_VOLUME_DOWN && sleep 5
+    has '^Use photo$' || { note 'camera: volume down did not take a photo'; fail=1; }
+    tap '^Retake$' >/dev/null
+  else
+    note 'camera: the volume key took no photo (or the emulator gives no picture)'
+    fail=1
   fi
   tap '^Close camera$' || fail=1
   return $fail

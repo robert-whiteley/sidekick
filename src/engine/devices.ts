@@ -133,6 +133,20 @@ export function listenMediaButton(
   };
 }
 
+/**
+ * The volume keys as the shutter, only while this is subscribed (the camera screen is open);
+ * everywhere else they change the volume. Android: MainActivity hands the key over
+ * (plugins/with-volume-shutter.js). iPhone: the camera-button API (VolumeShutter.swift).
+ */
+export function listenVolumeShutter(onPress: () => void): () => void {
+  SidekickNative.volumeShutterEnable?.(true);
+  const sub = SidekickNative.addListener('onVolumeShutter', onPress);
+  return () => {
+    sub.remove();
+    SidekickNative.volumeShutterEnable?.(false);
+  };
+}
+
 /** A button-press ask started / ended (the Bluetooth headset mic is used meanwhile). */
 export function setAsking(on: boolean) {
   if (android) SidekickNative.audioSetAsking(on);
