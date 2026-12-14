@@ -5,6 +5,17 @@
     "promptToConfigurePushNotifications": false
   },
   "build": {
+    "development": {
+      "developmentClient": false,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "SIDEKICK_A11Y": "1"
+      },
+      "channel": "development"
+    },
     "preview": {
       "distribution": "internal",
       "android": {

@@ -97,6 +97,18 @@ describe('every setting is in the registry', () => {
     connectGoogle: 'prefs',
     connectGoogleResult: 'prefs',
     setChatChoice: 'ai_model',
+    // Read the screen text (ADR 15): consent and its switches live on their own page, outside the
+    // registry on purpose, so no voice command, routine or agent can give or widen the consent.
+    screenServiceBuilt: 'read',
+    screenServiceView: 'read',
+    addExclusion: 'item',
+    removeExclusion: 'item',
+    openAndroidAccessibility: 'item',
+    pauseScreenReading: 'item',
+    deleteScreenMemories: 'item',
+    recordConsent: 'item',
+    withdrawConsent: 'item',
+    startScreenService: 'item',
     // Language packs: download or delete the speech model of a language (the interpreter's kept languages).
     attribution: 'read',
     packSize: 'read',
@@ -273,6 +285,10 @@ describe('every setting is in the registry', () => {
       'an app that posted a notification',
     ],
     ['features/settings/ui.tsx', 'title={props.label}', 'the row component itself'],
+    // Consent switches, deliberately not in the registry: no voice command or agent can turn them on.
+    ['app/settings/screen.tsx', '<Row', 'the screen text page: consent, behind its disclosure'],
+    ['app/settings/screen.tsx', '<ChoiceRow', 'the screen text page: how long it is kept'],
+    ['app/settings/index.tsx', 'href="/settings/screen"', 'the link to the screen text page'],
   ];
   /** The opening tag that starts at [from], up to its closing `>`. */
   const openingTag = (src: string, from: number) => {

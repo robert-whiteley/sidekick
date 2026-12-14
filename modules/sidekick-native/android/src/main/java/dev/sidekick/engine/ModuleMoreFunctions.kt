@@ -88,4 +88,36 @@ fun ModuleDefinitionBuilder.moreFunctions(context: () -> Context, activity: () -
     ModelImage.region(path, x, y, w, h, maxEdge, outPath)
   }
 
+  // --- "Read the screen text" (screen/): the opt-in, read-only accessibility service ---
+  // In this build's manifest at all (release builds leave it out until Play's declaration is filed).
+  Function("screenServiceBuilt") { dev.sidekick.engine.screen.ScreenSupport.declared(context()) }
+  // The user's switch in Android's Accessibility settings, and whether the service is running.
+  Function("screenServiceState") {
+    val c = context()
+    mapOf(
+      "enabled" to dev.sidekick.engine.screen.ScreenSupport.enabledInAndroid(c),
+      "connected" to dev.sidekick.engine.screen.ScreenSupport.connected(),
+      "blocked" to dev.sidekick.engine.screen.ScreenSupport.blockedByPhone(c),
+      "pausedUntil" to dev.sidekick.engine.screen.ScreenConfig.pausedUntil(c).toDouble(),
+    )
+  }
+  Function("screenOpenAndroidSettings") { dev.sidekick.engine.screen.ScreenSupport.openAndroidSettings(context()) }
+  // The choices the service obeys: consent, screen memory, pause, excluded apps (a JSON list).
+  Function("screenSetConfig") { consent: Boolean, memory: Boolean, pausedUntil: Double, excludedJson: String ->
+    dev.sidekick.engine.screen.ScreenConfig.set(context(), consent, memory, pausedUntil.toLong(), excludedJson)
+  }
+  Function("screenPause") { until: Double -> dev.sidekick.engine.screen.ScreenConfig.pause(context(), until.toLong()) }
+  // One on-demand read of the app in front, as JSON ({text, status, pkg, at}).
+  AsyncFunction("screenRead") { promise: Promise ->
+    val c = context()
+    Thread { promise.resolve(dev.sidekick.engine.screen.ScreenSupport.read(c).toString()) }.start()
+  }
+  // Screen memory: what the service kept since the last call (JSON lines), cleared on read.
+  Function("screenDrain") { dev.sidekick.engine.screen.ScreenStore.drain(context()) }
+  Function("screenClearPending") { dev.sidekick.engine.screen.ScreenStore.clear(context()) }
+  // A reply draft for the Sidekick keyboard to offer (typed only when the user taps Insert).
+  Function("keyboardOfferDraft") { text: String ->
+    context().getSharedPreferences("sidekick", android.content.Context.MODE_PRIVATE)
+      .edit().putString("keyboard.draft", org.json.JSONObject().put("text", text).put("at", System.currentTimeMillis()).toString()).apply()
+  }
 }

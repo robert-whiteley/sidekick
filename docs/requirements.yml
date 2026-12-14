@@ -3609,6 +3609,84 @@ requirements:
       - 'test: __tests__/chat-photo-follow-test.ts'
       - 'file: scripts/android-emu.sh'
     note: 'Found by the two_photos emulator flow on real photos: after two photos and then a photo of coats, "is there a red one?" was answered about the earlier house. The model answers, with real pixels, are scored by the twophotos bench (docs/BENCH.md).'
+  - id: app-screen-text-service
+    req: "The assistant can read the text on any app's screen on request (voice, assist gesture, quick-settings tile, widget) with a read-only Accessibility service: summarise, translate, answer; falls back to the assist screenshot when the service is off. It never taps, types, takes screenshots or goes online, is not an accessibility tool, and the AI agent cannot drive other apps through it"
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: done
+    evidence:
+      - 'file: modules/sidekick-native/android/src/a11y/java/dev/sidekick/engine/screen/SidekickScreenService.kt'
+      - 'file: src/engine/screen-service.ts'
+      - 'test: __tests__/screen-service-test.ts'
+      - 'test: __tests__/screen-guard-test.ts'
+      - 'doc: docs/decisions/0015-screen-text-service.md'
+      - 'flow: screen_text'
+  - id: app-screen-disclosure
+    req: 'Prominent in-app disclosure for the screen service: its own screen, separate from other disclosures, an affirmative tap is the only consent (back, home, Not now, dismiss are not), with pause, per-app exclusions (banks and password managers by default) and a persistent indicator while on'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: done
+    evidence:
+      - 'file: src/features/screen/ScreenDisclosure.tsx'
+      - 'file: src/app/settings/screen.tsx'
+      - 'test: __tests__/screen-service-test.ts'
+      - 'test: __tests__/screen-guard-test.ts'
+  - id: app-screen-extract
+    req: "Dates, addresses, tracking numbers, phone numbers, emails and links on the screen become confirm cards or tap-to-open links; Sidekick's own intents act only after the user confirms"
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: done
+    evidence:
+      - 'file: src/engine/screen-extract-logic.ts'
+      - 'test: __tests__/screen-extract-test.ts'
+  - id: app-screen-reply
+    req: "Context-aware reply drafts from the screen, delivered by clipboard, Share or the Sidekick keyboard's Insert reply chip, never typed by the service"
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: done
+    evidence:
+      - 'file: src/engine/screen-reply-logic.ts'
+      - 'file: src/engine/screen-actions.ts'
+      - 'test: __tests__/screen-reply-test.ts'
+  - id: app-screen-read-aloud
+    req: 'Screen text read aloud with pause, back, next and stop'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: done
+    evidence:
+      - 'file: src/engine/read-aloud.ts'
+      - 'test: __tests__/read-aloud-test.ts'
+  - id: app-screen-memory
+    req: 'Opt-in screen-reading memory (second switch, second disclosure) in the one encrypted timeline, 7-day default retention, excluded from backup and export unless chosen, searchable through memory_search and ranked with recency ("what was that?") with no separate buffer'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: done
+    evidence:
+      - 'file: src/memory/screen-memory.ts'
+      - 'file: src/memory/screen-memory-logic.ts'
+      - 'test: __tests__/screen-memory-test.ts'
+  - id: release-screen-service-flag
+    req: 'The screen service stays out of store builds until the owner files the Play declaration: build flag SIDEKICK_A11Y=1, off by default and in release.yml, on in debug and emulator builds; a test proves the production manifest has no accessibility service; RELEASE.md says how to turn it on'
+    source: '2026-12-13 (owner)'
+    kind: release
+    status: done
+    evidence:
+      - 'file: plugins/with-screen-service.js'
+      - 'test: __tests__/screen-build-flag-test.ts'
+      - 'doc: docs/RELEASE.md'
+  - id: release-screen-play-declaration
+    req: 'File the Play Console Accessibility API declaration with the demo video, the store listing text and the Data safety check, then flip SIDEKICK_A11Y'
+    source: '2026-12-13 (owner)'
+    kind: release
+    status: owner-step
+    owner_action: 'docs/local-work-needed.md: the Screen text section, steps 1 to 6 (needs the phone for the video and the Play Console login)'
+  - id: device-screen-text
+    req: 'The screen service on a real phone: the grant flow, reading over real apps, the tile and widget, never reading password and excluded apps, the keyboard reply chip, screen memory and its battery cost'
+    source: '2026-12-13 (owner)'
+    kind: device-test
+    status: needs-device
+    device: 'docs/retest/screen-text.md: Turning it on'
+    note: 'Logic, guard rails and an emulator flow are tested; a phone is needed for the real grant screen, other apps, tile, widget and battery.'
   - id: app-live-recall-show
     req: 'Anything seen on the live feed or the timeline is findable afterwards by description, and "show me / send me the picture / what did it look like" searches the kept frames for what the last look was about and shows the match, never the last picture of the chat'
     source: '2026-12-10 (owner phone test)'

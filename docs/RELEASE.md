@@ -122,6 +122,16 @@ guard (`scripts/claude-guard.py`) lets it start without asking again.
 - **CALL_PHONE** is now declared. Check "call Sam" on the phone.
 - **Background playback** of saved clips is off (no mediaPlayback service). Clips stop if the app is left.
 
+## Accessibility service flag (screen text)
+
+The screen-text Accessibility service (ADR 15, `docs/decisions/0015-screen-text-service.md`) is **not in store builds** until the owner has filed the Play Console Accessibility API declaration with its demo video (`docs/local-work-needed.md`). It is behind the build flag `SIDEKICK_A11Y`:
+
+- **Off (default):** unset, `0` or anything but `1`. The manifest has no accessibility service, the Kotlin service class is not compiled (`src/a11y/java`), and Settings shows no "Read the screen text". `release.yml` pins `SIDEKICK_A11Y: '0'` on the Android build job.
+- **On:** `SIDEKICK_A11Y=1` at prebuild/Gradle time. The emulator workflow (`android-emu.yml`) and the `development` EAS profile set it; locally: `SIDEKICK_A11Y=1 npx expo prebuild --platform android && cd android && ./gradlew assembleDebug`.
+- **To ship it:** after Play accepts the declaration, change `SIDEKICK_A11Y` to `'1'` in the Android job's env in `release.yml` and update `__tests__/screen-build-flag-test.ts` (it pins `'0'`) in the same commit. Never set it in the `production` or `preview` EAS profile first.
+
+`__tests__/screen-build-flag-test.ts` fails if the production manifest gains an accessibility service or a store workflow turns the flag on.
+
 ## Releasing from any session (cloud or laptop)
 
 Future sessions run in the cloud, which has no local key files and no phone. Everything that ships

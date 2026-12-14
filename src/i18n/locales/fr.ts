@@ -488,6 +488,30 @@ const table: Record<string, string> = {
   'Zoom {zoom}': 'Zoom {zoom}',
   'Drag a box over the part you want to ask about.':
     'Faites glisser un cadre sur la partie qui vous intéresse.',
+  'Let Sidekick read the text on your screen?':
+    'Autoriser Sidekick à lire le texte de votre écran ?',
+  'Sidekick uses Android’s Accessibility service to read the text shown on your screen, including text from other apps, such as messages, web pages and emails, when you ask it a question like “what’s on my screen?” or “summarise this”. It does this only when you ask. It does not tap, type or change anything in other apps, and it does not take screenshots with this service.':
+    'Sidekick utilise le service d’accessibilité d’Android pour lire le texte affiché à l’écran, y compris celui d’autres applications (messages, pages web, e-mails), quand vous lui posez une question comme « qu’y a-t-il sur mon écran ? » ou « résume ça ». Il ne le fait que lorsque vous le demandez. Il ne touche, ne tape et ne modifie rien dans les autres applications, et ce service ne fait pas de captures d’écran.',
+  'The text is read and answered on your phone by Sidekick’s on-device model. It is not sent to us or to anyone else, and Sidekick has no servers. It is kept only until you close the answer (up to 2 hours for “recent screens”; you can clear it any time). Some apps hide their text from every app that is not a screen reader; Sidekick will not see that. You can exclude apps in Settings, and switch this off any time in Android’s Accessibility settings.':
+    'Le texte est lu et traité sur votre téléphone par le modèle de Sidekick. Il n’est envoyé ni à nous ni à personne d’autre, et Sidekick n’a pas de serveurs. Il n’est conservé que jusqu’à la fermeture de la réponse (jusqu’à 2 heures pour les « écrans récents » ; vous pouvez l’effacer à tout moment). Certaines applications cachent leur texte à toute application qui n’est pas un lecteur d’écran ; Sidekick ne le verra pas. Vous pouvez exclure des applications dans les réglages et désactiver ce service à tout moment dans les réglages d’accessibilité d’Android.',
+  'This is not an accessibility tool. Android will warn that the service can “see what’s on your screen”. That is correct: it can see it, and this is the only way Sidekick uses that access.':
+    'Ce n’est pas un outil d’accessibilité. Android vous avertira que le service peut « voir ce qui s’affiche sur votre écran ». C’est exact : il peut le voir, et c’est la seule façon dont Sidekick utilise cet accès.',
+  'Agree and continue': 'Accepter et continuer',
+  'Let Sidekick remember what you see on screen?':
+    'Autoriser Sidekick à retenir ce que vous voyez à l’écran ?',
+  'Sidekick can also remember the text you see in apps, so you can search it later (“what did Sam say about the book?”). While this is on, it reads the text of each screen you look at, not only when you ask. It keeps it on this phone, encrypted, for 7 days (you choose), skips password fields and the apps you exclude, and deletes it when you tell it to.':
+    'Sidekick peut aussi retenir le texte que vous voyez dans les applications, pour que vous puissiez le chercher plus tard (« qu’a dit Sam à propos du livre ? »). Tant que c’est activé, il lit le texte de chaque écran que vous regardez, et pas seulement quand vous demandez. Il le garde sur ce téléphone, chiffré, pendant 7 jours (à vous de choisir), ignore les champs de mot de passe et les applications exclues, et l’efface quand vous le demandez.',
+  'It is not included in backups or in Export everything unless you turn that on. Nothing is sent anywhere. This is off until you agree below.':
+    'Il n’est pas inclus dans les sauvegardes ni dans « Tout exporter » sauf si vous l’activez. Rien n’est envoyé ailleurs. C’est désactivé tant que vous n’acceptez pas ci-dessous.',
+  'Turn it on in Android': 'Activer dans Android',
+  'Android opens its Accessibility settings. Find Sidekick (under Downloaded apps or Installed apps), turn it on and confirm. Android will warn you; that is the warning explained on the last screen.':
+    'Android ouvre ses réglages d’accessibilité. Trouvez Sidekick (sous « Applications téléchargées » ou « Applications installées »), activez-le et confirmez. Android vous avertira ; c’est l’avertissement expliqué sur l’écran précédent.',
+  'Open Android settings': 'Ouvrir les réglages d’Android',
+  'Reading {n} of {m}': 'Lecture {n} sur {m}',
+  'Back a bit': 'Un peu en arrière',
+  'Resume reading aloud': 'Reprendre la lecture à voix haute',
+  'Pause reading aloud': 'Mettre la lecture à voix haute en pause',
+  'Skip ahead': 'Passer en avant',
   'Remember this': 'À retenir',
 };
 

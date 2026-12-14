@@ -27,6 +27,7 @@ import {
   META_BACKED_UP,
   normalisePassphrase,
   PAGE_BY,
+  backupRowFilter,
   readManifest,
   relativePath,
   restoredPath,
@@ -116,15 +117,27 @@ function freeBytes(): number {
   }
 }
 
+/**
+ * Whether the user chose to include screen memories. Read from the saved settings directly: the
+ * settings module's start-up pinning must not run (and write) in the middle of a backup.
+ */
+function screenInBackup(): boolean {
+  try {
+    return JSON.parse(SidekickNative.kvGet('settings.v1') ?? '{}').screenInBackup === true;
+  } catch {
+    return false;
+  }
+}
+
 async function pageOf(table: Table, after: number, offset: number) {
   const db = await getDb();
   const by = PAGE_BY[table];
   return by
     ? (
-        await db.execute(`SELECT * FROM ${table} WHERE ${by} > ? ORDER BY ${by} LIMIT ?`, [
-          after,
-          ROWS_PER_PART,
-        ])
+        await db.execute(
+          `SELECT * FROM ${table} WHERE ${by} > ?${backupRowFilter(table, screenInBackup())} ORDER BY ${by} LIMIT ?`,
+          [after, ROWS_PER_PART],
+        )
       ).rows
     : (
         await db.execute(`SELECT * FROM ${table} ORDER BY rowid LIMIT ? OFFSET ?`, [

@@ -80,6 +80,7 @@ describe('every banner, sheet, dialog, toast and error text is on the list', () 
       'features/ask/ScreenCrop.tsx',
       'features/ask/VideoAttachment.tsx',
       'features/media/MomentPlayer.tsx',
+      'features/screen/ScreenDisclosure.tsx',
       'ui/Dialog.tsx',
       'ui/Sheet.tsx',
     ]);

@@ -86,7 +86,9 @@ describe('the replay camera is debug-only', () => {
   test('the release build is not given the debug folder, and the module has no replay flavour', () => {
     const gradle = read(path.join(ANDROID, 'build.gradle'));
     expect(gradle).not.toMatch(/src\/debug/);
-    expect(gradle).not.toMatch(/sourceSets/);
+    // The only source set is the screen-text service's, added for SIDEKICK_A11Y=1 only (ADR 15).
+    expect(gradle.replace(/\/\/.*$/gm, '')).not.toMatch(/sourceSets\s*\{(?![^}]*SIDEKICK_A11Y)/);
+    expect((gradle.match(/sourceSets/g) ?? []).length).toBe(1);
     const main = read(path.join(ANDROID, 'src/main/AndroidManifest.xml'));
     expect(main).not.toMatch(/REPLAY|replay/);
   });

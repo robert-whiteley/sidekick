@@ -18,6 +18,7 @@ import { onScreen } from '@/ui/on-screen';
 import { logClock, startTimes } from '@/engine/start-times';
 import { chatBridge } from '@/features/ask/chat-bridge';
 import { AppLockGate } from '@/features/lock/AppLockGate';
+import { startScreenService } from '@/engine/screen-service';
 import { DeleteConfirmHost } from '@/features/settings/DeleteConfirmHost';
 import { AppText, Button, type Colors, DialogHost, space, useColors, useScheme } from '@/ui';
 
@@ -59,6 +60,8 @@ function useBenchLaunch() {
 function useShownWatch() {
   const path = usePathname();
   useEffect(() => startShownWatch(), []);
+  // "Read the screen text": keeps the service's copy of the choices current (only where it is built in).
+  useEffect(() => startScreenService(), []);
   useEffect(() => {
     chatBridge.setScreen(screenWhere(path));
     onScreen.setPath(path);

@@ -6,4 +6,7 @@
   <string name="sidekick_widget_description">Ask a question or capture a photo</string>
   <string name="sidekick_widget_ask">Ask</string>
   <string name="sidekick_widget_capture">Capture</string>
+  <string name="sidekick_screen_tile_label">Read my screen</string>
+  <string name="sidekick_widget_screen">Screen</string>
+  <string name="sidekick_screen_service_description">Lets Sidekick read the text on your screen when you ask it to (for example, “what’s on my screen?”). It never taps, types or changes anything, and nothing leaves your phone.</string>
 </resources>

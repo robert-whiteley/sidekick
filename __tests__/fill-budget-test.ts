@@ -25,7 +25,6 @@ describe('fill prompt sizes (characters), matching request', () => {
   ])('%s: %s', (name, q, max) => {
     const tool = TOOLS.find((t) => t.name === name)!;
     const chars = fillPrompt(q, NOW, tool).length;
-    // eslint-disable-next-line no-console
     console.log(`[latency] fill ${name}: ${chars} chars, about ${fillMs(chars)} ms`);
     expect(chars).toBeLessThanOrEqual(max);
   });

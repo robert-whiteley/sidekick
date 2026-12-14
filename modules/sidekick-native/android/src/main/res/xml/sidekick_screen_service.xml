@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Read-only, and on purpose: it can read the window's content and nothing else. No canPerformGestures,
+  no canTakeScreenshot, no canRequestFilterKeyEvents, no flagRequestTouchExplorationMode, and
+  isAccessibilityTool is NOT set (Sidekick is not an accessibility tool; Play rejects it if it is).
+  Only window changes are listened for here; the app adds content changes while Screen memory is on.
+  docs/decisions/0015-screen-text-service.md
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+  android:accessibilityEventTypes="typeWindowStateChanged"
+  android:accessibilityFeedbackType="feedbackGeneric"
+  android:accessibilityFlags="flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
+  android:canRetrieveWindowContent="true"
+  android:notificationTimeout="800"
+  android:description="@string/sidekick_screen_service_description" />

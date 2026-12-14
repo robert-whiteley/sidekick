@@ -660,7 +660,7 @@ const COLD_GLOSS: Record<string, string> = {
   activity: 'did you do it: what you already added, sent, set or deleted for me',
   file_action: 'share, rename, move, delete or open the file just found',
   save_as: 'save or make a file (PDF, spreadsheet, slides…)',
-  screen_text: 'read the screenshot of my screen',
+  screen_text: 'read my screen',
   name_voice: 'say who an unnamed voice in the meeting notes is',
   smart_home: 'my smart home: lights, locks, heating, devices, scenes',
 };

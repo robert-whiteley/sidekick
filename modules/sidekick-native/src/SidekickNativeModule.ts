@@ -570,6 +570,35 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   /** Android: notifications kept since the last call (JSON lines), cleared on read. */
   notificationsDrain(): string[];
   /**
+   * Android, "Read the screen text" (the opt-in read-only accessibility service). Missing on
+   * builds before it. screenServiceBuilt: the service is in this build's manifest (store builds
+   * leave it out until Play's declaration is filed). screenServiceState: Android's switch, whether
+   * it runs, whether the phone blocks it (Advanced Protection), and the pause time (ms).
+   */
+  screenServiceBuilt?(): boolean;
+  screenServiceState?(): {
+    enabled: boolean;
+    connected: boolean;
+    blocked: boolean;
+    pausedUntil: number;
+  };
+  screenOpenAndroidSettings?(): void;
+  /** The user's choices the service obeys: consent, screen memory, pause time (ms), excluded apps (JSON list). */
+  screenSetConfig?(
+    consent: boolean,
+    memory: boolean,
+    pausedUntil: number,
+    excludedJson: string,
+  ): void;
+  screenPause?(until: number): void;
+  /** One read of the app in front, as JSON: {text, status, pkg, at}. */
+  screenRead?(): Promise<string>;
+  /** Screen memory: text kept since the last call (JSON lines), cleared on read. */
+  screenDrain?(): string[];
+  screenClearPending?(): void;
+  /** A reply draft the Sidekick keyboard offers (typed only when the user taps Insert). */
+  keyboardOfferDraft?(text: string): void;
+  /**
    * Android: live camera memory on (needs the camera permission; call while the app is visible).
    * Runs in the listening service; frames are embedded natively and appear in cameraFramesDrain().
    */

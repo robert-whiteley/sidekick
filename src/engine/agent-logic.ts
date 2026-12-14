@@ -98,7 +98,7 @@ const SHORT: Record<string, string> = {
   save_as: 'make a file (PDF, spreadsheet, …)',
   file_action: 'share, rename or open the file just found',
   clipboard: 'the text I copied',
-  screen_text: 'read the screenshot sent with the request',
+  screen_text: 'read my screen',
   research: 'web research report',
   recap: 'summary of a time span or topic from memory',
   calculate: 'exact sums',

@@ -1,5 +1,12 @@
 import { followsChatPhoto } from '../src/engine/chat-photo-follow';
-import { asksToSee, clockText } from '../src/memory/recall-logic';
+import {
+  asksToSee,
+  chatMedia,
+  clockText,
+  lookArgs,
+  lookPlan,
+  noteClipShown,
+} from '../src/memory/recall-logic';
 import { viewLine } from '../src/engine/recent-view-logic';
 
 describe('show me what was seen', () => {
@@ -35,8 +42,6 @@ describe('clock text', () => {
   });
 });
 
-import { lookArgs, lookPlan } from '../src/memory/recall-logic';
-
 describe('one path for what was seen, now or long ago', () => {
   test('show me the towel searches the kept frames, newest first', () => {
     const a = lookArgs({ thing: 'towel', earlier: true });
@@ -48,8 +53,6 @@ describe('one path for what was seen, now or long ago', () => {
     expect(lookPlan(a, true)).toEqual(['search', 'verify']);
   });
 });
-
-import { chatMedia, noteClipShown } from '../src/memory/recall-logic';
 
 describe('show me returns the match inline, once', () => {
   const top = { id: 7, at: 1_000, path: '/f/7.jpg', place: null };

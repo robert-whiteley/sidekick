@@ -435,9 +435,6 @@ export function mergeSpaces<T extends Candidate>(lists: T[][], k = 60): T[] {
   return [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => best.get(id)!);
 }
 
-const two = (n: number) => String(n).padStart(2, '0');
-
-/** "14:32", or "5 Dec 14:32" for another day: when the picture was taken, for the model. */
 /**
  * "9:05" for a time of day, always two digits. Intl's toLocaleTimeString on Hermes (Android) can
  * give "1:0" for 01:00 when only minute '2-digit' is padded; the owner's phone said "a specific

@@ -479,6 +479,30 @@ const table: Record<string, string> = {
   'Zoom {zoom}': 'Zoom {zoom}',
   'Drag a box over the part you want to ask about.':
     'Ziehe ein Rechteck über den Teil, zu dem du fragen möchtest.',
+  'Let Sidekick read the text on your screen?':
+    'Soll Sidekick den Text auf deinem Bildschirm lesen?',
+  'Sidekick uses Android’s Accessibility service to read the text shown on your screen, including text from other apps, such as messages, web pages and emails, when you ask it a question like “what’s on my screen?” or “summarise this”. It does this only when you ask. It does not tap, type or change anything in other apps, and it does not take screenshots with this service.':
+    'Sidekick nutzt den Bedienungshilfen-Dienst von Android, um den Text auf deinem Bildschirm zu lesen, auch aus anderen Apps, etwa Nachrichten, Webseiten und E-Mails, wenn du eine Frage stellst wie „Was ist auf meinem Bildschirm?“ oder „Fasse das zusammen“. Das geschieht nur, wenn du fragst. Sidekick tippt, schreibt oder ändert dabei nichts in anderen Apps und macht mit diesem Dienst keine Screenshots.',
+  'The text is read and answered on your phone by Sidekick’s on-device model. It is not sent to us or to anyone else, and Sidekick has no servers. It is kept only until you close the answer (up to 2 hours for “recent screens”; you can clear it any time). Some apps hide their text from every app that is not a screen reader; Sidekick will not see that. You can exclude apps in Settings, and switch this off any time in Android’s Accessibility settings.':
+    'Der Text wird auf deinem Handy vom Modell von Sidekick gelesen und beantwortet. Er wird weder an uns noch an andere gesendet, und Sidekick hat keine Server. Er wird nur behalten, bis du die Antwort schließt (bis zu 2 Stunden für „letzte Bildschirme“; du kannst ihn jederzeit löschen). Manche Apps verbergen ihren Text vor allen Apps außer Screenreadern; das sieht Sidekick nicht. Du kannst Apps in den Einstellungen ausschließen und den Dienst jederzeit in den Bedienungshilfen von Android ausschalten.',
+  'This is not an accessibility tool. Android will warn that the service can “see what’s on your screen”. That is correct: it can see it, and this is the only way Sidekick uses that access.':
+    'Das ist kein Bedienungshilfe-Werkzeug. Android warnt, dass der Dienst sehen kann, „was auf deinem Bildschirm ist“. Das stimmt: Er kann es sehen, und Sidekick nutzt diesen Zugriff nur so, wie hier beschrieben.',
+  'Agree and continue': 'Zustimmen und weiter',
+  'Let Sidekick remember what you see on screen?':
+    'Soll Sidekick sich merken, was du auf dem Bildschirm siehst?',
+  'Sidekick can also remember the text you see in apps, so you can search it later (“what did Sam say about the book?”). While this is on, it reads the text of each screen you look at, not only when you ask. It keeps it on this phone, encrypted, for 7 days (you choose), skips password fields and the apps you exclude, and deletes it when you tell it to.':
+    'Sidekick kann sich auch den Text merken, den du in Apps siehst, damit du später danach suchen kannst („Was hat Sam über das Buch gesagt?“). Solange das an ist, liest es den Text jedes Bildschirms, den du ansiehst, nicht nur, wenn du fragst. Er bleibt verschlüsselt auf diesem Handy, 7 Tage lang (du kannst das ändern), Passwortfelder und ausgeschlossene Apps werden übersprungen, und du kannst alles jederzeit löschen.',
+  'It is not included in backups or in Export everything unless you turn that on. Nothing is sent anywhere. This is off until you agree below.':
+    'Er ist nicht in Backups und nicht in „Alles exportieren“ enthalten, solange du das nicht einschaltest. Nichts wird irgendwohin gesendet. Das bleibt aus, bis du unten zustimmst.',
+  'Turn it on in Android': 'In Android einschalten',
+  'Android opens its Accessibility settings. Find Sidekick (under Downloaded apps or Installed apps), turn it on and confirm. Android will warn you; that is the warning explained on the last screen.':
+    'Android öffnet seine Bedienungshilfen. Suche Sidekick (unter „Heruntergeladene Apps“ oder „Installierte Apps“), schalte es ein und bestätige. Android warnt dich; das ist die Warnung, die auf dem letzten Bildschirm erklärt wurde.',
+  'Open Android settings': 'Android-Einstellungen öffnen',
+  'Reading {n} of {m}': 'Lese {n} von {m}',
+  'Back a bit': 'Ein Stück zurück',
+  'Resume reading aloud': 'Vorlesen fortsetzen',
+  'Pause reading aloud': 'Vorlesen pausieren',
+  'Skip ahead': 'Weiter springen',
   'Remember this': 'Merken',
 };
 

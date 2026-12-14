@@ -1,3 +1,4 @@
+import { DEFAULT_EXCLUDED, type ScreenConsent } from './screen-service-logic';
 import type { CaptionFramesMode } from '@/memory/photo-text';
 import SidekickNative from '../../modules/sidekick-native';
 import type { PausePlace } from './place-logic';
@@ -83,6 +84,21 @@ export type Settings = {
   sourceCalendar: boolean;
   /** Android only: keep the text of notifications from other apps. */
   sourceNotifications: boolean;
+  /**
+   * "Read the screen text" (Android accessibility service, screen-service.ts): the user's yes on
+   * the first disclosure, then on the second (screen memory). Set only by the disclosure screens'
+   * Agree button, never by voice, a routine or a restore (backup-logic.ts keeps them on this phone).
+   */
+  screenConsent: ScreenConsent;
+  screenMemoryConsent: ScreenConsent;
+  /** Screen memory: remember the text seen on screen (needs both yeses). */
+  screenMemory: boolean;
+  /** Packages never read (a trailing * is a prefix); starts with password managers, banks, health. */
+  screenExcluded: string[];
+  /** How long screen memories are kept, in days. */
+  screenRetentionDays: number;
+  /** Include screen memories in Drive backups and Export everything (off: they stay on this phone). */
+  screenInBackup: boolean;
   /** Propose to-dos, events and reminders from what was said (each waits for approval). */
   suggestFollowups: boolean;
   /** The daily briefing: a notification at digestHour (today's calendar, due to-dos and
@@ -240,6 +256,12 @@ export const DEFAULTS: Settings = {
   sourceContacts: false,
   sourceCalendar: false,
   sourceNotifications: false,
+  screenConsent: null,
+  screenMemoryConsent: null,
+  screenMemory: false,
+  screenExcluded: [...DEFAULT_EXCLUDED],
+  screenRetentionDays: 7,
+  screenInBackup: false,
   suggestFollowups: true,
   followupDigest: false,
   digestHour: 8,

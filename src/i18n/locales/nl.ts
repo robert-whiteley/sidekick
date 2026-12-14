@@ -486,6 +486,29 @@ const table: Record<string, string> = {
   'Zoom {zoom}': 'Zoom {zoom}',
   'Drag a box over the part you want to ask about.':
     'Sleep een kader over het deel waarover je wilt vragen.',
+  'Let Sidekick read the text on your screen?': 'Sidekick de tekst op je scherm laten lezen?',
+  'Sidekick uses Android’s Accessibility service to read the text shown on your screen, including text from other apps, such as messages, web pages and emails, when you ask it a question like “what’s on my screen?” or “summarise this”. It does this only when you ask. It does not tap, type or change anything in other apps, and it does not take screenshots with this service.':
+    'Sidekick gebruikt de toegankelijkheidsservice van Android om de tekst op je scherm te lezen, ook van andere apps, zoals berichten, webpagina’s en e-mails, als je een vraag stelt als “wat staat er op mijn scherm?” of “vat dit samen”. Dat gebeurt alleen als je het vraagt. Sidekick tikt, typt of verandert niets in andere apps en maakt met deze service geen schermafbeeldingen.',
+  'The text is read and answered on your phone by Sidekick’s on-device model. It is not sent to us or to anyone else, and Sidekick has no servers. It is kept only until you close the answer (up to 2 hours for “recent screens”; you can clear it any time). Some apps hide their text from every app that is not a screen reader; Sidekick will not see that. You can exclude apps in Settings, and switch this off any time in Android’s Accessibility settings.':
+    'De tekst wordt op je telefoon gelezen en beantwoord door het model van Sidekick. Hij wordt niet naar ons of iemand anders gestuurd, en Sidekick heeft geen servers. Hij wordt alleen bewaard totdat je het antwoord sluit (maximaal 2 uur voor “recente schermen”; je kunt hem altijd wissen). Sommige apps verbergen hun tekst voor elke app die geen schermlezer is; Sidekick ziet dat niet. Je kunt apps uitsluiten in Instellingen en dit altijd uitzetten in de toegankelijkheidsinstellingen van Android.',
+  'This is not an accessibility tool. Android will warn that the service can “see what’s on your screen”. That is correct: it can see it, and this is the only way Sidekick uses that access.':
+    'Dit is geen toegankelijkheidshulpmiddel. Android waarschuwt dat de service kan “zien wat er op je scherm staat”. Dat klopt: hij kan het zien, en dit is de enige manier waarop Sidekick die toegang gebruikt.',
+  'Agree and continue': 'Akkoord en verder',
+  'Let Sidekick remember what you see on screen?':
+    'Sidekick laten onthouden wat je op het scherm ziet?',
+  'Sidekick can also remember the text you see in apps, so you can search it later (“what did Sam say about the book?”). While this is on, it reads the text of each screen you look at, not only when you ask. It keeps it on this phone, encrypted, for 7 days (you choose), skips password fields and the apps you exclude, and deletes it when you tell it to.':
+    'Sidekick kan ook de tekst onthouden die je in apps ziet, zodat je er later in kunt zoeken (“wat zei Sam over het boek?”). Zolang dit aanstaat, leest het de tekst van elk scherm waar je naar kijkt, niet alleen als je het vraagt. Het bewaart die versleuteld op deze telefoon, 7 dagen lang (jij kiest), slaat wachtwoordvelden en uitgesloten apps over en wist alles als je dat zegt.',
+  'It is not included in backups or in Export everything unless you turn that on. Nothing is sent anywhere. This is off until you agree below.':
+    'Het zit niet in back-ups of in “Alles exporteren”, tenzij je dat aanzet. Er wordt niets verstuurd. Dit staat uit totdat je hieronder akkoord gaat.',
+  'Turn it on in Android': 'Zet het aan in Android',
+  'Android opens its Accessibility settings. Find Sidekick (under Downloaded apps or Installed apps), turn it on and confirm. Android will warn you; that is the warning explained on the last screen.':
+    'Android opent de toegankelijkheidsinstellingen. Zoek Sidekick (onder “Gedownloade apps” of “Geïnstalleerde apps”), zet het aan en bevestig. Android waarschuwt je; dat is de waarschuwing die op het vorige scherm is uitgelegd.',
+  'Open Android settings': 'Android-instellingen openen',
+  'Reading {n} of {m}': 'Voorlezen {n} van {m}',
+  'Back a bit': 'Een stukje terug',
+  'Resume reading aloud': 'Voorlezen hervatten',
+  'Pause reading aloud': 'Voorlezen pauzeren',
+  'Skip ahead': 'Vooruit springen',
   'Remember this': 'Onthoud dit',
 };
 

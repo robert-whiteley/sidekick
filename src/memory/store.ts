@@ -10,6 +10,7 @@ import { dataDir } from '@/engine/paths';
 import { here, placeName } from '@/engine/places';
 import { consentModeNow } from '@/engine/region';
 import { getSettings } from '@/engine/settings';
+import { withScreenRecency } from './screen-memory-logic';
 import { guardWrite, mayGrowMemory } from '@/engine/storage-guard';
 import { isAgreement, isConsentQuestion, CONSENT_WINDOW_MS, lineFate } from './consent';
 import { EMBED_DIMS, getDb, vecParam } from './db';
@@ -1286,6 +1287,9 @@ export async function searchMemory(
   }
   console.log(`[memory] search lists (text vec, photo vec, words): ${lists.map((l) => l.length)}`);
   let ids = fuseRankings(lists);
+  // Screen text: how recently it was seen is part of the ranking ("that page I just read"), on
+  // the same timeline as everything else (screen-memory-logic.ts rankWithRecency).
+  ids = await withScreenRecency(db, ids, now.getTime());
   if (win) {
     const r = await db.execute('SELECT id FROM moments WHERE at >= ? AND at < ? ORDER BY at DESC', [
       win.from,
@@ -1627,6 +1631,7 @@ export async function deleteFact(id: number) {
 
 export async function deleteEverything() {
   SidekickNative.journalDrain();
+  SidekickNative.screenClearPending?.();
   await deleteMoments('1 = 1', []);
   const db = await getDb();
   await db.execute('DELETE FROM speakers');
@@ -1661,7 +1666,9 @@ export async function applyRetention(now = Date.now()) {
 export async function exportEverything(): Promise<string> {
   const db = await getDb();
   const moments = (
-    await db.execute('SELECT id, kind, at, text, speaker_id, photo_path FROM moments ORDER BY at')
+    await db.execute(
+      `SELECT id, kind, at, text, speaker_id, photo_path FROM moments${getSettings().screenInBackup ? '' : " WHERE kind != 'screen'"} ORDER BY at`,
+    )
   ).rows;
   const people = (
     await db.execute(

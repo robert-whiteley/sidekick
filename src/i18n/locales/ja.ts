@@ -471,6 +471,28 @@ const table: Record<string, string> = {
   'Wide camera': '広角カメラ',
   'Zoom {zoom}': 'ズーム {zoom}',
   'Drag a box over the part you want to ask about.': '質問したい部分をドラッグして囲んでください。',
+  'Let Sidekick read the text on your screen?': 'Sidekickに画面のテキストを読み取らせますか？',
+  'Sidekick uses Android’s Accessibility service to read the text shown on your screen, including text from other apps, such as messages, web pages and emails, when you ask it a question like “what’s on my screen?” or “summarise this”. It does this only when you ask. It does not tap, type or change anything in other apps, and it does not take screenshots with this service.':
+    'Sidekickは、Androidのユーザー補助サービスを使って、画面に表示されているテキストを読み取ります。メッセージ、ウェブページ、メールなど他のアプリのテキストも含まれ、「画面に何がある？」や「これを要約して」のように質問したときだけ行います。他のアプリで操作したり、入力したり、何かを変更したりすることはなく、このサービスで画面のスクリーンショットも撮りません。',
+  'The text is read and answered on your phone by Sidekick’s on-device model. It is not sent to us or to anyone else, and Sidekick has no servers. It is kept only until you close the answer (up to 2 hours for “recent screens”; you can clear it any time). Some apps hide their text from every app that is not a screen reader; Sidekick will not see that. You can exclude apps in Settings, and switch this off any time in Android’s Accessibility settings.':
+    'テキストは、お使いのスマートフォン上でSidekickの端末内モデルが読み取って回答します。私たちや他の誰かに送信されることはなく、Sidekickにはサーバーがありません。回答を閉じるまでだけ保持されます（「最近の画面」は最大2時間。いつでも消去できます）。スクリーンリーダー以外のすべてのアプリからテキストを隠すアプリもあり、Sidekickにはそれは見えません。設定でアプリを除外でき、Androidのユーザー補助設定でいつでもオフにできます。',
+  'This is not an accessibility tool. Android will warn that the service can “see what’s on your screen”. That is correct: it can see it, and this is the only way Sidekick uses that access.':
+    'これはユーザー補助ツールではありません。Androidは、このサービスが「画面に表示されている内容を確認できる」と警告します。その通りで、確認できますが、Sidekickがそのアクセスを使うのはここで説明した方法だけです。',
+  'Agree and continue': '同意して続ける',
+  'Let Sidekick remember what you see on screen?': 'Sidekickに画面で見たものを記憶させますか？',
+  'Sidekick can also remember the text you see in apps, so you can search it later (“what did Sam say about the book?”). While this is on, it reads the text of each screen you look at, not only when you ask. It keeps it on this phone, encrypted, for 7 days (you choose), skips password fields and the apps you exclude, and deletes it when you tell it to.':
+    'Sidekickは、アプリで見たテキストを記憶して、後で検索できるようにすることもできます（「サムは本について何て言ってた？」）。オンの間は、質問したときだけでなく、見ている各画面のテキストを読み取ります。テキストは暗号化してこのスマートフォンに7日間（変更可能）保存し、パスワード欄と除外したアプリはスキップし、あなたが指示すれば削除します。',
+  'It is not included in backups or in Export everything unless you turn that on. Nothing is sent anywhere. This is off until you agree below.':
+    'オンにしない限り、バックアップや「すべてをエクスポート」には含まれません。どこにも送信されません。下で同意するまでオフです。',
+  'Turn it on in Android': 'Androidでオンにする',
+  'Android opens its Accessibility settings. Find Sidekick (under Downloaded apps or Installed apps), turn it on and confirm. Android will warn you; that is the warning explained on the last screen.':
+    'Androidのユーザー補助設定が開きます。Sidekick（「ダウンロードしたアプリ」または「インストール済みのアプリ」の中）を見つけて、オンにして確認してください。Androidが警告を表示します。これは前の画面で説明した警告です。',
+  'Open Android settings': 'Androidの設定を開く',
+  'Reading {n} of {m}': '読み上げ {n}/{m}',
+  'Back a bit': '少し戻る',
+  'Resume reading aloud': '読み上げを再開',
+  'Pause reading aloud': '読み上げを一時停止',
+  'Skip ahead': '先へ進む',
   'Remember this': '覚えておく',
 };
 

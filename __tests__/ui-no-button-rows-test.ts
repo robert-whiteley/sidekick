@@ -10,6 +10,8 @@ const ALLOWED: Record<string, string> = {
   'src/app/bench.tsx': 'developer benchmark page, not a user screen',
   'src/features/captions/CaptionsScreen.tsx': 'one non-wrapping bar: size A-, A+, contrast, Start',
   'src/features/settings/PeopleSection.tsx': 'Save and Rename never show together',
+  'src/app/settings/screen.tsx': 'Resume or the two Pause buttons, never three together',
+  'src/features/screen/ScreenDisclosure.tsx': 'one step at a time: two buttons per step',
 };
 
 const files = (dir: string): string[] =>

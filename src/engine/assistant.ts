@@ -170,6 +170,7 @@ import { addReferent, dropReferentsIn, referentsLine, type Referent } from './re
 import { foundItem, rememberFound } from './found-item';
 import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
 import { NO_SCREEN, NO_WORDS, screenNow, screenWords, withScreenText } from './screen-read';
+import { screenServiceReady } from './screen-service';
 import {
   decisionLabel,
   lockSafe,
@@ -1400,10 +1401,15 @@ async function answerRequest(
       ...(ranToolName ? { kind: ranToolName } : {}),
     });
   };
-  const done = (text: string, link?: AnswerResult['link'], card?: ResultCard): AnswerResult => {
+  const done = (
+    text: string,
+    link?: AnswerResult['link'],
+    card?: ResultCard,
+    links?: AnswerResult['links'],
+  ): AnswerResult => {
     if (!opts?.routine && !opts?.agentStep && !opts?.inTask) noteAction(question, text);
     onText(text);
-    return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true, link, card };
+    return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true, link, card, links };
   };
   if (!opts?.routed) forgetRanges();
   const offRecord = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
@@ -1714,14 +1720,46 @@ async function answerRequest(
       }
       case 'screen': {
         // The exact words on the screen asked about (screen-read.ts), only because the model
-        // chose them: read out as they are, or added to the question as plain text.
-        const grab = screenNow();
-        if (!grab) return done(NO_SCREEN);
+        // chose them: read out as they are, or added to the question as plain text. With no
+        // screenshot or grab attached, the screen-text service reads the app in front (a spoken
+        // ask, the keyboard, a widget); it only reads, and only after the user's yes.
+        let grab = screenNow();
+        if (!grab) {
+          const { readScreenNow, noScreenWords } = await import('./screen-service');
+          status('Reading the screen…');
+          const read = await readScreenNow();
+          if (!read.ok)
+            return done(read.why === 'unavailable' ? NO_SCREEN : noScreenWords(read.why));
+          grab = read.grab;
+        }
         status('Reading the screen…');
         const words = await screenWords(grab);
         if (o.do === 'read_aloud') return { ...done(words || NO_WORDS), speakAloud: true };
-        // No screenshot: the words are already with the question (entry-points screenQuestion).
-        if (!words || !grab.shot) return null;
+        if (o.do === 'extract' || o.do === 'reply') {
+          if (!words) return done(NO_WORDS);
+          const { screenExtract, screenReply } = await import('./screen-actions');
+          if (o.do === 'extract') {
+            const x = await screenExtract(words);
+            if (!x.plan) return done(x.text);
+            const r = finishPlan(x.plan);
+            const text = `${x.text}\n\n${r.text}`;
+            onText(text);
+            return { ...r, text, links: x.links };
+          }
+          const draft = await screenReply(words, question, (instruction) =>
+            answer(instruction, null, () => {}, {
+              ...opts,
+              routed: true,
+              asked: opts?.asked ?? question,
+              onStatus: undefined,
+              voiceAnswer: false,
+            }).then((r) => r.text),
+          );
+          return done(draft.text, undefined, undefined, draft.links);
+        }
+        // No screenshot: the words are already with the question (entry-points screenQuestion),
+        // unless the service just read them for this ask.
+        if (!words || (!grab.shot && !grab.fromService)) return null;
         return answer(withScreenText(question, words), photoNow, onText, {
           ...opts,
           routed: true,
@@ -2029,7 +2067,7 @@ async function answerRequest(
             // earlier on the phone (emulator h2h F11: "What is in this file?" opened the invoice).
             found: !opts?.routine && !opts?.attached && !!foundItem(),
             answer: !opts?.routine && hasAnswerToSave(),
-            screen: !opts?.routine && !!screenNow(),
+            screen: !opts?.routine && (!!screenNow() || screenServiceReady()),
             voices: !opts?.routine && voicesToName().length > 0,
             cameraOn:
               !opts?.routine && (liveCameraOn() || previewOpen() || !!recentViewImage(offRecord)),
