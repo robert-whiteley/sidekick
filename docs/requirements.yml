@@ -2341,6 +2341,7 @@ requirements:
     kind: process
     status: open
     evidence:
+      - 'PR #498'
       - 'doc: docs/BENCH.md'
       - 'test: __tests__/decide-offer-test.ts'
       - 'test: __tests__/bench-video-test.ts'
@@ -2354,6 +2355,7 @@ requirements:
     kind: process
     status: open
     evidence:
+      - 'PR #495'
       - 'file: package.json'
       - 'file: package-lock.json'
     note: 'The 13 high (@xmldom/xmldom <= 0.8.14 under @bacons/xcode) and the uuid and low minimatch ones are fixed by overrides and a patch update; this changes the native fingerprint of both platforms (config plugin package files are sources). glob (3) and minimatch (2) moderate under jest, jest-expo and the config plugins need glob 14 and minimatch 11 and stay open.'
