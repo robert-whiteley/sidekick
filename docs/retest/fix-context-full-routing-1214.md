@@ -1,0 +1,18 @@
+# Retest: full window while the camera is on, and two routing classes (14 Dec 2026)
+
+Jest and the decide bench are the proof for the code; these rows need the phone.
+
+1. **[DEVICE]** Open the live camera on a sign or a menu, wait for an exchange or two in the chat, then say
+   "Hey Sidekick, what does that say?" (or type it). Pass: the answer reads the camera; the log has no
+   `[decide] failed` and no "Not enough space left in the context window"; if the prompt was too big the log says
+   `the request did not fit beside the kept prompt; leaner`, and the answer still comes from look.
+2. **[DEVICE]** With a long chat going and the camera on, ask three different questions about what is in view,
+   then one about your own notes. Pass: no plain-answer fallback and no "Something went wrong" sentence; each goes
+   to the right tool.
+3. **[DEVICE]** Say or type "Switch off Wi-Fi until half past six this evening", then "Mute the ringer until noon".
+   Pass: the phone setting is changed (with the end time where the setting takes one); no "Set up this routine" card
+   appears and nothing is added under Settings → Routines. Then say "Turn off the ringer every night at ten": this
+   one is a routine and does show the card.
+4. **[DEVICE]** In a fresh chat (nothing asked yet), say or type "Bring me up to speed", then "While I was on the
+   train, fill me in". Pass: the notifications that came in are summarised in seconds, not a recap of the chat.
+   In a chat with a recent exchange, "Bring me up to speed on our chat" still recaps the chat.

@@ -1,0 +1,73 @@
+import { catchUpIsNotifications, oneOffStateIsSetting } from '../src/engine/decide-logic';
+
+const routine = { kind: 'do', tool: 'routine' } as const;
+const recap = { kind: 'do', tool: 'recap' } as const;
+const answer = { kind: 'answer' } as const;
+const setting = { kind: 'do', tool: 'phone_setting' };
+const missed = { kind: 'do', tool: 'missed' };
+
+describe('a one-off state change with an end time is a setting, not a routine', () => {
+  it.each([
+    'Switch off Wi-Fi until half past six this evening',
+    'Mute the ringer until noon',
+    'Turn off Bluetooth for the next two hours',
+    'Please silence my phone till 3pm',
+    'Could you turn on airplane mode overnight',
+  ])('%s', (q) => {
+    expect(oneOffStateIsSetting(routine, q)).toEqual(setting);
+  });
+
+  it.each([
+    'Turn off the ringer every night at ten',
+    'Silence my phone on weekdays until 9',
+    'Switch on silent mode whenever I get to the office',
+    'Mute my phone when a call comes from Sam until I say',
+    'Turn on the torch and tell me the weather until five',
+    'Remind me to switch off the oven until then',
+    'Read me the headlines at 8 tonight',
+  ])('stays a routine: %s', (q) => {
+    expect(oneOffStateIsSetting(routine, q)).toBe(routine);
+  });
+
+  it('only changes a routine pick', () => {
+    expect(oneOffStateIsSetting(answer, 'Mute the ringer until noon')).toBe(answer);
+  });
+});
+
+describe('a catch-up with no topic prefers the notifications summary', () => {
+  it.each(['Bring me up to speed', 'Fill me in', 'Catch us up please', 'What have I missed?'])(
+    'with no chat to recap: %s',
+    (q) => {
+      expect(catchUpIsNotifications(recap, q, false)).toEqual(missed);
+      expect(catchUpIsNotifications(answer, q, false)).toEqual(missed);
+    },
+  );
+
+  it('with a chat going, an evident away context still goes to the notifications', () => {
+    expect(
+      catchUpIsNotifications(recap, 'While I was on the plane, bring me up to speed', true),
+    ).toEqual(missed);
+    expect(catchUpIsNotifications(answer, "I'm back from lunch, catch me up", true)).toEqual(
+      missed,
+    );
+  });
+
+  it('with a chat going and nothing said of being away, the sorter stands', () => {
+    expect(catchUpIsNotifications(recap, 'Bring me up to speed', true)).toBe(recap);
+  });
+
+  it.each([
+    'Catch me up on the football',
+    'Bring me up to speed about the budget talks',
+    'Fill me in on our chat so far',
+    'Get me up at seven',
+    'Wake me up',
+  ])('a topic, or no catch-up, is left alone: %s', (q) => {
+    expect(catchUpIsNotifications(recap, q, false)).toBe(recap);
+  });
+
+  it('only changes a recap or an answer', () => {
+    const tool = { kind: 'do', tool: 'calendar' } as const;
+    expect(catchUpIsNotifications(tool, 'Bring me up to speed', false)).toBe(tool);
+  });
+});
