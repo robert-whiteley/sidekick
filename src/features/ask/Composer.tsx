@@ -1,17 +1,10 @@
 // ui-exception: the chat composer is a one-off rounded message field with round buttons, not a form field
-import {
-  type GestureResponderEvent,
-  Keyboard,
-  StyleSheet,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { type GestureResponderEvent, Keyboard, StyleSheet, TextInput, View } from 'react-native';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 
 import { t } from '@/i18n';
 import { AppText, radius, space, Tappable, TOUCH, type as typeScale } from '@/ui';
-import { growMaxHeight, isMultiLine } from '@/ui/input-height';
+import { growMaxHeight, isMultiLine, useFontScale } from '@/ui/input-height';
 
 import type { Point } from './chat-logic';
 import { Icon } from './Icon';
@@ -200,7 +193,7 @@ export function Composer({
   useEffect(() => blurWhenKeyboardHides(Keyboard, () => input.current), []);
   const size = composerSizes(large);
   // The field grows with the text up to six lines at the phone's font size, then scrolls.
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useFontScale();
   const maxHeight = growMaxHeight(6, typeScale.chat.lineHeight, fontScale, space.sm * 2);
   const [multi, setMulti] = useState(false);
   const circle = (d: number) => ({ width: d, height: d, borderRadius: d / 2 });

@@ -24,3 +24,8 @@ export function useGrowMaxHeight(lines: number, lineHeight: number, padding: num
   const { fontScale } = useWindowDimensions();
   return growMaxHeight(lines, lineHeight, fontScale, padding);
 }
+
+/** The phone's font scale (system text size). */
+export function useFontScale() {
+  return useWindowDimensions().fontScale;
+}
