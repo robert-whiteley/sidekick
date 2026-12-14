@@ -4184,3 +4184,108 @@ requirements:
     evidence:
       - 'file: bench/llm/expect.ts'
     note: 'Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
+  # ---------------------------------------------------------------- ledger gap pass (14 Dec 2026)
+  - id: proc-single-final-message
+    req: 'Work to the end and give one message when everything is done and local phone work is needed; no messages in pieces, no approvals asked one by one during the work'
+    source: '2026-12-13T16:51 (owner: "I told you to give me a single message at the end when everything is done. Otherwise, it''s too much for me to read in multiple messages.")'
+    kind: process
+    status: open
+    note: 'Behavioural, like proc-no-asking-parallel. The agent rules file says never to stop to ask and to end with one short report; nothing enforces it.'
+  - id: rel-builds-run-without-claude
+    req: 'A build or store submission that has been sent carries on and completes by itself on GitHub whether or not Claude has usage left; no step depends on a live Claude session'
+    source: '2026-12-10T10:42 and 10:45 (owner: "if Claude has sent it to build, then it just carries on, regardless of if Claude has credits left")'
+    kind: release
+    status: done
+    evidence:
+      - 'file: .github/workflows/release.yml'
+      - 'file: scripts/asc-submit.mjs'
+      - 'test: __tests__/requirements-check-test.ts'
+    note: 'Release, Play rollout and the App Store follow-up are GitHub workflows with repository secrets (rel-one-script, rel-no-eas-cloud-builds), so they run without a session.'
+  - id: rel-no-nightly-releases
+    req: 'No automatic frequent or nightly releases; a release is only made when the owner says build'
+    source: '2026-12-10T10:45'
+    kind: release
+    status: declined-by-owner
+    quote: "No, I don't want automatic frequent releases like that."
+  - id: app-owner-voice-learned
+    req: "The owner's voice is learned automatically from use (no enrolment step) and used to tell the owner from other speakers, to allow barge-in by the owner only and to keep the app's own speech out of what it hears"
+    source: '2026-12-10T12:20 (owner: "should it work that out automatically from when the user first starts using the app?")'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/owner-voice-test.ts'
+      - 'test: __tests__/speaker-test.ts'
+      - 'test: __tests__/voice-chat-test.ts'
+    note: 'ownerCentroid in src/memory/voices.ts builds the owner voice from the most heard speaker; devtest-barge-in-voice and voice-owner-short-clips cover the phone side.'
+  - id: research-offline-search-index
+    req: 'Answer whether an open-source search index of the most popular sites can live in the app and sync, and whether the app can search the web and read results without leaving it; record the honest design (reference packs, curated openly licensed index, live keyless sources, in-app page reading)'
+    source: '2026-12-13T15:41 and 15:49 (owner)'
+    kind: app
+    status: done
+    evidence:
+      - 'doc: docs/research/offline-search.md'
+      - 'doc: docs/decisions/0014-google-or-duckduckgo-for-search.md'
+      - 'test: __tests__/expect-doc-test.ts'
+    note: 'Phases 1 to 4 of that note are the next items below; reading a result page inside the app is app-read-any-link.'
+  - id: research-klara-and-peers
+    req: 'Research Klara and similar apps and assistants (screen memory, capture inboxes, catch-me-up, Moto AI, Essential Space, Rewind, Recall, Samsung, Gemini) and build every useful general feature that needs no store-restricted access; keep a ranked list'
+    source: '2026-12-13T15:30, 15:41 and 15:49 (owner)'
+    kind: app
+    status: done
+    evidence:
+      - 'doc: docs/research/competitor-features-2026.md'
+      - 'doc: docs/research/oss-capabilities.md'
+      - 'doc: docs/research/accessibility-service.md'
+    note: 'Built from the ranking: capture inbox, catch me up, news hub, trending, offline Wikipedia and dictionary packs, code sandbox, pre-meeting brief, screen text service (flagged). The rest is tracked below as open items.'
+  - id: app-offline-maps
+    req: 'Maps work with no signal: an offline maps app (Organic Maps, CoMaps, OsmAnd) takes the geo: hand-off when installed, and with none installed and no signal the reply names one instead of a dead web link'
+    source: '2026-12-13T15:49 (owner: "offline maps and translation for example are general purpose, so are useful")'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/integrations/extras.ts'
+      - 'test: __tests__/offline-handoff-test.ts'
+    device: 'docs/retest/ledger-gaps.md: 1.'
+    note: 'Step 1 of oss-capabilities item 4 (hand-off). Own routing with Valhalla on region tiles is app-offline-routing.'
+  - id: app-offline-routing
+    req: 'Own offline routing and places search on the phone from region packs (Valhalla on OpenStreetMap tiles, GeoNames and Overture places), for directions, distances, cafes near me and opening hours with no signal'
+    source: '2026-12-13T15:49'
+    kind: app
+    status: open
+    note: 'Large (a native routing engine, per-country packs built in CI); oss-capabilities items 4 and 5. Not started. Needs a pack build workflow and a size decision before it is worth the storage.'
+  - id: app-translation-bergamot
+    req: 'Fast offline translation packs for the most used language pairs (Bergamot, MPL-2.0, about 10 times faster than Gemma), Gemma kept for the rest'
+    source: '2026-12-13T15:49'
+    kind: app
+    status: open
+    note: 'ADR 0006 held it back: needs a native engine on both platforms and about 40 MB per language. Do it only if the Gemma translation turn proves too slow on a phone (app-interpreter-latency).'
+  - id: app-reference-packs-more
+    req: 'More offline reference packs beyond Wikipedia openings and the dictionary: Wikivoyage (travel), selected Stack Exchange sites, other-language Wikipedia leads, with attribution and a licence per pack'
+    source: '2026-12-13T15:41'
+    kind: app
+    status: open
+    note: 'offline-search.md phase 1; the pack pipeline (scripts/build-encyclopedia.py, app-wikipedia-pack) is the pattern. Not started.'
+  - id: app-curated-web-index
+    req: 'A curated, openly licensed "reference web" index (government health, docs, open textbooks) searchable offline and refreshed monthly'
+    source: '2026-12-13T15:41 (owner: "top 100,000 websites indexed, sync once a day")'
+    kind: app
+    status: open
+    note: 'offline-search.md phase 2. Needs the owner to approve the domain list and a takedown route (legal review) before any build; hourly or daily sync of a whole-web index was judged not feasible on a phone.'
+  - id: app-imap-mail
+    req: "Read, search, summarise and draft mail from the user's own mailbox over IMAP and SMTP (app password or the provider's OAuth); credentials and mail stay on the phone"
+    source: '2026-12-13T15:49 (owner: implement every useful general feature)'
+    kind: app
+    status: open
+    note: "competitor-features item 10 (M to L). Not started; needs the user's own host on the network list at run time (user-typed)."
+  - id: app-triggers-when-arrives
+    req: 'Tasks and routines can start on an event, not only a time or place: a new text, a notification matching what the user described, a charger plugged in'
+    source: '2026-12-13T15:49 (owner: implement every useful general feature)'
+    kind: app
+    status: open
+    note: 'competitor-features item 11. Notifications and geofences are local; routines exist for time and place (app-v2-routines-router-location).'
+  - id: app-receipts-to-rows
+    req: 'Photos of receipts and documents become rows in a sheet or calendar entries: OCR, then the model fills a fixed JSON schema'
+    source: '2026-12-13T15:49 (owner: implement every useful general feature)'
+    kind: app
+    status: open
+    note: 'competitor-features item 12. Several receipt photos into a sheet works emergently through app-make-files; the class is not measured or bench-covered yet.'
