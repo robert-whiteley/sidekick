@@ -4451,3 +4451,29 @@ Three tools read with a request, not in the kept sorter prompt: `receipt_rows` (
 | fill                                          | 473/567 right after the retry | 481/576                  | see the PR               |
 
 The first run missed trigger requests (sent to reminder, email or texts), a question about a receipt (sent to receipt_rows) and mail asked as "messages" (sent to read_messages). The routine line (kept prompt, +64 characters) now names things that arrive or happen, the receipt line says it is for adding to a sheet, and the mailbox line says mail, not texts; trigger and mail misses stay in 7 of the 21 cases, so those are not claimed. The emulator run showed a real model sending "when a notification about my parcel arrives, read it out" to texts, answered "I can't read your texts or notifications yet" (the notification-access note), which is what the routine would also need. Nothing in the unchanged cases dropped.
+
+### Blind round 14 Dec: advice, language and long-input lines
+
+The answer prompt (BASE) gained two sentences (a question in another language is answered in it;
+an everyday problem gets concrete steps, safest first, a stated default instead of a question, no
+invented specifics): the Android prompt went from 1,380 to 1,626 characters and the iPhone one to
+1,863 (prompt budgets in `__tests__/prompt-sizes-test.ts` raised to 1,640 and 1,880). The
+translate tool's `text` argument and the translation prompt ask for only the phrase meant for the
+other person. Long messages (over 1,500 characters) get a summary-of-actions line and are cut to
+3,200 characters (answer) or 1,600 (arguments); a fill reply cut by the token limit is closed by
+code. Model benches, branch against main in the same window (14 Dec, runs 49387622929 and
+49387628160, CPU runner):
+
+| bench   | branch                                 | main                                   |
+| ------- | -------------------------------------- | -------------------------------------- |
+| decide  | 253/289, held out 48/56                | 252/289, held out 48/56                |
+| expect  | 150/177, held out 27/31                | 146/177, held out 25/31                |
+| fill    | 507/577 after the retry, 503 first try | 507/577 after the retry, 503 first try |
+| context | part 1/4 crashed on both (below)       | part 1/4 crashed on both               |
+
+The context bench could not be scored on either: its part 1 fails on main with `TypeError: Cannot
+read properties of undefined (reading 'length')` at `src/engine/devices-logic.ts:39` (`listInputs`
+called from `app-settings.ts` `currentValue`, a device list the bench does not stub), unrelated to
+this change. Parts 2 to 4 ran on both and passed their jobs. The new `[long]` log line prints the
+length of a long message, the prompt kept, the time to first text and the total, to measure the
+latency on a phone (retest row 3).
