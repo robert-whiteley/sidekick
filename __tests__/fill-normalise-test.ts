@@ -35,7 +35,8 @@ describe('fill: a call the schema can repair itself', () => {
   });
 
   it('the retry example for look does not show earlier as true', () => {
-    expect(requiredExample(toolByName('look')!)).toMatch(/"earlier": false/);
+    // earlier is optional since the tense default moved into code; the example may omit it.
+    expect(requiredExample(toolByName('look')!)).not.toMatch(/"earlier": true/);
   });
 });
 
