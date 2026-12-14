@@ -50,4 +50,22 @@ class VolumeShutterTest {
     VolumeShutter.enable(false)
     assertFalse(VolumeShutter.onKey(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.ACTION_DOWN, 0))
   }
+
+  @Test
+  fun aModalWindowPassesOnOnlyTheKeysTheCameraDoesNotTake() {
+    var shots = 0
+    var passed = 0
+    VolumeShutter.listener = { _, _ -> shots++ }
+    val window = { passed++; true }
+    // Camera closed: the Modal window handles every key itself (the volume changes).
+    VolumeShutter.takeOrPass(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.ACTION_DOWN, 0, window)
+    assertEquals(1, passed)
+    // Camera open: a volume key is a shot and never reaches the window; other keys still do.
+    VolumeShutter.enable(true)
+    assertTrue(VolumeShutter.takeOrPass(KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.ACTION_DOWN, 0, window))
+    assertTrue(VolumeShutter.takeOrPass(KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.ACTION_UP, 0, window))
+    VolumeShutter.takeOrPass(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_UP, 0, window)
+    assertEquals(1, shots)
+    assertEquals(2, passed)
+  }
 }

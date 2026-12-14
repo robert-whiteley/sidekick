@@ -6,7 +6,7 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
-import { errorLabel } from './log';
+import { isContextFull, tokensOf } from './conversation';
 import { isMoneyConversion } from '@/web/currency-logic';
 import { askLlm, SHORT_PROMPT_WHEN_COLD, sidePromptCold, sidePromptState } from './llm';
 import {
@@ -26,8 +26,13 @@ import {
   parseClassify,
   photoEditNotPicture,
   switchNotReminder,
+  oneOffStateIsSetting,
+  catchUpIsNotifications,
   forgetSpanIsSetting,
   chartIsFile,
+  sortBudgetTokens,
+  SORT_LEVELS,
+  type SortLevel,
   cameraSettingIsPhotoEdit,
   parseDeleteKind,
   parseReply,
@@ -186,7 +191,6 @@ export async function decideRequest(
   // Sorted as if no card waited: the card's pass said the request is about something else.
   // [heard]: the heard line, when ignore is offered for this sort.
   const sort = async (previous: { q: string; a: string } | undefined, heard: Heard | undefined) => {
-    const prompt = sortPrompt(previous, heard, true);
     const ask = (p: string) =>
       askLlm(p, null, () => {}, {
         system: cold ? coldSorterSystem(kept) : keptSystem,
@@ -196,29 +200,37 @@ export async function decideRequest(
         cacheSystem: !cold,
         pass: 'sorter',
       });
-    // The kept prompt fills most of the model's context; a request that brings the last exchange
-    // and the list of recent things can overflow what is left ("Prefill input length exceeds
-    // available state entries (remaining capacity: 371)", Pixel 5, 14 Dec: "delete my to-do"
-    // was answered plainly). It is sorted again on its own words, never dropped to an answer.
-    try {
-      return { text: (await ask(prompt)).text, prompt, ask };
-    } catch (e) {
-      if (!contextFull(e)) throw e;
-      console.log(
-        '[decide] the request did not fit beside the kept prompt; sorted without the last exchange',
-      );
-      const short = sortPrompt(undefined, heard, false);
-      return { text: (await ask(short)).text, prompt: short, ask };
+    // The kept prompt fills most of the model's context (~3,700 of 4,096 tokens), so what is
+    // left (~370) is budgeted before the call: the camera's state, the last exchange and the list
+    // of recent things are dropped, newest context last, until the request fits (sortLevels).
+    // Seen on the Pixel 5: "Not enough space left in the context window ... 3722 + 391 >= 4096"
+    // with the camera on, and "Prefill input length exceeds available state entries (remaining
+    // capacity: 371)" on "delete my to-do". A runtime that still says it is full (the estimate
+    // is by characters) is asked again one level leaner, never dropped to an answer.
+    const system = cold ? coldSorterSystem(kept) : keptSystem;
+    const budget = sortBudgetTokens(system.length);
+    const levels = SORT_LEVELS;
+    let level = levels.findIndex((l) => tokensOf(sortPrompt(previous, heard, l).length) <= budget);
+    if (level < 0) level = levels.length - 1;
+    for (;;) {
+      const prompt = sortPrompt(previous, heard, levels[level]);
+      try {
+        return { text: (await ask(prompt)).text, prompt, ask };
+      } catch (e) {
+        if (!contextFull(e) || level >= levels.length - 1) throw e;
+        console.log('[decide] the request did not fit beside the kept prompt; sorted leaner');
+        level++;
+      }
     }
   };
   const sortPrompt = (
     previous: { q: string; a: string } | undefined,
     heard: Heard | undefined,
-    withRecent: boolean,
+    lvl: SortLevel,
   ) =>
     decidePrompt(
-      question,
-      previous,
+      lvl.clip && question.length > lvl.clip ? `${question.slice(0, lvl.clip)}…` : question,
+      lvl.previous ? previous : undefined,
       opts.photo,
       opts.file,
       !!opts.device?.screen && !!opts.photo,
@@ -226,15 +238,15 @@ export async function decideRequest(
       !!opts.device?.cameraOn,
       heard,
       false,
-      opts.device?.view,
-      opts.device?.captions,
+      lvl.view ? opts.device?.view : undefined,
+      lvl.view ? opts.device?.captions : undefined,
       // The list of recent things goes with a reply to the chat's last exchange only, like the
       // exchange itself: the reply pass has said whether the request needs what came before. On a
       // request of its own the list pulled the sorter off ("Turn on online lookup" after an answer
       // went to lookup, "Delete everything from the last hour" to timer: the emulator flows
       // settings_by_voice and delete_confirm, from 8 Dec on). A "that" with no exchange before it
       // (the chat idle for long) is read with the list, as there is no reply pass then.
-      withRecent && (!opts.previous || previous) ? opts.recent : undefined,
+      lvl.recent && (!opts.previous || previous) ? opts.recent : undefined,
     );
   const sortWith = async (
     previous: { q: string; a: string } | undefined,
@@ -355,6 +367,10 @@ export async function decideRequest(
   }
   r.decision = photoEditNotPicture(r.decision, question, !!opts.photo);
   r.decision = switchNotReminder(r.decision, question);
+  if (now.some((t) => t.name === 'phone_setting'))
+    r.decision = oneOffStateIsSetting(r.decision, question);
+  if (!follow && now.some((t) => t.name === 'missed'))
+    r.decision = catchUpIsNotifications(r.decision, question, !!opts.previous);
   if (!follow) r.decision = forgetSpanIsSetting(r.decision, question, new Date());
   const chart = chartIsFile(r.decision, question);
   if (chart !== r.decision && now.some((t) => t.name === 'save_as')) r.decision = chart;
@@ -373,9 +389,9 @@ export async function decideRequest(
 }
 
 /**
- * The model's context was full: the prompt did not fit beside what is already read in (LiteRT-LM:
- * "Prefill input length exceeds available state entries").
+ * The model's context was full: the prompt did not fit beside what is already read in. Every
+ * wording of it counts (conversation.ts isContextFull).
  */
 export function contextFull(e: unknown): boolean {
-  return /exceeds available state entries|remaining capacity/i.test(errorLabel(e));
+  return isContextFull(e);
 }

@@ -29,6 +29,7 @@ import {
   fillPrompt,
   fillRetryPrompt,
   withFirstArgs,
+  repairArgs,
   parseFillReply,
   splitSharedContact,
   rangePrompt,
@@ -1155,7 +1156,7 @@ async function toolOutcome(
     case 'last_photo':
       return { kind: 'answer', lastPhoto: true };
     case 'look': {
-      const look = lookArgs(a);
+      const look = lookArgs(repairArgs('look', question, a));
       // A measure over the camera's whole range (how long, how many times): the scan, not one look.
       if (look.measure && look.thing)
         return {
@@ -1589,7 +1590,9 @@ export async function fillTool(
       if (split) call.args = split;
     }
     const v = validateCall(call, [spec]);
-    return v.ok ? { reply, args: v.args } : { reply, error: v.error, args: call.args };
+    return v.ok
+      ? { reply, args: repairArgs(tool, question, v.args) }
+      : { reply, error: v.error, args: call.args };
   };
   let r = await tryOnce(prompt);
   // A subject that is only "it" with no exchange before it to say what: not asked again, the
@@ -1610,7 +1613,9 @@ export async function fillTool(
     } else if (first) {
       const merged = withFirstArgs(spec, first, r.args);
       const v = validateCall({ tool, args: merged }, [spec]);
-      r = v.ok ? { reply: r.reply, args: v.args } : { ...r, args: merged };
+      r = v.ok
+        ? { reply: r.reply, args: repairArgs(tool, question, v.args) }
+        : { ...r, args: merged };
     }
   }
   const ms = Date.now() - t0;

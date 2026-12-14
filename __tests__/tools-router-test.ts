@@ -871,13 +871,31 @@ test('the retry keeps the arguments the first reply had right', () => {
   });
 });
 
-test('fillTool: a look whose first reply left out `earlier` keeps `thing` after the retry', async () => {
-  const replies = ['{"thing": "gates", "count": true}', '{"earlier": true}'];
-  const r = await fillTool('How many gates did I pass?', 'look', {
-    ask: async () => replies.shift() ?? '',
+test('fillTool: a look that leaves out `earlier` is never refused: one pass, `earlier` from the other arguments and the tense', async () => {
+  let asked = 0;
+  const ask = (reply: string) => async () => {
+    asked++;
+    return reply;
+  };
+  const past = await fillTool('How many gates did I pass?', 'look', {
+    ask: ask('{"thing": "gates", "count": true}'),
   });
-  expect(r?.args).toEqual({ thing: 'gates', count: true, earlier: true });
-  expect(r?.error).toBeUndefined();
+  expect(past?.args).toEqual({ thing: 'gates', count: true, earlier: true });
+  expect(past?.error).toBeUndefined();
+  const now = await fillTool('What does this sign say?', 'look', {
+    ask: ask('{"thing": "sign"}'),
+  });
+  expect(now?.args).toEqual({ thing: 'sign', earlier: false });
+  const timed = await fillTool('Anything on the table', 'look', {
+    ask: ask('{"thing": "table", "when": "this morning"}'),
+  });
+  expect(timed?.args.earlier).toBe(true);
+  // The model's own value wins over the tense.
+  const kept = await fillTool('What was that sign?', 'look', {
+    ask: ask('{"thing": "sign", "earlier": false}'),
+  });
+  expect(kept?.args.earlier).toBe(false);
+  expect(asked).toBe(4);
 });
 
 describe('answers from the phone (h2h R10, R11, R13, R01, R06)', () => {

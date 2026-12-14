@@ -384,6 +384,34 @@ test('the model saying its chat is full is recognised', () => {
   expect(isContextFull(new Error('Model not loaded'))).toBe(false);
 });
 
+test.each([
+  // Every shape the runtime's own library has for a full window (strings of liblitert-lm 0.20).
+  'Status Code: 9. Message: Not enough space left in the context window for the input: 3722 + 391 >= 4096',
+  'Prefill input length exceeds available state entries (remaining capacity: 371).',
+  'Input token ids are too long. Exceeding the maximum number of tokens allowed: 4096',
+  'Reached maximum number of tokens.',
+  'Max number of tokens reached, the context window is full.',
+  'Required tokens (4300) exceeds max_num_tokens (4096)',
+  'Prefill length (4200) exceeds max sequence length (4096)',
+  'Input (4200) exceeds cache capacity (4096)',
+  'Sequence (4300) exceeds the KV cache size (4096)',
+  'Status Code: 13. Message: Task failed with state: 5',
+  // A reworded one is still read by its numbers.
+  'No room for the prompt: 3900 + 400 >= 4096',
+])('a full window is recognised: %s', (said) => {
+  expect(isContextFull(new Error(said))).toBe(true);
+  expect(isContextFull(said)).toBe(true);
+});
+
+test.each([
+  'Model not loaded',
+  'Task failed with state: 8',
+  'Status Code: 13. Message: GPU executor failed',
+  'Chunk 3 + 4 >= 2',
+])('another failure is not a full window: %s', (said) => {
+  expect(isContextFull(new Error(said))).toBe(false);
+});
+
 test('a paste too long for the model keeps its start and end', () => {
   expect(fitQuestion('short')).toBe('short');
   const long = `BEGIN ${'word '.repeat(5000)} FINISH`;
