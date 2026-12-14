@@ -698,6 +698,19 @@ describe('running a tool', () => {
     jest.mocked(planTelephony).mockResolvedValue(null);
     expect((await runTool('texts', {}, 'any texts?', quiet, NOW))?.kind).toBe('reply');
   });
+  it('the request\u2019s own words are not a person to filter the calls by (h2h S14)', async () => {
+    jest.mocked(planTelephony).mockResolvedValue({ kind: 'reply', text: 'x' } as never);
+    await runTool('calls', { from: 'who just called me' }, 'Who just called me?', quiet, NOW);
+    expect(planTelephony).toHaveBeenLastCalledWith(
+      { type: 'calls', name: null, missed: false, range: null },
+      NOW,
+    );
+    await runTool('calls', { from: 'Sam' }, 'Did Sam call?', quiet, NOW);
+    expect(planTelephony).toHaveBeenLastCalledWith(
+      { type: 'calls', name: 'Sam', missed: false, range: null },
+      NOW,
+    );
+  });
 });
 
 describe('filling one tool', () => {
@@ -957,6 +970,23 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
     expect(await splitSharedContact({ to: 'Sam Lee', text: 'hi' }, count)).toBeNull();
     expect(await splitSharedContact({ to: 'Sam', with_contact: 'Priya' }, count)).toBeNull();
     expect(await splitSharedContact({ to: 'Sam Nobody' }, count)).toBeNull();
+  });
+  it('a text that only names a contact\u2019s number gets that contact as with_contact (h2h D16)', async () => {
+    const names = ['sam lee', 'priya shah'];
+    const count = async (n: string) => names.filter((c) => c.includes(n.toLowerCase())).length;
+    expect(await splitSharedContact({ to: 'Sam Lee', text: 'Priya\u2019s number' }, count)).toEqual(
+      { to: 'Sam Lee', text: 'Priya\u2019s number', with_contact: 'Priya' },
+    );
+    expect(await splitSharedContact({ to: 'Sam Lee', text: "Priya's phone" }, count)).toMatchObject(
+      {
+        with_contact: 'Priya',
+      },
+    );
+    // Not a contact, or other words around it: left as written.
+    expect(await splitSharedContact({ to: 'Sam Lee', text: "Zed's number" }, count)).toBeNull();
+    expect(
+      await splitSharedContact({ to: 'Sam Lee', text: "I'm at Priya's number 5 today" }, count),
+    ).toBeNull();
   });
   it('a video ask to make_picture says plainly it cannot, and offers a picture', async () => {
     const out = await runTool(

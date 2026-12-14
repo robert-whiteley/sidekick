@@ -638,8 +638,25 @@ export async function askWithLookup<T extends Asked>(
   // The offline packs read files on the phone: they can answer with Online lookup off.
   const local = !!deps.packs?.ready();
   const canLook = deps.enabled() || local;
-  if (photo || (!opts.force && !mayLookup) || (opts.force && !canLook))
-    return { ...(await ask(build(''), onText)), web: [] };
+  if (photo || (!opts.force && !mayLookup) || (opts.force && !canLook)) {
+    if (photo || opts.force) return { ...(await ask(build(''), onText)), web: [] };
+    // A plain answer the model still wrote as LOOKUP (the chat's earlier turns taught it, h2h
+    // W11 showed the bare word): never shown; looked up when that can be, else said as such.
+    const plain = await ask(build(''), holdBack(onText, ['LOOKUP']), { undoable: true });
+    if (!requestsLookup(plain.text)) {
+      onText(plain.text);
+      return { ...plain, web: [] };
+    }
+    deps.undoLast?.();
+    if (!canLook) {
+      onText(LOOKUP_OFF_REPLY);
+      return { ...plain, text: LOOKUP_OFF_REPLY, web: [], offAsked: true };
+    }
+    return askWithLookup(question, photo, build, ask, onText, deps, previous, onStatus, {
+      ...opts,
+      force: true,
+    });
+  }
   /** The reply that asked for a lookup (undone), kept for when there turns out to be none. */
   let unsure: T | undefined;
   if (mayLookup) {

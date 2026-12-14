@@ -438,6 +438,19 @@ async function askWhichContact(
 }
 
 /**
+ * The person a call or text list is for. The model sometimes writes the request's own words as
+ * the person ("who just called me", emulator h2h S14: "No calls from who just called me"): a
+ * name that is no contact, has no capital letter and no digit is not a person, so the list is
+ * not narrowed by it.
+ */
+async function personFilter(from: string): Promise<string | null> {
+  if (!from) return null;
+  if (/\d/.test(from) || /\p{Lu}/u.test(from)) return from;
+  const n = (await findContacts(from).catch(() => [])).length;
+  return n > 0 ? from : null;
+}
+
+/**
  * "Text Sam Priya's number": the contact the model named is looked up and the number (or the
  * email, with no number) goes after its words. Left as the model wrote it when nobody is found.
  */
@@ -711,7 +724,7 @@ async function toolOutcome(
       // A question to answer from them: their rows go to the answer (the model finds it).
       if (name === 'texts' && str(a.about).trim()) return phoneAnswer();
       const range = str(a.when) ? parseTimeRangeRules(str(a.when), now) : null;
-      const who = str(a.from) || null;
+      const who = await personFilter(str(a.from));
       const p = await planTelephony(
         name === 'texts'
           ? { type: 'texts', name: who, last: a.last === true, unread: a.unread === true, range }

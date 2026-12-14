@@ -601,7 +601,7 @@ const COLD_GLOSS: Record<string, string> = {
   call_back: 'phone back who called',
   event: 'add an appointment to my calendar',
   reminder: 'remind me at a time, or a to-do',
-  todo_list: 'my to-do and reminders list: read, add, tick off, change or delete one',
+  todo_list: 'my to-do and reminders list: read back, add, tick off, change or delete one',
   routine: 'you tell me or do something for me at a time, or again and again; my routines',
   alarm: 'alarm clock at a clock time (wake me), or turn alarms off',
   timer: 'countdown timer for a length of time; cancel my timers',
@@ -615,7 +615,8 @@ const COLD_GLOSS: Record<string, string> = {
   play: 'play music, a podcast or a video',
   media: "pause, skip, stop, jump forward or back seconds, what's playing",
   run_automation: 'run my Shortcuts shortcut or Tasker task',
-  phone_setting: "torch, volume, do not disturb, brightness, the phone's settings pages",
+  phone_setting:
+    "torch, volume, do not disturb (also until a time), brightness, the phone's settings pages",
   phone_info:
     'battery, storage, memory, screen time; is Bluetooth, Wi-Fi or another phone setting on',
   health: 'my sleep, steps, heart rate, workouts',
@@ -634,7 +635,7 @@ const COLD_GLOSS: Record<string, string> = {
   missed: 'my unread notifications; clear or snooze them',
   feedback: 'a complaint, bug or wish about Sidekick',
   calculate: 'work out a sum',
-  convert: 'convert units',
+  convert: 'convert units or money',
   date: 'dates I give: weekday of a date, days until, leap years (not which days are holidays)',
   time_in: 'the time in another place, or a clock time converted between places',
   holidays: 'which days are public and bank holidays, and the next one (worked out on the phone)',
