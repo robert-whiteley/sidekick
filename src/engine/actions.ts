@@ -143,7 +143,9 @@ class Drafts {
   cancel(id: string) {
     stopAutoSend(id);
     const d = this.get(id);
-    if (d && (d.status === 'draft' || d.status === 'queued')) {
+    // A failed one too: its card still offers Cancel next to Send again (Pixel 5, 14 Dec: the tap did
+    // nothing).
+    if (d && (d.status === 'draft' || d.status === 'queued' || d.status === 'failed')) {
       if (d.status === 'queued') void outbox.remove(id).catch(() => {});
       if (d.scheduledAt) void sendNotifier?.cancel(id).catch(() => {});
       const cancelled = { ...d, status: 'cancelled' } as Draft;
