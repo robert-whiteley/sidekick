@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# (Tried from a blind-test/ branch before it was on main.)
 # The breaker (docs/BLIND-TESTING.md): tries to crash or hang the installed app by vectors that need
 # no knowledge of it, on an emulator only (ANDROID_SERIAL, default emulator-5554: never a phone).
 # No model, no app code, no case text. Always exits 0: what it finds is advice, never a gate.
