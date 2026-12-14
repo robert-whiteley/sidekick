@@ -641,6 +641,89 @@ class TurnEnd(
 }
 
 /**
+ * Whether sentences handed to the phone's voice have been waiting for a report so long that none
+ * is coming (pure logic). One lost callback otherwise leaves Sidekick "speaking" for good.
+ */
+object VoiceStuck {
+  /** A sentence is a few seconds; this is far past the longest one. */
+  const val LIMIT_MS = 30_000L
+
+  fun stuck(pending: Int, changedAtMs: Long, nowMs: Long, limitMs: Long): Boolean =
+    pending > 0 && nowMs - changedAtMs > limitMs
+}
+
+/**
+ * A stretch of speech in the reply window that the main VAD never turned into a line, found by
+ * the speech probability alone (pure logic, fed one probability per chunk). The line was lost
+ * with no log at three gates in turn (the VAD's minimum, Smart Turn's verdict, the queue that
+ * carries the verdict); this one does not depend on any of them. A burst of at least
+ * [minSpeechMs] of speech followed by [settleMs] of quiet (the VAD's own silence limit plus a
+ * margin for it to close its segment first) with no line cut for it ends as [Ended] with
+ * `covered` false, and the caller cuts the line from what the mic heard.
+ */
+class SpeechBurst(
+  private val minSpeechMs: Int = TurnEnd.MIN_SPEECH_MS,
+  private val settleMs: Int = TurnEnd.LIMIT_MS + SETTLE_MARGIN_MS,
+  private val chunkMs: Int = BargeIn.CHUNK_MS,
+) {
+  /** [spanMs]: from the first speech chunk to the end of the quiet; [covered]: a line was cut for it. */
+  data class Ended(val spanMs: Int, val speechMs: Int, val covered: Boolean) {
+    /** Long enough to be a word, and nothing cut it: the caller makes the line. */
+    val missed: Boolean get() = !covered && speechMs >= MIN_MISSED_MS
+    val minMs: Int get() = MIN_MISSED_MS
+  }
+
+  private var active = false
+  private var spanMs = 0
+  private var speechMs = 0
+  private var quietMs = 0
+  private var covered = false
+  /** True for the chunk on which a burst began (for the log). */
+  var began = false
+    private set
+
+  /** One chunk's speech probability; [lineCut]: the VAD (or Smart Turn) gave a line this chunk. */
+  fun feed(speechProbability: Float, lineCut: Boolean): Ended? {
+    began = false
+    if (lineCut && active) covered = true
+    if (!active && speechProbability < TurnEnd.SPEECH) return null
+    if (!active) {
+      active = true
+      began = true
+      covered = lineCut
+    }
+    spanMs += chunkMs
+    when {
+      speechProbability >= TurnEnd.SPEECH -> {
+        speechMs += chunkMs
+        quietMs = 0
+      }
+      speechProbability < TurnEnd.QUIET || quietMs > 0 -> quietMs += chunkMs
+    }
+    if (quietMs < settleMs) return null
+    val ended = Ended(spanMs, speechMs, covered)
+    reset()
+    return ended
+  }
+
+  fun reset() {
+    active = false
+    spanMs = 0
+    speechMs = 0
+    quietMs = 0
+    covered = false
+    began = false
+  }
+
+  companion object {
+    /** After the VAD's own silence limit, so its segment is out first. */
+    const val SETTLE_MARGIN_MS = 192
+    /** Speech this long is a word (the VAD's minimum). */
+    const val MIN_MISSED_MS = TurnEnd.MIN_SPEECH_MS
+  }
+}
+
+/**
  * What a Smart Turn verdict does (pure logic). The turn is finished when Smart Turn says so and
  * the pause is still going: if the main VAD holds a segment it is flushed ([How.FLUSH]); if it
  * holds none (vc24: a short "Yes." on the call input, Speak answers off, never opened a segment

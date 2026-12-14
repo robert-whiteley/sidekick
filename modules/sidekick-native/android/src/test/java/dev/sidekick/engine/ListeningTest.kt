@@ -781,3 +781,74 @@ class PreRollAfterWakeTest {
     assertEquals(11 * sec - max, PreRoll.startAfterWake(11 * sec, 0, max, 11 * sec - 3_200, wakeMax))
   }
 }
+
+class SpeechBurstTest {
+  private fun SpeechBurst.run(chunks: Int, p: Float, lineCut: Boolean = false): List<SpeechBurst.Ended> =
+    (1..chunks).mapNotNull { feed(p, lineCut) }
+
+  @Test
+  fun aWordOfTwoTenthsThatNoLineCameOfIsFoundAfterTheVadsSilence() {
+    val b = SpeechBurst()
+    assertTrue(b.run(7, 0.9f).isEmpty()) // 224 ms of "Yes."
+    // Not before the VAD's own silence limit and its margin have passed.
+    assertTrue(b.run(23, 0.1f).isEmpty())
+    val ended = b.run(2, 0.1f).single()
+    assertTrue(ended.missed)
+    assertEquals(224, ended.speechMs)
+  }
+
+  @Test
+  fun speechThatAlreadyGotItsLineIsNotCutAgain() {
+    val b = SpeechBurst()
+    b.run(7, 0.9f)
+    assertTrue(b.feed(0.1f, lineCut = true) == null)
+    val ended = b.run(30, 0.1f).single()
+    assertTrue(ended.covered)
+    assertFalse(ended.missed)
+  }
+
+  @Test
+  fun aBlipUnderTheMinimumIsNotAWord() {
+    val b = SpeechBurst()
+    b.run(3, 0.9f) // 96 ms
+    val ended = b.run(30, 0.1f).single()
+    assertFalse(ended.missed)
+  }
+
+  @Test
+  fun aPauseInsideASentenceDoesNotEndTheBurst() {
+    val b = SpeechBurst()
+    b.run(10, 0.9f)
+    assertTrue(b.run(15, 0.1f).isEmpty()) // 480 ms of quiet, then speech again
+    assertTrue(b.run(10, 0.9f).isEmpty())
+    val ended = b.run(30, 0.1f).single()
+    assertEquals(640, ended.speechMs)
+  }
+
+  @Test
+  fun quietBeforeAnySpeechIsNothing() {
+    val b = SpeechBurst()
+    assertTrue(b.run(100, 0.05f).isEmpty())
+    assertFalse(b.began)
+  }
+
+  @Test
+  fun theChunkThatBeginsABurstSaysSo() {
+    val b = SpeechBurst()
+    b.feed(0.1f, false)
+    assertFalse(b.began)
+    b.feed(0.8f, false)
+    assertTrue(b.began)
+    b.feed(0.8f, false)
+    assertFalse(b.began)
+  }
+}
+
+class VoiceStuckTest {
+  @Test
+  fun aSentenceWithNoReportForLongIsStuckButAFreshOneIsNot() {
+    assertFalse(VoiceStuck.stuck(1, 1_000, 5_000, VoiceStuck.LIMIT_MS))
+    assertTrue(VoiceStuck.stuck(1, 1_000, 1_000 + VoiceStuck.LIMIT_MS + 1, VoiceStuck.LIMIT_MS))
+    assertFalse(VoiceStuck.stuck(0, 0, 1_000_000, VoiceStuck.LIMIT_MS))
+  }
+}
