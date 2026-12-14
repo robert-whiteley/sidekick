@@ -5,7 +5,6 @@ Build under test: the one after d00fc85. Nothing here was tried on a phone from 
 ## Settings text boxes (settings-fields-save-on-blur)
 
 1. **[DEVICE: quiet hours time box on the Pixel]** Settings, Privacy (Auto-pause), Quiet hours on. Tap the start box, type `23:30`, then close the keyboard with the back gesture (do not press Enter). Leave the screen and come back. Pass: the box still shows `23:30` (the old time is not put back). Repeat by tapping another box instead of closing the keyboard, and with the end box.
-   Result 14 Dec 2026 (Pixel 5, replay debug fb8d947f): Not run this session (typing rows left for later).
 2. **[DEVICE: quiet hours time box on the Pixel]** Type `25:99` in the start box and close the keyboard. Pass: a red line under the boxes says `Start time not saved: use a time like 22:00 or 7:30.`, the box still shows `25:99`, and the saved start time is unchanged on coming back. Type `22:00` in the end box too: that one saves while the start still shows the message.
 3. **[DEVICE: other settings text boxes on the Pixel]** Wake word (Settings, Assistant): type a new word, close the keyboard. Pass: `Wake word set to "..."` shows without pressing Enter or Save. Type letters it cannot spell (`Héy 123`): the message says it cannot be used and the box keeps what you typed. Also check the SearXNG address and a news feed address (Online lookup), a place's new name (Location, Rename) and a person's name and notes (a person's page): each is kept on closing the keyboard.
 
