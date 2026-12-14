@@ -18,6 +18,7 @@ by the sum of the searches minus the slowest (about 0.2-0.6 s). That puts a came
    (a `[stages] args` of about 10 s or less, no second fill pass after a first reply that only lacked `earlier`),
    every answer done within about 28 s from the wake word, the sign read right. Write the `[stages]` lines into the
    row; before: sorter 4.6-9.8 s, args 14-20 s, answer 14-15 s (39-53 s in all).
+   Result 14 Dec 2026 (Pixel 5, replay debug of main 086628c3, SK-WALK-01 replay as the camera; phone warm, thermal status 2, camera slowed): **FAIL** (not met). "What does the sign say?" ×3 by voice, Listen and Live on, `[stages]`: sorter 8934 / 4189 / 3796 ms, args 11132 / 11444 / 12977, answer 23337 / 17457 / 19698, total 43454 / 33107 / 36496 ms (bar: args about 10 s or less, total about 28 s). One argument pass each (no second fill pass). The sign was not read (see fix-wake-look row 1). The second question ("where did I see a sign with a name on it") was not run.
 2. **[DEVICE: Pixel 5 recall answer time]** Ask "Hey Sidekick, when did I last see a gate?" after a walk past one with
    the camera on. Pass: the same `[stages]` budget; `[recall] search` shows the hits of every search and the answer is
    still the right moment (the searches run together and give the same matches as before).

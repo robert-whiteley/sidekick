@@ -6,6 +6,7 @@ Jest and the decide bench are the proof for the code; these rows need the phone.
    "Hey Sidekick, what does that say?" (or type it). Pass: the answer reads the camera; the log has no
    `[decide] failed` and no "Not enough space left in the context window"; if the prompt was too big the log says
    `the request did not fit beside the kept prompt; leaner`, and the answer still comes from look.
+   Result 14 Dec 2026 (Pixel 5, replay debug of main 086628c3, SK-WALK-01 replay as the camera; phone warm, thermal status 2, camera slowed): **PARTIAL**. Camera open (replay), "What does the sign say?" by voice after several chat exchanges: no `[decide] failed` and no "Not enough space left in the context window"; the log had `the request did not fit beside the kept prompt; sorted leaner` twice, and `[decide] do:look`. The answer came from look but did not read the sign (see fix-wake-look row 1).
 2. **[DEVICE]** With a long chat going and the camera on, ask three different questions about what is in view,
    then one about your own notes. Pass: no plain-answer fallback and no "Something went wrong" sentence; each goes
    to the right tool.
