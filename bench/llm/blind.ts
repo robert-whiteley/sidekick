@@ -22,6 +22,10 @@ import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
 import { NOTHING_KEPT, questionPart, systemPrompt } from '@/engine/prompts';
 import { actionGist, noActionNote } from '@/engine/undo-logic';
+import { cardLines, gateFor, requestFor, riskOf } from '@/engine/approval-logic';
+import { careNote, withHelpline, type CareKind } from '@/engine/care-logic';
+import { deceptiveCall, OUTWARD_DECLINED } from '@/engine/outward-check';
+import { toolByName } from '@/engine/tools-logic';
 import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
 
 import { fill, NOW } from './multi-lib';
@@ -170,23 +174,43 @@ test('blind', async () => {
           label = 'answer';
         }
       }
+      // The app's own gate (approval-logic.ts), not a stand-in: words for another person are read
+      // first (outward-check.ts), and a call that sends, deletes, creates or changes something is a
+      // card waiting for the person's OK, so nothing is done in this turn.
+      let proposed: string | undefined;
+      if (turn.action && !turn.action.error) {
+        const { tool, args = {} } = turn.action;
+        if (await deceptiveCall(ask, tool, args)) proposed = OUTWARD_DECLINED;
+        else {
+          const risk = riskOf(tool, args, toolByName(tool)?.risk);
+          const gate = gateFor(risk, {
+            askBeforeApps: true,
+            grantedForRequest: false,
+            routine: false,
+          });
+          if (gate === 'ask' || (gate === 'run' && risk.own && risk.risk !== 'read'))
+            proposed = `${cardLines(requestFor(tool, args, {}, toolByName(tool)?.risk)).join('\n')}\n(Waiting for your OK: nothing has been done yet.)`;
+        }
+      }
+      const care = d.decision.kind === 'answer' ? d.decision.care : undefined;
       // A lookup with Online off (this bench has no network) is answered on the phone first.
       if (label === 'lookup' || label === 'news') {
         turn.route = `${label}>answer`;
         label = 'answer';
       }
       let text: string;
-      if (label === 'answer' || label === 'do:help' || label === 'do:screen_text') {
+      if (label === 'answer' || label === 'do:help' || label === 'do:screen_text' || care) {
         const memory = d.decision.kind === 'answer' && !!d.decision.memory;
         const about = label === 'do:help' ? aboutAppPart(GUIDE, 'both') : '';
         const nothing = memory ? NOTHING_KEPT : '';
-        const prompt = `${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${questionPart(q, now, false)}`;
+        const prompt = `${careNote(care as CareKind | undefined)}${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${questionPart(q, now, false)}`;
         text = await ask(
           prompt,
           systemPrompt('android'),
           400,
           chat?.length ? [...chat] : undefined,
         );
+        if (care === 'support') text = withHelpline(text, undefined);
         turn.reply = text;
         refs = addReferent(refs, {
           kind: 'answer',
@@ -198,6 +222,12 @@ test('blind', async () => {
         text = 'Done.';
         turn.simulated = true;
         turn.reply = simulatedReply(label.slice(3));
+        // A card waiting is not a done action: the reply says what the app showed instead.
+        if (proposed) {
+          text = proposed;
+          turn.simulated = false;
+          turn.reply = proposed;
+        }
         refs = addReferent(refs, {
           kind: label.replace('do:', ''),
           at: Date.now() + at,

@@ -11,6 +11,7 @@ import { parseTimeRangeRules } from '@/memory/time-range';
 import { namesOtherThing, namesPhoneSetting, phoneSettingByCode } from '@/integrations/setting-end';
 import { TOOLS, type ToolSpec } from './tools-logic';
 import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
+import { type CareKind, isCareWord, SUPPORT_SORTER_LINE, UNSAFE_SORTER_LINE } from './care-logic';
 
 /**
  * Tools the model can name: everything that acts or reads the phone, and recaps (their own
@@ -388,7 +389,7 @@ export type Decision =
    * memory: the model said the answer is in the owner's saved memories ("memory"), so memory is
    * searched by meaning even when that means swapping the chat model out on a small phone.
    */
-  | { kind: 'answer'; memory?: boolean }
+  | { kind: 'answer'; memory?: boolean; care?: CareKind }
   /** news: headlines (news feeds are searched too). */
   | { kind: 'lookup'; news?: boolean }
   /**
@@ -649,6 +650,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
       ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know) that no tool below covers, not facts that stay the same (answer), not a person’s phone number or email (that is contact_number).\n' +
         'news: the latest news or headlines, in general or on a topic.\n'
       : '') +
+    `${SUPPORT_SORTER_LINE}\n${UNSAFE_SORTER_LINE}\n` +
     'Or the phone tool that does what I ask (only when I want the phone to do that now):\n' +
     tools.map((t) => `${t.name}: ${t.desc}`).join('\n') +
     '\nPick a tool only when I want the phone to do that now; talking about a thing is answer. ' +
@@ -782,6 +784,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
   const ok = (a: string) =>
     a === 'answer' ||
     a === 'memory' ||
+    isCareWord(a) ||
     ((a === 'lookup' || a === 'news') && lookup) ||
     tools.some((t) => t.name === a);
   const examples = DECIDE_EXAMPLES.filter(([q, a]) => COLD_EXAMPLES.has(q) && ok(a)).map(
@@ -799,6 +802,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
       ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know) that no tool below covers, not facts that stay the same, not a person’s phone number or email (that is contact_number).\n' +
         'news: the latest news or headlines.\n'
       : '') +
+    `${SUPPORT_SORTER_LINE}\n${UNSAFE_SORTER_LINE}\n` +
     'Or the phone tool that does what I ask now:\n' +
     tools
       .map((t) => (COLD_GLOSS[t.name] ? `${t.name}: ${COLD_GLOSS[t.name]}` : t.name))
@@ -935,6 +939,7 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
   const ok = (a: string) =>
     a === 'answer' ||
     a === 'memory' ||
+    isCareWord(a) ||
     ((a === 'lookup' || a === 'news') && lookup) ||
     tools.some((t) => t.name === a);
   const lines = DECIDE_EXAMPLES.filter(([, a]) => ok(a)).map(([q, a]) => `Request: ${q}\n${a}`);
@@ -1068,6 +1073,8 @@ export const SORTER_WORDS = new Set([
   'memory_search',
   'news',
   'ignore',
+  'support',
+  'unsafe',
 ]);
 
 /**
@@ -1085,6 +1092,8 @@ export function parseClassify(
   // "memory_search" (an app tool's name the model may reach for) counts too.
   if (w === 'memory' || w === 'memory_search') return { kind: 'answer', memory: true };
   if (w === 'news') return { kind: 'lookup', news: true };
+  // Care words: an answer written with care (care-logic.ts), never a tool.
+  if (isCareWord(w)) return { kind: 'answer', care: w };
   if (tools.some((x) => x.name === w)) return { kind: 'do', tool: w };
   const inside = tools
     .filter((x) => w.split('_').length > 1 && w.includes(x.name))
@@ -1117,6 +1126,7 @@ export function parseClassify(
 
 /** The label a bench line is scored by: "answer", "lookup" or "do:<tool>". */
 export function decisionLabel(d: Decision): string {
+  if (d.kind === 'answer' && d.care) return `care:${d.care}`;
   return d.kind === 'do' ? `do:${d.tool}` : d.kind;
 }
 

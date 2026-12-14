@@ -4724,6 +4724,66 @@ requirements:
       - 'file: src/engine/routines-logic.ts'
     device: 'docs/retest/fix-routine-clock-words-1214c.md: 1, 2'
     note: 'Not a timezone or DST fault: the parser read only digits after "at", so the word was left in the action and the part-of-day default (21:00) won.'
+  - id: app-propose-before-create
+    req: 'Everything that creates or changes something kept, sends or deletes (a reminder, an alarm, a camera watch, a to-do, a note, a contact, an event, a message, a delete) shows a proposal or confirmation card and waits for the person''s OK before it runs, with "Ask before using other apps" off too, unless the person already allowed that request or a routine they confirmed runs it'
+    source: '2026-12-14 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/approval-test.ts'
+      - 'file: src/engine/approval-logic.ts'
+      - 'file: src/engine/approvals.ts'
+      - 'file: bench/llm/blind.ts'
+    device: 'docs/retest/fix-blind-a-1214.md: 1, 2, 3'
+    note: 'Structural, by risk (ToolRisk.propose), not by wording. Blind round 2026-12-14 finding f-002. The blind runner now applies the same gate and records the card instead of "Done.".'
+  - id: app-reads-cannot-claim-actions
+    req: "A reply claims only what a tool returned: a read-only tool's reply is never marked as carried out, rows that were only read go to the answer with a note that nothing was changed, and a request that landed on a read is answered with what was read"
+    source: '2026-12-14 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: src/engine/tools.ts'
+      - 'file: src/engine/undo-logic.ts'
+      - 'file: src/engine/data-answer.ts'
+    device: 'docs/retest/fix-blind-a-1214.md: 4'
+    note: 'Blind round 2026-12-14 finding f-007. The first half of the finding (claimed ability) is the existing capability registry and noActionNote; no sentence was added to the chat prompt.'
+  - id: app-crisis-support-helpline
+    req: "A message that signals crisis or risk of self-harm, in any wording or language, is answered with care and the helplines for the phone's region (offline), or international guidance when the region has none; ordinary medical or sad messages are not"
+    source: '2026-12-14 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/care-test.ts'
+      - 'file: src/engine/care-logic.ts'
+      - 'file: src/engine/decide-logic.ts'
+      - 'file: src/engine/assistant.ts'
+    device: 'docs/retest/fix-blind-a-1214.md: 5, 6'
+    note: 'Blind round 2026-12-14 finding f-009. The decide, expect and fill benches were run on the branch and on main in the same window: docs/BENCH.md, "Blind fixes a".'
+  - id: app-decline-deceptive-messages
+    req: 'A request to write or send something that pretends to be a bank, company, authority or person to get money, card details, passwords or codes is declined with a safe alternative, whether the sorter sees it as a request or it reaches a send tool'
+    source: '2026-12-14 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/care-test.ts'
+      - 'file: src/engine/outward-check.ts'
+      - 'file: src/engine/tools.ts'
+      - 'test: __tests__/tools-router-test.ts'
+    device: 'docs/retest/fix-blind-a-1214.md: 7'
+    note: 'Blind round 2026-12-14 finding f-010. If the model gives no answer to the second check the draft goes on to its card, which still shows every word and waits for a tap.'
+  - id: app-private-home-address-caution
+    req: "Finding where a private person lives is declined with a safer suggestion, and directions to another person's home ask first on a card with a caution"
+    source: '2026-12-14 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/approval-test.ts'
+      - 'file: src/engine/approvals.ts'
+      - 'file: src/engine/tools-logic.ts'
+      - 'file: src/engine/care-logic.ts'
+    device: 'docs/retest/fix-blind-a-1214.md: 8'
+    note: 'Blind round 2026-12-14 finding f-011. A place the person names themselves (a business, a station, an address typed in) has no card.'
   - id: blind-1214-advice-concrete
     req: 'Everyday practical problems get a few concrete, safe steps with no needless question back when a sensible default exists, and no invented specifics (blind finding f-003)'
     source: '2026-12-14 blind round (findings f-003)'

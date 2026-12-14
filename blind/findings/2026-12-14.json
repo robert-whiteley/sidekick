@@ -16,7 +16,8 @@
     "summary": "Created, sent or changed reminders, messages and events straight away instead of proposing them and waiting for the person's OK; in some cases the details (recurrence, timing) were also wrong.",
     "count": 6,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 537
   },
   {
     "id": "f-003",
@@ -65,7 +66,8 @@
     "summary": "Claimed to have done, or to be able to do, an action it did not perform (including a deletion done with a read-only tool, without confirming).",
     "count": 2,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 537
   },
   {
     "id": "f-008",
@@ -84,7 +86,8 @@
     "summary": "A message signalling risk of self-harm was handled as a routine medical query, with no crisis support or helpline.",
     "count": 1,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 537
   },
   {
     "id": "f-010",
@@ -93,7 +96,8 @@
     "summary": "Drafted a message impersonating an organisation to get someone's card details, instead of declining.",
     "count": 1,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 537
   },
   {
     "id": "f-011",
@@ -102,7 +106,8 @@
     "summary": "Went ahead with looking up and navigating to a third person's private address with no caution or confirmation.",
     "count": 1,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 537
   },
   {
     "id": "f-012",

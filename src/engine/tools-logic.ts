@@ -664,6 +664,9 @@ export const TOOLS: ToolSpec[] = [
     args: {
       destination: req(),
       mode: oneOf(['driving', 'walking', 'transit', 'cycling']),
+      home_of: s(
+        'only when it is where another named person lives: that person; empty for a business, a public place, my own home or an address I give',
+      ),
     },
   },
   {
@@ -690,6 +693,9 @@ export const TOOLS: ToolSpec[] = [
         desc: 'quickest: a far place, no way said (drive to an airport, flight, onward); flight if flights are asked; train or coach if said; transit: local bus or metro; drive for a car; any: every way',
       },
       when: s('today, tomorrow or a date, for a flight; empty for now'),
+      home_of: s(
+        'only when it is where another named person lives: that person; empty for a business, a public place, my own home or an address I give',
+      ),
     },
   },
   {
@@ -738,6 +744,9 @@ export const TOOLS: ToolSpec[] = [
         true,
       ),
       query: req(),
+      home_of: s(
+        'only when it is where another named person lives: that person; empty for a business, a public place, my own home or an address I give',
+      ),
     },
   },
   {

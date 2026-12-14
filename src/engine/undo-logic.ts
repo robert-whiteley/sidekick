@@ -60,3 +60,11 @@ export function noActionNote(
     ? 'No action on the phone was carried out for this request: a tool does that, never this answer. Do not say anything was done, set, sent or cancelled.\n'
     : '';
 }
+
+/**
+ * Said with the rows a tool only read (assistant.ts, an answer drawn from `data`): reading changed
+ * nothing, so the answer never says it deleted, sent, set or changed anything. A request to do that
+ * which landed on a read-only tool is answered with what was read and a plain "I only looked".
+ */
+export const READ_ONLY_NOTE =
+  'The rows above were only read. Nothing was deleted, changed, sent or set, so never say it was; if the request asked for that, say in one sentence that you only looked, and answer from the rows.\n';
