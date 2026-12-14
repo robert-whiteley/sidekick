@@ -17,6 +17,7 @@ import {
 import { timeInParts, ZONES, zoneOffsetMinutes } from '@/integrations/quick-answers';
 import { clock, dayLength, moonOn, sunTimes } from '@/integrations/sky-logic';
 import type { WebSource } from '@/web/lookup-logic';
+import { wordsIn } from './location-logic';
 import { currentRegion } from './region';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -38,8 +39,14 @@ function homeCountry(): Country | null {
   }
 }
 
-export function holidaysTool(a: Record<string, unknown>, now: Date): InfoOutcome {
-  const said = str(a.country).trim();
+export function holidaysTool(
+  a: Record<string, unknown>,
+  now: Date,
+  question?: string | null,
+): InfoOutcome {
+  const named = str(a.country).trim();
+  // A country the question never said is the model's word for "here" (as positionFor).
+  const said = named && (!question || countryFor(named) || wordsIn(named, question)) ? named : '';
   const country = said ? countryFor(said) : homeCountry();
   if (!country)
     return say(

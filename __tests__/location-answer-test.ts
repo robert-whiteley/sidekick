@@ -1,6 +1,6 @@
 import { setGeoPack } from '@/engine/geo';
 import { humanSourceUrl } from '@/web/source-link';
-import { answerLocation, nearbyPlaces } from '@/engine/location';
+import { answerLocation, nearbyPlaces, positionFor, wordsIn } from '@/engine/location';
 import { _resetLocationTrack, noteFix, onPlaceChange } from '@/engine/location-track';
 
 declare const __dirname: string;
@@ -203,4 +203,15 @@ it('reports entering and leaving named places', async () => {
   await noteFix({ at: 1, ...gym });
   await noteFix({ at: 2, lat: 53.9, lon: -1.5 });
   expect(seen).toEqual(['enter:the gym', 'leave:the gym']);
+});
+
+it('a place the model made up for "near me" means where the phone is; a named unknown one does not', async () => {
+  mockHere = { lat: 53.8, lon: -1.55, accuracyM: 20, at: Date.now() };
+  const here = await positionFor('here', 'was there an earthquake near me this week?');
+  expect('pos' in here && here.pos.lat).toBe(53.8);
+  expect(await positionFor('Zzyzxville', 'sunset in Zzyzxville?')).toEqual({
+    text: "I don't know a place called Zzyzxville. Try a bigger town nearby.",
+  });
+  expect(wordsIn('São Paulo', 'sunrise in sao paulo tomorrow')).toBe(true);
+  expect(wordsIn('here', 'was there an earthquake')).toBe(false);
 });
