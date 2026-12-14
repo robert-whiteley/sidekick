@@ -138,8 +138,10 @@ object Routines {
 
   fun onNotification(ctx: Context, sbn: StatusBarNotification) {
     try {
-      val rules = plan(ctx).optJSONArray("messages") ?: return
-      if (rules.length() == 0) return
+      val planned = plan(ctx)
+      val rules = planned.optJSONArray("messages") ?: JSONArray()
+      val about = planned.optJSONArray("about") ?: JSONArray()
+      if (rules.length() == 0 && about.length() == 0) return
       val n = sbn.notification ?: return
       // The user's list of apps Sidekick never reads applies to routines too.
       if (!dev.sidekick.engine.integrations.NotificationFilter.readable(
@@ -167,6 +169,31 @@ object Routines {
         } catch (e: Exception) {
           null
         }
+      // Routines for what the user described by words: any readable notification, matched here
+      // so JS (and the model) is woken only by one that matches.
+      val aboutIds = JSONArray()
+      for (i in 0 until about.length()) {
+        val r = about.optJSONObject(i) ?: continue
+        val gs = r.optJSONArray("groups") ?: continue
+        val groups = (0 until gs.length()).map { g ->
+          val a = gs.optJSONArray(g) ?: JSONArray()
+          (0 until a.length()).map { a.optString(it) }
+        }
+        if (aboutMatches(groups, r.optString("app").ifBlank { null }, title, text, app, sbn.packageName))
+          aboutIds.put(r.optString("id"))
+      }
+      if (aboutIds.length() > 0)
+        start(
+          ctx,
+          JSONObject()
+            .put("type", "notification")
+            .put("ids", aboutIds)
+            .put("title", title)
+            .put("text", text)
+            .put("app", app)
+            .put("pkg", sbn.packageName)
+            .put("at", sbn.postTime),
+        )
       // Only conversations: the message style or category, or a known messaging app.
       val isMessage =
         n.category == Notification.CATEGORY_MESSAGE ||
@@ -208,6 +235,25 @@ object Routines {
       if (!Regex("\\b${Regex.escape(first)}\\b").containsMatchIn(t)) return false
     }
     return true
+  }
+
+  private fun plainWords(s: String?): List<String> =
+    Regex("[\\p{L}\\p{N}]+")
+      .findAll(java.text.Normalizer.normalize((s ?: "").lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), ""))
+      .map { it.value }
+      .toList()
+
+  /**
+   * Same rule as notificationMatches in routines-logic.ts: [groups] are stems (any one group
+   * matches; inside a group every stem starts a word of the title or text).
+   */
+  fun aboutMatches(groups: List<List<String>>, app: String?, title: String?, text: String?, appLabel: String?, pkg: String?): Boolean {
+    if (app != null) {
+      val a = when (app) { "sms", "messages" -> "messag"; "email" -> "mail"; else -> app }
+      if (!(appLabel ?: "").lowercase().contains(a) && !(pkg ?: "").lowercase().contains(a.replace(" ", ""))) return false
+    }
+    val words = plainWords("${title ?: ""} ${text ?: ""}")
+    return groups.any { g -> g.isNotEmpty() && g.all { st -> words.any { it.startsWith(st) } } }
   }
 
   // --- Charging, unlock, headphones (while the process is alive) ---

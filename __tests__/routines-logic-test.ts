@@ -8,7 +8,9 @@ import {
   dueRoutines,
   isBriefing,
   isReadOut,
+  aboutGroups,
   messageMatches,
+  notificationMatches,
   newRoutine,
   nextTime,
   parseRoutine,
@@ -209,6 +211,58 @@ describe('triggers and limits', () => {
         { title: 'Jo', app: 'Messages', pkg: 'x' },
       ),
     ).toBe(true);
+  });
+  it('parses a notification described by words', () => {
+    expect(ok('when I get a notification about my parcel, read it out')).toMatchObject({
+      when: { type: 'notification', about: 'my parcel', app: null },
+      action: 'read it out',
+    });
+    expect(ok('whenever an email mentioning an invoice arrives tell me the amount')).toMatchObject({
+      when: { type: 'notification', about: 'an invoice', app: 'email' },
+      action: 'tell me the amount',
+    });
+    expect(ok('If a WhatsApp message about the school trip comes in, read it out').when).toEqual({
+      type: 'notification',
+      about: 'the school trip',
+      app: 'whatsapp',
+    });
+    // A sender is still a message trigger, and a notification with nothing described is refused.
+    expect(ok('whenever Sam messages me, read it out').when.type).toBe('message');
+    expect(parseRoutine('when I get a notification about it, read it', NOW)).toMatchObject({
+      ok: false,
+    });
+    expect(describeWhen(ok('when a text about my delivery arrives, read it out').when)).toBe(
+      'When a Messages notification about my delivery arrives',
+    );
+  });
+  it('matches what was described, not exact words', () => {
+    expect(aboutGroups('my parcel or the delivery, bank balance')).toEqual([
+      ['parce'],
+      ['delive'],
+      ['bank', 'balan'],
+    ]);
+    const t = { type: 'notification' as const, about: 'parcel or delivery', app: null };
+    const n = (title: string, text: string) => ({ title, text, app: 'Mail', pkg: 'x' });
+    expect(notificationMatches(t, n('Courier', 'Your parcels are out for delivery'))).toBe(true);
+    expect(notificationMatches(t, n('Sam', 'Lunch at one?'))).toBe(false);
+    // Every word of a group is needed; accents and case do not matter.
+    const b = { type: 'notification' as const, about: 'bank balance', app: null };
+    expect(notificationMatches(b, n('BÁNK', 'Your balance is low'))).toBe(true);
+    expect(notificationMatches(b, n('Bank', 'Welcome back'))).toBe(false);
+    expect(
+      notificationMatches(
+        { ...t, app: 'whatsapp' },
+        { title: 'x', text: 'parcel', app: 'Mail', pkg: 'm' },
+      ),
+    ).toBe(false);
+  });
+  it('a burst of matching notifications is one run', () => {
+    const r = routine({
+      when: { type: 'notification', about: 'parcel', app: null },
+      lastRunAt: NOW.getTime() - 30_000,
+    });
+    expect(triggerAllowed(r, NOW.getTime())).toBe(false);
+    expect(triggerAllowed(r, NOW.getTime() + 3 * 60_000)).toBe(true);
   });
   it('limit and duplicates', () => {
     const list = Array.from({ length: 20 }, (_, i) => routine({ id: String(i), action: `a${i}` }));

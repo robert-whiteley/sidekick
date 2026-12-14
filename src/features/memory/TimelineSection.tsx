@@ -23,7 +23,8 @@ export function TimelineSection(props: {
     <Section title="Timeline">
       {days.length === 0 && (
         <AppText variant="bodySmall" tone="muted">
-          Nothing remembered yet.
+          Nothing remembered yet. What Sidekick sees, hears or is told to remember shows up here, by
+          day.
         </AppText>
       )}
       {days.map((d) => (

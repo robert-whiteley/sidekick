@@ -68,6 +68,19 @@ function useShownWatch() {
   }, [path]);
 }
 
+function HeaderTitle({ title }: { title: string }) {
+  return (
+    <AppText
+      variant="titleSmall"
+      numberOfLines={1}
+      maxFontSizeMultiplier={1.3}
+      accessibilityRole="header"
+    >
+      {title}
+    </AppText>
+  );
+}
+
 export default function RootLayout() {
   if (startTimes.at('root layout') === null) logClock();
   startTimes.mark('root layout');
@@ -89,6 +102,9 @@ export default function RootLayout() {
             headerBackButtonDisplayMode: 'minimal',
             headerTintColor: c.primary,
             headerTitleStyle: { color: c.text },
+            // The title bar grows with the text size only up to 130%: "Backup and restore" was cut
+            // to "Backup and rest…" at 200%; the page below scales as the user chose.
+            headerTitle: (p) => <HeaderTitle title={p.children} />,
             contentStyle: { backgroundColor: c.bg },
           }}
         >

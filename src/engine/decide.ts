@@ -97,6 +97,8 @@ export async function decideRequest(
     file?: boolean;
     /** Smart home is switched on (the smart_home tool is offered only then). */
     smartHome?: boolean;
+    /** A mailbox is connected (Settings → Connections → Mail): the mailbox tool is offered only then. */
+    mail?: boolean;
     /** The chat's last exchange, when recent: read only when the model says the request replies to it. */
     previous?: { q: string; a: string };
     /** The things the chat dealt with lately, one line each (referents-logic.ts). */
@@ -153,10 +155,12 @@ export async function decideRequest(
       t.name !== 'card' &&
       (t.name !== 'edit_photo' || opts.photo) &&
       (t.name !== 'lens_search' || opts.photo) &&
+      (t.name !== 'receipt_rows' || opts.photo) &&
+      (t.name !== 'mailbox' || opts.mail) &&
       // With a photo sent, a question is about that photo, not the camera or an earlier photo.
       (t.name !== 'look' || !opts.photo) &&
       (t.name !== 'last_photo' || !opts.photo) &&
-      offeredNow(t.name, opts.device ?? {}) &&
+      offeredNow(t.name, { ...opts.device, photo: !!opts.photo, mail: !!opts.mail }) &&
       (t.name !== 'smart_home' || opts.smartHome) &&
       !(aboutAttached && NOT_WITH_FILE.has(t.name)),
   );

@@ -108,14 +108,15 @@ export function TextField(
     <View style={[styles.field, containerStyle]}>
       {label ? (
         <AppText variant="caption" tone="muted">
-          {label}
+          {t(label)}
         </AppText>
       ) : null}
       <TextInput
         placeholderTextColor={c.faint}
         selectionColor={c.primary}
-        accessibilityLabel={label ?? props.placeholder}
+        accessibilityLabel={t(label ?? props.placeholder ?? '') || undefined}
         {...rest}
+        placeholder={props.placeholder ? t(props.placeholder) : undefined}
         style={[
           s.input,
           rest.multiline && { ...grow.style, textAlignVertical: 'top' as const },
@@ -169,7 +170,7 @@ const styles = StyleSheet.create({
     paddingBottom: space.xxxl,
     gap: space.sm,
   },
-  section: { marginTop: space.lg, gap: space.xs },
+  section: { marginTop: space.lg, gap: space.sm },
   header: { paddingTop: space.sm, paddingBottom: space.xs },
   divider: { height: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
   field: { gap: space.xs },

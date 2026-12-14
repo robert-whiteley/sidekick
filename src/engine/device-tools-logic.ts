@@ -14,6 +14,8 @@
 import { CHART_KINDS } from '@/files/chart';
 import { SAVE_EXTS, SAVE_FORMATS, SAVE_KINDS, type SaveFormat } from '@/files/make-file';
 
+import { MAIL_DOS } from '@/integrations/mail-logic';
+
 import type { ToolSpec } from './tools-logic';
 
 export { SAVE_FORMATS, SAVE_KINDS, type SaveFormat };
@@ -112,7 +114,62 @@ export const VOICE_TOOL: ToolSpec = {
   },
 };
 
-export const DEVICE_TOOLS: ToolSpec[] = [FILE_TOOL, SAVE_TOOL, SCREEN_TOOL, VOICE_TOOL];
+/**
+ * A receipt in the photo (or photos) sent with the request becomes a row of a sheet the user
+ * names. Offered only with a photo (decide.ts), read with the request like edit_photo; the rows
+ * wait on a card (receipts.ts).
+ */
+export const RECEIPT_TOOL: ToolSpec = {
+  name: 'receipt_rows',
+  desc: 'when I ask to add, put or log the receipt in the photo in a spreadsheet of mine: its date, shop, items and total become a row (not a question about it, not a new file)',
+  kind: 'action',
+  args: {
+    sheet: {
+      type: 'string',
+      desc: 'the spreadsheet to add to, as named (like expenses); empty if none is named',
+    },
+  },
+};
+
+/**
+ * My own mailbox (IMAP and SMTP, Settings → Connections → Mail): the newest mail, a search,
+ * one message to read, or a draft to write. Offered only when a mailbox is connected (decide.ts)
+ * and read with the request, like edit_photo; nothing is sent or saved until a card is tapped
+ * (mailbox-tool.ts).
+ */
+export const MAIL_TOOL: ToolSpec = {
+  name: 'mailbox',
+  desc: 'my own email inbox (mail, not texts): read the newest or unread email, search it, read one email, or write an email draft (not sending now)',
+  kind: 'action',
+  args: {
+    do: {
+      type: 'string',
+      values: [...MAIL_DOS],
+      required: true,
+      desc: 'recent: the newest or unread mail; search: mail from someone or about something; read: one message; compose: write mail for me to confirm',
+    },
+    from: { type: 'string', desc: 'for recent, search: the sender, a name or address' },
+    about: { type: 'string', desc: 'for search: words to look for in the mail' },
+    unread: { type: 'boolean', desc: 'true to list only unread mail' },
+    since: { type: 'datetime', desc: 'only mail since this time' },
+    which: {
+      type: 'string',
+      desc: 'for read: its number in the list just shown, or words from its sender or subject',
+    },
+    to: { type: 'string', desc: 'for compose: who it is to, a name or an address' },
+    subject: { type: 'string', desc: 'for compose: the subject' },
+    body: { type: 'string', desc: 'for compose: the mail itself, written for me to send' },
+  },
+};
+
+export const DEVICE_TOOLS: ToolSpec[] = [
+  FILE_TOOL,
+  SAVE_TOOL,
+  SCREEN_TOOL,
+  VOICE_TOOL,
+  RECEIPT_TOOL,
+  MAIL_TOOL,
+];
 
 /** The app state a request comes in, as far as the tools on offer go (decide.ts). */
 export type DeviceState = {
@@ -133,6 +190,10 @@ export type DeviceState = {
   view?: string;
   /** What the captions screen heard lately (captionsContext), if anything. */
   captions?: string;
+  /** A photo comes with the request (decide.ts fills it in). */
+  photo?: boolean;
+  /** A mailbox is connected (decide.ts fills it in). */
+  mail?: boolean;
 };
 
 /**
@@ -144,6 +205,8 @@ export const OFFERED_IN: Record<string, keyof DeviceState> = {
   file_action: 'found',
   screen_text: 'screen',
   name_voice: 'voices',
+  receipt_rows: 'photo',
+  mailbox: 'mail',
 };
 
 /** Whether [tool] is offered in this state (other tools: always). */

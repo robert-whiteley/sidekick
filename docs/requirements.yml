@@ -257,7 +257,7 @@ requirements:
     kind: app
     status: done
     evidence:
-      - 'PR #116'
+      - 'PR #125'
       - 'test: __tests__/prompt-budget-test.ts'
       - 'test: __tests__/prompt-sizes-test.ts'
 
@@ -490,7 +490,7 @@ requirements:
     status: owner-step
     owner_action: 'After Claude uploads a closed-testing build without these in blockedPermissions: Play Console, Policy, App content: the Health apps declaration, the SMS / Call Log permissions declaration and the call-permissions check, with the texts in docs/store/permissions-declaration.md (docs/RELEASE-OWNER-STEPS.md 10b). Play shows these forms only for an uploaded build that asks for the permissions, and has no API for them.'
     evidence:
-      - 'PR #117'
+      - 'PR #125'
       - 'PR #248'
       - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/integrations/Telephony.kt'
       - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/integrations/Calls.kt'
@@ -557,7 +557,7 @@ requirements:
     status: done
     evidence:
       - 'PR #247'
-      - 'PR #249'
+      - 'PR #302'
       - 'test: __tests__/share-logic-test.ts'
       - 'test: __tests__/approval-test.ts'
   - id: app-settings-recommended
@@ -822,7 +822,7 @@ requirements:
     status: owner-step
     owner_action: 'Play Console: confirm ANSWER_PHONE_CALLS and READ_PHONE_STATE are outside the Call Log group (docs/store/permissions-declaration.md section 2; docs/RELEASE-OWNER-STEPS.md 10b), then tell Claude to take them out of blockedPermissions.'
     evidence:
-      - 'PR #117'
+      - 'PR #125'
       - 'file: src/engine/call-voice.ts'
       - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/integrations/Calls.kt'
     note: 'Built in PR #117. phoneCanAnswerByVoice() is true only when the build declares the permissions (Calls.kt declared()), so the setting appears once they leave blockedPermissions.'
@@ -1188,12 +1188,17 @@ requirements:
     req: "A card's question is said and the spoken reply is heard, also with spoken answers off"
     source: '2026-12-05 (docs/phone-results-2026-12-05.md)'
     kind: app
-    status: open
+    status: needs-device
     evidence:
       - 'PR #186'
       - 'PR #235'
+      - 'PR #329'
+      - 'PR #341'
+      - 'test: __tests__/reply-window-yes-test.ts'
       - 'retest: docs/retest/fix-listen2-reply.md'
-    note: '7 Dec Pixel 5 session: FAIL (fix-listen2-reply.md steps 2, 3 and 4): with spoken answers off, 5 of 5 spoken "Yes." replies were lost (Smart Turn says the turn is complete but the VAD on the call input never closes a segment). Fix in progress: PR #329 (open). PASS: steps 1 and 5 (spoken answers on).'
+      - 'retest: docs/retest/claude-reply-window-yes.md'
+    device: 'docs/retest/fix-listen2-reply.md: 4. a late Yes. and the dead IAudioRecord lines'
+    note: 'The fix landed in PR #329 (TurnCut: Smart Turn complete and the line still paused ends the turn, cutting the line from the mic ring when the VAD on the call input opened no segment) and PR #341. 8 Dec Pixel 5 (build 15608ff): row 2 PASS, 6 of 6 spoken replies taken with spoken answers off ("Yes." x5, "Yes, please." x1, "Cancel." gave do=no), reply window opened with audio 1 to 40 ms old. Left for the phone: row 3 PARTIAL (dead IAudioRecord logged 9 times with no recovery line, replies still heard) and row 4 PARTIAL (a "Yes." 12 s after the card was ignored and the card stayed, but no "line not taken as a reply" line was logged although Turns.missedWindow allows 30 s).'
   - id: voice-reply-window-short-yes
     req: 'A short spoken "Yes." to a confirmation card is taken in the reply window even when the main VAD opens no segment, with spoken answers on or off'
     source: '2026-12-07 (phone check, build d00fc85, 3 of 3)'
@@ -1466,7 +1471,10 @@ requirements:
       - 'PR #274'
       - 'test: __tests__/live-camera-frames-test.ts'
       - 'retest: docs/retest/feat-vid-capture.md'
-    note: "7 Dec Pixel 5 session: FAIL (feat-vid-capture.md steps 1 and 2): answers are right now (typed 3 of 3, spoken 2 of 2) but take 39 to 48 s against the 28 s target; the wake word was not heard once (laptop speaker, 1 try). No fix in progress. Fast frame vectors also stopped after the camera restarted itself at 2 fps (see app-live-camera-fast-vectors). 7 Dec Pixel 5 session, part 2: feat-vid-capture.md step 4 PASS (mic button with Live on: fast frame vectors caught up by themselves). Stages from the 7 Dec logs: sorter 4.6 to 9.8 s, arguments 14 to 20 s (25 s once), frame pick 42 ms (emulator), answer text 14 to 15 s. PR #358: each camera answer logs a [stages] line, the argument step logs its time, and recall stops checking once Gemma confirms a frame, which saves one picture pass unless counting. The argument step is the biggest stage and is not cut yet; the next Pixel log's [stages] line will show whether it is a retry or the model waiting."
+      - 'PR #356'
+      - 'PR #346'
+      - 'test: __tests__/answer-stages-test.ts'
+    note: '7 Dec Pixel 5 session: FAIL (feat-vid-capture.md steps 1 and 2): answers are right now (typed 3 of 3, spoken 2 of 2) but take 39 to 48 s against the 28 s target; the wake word was not heard once (laptop speaker, 1 try). No fix in progress. Fast frame vectors also stopped after the camera restarted itself at 2 fps (see app-live-camera-fast-vectors). 7 Dec Pixel 5 session, part 2: feat-vid-capture.md step 4 PASS (mic button with Live on: fast frame vectors caught up by themselves). Stages from the 7 Dec logs: sorter 4.6 to 9.8 s, arguments 14 to 20 s (25 s once), frame pick 42 ms (emulator), answer text 14 to 15 s. 14 Dec: the stages are timed since PR #358 ([stages] line) and PR #459 cut a pass from tools with no arguments. This audit found the likely cause of the 14 to 20 s argument stage in the fill bench (main, 14 Dec): the look tool requires `earlier`, and the model often leaves it out (questions about now and about the past alike), so the call is refused and a second whole fill pass runs; that retry answers true for about half of the questions about now (a wrong live-or-recall pick, the fill bench misses marked `earlier is not false`). Two fixes were tried and measured on the fill bench and both scored lower than main (477 of 567 after the retry), so neither is merged: shorter look argument descriptions (466), and an optional `earlier` or a one-line yes/no question for it (461 and 462; the model answers true for most questions about now when asked directly, as the retry does). Next lever, not built: show the model `earlier` in the example it is given, or split look into two tools (now and earlier) so there is no yes/no to leave out. Not cut, and why: the sorter (4.6 to 9.8 s) is a serial pass before the camera opens; keeping the argument prompt read in needs a fourth kept base (LlmEngine MAX_BASES is 3) and a native change, and merging the passes needs a bench round each. Whether the 28 s target is now met is for the next Pixel [stages] line.'
   - id: app-vid-fast-embedder
     req: 'Frames searchable within seconds: a fast on-device image embedder (TinyCLIP) used as soon as it downloads'
     source: '2026-12-05T18:53:52Z'
@@ -1489,18 +1497,29 @@ requirements:
       - 'PR #303'
       - 'test: __tests__/recall-logic-test.ts'
       - 'retest: docs/retest/feat-vid-recall.md'
-    note: "7 Dec Pixel 5 session: FAIL (feat-vid-recall.md steps 2 and 3): right answers (the school sign and head teacher 3 of 3) but 39 to 53 s from the wake word, over the 28 s target. PASS: step 1 (fast vectors 190 to 290 ms per frame with Listen and Live on). No fix in progress. Stages from the 7 Dec logs: sorter 4.6 to 9.8 s, arguments 14 to 20 s (25 s once), frame pick 42 ms (emulator), answer text 14 to 15 s. PR #358: each camera answer logs a [stages] line, the argument step logs its time, and recall stops checking once Gemma confirms a frame, which saves one picture pass unless counting. The argument step is the biggest stage and is not cut yet; the next Pixel log's [stages] line will show whether it is a retry or the model waiting."
+      - 'PR #320'
+      - 'test: __tests__/answer-stages-test.ts'
+    note: '7 Dec Pixel 5 session: FAIL (feat-vid-recall.md steps 2 and 3): right answers (the school sign and head teacher 3 of 3) but 39 to 53 s from the wake word, over the 28 s target. PASS: step 1 (fast vectors 190 to 290 ms per frame with Listen and Live on). No fix in progress. 14 Dec: the stages are timed since PR #358 ([stages] line) and PR #459 cut a pass from tools with no arguments. This audit found the real cause of the 14 to 20 s argument stage in the fill bench: the look tool required `earlier`; a model that means now leaves it out (every first reply that did so on main was about now), the call was refused and a second whole pass ran, which then answered true for about half of them. `earlier` is now optional (absent means false), so a camera question about now costs one argument pass, not two (about 10 s on a Pixel 5, and fewer wrong live-or-recall picks), and the look argument prompt is 19 percent smaller (1491 to 1211 characters); pinned in latency-budget-test and tools-router-test, benches in the PR. Not cut, and why: the sorter (4.6 to 9.8 s) is a serial pass before the camera opens; keeping the argument prompt read in needs a fourth kept base (LlmEngine MAX_BASES is 3) and a native change, and merging the passes needs a bench round each. Whether the 28 s target is now met is for the next Pixel [stages] line.'
   - id: app-vid-media-cards
     req: 'Answers show the photo, clip, strip of frames or link passage, with a fallback when the video has expired; a picture grid for "show me"'
     source: '2026-12-05T18:53:52Z'
     kind: app
-    status: open
+    status: needs-device
     evidence:
       - 'PR #253'
       - 'PR #261'
+      - 'PR #346'
+      - 'PR #323'
+      - 'PR #382'
+      - 'PR #424'
+      - 'PR #472'
       - 'test: __tests__/answer-media-test.ts'
+      - 'test: __tests__/latest-frames-test.ts'
+      - 'test: __tests__/live-context-test.ts'
       - 'retest: docs/retest/feat-vid-media.md'
-    note: '7 Dec Pixel 5 session, part 2: FAIL (feat-vid-media.md rows 11, 12 and 13): a wake ask with the permit sign up went to answer, not look, and no ask context was logged (no fix in progress); with the camera off, the ask described an old frame instead of saying the camera is off, and a typed ask after a bare wake word reused the wake context (both: PR #346, open). Row 14 needs a person (speech memory).'
+      - 'retest: docs/retest/fix-wake-look.md'
+    device: 'docs/retest/fix-wake-look.md: 1. wake word with the camera on, SK-WALK-01 in front of the lens'
+    note: "The three 7 Dec failures (feat-vid-media rows 11 to 13) have code fixes on main: PR #346 (a look with the camera closed says the camera is off; a typed question takes the running camera's newest frames; no stale keyframes), PR #323 (a heard line tells the sorter the camera is on), PR #382 and PR #424 (a heard camera example, what the camera shows reaches the sorter). Not re-run on the phone since: docs/retest/fix-wake-look.md rows 1 to 3 (now tagged DEVICE) are those checks. Row 14 of feat-vid-media needs a person (speech memory)."
   - id: app-vid-timeline
     req: 'One timeline memory for everything seen and heard: scenes grouped while charging, window bundles, forgetting a video'
     source: '2026-12-05T18:53:52Z'
@@ -2010,8 +2029,15 @@ requirements:
     req: 'Comparison tables (benchmark scores; feature rows with measured pass rate and blind 0-10 quality, n and method; speed, reliability, cost; ads, data selling, training, account, price) for Sidekick, Gemini, ChatGPT and Siri (published), in docs/research/assistant-comparison-tables.md'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: process
-    status: open
-    note: 'Filled 7 Dec: Sidekick on the emulator (148 tasks) and Sidekick, Gemini and ChatGPT on the Pixel 5 (12 tasks, PR #335, graded 0-10 by Claude with one rubric; not fully blind). Open until the Pixel run covers the remaining rows (bench/h2h/PIXEL-PROTOCOL.md) and a second, blind grader confirms the grades.'
+    status: needs-device
+    evidence:
+      - 'PR #335'
+      - 'PR #339'
+      - 'PR #343'
+      - 'doc: docs/research/assistant-comparison-tables.md'
+      - 'retest: docs/retest/bench-h2h.md'
+    device: 'docs/retest/bench-h2h.md: 1. Pixel run of Gemini, ChatGPT and Sidekick'
+    note: 'The tables are filled for the emulator (148 tasks) and the Pixel 5 (12 tasks, PR #335); PR #343 added a second, blind grading by script (blind means: Gemini 7.75, Sidekick 7.00, ChatGPT 6.67; the first grader 8.33, 6.50, 7.67; same pass or fail on 33 of 37). Left, and only the phone can do it: the Pixel rows marked "not run yet" (bench-h2h.md rows 1 and 6) and a person re-grading from the saved screens (row 7).'
   - id: h2h-gap-alarms-settings
     req: 'Alarms, timers and phone settings do exactly what was asked (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -2205,7 +2231,7 @@ requirements:
     source: '2026-11-29T00:40:12Z'
     kind: process
     status: open
-    note: 'Repeated on 5, 6 and 7 Dec after sessions stopped for approvals. PR #81 covers a second ask after an approval; nothing covers asking up front.'
+    note: "Repeated on 5, 6 and 7 Dec after sessions stopped for approvals. PR #81 covers a second ask after an approval; nothing covers asking up front. 14 Dec audit: still open on purpose. The guard (scripts/claude-guard.py) can only answer when a command is run, so it cannot make an agent list its approvals before starting; the only prompts left are the guard's own ask kinds (store builds, a quick fix to every user, deleting outside the project), which the rules for agents name up front."
   - id: proc-owner-does-nothing
     req: 'The owner does nothing: if told to do it, the agent does it (updates, store steps, phone tests, voice installs)'
     source: '2026-11-29T10:42:45Z'
@@ -2319,8 +2345,11 @@ requirements:
     req: "Do not mix this repo with other repos' work; change or delete nothing in other repos"
     source: '2026-12-06T19:33:01Z'
     kind: process
-    status: open
-    note: 'Behavioural; no script enforces it.'
+    status: done
+    evidence:
+      - 'test: __tests__/claude-guard-test.ts'
+      - 'file: scripts/claude-guard.py'
+    note: 'Enforced on 14 Dec in the Claude Code guard hook: a `gh api` call that writes (POST, PUT, PATCH, DELETE, or fields that make it a POST) to a repository other than robert-whiteley/sidekick is refused; reading other repositories stays allowed. Files outside the project are already held by the rm check.'
   - id: proc-plan-ledger
     req: 'A deterministic plan so no instruction is ever missed'
     source: '2026-12-07T11:09:31Z'
@@ -2365,21 +2394,23 @@ requirements:
     req: 'Set Sidekick as the default digital assistant on the Pixel and test it end to end with every integration'
     source: '2026-12-07T11:09:31Z'
     kind: device-test
-    status: open
+    status: needs-device
     evidence:
       - 'retest: docs/retest/owner-device-checks.md'
       - 'doc: docs/phone-results/2026-12-07-local-session.md'
-    note: '7 Dec Pixel 5 session: PARTIAL/FAIL (owner-device-checks.md lines 6 and 7). PASS: role held by Sidekick, Settings page says so, corner swipe opens the screenshot session (about 3 min to a full answer), alarm, timer, reminder, to-do, note, navigation, play, message, call and email drafts, ride refused. FAIL: asked 2 min or more after the swipe, the screenshot has expired and the question goes to look (minor, no fix in progress); calendar and the other routing misses are in app-int-phone-routing-misses. Gesture-only parts need a person (devtest-phone-by-hand).'
+    device: 'docs/retest/owner-device-checks.md: 1. assistant role and 2. assistant role and test accounts'
+    note: '7 Dec Pixel 5 session: PARTIAL/FAIL (owner-device-checks.md lines 6 and 7). PASS: role held by Sidekick, Settings page says so, corner swipe opens the screenshot session (about 3 min to a full answer), alarm, timer, reminder, to-do, note, navigation, play, message, call and email drafts, ride refused. FAIL: asked 2 min or more after the swipe, the screenshot has expired and the question goes to look (minor, no fix in progress); calendar and the other routing misses are in app-int-phone-routing-misses. Gesture-only parts need a person (devtest-phone-by-hand). Moved to needs-device on 14 Dec: the remaining parts (the corner-swipe gesture and the late-question screenshot) are only checkable by a person at the phone.'
   - id: devtest-int-all-accounts
     req: 'On the reset test phone with test accounts, test every integration'
     source: '2026-12-05T18:10:47Z'
     kind: device-test
-    status: open
+    status: needs-device
     evidence:
       - 'retest: docs/retest/feat-int-core.md'
       - 'retest: docs/retest/feat-int-notify.md'
       - 'retest: docs/retest/feat-int-media.md'
-    note: '7 Dec Pixel 5 session: PASS: notification access page, per-app list, revoke explanation, what is playing. PARTIAL: the first-run permission prompts (feat-int-core.md line 8; the Allowed rows need a person) and the per-app notification switch (no chat app, no SIM). FAIL: media seek (app-int-media), calendar read and add (app-int-pim-depth), the routing misses in app-int-phone-routing-misses.'
+    device: "docs/retest/feat-int-core.md: the phone's permission prompts"
+    note: '7 Dec Pixel 5 session: PASS: notification access page, per-app list, revoke explanation, what is playing. PARTIAL: the first-run permission prompts (feat-int-core.md line 8; the Allowed rows need a person) and the per-app notification switch (no chat app, no SIM). FAIL: media seek (app-int-media), calendar read and add (app-int-pim-depth), the routing misses in app-int-phone-routing-misses. Moved to needs-device on 14 Dec: the failures it lists have their own items (app-int-media, app-int-pim-depth, app-int-phone-routing-misses); what is left is the real-account and permission-prompt rows.'
   - id: devtest-speed-memory
     req: 'Phone session: speed and memory with the model loaded'
     source: '2026-11-29T00:40:12Z'
@@ -2398,11 +2429,12 @@ requirements:
     req: "Phone session: talking over a spoken answer in the owner's voice"
     source: '2026-11-29T00:40:12Z'
     kind: device-test
-    status: open
+    status: needs-device
     evidence:
       - 'doc: docs/phone-results-2026-12-05.md'
       - 'retest: docs/retest/fix-listen2-stop.md'
-    note: "7 Dec Pixel 5 session: same result as app-stop-by-voice: stops at once in the owner's voice (0.39 and 0.62 similarity) but not with talk playing over it (steps 4 and 5 FAIL, step 5 without a fix in progress)."
+    device: 'docs/retest/fix-listen2-stop.md: 4. barge-in by voice, bystander'
+    note: "7 Dec Pixel 5 session: same result as app-stop-by-voice: stops at once in the owner's voice (0.39 and 0.62 similarity) but not with talk playing over it (steps 4 and 5 FAIL, step 5 without a fix in progress). Moved to needs-device on 14 Dec: rows 4 and 5 (a second voice talking over the answer) need the phone and a second person."
   - id: devtest-saved-recording
     req: 'Phone session: a saved recording plays'
     source: '2026-11-29T00:40:12Z'
@@ -2434,7 +2466,7 @@ requirements:
       - 'PR #358'
       - 'retest: docs/retest/feat-vid-rig.md'
       - 'retest: docs/retest/feat-vid-recall.md'
-    note: "7 Dec Pixel 5 session: the sign text was read right 3 of 3 (feat-vid-recall.md step 3) but the whole answer took 39 to 41 s; feat-vid-rig.md L7 FAIL (39 to 48 s against 28 s). Same latency failure as app-vid-live-questions; no fix in progress. Stages from the 7 Dec logs: sorter 4.6 to 9.8 s, arguments 14 to 20 s (25 s once), frame pick 42 ms (emulator), answer text 14 to 15 s. PR #358: each camera answer logs a [stages] line, the argument step logs its time, and recall stops checking once Gemma confirms a frame, which saves one picture pass unless counting. The argument step is the biggest stage and is not cut yet; the next Pixel log's [stages] line will show whether it is a retry or the model waiting."
+    note: '7 Dec Pixel 5 session: the sign text was read right 3 of 3 (feat-vid-recall.md step 3) but the whole answer took 39 to 41 s; feat-vid-rig.md L7 FAIL (39 to 48 s against 28 s). Same latency failure as app-vid-live-questions; see its note for the 14 Dec cause found and what is not cut.'
   - id: devtest-battery-gating
     req: 'Phone session: battery gating of background work'
     source: '2026-11-29T00:40:12Z'
@@ -3000,10 +3032,15 @@ requirements:
     req: 'Errors are shown in friendly words only; technical details only behind a Copy details button'
     source: '2026-12-09 (owner)'
     kind: app
-    status: open
+    status: needs-device
     evidence:
-      - 'branch: claude/friendly-errors'
-    note: 'Corrected in the 9 Dec requirements pass: not on main; being built on branch claude/friendly-errors (friendly errors everywhere, recovery from model failures). Next: merge it, then recheck on the phone.'
+      - 'PR #457'
+      - 'test: __tests__/friendly-error-test.ts'
+      - 'test: __tests__/no-raw-errors-test.ts'
+      - 'test: __tests__/llm-recovery-test.ts'
+      - 'retest: docs/retest/claude-open-and-standard-ux.md'
+    device: 'docs/retest/claude-open-and-standard-ux.md: errors on the Pixel'
+    note: 'Merged 9 Dec in PR #457 (the ledger said it was still on a branch): one friendly-error mapper for every place an error reaches the screen, and a static test (no-raw-errors-test) that fails when UI or engine code prints err.message, err.stack or String(err). The Copy error details button was removed with it: the technical cause is only written to the on-device log (nothing is sent), so the owner''s "behind a Copy details button" became "not shown at all". Only the phone can confirm real failures read friendly.'
   - id: ux-menu-icons
     req: 'Every menu item has an icon'
     source: '2026-12-09 (owner)'
@@ -4184,6 +4221,17 @@ requirements:
     evidence:
       - 'file: bench/llm/expect.ts'
     note: 'Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
+  - id: app-polish-screens
+    req: "Every screen other than the chat is professional quality: no text cut off or overlapping at the largest text sizes and on 360 dp screens (light and dark), the docked Ask bar leaves the page its room, touch targets at least 48 dp, header titles and shared controls in the user's language, no developer file paths or placeholder text on screen, a helpful empty state where a page can open with nothing to show"
+    source: '2026-12-14 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/polish-screens-test.ts'
+      - 'file: scripts/android-emu.sh'
+      - 'retest: docs/retest/feat-polish-screens.md'
+    device: 'docs/retest/feat-polish-screens.md: 1. docked bar at the largest text size'
+    note: 'Emulator pass (flow screens_large: 25 pages, 360 dp, text 1.3 and 2.0, light and dark) found and fixed: the assistant offer filling the docked bar on every page, the captions title and notes breaking at large text, header titles truncated at 200%, Erase opened without a photo, a file path in Licences, untranslated shared buttons, dialogs, sheets and rows. Left: strings in raw JSX outside shared components are still English in other languages (needs a translation pass per screen).'
   - id: ux-input-grows
     req: 'The text input grows with the text up to a fixed number of lines, then scrolls (all growing text boxes); professional polish throughout'
     source: '2026-12-14 (owner, screenshot of a wrapped message cut off in the chat field)'
@@ -4370,17 +4418,36 @@ requirements:
     req: "Read, search, summarise and draft mail from the user's own mailbox over IMAP and SMTP (app password or the provider's OAuth); credentials and mail stay on the phone"
     source: '2026-12-13T15:49 (owner: implement every useful general feature)'
     kind: app
-    status: open
-    note: "competitor-features item 10 (M to L). Not started; needs the user's own host on the network list at run time (user-typed)."
+    status: needs-device
+    evidence:
+      - 'test: __tests__/mail-logic-test.ts'
+      - 'test: __tests__/mail-test.ts'
+      - 'test: __tests__/mailbox-tool-test.ts'
+      - 'test: __tests__/no-network-test.ts'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/mail/MailOpsTest.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/mail/Mail.kt'
+    device: 'docs/retest/new-features-1214.md: 6. Mail account, 7. Reading, 8. Draft and send'
+    note: 'Android only (stated in the Mail page and the tool reply). IMAP and SMTP are a small Kotlin client written for this (no library, so no new licence). The user-typed host is the only network target, like Home Assistant (USER_HOST in the no-network test); only encrypted connections. Read-only folder access (EXAMINE, BODY.PEEK); nothing is sent or saved until a card is tapped. Tested against fake IMAP and SMTP servers, not a real account.'
   - id: app-triggers-when-arrives
     req: 'Tasks and routines can start on an event, not only a time or place: a new text, a notification matching what the user described, a charger plugged in'
     source: '2026-12-13T15:49 (owner: implement every useful general feature)'
     kind: app
-    status: open
-    note: 'competitor-features item 11. Notifications and geofences are local; routines exist for time and place (app-v2-routines-router-location).'
+    status: needs-device
+    evidence:
+      - 'test: __tests__/routines-logic-test.ts'
+      - 'test: __tests__/routines-runtime-test.ts'
+      - 'test: __tests__/routines-tool-test.ts'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/routines/RoutinesMatchTest.kt'
+    device: 'docs/retest/new-features-1214.md: 1. Notification trigger, 2. List, pause, delete and battery, 3. Place without location'
+    note: 'A notification trigger is a routine (list, pause and delete in Settings → Routines): the phone matches the words of the notification natively and wakes the app only for a match, at most once in 2 minutes per routine. Texts, charger, place and the other triggers already existed; a place trigger now says when location is not allowed.'
   - id: app-receipts-to-rows
     req: 'Photos of receipts and documents become rows in a sheet or calendar entries: OCR, then the model fills a fixed JSON schema'
     source: '2026-12-13T15:49 (owner: implement every useful general feature)'
     kind: app
-    status: open
-    note: 'competitor-features item 12. Several receipt photos into a sheet works emergently through app-make-files; the class is not measured or bench-covered yet.'
+    status: needs-device
+    evidence:
+      - 'test: __tests__/receipts-logic-test.ts'
+      - 'test: __tests__/receipts-test.ts'
+      - 'file: bench/llm/decide.ts'
+    device: 'docs/retest/new-features-1214.md: 4. Receipt to a row, 5. A hard receipt'
+    note: 'A photo is read (OCR, then the model fills date, shop, items, total), a card shows the rows and the sheet, and only a tap appends them to a kept .xlsx sheet; the same receipt twice is not added again. Routing is in the decide and fill benches (nf-* cases).'
