@@ -868,6 +868,15 @@ async function toolOutcome(
       // reminder with a stand-in for its subject (emulator h2h G16).
       if (!ctx.routine && STAND_IN.test(str(a.what).trim()))
         return { kind: 'reply', text: 'What should I remind you about?' };
+      // A question is never a reminder to add: "What did I ask you to remind me about?" was saved
+      // as a to-do (emulator h2h D05). With no time in it, it reads the list back.
+      if (
+        !ctx.routine &&
+        /\?\s*$/.test(question.trim()) &&
+        !str(a.when) &&
+        !parseReminderRequest(question, now)?.dueAt
+      )
+        return toolOutcome('todo_list', { do: 'show' }, question, ctx, now);
       // "Remind me in 2 minutes to stretch" came with the time inside the thing and no when, so
       // it was an undated to-do (h2h D04): the request's own words say when.
       if (!ctx.routine && parseReminderRequest(question, now)?.dueAt) return rules(question);

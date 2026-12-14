@@ -44,6 +44,10 @@ jest.mock('@/integrations/contacts', () => ({
 jest.mock('@/engine/approvals', () => ({
   gateTool: jest.fn(async () => ({ ok: true, request: null })),
 }));
+const mockRemindersTool = jest.fn(async () => ({ kind: 'reply', text: 'On your list: stretch' }));
+jest.mock('@/engine/reminders-tool', () => ({
+  remindersTool: (...a: unknown[]) => (mockRemindersTool as (...x: unknown[]) => unknown)(...a),
+}));
 jest.mock('@/engine/quick-commands', () => ({ runParsedCommand: jest.fn() }));
 const mockBrief = jest.fn();
 jest.mock('@/engine/brief', () => ({
@@ -679,6 +683,22 @@ describe('running a tool', () => {
       kind: 'answer',
       clipboard: true,
     });
+  });
+  it('a question is read back from the list, never saved as a reminder (h2h D05)', async () => {
+    const out = await runTool(
+      'reminder',
+      { what: 'Remind me of something' },
+      'What did I ask you to remind me about?',
+      quiet,
+      NOW,
+    );
+    expect(out).toMatchObject({ kind: 'plan' });
+    expect(mockRemindersTool).toHaveBeenCalledWith(
+      expect.objectContaining({ do: 'show' }),
+      expect.any(String),
+      expect.anything(),
+      expect.anything(),
+    );
   });
   it('texts are read through the phone', async () => {
     const plan = { kind: 'reply', text: 'Sam: hi' };
