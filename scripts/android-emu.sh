@@ -1196,7 +1196,7 @@ polish_pass() { # <tag>: the chat empty, with a long text typed (keyboard up), t
   sleep 1
   type_text "$POLISH_LONG"
   # The emulator is busy with the model: keys keep arriving for a few seconds.
-  sleep 10
+  sleep 40
   shot "polish_${tag}_typing"
   # The Send button must stay on screen however tall the box grows.
   has '^Send$' || { note "polish $tag: Send is off the screen with a long text"; fail=1; }
@@ -1224,7 +1224,7 @@ polish_pass() { # <tag>: the chat empty, with a long text typed (keyboard up), t
   if tap '^Write a note$'; then
     sleep 1
     type_text "$POLISH_LONG $POLISH_LONG"
-    sleep 12
+    sleep 45
     shot "polish_${tag}_note_typing"
     has '^Save$' || { note "polish $tag: the note's Save button is off the screen"; fail=1; }
     A shell input keyevent KEYCODE_BACK
