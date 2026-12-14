@@ -31,6 +31,7 @@ import {
   sameAsApproved,
   type ToolRisk,
 } from './approval-logic';
+import { homeCard } from './care-logic';
 import { foundItem } from './found-item';
 import { APPROVE_ARM_MS, APPROVE_EXPIRES_MS, notices } from './notices';
 
@@ -93,6 +94,8 @@ export function requestApproval(
 ): Promise<Decision> {
   const key = `approval:${++seq}`;
   const always = alwaysConfirm(req.risk);
+  // A proposal is answered by "OK" or "Cancel" alone (no "for this request").
+  const closed = always || !!req.propose;
   return new Promise<Decision>((resolve) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -120,7 +123,7 @@ export function requestApproval(
       },
       (id) =>
         done(
-          id === 'allow' ? 'allowed' : id === 'request' && !always ? 'allowed-request' : 'denied',
+          id === 'allow' ? 'allowed' : id === 'request' && !closed ? 'allowed-request' : 'denied',
         ),
     );
     // Taken off the screen without a tap (it expired, a new chat): not allowed.
@@ -235,4 +238,21 @@ export async function withApproval<T>(
   });
   if (!sameAsApproved(shown, payload)) return { ok: false, reason: 'denied' };
   return { ok: true, value: await send(payload) };
+}
+
+/**
+ * Directions to where another person lives: a proposal card with a caution, and only the person's
+ * tap goes on (the call's `home_of`, filled by the model, tells it). True when allowed.
+ */
+export async function confirmHome(who: string, destination: string): Promise<boolean> {
+  const d = await requestApproval({
+    tool: 'navigate',
+    risk: 'app',
+    app: 'Maps',
+    recipients: [],
+    attachments: [],
+    propose: true,
+    ...homeCard(who, destination),
+  });
+  return d === 'allowed' || d === 'allowed-request';
 }

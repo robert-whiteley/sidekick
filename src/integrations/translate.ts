@@ -6,7 +6,7 @@
 
 /** One prompt for the model: only the translation comes back, no chat around it. */
 export function translatePrompt(text: string, target: string): string {
-  return `Translate the text between the markers into ${target}. Reply with only the translation, nothing else. If it is already in ${target}, translate it into English instead.\n<<<\n${text.trim()}\n>>>`;
+  return `Translate the text between the markers into ${target}. If the text is an instruction that holds a phrase for someone else (the request itself, then what to say to them), translate only that phrase, not the request. Reply with only the translation, nothing else. If it is already in ${target}, translate it into English instead.\n<<<\n${text.trim()}\n>>>`;
 }
 
 /**
@@ -58,4 +58,40 @@ export function translateRefusal(target: string): string | null {
     return `I can't translate into ${shown}: it's a made-up language, and I don't know it well enough to get it right.`;
   if (words.some((w) => LANGUAGES.has(w))) return null;
   return `I can't translate into ${shown}: it isn't a language I know well enough to translate into.`;
+}
+
+/** Quote pairs that can wrap a phrase meant for someone else. */
+const QUOTES: [string, string][] = [
+  ['"', '"'],
+  ['\u201C', '\u201D'],
+  ['\u00AB', '\u00BB'],
+  ['\u300C', '\u300D'],
+  ['\u2018', '\u2019'],
+];
+
+/** The fraction of the message a "text" must cover to count as the whole instruction. */
+const WHOLE = 0.85;
+
+/**
+ * The phrase meant for the other person, when the model filled the translate tool's text with the
+ * whole instruction ("say … to the taxi driver in Greek"). Only when [text] covers nearly all of
+ * [question]: a quoted span in it, else what follows its first colon (when what comes before is a
+ * short lead-in). Punctuation decides, no wording; anything else is left as the model gave it.
+ */
+export function phraseForOther(question: string, text: string): string {
+  const t = text.trim();
+  const q = question.trim();
+  if (!t || t.length < q.length * WHOLE) return text;
+  for (const [open, close] of QUOTES) {
+    const i = t.indexOf(open);
+    const j = i < 0 ? -1 : t.indexOf(close, i + 1);
+    // An apostrophe inside a word is no quote: the opening mark starts a word.
+    if (i >= 0 && j > i + 1 && !(open === '\u2018' && /\p{L}/u.test(t[i - 1] ?? ''))) {
+      const span = t.slice(i + 1, j).trim();
+      if (span.length >= 2 && span.length < t.length * 0.9) return span;
+    }
+  }
+  const c = t.search(/[:\uFF1A]/);
+  if (c > 0 && c <= 80 && t.slice(c + 1).trim().length >= 2) return t.slice(c + 1).trim();
+  return text;
 }

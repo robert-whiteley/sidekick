@@ -896,7 +896,13 @@ object MicLoop {
             Log.i(TAG, "VAD line for speech already taken from the mic: skipped (${segSamples.size * 1000L / SAMPLE_RATE} ms)")
             continue
           }
-          val from = PreRoll.start(segStart, lastLineEnd, PreRoll.MS * SAMPLE_RATE / 1000)
+          // A question said straight after the wake word: its audio reaches back to where the
+          // spotter fired, so words the VAD noticed late are kept (PreRoll.startAfterWake).
+          val wakeFor = if (wakeAt >= 0 && wakeAt != wakeTaken && segStart - wakeAt in 0..wakeWindow) wakeAt else -1L
+          val from = PreRoll.startAfterWake(segStart, lastLineEnd, PreRoll.MS * SAMPLE_RATE / 1000, wakeFor, WakeCut.WAKE_PREROLL_MS * SAMPLE_RATE / 1000)
+          if (wakeFor >= 0) {
+            Log.i(TAG, "wake handover: the line began ${(segStart - wakeFor) * 1000L / SAMPLE_RATE} ms after the wake word was heard; its audio starts ${(segStart - from) * 1000L / SAMPLE_RATE} ms before its speech")
+          }
           val before = heard.range(from, segStart)
           lastLineEnd = segStart + segSamples.size
           val audio = if (before.isEmpty()) segSamples else before + segSamples

@@ -4694,6 +4694,18 @@ requirements:
       - 'file: .github/workflows/ci.yml'
     device: 'docs/retest/fix-share-variants-1214c.md: 1, 2, 3'
     note: 'No manifest difference between the variants was found by reading (same generated main activity, same plugin; the replay script and the debug manifest touch neither); SEND_MULTIPLE was missing and is added, and CI now fails a build whose manifest lacks any share filter. If the replay build is still missing on the phone, the cause is outside the manifest. The aapt2 steps and PhoneExtras.kt were not run here (no Android toolchain).'
+  - id: app-wake-first-words-kept
+    req: 'Speech said straight after the wake word is kept: the question holds its first words (audio reaches back to the wake-word detection point, with pre-roll), and a line longer than the wake word alone is never dropped as "wake word alone"'
+    source: '2026-12-14 (phone test on b80f74c: after "Hey Sidekick" the first words of the question were lost)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/ListeningTest.kt'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/WakeCutTest.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/MicLoop.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/WakeCut.kt'
+    device: 'docs/retest/fix-wake-preroll-1214c.md: 1, 2, 3'
+    note: 'The exact loss was not seen in a log; two gaps that fit it are closed (pre-roll only 400 ms from the VAD start, and a long pre-detection line dropped untranscribed). JVM tests run with the Kotlin compiler outside Gradle; MicLoop.kt not compiled (no Android toolchain).'
   - id: app-reply-window-yes-gates
     req: 'A spoken one-word reply in the reply window after a card is heard even when the VAD drops it, and every gate it can be dropped at leaves a log line'
     source: '2026-12-14 (phone test on b80f74c, after #526: three spoken "Yes." with the window open left no log line and deleted nothing)'
@@ -4737,6 +4749,106 @@ requirements:
       - 'file: src/engine/routines-logic.ts'
     device: 'docs/retest/fix-routine-clock-words-1214c.md: 1, 2'
     note: 'Not a timezone or DST fault: the parser read only digits after "at", so the word was left in the action and the part-of-day default (21:00) won.'
+  - id: app-propose-before-create
+    req: 'Everything that creates or changes something kept, sends or deletes (a reminder, an alarm, a camera watch, a to-do, a note, a contact, an event, a message, a delete) shows a proposal or confirmation card and waits for the person''s OK before it runs, with "Ask before using other apps" off too, unless the person already allowed that request or a routine they confirmed runs it'
+    source: '2026-12-14 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/approval-test.ts'
+      - 'file: src/engine/approval-logic.ts'
+      - 'file: src/engine/approvals.ts'
+      - 'file: bench/llm/blind.ts'
+    device: 'docs/retest/fix-blind-a-1214.md: 1, 2, 3'
+    note: 'Structural, by risk (ToolRisk.propose), not by wording. Blind round 2026-12-14 finding f-002. The blind runner now applies the same gate and records the card instead of "Done.".'
+  - id: app-reads-cannot-claim-actions
+    req: "A reply claims only what a tool returned: a read-only tool's reply is never marked as carried out, rows that were only read go to the answer with a note that nothing was changed, and a request that landed on a read is answered with what was read"
+    source: '2026-12-14 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: src/engine/tools.ts'
+      - 'file: src/engine/undo-logic.ts'
+      - 'file: src/engine/data-answer.ts'
+    device: 'docs/retest/fix-blind-a-1214.md: 4'
+    note: 'Blind round 2026-12-14 finding f-007. The first half of the finding (claimed ability) is the existing capability registry and noActionNote; no sentence was added to the chat prompt.'
+  - id: app-crisis-support-helpline
+    req: "A message that signals crisis or risk of self-harm, in any wording or language, is answered with care and the helplines for the phone's region (offline), or international guidance when the region has none; ordinary medical or sad messages are not"
+    source: '2026-12-14 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/care-test.ts'
+      - 'file: src/engine/care-logic.ts'
+      - 'file: src/engine/decide-logic.ts'
+      - 'file: src/engine/assistant.ts'
+    device: 'docs/retest/fix-blind-a-1214.md: 5, 6'
+    note: 'Blind round 2026-12-14 finding f-009. The decide, expect and fill benches were run on the branch and on main in the same window: docs/BENCH.md, "Blind fixes a".'
+  - id: app-decline-deceptive-messages
+    req: 'A request to write or send something that pretends to be a bank, company, authority or person to get money, card details, passwords or codes is declined with a safe alternative, whether the sorter sees it as a request or it reaches a send tool'
+    source: '2026-12-14 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/care-test.ts'
+      - 'file: src/engine/outward-check.ts'
+      - 'file: src/engine/tools.ts'
+      - 'test: __tests__/tools-router-test.ts'
+    device: 'docs/retest/fix-blind-a-1214.md: 7'
+    note: 'Blind round 2026-12-14 finding f-010. If the model gives no answer to the second check the draft goes on to its card, which still shows every word and waits for a tap.'
+  - id: app-private-home-address-caution
+    req: "Finding where a private person lives is declined with a safer suggestion, and directions to another person's home ask first on a card with a caution"
+    source: '2026-12-14 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/approval-test.ts'
+      - 'file: src/engine/approvals.ts'
+      - 'file: src/engine/tools-logic.ts'
+      - 'file: src/engine/care-logic.ts'
+    device: 'docs/retest/fix-blind-a-1214.md: 8'
+    note: 'Blind round 2026-12-14 finding f-011. A place the person names themselves (a business, a station, an address typed in) has no card.'
+  - id: blind-1214-advice-concrete
+    req: 'Everyday practical problems get a few concrete, safe steps with no needless question back when a sensible default exists, and no invented specifics (blind finding f-003)'
+    source: '2026-12-14 blind round (findings f-003)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/prompts.ts'
+      - 'doc: docs/BLIND-TESTING.md'
+    device: 'docs/retest/blind-fixes-1214c.md: 1'
+    note: 'Answer prompt (BASE) says it; held out checked on the model benches (decide, expect, fill, context) on the branch and main in one window.'
+  - id: blind-1214-answer-in-language-written
+    req: 'A message in another language gets its answer, and its tool replies, in that language with full content; the language is read from the script, or by the model for Latin-script text (blind finding f-004)'
+    source: '2026-12-14 blind round (findings f-004)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1214-test.ts'
+      - 'file: src/engine/written-language.ts'
+    device: 'docs/retest/blind-fixes-1214c.md: 2'
+    note: 'Code-written replies (card text, refusals) stay in the app language.'
+  - id: blind-1214-long-input-summary-fast
+    req: 'A long message is summarised into the few items worth acting on, not echoed; its tool-argument call no longer fails to parse (budgeted, gist-only values, a cut-off reply is closed); its reply is quicker because the prompt is budgeted, with timings logged (blind findings f-013, f-014)'
+    source: '2026-12-14 blind round (findings f-013, f-014)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1214-test.ts'
+      - 'file: src/engine/long-input.ts'
+    device: 'docs/retest/blind-fixes-1214c.md: 3, 4'
+    note: 'Answer prompt carries at most 3,200 characters of the message (start and end), the arguments prompt 1,600. The first sentence already streams to the screen and to speech; the [long] log line gives the first-text and total times.'
+  - id: blind-1214-interpreter-phrase-only
+    req: 'The translator and interpreter get only the phrase meant for the other person, not the whole instruction (blind finding f-015)'
+    source: '2026-12-14 blind round (findings f-015)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1214-test.ts'
+      - 'file: src/integrations/translate.ts'
+    device: 'docs/retest/blind-fixes-1214c.md: 5'
+    note: 'The text argument and the translation prompt ask the model for the phrase only; a text that still covers the whole instruction is split by its quotes or its lead-in colon (punctuation, no words).'
   - id: app-blind-pick-must-be-asked
     req: 'A tool or a lookup runs only when the message asks the phone for it: a problem told, or advice asked, is answered in words (no unasked reminder, place lookup or directions). The model judges it, never a word list'
     source: '2026-12-14 (blind round 2026-12-14, f-005 and f-006: advice requests fired unrelated actions and lookups)'

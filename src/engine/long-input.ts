@@ -1,0 +1,53 @@
+/**
+ * Long messages (a pasted list of commitments, a long email): every prompt token is read before
+ * the first word comes out, and on a CPU-only phone that read is most of the wait (a long message
+ * took about 30 s). So a long message is cut to a budget, keeping its start and its end, and the
+ * answer is told to pick out the few things worth acting on rather than echo it. Pure; tested in
+ * __tests__/long-input-test.ts.
+ */
+
+/** From this many characters a message is long: summarised, not repeated. */
+export const LONG_INPUT_CHARS = 1500;
+/** The most of it the answer prompt carries (about 800 tokens), head and tail. */
+export const ANSWER_BUDGET_CHARS = 3200;
+/** The most of it a tool-argument prompt carries (the arguments are short, so is the read). */
+export const FILL_BUDGET_CHARS = 1600;
+/** Items a summary of a long message names at most. */
+export const SUMMARY_ITEMS = 5;
+
+export const isLongInput = (q: string) => q.length > LONG_INPUT_CHARS;
+
+/**
+ * [q] cut to [max] characters: about two thirds from the start, the rest from the end, each cut
+ * at a sentence or line end when one is near, with a note between of how much was left out.
+ */
+export function budgetText(q: string, max: number): string {
+  if (q.length <= max) return q;
+  const headMax = Math.floor(max * 0.65);
+  const tailMax = max - headMax;
+  // The head ends at the last sentence or line end in its final fifth; the tail starts after the
+  // first one in its first fifth: a cut is not mid-sentence when a better place is near.
+  const headRaw = q.slice(0, headMax);
+  const tailRaw = q.slice(q.length - tailMax);
+  const ends = (s: string) => [...s.matchAll(/[.!?\n]\s/g)].map((m) => m.index! + 1);
+  const lastEnd = ends(headRaw)
+    .filter((i) => i >= headRaw.length * 0.8)
+    .pop();
+  const firstEnd = ends(tailRaw).find((i) => i <= tailRaw.length * 0.2);
+  const head = (lastEnd ? headRaw.slice(0, lastEnd) : headRaw).trimEnd();
+  const tail = (firstEnd ? tailRaw.slice(firstEnd) : tailRaw).trimStart();
+  const cut = q.length - head.length - tail.length;
+  return `${head}\n[… ${cut} characters left out to keep the reply quick …]\n${tail}`;
+}
+
+/** The answer prompt's version of a question: whole when short, within the budget when long. */
+export const budgetQuestion = (q: string) => budgetText(q, ANSWER_BUDGET_CHARS);
+
+/**
+ * A line for the answer prompt with a long message. "Unless asked for something else" keeps a
+ * translation or a rewrite of a long text what it was asked to be.
+ */
+export function longInputLine(q: string): string {
+  if (!isLongInput(q)) return '';
+  return `The message is long. Unless it asks for something else, do not repeat it: say in one sentence what it is, then list the ${SUMMARY_ITEMS} or fewer things that most need action (what, and by when if it says), most urgent first, and say how many more were left out.\n`;
+}
