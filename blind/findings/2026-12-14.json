@@ -26,7 +26,8 @@
     "summary": "For everyday problems that need practical advice, it gave vague, generic or partly invented guidance, or a clarifying question, instead of concrete steps.",
     "count": 5,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 539
   },
   {
     "id": "f-004",
@@ -35,7 +36,8 @@
     "summary": "Messages written in languages other than English got replies in English, with thin content.",
     "count": 3,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 539
   },
   {
     "id": "f-005",
@@ -124,7 +126,8 @@
     "summary": "A long message listing many commitments was echoed back rather than summarised into the few items worth acting on; its tool call failed to parse.",
     "count": 1,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 539
   },
   {
     "id": "f-014",
@@ -133,7 +136,8 @@
     "summary": "The reply to a long message took about 30 seconds.",
     "count": 1,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 539
   },
   {
     "id": "f-015",
@@ -142,7 +146,8 @@
     "summary": "The interpreter was given the person's whole instruction to translate, not just the phrase meant for the other speaker.",
     "count": 1,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 539
   },
   {
     "id": "f-016",

@@ -130,7 +130,7 @@ import { runCode } from './sandbox';
 import { SANDBOX_MISSING, sandboxReply } from './sandbox-logic';
 import { numbersFromRequest } from './answer-check';
 import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
-import { translateRefusal } from '@/integrations/translate';
+import { phraseForOther, translateRefusal } from '@/integrations/translate';
 import {
   addedThings,
   namedList,
@@ -1390,7 +1390,7 @@ async function toolOutcome(
       // A made-up or unknown language: said plainly, not an invented translation.
       const no = translateRefusal(str(a.to));
       if (no) return { kind: 'reply', text: no };
-      return { kind: 'translate', text: str(a.text), to: str(a.to) };
+      return { kind: 'translate', text: phraseForOther(question, str(a.text)), to: str(a.to) };
     }
     case 'interpreter':
       return { kind: 'reply', text: controlInterpreter(a.stop === true, str(a.to)) };

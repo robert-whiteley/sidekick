@@ -24,6 +24,7 @@ import { ACTIVITY_KINDS } from './activity-logic';
 import type { ToolRisk } from './approval-logic';
 import { STATUS_PARTS } from './app-status-logic';
 import { DEVICE_TOOLS } from './device-tools-logic';
+import { budgetText, FILL_BUDGET_CHARS, isLongInput } from './long-input';
 import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS, settingById } from './settings-registry';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
@@ -1174,7 +1175,9 @@ export const TOOLS: ToolSpec[] = [
     desc: 'translate text into another language, or interpret a spoken conversation in it (help me talk to them), or subtitle the video or sound my phone is playing, or download a language pack ("get French")',
     kind: 'action',
     args: {
-      text: s('the text, or empty for the text in a photo (sent now or earlier in this chat)'),
+      text: s(
+        'only the words to translate (when I say what to tell someone, just those words, not my instruction), or empty for the text in a photo (sent now or earlier in this chat)',
+      ),
       // "Open the interpreter, Japanese and English": both are passed and the phone keeps the
       // one that isn't the owner's (interpreter-logic.ts theirLanguage).
       to: req('language; to talk with someone, every language named'),
@@ -1520,11 +1523,18 @@ export function fillPrompt(
 ): string {
   const tool = narrowedSpec(fullTool, question);
   return `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
-${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(question)}
+${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
 Tool: ${catalogText([tool])}
 
 Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say.${previous ? ' When the request says "that" or "it", take what it means from the exchange said just before (its subject, or its wording as the message text) and write that out.' : ''} If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
 }
+
+/**
+ * With a long request the reply must stay inside the few tokens a fill may write: a copy of the
+ * request in a text value was cut mid-string and could not be read (blind round, 14 Dec).
+ */
+export const LONG_FILL_NOTE =
+  'The request is long: write each text value as a short gist, 30 words at most, never a copy of the request.';
 
 /** A list of allowed values longer than this is cut to the [KEEP_VALUES] nearest the request, in the first fill prompt. */
 export const LONG_VALUES = 24;
@@ -1613,7 +1623,7 @@ export function fillRetryPrompt(
       `- ${argLine(n, a).replace(/^(\w+)\?/, '$1')}, ${a.required ? 'required' : 'optional'}`,
   );
   return `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
-${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(question)}
+${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
 Tool ${tool.name}, to ${tool.desc}.
 Arguments:
 ${args.join('\n') || '(none)'}
@@ -1733,7 +1743,10 @@ export function repairArgs(
 
 /** The reply to [fillPrompt] → a call to [tool], {tool:'none'}, or null (not JSON). */
 export function parseFillReply(reply: string, tool: string): ToolCall | null {
-  const json = /\{[\s\S]*\}/.exec(reply.replace(/```(?:json)?/g, ''))?.[0];
+  const cleaned = reply.replace(/```(?:json)?/g, '');
+  // A reply cut off by the token limit (a long text value) is closed by code: what was written
+  // stays, the call is not lost.
+  const json = /\{[\s\S]*\}/.exec(cleaned)?.[0] ?? closeTruncated(cleaned);
   if (!json) return null;
   let o: unknown;
   try {
@@ -1742,7 +1755,11 @@ export function parseFillReply(reply: string, tool: string): ToolCall | null {
     try {
       o = JSON.parse(escapeInnerQuotes(json));
     } catch {
-      return null;
+      try {
+        o = JSON.parse(closeTruncated(cleaned) ?? '');
+      } catch {
+        return null;
+      }
     }
   }
   if (!o || typeof o !== 'object') return null;
@@ -1772,6 +1789,41 @@ export function parseFillReply(reply: string, tool: string): ToolCall | null {
   // A look named with no op ({"style": "watercolour"}, seen on the phone) is a style edit.
   if (tool === 'edit_photo' && !args.op && typeof args.style === 'string') args.op = 'style';
   return { tool, args };
+}
+
+/**
+ * A JSON object cut off mid-way, closed: an open string is ended, a key left without a value is
+ * dropped and every open brace or bracket is closed. Null when there is no object start.
+ */
+export function closeTruncated(text: string): string | null {
+  const start = text.indexOf('{');
+  if (start < 0) return null;
+  const stack: string[] = [];
+  let inStr = false;
+  let esc = false;
+  let out = '';
+  for (const ch of text.slice(start)) {
+    out += ch;
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+    } else if (ch === '"') inStr = true;
+    else if (ch === '{') stack.push('}');
+    else if (ch === '[') stack.push(']');
+    else if (ch === '}' || ch === ']') stack.pop();
+  }
+  if (!stack.length) return out;
+  if (inStr) out += esc ? '\\"' : '"';
+  // A key with no value yet ("a": "x", "b") or a value's colon with nothing after it.
+  out = out
+    .replace(/,\s*"[^"\\]*"\s*$/, '')
+    .replace(/\{\s*"[^"\\]*"\s*$/, '{')
+    .replace(/,?\s*"[^"\\]*"\s*:\s*$/, '')
+    .replace(/,\s*$/, '');
+  const closed = out + stack.reverse().join('');
+  // Nothing but the opening brace was written: no call to read.
+  return /^\{\s*\}$/.test(closed) ? null : closed;
 }
 
 /**

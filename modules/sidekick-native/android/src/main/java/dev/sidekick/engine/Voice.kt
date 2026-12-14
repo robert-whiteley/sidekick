@@ -121,7 +121,24 @@ object Voice {
   /** Told when Sidekick finishes an answer (the follow-up window opens) or is stopped. */
   @Volatile var onIdle: (() -> Unit)? = null
 
-  fun speaking(): Boolean = pending.get() > 0 || systemPending.get() > 0
+  fun speaking(): Boolean {
+    if (pending.get() > 0) return true
+    val sys = systemPending.get()
+    if (sys <= 0) return false
+    // A sentence the phone's voice took but never reported back on (no done, error or stop) would
+    // keep "speaking" true for good: every line after it is dropped as Sidekick's own echo and the
+    // reply window never opens. Past the limit it is counted as finished, and said in the log.
+    val now = System.currentTimeMillis()
+    if (!VoiceStuck.stuck(sys, systemChangedAt, now, VoiceStuck.LIMIT_MS)) return true
+    if (systemPending.compareAndSet(sys, 0)) {
+      Log.w(TAG, "system voice: $sys sentence(s) never reported back in ${now - systemChangedAt} ms; counted as finished")
+      maybeIdle()
+    }
+    return pending.get() > 0
+  }
+
+  /** When the count of sentences waiting on the phone's voice last changed. */
+  @Volatile private var systemChangedAt = 0L
 
   fun modelReady(ctx: Context): Boolean = File("${Speech.modelsDir(ctx)}/$DIR/lm_main.int8.onnx").canRead()
 
@@ -508,6 +525,7 @@ object Voice {
       }
       // Stopped while it waited for the engine: not said.
       if (gen != generation.get()) return
+      systemChangedAt = System.currentTimeMillis()
       systemPending.incrementAndGet()
       val ok =
         try {
@@ -619,6 +637,7 @@ object Voice {
     }
 
   private fun systemDone() {
+    systemChangedAt = System.currentTimeMillis()
     if (systemPending.get() > 0 && systemPending.decrementAndGet() == 0) maybeIdle()
     syncSession()
   }

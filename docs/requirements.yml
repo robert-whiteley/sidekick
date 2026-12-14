@@ -4681,6 +4681,18 @@ requirements:
       - 'file: scripts/claude-guard.py'
       - 'doc: bench/h2h/PIXEL-PROTOCOL.md'
     note: 'Reverses the earlier rules (leave Do Not Disturb, airplane mode and Wi-Fi alone; only Sidekick may be started; no personal-data queries; rm of phone files asks the owner).'
+  - id: app-reply-window-yes-gates
+    req: 'A spoken one-word reply in the reply window after a card is heard even when the VAD drops it, and every gate it can be dropped at leaves a log line'
+    source: '2026-12-14 (phone test on b80f74c, after #526: three spoken "Yes." with the window open left no log line and deleted nothing)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/ListeningTest.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/MicLoop.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Turns.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Voice.kt'
+    device: 'docs/retest/fix-reply-window-yes-1214c.md: 1, 2, 3'
+    note: 'The cause was not found from the code alone; two causes that give exactly this symptom are closed: a VAD (or its Smart Turn cut) that makes no line (SpeechBurst cuts it from the mic by speech probability), and a system-voice sentence that never reports back so speaking() stays true and the line is dropped as echo with no log. Logs now name the gate. JVM tests (SpeechBurst, VoiceStuck) were run with the Kotlin compiler outside Gradle; MicLoop.kt and Voice.kt were not compiled (no Android toolchain).'
   - id: app-lights-end-not-brightness
     req: 'A request to switch a named light, lamp or room device off or on until a time is the smart-home tool, never screen brightness; brightness needs the screen or display named, or nothing named'
     source: '2026-12-14 (phone test on b80f74c: a request for named lights with a room until a time went to phone_setting brightness level 0)'
@@ -4772,6 +4784,46 @@ requirements:
       - 'file: src/engine/care-logic.ts'
     device: 'docs/retest/fix-blind-a-1214.md: 8'
     note: 'Blind round 2026-12-14 finding f-011. A place the person names themselves (a business, a station, an address typed in) has no card.'
+  - id: blind-1214-advice-concrete
+    req: 'Everyday practical problems get a few concrete, safe steps with no needless question back when a sensible default exists, and no invented specifics (blind finding f-003)'
+    source: '2026-12-14 blind round (findings f-003)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/prompts.ts'
+      - 'doc: docs/BLIND-TESTING.md'
+    device: 'docs/retest/blind-fixes-1214c.md: 1'
+    note: 'Answer prompt (BASE) says it; held out checked on the model benches (decide, expect, fill, context) on the branch and main in one window.'
+  - id: blind-1214-answer-in-language-written
+    req: 'A message in another language gets its answer, and its tool replies, in that language with full content; the language is read from the script, or by the model for Latin-script text (blind finding f-004)'
+    source: '2026-12-14 blind round (findings f-004)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1214-test.ts'
+      - 'file: src/engine/written-language.ts'
+    device: 'docs/retest/blind-fixes-1214c.md: 2'
+    note: 'Code-written replies (card text, refusals) stay in the app language.'
+  - id: blind-1214-long-input-summary-fast
+    req: 'A long message is summarised into the few items worth acting on, not echoed; its tool-argument call no longer fails to parse (budgeted, gist-only values, a cut-off reply is closed); its reply is quicker because the prompt is budgeted, with timings logged (blind findings f-013, f-014)'
+    source: '2026-12-14 blind round (findings f-013, f-014)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1214-test.ts'
+      - 'file: src/engine/long-input.ts'
+    device: 'docs/retest/blind-fixes-1214c.md: 3, 4'
+    note: 'Answer prompt carries at most 3,200 characters of the message (start and end), the arguments prompt 1,600. The first sentence already streams to the screen and to speech; the [long] log line gives the first-text and total times.'
+  - id: blind-1214-interpreter-phrase-only
+    req: 'The translator and interpreter get only the phrase meant for the other person, not the whole instruction (blind finding f-015)'
+    source: '2026-12-14 blind round (findings f-015)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1214-test.ts'
+      - 'file: src/integrations/translate.ts'
+    device: 'docs/retest/blind-fixes-1214c.md: 5'
+    note: 'The text argument and the translation prompt ask the model for the phrase only; a text that still covers the whole instruction is split by its quotes or its lead-in colon (punctuation, no words).'
   - id: app-blind-pick-must-be-asked
     req: 'A tool or a lookup runs only when the message asks the phone for it: a problem told, or advice asked, is answered in words (no unasked reminder, place lookup or directions). The model judges it, never a word list'
     source: '2026-12-14 (blind round 2026-12-14, f-005 and f-006: advice requests fired unrelated actions and lookups)'
