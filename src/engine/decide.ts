@@ -192,7 +192,13 @@ export async function decideRequest(
       false,
       opts.device?.view,
       opts.device?.captions,
-      opts.recent,
+      // The list of recent things goes with a reply to the chat's last exchange only, like the
+      // exchange itself: the reply pass has said whether the request needs what came before. On a
+      // request of its own the list pulled the sorter off ("Turn on online lookup" after an answer
+      // went to lookup, "Delete everything from the last hour" to timer: the emulator flows
+      // settings_by_voice and delete_confirm, from 8 Dec on). A "that" with no exchange before it
+      // (the chat idle for long) is read with the list, as there is no reply pass then.
+      !opts.previous || previous ? opts.recent : undefined,
     );
     const ask = (p: string) =>
       askLlm(p, null, () => {}, {

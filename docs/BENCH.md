@@ -4169,7 +4169,7 @@ Findings that came only from running the real model, and the fixes:
 - Capability questions: "Can you edit photos?" and "Are you able to generate images …?" went to
   the feature's own tool (make_picture, alarm). The first made a task of it. help now takes
   "whether it can", with examples. Still routed to the feature in about half of the 11 phrasings
-  tried (decide app-can-*); for make_picture that path now answers yes, says the download is
+  tried (decide app-can-\*); for make_picture that path now answers yes, says the download is
   needed and links Make pictures (PICTURE_GET).
 - "What is off the record?" was sorted as a plain answer ("I have no information"). Now help,
   answered "the Off the record button, top left of the chat".
@@ -4252,7 +4252,7 @@ the openings of the most-read missing titles (`--gap-fill`: 7,938 of the 8,000 a
 query on the 154 MB file: 1 to 4 ms for a word, up to 107 ms to 1.4 s for a question of several common words (the phone is
 slower: to be timed on a Pixel 5, docs/retest/feat-offline-packs.md).
 
-**Code sandbox on an Android emulator** (flow `sandbox`, real QuickJS): 1..100 summed 5050, 2**100 as a
+**Code sandbox on an Android emulator** (flow `sandbox`, real QuickJS): 1..100 summed 5050, 2\*\*100 as a
 BigInt exact, `for(;;){}` stopped after 2.2 s with the timeout message, an array-filling loop stopped by
 the 16 MB limit and reported as memory, and the code's global names hold no network, file, timer or module
 function. The quickjs-kt AAR adds about 1 MB per ABI (0.44 MB compressed).
@@ -4307,6 +4307,39 @@ Dictionary text: the first build showed fragments ("spast of go", "ed-form of we
 
 **Bench results after merging main (981a6ba3, 14 Dec 2026; main added cases, so counts differ from the table above).** decide 246/289 (85.1%, held out 46/56; 195/229 = 85.2% before); fill 474/567 after the retry, 452 first try (83.6%; 410/495 = 82.8% before); agent step by step 27/49 (26 to 28 before); context 98/112. Each held its earlier rate, one bench at a time.
 
+## Emulator limits and the red heavy checks (14 Dec 2026)
+
+Main's heavy checks (`Main checks`, which waits for `Android emulator checks`) were red from 8 Dec on.
+Three causes, none of them a skipped or disabled check:
+
+- **Chat flows `settings_by_voice` and `delete_confirm` (real bug, since #428).** The list of recent
+  things went before every request the sorter read, also one that stands alone. On the emulator the
+  sorter then picked `lookup` for "Turn on online lookup" and `timer` for "Delete everything from the
+  last hour" (every main run from 8 Dec 18:23; both passed at 15:46, before the list). The decide
+  bench never showed it: its ordinary items carry no list. The list now goes with a reply to the
+  last exchange only (decide.ts, as the exchange itself does): the reply pass has said whether the
+  request needs what came before. `qol` (its status-chip steps route through the same setting
+  requests) failed for the same reason.
+- **`video_live` (flaky rig check).** The flow fails on G17 ("first frame video=8.9, wanted about 36"),
+  not on the speed table. The replay it replaces hands a few more frames on after the new one has
+  logged its start, each with its old clock (video second 8.5 to 8.9, the old replay's age; frames come
+  every 2 s on the emulator), and the check read the first one. It failed on 13 and 14 Dec and passed
+  when no old frame landed in the window. A check now reads the new replay's own frames only
+  (`own_frames` in `emu-score.py`: a frame is the replay's when its video second is where the replay's
+  start time puts it at that moment), and waits for the replay's own `[replay] started` line first
+  (`replay_wait`). `generate failed (side, cpu)` in the log is a cancelled pass (a new request replaced
+  it: `CancellationException: Task cancelled`), logged as a warning; not a failure.
+- **The measurement table of the video flows (measurement bug, then emulator limits).** It printed the
+  Pixel 5 targets (embed p50 300 ms, index lag p95 5 s) for a CPU-only emulator that shares four cores with
+  the model, and measured replay lag with the first replay's speed for all four replays of the rig
+  checks and with the replaced replay's stray frames (13 to 35 s "lag"; the rig's own G12 check says
+  56 to 95 ms). It is now measured replay by replay, from each replay's own frames, and `phone-results.py --emulator` (what `android-emu.sh` passes) uses the emulator's limits:
+  about 10 times the phone's for embed, OCR, first word and retrieval (embed p50 3 s, p95 8 s; seen
+  on 13 and 14 Dec: p50 0.7 to 1.3 s, p95 2.5 to 3.2 s), the replay clock's 1 s unchanged, and 300 s for index
+  lag p95 (the index sustains 0.2 to 0.4 frames a second there, so a question that holds the CPU grows
+  the lag to minutes; on the phone it must stay under 5 s). The table is a reading aid, as before:
+  the flows fail on the rig checks, an unanswered group and `VIDEO_FLOOR`.
+
 ## Receipts, mail and notification triggers, 14 Dec (branch claude/new-features-1214)
 
-Three tools read with a request, not in the kept sorter prompt: `receipt_rows` (offered only with a photo) and `mailbox` (only with a mailbox connected), and a notification trigger for `routine` (the `when` argument says so). Prompt budgets raised: the all-tools catalog +219 (15,659) and +223 without online lookup (15,263), the rare-state lines +298 (1,089; a photo, a draft and a mailbox at once), the app guide +193 and +206. The kept prompt (14,460 / 14,695) is unchanged. Held-out cases for decide (nf-*) and fill (receipt_rows, mailbox, routine) are in bench/llm. Scores before and after: see below.
+Three tools read with a request, not in the kept sorter prompt: `receipt_rows` (offered only with a photo) and `mailbox` (only with a mailbox connected), and a notification trigger for `routine` (the `when` argument says so). Prompt budgets raised: the all-tools catalog +219 (15,659) and +223 without online lookup (15,263), the rare-state lines +298 (1,089; a photo, a draft and a mailbox at once), the app guide +193 and +206. The kept prompt (14,460 / 14,695) is unchanged. Held-out cases for decide (nf-\*) and fill (receipt_rows, mailbox, routine) are in bench/llm. Scores before and after: see below.
