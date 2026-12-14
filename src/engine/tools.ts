@@ -1285,12 +1285,12 @@ async function toolOutcome(
         );
       }
     case 'holidays':
-      return info(holidaysTool(a, now));
+      return info(holidaysTool(a, now, question));
     case 'sun_moon': {
       if (a.what === 'moon') return info(sunMoonTool(a, now, null));
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { positionFor } = require('./location') as typeof import('./location');
-      const where = await positionFor(str(a.place));
+      const where = await positionFor(str(a.place), question);
       return 'text' in where
         ? { kind: 'reply', text: where.text }
         : info(sunMoonTool(a, now, where));
@@ -1307,7 +1307,7 @@ async function toolOutcome(
       /* eslint-enable @typescript-eslint/no-require-imports */
       const quakes = a.what === 'earthquakes';
       // No place and no position: earthquakes are then the world's biggest of the week.
-      const where = await positionFor(str(a.place));
+      const where = await positionFor(str(a.place), question);
       if ('text' in where) {
         if (!quakes || str(a.place).trim()) return { kind: 'reply', text: where.text };
         return live(await li.earthquakes(null, now), question);
