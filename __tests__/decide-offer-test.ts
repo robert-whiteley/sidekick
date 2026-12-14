@@ -540,3 +540,26 @@ test('a word that is no choice is asked again, naming it; a tool then picked sta
   expect((await decideRequest('Hello', {})).decision).toEqual({ kind: 'answer' });
   expect(mockAsk).toHaveBeenCalledTimes(1);
 });
+
+test('a request that overflows the room left beside the kept prompt is sorted again, not answered', async () => {
+  mockAsk.mockClear();
+  mockAsk
+    .mockRejectedValueOnce(
+      new Error(
+        'Status Code: 9. Message: Prefill input length exceeds available state entries (remaining capacity: 371).',
+      ),
+    )
+    .mockResolvedValueOnce({ text: 'todo_list' });
+  const r = await decideRequest('delete my to-do to water the test plants', {
+    recent: 'a to-do: Water the test plants',
+  });
+  expect(r.decision).toEqual({ kind: 'do', tool: 'todo_list' });
+  expect(mockAsk).toHaveBeenCalledTimes(2);
+  expect(mockAsk.mock.calls[1][0] as string).not.toMatch(/a to-do: Water the test plants/);
+});
+
+test('another failure of the sorter still fails (the caller answers plainly and logs it)', async () => {
+  mockAsk.mockClear();
+  mockAsk.mockRejectedValueOnce(new Error('Model not loaded'));
+  await expect(decideRequest('delete my to-do', {})).rejects.toThrow('Model not loaded');
+});
