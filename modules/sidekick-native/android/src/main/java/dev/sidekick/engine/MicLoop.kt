@@ -1060,6 +1060,7 @@ object MicLoop {
       val questionLikely = asked || t <= awaitingQuestionUntil || Voice.turns.isFollowUp(atMs, t)
       // A spoken question may be one short word ("Yes."): only blips are dropped then.
       worthTranscribing(audio, if (questionLikely) MIN_QUESTION_SEC else MIN_TRANSCRIBE_SEC)?.let { why ->
+        logMissedReply(atMs, questionLikely)
         Log.i(TAG, "line dropped: $why (${audio.size * 1000L / SAMPLE_RATE} ms${if (questionLikely) ", a likely question" else ""})")
         return
       }
@@ -1070,11 +1071,13 @@ object MicLoop {
         // spotter's own score cannot tell these lines: a lower bar fires on the same lines only
         // (bench/voice/wake_noise.py, docs/BENCH.md).
         if (!ownerSpoke(engine, audio)) {
+          logMissedReply(atMs, questionLikely)
           Log.i(TAG, "line not transcribed: Instructions only, and not a question")
           return
         }
         wakeReads++
         if (!startsWithWake(openingWords(engine, audio))) {
+          logMissedReply(atMs, questionLikely)
           Log.i(TAG, "owner's line read for a missed wake word: not it (read $wakeReads, $wakeFound found)")
           return
         }
@@ -1086,6 +1089,7 @@ object MicLoop {
       // The phone is hot (thermal status severe or worse): talk around it is not transcribed
       // until it cools; the wake word and spoken asks still are.
       if (!questionLikely && Thermal.hot(ctx)) {
+        logMissedReply(atMs, questionLikely)
         Log.i(TAG, "phone hot: line not transcribed (${audio.size * 1000L / SAMPLE_RATE} ms)")
         return
       }
@@ -1471,6 +1475,17 @@ object MicLoop {
           false
         }
     ownerVerdict = Triple(id, ok, notSidekick)
+  }
+
+  /**
+   * A line that began just after the reply window closed ("Yes." to a card, 4 s late) and is dropped
+   * before it is transcribed (too short, Instructions only, a hot phone) says so: those drops come
+   * before the check in [handleLine], so a late reply left only "line dropped: shorter than 400 ms"
+   * or nothing that named the window (fix-listen2-reply.md row 4).
+   */
+  private fun logMissedReply(atMs: Long, questionLikely: Boolean) {
+    if (questionLikely) return
+    Voice.turns.missedWindow(atMs)?.let { Log.i(TAG, "line not taken as a reply: $it") }
   }
 
   /** Why [audio] is not worth transcribing (too short or near-silent), or null if it is. */

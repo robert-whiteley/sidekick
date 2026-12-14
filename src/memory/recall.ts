@@ -238,19 +238,33 @@ async function recallOnce(
 
   const ingested = await ingestFrames().catch(() => 0);
   const what = look.thing;
-  const embedded = what ? await deps.embed(what).catch(() => null) : null;
-  const hitsA: FrameHit[] = embedded ? await deps.nearest(embedded, win) : [];
-  const fastVec = what && deps.embedFast ? await deps.embedFast(what).catch(() => null) : null;
-  const hitsB: FrameHit[] = fastVec && deps.nearestFast ? await deps.nearestFast(fastVec, win) : [];
+  // The searches are independent (two embedding spaces, the glances in the fast one, the words
+  // read in the frames): they ran one after the other, each waiting for the one before; now they
+  // wait together, so the stage costs its slowest search rather than the sum.
+  const counting = plan.includes('count');
   // The glances, searched in the same space: the kept frames are one per scene (15 for a desk video,
   // where the keys were in two or three of them: video_desk D1, video_keys K1–K2, 8 Dec), the
   // glances one per new view. A count has its own way over the glances (below), so not here.
-  const counting = plan.includes('count');
-  const hitsC: FrameHit[] =
-    fastVec && deps.nearestGlances && !counting
-      ? await deps.nearestGlances(fastVec, win).catch(() => [])
-      : [];
-  const worded: FrameHit[] = what && deps.words ? await deps.words(what, win).catch(() => []) : [];
+  const [hitsA, [hitsB, hitsC, fastVec], worded]: [
+    FrameHit[],
+    [FrameHit[], FrameHit[], boolean],
+    FrameHit[],
+  ] = await Promise.all([
+    (async () => {
+      const embedded = what ? await deps.embed(what).catch(() => null) : null;
+      return embedded ? await deps.nearest(embedded, win) : [];
+    })(),
+    (async (): Promise<[FrameHit[], FrameHit[], boolean]> => {
+      const fastVec = what && deps.embedFast ? await deps.embedFast(what).catch(() => null) : null;
+      if (!fastVec) return [[], [], false];
+      const [b, c] = await Promise.all([
+        deps.nearestFast ? deps.nearestFast(fastVec, win) : [],
+        deps.nearestGlances && !counting ? deps.nearestGlances(fastVec, win).catch(() => []) : [],
+      ]);
+      return [b, c, true];
+    })(),
+    what && deps.words ? deps.words(what, win).catch(() => []) : [],
+  ]);
   // Each space (the two picture models, the glances, the words read in the frames) ranks the frames
   // on its own; the ranks are fused, and a frame is a match when some space puts it far above that
   // space's own crowd of similarities (fusion-logic.ts: the bar moves with the question and the
