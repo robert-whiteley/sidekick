@@ -224,6 +224,12 @@ export const DECIDE_CASES: DecideCase[] = [
     'What are the mean and the median of 12, 7, 31, 18, 9, 22?',
     'do:run_js|do:calculate',
   ),
+  c(
+    'js-snippet',
+    'paraphrase',
+    'What does this Python print: print([x * 3 for x in range(6) if x % 2])',
+    'do:run_js',
+  ),
   c('js-factorial', 'paraphrase', 'What is 30 factorial, every digit?', 'do:run_js'),
   c(
     'js-lastdigits',

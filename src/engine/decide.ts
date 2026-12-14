@@ -25,6 +25,9 @@ import {
   parseClassify,
   photoEditNotPicture,
   switchNotReminder,
+  forgetSpanIsSetting,
+  chartIsFile,
+  cameraSettingIsPhotoEdit,
   parseDeleteKind,
   parseReply,
   REPLY_SYSTEM,
@@ -214,7 +217,12 @@ export async function decideRequest(
     let { text } = await ask(prompt);
     // Read against every tool's name, so a tool that can't act now ("file_action" with no file
     // found) is not taken for another one whose name is in it.
-    let picked = parseClassify(text, DECIDE_TOOLS, !!heard && !heard.named);
+    const classify = (t: string) =>
+      cameraSettingIsPhotoEdit(
+        parseClassify(t, DECIDE_TOOLS, !!heard && !heard.named),
+        !!opts.photo,
+      );
+    let picked = classify(text);
     // A tool that can't act now: the model is asked once more with it named as not possible, so
     // the request goes to the next best tool, not to a plain answer ("Send that to Chloe" after
     // a photo picked file_action, which needs a file just found).
@@ -225,7 +233,7 @@ export async function decideRequest(
       ).catch(() => null);
       if (again) {
         text = again.text;
-        picked = parseClassify(text, DECIDE_TOOLS, !!heard && !heard.named);
+        picked = classify(text);
       }
     }
     // A word that is no choice the prompt offers (a tool's setting such as "cancel", an op such as
@@ -238,7 +246,7 @@ export async function decideRequest(
       ).catch(() => null);
       if (again) {
         text = again.text;
-        picked = parseClassify(text, DECIDE_TOOLS, !!heard && !heard.named);
+        picked = classify(text);
       }
     }
     return {
@@ -321,6 +329,9 @@ export async function decideRequest(
   }
   r.decision = photoEditNotPicture(r.decision, question, !!opts.photo);
   r.decision = switchNotReminder(r.decision, question);
+  if (!follow) r.decision = forgetSpanIsSetting(r.decision, question, new Date());
+  const chart = chartIsFile(r.decision, question);
+  if (chart !== r.decision && now.some((t) => t.name === 'save_as')) r.decision = chart;
   if (opts.card) r.reply = `card other > ${r.reply}`;
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;

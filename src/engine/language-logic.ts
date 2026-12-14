@@ -149,6 +149,21 @@ export function detectLanguage(text: string): Detected {
   return confident ? { code: best, confident } : { code: 'en', confident: false };
 }
 
+/**
+ * Whether a typed request is probably not English: another language confidently, or three words
+ * or more with none of English's common short words. Tools that write a fixed English reply hand
+ * their rows to the answer instead then, so it comes back in the asker's language.
+ */
+export function notEnglish(text: string): boolean {
+  const d = detectLanguage(text);
+  if (d.confident && d.code !== 'en') return true;
+  const words = text
+    .toLowerCase()
+    .split(/[^\p{L}']+/u)
+    .filter(Boolean);
+  return words.length >= 3 && !words.some((w) => WORDS.en.has(w));
+}
+
 // --- The English translation stored with a line ---
 // Kept in the moment's own text (after a marker) so search, recall, notes, recaps and answers
 // all see the English without any change; the original stays first, exactly as heard.

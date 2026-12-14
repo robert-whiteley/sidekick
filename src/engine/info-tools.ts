@@ -14,7 +14,7 @@ import {
   upcoming,
   type Country,
 } from '@/integrations/holidays-logic';
-import { ZONES, zoneOffsetMinutes } from '@/integrations/quick-answers';
+import { timeInParts, ZONES, zoneOffsetMinutes } from '@/integrations/quick-answers';
 import { clock, dayLength, moonOn, sunTimes } from '@/integrations/sky-logic';
 import type { WebSource } from '@/web/lookup-logic';
 import { currentRegion } from './region';
@@ -196,4 +196,32 @@ export function convertClock(at: string, fromPlace: string, to: string, now: Dat
   const day = shift > 0 ? ' the next day' : shift < 0 ? ' the day before' : '';
   const name = (p: string) => p.trim().replace(/\b\w/g, (c) => c.toUpperCase());
   return `${hhmm(mins)} ${from.trim() ? `in ${name(from)}` : 'here'} is ${t}${day} in ${name(to)}.`;
+}
+
+// ---------------------------------------------------------------- a place named in another language
+
+/** The zone table's key for [place]: its own, or the same without accents or a leading "the". */
+export function zonePlace(place: string): string | null {
+  const p = place.trim().toLowerCase().replace(/^the /, '');
+  if (ZONES[p]) return p;
+  const plain = p.normalize('NFD').replace(/\p{M}/gu, '');
+  return ZONES[plain] ? plain : null;
+}
+
+/** What the model is asked to turn a place's name into, so the zone table (English names) finds it. */
+export const englishPlacePrompt = (place: string) =>
+  `Give the English name of this place, a city or a country: ${place.trim()}\nReply with the name only.`;
+
+/** The zone table's key in the model's reply ("New York."), or null. */
+export function englishPlace(reply: string): string | null {
+  const first = reply.split('\n')[0].replace(/["“”.!*]/g, '');
+  return zonePlace(first);
+}
+
+/** The time in a zone table place as rows for the answer, which writes it in the question's language. */
+export function timeInData(place: string, now: Date): string | null {
+  const t = timeInParts(place, now);
+  return t
+    ? `Time now in ${t.place}: ${t.time}${t.day ? ` on ${t.day}` : ''} (${t.ahead}).\n`
+    : null;
 }

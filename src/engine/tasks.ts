@@ -38,7 +38,7 @@ import {
 } from './tasks-logic';
 import { holdForTasks, releaseTasks } from './tasks-hold';
 import { notifyTask } from './tasks-notify';
-import { PART_TOOL } from './agent-logic';
+import { PART_TOOL, requestParts } from './agent-logic';
 import { toolByName } from './tools-logic';
 import { loadTasks, loadTimings, saveTasks, saveTimings } from './tasks-store';
 
@@ -438,6 +438,7 @@ async function runTask(id: string): Promise<void> {
   const cur = () => taskById(id)!;
   const outcomes = await runPlan<unknown>(first.plan, {
     sent,
+    parts: Math.max(first.guess.length, requestParts(first.request)),
     now: clock,
     stopped: () => stops.has(id),
     cards: h.cards,

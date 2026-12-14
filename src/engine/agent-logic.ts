@@ -83,7 +83,7 @@ const SHORT: Record<string, string> = {
   last_photo: 'the photo I just took or sent (gives a photo)',
   look: 'what the live camera sees now, not saved photos',
   scan: 'read a QR code or barcode with the camera',
-  app_search: 'search inside an app or the web',
+  app_search: 'search inside an app or the web, not prices: links',
   weather: 'the weather forecast (gives text)',
   contact_number: "a contact's number or email (gives text)",
   note: 'write, read, search or change my notes (gives text)',
@@ -676,4 +676,27 @@ export function requestParts(question: string): number {
     .filter(Boolean);
   const n = pieces.filter((p) => ASKS.test(p)).length;
   return Math.min(n, MAX_STEPS);
+}
+
+const LOCATIVE = /\b(?:near|in|at|around|close to|by)\s+\S.*$/i;
+
+/**
+ * One errand step that holds several things of the same kind ("find charging points and parking
+ * near the Roman Baths in Bath": the links tool takes one kind a call) as the things themselves,
+ * each its own request. A place said once is shared with the parts that name none. Never split
+ * by this alone: the caller knows the request has more parts than the plan has steps. One
+ * element when the words hold a single thing (a part of one word, such as "salt and pepper").
+ */
+export function splitErrand(text: string): string[] {
+  const parts = text
+    .split(/\s*(?:,\s*(?:and\s+)?|\band\b|\bthen\b)\s+/i)
+    .map((p) => p.trim().replace(/[.!?]+$/, ''))
+    .filter(Boolean);
+  if (parts.length < 2 || parts.length > MAX_STEPS || parts.some((p) => p.split(/\s+/).length < 2))
+    return [text];
+  const places = parts.map((p) => LOCATIVE.exec(p)?.[0]);
+  const named = places.filter((x): x is string => !!x);
+  // A place named once goes to the parts without one; two different places stay as said.
+  if (named.length !== 1) return parts;
+  return parts.map((p, i) => (places[i] ? p : `${p} ${named[0]}`));
 }

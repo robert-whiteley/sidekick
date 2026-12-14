@@ -93,13 +93,39 @@ type Step = {
   };
 };
 
-export type Forecast = { steps: Step[] };
+export type Forecast = {
+  steps: Step[];
+  /** When MET made it (ms), when it says. */ updatedAt?: number;
+};
 
 /** The timeseries of a compact response, or null when it isn't one. */
 export function parseForecast(json: unknown): Forecast | null {
-  const steps = (json as { properties?: { timeseries?: Step[] } })?.properties?.timeseries;
+  const props = (json as { properties?: { timeseries?: Step[]; meta?: { updated_at?: string } } })
+    ?.properties;
+  const steps = props?.timeseries;
   if (!Array.isArray(steps) || !steps.length) return null;
-  return { steps: steps.filter((x) => x?.time && x?.data?.instant?.details) };
+  const updated = Date.parse(props?.meta?.updated_at ?? '');
+  return {
+    steps: steps.filter((x) => x?.time && x?.data?.instant?.details),
+    ...(Number.isFinite(updated) ? { updatedAt: updated } : {}),
+  };
+}
+
+/** A forecast older than this was not refreshed (a failed refresh serves the kept one). */
+export const STALE_FORECAST_MS = 3 * 3_600_000;
+
+/** Whether the forecast still reaches the present: one that ended before now answers nothing. */
+export function forecastReaches(f: Forecast, now: number): boolean {
+  return f.steps.some((s) => Date.parse(s.time) >= now - 3_600_000);
+}
+
+/** Said with a kept forecast that could not be refreshed: how old it is, plainly. Null: fresh. */
+export function staleNote(f: Forecast, now: number): string | null {
+  if (f.updatedAt === undefined || now - f.updatedAt < STALE_FORECAST_MS) return null;
+  const h = Math.round((now - f.updatedAt) / 3_600_000);
+  return h < 36
+    ? `I couldn't refresh the forecast, so this is the one from ${h} hours ago.`
+    : `I couldn't refresh the forecast, so this is the one from ${Math.round(h / 24)} days ago.`;
 }
 
 /** MET symbol code → words: "lightrainshowersandthunder_day" → "light rain showers and thunder". */

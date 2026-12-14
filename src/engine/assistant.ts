@@ -1176,6 +1176,8 @@ async function answerAgent(
   before?: { q: string; a: string },
   /** One step at a time: what the next step is, given what the steps so far gave. */
   more?: (done: Done[]) => Promise<PlanStep | null>,
+  /** How many things the request asks for (agent-run.ts). */
+  errandParts?: number,
 ): Promise<AnswerResult> {
   const t0 = Date.now();
   const sent: Item | null = photoNow
@@ -1207,6 +1209,7 @@ async function answerAgent(
   );
   const outcomes = await runPlan<AnswerResult>(plan, {
     sent,
+    parts: errandParts,
     width,
     stopped: answerStopped,
     cards: cardsAsked,
@@ -2194,6 +2197,7 @@ async function answerRequest(
                 return r.step;
               }
             : undefined,
+          Math.max(guess.length, requestParts(question)),
         );
       // The sorter gave a word for each of several things: said "1" by the planner, they are still
       // asked for as parts, so none is left behind (a calculation with a text after it ran only the sum).
@@ -2280,6 +2284,8 @@ async function answerRequest(
         const outcome = await runTool(fill.tool, fill.args, question, {
           routine: opts?.routine,
           offRecord,
+          // Nothing earlier in the chat for a "there" or an "it" to mean: asked, never guessed.
+          chatEmpty: !opts?.part && !opts?.agentStep && !opts?.inTask && !recentTurn && !recent,
           attach: {
             photo: photoNow,
             file: opts?.attachedFile,

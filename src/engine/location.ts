@@ -56,9 +56,11 @@ import { parseTimeRange } from '@/memory/time-range';
 import { deletePlace, fixesBetween, namePlace, pruneTrack } from '@/memory/places-store';
 import {
   describeParts,
+  forecastReaches,
   MET_CREDIT,
   MET_SOURCE_URL,
   parseWeatherQuestion,
+  staleNote,
   weatherCard,
 } from '@/web/weather-logic';
 import { forecastUnreachable, getForecast, online } from '@/web/weather';
@@ -502,13 +504,17 @@ async function weatherAnswer(
   );
   // Android says online but no server answered: the same as offline.
   if (!f && forecastUnreachable()) return offline();
+  // A kept forecast that ended before now answers nothing: said, never shown as today's.
+  if (f && !forecastReaches(f, now.getTime()))
+    return { text: "I couldn't get a current forecast, only an old one. Try again once online." };
   if (!f) return { text: "I couldn't get the forecast just now. Try again in a minute." };
   const country = q.town ? null : currentRegion().country;
   const units = { fahrenheit: country === 'US', mph: country === 'US' || country === 'GB' };
   const parts = describeParts(f, q, now, { place: placeLabel, ...units });
   // A US position: an official alert in force is said with the forecast (one request, only now).
   const alert = await alertLine(pos);
-  const text = alert ? `${parts.text} ${alert}` : parts.text;
+  const stale = staleNote(f, now.getTime());
+  const text = [stale, parts.text, alert].filter(Boolean).join(' ');
   const note = parts.note;
   const card = weatherCard(f, q, now, { place: placeLabel, fahrenheit: units.fahrenheit, note });
   return {

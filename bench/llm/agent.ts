@@ -283,6 +283,7 @@ test('agent', async () => {
       let turn = 0;
       const out = await runPlan<null>(plan, {
         sent: s.sent ?? null,
+        parts: Math.max(guess.length, requestParts(c.q)),
         stopped: () => stuck,
         next:
           tag === 'steps'
