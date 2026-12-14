@@ -1,4 +1,5 @@
-import { useWindowDimensions } from 'react-native';
+import { useState } from 'react';
+import { type TextInputProps, useWindowDimensions } from 'react-native';
 
 /**
  * How tall a growing text box may get before it scrolls: whole lines of its text at the phone's
@@ -23,4 +24,40 @@ export function isMultiLine(contentHeight: number, lineHeight: number, fontScale
 export function useGrowMaxHeight(lines: number, lineHeight: number, padding: number) {
   const { fontScale } = useWindowDimensions();
   return growMaxHeight(lines, lineHeight, fontScale, padding);
+}
+
+/**
+ * The height a growing text box is set to: its text (as the field itself measured it) plus its
+ * padding, never under `min` and never over `max` (past that the text scrolls). Undefined until the
+ * field has measured its text, so a first draw is the box's own size.
+ *
+ * Set as a real height, not left to the field: on the phone (14 Dec, emulator screenshots) a
+ * multiline field with only a maxHeight stayed one line tall with the first line cut off.
+ */
+export function growHeight(content: number, min: number, max: number, padding: number) {
+  if (!(content > 0)) return undefined;
+  return Math.min(max, Math.max(min, Math.ceil(content + padding)));
+}
+
+/** A growing multiline field: spread `props` on the TextInput, and `style` on its style. */
+export function useGrowingInput(opts: {
+  lines: number;
+  lineHeight: number;
+  /** The field's own vertical padding, top plus bottom. */
+  padding: number;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const [content, setContent] = useState(0);
+  const max = growMaxHeight(opts.lines, opts.lineHeight, fontScale, opts.padding);
+  const min = growMaxHeight(1, opts.lineHeight, fontScale, opts.padding);
+  const height = growHeight(content, min, max, opts.padding);
+  return {
+    style: { maxHeight: max, height },
+    onContentSizeChange: ((e) => setContent(e.nativeEvent.contentSize.height)) as NonNullable<
+      TextInputProps['onContentSizeChange']
+    >,
+    /** The text runs onto a second line. */
+    multi: isMultiLine(content, opts.lineHeight, fontScale),
+    scrollEnabled: true,
+  };
 }

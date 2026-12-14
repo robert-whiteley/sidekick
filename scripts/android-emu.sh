@@ -1187,7 +1187,12 @@ polish_pass() { # <tag>: the chat empty, with a long text typed (keyboard up), t
   local tag=$1 fail=0
   shot "polish_${tag}_home"
   texts >"$LOGS/polish_${tag}_home.txt" 2>/dev/null
-  tap_field || { note "polish $tag: no question box"; return 1; }
+  # The box by its label; at a large font (or while the model loads) a read can miss it: try
+  # again, then tap where it sits (the bottom of the screen, above the buttons).
+  tap_field || { sleep 3; tap_field; } || {
+    note "polish $tag: no question box by its label, tapping where it sits"
+    A shell input tap "$(A shell wm size | grep -aoE '[0-9]+x[0-9]+' | tail -1 | awk -F x '{print int($1/2), int($2*0.84)}')"
+  }
   sleep 1
   type_text "$POLISH_LONG"
   sleep 2

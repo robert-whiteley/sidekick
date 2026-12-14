@@ -344,7 +344,7 @@ const local = StyleSheet.create({
   shrink: { flexShrink: 1, minHeight: 0 },
   line: { flexDirection: 'row', gap: space.sm, paddingVertical: space.xxs },
   text: { flexShrink: 1, flexGrow: 1 },
-  time: { flexShrink: 0, marginLeft: 'auto', paddingTop: 2 },
+  time: { flexShrink: 0, marginStart: 'auto', paddingTop: 2 },
   groupStart: { marginTop: space.xs },
   day: { textAlign: 'center', marginTop: space.sm, marginBottom: space.xxs },
   divider: {

@@ -24,7 +24,7 @@ import { t } from '@/i18n';
 import { type ChatBridge, chatBridge, DEFAULT_ABOUT_QUESTION } from './chat-bridge';
 import { Icon } from './Icon';
 import { focusWhenSheetGone } from './keyboard-focus';
-import { useGrowMaxHeight } from '@/ui/input-height';
+import { useGrowingInput } from '@/ui/input-height';
 import { MessageBubble } from './MessageBubble';
 import type { Notice } from '@/engine/notices';
 import { NoticeItem, useNotices } from './NoticeLines';
@@ -69,7 +69,11 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   // Grows with the text up to four lines at the phone's font size, then scrolls.
-  const inputMax = useGrowMaxHeight(4, typeScale.chat.lineHeight, space.sm * 2);
+  const grow = useGrowingInput({
+    lines: 4,
+    lineHeight: typeScale.chat.lineHeight,
+    padding: space.sm * 2,
+  });
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => {
     barInput = input;
@@ -193,7 +197,9 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
           {/* Enter sends (a short question from a page); long text still wraps. */}
           <TextInput
             ref={input}
-            style={[styles.input, { color: c.text, maxHeight: inputMax }]}
+            style={[styles.input, { color: c.text }, grow.style]}
+            onContentSizeChange={grow.onContentSizeChange}
+            scrollEnabled={grow.scrollEnabled}
             value={text}
             onChangeText={setText}
             onFocus={() => setOpen(true)}

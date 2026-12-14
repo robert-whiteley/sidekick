@@ -1,17 +1,10 @@
-// ui-exception: the chat composer is a one-off rounded message field with round buttons, not a form field
-import {
-  type GestureResponderEvent,
-  Keyboard,
-  StyleSheet,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+// ui-exception-file: the chat composer is a one-off rounded message field with round buttons, not a form field
+import { type GestureResponderEvent, Keyboard, StyleSheet, TextInput, View } from 'react-native';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 
 import { t } from '@/i18n';
 import { AppText, radius, space, Tappable, TOUCH, type as typeScale } from '@/ui';
-import { growMaxHeight, isMultiLine } from '@/ui/input-height';
+import { useGrowingInput } from '@/ui/input-height';
 
 import type { Point } from './chat-logic';
 import { Icon } from './Icon';
@@ -116,7 +109,7 @@ function ListeningLine({
       <AppText variant="bodySmall" style={{ color: theme.text }}>
         {`Listening ${listeningClock(now - (since || shownAt))}`}
       </AppText>
-      <AppText variant="bodySmall" style={[styles.flex, { color: theme.faint }]} numberOfLines={1}>
+      <AppText variant="bodySmall" style={[styles.hint, { color: theme.faint }]}>
         {hint}
       </AppText>
     </View>
@@ -200,9 +193,12 @@ export function Composer({
   useEffect(() => blurWhenKeyboardHides(Keyboard, () => input.current), []);
   const size = composerSizes(large);
   // The field grows with the text up to six lines at the phone's font size, then scrolls.
-  const { fontScale } = useWindowDimensions();
-  const maxHeight = growMaxHeight(6, typeScale.chat.lineHeight, fontScale, space.sm * 2);
-  const [multi, setMulti] = useState(false);
+  const grow = useGrowingInput({
+    lines: 6,
+    lineHeight: typeScale.chat.lineHeight,
+    padding: space.sm * 2,
+  });
+  const multi = grow.multi;
   const circle = (d: number) => ({ width: d, height: d, borderRadius: d / 2 });
   const button = [styles.button, circle(size.button)];
   const primary = [styles.button, circle(size.primary)];
@@ -228,15 +224,11 @@ export function Composer({
             ref={input}
             // The box is drawn and takes typing: the model is not needed for it (start-times.ts).
             onLayout={() => startTimes.mark('input ready')}
-            style={[styles.input, { color: theme.text, maxHeight }]}
+            style={[styles.input, { color: theme.text }, grow.style]}
             value={value}
             onChangeText={onChange}
-            onContentSizeChange={(e) =>
-              setMulti(
-                isMultiLine(e.nativeEvent.contentSize.height, typeScale.chat.lineHeight, fontScale),
-              )
-            }
-            scrollEnabled
+            onContentSizeChange={grow.onContentSizeChange}
+            scrollEnabled={grow.scrollEnabled}
             placeholder={placeholder}
             placeholderTextColor={theme.faint}
             multiline
@@ -395,12 +387,15 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'flex-end',
-    paddingLeft: space.lg,
+    paddingStart: space.lg,
   },
   input: { flex: 1, ...typeScale.chat, paddingVertical: space.sm },
   stop: { borderWidth: 2 },
+  // At a large font the hint drops to its own line instead of being squeezed to nothing.
+  hint: { flexGrow: 1, flexShrink: 1, flexBasis: 160 },
   listening: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: space.sm,
     paddingHorizontal: space.lg,

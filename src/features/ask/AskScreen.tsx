@@ -3647,6 +3647,7 @@ export function AskScreen({
                 <View style={styles.earlier}>
                   {freshFrom !== null ? (
                     <Tappable
+                      target
                       feedback="dim"
                       onPress={showEarlier}
                       accessibilityRole="button"
