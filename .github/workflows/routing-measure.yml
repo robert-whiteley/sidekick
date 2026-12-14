@@ -1,0 +1,132 @@
+name: Offline routing and translation sizes
+# Measures what an on-phone router and a dedicated translation engine would take, so the decision
+# in docs/research/offline-routing.md rests on numbers. Nothing here is published or shipped.
+#   - the OpenStreetMap extract of each country at Geofabrik (the input of any router)
+#   - BRouter's ready-made routing tiles (brouter.de/brouter/segments4) covering each country
+#   - a real build of one small country's graph with GraphHopper (Apache-2.0) and with Valhalla (MIT)
+#   - the size and licence of Mozilla's Firefox Translations (Bergamot) models for the app's languages
+# Runs on a push to a branch named measure/<anything>; the numbers are in the run summary.
+on:
+  push:
+    branches: ['measure/**']
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Extract sizes and BRouter tiles per country
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, re, urllib.request, math
+          def head(url):
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=60)
+                  return int(r.headers["Content-Length"])
+              except Exception as e:
+                  return f"error {e}"
+          geofabrik = {
+              "GB": "europe/great-britain", "IE": "europe/ireland-and-northern-ireland", "DE": "europe/germany",
+              "FR": "europe/france", "ES": "europe/spain", "IT": "europe/italy", "NL": "europe/netherlands",
+              "PL": "europe/poland", "PT": "europe/portugal", "JP": "asia/japan", "US": "north-america/us",
+              "CA": "north-america/canada", "AU": "australia-oceania/australia",
+          }
+          html = urllib.request.urlopen("https://brouter.de/brouter/segments4/", timeout=60).read().decode()
+          tiles = {}
+          for m in re.finditer(r'href="([EW]\d+_[NS]\d+)\.rd5"[^\n]*?\s(\d+(?:\.\d+)?[KMG]?)\s*$', html, re.M):
+              n, sz = m.group(1), m.group(2)
+              mult = {"K": 1e3, "M": 1e6, "G": 1e9}.get(sz[-1], 1)
+              tiles[n] = float(sz.rstrip("KMG")) * mult
+          if not tiles:  # another index layout: print a piece to read the format
+              print("BRouter index not parsed:", html[:600])
+          print("| Country | OSM extract (PBF) | BRouter tiles | BRouter size |")
+          print("|---|---|---|---|")
+          for c in json.load(open("scripts/places-countries.json")):
+              x0, y0, x1, y1 = (float(v) for v in c["bbox"].split(","))
+              names = []
+              for lon in range(int(math.floor(x0 / 5)) * 5, int(math.floor(x1 / 5)) * 5 + 1, 5):
+                  for lat in range(int(math.floor(y0 / 5)) * 5, int(math.floor(y1 / 5)) * 5 + 1, 5):
+                      names.append(f"{'E' if lon >= 0 else 'W'}{abs(lon)}_{'N' if lat >= 0 else 'S'}{abs(lat)}")
+              have = [n for n in names if n in tiles]
+              size = sum(tiles[n] for n in have)
+              pbf = head(f"https://download.geofabrik.de/{geofabrik[c['code']]}-latest.osm.pbf")
+              pbf_s = f"{pbf/1e6:.0f} MB" if isinstance(pbf, int) else pbf
+              print(f"| {c['code']} | {pbf_s} | {len(have)} of {len(names)} | {size/1e6:.0f} MB |")
+          print()
+          print("All BRouter tiles in the index:", len(tiles), "files,", f"{sum(tiles.values())/1e9:.1f} GB")
+          PY
+      - name: GraphHopper graph of Ireland
+        continue-on-error: true
+        run: |
+          mkdir gh && cd gh
+          curl -fsSL --retry 5 -o ie.pbf https://download.geofabrik.de/europe/ireland-and-northern-ireland-latest.osm.pbf
+          curl -fsSL --retry 5 -o gh.jar https://github.com/graphhopper/graphhopper/releases/download/10.0/graphhopper-web-10.0.jar
+          cat > config.yml <<'YML'
+          graphhopper:
+            datareader.file: ie.pbf
+            graph.location: cache
+            import.osm.ignored_highways: footway,cycleway,path,pedestrian,steps,bridleway,construction
+            profiles:
+              - name: car
+                custom_model_files: [car.json]
+            profiles_ch:
+              - profile: car
+          server:
+            application_connectors:
+              - type: http
+                port: 8989
+          YML
+          start=$(date +%s)
+          java -Xmx5g -jar gh.jar import config.yml > import.log 2>&1 || true
+          tail -5 import.log
+          du -sb cache | awk '{printf "GraphHopper graph of Ireland (car, with speed-up): %.0f MB\n", $1/1e6}' | tee -a "$GITHUB_STEP_SUMMARY"
+          ls -l ie.pbf | awk '{printf "OSM extract of Ireland: %.0f MB\n", $5/1e6}' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "import took $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          tar -C cache -cf - . | bzip2 -9 | wc -c | awk '{printf "GraphHopper graph of Ireland, bzip2: %.0f MB\n", $1/1e6}' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Valhalla tiles of Ireland
+        continue-on-error: true
+        run: |
+          mkdir -p va/custom_files && cd va
+          cp ../gh/ie.pbf custom_files/ || curl -fsSL --retry 5 -o custom_files/ie.pbf https://download.geofabrik.de/europe/ireland-and-northern-ireland-latest.osm.pbf
+          start=$(date +%s)
+          docker run --rm -v "$PWD/custom_files:/custom_files" -e serve_tiles=False -e build_tar=True -e force_rebuild=True \
+            -e use_tiles_ignore_pbf=False ghcr.io/gis-ops/docker-valhalla/valhalla:latest > build.log 2>&1 || true
+          tail -5 build.log
+          ls -l custom_files | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Valhalla build took $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -f custom_files/valhalla_tiles.tar ]; then
+            ls -l custom_files/valhalla_tiles.tar | awk '{printf "Valhalla tiles of Ireland (tar): %.0f MB\n", $5/1e6}' | tee -a "$GITHUB_STEP_SUMMARY"
+            bzip2 -9 -c custom_files/valhalla_tiles.tar | wc -c | awk '{printf "Valhalla tiles of Ireland, bzip2: %.0f MB\n", $1/1e6}' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Bergamot models
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### Firefox Translations models (Mozilla), sizes as stored in the repository"
+            gh api repos/mozilla/firefox-translations-models/license --jq '"Repository licence: \(.license.spdx_id)"' || true
+            gh api "repos/mozilla/firefox-translations-models/git/trees/main?recursive=1" > tree.json || true
+            python3 - <<'PY'
+          import json, re, collections
+          t = json.load(open("tree.json")).get("tree", [])
+          pairs = collections.defaultdict(int)
+          files = collections.defaultdict(list)
+          for e in t:
+              m = re.match(r"models/(prod|base|tiny)/([a-z]{4})/(.+)$", e["path"])
+              if m and e["type"] == "blob":
+                  key = (m.group(1), m.group(2))
+                  pairs[key] += e.get("size", 0)
+                  files[key].append(m.group(3))
+          for lang in ("de", "es", "fr", "it", "nl", "pl", "pt", "ja"):
+              for pair in (f"en{lang}", f"{lang}en"):
+                  for kind in ("prod", "base", "tiny"):
+                      if (kind, pair) in pairs:
+                          print(f"- {pair} {kind}: {pairs[(kind, pair)]/1e6:.1f} MB, files: {', '.join(sorted(files[(kind, pair)])[:8])}")
+          print("pairs in the tree:", sorted({p for (_, p) in pairs})[:80])
+          PY
+          } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
