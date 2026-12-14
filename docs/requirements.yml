@@ -4672,3 +4672,13 @@ requirements:
       - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Voice.kt'
     device: 'docs/retest/fix-reply-window-yes-1214c.md: 1, 2, 3'
     note: 'The cause was not found from the code alone; two causes that give exactly this symptom are closed: a VAD (or its Smart Turn cut) that makes no line (SpeechBurst cuts it from the mic by speech probability), and a system-voice sentence that never reports back so speaking() stays true and the line is dropped as echo with no log. Logs now name the gate. JVM tests (SpeechBurst, VoiceStuck) were run with the Kotlin compiler outside Gradle; MicLoop.kt and Voice.kt were not compiled (no Android toolchain).'
+  - id: app-routine-spoken-time
+    req: 'A routine at a spoken or part-of-day time ("every night at ten") keeps that time (22:00) and a clean card text'
+    source: '2026-12-14 (phone test on b80f74c: "every night at ten" showed 21:00 and garbled text)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/routines-logic-test.ts'
+      - 'file: src/engine/routines-logic.ts'
+    device: 'docs/retest/fix-routine-clock-words-1214c.md: 1, 2'
+    note: 'Not a timezone or DST fault: the parser read only digits after "at", so the word was left in the action and the part-of-day default (21:00) won.'
