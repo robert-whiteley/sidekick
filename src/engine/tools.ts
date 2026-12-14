@@ -392,6 +392,9 @@ async function runFeedback(text: string): Promise<RouteOutcome> {
  * A read-only tool can't have acted: a reply it gives is never marked as carried out, so it is
  * never written to the record of what Sidekick did as a deletion, a send or a change.
  */
+/** Tools whose call may name another person's home (`home_of`). */
+const HOME_TOOLS = new Set(['navigate', 'trip', 'app_search']);
+
 export function groundedOutcome(
   name: string,
   args: Record<string, unknown>,
@@ -421,8 +424,19 @@ export async function runTool(
     console.log('[care] a message was declined: deceptive words');
     return { kind: 'reply', text: OUTWARD_DECLINED };
   }
+  // Where another person lives (the call's `home_of`, filled by the model in any wording): one
+  // card with a caution and the person's tap; it stands in for the app card, never beside it.
+  const home = HOME_TOOLS.has(name) && !ctx.routine ? str(a.home_of).trim() : '';
+  if (home && !STAND_IN.test(home)) {
+    const place = str(a.destination) || str(a.to) || str(a.query);
+    if (!(await confirmHome(home, place)))
+      return { kind: 'reply', text: 'Okay, I didn’t do that.' };
+  }
   // The one approval gate: every tool call passes it before its handler runs (approvals.ts).
-  const gate = await gateTool(name, a, ctx, toolByName(name)?.risk);
+  const gate =
+    home && !STAND_IN.test(home)
+      ? ({ ok: true, request: null } as const)
+      : await gateTool(name, a, ctx, toolByName(name)?.risk);
   if (!gate.ok) return { kind: 'reply', text: gate.text };
   noteToolStarting(name, a, toolByName(name)?.risk);
   const outcome = groundedOutcome(name, a, await toolOutcome(name, a, question, ctx, now));
@@ -821,11 +835,6 @@ async function toolOutcome(
       if (!ctx.routine && STAND_IN.test(destination.trim()))
         return { kind: 'reply', text: 'Where do you want to go?' };
       const mode = (str(a.mode) || 'driving') as 'driving';
-      // Where another person lives: shown on a card with a caution, and only on the tap (the model
-      // says so in the call's `home_of`, in any wording or language).
-      const home = str(a.home_of).trim();
-      if (home && !STAND_IN.test(home) && !ctx.routine && !(await confirmHome(home, destination)))
-        return { kind: 'reply', text: 'Okay, I didn’t do that.' };
       // Offline: a place known on the phone starts Maps now; anything else waits for the
       // internet (online-queue.ts), with Open Maps now on its card.
       if (!ctx.routine && !ctx.offRecord && integrationsNative() && isOn('maps', 'navigate')) {

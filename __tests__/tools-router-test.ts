@@ -12,7 +12,7 @@ import {
   settingControl,
 } from '@/engine/tools';
 import { NEW_CHAT_CARD, onNewChatRequest } from '@/engine/new-chat';
-import { gateTool } from '@/engine/approvals';
+import { confirmHome, gateTool } from '@/engine/approvals';
 import { OUTWARD_DECLINED } from '@/engine/outward-check';
 import { notices } from '@/engine/notices';
 import { listSpeakers } from '@/memory/store';
@@ -57,6 +57,7 @@ jest.mock('@/integrations/contacts', () => ({
 // The approval gate is tested in approval-test.ts; here it lets every call through unless asked.
 jest.mock('@/engine/approvals', () => ({
   gateTool: jest.fn(async () => ({ ok: true, request: null })),
+  confirmHome: jest.fn(async () => true),
 }));
 const mockRemindersTool = jest.fn(async () => ({ kind: 'reply', text: 'On your list: stretch' }));
 jest.mock('@/engine/reminders-tool', () => ({
@@ -493,6 +494,32 @@ describe('running a tool', () => {
       await runTool('timer', { minutes: 5 }, 'q', { ...quiet, ask }, NOW);
       await runTool('message', call, 'q', { ...quiet, ask, routine: true }, NOW);
       expect(ask).not.toHaveBeenCalled();
+    });
+  });
+  describe('another person’s home (home_of)', () => {
+    beforeEach(() => jest.clearAllMocks());
+    it.each([
+      ['navigate', { destination: '12 Elm Road', home_of: 'Sam' }],
+      ['trip', { to: '12 Elm Road', home_of: 'Sam' }],
+      ['app_search', { app: 'maps', query: '12 Elm Road', home_of: 'Sam' }],
+    ])('%s asks once, on the home card, with no app card beside it', async (tool, args) => {
+      jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
+      jest
+        .requireMock('@/integrations/extras')
+        .runExtra.mockResolvedValue({ kind: 'reply', text: 'ok' });
+      await runTool(tool, args, 'q', quiet, NOW);
+      expect(confirmHome).toHaveBeenCalledTimes(1);
+      expect(gateTool).not.toHaveBeenCalled();
+    });
+    it('a declined card stops it; no home_of means the usual gate', async () => {
+      jest.mocked(confirmHome).mockResolvedValueOnce(false);
+      const out = await runTool('navigate', { destination: 'x', home_of: 'Sam' }, 'q', quiet, NOW);
+      expect(out).toEqual({ kind: 'reply', text: 'Okay, I didn’t do that.' });
+      expect(planIntent).not.toHaveBeenCalled();
+      jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
+      await runTool('navigate', { destination: 'Bath station' }, 'q', quiet, NOW);
+      expect(confirmHome).toHaveBeenCalledTimes(1);
+      expect(gateTool).toHaveBeenCalledTimes(1);
     });
   });
   describe('a read-only tool cannot have acted', () => {

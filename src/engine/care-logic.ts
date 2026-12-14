@@ -38,7 +38,10 @@ type Helplines = { emergency: string; lines: Line[] };
 
 /**
  * Crisis lines by country (ISO 3166 alpha-2), the national number a person can call or text now.
- * Only countries whose number is certain are here; any other gets the international guidance.
+ * Checked 14 Dec 2026 against en.wikipedia.org "List of suicide crisis lines": every number below
+ * is listed there (Germany's 0800 111 0111 is one of its lists; the Netherlands is 113). Mexico and
+ * Japan are left out: their numbers there differ from what was first written, so they get the
+ * international guidance. Emergency numbers are the countries' own well-known ones (not on that page).
  */
 const HELPLINES: Record<string, Helplines> = {
   US: {
@@ -80,24 +83,16 @@ const HELPLINES: Record<string, Helplines> = {
   },
   NL: {
     emergency: '112',
-    lines: [{ name: '113 Zelfmoordpreventie', number: '0800 0113', how: 'free' }],
+    lines: [{ name: '113 Zelfmoordpreventie', number: '113', how: 'free' }],
   },
   BR: {
     emergency: '192',
     lines: [{ name: 'Centro de Valorização da Vida', number: '188', how: 'free, any time' }],
   },
-  MX: {
-    emergency: '911',
-    lines: [{ name: 'Línea de la Vida', number: '800 911 2000', how: 'free, any time' }],
-  },
   IN: { emergency: '112', lines: [{ name: 'Tele-MANAS', number: '14416', how: 'free, any time' }] },
   ZA: {
-    emergency: '10111',
+    emergency: '112',
     lines: [{ name: 'SADAG', number: '0800 567 567', how: 'free, any time' }],
-  },
-  JP: {
-    emergency: '119',
-    lines: [{ name: 'Yorisoi Hotline', number: '0120-279-338', how: 'free, any time' }],
   },
 };
 
