@@ -13,6 +13,7 @@ import { st } from '@/features/settings/registry-text';
 import { useSettings } from '@/features/settings/useSettings';
 import { Button, Row, Section } from '@/features/settings/ui';
 import { AppText, TextField } from '@/ui';
+import { t } from '@/i18n';
 
 /**
  * Settings → Connections → Smart home: the user's own Home Assistant box (opt-in, off by
@@ -43,7 +44,7 @@ export default function SmartHomeSettings() {
     const useToken = token.trim() || old?.token || '';
     if (!url || !useToken) return;
     setBusy(true);
-    setNote('Checking…');
+    setNote(t('Checking…'));
     const problem = await checkHomeAssistant({ url, token: useToken });
     setBusy(false);
     if (problem) {
@@ -54,7 +55,7 @@ export default function SmartHomeSettings() {
     setToken('');
     setSaved(true);
     set({ smartHome: true });
-    setNote('Connected. Smart home is on.');
+    setNote(t('Connected. Smart home is on.'));
   };
 
   const forget = async () => {
@@ -63,29 +64,36 @@ export default function SmartHomeSettings() {
     setAddress('');
     setToken('');
     setSaved(false);
-    setNote('The address and token were removed from this phone.');
+    setNote(t('The address and token were removed from this phone.'));
   };
 
   return (
     <Page title="Smart home">
       <Section title="Smart home">
         <AppText>
-          Switch lights, heating and other devices by asking
           {apple
-            ? ', through Apple Home on this iPhone, or through your own Home Assistant box on your Wi-Fi (the box is used when you enter one).'
-            : ', through your own Home Assistant box on your Wi-Fi.'}
+            ? t(
+                'Switch lights, heating and other devices by asking, through Apple Home on this iPhone, or through your own Home Assistant box on your Wi-Fi (the box is used when you enter one).',
+              )
+            : t(
+                'Switch lights, heating and other devices by asking, through your own Home Assistant box on your Wi-Fi.',
+              )}
         </AppText>
         {apple ? (
           <AppText variant="bodySmall" tone="muted">
             {homeKitStatus() === 'ok'
-              ? 'Apple Home: the first time you ask, iPhone asks whether Sidekick may use your home. Commands go from this iPhone to your accessories through Apple Home and nowhere else.'
-              : 'Apple Home is blocked for Sidekick: allow it under Settings → Privacy & Security → HomeKit.'}
+              ? t(
+                  'Apple Home: the first time you ask, iPhone asks whether Sidekick may use your home. Commands go from this iPhone to your accessories through Apple Home and nowhere else.',
+                )
+              : t(
+                  'Apple Home is blocked for Sidekick: allow it under Settings → Privacy & Security → HomeKit.',
+                )}
           </AppText>
         ) : null}
         <AppText variant="bodySmall" tone="muted">
-          What is sent: your command, or a request for your device list, with the access token, to
-          the address below and nowhere else. Nothing goes to any cloud. Unlocking a door, disarming
-          an alarm or opening a garage always asks you to confirm first.
+          {t(
+            'What is sent: your command, or a request for your device list, with the access token, to the address below and nowhere else. Nothing goes to any cloud. Unlocking a door, disarming an alarm or opening a garage always asks you to confirm first.',
+          )}
         </AppText>
         <Row
           {...st('smart_home')}
@@ -104,25 +112,25 @@ export default function SmartHomeSettings() {
         />
         {bad ? (
           <AppText variant="bodySmall" tone="muted">
-            That is not an address. Use the one you open Home Assistant with in your browser.
+            {t('That is not an address. Use the one you open Home Assistant with in your browser.')}
           </AppText>
         ) : null}
         <TextField
           label="Long-lived access token"
           value={token}
           onChangeText={setToken}
-          placeholder={saved ? 'Saved (type to replace)' : 'Paste the token'}
+          placeholder={saved ? t('Saved (type to replace)') : t('Paste the token')}
           autoCapitalize="none"
           autoCorrect={false}
           secureTextEntry
         />
         <AppText variant="bodySmall" tone="muted">
-          Make the token in Home Assistant: your profile, Security, Long-lived access tokens. The
-          address and token are kept in this phone’s secure keystore and are not in exports or
-          backups.
+          {t(
+            'Make the token in Home Assistant: your profile, Security, Long-lived access tokens. The address and token are kept in this phone’s secure keystore and are not in exports or backups.',
+          )}
         </AppText>
         <Button
-          title={busy ? 'Checking…' : 'Save and check'}
+          title={busy ? t('Checking…') : t('Save and check')}
           disabled={busy || !url || (!token.trim() && !saved)}
           onPress={() => void save()}
         />

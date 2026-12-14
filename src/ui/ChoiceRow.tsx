@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 
+import { t, useLanguage } from '@/i18n';
 import { Button, ButtonRow } from './Button';
 import { choiceChips, type Option } from './choice-logic';
 import { ListRow } from './ListRow';
@@ -26,6 +27,7 @@ export function ChoiceRow<T extends string | number>(props: {
   format?: (v: T) => string;
   disabled?: boolean;
 }) {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const chips = choiceChips(props.options, props.value, props.recommended, props.format);
   const current = chips.find((c) => c.selected);
@@ -34,16 +36,18 @@ export function ChoiceRow<T extends string | number>(props: {
       <ListRow
         title={props.label}
         supporting={current?.label ?? null}
-        help={props.hint}
+        help={props.hint ? t(props.hint) : undefined}
         settingId={props.settingId}
         onPress={() => setOpen(true)}
         disabled={props.disabled}
-        accessibilityHint="Opens the choices"
+        accessibilityHint={t('Opens the choices')}
       />
       <Sheet
         visible={open}
         title={props.label}
-        summary={chips.map((c) => (c.selected ? `${c.label} (selected)` : c.label)).join(', ')}
+        summary={chips
+          .map((c) => (c.selected ? `${t(c.label)} (${t('selected')})` : t(c.label)))
+          .join(', ')}
         onClose={() => setOpen(false)}
         footer={
           <ButtonRow>
@@ -53,7 +57,7 @@ export function ChoiceRow<T extends string | number>(props: {
       >
         {props.hint ? (
           <AppText variant="bodySmall" tone="muted" style={styles.hint}>
-            {props.hint}
+            {t(props.hint)}
           </AppText>
         ) : null}
         {chips.map((c) => (
@@ -83,6 +87,7 @@ export function PickerRow<T extends string | number>(props: {
   onChange: (v: T) => void;
   disabled?: boolean;
 }) {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const current = props.options.find((o) => o.value === props.value);
   return (
@@ -90,17 +95,17 @@ export function PickerRow<T extends string | number>(props: {
       <ListRow
         title={props.label}
         supporting={current?.label ?? null}
-        help={props.hint}
+        help={props.hint ? t(props.hint) : undefined}
         settingId={props.settingId}
         onPress={() => setOpen(true)}
         disabled={props.disabled}
-        accessibilityHint="Opens the choices"
+        accessibilityHint={t('Opens the choices')}
       />
       <Sheet
         visible={open}
         title={props.label}
         summary={props.options
-          .map((o) => (o.value === props.value ? `${o.label} (selected)` : o.label))
+          .map((o) => (o.value === props.value ? `${t(o.label)} (${t('selected')})` : t(o.label)))
           .join(', ')}
         onClose={() => setOpen(false)}
         footer={
@@ -111,7 +116,7 @@ export function PickerRow<T extends string | number>(props: {
       >
         {props.hint ? (
           <AppText variant="bodySmall" tone="muted" style={styles.hint}>
-            {props.hint}
+            {t(props.hint)}
           </AppText>
         ) : null}
         {props.options.map((o) => (

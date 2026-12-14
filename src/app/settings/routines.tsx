@@ -17,6 +17,7 @@ import { Page } from '@/features/settings/Page';
 import { pageText, st } from '@/features/settings/registry-text';
 import { Button, Section, confirm, formatTime, styles } from '@/features/settings/ui';
 import { AppText, ListRow, SwitchRow, TextButton, TextField } from '@/ui';
+import { t } from '@/i18n';
 
 /** Settings › Assistant › Routines: what Sidekick does by itself, at a time or on a trigger. */
 export default function RoutinesSettings() {
@@ -32,7 +33,9 @@ export default function RoutinesSettings() {
     const r = routineRequest(said);
     if (!r) {
       setMsg(
-        'Start with when: "Every day at 6pm …", "Whenever Sam messages me, …" or "When a notification about my parcel arrives, …".',
+        t(
+          'Start with when: "Every day at 6pm …", "Whenever Sam messages me, …" or "When a notification about my parcel arrives, …".',
+        ),
       );
       return;
     }
@@ -40,7 +43,9 @@ export default function RoutinesSettings() {
     if (r.routineId) {
       setText('');
       if (!(await askNotificationPermission()))
-        setMsg(`${r.text} Notifications are off for Sidekick, so results show only in the chat.`);
+        setMsg(
+          `${r.text} ${t('Notifications are off for Sidekick, so results show only in the chat.')}`,
+        );
     }
   };
 
@@ -55,7 +60,7 @@ export default function RoutinesSettings() {
   };
 
   const unused = TEMPLATES.filter(
-    (t) => !items.some((r) => r.said.toLowerCase() === t.said.toLowerCase()),
+    (tpl) => !items.some((r) => r.said.toLowerCase() === tpl.said.toLowerCase()),
   );
 
   return (
@@ -72,17 +77,17 @@ export default function RoutinesSettings() {
           }}
         />
       ) : null}
-      <Section title={`Your routines (${items.length} of ${MAX_ROUTINES})`}>
+      <Section title={t('Your routines ({n} of {max})', { n: items.length, max: MAX_ROUTINES })}>
         {items.length === 0 ? (
           <AppText variant="bodySmall" tone="muted">
-            None yet.
+            {t('None yet.')}
           </AppText>
         ) : null}
         {items.map((r) => (
           <View key={r.id} style={styles.item}>
             <SwitchRow
               title={r.action}
-              supporting={`${describeWhen(r.when)}${r.paused ? ' · paused' : ''}${r.lastRunAt ? ` · last ran ${formatTime(r.lastRunAt)}` : ''}`}
+              supporting={`${describeWhen(r.when)}${r.paused ? ` · ${t('paused')}` : ''}${r.lastRunAt ? ` · ${t('last ran {when}', { when: formatTime(r.lastRunAt) })}` : ''}`}
               value={!r.paused}
               onChange={(on) => updateRoutine(r.id, { paused: !on })}
             />
@@ -93,7 +98,7 @@ export default function RoutinesSettings() {
                   onChangeText={setText}
                   autoFocus
                   multiline
-                  accessibilityLabel="Routine"
+                  accessibilityLabel={t('Routine')}
                 />
                 <View style={styles.row}>
                   <Button title="Save" onPress={() => save(r.id)} />
@@ -127,7 +132,7 @@ export default function RoutinesSettings() {
           onChangeText={setText}
           placeholder="Every weekday at 8am brief me"
           editable={!editing}
-          accessibilityLabel="New routine"
+          accessibilityLabel={t('New routine')}
         />
         <Button title="Add" onPress={() => void add(text)} />
         {msg ? (
@@ -137,15 +142,15 @@ export default function RoutinesSettings() {
         ) : null}
         {unused.length ? (
           <AppText variant="bodySmall" tone="muted">
-            Tap one to add it.
+            {t('Tap one to add it.')}
           </AppText>
         ) : null}
-        {unused.map((t) => (
+        {unused.map((tpl) => (
           <ListRow
-            key={t.said}
-            title={t.said}
-            onPress={() => void add(t.said)}
-            accessibilityHint="Adds this routine"
+            key={tpl.said}
+            title={tpl.said}
+            onPress={() => void add(tpl.said)}
+            accessibilityHint={t('Adds this routine')}
           />
         ))}
       </Section>

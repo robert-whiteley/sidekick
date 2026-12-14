@@ -17,6 +17,7 @@ import {
 } from '@/ui';
 
 import { helpEntry, helpHintDone, helpHintDue, type SettingHelpEntry } from './setting-help';
+import { t } from '@/i18n';
 
 /**
  * Around a settings page: press and hold any row (or use its "What does this do?" accessibility
@@ -83,12 +84,12 @@ export function SettingHelpHint() {
   return (
     <View style={st.hint}>
       <AppText variant="bodySmall" style={styles.flex}>
-        Press and hold any setting to ask about it.
+        {t('Press and hold any setting to ask about it.')}
       </AppText>
       <IconButton
         name="close"
         size={18}
-        accessibilityLabel="Close this tip"
+        accessibilityLabel={t('Close this tip')}
         onPress={() => {
           helpHintDone();
           setShow(false);

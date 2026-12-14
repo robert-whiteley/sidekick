@@ -43,7 +43,7 @@ export default function EraseScreen() {
     Image.getSize(
       fileUri(current),
       (w, h) => setSize({ w, h }),
-      () => setStatus("Couldn't open the photo."),
+      () => setStatus(t('Couldn’t open the photo.')),
     );
   }, [current]);
 
@@ -69,13 +69,13 @@ export default function EraseScreen() {
   const erase = async () => {
     if (!current || !strokes.length) return;
     setBusy(true);
-    setStatus('Filling it in…');
+    setStatus(t('Filling it in…'));
     try {
       const r = await erasePhoto(current, strokes, RADIUS, setStatus);
       setHistory((h) => [...h, current]);
       setCurrent(r.path);
       setStrokes([]);
-      setStatus('Done: if it isn’t right, undo or brush a bit wider.');
+      setStatus(t('Done: if it isn’t right, undo or brush a bit wider.'));
     } catch (e) {
       setStatus(friendlyMessage(e));
     } finally {
@@ -110,7 +110,7 @@ export default function EraseScreen() {
       <Stack.Screen options={{ title: t('Erase') }} />
       {current ? (
         <AppText variant="bodySmall" tone="muted">
-          Brush over what to remove, a little wider than it, then tap Erase.
+          {t('Brush over what to remove, a little wider than it, then tap Erase.')}
         </AppText>
       ) : (
         // Opened without a photo (a link, or the photo was removed): say what to do instead of
@@ -131,7 +131,7 @@ export default function EraseScreen() {
         onResponderGrant={start}
         onResponderMove={move}
         onResponderRelease={() => (drawing.current = null)}
-        accessibilityLabel="Photo. Drag over what to remove."
+        accessibilityLabel={t('Photo. Drag over what to remove.')}
       >
         {current && rect ? (
           <Image

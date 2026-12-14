@@ -6,6 +6,7 @@ import { feedbackMailto } from '@/content/feedback';
 import { Page } from '@/features/settings/Page';
 import { NavRow, Section } from '@/features/settings/ui';
 import { AppText, ListRow } from '@/ui';
+import { t } from '@/i18n';
 
 /** The support address from app.json expo.extra.support.email (empty until the owner sets one). */
 function supportEmail(): string {
@@ -28,10 +29,10 @@ export default function AboutScreen() {
     <Page title="About">
       <AppText>
         Sidekick {version ?? ''}
-        {build ? ` (build ${build})` : ''}
+        {build ? ` (${t('build {n}', { n: build })})` : ''}
       </AppText>
       <AppText variant="bodySmall" tone="muted">
-        Runs on your phone, with no account and no tracking.
+        {t('Runs on your phone, with no account and no tracking.')}
       </AppText>
       <Section title="Sidekick">
         <NavRow label="What's new" href="/whats-new" />

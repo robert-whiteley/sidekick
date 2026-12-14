@@ -73,7 +73,7 @@ jest.mock('@/engine/language', () => ({
   wantedSpeechModel: () => (mockPhone.v3Wanted ? 'parakeet-v3' : 'parakeet-v2'),
 }));
 jest.mock('@/engine/online-queue', () => ({ syncOnlineNative: () => {} }));
-jest.mock('@/i18n', () => ({ phoneLocale: () => 'en-GB' }));
+jest.mock('@/i18n', () => ({ phoneLocale: () => 'en-GB', tx: (s: string) => s }));
 jest.mock('@/engine/battery', () => ({
   batteryState: async () => ({
     charging: mockPhone.charging,

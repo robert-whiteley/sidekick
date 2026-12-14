@@ -7,6 +7,7 @@ import { Page } from '@/features/settings/Page';
 import { st } from '@/features/settings/registry-text';
 import { useSettings } from '@/features/settings/useSettings';
 import { Button, Row, Section } from '@/features/settings/ui';
+import { t } from '@/i18n';
 import { AppText, TextField } from '@/ui';
 
 /**
@@ -49,7 +50,7 @@ export default function MailSettings() {
       return;
     }
     setBusy(true);
-    setNote('Checking…');
+    setNote(t('Checking…'));
     const r = await checkMail(built.config);
     setBusy(false);
     if (!r.ok) {
@@ -60,7 +61,7 @@ export default function MailSettings() {
     setPass('');
     setSaved(true);
     set({ mail: true });
-    setNote('Connected. Mail is on: ask about your mail in the chat.');
+    setNote(t('Connected. Mail is on: ask about your mail in the chat.'));
   };
 
   const forget = async () => {
@@ -71,26 +72,26 @@ export default function MailSettings() {
     setUser('');
     setPass('');
     setSaved(false);
-    setNote('The mail settings and password were removed from this phone.');
+    setNote(t('The mail settings and password were removed from this phone.'));
   };
 
   return (
     <Page title="Mail">
       <Section title="Mail">
         <AppText>
-          Ask Sidekick to read your newest mail, find a message, or write a draft, using your own
-          mailbox.
+          {t(
+            'Ask Sidekick to read your newest mail, find a message, or write a draft, using your own mailbox.',
+          )}
         </AppText>
         {available ? null : (
           <AppText variant="bodySmall" tone="muted">
-            Mail works on Android only for now: this phone cannot connect a mailbox.
+            {t('Mail works on Android only for now: this phone cannot connect a mailbox.')}
           </AppText>
         )}
         <AppText variant="bodySmall" tone="muted">
-          Sidekick connects to the servers you type below and to nothing else, always encrypted, and
-          only while you ask. Your mail is read on this phone and is not kept; the password stays in
-          the secure keystore, not in exports or backups. Nothing is sent or saved to your mailbox
-          until you tap Send or Save to Drafts on the card showing the mail.
+          {t(
+            'Sidekick connects to the servers you type below and to nothing else, always encrypted, and only while you ask. Your mail is read on this phone and is not kept; the password stays in the secure keystore, not in exports or backups. Nothing is sent or saved to your mailbox until you tap Send or Save to Drafts on the card showing the mail.',
+          )}
         </AppText>
         <Row
           {...st('mail')}
@@ -135,9 +136,9 @@ export default function MailSettings() {
           secureTextEntry
         />
         <AppText variant="bodySmall" tone="muted">
-          Use an app password made in your mail account’s security page, not your main password.
-          Port 993 (SSL/TLS) is used for incoming mail unless you add another, such as
-          imap.example.org:993; outgoing uses 465, or add :587 for STARTTLS.
+          {t(
+            'Use an app password made in your mail account’s security page, not your main password. Port 993 (SSL/TLS) is used for incoming mail unless you add another, such as imap.example.org:993; outgoing uses 465, or add :587 for STARTTLS.',
+          )}
         </AppText>
         <Button
           title={busy ? 'Checking…' : 'Save and check'}

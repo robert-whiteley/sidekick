@@ -7,6 +7,7 @@ import { getNote, noteLines, type StoredNote } from '@/memory/conversation-notes
 import { deleteMoment } from '@/memory/store';
 import { Page } from '@/features/settings/Page';
 import { AppText } from '@/ui';
+import { t } from '@/i18n';
 
 /** A note this recent may still be updating (its conversation is going on). */
 const LIVE_MS = 10 * 60_000;
@@ -43,7 +44,7 @@ export default function NoteScreen() {
     return (
       <Page title="Notes">
         <AppText variant="bodySmall" tone="muted">
-          This note was deleted.
+          {t('This note was deleted.')}
         </AppText>
       </Page>
     );
@@ -63,19 +64,20 @@ export default function NoteScreen() {
         <AppText key={i}>{l}</AppText>
       ))}
       <AppText variant="bodySmall" tone="muted">
-        Action items are offered as follow-ups in Memory › To-dos; nothing is used until you approve
-        it.
+        {t(
+          'Action items are offered as follow-ups in Memory › To-dos; nothing is used until you approve it.',
+        )}
       </AppText>
       <Section title="What was said">
         {lines.length === 0 && (
           <AppText variant="bodySmall" tone="muted">
-            The lines were deleted.
+            {t('The lines were deleted.')}
           </AppText>
         )}
         {lines.map((l) => (
           <AppText key={l.id}>
             <AppText variant="bodySmall" tone="muted">
-              {time(l.at)} {l.who === 'Me' ? 'You' : l.who}:{' '}
+              {time(l.at)} {l.who === 'Me' ? t('You') : l.who}:{' '}
             </AppText>
             {l.text}
           </AppText>

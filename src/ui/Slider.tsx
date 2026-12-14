@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { type GestureResponderEvent, type LayoutChangeEvent, StyleSheet, View } from 'react-native';
 
+import { t, useLanguage } from '@/i18n';
 import { Button } from './Button';
 import { AppText } from './Text';
 import { useColors } from './theme';
@@ -63,15 +64,16 @@ export function SliderRow(props: {
   const commit = (v: number) => props.onChange(v === recommended ? null : v);
   const frac = (v: number) => (v - min) / (max - min);
   const atRec = shown === recommended;
+  useLanguage();
   return (
     <View style={styles.wrap}>
       <View style={styles.head}>
         <AppText variant="body" style={styles.flex}>
-          {props.label}
+          {t(props.label)}
         </AppText>
         <AppText variant="label" tone="primary">
           {props.format(shown)}
-          {atRec ? ' (Recommended)' : ''}
+          {atRec ? ` (${t('Recommended')})` : ''}
         </AppText>
       </View>
       <View
@@ -81,7 +83,7 @@ export function SliderRow(props: {
         }
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel={props.label}
+        accessibilityLabel={t(props.label)}
         accessibilityValue={{ text: props.format(shown) }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) =>
@@ -127,7 +129,7 @@ export function SliderRow(props: {
       </View>
       {props.hint ? (
         <AppText variant="bodySmall" tone="muted">
-          {props.hint}
+          {t(props.hint)}
         </AppText>
       ) : null}
       {!atRec ? (

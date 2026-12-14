@@ -7,6 +7,7 @@ import { errorLabel } from '@/engine/log';
 import { listNotes, onNotesChange, saveNote, searchNotes } from '@/memory/notes';
 import { type Note, noteHref, noteName, splitNote } from '@/memory/notes-logic';
 import { AppText, ListRow, TextButton, TextField } from '@/ui';
+import { t } from '@/i18n';
 
 /** Notes kept in Sidekick, newest first, with a search and a field to write one. */
 export function NotesSection() {
@@ -38,7 +39,7 @@ export function NotesSection() {
   return (
     <Section title="Notes">
       <AppText variant="bodySmall" tone="muted">
-        Notes you write here or ask Sidekick to keep.
+        {t('Notes you write here or ask Sidekick to keep.')}
       </AppText>
       <View style={styles.itemRow}>
         <TextField
@@ -46,7 +47,7 @@ export function NotesSection() {
           value={draft}
           onChangeText={setDraft}
           placeholder="Write a note"
-          accessibilityLabel="New note"
+          accessibilityLabel={t('New note')}
           multiline
         />
         <TextButton title="Save" onPress={() => void save()} />
@@ -55,11 +56,11 @@ export function NotesSection() {
         value={query}
         onChangeText={setQuery}
         placeholder="Search notes"
-        accessibilityLabel="Search notes"
+        accessibilityLabel={t('Search notes')}
       />
       {notes.length === 0 && (
         <AppText variant="bodySmall" tone="muted">
-          {query.trim() ? 'No notes with those words.' : 'No notes yet.'}
+          {query.trim() ? t('No notes with those words.') : t('No notes yet.')}
         </AppText>
       )}
       {notes.map((n) => {

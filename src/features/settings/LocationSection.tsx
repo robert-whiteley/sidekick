@@ -16,6 +16,7 @@ import {
 import { st } from './registry-text';
 import { Button, confirm, Row, Section, styles } from './ui';
 import { AppText, TextButton, TextField, useSaveOnBlur } from '@/ui';
+import { t } from '@/i18n';
 
 /** The box for a place's new name: kept when it is left or the keyboard closes, as on Enter. */
 function RenameField({ place, onDone }: { place: NamedPlace; onDone: (renamed: boolean) => void }) {
@@ -37,7 +38,7 @@ function RenameField({ place, onDone }: { place: NamedPlace; onDone: (renamed: b
       onChangeText={setName}
       {...save}
       autoFocus
-      accessibilityLabel={`New name for ${place.name}`}
+      accessibilityLabel={t('New name for {name}', { name: place.name })}
     />
   );
 }
@@ -74,14 +75,14 @@ export function LocationSection() {
       {!allowed ? (
         <>
           <AppText variant="bodySmall" tone="muted">
-            Location isn&apos;t allowed for Sidekick yet.
+            {t('Location isn’t allowed for Sidekick yet.')}
           </AppText>
           <Button title="Allow location" onPress={allow} />
         </>
       ) : null}
-      <AppText>Your places</AppText>
+      <AppText>{t('Your places')}</AppText>
       <AppText variant="bodySmall" tone="muted">
-        {places.length ? '' : 'Say "this is home" where you are to name a place.'}
+        {places.length ? '' : t('Say “this is home” where you are to name a place.')}
       </AppText>
       {places.map((p) =>
         editing?.id === p.id ? (
@@ -101,16 +102,16 @@ export function LocationSection() {
             <TextButton
               title="Rename"
               onPress={() => setEditing({ id: p.id, name: p.name })}
-              accessibilityLabel={`Rename ${p.name}`}
+              accessibilityLabel={t('Rename {name}', { name: p.name })}
             />
             <TextButton
               title="Delete"
               danger
-              accessibilityLabel={`Delete ${p.name}`}
+              accessibilityLabel={t('Delete {name}', { name: p.name })}
               onPress={() =>
                 confirm(
-                  'Delete this place?',
-                  `${p.name} is forgotten. This can’t be undone.`,
+                  t('Delete this place?'),
+                  t('{name} is forgotten. This can’t be undone.', { name: p.name }),
                   async () => {
                     await deletePlace(p.id);
                     refreshPlaces();
@@ -123,7 +124,7 @@ export function LocationSection() {
         ),
       )}
       <AppText variant="bodySmall" tone="muted">
-        {count ? `${count} positions kept.` : ''}
+        {count ? t('{n} positions kept.', { n: count }) : ''}
       </AppText>
       <Button
         title={st('delete_location_history').label}

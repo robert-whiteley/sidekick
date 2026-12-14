@@ -37,6 +37,7 @@ import {
 import { AppText, TextButton } from '@/ui';
 import { errorLabel } from '@/engine/log';
 import { st } from '@/features/settings/registry-text';
+import { t } from '@/i18n';
 
 const isAndroid = Platform.OS === 'android';
 
@@ -89,7 +90,7 @@ export default function PhoneSearchScreen() {
       await fn();
       setMsg('');
     } catch (e) {
-      setMsg(`${label} failed. ${friendlyMessage(e)}`);
+      setMsg(`${label} ${t('failed.')} ${friendlyMessage(e)}`);
     }
     await refresh();
   };
@@ -150,7 +151,9 @@ export default function PhoneSearchScreen() {
                           run('Removing folder', () => removePhotoFolder(uri)),
                         )
                       }
-                      accessibilityLabel={`Remove photo folder ${folderLabel(uri)}`}
+                      accessibilityLabel={t('Remove photo folder {name}', {
+                        name: folderLabel(uri),
+                      })}
                       danger
                     />
                   </View>
@@ -200,7 +203,7 @@ export default function PhoneSearchScreen() {
         <Row {...st('folders_source')} value={s.sourceFolders} onChange={toggleFolders} />
         {s.sourceFolders ? (
           <AppText variant="bodySmall" tone="muted">
-            {`${passages} passages read.`}
+            {t('{n} passages read.', { n: passages })}
           </AppText>
         ) : null}
         {s.sourceFolders ? (
@@ -217,7 +220,7 @@ export default function PhoneSearchScreen() {
                       run('Removing folder', () => removeFolder(uri)),
                     )
                   }
-                  accessibilityLabel={`Remove folder ${folderLabel(uri)}`}
+                  accessibilityLabel={t('Remove folder {name}', { name: folderLabel(uri) })}
                   danger
                 />
               </View>
@@ -234,7 +237,7 @@ export default function PhoneSearchScreen() {
                       run('Removing file', () => removePickedFile(uri)),
                     )
                   }
-                  accessibilityLabel={`Remove file ${fileLabel(uri)}`}
+                  accessibilityLabel={t('Remove file {name}', { name: fileLabel(uri) })}
                   danger
                 />
               </View>

@@ -220,7 +220,8 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   language_packs sandbox knowledge_packs)
 # language_packs is in the default list (the search group): no model needed.
 # Only by name (not in the default list): chat_polish, screens_large, media_edit, backup, interp_turns, photo_referent, expect_chat, expect_tick,
-# expect_home, expect_textsize, live_info, new_features, screen_text, agent, downloads, tasks, tasks_limits, tasks_concurrency, capture_inbox.
+# expect_home, expect_textsize, live_info, new_features, screen_text, agent, downloads, tasks, tasks_limits, tasks_concurrency, capture_inbox,
+# first_run_large, demo_screens.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
 # one before it gave. Text tools only (the emulator has no gallery photos): each ends with the second
@@ -619,7 +620,7 @@ flow_expect_textsize() {
 }
 
 flow_first_run() {
-  local i
+  local i picker_n=0
   for i in 1 2 3; do
     A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
     # The rest of the first-run downloads (speech, photo text) come from the internet here.
@@ -640,7 +641,9 @@ flow_first_run() {
     # The buttons sit under the list, below the screen's edge: scroll down to them. Once scrolled,
     # the heading is off the top, so the picker is also known by its buttons.
     if has 'What should Sidekick be able to use|^Allow ticked$|Sidekick is ready: choose above'; then
+      shot "first_run_picker_$picker_n"; picker_n=$((picker_n + 1))
       has '^Not now$' || { A shell input swipe 540 1700 540 400 300; sleep 1; }
+      shot "first_run_picker_$picker_n"; picker_n=$((picker_n + 1))
       has '^Not now$' && { note 'integration picker: Not now'; tap '^Not now$'; }
     fi
     not_responding
@@ -1342,6 +1345,69 @@ flow_screens_large() {
         texts >"$LOGS/$name.txt" 2>/dev/null
         A shell dumpsys window | grep -a 'mCurrentFocus' | grep -q "$PKG" || { note "page $p did not open"; fail=1; }
       done
+    done
+  done
+  A shell settings put system font_scale 1.0 >/dev/null
+  A shell cmd uimode night no >/dev/null 2>&1
+  A shell wm size reset >/dev/null
+  A shell wm density reset >/dev/null
+  home
+  return $fail
+}
+
+# First run on a small phone with large text: 360dp wide (720x1440 at 320 dpi) and font 2.0, then
+# the normal first run, whose screenshots (first_run_setup, first_run_picker_*) show each step.
+# Only by name: `-f flows=first_run_large` (docs/retest/feat-polish-2.md).
+flow_first_run_large() {
+  local fail=0
+  A shell wm size 720x1440 >/dev/null
+  A shell wm density 320 >/dev/null
+  A shell settings put system font_scale 2.0 >/dev/null
+  flow_first_run || fail=1
+  A shell settings put system font_scale 1.0 >/dev/null
+  A shell wm size reset >/dev/null
+  A shell wm density reset >/dev/null
+  home
+  return $fail
+}
+
+# The Memory tabs, the dialogs and sheets with realistic data in them: recall data loaded (people,
+# notes, facts, to-dos), one note kept by hand, then every tab at 360dp, text 1.3 and 2.0, light
+# and dark; the tab strip at 2.0 must show its fade and scroll to the last tab. Screenshots are
+# $LOGS/demo-<font>-<mode>-<tab>.png. Only by name: `-f flows=demo_screens`.
+flow_demo_screens() {
+  local f mode tab fail=0 name
+  # The first run must be finished (the demo data is embedded with the real model).
+  home
+  wait_for '^Ask Sidekick$' 600 || { note 'the app is not ready (first run not finished)'; return 1; }
+  bench 'run=recall-load&size=60'
+  wait_log '\[recall\] load ' 300 || note 'no sign that the demo data loaded'
+  A shell wm size 720x1440 >/dev/null
+  A shell wm density 320 >/dev/null
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=inbox'" >/dev/null
+  wait_for '^Remember this$' 60 || fail=1
+  tap '^Write something to keep$' && {
+    type_text 'Ask Maria about the school trip form before Friday'
+    keyboard_down
+    tap '^Keep$'
+    wait_for '^Kept' 30 || note 'no Kept line'
+  }
+  for f in 1.3 2.0; do
+    A shell settings put system font_scale "$f" >/dev/null
+    for mode in light dark; do
+      A shell cmd uimode night "$([ $mode = dark ] && echo yes || echo no)" >/dev/null 2>&1
+      for tab in you people todos inbox notes timeline did saved storage; do
+        A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=$tab'" >/dev/null
+        sleep 3
+        name=demo-$f-$mode-$tab
+        shot "$name"
+        texts >"$LOGS/$name.txt" 2>/dev/null
+        A shell dumpsys window | grep -a 'mCurrentFocus' | grep -q "$PKG" || { note "tab $tab did not open"; fail=1; }
+      done
+      # The first note and the first person, open, for the detail pages and their dialogs.
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=people'" >/dev/null
+      sleep 2
+      tap '^[A-Z][a-z]+( [A-Z][a-z]+)?$' >/dev/null 2>&1 && { sleep 2; shot "demo-$f-$mode-person"; }
     done
   done
   A shell settings put system font_scale 1.0 >/dev/null
