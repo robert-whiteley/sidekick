@@ -147,6 +147,7 @@ export const TOOL_NET: Record<string, NetNeed> = {
   show_saved: 'offline',
   last_photo: 'offline',
   look: 'offline',
+  look_now: 'offline',
   scan: 'offline',
   list_watches: 'offline',
   contact_number: 'offline',

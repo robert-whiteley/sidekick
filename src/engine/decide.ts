@@ -192,6 +192,7 @@ export async function decideRequest(
       (t.name !== 'mailbox' || opts.mail) &&
       // With a photo sent, a question is about that photo, not the camera or an earlier photo.
       (t.name !== 'look' || !opts.photo) &&
+      (t.name !== 'look_now' || !opts.photo) &&
       (t.name !== 'last_photo' || !opts.photo) &&
       offeredNow(t.name, { ...opts.device, photo: !!opts.photo, mail: !!opts.mail }) &&
       (t.name !== 'smart_home' || opts.smartHome) &&
