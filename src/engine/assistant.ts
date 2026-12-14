@@ -150,6 +150,7 @@ import {
   asksToSee,
   bundlePrompt,
   clockText,
+  liveLookByCode,
   lookArgs,
   type LookArgs,
   noteClipShown,
@@ -158,7 +159,7 @@ import {
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
-import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
+import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome, type ToolPick } from './tools';
 import { record } from './activity';
 import { decideRequest } from './decide';
 import { embedderEvictsChat } from './residency';
@@ -2258,12 +2259,29 @@ async function answerRequest(
           ? (opts?.part?.previous ?? lastExchange ?? last)
           : opts?.part?.previous;
       // Filled already: the card's yes or no (decide.ts cardAnswer).
+      // A plain "what is this / what does that say" with the camera: its arguments are fixed by
+      // code (recall-logic.ts liveLookByCode), so the argument pass is not run.
+      const byCode =
+        !decision.args && decision.tool === 'look' && !opts?.agentStep
+          ? liveLookByCode(question, { followUp: !!decision.previous || follow })
+          : null;
+      if (byCode)
+        console.log(
+          '[look] arguments by code: a view of now, no argument pass (saves one prompt read)',
+        );
       const fill = decision.args
         ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
-        : await fillTool(question, decision.tool, {
-            previous: decision.previous ?? recentTurn,
-            recent,
-          }).catch(() => null);
+        : byCode
+          ? ({
+              offered: [decision.tool],
+              tool: decision.tool,
+              args: { ...byCode },
+              ms: 0,
+            } as ToolPick)
+          : await fillTool(question, decision.tool, {
+              previous: decision.previous ?? recentTurn,
+              recent,
+            }).catch(() => null);
       // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
       // and whether the last exchange went with it (phone, vc18: "remember args remember" did
       // not show that a forget came back as a remember).

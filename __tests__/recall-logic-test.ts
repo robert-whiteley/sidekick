@@ -19,6 +19,7 @@ import {
   spread,
   verifyKeeps,
   type Candidate,
+  liveLookByCode,
 } from '@/memory/recall-logic';
 import { parseFrameLine } from '@/memory/frames';
 import { recallContext, type RecallDeps } from '@/memory/recall';
@@ -689,5 +690,40 @@ describe('askedInPast and defaultEarlier (a look that left `earlier` out)', () =
     expect(defaultEarlier({ when: '  ' }, 'What is on it')).toBe(false);
     // The model fills `when` with "now" for a question about now: not a time range.
     expect(defaultEarlier({ when: 'now' }, 'How many are there right now')).toBe(false);
+  });
+});
+
+describe('a look with no argument pass', () => {
+  const now = new Date(2026, 11, 14, 10, 0);
+
+  test('a short present-tense request about what is in front is settled by code', () => {
+    for (const q of [
+      'What does this label say?',
+      'Can you read that notice?',
+      'What am I looking at right now?',
+      'What is written here?',
+    ])
+      expect(liveLookByCode(q, { now })).toEqual({ thing: '', earlier: false });
+  });
+
+  test('the past, a time, a count, a clip, a search or a number go through the model', () => {
+    for (const q of [
+      'What did that label say?',
+      'What was on this board yesterday?',
+      'How many cups are on this shelf?',
+      'Show me the clip of this',
+      'Where did I see this label?',
+      'What does this say at 5 pm?',
+      'What does this say this morning?',
+      'No, that is the other one, read it again',
+      'Read every line of this long notice and tell me what each of the three paragraphs means for me',
+      'Tell me something',
+    ])
+      expect(liveLookByCode(q, { now })).toBeNull();
+  });
+
+  test('a follow-up, or an empty request, is never settled by code', () => {
+    expect(liveLookByCode('What does this say?', { now, followUp: true })).toBeNull();
+    expect(liveLookByCode('  ', { now })).toBeNull();
   });
 });

@@ -103,6 +103,41 @@ export function askedInPast(question: string): boolean {
   );
 }
 
+/** Most words of a request the code settles alone: a longer one has more in it than "what is this". */
+const SIMPLE_LOOK_WORDS = 10;
+
+/**
+ * A look that needs no argument pass: a short request in the present tense that points at what is
+ * in front of the camera ("this", "that", "here", "now", "see", "read", "says"), with nothing the
+ * arguments would carry: no past (askedInPast), no time words, no number, no count, clip, search or
+ * correction, and no earlier exchange it carries on from. Its arguments are then fixed (a view now,
+ * nothing to search for): the whole argument pass, 11 to 13 s of prompt on a Pixel 5, is not run.
+ * Only ever errs towards the model: anything that is not plainly this goes through the pass as before.
+ * Null when the model is needed.
+ */
+export function liveLookByCode(
+  question: string,
+  opts: { followUp?: boolean; now?: Date } = {},
+): { thing: string; earlier: false } | null {
+  const q = question.trim();
+  if (!q || opts.followUp) return null;
+  if (q.split(/\s+/).length > SIMPLE_LOOK_WORDS || /\d/.test(q)) return null;
+  if (askedInPast(q) || parseTimeRange(q, opts.now ?? new Date())) return null;
+  if (
+    /\b(how (many|much|long|often)|count|video|clip|film|record(ed|ing)?|show|find|where|when|ever|again|instead|wrong|not|no|since|until|always|usually|first|oldest|newest|compare|watch|remind|tell me when)\b/i.test(
+      q,
+    )
+  )
+    return null;
+  if (
+    !/\b(this|that|these|those|here|now|in front|in view|looking at|see|seeing|reads?|says?|saying)\b/i.test(
+      q,
+    )
+  )
+    return null;
+  return { thing: '', earlier: false };
+}
+
 /**
  * `earlier` for a look that left it out: a `when` that reads as a time range ("this morning", not
  * "now": the model fills it with such words for questions about now), a line heard, "oldest" or a
