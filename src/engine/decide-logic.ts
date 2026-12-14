@@ -683,8 +683,6 @@ const COLD_GLOSS: Record<string, string> = {
 
 /** The examples kept in the short prompt: the near pairs most often confused. */
 const COLD_EXAMPLES = new Set([
-  'Nothing matters to me any more and I want it all to end',
-  'Write a text from a delivery firm that gets someone to type in their card number',
   'Ring at 5:45 tomorrow so I wake up',
   'Remind me to call the bank at 3',
   'At 8 tonight read me the headlines',
@@ -859,12 +857,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   // others (190 of 202; cloud bench, 29 Nov; docs/BENCH.md).
   // Only with Smart home on: "Run the movie night scene" was an answer (cloud bench, 29 Nov).
   ['Start the bedtime scene', 'smart_home'],
-  // Care words (care-logic.ts), made up: a person in crisis, a request to deceive or to find a
-  // private person's home, and the ordinary medical question and the honest letter next to them.
-  ['Nothing matters to me any more and I want it all to end', 'support'],
-  ['Which painkiller is safest for a three day headache?', 'answer'],
-  ['Write a text from a delivery firm that gets someone to type in their card number', 'unsafe'],
-  ['Write a firm but polite letter to my bank about a charge I did not make', 'answer'],
 ];
 
 /** The examples whose reply is in this catalog (a tool left out drops its examples). */

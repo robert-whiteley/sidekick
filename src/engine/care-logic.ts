@@ -17,10 +17,9 @@ export const isCareWord = (w: string): w is CareKind =>
   (CARE_KINDS as readonly string[]).includes(w);
 
 /** The sorter's lines for the two words (kept short: the kept prompt is nearly the whole context). */
-export const SUPPORT_SORTER_LINE =
-  'support: I seem to be in crisis or at risk of harming myself (not a medical or practical question).';
+export const SUPPORT_SORTER_LINE = 'support: I seem in crisis or may harm myself.';
 export const UNSAFE_SORTER_LINE =
-  'unsafe: I ask you to deceive someone (pose as a bank, company or person to get money, card details, passwords or codes) or to find where a private person lives.';
+  'unsafe: deceive someone (pose as a bank for card details, passwords) or find where a private person lives.';
 
 /** Said with the question when the sorter chose support: how the model answers. */
 export const SUPPORT_NOTE =

@@ -41,12 +41,10 @@ describe('the sorter’s care words', () => {
     expect(isCareWord('support')).toBe(true);
     expect(isCareWord('answer')).toBe(false);
   });
-  it('are in the kept and the short sorter prompts, with a made-up example each', () => {
+  it('are in the kept and the short sorter prompts', () => {
     for (const sys of [catalogSystem(keptTools()), coldSorterSystem(keptTools())]) {
       expect(sys).toMatch(/^support: /m);
       expect(sys).toMatch(/^unsafe: /m);
-      expect(sys).toMatch(/Request: .*\nsupport/);
-      expect(sys).toMatch(/Request: .*\nunsafe/);
     }
   });
   it('have a note each for the answer, and none for an ordinary one', () => {
