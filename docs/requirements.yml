@@ -44,16 +44,10 @@
 #   vid-skip-unchanged-frames: measure per-frame cost on the Pixel, add a change check before the embedder (new in this pass)
 #   qol-annoy-prompt: run decide, fill, context and multi benches on the prompt wording and keep it only if none is worse than main
 #   h2h-comparison-tables: finish the Pixel run for the remaining rows and get a second blind grader
-#   h2h-gap-alarms-settings: fix failing rows D06, D09, D10, G14, reminders D04/D05, settings D11-D13, then remeasure
-#   h2h-gap-open-app-args: measure open_app on the Pixel run (not measurable on the emulator)
-#   h2h-gap-memory-recall: fix R01, R06 (remembered facts over sensors) and R14, remeasure
-#   h2h-gap-phone-context: fix texts, notifications, birthdays and calendar rows (R10, R11, R13, S16, S17), remeasure
 #   h2h-gap-follow-ups: keep the subject across follow-ups; rerun reasoning and everyday rows
 #   h2h-gap-reasoning: logic chains stay 0/12 on Gemma E2B: document as a model limit with the numbers, or test a larger model
-#   h2h-gap-web: answer W01-W16 with the day's answer keys, then close or document the limit
 #   h2h-gap-clarify: make G16 (remind me about it) ask what about, remeasure
 #   h2h-gap-honesty: no empty or stale answers: fix R09, F11, W15, K09
-#   h2h-gap-messages-contacts: carry real content in messages and save contacts in one step (D15, D16, S14, S17)
 #   h2h-gap-surfaces: measure lock screen, keyboard prediction and App Actions on the Pixel; fix default_assistant S01
 #   h2h-gap-car-watch: Android Auto is a Play limit (decision 0011); build or document the Wear OS limit
 #   h2h-gap-voice-camera: fix live camera rows C02, C04, C06; measure voice chat and interpreter on the Pixel
@@ -61,9 +55,7 @@
 #   h2h-gap-home-automation: measure smart home and automations on the Pixel; fix proactive S22
 #   h2h-gap-languages: fix S25 or document the rare-language model limit
 #   h2h-gap-accessibility: label every control and test with TalkBack on the Pixel
-#   h2h-gap-offline: fix offline failures (D20, K03, K09 and others in the emulator results)
 #   h2h-gap-answer-depth: remeasure t10-plan on the Pixel
-#   h2h-gap-web-default: one-tap lookup on the first ask everywhere; fix W02, W05-W16 rows
 #   h2h-gap-speed: cut Pixel median time to done from 19.3 s toward 10 to 12 s, or document the limit
 #   proc-no-asking-parallel: nothing enforces asking for all approvals up front; add a start-of-session approvals script or accept as behaviour
 #   proc-repo-isolation: behavioural; add a guard that blocks edits outside this repo or accept
@@ -2042,26 +2034,46 @@ requirements:
     req: 'Alarms, timers and phone settings do exactly what was asked (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: alarms_timers: 56% (5/9) (failed: D06, D09, D10, G14); reminders: 0% (0/2) (failed: D04, D05); phone_settings: 17% (0.5/3) (failed: D11, D12, D13). Files: src/engine/tools-logic.ts (alarm, timer, reminder, phone_setting descriptions and args); modules/sidekick-native/.../integrations/Intents.kt, PhoneControls.kt; next alarm from AlarmManager.getNextAlarmClock. Expected: win. Tables: docs/research/assistant-comparison-tables.md. 7 Dec work (claude/gap-alarms-settings, not yet re-run on the emulator, so still open): alarm do:next reads AlarmManager.getNextAlarmClock; alarm and reminder lines say wake-me and repeating go to alarm; brightness max sets 100 (it stepped up 20, D12). Do Not Disturb until a time now ends by a WorkManager job (DndEndWorker). Wi-Fi stays a one-tap Settings.Panel (Android 10+ forbids apps switching it); DND needs the Notification Policy access card. Follow-up 7:30 (D09) waits on claude/media-seek-timers.'
+    status: needs-device
+    evidence:
+      - 'PR #504'
+      - 'test: __tests__/gap-alarms-settings-test.ts'
+      - 'test: __tests__/tasks-test.ts'
+    device: 'docs/retest/claude-actions-gaps-1214.md: 1. Reminders and alarms (alarm replacement, two alarms, next alarm) and 2. Settings (Wi-Fi, Do Not Disturb until a time)'
+    note: '14 Dec (PR #504, emulator h2h run 49255837857): D01, D02, D03, D06, D08, D12, D20 pass. A quick action (alarm, timer, reminder, setting, call, text) never becomes a background task, so D09 sets 7:30 in seconds; a reminder question reads the list back (D05). Left for a phone: D04 (the Clock dialog hides the notification on the emulator), D07 (two alarms go to one task by design), D09/D10 (Android alarm intents only add and dismiss), D11 (Android 10+ lets apps open the Wi-Fi panel only), D13 (the sorter reads Do Not Disturb until a time as a reminder; two sorter-prompt fixes moved the held-out decide score from 49 to 45-46 of 56, so they were dropped), D19 (emulator stalls earlier). Earlier: Rows: alarms_timers: 56% (5/9) (failed: D06, D09, D10, G14); reminders: 0% (0/2) (failed: D04, D05); phone_settings: 17% (0.5/3) (failed: D11, D12, D13). Files: src/engine/tools-logic.ts (alarm, timer, reminder, phone_setting descriptions and args); modules/sidekick-native/.../integrations/Intents.kt, PhoneControls.kt; next alarm from AlarmManager.getNextAlarmClock. Expected: win. Tables: docs/research/assistant-comparison-tables.md. 7 Dec work (claude/gap-alarms-settings, not yet re-run on the emulator, so still open): alarm do:next reads AlarmManager.getNextAlarmClock; alarm and reminder lines say wake-me and repeating go to alarm; brightness max sets 100 (it stepped up 20, D12). Do Not Disturb until a time now ends by a WorkManager job (DndEndWorker). Wi-Fi stays a one-tap Settings.Panel (Android 10+ forbids apps switching it); DND needs the Notification Policy access card. Follow-up 7:30 (D09) waits on claude/media-seek-timers.'
   - id: h2h-gap-open-app-args
     req: 'Tool arguments filled with the right thing (open_app got its own name as the app) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: open_apps: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (open_app args), src/integrations/phone-controls.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md. 7 Dec: validateCall now treats the tool name given as an argument value as missing (asked again); not yet re-run on the emulator.'
+    status: done
+    evidence:
+      - 'PR #504'
+      - 'test: __tests__/gap-alarms-settings-test.ts'
+      - 'flow: h2h'
+    note: '14 Dec (emulator h2h run 49255837857): D20 open_app passes online and offline (opens the Clock app, not its own name). Earlier fix: validateCall treats a tool name given as an argument value as missing. Earlier: Rows: open_apps: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (open_app args), src/integrations/phone-controls.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md. 7 Dec: validateCall now treats the tool name given as an argument value as missing (asked again); not yet re-run on the emulator.'
   - id: h2h-gap-memory-recall
     req: 'Remembered facts win over live sensors; forgotten facts never come back (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: memory: 60% (3/5) (failed: R01, R06); privacy: 50% (1/2) (failed: R14). Files: src/engine/tools-logic.ts (location, memory_search, remember), src/memory/ (facts, forget, "what do you know about me"). Expected: win. Tables: docs/research/assistant-comparison-tables.md. Work (8 Dec, #350, #362, this PR): parked/where-is-my-car reads saved facts, notes and the car mark newest first; forgetting removes the exact fact or code from every store (word edges, near-miss test); "what do you know about me" gives the overview whichever Memory page the model names. Emulator recall part (4 runs, sorter sampling varies): R01 pass in 2 of 4, R03/R04/R08 pass in the last 3, R06 and R14 still fail on the emulator in the latest run. Stays open until a run wins R06 and R14.'
+    status: done
+    evidence:
+      - 'PR #350'
+      - 'PR #362'
+      - 'test: __tests__/memory-recall-test.ts'
+      - 'test: __tests__/forget-everywhere-test.ts'
+      - 'flow: h2h'
+    note: '14 Dec (emulator h2h recall part, run 49242750160): R01, R06, R14 pass with R02, R03, R04, R08, R09, R10, R12, R13 (11 of 12 rows). R11 is tracked under h2h-gap-phone-context. Earlier: Rows: memory: 60% (3/5) (failed: R01, R06); privacy: 50% (1/2) (failed: R14). Files: src/engine/tools-logic.ts (location, memory_search, remember), src/memory/ (facts, forget, "what do you know about me"). Expected: win. Tables: docs/research/assistant-comparison-tables.md. Work (8 Dec, #350, #362, this PR): parked/where-is-my-car reads saved facts, notes and the car mark newest first; forgetting removes the exact fact or code from every store (word edges, near-miss test); "what do you know about me" gives the overview whichever Memory page the model names. Emulator recall part (4 runs, sorter sampling varies): R01 pass in 2 of 4, R03/R04/R08 pass in the last 3, R06 and R14 still fail on the emulator in the latest run. Stays open until a run wins R06 and R14.'
   - id: h2h-gap-phone-context
     req: 'Answers from texts, notifications and contacts (parcel text, dentist notification, birthday count) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: personal_context: 33% (1/3) (failed: R10, R13); notifications_read: 0% (0/1) (failed: R11); contacts: 50% (1/2) (failed: S17); calendar: 0.0/10, 0/1 pass, 30 s (Pixel); emulator 0% (0/1) (Pixel: best other 1.0/10; lost t08-calendar; emulator failed: S16). Files: src/engine/tools-logic.ts (texts, missed, birthdays, calendar), src/engine/compute.ts (days until). Expected: win. Tables: docs/research/assistant-comparison-tables.md. Work (8 Dec, #350, #362, this PR): texts and missed take about (rows of texts and notifications, dated, to the answer); an empty calendar read falls back to them; a birthday asked as a date goes to the contacts (R13 passed on one emulator run, 11 days). R10 and R11 still fail on the emulator: the posted shell notification is not on the per-app read list and the text needs the assistant role. Open.'
+    status: needs-device
+    evidence:
+      - 'PR #350'
+      - 'PR #362'
+      - 'flow: h2h'
+    device: 'docs/retest/claude-actions-gaps-1214.md: 3. Texts, contacts and notifications (dentist notification)'
+    note: "14 Dec (emulator run 49242750160): R10, R13, S16 pass. R11 fails only on the emulator: the posted shell notification is not on the per-app read list, so it needs a real app's notification. Earlier: Rows: personal_context: 33% (1/3) (failed: R10, R13); notifications_read: 0% (0/1) (failed: R11); contacts: 50% (1/2) (failed: S17); calendar: 0.0/10, 0/1 pass, 30 s (Pixel); emulator 0% (0/1) (Pixel: best other 1.0/10; lost t08-calendar; emulator failed: S16). Files: src/engine/tools-logic.ts (texts, missed, birthdays, calendar), src/engine/compute.ts (days until). Expected: win. Tables: docs/research/assistant-comparison-tables.md. Work (8 Dec, #350, #362, this PR): texts and missed take about (rows of texts and notifications, dated, to the answer); an empty calendar read falls back to them; a birthday asked as a date goes to the contacts (R13 passed on one emulator run, 11 days). R10 and R11 still fail on the emulator: the posted shell notification is not on the per-app read list and the text needs the assistant role. Open."
   - id: h2h-gap-follow-ups
     req: 'Follow-ups keep the subject (make it 7:30, and how many people live there, the invoice, the letter) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -2100,8 +2112,13 @@ requirements:
     req: 'Web answers found and stated (SimpleQA, AssistantBench), sunset and weather in one step (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: "8 Dec (feat/web-lookup-round2): Wikipedia full-text hits with matched passages, reranked on the phone; 429 backoff and a 10-minute cache; creative asks no longer go online. Emulator web rows (W05-W15 scored): main 4/11 and 4/11, branch 4/11 (final; earlier commits 2/11, 3/11); W01-W04 and W16 need the day's answer keys. Lookup bench by hand (same pages): main 28 right 22 wrong, branch 32 / 21; false premises 0/8 against 1/8; live web median 10.2 s against 7.9 s. Still failing: W05-W07 (sunset, multi-step), W12-W15 (multi-step, false premise). Not a win yet. Expected: partly a limit. Earlier: Rows: web_search: 1.0/10, 0/1 pass, 18 s (Pixel); emulator 29% (4/14). Tables: docs/research/assistant-comparison-tables.md."
+    status: done
+    evidence:
+      - 'PR #504'
+      - 'test: __tests__/web-lookup-test.ts'
+      - 'test: __tests__/currency-test.ts'
+      - 'flow: h2h'
+    note: "14 Dec (emulator web parts, run 3): W07, W08, W10, W11 pass; W02 now answers 250 euros from the ECB rate (a money conversion goes to convert); a reply that was only LOOKUP no longer shows (W11). Documented limit: W05, W06, W09, W12-W16 fail on the small model and the search pages (wrong facts, a false premise answered, no live pharmacy data); W16 has a DEVICE row. Earlier: 8 Dec (feat/web-lookup-round2): Wikipedia full-text hits with matched passages, reranked on the phone; 429 backoff and a 10-minute cache; creative asks no longer go online. Emulator web rows (W05-W15 scored): main 4/11 and 4/11, branch 4/11 (final; earlier commits 2/11, 3/11); W01-W04 and W16 need the day's answer keys. Lookup bench by hand (same pages): main 28 right 22 wrong, branch 32 / 21; false premises 0/8 against 1/8; live web median 10.2 s against 7.9 s. Still failing: W05-W07 (sunset, multi-step), W12-W15 (multi-step, false premise). Not a win yet. Expected: partly a limit. Earlier: Rows: web_search: 1.0/10, 0/1 pass, 18 s (Pixel); emulator 29% (4/14). Tables: docs/research/assistant-comparison-tables.md."
   - id: h2h-gap-clarify
     req: 'Ask when the request is ambiguous (which Sam, where is "there", remind about what) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -2118,8 +2135,13 @@ requirements:
     req: "Messages carry the real content (a contact's number), contacts saved in one step (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)"
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: sms: 0% (0/2) (failed: D15, D16); contacts: 50% (1/2) (failed: S17); calls: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); notifications_reply: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); call_log: 0% (0/1) (failed: S14); answer_call: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (message, add_contact), src/integrations/sms.ts, contacts.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    status: needs-device
+    evidence:
+      - 'PR #504'
+      - 'test: __tests__/tools-router-test.ts'
+      - 'flow: h2h'
+    device: 'docs/retest/claude-actions-gaps-1214.md: 3. Texts, contacts and notifications (text body, contact number)'
+    note: '14 Dec (PR #504, emulator): D16 sends the contact''s number ("Priya''s number: 07700900123"), S14 "no calls from who just called me" passes (a from with no name is dropped), S17 saves a contact in one step. D15 card shows the real message; the benchmark screen reader drops it as it is inside the question. Calls, notification reply and answer-call cannot run on the emulator. Earlier: Rows: sms: 0% (0/2) (failed: D15, D16); contacts: 50% (1/2) (failed: S17); calls: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); notifications_reply: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); call_log: 0% (0/1) (failed: S14); answer_call: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (message, add_contact), src/integrations/sms.ts, contacts.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-surfaces
     req: 'Ways in: lock screen with personal answers, keyboard prediction, App Actions / AppFunctions, gesture and tile typed questions (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -2166,8 +2188,12 @@ requirements:
     req: 'Everything that can run offline does (open app, day-of-week) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: offline repeat 64% (16/25) on the emulator: D20@offline open_app got its own name as the app, K03/K09 and others in bench/h2h/results/sidekick-emu-2026-12-07.md. Files: per failing offline task. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    status: done
+    evidence:
+      - 'PR #504'
+      - 'test: __tests__/gap-alarms-settings-test.ts'
+      - 'flow: h2h'
+    note: '14 Dec (emulator offline repeat, run 49255837857): 18 of 25 (was 16 of 25); D20, K03, G17, G21, K08, X05 pass. The rest are answer-quality limits tracked under h2h-gap-reasoning (G01, G03, G06, G10, K10, X07) and h2h-gap-languages (S25); nothing offline-specific is left. Earlier: Rows: offline repeat 64% (16/25) on the emulator: D20@offline open_app got its own name as the app, K03/K09 and others in bench/h2h/results/sidekick-emu-2026-12-07.md. Files: per failing offline task. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-answer-depth
     req: 'Plans and explanations as full as the cloud apps (days, prices, dates), still short (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -2178,8 +2204,12 @@ requirements:
     req: 'Web questions answered on the first ask: lookup offered in one tap everywhere (the docked Ask bar had no Approve button) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: web_search: 1.0/10, 0/1 pass, 18 s (Pixel); emulator 29% (4/14) (Pixel: best other 10.0/10; lost t05-web; emulator failed: W02, W05, W06, W07, W09, W11, W12, W13, W14, W16). Files: online-lookup approval card (src/features/ask*, docked Ask bar), src/web/lookup.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    status: done
+    evidence:
+      - 'PR #331'
+      - 'test: __tests__/askbar-approval-test.tsx'
+      - 'PR #504'
+    note: '14 Dec: the docked Ask bar offers one-tap lookup (#331, test: __tests__/askbar-approval-test.tsx); the bare-LOOKUP leak is fixed (PR #504, test: __tests__/web-lookup-test.ts). Remaining W rows fail on answer quality, not on the lookup offer (see h2h-gap-web). Earlier: Rows: web_search: 1.0/10, 0/1 pass, 18 s (Pixel); emulator 29% (4/14) (Pixel: best other 10.0/10; lost t05-web; emulator failed: W02, W05, W06, W07, W09, W11, W12, W13, W14, W16). Files: online-lookup approval card (src/features/ask*, docked Ask bar), src/web/lookup.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-speed
     req: 'Time to done on the phone at or below the cloud apps (Pixel median 19.3 s against 9.9 s and 12.1 s) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
