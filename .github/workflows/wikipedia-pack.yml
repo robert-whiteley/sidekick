@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       lang:
-        description: 'Wikipedia language code'
+        description: 'Wikipedia language code, or several with commas (de,es,fr: one build each, in parallel)'
         default: 'en'
       snapshot:
         description: 'Snapshot folder of the wikimedia/wikipedia dataset on Hugging Face, without the language'
@@ -42,15 +42,31 @@ on:
         default: false
 permissions:
   contents: read
-concurrency: wikipedia-pack-${{ inputs.measure && 'measure' || 'pack' }}
+concurrency: wikipedia-pack-${{ inputs.measure && 'measure' || 'pack' }}-${{ github.run_id }}
 jobs:
+  langs:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.l.outputs.list }}
+    steps:
+      - id: l
+        env:
+          LANGS: ${{ inputs.lang || 'en' }}
+        run: |
+          case "$LANGS" in *[!a-z,-]*|'') echo "bad lang"; exit 1;; esac
+          echo "list=$(echo "$LANGS" | jq -Rc 'split(",") | map(select(length > 0))')" >> "$GITHUB_OUTPUT"
   build:
+    needs: langs
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ${{ fromJSON(needs.langs.outputs.list) }}
     runs-on: ubuntu-latest
     timeout-minutes: 340
     permissions:
       contents: write # only used by the publish step
     env:
-      LANG_CODE: ${{ inputs.lang || 'en' }}
+      LANG_CODE: ${{ matrix.lang }}
       BUILD: ${{ inputs.build || '2' }}
       SNAPSHOT: ${{ inputs.snapshot || '20231101' }}
       MONTH: ${{ inputs.views_month || '2026-11' }}
@@ -93,7 +109,10 @@ jobs:
           else
             out="packs-wikipedia-$LANG_CODE-$SNAPSHOT-top$TOP.sqlite"
             python3 scripts/build-wikipedia-pack.py "hf:wikimedia/wikipedia:$SNAPSHOT.$LANG_CODE" "$out" \
-              --views top.tsv --top "$TOP" --gap-fill 8000 --probe "Paris,Water,Cat,Earth,London,Moon,Japan,Photosynthesis,France" --snapshot "$SNAPSHOT" --lang "$LANG_CODE" --views-month "$MONTH" \
+              --views top.tsv --top "$TOP" --gap-fill "$([ "$LANG_CODE" = en ] && echo 8000 || echo 2000)" \
+              $([ "$LANG_CODE" = en ] && echo --probe "Paris,Water,Cat,Earth,London,Moon,Japan,Photosynthesis,France") \
+              $([ "$LANG_CODE" = ja ] || [ "$LANG_CODE" = zh ] && echo --cjk) \
+              --snapshot "$SNAPSHOT" --lang "$LANG_CODE" --views-month "$MONTH" \
               2>&1 | tee full.log | tail -20 | tee built.txt
             grep "^probe " full.log | tee -a built.txt || true
           fi
@@ -131,7 +150,7 @@ jobs:
             bzip2 -9 -c "$OUT" | wc -c | sed 's/^/bzip2 -9 bytes: /' | tee -a built.txt
           else
             # The app unpacks this into its models folder: the database inside has a fixed name.
-            rm -rf pkg && mkdir pkg && cp "$OUT" "pkg/wikipedia-$LANG_CODE-top100k.sqlite"
+            rm -rf pkg && mkdir pkg && cp "$OUT" "pkg/wikipedia-$LANG_CODE-top$((TOP / 1000))k.sqlite"
             archive="${OUT%.sqlite}.tar.bz2"
             tar -C pkg -cf - . | bzip2 -9 > "$archive"
             echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
@@ -141,7 +160,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.MEASURE != 'true'
         with:
-          name: wikipedia-pack
+          name: wikipedia-pack-${{ matrix.lang }}
           path: |
             packs-wikipedia-*.tar.bz2
             built.txt
@@ -150,7 +169,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.MEASURE == 'true'
         with:
-          name: wikipedia-measure
+          name: wikipedia-measure-${{ matrix.lang }}
           path: built.txt
           retention-days: 14
       - name: Publish as a pre-release

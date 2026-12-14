@@ -1,0 +1,123 @@
+name: Offline travel guide pack
+# Builds the optional offline Wikivoyage the app can download (src/engine/knowledge-packs.ts): the
+# English travel guides (destinations, travel topics, phrasebooks) as plain text in one SQLite file
+# with a full-text index (scripts/build-wikivoyage-pack.py), read from Wikivoyage's own dump at
+# dumps.wikimedia.org by a reader of our own. Wikivoyage's text is CC BY-SA 4.0 (also GFDL; the
+# pack takes CC BY-SA), and so is the file; the app shows the source and licence with every answer.
+#   gh workflow run wikivoyage-pack.yml [-f publish=true]
+# Without publish the file is kept with the run for 14 days. With publish it becomes a
+# pre-release of this repository named packs-wikivoyage-en-<snapshot>-b<build> (free for a public
+# repository; nothing is paid for). A release that already exists is left as it is.
+on:
+  # A branch named packs/<anything> builds it too (never publishes).
+  push:
+    branches: ['packs/**']
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        description: 'Dump date at dumps.wikimedia.org/enwikivoyage/ (YYYYMMDD), or latest'
+        default: 'latest'
+      max_chars:
+        description: 'Characters kept per guide (the size limit of the edition)'
+        default: '5000'
+      build:
+        description: 'Build number of the release (a rebuilt file gets the next one: a published release is never replaced)'
+        default: '1'
+      publish:
+        description: 'Publish the file as a pre-release of this repository'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: wikivoyage-pack-${{ github.run_id }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write # only used by the publish step
+    env:
+      SNAPSHOT: ${{ inputs.snapshot || 'latest' }}
+      BUILD: ${{ inputs.build || '1' }}
+      MAX_CHARS: ${{ inputs.max_chars || '5000' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the dump
+        run: |
+          case "$SNAPSHOT" in latest) ;; *[!0-9]*|'') echo "snapshot must be latest or a date like 20261201"; exit 1;; esac
+          case "$MAX_CHARS$BUILD" in *[!0-9]*|'') echo "max_chars and build must be numbers"; exit 1;; esac
+          curl -fsSL --retry 5 --retry-all-errors -o dump.xml.bz2 \
+            "https://dumps.wikimedia.org/enwikivoyage/$SNAPSHOT/enwikivoyage-$SNAPSHOT-pages-articles.xml.bz2"
+          ls -l dump.xml.bz2
+          # "latest" is named by the file's own date
+          if [ "$SNAPSHOT" = latest ]; then
+            lm=$(curl -fsSLI "https://dumps.wikimedia.org/enwikivoyage/latest/enwikivoyage-latest-pages-articles.xml.bz2" | tr -d '\r' | sed -n 's/^[Ll]ast-[Mm]odified: //p' | tail -1)
+            echo "last-modified: $lm"
+            echo "DATE=$(date -u -d "$lm" +%Y%m%d)" >> "$GITHUB_ENV"
+          else
+            echo "DATE=$SNAPSHOT" >> "$GITHUB_ENV"
+          fi
+      - name: Build
+        run: |
+          set -o pipefail
+          start=$(date +%s)
+          out="packs-wikivoyage-en-$DATE.sqlite"
+          SHOW_PAGES="Paris,Lisbon,Spanish phrasebook" python3 scripts/build-wikivoyage-pack.py dump.xml.bz2 "$out" "$DATE" --max-chars "$MAX_CHARS" 2> diag.txt | tee built.txt
+          cut -c1-2500 diag.txt | tee -a built.txt
+          echo "built in $(( $(date +%s) - start )) s" | tee -a built.txt
+          ls -l "$out" | tee -a built.txt
+          sha256sum "$out" | tee -a built.txt
+          rm -rf pkg && mkdir pkg && cp "$out" pkg/wikivoyage-en.sqlite
+          archive="${out%.sqlite}.tar.bz2"
+          tar -C pkg -cf - . | bzip2 -9 > "$archive"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+          { echo "archive bytes: $(stat -c %s "$archive")"; echo "archive sha256: $(sha256sum "$archive" | cut -d' ' -f1)"; echo "unpacked bytes: $(stat -c %s "$out")"; } | tee -a built.txt
+          echo "OUT=$out" >> "$GITHUB_ENV"
+          python3 - "$out" <<'PY' | tee -a built.txt
+          import sqlite3, sys, time
+          db = sqlite3.connect(sys.argv[1])
+          print(dict(db.execute("SELECT key, value FROM about")))
+          for q in ("things to see in lisbon", "eat in tokyo", "visa for thailand", "phrasebook"):
+              words = " OR ".join(q.split())
+              t = time.time()
+              got = db.execute(
+                  "SELECT a.title FROM find JOIN article a ON a.id = find.rowid WHERE find MATCH ? "
+                  "ORDER BY bm25(find, 10, 1) LIMIT 4", (words,)).fetchall()
+              print(q, "->", [t_ for (t_,) in got], f"{(time.time() - t) * 1000:.0f} ms")
+          for t in ("Paris", "Lisbon", "Tokyo"):
+              print(t, "in:", bool(db.execute("SELECT 1 FROM article WHERE title = ?", (t,)).fetchone()))
+          PY
+          cat built.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wikivoyage-pack
+          path: |
+            packs-wikivoyage-*.tar.bz2
+            built.txt
+          retention-days: 14
+          compression-level: 0
+      - name: Publish as a pre-release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="packs-wikivoyage-en-$DATE-b$BUILD"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
+            echo "$tag is already published: left as it is" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "Data file for Sidekick's optional offline travel guide: not an app release."
+            echo
+            echo "The English Wikivoyage (https://en.wikivoyage.org), dump of $DATE, as plain text with a full-text index, built by scripts/build-wikivoyage-pack.py."
+            echo
+            echo "Text by Wikivoyage's contributors, licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). This file is under the same licence. Changes: plain text; the sections of each guide kept in a traveller's order and cut at $MAX_CHARS characters; listings joined into one line each; maps, images and navigation boxes left out."
+            echo
+            echo '```'
+            cat built.txt
+            echo '```'
+          } > notes.md
+          gh release create "$tag" "$ARCHIVE" --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "Offline travel guide pack (English Wikivoyage, $DATE)" --notes-file notes.md
