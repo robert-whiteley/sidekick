@@ -7,6 +7,7 @@
  * Measured against the word lists this replaced in docs/BENCH.md ("Rules vs model, thinking").
  * Pure; tested in __tests__/decide-test.ts.
  */
+import { parseTimeRangeRules } from '@/memory/time-range';
 import { TOOLS, type ToolSpec } from './tools-logic';
 import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
 
@@ -1080,5 +1081,51 @@ export function switchNotReminder(d: Decision, question: string): Decision {
     SWITCH_FRAME.test(question) &&
     !ASKS_REMINDING.test(question)
     ? { kind: 'do', tool: 'phone_setting' }
+    : d;
+}
+
+/**
+ * "Forget the last ten minutes" opens with a verb the small model reads as the thing to do with
+ * the minutes (a recap, what came in, the activity list): a forgetting verb that takes a span of
+ * time and nothing else (no name or number besides the span, a few words at most) is Sidekick
+ * forgetting what it saved over that stretch, its own setting. The span is read in code
+ * (time-range.ts). Only from the tools the verb pulls to; a delete of one thing keeps its tool.
+ */
+const FORGET_VERB = /^\W*(?:please\s+)?(?:forget|erase|wipe|delete|clear|remove)\b/i;
+const PULLED_BY_VERB = new Set(['recap', 'missed', 'activity', 'look', 'memory_search', 'timer']);
+
+export function forgetSpanIsSetting(d: Decision, question: string, now: Date): Decision {
+  const pulled = d.kind === 'answer' || (d.kind === 'do' && PULLED_BY_VERB.has(d.tool));
+  if (!pulled || !FORGET_VERB.test(question)) return d;
+  const range = parseTimeRangeRules(question, now);
+  if (!range) return d;
+  // Nothing but the span and a few plain words: no name (a capital) and no other number.
+  const rest = question.replace(FORGET_VERB, '').trim();
+  // A thing named ("about the trip") is a delete of that thing, not of a stretch of time.
+  if (/\p{Lu}/u.test(rest) || /\b(?:about|regarding|concerning)\b/i.test(rest)) return d;
+  if (rest.split(/\s+/).length > 12) return d;
+  return { kind: 'do', tool: 'app_setting' };
+}
+
+/**
+ * A chart of numbers is drawn by the app's chart code, which the file tool runs: the picture
+ * maker (a drawing from words) took "make a bar chart of that" and "bar chart: Tokyo 14, Osaka 9".
+ */
+const CHART = /\b(?:chart|graph)\b/i;
+
+export function chartIsFile(d: Decision, question: string): Decision {
+  return d.kind === 'do' && d.tool === 'make_picture' && CHART.test(question)
+    ? { kind: 'do', tool: 'save_as' }
+    : d;
+}
+
+/**
+ * A camera setting asked with a photo sent with the request ("make this black and white") is a
+ * change to that photo: the camera settings are the live camera's, and are not offered then, so
+ * the request fell to an answer that said the picture cannot be changed.
+ */
+export function cameraSettingIsPhotoEdit(d: Decision, photo: boolean): Decision {
+  return photo && d.kind === 'do' && d.tool === 'camera_setting'
+    ? { kind: 'do', tool: 'edit_photo' }
     : d;
 }

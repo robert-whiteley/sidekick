@@ -76,7 +76,9 @@ import {
 } from '@/integrations/calendar-logic';
 import { parseDays } from '@/integrations/alarm-logic';
 import { findContact, findContacts } from '@/integrations/contacts';
-import { pendingQuestions } from './pending-question';
+import { askWhichContact } from './clarify';
+import { notEnglish } from './language-logic';
+import { askWhat, askWhere, STAND_IN, STAND_IN_ERROR } from './clarify-logic';
 import { tripText } from './trip-logic';
 import { linksText } from './links-logic';
 import { isOn } from '@/integrations/prefs';
@@ -91,9 +93,13 @@ import { currencyCode } from '@/web/currency-logic';
 import type { WebSource } from '@/web/lookup-logic';
 import {
   convertClock,
+  englishPlace,
+  englishPlacePrompt,
   holidaysTool,
   clockPlaces,
   sunMoonTool,
+  timeInData,
+  zonePlace,
   type InfoOutcome,
 } from './info-tools';
 import { aboutYou } from '@/memory/about-you';
@@ -226,6 +232,8 @@ export type RouteContext = {
   attach?: AttachContext;
   routine?: boolean;
   offRecord?: boolean;
+  /** The chat holds nothing a "there" or an "it" could mean (a new chat, nothing recent). */
+  chatEmpty?: boolean;
   now?: Date;
   /** The model call; replaceable in tests. */
   ask?: (prompt: string, system: string, maxTokens: number) => Promise<string>;
@@ -253,10 +261,6 @@ const lazy = {
   mailbox: () => require('./mailbox-tool') as typeof import('./mailbox-tool'),
 };
 /* eslint-enable @typescript-eslint/no-require-imports */
-
-/** A word standing for what the request never said ("it", "that"), or nothing. */
-const STAND_IN =
-  /^(?:about |to do |)?(?:|it|there|here|that|this|them|something|stuff|a thing|the thing)\W*$/i;
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const computed = (text: string | null, fail: string, card?: ResultCard | null): RouteOutcome => ({
@@ -403,44 +407,6 @@ export async function runTool(
 }
 
 /**
- * "Text Sam" with two Sams in the contacts: the app asks which, and keeps the question
- * (pending-question.ts) so the reply ("Sam Lee.") goes back to this tool as the person.
- * Contacts are read only when allowed; no match at all falls through to the card.
- */
-async function askWhichContact(
-  tool: string,
-  a: Record<string, unknown>,
-): Promise<RouteOutcome | null> {
-  const said = str(a.to);
-  if (!said) return null;
-  const found = await findContacts(said).catch(() => []);
-  if (found.length < 2) return null;
-  const names = [...new Set(found.map((c) => c.name))];
-  if (names.length < 2) return null;
-  const plain = (x: string) =>
-    x
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N} ]/gu, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-  pendingQuestions.ask({
-    tool,
-    args: a,
-    arg: 'to',
-    // Exactly one of the contacts is named by the reply.
-    answers: (reply) => {
-      const r = plain(reply);
-      return !!r && names.filter((n) => plain(n).includes(r) || r.includes(plain(n))).length === 1;
-    },
-  });
-  const list =
-    names.length === 2
-      ? `${names[0]} or ${names[1]}`
-      : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
-  return { kind: 'reply', text: `Which ${said.trim()}: ${list}?` };
-}
-
-/**
  * The person a call or text list is for. The model sometimes writes the request's own words as
  * the person ("who just called me", emulator h2h S14: "No calls from who just called me"): a
  * name that is no contact, has no capital letter and no digit is not a person, so the list is
@@ -518,6 +484,12 @@ async function toolOutcome(
       );
       return toolOutcome('alarm', { do: 'set', time: w.time }, question, ctx, now);
     }
+  }
+  // "How long does it take to get there?" with no place named before: ask where, whatever place
+  // the model wrote (emulator h2h K01).
+  if (!ctx.routine) {
+    const where = askWhere(name, a, question, !!ctx.chatEmpty);
+    if (where) return { kind: 'reply', text: where };
   }
   const intent = (i: Intent) =>
     planIntent(i, now).then((p): RouteOutcome | null => (p ? { kind: 'plan', plan: p } : null));
@@ -655,8 +627,8 @@ async function toolOutcome(
     }
     case 'message':
     case 'email': {
-      const which = await askWhichContact(name, a);
-      if (which) return which;
+      const which = await askWhichContact(name, a, str(a.to));
+      if (which) return { kind: 'reply', text: which };
       // "Text Sam at 6pm …": the draft waits in the outbox until then.
       const at = str(a.at) ? parseWhen(str(a.at), now) : null;
       if (str(a.at) && (!at || at.at <= now.getTime()))
@@ -752,8 +724,8 @@ async function toolOutcome(
           };
     }
     case 'call': {
-      const which = await askWhichContact(name, a);
-      if (which) return which;
+      const which = await askWhichContact(name, a, str(a.to));
+      if (which) return { kind: 'reply', text: which };
       return intent({ type: 'call', name: str(a.to) });
     }
     case 'event': {
@@ -877,8 +849,9 @@ async function toolOutcome(
     case 'reminder': {
       // "Remind me about it tomorrow" with nothing earlier saying what "it" is: ask, never a
       // reminder with a stand-in for its subject (emulator h2h G16).
-      if (!ctx.routine && STAND_IN.test(str(a.what).trim()))
-        return { kind: 'reply', text: 'What should I remind you about?' };
+      const own = ctx.routine ? undefined : parseReminderRequest(question, now);
+      const unsaid = !ctx.routine && askWhat(own?.title ?? null, str(a.what), !!ctx.chatEmpty);
+      if (unsaid) return { kind: 'reply', text: unsaid };
       // A question is never a reminder to add: "What did I ask you to remind me about?" was saved
       // as a to-do (emulator h2h D05). With no time in it, it reads the list back.
       if (
@@ -890,7 +863,13 @@ async function toolOutcome(
         return toolOutcome('todo_list', { do: 'show' }, question, ctx, now);
       // "Remind me in 2 minutes to stretch" came with the time inside the thing and no when, so
       // it was an undated to-do (h2h D04): the request's own words say when.
-      if (!ctx.routine && parseReminderRequest(question, now)?.dueAt) return rules(question);
+      if (!ctx.routine && own?.dueAt) {
+        // The request's own subject is a pronoun the model resolved from the chat ("remind me
+        // about that tomorrow"): the resolved subject is kept, never the pronoun.
+        if (STAND_IN.test(own.title.trim()))
+          return rules(reminderRequest(str(a.what), str(a.when) || own.whenText, str(a.repeat)));
+        return rules(question);
+      }
       // iPhone with Apple Reminders chosen: added there; else Sidekick's own list, as before.
       const apple = await lazy.reminders().addToAppleReminders(str(a.what), str(a.when), now);
       if (apple) return { kind: 'plan', plan: apple };
@@ -1278,18 +1257,33 @@ async function toolOutcome(
       // Pixel 5, 8 Dec): the time here.
       if (
         !str(a.place).trim() ||
-        !question.toLowerCase().includes(str(a.place).trim().toLowerCase())
+        (!question.toLowerCase().includes(str(a.place).trim().toLowerCase()) &&
+          !zonePlace(str(a.place)))
       ) {
         return computed(
           `It is ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`,
           '',
         );
       }
-      return computed(
-        timeInTool(str(a.place), now),
-        `I don't know the time zone of ${str(a.place)}.`,
-        timeInCard(str(a.place), now),
-      );
+      {
+        const said = str(a.place);
+        let key = zonePlace(said);
+        // A place named in another language ("Nueva York"): the model gives its English name once.
+        if (!key)
+          key = englishPlace(
+            await (ctx.ask ?? defaultAsk)(englishPlacePrompt(said), ROUTER_SYSTEM, 12).catch(
+              () => '',
+            ),
+          );
+        // A request in another language gets the rows, which the answer writes in its language.
+        const data = key && notEnglish(question) ? timeInData(key, now) : null;
+        if (data) return { kind: 'answer', data };
+        return computed(
+          key ? timeInTool(key, now) : null,
+          `I don't know the time zone of ${said}.`,
+          key ? timeInCard(key, now) : null,
+        );
+      }
     case 'holidays':
       return info(holidaysTool(a, now));
     case 'sun_moon': {
@@ -1572,7 +1566,9 @@ export async function fillTool(
     const call = parseFillReply(reply, tool);
     if (!call) return { reply, error: 'unparsed' };
     if (call.tool === 'none') return { reply, none: true };
-    if (call.tool === 'help') return { reply, args: {}, asksCan: true };
+    // Asking whether it can: the help tool answers. For the help tool itself the call is the answer
+    // (its arguments, the setting or the topic, are what the filling is for).
+    if (call.tool === 'help' && tool !== 'help') return { reply, args: {}, asksCan: true };
     if (tool === 'message') {
       const split = await splitSharedContact(
         call.args,
@@ -1584,6 +1580,11 @@ export async function fillTool(
     return v.ok ? { reply, args: v.args } : { reply, error: v.error, args: call.args };
   };
   let r = await tryOnce(prompt);
+  // A subject that is only "it" with no exchange before it to say what: not asked again, the
+  // tool asks the user (clarify-logic.ts).
+  const nothingBefore = !ctx.previous && !ctx.recent;
+  if (r.error === STAND_IN_ERROR && nothingBefore && r.args)
+    return { offered: [tool], tool, args: r.args, ms: Date.now() - t0 };
   // A call the schema refuses (a made-up argument name, a value outside the list) is asked once
   // more with the reason, so the model corrects it. A message to the user is refused on purpose.
   if (r.error && r.error !== TO_USER) {
@@ -1602,6 +1603,8 @@ export async function fillTool(
   }
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);
+  // Still only a pointing word after the retry: the tool asks the user what is meant.
+  if (r.error === STAND_IN_ERROR && r.args) return { offered: [tool], tool, args: r.args, ms };
   if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms };
   if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms };
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms };

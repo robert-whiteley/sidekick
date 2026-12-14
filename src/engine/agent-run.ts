@@ -14,6 +14,7 @@ import {
   linesAsItems,
   itemRequest,
   fillRequest,
+  splitErrand,
   MAX_CALLS,
   MAX_ITEMS,
   MAX_STEPS,
@@ -89,6 +90,12 @@ export type AgentRun<R> = {
    * for the next step (null: done). The run ends at [MAX_STEPS] whatever it says.
    */
   next?: (done: StepOutcome<R>[], plan: PlanStep[]) => Promise<PlanStep | null>;
+  /**
+   * How many things the request asks for (the sorter's count, or the request's own words, counted
+   * in code): a links step that holds several of one kind runs for each when the plan has fewer
+   * steps than that, so every part of the errand runs (agent-logic.ts splitErrand).
+   */
+  parts?: number;
   /**
    * Steps that already ran (a task resumed after the app closed): their results are taken as they
    * were, in step order, and the run goes on from the first one not here. The plan given holds them.
@@ -272,21 +279,34 @@ export async function runPlan<R>(first: PlanStep[], o: AgentRun<R>): Promise<Ste
       }
       calls++;
       const request = fillRequest(step, results);
-      const r = await o.exec(step, request, {
+      const errands =
+        step.tool === 'links' && (o.parts ?? 0) > plan.length ? splitErrand(request) : [request];
+      const input = (at: number): StepInput => ({
         items: shown,
         n,
-        at: 1,
+        at,
         previous: textRefs.length ? undefined : earlier(k),
       });
+      let r = await o.exec(step, errands[0], input(1));
+      const raws: R[] = r.raw === undefined ? [] : [r.raw];
+      // One step holding several errands of one kind: each runs, their links one after the other.
+      for (let e = 1; e < errands.length; e++) {
+        if (o.stopped() || now() - t0 > MAX_MS || calls >= MAX_CALLS) break;
+        calls++;
+        const more = await o.exec({ ...step, do: errands[e] }, errands[e], input(e + 1));
+        if (more.raw !== undefined) raws.push(more.raw);
+        r = {
+          result: {
+            text: [r.result.text, more.result.text].filter((t) => t.trim()).join('\n\n'),
+            items: [...r.result.items, ...more.result.items],
+          },
+        };
+      }
       const result =
         step.list && step.tool === 'ask'
           ? { text: r.result.text, items: r.result.items }
           : r.result;
-      out(
-        o.stopped() ? 'stopped' : waiting() ? 'waiting' : 'done',
-        result,
-        r.raw === undefined ? [] : [r.raw],
-      );
+      out(o.stopped() ? 'stopped' : waiting() ? 'waiting' : 'done', result, raws);
     } catch (e) {
       o.failed?.(step, e);
       out(o.stopped() ? 'stopped' : 'failed');
