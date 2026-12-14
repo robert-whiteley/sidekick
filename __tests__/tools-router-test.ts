@@ -596,6 +596,28 @@ describe('running a tool', () => {
     expect(pendingQuestions.take("What's the weather?")).toBeNull();
   });
 
+  it('a choice copied in as the person ("Sam Okafor or Sam Lee") asks again, never drafts to both', async () => {
+    jest.mocked(planIntent).mockClear();
+    jest
+      .mocked(findContacts)
+      .mockResolvedValueOnce([]) // the whole "Sam Okafor or Sam Lee" is no contact
+      .mockResolvedValueOnce([{ name: 'Sam Okafor', phones: ['2'], emails: [] }])
+      .mockResolvedValueOnce([{ name: 'Sam Lee', phones: ['1'], emails: [] }]);
+    const r = await runTool(
+      'message',
+      { to: 'Sam Okafor or Sam Lee', text: 'I am late' },
+      'text Sam that I am late',
+      quiet,
+      NOW,
+    );
+    expect(r).toEqual({ kind: 'reply', text: 'Which one: Sam Okafor or Sam Lee?' });
+    expect(planIntent).not.toHaveBeenCalled();
+    expect(pendingQuestions.take('Sam Lee.')).toEqual({
+      tool: 'message',
+      args: { to: 'Sam Lee.', text: 'I am late' },
+    });
+  });
+
   it("a shared contact's number goes into the text", async () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Done.' } as never);
     jest

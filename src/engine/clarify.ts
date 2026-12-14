@@ -26,8 +26,14 @@ export async function askWhichContact(
 ): Promise<string | null> {
   if (!said.trim()) return null;
   let found: Awaited<ReturnType<typeof findContacts>> = [];
+  // A choice copied in as the person ("Sam Okafor or Sam Lee", from the last "Which Sam?";
+  // Pixel 5, 14 Dec) matched no contact, went to a card addressed to both, and "Sam Lee." was then
+  // read as yes to it: each name of the choice is looked up and the user is asked again.
+  const parts = alternatives(said);
   try {
     found = await findContacts(said);
+    if (found.length < 2 && parts.length > 1)
+      found = (await Promise.all(parts.map((p) => findContacts(p)))).flat();
   } catch {
     return null;
   }
@@ -48,5 +54,13 @@ export async function askWhichContact(
     names.length === 2
       ? `${names[0]} or ${names[1]}`
       : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
-  return `Which ${said.trim()}: ${list}?`;
+  return `Which ${parts.length > 1 ? 'one' : said.trim()}: ${list}?`;
+}
+
+/** The names of a choice written as one person: "Sam Okafor or Sam Lee", "Ann, Bo or Cy". */
+export function alternatives(said: string): string[] {
+  return said
+    .split(/\s*,\s*|\s+or\s+/i)
+    .map((x) => x.trim())
+    .filter(Boolean);
 }
