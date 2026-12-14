@@ -75,6 +75,26 @@ export function currencyCode(unit: string): string | null {
   return /^[a-z]{3}$/.test(u) && unit.trim() === unit.trim().toUpperCase() ? u.toUpperCase() : null;
 }
 
+const MENTION = new Map<string, RegExp>();
+for (const [code, names] of Object.entries(CURRENCIES)) {
+  const parts = [code, ...names].map((n) => n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  // A name made of letters needs word edges; a sign ("$", "€") stands where it is.
+  const edged = parts.map((x) => (/^\p{L}/u.test(x) ? `(?<!\\p{L})${x}s?(?!\\p{L})` : x));
+  MENTION.set(code, new RegExp(edged.join('|'), 'iu'));
+}
+
+/**
+ * A request that names an amount and two different currencies ("how many dollars is 90 euros",
+ * "80 pounds in yen"): the conversion tool's job, whatever "right now" suggests to the sorter
+ * (the day's rates are on the phone, emulator h2h W02 went to a web search that had none).
+ */
+export function isMoneyConversion(text: string): boolean {
+  if (!/\d/.test(text)) return false;
+  let n = 0;
+  for (const re of MENTION.values()) if (re.test(text) && ++n >= 2) return true;
+  return false;
+}
+
 /** Currencies that are not counted in hundredths in everyday use. */
 const WHOLE = new Set(['JPY', 'KRW', 'HUF', 'IDR', 'ISK']);
 

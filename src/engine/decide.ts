@@ -6,6 +6,7 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
+import { isMoneyConversion } from '@/web/currency-logic';
 import { askLlm, SHORT_PROMPT_WHEN_COLD, sidePromptCold, sidePromptState } from './llm';
 import {
   CARD_SYSTEM,
@@ -296,6 +297,16 @@ export async function decideRequest(
       r.decision = { kind: 'do', tool };
       r.reply = `${r.reply} > ${tool}`;
     }
+  }
+  // An amount of money in another currency is the conversion tool's, not a web question.
+  if (
+    !follow &&
+    (r.decision.kind === 'answer' || r.decision.kind === 'lookup') &&
+    now.some((t) => t.name === 'convert') &&
+    isMoneyConversion(question)
+  ) {
+    r.decision = { kind: 'do', tool: 'convert' };
+    r.reply = `${r.reply} > convert`;
   }
   r.decision = photoEditNotPicture(r.decision, question, !!opts.photo);
   if (opts.card) r.reply = `card other > ${r.reply}`;
