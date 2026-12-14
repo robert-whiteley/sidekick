@@ -1,0 +1,13 @@
+# Retest: a spoken "Yes." in the reply window is heard, or the log says where it went (fix/voice-1214c)
+
+Nothing here was tried on a phone. Android, Pixel 5. Phone result on b80f74c (after #526 lowered the VAD minimum to 0.15 s): after a delete card, with the reply window open, a spoken "Yes." left no log line and nothing was deleted, three tries.
+
+What changed (14 Dec): the lines the app writes at each gate, and two safety nets that do not depend on the gate that failed.
+
+- `SpeechBurst`: the speech probability alone finds speech of 150 ms or more in the reply window that the VAD made no line of (it waits the VAD's silence limit plus 192 ms for the VAD to close its own first), and the line is cut from the mic's audio. This does not depend on the VAD's minimum, Smart Turn's verdict or the queue that carries it. A VAD line for speech already taken this way is skipped.
+- A sentence the phone's voice took but never reported on (no done, error or stop) kept `speaking()` true for good: every later line was dropped as Sidekick's own echo with no log, and the reply window never opened. After 30 s with no report it is counted as finished (`system voice: ... counted as finished`).
+- Gate logs: `reply window seen by the mic loop` (talking, call input, speech check), `mic recorder opened as call input (N ms; audio in that gap is not heard)`, `reply window: speech began`, `... ms of speech ended, a line was cut for it | too short to be a word | ended with no line from the VAD; cut from the mic`, `line dropped: ended while Sidekick's voice was playing and no one talked over it`.
+
+1. **[DEVICE: Listen, wake word, owner's voice known, replay or debug build]** Delete a to-do by voice, wait for the card, say "Yes." 1 to 3 s later, ten times, with Speak answers off and on. Pass: at least 9 of 10 delete the to-do within 2 s. For every miss the log shows which gate: no `reply window seen` (the window never opened), `mic recorder opened ... ms` right before the word (the recorder re-open ate it), `speech began` with no `ended` line (the loop stopped), `ended ... no line from the VAD; cut` followed by a `line dropped: ...` (a later gate), or `line dropped: ended while Sidekick's voice was playing` (the voice still counted as speaking).
+2. **[DEVICE: Listen, a quiet room]** Cough, tap the table and close a door twenty times with a card open. Pass: nothing is deleted or started; blips show as `too short to be a word` or `line dropped: ...`; battery and CPU as before.
+3. **[DEVICE: Listen, Speak answers on, system voice chosen in Settings]** Ask for a delete so the card is read aloud, then say "Yes." as soon as it stops. Pass: taken; no `counted as finished` line unless a sentence really never reported back.
