@@ -282,10 +282,10 @@ const styles = StyleSheet.create({
     gap: space.xs,
     paddingHorizontal: space.xs,
   },
-  right: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center' },
+  right: { marginStart: 'auto', flexDirection: 'row', alignItems: 'center' },
   senses: {
     position: 'absolute',
-    right: 2,
+    end: 2,
     bottom: 4,
     flexDirection: 'row',
     gap: 1,
@@ -303,7 +303,7 @@ const styles = StyleSheet.create({
   taskBadge: {
     position: 'absolute',
     top: 2,
-    right: 0,
+    end: 0,
     minWidth: 16,
     height: 16,
     borderRadius: 8,

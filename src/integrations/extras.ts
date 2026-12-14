@@ -135,6 +135,12 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
       const name = e.app === 'web' ? 'Google' : APP_NAMES[e.app];
       const online = await sidekickOnline();
       const how = searchHandOff(e.app, (p) => n.isInstalled(p), online);
+      // Maps with no signal, or with no maps app: the offline places pack (Settings → Offline
+      // knowledge) names the nearest matches; a maps app that is on a connection still opens.
+      if (e.app === 'maps' && (!online || how !== 'app')) {
+        const near = offlinePlaces(e.query);
+        if (near) return reply(near);
+      }
       // Maps: with Google Maps missing, any installed maps app takes the geo: link (an offline
       // one such as CoMaps or OsmAnd too), and no place is looked up online by Sidekick.
       if (e.app === 'maps' && how !== 'app' && n.openLink(link.app, ''))
@@ -147,7 +153,9 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
         );
       // Offline: a browser search waits for the user's tap on the link under the reply.
       if (!online)
-        return { kind: 'reply', text: offlineSearchLine(e.app, e.query), browserQuery: e.query };
+        return e.app === 'maps'
+          ? reply(offlineSearchLine(e.app, e.query))
+          : { kind: 'reply', text: offlineSearchLine(e.app, e.query), browserQuery: e.query };
       if (n.openLink(link.web, ''))
         return did(
           true,
@@ -160,6 +168,24 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
     }
   }
   return null;
+}
+
+/**
+ * The reply from the offline places packs for a maps search, or null when none is installed or
+ * nothing matches. Loaded when first used: the packs need the phone's database and files.
+ */
+function offlinePlaces(query: string): string | null {
+  try {
+    /* eslint-disable @typescript-eslint/no-require-imports */
+    const packs = require('@/engine/knowledge-packs') as typeof import('@/engine/knowledge-packs');
+    if (!packs.placesInstalled()) return null;
+    const h = (require('@/engine/places') as typeof import('@/engine/places')).here();
+    /* eslint-enable @typescript-eslint/no-require-imports */
+    return packs.placesAnswer(query, h ? { lat: h.lat, lon: h.lon } : null);
+  } catch (e) {
+    console.log(`[extras] places pack failed: ${errorLabel(e)}`);
+    return null;
+  }
 }
 
 function locale(): string {

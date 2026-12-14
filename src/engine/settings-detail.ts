@@ -340,6 +340,13 @@ export const SETTING_DETAIL: Record<string, string> = {
     'under your profile → Security. Both are entered on Settings → Connections → Smart home ' +
     'and kept in the phone’s secure keystore, never in exports, backups or logs. Sidekick ' +
     'talks only to that box. "Remove from this phone" deletes them; Delete everything does too.',
+  mail_connection:
+    'Where your mailbox is: the incoming (IMAP) server, such as imap.example.org, an optional ' +
+    'outgoing (SMTP) server, your user name and an app password made in your mail account’s ' +
+    'security page. They are entered on Settings → Connections → Mail and kept in the phone’s ' +
+    'secure keystore, never in exports, backups or logs. Sidekick connects to those servers ' +
+    'only, encrypted. "Remove from this phone" deletes them; Delete everything does too. ' +
+    'Android only.',
   notification_access:
     'Android’s Notification access. With it Sidekick reads and answers your messages and ' +
     'controls music through their notifications. It is allowed in the phone’s settings, which ' +
@@ -372,7 +379,11 @@ export const SETTING_DETAIL: Record<string, string> = {
     'every 15 minutes. Routines that need the AI wait while battery saver is on or the ' +
     'battery is under 15% (unless charging) and run later, marked late; a time missed by more ' +
     'than 12 hours is skipped. Charging, unlock and headphone triggers work while Sidekick is ' +
-    'running, for example with Listen on; message triggers need Notification access. Android ' +
+    'running, for example with Listen on; message and notification triggers need Notification ' +
+    'access. A notification trigger starts a routine only when a notification has the words you ' +
+    'described (for example "when a notification about my parcel arrives"): the phone checks ' +
+    'each one itself, nothing is run or sent for the others, and one routine runs at most every ' +
+    '2 minutes. A place trigger needs location allowed. Android ' +
     'only: an iPhone app cannot run by itself, but reminders work there.',
 
   // Interpreter
@@ -592,14 +603,16 @@ export const PAGES: Record<
   },
   knowledgePacks: {
     name: 'Offline knowledge',
-    desc: 'Wikipedia and a dictionary on this phone, for answers without internet.',
+    desc: 'Wikipedia, travel guides, a dictionary and places on this phone, for answers without internet.',
     descIos: 'Not on iPhone yet.',
     detail:
-      'Two optional downloads: the opening of the 100,000 most-read English Wikipedia articles ' +
-      'and the English dictionary of Wiktionary. Their size is shown before you download. With ' +
-      'one installed, a look-up can answer from it without the internet, and quickly with it. ' +
-      'The text is under CC BY-SA 4.0 and every answer from it says so. Nothing leaves the phone ' +
-      'when it is read; only the download uses the network.',
+      'Optional downloads: the opening of the most-read Wikipedia articles (English, and the ' +
+      "app's other languages), Wikivoyage travel guides, the English dictionary of Wiktionary, " +
+      'and the named places of a country (cafes, pharmacies, shops) for finding the nearest with ' +
+      'no signal. Their size is shown before you download. With a text pack installed, a look-up ' +
+      'can answer from it without the internet, and quickly with it. The text is under CC BY-SA ' +
+      '4.0 and the places under CDLA-Permissive-2.0, and every answer from them says so. Nothing ' +
+      'leaves the phone when they are read; only the download uses the network.',
   },
   routines: {
     name: 'Routines',

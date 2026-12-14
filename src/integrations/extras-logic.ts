@@ -215,6 +215,10 @@ export function searchHandOff(
 
 /** The reply when an offline browser search waits for a tap. */
 export function offlineSearchLine(app: SearchApp, query: string): string {
+  // No maps app took the geo: link and there is no signal: a web map cannot load either, so say
+  // what would work (an offline maps app, free and open source) instead of offering a dead link.
+  if (app === 'maps')
+    return `No maps app is installed and Sidekick is offline, so ${query} can't be shown. An offline maps app such as Organic Maps or CoMaps works without signal.`;
   const where = app === 'web' || app === 'google' ? 'the web' : APP_NAMES[app];
   return `Sidekick is offline, so I didn't open your browser. Tap below to search ${where} for ${query}.`;
 }

@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import {
   type Routine,
   type When,
+  aboutGroups,
   briefingRoutine,
   confirmation,
   describeWhen,
@@ -112,7 +113,8 @@ export function deleteRoutine(id: string) {
 /** Changing the text of a routine: re-parse it; returns why not if it isn't one. */
 export function editRoutine(id: string, said: string, now = new Date()): string | null {
   const p = parseRoutine(said, now);
-  if (!p) return 'Start with when, e.g. "Every day at 6pm …" or "Whenever Sam messages me, …".';
+  if (!p)
+    return 'Start with when, e.g. "Every day at 6pm …", "Whenever Sam messages me, …" or "When a notification about my parcel arrives, …".';
   if (!p.ok) return p.reason;
   updateRoutine(id, {
     said,
@@ -194,11 +196,19 @@ async function plan(now: number) {
   const messages = list.flatMap((r) =>
     r.when.type === 'message' ? [{ id: r.id, who: r.when.who ?? '', app: r.when.app ?? '' }] : [],
   );
+  // Rules for a notification described by words: the native side matches the stems, so the
+  // app is woken only by a notification that matches (nothing runs for the rest).
+  const about = list.flatMap((r) =>
+    r.when.type === 'notification'
+      ? [{ id: r.id, app: r.when.app ?? '', groups: aboutGroups(r.when.about) }]
+      : [],
+  );
   const triggers = [...new Set(list.filter((r) => !isSchedule(r.when)).map((r) => r.when.type))];
   n?.setPlan(
     JSON.stringify({
       alarms: [...alarms, ...eventAlarms.map((e) => ({ id: e.id, at: e.at })), ...refresh],
       messages,
+      about,
       triggers,
     }),
   );

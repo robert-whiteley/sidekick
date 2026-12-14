@@ -581,8 +581,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'reminder',
     // Not for waking me or ringing at a clock time (that is alarm): a weekday "wake me up" became a PM reminder (h2h D06).
-    // Not for a phone setting I want switched, even until a time (do not disturb until 8: h2h D13).
-    desc: 'remind me of something with a notification at a time, or a to-do (if you are to do or tell me something then, that is routine; not a phone setting)',
+    desc: 'remind me of something with a notification at a time, or a to-do (if you are to do or tell me something then, that is routine)',
     kind: 'action',
     args: {
       what: req('what to do'),
@@ -620,11 +619,13 @@ export const TOOLS: ToolSpec[] = [
     // todo_list or delete_event sent reminder deletes to the calendar instead, and "; list or
     // delete them" after the line cost 3 of the 202 (30 Nov). Setting one up and deleting wait
     // for a card (routines-tool.ts).
-    desc: 'my routines: you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, read out messages from someone), or show or delete them',
+    desc: 'my routines: you carry out an instruction for me later, again and again, or when something arrives or happens (e.g. tell me the weather every morning, read out messages from someone, when a notification arrives, when I get somewhere), or show or delete them',
     kind: 'action',
     args: {
       do: oneOf(['add', 'show', 'delete'], true),
-      when: s('to add: e.g. in 10 minutes, at 5pm, every day at 6pm, whenever Sam messages me'),
+      when: s(
+        'to add: e.g. in 10 minutes, at 5pm, every day at 6pm, whenever Sam messages me, when a notification about my parcel arrives, when I get home',
+      ),
       instruction: s('to add: what to do then; to delete: which routine'),
     },
   },
@@ -775,7 +776,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'phone_setting',
     desc:
       'only when I want a setting switched or opened: torch, volume, ringer (silent, vibrate), ' +
-      'do not disturb (also until a time), brightness, auto-rotate, screen timeout, Bluetooth or Wi-Fi on or off; or a ' +
+      'do not disturb, brightness, auto-rotate, screen timeout, Bluetooth or Wi-Fi on or off; or a ' +
       'page of the phone’s own settings (airplane mode, hotspot, battery saver, location, ' +
       'display, text size, sound; not the camera or listening)',
     kind: 'action',
@@ -1084,9 +1085,7 @@ export const TOOLS: ToolSpec[] = [
     desc: 'the time now, here or in another city or country; a clock time converted to another place',
     kind: 'info',
     args: {
-      place: s(
-        'the place the time is wanted in, in English (Munich, not München); leave out when it names none (the time here)',
-      ),
+      place: s('the place the time is wanted in; leave out when it names none (the time here)'),
       at: s('a clock time given, to convert, as said with its place'),
     },
   },
@@ -1407,6 +1406,10 @@ export const NOT_IN_ROUTINES = new Set([
   'screen_text',
   // Voices heard are named by the user in the chat, never by a routine's text.
   'name_voice',
+  // A photo, a sheet and a mailbox belong to the chat: mail text from outside must never start
+  // a send, and the card needs the user.
+  'receipt_rows',
+  'mailbox',
 ]);
 const norm = (q: string) =>
   ` ${q

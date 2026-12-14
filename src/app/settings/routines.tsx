@@ -32,7 +32,7 @@ export default function RoutinesSettings() {
     const r = routineRequest(said);
     if (!r) {
       setMsg(
-        'Start with when: "Every day at 6pm …", "Every Monday at 8 …" or "Whenever Sam messages me, …".',
+        'Start with when: "Every day at 6pm …", "Whenever Sam messages me, …" or "When a notification about my parcel arrives, …".',
       );
       return;
     }

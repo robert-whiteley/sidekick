@@ -107,6 +107,11 @@ export async function deleteAllData(): Promise<void> {
     require('@/integrations/home-assistant') as typeof import('@/integrations/home-assistant');
   /* eslint-enable @typescript-eslint/no-require-imports */
   await forgetHomeAssistant().catch(() => {});
+  // The mailbox password sits in the keystore too.
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { forgetMail } = require('@/integrations/mail') as typeof import('@/integrations/mail');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  await forgetMail().catch(() => {});
   await SidekickNative.llmUnload().catch(() => {});
   await SidekickNative.embedUnload().catch(() => {});
   if (Platform.OS === 'ios') {

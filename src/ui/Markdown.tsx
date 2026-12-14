@@ -154,7 +154,7 @@ export const Markdown = memo(function Markdown({
             );
           case 'item':
             return (
-              <View key={i} style={[styles.item, { marginLeft: b.indent * space.lg }]}>
+              <View key={i} style={[styles.item, { marginStart: b.indent * space.lg }]}>
                 <AppText variant={variant} style={[tone, styles.marker]}>
                   {b.marker}
                 </AppText>
@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
   codeHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: space.md,
+    paddingStart: space.md,
     minHeight: space.xxl,
   },
   codeCopy: {
@@ -223,7 +223,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.xs,
   },
   codeBody: { paddingHorizontal: space.md, paddingBottom: space.sm },
-  quote: { borderLeftWidth: 3, paddingLeft: space.md },
+  quote: { borderStartWidth: 3, paddingStart: space.md },
   item: { flexDirection: 'row', gap: space.sm },
   marker: { minWidth: space.lg },
   // Not flex: 1 (a flexBasis of 0): in a parent sized to its content, such as a chat bubble, the

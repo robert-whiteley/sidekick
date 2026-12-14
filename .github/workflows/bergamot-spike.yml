@@ -1,0 +1,61 @@
+name: Bergamot WebAssembly spike
+# Can the Bergamot translation engine (browsermt/bergamot-translator, MPL-2.0) be built to
+# WebAssembly here, how big is it, and how fast does it translate with Mozilla's Firefox
+# Translations models (MPL-2.0)? Decides app-translation-bergamot (docs/research/offline-translation.md).
+# Nothing is published or shipped. Runs on a push to a branch named measure/bergamot-<anything>; the numbers
+# are in the run summary.
+on:
+  push:
+    branches: ['measure/bergamot-**']
+permissions:
+  contents: read
+jobs:
+  spike:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: '22'
+      - name: Get the engine's source
+        run: |
+          git clone --depth 1 https://github.com/browsermt/bergamot-translator engine
+          cd engine
+          git log -1 --format='engine commit %H %cs'; cat BERGAMOT_VERSION; cat LICENSE | head -3
+          git submodule update --init --depth 1 3rd_party/marian-dev 3rd_party/ssplit-cpp 3rd_party/pybind11
+          git submodule status | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install Emscripten 3.1.8 and build to WebAssembly
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git emsdk
+          cd emsdk && ./emsdk install 3.1.8 && ./emsdk activate 3.1.8 && cd ..
+          source emsdk/emsdk_env.sh
+          cd engine
+          start=$(date +%s)
+          bash build-wasm.sh 2>&1 | tail -40
+          echo "wasm build took $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          ls -l build-wasm/*.wasm build-wasm/*.js | tee -a "$GITHUB_STEP_SUMMARY"
+          for f in build-wasm/bergamot-translator-worker.wasm build-wasm/bergamot-translator-worker.js; do
+            echo "$f gzip: $(gzip -9 -c $f | wc -c) bytes, bzip2: $(bzip2 -9 -c $f | wc -c) bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Get the models (LFS)
+        run: |
+          sudo apt-get install -y git-lfs >/dev/null && git lfs install
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/mozilla/firefox-translations-models models
+          cd models
+          git sparse-checkout set models/tiny/enes models/tiny/esen models/base-memory/enes models/tiny/ende models/tiny/enfr
+          git lfs pull
+          for d in models/tiny/* models/base-memory/*; do
+            gunzip -f "$d"/*.gz 2>/dev/null || true
+            echo "$d: $(du -sb "$d" | cut -f1) bytes unpacked"
+          done | tee -a "$GITHUB_STEP_SUMMARY"
+          head -5 LICENSE
+      - name: Translate and time
+        run: |
+          for m in tiny/enes tiny/esen base-memory/enes tiny/ende tiny/enfr; do
+            pair=$(basename "$m")
+            echo "### $m" | tee -a "$GITHUB_STEP_SUMMARY"
+            node scripts/bergamot-bench.js engine/build-wasm "models/models/$m" "$pair" 5 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" | head -14
+          done

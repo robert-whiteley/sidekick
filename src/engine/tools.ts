@@ -217,7 +217,9 @@ export type RouteOutcome =
   /** A photo or file the user allowed, found and read (phone-search.ts). */
   | { kind: 'find'; req: FindRequest }
   /** The words on the screen asked about: read out, or added to the question (screen-read.ts). */
-  | { kind: 'screen'; do: ScreenDo };
+  | { kind: 'screen'; do: ScreenDo }
+  /** The receipt in the photo sent, as rows for the sheet named (receipts.ts). */
+  | { kind: 'receipt'; sheet: string };
 
 export type RouteContext = {
   /** What "this" may mean for a message's attachment: the photo or file sent now (share.ts). */
@@ -248,6 +250,7 @@ const lazy = {
   smartHome: () => require('./smart-home') as typeof import('./smart-home'),
   health: () => require('@/integrations/health') as typeof import('@/integrations/health'),
   brief: () => require('./brief') as typeof import('./brief'),
+  mailbox: () => require('./mailbox-tool') as typeof import('./mailbox-tool'),
 };
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -601,6 +604,14 @@ async function toolOutcome(
     }
     case 'screen_text':
       return { kind: 'screen', do: str(a.do) as ScreenDo };
+    case 'mailbox':
+      // Mail text comes from outside: never from a routine.
+      if (ctx.routine) return null;
+      return lazy.mailbox().mailboxTool(a, now);
+    case 'receipt_rows':
+      // The photo and the sheet are the chat's, and the card needs the user.
+      if (ctx.routine) return null;
+      return { kind: 'receipt', sheet: str(a.sheet).trim() };
     case 'research':
       return {
         kind: 'research',

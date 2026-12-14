@@ -116,6 +116,8 @@ export const RECORDED_ELSEWHERE: Record<string, string> = {
   edit_photo: 'assistant.ts: the edited copy, as a saved file',
   lens_search:
     'actions.ts: the Google Lens card records itself when the photo is sent or the card cancelled',
+  receipt_rows: 'receipts.ts: when Add rows is tapped and the sheet is written',
+  mailbox: 'mailbox-tool.ts: when Send or Save to Drafts is tapped (reading is not recorded)',
 };
 
 /** Action tools that are not recorded, and why (they change nothing outside the chat screen). */

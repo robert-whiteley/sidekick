@@ -15,6 +15,7 @@ import { t, useLanguage } from '@/i18n';
 import { AppText } from './Text';
 import { makeStyles, useColors } from './theme';
 import { useInsets } from './insets';
+import { useGrowingInput } from './input-height';
 import { radius, space, type } from './tokens';
 
 /** A settings / memory page: title in the header, scrolling themed content. */
@@ -88,24 +89,44 @@ export function Divider() {
 
 /** A themed text field (filled style). */
 export function TextField(
-  props: TextInputProps & { label?: string; containerStyle?: StyleProp<ViewStyle> },
+  props: TextInputProps & {
+    label?: string;
+    containerStyle?: StyleProp<ViewStyle>;
+    /** A multiline field grows with its text up to this many lines, then scrolls. */
+    maxLines?: number;
+  },
 ) {
   const c = useColors();
   const s = useStyles();
-  const { label, style, containerStyle, ...rest } = props;
+  const { label, style, containerStyle, maxLines = 8, ...rest } = props;
+  const grow = useGrowingInput({
+    lines: maxLines,
+    lineHeight: type.body.lineHeight,
+    padding: space.md * 2,
+  });
   return (
     <View style={[styles.field, containerStyle]}>
       {label ? (
         <AppText variant="caption" tone="muted">
-          {label}
+          {t(label)}
         </AppText>
       ) : null}
       <TextInput
         placeholderTextColor={c.faint}
         selectionColor={c.primary}
-        accessibilityLabel={label ?? props.placeholder}
+        accessibilityLabel={t(label ?? props.placeholder ?? '') || undefined}
         {...rest}
-        style={[s.input, style]}
+        placeholder={props.placeholder ? t(props.placeholder) : undefined}
+        style={[
+          s.input,
+          rest.multiline && { ...grow.style, textAlignVertical: 'top' as const },
+          style,
+        ]}
+        onContentSizeChange={(e) => {
+          if (rest.multiline) grow.onContentSizeChange(e);
+          rest.onContentSizeChange?.(e);
+        }}
+        scrollEnabled={rest.multiline ? true : undefined}
       />
     </View>
   );
@@ -149,7 +170,7 @@ const styles = StyleSheet.create({
     paddingBottom: space.xxxl,
     gap: space.sm,
   },
-  section: { marginTop: space.lg, gap: space.xs },
+  section: { marginTop: space.lg, gap: space.sm },
   header: { paddingTop: space.sm, paddingBottom: space.xs },
   divider: { height: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
   field: { gap: space.xs },
