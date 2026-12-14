@@ -98,13 +98,13 @@ requirements:
     req: 'Public holidays, time zones, and sun and moon times, worked out on the phone (pure maths and data, commercial-safe)'
     source: '2026-12-13'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'test: __tests__/holidays-test.ts'
       - 'test: __tests__/sky-test.ts'
       - 'test: __tests__/live-info-test.ts'
       - 'flow: live_info'
-    device: 'docs/retest/claude-live-info.md: 5. Sun and moon'
+      - 'retest: docs/retest/claude-live-info.md'
   - id: liveinfo-places
     req: 'Places and directions hand off to the installed maps app by geo: and maps intents, with no live Nominatim'
     source: '2026-12-13'
@@ -127,11 +127,11 @@ requirements:
     req: 'Dictation, Listening lines and live captions come out with capitals and punctuation on Android and iPhone, using the most accurate on-device speech-to-text that allows commercial use'
     source: '2026-12-09'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'file: modules/sidekick-native/ios/Speech.swift'
       - 'doc: docs/BENCH.md'
-    device: 'docs/retest/feat-dictation-punctuation.md: 1. Dictate on the Pixel 5'
+      - 'retest: docs/retest/feat-dictation-punctuation.md'
     note: 'Android already uses Parakeet TDT 0.6B v2 (CC BY 4.0), which writes capitals and punctuation itself (checked 9 Dec on the laptop: "Well, I don''t wish to see it any more, observed Phebe, ..."); no model change. Android has no other recogniser to fall back to: the chat mic, Listening, captions and the keyboard all use Parakeet, and nothing between it and the field strips marks (checked MicLoop, PttCut, Partials, WakeCut, the keyboard and AskScreen). Not reproduced on the laptop; if a Pixel still shows none, capture the raw text (logcat) to see whether Parakeet returned it bare. The iPhone path (SFSpeechRecognizer, on device) had addsPunctuation off, so it wrote none; now on. The phone rows check latency, accuracy and that punctuation shows.'
   # ---------------------------------------------------------------- rich answers (7 Dec 2026)
   - id: backup-file-format-check
@@ -2928,11 +2928,11 @@ requirements:
     req: 'Settings text and number boxes keep valid input when left or when the keyboard closes (not only on Enter), and show invalid input in place instead of silently reverting it; every settings field checked'
     source: '2026-12-07'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'test: __tests__/save-on-blur-test.tsx'
       - 'file: src/ui/save-on-blur.ts'
-    device: 'docs/retest/claude-quiet-hours-owner-voice.md: quiet hours time box'
+      - 'retest: docs/retest/claude-quiet-hours-owner-voice.md'
     note: 'Phone, build d00fc85: the quiet-hours time was kept only on Enter and closing the keyboard put the old time back (Android closes the keyboard without a blur, so onEndEditing never ran). Fixed in quiet hours, wake word, SearXNG address, news feed address, place rename, person name and notes. Left as they were: the new-note draft and the album name (each has its own Save or Add button and is a draft, not a setting) and the chat composer.'
   - id: voice-owner-short-clips
     req: "Short replies in the owner's own voice are not rejected as another voice (the owner's check on short clips), while other voices are still rejected"
@@ -3931,11 +3931,11 @@ requirements:
     req: 'Voice chat has a mute: while it is on the mic hears silence (nothing said is kept, heard or taken as talking over Sidekick), Sidekick keeps speaking, and it ends with the chat'
     source: '2026-12-13 (owner)'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/MicLoop.kt'
       - 'file: src/features/ask/AskScreen.tsx'
-    device: 'docs/retest/fix-voice-chat-echo.md: step 8'
+      - 'retest: docs/retest/fix-voice-chat-echo.md'
     note: 'Built: voiceChatMute zeroes the samples in the mic loop; Mute / Unmute button in the voice bar; the orb stops while muted.'
   - id: app-voice-chat-screen-locked
     req: 'Voice chat goes on with the screen locked or the app away: the listening service holds a microphone foreground service for the chat only, says so in its notification with a Stop, and ends with the chat (never remembered across a restart)'
@@ -3961,11 +3961,11 @@ requirements:
     req: 'A pause in the middle of a sentence does not end the turn: when Smart Turn (the sound of the voice, not a word list) is sure the line is unfinished, the closed line waits up to 1.5 s and is joined with what comes next; a line that ends clearly is sent at once'
     source: '2026-12-13 (owner)'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/TurnGraceTest.kt'
       - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Turns.kt'
-    device: 'docs/retest/fix-voice-chat-echo.md: step 10'
+      - 'retest: docs/retest/fix-voice-chat-echo.md'
     note: 'Built: TurnGrace (grace by Smart Turn score) and TurnHold (hold and join) in the mic loop; a held line is released when the grace ends or the mic stops, never lost. Partial text is not used: the score is the prosody check.'
   - id: app-latency-budget-per-path
     req: 'Every answer path (chat, tools, memory, files, web, tasks, voice, live camera) has a latency budget test; live "what is this" first word in 8 s or less on a Pixel 5'
