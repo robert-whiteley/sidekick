@@ -69,16 +69,55 @@ const PART: Record<string, { hour: number; minute: number }> = {
 };
 const DEFAULT_TIME = { hour: 8, minute: 0 };
 
-/** "at 6pm", "at 18:30", "at 8" at the start of [s]: the time and the rest. */
-function leadingTime(s: string): { time: { hour: number; minute: number } | null; rest: string } {
-  const m =
-    /^\s*at\s+(noon|midday|midnight|\d{1,2}(?:[:.]\d{2})?\s?(?:am|pm|o'?clock)?)(?=[\s,.:;!?]|$)/i.exec(
-      s,
-    );
-  if (!m) return { time: null, rest: s };
-  const t = clockTime(m[1]);
-  if (!t) return { time: null, rest: s };
-  return { time: t, rest: s.slice(m[0].length) };
+const HOUR_WORDS = 'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve';
+const MINUTE_WORDS: Record<string, number> = {
+  fifteen: 15, twenty: 20, 'twenty five': 25, thirty: 30, 'thirty five': 35, forty: 40, 'forty five': 45, fifty: 50,
+}; // prettier-ignore
+const LEADING_TIME = new RegExp(
+  `^\\s*(?:at|around)\\s+(noon|midday|midnight|(?:half|quarter)\\s+(?:past|to)\\s+(?:\\d{1,2}|${HOUR_WORDS})|(?:${HOUR_WORDS})\\s+(?:o'?clock\\s*)?(?:(?:oh\\s+)?(?:${Object.keys(MINUTE_WORDS).join('|').replace(/ /g, '[\\s-]')}))|\\d{1,2}(?:[:.]\\d{2})?\\s?(?:a\\.?m\\.?|p\\.?m\\.?|o'?clock)?|(?:${HOUR_WORDS})(?:\\s?(?:a\\.?m\\.?|p\\.?m\\.?|o'?clock))?)(?=[\\s,.:;!?]|$)`,
+  'i',
+);
+
+/**
+ * "at 6pm", "at 18:30", "at 8", "at ten", "at half past six", "at ten thirty" at the start of [s]:
+ * the time and the rest. [part] ("night", "evening", ...) settles an hour with no am/pm the way
+ * it is said: ten at night is 22:00, eight in the morning 08:00.
+ */
+function leadingTime(
+  s: string,
+  part = '',
+): { time: { hour: number; minute: number } | null; rest: string; part: string } {
+  const m = LEADING_TIME.exec(s);
+  if (!m) return { time: null, rest: s, part };
+  const text = m[1]
+    .toLowerCase()
+    .replace(/(\d)\.(\d)/g, '$1:$2')
+    .replace(/\./g, '');
+  let rest = s.slice(m[0].length);
+  // "ten thirty": hour word then minute word.
+  const hm = new RegExp(`^(${HOUR_WORDS})\\s+(?:o'?clock\\s*)?(?:oh\\s+)?(.+)$`).exec(text);
+  const mins = hm ? MINUTE_WORDS[hm[2].replace(/[\s-]+/g, ' ')] : undefined;
+  const time =
+    hm && mins !== undefined
+      ? clockTime(`${HOUR_WORDS.split('|').indexOf(hm[1]) + 1}:${String(mins).padStart(2, '0')}`)
+      : clockTime(text);
+  if (!time) return { time: null, rest: s, part };
+  // "ten at night", "eight in the morning" said after the time.
+  const after = /^\s*(?:in\s+the\s+|at\s+)?(morning|afternoon|evening|night)\b/i.exec(rest);
+  if (after) {
+    part = after[1].toLowerCase();
+    rest = rest.slice(after[0].length);
+  }
+  const hasMeridiem =
+    /\b(?:a\.?m\.?|p\.?m\.?)\b|noon|midday|midnight/i.test(text) || /\d(?:am|pm)/i.test(text);
+  if (!hasMeridiem && part) {
+    let h = time.hour;
+    if (part === 'night') h = h === 12 ? 0 : h >= 6 && h < 12 ? h + 12 : h;
+    else if (part === 'afternoon' || part === 'evening') h = h >= 1 && h < 12 ? h + 12 : h;
+    else if (part === 'morning') h = h === 12 ? 0 : h;
+    time.hour = h;
+  }
+  return { time, rest, part };
 }
 
 function cleanAction(s: string): string {
@@ -142,8 +181,9 @@ function parseScheduled(t: string, now: Date): ParseResult {
       days = DAYS.flatMap((d, i) => (what.includes(d) ? [i] : []));
     else if (PART[what]) part ||= what;
     else if (!what && m[1] && PART[m[1].toLowerCase()]) part = m[1].toLowerCase();
-    const lt = leadingTime(rest);
+    const lt = leadingTime(rest, part);
     rest = lt.rest;
+    part = lt.part;
     if (!lt.time && /^\s*(morning|afternoon|evening|night)\b/i.test(rest)) {
       part = /^\s*(\w+)/.exec(rest)![1].toLowerCase();
       rest = rest.replace(/^\s*\w+/, '');
