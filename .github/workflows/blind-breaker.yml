@@ -11,6 +11,11 @@ name: Blind breaker
 # Called by release.yml on the commit being released. No schedule, nothing else starts it.
 # The APK is the one android-emu.yml cached for this commit (same key), else it is built the same way.
 on:
+  # A branch blind-test/<anything> that changes the breaker tries it before it is on main (a new
+  # workflow cannot be dispatched from a branch).
+  push:
+    branches: ['blind-test/**']
+    paths: ['scripts/blind-breaker.sh', '.github/workflows/blind-breaker.yml']
   workflow_dispatch:
     inputs:
       ref:

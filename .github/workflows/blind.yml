@@ -22,9 +22,13 @@ on:
       ref:
         description: 'Commit, branch or tag whose app code is run (empty: the one the workflow was started on)'
         default: ''
+  # A new round pushed to main; also a change to the runner itself (then the newest real round, or
+  # nothing). A branch blind-test/<anything> tries the workflow before it is on main (a workflow
+  # cannot be dispatched from a branch until it is): it runs the round named by a line
+  # `Blind-Round: <round>` in the pushed commit's message, else "sample".
   push:
-    branches: [main]
-    paths: ['blind/cases/**']
+    branches: [main, 'blind-test/**']
+    paths: ['blind/cases/**', 'bench/llm/blind.ts', '.github/workflows/blind.yml']
 permissions:
   contents: read
 concurrency:
@@ -42,12 +46,17 @@ jobs:
       - id: round
         env:
           ASKED: ${{ inputs.round }}
+          BRANCH: ${{ github.ref_name }}
+          HEAD_MSG: ${{ github.event_name == 'push' && github.event.head_commit.message || '' }}
         run: |
           python3 - >> "$GITHUB_OUTPUT" <<'EOF'
           import glob, os, re
           rounds = sorted(os.path.basename(f)[:-5] for f in glob.glob('blind/cases/*.json'))
           real = [r for r in rounds if r != 'sample' and not r.endswith('-regression')]
           asked = os.environ.get('ASKED', '').strip()
+          if not asked and os.environ.get('BRANCH', '').startswith('blind-test/'):
+              m = re.search(r'^Blind-Round:[ \t]*(\S+)', os.environ.get('HEAD_MSG', ''), re.M)
+              asked = m.group(1) if m else 'sample'
           if asked and not re.fullmatch(r'[A-Za-z0-9._-]+', asked):
               raise SystemExit('::error::round: letters, digits, dot, dash and underscore only')
           pick = asked or (real[-1] if real else '')
