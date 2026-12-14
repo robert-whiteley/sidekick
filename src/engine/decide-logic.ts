@@ -1065,3 +1065,20 @@ export function photoEditNotPicture(d: Decision, question: string, photo: boolea
     ? { kind: 'do', tool: 'edit_photo' }
     : d;
 }
+
+/**
+ * "Turn on Do Not Disturb until 8" is a switch with an end time, not a reminder: the time words
+ * pulled the small model to reminder (h2h D13). A request that opens by turning something on or
+ * off, with nothing asking to be reminded, is the phone's setting.
+ */
+const SWITCH_FRAME = /^\W*(?:please\s+)?(?:turn|switch)\s+(?:on|off)\b/i;
+const ASKS_REMINDING = /\b(remind|reminder|remember|don'?t forget|to-?do|note)\b/i;
+
+export function switchNotReminder(d: Decision, question: string): Decision {
+  return d.kind === 'do' &&
+    d.tool === 'reminder' &&
+    SWITCH_FRAME.test(question) &&
+    !ASKS_REMINDING.test(question)
+    ? { kind: 'do', tool: 'phone_setting' }
+    : d;
+}

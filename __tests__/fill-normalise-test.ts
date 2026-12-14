@@ -1,3 +1,4 @@
+import { switchNotReminder } from '@/engine/decide-logic';
 import { requiredExample, toolByName, validateCall } from '@/engine/tools-logic';
 
 describe('fill: a call the schema can repair itself', () => {
@@ -35,5 +36,19 @@ describe('fill: a call the schema can repair itself', () => {
 
   it('the retry example for look does not show earlier as true', () => {
     expect(requiredExample(toolByName('look')!)).toMatch(/"earlier": false/);
+  });
+});
+
+describe('a switch with an end time is not a reminder', () => {
+  const rem = { kind: 'do', tool: 'reminder' } as const;
+  it('turn on or off goes to the phone setting', () => {
+    expect(switchNotReminder(rem, 'Turn on Do Not Disturb until 8 tomorrow')).toEqual({
+      kind: 'do',
+      tool: 'phone_setting',
+    });
+  });
+  it('a request to be reminded stays a reminder', () => {
+    expect(switchNotReminder(rem, 'Remind me to turn off the oven at 6')).toBe(rem);
+    expect(switchNotReminder(rem, 'Turn off the oven, remind me at 6')).toBe(rem);
   });
 });
