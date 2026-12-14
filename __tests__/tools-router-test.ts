@@ -792,28 +792,13 @@ test('the retry keeps the arguments the first reply had right', () => {
   });
 });
 
-test('fillTool: a look that leaves `earlier` out is about now and costs one model pass, not two', async () => {
-  // The fill bench (14 Dec): every first reply that left `earlier` out was about what the camera
-  // sees now; a required value made it a refused call and a second whole pass (10 s or more on a
-  // Pixel 5, the biggest stage of a live answer) that then answered true for about half of them.
-  let asked = 0;
-  const r = await fillTool('What does the sign say?', 'look', {
-    ask: async () => {
-      asked++;
-      return '{"thing": "sign"}';
-    },
-  });
-  expect(asked).toBe(1);
-  expect(r?.args).toEqual({ thing: 'sign' });
-  expect(r?.error).toBeUndefined();
-});
-
-test('fillTool: a look about the past still says so', async () => {
-  const replies = ['{"thing": "gates", "count": true, "earlier": true}'];
+test('fillTool: a look whose first reply left out `earlier` keeps `thing` after the retry', async () => {
+  const replies = ['{"thing": "gates", "count": true}', '{"earlier": true}'];
   const r = await fillTool('How many gates did I pass?', 'look', {
     ask: async () => replies.shift() ?? '',
   });
   expect(r?.args).toEqual({ thing: 'gates', count: true, earlier: true });
+  expect(r?.error).toBeUndefined();
 });
 
 describe('answers from the phone (h2h R10, R11, R13, R01, R06)', () => {
@@ -1104,4 +1089,30 @@ describe('a tool with no arguments is not filled by the model', () => {
     expect(r).toMatchObject({ tool: 'repeat', args: {}, ms: 0 });
     expect(ask).not.toHaveBeenCalled();
   });
+});
+
+test('fillTool: a yes/no the reply left out is asked on its own, in a short prompt, not by a second fill pass', async () => {
+  // Fill bench, 14 Dec: the look tool's `earlier` was left out by a first reply about what the
+  // camera sees now; the whole retry then answered true for about half of those.
+  const prompts: string[] = [];
+  const replies = ['{"thing": "sign"}', 'false'];
+  const r = await fillTool('What does the sign say?', 'look', {
+    ask: async (p) => {
+      prompts.push(p);
+      return replies.shift() ?? '';
+    },
+  });
+  expect(r?.args).toEqual({ thing: 'sign', earlier: false });
+  expect(r?.error).toBeUndefined();
+  expect(prompts).toHaveLength(2);
+  expect(prompts[1].length).toBeLessThan(prompts[0].length / 2);
+  expect(prompts[1]).toContain('earlier:');
+});
+
+test('fillTool: an answer that is no yes/no falls back to the full retry', async () => {
+  const replies = ['{"thing": "sign"}', 'maybe', '{"thing": "sign", "earlier": false}'];
+  const r = await fillTool('What does the sign say?', 'look', {
+    ask: async () => replies.shift() ?? '',
+  });
+  expect(r?.args).toEqual({ thing: 'sign', earlier: false });
 });

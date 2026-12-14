@@ -13,6 +13,9 @@ import {
   parseFillReply,
   splitSharedContact,
   fillTokens,
+  flagPrompt,
+  missingFlag,
+  parseFlag,
   ROUTER_SYSTEM,
   TO_USER,
   toolByName,
@@ -738,6 +741,23 @@ test('fill', async () => {
     };
     let r = await tryOnce(fillPrompt(it.q, now, it.spec, it.previous));
     const first = r.error;
+    // As fillTool does: a yes/no the reply left out is asked about on its own, not by a second fill pass.
+    const flag = r.error
+      ? missingFlag(it.spec, r.error, (r as { args?: Record<string, unknown> }).args)
+      : null;
+    if (flag && (r as { args?: Record<string, unknown> }).args) {
+      const asked = parseFlag(await ask(flagPrompt(it.q, it.spec, flag), ROUTER_SYSTEM, 8));
+      if (asked !== null) {
+        const v = validateCall(
+          {
+            tool: it.spec.name,
+            args: { ...(r as { args: Record<string, unknown> }).args, [flag]: asked },
+          },
+          [it.spec],
+        );
+        if (v.ok) r = { reply: r.reply, error: '', args: v.args };
+      }
+    }
     const firstReply = first ? r.reply.trim().slice(0, 200) : undefined;
     if (r.error && r.error !== 'none' && r.error !== TO_USER && !it.help) {
       const firstArgs = (r as { args?: Record<string, unknown> }).args;
@@ -760,9 +780,6 @@ test('fill', async () => {
       : Object.entries(it.want ?? {}).find(([k, x]) => {
           const v = (r.args as Record<string, unknown>)[k];
           if (typeof x === 'function') return !(x as (v: unknown) => boolean)(v);
-          // An optional yes/no left out is false: the app reads it so (recall-logic flag), and
-          // the look tool's `earlier` is left out by a model that means now.
-          if (v === undefined && x === false && it.spec.args[k]?.type === 'boolean') return false;
           return x instanceof RegExp ? !x.test(String(v ?? '')) : v !== x;
         });
     if (off)

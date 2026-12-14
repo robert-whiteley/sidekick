@@ -8,7 +8,7 @@
  * the wait, at an empty, a typical and a full chat.
  */
 import { decidePrompt, replyPrompt } from '@/engine/decide-logic';
-import { fillPrompt, toolByName } from '@/engine/tools-logic';
+import { fillPrompt, flagPrompt, toolByName } from '@/engine/tools-logic';
 import { referentsLine, type Referent } from '@/engine/referents-logic';
 import { questionPart } from '@/engine/prompts';
 import {
@@ -127,8 +127,11 @@ describe('the argument pass of a camera question', () => {
     const look = toolByName('look')!;
     const p = fillPrompt('What does the sign say?', new Date(NOW), look);
     expect(p.length).toBeLessThan(1250);
-    // A request about now leaves `earlier` out; a refused call would be a second model pass.
-    expect(look.args.earlier.required).toBe(false);
+    // Left out by a reply, `earlier` is one short question (flagPrompt), never a second fill pass.
+    expect(look.args.earlier.required).toBe(true);
+    expect(flagPrompt('What does the sign say?', look, 'earlier').length).toBeLessThan(
+      p.length / 2,
+    );
     expect(Object.keys(look.args)).toContain('thing');
     const readMs = (tokensOf(p.length) / READ_TPS) * 1000;
     expect(readMs).toBeLessThan(5500);
