@@ -7,6 +7,10 @@
  */
 import { decideRequest } from '@/engine/decide';
 import {
+  ASKED_SYSTEM,
+  DECIDE_TOOLS,
+  parseAsked,
+  pickedLine,
   FILE_STATE,
   coldSorterSystem,
   DELETE_KINDS,
@@ -23,8 +27,13 @@ import { TOOLS } from '@/engine/tools-logic';
 const mockAsk = jest.fn(async (..._a: unknown[]) => ({ text: 'answer' }));
 /** The kept sorter prompt isn't read in yet (llm.ts sidePromptCold). */
 const mockCold = { on: false };
+/** The check that the message asks for the pick (ASKED_SYSTEM) is counted apart: it says yes. */
+const mockChecked = jest.fn(async (..._a: unknown[]) => ({ text: 'A' }));
 jest.mock('@/engine/llm', () => ({
-  askLlm: (...a: unknown[]) => mockAsk(...a),
+  askLlm: (...a: unknown[]) =>
+    (a[3] as { system?: string } | undefined)?.system?.startsWith('You check the choice')
+      ? mockChecked(...a)
+      : mockAsk(...a),
   sidePromptCold: () => mockCold.on,
   sidePromptState: () => (mockCold.on ? 'none' : 'kept'),
 }));
@@ -600,4 +609,79 @@ test('another failure of the sorter still fails (the caller answers plainly and 
   mockAsk.mockClear();
   mockAsk.mockRejectedValueOnce(new Error('Model not loaded'));
   await expect(decideRequest('delete my to-do', {})).rejects.toThrow('Model not loaded');
+});
+
+describe('a pick runs only when the message asks the phone for it (ASKED_SYSTEM)', () => {
+  const picks = (word: string) => {
+    mockAsk.mockClear();
+    mockChecked.mockClear();
+    mockAsk.mockResolvedValueOnce({ text: word });
+  };
+  const says = (letter: string) => mockChecked.mockResolvedValueOnce({ text: letter });
+  const advice = 'I never finish what I start, how can I get better at it?';
+
+  test('advice sorted to a tool is an answer when the model says it was not asked for', async () => {
+    picks('reminder');
+    says('B');
+    const r = await decideRequest(advice);
+    expect(r.decision).toEqual({ kind: 'answer' });
+    expect(r.reply).toContain('not asked');
+    // The check read the message and the pick, with its own system prompt.
+    const [prompt, , , opts] = mockChecked.mock.calls[0] as [
+      string,
+      unknown,
+      unknown,
+      { system: string },
+    ];
+    expect(prompt).toContain(advice);
+    expect(prompt).toContain('reminder:');
+    expect(opts.system).toBe(ASKED_SYSTEM);
+  });
+
+  test('a request for the tool keeps it', async () => {
+    picks('timer');
+    says('A');
+    expect((await decideRequest('Start a four minute timer')).decision).toEqual({
+      kind: 'do',
+      tool: 'timer',
+    });
+  });
+
+  test('a lookup pick is checked the same way, news is not', async () => {
+    picks('lookup');
+    says('B');
+    expect((await decideRequest(advice)).decision).toEqual({ kind: 'answer' });
+    picks('news');
+    await decideRequest('What is in the headlines?');
+    expect(mockChecked).not.toHaveBeenCalled();
+  });
+
+  test('a reply that is not one letter keeps the pick, and so does a failure of the check', async () => {
+    picks('navigate');
+    mockChecked.mockResolvedValueOnce({ text: 'maybe' });
+    expect((await decideRequest(advice)).decision).toEqual({ kind: 'do', tool: 'navigate' });
+    picks('navigate');
+    mockChecked.mockRejectedValueOnce(new Error('model is busy'));
+    expect((await decideRequest(advice)).decision).toEqual({ kind: 'do', tool: 'navigate' });
+  });
+
+  test('not asked for an answer already, nor with a photo, a file, a draft or a card', async () => {
+    picks('answer');
+    await decideRequest(advice);
+    expect(mockChecked).not.toHaveBeenCalled();
+    for (const opts of [{ photo: true }, { file: true }, { draftOpen: true }] as Opts[]) {
+      picks('reminder');
+      await decideRequest(advice, opts);
+    }
+    expect(mockChecked).not.toHaveBeenCalled();
+  });
+
+  test('every tool the sorter can pick has a line for the check', () => {
+    for (const t of DECIDE_TOOLS) expect(pickedLine({ kind: 'do', tool: t.name })).toMatch(t.name);
+    expect(pickedLine({ kind: 'answer' })).toBeNull();
+    expect(parseAsked('A')).toBe(true);
+    expect(parseAsked(' b.')).toBeNull();
+    expect(parseAsked('B')).toBe(false);
+    expect(parseAsked('Another')).toBeNull();
+  });
 });

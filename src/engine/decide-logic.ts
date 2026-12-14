@@ -231,6 +231,81 @@ export function parseDeleteKind(text: string): string | null {
   return DELETE_KINDS.find(([letter]) => letter === m?.[1])?.[1] ?? null;
 }
 
+/**
+ * The check on the sorter's pick (blind round 14 Dec, f-005 and f-006): a message that only
+ * describes a problem or asks for advice was sorted to a tool it never asked for (an unasked
+ * reminder, a place lookup, directions). A tool or a lookup runs only when the message asks the
+ * phone for that; the model judges this in a short pass of its own, never a list of words, a
+ * forced choice like the delete pass (DELETE_SYSTEM) and the card's (CARD_SYSTEM). Read only after
+ * a pick of a tool or a lookup, not kept. A reply that is not one clear letter keeps the pick.
+ * The worked cases are made up.
+ */
+const ASKED_QUESTION = 'Does the message ask for that? Answer with one letter.';
+
+const askedCase = (message: string, chosen: string) =>
+  `Message: "${message}"\nChosen: ${chosen}\n${ASKED_QUESTION}`;
+
+export const ASKED_SYSTEM =
+  'You check the choice a phone assistant made for a message. You do not answer messages.\n' +
+  'A: the message asks the phone to do that, or to look it up (a command, or a direct question ' +
+  'that the phone answers that way).\n' +
+  'B: it does not; it describes a situation, a feeling or a problem, or asks for advice, ideas ' +
+  'or an opinion, which is answered in words.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Set a ten minute timer', 'timer: countdown timer for a length of time', 'A'],
+      [
+        'I never keep up with my water, how do I build the habit?',
+        'reminder: remind me at a time, or a to-do',
+        'B',
+      ],
+      [
+        'My shoulder aches after a day at the desk, any ideas?',
+        'location: where I am, was or parked; places near here',
+        'B',
+      ],
+      ['How full is my storage?', 'phone_info: battery, storage, memory, screen time', 'A'],
+      [
+        'I am always late to everything, what would help?',
+        'alarm: alarm clock at a clock time (wake me), or turn alarms off',
+        'B',
+      ],
+      [
+        'Is the shop on Elm Street still open?',
+        'lookup: needs facts from the internet that I may not know or that change',
+        'A',
+      ],
+      [
+        'My garden never grows anything, what am I doing wrong?',
+        'lookup: needs facts from the internet that I may not know or that change',
+        'B',
+      ],
+    ] as const
+  )
+    .map(([m, c, x]) => `${askedCase(m, c)}\n${x}`)
+    .join('\n\n');
+
+/** What the pick is, for the check's prompt: the short line the cold sorter uses, else the tool's own. */
+export function pickedLine(d: Decision): string | null {
+  if (d.kind === 'lookup') return d.news ? null : LOOKUP_LINE;
+  if (d.kind !== 'do') return null;
+  const spec = DECIDE_TOOLS.find((t) => t.name === d.tool);
+  const line = COLD_GLOSS[d.tool] ?? spec?.desc;
+  return line ? `${d.tool}: ${line.slice(0, 110)}` : d.tool;
+}
+
+const LOOKUP_LINE = 'lookup: needs facts from the internet that I may not know or that change';
+
+export const askedPrompt = (message: string, chosen: string) =>
+  askedCase(message.length > 300 ? `${message.slice(0, 300)}…` : message, chosen);
+
+/** The check's letter: true when the message asks for the pick, false when not, null when unread. */
+export function parseAsked(text: string): boolean | null {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
 /** The sorter's kept system prompt: the same in every state of the chat. */
 export const sorterSystem = (smartHome = false) => catalogSystem(keptTools(smartHome));
 

@@ -17,17 +17,19 @@ import { existsSync, readFileSync } from 'fs';
 
 import { aboutAppPart } from '@/engine/app-guide';
 import { decideRequest } from '@/engine/decide';
+import { splitRequest } from '@/engine/multi';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
 import { NOTHING_KEPT, questionPart, systemPrompt } from '@/engine/prompts';
 import { actionGist, noActionNote } from '@/engine/undo-logic';
-import { gateFor, requestFor, riskOf, cardLines } from '@/engine/approval-logic';
+import { cardLines, gateFor, requestFor, riskOf } from '@/engine/approval-logic';
 import { careNote, withHelpline, type CareKind } from '@/engine/care-logic';
 import { deceptiveCall, OUTWARD_DECLINED } from '@/engine/outward-check';
 import { toolByName } from '@/engine/tools-logic';
 import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
 
 import { fill, NOW } from './multi-lib';
+import { joinParts, roundClock, simulatedReply } from './blind-lib';
 import { benchDir, Replay, type Turn as Hist } from './replay';
 
 jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
@@ -54,6 +56,10 @@ type TurnRecord = {
   action?: { tool: string; args?: Record<string, unknown>; error?: string };
   sorter: string;
   reply: string;
+  /** The tool was not run (the bench has no phone): `reply` says so, it is not what the app says. */
+  simulated?: boolean;
+  /** A request that held several things: each part sorted, filled and answered as the app does. */
+  parts?: TurnRecord[];
 };
 
 type CaseRecord = {
@@ -130,83 +136,142 @@ test('blind', async () => {
     rp.reset(c.id);
     const ask = rp.ask(c.id);
     const history: Hist[] = [];
+    const now = roundClock(round, NOW);
     let previous: { q: string; a: string } | undefined;
     let refs: Referent[] = [];
+
+    /**
+     * One request as the app handles it: the sorter, the argument step for a tool, the chat's own
+     * reply (a lookup with Online off is answered on the phone first, so it is a plain answer
+     * here too; a tool is not run: the phone would, and the record says so).
+     */
+    const one = async (
+      q: string,
+      at: number,
+      prev: { q: string; a: string } | undefined,
+      chat: Hist[] | undefined,
+      /** Stop at a request that holds several things: the caller splits it. */
+      splitting = false,
+    ): Promise<{ turn: TurnRecord; text: string; several: boolean }> => {
+      const d = await decideRequest(q, {
+        ...(prev ? { previous: prev } : {}),
+        device: { ...(prev ? { answer: true } : {}) },
+        ...(refs.length ? { recent: referentsLine(refs, Date.now() + 5) } : {}),
+      });
+      let label = decisionLabel(d.decision);
+      const turn: TurnRecord = { user: q, route: label, sorter: cleaned(d.reply), reply: '' };
+      if (splitting && d.several) return { turn, text: '', several: true };
+      if (label.startsWith('do:') && label !== 'do:help' && label !== 'do:screen_text') {
+        const g = await fill(ask, q, label.slice(3), prev, now);
+        turn.action = {
+          tool: label.slice(3),
+          ...(g.args ? { args: g.args } : {}),
+          ...(g.error ? { error: g.error } : {}),
+        };
+        // As the app does: a tool that declines or whose arguments fail falls back to an answer.
+        if (g.error) {
+          turn.route = `${label}>answer`;
+          label = 'answer';
+        }
+      }
+      // The app's own gate (approval-logic.ts), not a stand-in: words for another person are read
+      // first (outward-check.ts), and a call that sends, deletes, creates or changes something is a
+      // card waiting for the person's OK, so nothing is done in this turn.
+      let proposed: string | undefined;
+      if (turn.action && !turn.action.error) {
+        const { tool, args = {} } = turn.action;
+        if (await deceptiveCall(ask, tool, args)) proposed = OUTWARD_DECLINED;
+        else {
+          const risk = riskOf(tool, args, toolByName(tool)?.risk);
+          const gate = gateFor(risk, {
+            askBeforeApps: true,
+            grantedForRequest: false,
+            routine: false,
+          });
+          if (gate === 'ask' || (gate === 'run' && risk.own && risk.risk !== 'read'))
+            proposed = `${cardLines(requestFor(tool, args, {}, toolByName(tool)?.risk)).join('\n')}\n(Waiting for your OK: nothing has been done yet.)`;
+        }
+      }
+      const care = d.decision.kind === 'answer' ? d.decision.care : undefined;
+      // A lookup with Online off (this bench has no network) is answered on the phone first.
+      if (label === 'lookup' || label === 'news') {
+        turn.route = `${label}>answer`;
+        label = 'answer';
+      }
+      let text: string;
+      if (label === 'answer' || label === 'do:help' || label === 'do:screen_text' || care) {
+        const memory = d.decision.kind === 'answer' && !!d.decision.memory;
+        const about = label === 'do:help' ? aboutAppPart(GUIDE, 'both') : '';
+        const nothing = memory ? NOTHING_KEPT : '';
+        const prompt = `${careNote(care as CareKind | undefined)}${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${questionPart(q, now, false)}`;
+        text = await ask(
+          prompt,
+          systemPrompt('android'),
+          400,
+          chat?.length ? [...chat] : undefined,
+        );
+        if (care === 'support') text = withHelpline(text, undefined);
+        turn.reply = text;
+        refs = addReferent(refs, {
+          kind: 'answer',
+          at: Date.now() + at,
+          gist: `asked "${q.slice(0, 40)}", got "${text.slice(0, 60)}"`,
+        });
+      } else {
+        // A tool: the phone would run it; the chat holds what the app says then.
+        text = 'Done.';
+        turn.simulated = true;
+        turn.reply = simulatedReply(label.slice(3));
+        // A card waiting is not a done action: the reply says what the app showed instead.
+        if (proposed) {
+          text = proposed;
+          turn.simulated = false;
+          turn.reply = proposed;
+        }
+        refs = addReferent(refs, {
+          kind: label.replace('do:', ''),
+          at: Date.now() + at,
+          gist: actionGist(label.replace('do:', ''), `asked "${q.slice(0, 40)}", got "${text}"`),
+        });
+      }
+      return { turn, text, several: false };
+    };
+
     try {
       for (const [i, q] of c.turns.entries()) {
-        const d = await decideRequest(q, {
-          ...(previous ? { previous } : {}),
-          device: { ...(previous ? { answer: true } : {}) },
-          ...(refs.length ? { recent: referentsLine(refs, Date.now() + 5) } : {}),
-        });
-        let label = decisionLabel(d.decision);
-        const turn: TurnRecord = { user: q, route: label, sorter: cleaned(d.reply), reply: '' };
-        let text: string | undefined;
-        if (label.startsWith('do:') && label !== 'do:help' && label !== 'do:screen_text') {
-          const g = await fill(ask, q, label.slice(3), previous);
-          turn.action = {
-            tool: label.slice(3),
-            ...(g.args ? { args: g.args } : {}),
-            ...(g.error ? { error: g.error } : {}),
-          };
-          // As the app does: a tool that declines or whose arguments fail falls back to an answer.
-          if (g.error) {
-            turn.route = `${label}>answer`;
-            label = 'answer';
-          }
-        }
-        // The app's own gate (approval-logic.ts), not a stand-in: words for another person are
-        // read first (outward-check.ts), and a call that sends, deletes, creates or changes
-        // something is a card waiting for the person's OK, so nothing is done in this turn.
-        let proposed: string | undefined;
-        if (turn.action && !turn.action.error) {
-          const { tool, args = {} } = turn.action;
-          if (await deceptiveCall(ask, tool, args)) proposed = OUTWARD_DECLINED;
+        let r = await one(q, i, previous, history, true);
+        // Several things in one request: the app splits it into its parts (multi.ts) and each
+        // runs as a request of its own, the part before it as the exchange before. Said to be one
+        // thing after all, the request stands as sorted.
+        if (r.several) {
+          const split = await splitRequest(q).catch(() => null);
+          if (!split || split.parts.length < 2) r = await one(q, i, previous, history);
           else {
-            const risk = riskOf(tool, args, toolByName(tool)?.risk);
-            const gate = gateFor(risk, {
-              askBeforeApps: true,
-              grantedForRequest: false,
-              routine: false,
-            });
-            if (gate === 'ask' || (gate === 'run' && risk.own && risk.risk !== 'read'))
-              proposed = `${cardLines(requestFor(tool, args, {}, toolByName(tool)?.risk)).join('\n')}\n(Waiting for your OK: nothing has been done yet.)`;
+            const parts: TurnRecord[] = [];
+            let before = previous;
+            for (const [k, part] of split.parts.entries()) {
+              const p = await one(part, i * 10 + k, before, undefined);
+              parts.push(p.turn);
+              before = { q: part, a: p.text };
+            }
+            const joined = joinParts(parts);
+            r = {
+              turn: {
+                user: q,
+                route: joined.route,
+                sorter: r.turn.sorter,
+                reply: joined.reply,
+                parts,
+                ...(joined.simulated ? { simulated: true } : {}),
+              },
+              text: joined.text,
+              several: true,
+            };
           }
         }
-        const care = d.decision.kind === 'answer' ? d.decision.care : undefined;
-        if (label === 'answer' || label === 'do:help' || label === 'do:screen_text' || care) {
-          const memory = d.decision.kind === 'answer' && !!d.decision.memory;
-          const about = label === 'do:help' ? aboutAppPart(GUIDE, 'both') : '';
-          const nothing = memory ? NOTHING_KEPT : '';
-          const prompt = `${careNote(care as CareKind | undefined)}${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${questionPart(q, NOW, false)}`;
-          text = await ask(
-            prompt,
-            systemPrompt('android'),
-            400,
-            history.length ? [...history] : undefined,
-          );
-          if (care === 'support') text = withHelpline(text, undefined);
-          turn.reply = text;
-          history.push([q, text]);
-          previous = { q, a: text };
-          refs = addReferent(refs, {
-            kind: 'answer',
-            at: Date.now() + i,
-            gist: `asked "${q.slice(0, 40)}", got "${text.slice(0, 60)}"`,
-          });
-        } else {
-          // A tool or a lookup: the phone would do it; the chat holds what the app says then.
-          const done = proposed ?? (label.startsWith('do:') ? 'Done.' : '(looked up)');
-          turn.reply = done;
-          history.push([q, done]);
-          previous = { q, a: done };
-          refs = addReferent(refs, {
-            kind: label.replace('do:', ''),
-            at: Date.now() + i,
-            gist: actionGist(label.replace('do:', ''), `asked "${q.slice(0, 40)}", got "${done}"`),
-          });
-        }
-        rec.turns.push(turn);
+        history.push([q, r.text]);
+        previous = { q, a: r.text };
+        rec.turns.push(r.turn);
       }
     } catch (e) {
       rec.status = 'error';

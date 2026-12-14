@@ -14,7 +14,8 @@ import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
 import { codePromptLine } from './codes-logic';
-import { claimsSave, fixArithmetic, NO_ANSWER, NOT_SAVED } from './answer-check';
+import { claimsSave, fixArithmetic, NO_ANSWER, NOT_SAVED, resultLines } from './answer-check';
+import { leftOutResult } from './data-answer';
 import { forgetMeetingVoices, voicesToName } from './meeting-voices';
 import { answerRecap } from './recap';
 import { recallContext, type RecallResult } from '@/memory/recall';
@@ -2826,6 +2827,25 @@ async function answerRequest(
   if (careKind === 'support' && !answerStopped()) {
     text = withHelpline(text === NO_ANSWER ? '' : text, currentRegion().country);
     onText(text);
+  }
+  // A tool read numbers for this question and the reply is only an acknowledgement: what it read
+  // is shown under it (answer-check.ts statesResult, then the model's verdict).
+  if (toolData && text.trim() && !answerStopped()) {
+    const lines = resultLines(toolData);
+    if (
+      lines &&
+      (await leftOutResult(
+        async (p, system, maxTokens) =>
+          (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true })).text,
+        question,
+        text,
+        toolData,
+      ))
+    ) {
+      console.log('[ask] the answer left out the result the tool read: shown under it');
+      text = `${text.trimEnd()}\n\n${lines}`;
+      onText(text);
+    }
   }
   // Written as if it kept something: no tool did (a tool's reply never comes through here).
   if (!toolData && !agenda && claimsSave(text)) {
