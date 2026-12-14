@@ -8,7 +8,8 @@
  * - photo: "What is this?" with a photo, with each status line and when the first words came;
  * - models: chat-model loads, unloads and memory vectors all at once (each change waits its turn
  *   natively, so this must finish without errors).
- * Also only by name (`only=packs`, scripts/android-emu.sh flow language_packs): the language packs'
+ * Also only by name: `only=sandbox` (the code sandbox on QuickJS) and `only=knowledge` (the offline
+ * packs, on made-up databases), and (`only=packs`, scripts/android-emu.sh flow language_packs): the language packs'
  * list with its real sizes, and the travel suggestion with a made-up trip to France (Ask me first,
  * so nothing is fetched): no card before the stay is long enough, one card after it, none again.
  * Off the record: nothing is kept. Downloads the chat model and the embedder if missing.
@@ -137,6 +138,83 @@ async function packsStep() {
   };
 }
 
+/**
+ * The code sandbox on a real QuickJS: sums, big numbers, an endless loop (timeout), a memory hog,
+ * and that nothing of the phone is reachable from the code. By name only (`only=sandbox`).
+ */
+async function sandboxStep() {
+  const { canRunCode, runCode } = await import('./sandbox');
+  const t0 = Date.now();
+  const sum = await runCode('let t = 0; for (let i = 1; i <= 100; i++) t += i; t');
+  const big = await runCode('(2n ** 100n).toString()');
+  const loop = await runCode('for (;;) {}');
+  const loopMs = Date.now() - t0;
+  const hog = await runCode('const a = []; for (;;) a.push(new Array(100000).fill(1));');
+  const reach = await runCode('JSON.stringify(Object.getOwnPropertyNames(globalThis).sort())');
+  const after = await runCode('1 + 1');
+  const text = (r: { ok: boolean; text?: string }) => (r.ok ? (r.text ?? '') : null);
+  const err = (r: { ok: boolean; error?: string }) => (r.ok ? null : (r.error ?? ''));
+  return {
+    available: canRunCode(),
+    sum: text(sum),
+    big: text(big),
+    loop: err(loop),
+    loopMs,
+    hog: err(hog),
+    reach: text(reach),
+    after: text(after),
+  };
+}
+
+/** The offline packs read from a small made-up database of each kind (nothing is downloaded). */
+async function knowledgeStep() {
+  const { open } = await import('@op-engineering/op-sqlite');
+  const packs = await import('./knowledge-packs');
+  const { packById } = await import('./knowledge-packs-logic');
+  const { modelsDir } = await import('./paths');
+  const wiki = packById('wikipedia')!;
+  const dict = packById('dictionary')!;
+  const had = [wiki, dict].filter(packs.isPackInstalled).map((p) => p.id);
+  if (had.length) return { skipped: 'a real pack is installed' };
+  const make = (name: string, sql: string[]) => {
+    const db = open({ name, location: modelsDir() });
+    for (const q of sql) db.executeSync(q);
+    db.close();
+  };
+  make(wiki.db, [
+    'CREATE TABLE article (id INTEGER PRIMARY KEY, title TEXT NOT NULL, text TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0)',
+    "CREATE VIRTUAL TABLE find USING fts5 (title, text, content = 'article', content_rowid = 'id', tokenize = 'porter unicode61 remove_diacritics 2', detail = column, columnsize = 0)",
+    'CREATE TABLE about (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+    "INSERT INTO article VALUES (1, 'Mercury (planet)', 'Mercury is the smallest planet of the Solar System.', 900000)",
+    "INSERT INTO article VALUES (2, 'Mercury (element)', 'Mercury is a chemical element, a liquid metal.', 300000)",
+    'INSERT INTO find (rowid, title, text) SELECT id, title, text FROM article',
+  ]);
+  make(dict.db, [
+    'CREATE TABLE entry (id INTEGER PRIMARY KEY, word TEXT NOT NULL, lower TEXT NOT NULL, text TEXT NOT NULL)',
+    'CREATE INDEX entry_lower ON entry (lower)',
+    'CREATE TABLE about (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+    "INSERT INTO entry VALUES (1, 'serendipity', 'serendipity', 'noun: (1) finding something good by chance')",
+  ]);
+  try {
+    const installed = packs.anyPackInstalled();
+    const dictionary = packs.dictionaryInstalled();
+    const planet = await packs.searchPacks('mercury planet smallest');
+    const word = await packs.searchPacks('what does serendipity mean', 'serendipity');
+    const none = await packs.searchPacks('zzzz qqqq');
+    return {
+      installed,
+      dictionary,
+      planet: planet.map((x) => x.title),
+      planetUrl: planet[0]?.url ?? null,
+      word: word.map((x) => x.name),
+      none: none.length,
+    };
+  } finally {
+    packs.deletePack('wikipedia');
+    packs.deletePack('dictionary');
+  }
+}
+
 export async function runFlowsBench(log: Log, photo: string | null, only?: string): Promise<void> {
   const want = (step: string) => !only || only.split(',').includes(step);
   if (only?.split(',').includes('heard')) {
@@ -151,6 +229,17 @@ export async function runFlowsBench(log: Log, photo: string | null, only?: strin
       line(log, 'packs', { ok: true, ...(await packsStep()) });
     } catch (e) {
       line(log, 'packs', { ok: false, details: errorLabel(e) });
+    }
+  }
+  for (const [name, fn] of [
+    ['sandbox', sandboxStep],
+    ['knowledge', knowledgeStep],
+  ] as const) {
+    if (!only?.split(',').includes(name)) continue;
+    try {
+      line(log, name, { ok: true, ...(await fn()) });
+    } catch (e) {
+      line(log, name, { ok: false, details: errorLabel(e) });
     }
   }
   if (want('db')) {

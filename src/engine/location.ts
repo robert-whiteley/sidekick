@@ -63,6 +63,7 @@ import {
 } from '@/web/weather-logic';
 import { forecastUnreachable, getForecast, online } from '@/web/weather';
 import type { WebSource } from '@/web/lookup-logic';
+import { alertsUrl, inUnitedStates, parseAlerts } from '@/web/live-info-logic';
 import type { ResultCard } from './cards';
 
 const DAY = 86_400_000;
@@ -418,7 +419,47 @@ export function findTown(name: string): { name: string; lat: number; lon: number
   return t ? { name: t.name, lat: t.lat, lon: t.lon } : null;
 }
 
+/**
+ * A position for a live-info tool (alerts, sun and moon): the named town from the offline list,
+ * else where the phone is now (asking for location once if needed). Else words to say instead.
+ */
+export async function positionFor(
+  said: string,
+): Promise<{ pos: LatLon; label: string | null } | { text: string }> {
+  const name = said.trim();
+  if (name) {
+    const t = findTown(name);
+    if (t) return { pos: t, label: t.name };
+    return { text: `I don't know a place called ${name}. Try a bigger town nearby.` };
+  }
+  if (!hasPermission()) {
+    const perm = await needPermission();
+    if (perm) return { text: 'Allow location, or say a town ("in Leeds").' };
+  }
+  const pos = await fixNow();
+  if (!pos) return { text: 'I can\'t get your location right now. Say a town, like "in Leeds".' };
+  return { pos, label: town(pos) };
+}
+
 // --- Weather ---
+
+/** "Alert in force: Flood Warning until 6 PM (US National Weather Service)." or null. */
+async function alertLine(pos: LatLon): Promise<string | null> {
+  if (!inUnitedStates(pos.lat, pos.lon)) return null;
+  try {
+    // Loaded on use: lookup.ts reaches the memory database, which a plain location answer need not.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { fetchJson } = require('@/web/lookup') as typeof import('@/web/lookup');
+    const first = parseAlerts(await fetchJson(alertsUrl(pos.lat, pos.lon)), 1)[0];
+    if (!first) return null;
+    const until = first.ends
+      ? ` until ${new Date(first.ends).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`
+      : '';
+    return `Alert in force: ${first.event}${until} (US National Weather Service).`;
+  } catch {
+    return null;
+  }
+}
 
 async function weatherAnswer(
   q: NonNullable<ReturnType<typeof parseWeatherQuestion>>,
@@ -464,7 +505,11 @@ async function weatherAnswer(
   if (!f) return { text: "I couldn't get the forecast just now. Try again in a minute." };
   const country = q.town ? null : currentRegion().country;
   const units = { fahrenheit: country === 'US', mph: country === 'US' || country === 'GB' };
-  const { text, note } = describeParts(f, q, now, { place: placeLabel, ...units });
+  const parts = describeParts(f, q, now, { place: placeLabel, ...units });
+  // A US position: an official alert in force is said with the forecast (one request, only now).
+  const alert = await alertLine(pos);
+  const text = alert ? `${parts.text} ${alert}` : parts.text;
+  const note = parts.note;
   const card = weatherCard(f, q, now, { place: placeLabel, fahrenheit: units.fahrenheit, note });
   return {
     text,

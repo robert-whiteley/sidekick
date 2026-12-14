@@ -76,7 +76,6 @@ const table: Record<string, string> = {
   'Delete today': 'Heute löschen',
   'Describe camera frames': 'Kamerabilder beschreiben',
   'Do Not Disturb access': 'Zugriff auf „Nicht stören“',
-  'Done selecting': 'Auswahl beenden',
   Download: 'Herunterladen',
   'Download the picture model': 'Bildmodell herunterladen',
   Downloaded: 'Heruntergeladen',
@@ -119,6 +118,10 @@ const table: Record<string, string> = {
   'Keep video for': 'Video aufbewahren für',
   Language: 'Sprache',
   Languages: 'Sprachen',
+  'Offline knowledge': 'Offline-Wissen',
+  Packs: 'Pakete',
+  'Wikipedia and a dictionary on this phone, for answers without internet.':
+    'Wikipedia und ein Wörterbuch auf diesem Handy, für Antworten ohne Internet.',
   'Language packs': 'Sprachpakete',
   'Language packs when travelling': 'Sprachpakete auf Reisen',
   'Languages Sidekick can speak and hear without internet.':
@@ -168,7 +171,6 @@ const table: Record<string, string> = {
   'Notifications: Read notifications when asked':
     'Benachrichtigungen: Benachrichtigungen auf Nachfrage vorlesen',
   'Off the record': 'Vertraulich',
-  'Off the record. Tap to leave.': 'Vertraulich. Zum Verlassen tippen.',
   'On this phone': 'Auf diesem Handy',
   'Online lookup': 'Online-Suche',
   'Open chat': 'Chat öffnen',
@@ -358,7 +360,6 @@ const table: Record<string, string> = {
   'Delete a stretch of time': 'Einen Zeitraum löschen',
   '{n} s': '{n} s',
   '{n} min': '{n} Min.',
-  'Handing this to a task: {name}.': 'Ich gebe das an eine Aufgabe weiter: {name}.',
   'About {time}': 'Etwa {time}',
   'Finding it on your phone': 'Wird auf dem Telefon gesucht',
   Writing: 'Wird geschrieben',
@@ -376,12 +377,10 @@ const table: Record<string, string> = {
   'Switching to your chat…': 'Wechsle zu deinem Chat …',
   'Finishing a task step, then answering…': 'Ein Aufgabenschritt wird beendet, dann antworte ich …',
   'Run again': 'Noch einmal ausführen',
-  Remove: 'Entfernen',
   Done: 'Erledigt',
   Failed: 'Fehlgeschlagen',
   Running: 'Läuft',
   Tasks: 'Aufgaben',
-  'See the task': 'Aufgabe ansehen',
   'Nothing running. Ask for something with several steps and it runs here.':
     'Nichts läuft. Bitte um etwas mit mehreren Schritten, dann läuft es hier.',
   'Notify me about tasks': 'Mich über Aufgaben benachrichtigen',
@@ -423,6 +422,34 @@ const table: Record<string, string> = {
     'Untertitel für Sprache oder Handy-Ton auf dem Bildschirm, jetzt gerade. Wird nicht wie Kontext gespeichert.',
   'Nothing in this chat is saved while it is on':
     'Solange es an ist, wird nichts in diesem Chat gespeichert',
+  'A recording is still being saved': 'Eine Aufnahme wird noch gespeichert',
+  'Ask off the record': 'Ohne Aufzeichnung fragen',
+  Close: 'Schließen',
+  'Go offline': 'Offline gehen',
+  'Handing this to a task, about {time}.': 'Ich gebe das an eine Aufgabe ab, etwa {time}.',
+  Leave: 'Verlassen',
+  'Leave off the record?': 'Ohne Aufzeichnung beenden?',
+  'Leave voice chat?': 'Sprachchat beenden?',
+  'Off the record · {time}': 'Ohne Aufzeichnung · {time}',
+  'Off the record. Nothing here is saved.': 'Ohne Aufzeichnung. Hier wird nichts gespeichert.',
+  'Off the record: not saved, and gone when you leave':
+    'Ohne Aufzeichnung: nichts wird gespeichert, alles ist weg, wenn du gehst',
+  'Online tasks are still running. Go offline and stop them?':
+    'Online-Aufgaben laufen noch. Offline gehen und sie stoppen?',
+  'Opens the photos full screen': 'Öffnet die Fotos im Vollbild',
+  'Opens the task': 'Öffnet die Aufgabe',
+  'Photo {n} of {total}': 'Foto {n} von {total}',
+  'Something is still running here. Leaving ends this chat and nothing from it is kept.':
+    'Hier läuft noch etwas. Beim Verlassen endet dieser Chat und nichts daraus wird behalten.',
+  Task: 'Aufgabe',
+  'Task: {name}': 'Aufgabe: {name}',
+  'The answer being given will stop.': 'Die laufende Antwort wird gestoppt.',
+  'Turn off': 'Ausschalten',
+  'Turning Context off now can cut it short. Turn it off anyway?':
+    'Wenn du Kontext jetzt ausschaltest, kann das die Aufnahme abschneiden. Trotzdem ausschalten?',
+  '{n} photos': '{n} Fotos',
+  'Delete this moment': 'Diesen Moment löschen',
+  'Not this one': 'Nicht dieses',
   Brightness: 'Helligkeit',
   'Choose from the gallery': 'Aus der Galerie wählen',
   'Flash off': 'Blitz aus',
@@ -473,6 +500,7 @@ const table: Record<string, string> = {
   'Resume reading aloud': 'Vorlesen fortsetzen',
   'Pause reading aloud': 'Vorlesen pausieren',
   'Skip ahead': 'Weiter springen',
+  'Remember this': 'Merken',
 };
 
 export default table;

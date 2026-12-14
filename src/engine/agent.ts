@@ -9,6 +9,8 @@ import {
   AGENT_MAX_TOKENS,
   AGENT_SYSTEM,
   planPrompt,
+  MAX_STEPS,
+  requestParts,
   parseNext,
   type Done,
   type Next,
@@ -37,6 +39,14 @@ export async function planRequest(
   });
   return { plan: parsePlan(text, undefined, !!sent), ms: Date.now() - t0, reply: text.trim() };
 }
+
+/**
+ * A reply asked for after a begun one: the model goes on from it ("links",...) or writes the whole
+ * step again ({"tool":"links",...}, as the bench's model did for every one: prefixed twice, the step
+ * did not parse and a second part of a request was lost, errands 1/4). Either way it is one step.
+ */
+export const begin = (begun: string, reply: string) =>
+  reply.trimStart().startsWith('{') ? reply.trim() : begun + reply;
 
 /**
  * The next single step of a request, given what the steps so far gave (none: the first step; the
@@ -68,8 +78,24 @@ export async function nextStep(
     // Once more, with the reply begun for it: it can only go on as a step, so it cannot come
     // back as a placeholder or a sentence (the next best thing to a grammar-constrained reply).
     const begun = '{"tool":"';
-    reply = begun + (await ask(`${prompt} ${begun}`));
+    reply = begin(begun, await ask(`${prompt} ${begun}`));
     next = parseNext(reply, soFar, !!sent);
+  }
+  // The sorter named as many tools as the request has parts ("trip, links"), and the model says
+  // DONE before that many steps ran (it saw one step's links ready and called the request done:
+  // bench errands 0/4). DONE is then not taken: the reply is begun as a step, so it can only go
+  // on, with a line that names what the sorter heard still to do. Once per step, and a reply that
+  // is not a step still ends the run, so a request that really is done is not stretched.
+  const parts = Math.max(guess.length, requestParts(question));
+  if (next.kind === 'done' && done.length < Math.min(parts, MAX_STEPS)) {
+    const begun = '{"tool":"';
+    const more = `${prompt.replace(/\nStep \d+:$/, '')}\n(The request has ${parts} parts; ${done.length} done.)\nStep ${done.length + 1}: ${begun}`;
+    const again = begin(begun, await ask(more));
+    const tried = parseNext(again, soFar, !!sent);
+    if (tried.kind === 'step') {
+      reply = again;
+      next = tried;
+    }
   }
   return { next, ms: Date.now() - t0, reply };
 }

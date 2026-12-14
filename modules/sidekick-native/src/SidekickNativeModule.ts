@@ -227,6 +227,15 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     maxEdge: number,
   ): Promise<{ durationMs: number; frames: { path: string; atMs: number }[] }>;
   /**
+   * Runs JavaScript in a QuickJS with nothing in it (no network, files, timers or console), a
+   * time limit and a memory limit. Android only; called only by src/engine/sandbox.ts.
+   */
+  runJs?(
+    code: string,
+    timeoutMs: number,
+    memoryBytes: number,
+  ): Promise<{ ok: boolean; result?: string; error?: string }>;
+  /**
    * A web page that needs JavaScript, loaded in a browser view nobody sees and read (Android
    * WebView, iPhone WKWebView): nothing kept, no way into the app, public addresses only, a
    * time limit. Null when it could not be shown. Called only by src/web/render.ts.

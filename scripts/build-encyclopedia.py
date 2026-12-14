@@ -23,6 +23,10 @@ LICENCE = "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)"
 
 
 def rows(path):
+    if isinstance(path, (list, tuple)):  # several files, one after the other
+        for one in path:
+            yield from rows(one)
+        return
     if path.endswith(".jsonl"):
         with open(path, encoding="utf-8") as f:
             for line in f:

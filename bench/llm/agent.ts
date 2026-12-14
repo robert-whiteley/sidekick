@@ -124,12 +124,17 @@ test('agent', async () => {
       return text;
     };
   };
+  const nextLog: string[] = [];
   let current = '';
   let trace: Call[] = [];
   let stage = '';
   jest.mocked(askLlm).mockImplementation(async (prompt, _image, _onText, opts) => {
     const text = await rp.ask(current)(prompt, opts?.system ?? '', opts?.maxTokens ?? 0);
     trace.push({ stage, read: tokens(prompt.length), wrote: tokens(text.length) });
+    if (current.includes(':next') && rp.done(current))
+      nextLog.push(
+        `next-reply ${current} :: ${JSON.stringify(text)} <= ...${JSON.stringify(prompt.slice(-110))}`,
+      );
     return { text } as Awaited<ReturnType<typeof askLlm>>;
   });
 
@@ -431,12 +436,15 @@ test('agent', async () => {
           final: results[c.id].steps.final.slice(0, 200),
         })),
         // The travel cases whole in the log: each step, its links and the final answer.
-        log: all
-          .filter((c) => c.kind === 'travel' || c.kind === 'errands')
-          .map(
-            (c) =>
-              `transcript ${c.id} Q: ${c.q} STEPS: ${(results[c.id].steps.plan ?? []).map((x) => x.tool).join(', ')} LINKS: ${results[c.id].steps.effects.map((x) => `${x.tool} ${JSON.stringify(x.args)}`).join(' | ')} FINAL: ${results[c.id].steps.final.replace(/\s+/g, ' ')}`,
-          ),
+        log: [
+          ...nextLog,
+          ...all
+            .filter((c) => c.kind === 'travel' || c.kind === 'errands')
+            .map(
+              (c) =>
+                `transcript ${c.id} Q: ${c.q} STEPS: ${(results[c.id].steps.plan ?? []).map((x) => x.tool).join(', ')} LINKS: ${results[c.id].steps.effects.map((x) => `${x.tool} ${JSON.stringify(x.args)}`).join(' | ')} FINAL: ${results[c.id].steps.final.replace(/\s+/g, ' ')}`,
+            ),
+        ],
         wrong: all
           .filter((c) => !planRight(c.plan, results[c.id].steps.plan ?? null))
           .map((c) => ({

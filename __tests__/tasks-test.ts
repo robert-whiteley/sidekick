@@ -35,6 +35,7 @@ import {
 import {
   anyActive,
   drained,
+  namesWritten,
   onTaskPost,
   recordStep,
   removeTask,
@@ -159,14 +160,13 @@ describe('what a task says', () => {
     ).toEqual(['running', 'running', 'waiting', 'done', 'failed', 'failed']);
   });
 
-  it("tidies the model's name and falls back to the request", () => {
-    expect(cleanName('Name: "Send valve serials to manager."\nmore', 'x')).toBe(
+  it("tidies the model's name, and never falls back to the request's own words", () => {
+    expect(cleanName('Name: "Send valve serials to manager."\nmore')).toBe(
       'Send valve serials to manager',
     );
-    expect(
-      cleanName('', 'text Sam the total of 12 times 9 and then set a reminder for it please now'),
-    ).toBe('Text Sam the total of 12 times 9 and');
-    expect(cleanName('ok', 'Weather and a note')).toBe('Weather and a note');
+    // No usable name: empty, so the chat's element says just "Task" (not the request, cut short).
+    expect(cleanName('')).toBe('');
+    expect(cleanName('ok')).toBe('');
   });
 
   it('marks what was running when the app closed as interrupted, and keeps the rest', () => {
@@ -322,7 +322,10 @@ describe('running tasks', () => {
       request: 'find and read',
       plan: [step('find'), step('ask', 'read', { each: 1 })],
     });
-    expect(x.name).toBe('Valve serials');
+    // The name is written by a pass of its own, after the handoff (it never holds it up).
+    expect(x.name).toBe('');
+    await namesWritten();
+    expect(taskById(x.id)!.name).toBe('Valve serials');
     expect(x.state).toBe('queued');
     await drained();
     const done = taskById(x.id)!;
@@ -499,10 +502,35 @@ describe('running tasks', () => {
     expect(order).toEqual(['message:start', 'message:end', 'chat:start']);
   });
 
+  it('hands off at once while the name is still being written, and never names it from the request', async () => {
+    let say: (n: string) => void = () => {};
+    setTaskHost(
+      makeHost({
+        runStep: () => new Promise(() => {}),
+        name: () => new Promise<string>((r) => (say = r)),
+      }),
+    );
+    const x = await startTask({
+      request: 'plan christmas markets in Germany',
+      plan: [step('one')],
+    });
+    // Handed off before any name exists: "Task", never the request's first words.
+    expect(taskById(x.id)!.name).toBe('');
+    say('Christmas markets');
+    await namesWritten();
+    expect(taskById(x.id)!.name).toBe('Christmas markets');
+    // A name pass that fails leaves the task unnamed, not named after the request.
+    setTaskHost(makeHost({ runStep: () => new Promise(() => {}), name: async () => 'ok' }));
+    const y = await startTask({ request: 'weather and a note please', plan: [step('one')] });
+    await namesWritten();
+    expect(taskById(y.id)!.name).toBe('');
+  });
+
   it('puts a draft in the chat with the task name and keeps the task waiting until it is dealt with', async () => {
     setTaskHost(makeHost());
     const out = posts();
     const x = await startTask({ request: 'email', plan: [step('email')], single: true });
+    await namesWritten();
     await drained();
     expect(taskById(x.id)!.state).toBe('waiting');
     // One compact line for the draft; the card itself is drawn from its id, so no second line.
@@ -568,6 +596,7 @@ describe('running tasks', () => {
     setTaskHost(makeHost({ runStep: () => new Promise(() => {}) }));
     const x = await startTask({ request: 'r', plan: [step('one')] });
     await new Promise((r) => setTimeout(r, 10));
+    await namesWritten();
     expect(taskById(x.id)!.state).toBe('running');
     resetTasksForTest();
     setTasksStore(store);

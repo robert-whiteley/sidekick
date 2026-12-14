@@ -516,6 +516,25 @@ export function pageAccess(html: string, textLength: number): 'login' | 'paywall
   return null;
 }
 
+/**
+ * A bot check or block page ("Just a moment...", a captcha, "Access denied"), read from its
+ * markup: a challenge script or widget or the page's own title, on a page with next to no text.
+ * A long article that merely mentions a captcha is not one. Such a page is never read as the
+ * answer and never solved or worked around.
+ */
+export function botPage(html: string, textLength: number): boolean {
+  if (textLength >= 1500) return false;
+  const title = /<title[^>]*>([\s\S]{0,200}?)<\/title>/i.exec(html)?.[1] ?? '';
+  return (
+    /^\s*(just a moment|attention required|access denied|are you a (human|robot)|verify you are (a )?human|pardon our interruption|robot check|403 forbidden)/i.test(
+      title,
+    ) ||
+    /challenge-platform|cf-browser-verification|g-recaptcha|h-captcha|px-captcha|captcha-delivery\.com|\/cdn-cgi\/challenge/i.test(
+      html,
+    )
+  );
+}
+
 /** Under an answer from a paywalled page: only what it shows without a subscription was read. */
 export const PAYWALL_NOTE =
   '(This page is behind a paywall: I could only read the part it shows without a subscription.)';

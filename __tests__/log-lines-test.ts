@@ -346,6 +346,7 @@ const REVIEWED: Record<string, string[]> = {
     'lists.map((l) => l.length)',
   ],
   'src/video/player.ts': ['d.now() - t0', 'd.now() - f0', 'd.now() - a0'], // times, from an injected clock
+  'src/engine/knowledge-packs.ts': ['p.id'], // wikipedia | dictionary: the pack's fixed name
   'src/web/lookup.ts': [
     'tWords',
     'searchMs', // time the search took

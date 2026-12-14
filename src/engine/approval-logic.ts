@@ -61,8 +61,13 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   convert: rk('read', null),
   date: rk('read', null),
   time_in: rk('read', null),
+  run_js: rk('read', null),
   trip: rk('read', null),
   links: rk('read', null),
+  holidays: rk('read', null),
+  sun_moon: rk('read', null),
+  trending: rk('read', null),
+  alerts: rk('read', null),
   weather: rk('read', null),
   play_recording: rk('read', null),
   // Reading the screen is a read; a reply draft is put on the clipboard (a device change); the
