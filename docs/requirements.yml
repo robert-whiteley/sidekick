@@ -4691,3 +4691,43 @@ requirements:
       - 'file: src/engine/routines-logic.ts'
     device: 'docs/retest/fix-routine-clock-words-1214c.md: 1, 2'
     note: 'Not a timezone or DST fault: the parser read only digits after "at", so the word was left in the action and the part-of-day default (21:00) won.'
+  - id: blind-1214-advice-concrete
+    req: 'Everyday practical problems get a few concrete, safe steps with no needless question back when a sensible default exists, and no invented specifics (blind finding f-003)'
+    source: '2026-12-14 blind round (findings f-003)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/prompts.ts'
+      - 'doc: docs/BLIND-TESTING.md'
+    device: 'docs/retest/blind-fixes-1214c.md: 1'
+    note: 'Answer prompt (BASE) says it; held out checked on the model benches (decide, expect, fill, context) on the branch and main in one window.'
+  - id: blind-1214-answer-in-language-written
+    req: 'A message in another language gets its answer, and its tool replies, in that language with full content; the language is read from the script, or by the model for Latin-script text (blind finding f-004)'
+    source: '2026-12-14 blind round (findings f-004)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1214-test.ts'
+      - 'file: src/engine/written-language.ts'
+    device: 'docs/retest/blind-fixes-1214c.md: 2'
+    note: 'Code-written replies (card text, refusals) stay in the app language.'
+  - id: blind-1214-long-input-summary-fast
+    req: 'A long message is summarised into the few items worth acting on, not echoed; its tool-argument call no longer fails to parse (budgeted, gist-only values, a cut-off reply is closed); its reply is quicker because the prompt is budgeted, with timings logged (blind findings f-013, f-014)'
+    source: '2026-12-14 blind round (findings f-013, f-014)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1214-test.ts'
+      - 'file: src/engine/long-input.ts'
+    device: 'docs/retest/blind-fixes-1214c.md: 3, 4'
+    note: 'Answer prompt carries at most 3,200 characters of the message (start and end), the arguments prompt 1,600. The first sentence already streams to the screen and to speech; the [long] log line gives the first-text and total times.'
+  - id: blind-1214-interpreter-phrase-only
+    req: 'The translator and interpreter get only the phrase meant for the other person, not the whole instruction (blind finding f-015)'
+    source: '2026-12-14 blind round (findings f-015)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1214-test.ts'
+      - 'file: src/integrations/translate.ts'
+    device: 'docs/retest/blind-fixes-1214c.md: 5'
+    note: 'The text argument and the translation prompt ask the model for the phrase only; a text that still covers the whole instruction is split by its quotes or its lead-in colon (punctuation, no words).'
