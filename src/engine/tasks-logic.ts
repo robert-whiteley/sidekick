@@ -103,6 +103,27 @@ export const DEFAULT_PLAN_MS = 7_000;
 export const DEFAULT_STEPS = 3;
 /** A request whose estimate is over this goes to the background. */
 export const HANDOFF_MS = 10_000;
+/** Phone actions that only start something on the phone (an intent, a setting, a draft). */
+const QUICK_ACTIONS = new Set([
+  'alarm',
+  'timer',
+  'reminder',
+  'phone_setting',
+  'open_app',
+  'call',
+  'message',
+  'email',
+  'draft',
+  'navigate',
+  'play',
+  'media',
+  'todo_list',
+  'note',
+  'remember',
+  'add_contact',
+  'change_contact',
+  'find_phone',
+]);
 /** A kind needs this many samples before it counts as measured. */
 export const MIN_SAMPLES = 3;
 /** Photos or files an each-step is expected to go through, before one is known. */
@@ -164,6 +185,10 @@ export function handOff(compound: boolean, tool: string | null, t: Timings): boo
   if (tool === 'help') return false;
   if (compound) return true;
   if (!tool) return false;
+  // Quick phone actions end when the other app is in front: that wait is not work to hand over,
+  // and on a slow phone it measured over the line, so every later alarm became a 65 s task with
+  // its own approval card (emulator h2h D09, "make it 7:30").
+  if (QUICK_ACTIONS.has(tool)) return false;
   const ms = measured(t, tool);
   return ms !== null && ms > HANDOFF_MS;
 }
