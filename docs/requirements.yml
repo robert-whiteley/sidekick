@@ -4587,3 +4587,24 @@ requirements:
       - 'file: bench/llm/decide.ts'
     device: 'docs/retest/new-features-1214.md: 4. Receipt to a row, 5. A hard receipt'
     note: 'A photo is read (OCR, then the model fills date, shop, items, total), a card shows the rows and the sheet, and only a tap appends them to a kept .xlsx sheet; the same receipt twice is not added again. Routing is in the decide and fill benches (nf-* cases).'
+  - id: app-context-full-any-wording
+    req: 'A full model window is detected from every error shape the runtime can produce (read by its numbers too), and the sorter prompt is budgeted before the call so the camera context plus the request fits; a request is sorted again leaner, never answered plainly'
+    source: '2026-12-14 (phone test: Not enough space left in the context window, 3722 + 391 >= 4096, camera on)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/conversation-test.ts'
+      - 'test: __tests__/decide-offer-test.ts'
+      - 'file: src/engine/decide-logic.ts'
+    device: 'docs/retest/fix-context-full-routing-1214.md: 1, 2'
+    note: 'One detector (isContextFull) for the runtime wordings found in the native library (not enough space, remaining capacity, token ids too long, max number of tokens, exceeds max_num_tokens or the KV cache or the cache capacity or the sequence length or the NPU context, task state 5 or 7) and the sums "A + B >= N". decide.ts picks the richest sorter prompt that fits what is left beside the kept prompt (SORT_LEVELS) and retries one level leaner on a full window.'
+  - id: app-routing-state-with-end-and-catch-up
+    req: 'A one-off change of a phone setting with an end time is a setting, not a routine; a catch-up request with no chat to recap, or with an evident away context, prefers the notifications summary'
+    source: '2026-12-14 (phone test: a Do Not Disturb request got the Set up this routine card; a catch-up request got a 72 s chat recap)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/routing-guards-test.ts'
+      - 'file: src/engine/decide-logic.ts'
+    device: 'docs/retest/fix-context-full-routing-1214.md: 3, 4'
+    note: 'Structural rules in code after the sort (oneOffStateIsSetting, catchUpIsNotifications), not phrase lists and not in the kept prompt; bench numbers in the PR.'
