@@ -4184,6 +4184,83 @@ requirements:
     evidence:
       - 'file: bench/llm/expect.ts'
     note: 'Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
+  - id: ux-input-grows
+    req: 'The text input grows with the text up to a fixed number of lines, then scrolls (all growing text boxes); professional polish throughout'
+    source: '2026-12-14 (owner, screenshot of a wrapped message cut off in the chat field)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/input-height-test.ts'
+      - 'file: src/ui/input-height.ts'
+    device: 'docs/retest/input-grow.md: DEVICE rows'
+    note: 'The cap was 120 px, under two lines at a large system font, so the field looked fixed and cut the first line. Now counted in lines at the phone font scale (6 in the chat, 4 in the docked bar).'
+  - id: ux-chat-polish-grow
+    req: 'Every multiline text box (chat, docked Ask bar, notes, person notes, routines, draft card, sources) takes a real height from its measured text and then scrolls; the box under the chat never stays one line tall with the first line cut off'
+    source: '2026-12-14 (owner: the app must be professional quality; emulator screenshots showed PR 490 still one line tall)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ui-chat-polish-test.ts'
+      - 'test: __tests__/input-height-test.ts'
+      - 'file: src/ui/input-height.ts'
+    device: 'docs/retest/chat-polish.md: DEVICE rows'
+    note: 'A maxHeight alone left the Android field at one line (emulator screenshot, 14 Dec). The field now gets height = measured text + padding, between one line and N lines at the phone font scale; TextField in src/ui does it for every other multiline field.'
+  - id: ux-chat-polish-targets
+    req: 'Small text-only actions in the chat (Undo, Report, queued Send now / Edit / Remove, Earlier conversation) have a 48 dp touch target and wrap at a large font instead of running off the screen'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ui-chat-polish-test.ts'
+      - 'file: src/ui/Tappable.tsx'
+    device: 'docs/retest/chat-polish.md: DEVICE rows'
+    note: 'Tappable gets a target prop; a guard fails a bare text-only Tappable in src/features/ask.'
+  - id: ux-chat-polish-rtl
+    req: 'Chat and shared styles use start and end (never left and right) so they mirror in a right-to-left language'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ui-chat-polish-test.ts'
+    device: 'docs/retest/chat-polish.md: DEVICE rows'
+    note: 'Guard over src/ui and src/features (camera, media timelines and the system-bar insets are physical and listed).'
+  - id: ux-chat-polish-scroll
+    req: 'Blocks that scroll inside the chat (docked answer, live transcript) cap their height in lines at the phone font size and never more than a share of the screen; the chat keeps following its end when the keyboard opens or the box grows'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ui-chat-polish-test.ts'
+      - 'file: src/ui/input-height.ts'
+    device: 'docs/retest/chat-polish.md: DEVICE rows'
+    note: 'No fixed pixel maxHeight in src/features/ask (guard). The portrait-only app has no landscape pass.'
+  - id: ux-chat-polish-emulator
+    req: 'The chat and its text boxes are looked at in screenshots at font scale 1.0, 1.6, 2.0, at 360 dp wide and in the dark theme'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: process
+    status: done
+    evidence:
+      - 'file: scripts/android-emu.sh'
+      - 'doc: docs/retest/chat-polish.md'
+    note: 'Emulator flow chat_polish (by name: -f flows=chat_polish).'
+  - id: ux-chat-polish-contrast
+    req: 'Quiet text (system lines, placeholders, captions) is readable on the light and dark themes: 4.5:1 on the page and on the field'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/bubble-contrast-test.ts'
+      - 'file: src/ui/tokens.ts'
+    note: 'The light faint grey was 3.3:1 on white (placeholder and small notice lines); now 5.0:1. Dark faint raised to 4.6:1 on the raised surface.'
+  - id: ux-chat-polish-dock
+    req: 'A one-time offer (Make Sidekick your assistant) is shown in the chat only; the docked Ask bar on a page shows only what waits for a tap on that page, so it never covers a third of a settings page'
+    source: '2026-12-14 (owner: professional quality; emulator screenshots at font scale 2.0)'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/assistant-offer-test.ts'
+      - 'file: src/features/ask/bar-card.ts'
+    note: 'Notice.offer; isBarCard skips it. The bar answer block scrolls inside a cap in lines at the font size.'
   # ---------------------------------------------------------------- ledger gap pass (14 Dec 2026)
   - id: proc-single-final-message
     req: 'Work to the end and give one message when everything is done and local phone work is needed; no messages in pieces, no approvals asked one by one during the work'

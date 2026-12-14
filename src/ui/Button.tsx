@@ -77,8 +77,9 @@ export function ButtonRow({ children, start }: { children: React.ReactNode; star
 
 const styles = StyleSheet.create({
   base: { minHeight: 40, borderRadius: radius.md, justifyContent: 'center', overflow: 'hidden' },
-  box: { paddingHorizontal: space.xl, minHeight: TOUCH - space.sm },
-  text: { paddingHorizontal: space.md },
+  // Vertical padding so a label that wraps at a large font keeps room above and below it.
+  box: { paddingHorizontal: space.xl, paddingVertical: space.sm, minHeight: TOUCH - space.sm },
+  text: { paddingHorizontal: space.md, paddingVertical: space.sm },
   block: { alignSelf: 'stretch' },
   disabled: { opacity: 0.38 },
   inner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
