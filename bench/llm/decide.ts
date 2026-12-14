@@ -1600,7 +1600,7 @@ test('decide', async () => {
       // The card's answer with its yes or no: a wrong one deletes or keeps the wrong thing.
       const d = r.decision;
       const yn = d.kind === 'do' && d.tool === 'card' ? ` ${String(d.args?.do)}` : '';
-      (picks[it.id] ??= []).push(decisionLabel(d) + yn);
+      (picks[it.id] ??= []).push(decisionLabel(d).replace('do:look_now', 'do:look') + yn);
       (said[it.id] ??= []).push(r.reply);
       if (r.several) several.add(it.id);
     }

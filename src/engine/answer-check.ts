@@ -80,3 +80,76 @@ export function numbersFromRequest(expression: string, question: string): boolea
   );
   return used.every((n) => said.has(n) || FREE.has(n));
 }
+
+// --- A value a tool read is in the reply (blind round 14 Dec, f-001) ---
+
+const FIGURE = /\d[\d,]*(?:\.\d+)?/g;
+
+/** The numbers in [text] as values ("07:30" and "7:30" share 7 and 30; "1,200" is 1200). */
+export function figuresOf(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of text.match(FIGURE) ?? []) {
+    const n = Number(m.replace(/,/g, ''));
+    if (Number.isFinite(n)) out.add(String(n));
+  }
+  return out;
+}
+
+/** A reply this short that holds none of the data's numbers is an acknowledgement, not an answer. */
+export const BARE_REPLY_CHARS = 80;
+
+/**
+ * Whether [reply] states what a tool read ([data]: the lines it handed the model). A tool that
+ * read numbers (a level, a count, a time) is answered with one of them; a short reply holding
+ * none ("Done.", "I checked that for you.") told the person nothing they asked for. Judged by
+ * structure alone, in any language: the data's numbers against the reply's, and the reply's
+ * length. Data with no numbers, or a reply that is not short, is left to the model's own words.
+ */
+export function statesResult(reply: string, data: string): boolean {
+  const wanted = figuresOf(data);
+  if (!wanted.size) return true;
+  if (reply.trim().length > BARE_REPLY_CHARS) return true;
+  const said = figuresOf(reply);
+  return [...wanted].some((n) => said.has(n));
+}
+
+/** The data's lines that hold a number, to show under a reply that left them out. */
+export function resultLines(data: string, max = 6): string {
+  return data
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && figuresOf(l).size)
+    .slice(0, max)
+    .map((l) => (l.length > 160 ? `${l.slice(0, 159)}…` : l))
+    .join('\n');
+}
+
+/**
+ * The check on a short reply that holds none of the numbers the tool read (statesResult): does it
+ * answer the question, or only acknowledge it? A forced choice by the model, never a word list:
+ * a "Yes." to a yes-or-no question answers it, "Done." to "how much is left" does not.
+ * The worked cases are made up.
+ */
+export const ackPrompt = (question: string, reply: string) =>
+  `Question: ${JSON.stringify(question.slice(0, 300))}\nReply: ${JSON.stringify(reply.slice(0, 200))}\nDoes the reply give what was asked? One letter.`;
+
+export const ACK_SYSTEM =
+  'You check a reply from a phone assistant. You do not answer questions. Say with one letter ' +
+  'whether the reply gives the person what they asked for (the value, the yes or no, the list): ' +
+  'A. B: it only acknowledges the request or says it looked, with nothing they asked for in it.\n\n' +
+  (
+    [
+      ['How much battery is left?', 'Done.', 'B'],
+      ['Is my Wi-Fi on?', 'Yes.', 'A'],
+      ['How many steps did I take today?', 'I checked that for you.', 'B'],
+      ['What time is my next alarm?', 'Tomorrow at 6.', 'A'],
+    ] as const
+  )
+    .map(([q, r, x]) => `${ackPrompt(q, r)}\n${x}`)
+    .join('\n\n');
+
+/** The check's letter: true for A, false for B, null when unread (the reply then stands). */
+export function parseAnswered(text: string): boolean | null {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}

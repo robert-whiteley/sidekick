@@ -10,6 +10,8 @@ import { isContextFull, tokensOf } from './conversation';
 import { isMoneyConversion } from '@/web/currency-logic';
 import { askLlm, SHORT_PROMPT_WHEN_COLD, sidePromptCold, sidePromptState } from './llm';
 import {
+  ASKED_SYSTEM,
+  askedPrompt,
   CARD_SYSTEM,
   cardCancelSaid,
   cardPrompt,
@@ -22,7 +24,9 @@ import {
   deletePrompt,
   keptTools,
   NOT_WITH_FILE,
+  parseAsked,
   parseCardAnswer,
+  pickedLine,
   parseClassify,
   photoEditNotPicture,
   switchNotReminder,
@@ -82,6 +86,24 @@ export async function deletedKind(question: string): Promise<string | null> {
     // Not kept read in: deleting is rare, and the phone keeps three prompts (LlmEngine MAX_BASES).
   });
   return parseDeleteKind(text);
+}
+
+/**
+ * Whether [question] asks for the sorter's pick [d] (ASKED_SYSTEM): false when it only describes a
+ * problem or asks for advice, true when it asks for that, null when the model's reply was not one
+ * clear letter (the pick stands).
+ */
+export async function askedForPick(question: string, d: Decision): Promise<boolean | null> {
+  const line = pickedLine(d);
+  if (!line) return null;
+  const { text } = await askLlm(askedPrompt(question, line), null, () => {}, {
+    system: ASKED_SYSTEM,
+    // One letter.
+    maxTokens: 2,
+    scratch: true,
+    // Not kept read in: the phone keeps five prompts (LlmEngine MAX_BASES), and this one is short.
+  });
+  return parseAsked(text);
 }
 
 /**
@@ -170,6 +192,7 @@ export async function decideRequest(
       (t.name !== 'mailbox' || opts.mail) &&
       // With a photo sent, a question is about that photo, not the camera or an earlier photo.
       (t.name !== 'look' || !opts.photo) &&
+      (t.name !== 'look_now' || !opts.photo) &&
       (t.name !== 'last_photo' || !opts.photo) &&
       offeredNow(t.name, { ...opts.device, photo: !!opts.photo, mail: !!opts.mail }) &&
       (t.name !== 'smart_home' || opts.smartHome) &&
@@ -353,6 +376,27 @@ export async function decideRequest(
     if (tool && tool !== 'delete_event' && now.some((t) => t.name === tool)) {
       r.decision = { kind: 'do', tool };
       r.reply = `${r.reply} > ${tool}`;
+    }
+  }
+  // A tool or a lookup runs only when the message asks the phone for it: a problem told, or advice
+  // asked, with no request for that (an unasked reminder, a place lookup, directions) is answered
+  // in words. The model judges it (askedForPick), never the words. Not for a reply to the chat's
+  // last exchange or a card, nor with a photo, a file or a draft (their requests are about
+  // those), nor for the parts of a request in several (each is sorted alone again).
+  if (
+    !follow &&
+    !r.several &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    !opts.heard?.reply &&
+    (r.decision.kind === 'lookup' || (r.decision.kind === 'do' && !r.decision.args))
+  ) {
+    const asked = await askedForPick(question, r.decision).catch(() => null);
+    if (asked === false) {
+      r.decision = { kind: 'answer' };
+      r.reply = `${r.reply} > not asked`;
     }
   }
   // An amount of money in another currency is the conversion tool's, not a web question.

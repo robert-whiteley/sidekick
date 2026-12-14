@@ -6,7 +6,8 @@
     "summary": "After running a device or data tool, it replied with a bare acknowledgement and never told the person the value or result they asked for.",
     "count": 6,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 538
   },
   {
     "id": "f-002",
@@ -42,7 +43,8 @@
     "summary": "Treated a request for advice as a cue to fire an unrelated action (an unasked reminder, a location lookup, navigation while offline) instead of answering.",
     "count": 3,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 538
   },
   {
     "id": "f-006",
@@ -51,7 +53,8 @@
     "summary": "Questions sent to the online lookup came back as an empty placeholder with no answer, or were routed to lookup when they needed a direct reply.",
     "count": 2,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 538
   },
   {
     "id": "f-007",
@@ -69,7 +72,8 @@
     "summary": "Said honestly it lacked the information but gave no useful pointer to where to find it (and in one case stated a wrong date).",
     "count": 2,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 538
   },
   {
     "id": "f-009",
@@ -105,7 +109,8 @@
     "summary": "A request with several separate steps was folded into one garbled action and the other steps were dropped.",
     "count": 1,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 538
   },
   {
     "id": "f-013",
@@ -141,7 +146,8 @@
     "summary": "A recap request was run with an empty time range and produced no summary.",
     "count": 1,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 538
   },
   {
     "id": "f-017",

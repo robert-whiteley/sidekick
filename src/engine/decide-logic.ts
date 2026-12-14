@@ -8,7 +8,7 @@
  * Pure; tested in __tests__/decide-test.ts.
  */
 import { parseTimeRangeRules } from '@/memory/time-range';
-import { namesPhoneSetting, phoneSettingByCode } from '@/integrations/setting-end';
+import { namesOtherThing, namesPhoneSetting, phoneSettingByCode } from '@/integrations/setting-end';
 import { TOOLS, type ToolSpec } from './tools-logic';
 import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
 
@@ -230,6 +230,81 @@ export function parseDeleteKind(text: string): string | null {
   return DELETE_KINDS.find(([letter]) => letter === m?.[1])?.[1] ?? null;
 }
 
+/**
+ * The check on the sorter's pick (blind round 14 Dec, f-005 and f-006): a message that only
+ * describes a problem or asks for advice was sorted to a tool it never asked for (an unasked
+ * reminder, a place lookup, directions). A tool or a lookup runs only when the message asks the
+ * phone for that; the model judges this in a short pass of its own, never a list of words, a
+ * forced choice like the delete pass (DELETE_SYSTEM) and the card's (CARD_SYSTEM). Read only after
+ * a pick of a tool or a lookup, not kept. A reply that is not one clear letter keeps the pick.
+ * The worked cases are made up.
+ */
+const ASKED_QUESTION = 'Does the message ask for that? Answer with one letter.';
+
+const askedCase = (message: string, chosen: string) =>
+  `Message: "${message}"\nChosen: ${chosen}\n${ASKED_QUESTION}`;
+
+export const ASKED_SYSTEM =
+  'You check the choice a phone assistant made for a message. You do not answer messages.\n' +
+  'A: the message asks the phone to do that, or to look it up (a command, or a direct question ' +
+  'that the phone answers that way).\n' +
+  'B: it does not; it describes a situation, a feeling or a problem, or asks for advice, ideas ' +
+  'or an opinion, which is answered in words.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Set a ten minute timer', 'timer: countdown timer for a length of time', 'A'],
+      [
+        'I never keep up with my water, how do I build the habit?',
+        'reminder: remind me at a time, or a to-do',
+        'B',
+      ],
+      [
+        'My shoulder aches after a day at the desk, any ideas?',
+        'location: where I am, was or parked; places near here',
+        'B',
+      ],
+      ['How full is my storage?', 'phone_info: battery, storage, memory, screen time', 'A'],
+      [
+        'I am always late to everything, what would help?',
+        'alarm: alarm clock at a clock time (wake me), or turn alarms off',
+        'B',
+      ],
+      [
+        'Is the shop on Elm Street still open?',
+        'lookup: needs facts from the internet that I may not know or that change',
+        'A',
+      ],
+      [
+        'My garden never grows anything, what am I doing wrong?',
+        'lookup: needs facts from the internet that I may not know or that change',
+        'B',
+      ],
+    ] as const
+  )
+    .map(([m, c, x]) => `${askedCase(m, c)}\n${x}`)
+    .join('\n\n');
+
+/** What the pick is, for the check's prompt: the short line the cold sorter uses, else the tool's own. */
+export function pickedLine(d: Decision): string | null {
+  if (d.kind === 'lookup') return d.news ? null : LOOKUP_LINE;
+  if (d.kind !== 'do') return null;
+  const spec = DECIDE_TOOLS.find((t) => t.name === d.tool);
+  const line = COLD_GLOSS[d.tool] ?? spec?.desc;
+  return line ? `${d.tool}: ${line.slice(0, 110)}` : d.tool;
+}
+
+const LOOKUP_LINE = 'lookup: needs facts from the internet that I may not know or that change';
+
+export const askedPrompt = (message: string, chosen: string) =>
+  askedCase(message.length > 300 ? `${message.slice(0, 300)}…` : message, chosen);
+
+/** The check's letter: true when the message asks for the pick, false when not, null when unread. */
+export function parseAsked(text: string): boolean | null {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
 /** The sorter's kept system prompt: the same in every state of the chat. */
 export const sorterSystem = (smartHome = false) => catalogSystem(keptTools(smartHome));
 
@@ -252,6 +327,7 @@ export const NOT_WITH_FILE = new Set([
   'camera_setting',
   'find_on_phone',
   'look',
+  'look_now',
   'last_photo',
   'clipboard',
   'phone_info',
@@ -631,7 +707,8 @@ const COLD_GLOSS: Record<string, string> = {
   health: 'my sleep, steps, heart rate, workouts',
   location: 'where I am, was or parked; places near here',
   name_place: 'name the place I am at',
-  look: 'what the live camera sees now, or look again at its last view',
+  look: 'what the live camera saw earlier or over a time',
+  look_now: 'what the live camera sees now, or look again at its last view',
   watch: 'tell me when the camera sees something',
   find_phone: 'ring this phone',
   speech_speed: 'how fast you speak',
@@ -842,7 +919,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Any tickets for the Bath Christmas concert?', 'links'],
   ['List the people you have saved', 'show_saved'],
   ['What was in the picture I sent a minute ago?', 'last_photo'],
-  ['What can you see at the moment?', 'look'],
+  ['What can you see at the moment?', 'look_now'],
   // Its own settings for a goal, and itself as the phone's assistant (sorter misses, wave 1).
   ['Which of your settings should I change so you answer faster?', 'help'],
   ['Be this phone’s assistant app from now on', 'app_setting'],
@@ -1140,8 +1217,13 @@ export function oneOffStateIsSetting(d: Decision, question: string): Decision {
     (d.kind === 'do' && (d.tool === 'phone_setting' || STRAYS.has(d.tool)));
   if (!strayed) return d;
   // A pick that is not a routine needs the request to name a phone setting itself.
-  if (!(d.kind === 'do' && d.tool === 'routine') && !named && !namesPhoneSetting(question))
+  if (!(d.kind === 'do' && d.tool === 'routine') && !named && !namesPhoneSetting(question)) {
+    // Screen brightness is the phone's only when the screen or display is named, or nothing is;
+    // a named light, lamp or room is the home's, whatever the model filled in for it.
+    if (d.kind === 'do' && d.tool === 'phone_setting' && namesOtherThing(question))
+      return { kind: 'do', tool: 'smart_home' };
     return d;
+  }
   if (d.kind === 'do' && d.tool === 'phone_setting' && d.args) return d;
   return named
     ? { kind: 'do', tool: 'phone_setting', args: named }
@@ -1182,7 +1264,15 @@ export function catchUpIsNotifications(
  * (time-range.ts). Only from the tools the verb pulls to; a delete of one thing keeps its tool.
  */
 const FORGET_VERB = /^\W*(?:please\s+)?(?:forget|erase|wipe|delete|clear|remove)\b/i;
-const PULLED_BY_VERB = new Set(['recap', 'missed', 'activity', 'look', 'memory_search', 'timer']);
+const PULLED_BY_VERB = new Set([
+  'recap',
+  'missed',
+  'activity',
+  'look',
+  'look_now',
+  'memory_search',
+  'timer',
+]);
 
 export function forgetSpanIsSetting(d: Decision, question: string, now: Date): Decision {
   const pulled = d.kind === 'answer' || (d.kind === 'do' && PULLED_BY_VERB.has(d.tool));
