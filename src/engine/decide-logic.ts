@@ -766,6 +766,7 @@ export const saysSeveral = (text: string) => /^\W*[a-z_]+\s*,/i.test(text.trim()
 export const DECIDE_EXAMPLES: [string, string][] = [
   ['Ring at 5:45 tomorrow so I wake up', 'alarm'],
   ['Remind me to call the bank at 3', 'reminder'],
+  ['Silence it until noon', 'phone_setting'],
   ['At 8 tonight read me the headlines', 'routine'],
   ['Film a clip of the garden', 'camera'],
   ['Use the back camera and lower the frame rate', 'camera_setting'],
