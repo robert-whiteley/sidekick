@@ -18,6 +18,7 @@ calendar with real events do not exist on the emulator.
    "Paste what I copied" is tapped. With Settings, Connections, Clipboard off it says so instead.
 6. **[DEVICE: Android phone]** **Say it.** Remember tab, Say it: the mic opens; say "Remember this: the plumber is Dan,
    07700 900123". Expect it kept (Remember tab) and found by "what is the plumber's number".
+   Result 14 Dec 2026 (Pixel 5, replay debug fb8d947f): **FAIL**, fixed in robert-whiteley/sidekick#518. Remember tab → Say it: the mic opened and "Remember this: the plumber is Dan, 07700 900123" (owner voice, sim 0.80) was kept as a saved fact ("Got it, I'll remember that.", Open saved facts), not on the Remember tab. The arguments pass took 21 s. "What is the plumber's number" → `contact_number name=Dan` → Contacts Allow card → "I couldn't find a phone number for Dan in your contacts.": the saved fact was never looked at.
 7. **[DEVICE: Android phone]** **From the chat.** Send a photo in the chat, then say "remember this". Expect it kept
    with a button that opens the Remember tab.
 8. **[DEVICE: Android phone]** **Off the record.** Turn Off the record on: every route above refuses with a line saying so;

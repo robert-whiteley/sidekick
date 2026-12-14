@@ -12,6 +12,7 @@ Setup: Listen on, the owner's voice known. Force-stop Sidekick so the next start
 2. **[DEVICE: Listen, wake word, the room's sound]** Result 7 Dec 2026 (Pixel 5): **FAIL**. Said at +2.1 s after the launch: not heard. The listening service opens the mic only once the app's JavaScript runs (+5 to 6 s on the Pixel 5: `2592 ms heard meanwhile`), so speech before that is never recorded. Same, but say it 1 s after opening (before the speech models are in).
    Pass: as in step 1. The `wake word heard` line comes after `speech models ready …`, and the
    question is still answered.
+   Result 14 Dec 2026 (Pixel 5, replay debug fb8d947f): **PASS** (was FAIL 7 Dec). Said 2 s after launch: `mic opened by the app's screen, before the JS runs`, `2016 ms heard meanwhile`, wake word heard at +4.4 s, answered (see claude-voice-early-mic-stop step 1).
 3. **[DEVICE: Listen, wake word, the room's sound]** Result 7 Dec 2026 (Pixel 5): **PASS**. `speech-to-text loaded in 7200 ms` (+15.3 s), `question ready` after it (+17.4 s); no `segment failed`. Note `speech-to-text loaded in N ms` and the time of `question ready`.
    Pass: `question ready` comes after `speech-to-text loaded`; nothing in between says
    `segment failed`.
