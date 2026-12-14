@@ -55,6 +55,7 @@ import {
 import {
   headphonesOn,
   listenMediaButton,
+  listenVolumeShutter,
   openBestCamera,
   setAsking,
   watchDevices,
@@ -1752,6 +1753,13 @@ export function AskScreen({
   useEffect(() => {
     takeShotRef.current = takeShot;
   });
+  // The volume keys are the shutter while the camera is open (not while a photo waits
+  // for Use photo or Retake, nor in live mode); anywhere else they change the volume.
+  const volumeShutterOn = cameraOn && !live && !reviewing;
+  useEffect(() => {
+    if (!volumeShutterOn) return;
+    return listenVolumeShutter(() => void takeShotRef.current());
+  }, [volumeShutterOn]);
   // A photo or clip asked for by voice or typing: the camera opens if it is closed, then shoots.
   const cameraReadyRef = useRef(false);
   useEffect(() => {

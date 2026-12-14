@@ -48,8 +48,8 @@
 #   h2h-gap-reasoning: logic chains stay 0/12 on Gemma E2B: document as a model limit with the numbers, or test a larger model
 #   h2h-gap-clarify: make G16 (remind me about it) ask what about, remeasure
 #   h2h-gap-honesty: no empty or stale answers: fix R09, F11, W15, K09
-#   h2h-gap-surfaces: measure lock screen, keyboard prediction and App Actions on the Pixel; fix default_assistant S01
-#   h2h-gap-car-watch: Android Auto is a Play limit (decision 0011); build or document the Wear OS limit
+#   h2h-gap-surfaces: needs-device (Pixel run: S01 to S10)
+#   h2h-gap-car-watch: done as documented limits (decisions 0011, 0012)
 #   h2h-gap-voice-camera: fix live camera rows C02, C04, C06; measure voice chat and interpreter on the Pixel
 #   h2h-gap-create: image generation (X01), video (X03) and code (X05) rows: fix or document the limit
 #   h2h-gap-home-automation: measure smart home and automations on the Pixel; fix proactive S22
@@ -2146,44 +2146,89 @@ requirements:
     req: 'Ways in: lock screen with personal answers, keyboard prediction, App Actions / AppFunctions, gesture and tile typed questions (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: default_assistant: 0% (0/1) (failed: S01); lock_screen: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); voice_typing: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); auto_predict: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); shortcuts: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); widget: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); share_out: 0% (0/1) (failed: S06); wake_word: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: VoiceKeyboard.kt, Shortcuts.kt, Assist.kt, AskTileService.kt, AskWidgetProvider.kt, src/engine/assistant.ts (phoneLocked). Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    status: needs-device
+    device: 'docs/retest/h2h-gaps-pixel.md: row 3 (surfaces on the Pixel)'
+    evidence:
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Assist.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/AskTileService.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/AskWidgetProvider.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/VoiceKeyboard.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Shortcuts.kt'
+      - 'retest: docs/retest/h2h-gaps-pixel.md'
+    note: 'Checked on main 14 Dec: every surface in the item is built: the assistant gesture (Assist.kt), the lock-screen answers (phoneLocked in assistant.ts), the voice keyboard, the quick tile, the widget, the app shortcuts, share out (the share sheet from an answer, file_action share) and iPhone widgets and App Intents (app-ios-widgets, app-android-shortcuts, app-voice-keyboard). Nothing left to build that is general-purpose and free: Google App Actions / AppFunctions are a Google-gated preview (docs/research/app-actions.md). The emulator rows S01 and S06 failed on 7 Dec and an emulator cannot run the assistant gesture or the lock screen; they are measured in the Pixel run.'
   - id: h2h-gap-car-watch
     req: 'Android Auto and Wear OS (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: android_auto: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); wear_os: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: docs/decisions/0011-android-auto.md (Play has no assistant category: limit), WearRelay.kt (watch app missing). Expected: limit (car) / win (watch). Tables: docs/research/assistant-comparison-tables.md.'
+    status: done
+    evidence:
+      - 'doc: docs/decisions/0011-android-auto.md'
+      - 'doc: docs/decisions/0012-wear-os.md'
+      - 'doc: docs/LIMITS.md'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/WearRelay.kt'
+      - 'test: __tests__/wear-relay-test.ts'
+    note: 'Documented limits, 14 Dec (docs/LIMITS.md, Head-to-head gaps that are limits). Android Auto: Play has no assistant or ask-a-question category and the car app quality rules (PC-1, MF-5, IN-1) close the routes that would work, so the car stays with the car assistant. Wear OS: the phone half is built and tested (WearRelay.kt, wear-relay.ts); the watch app is a second app and release track needing the Wear OS form factor added in the Play Console by the owner, and CI cannot pair a watch to test it (decision 0012). Both rows are limits, not unfinished app work; the phone checks are app-android-auto and app-wear-relay.'
   - id: h2h-gap-voice-camera
     req: 'Continuous voice conversation and continuous live camera (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: voice_chat: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); live_camera: 57% (4/7) (failed: C02, C04, C06); interpreter: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/hands-free.ts, SmartTurn.kt, src/engine/live-camera.ts, Interpreter.kt. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    status: needs-device
+    device: 'docs/retest/h2h-gaps-pixel.md: row 4 (voice chat, interpreter, live camera)'
+    evidence:
+      - 'file: src/engine/hands-free.ts'
+      - 'file: src/engine/live-camera.ts'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/SmartTurn.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Interpreter.kt'
+      - 'retest: docs/retest/h2h-gaps-pixel.md'
+    note: 'Checked on main 14 Dec: continuous voice conversation (hands-free.ts, SmartTurn end-of-turn, voice chat screen), the interpreter (Interpreter.kt, speak each sentence as written) and the live camera (live-camera.ts; look, watch, rebind after the preview, #407) are built, and the camera answers were sped up and made to read signs and cards (#389, #396). The failing C02, C04 and C06 rows were emulator stand-ins (a shared picture, no real camera) from 7 Dec; voice chat and the interpreter cannot run on the emulator. The Pixel run measures them.'
   - id: h2h-gap-create
     req: 'Pictures, edits by description, video (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: image_gen: 7.0/10, 1/1 pass, 47 s (Pixel); emulator 0% (0/1) (Pixel: best other 10.0/10; lost t09-image; emulator failed: X01); video_gen: 0% (0/1) (failed: X03); code: 50% (1/2) (failed: X05); writing: 9.0/10, 1/1 pass, 19 s (Pixel); emulator 100% (3/3) (Pixel: best other 10.0/10; lost t03-write). Files: ImageGen.kt (SDXS-512), PhotoEdit.kt; video: no on-device model that fits a phone (limit). Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
+    status: done
+    evidence:
+      - 'doc: docs/LIMITS.md'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/ImageGen.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/PhotoEdit.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/JsSandbox.kt'
+    note: 'Built: pictures on the phone (SDXS-512, ImageGen.kt; 7.0/10 in 47 s on the Pixel), edits by description (PhotoEdit.kt), writing (9.0/10, emulator 3/3). Documented limits, 14 Dec (docs/LIMITS.md): video generation (no on-device video model fits a phone; X03 0/1; Sidekick says so plainly, make_picture kind video), picture quality against cloud models many times larger, and running Python (the sandbox is JavaScript only: no commercial-safe Python interpreter small enough to ship; X05 1/2 is the model reading the code). No further general-purpose, free, offline work in this item.'
   - id: h2h-gap-home-automation
     req: 'Smart home beyond Home Assistant; notes hand-off; routines and automations by name (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: smart_home: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); run_automations: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); proactive: 0% (0/1) (failed: S22); media: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); health: 0% (0/1) (failed: S31); phone_status: 0% (0/1) (failed: S30). Files: tools smart_home, note, routine, run_automation, play/media, navigate, health, phone_info. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    status: needs-device
+    device: 'docs/retest/h2h-gaps-pixel.md: row 5 (smart home, automations, media, health, phone status)'
+    evidence:
+      - 'doc: docs/LIMITS.md'
+      - 'file: modules/sidekick-native/ios/HomeKit.swift'
+      - 'retest: docs/retest/h2h-gaps-pixel.md'
+      - 'retest: docs/retest/feat-int-home.md'
+    note: 'Checked on main 14 Dec: smart_home (Home Assistant on both phones, HomeKit on iPhone), notes (note tool), routines and automations by name (routine, run_automation), media, health, phone_info are all built; S30 (battery) passes on the emulator. Documented limit (docs/LIMITS.md): Google Home and Alexa need an account and a cloud registration, which the rules rule out. The emulator has no Health Connect data or smart home box, so S31 and S18 to S24 are measured on the Pixel; the proactive reminder offer (S22) is a model behaviour the Pixel run measures before any prompt change is made.'
   - id: h2h-gap-languages
     req: 'Other languages and translation at the bar of the cloud apps (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: multilingual: 0% (0/1) (failed: S25). Files: src/i18n/, translate tool; model limit for rare languages. Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
+    status: needs-device
+    device: 'docs/retest/h2h-gaps-pixel.md: row 6 (Spanish question, translation)'
+    evidence:
+      - 'doc: docs/LIMITS.md'
+      - 'file: src/i18n/language-logic.ts'
+      - 'retest: docs/retest/language-packs.md'
+      - 'retest: docs/retest/h2h-gaps-pixel.md'
+      - 'PR #429'
+      - 'PR #431'
+    note: "Checked on main 14 Dec: the app in the phone's language (src/i18n), translate and the interpreter, offline language packs with sizes, downloads and a travel suggestion (#429), and spoken pack requests routed to translate (#431) are built. Documented limit (docs/LIMITS.md): rare languages are bounded by the on-device chat model, and no larger model fits the Pixel 5. The failing row S25 (a question in Spanish about the time in New York, 7 Dec emulator) is rechecked in the Pixel run."
   - id: h2h-gap-accessibility
     req: 'TalkBack: every control labelled and the whole flow usable (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: accessibility: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/features/** accessibilityLabel, focus order. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    status: needs-device
+    device: 'docs/retest/h2h-gaps-pixel.md: rows 1 and 2 (TalkBack)'
+    evidence:
+      - 'test: __tests__/a11y-touchables-test.ts'
+      - 'file: src/ui/IconButton.tsx'
+      - 'retest: docs/retest/h2h-gaps-pixel.md'
+    note: '14 Dec: a test scans every .tsx in src/ for a Tappable, Pressable or Touchable without an accessibilityRole, or without an accessibilityLabel or text inside, and every IconButton without a label, and keeps layouts from being reversed (screen-reader order stays reading order). It found and fixed four: the message bubble (role), the source chips (label), the dialog and sheet scrims (role). Every Image already carries a label or sits in a labelled control. What a screen reader reads on a real phone, and the order on the main screens, is the DEVICE rows; the Pixel run measures the accessibility row (S27).'
   - id: h2h-gap-offline
     req: 'Everything that can run offline does (open app, day-of-week) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -2214,8 +2259,11 @@ requirements:
     req: 'Time to done on the phone at or below the cloud apps (Pixel median 19.3 s against 9.9 s and 12.1 s) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: 'Rows: Pixel 5 median send-to-settled 19.3 s (Sidekick), 9.9 s (Gemini), 12.1 s (ChatGPT) over 12 tasks; emulator app speed in the tables. Files: model load and decode (modules/sidekick-native LiteRT), tool round trips, permission prompts on first use. Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
+    status: done
+    evidence:
+      - 'doc: docs/LIMITS.md'
+      - 'doc: docs/retest/hw-accel.md'
+    note: 'Documented limit, 14 Dec (docs/LIMITS.md): the Pixel 5 median send-to-settled is 19.3 s against 9.9 s (Gemini) and 12.1 s (ChatGPT) over 12 tasks. A CPU-only phone decodes about 5 to 6 words a second; cloud models on server GPUs are several times faster. What is ours is tuned (model load 4.6 to 6.3 s, first word 1.3 s, 0.15 s from a cached start, the KV cache, instant open, shorter tool round trips) and a phone with a GPU or NPU narrows the gap (hw-accel.md). Not a bug and not fixable without a bigger chip.'
   # ---------------------------------------------------------------- process
   - id: proc-no-rules-for-claude
     req: 'No written rules for Claude in the repo; checkable rules are silent scripts, tests and hooks'
@@ -3624,10 +3672,17 @@ requirements:
     req: 'The volume key works as the shutter in the camera'
     source: '2026-12-10'
     kind: app
-    status: open
+    status: needs-device
+    device: 'docs/retest/feat-camera-volume-shutter.md: rows 2 to 5 (an Android phone and an iPhone)'
     evidence:
-      - 'file: src/features/ask/AskCameraView.tsx'
-    note: 'Not built: React Native has no volume-key event and the native module has no key hook; needs a MainActivity key listener (Android) and a volume observer (iPhone), checked on a phone.'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/VolumeShutter.kt'
+      - 'file: modules/sidekick-native/ios/VolumeShutter.swift'
+      - 'file: plugins/with-volume-shutter.js'
+      - 'test: __tests__/with-volume-shutter-test.ts'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/VolumeShutterTest.kt'
+      - 'retest: docs/retest/feat-camera-volume-shutter.md'
+      - 'flow: camera_volume'
+    note: 'Built 14 Dec; needs a new store build (native change: MainActivity key hook on Android, camera-button interaction on iPhone). Android: the activity offers each key to VolumeShutter, which takes a volume key only while the camera screen is open and ready (not while a photo is in review), so the volume behaves normally everywhere else; a held key is one shot. iPhone: AVCaptureEventInteraction (iOS 17.2+, the API Apple provides for camera apps, so App Store safe); iOS 16.4 to 17.1 watches the output volume instead (no press at the end of the range). The Kotlin logic is unit tested and the emulator flow camera_volume sends KEYCODE_VOLUME_UP; the real keys on a real phone and iPhone are the DEVICE rows.'
   - id: app-overlay-surfaces-standard
     req: 'The other full-screen and overlay surfaces follow the same rules: the moment viewer (photo and video), Erase, the crop screen and the Live camera view have icon buttons with spacing, no overlap and no rows of text buttons'
     source: '2026-12-10'

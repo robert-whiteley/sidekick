@@ -9,8 +9,8 @@ video viewer (moment player), the Erase screen, the crop screen and the Live cam
 
 The layout, the gesture logic, the labels and the review step run in jest
 (`__tests__/camera-ui-test.tsx`) and on the emulator (flow `camera_ui`, screenshots
-`camera_ui_*.png`). A real camera and real fingers are needed for the rest. Volume key as shutter
-is not built (no native key hook; ROADMAP).
+`camera_ui_*.png`). A real camera and real fingers are needed for the rest. The volume key as shutter
+is built (feat-camera-volume-shutter.md).
 
 ## Layout and buttons
 

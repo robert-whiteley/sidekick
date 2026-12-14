@@ -183,6 +183,8 @@ export type SidekickNativeModuleEvents = {
   onWearAsk: (event: { id: string; node: string; text: string }) => void;
   /** Headset / Bluetooth button while media buttons are on. */
   onMediaButton: (event: { action: 'ask' | 'next' | 'previous' }) => void;
+  /** A volume key pressed while the camera screen has them as the shutter. */
+  onVolumeShutter: () => void;
 };
 
 export type UsbCameraEvent = {
