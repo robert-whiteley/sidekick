@@ -2334,7 +2334,31 @@ requirements:
     source: '2026-12-06 (issue #296)'
     kind: process
     status: open
-    note: 'Main checks were fully green at c2e36d9 (run 47770781030, 7 Dec); the newer runs (5bcd176, 42b8069) were still running on 7 Dec, so the issue was left open until the newest run finishes green.'
+    note: 'Issue #439 is the open one. Causes found and fixed on 14 Dec (docs/BENCH.md "Emulator limits and the red heavy checks"); closed once the first main run after the fix is green.'
+  - id: proc-main-checks-green
+    req: 'Every failing job of the latest Main checks and Android emulator checks runs on main is a real bug (fixed), a flaky flow (made robust) or an emulator speed limit (limits that fit the emulator, documented); no test skipped or disabled to get green'
+    source: '2026-12-14'
+    kind: process
+    status: open
+    evidence:
+      - 'PR #498'
+      - 'doc: docs/BENCH.md'
+      - 'test: __tests__/decide-offer-test.ts'
+      - 'test: __tests__/bench-video-test.ts'
+      - 'flow: settings_by_voice'
+      - 'flow: delete_confirm'
+      - 'flow: video_live'
+    note: 'Changed 14 Dec: the recent-things list reaches the sorter only with a reply (settings_by_voice, delete_confirm, qol); video_live rig checks wait for their replay; the video table has emulator limits. Done when the main run after the merge is green.'
+  - id: proc-dependabot-alerts
+    req: 'GitHub reports 21 vulnerabilities on main (13 high): list them, fix what can be fixed safely without breaking the Expo SDK pins, say which changes affect the native build, dismiss nothing'
+    source: '2026-12-14'
+    kind: process
+    status: open
+    evidence:
+      - 'PR #495'
+      - 'file: package.json'
+      - 'file: package-lock.json'
+    note: 'The 13 high (@xmldom/xmldom <= 0.8.14 under @bacons/xcode) and the uuid and low minimatch ones are fixed by overrides and a patch update; this changes the native fingerprint of both platforms (config plugin package files are sources). glob (3) and minimatch (2) moderate under jest, jest-expo and the config plugins need glob 14 and minimatch 11 and stay open.'
 
   # ---------------------------------------------------------------- device tests
   - id: devtest-default-assistant
@@ -4160,6 +4184,83 @@ requirements:
     evidence:
       - 'file: bench/llm/expect.ts'
     note: 'Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
+  - id: ux-input-grows
+    req: 'The text input grows with the text up to a fixed number of lines, then scrolls (all growing text boxes); professional polish throughout'
+    source: '2026-12-14 (owner, screenshot of a wrapped message cut off in the chat field)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/input-height-test.ts'
+      - 'file: src/ui/input-height.ts'
+    device: 'docs/retest/input-grow.md: DEVICE rows'
+    note: 'The cap was 120 px, under two lines at a large system font, so the field looked fixed and cut the first line. Now counted in lines at the phone font scale (6 in the chat, 4 in the docked bar).'
+  - id: ux-chat-polish-grow
+    req: 'Every multiline text box (chat, docked Ask bar, notes, person notes, routines, draft card, sources) takes a real height from its measured text and then scrolls; the box under the chat never stays one line tall with the first line cut off'
+    source: '2026-12-14 (owner: the app must be professional quality; emulator screenshots showed PR 490 still one line tall)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ui-chat-polish-test.ts'
+      - 'test: __tests__/input-height-test.ts'
+      - 'file: src/ui/input-height.ts'
+    device: 'docs/retest/chat-polish.md: DEVICE rows'
+    note: 'A maxHeight alone left the Android field at one line (emulator screenshot, 14 Dec). The field now gets height = measured text + padding, between one line and N lines at the phone font scale; TextField in src/ui does it for every other multiline field.'
+  - id: ux-chat-polish-targets
+    req: 'Small text-only actions in the chat (Undo, Report, queued Send now / Edit / Remove, Earlier conversation) have a 48 dp touch target and wrap at a large font instead of running off the screen'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ui-chat-polish-test.ts'
+      - 'file: src/ui/Tappable.tsx'
+    device: 'docs/retest/chat-polish.md: DEVICE rows'
+    note: 'Tappable gets a target prop; a guard fails a bare text-only Tappable in src/features/ask.'
+  - id: ux-chat-polish-rtl
+    req: 'Chat and shared styles use start and end (never left and right) so they mirror in a right-to-left language'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ui-chat-polish-test.ts'
+    device: 'docs/retest/chat-polish.md: DEVICE rows'
+    note: 'Guard over src/ui and src/features (camera, media timelines and the system-bar insets are physical and listed).'
+  - id: ux-chat-polish-scroll
+    req: 'Blocks that scroll inside the chat (docked answer, live transcript) cap their height in lines at the phone font size and never more than a share of the screen; the chat keeps following its end when the keyboard opens or the box grows'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ui-chat-polish-test.ts'
+      - 'file: src/ui/input-height.ts'
+    device: 'docs/retest/chat-polish.md: DEVICE rows'
+    note: 'No fixed pixel maxHeight in src/features/ask (guard). The portrait-only app has no landscape pass.'
+  - id: ux-chat-polish-emulator
+    req: 'The chat and its text boxes are looked at in screenshots at font scale 1.0, 1.6, 2.0, at 360 dp wide and in the dark theme'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: process
+    status: done
+    evidence:
+      - 'file: scripts/android-emu.sh'
+      - 'doc: docs/retest/chat-polish.md'
+    note: 'Emulator flow chat_polish (by name: -f flows=chat_polish).'
+  - id: ux-chat-polish-contrast
+    req: 'Quiet text (system lines, placeholders, captions) is readable on the light and dark themes: 4.5:1 on the page and on the field'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/bubble-contrast-test.ts'
+      - 'file: src/ui/tokens.ts'
+    note: 'The light faint grey was 3.3:1 on white (placeholder and small notice lines); now 5.0:1. Dark faint raised to 4.6:1 on the raised surface.'
+  - id: ux-chat-polish-dock
+    req: 'A one-time offer (Make Sidekick your assistant) is shown in the chat only; the docked Ask bar on a page shows only what waits for a tap on that page, so it never covers a third of a settings page'
+    source: '2026-12-14 (owner: professional quality; emulator screenshots at font scale 2.0)'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/assistant-offer-test.ts'
+      - 'file: src/features/ask/bar-card.ts'
+    note: 'Notice.offer; isBarCard skips it. The bar answer block scrolls inside a cap in lines at the font size.'
   # ---------------------------------------------------------------- ledger gap pass (14 Dec 2026)
   - id: proc-single-final-message
     req: 'Work to the end and give one message when everything is done and local phone work is needed; no messages in pieces, no approvals asked one by one during the work'
@@ -4236,6 +4337,8 @@ requirements:
       - 'doc: docs/retest/packs-more.md'
     device: 'docs/retest/packs-more.md: 7. 8. 9. 10. 11.'
     note: 'Places search ships (Overture places, optional packs for GB, NL and JP published (other countries build from the same workflow), about 37 MB download and 110 to 120 MB on the phone for GB, NL and JP; offline answer with distance and bearing; online it still hands off to the maps app). Routing is a measured limit, not built: BRouter (MIT) data is 124 MB (Portugal) to 1.3 GB (France) per country, 1.9 GB for the US, plus an on-device Java router, a directions tool and device verification; GraphHopper and Valhalla graphs were not measurable (mirror 404). Revisit with a region cut. Numbers in docs/research/offline-routing.md.'
+    status: open
+    note: 'Large (a native routing engine, per-country packs built in CI); oss-capabilities items 4 and 5. Not started. Needs a pack build workflow and a size decision before it is worth the storage.'
   - id: app-translation-bergamot
     req: 'Fast offline translation packs for the most used language pairs (Bergamot, MPL-2.0, about 10 times faster than Gemma), Gemma kept for the rest'
     source: '2026-12-13T15:49'
@@ -4246,6 +4349,8 @@ requirements:
       - 'doc: docs/retest/packs-more.md'
     device: 'docs/retest/packs-more.md: 12.'
     note: 'Measured: Gemma on a Pixel 5 takes 5.3 s a turn (p90 6.0 s, first words 3.2 s) against a 2 s text target, so the dedicated engine is justified on paper, but it is not built: Bergamot has only a WebAssembly build upstream, the Mozilla model repository is unmaintained and its large files are gone from LFS (HTTP 410), and the interpreter takes control decisions in the same Gemma reply. Stays decided-not-built until the phone row confirms the speed and the models can be hosted; numbers in docs/research/offline-translation.md.'
+    status: open
+    note: 'ADR 0006 held it back: needs a native engine on both platforms and about 40 MB per language. Do it only if the Gemma translation turn proves too slow on a phone (app-interpreter-latency).'
   - id: app-reference-packs-more
     req: 'More offline reference packs beyond Wikipedia openings and the dictionary: Wikivoyage (travel), selected Stack Exchange sites, other-language Wikipedia leads, with attribution and a licence per pack'
     source: '2026-12-13T15:41'
@@ -4259,6 +4364,8 @@ requirements:
       - 'doc: docs/retest/packs-more.md'
     device: 'docs/retest/packs-more.md: 1. 2. 3. 4. 5. 6.'
     note: 'Wikivoyage (English, CC BY-SA 4.0, 43 MB download, 32,370 guides) and Wikipedia in the eight other app languages (top 50,000 openings each, 18 to 24 MB to download, Japanese indexed by character 60 MB) are built in CI, pinned, listed with sizes in Settings, credited in the legal screen and searched by the same look-up. Stack Exchange is not shipped: its terms could not be verified from the build sandbox and its policy on dumps and AI use needs the owner (docs/research/offline-routing.md).'
+    status: open
+    note: 'offline-search.md phase 1; the pack pipeline (scripts/build-encyclopedia.py, app-wikipedia-pack) is the pattern. Not started.'
   - id: app-curated-web-index
     req: 'A curated, openly licensed "reference web" index (government health, docs, open textbooks) searchable offline and refreshed monthly'
     source: '2026-12-13T15:41 (owner: "top 100,000 websites indexed, sync once a day")'

@@ -37,6 +37,11 @@ export type Notice = {
    */
   app?: boolean;
   /**
+   * A one-time offer, nothing waiting on a tap that a page could need: it stays in the chat and is
+   * never docked over the page the person is on (it took a third of every settings page).
+   */
+  offer?: boolean;
+  /**
    * A tool call waiting for the user's tap (approvals.ts): what it reaches, who it goes to, the
    * exact text and the attachments, drawn with a thumbnail each.
    */

@@ -81,7 +81,7 @@ export function VideoReadingRows() {
 const styles = StyleSheet.create({
   pill: {
     position: 'absolute',
-    left: space.sm,
+    start: space.sm,
     bottom: space.sm,
     maxWidth: '70%',
     flexDirection: 'row',

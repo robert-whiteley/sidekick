@@ -33,6 +33,7 @@ export function NoticeItem({ n, theme }: { n: Notice; theme: ChatTheme }) {
         {n.actions.map((a) => (
           <Tappable
             key={a.id}
+            target
             feedback="dim"
             onPress={() => notices.act(n.key, a.id)}
             accessibilityRole="button"
@@ -49,6 +50,7 @@ export function NoticeItem({ n, theme }: { n: Notice; theme: ChatTheme }) {
   if (n.kind === 'info') {
     return (
       <Tappable
+        target={!!(n.href || n.open)}
         feedback="dim"
         onPress={() => {
           if (n.open) void openItem(n.open);
