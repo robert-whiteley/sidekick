@@ -6,6 +6,7 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
+import { errorLabel } from './log';
 import { isMoneyConversion } from '@/web/currency-logic';
 import { askLlm, SHORT_PROMPT_WHEN_COLD, sidePromptCold, sidePromptState } from './llm';
 import {
@@ -182,7 +183,37 @@ export async function decideRequest(
   // Sorted as if no card waited: the card's pass said the request is about something else.
   // [heard]: the heard line, when ignore is offered for this sort.
   const sort = async (previous: { q: string; a: string } | undefined, heard: Heard | undefined) => {
-    const prompt = decidePrompt(
+    const prompt = sortPrompt(previous, heard, true);
+    const ask = (p: string) =>
+      askLlm(p, null, () => {}, {
+        system: cold ? coldSorterSystem(kept) : keptSystem,
+        // One word, or the first word and the comma after it when several things are asked.
+        maxTokens: 6,
+        scratch: true,
+        cacheSystem: !cold,
+        pass: 'sorter',
+      });
+    // The kept prompt fills most of the model's context; a request that brings the last exchange
+    // and the list of recent things can overflow what is left ("Prefill input length exceeds
+    // available state entries (remaining capacity: 371)", Pixel 5, 14 Dec: "delete my to-do"
+    // was answered plainly). It is sorted again on its own words, never dropped to an answer.
+    try {
+      return { text: (await ask(prompt)).text, prompt, ask };
+    } catch (e) {
+      if (!contextFull(e)) throw e;
+      console.log(
+        '[decide] the request did not fit beside the kept prompt; sorted without the last exchange',
+      );
+      const short = sortPrompt(undefined, heard, false);
+      return { text: (await ask(short)).text, prompt: short, ask };
+    }
+  };
+  const sortPrompt = (
+    previous: { q: string; a: string } | undefined,
+    heard: Heard | undefined,
+    withRecent: boolean,
+  ) =>
+    decidePrompt(
       question,
       previous,
       opts.photo,
@@ -200,18 +231,13 @@ export async function decideRequest(
       // went to lookup, "Delete everything from the last hour" to timer: the emulator flows
       // settings_by_voice and delete_confirm, from 8 Dec on). A "that" with no exchange before it
       // (the chat idle for long) is read with the list, as there is no reply pass then.
-      !opts.previous || previous ? opts.recent : undefined,
+      withRecent && (!opts.previous || previous) ? opts.recent : undefined,
     );
-    const ask = (p: string) =>
-      askLlm(p, null, () => {}, {
-        system: cold ? coldSorterSystem(kept) : keptSystem,
-        // One word, or the first word and the comma after it when several things are asked.
-        maxTokens: 6,
-        scratch: true,
-        cacheSystem: !cold,
-        pass: 'sorter',
-      });
-    let { text } = await ask(prompt);
+  const sortWith = async (
+    previous: { q: string; a: string } | undefined,
+    heard: Heard | undefined,
+  ) => {
+    let { text, prompt, ask } = await sort(previous, heard);
     // Read against every tool's name, so a tool that can't act now ("file_action" with no file
     // found) is not taken for another one whose name is in it.
     let picked = parseClassify(text, DECIDE_TOOLS, !!heard && !heard.named);
@@ -285,7 +311,7 @@ export async function decideRequest(
   // A line heard with no name in the reply window: the model has just said whether it replies to
   // the last exchange. A reply is said to Sidekick, so it is sorted as any reply; only a line of
   // its own may turn out to be talk for someone else (ignore).
-  let r = await sort(
+  let r = await sortWith(
     follow ? opts.previous : undefined,
     follow && opts.heard?.reply ? undefined : opts.heard,
   );
@@ -295,7 +321,7 @@ export async function decideRequest(
   // ignored, so the request, the words after the name, is sorted again as a typed one is.
   if (opts.heard && r.several && r.decision.kind !== 'ignore') {
     const first = r.reply;
-    r = await sort(follow ? opts.previous : undefined, undefined);
+    r = await sortWith(follow ? opts.previous : undefined, undefined);
     r.reply = `${first} > ${r.reply}`;
   }
   // "Delete my …" pulls to delete_event whatever the thing is: the model then says what kind of
@@ -333,4 +359,12 @@ export async function decideRequest(
     cold,
     sorter,
   };
+}
+
+/**
+ * The model's context was full: the prompt did not fit beside what is already read in (LiteRT-LM:
+ * "Prefill input length exceeds available state entries").
+ */
+export function contextFull(e: unknown): boolean {
+  return /exceeds available state entries|remaining capacity/i.test(errorLabel(e));
 }
