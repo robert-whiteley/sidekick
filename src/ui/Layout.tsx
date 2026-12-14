@@ -15,6 +15,7 @@ import { t, useLanguage } from '@/i18n';
 import { AppText } from './Text';
 import { makeStyles, useColors } from './theme';
 import { useInsets } from './insets';
+import { useGrowingInput } from './input-height';
 import { radius, space, type } from './tokens';
 
 /** A settings / memory page: title in the header, scrolling themed content. */
@@ -88,12 +89,22 @@ export function Divider() {
 
 /** A themed text field (filled style). */
 export function TextField(
-  props: TextInputProps & { label?: string; containerStyle?: StyleProp<ViewStyle> },
+  props: TextInputProps & {
+    label?: string;
+    containerStyle?: StyleProp<ViewStyle>;
+    /** A multiline field grows with its text up to this many lines, then scrolls. */
+    maxLines?: number;
+  },
 ) {
   const c = useColors();
   const s = useStyles();
   useLanguage();
-  const { label, style, containerStyle, ...rest } = props;
+  const { label, style, containerStyle, maxLines = 8, ...rest } = props;
+  const grow = useGrowingInput({
+    lines: maxLines,
+    lineHeight: type.body.lineHeight,
+    padding: space.md * 2,
+  });
   return (
     <View style={[styles.field, containerStyle]}>
       {label ? (
@@ -109,7 +120,16 @@ export function TextField(
           t(rest.accessibilityLabel ?? label ?? props.placeholder ?? '') || undefined
         }
         placeholder={props.placeholder ? t(props.placeholder) : undefined}
-        style={[s.input, style]}
+        style={[
+          s.input,
+          rest.multiline && { ...grow.style, textAlignVertical: 'top' as const },
+          style,
+        ]}
+        onContentSizeChange={(e) => {
+          if (rest.multiline) grow.onContentSizeChange(e);
+          rest.onContentSizeChange?.(e);
+        }}
+        scrollEnabled={rest.multiline ? true : undefined}
       />
     </View>
   );

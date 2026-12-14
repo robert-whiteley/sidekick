@@ -313,7 +313,12 @@ const st = StyleSheet.create({
   // screen the title was squeezed to nothing and the notes below broke letter by letter.
   bar: { paddingHorizontal: space.sm },
   titleRow: { flexDirection: 'row', alignItems: 'center' },
-  controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', paddingLeft: space.sm },
+  controls: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    paddingStart: space.sm,
+  },
   title: { flex: 1 },
   scroll: { flex: 1 },
   content: { padding: space.lg, gap: space.lg },

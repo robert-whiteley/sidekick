@@ -331,6 +331,7 @@ const Bubble = memo(function Bubble({
       ) : null}
       {!user && m.picture ? (
         <Tappable
+          target
           feedback="dim"
           onPress={() => reportPicture(m.picture!.prompt)}
           accessibilityRole="button"
@@ -445,7 +446,7 @@ const styles = StyleSheet.create({
   },
   fileName: { flexShrink: 1 },
   // The icons line up with the answer's text (each keeps its 48 pt target).
-  actions: { flexDirection: 'row', marginLeft: -space.md, marginTop: -space.sm },
+  actions: { flexDirection: 'row', marginStart: -space.md, marginTop: -space.sm },
   versions: { flexDirection: 'row', alignItems: 'center' },
   mute: { borderWidth: 1, borderRadius: radius.lg, padding: space.xs },
   itemLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },

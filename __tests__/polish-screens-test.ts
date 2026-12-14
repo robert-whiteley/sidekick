@@ -90,13 +90,13 @@ describe('what reaches the screen', () => {
 
 describe('the docked Ask bar on a page', () => {
   it('leaves the assistant offer to the chat (it filled half a small screen)', () => {
-    expect(read('src/features/ask/AskBar.tsx')).toMatch(
-      /isBarCard = \(n: Notice\): boolean =>[\s\S]{0,260}n\.key !== ASSISTANT_OFFER/,
+    expect(read('src/features/ask/bar-card.ts')).toMatch(
+      /isBarCard = \(n: Notice\): boolean =>[\s\S]{0,60}!n\.offer/,
     );
   });
 
-  it('caps the answer area to a third of the screen', () => {
-    expect(read('src/features/ask/AskBar.tsx')).toMatch(/screenHeight \* 0\.33/);
+  it('caps the answer area to part of the screen (the shared scroll cap)', () => {
+    expect(read('src/features/ask/AskBar.tsx')).toMatch(/useScrollCap\(220, 0\.5\)/);
   });
 });
 

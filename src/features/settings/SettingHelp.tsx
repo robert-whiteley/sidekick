@@ -103,7 +103,7 @@ const useStyles = makeStyles((c) => ({
   hint: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    paddingLeft: space.md,
+    paddingStart: space.md,
     borderRadius: radius.md,
     backgroundColor: c.surface,
   },
