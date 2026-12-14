@@ -4660,3 +4660,24 @@ requirements:
       - 'file: scripts/claude-guard.py'
       - 'doc: bench/h2h/PIXEL-PROTOCOL.md'
     note: 'Reverses the earlier rules (leave Do Not Disturb, airplane mode and Wi-Fi alone; only Sidekick may be started; no personal-data queries; rm of phone files asks the owner).'
+  - id: app-lights-end-not-brightness
+    req: 'A request to switch a named light, lamp or room device off or on until a time is the smart-home tool, never screen brightness; brightness needs the screen or display named, or nothing named'
+    source: '2026-12-14 (phone test on b80f74c: a request for named lights with a room until a time went to phone_setting brightness level 0)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/routing-guards-test.ts'
+      - 'file: src/engine/decide-logic.ts'
+      - 'file: src/integrations/setting-end.ts'
+    device: 'docs/retest/fix-lights-wifi-note-1214c.md: 1, 2'
+    note: 'Structural (namesOtherThing in setting-end.ts, used by oneOffStateIsSetting): no phrase list; the sorter and prompts are unchanged, so no decide or fill bench was needed.'
+  - id: app-wifi-end-honest-note
+    req: 'A Wi-Fi (or other switch an app cannot flip) change with an end says it cannot switch it back at that time and offers a reminder, even when the model left the on/off value out'
+    source: '2026-12-14 (phone test on b80f74c: Wi-Fi for an hour opened the panel with no note and no reminder offer)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: src/engine/tools.ts'
+    device: 'docs/retest/fix-lights-wifi-note-1214c.md: 3'
+    note: 'Cause: with on/off missing the control was a plain "open the settings" with no note; the value is now read from the verb by code (phoneSettingByCode) in settingControl.'
