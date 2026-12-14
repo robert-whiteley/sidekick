@@ -581,8 +581,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'reminder',
     // Not for waking me or ringing at a clock time (that is alarm): a weekday "wake me up" became a PM reminder (h2h D06).
-    // Not for a phone setting I want switched, even until a time (do not disturb until 8: h2h D13).
-    desc: 'remind me of something with a notification at a time, or a to-do (if you are to do or tell me something then, that is routine; not a phone setting)',
+    desc: 'remind me of something with a notification at a time, or a to-do (if you are to do or tell me something then, that is routine)',
     kind: 'action',
     args: {
       what: req('what to do'),
@@ -775,7 +774,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'phone_setting',
     desc:
       'only when I want a setting switched or opened: torch, volume, ringer (silent, vibrate), ' +
-      'do not disturb (also until a time), brightness, auto-rotate, screen timeout, Bluetooth or Wi-Fi on or off; or a ' +
+      'do not disturb, brightness, auto-rotate, screen timeout, Bluetooth or Wi-Fi on or off; or a ' +
       'page of the phone’s own settings (airplane mode, hotspot, battery saver, location, ' +
       'display, text size, sound; not the camera or listening)',
     kind: 'action',

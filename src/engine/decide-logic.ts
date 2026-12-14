@@ -615,8 +615,7 @@ const COLD_GLOSS: Record<string, string> = {
   play: 'play music, a podcast or a video',
   media: "pause, skip, stop, jump forward or back seconds, what's playing",
   run_automation: 'run my Shortcuts shortcut or Tasker task',
-  phone_setting:
-    "torch, volume, do not disturb (also until a time), brightness, the phone's settings pages",
+  phone_setting: "torch, volume, do not disturb, brightness, the phone's settings pages",
   phone_info:
     'battery, storage, memory, screen time; is Bluetooth, Wi-Fi or another phone setting on',
   health: 'my sleep, steps, heart rate, workouts',
