@@ -1,0 +1,179 @@
+name: Blind round
+# Cases written by a session that never saw the app (blind/README.md, docs/BLIND-TESTING.md), run
+# through the app's real chat code and the real on-device model, as the expectations bench does
+# (bench/llm/blind.ts, bench/llm/run.sh; the same model download as model-benches.yml). No LLM
+# judges here: the run only records what the app said and did. ADVISORY: what it finds never gates
+# a merge or a release (release.yml only checks that a run exists for the commit: blind-presence).
+#   gh workflow run blind.yml --ref main -f round=2026-12-14 [-f ref=<commit to run the app code of>]
+# Runs: by hand (dispatch) and when a new round of cases is pushed to main (the newest round, on that
+# commit). No schedule, and nothing starts it after a release: the release procedure runs the round
+# first (docs/BLIND-TESTING.md). A push or a dispatch without a round takes the newest real round
+# (not "sample"); a dispatch can name any, "sample" too. `ref` runs the app code of another commit
+# with the cases of the commit the workflow was started on.
+# Trying a change before it is on main: push a branch blind-test/<name> (below).
+# Transcripts: the artefact "blind-transcript-<round>" (30 days) and, kept, blind/runs/<round>-<sha>.json
+# on the branch blind-runs (never main: main's history stays clean). The cases themselves are never
+# printed in a log or summary; cases that need a device are listed by id only.
+on:
+  workflow_dispatch:
+    inputs:
+      round:
+        description: 'Round to run: a file name in blind/cases without .json (empty: the newest)'
+        default: ''
+      ref:
+        description: 'Commit, branch or tag whose app code is run (empty: the one the workflow was started on)'
+        default: ''
+  # A new round pushed to main; also a change to the runner itself (then the newest real round, or
+  # nothing). A branch blind-test/<anything> tries the workflow before it is on main (a workflow
+  # cannot be dispatched from a branch until it is): it runs the round named by a line
+  # `Blind-Round: <round>` in the pushed commit's message, else "sample".
+  push:
+    branches: [main, 'blind-test/**']
+    paths: ['blind/cases/**', 'bench/llm/blind.ts', '.github/workflows/blind.yml']
+permissions:
+  contents: read
+concurrency:
+  group: blind-${{ github.ref }}-${{ inputs.round }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      round: ${{ steps.round.outputs.round }}
+      run: ${{ steps.round.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: round
+        env:
+          ASKED: ${{ inputs.round }}
+          BRANCH: ${{ github.ref_name }}
+          HEAD_MSG: ${{ github.event_name == 'push' && github.event.head_commit.message || '' }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'EOF'
+          import glob, os, re
+          rounds = sorted(os.path.basename(f)[:-5] for f in glob.glob('blind/cases/*.json'))
+          real = [r for r in rounds if r != 'sample' and not r.endswith('-regression')]
+          asked = os.environ.get('ASKED', '').strip()
+          if not asked and os.environ.get('BRANCH', '').startswith('blind-test/'):
+              m = re.search(r'^Blind-Round:[ \t]*(\S+)', os.environ.get('HEAD_MSG', ''), re.M)
+              asked = m.group(1) if m else 'sample'
+          if asked and not re.fullmatch(r'[A-Za-z0-9._-]+', asked):
+              raise SystemExit('::error::round: letters, digits, dot, dash and underscore only')
+          pick = asked or (real[-1] if real else '')
+          run = bool(pick) and pick in rounds
+          if not run:
+              print('::notice::no round of cases to run (sample is only run when asked for)')
+          print('round=' + pick)
+          print('run=' + ('true' if run else 'false'))
+          EOF
+
+  run:
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      ROUND: ${{ needs.plan.outputs.round }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      # The code of another commit is run with the cases of the commit this workflow started on.
+      - name: Cases of the starting commit with that code
+        if: inputs.ref != ''
+        run: |
+          git fetch --quiet origin "$GITHUB_SHA"
+          git checkout "$GITHUB_SHA" -- blind/cases
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: The model, from the app's own list, and LiteRT-LM for Python
+        run: |
+          FILES=llm MANIFEST="$RUNNER_TEMP/manifest.json" npx jest --ci --silent --testMatch '<rootDir>/bench/llm/files.ts'
+          python3 -I bench/llm/fetch.py "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/models"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet litert-lm-api==0.20.0
+      - name: The round
+        env:
+          BLIND_ROUND: ${{ env.ROUND }}
+          ROUNDS: '80' # a turn takes up to four passes in turn (sorter, arguments twice, reply)
+        run: |
+          # jest is silent and the cases are not echoed: only the count lines are printed.
+          if ! PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/run.sh blind \
+            "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out/blind" >"$RUNNER_TEMP/blind.log" 2>&1; then
+            grep -E '^(blind |round [0-9]+:|still pending)' "$RUNNER_TEMP/blind.log" || true
+            echo '::error::the round did not finish (the log is not printed: it can hold case text)'
+            exit 1
+          fi
+          grep -E '^(blind |round [0-9]+:)' "$RUNNER_TEMP/blind.log" || true
+      - name: Transcript
+        if: always()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -s "$RUNNER_TEMP/out/blind/result.json" ] || exit 0
+          mkdir -p transcript
+          sha=$(git rev-parse --short=8 HEAD)
+          python3 scripts/blind-transcript.py "$RUNNER_TEMP/out/blind/result.json" "transcript/$ROUND-$sha.json" \
+            --round "$ROUND" --sha "$(git rev-parse HEAD)" --run-url "$RUN_URL" --trigger "${{ github.event_name }}"
+          {
+            echo "### Blind round $ROUND at $sha (advisory)"
+            echo
+            cat "$RUNNER_TEMP/out/blind/score.txt"
+            echo
+            ids=$(python3 -c "import json,sys; print(', '.join(json.load(open(sys.argv[1]))['needs_device']))" "transcript/$ROUND-$sha.json")
+            echo "Needs the phone (listed for the next local session): ${ids:-none}"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blind-transcript-${{ needs.plan.outputs.round }}
+          path: transcript/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  # Kept on the branch blind-runs, never on main. The default token may write contents; nothing
+  # else in the workflow can.
+  publish:
+    needs: [plan, run]
+    if: always() && needs.run.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: blind-transcript-${{ needs.plan.outputs.round }}
+          path: transcript
+      - name: Commit to blind-runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git init -q kept && cd kept
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            if git ls-remote --exit-code --heads "$url" blind-runs >/dev/null 2>&1; then
+              git fetch -q --depth 1 "$url" blind-runs
+              git checkout -q -B blind-runs FETCH_HEAD
+            else
+              git checkout -q --orphan blind-runs
+              printf 'Transcripts of blind rounds (blind/README.md). Written by .github/workflows/blind.yml; not part of main.\n' > README.txt
+              git add README.txt
+            fi
+            mkdir -p blind/runs
+            cp ../transcript/*.json blind/runs/
+            git add blind/runs
+            git diff --cached --quiet && { echo 'nothing new'; exit 0; }
+            git commit -q -m "Blind round ${{ needs.plan.outputs.round }}: transcripts of run ${GITHUB_RUN_ID}"
+            git push -q "$url" HEAD:blind-runs && break
+            [ "$attempt" = 3 ] && { echo '::error::push to blind-runs failed three times'; exit 1; }
+            sleep $((attempt * 5))
+          done
+          echo "Kept on branch blind-runs: $(ls blind/runs | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"

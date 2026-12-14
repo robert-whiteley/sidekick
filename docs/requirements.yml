@@ -4608,3 +4608,20 @@ requirements:
       - 'file: src/engine/decide-logic.ts'
     device: 'docs/retest/fix-context-full-routing-1214.md: 3, 4'
     note: 'Structural rules in code after the sort (oneOffStateIsSetting, catchUpIsNotifications), not phrase lists and not in the kept prompt; bench numbers in the PR.'
+  - id: proc-blind-testing
+    req: 'Blind testing: cases written by a session that does not know the app, hidden from the sessions that fix things, fresh each round, graded by a separate judge that does not know which app answered, plus a breaker that tries to crash the app. It runs before every release on the commit being released; every finding is fixed (the judge re-runs the same round to confirm), or answered by the owner, or shown a model limit, before shipping. No pass-rate threshold'
+    source: '2026-12-14 (owner: "the AI that writes the test be completely separate from any session / AI that knows what the app does"; "it should automatically be triggered ... Myself or claude will not remember to run it ad-hoc. It probably also shouldn''t require a hard pass"; on whether to ship first and fix later: "why send the work out? it''s like not urgent."; "For my decisions, it should wait for me before shipping")'
+    kind: process
+    status: open
+    evidence:
+      - 'doc: docs/BLIND-TESTING.md'
+      - 'doc: blind/README.md'
+      - 'file: .github/workflows/blind.yml'
+      - 'file: .github/workflows/blind-breaker.yml'
+      - 'file: scripts/blind-presence.mjs'
+      - 'file: scripts/blind-findings.mjs'
+      - 'file: scripts/blind-breaker.sh'
+      - 'file: bench/llm/blind.ts'
+      - 'test: __tests__/blind-presence-test.ts'
+      - 'test: __tests__/claude-guard-test.ts'
+    note: 'Built 14 Dec 2026. No schedule: the release procedure runs the round first; release.yml (job blind) fails unless a blind run exists for the commit (or an older one with no app change since) and blind/findings/<round>.json has no open finding, none malformed and none waiting for the owner. skip_blind is the emergency override; skip_gate does not skip it. Open until the first real round has been written, run, judged and released through.'
