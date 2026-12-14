@@ -5,10 +5,10 @@ name: Offline routing and translation sizes
 #   - BRouter's ready-made routing tiles (brouter.de/brouter/segments4) covering each country
 #   - a real build of one small country's graph with GraphHopper (Apache-2.0) and with Valhalla (MIT)
 #   - the size and licence of Mozilla's Firefox Translations (Bergamot) models for the app's languages
-# Runs on a push to a branch named measure/<anything>; the numbers are in the run summary.
+# Runs on a push to a branch named measure/routing-<anything>; the numbers are in the run summary.
 on:
   push:
-    branches: ['measure/**']
+    branches: ['measure/routing-**']
 permissions:
   contents: read
 jobs:
