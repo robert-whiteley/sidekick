@@ -60,6 +60,14 @@ describe('requestParts', () => {
       requestParts('Compare prices for a Dyson V15 and find me a recipe for roast chicken'),
     ).toBe(2);
   });
+  it('reads past "I need to" and "first" before a thing to do', () => {
+    expect(
+      requestParts(
+        'I need to drop off a parcel on Mill Road, then collect Sam from the station, then get to the airport',
+      ),
+    ).toBe(3);
+    expect(requestParts('First find a hotel in Bath and then book a table for two')).toBe(2);
+  });
   it('counts one for one request, however many nouns it joins', () => {
     expect(requestParts('Find me a hotel and a flight to Rome')).toBe(1);
     expect(requestParts('What is the capital of France')).toBe(0);

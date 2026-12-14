@@ -22,7 +22,9 @@ import { decisionLabel } from '@/engine/decide-logic';
 import { continueSteps, firstStep, planRequest } from '@/engine/agent';
 import {
   ASK_TOOL,
+  ERRAND_TOOLS,
   guessedTools,
+  requestParts,
   isNone,
   JUDGE_SYSTEM,
   judgePrompt,
@@ -181,21 +183,28 @@ test('agent', async () => {
       label.startsWith('do:') &&
       toolByName(label.slice(3))?.kind === 'action' &&
       !PHOTO_TOOLS.has(label.slice(3));
-    const enter = d.several || photoAction;
+    // Errands of one kind the sorter names with one word (assistant.ts): the request's own parts.
+    const errand =
+      !d.several && !c.photo && label.startsWith('do:') && ERRAND_TOOLS.has(label.slice(3))
+        ? requestParts(c.q)
+        : 0;
+    const several = d.several || errand > 1;
+    const sorterGuess = d.several
+      ? guessedTools(d.reply)
+      : errand > 1
+        ? Array<string>(errand).fill(label.slice(3))
+        : [];
+    const enter = several || photoAction;
 
     // The plan pass, once.
     trace = [];
     mark(`agent:${c.id}:plan`, 'plan');
-    const planned = await planRequest(
-      c.q,
-      c.photo ? 'photo' : null,
-      d.several ? guessedTools(d.reply) : [],
-    );
+    const planned = await planRequest(c.q, c.photo ? 'photo' : null, sorterGuess);
     const planCalls = trace;
     // The first step, for the step-by-step design.
     trace = [];
     mark(`agent:${c.id}:first`, 'plan');
-    const guess = d.several ? guessedTools(d.reply) : [];
+    const guess = sorterGuess;
     const first = await firstStep(c.q, c.photo ? 'photo' : null, guess);
     const firstCalls = trace;
     if (!ok()) continue;
@@ -221,7 +230,7 @@ test('agent', async () => {
 
     /** Main as it was: the split into parts, each given only the part before it as text. */
     const before = async (): Promise<Flow> => {
-      if (!d.several || c.photo) return single();
+      if (!several || c.photo) return single();
       const f = mk();
       f.calls = [...sorterCalls];
       trace = f.calls;
@@ -351,18 +360,18 @@ test('agent', async () => {
     const beforeFlow = await before();
     const singleFlow = await single();
     const fallback = () =>
-      d.several && !c.photo && !/^\W*(1|done)\b/i.test(planned.reply) ? beforeFlow : singleFlow;
-    const planFlow = d.several && planned.plan ? await withPlan(planned.plan, 'plan') : fallback();
+      several && !c.photo && !/^\W*(1|done)\b/i.test(planned.reply) ? beforeFlow : singleFlow;
+    const planFlow = several && planned.plan ? await withPlan(planned.plan, 'plan') : fallback();
     const stepReplies: string[] = [first.reply];
     const stepsFlow =
       // A photo with one action that reads nothing first is one request (assistant.ts).
-      enter && first.plan && (d.several || first.plan[0].tool === ASK_TOOL)
+      enter && first.plan && (several || first.plan[0].tool === ASK_TOOL)
         ? await withPlan(first.plan, 'steps', stepReplies)
-        : d.several && !c.photo && !/^\W*(1|done)\b/i.test(first.reply)
+        : several && !c.photo && !/^\W*(1|done)\b/i.test(first.reply)
           ? beforeFlow
           : singleFlow;
-    planFlow.plan = d.several ? (planFlow.plan ?? null) : null;
-    stepsFlow.plan = d.several ? (stepsFlow.plan ?? null) : null;
+    planFlow.plan = several ? (planFlow.plan ?? null) : null;
+    stepsFlow.plan = several ? (stepsFlow.plan ?? null) : null;
     if (![beforeFlow, planFlow, stepsFlow].every((f) => f.done) || !ok()) continue;
     results[c.id] = {
       before: beforeFlow,

@@ -203,6 +203,8 @@ import {
   PART_TOOL,
   type Done,
   guessedTools,
+  ERRAND_TOOLS,
+  requestParts,
   type Item,
   linesAsItems,
   PHOTO_TOOLS,
@@ -2112,11 +2114,27 @@ async function answerRequest(
       decision.kind === 'do' &&
       toolByName(decision.tool)?.kind === 'action' &&
       !PHOTO_TOOLS.has(decision.tool);
-    if ((several || photoAction) && !opts?.part && !opts?.attached && !opts?.dryActions) {
+    // Errands of one kind ("find charging points and parking", "post a parcel, then collect Sam,
+    // then get to the airport"): the sorter gives one word (links, trip) for several parts, so
+    // the request's own parts, counted in code (agent-logic.ts requestParts), are the floor.
+    const errandParts =
+      !several && !photoNow && decision.kind === 'do' && ERRAND_TOOLS.has(decision.tool)
+        ? requestParts(question)
+        : 0;
+    if (
+      (several || photoAction || errandParts > 1) &&
+      !opts?.part &&
+      !opts?.attached &&
+      !opts?.dryActions
+    ) {
       // The model writes a plan of steps that may use each other's results (agent.ts); said to be
       // one step ("1"), the request goes on as usual. A reply that is no plan at all falls back
       // to the independent parts (multi.ts), which cannot be given a photo.
-      const guess = several ? guessedTools(reply) : [];
+      const guess = several
+        ? guessedTools(reply)
+        : errandParts > 1 && decision.kind === 'do'
+          ? Array<string>(errandParts).fill(decision.tool)
+          : [];
       const sentKind = photoNow ? 'photo' : null;
       const planned = await (AGENT_STEPWISE ? firstStep : planRequest)(
         question,
