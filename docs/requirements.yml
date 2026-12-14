@@ -4681,6 +4681,18 @@ requirements:
       - 'file: scripts/claude-guard.py'
       - 'doc: bench/h2h/PIXEL-PROTOCOL.md'
     note: 'Reverses the earlier rules (leave Do Not Disturb, airplane mode and Wi-Fi alone; only Sidekick may be started; no personal-data queries; rm of phone files asks the owner).'
+  - id: app-reply-window-yes-gates
+    req: 'A spoken one-word reply in the reply window after a card is heard even when the VAD drops it, and every gate it can be dropped at leaves a log line'
+    source: '2026-12-14 (phone test on b80f74c, after #526: three spoken "Yes." with the window open left no log line and deleted nothing)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/ListeningTest.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/MicLoop.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Turns.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Voice.kt'
+    device: 'docs/retest/fix-reply-window-yes-1214c.md: 1, 2, 3'
+    note: 'The cause was not found from the code alone; two causes that give exactly this symptom are closed: a VAD (or its Smart Turn cut) that makes no line (SpeechBurst cuts it from the mic by speech probability), and a system-voice sentence that never reports back so speaking() stays true and the line is dropped as echo with no log. Logs now name the gate. JVM tests (SpeechBurst, VoiceStuck) were run with the Kotlin compiler outside Gradle; MicLoop.kt and Voice.kt were not compiled (no Android toolchain).'
   - id: app-lights-end-not-brightness
     req: 'A request to switch a named light, lamp or room device off or on until a time is the smart-home tool, never screen brightness; brightness needs the screen or display named, or nothing named'
     source: '2026-12-14 (phone test on b80f74c: a request for named lights with a room until a time went to phone_setting brightness level 0)'

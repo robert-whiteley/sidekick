@@ -549,6 +549,12 @@ object MicLoop {
     val ownerGate = OwnerBarge()
     var ownerCheck = 0
     val turnEnd = TurnEnd()
+    // Speech in the reply window that the VAD never made a line of is cut from the mic's audio.
+    val burst = SpeechBurst()
+    var wasQuestionMode = false
+    // Where (absolute, as in [heard]) the last line cut by [burst] ended: a VAD line for the same speech is not a second.
+    var burstCutEnd = 0L
+    var burstCut: FloatArray? = null
     // "Still listening": a line that sounded unfinished waits a moment for its rest (TurnGrace).
     val turnHold = TurnHold(SAMPLE_RATE)
     var segTurnP: Float? = null
@@ -639,7 +645,9 @@ object MicLoop {
         }
         if (callInput != conversation && ptt == null) {
           conversation = callInput
+          val reopenAt = System.currentTimeMillis()
           reopen(conversation)
+          Log.i(TAG, "mic recorder opened as ${if (conversation) "call" else "ambient"} input (${System.currentTimeMillis() - reopenAt} ms; audio in that gap is not heard)")
           continue
         }
         val talking = Voice.speaking()
@@ -673,6 +681,10 @@ object MicLoop {
         }
         // A spoken question is coming: after the wake word, or a reply in a conversation.
         val questionMode = ptt == null && (nowMs <= awaitingQuestionUntil || inConversation)
+        if (questionMode != wasQuestionMode) {
+          wasQuestionMode = questionMode
+          Log.i(TAG, "reply window ${if (questionMode) "seen by the mic loop" else "closed for the mic loop"} (talking=$talking, call input=$conversation, speech check=${probVad != null})")
+        }
         val speechP =
           if (probVad != null && ptt == null && (talking || questionMode)) vadFailures.guard(-1f, { Log.w(TAG, "speech check skipped a frame", it) }) { probVad.compute(probWindow.next(samples)) } else -1f
         if (talking && speechP >= 0f && engine != null && !bargedIn) {
@@ -853,9 +865,37 @@ object MicLoop {
           val cut = heard.last(cutMs * (SAMPLE_RATE / 1000))
           if (cut.isNotEmpty()) segs.add((heard.total - cut.size - vadBase) to cut)
         }
+        // Speech heard in the reply window that no line came of (the VAD dropped it, Smart Turn's
+        // verdict never came): found by the speech probability and cut from the mic's audio. The
+        // log says at each step where speech and line part ways.
+        if (questionMode && speechP >= 0f && (!talking || bargedIn)) {
+          val ended = burst.feed(speechP, segs.isNotEmpty())
+          if (burst.began) Log.i(TAG, "reply window: speech began (p=${"%.2f".format(speechP)}, vad speech=${vad.isSpeechDetected()})")
+          if (ended != null) {
+            if (ended.missed) {
+              val ms = minOf(ended.spanMs + TURN_PREROLL_MS, WhisperMel.SECONDS * 1000)
+              val cut = heard.last(ms * (SAMPLE_RATE / 1000))
+              Log.i(TAG, "reply window: ${ended.speechMs} ms of speech ended with no line from the VAD; cut from the mic (${cut.size * 1000L / SAMPLE_RATE} ms)")
+              if (cut.isNotEmpty()) {
+                segs.add((heard.total - cut.size - vadBase) to cut)
+                burstCut = cut
+                burstCutEnd = heard.total
+              }
+            } else {
+              Log.i(TAG, "reply window: ${ended.speechMs} ms of speech ended, ${if (ended.covered) "a line was cut for it" else "too short to be a word (under ${ended.minMs} ms)"}")
+            }
+          }
+        } else {
+          burst.reset()
+        }
         for ((segRel, segSamples) in segs) {
           // The line with a little audio from just before Silero noticed it (its first word).
           val segStart = vadBase + segRel
+          // The VAD's own line for speech already cut by [burst]: not a second line.
+          if (segSamples !== burstCut && segStart < burstCutEnd) {
+            Log.i(TAG, "VAD line for speech already taken from the mic: skipped (${segSamples.size * 1000L / SAMPLE_RATE} ms)")
+            continue
+          }
           val from = PreRoll.start(segStart, lastLineEnd, PreRoll.MS * SAMPLE_RATE / 1000)
           val before = heard.range(from, segStart)
           lastLineEnd = segStart + segSamples.size
@@ -884,6 +924,8 @@ object MicLoop {
               transcribeFirst(Runnable { handleHeldLine(ctx, engine, audio, atMs, held) })
             } else if (own) {
               Log.i(TAG, "own voice dropped (${segSamples.size * 1000L / SAMPLE_RATE} ms)")
+            } else {
+              Log.i(TAG, "line dropped: ended while Sidekick's voice was playing and no one talked over it (${segSamples.size * 1000L / SAMPLE_RATE} ms)")
             }
             continue
           }
