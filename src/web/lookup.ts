@@ -381,7 +381,11 @@ export async function searchWeb(
       opts.deep ? MAX_SOURCES * 3 : MAX_SOURCES,
     );
   const news = interleave([events, gd.slice(0, 2), feedItems]);
-  return mergeSources([news, wiki, ddg, sx], MAX_SOURCES + 2);
+  // A news question is answered from the news. The encyclopedia and web hits for its words are
+  // only a fallback when no news source has anything: beside the headlines they were read instead
+  // ("what's in the news" was answered from the articles on two TV news programmes: Pixel 5,
+  // 14 Dec).
+  return mergeSources(news.length ? [news] : [wiki, ddg, sx], MAX_SOURCES + 2);
 }
 
 /**
