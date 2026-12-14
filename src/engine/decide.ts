@@ -28,6 +28,7 @@ import {
   REPLY_SYSTEM,
   replyPrompt,
   saysSeveral,
+  SORTER_WORDS,
   TURN_TOOLS,
   type Decision,
   type Heard,
@@ -209,6 +210,19 @@ export async function decideRequest(
     if (picked.kind === 'do' && unavailable(picked)) {
       const again = await ask(
         `Not possible now: ${picked.tool}. Choose another word.\n${prompt}`,
+      ).catch(() => null);
+      if (again) {
+        text = again.text;
+        picked = parseClassify(text, DECIDE_TOOLS, !!heard && !heard.named);
+      }
+    }
+    // A word that is no choice the prompt offers (a tool's setting such as "cancel", an op such as
+    // "crop", or the answer itself such as "112") sorted nothing: it falls to a plain answer, which
+    // then talks as if an action had run. Asked once more, with the word named as not a choice.
+    const said = /[a-z_]+/i.exec(text.trim())?.[0]?.toLowerCase() ?? '';
+    if (picked.kind === 'answer' && !picked.memory && said && !SORTER_WORDS.has(said)) {
+      const again = await ask(
+        `"${said}" is not a choice. Reply with one word: a tool's name, or answer.\n${prompt}`,
       ).catch(() => null);
       if (again) {
         text = again.text;

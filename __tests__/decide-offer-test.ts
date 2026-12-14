@@ -508,3 +508,16 @@ test('a pick that cannot act now is asked again with it named, not answered plai
   expect(mockAsk).toHaveBeenCalledTimes(2);
   expect(mockAsk.mock.calls[1][0]).toContain('Not possible now: file_action');
 });
+
+test('a word that is no choice is asked again, naming it; a tool then picked stands', async () => {
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'cancel' }).mockResolvedValueOnce({ text: 'timer' });
+  const d = (await decideRequest('Cancel the timer', {})).decision;
+  expect(d).toEqual({ kind: 'do', tool: 'timer' });
+  expect(mockAsk.mock.calls[1][0]).toMatch(/^"cancel" is not a choice/);
+  // The offered words are not asked again.
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'answer' });
+  expect((await decideRequest('Hello', {})).decision).toEqual({ kind: 'answer' });
+  expect(mockAsk).toHaveBeenCalledTimes(1);
+});
