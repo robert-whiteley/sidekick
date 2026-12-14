@@ -619,7 +619,7 @@ export const TOOLS: ToolSpec[] = [
     // todo_list or delete_event sent reminder deletes to the calendar instead, and "; list or
     // delete them" after the line cost 3 of the 202 (30 Nov). Setting one up and deleting wait
     // for a card (routines-tool.ts).
-    desc: 'my routines: you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, read out messages from someone), or show or delete them',
+    desc: 'my routines: you carry out an instruction for me later, again and again, or when something arrives or happens (e.g. tell me the weather every morning, read out messages from someone, when a notification arrives, when I get somewhere), or show or delete them',
     kind: 'action',
     args: {
       do: oneOf(['add', 'show', 'delete'], true),

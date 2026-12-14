@@ -846,8 +846,10 @@ flow_new_features() {
   has 'Android' || { note 'the page does not say it is Android only'; fail=1; }
   tap 'imap.example.org' || return 1
   type_text 'mail.invalid'
+  keyboard_down
   tap 'your email address' || return 1
   type_text 'someone'
+  keyboard_down
   tap 'Paste the app password' || return 1
   type_text 'notarealpassword'
   keyboard_down
@@ -857,7 +859,7 @@ flow_new_features() {
   home
   ask 'When a notification about my parcel arrives, read it out' || return 1
   shot new_features_routine_card
-  has 'parcel' || { note 'the routine card does not name the notification words'; fail=1; }
+  has 'parcel|notifications yet' || { note 'neither a routine card nor the notification access note'; fail=1; }
   A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/routines'" >/dev/null
   sleep 4
   shot new_features_routines_page

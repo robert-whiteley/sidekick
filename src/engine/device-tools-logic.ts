@@ -121,7 +121,7 @@ export const VOICE_TOOL: ToolSpec = {
  */
 export const RECEIPT_TOOL: ToolSpec = {
   name: 'receipt_rows',
-  desc: 'read the receipt in the photo and add its date, shop, items and total as a row in a spreadsheet of mine (not a new file of the photo, not only reading it out)',
+  desc: 'when I ask to add, put or log the receipt in the photo in a spreadsheet of mine: its date, shop, items and total become a row (not a question about it, not a new file)',
   kind: 'action',
   args: {
     sheet: {
@@ -139,7 +139,7 @@ export const RECEIPT_TOOL: ToolSpec = {
  */
 export const MAIL_TOOL: ToolSpec = {
   name: 'mailbox',
-  desc: 'my own email inbox: read the newest mail, search it, read one message, or write a draft reply or new mail (not sending an email now)',
+  desc: 'my own email inbox (mail, not texts): read the newest or unread email, search it, read one email, or write an email draft (not sending now)',
   kind: 'action',
   args: {
     do: {

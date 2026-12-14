@@ -609,7 +609,8 @@ const COLD_GLOSS: Record<string, string> = {
   event: 'add an appointment to my calendar',
   reminder: 'remind me at a time, or a to-do',
   todo_list: 'my to-do and reminders list: read, add, tick off, change or delete one',
-  routine: 'you tell me or do something for me at a time, or again and again; my routines',
+  routine:
+    'you tell me or do something for me at a time, again and again, or when a message, notification or place happens; my routines',
   alarm: 'alarm clock at a clock time (wake me), or turn alarms off',
   timer: 'countdown timer for a length of time; cancel my timers',
   navigate: 'directions',
