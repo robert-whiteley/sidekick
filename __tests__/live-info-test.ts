@@ -130,6 +130,13 @@ describe('offline tools', () => {
     );
     const none = holidaysTool({ country: 'Japan' }, now);
     expect(none.kind === 'reply' && none.text).toContain("don't have the public holidays of Japan");
+    // "here" was never said: the model's word for the phone's own country.
+    const here = holidaysTool({ country: 'here' }, now, 'when is the next bank holiday?');
+    expect(here.kind === 'reply' && here.text).toContain('Christmas Day: Friday 25 December 2026');
+    const japan = holidaysTool({ country: 'Japan' }, now, 'holidays in Japan?');
+    expect(japan.kind === 'reply' && japan.text).toContain(
+      "don't have the public holidays of Japan",
+    );
   });
 
   it('sun and moon: a place is needed for the sun, not the moon', () => {

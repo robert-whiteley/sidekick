@@ -473,3 +473,17 @@ export function motionText(fixes: Fix[], t: number): string | null {
   const heading = dist >= HEADING_MIN_M ? `, heading ${bearingWord(a, b)}` : '';
   return `about ${kmh} km/h${heading}`;
 }
+
+/** Whether every word of `name` is a whole word of `text` (case and accents ignored). */
+export function wordsIn(name: string, text: string): boolean {
+  const words = (x: string) =>
+    x
+      .normalize('NFKD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean);
+  const have = new Set(words(text));
+  const want = words(name);
+  return want.length > 0 && want.every((w) => have.has(w));
+}

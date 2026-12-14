@@ -129,14 +129,14 @@ object MicLoop {
   @Volatile private var ownerVerdict: Triple<Int, Boolean, Boolean>? = null
   @Volatile private var smartTurnFailed = false
 
-  /** Shorter segments are skipped (the VAD's own minimum is ~0.41 s, so this only drops blips). */
+  /** Shorter segments are skipped (the VAD's own minimum is [TurnEnd.VAD_MIN_SPEECH_SEC] and drops blips without a line; a line of 0.15 s to 0.4 s reaches here and is logged). */
   private const val MIN_TRANSCRIBE_SEC = 0.4f
   /**
    * A likely question (after the wake word, or in the follow-up window) is kept down to this: a
    * one-word reply ("Yes.") can be shorter than [MIN_TRANSCRIBE_SEC]. Its audio is padded for
    * speech-to-text ([SttPad]).
    */
-  private const val MIN_QUESTION_SEC = 0.25f
+  private const val MIN_QUESTION_SEC = 0.15f
   /** Whose conversation it is, for short replies in the follow-up window (OwnerReply). */
   private val ownerReply = OwnerReply()
   /**
@@ -541,7 +541,7 @@ object MicLoop {
     // Raised only after the models are loaded: ONNX Runtime's worker threads are created at load
     // and inherit the creating thread's priority, and speech-to-text must not compete with the mic.
     Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-    val vad = engine?.newVad()
+    val vad = engine?.newVad(minSpeechSec = TurnEnd.VAD_MIN_SPEECH_SEC)
     // Separate VAD for per-chunk speech probability: talking over Sidekick, and Smart Turn's pauses.
     val probVad = engine?.newVad()
     val probWindow = SileroWindow()

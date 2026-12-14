@@ -107,8 +107,31 @@ describe('blind presence check', () => {
         { id: 'd', status: 'model-limit', evidence: ['r'] },
       ]);
       expect(call(`Object.values(l.classify(${list})).map((x) => x.length)`)).toEqual([
-        1, 1, 1, 1, 0, 0,
+        1, 1, 1, 1, 0, 0, 0,
       ]);
+    });
+
+    it('a theme tally never blocks; a raised feature candidate waits for the owner; counts add up across rounds', () => {
+      const list = JSON.stringify([
+        { round: 'r1', kind: 'theme-tally', theme: 'labels', count: 1 },
+        { round: 'r2', kind: 'theme-tally', theme: 'labels', count: 2 },
+        {
+          round: 'r2',
+          id: 'c',
+          kind: 'feature-candidate',
+          theme: 'labels',
+          count: 2,
+          status: 'open',
+          needs_owner: 'feature',
+        },
+      ]);
+      expect(call(`l.blocking(l.classify(${list}))`)).toBe(1);
+      expect(call(`l.themes(${list})`)).toEqual([
+        { theme: 'labels', count: 3, rounds: 2, raised: true, owner: false },
+      ]);
+      expect(
+        call(`l.blocking(l.classify(${JSON.stringify([{ kind: 'theme-tally', theme: 't' }])}))`),
+      ).toBe(0);
     });
   });
 });

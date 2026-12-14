@@ -1,5 +1,6 @@
 // Prints the open blind findings (blind/findings/*.json, written by the judge), grouped as:
-// fix now, waiting for owner (tradeoff), waiting for owner (feature), model limit awaiting owner.
+// fix now, waiting for owner (tradeoff), waiting for owner (feature), feature candidates (out of scope
+// today, with how often each theme came up), model limit awaiting owner.
 // Findings are paraphrases: no case text, so any session may read them.
 //
 //   node scripts/blind-findings.mjs               every round's open findings
@@ -11,7 +12,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { blocking, classify, render } from './blind-lib.mjs';
+import { blocking, classify, render, themes } from './blind-lib.mjs';
 
 export function load(dir, round) {
   const all = [];
@@ -32,7 +33,8 @@ function main() {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const args = process.argv.slice(2);
   const round = args.includes('--round') ? args[args.indexOf('--round') + 1] : undefined;
-  const g = classify(load(join(root, 'blind', 'findings'), round));
+  const all = load(join(root, 'blind', 'findings'), round);
+  const g = classify(all);
   const n = blocking(g);
   if (args.includes('--brief')) {
     if (n)
@@ -41,8 +43,10 @@ function main() {
       );
     return;
   }
-  if (!n) return console.log('No open blind findings.');
-  console.log(render(g).join('\n'));
+  const seen = themes(all).filter((x) => !x.raised);
+  if (!n && !seen.length) return console.log('No open blind findings.');
+  if (!n) console.log('No open blind findings.');
+  console.log(render(g, all).join('\n'));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

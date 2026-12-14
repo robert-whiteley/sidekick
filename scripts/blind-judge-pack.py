@@ -49,7 +49,7 @@ for c in cases:
     for n, tr in apps.items():
         rec = next((x for x in tr['cases'] if x['id'] == c['id']), None)
         answers[letters[n]] = clean(rec, n) if rec else {'status': 'not run'}
-    packed.append({'id': c['id'], 'category': c['category'], 'setup': c.get('setup', ''),
+    packed.append({'id': c['id'], 'category': c['category'], 'kind': c.get('kind', ''), 'setup': c.get('setup', ''),
                    'turns': c['turns'], 'good': c['good'], 'answers': dict(sorted(answers.items()))})
 os.makedirs(out, exist_ok=True)
 json.dump({'cases': packed}, open(os.path.join(out, 'judge-input.json'), 'w', encoding='utf8'), indent=1, ensure_ascii=False)

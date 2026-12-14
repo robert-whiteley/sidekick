@@ -385,43 +385,19 @@ def check_phone_shell(w):
     text = ' '.join(args)
     if p == 'input':
         deny('Phone input goes through scripts/phone-input.sh (checks Sidekick is in front first).')
-    if p == 'pm' and args and args[0] in ('clear', 'uninstall', 'disable', 'disable-user', 'hide', 'suspend'):
-        deny('Never clear, uninstall or disable apps on the test phone.')
-    if p == 'svc' and re.search(r'(wifi|data|bluetooth)\s+disable', text):
-        deny('Never turn Wi-Fi/data off (kills adb). Offline tests: block only Sidekick '
-             '(cmd connectivity set-package-networking-enabled false ' + APP + ').')
-    if p == 'cmd':
-        if re.search(r'^wifi\s+set-wifi-enabled\s+disabled|^connectivity\s+airplane-mode\s+enable', text):
-            deny('Never turn Wi-Fi off or airplane mode on (kills adb). Block only Sidekick instead.')
-        if re.search(r'^connectivity\s+set-package-networking-enabled\s+\w+\s+(\S+)', text):
-            pkg = re.search(r'set-package-networking-enabled\s+\w+\s+(\S+)', text).group(1)
-            if pkg != APP:
-                deny('Only Sidekick\'s own networking may be switched off.')
-        if re.match(r'^(notification|statusbar)\b', text):
-            deny('Leave notifications, Do Not Disturb and the status bar alone.')
-    if p == 'settings' and args[:1] == ['put']:
-        if re.search(r'airplane_mode_on|wifi_on|zen_mode|mobile_data|bluetooth_on', text):
-            deny('Leave airplane mode, Wi-Fi, data and Do Not Disturb as they are.')
-    if p == 'content' or PERSONAL_URIS.search(text):
-        deny('Never read personal data on the phone (messages, contacts, photos, calendars).')
+    # The test phone is a dedicated, factory-reset development phone (owner, 14 Dec 2026: "It's a
+    # development phone. I factory reset it specifically for the app to be developed and tested on").
+    # Only two things stay off limits: wiping Sidekick (it holds the models and test state) and
+    # reaching real people (calls, texts). Settings, Do Not Disturb, Wi-Fi, other apps, share
+    # intents and phone files are all fair game; restore what you change.
+    if p == 'pm' and args and args[0] in ('clear', 'uninstall', 'disable', 'disable-user', 'hide', 'suspend') \
+            and APP in text:
+        deny('Never clear, uninstall or disable Sidekick on the test phone (it holds models and test state).')
     if p == 'am' and args and args[0] in ('start', 'start-activity', 'startservice', 'start-foreground-service', 'broadcast'):
-        if re.search(r'android\.intent\.action\.(SEND|SENDTO|SEND_MULTIPLE|CALL|DIAL|VIEW)\b', text) \
+        if re.search(r'android\.intent\.action\.(SENDTO|CALL)\b', text) \
                 and APP not in text and not re.search(r'(^|\s)-d\s+[\'"]?sidekick:', text) \
                 and not (BLANK_SMS.search(text) and not re.search(r'\s--?e[sila]*\s|address', text)):
-            deny('Never send, draft, call or open things outside Sidekick from adb.')
-        comps = re.findall(r'(?:^|\s)-n\s+(\S+)', text) + re.findall(r'(?:^|\s)-p\s+(\S+)', text)
-        for c in comps:
-            if not c.startswith(APP):
-                deny('Only Sidekick may be started on the test phone.')
-    if p == 'monkey':
-        m = re.search(r'-p\s+(\S+)', text)
-        if not m or m.group(1) != APP:
-            deny('monkey only with -p ' + APP + '.')
-    if p == 'rm':
-        for t in [a for a in args if not a.startswith('-')]:
-            if not (t.startswith('/data/local/tmp/') or re.search(r'(^|/)(sk[_-]|sidekick)', t, re.I)):
-                ask(f'Deletes {t} on the phone: only test files Sidekick agents made (sk_*, '
-                    f'/data/local/tmp). Owner\'s OK needed.')
+            deny('Never text or call real people from the test phone (share intents and other apps are fine).')
 
 
 BYPASS_ENV = re.compile(r'^(HUSKY(_SKIP_HOOKS)?=(0|1)|SKIP_HOOKS=|SKIP_SIMPLE_GIT_HOOKS=|'
