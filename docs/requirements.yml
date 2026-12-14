@@ -1488,6 +1488,17 @@ requirements:
       - 'file: src/engine/photo-ocr.ts'
     device: 'docs/retest/fix-look-ocr-1214b.md: 1, 2, 3'
     note: 'Cause found in code: the sorter starts the read of the frame (camera-view.ts) and the answer took that read as it was, a failed one included (it was swallowed without a log), so the answer had no text in 4 ms. Not proven to be the only cause of the phone failure: the picture model saw the same frame and also found no sign, so the frame itself may be small (ring frames are 768 px) or off; the new [ocr] line (frame size, lines, characters) settles it on the next run.'
+  - id: app-camera-look-split
+    req: 'A camera question about now is a tool with no arguments, so the sorter carries the now-or-earlier signal and the camera answer does not wait for an argument pass'
+    source: '2026-12-14 (phone test on 086628c after PR #502: args 11 to 13 s, total 33 to 43 s, against 10 s and 28 s; owner: no word lists)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'test: __tests__/decide-offer-test.ts'
+      - 'file: src/engine/tools-logic.ts'
+    device: 'docs/retest/fix-look-split-1214b.md: 1, 2, 3, 4'
+    note: 'look_now (no arguments, so fillTool skips the pass) and look (earlier, with arguments). The decide, multi and limits benches count look_now as do:look (one route: the camera); the fill bench is unchanged by construction (fill of look unchanged). Estimate: args 11 to 13 s to 0 for questions about now, total 33 to 43 s to about 21 to 31 s; recall unchanged. Bench numbers in the PR. Not measured on a phone.'
   - id: app-vid-recall
     req: 'Instant recall of anything seen with the photo or clip of the moment ("where did I leave my keys", when last seen, how many, what a sign said)'
     source: '2026-12-05T18:53:52Z'

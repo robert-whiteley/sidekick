@@ -352,7 +352,7 @@ export const CAN_DO: GuideAbility[] = [
     says:
       'with the live camera on: say what it sees now, watch for something and say when it ' +
       'appears, and change its frame rate and detail',
-    tools: ['look', 'watch', 'stop_watching', 'list_watches'],
+    tools: ['look_now', 'look', 'watch', 'stop_watching', 'list_watches'],
     ios:
       'with the live camera on and Sidekick open: say what it sees now, and watch for ' +
       'something and say when it appears',
