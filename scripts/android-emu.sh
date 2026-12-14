@@ -219,7 +219,7 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
   language_packs sandbox knowledge_packs)
 # language_packs is in the default list (the search group): no model needed.
-# Only by name (not in the default list): media_edit, backup, interp_turns, photo_referent, expect_chat, expect_tick,
+# Only by name (not in the default list): chat_polish, media_edit, backup, interp_turns, photo_referent, expect_chat, expect_tick,
 # expect_home, expect_textsize, live_info, new_features, screen_text, agent, downloads, tasks, tasks_limits, tasks_concurrency, capture_inbox.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
@@ -1197,6 +1197,94 @@ flow_camera_ui() {
     note 'camera: no review after the shutter (the emulator may give no picture)'
   fi
   tap '^Close camera$' || fail=1
+  return $fail
+}
+
+# chat_polish: the chat and the text boxes at a large font, a narrow screen and sideways (owner,
+# 14 Dec: "professional quality"): screenshots of each state for a person to look at, and the checks
+# that need no model. Settings are put back at the end. Run by name: `-f flows=chat_polish`.
+POLISH_LONG='This is a long question that wraps onto several lines so the box has to grow and then scroll when it gets too tall, with a link https://example.com/a/very/long/path/that/has/no/break/points/at/all/0123456789012345678901234567890123456789 and Supercalifragilisticexpialidocious_Pneumonoultramicroscopicsilicovolcanoconiosis words'
+polish_env() { # <font scale> <size WxH or reset> <density or reset> <rotation 0|1>
+  A shell settings put system font_scale "$1"
+  if [ "$2" = reset ]; then A shell wm size reset; else A shell wm size "$2"; fi
+  if [ "$3" = reset ]; then A shell wm density reset; else A shell wm density "$3"; fi
+  A shell settings put system accelerometer_rotation 0
+  A shell settings put system user_rotation "$4"
+  sleep 3
+  A shell am force-stop "$PKG"
+  A shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
+  wait_for '^More$' 90 || return 1
+  sleep 2
+}
+polish_pass() { # <tag>: the chat empty, with a long text typed (keyboard up), then the pages
+  local tag=$1 fail=0
+  shot "polish_${tag}_home"
+  texts >"$LOGS/polish_${tag}_home.txt" 2>/dev/null
+  # The box by its label; at a large font (or while the model loads) a read can miss it: try
+  # again, then tap where it sits (the bottom of the screen, above the buttons).
+  tap_field || { sleep 3; tap_field; } || {
+    note "polish $tag: no question box by its label, tapping where it sits"
+    A shell input tap "$(A shell wm size | grep -aoE '[0-9]+x[0-9]+' | tail -1 | awk -F x '{print int($1/2), int($2*0.84)}')"
+  }
+  sleep 1
+  type_text "$POLISH_LONG"
+  # The emulator is busy with the model: keys keep arriving for a few seconds.
+  sleep 40
+  shot "polish_${tag}_typing"
+  # The Send button must stay on screen however tall the box grows.
+  has '^Send$' || { note "polish $tag: Send is off the screen with a long text"; fail=1; }
+  # An unsent draft is kept across restarts: empty the box (cursor to the end, then Delete many
+  # times in one command) so the next pass starts clean, after the shot of it shrinking back.
+  A shell input keyevent KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq 1 200))
+  sleep 2
+  shot "polish_${tag}_half"
+  A shell input keyevent KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq 1 200))
+  sleep 2
+  shot "polish_${tag}_cleared"
+  A shell input keyevent KEYCODE_BACK
+  sleep 1
+  shot "polish_${tag}_typed_nokb"
+  for p in memory settings/connections settings/routines; do
+    A shell "am start -a android.intent.action.VIEW -d 'sidekick://$p'" >/dev/null
+    sleep 4
+    shot "polish_${tag}_${p//\//-}"
+  done
+  # A multiline note box on the Memory page grows with the text and then scrolls.
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory'" >/dev/null
+  sleep 3
+  tap '^Notes$' >/dev/null
+  sleep 2
+  if tap '^Write a note$'; then
+    sleep 1
+    type_text "$POLISH_LONG $POLISH_LONG"
+    sleep 45
+    shot "polish_${tag}_note_typing"
+    has '^Save$' || { note "polish $tag: the note's Save button is off the screen"; fail=1; }
+    A shell input keyevent KEYCODE_BACK
+  fi
+  home >/dev/null 2>&1 || true
+  return $fail
+}
+flow_chat_polish() {
+  local fail=0
+  A shell pm grant "$PKG" android.permission.RECORD_AUDIO >/dev/null 2>&1
+  A shell pm grant "$PKG" android.permission.CAMERA >/dev/null 2>&1
+  polish_env 1.0 reset reset 0 && polish_pass normal || fail=1
+  polish_env 1.6 reset reset 0 && polish_pass font16 || fail=1
+  polish_env 2.0 reset reset 0 && polish_pass font20 || fail=1
+  # 360 dp wide: 720x1440 at 320 dpi, with the font at 1.3.
+  polish_env 1.3 720x1440 320 0 && polish_pass narrow || fail=1
+  # The app is portrait only (app.json), so there is no sideways pass. Dark theme instead.
+  A shell cmd uimode night yes
+  polish_env 1.0 reset reset 0 && polish_pass dark || fail=1
+  A shell cmd uimode night no
+  polish_env 1.0 reset reset 0 || fail=1
+  # Voice chat and the camera at a large font.
+  polish_env 1.6 reset reset 0 || fail=1
+  tap '^Voice chat$' && { sleep 8; shot polish_font16_voice; tap '^Stop voice chat$' >/dev/null; sleep 2; }
+  tap '^Camera$' && { wait_for '^Take photo$' 30 && { sleep 3; shot polish_font16_camera; }; tap '^Close camera$' >/dev/null; }
+  polish_env 1.0 reset reset 0 || true
+  A shell settings put system accelerometer_rotation 1
   return $fail
 }
 

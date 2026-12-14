@@ -126,7 +126,7 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
         : [STATUS[d.status], d.note].filter(Boolean).join(': ');
 
   return (
-    <View style={[styles.card, { borderColor: theme.faint }]}>
+    <View style={[styles.card, { borderColor: theme.border }]}>
       <AppText variant="bodyStrong" style={{ color: theme.text }}>
         {d.title}
       </AppText>
