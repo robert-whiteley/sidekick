@@ -2382,7 +2382,31 @@ requirements:
     source: '2026-12-06 (issue #296)'
     kind: process
     status: open
-    note: 'Main checks were fully green at c2e36d9 (run 47770781030, 7 Dec); the newer runs (5bcd176, 42b8069) were still running on 7 Dec, so the issue was left open until the newest run finishes green.'
+    note: 'Issue #439 is the open one. Causes found and fixed on 14 Dec (docs/BENCH.md "Emulator limits and the red heavy checks"); closed once the first main run after the fix is green.'
+  - id: proc-main-checks-green
+    req: 'Every failing job of the latest Main checks and Android emulator checks runs on main is a real bug (fixed), a flaky flow (made robust) or an emulator speed limit (limits that fit the emulator, documented); no test skipped or disabled to get green'
+    source: '2026-12-14'
+    kind: process
+    status: open
+    evidence:
+      - 'PR #498'
+      - 'doc: docs/BENCH.md'
+      - 'test: __tests__/decide-offer-test.ts'
+      - 'test: __tests__/bench-video-test.ts'
+      - 'flow: settings_by_voice'
+      - 'flow: delete_confirm'
+      - 'flow: video_live'
+    note: 'Changed 14 Dec: the recent-things list reaches the sorter only with a reply (settings_by_voice, delete_confirm, qol); video_live rig checks wait for their replay; the video table has emulator limits. Done when the main run after the merge is green.'
+  - id: proc-dependabot-alerts
+    req: 'GitHub reports 21 vulnerabilities on main (13 high): list them, fix what can be fixed safely without breaking the Expo SDK pins, say which changes affect the native build, dismiss nothing'
+    source: '2026-12-14'
+    kind: process
+    status: open
+    evidence:
+      - 'PR #495'
+      - 'file: package.json'
+      - 'file: package-lock.json'
+    note: 'The 13 high (@xmldom/xmldom <= 0.8.14 under @bacons/xcode) and the uuid and low minimatch ones are fixed by overrides and a patch update; this changes the native fingerprint of both platforms (config plugin package files are sources). glob (3) and minimatch (2) moderate under jest, jest-expo and the config plugins need glob 14 and minimatch 11 and stay open.'
 
   # ---------------------------------------------------------------- device tests
   - id: devtest-default-assistant
@@ -4215,3 +4239,185 @@ requirements:
     evidence:
       - 'file: bench/llm/expect.ts'
     note: 'Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
+  - id: ux-input-grows
+    req: 'The text input grows with the text up to a fixed number of lines, then scrolls (all growing text boxes); professional polish throughout'
+    source: '2026-12-14 (owner, screenshot of a wrapped message cut off in the chat field)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/input-height-test.ts'
+      - 'file: src/ui/input-height.ts'
+    device: 'docs/retest/input-grow.md: DEVICE rows'
+    note: 'The cap was 120 px, under two lines at a large system font, so the field looked fixed and cut the first line. Now counted in lines at the phone font scale (6 in the chat, 4 in the docked bar).'
+  - id: ux-chat-polish-grow
+    req: 'Every multiline text box (chat, docked Ask bar, notes, person notes, routines, draft card, sources) takes a real height from its measured text and then scrolls; the box under the chat never stays one line tall with the first line cut off'
+    source: '2026-12-14 (owner: the app must be professional quality; emulator screenshots showed PR 490 still one line tall)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ui-chat-polish-test.ts'
+      - 'test: __tests__/input-height-test.ts'
+      - 'file: src/ui/input-height.ts'
+    device: 'docs/retest/chat-polish.md: DEVICE rows'
+    note: 'A maxHeight alone left the Android field at one line (emulator screenshot, 14 Dec). The field now gets height = measured text + padding, between one line and N lines at the phone font scale; TextField in src/ui does it for every other multiline field.'
+  - id: ux-chat-polish-targets
+    req: 'Small text-only actions in the chat (Undo, Report, queued Send now / Edit / Remove, Earlier conversation) have a 48 dp touch target and wrap at a large font instead of running off the screen'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ui-chat-polish-test.ts'
+      - 'file: src/ui/Tappable.tsx'
+    device: 'docs/retest/chat-polish.md: DEVICE rows'
+    note: 'Tappable gets a target prop; a guard fails a bare text-only Tappable in src/features/ask.'
+  - id: ux-chat-polish-rtl
+    req: 'Chat and shared styles use start and end (never left and right) so they mirror in a right-to-left language'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ui-chat-polish-test.ts'
+    device: 'docs/retest/chat-polish.md: DEVICE rows'
+    note: 'Guard over src/ui and src/features (camera, media timelines and the system-bar insets are physical and listed).'
+  - id: ux-chat-polish-scroll
+    req: 'Blocks that scroll inside the chat (docked answer, live transcript) cap their height in lines at the phone font size and never more than a share of the screen; the chat keeps following its end when the keyboard opens or the box grows'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ui-chat-polish-test.ts'
+      - 'file: src/ui/input-height.ts'
+    device: 'docs/retest/chat-polish.md: DEVICE rows'
+    note: 'No fixed pixel maxHeight in src/features/ask (guard). The portrait-only app has no landscape pass.'
+  - id: ux-chat-polish-emulator
+    req: 'The chat and its text boxes are looked at in screenshots at font scale 1.0, 1.6, 2.0, at 360 dp wide and in the dark theme'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: process
+    status: done
+    evidence:
+      - 'file: scripts/android-emu.sh'
+      - 'doc: docs/retest/chat-polish.md'
+    note: 'Emulator flow chat_polish (by name: -f flows=chat_polish).'
+  - id: ux-chat-polish-contrast
+    req: 'Quiet text (system lines, placeholders, captions) is readable on the light and dark themes: 4.5:1 on the page and on the field'
+    source: '2026-12-14 (owner: professional quality)'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/bubble-contrast-test.ts'
+      - 'file: src/ui/tokens.ts'
+    note: 'The light faint grey was 3.3:1 on white (placeholder and small notice lines); now 5.0:1. Dark faint raised to 4.6:1 on the raised surface.'
+  - id: ux-chat-polish-dock
+    req: 'A one-time offer (Make Sidekick your assistant) is shown in the chat only; the docked Ask bar on a page shows only what waits for a tap on that page, so it never covers a third of a settings page'
+    source: '2026-12-14 (owner: professional quality; emulator screenshots at font scale 2.0)'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/assistant-offer-test.ts'
+      - 'file: src/features/ask/bar-card.ts'
+    note: 'Notice.offer; isBarCard skips it. The bar answer block scrolls inside a cap in lines at the font size.'
+  # ---------------------------------------------------------------- ledger gap pass (14 Dec 2026)
+  - id: proc-single-final-message
+    req: 'Work to the end and give one message when everything is done and local phone work is needed; no messages in pieces, no approvals asked one by one during the work'
+    source: '2026-12-13T16:51 (owner: "I told you to give me a single message at the end when everything is done. Otherwise, it''s too much for me to read in multiple messages.")'
+    kind: process
+    status: open
+    note: 'Behavioural, like proc-no-asking-parallel. The agent rules file says never to stop to ask and to end with one short report; nothing enforces it.'
+  - id: rel-builds-run-without-claude
+    req: 'A build or store submission that has been sent carries on and completes by itself on GitHub whether or not Claude has usage left; no step depends on a live Claude session'
+    source: '2026-12-10T10:42 and 10:45 (owner: "if Claude has sent it to build, then it just carries on, regardless of if Claude has credits left")'
+    kind: release
+    status: done
+    evidence:
+      - 'file: .github/workflows/release.yml'
+      - 'file: scripts/asc-submit.mjs'
+      - 'test: __tests__/requirements-check-test.ts'
+    note: 'Release, Play rollout and the App Store follow-up are GitHub workflows with repository secrets (rel-one-script, rel-no-eas-cloud-builds), so they run without a session.'
+  - id: rel-no-nightly-releases
+    req: 'No automatic frequent or nightly releases; a release is only made when the owner says build'
+    source: '2026-12-10T10:45'
+    kind: release
+    status: declined-by-owner
+    quote: "No, I don't want automatic frequent releases like that."
+  - id: app-owner-voice-learned
+    req: "The owner's voice is learned automatically from use (no enrolment step) and used to tell the owner from other speakers, to allow barge-in by the owner only and to keep the app's own speech out of what it hears"
+    source: '2026-12-10T12:20 (owner: "should it work that out automatically from when the user first starts using the app?")'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/owner-voice-test.ts'
+      - 'test: __tests__/speaker-test.ts'
+      - 'test: __tests__/voice-chat-test.ts'
+    note: 'ownerCentroid in src/memory/voices.ts builds the owner voice from the most heard speaker; devtest-barge-in-voice and voice-owner-short-clips cover the phone side.'
+  - id: research-offline-search-index
+    req: 'Answer whether an open-source search index of the most popular sites can live in the app and sync, and whether the app can search the web and read results without leaving it; record the honest design (reference packs, curated openly licensed index, live keyless sources, in-app page reading)'
+    source: '2026-12-13T15:41 and 15:49 (owner)'
+    kind: app
+    status: done
+    evidence:
+      - 'doc: docs/research/offline-search.md'
+      - 'doc: docs/decisions/0014-google-or-duckduckgo-for-search.md'
+      - 'test: __tests__/expect-doc-test.ts'
+    note: 'Phases 1 to 4 of that note are the next items below; reading a result page inside the app is app-read-any-link.'
+  - id: research-klara-and-peers
+    req: 'Research Klara and similar apps and assistants (screen memory, capture inboxes, catch-me-up, Moto AI, Essential Space, Rewind, Recall, Samsung, Gemini) and build every useful general feature that needs no store-restricted access; keep a ranked list'
+    source: '2026-12-13T15:30, 15:41 and 15:49 (owner)'
+    kind: app
+    status: done
+    evidence:
+      - 'doc: docs/research/competitor-features-2026.md'
+      - 'doc: docs/research/oss-capabilities.md'
+      - 'doc: docs/research/accessibility-service.md'
+    note: 'Built from the ranking: capture inbox, catch me up, news hub, trending, offline Wikipedia and dictionary packs, code sandbox, pre-meeting brief, screen text service (flagged). The rest is tracked below as open items.'
+  - id: app-offline-maps
+    req: 'Maps work with no signal: an offline maps app (Organic Maps, CoMaps, OsmAnd) takes the geo: hand-off when installed, and with none installed and no signal the reply names one instead of a dead web link'
+    source: '2026-12-13T15:49 (owner: "offline maps and translation for example are general purpose, so are useful")'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/integrations/extras.ts'
+      - 'test: __tests__/offline-handoff-test.ts'
+    device: 'docs/retest/ledger-gaps.md: 1.'
+    note: 'Step 1 of oss-capabilities item 4 (hand-off). Own routing with Valhalla on region tiles is app-offline-routing.'
+  - id: app-offline-routing
+    req: 'Own offline routing and places search on the phone from region packs (Valhalla on OpenStreetMap tiles, GeoNames and Overture places), for directions, distances, cafes near me and opening hours with no signal'
+    source: '2026-12-13T15:49'
+    kind: app
+    status: open
+    note: 'Large (a native routing engine, per-country packs built in CI); oss-capabilities items 4 and 5. Not started. Needs a pack build workflow and a size decision before it is worth the storage.'
+  - id: app-translation-bergamot
+    req: 'Fast offline translation packs for the most used language pairs (Bergamot, MPL-2.0, about 10 times faster than Gemma), Gemma kept for the rest'
+    source: '2026-12-13T15:49'
+    kind: app
+    status: open
+    note: 'ADR 0006 held it back: needs a native engine on both platforms and about 40 MB per language. Do it only if the Gemma translation turn proves too slow on a phone (app-interpreter-latency).'
+  - id: app-reference-packs-more
+    req: 'More offline reference packs beyond Wikipedia openings and the dictionary: Wikivoyage (travel), selected Stack Exchange sites, other-language Wikipedia leads, with attribution and a licence per pack'
+    source: '2026-12-13T15:41'
+    kind: app
+    status: open
+    note: 'offline-search.md phase 1; the pack pipeline (scripts/build-encyclopedia.py, app-wikipedia-pack) is the pattern. Not started.'
+  - id: app-curated-web-index
+    req: 'A curated, openly licensed "reference web" index (government health, docs, open textbooks) searchable offline and refreshed monthly'
+    source: '2026-12-13T15:41 (owner: "top 100,000 websites indexed, sync once a day")'
+    kind: app
+    status: open
+    note: 'offline-search.md phase 2. Needs the owner to approve the domain list and a takedown route (legal review) before any build; hourly or daily sync of a whole-web index was judged not feasible on a phone.'
+  - id: app-imap-mail
+    req: "Read, search, summarise and draft mail from the user's own mailbox over IMAP and SMTP (app password or the provider's OAuth); credentials and mail stay on the phone"
+    source: '2026-12-13T15:49 (owner: implement every useful general feature)'
+    kind: app
+    status: open
+    note: "competitor-features item 10 (M to L). Not started; needs the user's own host on the network list at run time (user-typed)."
+  - id: app-triggers-when-arrives
+    req: 'Tasks and routines can start on an event, not only a time or place: a new text, a notification matching what the user described, a charger plugged in'
+    source: '2026-12-13T15:49 (owner: implement every useful general feature)'
+    kind: app
+    status: open
+    note: 'competitor-features item 11. Notifications and geofences are local; routines exist for time and place (app-v2-routines-router-location).'
+  - id: app-receipts-to-rows
+    req: 'Photos of receipts and documents become rows in a sheet or calendar entries: OCR, then the model fills a fixed JSON schema'
+    source: '2026-12-13T15:49 (owner: implement every useful general feature)'
+    kind: app
+    status: open
+    note: 'competitor-features item 12. Several receipt photos into a sheet works emergently through app-make-files; the class is not measured or bench-covered yet.'

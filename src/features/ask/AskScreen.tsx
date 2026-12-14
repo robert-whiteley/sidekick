@@ -3624,6 +3624,12 @@ export function AskScreen({
                 if (historyReady) openedRef.current = true;
                 scroll.current?.scrollToEnd({ animated: !first });
               }}
+              // The view got shorter or taller (the keyboard opened, the text box grew): a chat that
+              // was following its end stays at it, so the last message is never left under the box.
+              onLayout={() => {
+                if (followRef.current && openedRef.current)
+                  scroll.current?.scrollToEnd({ animated: false });
+              }}
               onScroll={onScroll}
               scrollEventThrottle={100}
               onScrollBeginDrag={() => (draggingRef.current = true)}
@@ -3655,6 +3661,7 @@ export function AskScreen({
                 <View style={styles.earlier}>
                   {freshFrom !== null ? (
                     <Tappable
+                      target
                       feedback="dim"
                       onPress={showEarlier}
                       accessibilityRole="button"

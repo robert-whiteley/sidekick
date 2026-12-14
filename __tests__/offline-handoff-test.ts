@@ -22,5 +22,7 @@ describe('search hand-offs and Offline', () => {
       /offline.*search the web for pancake recipes/i,
     );
     expect(offlineSearchLine('amazon', 'socks')).toMatch(/Amazon for socks/);
+    // Maps with no maps app and no signal: a web map cannot load, so name an offline maps app.
+    expect(offlineSearchLine('maps', 'a pharmacy')).toMatch(/offline maps app/);
   });
 });
