@@ -4304,3 +4304,5 @@ bench's refusal check, and it did not name the Route 42 sign that time (it did i
 expect 139/177.
 
 Dictionary text: the first build showed fragments ("spast of go", "ed-form of wend", doubled commas, empty senses). The real pages use `{{infl of|en|go||spast}}`-style tags and short template names, so the parser now spells tags and short names out, shows anything unknown as "inflected form of" or "form of", tidies punctuation left by removed templates, and drops senses without words (`__tests__/knowledge-pack-build-test.ts`, a sample of template shapes).
+
+**Bench results after merging main (981a6ba3, 14 Dec 2026; main added cases, so counts differ from the table above).** decide 246/289 (85.1%, held out 46/56; 195/229 = 85.2% before); fill 474/567 after the retry, 452 first try (83.6%; 410/495 = 82.8% before); agent step by step 27/49 (26 to 28 before); context 98/112. Each held its earlier rate, one bench at a time.
