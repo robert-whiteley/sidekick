@@ -1,3 +1,4 @@
+import { tx } from '@/i18n';
 import type { DeviceProfile } from '@/engine/device-profile';
 import { IPHONE } from '@/engine/platform-text';
 import type { Integration } from '@/integrations/registry';
@@ -19,10 +20,10 @@ export function integrationAvailability(
       available: false,
       why:
         p.platform !== 'ios'
-          ? 'Android only'
+          ? tx('Android only')
           : i.google
             ? IPHONE.googleNotSetUp
-            : 'Not possible on iPhone: Apple doesn’t allow it',
+            : tx('Not possible on iPhone: Apple doesn’t allow it'),
     };
   }
   return { available: true };

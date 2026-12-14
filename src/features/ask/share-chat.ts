@@ -8,6 +8,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import { safeFileName, SAVE_KINDS } from '@/engine/device-tools-logic';
+import { t } from '@/i18n';
 import { errorLabel } from '@/engine/log';
 import { makeFile } from '@/files/make-file';
 import { showDialog } from '@/ui/Dialog';
@@ -23,7 +24,10 @@ async function shareFile(text: string, name: string, format: 'pdf' | 'word'): Pr
     file.create();
     await file.write(bytes);
     if (!(await Sharing.isAvailableAsync())) return false;
-    await Sharing.shareAsync(file.uri, { mimeType: kind.mime, dialogTitle: `Share ${file.name}` });
+    await Sharing.shareAsync(file.uri, {
+      mimeType: kind.mime,
+      dialogTitle: t('Share {name}', { name: file.name }),
+    });
     return true;
   } catch (e) {
     console.log(`[share] file: ${errorLabel(e)}`);
@@ -36,7 +40,7 @@ async function shareFile(text: string, name: string, format: 'pdf' | 'word'): Pr
  * with other letters in the text the user chooses a Word file (every script) or the PDF anyway.
  */
 export async function shareAsPdf(text: string, name: string): Promise<void> {
-  const failed = () => showDialog('Share', 'I couldn’t make the file.');
+  const failed = () => showDialog(t('Share'), t('I couldn’t make the file.'));
   const go = async (format: 'pdf' | 'word') => {
     if (!(await shareFile(text, name, format))) failed();
   };
@@ -48,12 +52,14 @@ export async function shareAsPdf(text: string, name: string): Promise<void> {
   }
   if (!note) return go('pdf');
   showDialog(
-    'Share as PDF',
-    'Some letters here can’t be shown in a PDF made on the phone (they would show as “?”). A Word file keeps every script.',
+    t('Share as PDF'),
+    t(
+      'Some letters here can’t be shown in a PDF made on the phone (they would show as “?”). A Word file keeps every script.',
+    ),
     [
-      { text: 'Share as a Word file', onPress: () => void go('word') },
-      { text: 'Share the PDF anyway', onPress: () => void go('pdf') },
-      { text: 'Cancel', style: 'cancel' },
+      { text: t('Share as a Word file'), onPress: () => void go('word') },
+      { text: t('Share the PDF anyway'), onPress: () => void go('pdf') },
+      { text: t('Cancel'), style: 'cancel' },
     ],
   );
 }

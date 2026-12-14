@@ -19,7 +19,7 @@ import {
   saveCapture,
 } from '@/memory/capture';
 import { SOURCE_LABEL } from '@/memory/capture-logic';
-import { type Followup, formatDue, kindLabel } from '@/memory/followup-logic';
+import { type Followup, formatDueShown, kindShown } from '@/memory/followup-logic';
 import {
   dismissFollowup,
   listFollowups,
@@ -27,7 +27,7 @@ import {
   updateFollowup,
 } from '@/memory/followups';
 import { AppText, ListRow, TextButton, TextField } from '@/ui';
-import { t } from '@/i18n';
+import { currentLanguage, t } from '@/i18n';
 
 /**
  * "Remember this": what was shared, copied, picked as a screenshot or said, kept so it can be
@@ -184,11 +184,11 @@ export function InboxSection() {
               }
             />
             {mine.map((f) => {
-              const due = formatDue(f, new Date());
+              const due = formatDueShown(f, new Date());
               return (
                 <View key={f.id} style={styles.itemRow}>
-                  <AppText style={styles.flex} variant="bodySmall">
-                    {`${t('Suggested {kind}', { kind: kindLabel(f.kind).toLowerCase() })}: ${f.title}${due ? ` · ${due}` : ''}`}
+                  <AppText style={styles.rowText} variant="bodySmall">
+                    {`${t('Suggested {kind}', { kind: currentLanguage() === 'en' ? kindShown(f.kind).toLowerCase() : kindShown(f.kind) })}: ${f.title}${due ? ` · ${due}` : ''}`}
                   </AppText>
                   <TextButton title="Approve" onPress={() => void approve(f)} />
                   <TextButton title="Dismiss" onPress={() => void dismissFollowup(f.id)} danger />

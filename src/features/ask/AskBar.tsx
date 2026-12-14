@@ -166,14 +166,14 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
           {tail.queued ? (
             <AppText variant="bodySmall" tone="muted">
               {tail.queued === 1
-                ? '1 message is waiting its turn.'
-                : `${tail.queued} messages are waiting their turn.`}
+                ? t('1 message is waiting its turn.')
+                : t('{n} messages are waiting their turn.', { n: tail.queued })}
             </AppText>
           ) : null}
           {subject ? (
             <View style={styles.about}>
               <AppText variant="bodySmall" tone="muted" accessibilityLiveRegion="polite">
-                {`About “${subject}”`}
+                {t('About “{subject}”', { subject })}
               </AppText>
               {text.trim() ? null : (
                 <Tappable

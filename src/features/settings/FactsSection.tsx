@@ -33,7 +33,7 @@ export function FactsSection({ facts, onChanged }: { facts: Fact[]; onChanged: (
       )}
       {suggested.map((f) => (
         <View key={f.id} style={[styles.item, styles.itemRow]}>
-          <AppText style={styles.flex}>{f.text}</AppText>
+          <AppText style={styles.rowText}>{f.text}</AppText>
           <TextButton title="Approve" onPress={() => void approve(f)} />
           <TextButton title="Reject" onPress={() => void remove(f)} danger />
         </View>
@@ -45,7 +45,7 @@ export function FactsSection({ facts, onChanged }: { facts: Fact[]; onChanged: (
       )}
       {saved.map((f) => (
         <View key={f.id} style={[styles.item, styles.itemRow]}>
-          <AppText style={styles.flex}>{f.text}</AppText>
+          <AppText style={styles.rowText}>{f.text}</AppText>
           <TextButton title="Delete" onPress={() => askRemove(f)} danger />
         </View>
       ))}

@@ -1,5 +1,7 @@
 import { StyleSheet } from 'react-native';
 
+import { t } from '@/i18n';
+
 import { AppText, space, Tappable } from '@/ui';
 
 /**
@@ -10,7 +12,7 @@ export function LookupOffer({ onPress }: { onPress: () => void }) {
   return (
     <Tappable feedback="dim" style={styles.line} accessibilityRole="button" onPress={onPress}>
       <AppText variant="bodySmall" tone="primary">
-        Look it up online
+        {t('Look it up online')}
       </AppText>
     </Tappable>
   );

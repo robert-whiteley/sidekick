@@ -4,7 +4,7 @@
  * (kept in the app's key-value store), and dismissible. The words follow the Listen settings.
  * Pure text; tested in __tests__/listen-intro-test.ts.
  */
-import { t } from '@/i18n';
+import { t, tx } from '@/i18n';
 import SidekickNative from '../../../modules/sidekick-native';
 
 const KEY = 'listen.intro.v1';
@@ -37,18 +37,27 @@ export function listenIntroText(s: {
   instructionsOnly: boolean;
 }): string {
   const wake = `“${spokenPhrase(s.wakePhrase)}”`;
-  const ask = `To ask me something, say ${wake} first, or use the mic or the keyboard.`;
+  const ask = t('To ask me something, say {wake} first, or use the mic or the keyboard.', { wake });
   if (s.instructionsOnly)
-    return `Listen is on with Instructions only: I wait for ${wake} and nothing else around you is written down or kept. ${ask}`;
+    return t(
+      'Listen is on with Instructions only: I wait for {wake} and nothing else around you is written down or kept. {ask}',
+      { wake, ask },
+    );
   if (!s.recordConversations)
-    return `Listen is on: what is said around you is shown here as it is heard, but not kept. ${ask} Anything else you say is not answered.`;
-  return `Listen is on: I write down what is said around you and keep it, with short notes of each conversation, in Memory (the menu at the top left). ${ask} Anything else you say is kept, not answered.`;
+    return t(
+      'Listen is on: what is said around you is shown here as it is heard, but not kept. {ask} Anything else you say is not answered.',
+      { ask },
+    );
+  return t(
+    'Listen is on: I write down what is said around you and keep it, with short notes of each conversation, in Memory (the menu at the top left). {ask} Anything else you say is kept, not answered.',
+    { ask },
+  );
 }
 
 /** Short hints under the two switches of the Listen bar. */
 export const LISTEN_SWITCH_HINTS = {
-  instructionsOnly: 'Only hear what I say to Sidekick',
-  showConversation: 'Show what is heard, here',
+  instructionsOnly: tx('Only hear what I say to Sidekick'),
+  showConversation: tx('Show what is heard, here'),
 };
 
 /**

@@ -40,14 +40,16 @@ export default function ConnectionSettings() {
         {/* Unavailable on iPhone: the Android description would only list what isn't there. */}
         {a.available || profile.platform !== 'ios' ? (
           <AppText>
-            {profile.platform === 'ios'
-              ? (item.descriptionIphone ?? item.description)
-              : item.description}
+            {t(
+              profile.platform === 'ios'
+                ? (item.descriptionIphone ?? item.description)
+                : item.description,
+            )}
           </AppText>
         ) : null}
         {!a.available && (
           <AppText variant="bodySmall" tone="muted">
-            {a.why}
+            {a.why ? t(a.why) : ''}
           </AppText>
         )}
         {a.available &&
@@ -79,7 +81,7 @@ export default function ConnectionSettings() {
         {a.available ? item.access?.map((x) => <AccessRow key={x} id={x} />) : null}
         {a.available && needs ? (
           <AppText variant="bodySmall" tone="muted">
-            {t('Needs: {needs}', { needs })}
+            {t('Needs: {needs}', { needs: t(needs) })}
           </AppText>
         ) : null}
       </Section>

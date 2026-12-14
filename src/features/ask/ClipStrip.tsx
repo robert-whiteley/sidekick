@@ -8,6 +8,7 @@ import {
   type ChatMedia,
   type StripFrame,
 } from '@/features/media/answer-media';
+import { t } from '@/i18n';
 import { clock } from '@/features/media/media-logic';
 import { MomentPlayer } from '@/features/media/MomentPlayer';
 import { AppText, DARK_COLORS, radius, space, Tappable, TextButton, useColors } from '@/ui';
@@ -34,7 +35,7 @@ export function ClipStrip({ media, topic }: { media: ChatMedia; topic?: string }
       key={item.at}
       onPress={() => setOpen(open === item.at ? null : item.at)}
       accessibilityRole="button"
-      accessibilityLabel={`Picture from ${clock(item.at)}`}
+      accessibilityLabel={t('Picture from {time}', { time: clock(item.at) })}
       accessibilityState={{ selected: open === item.at }}
       style={styles.item}
     >
@@ -73,7 +74,7 @@ export function ClipStrip({ media, topic }: { media: ChatMedia; topic?: string }
       )}
       {more > 0 && (
         <TextButton
-          title={`Show ${Math.min(more, 12)} more`}
+          title={t('Show {n} more', { n: Math.min(more, 12) })}
           onPress={() => setPages((p) => p + 1)}
         />
       )}

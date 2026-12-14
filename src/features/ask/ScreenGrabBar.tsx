@@ -31,12 +31,12 @@ export function ScreenGrabBar(props: {
       <View style={styles.text}>
         <AppText variant="bodySmall" numberOfLines={2}>
           {props.grab.shared
-            ? 'Asking about the shared picture'
+            ? t('Asking about the shared picture')
             : props.grab.cropped
-              ? 'Asking about the part you picked'
+              ? t('Asking about the part you picked')
               : props.grab.shot
-                ? 'Asking about your screen'
-                : 'Asking about your screen (text only)'}
+                ? t('Asking about your screen')
+                : t('Asking about your screen (text only)')}
         </AppText>
         <View style={styles.actions}>
           <RowActions

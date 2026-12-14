@@ -2,7 +2,7 @@
 import { type GestureResponderEvent, Keyboard, StyleSheet, TextInput, View } from 'react-native';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 
-import { t } from '@/i18n';
+import { t, tx } from '@/i18n';
 import { AppText, radius, space, Tappable, TOUCH, type as typeScale } from '@/ui';
 import { useGrowingInput } from '@/ui/input-height';
 
@@ -104,13 +104,17 @@ function ListeningLine({
     return () => clearInterval(t);
   }, []);
   return (
-    <View style={styles.listening} accessible accessibilityLabel={`Listening. ${hint}`}>
+    <View
+      style={styles.listening}
+      accessible
+      accessibilityLabel={t('Listening. {hint}', { hint: t(hint) })}
+    >
       <ListenOrb active color={theme.danger} />
       <AppText variant="bodySmall" style={{ color: theme.text }}>
-        {`Listening ${listeningClock(now - (since || shownAt))}`}
+        {t('Listening {time}', { time: listeningClock(now - (since || shownAt)) })}
       </AppText>
       <AppText variant="bodySmall" style={[styles.hint, { color: theme.faint }]}>
-        {hint}
+        {t(hint)}
       </AppText>
     </View>
   );
@@ -143,7 +147,7 @@ export function Composer({
   micOn,
   dictating = false,
   micSince,
-  micHint = 'Tap the mic when done',
+  micHint = tx('Tap the mic when done'),
   onMicIn,
   onMicOut,
   onMicActivate,
@@ -255,7 +259,9 @@ export function Composer({
             style={button}
             accessibilityRole="button"
             accessibilityLabel={t('Attach a file')}
-            accessibilityHint="A document, spreadsheet, picture, recording, video or any file to ask about"
+            accessibilityHint={t(
+              'A document, spreadsheet, picture, recording, video or any file to ask about',
+            )}
           >
             <Icon name="attach" size={size.icon} color={theme.icon} />
           </Tappable>
@@ -272,7 +278,7 @@ export function Composer({
             accessibilityRole="button"
             accessibilityState={{ disabled: !stopLive }}
             accessibilityLabel={t('Stop')}
-            accessibilityHint={stopLive ? 'Stops the answer being written' : undefined}
+            accessibilityHint={stopLive ? t('Stops the answer being written') : undefined}
           >
             <Icon name="stop" size={size.icon - 4} color={stopLive ? theme.accent : theme.faint} />
           </Tappable>
@@ -285,7 +291,7 @@ export function Composer({
             style={[button, { backgroundColor: theme.field }]}
             accessibilityRole="button"
             accessibilityLabel={t('Stop dictating')}
-            accessibilityHint="Stops listening. Your words stay in the box to edit or send."
+            accessibilityHint={t('Stops listening. Your words stay in the box to edit or send.')}
           >
             <Icon name="stop" size={size.icon} color={theme.danger} />
           </Tappable>
@@ -315,15 +321,19 @@ export function Composer({
           ]}
           accessibilityRole="button"
           accessibilityState={{ selected: micOn }}
-          accessibilityLabel={dictating ? 'Send' : micOn ? 'Listening, tap when done' : 'Talk'}
+          accessibilityLabel={
+            dictating ? t('Send') : micOn ? t('Listening, tap when done') : t('Talk')
+          }
           accessibilityHint={
             dictating
               ? answering
-                ? 'Stops listening and sends what you said. It waits until this answer is finished.'
-                : 'Stops listening and sends what you said'
+                ? t(
+                    'Stops listening and sends what you said. It waits until this answer is finished.',
+                  )
+                : t('Stops listening and sends what you said')
               : micOn
-                ? 'Stops listening and asks what you said'
-                : 'Tap to talk, then tap Send. Or hold to talk and let go to send.'
+                ? t('Stops listening and asks what you said')
+                : t('Tap to talk, then tap Send. Or hold to talk and let go to send.')
           }
         >
           <Icon
@@ -362,7 +372,7 @@ export function Composer({
             style={[primary, { backgroundColor: theme.accent }]}
             accessibilityRole="button"
             accessibilityLabel={t('Send')}
-            accessibilityHint={answering ? 'It waits until this answer is finished' : undefined}
+            accessibilityHint={answering ? t('It waits until this answer is finished') : undefined}
           >
             <Icon name="send" size={size.icon} color={theme.bg} />
           </Tappable>

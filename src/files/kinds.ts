@@ -2,6 +2,7 @@
  * What kind of file something is, from its name, its type (MIME) and its first bytes; and what
  * to call it in plain words. Pure.
  */
+import { tx } from '@/i18n';
 
 export type FileType =
   | 'pdf'
@@ -25,25 +26,25 @@ export type FileType =
   | 'other';
 
 export const TYPE_LABEL: Record<FileType, string> = {
-  pdf: 'PDF',
-  text: 'Text',
-  html: 'Web page',
-  rtf: 'Document',
-  docx: 'Word document',
-  pptx: 'Slides',
-  odt: 'Document',
-  odp: 'Slides',
-  xlsx: 'Spreadsheet',
-  xls: 'Spreadsheet',
-  ods: 'Spreadsheet',
-  csv: 'Spreadsheet',
-  tsv: 'Spreadsheet',
-  epub: 'E-book',
-  image: 'Picture',
-  audio: 'Recording',
-  video: 'Video',
-  zip: 'Zip',
-  other: 'File',
+  pdf: tx('PDF'),
+  text: tx('Text'),
+  html: tx('Web page'),
+  rtf: tx('Document'),
+  docx: tx('Word document'),
+  pptx: tx('Slides'),
+  odt: tx('Document'),
+  odp: tx('Slides'),
+  xlsx: tx('Spreadsheet'),
+  xls: tx('Spreadsheet'),
+  ods: tx('Spreadsheet'),
+  csv: tx('Spreadsheet'),
+  tsv: tx('Spreadsheet'),
+  epub: tx('E-book'),
+  image: tx('Picture'),
+  audio: tx('Recording'),
+  video: tx('Video'),
+  zip: tx('Zip'),
+  other: tx('File'),
 };
 
 const BY_EXT: Record<string, FileType> = {

@@ -195,8 +195,9 @@ export function LiveConversation({
       <View style={[st.box, local.shrink]}>
         {commandsOnly && (
           <AppText variant="caption" tone="muted">
-            Instructions only: nothing around you is transcribed; say &quot;Sidekick …&quot; or hold
-            the mic.
+            {t(
+              'Instructions only: nothing around you is transcribed; say “Sidekick …” or hold the mic.',
+            )}
           </AppText>
         )}
         {renaming && (
@@ -221,7 +222,7 @@ export function LiveConversation({
         >
           {lines.length === 0 && !commandsOnly && (
             <AppText variant="caption" tone="muted">
-              Nothing heard yet.
+              {t('Nothing heard yet.')}
             </AppText>
           )}
           {rows.map((row) => {
@@ -249,10 +250,10 @@ export function LiveConversation({
               );
             const l = row.line;
             const p = l.speakerId != null ? people.get(l.speakerId) : undefined;
-            const label = l.isOwner ? 'You' : labelFor(l.speakerId, people);
+            const label = l.isOwner ? t('You') : speakerShown(labelFor(l.speakerId, people));
             // An unsaved voice (no consent yet) has nothing stored to rename.
             const canRename = !l.isOwner && p && !p.isOwner && !isUnsavedId(p.id);
-            const notSaved = l.saved ? '' : ', not saved';
+            const notSaved = l.saved ? '' : `, ${t('not saved')}`;
             // The group's time is for the eye; TalkBack hears every line's own time in its label.
             const time = row.time ? (
               <AppText
@@ -275,24 +276,27 @@ export function LiveConversation({
                     disabled={!canRename}
                     onPress={() => p && setRenaming({ id: p.id, name: p.name ?? '' })}
                     accessibilityRole={canRename ? 'button' : undefined}
-                    accessibilityLabel={canRename ? `Rename ${label}` : undefined}
+                    accessibilityLabel={canRename ? t('Rename {name}', { name: label }) : undefined}
                     // Not a button: the line's own label below already says who.
                     accessibilityElementsHidden={!canRename}
                     importantForAccessibility={canRename ? 'auto' : 'no-hide-descendants'}
                   >
                     <AppText variant="label" tone={l.saved ? 'primary' : 'faint'}>
                       {label}
-                      {p?.nameAuto ? ' (auto)' : ''}
+                      {p?.nameAuto ? ` ${t('(auto)')}` : ''}
                     </AppText>
                   </Tappable>
                   <AppText
                     variant="bodySmall"
                     tone={l.saved ? 'default' : 'faint'}
                     style={local.text}
-                    accessibilityLabel={`${label}, ${row.spoken}: ${l.text}${notSaved}`}
+                    accessibilityLabel={
+                      t('{who}, {when}: {text}', { who: label, when: row.spoken, text: l.text }) +
+                      notSaved
+                    }
                   >
                     {l.text}
-                    {!l.saved ? '  · not saved' : ''}
+                    {!l.saved ? `  · ${t('not saved')}` : ''}
                   </AppText>
                   {!stackTime && time}
                 </View>
@@ -306,6 +310,13 @@ export function LiveConversation({
 }
 
 /** A compact labelled switch for the two live modes above the transcript, with what it does. */
+/** A saved speaker label in the app's language: "Someone", "You", "Person 3" (a name is kept as it is). */
+function speakerShown(label: string): string {
+  if (label === 'Someone') return t('Someone');
+  const n = /^Person (\d+)$/.exec(label);
+  return n ? t('Person {n}', { n: n[1] }) : label;
+}
+
 function MiniSwitch(props: {
   label: string;
   hint: string;
@@ -315,9 +326,9 @@ function MiniSwitch(props: {
   return (
     <View style={local.mini}>
       <View style={local.miniText}>
-        <AppText variant="bodySmall">{props.label}</AppText>
+        <AppText variant="bodySmall">{t(props.label)}</AppText>
         <AppText variant="caption" tone="muted">
-          {props.hint}
+          {t(props.hint)}
         </AppText>
       </View>
       <Toggle

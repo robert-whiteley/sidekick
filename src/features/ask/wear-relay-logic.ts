@@ -4,6 +4,7 @@
  * to do with it through the same tools, and the words of its answer go back. Pure; tested in
  * __tests__/wear-relay-test.ts.
  */
+import { t, tx } from '@/i18n';
 import type { ChatTail } from './chat-bridge';
 
 /** What goes back to the watch. */
@@ -13,7 +14,7 @@ export type WearReply = { status: 'answer' | 'failed'; text: string };
 export const WEAR_ANSWER_MAX_MS = 3 * 60_000;
 
 /** Said on the watch when no answer's words can be sent. */
-export const WEAR_SEE_PHONE = 'The answer is in Sidekick on your phone.';
+export const WEAR_SEE_PHONE = tx('The answer is in Sidekick on your phone.');
 
 /**
  * The reply for the watch's [question] from the end of the chat, or null while its answer is
@@ -25,6 +26,6 @@ export function wearReplyFrom(tail: ChatTail, question: string): WearReply | nul
   const r = tail.reply;
   if (!r || r.pending) return null;
   const text = r.text.trim();
-  if (r.failed || r.stopped || !text) return { status: 'failed', text: WEAR_SEE_PHONE };
+  if (r.failed || r.stopped || !text) return { status: 'failed', text: t(WEAR_SEE_PHONE) };
   return { status: 'answer', text };
 }

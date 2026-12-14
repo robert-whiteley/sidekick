@@ -5,13 +5,19 @@ import { Linking, StyleSheet, View } from 'react-native';
 import type { AnswerSource } from '@/engine/answer-source';
 import { humanSourceUrl } from '@/web/source-link';
 import type { WebSource } from '@/web/lookup';
+import { t } from '@/i18n';
+
 import { AppText, space, Tappable } from '@/ui';
 
 import { requestJump } from './fresh-view';
 import type { ChatTheme } from './theme';
 
+/** A day word saved with an answer's source ("Today", "Yesterday", a date) in the app's language. */
+const shownDay = (day: string) =>
+  day === 'Today' ? t('Today') : day === 'Yesterday' ? t('Yesterday') : day;
+
 /** "Sources · 3": the chip's words. */
-export const sourcesLabel = (count: number) => `Sources · ${count}`;
+export const sourcesLabel = (count: number) => t('Sources · {n}', { n: count });
 
 /** A web source's second line: where it is from and when, and its licence. */
 export function sourceMeta(s: WebSource): string {
@@ -50,7 +56,11 @@ export const SourcesChip = memo(function SourcesChip({
         onPress={() => setShown((v) => !v)}
         accessibilityRole="button"
         accessibilityState={{ expanded: shown }}
-        accessibilityLabel={`${sourcesLabel(count)}. ${shown ? 'Hide' : 'Show'} the sources`}
+        accessibilityLabel={
+          shown
+            ? t('{label}. Hide the sources', { label: sourcesLabel(count) })
+            : t('{label}. Show the sources', { label: sourcesLabel(count) })
+        }
       >
         <AppText variant="caption" style={[styles.linkText, { color: theme.muted }]}>
           {sourcesLabel(count)}
@@ -65,16 +75,19 @@ export const SourcesChip = memo(function SourcesChip({
               style={styles.item}
               onPress={() => requestJump(memory.chat!.momentId)}
               accessibilityRole="link"
-              accessibilityLabel={`From earlier in this chat, ${memory.chat.day}: ${memory.chat.quote}. Go to it`}
+              accessibilityLabel={t('From earlier in this chat, {day}: {quote}. Go to it', {
+                day: shownDay(memory.chat.day),
+                quote: memory.chat.quote,
+              })}
             >
               <AppText variant="bodySmall" tone="primary" numberOfLines={3}>
-                {`“${memory.chat.quote}” · ${memory.chat.day}`}
+                {`“${memory.chat.quote}” · ${shownDay(memory.chat.day)}`}
               </AppText>
             </Tappable>
           ) : memory ? (
             <View style={styles.item}>
               <AppText variant="bodySmall" style={{ color: theme.text }}>
-                {`From your memory · ${memory.label}`}
+                {t('From your memory · {label}', { label: t(memory.label) })}
               </AppText>
               <AppText variant="bodySmall" tone="muted" selectable>
                 {memory.text}
@@ -87,7 +100,7 @@ export const SourcesChip = memo(function SourcesChip({
                   onPress={() => router.push('/memory?tab=you' as never)}
                 >
                   <AppText variant="bodySmall" tone="primary">
-                    Open saved facts
+                    {t('Open saved facts')}
                   </AppText>
                 </Tappable>
               ) : null}
@@ -113,7 +126,7 @@ export const SourcesChip = memo(function SourcesChip({
                 style={styles.item}
                 accessibilityRole="link"
                 accessibilityLabel={`${s.title}, ${sourceMeta(s)}`}
-                accessibilityHint="Opens in your browser"
+                accessibilityHint={t('Opens in your browser')}
                 onPress={() => open(url)}
               >
                 {body}

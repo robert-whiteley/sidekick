@@ -18,6 +18,7 @@
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
 
+import { t } from '@/i18n';
 import SidekickNative from '../../modules/sidekick-native';
 import { thermalLevel } from './background-budget';
 import { captions } from './captions';
@@ -118,14 +119,17 @@ export function openSubtitles(languageName: string): string {
  */
 export async function startSubtitles(): Promise<string | null> {
   const src = captionSource();
-  if (src.kind !== 'playing') return 'Nothing to subtitle.';
+  if (src.kind !== 'playing') return t('Nothing to subtitle.');
   if (on) return null;
   if (!canSubtitlePlaying())
     return Platform.OS === 'ios' ? NO_PLAYBACK_IOS : NO_PLAYBACK_OLD_ANDROID;
   const language = src.language;
   const translate = language.code !== mine.code;
   if (translate && sttFilesFor(language).some((f) => !isDownloaded(f)))
-    return `The ${language.name} speech model isn’t on this phone yet. Open the interpreter for ${language.name} once to download it, then come back.`;
+    return t(
+      'The {language} speech model isn’t on this phone yet. Open the interpreter for {language} once to download it, then come back.',
+      { language: language.name },
+    );
   if ((await ensureMicrophone()) !== 'granted') return startProblem('no_mic_permission');
   const { kind, dir } = translate ? sttEngine(language) : { kind: 'main', dir: '' };
   const mineRun = ++run;
