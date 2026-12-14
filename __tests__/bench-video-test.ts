@@ -131,26 +131,28 @@ describe('the phone result script', () => {
     expect(out).toMatch(/replay frame lag max\s+20\s+<= 1000 ms\s+pass/);
   });
 
-  test('replay lag is measured replay by replay, each with its own speed', () => {
+  test("replay lag is measured replay by replay, from each replay's own frames", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-results-'));
     const log = path.join(dir, 'two.log');
-    const start = (t: number, speed: string) =>
-      `${t}.000 I SidekickReplay: [replay] started file=A.mp4 startedAt=1 durationMs=90000 speed=${speed} loop=true`;
+    const start = (t: number, at: number, speed: string) =>
+      `${t}.000 I SidekickReplay: [replay] started file=A.mp4 startedAt=${at} durationMs=90000 speed=${speed} loop=true`;
     const frame = (t: number, at: number, v: number) =>
       `${t}.000 I SidekickReplay: [replay] frame at=${at} video=${v}`;
     fs.writeFileSync(
       log,
       [
-        start(1000, '1.0'),
+        start(1000, 1000000, '1.0'),
         frame(1001, 1001000, 1),
         frame(1003, 1003000, 3),
-        start(2000, '2.0'),
+        start(2000, 2000000, '2.0'),
+        // The replaced replay's last frame, on its old clock: not this replay's.
+        frame(2001, 2001000, 5),
         frame(2001, 2001000, 2),
         frame(2003, 2003000, 6),
       ].join('\n') + '\n',
     );
     const out = execFileSync('python3', ['-I', script, log], { encoding: 'utf8' });
-    // Read with the first replay's speed, the second run would show 2 s of error.
+    // With the first replay's speed (or the stray frame) for all of them the error would be seconds.
     expect(out).toMatch(/replay frame lag max\s+0\s/);
     fs.rmSync(dir, { recursive: true });
   });

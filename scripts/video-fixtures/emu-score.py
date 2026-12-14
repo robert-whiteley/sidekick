@@ -486,9 +486,46 @@ def last_start(path, since_ms):
     return ms
 
 
+STARTED_LINE = re.compile(
+    r'^(?P<t>\d{9,10}\.\d+).*\[replay\] started file=\S+ startedAt=(?P<at>-?\d+) durationMs=(?P<dur>\d+) speed=(?P<speed>[\d.]+) loop=(?P<loop>\w+)'
+)
+
+
+def last_session(path, since_ms):
+    """The newest replay started after since_ms: (startedAt ms, duration s, speed, loops), or None."""
+    out = None
+    for line in open(path, errors='replace'):
+        m = STARTED_LINE.match(line)
+        if m and int(float(m['t']) * 1000) >= since_ms:
+            out = (int(m['at']), int(m['dur']) / 1000.0, float(m['speed']), m['loop'] == 'true')
+    return out
+
+
+def own_frames(f, session):
+    """The frames of that replay. A replay it replaced keeps handing frames on for a moment after the
+    new one logged its start, each with the old clock (the first frame "video=8.9" of a replay that
+    asked for second 36, on a loaded emulator, 13 and 14 Dec): a frame is the new replay's when its
+    video second is where the new start time puts it at that moment."""
+    if not session:
+        return f
+    started, dur, speed, loops = session
+    keep = []
+    for at, v in f:
+        want = (at - started) / 1000.0 * speed
+        if loops:
+            want %= dur
+        elif want > dur:
+            continue
+        d = abs(v - want)
+        if min(d, dur - d if loops else d) <= 0.2:
+            keep.append((at, v))
+    return keep
+
+
 def cmd_rig(log, kind, args):
     since = int(args[0]) if args else 0
     f = frames(log, last_start(log, since))
+    f = own_frames(f, last_session(log, since))
     if kind == 'start':  # G17: the first frames show the video from about the start second asked for
         want = float(args[1])
         if not f:
@@ -541,6 +578,12 @@ def selftest():
     check('last_start finds the newest start after since', last_start(t.name, 1796603005000) == 1796603010200)
     check('last_start keeps since when none follows', last_start(t.name, 1796603020000) == 1796603020000)
     check('last_run keeps one run', last_run([(1, 1.0), (2, 2.0)]) == [(1, 1.0), (2, 2.0)])
+    # A replay's own frames only: an old replay's frame (8.9 s) after a new one asked for second 36.
+    sess = (1000, 90.0, 1.0, True)
+    check('own_frames drops the replaced replay', own_frames([(2000, 8.9), (37000, 36.0), (39000, 38.0)], sess) == [(37000, 36.0), (39000, 38.0)])
+    check('own_frames wraps a loop', own_frames([(100000, 9.0)], sess) == [(100000, 9.0)])
+    check('own_frames ends a replay without a loop', own_frames([(200000, 9.0)], (1000, 90.0, 1.0, False)) == [])
+    check('own_frames keeps all with no start line', own_frames([(1, 2.0)], None) == [(1, 2.0)])
     g = groups()
     check('fifteen groups', len(g) == 15)
     ids = [s['id'] for steps in g.values() for s in steps]

@@ -139,18 +139,25 @@ def measure(ev):
     # is measured run by run, never with the first run's speed.
     runs, cur = [], None
     for _, msg in ev:
-        st = re.search(r'\[replay\] started .*durationMs=(\d+) speed=([\d.]+)', msg)
+        st = re.search(r'\[replay\] started .*startedAt=(-?\d+) durationMs=(\d+) speed=([\d.]+) loop=(\w+)', msg)
         fr = re.search(r'\[replay\] frame at=(\d+) video=([\d.]+)', msg)
         if st:
-            cur = (int(st[1]) / 1000.0, float(st[2]), [])
+            cur = (int(st[1]), int(st[2]) / 1000.0, float(st[3]), st[4] == 'true', [])
             runs.append(cur)
         elif fr and cur:
-            cur[2].append((int(fr[1]), float(fr[2])))
-    frames = [f for _, _, fs in runs for f in fs]
+            # Only the replay's own frames: the one it replaced hands a few more on, with its old
+            # clock (scripts/video-fixtures/emu-score.py own_frames).
+            at, v = int(fr[1]), float(fr[2])
+            want = (at - cur[0]) / 1000.0 * cur[2]
+            want = want % cur[1] if cur[3] else want
+            d = abs(v - want)
+            if min(d, cur[1] - d if cur[3] else d) <= 0.2:
+                cur[4].append((at, v))
+    frames = [f for run in runs for f in run[4]]
     if frames:
         r['replay frames'] = len(frames)
     gaps, errs = [], []
-    for dur, speed, fs in runs:
+    for _, dur, speed, _, fs in runs:
         for (a1, v1), (a2, v2) in zip(fs, fs[1:]):
             dv = (v2 - v1) % dur  # a loop wraps the video second back to 0
             errs.append(abs(dv - (a2 - a1) / 1000.0 * speed) * 1000)

@@ -4321,15 +4321,19 @@ Three causes, none of them a skipped or disabled check:
   request needs what came before. `qol` (its status-chip steps route through the same setting
   requests) failed for the same reason.
 - **`video_live` (flaky rig check).** The flow fails on G17 ("first frame video=8.9, wanted about 36"),
-  not on the speed table: the check read frames of the replay before when the app was slow to start
-  the new one. Each rig check now waits for its own `[replay] started` line (`replay_wait`).
-  `generate failed (side, cpu)` in the log is a cancelled pass (a new request replaced it:
-  `CancellationException: Task cancelled`), logged as a warning; not a failure.
+  not on the speed table. The replay it replaces hands a few more frames on after the new one has
+  logged its start, each with its old clock (video second 8.5 to 8.9, the old replay's age; frames come
+  every 2 s on the emulator), and the check read the first one. It failed on 13 and 14 Dec and passed
+  when no old frame landed in the window. A check now reads the new replay's own frames only
+  (`own_frames` in `emu-score.py`: a frame is the replay's when its video second is where the replay's
+  start time puts it at that moment), and waits for the replay's own `[replay] started` line first
+  (`replay_wait`). `generate failed (side, cpu)` in the log is a cancelled pass (a new request replaced
+  it: `CancellationException: Task cancelled`), logged as a warning; not a failure.
 - **The measurement table of the video flows (measurement bug, then emulator limits).** It printed the
   Pixel 5 targets (embed p50 300 ms, index lag p95 5 s) for a CPU-only emulator that shares four cores with
   the model, and measured replay lag with the first replay's speed for all four replays of the rig
-  checks (13 to 16 s "lag"; the rig's own G12 check says 56 to 86 ms). It is now measured replay by
-  replay, and `phone-results.py --emulator` (what `android-emu.sh` passes) uses the emulator's limits:
+  checks and with the replaced replay's stray frames (13 to 35 s "lag"; the rig's own G12 check says
+  56 to 95 ms). It is now measured replay by replay, from each replay's own frames, and `phone-results.py --emulator` (what `android-emu.sh` passes) uses the emulator's limits:
   about 10 times the phone's for embed, OCR, first word and retrieval (embed p50 3 s, p95 8 s; seen
   on 13 and 14 Dec: p50 0.7 to 1.3 s, p95 2.5 to 3.2 s), the replay clock's 1 s unchanged, and 300 s for index
   lag p95 (the index sustains 0.2 to 0.4 frames a second there, so a question that holds the CPU grows
