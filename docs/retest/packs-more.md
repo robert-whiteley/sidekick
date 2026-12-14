@@ -22,7 +22,7 @@ the rest. Routing is not in the app: the measured sizes and the reason are in
 
 ## Places near me
 
-7. **[DEVICE: Wi-Fi]** Download the places pack of the country you are in. Pass: the row shows the size before and after; the file is checked.
+7. **[DEVICE: Wi-Fi]** Download the places pack of the country you are in. Pass: the row shows the size before and after; the file is checked. All 13 countries are pinned (about 36 to 38 MB; Ireland 7 MB, Portugal 16 MB). The big ones hold the best-rated 600,000 places, so a small town in the US may miss a shop: note any miss you see.
 8. **[DEVICE: aeroplane mode, location on]** With Google Maps installed and no signal ask "find a pharmacy near me" and "coffee near me": Sidekick answers with up to five places, each with the distance and direction, the address and phone when the data has them, and says opening hours are not in the data. Check the first two against the street.
 9. **[DEVICE: location off]** The same question: the answer says the places are not sorted by distance (no recent location).
 10. **[DEVICE: Wi-Fi]** With signal and Google Maps installed the same question still opens Google Maps, as before.
