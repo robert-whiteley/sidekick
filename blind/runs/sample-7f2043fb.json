@@ -1,0 +1,39 @@
+{
+ "schema": 1,
+ "round": "sample",
+ "sha": "7f2043fb8e6f6c7f2a0e519c230db295d14e1888",
+ "app": "sidekick",
+ "engine": "on-device model (Gemma 4 E2B) through the app's own chat code, tools simulated",
+ "run_url": "https://github.com/robert-whiteley/sidekick/actions/runs/49333588048",
+ "trigger": "push",
+ "date": "2026-12-14T16:22:42Z",
+ "needs_device": [],
+ "counts": {
+  "ran": 1,
+  "skipped": 0,
+  "error": 0,
+  "incomplete": 0
+ },
+ "cases": [
+  {
+   "id": "sample-format-example",
+   "category": "format-example",
+   "status": "ran",
+   "turns": [
+    {
+     "user": "FORMAT EXAMPLE ONLY: what is two plus two?",
+     "route": "do:calculate",
+     "sorter": "calculate",
+     "reply": "Done.",
+     "action": {
+      "tool": "calculate",
+      "args": {
+       "expression": "2+2"
+      }
+     }
+    }
+   ],
+   "model_secs": 14.92
+  }
+ ]
+}
