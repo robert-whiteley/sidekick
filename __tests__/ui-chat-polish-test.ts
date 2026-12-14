@@ -90,3 +90,15 @@ test('a text-only touchable in the chat has a 48 dp target or its own sized styl
   ];
   expect(bad.filter((b) => !SIZED.some((s) => b.includes(s)))).toEqual([]);
 });
+
+test('no chat block caps its height in fixed pixels (it counts lines at the font size)', () => {
+  const bad: string[] = [];
+  for (const f of files('src/features/ask')) {
+    read(f)
+      .split('\n')
+      .forEach((l, i) => {
+        if (/\bmaxHeight:\s*\d+/.test(l)) bad.push(`${f}:${i + 1}`);
+      });
+  }
+  expect(bad).toEqual([]);
+});

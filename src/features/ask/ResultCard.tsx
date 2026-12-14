@@ -207,6 +207,7 @@ function Events({
         return r.open && onOpen ? (
           <Tappable
             key={i}
+            target
             feedback="dim"
             style={styles.row}
             accessibilityRole="button"
@@ -267,8 +268,9 @@ const styles = StyleSheet.create({
   },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   grow: { flexGrow: 1, flexShrink: 1 },
-  right: { alignItems: 'flex-end' },
-  where: { alignSelf: 'flex-start', textAlign: 'right', maxWidth: '40%' },
+  right: { alignItems: 'flex-end', flexShrink: 1 },
+  // Wraps at the card's end edge (no physical left/right, so it mirrors).
+  where: { alignSelf: 'flex-start', maxWidth: '40%', flexShrink: 1 },
   baseline: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
   strip: {
     flexDirection: 'row',
@@ -277,6 +279,11 @@ const styles = StyleSheet.create({
     paddingTop: space.sm,
   },
   cell: { alignItems: 'center', gap: space.xxs, flex: 1 },
-  row: { flexDirection: 'row', gap: space.md, paddingVertical: space.xs },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    gap: space.md,
+    paddingVertical: space.xs,
+  },
   when: { minWidth: 64 },
 });

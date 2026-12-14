@@ -61,3 +61,18 @@ export function useGrowingInput(opts: {
     scrollEnabled: true,
   };
 }
+
+/**
+ * A height cap for a block that scrolls inside a screen (the docked bar's answer, the live
+ * transcript): `base` dp at the normal font, growing with the phone's font size so the same
+ * number of lines shows, but never more than `share` of the window (a small screen with the
+ * keyboard up still has room for the field).
+ */
+export function scrollCap(base: number, fontScale: number, windowHeight: number, share = 0.4) {
+  return Math.round(Math.min(base * Math.max(1, fontScale), windowHeight * share));
+}
+
+export function useScrollCap(base: number, share = 0.4) {
+  const { fontScale, height } = useWindowDimensions();
+  return scrollCap(base, fontScale, height, share);
+}

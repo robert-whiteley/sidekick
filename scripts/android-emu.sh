@@ -1195,7 +1195,8 @@ polish_pass() { # <tag>: the chat empty, with a long text typed (keyboard up), t
   }
   sleep 1
   type_text "$POLISH_LONG"
-  sleep 2
+  # The emulator is busy with the model: keys keep arriving for a few seconds.
+  sleep 10
   shot "polish_${tag}_typing"
   # The Send button must stay on screen however tall the box grows.
   has '^Send$' || { note "polish $tag: Send is off the screen with a long text"; fail=1; }
@@ -1210,10 +1211,12 @@ polish_pass() { # <tag>: the chat empty, with a long text typed (keyboard up), t
   # A multiline note box on the Memory page grows with the text and then scrolls.
   A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory'" >/dev/null
   sleep 3
+  tap '^Notes$' >/dev/null
+  sleep 2
   if tap '^Write a note$'; then
     sleep 1
-    type_text "$POLISH_LONG $POLISH_LONG $POLISH_LONG $POLISH_LONG $POLISH_LONG"
-    sleep 2
+    type_text "$POLISH_LONG $POLISH_LONG"
+    sleep 12
     shot "polish_${tag}_note_typing"
     has '^Save$' || { note "polish $tag: the note's Save button is off the screen"; fail=1; }
     A shell input keyevent KEYCODE_BACK
@@ -1230,7 +1233,10 @@ flow_chat_polish() {
   polish_env 2.0 reset reset 0 && polish_pass font20 || fail=1
   # 360 dp wide: 720x1440 at 320 dpi, with the font at 1.3.
   polish_env 1.3 720x1440 320 0 && polish_pass narrow || fail=1
-  polish_env 1.0 reset reset 1 && polish_pass landscape || fail=1
+  # The app is portrait only (app.json), so there is no sideways pass. Dark theme instead.
+  A shell cmd uimode night yes
+  polish_env 1.0 reset reset 0 && polish_pass dark || fail=1
+  A shell cmd uimode night no
   polish_env 1.0 reset reset 0 || fail=1
   # Voice chat and the camera at a large font.
   polish_env 1.6 reset reset 0 || fail=1

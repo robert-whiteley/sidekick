@@ -21,6 +21,7 @@ import { inferNamesIfIdle } from '@/engine/name-inference';
 import { ingestJournal, listSpeakers, nameSpeaker, unsavedPeople } from '@/memory/store';
 import { AppText, makeStyles, radius, space, Tappable, TextButton, TextField, Toggle } from '@/ui';
 import { errorLabel } from '@/engine/log';
+import { useScrollCap } from '@/ui/input-height';
 import { conversationRows, nextTickIn } from './conversation-times-logic';
 
 /** From this text size up, a group's time sits on its own row so the words keep their width. */
@@ -105,6 +106,10 @@ export function LiveConversation({
   const { now, hour12 } = useNow(lines, listening && show && visible && appActive);
   const rows = useMemo(() => conversationRows(lines, now, hour12), [lines, now, hour12]);
   const stackTime = useWindowDimensions().fontScale >= STACK_TIME_SCALE;
+  // The same number of lines at any font size, a smaller share of the screen with the camera open.
+  const full = useScrollCap(150, 0.3);
+  const small = useScrollCap(64, 0.15);
+  const cap = compact ? small : full;
 
   useEffect(
     () =>
@@ -211,7 +216,7 @@ export function LiveConversation({
         )}
         <ScrollView
           ref={scroll}
-          style={[local.scroll, compact && local.scrollCompact]}
+          style={[local.scroll, { maxHeight: cap }]}
           onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
         >
           {lines.length === 0 && !commandsOnly && (
@@ -339,8 +344,7 @@ const useStyles = makeStyles((c) => ({
 
 const local = StyleSheet.create({
   flex: { flex: 1 },
-  scroll: { maxHeight: 150, flexShrink: 1, marginTop: space.xs },
-  scrollCompact: { maxHeight: 64 },
+  scroll: { flexShrink: 1, marginTop: space.xs },
   shrink: { flexShrink: 1, minHeight: 0 },
   line: { flexDirection: 'row', gap: space.sm, paddingVertical: space.xxs },
   text: { flexShrink: 1, flexGrow: 1 },
