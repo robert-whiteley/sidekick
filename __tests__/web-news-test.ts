@@ -274,6 +274,28 @@ describe('searchWeb with news', () => {
     expect(r.every((x) => x.name === 'Wikipedia Current events')).toBe(true);
   });
 
+  test('a topic with news found: only the news is read, not the encyclopedia hits for its words', async () => {
+    const asked: string[] = [];
+    const g = {
+      json: async (url: string) => {
+        asked.push(url);
+        if (url.includes('Current+events') || url.includes('Current%20events')) return events;
+        if (url.includes('list=search'))
+          return {
+            query: { search: [{ title: 'BBC World News America', snippet: 'a programme' }] },
+          };
+        return {};
+      },
+      text: async () => null,
+    };
+    const withNews = await searchWeb('climate COP31', { ...opts, feeds: [] }, g);
+    expect(withNews.length).toBeGreaterThan(0);
+    expect(withNews.every((x) => x.name === 'Wikipedia Current events')).toBe(true);
+    // No news at all: the encyclopedia is still there to answer from.
+    const none = await searchWeb('BBC World News', { ...opts, feeds: [] }, g);
+    expect(none.map((x) => x.title)).toContain('BBC World News America');
+  });
+
   test('failing news sources: still answers (offline fallback)', async () => {
     const g = getters(['gdeltproject', 'Current', 'feed', 'duckduckgo', 'wikipedia']);
     await expect(searchWeb('climate COP31', opts, g)).resolves.toEqual([]);
