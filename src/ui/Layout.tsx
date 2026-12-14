@@ -97,14 +97,15 @@ export function TextField(
     <View style={[styles.field, containerStyle]}>
       {label ? (
         <AppText variant="caption" tone="muted">
-          {label}
+          {t(label)}
         </AppText>
       ) : null}
       <TextInput
         placeholderTextColor={c.faint}
         selectionColor={c.primary}
-        accessibilityLabel={label ?? props.placeholder}
+        accessibilityLabel={t(label ?? props.placeholder ?? '') || undefined}
         {...rest}
+        placeholder={props.placeholder ? t(props.placeholder) : undefined}
         style={[s.input, style]}
       />
     </View>

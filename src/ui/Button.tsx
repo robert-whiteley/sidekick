@@ -1,5 +1,6 @@
 import { ActivityIndicator, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 
+import { t } from '@/i18n';
 import { Tappable } from './Tappable';
 import { AppText } from './Text';
 import { useColors } from './theme';
@@ -48,7 +49,7 @@ export function Button(props: {
       feedback="dim"
       disabled={props.disabled || props.busy}
       accessibilityRole="button"
-      accessibilityLabel={props.accessibilityLabel ?? props.title}
+      accessibilityLabel={t(props.accessibilityLabel ?? props.title)}
       accessibilityState={{ disabled: !!(props.disabled || props.busy), busy: !!props.busy }}
       style={[
         styles.base,
@@ -63,7 +64,7 @@ export function Button(props: {
       <View style={styles.inner}>
         {props.busy ? <ActivityIndicator size="small" color={fg} /> : null}
         <AppText variant="label" style={{ color: fg }}>
-          {props.title}
+          {t(props.title)}
         </AppText>
       </View>
     </Tappable>

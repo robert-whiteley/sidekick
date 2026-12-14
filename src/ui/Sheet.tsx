@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 
+import { t } from '@/i18n';
 import { useBottomInset, useInsets } from './insets';
 import { useOnScreen } from './on-screen';
 import { AppText } from './Text';
@@ -63,7 +64,12 @@ export function Sheet(props: {
           so a field near the bottom and the buttons under it were hidden while typing (the
           DELETE sheet in the cloud emulator flows). */}
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
-        <Pressable style={s.scrim} onPress={props.onClose} accessibilityLabel="Close" />
+        <Pressable
+          style={s.scrim}
+          onPress={props.onClose}
+          accessibilityLabel={t('Close')}
+          accessibilityRole="button"
+        />
         <View
           style={[
             s.sheet,
@@ -73,7 +79,7 @@ export function Sheet(props: {
           <View {...swipe.panHandlers}>
             <View style={s.grabber} />
             <AppText variant="titleSmall" style={styles.title} accessibilityRole="header">
-              {props.title}
+              {t(props.title)}
             </AppText>
           </View>
           <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">

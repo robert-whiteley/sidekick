@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 
+import { t } from '@/i18n';
 import { brushDots, fitRect, toPhoto } from '@/features/erase/erase-logic';
 import { ShareFile } from '@/features/media/MomentPlayer';
 import { erasePhoto } from '@/engine/photo-edit';
@@ -106,10 +107,20 @@ export default function EraseScreen() {
         },
       ]}
     >
-      <Stack.Screen options={{ title: 'Erase' }} />
-      <AppText variant="bodySmall" tone="muted">
-        Brush over what to remove, a little wider than it, then tap Erase.
-      </AppText>
+      <Stack.Screen options={{ title: t('Erase') }} />
+      {current ? (
+        <AppText variant="bodySmall" tone="muted">
+          Brush over what to remove, a little wider than it, then tap Erase.
+        </AppText>
+      ) : (
+        // Opened without a photo (a link, or the photo was removed): say what to do instead of
+        // showing an empty canvas and a button that can never be used.
+        <AppText tone="muted">
+          {t(
+            'There is no photo to erase from. Ask Sidekick about a photo, then tap “Brush over it”.',
+          )}
+        </AppText>
+      )}
       <View
         style={styles.canvas}
         onLayout={(e: LayoutChangeEvent) =>
@@ -157,25 +168,27 @@ export default function EraseScreen() {
           {status}
         </AppText>
       ) : null}
-      <View style={styles.actions}>
-        <IconButton
-          name="undo"
-          accessibilityLabel="Undo"
-          disabled={busy || (!strokes.length && !edited)}
-          onPress={undo}
-          style={[styles.undo, { backgroundColor: c.surfaceHigh }]}
-        />
-        <View style={styles.main}>
-          <Button
-            title={edited && !strokes.length ? 'Erase more' : 'Erase'}
-            variant="filled"
-            block
-            busy={busy}
-            disabled={busy || !strokes.length}
-            onPress={() => void erase()}
+      {current ? (
+        <View style={styles.actions}>
+          <IconButton
+            name="undo"
+            accessibilityLabel="Undo"
+            disabled={busy || (!strokes.length && !edited)}
+            onPress={undo}
+            style={[styles.undo, { backgroundColor: c.surfaceHigh }]}
           />
+          <View style={styles.main}>
+            <Button
+              title={edited && !strokes.length ? 'Erase more' : 'Erase'}
+              variant="filled"
+              block
+              busy={busy}
+              disabled={busy || !strokes.length}
+              onPress={() => void erase()}
+            />
+          </View>
         </View>
-      </View>
+      ) : null}
       {edited && current && !busy ? <ShareFile file={current} kind="photo" topic="edits" /> : null}
     </View>
   );

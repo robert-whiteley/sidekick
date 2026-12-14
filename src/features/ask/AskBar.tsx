@@ -1,7 +1,14 @@
 // ui-exception-file: the docked ask bar is the chat composer's small twin (a rounded field with a send button)
 import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import {
+  Keyboard,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import {
   AppText,
@@ -26,6 +33,7 @@ import { Icon } from './Icon';
 import { focusWhenSheetGone } from './keyboard-focus';
 import { MessageBubble } from './MessageBubble';
 import type { Notice } from '@/engine/notices';
+import { ASSISTANT_OFFER } from '@/features/onboarding/assistant-offer';
 import { NoticeItem, useNotices } from './NoticeLines';
 import { DARK, LIGHT } from './theme';
 
@@ -38,7 +46,10 @@ export function dismissBarKeyboard() {
 
 /** A notice the bar shows: a card waiting for a tap, or a short line of what was just done. */
 export const isBarCard = (n: Notice): boolean =>
-  n.kind === 'decision' || (n.kind === 'info' && (!!n.actions?.length || !!n.fadeMs));
+  // The "make Sidekick your assistant" offer waits in the chat: on a page it filled half the
+  // screen at large text sizes and was cut off by the bar's height (emulator, 360 dp, font 1.3).
+  n.key !== ASSISTANT_OFFER &&
+  (n.kind === 'decision' || (n.kind === 'info' && (!!n.actions?.length || !!n.fadeMs)));
 
 /**
  * "Ask Sidekick", docked at the bottom of every page that isn't the chat. It is the main chat,
@@ -50,6 +61,8 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
   const st = useStyles();
   const insets = useInsets();
   const bottom = useBottomInset();
+  // A card or answer never takes more than a third of the page above it (small screens, big text).
+  const { height: screenHeight } = useWindowDimensions();
   const c = useColors();
   const theme = useScheme() === 'dark' ? DARK : LIGHT;
   // Re-read on every change of the bridge (a new tail, subject or sender).
@@ -148,7 +161,10 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
                 <Icon name="chevron" size={18} color={theme.faint} />
               </Tappable>
             ) : (
-              <ScrollView style={styles.tail} contentContainerStyle={styles.tailBody}>
+              <ScrollView
+                style={[styles.tail, { maxHeight: Math.min(220, screenHeight * 0.33) }]}
+                contentContainerStyle={styles.tailBody}
+              >
                 {tail.question ? <MessageBubble m={tail.question} theme={theme} /> : null}
                 {tail.reply ? (
                   <MessageBubble m={tail.reply} theme={theme} progress={tail.progress} />
