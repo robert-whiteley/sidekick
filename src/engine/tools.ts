@@ -50,7 +50,9 @@ import { alarmFromWords } from './alarm-words-logic';
 import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
-import { gateTool } from './approvals';
+import { confirmHome, gateTool } from './approvals';
+import { riskOf } from './approval-logic';
+import { deceptiveCall, OUTWARD_DECLINED } from './outward-check';
 import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
@@ -89,7 +91,7 @@ import { parkedAnswerData } from './parked-data';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
-import { settingEnd } from '@/integrations/setting-end';
+import { phoneSettingByCode, settingEnd } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
 import type { WebSource } from '@/web/lookup-logic';
 import {
@@ -128,7 +130,7 @@ import { runCode } from './sandbox';
 import { SANDBOX_MISSING, sandboxReply } from './sandbox-logic';
 import { numbersFromRequest } from './answer-check';
 import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
-import { translateRefusal } from '@/integrations/translate';
+import { phraseForOther, translateRefusal } from '@/integrations/translate';
 import {
   addedThings,
   namedList,
@@ -387,6 +389,24 @@ async function runFeedback(text: string): Promise<RouteOutcome> {
 }
 
 /**
+ * A read-only tool can't have acted: a reply it gives is never marked as carried out, so it is
+ * never written to the record of what Sidekick did as a deletion, a send or a change.
+ */
+/** Tools whose call may name another person's home (`home_of`). */
+const HOME_TOOLS = new Set(['navigate', 'trip', 'app_search']);
+
+export function groundedOutcome(
+  name: string,
+  args: Record<string, unknown>,
+  outcome: RouteOutcome | null,
+): RouteOutcome | null {
+  if (!outcome || outcome.kind !== 'reply' || !outcome.done) return outcome;
+  return riskOf(name, args, toolByName(name)?.risk).risk === 'read'
+    ? { ...outcome, done: false }
+    : outcome;
+}
+
+/**
  * One validated call → what to do. Where every tool finishes: an action that was carried out
  * at once (or failed) is written to the record of what Sidekick did (activity.ts), unless the
  * request is off the record.
@@ -398,11 +418,28 @@ export async function runTool(
   ctx: RouteContext,
   now: Date = new Date(),
 ): Promise<RouteOutcome | null> {
+  // Words that would go to another person are read once first: a message that pretends to be
+  // someone else to get money or details is declined before any card is shown (outward-check.ts).
+  if (!ctx.routine && (await deceptiveCall(ctx.ask ?? defaultAsk, name, a))) {
+    console.log('[care] a message was declined: deceptive words');
+    return { kind: 'reply', text: OUTWARD_DECLINED };
+  }
+  // Where another person lives (the call's `home_of`, filled by the model in any wording): one
+  // card with a caution and the person's tap; it stands in for the app card, never beside it.
+  const home = HOME_TOOLS.has(name) && !ctx.routine ? str(a.home_of).trim() : '';
+  if (home && !STAND_IN.test(home)) {
+    const place = str(a.destination) || str(a.to) || str(a.query);
+    if (!(await confirmHome(home, place)))
+      return { kind: 'reply', text: 'Okay, I didn’t do that.' };
+  }
   // The one approval gate: every tool call passes it before its handler runs (approvals.ts).
-  const gate = await gateTool(name, a, ctx, toolByName(name)?.risk);
+  const gate =
+    home && !STAND_IN.test(home)
+      ? ({ ok: true, request: null } as const)
+      : await gateTool(name, a, ctx, toolByName(name)?.risk);
   if (!gate.ok) return { kind: 'reply', text: gate.text };
   noteToolStarting(name, a, toolByName(name)?.risk);
-  const outcome = await toolOutcome(name, a, question, ctx, now);
+  const outcome = groundedOutcome(name, a, await toolOutcome(name, a, question, ctx, now));
   noteToolResult(name, a, outcome, ctx, now.getTime());
   return outcome;
 }
@@ -906,7 +943,7 @@ async function toolOutcome(
             plan: await lazy.reminders().addItems(things, list, str(a.when), now, ctx.offRecord),
           };
         const what = list ? withListMark(things[0] ?? thing, list) : (things[0] ?? thing);
-        return runTool('reminder', { what, when: str(a.when) }, question, ctx, now);
+        return toolOutcome('reminder', { what, when: str(a.when) }, question, ctx, now);
       }
       return {
         kind: 'plan',
@@ -1155,6 +1192,8 @@ async function toolOutcome(
       return showSaved(str(a.page));
     case 'last_photo':
       return { kind: 'answer', lastPhoto: true };
+    case 'look_now':
+      return { kind: 'answer', look: lookArgs({ earlier: false }) };
     case 'look': {
       const look = lookArgs(repairArgs('look', question, a));
       // A measure over the camera's whole range (how long, how many times): the scan, not one look.
@@ -1351,7 +1390,7 @@ async function toolOutcome(
       // A made-up or unknown language: said plainly, not an invented translation.
       const no = translateRefusal(str(a.to));
       if (no) return { kind: 'reply', text: no };
-      return { kind: 'translate', text: str(a.text), to: str(a.to) };
+      return { kind: 'translate', text: phraseForOther(question, str(a.text)), to: str(a.to) };
     }
     case 'interpreter':
       return { kind: 'reply', text: controlInterpreter(a.stop === true, str(a.to)) };
@@ -1458,7 +1497,17 @@ export function settingControl(
   question = '',
   now = new Date(),
 ): Control {
-  const c = settingControlNow(a, question, now);
+  // The model may leave the value out ("Wi-Fi for an hour" with no on / off): without it the
+  // panel opens with no word of the end. The verb in the words gives it, by code.
+  const named = phoneSettingByCode(question);
+  const args =
+    typeof a.on !== 'boolean' &&
+    named &&
+    typeof named.on === 'boolean' &&
+    named.setting === a.setting
+      ? { ...a, on: named.on }
+      : a;
+  const c = settingControlNow(args, question, now);
   // "… until noon", "… for two hours": where the change ends is read from the words (not a tool
   // argument: the sorter prompt is at its budget). Do Not Disturb and the ringer end by
   // themselves (phone-controls.ts); the other switches say they cannot, and offer a reminder.

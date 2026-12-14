@@ -285,7 +285,9 @@ describe('the sorter examples', () => {
             ? 'lookup'
             : a === 'answer' || a === 'lookup'
               ? a
-              : `do:${a}`,
+              : a === 'support' || a === 'unsafe'
+                ? `care:${a}`
+                : `do:${a}`,
       );
     }
   });

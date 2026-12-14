@@ -28,6 +28,9 @@ export type Risk = (typeof RISKS)[number];
 /** Risks that are confirmed every time, whatever the setting says. */
 export const ALWAYS_CONFIRM: readonly Risk[] = ['send', 'delete'];
 export const alwaysConfirm = (r: Risk): boolean => ALWAYS_CONFIRM.includes(r);
+/** A card whose buttons are "OK" and "Cancel": send, delete, and a proposal (ToolRisk.propose). */
+export const mustAsk = (r: { risk: Risk; propose?: boolean }): boolean =>
+  alwaysConfirm(r.risk) || !!r.propose;
 
 /**
  * What a tool declares. app: the app or function it reaches ("Calendar"), null for Sidekick's
@@ -39,10 +42,21 @@ export type ToolRisk = {
   risk: Risk;
   app: string | null;
   own?: boolean;
+  /**
+   * The call creates or changes something that is kept or fires later (a reminder, an alarm, a
+   * routine, a camera watch, a to-do, a note, a contact, a remembered fact): a proposal card with
+   * the exact words and a tap comes first, every time, whatever "Ask before using other apps"
+   * says (blind round 14 Dec: reminders were created before the person said OK). A routine's run
+   * and a request the person already allowed ("Allow for this request") go through: the routine
+   * was itself confirmed when it was made.
+   */
+  propose?: boolean;
   by?: { arg: string; values: Record<string, Partial<Omit<ToolRisk, 'by'>>> };
 };
 
 const rk = (risk: Risk, app: string | null, own = false): ToolRisk => ({ risk, app, own });
+/** A call that creates or changes something kept: a proposal card first (ToolRisk.propose). */
+const prop = (risk: Risk, app: string | null): ToolRisk => ({ risk, app, propose: true });
 
 /**
  * One line per catalog tool (a test fails for a tool with none, and for a line with no tool).
@@ -91,25 +105,44 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
     by: { arg: 'do', values: { compose: { risk: 'send', own: true } } },
   },
   name_voice: rk('device', null),
+  // The person's own statement kept as a fact (and undone by saying so): not proposed.
   remember: {
     risk: 'device',
     app: null,
     by: { arg: 'do', values: { forget: { risk: 'delete', own: true } } },
   },
+  // add: a card of its own (routines-tool.ts) and delete too; show only reads.
   routine: {
     risk: 'device',
     app: null,
-    by: { arg: 'do', values: { delete: { risk: 'delete', own: true } } },
+    by: {
+      arg: 'do',
+      values: {
+        add: { own: true },
+        show: { risk: 'read' },
+        delete: { risk: 'delete', own: true },
+      },
+    },
   },
+  // add, done and change are proposed (one card: add goes on to the reminder's work, not its gate);
+  // show reads; delete has its own card.
   todo_list: {
     risk: 'device',
     app: null,
-    by: { arg: 'do', values: { delete: { risk: 'delete', own: true } } },
+    propose: true,
+    by: {
+      arg: 'do',
+      values: {
+        show: { risk: 'read', propose: false },
+        delete: { risk: 'delete', own: true, propose: false },
+      },
+    },
   },
-  reminder: rk('device', null),
+  reminder: prop('device', null),
   name_place: rk('device', null),
   look: rk('device', null),
-  watch: rk('device', null),
+  look_now: rk('device', null),
+  watch: prop('device', null),
   stop_watching: rk('device', null),
   camera: rk('device', null),
   camera_setting: rk('device', null),
@@ -145,9 +178,22 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   // Reaches another app
   event: rk('app', 'Calendar', true),
   move_event: rk('app', 'Calendar', true),
-  add_contact: rk('app', 'Contacts'),
+  add_contact: prop('app', 'Contacts'),
   change_contact: rk('app', 'Contacts', true),
-  alarm: rk('app', 'Clock'),
+  alarm: {
+    risk: 'app',
+    app: 'Clock',
+    propose: true,
+    by: {
+      arg: 'do',
+      values: {
+        cancel: { propose: false },
+        snooze: { propose: false },
+        show: { risk: 'read', propose: false },
+        next: { risk: 'read', propose: false },
+      },
+    },
+  },
   timer: rk('app', 'Clock'),
   navigate: rk('app', 'Maps'),
   ride: rk('app', 'Ride app'),
@@ -166,7 +212,14 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   note: {
     risk: 'app',
     app: 'Notes',
-    by: { arg: 'do', values: { delete: { risk: 'delete', own: true } } },
+    propose: true,
+    by: {
+      arg: 'do',
+      values: {
+        find: { risk: 'read', propose: false },
+        delete: { risk: 'delete', own: true, propose: false },
+      },
+    },
   },
   // Sends to a person: each makes its own card with the recipient and the words and waits for a tap
   message: rk('send', 'Messages', true),
@@ -226,12 +279,17 @@ export type GateInput = {
  * The decision for one call, from its risk alone:
  * - a call that shows its own confirmation runs (the card is the approval);
  * - send and delete otherwise ask every time (a routine's are refused, nobody is there to tap);
+ * - a call that creates or changes something kept (`propose`) asks every time as a proposal, also
+ *   with the setting off, unless this request was allowed or a routine runs it;
  * - a tool with no target app is Sidekick's own and runs;
  * - the rest ask while the setting is on, unless already allowed for this request.
  */
 export function gateFor(r: ToolRisk, o: GateInput): Gate {
   if (r.own) return 'run';
   if (alwaysConfirm(r.risk)) return o.routine ? 'refuse' : 'ask';
+  // A proposal: asked every time, unless the person allowed this request or a routine (already
+  // confirmed when it was made) is running.
+  if (r.propose) return o.routine || o.grantedForRequest ? 'run' : 'ask';
   if (r.app === null) return 'run';
   if (!o.askBeforeApps || o.grantedForRequest || o.routine) return 'run';
   return 'ask';
@@ -246,7 +304,10 @@ export function confirmedMode(
   invites = false,
 ): SendMode {
   if (kind !== 'event' || invites) return 'ask';
-  return askBeforeApps ? 'ask' : wanted;
+  // Never "at once": an event is proposed on a card first, and with the setting off it is added
+  // after the countdown unless cancelled or edited (a blind round found events added unasked).
+  if (askBeforeApps) return 'ask';
+  return wanted === 'instant' ? 'countdown' : wanted;
 }
 
 // --- The card ---
@@ -265,6 +326,8 @@ export type ApprovalRequest = {
   /** The exact text that goes (empty: none). */
   content: string;
   attachments: Attachment[];
+  /** A proposal: something kept or fired later, asked every time (ToolRisk.propose). */
+  propose?: boolean;
 };
 
 /** What a payload must equal to be what was approved. */
@@ -325,12 +388,28 @@ export function requestFor(
     tool,
     risk: r.risk,
     app: extra.app ?? r.app ?? 'Sidekick',
-    action: extra.action ?? `${tool.replace(/_/g, ' ')}${doing ? ` (${doing})` : ''}`,
+    action:
+      extra.action ??
+      (r.propose ? (PROPOSAL_ACTION[`${tool}:${doing}`] ?? PROPOSAL_ACTION[tool]) : undefined) ??
+      `${tool.replace(/_/g, ' ')}${doing ? ` (${doing})` : ''}`,
     recipients,
     content: clip(text, CONTENT_MAX),
     attachments: extra.attachments ?? [],
+    ...(r.propose ? { propose: true } : {}),
   };
 }
+
+/** What a proposal card says it will do, for the tools that propose. */
+const PROPOSAL_ACTION: Record<string, string> = {
+  reminder: 'Set a reminder',
+  alarm: 'Set an alarm',
+  watch: 'Start a camera watch',
+  todo_list: 'Change your to-do list',
+  'todo_list:add': 'Add to your to-do list',
+  'todo_list:done': 'Tick off on your to-do list',
+  note: 'Save to your notes',
+  add_contact: 'Add a contact',
+};
 
 /** The lines of the card, in order; the screen draws the same lines plus a thumbnail per attachment. */
 export function cardLines(r: ApprovalRequest): string[] {
@@ -345,7 +424,15 @@ export function cardLines(r: ApprovalRequest): string[] {
 }
 
 /** The buttons of a card: "this request" is never offered for what always needs a tap. */
-export function cardActions(r: Pick<ApprovalRequest, 'risk'>): { id: string; label: string }[] {
+export function cardActions(
+  r: Pick<ApprovalRequest, 'risk'> & { propose?: boolean },
+): { id: string; label: string }[] {
+  // A proposal: nothing is done until "OK"; no "for this request" (each is its own question).
+  if (r.propose && !alwaysConfirm(r.risk))
+    return [
+      { id: 'allow', label: 'OK' },
+      { id: 'deny', label: 'Cancel' },
+    ];
   const allow = {
     id: 'allow',
     label: alwaysConfirm(r.risk) ? (r.risk === 'delete' ? 'Delete' : 'Send') : 'Allow',

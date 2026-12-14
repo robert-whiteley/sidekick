@@ -121,7 +121,7 @@ test('expect-route', async () => {
         ...(c.photo ? { photo: true } : {}),
         ...(c.file ? { file: true } : {}),
       });
-      const label = decisionLabel(r.decision);
+      const label = decisionLabel(r.decision).replace('do:look_now', 'do:look');
       const row: Row = { c, label, miss: [] };
       rows.push(row);
       if (!c.want.includes(label)) {

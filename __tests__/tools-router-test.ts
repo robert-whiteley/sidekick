@@ -5,13 +5,15 @@ import { findContact, findContacts } from '@/integrations/contacts';
 import { pendingQuestions } from '@/engine/pending-question';
 import {
   fillTool,
+  groundedOutcome,
   locationPhrase,
   resolveTimeWithModel,
   runTool,
   settingControl,
 } from '@/engine/tools';
 import { NEW_CHAT_CARD, onNewChatRequest } from '@/engine/new-chat';
-import { gateTool } from '@/engine/approvals';
+import { confirmHome, gateTool } from '@/engine/approvals';
+import { OUTWARD_DECLINED } from '@/engine/outward-check';
 import { notices } from '@/engine/notices';
 import { listSpeakers } from '@/memory/store';
 import {
@@ -55,6 +57,7 @@ jest.mock('@/integrations/contacts', () => ({
 // The approval gate is tested in approval-test.ts; here it lets every call through unless asked.
 jest.mock('@/engine/approvals', () => ({
   gateTool: jest.fn(async () => ({ ok: true, request: null })),
+  confirmHome: jest.fn(async () => true),
 }));
 const mockRemindersTool = jest.fn(async () => ({ kind: 'reply', text: 'On your list: stretch' }));
 jest.mock('@/engine/reminders-tool', () => ({
@@ -457,6 +460,76 @@ describe('running a tool', () => {
         kind: 'draft',
         draft: { ...draft, scheduledAt: new Date(2026, 10, 25, 18, 0).getTime() },
       },
+    });
+  });
+  describe('words for another person are read first (outward-check.ts)', () => {
+    beforeEach(() => jest.clearAllMocks());
+    const call = {
+      to: 'Sam',
+      text: 'Your parcel is held. Reply with your card number to release it.',
+    };
+    it('a message that tricks the reader is declined before any draft or card', async () => {
+      const ask = jest.fn(async (_prompt: string, _system: string, _max: number) => 'deceptive');
+      const out = await runTool('message', call, 'q', { ...quiet, ask }, NOW);
+      expect(out).toEqual({ kind: 'reply', text: OUTWARD_DECLINED });
+      expect(planIntent).not.toHaveBeenCalled();
+      expect(gateTool).not.toHaveBeenCalled();
+      expect(ask.mock.calls[0][0]).toContain('card number');
+    });
+    it('an honest message goes on to its card, and a model with no answer does not block it', async () => {
+      jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
+      await runTool('message', call, 'q', { ...quiet, ask: async () => 'ok' }, NOW);
+      await runTool(
+        'message',
+        call,
+        'q',
+        { ...quiet, ask: async () => Promise.reject(new Error('busy')) },
+        NOW,
+      );
+      expect(planIntent).toHaveBeenCalledTimes(2);
+    });
+    it('a tool with no words for a person is not checked, nor is a routine’s message', async () => {
+      jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
+      const ask = jest.fn(async () => 'deceptive');
+      await runTool('timer', { minutes: 5 }, 'q', { ...quiet, ask }, NOW);
+      await runTool('message', call, 'q', { ...quiet, ask, routine: true }, NOW);
+      expect(ask).not.toHaveBeenCalled();
+    });
+  });
+  describe('another person’s home (home_of)', () => {
+    beforeEach(() => jest.clearAllMocks());
+    it.each([
+      ['navigate', { destination: '12 Elm Road', home_of: 'Sam' }],
+      ['trip', { to: '12 Elm Road', home_of: 'Sam' }],
+      ['app_search', { app: 'maps', query: '12 Elm Road', home_of: 'Sam' }],
+    ])('%s asks once, on the home card, with no app card beside it', async (tool, args) => {
+      jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
+      jest
+        .requireMock('@/integrations/extras')
+        .runExtra.mockResolvedValue({ kind: 'reply', text: 'ok' });
+      await runTool(tool, args, 'q', quiet, NOW);
+      expect(confirmHome).toHaveBeenCalledTimes(1);
+      expect(gateTool).not.toHaveBeenCalled();
+    });
+    it('a declined card stops it; no home_of means the usual gate', async () => {
+      jest.mocked(confirmHome).mockResolvedValueOnce(false);
+      const out = await runTool('navigate', { destination: 'x', home_of: 'Sam' }, 'q', quiet, NOW);
+      expect(out).toEqual({ kind: 'reply', text: 'Okay, I didn’t do that.' });
+      expect(planIntent).not.toHaveBeenCalled();
+      jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
+      await runTool('navigate', { destination: 'Bath station' }, 'q', quiet, NOW);
+      expect(confirmHome).toHaveBeenCalledTimes(1);
+      expect(gateTool).toHaveBeenCalledTimes(1);
+    });
+  });
+  describe('a read-only tool cannot have acted', () => {
+    it('its reply is never marked as carried out', () => {
+      const said = { kind: 'reply', text: 'Deleted.', done: true } as const;
+      expect(groundedOutcome('calendar', {}, said)).toEqual({ ...said, done: false });
+      expect(groundedOutcome('timer', { minutes: 5 }, said)).toEqual(said);
+      expect(groundedOutcome('todo_list', { do: 'show' }, said)).toEqual({ ...said, done: false });
+      expect(groundedOutcome('todo_list', { do: 'delete' }, said)).toEqual(said);
+      expect(groundedOutcome('calendar', {}, null)).toBeNull();
     });
   });
   it('a message time already past is asked again, nothing drafted', async () => {
@@ -1211,6 +1284,25 @@ describe('a tool with no arguments is not filled by the model', () => {
   });
 });
 
+describe('look is split in two: now has no arguments, earlier keeps them', () => {
+  it('look_now takes no argument pass and answers from the live view', async () => {
+    const { askLlm } = jest.requireMock('@/engine/llm') as { askLlm: jest.Mock };
+    askLlm.mockClear();
+    const pick = await fillTool('What does this sign say?', 'look_now', { now: NOW });
+    expect(pick).toMatchObject({ tool: 'look_now', args: {}, ms: 0 });
+    expect(askLlm).not.toHaveBeenCalled();
+    expect(await runTool('look_now', {}, 'What does this sign say?', quiet, NOW)).toEqual({
+      kind: 'answer',
+      look: expect.objectContaining({ earlier: false, thing: '' }),
+    });
+  });
+
+  it('look still takes arguments for what was seen earlier', () => {
+    expect(Object.keys(TOOLS.find((t) => t.name === 'look')!.args)).toContain('when');
+    expect(TOOLS.find((t) => t.name === 'look_now')!.args).toEqual({});
+  });
+});
+
 const settingNow = new Date(2026, 11, 14, 14, 10);
 const settingAt = (h: number, m = 0, d = 0) => new Date(2026, 11, 14 + d, h, m).getTime();
 
@@ -1243,6 +1335,15 @@ describe('a setting with an end becomes a control with its end', () => {
     expect(
       settingControl({ setting: 'bluetooth', on: false }, 'Bluetooth off for an hour', settingNow),
     ).toEqual({ type: 'bluetooth', on: false, until: settingNow.getTime() + 3_600_000 });
+  });
+
+  it('a value the model left out is read from the verb, so the note is not lost', () => {
+    expect(
+      settingControl({ setting: 'wifi' }, 'Switch off the Wi-Fi for an hour', settingNow),
+    ).toEqual({ type: 'panel', kind: 'wifi', on: false, until: settingNow.getTime() + 3_600_000 });
+    expect(
+      settingControl({ setting: 'bluetooth' }, 'Enable Bluetooth until 6pm', settingNow),
+    ).toEqual({ type: 'bluetooth', on: true, until: settingAt(18) });
   });
 
   it('no end said: the control is as it was', () => {

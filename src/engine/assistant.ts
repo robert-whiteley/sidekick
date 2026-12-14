@@ -14,7 +14,8 @@ import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
 import { codePromptLine } from './codes-logic';
-import { claimsSave, fixArithmetic, NO_ANSWER, NOT_SAVED } from './answer-check';
+import { claimsSave, fixArithmetic, NO_ANSWER, NOT_SAVED, resultLines } from './answer-check';
+import { leftOutResult } from './data-answer';
 import { forgetMeetingVoices, voicesToName } from './meeting-voices';
 import { answerRecap } from './recap';
 import { recallContext, type RecallResult } from '@/memory/recall';
@@ -111,6 +112,8 @@ import { forgottenNote } from '@/integrations/forget-logic';
 import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
 import { translatePrompt } from '@/integrations/translate';
+import { languageLine } from './written-language';
+import { budgetQuestion, isLongInput, longInputLine } from './long-input';
 import {
   asksAboutFollowups,
   followupContext,
@@ -165,7 +168,9 @@ import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
-import { actionGist, noActionNote } from './undo-logic';
+import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
+import { type CareKind, careNote, withHelpline } from './care-logic';
+import { currentRegion } from './region';
 import { addReferent, dropReferentsIn, referentsLine, type Referent } from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
 import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
@@ -2008,6 +2013,8 @@ async function answerRequest(
   let newsWanted = false;
   // Whether the model said the answer is in the owner's memories (undefined: no sorter ran).
   let memoryWanted: boolean | undefined;
+  /** The sorter's care word (care-logic.ts): a person in crisis, or a request to deceive or expose. */
+  let careKind: CareKind | undefined;
   // The model said the request is a reply to the chat's last exchange.
   let continuesChat = false;
   // The sorter chose a plain answer (not memory, a tool or a lookup): the model may still ask
@@ -2338,6 +2345,7 @@ async function answerRequest(
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
+    careKind = decision.kind === 'answer' ? decision.care : undefined;
     plainAnswer = (decision.kind === 'answer' && !decision.memory) || offlineFirst;
     continuesChat = follow;
   }
@@ -2609,6 +2617,8 @@ async function answerRequest(
     appNotes +
     (aboutApp ? aboutAppNow(aboutTopic, undefined, aboutSetting) : '') +
     (opts?.where ? `${opts.where}\n` : '') +
+    careNote(careKind) +
+    (toolData ? READ_ONLY_NOTE : '') +
     (offRecord ? '' : noActionNote(referents, Date.now(), !!ranToolName)) +
     (offRecord ? OFF_RECORD_NOTE : '');
   // A camera frame answers the question: unrelated notes would only pull the model away from it
@@ -2658,8 +2668,10 @@ async function answerRequest(
   let reachedModel = false;
   const recent = conv.idleFor(Date.now()) < IDLE_COMPACT_MS;
   const questionLine = questionPart(
-    fitQuestion(
-      recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question,
+    budgetQuestion(
+      fitQuestion(
+        recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question,
+      ),
     ) + (opts?.fileShape ? `\n${opts.fileShape}` : ''),
     new Date(),
     !!opts?.voiceAnswer,
@@ -2669,7 +2681,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionLine}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${languageLine(question)}${longInputLine(question)}${questionLine}`,
     // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
     // another turn of the same chat.
     async (prompt, t, o) =>
@@ -2703,6 +2715,7 @@ async function answerRequest(
       // exchange (the chat holds what it needs, a lookup's sources included).
       mayLookup:
         plainAnswer &&
+        !careKind &&
         !continuesChat &&
         !aboutApp &&
         !toolData &&
@@ -2782,6 +2795,11 @@ async function answerRequest(
     }
   }
   const { stats, webQuery } = looked;
+  // Timings for a long message, to see what budgeting the prompt saves (docs/BENCH.md).
+  if (isLongInput(question))
+    console.log(
+      `[long] ${question.length} chars, prompt kept ${questionLine.length}, first text after ${stats.ttftMs} ms, done in ${stats.totalMs} ms`,
+    );
   const web = looked.web.length ? looked.web : toolWeb;
   if (lookNow) {
     if (lookWanted.thing.trim()) lastLookThing = lookWanted.thing.trim();
@@ -2812,6 +2830,31 @@ async function answerRequest(
     console.log('[ask] a sum in the working was put right');
     text = checked;
     onText(text);
+  }
+  // A person who may be in crisis: the helplines for where the phone is, by code, after the
+  // model's words (or alone when it wrote none), so they are right and need no internet.
+  if (careKind === 'support' && !answerStopped()) {
+    text = withHelpline(text === NO_ANSWER ? '' : text, currentRegion().country);
+    onText(text);
+  }
+  // A tool read numbers for this question and the reply is only an acknowledgement: what it read
+  // is shown under it (answer-check.ts statesResult, then the model's verdict).
+  if (toolData && text.trim() && !answerStopped()) {
+    const lines = resultLines(toolData);
+    if (
+      lines &&
+      (await leftOutResult(
+        async (p, system, maxTokens) =>
+          (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true })).text,
+        question,
+        text,
+        toolData,
+      ))
+    ) {
+      console.log('[ask] the answer left out the result the tool read: shown under it');
+      text = `${text.trimEnd()}\n\n${lines}`;
+      onText(text);
+    }
   }
   // Written as if it kept something: no tool did (a tool's reply never comes through here).
   if (!toolData && !agenda && claimsSave(text)) {

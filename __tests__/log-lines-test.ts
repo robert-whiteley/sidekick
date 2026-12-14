@@ -221,6 +221,11 @@ const REVIEWED: Record<string, string[]> = {
     'fill?.ms ?? 0', // the argument step's time
     "other ? (recall.mode === 'recall' ? 'now' : 'earlier') : 'none'", // which other view went with a look
     'stages.text(stats.ttftMs)', // fixed stage names and times (answer-stages.ts)
+    // A long message's reply: lengths and times, no text (long-input.ts).
+    'question.length',
+    'questionLine.length',
+    'stats.ttftMs',
+    'stats.totalMs',
     'recall.mode', // live | recall
     'recall.verified ?? 0', // how many matches Gemma looked at
     "recall.count != null ? ` sightings=${recall.count}` : ''", // the number of separate sightings
@@ -331,6 +336,12 @@ const REVIEWED: Record<string, string[]> = {
     "total ?? 'none'", // the count over the glances
   ],
   'src/memory/photo-ocr.ts': ['momentId'],
+  // The camera frame's verdict (a fixed reason word), its size and the count of characters read.
+  'src/engine/photo-ocr.ts': [
+    'verdict.why',
+    "verdict ? `${verdict.width}x${verdict.height}` : 'size unknown'",
+    'text?.length ?? 0',
+  ],
   'src/memory/retention.ts': ['deleted'], // a count of small pictures
   'src/memory/scenes.ts': ['made'], // a count of scenes
   'src/memory/reclaim.ts': ["rebuilt.join(', ') || 'none'"], // index names

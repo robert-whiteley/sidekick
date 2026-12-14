@@ -175,6 +175,29 @@ export function phoneSettingByCode(question: string): Record<string, unknown> | 
   return { setting, on };
 }
 
+/** Words for the phone's own screen: what makes "brightness" the phone's, not a lamp's. */
+const SCREEN_WORDS =
+  /^(?:screen|display|brightness|backlight|panel|monitor|dim|dimming|bright|brighter|dimmer|auto|automatic)$/i;
+/** Words that carry no thing of their own: articles, possessives, particles, the phone itself. */
+const FUNCTION_WORDS =
+  /^(?:the|a|an|my|our|your|all|of|it|its|this|that|these|those|please|off|on|up|down|in|to|and|or|me|us|can|could|would|will|you|hey|ok|okay|turn|switch|put|set|enable|disable|mute|unmute|silence|phone|device|for|until|till|til|at|by|just|now|then|back|again|out|over|everything|anything)$/i;
+
+/**
+ * The request names a thing of its own as the object of the switch (a room, a lamp, a named
+ * device: anything that is not the phone or its screen). Read from structure: what is left of the
+ * request once the verb frame, the end clause and the function words are gone. Screen brightness
+ * needs the screen or display named, or nothing named; a named object that is neither is the
+ * home's (smart home), not the phone's.
+ */
+export function namesOtherThing(question: string): boolean {
+  const body = question
+    .replace(/\b(?:until|till|til|for|overnight|through)\b.*$/i, '')
+    .replace(/[^\p{L}\p{N}\s'-]/gu, ' ');
+  const rest = body.split(/\s+/).filter((t) => t && !FUNCTION_WORDS.test(t));
+  if (!rest.length) return false;
+  return !rest.some((t) => SCREEN_WORDS.test(t));
+}
+
 /** The clock time of an end, as the reply says it. */
 export function endClock(at: number): string {
   return new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });

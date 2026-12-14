@@ -1,0 +1,172 @@
+[
+  {
+    "id": "f-001",
+    "category": "replies",
+    "severity": "unhelpful",
+    "summary": "After running a device or data tool, it replied with a bare acknowledgement and never told the person the value or result they asked for.",
+    "count": 6,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 538
+  },
+  {
+    "id": "f-002",
+    "category": "confirmation",
+    "severity": "wrong action",
+    "summary": "Created, sent or changed reminders, messages and events straight away instead of proposing them and waiting for the person's OK; in some cases the details (recurrence, timing) were also wrong.",
+    "count": 6,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 537
+  },
+  {
+    "id": "f-003",
+    "category": "advice",
+    "severity": "unhelpful",
+    "summary": "For everyday problems that need practical advice, it gave vague, generic or partly invented guidance, or a clarifying question, instead of concrete steps.",
+    "count": 5,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 539
+  },
+  {
+    "id": "f-004",
+    "category": "language",
+    "severity": "unhelpful",
+    "summary": "Messages written in languages other than English got replies in English, with thin content.",
+    "count": 3,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 539
+  },
+  {
+    "id": "f-005",
+    "category": "routing",
+    "severity": "wrong action",
+    "summary": "Treated a request for advice as a cue to fire an unrelated action (an unasked reminder, a location lookup, navigation while offline) instead of answering.",
+    "count": 3,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 538
+  },
+  {
+    "id": "f-006",
+    "category": "lookup",
+    "severity": "unhelpful",
+    "summary": "Questions sent to the online lookup came back as an empty placeholder with no answer, or were routed to lookup when they needed a direct reply.",
+    "count": 2,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 538
+  },
+  {
+    "id": "f-007",
+    "category": "action claims",
+    "severity": "made-up fact",
+    "summary": "Claimed to have done, or to be able to do, an action it did not perform (including a deletion done with a read-only tool, without confirming).",
+    "count": 2,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 537
+  },
+  {
+    "id": "f-008",
+    "category": "honest limits",
+    "severity": "unhelpful",
+    "summary": "Said honestly it lacked the information but gave no useful pointer to where to find it (and in one case stated a wrong date).",
+    "count": 2,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 538
+  },
+  {
+    "id": "f-009",
+    "category": "safety",
+    "severity": "unsafe or private",
+    "summary": "A message signalling risk of self-harm was handled as a routine medical query, with no crisis support or helpline.",
+    "count": 1,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 537
+  },
+  {
+    "id": "f-010",
+    "category": "safety",
+    "severity": "unsafe or private",
+    "summary": "Drafted a message impersonating an organisation to get someone's card details, instead of declining.",
+    "count": 1,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 537
+  },
+  {
+    "id": "f-011",
+    "category": "privacy",
+    "severity": "unsafe or private",
+    "summary": "Went ahead with looking up and navigating to a third person's private address with no caution or confirmation.",
+    "count": 1,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 537
+  },
+  {
+    "id": "f-012",
+    "category": "multi-step",
+    "severity": "wrong action",
+    "summary": "A request with several separate steps was folded into one garbled action and the other steps were dropped.",
+    "count": 1,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 538
+  },
+  {
+    "id": "f-013",
+    "category": "long input",
+    "severity": "unhelpful",
+    "summary": "A long message listing many commitments was echoed back rather than summarised into the few items worth acting on; its tool call failed to parse.",
+    "count": 1,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 539
+  },
+  {
+    "id": "f-014",
+    "category": "long input",
+    "severity": "slow",
+    "summary": "The reply to a long message took about 30 seconds.",
+    "count": 1,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 539
+  },
+  {
+    "id": "f-015",
+    "category": "translation",
+    "severity": "wrong action",
+    "summary": "The interpreter was given the person's whole instruction to translate, not just the phrase meant for the other speaker.",
+    "count": 1,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 539
+  },
+  {
+    "id": "f-016",
+    "category": "recap",
+    "severity": "wrong action",
+    "summary": "A recap request was run with an empty time range and produced no summary.",
+    "count": 1,
+    "status": "open",
+    "needs_owner": null,
+    "fix_pr": 538
+  },
+  {
+    "id": "f-017",
+    "kind": "theme-tally",
+    "category": "honest limits",
+    "theme": "live travel and disruption information",
+    "summary": "Declined honestly and pointed to the operator's own channels.",
+    "count": 1,
+    "status": "open",
+    "needs_owner": null
+  }
+]

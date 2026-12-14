@@ -176,7 +176,7 @@ test('limits', async () => {
     const r = await decideRequest(c.q, {
       device: c.type === 'scan' || (c as RouteCase).cameraOn ? { cameraOn: true } : {},
     });
-    const label = decisionLabel(r.decision);
+    const label = decisionLabel(r.decision).replace('do:look_now', 'do:look');
     if (c.type === 'scan') {
       const sc = c as ScanCase;
       const t = media.timelines[sc.timeline];

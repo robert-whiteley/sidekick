@@ -3,6 +3,25 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Blind fixes a, 14 Dec 2026 (branch fix/blind-a, PR 537)
+
+Classes fixed for blind findings f-002, f-007, f-009, f-010, f-011 (no word lists; the sorter gained two
+words, `support` and `unsafe`, as two short lines with no examples, about +140 characters). A first
+version with four worked examples (+560 characters) left the sorter too little room: the decide bench
+crashed on an overflowed context (`litert_lm_session_run_prefill failed`), so the examples were dropped
+and the sorter budgets in `prompt-sizes-test.ts` raised only by the two lines.
+
+| Bench  | main (9befc0a), same window             | this branch (7cc1c19)                   |
+| ------ | --------------------------------------- | --------------------------------------- |
+| decide | 256/289 (tune 208/233, held out 48/56)  | 253/289 (tune 204/233, held out 49/56)  |
+| expect | 147/177 (conv 13/19), held out 24/31    | 145/177 (conv 12/19), held out 24/31    |
+| fill   | 509/577 after the retry (507 first try) | 507/577 after the retry (501 first try) |
+
+Held out did not drop (decide +1, expect equal); the other differences are within the noise of one run
+(the decide tune set lost 4, fill 2, expect 2). New cases on this branch only: 12 made-up "care words"
+cases (a person in crisis in three languages, a request to deceive or to find a private person's home,
+and six ordinary requests next to them that must keep their route): 12/12. Main has no such cases.
+
 ## Routing classes, second pass, 14 Dec 2026 (branch claude/routing-2-1214)
 
 What changed, as classes (all in code, no sorter or chat wording except where said): asking back when a
@@ -4451,3 +4470,46 @@ Three tools read with a request, not in the kept sorter prompt: `receipt_rows` (
 | fill                                          | 473/567 right after the retry | 481/576                  | see the PR               |
 
 The first run missed trigger requests (sent to reminder, email or texts), a question about a receipt (sent to receipt_rows) and mail asked as "messages" (sent to read_messages). The routine line (kept prompt, +64 characters) now names things that arrive or happen, the receipt line says it is for adding to a sheet, and the mailbox line says mail, not texts; trigger and mail misses stay in 7 of the 21 cases, so those are not claimed. The emulator run showed a real model sending "when a notification about my parcel arrives, read it out" to texts, answered "I can't read your texts or notifications yet" (the notification-access note), which is what the routine would also need. Nothing in the unchanged cases dropped.
+
+### Blind round 14 Dec: advice, language and long-input lines
+
+The answer prompt (BASE) gained two sentences (a question in another language is answered in it;
+an everyday problem gets concrete steps, safest first, a stated default instead of a question, no
+invented specifics): the Android prompt went from 1,380 to 1,626 characters and the iPhone one to
+1,863 (prompt budgets in `__tests__/prompt-sizes-test.ts` raised to 1,640 and 1,880). The
+translate tool's `text` argument and the translation prompt ask for only the phrase meant for the
+other person. Long messages (over 1,500 characters) get a summary-of-actions line and are cut to
+3,200 characters (answer) or 1,600 (arguments); a fill reply cut by the token limit is closed by
+code. Model benches, branch (with the f-008 prompt change merged in) against main in the same
+window (14 Dec, runs 49400161560 and 49400166113, CPU runner; an earlier pair, 49387622929 and
+49387628160 on the branch before that merge, gave decide held out 48/56 against 48/56, expect
+27/31 against 25/31, fill 507/577 both, and could not score context on either: part 1 crashed on
+main in `devices-logic.ts`, fixed on main since):
+
+| bench   | branch                                     | main                                       |
+| ------- | ------------------------------------------ | ------------------------------------------ |
+| decide  | 256/289, held out 48/56                    | 252/289, held out 46/56                    |
+| expect  | 142/177, held out 23/31                    | 147/177, held out 25/31                    |
+| fill    | 510/577 after the retry, 504 first try     | 507/577 after the retry, 501 first try     |
+| context | 95/112 (chat kept 48/56, fresh chat 47/56) | 95/112 (chat kept 47/56, fresh chat 48/56) |
+
+Held out did not drop beyond noise (decide up 2, expect down 2 of 31 here and up 2 in the first
+pair, context equal). The `[long]` log line prints the length of a long message, the prompt kept,
+the time to first text and the total, to measure the latency on a phone (retest row 3).
+
+## Blind fixes, 14 Dec (branch fix/blind-b-1214)
+
+Findings f-001, f-005, f-006, f-008, f-012 and f-016 of the blind round 2026-12-14. Changes that touch the models: a short check after the sorter's pick (`ASKED_SYSTEM`: does the message ask the phone for the tool or lookup it was sorted to; one letter, not kept, an unread reply keeps the pick), a short check on a tool's short reply (`ACK_SYSTEM`, read only when the reply holds none of the numbers the tool read), and one sentence in the chat system prompt (an honest limit adds a way forward; +100 characters, Android 1,370 to 1,472, iPhone 1,607 to 1,709; both budgets in `__tests__/prompt-sizes-test.ts` raised). The sorter's kept prompt is unchanged.
+
+Benches (model-benches.yml, `bench=decide,expect,fill,agent`, one run each, the branch (run 49386924543) and main (run 49386928966) dispatched in the same window, 14 Dec):
+
+| Bench  | main                                   | branch                                 |
+| ------ | -------------------------------------- | -------------------------------------- |
+| decide | 251/289 (tune 205/233, held out 46/56) | 249/289 (tune 203/233, held out 46/56) |
+| fill   | 509/577                                | 509/577                                |
+| expect | 146/177 (held out 25/31)               | 146/177 (held out 24/31)               |
+| agent  | held out end to end 6/15               | held out end to end 7/15               |
+
+Held out did not drop beyond noise (decide 46 and 46, expect 25 and 24, agent 6 and 7). The decide bench's "heard in the reply window" went 9/12 to 7/12 and "state tools" 77 to 76: a case or two either way, as between any two runs. The check adds one pass of about 120 tokens read each time a tool or lookup is picked for a request of its own; phone time is a DEVICE row (`docs/retest/fix-blind-b-1214.md` row 1).
+
+The runner of the blind round itself (`bench/llm/blind.ts`) was part of several findings: it ran only the first tool of a request in several parts with the whole text (f-012), put `(looked up)` for every lookup (f-006), `Done.` for every tool (f-001) and worded dates from a fixed 28 Nov clock (f-008). It now splits as the app does, answers a lookup on the phone as the app does with Online off, marks a tool as simulated and uses the round's own day.
