@@ -384,6 +384,9 @@ const table: Record<string, string> = {
   'Voice chat': '音声チャット',
   'Stop voice chat': '音声チャットを停止',
   'Voice chat: listening': '音声チャット：聞いています',
+  Mute: 'ミュート',
+  Unmute: 'ミュート解除',
+  'Voice chat: muted': '音声チャット：ミュート中',
   'Voice chat: speaking': '音声チャット：話しています',
   'Voice chat: thinking': '音声チャット：考えています',
   'Talk back and forth: I listen, answer out loud and listen again':

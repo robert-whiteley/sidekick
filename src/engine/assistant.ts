@@ -146,7 +146,15 @@ import { latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
 import { askWithCloserLooks, askWithoutLooks } from './closer-look';
-import { bundlePrompt, lookArgs, type LookArgs, otherViewLine } from '@/memory/recall-logic';
+import {
+  asksToSee,
+  bundlePrompt,
+  clockText,
+  lookArgs,
+  type LookArgs,
+  noteClipShown,
+  otherViewLine,
+} from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
@@ -157,6 +165,7 @@ import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
+import { actionGist, noActionNote } from './undo-logic';
 import { addReferent, dropReferentsIn, referentsLine, type Referent } from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
 import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
@@ -327,6 +336,8 @@ let lastExchange: { q: string; a: string } | undefined;
  * in the next request, ahead of any older picture memory may hold. Cleared by a new chat.
  */
 let lastUsedPicture = false;
+/** What the last camera look was about ("the towel"): "show me the image of it" finds it again. */
+let lastLookThing = '';
 /** What the chat dealt with lately (photo, file, answer, tool reply), for "that" and "it". */
 let referents: Referent[] = [];
 const noteReferent = (kind: string, q: string, a: string, offRecord: boolean, path?: string) => {
@@ -335,7 +346,7 @@ const noteReferent = (kind: string, q: string, a: string, offRecord: boolean, pa
   referents = addReferent(referents, {
     kind,
     at: Date.now(),
-    gist: `asked "${clip(q, 40)}", got "${clip(a, 60)}"`,
+    gist: actionGist(kind, `asked "${clip(q, 40)}", got "${clip(a, 60)}"`),
     ...(path ? { path } : {}),
   });
 };
@@ -555,6 +566,7 @@ export function forgetConversation() {
   prepareChat({ system: answerSystem(), turns: [] });
   lastExchange = undefined;
   lastUsedPicture = false;
+  lastLookThing = '';
   referents = [];
   lastAction = undefined;
 }
@@ -574,6 +586,7 @@ export function startNewChat(now = Date.now()) {
   prepareChat(chatPrompt(c.state));
   lastExchange = undefined;
   lastUsedPicture = false;
+  lastLookThing = '';
   referents = [];
   lastAction = undefined;
   offRecordStarted = false;
@@ -1375,6 +1388,9 @@ async function answerRequest(
   const stages = new AnswerStages();
   onText = trackAnswer(onText); // "repeat that"
   const status = opts?.onStatus ?? (() => {});
+  // The tool that ran for this request: its own name is what the recent list keeps for the
+  // action, with the way back (undo-logic.ts), instead of a bare "result".
+  let ranToolName: string | undefined;
   const noteAction = (q: string, a: string) => {
     recordReply(q, a);
     recordExchange({
@@ -1382,6 +1398,7 @@ async function answerRequest(
       a,
       offRecord,
       routine: !!opts?.routine,
+      ...(ranToolName ? { kind: ranToolName } : {}),
     });
   };
   const done = (
@@ -1882,7 +1899,7 @@ async function answerRequest(
       );
       // "tomorrow 09:00" → "tomorrow at 09:00"
       const due = reminder.repeat
-        ? `${repeatLabel(reminder.repeat)} at ${new Date(reminder.dueAt!).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
+        ? `${repeatLabel(reminder.repeat)} at ${clockText(reminder.dueAt!)}`
         : formatDue(reminder, new Date()).replace(/ (\d{1,2}[:.]\d{2}\D*)$/, ' at $1');
       const what = reminder.title.charAt(0).toLowerCase() + reminder.title.slice(1);
       return {
@@ -2177,7 +2194,7 @@ async function answerRequest(
           onText,
           true,
         );
-      // Research reads the exchange just before like a lookup does, follow-up or not: its
+      // The argument step reads the exchange just before, follow-up or not: its
       // topic ("and its population?" after "Capital of Peru?") is written from it (phone check,
       // 30 Nov: the search lost Peru). Other tools take it only when the sorter said follow.
       const recentTurn =
@@ -2188,7 +2205,7 @@ async function answerRequest(
       const fill = decision.args
         ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
         : await fillTool(question, decision.tool, {
-            previous: decision.previous ?? (decision.tool === 'research' ? recentTurn : undefined),
+            previous: decision.previous ?? recentTurn,
             recent,
           }).catch(() => null);
       // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
@@ -2222,6 +2239,7 @@ async function answerRequest(
             gathered: gathered?.map((i) => ({ path: i.path!, name: i.name ?? '', mime: i.mime })),
           },
         }).catch(() => null);
+        if (outcome) ranToolName = fill.tool;
         // Timed for the handoff choice (tasks-logic.ts handOff), unless a person's tap was in it.
         if (outcome && !opts?.agentStep && cardsAsked() === cardsThen)
           recordStep(fill.tool, Date.now() - ranAt);
@@ -2308,6 +2326,21 @@ async function answerRequest(
     !photoNow && lastPhotoWanted && !chatPic ? await latestPhoto().catch(() => null) : null;
   const lastPhotoPath = chatPic ? chatPic.path : lastShot ? keptFile(lastShot.photoPath) : null;
   const lastPhotoAt = chatPic?.at ?? lastShot?.at ?? 0;
+  // "Show me the image of it" after a look: the kept frames are searched again for what the last
+  // look was about, never answered from whichever picture the chat used last (owner phone test,
+  // 10 Dec: "I cannot show you an image of the towel because the current image is trees").
+  const showNow = asksToSee(question) && !photoNow && !opts?.routine && !opts?.part;
+  if (showNow && (lookNow || lastLookThing)) {
+    lookNow = true;
+    lookWanted = {
+      ...lookWanted,
+      thing: lookWanted.thing.trim() || lastLookThing,
+      earlier: true,
+      show: lookWanted.show,
+    };
+    lastPhotoWanted = false;
+    memoryWanted = false;
+  }
   // A reply to an exchange about a picture is about that picture (chat-photo-follow.ts): the
   // camera's timeline and memory are not searched, and its pixels are read again below.
   if (
@@ -2318,6 +2351,7 @@ async function answerRequest(
       photoNow: !!photoNow,
       liveCamera: liveNow(),
       isolated: !!(opts?.routine || opts?.part),
+      asksToSee: showNow,
     })
   ) {
     if (lookNow || memoryWanted)
@@ -2494,7 +2528,7 @@ async function answerRequest(
   const seenText = ocrPromptLine(withDistances(ocrText)) + codePromptLine(codes);
   const recallPart =
     (lastPhotoPath
-      ? `The attached image is the last photo taken in this app, at ${new Date(lastPhotoAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
+      ? `The attached image is the last photo taken in this app, at ${clockText(lastPhotoAt)}. Answer from it.\n`
       : kept
         ? kept.line
         : chatShot
@@ -2504,7 +2538,7 @@ async function answerRequest(
               ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
               : '')) +
     (other?.line ?? '') +
-    (lookNow && image ? VIEW_ANSWER_LINE : '') +
+    ((lookNow || photoNow) && image ? VIEW_ANSWER_LINE : '') +
     (image ? PHOTO_CLUES_LINE : '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
@@ -2516,6 +2550,7 @@ async function answerRequest(
     appNotes +
     (aboutApp ? aboutAppNow(aboutTopic, undefined, aboutSetting) : '') +
     (opts?.where ? `${opts.where}\n` : '') +
+    (offRecord ? '' : noActionNote(referents, Date.now(), !!ranToolName)) +
     (offRecord ? OFF_RECORD_NOTE : '');
   // A camera frame answers the question: unrelated notes would only pull the model away from it
   // ("I have no information about what you saw"), so they stay out of the prompt.
@@ -2690,6 +2725,7 @@ async function answerRequest(
   const { stats, webQuery } = looked;
   const web = looked.web.length ? looked.web : toolWeb;
   if (lookNow) {
+    if (lookWanted.thing.trim()) lastLookThing = lookWanted.thing.trim();
     stages.mark('answer');
     console.log(`[stages] ${stages.text(stats.ttftMs)}`);
   }
@@ -2819,7 +2855,7 @@ async function answerRequest(
     !opts?.routine &&
     (opts?.onFound || opts?.onSource)
   ) {
-    const show = !recall?.media && !wantsRecording ? opts.onFound : undefined;
+    const show = noteClipShown(!!recall?.media, wantsRecording) ? opts.onFound : undefined;
     const showSource = opts.onSource;
     // No play button when the sorter read the request as no question about the owner's
     // memories: with Listen on, heard lines sit in the notes of every question.

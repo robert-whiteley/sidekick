@@ -965,6 +965,16 @@ export const usesMemory = (o: {
   recording?: boolean;
 }): boolean => o.routed || (o.memory === true && !o.follow) || !!o.lookup || !!o.recording;
 
+/** The sorter's words that are no tool's name and are not to be asked again (parseClassify). */
+export const SORTER_WORDS = new Set([
+  'answer',
+  'lookup',
+  'memory',
+  'memory_search',
+  'news',
+  'ignore',
+]);
+
 /**
  * The sorter's one word → a decision. A tool name inside it ("stop_listening") counts.
  * [ignore]: that choice was offered (a heard line, IGNORE_LINE); otherwise the word is an answer.
@@ -989,13 +999,24 @@ export function parseClassify(
   // that word belongs to that tool alone. "stop" is media's choice but also in the lines of
   // listening, the interpreter, camera watches and ringing: "Stop the interpreter" stopped the
   // music every time (cloud emulator, 28 Nov).
-  const byChoice = tools.filter((x) =>
-    Object.values(x.args).some((a) => a.required && a.values?.includes(w)),
-  );
-  const word = new RegExp(`\\b${w}\\b`, 'i');
+  const hasChoice = (x: ToolSpec, word: string) =>
+    Object.values(x.args).some((a) => a.required && a.values?.includes(word));
+  const byChoice = tools.filter((x) => hasChoice(x, w));
+  // The word on its own, not inside a compound ("auto-rotate" is not "rotate").
+  const word = new RegExp(`(?<![\\w-])${w}(?![\\w-])`, 'i');
   const named = tools.filter((x) => word.test(x.desc));
   if (byChoice.length === 1 && named.every((x) => x === byChoice[0]))
     return { kind: 'do', tool: byChoice[0].name };
+  // Several words joined ("remove_background"): the model said what to do instead of the tool.
+  // When the words that are some tool's choices all belong to one tool, that is the tool; the
+  // joining makes it a deliberate pick, so the tool's description needn't be free of each word.
+  const parts = w.split('_').filter(Boolean);
+  if (parts.length > 1) {
+    const owners = new Set(
+      parts.flatMap((p) => tools.filter((x) => hasChoice(x, p)).map((x) => x.name)),
+    );
+    if (owners.size === 1) return { kind: 'do', tool: [...owners][0] };
+  }
   return { kind: 'answer' };
 }
 

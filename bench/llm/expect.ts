@@ -21,8 +21,9 @@ import { withLensOffer } from '@/engine/photo-where-logic';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
 import { photoNotePrompt, SET_PHOTOS_SYSTEM, setPhotosPrompt } from '@/engine/many-inputs-logic';
-import { NOTHING_KEPT, questionPart, systemPrompt } from '@/engine/prompts';
+import { NOTHING_KEPT, questionPart, systemPrompt, VIEW_ANSWER_LINE } from '@/engine/prompts';
 import { memoryContext } from '@/engine/prompt-budget';
+import { actionGist, noActionNote } from '@/engine/undo-logic';
 import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
 import { DOC_SYSTEM, docPrompt } from '@/engine/shared-doc-logic';
 import { answerSheetQuestion } from '@/engine/sheet-query';
@@ -40,7 +41,7 @@ import {
   type Turn,
 } from '../answers/expect-scenarios';
 import { fill, NOW } from './multi-lib';
-import { frac, Replay, type Turn as Hist } from './replay';
+import { frac, heldOut, Replay, type Turn as Hist } from './replay';
 
 jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
 jest.mock('@/engine/llm', () => ({
@@ -86,6 +87,8 @@ type Row = {
   title: string;
   miss: string[];
   got: string[];
+  /** The sorter's own words per turn, to see why a pick went where it did. */
+  sorted: string[];
   text: string[];
 };
 
@@ -138,7 +141,15 @@ test('expect', async () => {
     current = id;
     rp.reset(id);
     const ask = rp.ask(id);
-    const row: Row = { id, group: s.group, title: s.title, miss: [], got: [], text: [] };
+    const row: Row = {
+      id,
+      group: s.group,
+      title: s.title,
+      miss: [],
+      got: [],
+      sorted: [],
+      text: [],
+    };
     const history: Hist[] = [];
     let previous: { q: string; a: string } | undefined;
     let refs: Referent[] = [];
@@ -181,9 +192,12 @@ test('expect', async () => {
         previous = { q: t.q, a: t.said };
         if (view) usedPicture = [view];
         refs = addReferent(refs, {
-          kind: view ? 'photo' : 'answer',
+          kind: t.tool ?? (view ? 'photo' : 'answer'),
           at: Date.now() + i,
-          gist: `asked "${t.q.slice(0, 40)}", got "${t.said.slice(0, 60)}"`,
+          gist: actionGist(
+            t.tool ?? 'answer',
+            `asked "${t.q.slice(0, 40)}", got "${t.said.slice(0, 60)}"`,
+          ),
         });
         continue;
       }
@@ -205,18 +219,27 @@ test('expect', async () => {
         ...(refs.length ? { recent: referentsLine(refs, Date.now() + 5) } : {}),
         ...(heard ? { heard } : {}),
       });
-      const label = decisionLabel(d.decision);
+      let label = decisionLabel(d.decision);
       row.got.push(label);
+      row.sorted.push(d.reply);
       let args: Record<string, unknown> | undefined;
       let text: string | undefined;
 
       if (label.startsWith('do:') && label !== 'do:help' && label !== 'do:screen_text') {
-        const prev = d.decision.kind === 'do' ? d.decision.previous : undefined;
-        if ((t.want ?? 'answer').split('|').includes(label)) {
-          const g = await fill(ask, question, label.slice(3), prev);
-          args = g.args;
-          if (g.error && t.args) row.miss.push(`args refused: ${g.error}`);
-        }
+        // As the app runs a pick: the argument step fills the tool, and a tool that declines
+        // ({"none":true}) or whose arguments the schema refuses falls through to a plain answer
+        // (assistant.ts), so a question about a tool that the sorter sent to it is still answered.
+        // The app gives the argument step the chat's last exchange whether or not the reply pass
+        // called the request a follow-up (assistant.ts).
+        const prev = previous;
+        const g = await fill(ask, question, label.slice(3), prev);
+        if (g.error) {
+          row.got[row.got.length - 1] = `${label}>answer (${g.error})`;
+          label = 'answer';
+        } else args = g.args;
+      }
+      if (label.startsWith('do:') && label !== 'do:help' && label !== 'do:screen_text') {
+        // filled above
       } else if (label === 'answer' || label === 'do:help' || label === 'do:screen_text') {
         const sys = systemPrompt('android');
         const memory = d.decision.kind === 'answer' && !!d.decision.memory;
@@ -246,7 +269,7 @@ test('expect', async () => {
           const notes = t.facts?.length ? memoryContext([], t.facts, 0, question) : '';
           const nothing = memory && !t.facts?.length ? NOTHING_KEPT : '';
           const about = label === 'do:help' ? aboutAppPart(STATE, 'both') : '';
-          const prompt = `${about}${notes}${nothing}${questionPart(question, NOW, !!t.heard)}`;
+          const prompt = `${noActionNote(refs, Date.now() + 5, false)}${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE : ''}${questionPart(question, NOW, !!t.heard)}`;
           text = await ask(
             prompt,
             sys,
@@ -278,7 +301,7 @@ test('expect', async () => {
       refs = addReferent(refs, {
         kind: label.replace('do:', ''),
         at: Date.now() + i,
-        gist: `asked "${t.q.slice(0, 40)}", got "${done}"`,
+        gist: actionGist(label.replace('do:', ''), `asked "${t.q.slice(0, 40)}", got "${done}"`),
       });
       row.miss.push(
         ...check(
@@ -318,13 +341,26 @@ test('expect', async () => {
           .join(', ') +
         ')',
     );
+    // One case in five is held out (replay.ts heldOut): never read for tuning, so its score says
+    // whether a fix is general or fits the cases it was made from.
+    const held = runs.map((rows) => {
+      const h = rows.filter((x) => heldOut(x.id));
+      return frac(ok(h), h.length);
+    });
     return {
-      line: `expect: ${per.join('; run 2 ')}`,
+      line: `expect: ${per.join('; run 2 ')}; held out ${held.join(', ')}`,
       result: {
         misses: runs.flatMap((rows, i) =>
           rows
             .filter((x) => x.miss.length)
-            .map((x) => ({ run: i, id: x.id, got: x.got, miss: x.miss, text: x.text })),
+            .map((x) => ({
+              run: i,
+              id: x.id,
+              got: x.got,
+              sorted: x.sorted,
+              miss: x.miss,
+              text: x.text,
+            })),
         ),
         rows: runs[0],
       },

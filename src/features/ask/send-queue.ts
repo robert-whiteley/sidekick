@@ -96,9 +96,12 @@ export type StopReason = 'stop' | 'now' | null;
  */
 export function unansweredAfter(
   owed: string[],
-  ended: { question: string; text: string; stopped: StopReason },
+  ended: { question: string; text: string; stopped: StopReason; failed?: boolean },
 ): string[] {
   if (ended.stopped === 'now' && !ended.text.trim()) return [...owed, ended.question];
+  // An answer that failed on its own (no Stop, no Send now) took the owed questions it carried
+  // down with it: they are asked again with the next one, never dropped.
+  if (ended.failed && !ended.stopped) return [...owed];
   return [];
 }
 

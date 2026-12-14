@@ -72,26 +72,20 @@ object LiveCapture {
     private set
   @Volatile var running = false
     private set
-  /** JS holds background work while it answers (frames still get saved, just not embedded). */
+  /** JS holds heavy background work while it answers (reading text from stills). Frames are still encoded and journaled at once. */
   @Volatile var hold = false
     private set
   /** When the wake word was last heard (0 = never): [framesAt] with no time uses it. */
   @Volatile var lastWakeAt = 0L
     private set
 
-  /** The wake word or push-to-talk began: no frame is embedded until the answer ends (see [EmbedGate]). */
-  @Volatile private var holdUntil = 0L
-
-  /** JS holds (an answer begins) or lets go: its own hold takes over from the wake word's. */
+  /** JS holds (an answer begins) or lets go: only the slow text reading of stills waits, never a frame's vector. */
   fun holdForAnswer(on: Boolean) {
     hold = on
-    if (on) holdUntil = 0L
   }
 
-  /** A question is coming (wake word heard, push-to-talk begun): stop starting frame embeddings now. */
-  fun questionComing() {
-    holdUntil = EmbedGate.holdFrom(holdUntil, System.currentTimeMillis())
-  }
+  /** A question is coming (wake word, push-to-talk): nothing to hold, frames keep being indexed on arrival. */
+  fun questionComing() {}
 
   /** Paused from the notification (or by voice): the camera is released until resumed. */
   @Volatile var userPaused = false
@@ -149,7 +143,6 @@ object LiveCapture {
   @Volatile private var avgFastMs = 300L
   private val indexLag = IndexPace.Lag()
   @Volatile private var lastIndexLogAt = 0L
-  @Volatile private var droppedForPace = 0
   private val sizeCache = HashMap<String, Long>()
 
   fun root(ctx: Context) = File(ctx.filesDir, "camera")
@@ -468,9 +461,55 @@ object LiveCapture {
             .put("motion", kept.motion.toDouble())
             .put("wake", kept.pinned)
         )
-      File(pendingDir(ctx), "$at.json").writeText(entry.toString())
-      scheduleEmbed(0)
+      indexNow(ctx, entry, kept.motion, kept.pinned)
     }
+  }
+
+  @Volatile private var lastVec: JSONArray? = null
+  @Volatile private var lastVecAt = 0L
+
+  /**
+   * One mechanism for all time: the kept frame is encoded now and written to the journal now, so it
+   * is searchable before the next frame is sampled, mid-answer or not. Same scene as the last
+   * encoded frame: that vector is reused (no encoding). The sampler's window follows what encoding
+   * costs, so frames are never queued; without the small model the old waiting list still carries
+   * the big model's turn.
+   */
+  private fun indexNow(ctx: Context, entry: JSONObject, motion: Float, pinned: Boolean) {
+    val cfg = config
+    val fast = cfg.fastVisionPath?.takeIf { File(it).exists() }
+    if (fast == null) {
+      File(pendingDir(ctx), "${entry.getLong("at")}.json").writeText(entry.toString())
+      scheduleEmbed(0)
+      return
+    }
+    val at = entry.getLong("at")
+    val t0 = System.currentTimeMillis()
+    val reuse = lastVec?.takeIf { IndexPace.reuseVector(motion, t0 - lastVecAt, pinned) }
+    var v2: JSONArray? = reuse
+    if (v2 == null) {
+      val vec = runCatching { FastEmbedder.embedImageFile(fast, FAST_THREADS, entry.getString("path")) }
+        .onFailure {
+          Log.w(TAG, "[frame] fast embed failed: ${it.javaClass.simpleName}: ${it.message}")
+          FastEmbedder.unload()
+        }
+        .getOrNull()
+      v2 = vec?.let { JSONArray().apply { it.forEach { x -> put(x) } } }
+      if (v2 != null) {
+        lastVec = v2
+        lastVecAt = t0
+        val took = System.currentTimeMillis() - t0
+        avgFastMs = (avgFastMs * 3 + took) / 4
+      }
+    }
+    entry.put("vec2", v2 ?: JSONObject.NULL)
+    entry.put("vector", JSONObject.NULL)
+    FrameJournal.append(ctx, entry)
+    val lag = System.currentTimeMillis() - at
+    indexLag.record(lag)
+    Log.i(TAG, "[frame] searchable ${if (reuse != null) "(same scene, vector reused)" else "in ${System.currentTimeMillis() - t0} ms"}, ${lag} ms after capture")
+    paceSampler(ctx)
+    logIndex(ctx, 0)
   }
 
   @Volatile private var lastSamplerLogAt = 0L
@@ -619,61 +658,27 @@ object LiveCapture {
   }
 
   /**
-   * Embeds waiting frames one at a time (a photo takes 6 s on a cool Pixel 5, 70 s or more when it
-   * is hot), stopping as soon as an answer or the wake word holds the CPU: a batch of four started
-   * just before a question kept the answering model waiting for minutes (router 42 s instead of 11 s,
-   * phone check 26 Nov). Returns seconds until the next try, or -1 if none wait.
+   * Legacy path, only where the small picture model is not installed: the big model embeds waiting
+   * frames one at a time. Returns seconds until the next try, or -1 if none wait.
    */
   private fun embedPending(): Long {
     val ctx = app ?: return -1
-    var files = pendingDir(ctx).listFiles { f -> f.name.endsWith(".json") }?.sortedBy { it.name } ?: return -1
+    val files = pendingDir(ctx).listFiles { f -> f.name.endsWith(".json") }?.sortedBy { it.name } ?: return -1
     if (files.isEmpty()) return -1
-    files = trimQueue(files)
-    val cfg = config
-    val model = cfg.embedModelPath?.takeIf { File(it).exists() }
-    // The fast model (small, a fraction of a second a frame) makes every frame searchable at once,
-    // even while EmbeddingGemma waits for its CPU budget or for the chat model's memory.
-    val fast = cfg.fastVisionPath?.takeIf { File(it).exists() }
-    if (fast != null && EmbedGate.held(hold, holdUntil, System.currentTimeMillis())) return 5
-    if (fast == null && model != null && !canEmbed(ctx)) return 5
+    val model = config.embedModelPath?.takeIf { File(it).exists() }
+    if (model != null && !canEmbed(ctx)) return 5
     val started = System.currentTimeMillis()
     var done = 0
     var embedded = 0
-    var fastDone = 0
     for (f in files.take(EMBED_RUN)) {
-      // EmbeddingGemma's picture vector (seconds a frame) is never in the way of the small model's: only when
-      // nothing else waits and the phone is charging (IndexPace). Searching never depends on it.
-      val gemmaOk = model != null && canEmbed(ctx) && budget.mayStart(System.currentTimeMillis(), avgEmbedMs) &&
-        (fast == null || IndexPace.bigVectorAllowed(files.size - done - 1, deviceState(ctx).charging, held()))
-      // Without the fast model, behave as before: wait for the big model's turn.
-      if (fast == null && model != null && !gemmaOk) break
-      if (fast != null && EmbedGate.held(hold, holdUntil, System.currentTimeMillis())) break
+      if (model != null && !(canEmbed(ctx) && budget.mayStart(System.currentTimeMillis(), avgEmbedMs))) break
       val e = runCatching { JSONObject(f.readText()) }.getOrNull()
       if (e == null || !File(e.optString("path")).exists()) {
         f.delete()
         continue
       }
-      if (fast != null) {
-        val tf = System.currentTimeMillis()
-        val v2 = runCatching { FastEmbedder.embedImageFile(fast, FAST_THREADS, e.getString("path")) }
-          .onFailure {
-            // Said, and a fresh session next frame: a failure here used to vanish without a word.
-            Log.w(TAG, "[frame] fast embed failed: ${it.javaClass.simpleName}: ${it.message}")
-            FastEmbedder.unload()
-          }
-          .getOrNull()
-        e.put("vec2", v2?.let { JSONArray().apply { it.forEach { x -> put(x) } } } ?: JSONObject.NULL)
-        if (v2 != null) {
-          fastDone++
-          val took = System.currentTimeMillis() - tf
-          avgFastMs = (avgFastMs * 3 + took) / 4
-          // Capture to searchable: the frame is in the journal (and so in recall) once this run writes it.
-          indexLag.record(System.currentTimeMillis() - e.optLong("at", tf))
-          Log.i(TAG, "[frame] embedded in $took ms (fast)")
-        }
-      }
       val t1 = System.currentTimeMillis()
-      val v = if (!gemmaOk) null else Embedder.embedImages(ctx, model!!, listOf(e.getString("path")), cfg.dims).firstOrNull()
+      val v = if (model == null) null else Embedder.embedImages(ctx, model, listOf(e.getString("path")), config.dims).firstOrNull()
       if (v != null) {
         val took1 = System.currentTimeMillis() - t1
         budget.record(System.currentTimeMillis(), took1)
@@ -686,49 +691,19 @@ object LiveCapture {
       if (v != null) embedded++
     }
     val tookMs = System.currentTimeMillis() - started
-    Log.i(TAG, "journaled $done frames ($embedded embedded, $fastDone fast) in $tookMs ms")
-    paceSampler(ctx)
-    logIndex(ctx, files.size - done)
-    // Pace the work: a phone filming and embedding flat out was at 5 cores and hot within 5 minutes.
-    // Idle for as long again (twice when already slowed for heat or battery) unless charging.
+    Log.i(TAG, "journaled $done frames ($embedded embedded) in $tookMs ms")
     val rest = EmbedPace.restSec(tookMs, embedded, charging = deviceState(ctx).charging, throttled = rates?.reason != null)
-    if (fast != null) return if (files.size > done) maxOf(rest, 1L) else -1
     if (model != null && files.size > done && !budget.mayStart(System.currentTimeMillis(), avgEmbedMs)) {
-      Log.i(TAG, "[frame] embed budget full: cores=${"%.1f".format(budget.coresUsed(System.currentTimeMillis()))}, $done waiting")
       return maxOf(rest, budget.waitMs(System.currentTimeMillis()) / 1000).coerceAtMost(30L)
     }
     return if (files.size > done && done > 0) rest else if (done == 0 && model != null) 5 else -1
-  }
-
-  /**
-   * Keeps the queue of frames waiting for a vector short: when more wait than [IndexPace.MAX_QUEUE], the
-   * ones most like their neighbour are dropped (their files too; the video still holds the footage), never
-   * a wake-word frame or the newest. Returns the files that stay.
-   */
-  private fun trimQueue(files: List<File>): List<File> {
-    if (files.size <= IndexPace.MAX_QUEUE) return files
-    val queue = files.map { f ->
-      val e = runCatching { JSONObject(f.readText()) }.getOrNull()
-      IndexPace.Queued(e?.optLong("at") ?: 0L, e?.optDouble("motion", 0.0)?.toFloat() ?: 0f, e?.optBoolean("wake", false) ?: false)
-    }
-    val drop = IndexPace.drops(queue).toSet()
-    if (drop.isEmpty()) return files
-    for (i in drop) {
-      val e = runCatching { JSONObject(files[i].readText()) }.getOrNull()
-      e?.optString("path")?.takeIf { it.isNotEmpty() }?.let { File(it).delete() }
-      e?.optString("thumb")?.takeIf { it.isNotEmpty() && it != "null" }?.let { File(it).delete() }
-      files[i].delete()
-    }
-    droppedForPace += drop.size
-    Log.i(TAG, "[index] queue over ${IndexPace.MAX_QUEUE}: dropped ${drop.size} most alike (total $droppedForPace)")
-    return files.filterIndexed { i, _ -> i !in drop }
   }
 
   /** The sampler's window follows what the small model costs and the share of the CPU it may have now. */
   private fun paceSampler(ctx: Context) {
     val cfg = config
     val s = deviceState(ctx)
-    val share = IndexPace.share(s.thermalStatus, s.batteryPct, s.charging, held())
+    val share = IndexPace.share(s.thermalStatus, s.batteryPct, s.charging)
     sampler.windowMs = IndexPace.windowMs(CaptureProfile.windowMs(cfg.lowPower), avgFastMs, share)
   }
 
@@ -738,22 +713,19 @@ object LiveCapture {
     if (now - lastIndexLogAt < 60_000) return
     lastIndexLogAt = now
     val s = deviceState(ctx)
-    val share = IndexPace.share(s.thermalStatus, s.batteryPct, s.charging, held())
+    val share = IndexPace.share(s.thermalStatus, s.batteryPct, s.charging)
     Log.i(
       TAG,
       "[index] sustainable=${"%.2f".format(IndexPace.sustainableFps(avgFastMs, share))} fps avgMs=$avgFastMs share=${"%.2f".format(share)} " +
-        "window=${sampler.windowMs} ms waiting=$waiting lag p50=${indexLag.percentile(0.5f)} p95=${indexLag.percentile(0.95f)} ms dropped=$droppedForPace",
+        "window=${sampler.windowMs} ms waiting=$waiting lag p50=${indexLag.percentile(0.5f)} p95=${indexLag.percentile(0.95f)} ms dropped=0",
     )
   }
 
-  /** Never the embedder beside the chat model on a small phone, and never while a question comes or is answered. */
-  private fun canEmbed(ctx: Context): Boolean {
-    val now = System.currentTimeMillis()
-    if (EmbedGate.held(hold, holdUntil, now)) return false
-    return EmbedGate.mayEmbed(hold, holdUntil, now, Embedder.mustBeAlone(ctx), Engines.llm(ctx).loaded != null)
-  }
+  /** The big model never beside the chat model on a small phone. */
+  private fun canEmbed(ctx: Context): Boolean =
+    EmbedGate.mayEmbed(Embedder.mustBeAlone(ctx), Engines.llm(ctx).loaded != null)
 
-  private fun held() = EmbedGate.held(hold, holdUntil, System.currentTimeMillis())
+  private fun held() = hold
 
   // --- wake-time frames -----------------------------------------------------------------------
 

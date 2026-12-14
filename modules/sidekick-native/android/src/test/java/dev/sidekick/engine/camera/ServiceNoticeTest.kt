@@ -22,6 +22,13 @@ class ServiceNoticeTest {
     assertEquals("Not listening. Everything stays on this phone.", n.body)
   }
 
+  @Test fun voiceChatSaysSoAndHasStop() {
+    val n = ServiceNotice.text(false, false, false, false, null, "Hey Sidekick", voiceChat = true)
+    assertEquals("Sidekick voice chat is on", n.title)
+    assertEquals(listOf("stop"), n.actions)
+    assertTrue(n.body.contains("locked"))
+  }
+
   @Test fun lockedPauseSaysSo() {
     assertEquals("Sidekick camera is off while the phone is locked", t(false, true, lock = true).title)
   }

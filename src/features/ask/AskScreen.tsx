@@ -250,6 +250,8 @@ import { LiveStatus, VideoReadingRows } from './LiveStatus';
 import { Composer } from './Composer';
 
 import { LiveConversation } from './LiveConversation';
+import { ListenOrb } from './ListenOrb';
+import { listenCue } from '@/engine/listen-cue';
 import { ListenIntro } from './ListenIntro';
 import {
   quickContext as quickContextPlan,
@@ -1148,6 +1150,8 @@ export function AskScreen({
         }
       }),
       SidekickNative.addListener('onVoiceIdle', () => {
+        // Voice chat: Sidekick has finished speaking, it is the user's turn (a subtle cue).
+        if (voiceChatRef.current) listenCue('turn');
         conversation.current.answered(Date.now());
         setSpeakingId(null);
         // The voice ended because the person stopped it (the speaker button, Stop, a new
@@ -1405,12 +1409,14 @@ export function AskScreen({
       // Ended (or pressed again) while the permission was being asked: nothing to start.
       if (holdSeqRef.current !== seq || !holdingRef.current) return;
     }
-    speaker.current?.stop();
-    setSpeakingId(null);
-    markAsk();
+    // The mic opens first (nothing said after the tap is lost); the rest follows.
     SidekickNative.pttStart();
     pttOnRef.current = true;
     haptic('listen');
+    listenCue('start');
+    speaker.current?.stop();
+    setSpeakingId(null);
+    markAsk();
   };
 
   // `end`: how a dictation ends (chat-logic.ts DictationEnd); hands-free asks what was heard.
@@ -1430,6 +1436,7 @@ export function AskScreen({
       return;
     }
     pttOnRef.current = false;
+    listenCue('stop');
     setStatus('Transcribing…');
     // Sending a dictation waits for the final words, but not for ever: past the cap, what was
     // heard so far (the live words keep coming meanwhile) is sent.
@@ -1494,6 +1501,8 @@ export function AskScreen({
   // said. Stop ends it. Not the ear (Listen): that one listens to the room for the wake word
   // all day; this one is a conversation with Sidekick, only while it is open on screen.
   const [voiceChat, setVoiceChat] = useState(false);
+  /** Voice chat's mute: the mic hears silence while Sidekick keeps talking (Android). */
+  const [voiceMuted, setVoiceMuted] = useState(false);
   const voiceChatRef = useRef(false);
   const voiceMissRef = useRef(0);
   const voiceDiscardRef = useRef(false);
@@ -1511,8 +1520,10 @@ export function AskScreen({
     if (!voiceChatRef.current) return;
     voiceChatRef.current = false;
     setVoiceChat(false);
+    setVoiceMuted(false);
     voiceMissRef.current = 0;
     if (voiceNative()) SidekickNative.voiceChatStop?.();
+    listenCue('stop');
     if (holdingRef.current && pttOnRef.current) {
       voiceDiscardRef.current = true;
       void holdEnd();
@@ -1556,9 +1567,10 @@ export function AskScreen({
     clearBargeWait();
     setVoiceChat(true);
     if (voiceNative()) {
-      // The model and the speech models are read in while the first words are said.
-      void ensureLlm().catch(() => {});
+      // The mic opens first (what is said right after the tap is kept); the models load meanwhile.
       SidekickNative.voiceChatStart?.();
+      listenCue('start');
+      void ensureLlm().catch(() => {});
     }
   };
   // Native voice chat: a forgotten chat ends once nothing was heard or said for a while.
@@ -2204,6 +2216,7 @@ export function AskScreen({
     owedRef.current = [];
     const modelQ = withOwed(owed, q);
     let written = '';
+    let answerFailed = false;
     holdBackground();
     awaitingVoiceRef.current = false;
     const keepHistory = conversation.current.keepHistory(followUp, Date.now());
@@ -2550,8 +2563,12 @@ export function AskScreen({
           if (!r.makeFile && !r.notTool) return r;
           const a = await get();
           if (!a) {
-            onAnswerText('Stopped.');
-            return { ...r, text: 'Stopped.', notTool: undefined, makeFile: undefined };
+            // Stopped only when the person stopped it; a file that could not be read says so.
+            const said = stopReasonRef.current
+              ? 'Stopped.'
+              : 'I couldn’t read that to answer. Try sending it again.';
+            onAnswerText(said);
+            return { ...r, text: said, notTool: undefined, makeFile: undefined };
           }
           return r.makeFile ? fileFrom(a, r.makeFile) : aboutFile(a);
         });
@@ -2611,6 +2628,7 @@ export function AskScreen({
           }),
         );
         setProgress('');
+        answerFailed = true;
         announce(message);
         // A spoken question hears it too, not only a line on a screen no one may be looking at.
         if (speak) sp.finish(message);
@@ -2745,6 +2763,7 @@ export function AskScreen({
     } catch (e) {
       setSpeakingId(null);
       setProgress('');
+      answerFailed = true;
       const stopped = stopReasonRef.current ? true : undefined;
       // Stopped (Stop, Send now, talking over it): the cancelled pass is no failure to report.
       // Failed: a plain line with Retry in the bubble; the technical cause only in the local log.
@@ -2769,6 +2788,7 @@ export function AskScreen({
         question: q,
         text: written,
         stopped: stopReasonRef.current,
+        failed: answerFailed,
       });
       stopReasonRef.current = null;
       answerOver();
@@ -2800,6 +2820,16 @@ export function AskScreen({
     const wait = bargeWaitRef.current;
     bargeWaitRef.current = null;
     if (!wait || busyRef.current || queueRef.current.length) return;
+    // A question the barge-in stopped before its first word is still owed: nobody spoke after the
+    // interruption (noise, the phone's own voice), so it is answered now, never dropped.
+    if (owedRef.current.length) {
+      const again = owedRef.current.join('\n\n');
+      owedRef.current = [];
+      console.log('[ask] barge-in: nothing heard after it; the stopped question is asked again');
+      setStatus('');
+      void askRef.current(again, true);
+      return;
+    }
     console.log(
       `[ask] barge-in: no question heard within ${BARGE_WAIT_MS / 1000} s; ${owedRef.current.length} owed`,
     );
@@ -3845,15 +3875,35 @@ export function AskScreen({
 
           {voiceChat ? (
             <View style={styles.voiceBar} accessibilityLiveRegion="polite">
-              <View style={[styles.voiceDot, { backgroundColor: theme.danger }]} />
+              <ListenOrb
+                active={
+                  !voiceMuted &&
+                  voiceChatState({ busy: phase !== 'idle', speaking: speakingId !== null }) ===
+                    'listening'
+                }
+                color={theme.danger}
+              />
               <AppText variant="bodySmall" style={[styles.flex, { color: theme.text }]}>
                 {voiceChatState({ busy: phase !== 'idle', speaking: speakingId !== null }) ===
                 'speaking'
                   ? t('Voice chat: speaking')
                   : voiceChatState({ busy: phase !== 'idle', speaking: false }) === 'thinking'
                     ? t('Voice chat: thinking')
-                    : t('Voice chat: listening')}
+                    : voiceMuted
+                      ? t('Voice chat: muted')
+                      : t('Voice chat: listening')}
               </AppText>
+              {voiceNative() ? (
+                <TextButton
+                  title={voiceMuted ? t('Unmute') : t('Mute')}
+                  onPress={() => {
+                    const next = !voiceMuted;
+                    setVoiceMuted(next);
+                    SidekickNative.voiceChatMute?.(next);
+                    listenCue(next ? 'stop' : 'start');
+                  }}
+                />
+              ) : null}
             </View>
           ) : null}
 

@@ -62,8 +62,12 @@ export function pickViewImage(frames: ViewFrame[]): ViewFrame | null {
   return answered ?? frames.at(-1) ?? null;
 }
 
-const hhmm = (at: number) =>
-  new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+// Not toLocaleTimeString: on Hermes it can print "1:0" (clockText in recall-logic.ts).
+const hhmm = (at: number) => {
+  const d = new Date(at);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${two(d.getHours())}:${two(d.getMinutes())}`;
+};
 
 /** The prompt line for the picture a follow-up looks at again. */
 export function viewLine(f: ViewFrame): string {
