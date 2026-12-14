@@ -23,6 +23,12 @@ name: Release
 # release-dry-run.yml calls this with dry_run: both builds exactly as a release makes them, kept as
 # run artifacts, and nothing is uploaded to a store.
 #
+# Blind round first (docs/BLIND-TESTING.md): the "blind" job fails the release at once unless a blind
+# run exists for this commit (or for an older one with no app change since): it checks only that a
+# run happened, never how it went. skip_blind skips it for an emergency; skip_gate does not. The
+# "breaker" job (blind-breaker.yml) stresses this commit's emulator build and writes its findings to
+# the job summary; nothing waits for it and its result never blocks a store upload.
+#
 # The test phone: Play re-signs what it installs with Play's app signing key, so an APK signed here
 # (with the upload key) cannot install over the Play-installed app. The phone gets the Play-signed
 # APK of the versionCode this uploaded: gh workflow run play-apk.yml -f version_code=<versionCode>.
@@ -54,6 +60,10 @@ on:
         default: ''
       skip_gate:
         description: 'Skip the gate (open requirements, heavy checks). Owner decision 8 Dec 2026: full builds for everyone, nobody but the owner uses the app yet'
+        type: boolean
+        default: false
+      skip_blind:
+        description: 'Skip the check that a blind run exists for this commit (docs/BLIND-TESTING.md). Emergencies only; skip_gate does not skip it'
         type: boolean
         default: false
   workflow_call:
@@ -105,9 +115,25 @@ jobs:
           node-version-file: .nvmrc
       - run: node scripts/requirements-check.mjs --list
       - run: node scripts/heavy.mjs gate "$GITHUB_SHA" --wait 220
+  # A blind run must exist for the commit being released (blind/runs/<round>-<sha>.json on the branch
+  # blind-runs), or for an older commit with no app change since. Only that a run happened is
+  # checked, never that it passed: the findings are advice (docs/BLIND-TESTING.md). Early and cheap,
+  # beside the gate; plan waits for it.
+  blind:
+    if: ${{ inputs.dry_run != true && inputs.skip_blind != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/blind-presence.mjs "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
   plan:
-    needs: gate
-    if: ${{ !cancelled() && (needs.gate.result == 'success' || needs.gate.result == 'skipped') }}
+    needs: [gate, blind]
+    if: ${{ !cancelled() && (needs.gate.result == 'success' || needs.gate.result == 'skipped') && (needs.blind.result == 'success' || needs.blind.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -207,6 +233,15 @@ jobs:
               --message "$(node -p 'require("./app.json").expo.version') $(git rev-parse --short HEAD)" | tee update-$platform.log
           done
           echo "EAS update published to the production channel" >> "$GITHUB_STEP_SUMMARY"
+
+  # The breaker (scripts/blind-breaker.sh) on this commit's emulator build, advisory: its findings
+  # are in its job summary. Nothing needs it, and it ends green whatever it finds.
+  breaker:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && inputs.dry_run != true }}
+    uses: ./.github/workflows/blind-breaker.yml
+    with:
+      ref: ${{ github.sha }}
 
   android:
     needs: plan

@@ -19,6 +19,7 @@ import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-
 import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
 
 import { MEASURES } from '@/memory/ambient-logic';
+import { defaultEarlier } from '@/memory/recall-logic';
 import { ACTIVITY_KINDS } from './activity-logic';
 import type { ToolRisk } from './approval-logic';
 import { STATUS_PARTS } from './app-status-logic';
@@ -899,7 +900,7 @@ export const TOOLS: ToolSpec[] = [
     args: {
       thing: s('what to find or read, in a few words'),
       earlier: bool(
-        true,
+        false,
         'true when I ask about the past (what I saw, did, left or passed, what something said or was): where I left something, when I saw it, how many I passed, how many crossed or were there (said in the past tense); false only for what is in front of the camera now: what this says, what that is, is it moving, how many are there now',
       ),
       when: s(
@@ -1693,6 +1694,22 @@ export function requiredExample(tool: ToolSpec): string {
   )
     .replace(/":/g, '": ')
     .replace(/,"/g, ', "');
+}
+
+/**
+ * A checked call with what the model left out filled in by code, so a call is never refused (and
+ * a whole second argument pass run) for an argument that code can settle: a look's `earlier`
+ * (past or now) comes from its other arguments and the question's tense (recall-logic.ts). Used
+ * by fillTool and by the fill bench.
+ */
+export function repairArgs(
+  tool: string,
+  question: string,
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  if (tool === 'look' && args.earlier === undefined)
+    return { ...args, earlier: defaultEarlier(args, question) };
+  return args;
 }
 
 /** The reply to [fillPrompt] → a call to [tool], {tool:'none'}, or null (not JSON). */

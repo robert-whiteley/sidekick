@@ -8,6 +8,7 @@
 
 import { toChatMedia, type ChatMedia } from '@/features/media/answer-media';
 import { MEASURES, type Measure } from './ambient-logic';
+import { parseTimeRange } from './time-range';
 
 /** One stored frame or photo that the question's vector was compared with. */
 export type Candidate = {
@@ -86,6 +87,40 @@ export function namesThing(thing: string): boolean {
  */
 export function spanSummary(a: LookArgs): boolean {
   return a.earlier && !a.count && a.show !== 'clip' && !a.during && !namesThing(a.thing);
+}
+
+/**
+ * Whether a camera question is put in the past, read from its grammar and not from what it is
+ * about: a past auxiliary (did, was, were, had) or a word that points back in time (ago, earlier,
+ * before, yesterday, last, previously). It is only the default for a look whose arguments left
+ * `earlier` out (a call is never refused for that: a refusal ran a whole second argument pass,
+ * 10 s on a Pixel 5); the model's own value always wins. Wrong for a question about now with such a
+ * word in it ("what was that?") is harmless with the live camera on, which gets both views.
+ */
+export function askedInPast(question: string): boolean {
+  return /\b(did|was|were|had|ago|earlier|before|yesterday|last|previously|previous)\b/i.test(
+    question,
+  );
+}
+
+/**
+ * `earlier` for a look that left it out: a `when` that reads as a time range ("this morning", not
+ * "now": the model fills it with such words for questions about now), a line heard, "oldest" or a
+ * clip only make sense for the past; else the question's tense.
+ */
+export function defaultEarlier(
+  a: { when?: unknown; during?: unknown; order?: unknown; show?: unknown },
+  question: string,
+  now: Date = new Date(),
+): boolean {
+  const said = (v: unknown) => typeof v === 'string' && v.trim() !== '';
+  return (
+    (said(a.when) && !!parseTimeRange(String(a.when), now)) ||
+    said(a.during) ||
+    a.order === 'oldest' ||
+    a.show === 'clip' ||
+    askedInPast(question)
+  );
 }
 
 /** What a look does, from its arguments and from the time window the words parsed to. */

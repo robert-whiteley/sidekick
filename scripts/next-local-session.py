@@ -13,8 +13,10 @@ Every row of the retest files carries one tag, which the owner or an agent sets 
                        sound in a room, a Play-installed permission flow, notification access, real accounts
 A row with no tag is listed as UNTAGGED at the end, so a new retest file cannot slip in unsorted.
 """
+import json
 import os
 import re
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -87,6 +89,31 @@ def clean(s, n=110):
     return s if len(s) <= n else s[: n - 1].rstrip() + '…'
 
 
+# What the blind runner (bench/llm/blind.ts, `emulated`) can stand in for: no setup, or only "offline".
+BLIND_EMULATED = re.compile(r'^(the )?(phone |device |app )?\s*(is )?(offline|has no (internet|signal|network|connection)|no (internet|signal|network|connection))\.?$', re.I)
+
+
+def blind_section():
+    """The newest real blind round's cases that the CI runner cannot do (a setup it cannot make: the mic, the
+    camera, speed on the phone, hardware buttons) and the round for the competitor apps, by id only: the
+    case text stays in blind/cases (docs/BLIND-TESTING.md), which only a blind-role session may read."""
+    d = os.path.join(ROOT, 'blind', 'cases')
+    rounds = sorted(f[:-5] for f in os.listdir(d) if f.endswith('.json') and f != 'sample.json' and not f.endswith('-regression.json')) if os.path.isdir(d) else []
+    if not rounds:
+        return []
+    cases = json.load(open(os.path.join(d, rounds[-1] + '.json'), encoding='utf8'))
+    dev = [c['id'] for c in cases if (c.get('setup') or '').strip() and not BLIND_EMULATED.match(c['setup'].strip()) and c['setup'].strip().lower() not in ('none', 'n/a', '-')]
+    out = [f'## Blind round {rounds[-1]}: {len(cases)} cases\n',
+           'Generated from `blind/cases/` (ids only). Do these in a **blind-role** session (`touch .blind-role` in the checkout: it keeps the app\'s code',
+           'and prompts unreadable, and reads the case text from `blind/cases/{round}.json`), never in the session that fixes things.\n'.replace('{round}', rounds[-1]),
+           f'- **Phone only** ({len(dev)}): the CI run records "skipped: needs device" for these; run each on the phone (mic, camera, speed, hardware buttons)'
+           + (': ' + ', '.join(f'`{i}`' for i in dev) if dev else '.'),
+           f'- **Competitor apps** ({len(cases)}): every case of the round, on each competitor app, by hand or by adb: `blind/runs/phone-{rounds[-1]}-<app>.json`, in the format',
+           '  of `scripts/blind-transcript.py` (per case: `turns` with `user` and `reply`, `model_secs`). The judge grades all apps anonymised as A, B and C',
+           '  (`scripts/blind-judge-pack.py`). Keep the files on the branch `blind-runs`.', '']
+    return out
+
+
 def build():
     counts = {'CLOUD': 0, 'EMU': 0, 'DEVICE': 0, 'UNTAGGED': 0}
     device, untagged = [], []
@@ -149,6 +176,7 @@ def build():
             w(f'- `{name}` {ident}: {body}')
         w('')
     w('Rates: ' + ', '.join(f'{m:g} min a row ({t.split(":")[0].split(" (")[0].lower()})' for k, t, m, _ in SESSIONS if k not in ('setup', 'long')) + '; the one-off set-up 15 minutes; 8 minutes for each long run.')
+    out.extend(blind_section())
     return '\n'.join(out) + '\n'
 
 
@@ -168,3 +196,11 @@ if __name__ == '__main__':
         sys.exit(0 if cur == text else 1)
     else:
         sys.stdout.write(text)
+        # Informational only (never in the written file, never an exit code): open blind findings.
+        try:
+            r = subprocess.run(['node', os.path.join(ROOT, 'scripts', 'blind-findings.mjs'), '--brief'],
+                               capture_output=True, text=True, timeout=20)
+            if r.stdout.strip():
+                sys.stdout.write('\n' + r.stdout)
+        except Exception:
+            pass

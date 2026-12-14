@@ -6,6 +6,76 @@ How to use it: go down the list, tick each check, then write PASS or FAIL beside
 
 Before you start: install the newest debug/replay build, keep the phone on Wi-Fi with Online allowed for the Answers section, charged above 50%, and leave the last section (long runs) for the end.
 
+## Priority pass: do these 40 first
+
+If one sitting is all there is, do these. They cover the most-used features (voice chat, the camera, the input box, offline packs, live info, the capture inbox, the screen text flagged build, everyday asks) and the riskiest recent changes. Each is the same check as in the full list below, with its file:line in docs/retest/ so the result goes back to the right row. Write PASS or FAIL beside the file:line as usual.
+
+Not on the list: "volume key as shutter" has no check because it is not built (no native key hook; docs/retest/feat-camera-ui.md line 12 and ROADMAP). Nothing about it can be tried on the phone yet.
+
+### Voice chat
+
+- [ ] P1. microphone and speaker: Open voice chat, say a short question. Pass: the log line [voice] line heard to first word N ms; the answer starts… (`voice-images-1210.md:15`)
+- [ ] P2. microphone and speaker: "Didn't catch that" never shows before an answer to a question that was heard. (`voice-images-1210.md:16`)
+- [ ] P3. microphone and speaker: Talk over the answer. Pass: the voice stops at once, the new line is answered next, the interrupted answer is in the… (`voice-images-1210.md:18`)
+- [ ] P4. microphone and speaker: Speak while it is thinking. Pass: the line shows as queued and is answered after the current answer; nothing is lost. (`voice-images-1210.md:19`)
+- [ ] P5. speaker volume high: Sidekick does not answer its own voice (echo canceller mic input: call (platform echo canceller on) in logcat SidekickMic). (`voice-images-1210.md:20`)
+- [ ] P6. Pixel 5, voice chat: Point the camera at something and ask "what am I looking at". While the answer is spoken at normal volume, stay quiet.… (`fix-voice-chat-echo.md:3`)
+- [ ] P7. Pixel 5, voice chat: Talk over the answer ("stop, what time is it"): it stops and your words are taken. Then repeat the answer's own sentence… (`fix-voice-chat-echo.md:4`)
+
+### Camera and live video (the 28 s latency rows are the newest change)
+
+- [ ] P8. latency on the Pixel with Listen: Pass: done within about 28 s (it was 55 s). Compare with the live camera only (22 s) and with both off.… (`feat-vid-capture.md:31`)
+- [ ] P9. Pixel latency with Listen and camera: Say "Hey Sidekick, what does the sign say?" three times with a sign in view, then type the same question. Pass: the whole answer is done within about 28 s (it was 39 to 53 s; the argument pass is now one, not two) (`feat-vid-recall.md:12`)
+- [ ] P10. real keys and the real camera in two rooms: With the camera on, leave keys on a table, walk to another room, then ask "Where did I leave my keys?". (`feat-vid-recall.md:60`)
+- [ ] P11. Live camera on, Listen on, a sign in view: say "Hey Sidekick, what does this sign say?", then "Hey Sidekick, what is… (`fix-video-misses.md:3`)
+- [ ] P12. wake word with the camera closed: Close the camera and stop Live, then ask "What does the sign say?" (spoken or typed). Pass: [wake] mark … frames=0, [look]… (`fix-wake-look.md:8`)
+- [ ] P13. wake word with the camera on, SK-WALK-01 in front of the…: Live camera on, while the permit sign is up say "Hey Sidekick, what does the sign say?". Pass: [decide] look (not answer),… (`fix-wake-look.md:5`, `fix-wake-look.md:11`)
+- [ ] P14. Live camera on, walk a room for 5 minutes (several different views), put the phone on the charger for 10 minutes (scenes… (`feat-vid-polish.md:25`)
+
+### The input box
+
+- [ ] P15. Pixel: Pass: the text field is on its own full-width row. Under it: camera and paperclip on the left; mic, voice chat (and… (`chat-fixes-1210.md:19`)
+- [ ] P16. Pixel 5, large system font: Type a paragraph in the chat box, in the docked Ask bar, and in a note on the Memory page. Pass: each… (`chat-polish.md:3`)
+- [ ] P17. Pixel 5, large system font: In the chat, type or paste a paragraph of about 80 words. Pass: the box grows line by line up to six… (`input-grow.md:3`)
+- [ ] P18. Pixel 5: Pass: every letter appears and the keyboard never stalls; the camera button, the mic and Attach respond at once. (`perf-instant-queue.md:34`)
+
+### Offline packs
+
+- [ ] P19. aeroplane mode: Ask "who wrote Pride and Prejudice?": an answer with "Wikipedia (offline pack)" as the source and a link, no "no internet" notice. (`feat-offline-packs.md:15`)
+- [ ] P20. Wi-Fi: Download Wikipedia: progress shows, the file is checked, the row says it is on the phone. (`feat-offline-packs.md:14`)
+- [ ] P21. Wi-Fi: Download the dictionary. In aeroplane mode ask what a word means: the entry is the answer, with Wiktionary and the licence shown. (`feat-offline-packs.md:17`)
+- [ ] P22. any Android phone: In the chat say "download Japanese". Pass: it answers "Getting Japanese (656 MB)…" on Wi-Fi (or "will download when you're on Wi-Fi"… (`language-packs.md:10`)
+- [ ] P23. ARM phone: Ask "what is 17 factorial plus the 30th Fibonacci number?": the answer is exact and shows the code it ran. (`feat-offline-packs.md:24`)
+
+### Live info
+
+- [ ] P24. alerts, US: Online lookup on, location allowed, phone in the United States. Ask "any severe weather warnings near me?" and "was there an earthquake… (`claude-live-info.md:6`)
+- [ ] P25. news: Online lookup on. Ask "what's in the news". Pass: headlines from GDELT and Wikipedia current events appear as source cards; a feed… (`claude-live-info.md:9`)
+- [ ] P26. trending: Online lookup on. Ask "what's trending". Pass: a short summary of the most-read Wikipedia articles of yesterday with up to three article… (`claude-live-info.md:8`)
+- [ ] P27. sun and moon: Location allowed. Ask "when is sunset today?", "when is sunrise tomorrow in Oslo?" and "what phase is the moon?". Pass: times within… (`claude-live-info.md:10`)
+
+### Capture inbox (remember this, catch me up)
+
+- [ ] P28. Android phone: **Share a link and a picture.** Share a web page link from Chrome, and a photo from the gallery. Both offer "Remember… (`feat-capture.md:11`)
+- [ ] P29. Android phone: **Say it.** Remember tab, Say it: the mic opens; say "Remember this: the plumber is Dan, 07700 900123". Expect it kept (Remember… (`feat-capture.md:19`)
+- [ ] P30. Android phone: **Catch me up.** Settings, Your data, Notifications on (and Notification access allowed). Receive a few notifications, dismiss some, then ask "catch me… (`feat-capture.md:25`)
+- [ ] P31. Android phone: **Nothing unasked.** With the above on, nothing is said or shown about notifications until asked. (`feat-capture.md:29`)
+
+### Screen text, flagged build
+
+- [ ] P32. a Pixel, flagged build: Settings → Read the screen text → Turn on. Pass: its own full screen with the disclosure; **Back** closes it and the… (`screen-text.md:7`)
+- [ ] P33. a Pixel, service on: Over a message app, a web page and an email: ask "what's on my screen?", "summarise this" and "translate this". Pass: answered… (`screen-text.md:12`)
+- [ ] P34. a Pixel: Open a password field, a banking app and a password manager and ask "what's on my screen?". Pass: answered as nothing readable;… (`screen-text.md:20`)
+- [ ] P35. a Pixel with the Sidekick keyboard on: Over a message: "draft a reply saying yes at 7". Pass: the draft is on the clipboard, a Share link is offered,… (`screen-text.md:15`)
+
+### Everyday basics (most used)
+
+- [ ] P36. real forecast, icons and layout on the phone's screen: Ask "what's the weather today". A card shows the temperature, a sky icon and its words, the rain line, a row of… (`claude-rich-cards.md:8`)
+- [ ] P37. a real Google account: Ask "Add lunch with Sam tomorrow at 1pm to my calendar" and tap Add. Pass: the card says it was added to… (`claude-calendar-fix.md:8`)
+- [ ] P38. a Pixel on Wi-Fi, Online on: Ask "research the five largest Christmas markets in the world by attendance". Pass: the report lists five markets with figures and numbered… (`agent-general.md:11`)
+- [ ] P39. Contacts allowed: Say "Hey Sidekick, text Sam that I'm running late". Pass: a message card for Sam with "I'm running late", not ignored. Log:… (`claude-media-seek-timers.md:10`)
+- [ ] P40. Pixel: Tap Off the record. Pass: an empty, violet-tinted screen with a banner "Off the record: not saved, and gone when you leave"… (`chat-fixes-1210.md:43`)
+
 ## 1. The chat screen (typing, messages, cards, menus)
 
 91 checks
