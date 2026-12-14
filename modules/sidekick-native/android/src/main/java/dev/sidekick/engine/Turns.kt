@@ -20,6 +20,8 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
   private val said = ArrayDeque<String>()
   /** When Sidekick's voice last stopped (-1: it is talking, or has not talked yet). */
   private var voiceEndedAt = -1L
+  /** What Sidekick said and when, for the transcript echo strip (EchoStrip); never cleared by a window closing. */
+  private val spokenLog = ArrayDeque<Pair<Long, String>>()
   /**
    * Voice chat is on: the follow-up window never closes, so every line the user says is the next
    * question, while Sidekick thinks, speaks or is quiet (no wake word, nothing dropped between
@@ -44,6 +46,8 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
     voiceEndedAt = -1L
     said.addLast(sentence)
     while (said.size > MAX_SAID) said.removeFirst()
+    spokenLog.addLast(now to sentence)
+    while (spokenLog.size > 40) spokenLog.removeFirst()
   }
 
   /**
@@ -159,6 +163,15 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
   /** Whether Sidekick said [word] in this exchange (its own voice may then set off the wake word). */
   @Synchronized
   fun hasSaid(word: String): Boolean = said.any { it.lowercase().contains(word.lowercase()) }
+
+  /** What Sidekick said in the last [EchoVoice.TEXT_WINDOW_MS] (all of this answer while it still talks). */
+  @Synchronized
+  fun recentSpoken(now: Long): String {
+    val talking = voiceEndedAt < 0 && state == State.SPEAKING
+    if (voiceEndedAt < 0 && !talking) return ""
+    val from = (if (talking) now else minOf(now, voiceEndedAt + ECHO_TAIL_MS)) - EchoVoice.TEXT_WINDOW_MS
+    return spokenLog.filter { talking || it.first >= from }.joinToString(" ") { it.second }
+  }
 
   /** Whether [transcript] is just Sidekick's own voice picked up by the mic. */
   @Synchronized
@@ -469,9 +482,15 @@ class BargeIn(
   private var quietMs = 0
   private var stopped = false
 
-  fun feed(speechProbability: Float): Action {
+  /**
+   * [micRms] and [playbackRms] (both 0..1, -1: unknown) gate the speech check by level: the mic
+   * hearing speech at about the level of what Sidekick is playing is its own voice coming back
+   * past the echo canceller; the user talking over it is clearly louder than the leftover echo.
+   */
+  fun feed(speechProbability: Float, micRms: Float = -1f, playbackRms: Float = -1f): Action {
     if (stopped) return Action.NONE
-    if (speechProbability >= threshold) {
+    val overEcho = micRms < 0f || playbackRms <= 0f || micRms >= playbackRms * ECHO_LEVEL_RATIO
+    if (speechProbability >= threshold && overEcho) {
       speechMs += chunkMs
       quietMs = 0
     } else if (speechMs > 0) {
@@ -506,6 +525,16 @@ class BargeIn(
     const val CONFIRM_MS = 300
     const val CHUNK_MS = 32
     private const val MAX_GAP_MS = 96
+
+    /** The mic must be at least this fraction of the playback's own level to count as someone talking over it. */
+    const val ECHO_LEVEL_RATIO = 0.25f
+
+    fun rms(a: FloatArray, n: Int = a.size): Float {
+      if (n <= 0) return 0f
+      var s = 0.0
+      for (i in 0 until n) s += a[i] * a[i]
+      return kotlin.math.sqrt(s / n).toFloat()
+    }
 
   }
 }
@@ -1230,4 +1259,98 @@ class Backlog(private val maxSamples: Int = (MAX_SEC * SAMPLE_RATE).toInt()) {
     const val MAX_SEC = 10f
     const val CHUNK = 512
   }
+}
+
+/**
+ * When the microphone is open at all: only for something the user turned on or did. Listen
+ * (ambient) and captions are switches the user set; push-to-talk is a tap; the conversation
+ * window is a spoken question or voice chat they started. Nothing else (no app start, no
+ * screen opening) opens it, and nothing heard before one of these is kept.
+ */
+object MicNeed {
+  fun needed(ambient: Boolean, captions: Boolean, pttHeld: Boolean, conversationActive: Boolean) =
+    ambient || captions || pttHeld || conversationActive
+}
+
+/** The mic level shown as an orb or waveform: smoothed (fast up, slower down), 0..1, due ~12 times a second. */
+class MicLevel(private val everyMs: Long = 80) {
+  private var smooth = 0f
+  private var lastAt = -1L
+
+  /** The level to show now, or null when it is not due yet. */
+  fun feed(samples: FloatArray, now: Long): Float? {
+    val raw = minOf(1f, BargeIn.rms(samples) * 12f)
+    smooth = maxOf(raw, smooth * 0.75f)
+    if (lastAt >= 0 && now - lastAt < everyMs) return null
+    lastAt = now
+    return smooth
+  }
+
+  fun reset() {
+    smooth = 0f
+    lastAt = -1L
+  }
+}
+
+/**
+ * "Still listening": a pause after words that sound unfinished (a trailing "and...", "so I was
+ * wondering..." with the voice held up) is not the end of the turn. Smart Turn already scores the
+ * sound of the turn so far (rising or level pitch, drawn-out last word: prosody, not a word
+ * list); when it is sure the turn is unfinished, the closed line is held for a grace and joined
+ * with whatever comes next. The less finished it sounds, the longer the grace.
+ */
+object TurnGrace {
+  /** The longest wait for the rest of a sentence, on top of the VAD's own quiet. */
+  const val MAX_MS = 1500
+  /** The shortest worth holding for. */
+  const val MIN_MS = 400
+  /** At or above this Smart Turn probability the turn is not held (it ended, or nearly). */
+  const val UNFINISHED_BELOW = 0.5f
+  /** The most audio one joined turn may reach (the recognizer's window). */
+  const val MAX_JOINED_SEC = 25
+
+  /** The grace in ms for a Smart Turn probability that the turn is finished; 0 for none or unknown. */
+  fun graceMs(complete: Float?): Int {
+    if (complete == null || complete.isNaN() || complete >= UNFINISHED_BELOW) return 0
+    val unfinished = (UNFINISHED_BELOW - complete) / UNFINISHED_BELOW
+    return maxOf(MIN_MS, (unfinished * MAX_MS).toInt()).coerceAtMost(MAX_MS)
+  }
+}
+
+/** A closed line waiting out its [TurnGrace]; at most one. */
+class TurnHold(private val sampleRate: Int = 16_000) {
+  class Held(val audio: FloatArray, val atMs: Long, val ownerHeard: Boolean)
+
+  private var held: Held? = null
+  private var dueAt = 0L
+
+  fun holding(): Boolean = held != null
+
+  /** Holds [audio] until [due] (a sample count on the same clock as [take]). */
+  fun hold(audio: FloatArray, atMs: Long, ownerHeard: Boolean, due: Long) {
+    held = Held(audio, atMs, ownerHeard)
+    dueAt = due
+  }
+
+  /**
+   * [next] (the line that came during the grace) joined after what was held, or [next] itself with
+   * nothing held. The held line's start time wins.
+   */
+  fun join(next: Held): Held {
+    val h = held ?: return next
+    held = null
+    return Held(h.audio + next.audio, h.atMs, h.ownerHeard || next.ownerHeard)
+  }
+
+  /** The held line once its grace is over (or at once with [force]), else null. */
+  fun take(now: Long, force: Boolean = false): Held? {
+    val h = held ?: return null
+    if (!force && now < dueAt) return null
+    held = null
+    return h
+  }
+
+  /** Whether joining [nextSamples] more stays within the recognizer's window. */
+  fun fits(nextSamples: Int): Boolean =
+    ((held?.audio?.size ?: 0) + nextSamples) <= TurnGrace.MAX_JOINED_SEC * sampleRate
 }

@@ -120,6 +120,23 @@ class TurnsTest {
   }
 
   @Test
+  fun bargeInIgnoresSpeechAtTheLevelOfWhatSidekickPlays() {
+    val b = BargeIn()
+    // Sidekick plays at 0.2 RMS; the mic hears a speech-like 0.04 (its own echo past the canceller).
+    repeat(40) { assertEquals(BargeIn.Action.NONE, b.feed(0.95f, 0.04f, 0.2f)) }
+    // The user, close to the mic and louder than the leftover echo, stops it in 300 ms.
+    val acts = (1..10).map { b.feed(0.95f, 0.15f, 0.2f) }
+    assertEquals(BargeIn.Action.STOP, acts.last())
+  }
+
+  @Test
+  fun bargeInWithoutALevelUsesTheSpeechCheckAlone() {
+    val b = BargeIn()
+    val acts = (1..10).map { b.feed(0.9f, 0.01f, -1f) }
+    assertEquals(BargeIn.Action.STOP, acts.last())
+  }
+
+  @Test
   fun splitsStreamedTextIntoSentences() {
     val s = SentenceSplitter()
     assertEquals(emptyList<String>(), s.push("The sky is 3."))

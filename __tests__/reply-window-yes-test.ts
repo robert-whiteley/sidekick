@@ -30,7 +30,9 @@ describe('a short reply in the reply window with the main VAD silent', () => {
     // the VAD is started afresh after either route, so the pause is never a second segment
     expect(mic).toMatch(/if \(endNow\) \{[^}]*vad\.reset\(\)/);
     expect(
-      mic.match(/handleSegment\(ctx, engine, audio, atMs, wakeTag, ownerHeard\)/g),
+      mic.match(
+        /handleSegment\(ctx, engine, line\.audio, line\.atMs, wakeTag, line\.ownerHeard\)/g,
+      ),
     ).toHaveLength(1);
   });
 

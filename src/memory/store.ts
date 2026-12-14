@@ -1633,6 +1633,7 @@ export async function deleteEverything() {
   unsaved.clear();
   lastHeard.clear();
   pushOwnerVoice(null);
+  SidekickNative.clearLearnedVoice?.(); // the voice learned passively in voice chat
   await db.execute('DELETE FROM facts');
   await db.execute('DELETE FROM followups');
   await db.execute('DELETE FROM contacts');

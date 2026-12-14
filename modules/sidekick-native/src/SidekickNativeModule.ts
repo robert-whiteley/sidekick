@@ -168,6 +168,8 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * interrupt a spoken answer (or anyone saying the wake word); kept natively for the service.
    */
   listenSetOwnerVoice?(centroid: number[] | null): void;
+  /** Android: deletes the voiceprint learned passively in voice chat (never sent anywhere). */
+  clearLearnedVoice?(): void;
   /** Starts the background listening service. Only call while the app is on screen. */
   listenStart(): void;
   /**
@@ -292,8 +294,12 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   setMicPaused(paused: boolean): void;
   pttStart(): void;
   /** Android: voice chat. The mic stays open (echo cancelled); each line heard is a question, also over the voice. */
+  /** Android: the short "listening" cue ('start' | 'stop' | 'turn'); a sound unless silent or Do Not Disturb (then a buzz). Returns what it did. */
+  playListenCue?(kind: 'start' | 'stop' | 'turn', soundOn: boolean): string;
   voiceChatStart?(): void;
   voiceChatStop?(): void;
+  /** Android: mutes the mic during voice chat (it hears silence; Sidekick's voice goes on). */
+  voiceChatMute?(on: boolean): void;
   pttStop(): Promise<{ text: string; voice: number[] | null }>;
   /** Interpreter: push-to-talk for one side ([tag] = that side's language; iPhone hears it). */
   interpretListen?(tag: string): void;

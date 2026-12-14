@@ -168,6 +168,8 @@ export type SidekickNativeModuleEvents = {
   }) => void;
   /** The user talked over Sidekick: the voice and the running answer were stopped natively. */
   onBargeIn: (event: Record<string, never>) => void;
+  /** The mic's smoothed level (0..1, about 12 a second) while the user is being listened to. */
+  onMicLevel: (event: { level: number }) => void;
   /** Sidekick finished (or stopped) speaking; the ~8 s follow-up window is open. */
   onVoiceIdle: (event: Record<string, never>) => void;
   onListenError: (event: { message: string }) => void;

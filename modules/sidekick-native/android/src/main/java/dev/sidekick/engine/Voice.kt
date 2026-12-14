@@ -233,6 +233,7 @@ object Voice {
     endRequested = false
     pending.incrementAndGet()
     focusCtx = app
+    AudioSession.get(app)
     syncSession()
     turns.speaking(text, System.currentTimeMillis())
     MicLoop.startConversation(app)
@@ -427,6 +428,7 @@ object Voice {
           if (firstChunkMs < 0) firstChunkMs = (System.nanoTime() - start) / 1_000_000
           if (out.playState != AudioTrack.PLAYSTATE_PLAYING) out.play()
           val w0 = System.nanoTime()
+          noteLevel(chunk)
           out.write(chunk, 0, chunk.size, AudioTrack.WRITE_BLOCKING)
           playNs += System.nanoTime() - w0
           1
@@ -436,6 +438,8 @@ object Voice {
     // Wall time includes waiting for playback (blocking writes), so the speed signal is how long
     // the first sound took.
     val audioSec = audio.samples.size.toFloat() / audio.sampleRate
+    val vkey = printKey(ctx, "pocket")
+    if (TtsPrint.wants(vkey)) TtsPrint.offer(vkey, Resampler(audio.sampleRate).process(audio.samples))
     Log.i(TAG, "pocket: ${"%.2f".format(audioSec)} s audio, first sound $firstChunkMs ms")
     // Time spent making sound, without the waiting for the speaker to play what was written.
     val synthMs = ((System.nanoTime() - start) - playNs) / 1_000_000
@@ -450,9 +454,10 @@ object Voice {
     val min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT)
     val t =
       AudioTrack.Builder()
+        .apply { AudioSession.id.takeIf { it != 0 }?.let { setSessionId(it) } } // the mic's session: the echo canceller's reference
         .setAudioAttributes(
           AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+            .setUsage(playbackUsage())
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
         )
@@ -506,9 +511,18 @@ object Voice {
       systemPending.incrementAndGet()
       val ok =
         try {
-          val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }
+          val params =
+            Bundle().apply {
+              putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume)
+              AudioSession.id.takeIf { it != 0 }?.let { putInt(TextToSpeech.Engine.KEY_PARAM_SESSION_ID, it) }
+            }
+          t.setAudioAttributes(
+            AudioAttributes.Builder().setUsage(playbackUsage()).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+          )
           t.setSpeechRate(speechRate)
-          t.speak(text, TextToSpeech.QUEUE_ADD, params, "s${System.nanoTime()}") == TextToSpeech.SUCCESS
+          val said = t.speak(text, TextToSpeech.QUEUE_ADD, params, "s${System.nanoTime()}") == TextToSpeech.SUCCESS
+          if (said) learnSystemPrint(ctx, t, text)
+          said
         } catch (e: Throwable) {
           Log.w(TAG, "system speak failed", e)
           false
@@ -520,16 +534,78 @@ object Voice {
     }
   }
 
+  /**
+   * How loud Sidekick's own voice is now (RMS 0..1 of the samples it plays), for the barge-in
+   * level check; unknown for the system voice (it gives no samples).
+   */
+  @Volatile private var playLevel = 0f
+  @Volatile private var playLevelAt = 0L
+
+  private fun noteLevel(chunk: FloatArray) {
+    playLevel = BargeIn.rms(chunk)
+    playLevelAt = System.currentTimeMillis()
+  }
+
+  /** The level Sidekick's voice plays at, or -1 when not known (system voice, or nothing played just now). */
+  fun playbackLevel(): Float = if (System.currentTimeMillis() - playLevelAt < 400) playLevel else -1f
+
+  /**
+   * In voice chat Sidekick plays on the voice-communication path, the one the platform echo
+   * canceller on the mic (also voice communication, same audio session) takes as its reference.
+   */
+  private fun playbackUsage() =
+    if (turns.held()) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ASSISTANT
+
+  /** The voice a voiceprint is kept for: its engine and language. */
+  private fun printKey(ctx: Context, engine: String) = engine + ":" + speakLocale(ctx).toLanguageTag()
+
+  /**
+   * Sidekick's system voice synthesized to a file once (the same text it speaks) for its voiceprint
+   * (TtsPrint); the file is read when done and deleted. Never played, never kept.
+   */
+  private fun learnSystemPrint(ctx: Context, t: TextToSpeech, text: String) {
+    val key = printKey(ctx, "system")
+    if (!TtsPrint.wants(key)) return
+    val f = File(ctx.cacheDir, "tts-print-${System.nanoTime()}.wav")
+    try {
+      if (t.synthesizeToFile(text, Bundle(), f, "p${System.nanoTime()}") != TextToSpeech.SUCCESS) return
+    } catch (e: Throwable) {
+      return
+    }
+    Thread {
+      try {
+        var last = -1L
+        var tries = 0
+        // The file is finished when it stops growing.
+        while (tries++ < 40) {
+          Thread.sleep(250)
+          val n = f.length()
+          if (n > 44 && n == last) break
+          last = n
+        }
+        if (f.length() > 44) TtsPrint.offer(key, Wav.read16kMono(f))
+      } catch (e: Throwable) {
+        Log.w(TAG, "voiceprint of the system voice not taken", e)
+      } finally {
+        f.delete()
+      }
+    }.apply { isDaemon = true; start() }
+  }
+
+  /** The file synthesis for the voiceprint is not a sentence of the answer. */
+  private fun isPrint(id: String?) = id?.startsWith("p") == true
+
   private fun systemListener(t: TextToSpeech): UtteranceProgressListener =
     object : UtteranceProgressListener() {
       override fun onStart(id: String?) {}
 
-      override fun onDone(id: String?) = systemDone()
+      override fun onDone(id: String?) { if (!isPrint(id)) systemDone() }
 
       @Deprecated("Deprecated in Java")
-      override fun onError(id: String?) = systemDone()
+      override fun onError(id: String?) { if (!isPrint(id)) systemDone() }
 
       override fun onError(id: String?, code: Int) {
+        if (isPrint(id)) return
         systemDone()
         // The engine went away: the next sentence gets a new one; nothing queued on it will end.
         if (code == TextToSpeech.ERROR_SERVICE) {
@@ -539,7 +615,7 @@ object Voice {
         }
       }
 
-      override fun onStop(id: String?, interrupted: Boolean) = systemDone()
+      override fun onStop(id: String?, interrupted: Boolean) { if (!isPrint(id)) systemDone() }
     }
 
   private fun systemDone() {

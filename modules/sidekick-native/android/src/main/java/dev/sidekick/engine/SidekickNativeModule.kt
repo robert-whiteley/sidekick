@@ -85,7 +85,7 @@ class SidekickNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SidekickNative")
 
-    Events("onLlmText", "onWake", "onTranscript", "onPartialTranscript", "onQuestion", "onCaption", "onPlaybackLine", "onPlaybackState", "onListenError", "onBargeIn", "onVoiceIdle", "onUsbCamera", "onAudioDevices", "onMediaButton", "onCamera", "onMemoryPressure", "onPicture", "onWearAsk")
+    Events("onLlmText", "onWake", "onTranscript", "onPartialTranscript", "onQuestion", "onCaption", "onPlaybackLine", "onPlaybackState", "onListenError", "onBargeIn", "onMicLevel", "onVoiceIdle", "onUsbCamera", "onAudioDevices", "onMediaButton", "onCamera", "onMemoryPressure", "onPicture", "onWearAsk")
 
     OnCreate {
       MicLoop.listener = { name, body -> sendEvent(name, body) }
@@ -304,6 +304,9 @@ class SidekickNativeModule : Module() {
       OwnerVoice.set(context, centroid?.map { it.toFloat() }?.toFloatArray())
     }
 
+    // Deletes the user's voice learned passively in voice chat (UserVoice); Settings and "delete everything".
+    Function("clearLearnedVoice") { UserVoice.clear(context) }
+
     // --- Places ---
     // Freshest known location (≤ 2 h old) or null; also requests a new fix for next time.
     Function("lastLocation") {
@@ -416,8 +419,16 @@ class SidekickNativeModule : Module() {
     Function("pttStart") { MicLoop.startPtt(context) }
 
     // Voice chat: the mic stays open with echo cancellation; every line heard is a question.
-    Function("voiceChatStart") { MicLoop.startVoiceChat(context) }
-    Function("voiceChatStop") { MicLoop.stopVoiceChat() }
+    Function("playListenCue") { kind: String, soundOn: Boolean -> ListenCue.play(context, kind, soundOn) }
+    Function("voiceChatStart") {
+      ListenService.startVoiceChat(context)
+      MicLoop.startVoiceChat(context)
+    }
+    Function("voiceChatStop") {
+      MicLoop.stopVoiceChat(context)
+      ListenService.stopVoiceChat(context)
+    }
+    Function("voiceChatMute") { on: Boolean -> MicLoop.setVoiceMuted(on) }
 
     // Transcribes what was said while the button was held, plus a voiceprint of the speaker.
     // A long one was settled into text part by part while it ran (PttCut): only the last stretch

@@ -22,7 +22,7 @@ import { ACTIVITY_KINDS } from './activity-logic';
 import type { ToolRisk } from './approval-logic';
 import { STATUS_PARTS } from './app-status-logic';
 import { DEVICE_TOOLS } from './device-tools-logic';
-import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS } from './settings-registry';
+import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS, settingById } from './settings-registry';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
 
@@ -1485,15 +1485,68 @@ export type ToolCall = { tool: string; args: Record<string, unknown> };
 export function fillPrompt(
   question: string,
   now: Date,
-  tool: ToolSpec,
+  fullTool: ToolSpec,
   previous?: { q: string; a: string },
   recent = '',
 ): string {
+  const tool = narrowedSpec(fullTool, question);
   return `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
 ${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(question)}
 Tool: ${catalogText([tool])}
 
 Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say.${previous ? ' When the request says "that" or "it", take what it means from the exchange said just before (its subject, or its wording as the message text) and write that out.' : ''} If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
+}
+
+/** A list of allowed values longer than this is cut to the [KEEP_VALUES] nearest the request, in the first fill prompt. */
+export const LONG_VALUES = 24;
+export const KEEP_VALUES = 20;
+
+/** The words of a text, lower case, three letters or more, cut to their first five letters (so "settings" meets "setting"). */
+const stems = (t: string) => [
+  ...new Set((t.toLowerCase().match(/[a-z]{3,}/g) ?? []).map((w) => w.slice(0, 5))),
+];
+
+/**
+ * The first fill prompt of a tool whose argument has a very long list of allowed values (help and
+ * app_setting list about 180 setting ids: 3,500 characters, 14 s or more of prompt to read on a
+ * Pixel 5, the biggest stage of a settings request) carries only the [KEEP_VALUES] values nearest
+ * the request, chosen by code from each value's id, name and description (rarer words count more),
+ * plus every value that is not a setting id (the groups, "all", the help parts). Nothing is
+ * narrowed when no value shares a word with the request. The schema that checks the reply still
+ * holds the whole list, and the retry after a refused reply shows all of it, so a value left out
+ * of the first prompt is still accepted and is reached by the retry.
+ */
+export function narrowedSpec(spec: ToolSpec, question: string): ToolSpec {
+  const asked = stems(question);
+  if (!asked.length) return spec;
+  let changed = false;
+  const args: Record<string, ArgSpec> = {};
+  for (const [name, a] of Object.entries(spec.args)) {
+    const values = a.values;
+    if (!values || values.length <= LONG_VALUES) {
+      args[name] = a;
+      continue;
+    }
+    const ids = new Set(SETTING_IDS);
+    const text = values.map((v) => {
+      const d = ids.has(v) ? settingById(v) : undefined;
+      return stems(`${v.replace(/_/g, ' ')} ${d?.name ?? ''} ${d?.desc ?? ''}`);
+    });
+    const df = new Map<string, number>();
+    for (const t of text) for (const w of t) df.set(w, (df.get(w) ?? 0) + 1);
+    const score = text.map((t) =>
+      asked.reduce((n, w) => (t.includes(w) ? n + 1 / (df.get(w) ?? 1) : n), 0),
+    );
+    if (Math.max(...values.map((v, i) => (ids.has(v) ? score[i] : 0))) <= 0) {
+      args[name] = a;
+      continue;
+    }
+    const idIdx = values.map((_, i) => i).filter((i) => ids.has(values[i]));
+    const top = new Set(idIdx.sort((x, y) => score[y] - score[x] || x - y).slice(0, KEEP_VALUES));
+    args[name] = { ...a, values: values.filter((v, i) => !ids.has(v) || top.has(i)) };
+    changed = true;
+  }
+  return changed ? { ...spec, args } : spec;
 }
 
 /**

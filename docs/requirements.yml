@@ -3225,11 +3225,13 @@ requirements:
     req: 'Live video memory is instantly searchable with no catch-up work later: frame rate is limited to what the phone can process, and unchanged frames are skipped so battery and time go to frames that look different'
     source: '2026-12-08'
     kind: app
-    status: open
+    status: needs-device
     evidence:
       - 'file: src/video/timeline.ts'
       - 'branch: claude/video-tasks'
-    note: 'Found missing in the 9 Dec requirements pass. Measure per-frame cost on the Pixel, then add a change check ahead of the embedder (branch claude/video-tasks has the related counting work).'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/camera/IndexPaceTest.kt'
+    device: 'docs/retest/fix-voice-chat-echo.md: step 4'
+    note: 'Frames are encoded on arrival at the rate the phone can process (sampler window follows the measured cost); a frame of the same scene reuses the last vector (IndexPace.reuseVector). Needs a phone run for the per-frame cost.'
   # ---------------------------------------------------------------- agent quality (10 Dec, claude/agent-quality-1210)
   - id: app-deep-research-answer-shape
     req: 'Deep research answers the question asked: the plan names the answer''s shape (a list of N ranked by a measure, a comparison, a timeline, a fact), queries target it with a search per missing item, several distinct sites are read, and before the report is shown it is checked that it delivers N items with their figures and sources, or it says exactly what is missing ("found 4 of 5")'
@@ -3607,6 +3609,118 @@ requirements:
       - 'test: __tests__/chat-photo-follow-test.ts'
       - 'file: scripts/android-emu.sh'
     note: 'Found by the two_photos emulator flow on real photos: after two photos and then a photo of coats, "is there a red one?" was answered about the earlier house. The model answers, with real pixels, are scored by the twophotos bench (docs/BENCH.md).'
+  - id: app-live-recall-show
+    req: 'Anything seen on the live feed or the timeline is findable afterwards by description, and "show me / send me the picture / what did it look like" searches the kept frames for what the last look was about and shows the match, never the last picture of the chat'
+    source: '2026-12-10 (owner phone test)'
+    kind: app
+    status: done
+    evidence:
+      - 'file: src/engine/chat-photo-follow.ts'
+      - 'file: src/memory/recall-logic.ts'
+      - 'test: __tests__/live-recall-test.ts'
+    note: 'Cause: a follow-up after an answer about a picture (trees) was answered from that picture (followsChatPhoto) and never searched the frames; the towel was in the timeline. Jest tests pass (live-recall-test.ts, 13 tests incl. lookPlan for the same words now and a day on). Needs a phone run.'
+  - id: app-clock-text-two-digits
+    req: 'Times put into prompts are always HH:MM (never "1:0")'
+    source: '2026-12-10 (owner phone test)'
+    kind: app
+    status: done
+    evidence:
+      - 'file: src/memory/recall-logic.ts'
+      - 'test: __tests__/live-recall-test.ts'
+    note: 'Cause (likely): toLocaleTimeString with hour and minute 2-digit prints "1:0" on Hermes; replaced by clockText in the view line, last-photo line and reminder text. Jest test passes (01:00).'
+  - id: app-voice-barge-owed-asked
+    req: 'A question stopped by a barge-in before its first word, with nothing said after, is asked again, not dropped'
+    source: '2026-12-10 (owner phone test)'
+    kind: app
+    status: done
+    evidence:
+      - 'file: src/features/ask/AskScreen.tsx'
+      - 'test: __tests__/lost-input-test.ts'
+    note: 'bargeQuiet left the owed question unanswered; fixed (see app-lost-input-audit for the other paths).'
+  - id: app-live-one-recall-path
+    req: 'One recall mechanism for all time: every sampled frame is embedded as it arrives and written straight into the timeline index, searchable at once, so "what I just saw" and "the towel yesterday" use the same path; no separate ring buffer. Embedding keeps up in real time (scene-change sampling when it cannot, never a queue); recency is only a ranking signal for "just now". "Show me" returns the matching frame or clip inline, once'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/camera/LiveCapture.kt'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/camera/IndexPaceTest.kt'
+      - 'test: __tests__/live-recall-test.ts'
+    device: 'docs/retest/fix-voice-chat-echo.md: step 4'
+    note: 'Built: LiveCapture.indexNow encodes a kept frame with the small picture model and writes it to the journal on arrival; the embed hold during answers and for 90 s after a wake word, the pending queue and trimQueue are removed (the old waiting list remains only where the small model is not installed). A frame of the same scene (motion under 0.02, within 10 s, not a wake frame) reuses the last vector. The sampler window still widens to what encoding costs, so a slow phone samples less, never queues. LiveCapture.kt was not compiled on the laptop (CI builds it); the Kotlin logic tests pass. Needs a phone run: ask "what did I just see" mid-answer in voice chat.'
+  - id: app-lost-input-audit
+    req: 'Every shown user turn gets answered: voice partials, queued Send now, turns during a running answer or voice chat, task preemption, cancel races, "Stopped" without a user stop, barge-in; each has a race test'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/lost-input-test.ts'
+      - 'test: __tests__/send-queue-test.ts'
+      - 'file: src/features/ask/send-queue.ts'
+    note: 'Found and fixed: (1) a failed answer dropped the owed questions it carried (unansweredAfter now keeps them); (2) a file that could not be read said "Stopped." with no user stop (now says it could not read it); (3) the native speech queue dropped the oldest line past 8 waiting (now 32). Partials are status text only (never a shown turn). Task preemption cancels background jobs (llm-queue), never a user turn.'
+  - id: app-voice-start-no-cutoff
+    req: "The start of what the user says is never cut off: the mic records from the instant of the tap (mic button, voice chat button, reply window) and the recorder buffers what is said until the speech models are ready; nothing before the user's action is kept, and the mic opens only for an action or a switch the user set (MicNeed); a short quiet cue says listening began and ended (a buzz only on silent or Do Not Disturb); an orb moving with the voice shows they are heard; the turn back to the user in voice chat is cued subtly"
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/MicStartTest.kt'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/ListenCueTest.kt'
+      - 'file: src/features/ask/ListenOrb.tsx'
+      - 'doc: docs/research/voice-ux.md'
+    device: 'docs/retest/fix-voice-chat-echo.md: step 5'
+    note: 'Built: startPtt and voiceChatStart now open the recorder before any other set-up; MicNeed (tested) says when the mic is open at all; ListenCue (rising, falling, turn) with the ringer and Do Not Disturb check; onMicLevel feeds the orb. Kotlin logic tests pass on the laptop; the Android classes (MicLoop, ListenCue, the module) are built by CI. The "within about 100 ms of the tap" aim is not measured: the retest logs the tap-to-first-sample time.'
+  - id: app-voice-chat-mute
+    req: 'Voice chat has a mute: while it is on the mic hears silence (nothing said is kept, heard or taken as talking over Sidekick), Sidekick keeps speaking, and it ends with the chat'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/MicLoop.kt'
+      - 'file: src/features/ask/AskScreen.tsx'
+    device: 'docs/retest/fix-voice-chat-echo.md: step 8'
+    note: 'Built: voiceChatMute zeroes the samples in the mic loop; Mute / Unmute button in the voice bar; the orb stops while muted.'
+  - id: app-voice-chat-screen-locked
+    req: 'Voice chat goes on with the screen locked or the app away: the listening service holds a microphone foreground service for the chat only, says so in its notification with a Stop, and ends with the chat (never remembered across a restart)'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/camera/ServiceNoticeTest.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/ListenService.kt'
+    device: 'docs/retest/fix-voice-chat-echo.md: step 9'
+    note: 'Built: ListenService.startVoiceChat / stopVoiceChat from voiceChatStart / voiceChatStop (started while the app is visible); the stop conditions keep the service for a chat; the notice says "voice chat is on".'
+  - id: app-voice-chat-headset
+    req: 'Voice chat uses a connected headset (LE Audio, then Bluetooth call link, then USB or wired) for both the microphone and the voice, and puts the routing back when the chat ends'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/HeadsetPickTest.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Headset.kt'
+    device: 'docs/retest/fix-voice-chat-echo.md: step 7'
+    note: 'Built: HeadsetPick (tested) chooses the device; Headset routes with setCommunicationDevice (Android 12+) or the call link before; released in stopVoiceChat.'
+  - id: app-voice-still-listening
+    req: 'A pause in the middle of a sentence does not end the turn: when Smart Turn (the sound of the voice, not a word list) is sure the line is unfinished, the closed line waits up to 1.5 s and is joined with what comes next; a line that ends clearly is sent at once'
+    source: '2026-12-13 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/TurnGraceTest.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Turns.kt'
+    device: 'docs/retest/fix-voice-chat-echo.md: step 10'
+    note: 'Built: TurnGrace (grace by Smart Turn score) and TurnHold (hold and join) in the mic loop; a held line is released when the grace ends or the mic stops, never lost. Partial text is not used: the score is the prosody check.'
+  - id: app-latency-budget-per-path
+    req: 'Every answer path (chat, tools, memory, files, web, tasks, voice, live camera) has a latency budget test; live "what is this" first word in 8 s or less on a Pixel 5'
+    source: '2026-12-10 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/fill-budget-test.ts'
+      - 'test: __tests__/latency-budget-test.ts'
+      - 'doc: docs/BENCH.md'
+    device: 'docs/retest/fix-voice-chat-echo.md: step 5'
+    note: 'Budgets are tests in CI (fill prompt characters and the estimated fill pass per tool; plain question first word). The settings fill pass shrank from about 19 s to about 11.5 s of estimated prompt reading; the live look fill and the answer are unchanged (see the speed table in docs/BENCH.md). The 8 s first word for a live look on a Pixel 5 has not been measured and is not met by the estimates.'
   - id: search-ddg-docs-all-features
     req: "Read DuckDuckGo's official docs (Instant Answer API, syntax, URL parameters, html and lite endpoints, usage terms) and implement every feature that helps answer users: every useful Instant Answer field, disambiguation, operators, region and time filters, polite rate limits; document what each is used for and what was not used, with reasons"
     source: '2026-12-13'
