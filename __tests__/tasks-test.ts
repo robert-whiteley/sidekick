@@ -114,6 +114,12 @@ describe('what goes to the background', () => {
     ).toBe(false);
     const quick = [1000, 2000, 3000].reduce((a, ms) => addTiming(a, 'alarm', ms), {} as Timings);
     expect(handOff(false, 'alarm', quick)).toBe(false);
+    // A quick phone action that measured long (the other app coming to the front) stays in the chat.
+    const waited = [13_000, 14_000, 15_000].reduce(
+      (a, ms) => addTiming(a, 'alarm', ms),
+      {} as Timings,
+    );
+    expect(handOff(false, 'alarm', waited)).toBe(false);
   });
 });
 
