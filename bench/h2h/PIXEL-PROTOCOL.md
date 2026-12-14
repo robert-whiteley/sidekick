@@ -40,12 +40,12 @@ the same steps if time allows (folder names `alexa`, `copilot`).
 
 ## 2. Guard rules that still apply
 
-The phone guard (`scripts/claude-guard.py`) still holds: input only through `scripts/phone-input.sh`
-(with `PHONE_INPUT_ANY_APP=1` for other assistants), take the lock first (`scripts/phone-lock.sh take
-h2h`), no `content://` queries of personal data (read contacts, messages and calendars by eye from
-the apps' screens and record them with `pixel.sh mark`), no airplane mode or Wi-Fi off from adb, no
-notification or Do Not Disturb changes from adb. Driving the apps' own screens by taps is what the
-phone session is approved for.
+The phone is a dedicated development phone (owner, 14 Dec 2026), so the guard (`scripts/claude-guard.py`)
+now blocks only: clearing, uninstalling or disabling Sidekick, SENDTO and CALL intents (texting or
+calling real people), and raw `input` (go through `scripts/phone-input.sh`, with `PHONE_INPUT_ANY_APP=1`
+for other assistants). Take the lock first (`scripts/phone-lock.sh take h2h`). Settings, Do Not Disturb,
+notifications, Wi-Fi, other apps and content queries are allowed: restore every setting you change at
+the end of a run, and be careful with Wi-Fi and airplane mode, which drop adb over Wi-Fi.
 
 ## 3. Setup
 
@@ -89,7 +89,7 @@ entries and are deleted at the end (section 7).
   (Settings → Apps → Default apps → Digital assistant app) and switch on its wake word, lock-screen
   access and screen context where it offers them. Its Quick Settings tile and widget, where it has
   them, are added too.
-- **Offline part**: the owner turns airplane mode on and off by hand (agents may not: it drops adb).
+- **Offline part**: airplane mode is switched on and off by the owner, or by an agent over a USB cable (over Wi-Fi it drops adb); switch it back off at the end.
   If the owner is not there, `skip` the offline part for every assistant ("owner not present"); the
   makers' statements are in `assistants.json`.
 

@@ -98,13 +98,13 @@ requirements:
     req: 'Public holidays, time zones, and sun and moon times, worked out on the phone (pure maths and data, commercial-safe)'
     source: '2026-12-13'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'test: __tests__/holidays-test.ts'
       - 'test: __tests__/sky-test.ts'
       - 'test: __tests__/live-info-test.ts'
       - 'flow: live_info'
-    device: 'docs/retest/claude-live-info.md: 5. Sun and moon'
+      - 'retest: docs/retest/claude-live-info.md'
   - id: liveinfo-places
     req: 'Places and directions hand off to the installed maps app by geo: and maps intents, with no live Nominatim'
     source: '2026-12-13'
@@ -127,11 +127,11 @@ requirements:
     req: 'Dictation, Listening lines and live captions come out with capitals and punctuation on Android and iPhone, using the most accurate on-device speech-to-text that allows commercial use'
     source: '2026-12-09'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'file: modules/sidekick-native/ios/Speech.swift'
       - 'doc: docs/BENCH.md'
-    device: 'docs/retest/feat-dictation-punctuation.md: 1. Dictate on the Pixel 5'
+      - 'retest: docs/retest/feat-dictation-punctuation.md'
     note: 'Android already uses Parakeet TDT 0.6B v2 (CC BY 4.0), which writes capitals and punctuation itself (checked 9 Dec on the laptop: "Well, I don''t wish to see it any more, observed Phebe, ..."); no model change. Android has no other recogniser to fall back to: the chat mic, Listening, captions and the keyboard all use Parakeet, and nothing between it and the field strips marks (checked MicLoop, PttCut, Partials, WakeCut, the keyboard and AskScreen). Not reproduced on the laptop; if a Pixel still shows none, capture the raw text (logcat) to see whether Parakeet returned it bare. The iPhone path (SFSpeechRecognizer, on device) had addsPunctuation off, so it wrote none; now on. The phone rows check latency, accuracy and that punctuation shows.'
   # ---------------------------------------------------------------- rich answers (7 Dec 2026)
   - id: backup-file-format-check
@@ -2939,11 +2939,11 @@ requirements:
     req: 'Settings text and number boxes keep valid input when left or when the keyboard closes (not only on Enter), and show invalid input in place instead of silently reverting it; every settings field checked'
     source: '2026-12-07'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'test: __tests__/save-on-blur-test.tsx'
       - 'file: src/ui/save-on-blur.ts'
-    device: 'docs/retest/claude-quiet-hours-owner-voice.md: quiet hours time box'
+      - 'retest: docs/retest/claude-quiet-hours-owner-voice.md'
     note: 'Phone, build d00fc85: the quiet-hours time was kept only on Enter and closing the keyboard put the old time back (Android closes the keyboard without a blur, so onEndEditing never ran). Fixed in quiet hours, wake word, SearXNG address, news feed address, place rename, person name and notes. Left as they were: the new-note draft and the album name (each has its own Save or Add button and is a draft, not a setting) and the chat composer.'
   - id: voice-owner-short-clips
     req: "Short replies in the owner's own voice are not rejected as another voice (the owner's check on short clips), while other voices are still rejected"
@@ -3942,11 +3942,11 @@ requirements:
     req: 'Voice chat has a mute: while it is on the mic hears silence (nothing said is kept, heard or taken as talking over Sidekick), Sidekick keeps speaking, and it ends with the chat'
     source: '2026-12-13 (owner)'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/MicLoop.kt'
       - 'file: src/features/ask/AskScreen.tsx'
-    device: 'docs/retest/fix-voice-chat-echo.md: step 8'
+      - 'retest: docs/retest/fix-voice-chat-echo.md'
     note: 'Built: voiceChatMute zeroes the samples in the mic loop; Mute / Unmute button in the voice bar; the orb stops while muted.'
   - id: app-voice-chat-screen-locked
     req: 'Voice chat goes on with the screen locked or the app away: the listening service holds a microphone foreground service for the chat only, says so in its notification with a Stop, and ends with the chat (never remembered across a restart)'
@@ -3972,11 +3972,11 @@ requirements:
     req: 'A pause in the middle of a sentence does not end the turn: when Smart Turn (the sound of the voice, not a word list) is sure the line is unfinished, the closed line waits up to 1.5 s and is joined with what comes next; a line that ends clearly is sent at once'
     source: '2026-12-13 (owner)'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/TurnGraceTest.kt'
       - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Turns.kt'
-    device: 'docs/retest/fix-voice-chat-echo.md: step 10'
+      - 'retest: docs/retest/fix-voice-chat-echo.md'
     note: 'Built: TurnGrace (grace by Smart Turn score) and TurnHold (hold and join) in the mic loop; a held line is released when the grace ends or the mic stops, never lost. Partial text is not used: the score is the prosody check.'
   - id: app-latency-budget-per-path
     req: 'Every answer path (chat, tools, memory, files, web, tasks, voice, live camera) has a latency budget test; live "what is this" first word in 8 s or less on a Pixel 5'
@@ -4609,6 +4609,21 @@ requirements:
       - 'file: src/engine/decide-logic.ts'
     device: 'docs/retest/fix-context-full-routing-1214.md: 1, 2'
     note: 'One detector (isContextFull) for the runtime wordings found in the native library (not enough space, remaining capacity, token ids too long, max number of tokens, exceeds max_num_tokens or the KV cache or the cache capacity or the sequence length or the NPU context, task state 5 or 7) and the sums "A + B >= N". decide.ts picks the richest sorter prompt that fits what is left beside the kept prompt (SORT_LEVELS) and retries one level leaner on a full window.'
+  - id: app-setting-with-end
+    req: 'A one-off change of any phone setting with an end (until a time, for a length, overnight) is a setting: it changes now, is put back at the end where Android lets an app do it, and says honestly where it cannot, offering a reminder'
+    source: '2026-12-14 (phone test on 086628c: "mute the ringer until noon" had unparsed arguments and offered a reminder; "switch off Wi-Fi until half past six" went to a task and a smart-home card)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/routing-guards-test.ts'
+      - 'test: __tests__/setting-end-test.ts'
+      - 'test: __tests__/tools-router-test.ts'
+      - 'test: __tests__/phone-control-more-test.ts'
+      - 'file: src/integrations/setting-end.ts'
+      - 'file: src/engine/decide-logic.ts'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/integrations/RingerEndWorker.kt'
+    device: 'docs/retest/fix-setting-end-1214b.md: 1, 2, 3, 4'
+    note: 'Generalises oneOffStateIsSetting (#521) from routine-only and DND-only in practice to every tool it strays to, any phone setting named by its own words, and every way of saying the end (setting-end.ts). Arguments by code when the setting and value are plain (phoneSettingByCode). Ending: Do Not Disturb (existing worker) and the ringer (new RingerEndWorker, WorkManager, may run minutes late under battery saver); Wi-Fi, Bluetooth, airplane mode, hotspot, torch, rotation lock and brightness cannot be reverted by an app, so the reply says so and offers the reminder. Bench numbers in the PR. Not run: Kotlin tests (no Android toolchain in the cloud session).'
   - id: app-routing-state-with-end-and-catch-up
     req: 'A one-off change of a phone setting with an end time is a setting, not a routine; a catch-up request with no chat to recap, or with an evident away context, prefers the notifications summary'
     source: '2026-12-14 (phone test: a Do Not Disturb request got the Set up this routine card; a catch-up request got a 72 s chat recap)'
@@ -4619,6 +4634,16 @@ requirements:
       - 'file: src/engine/decide-logic.ts'
     device: 'docs/retest/fix-context-full-routing-1214.md: 3, 4'
     note: 'Structural rules in code after the sort (oneOffStateIsSetting, catchUpIsNotifications), not phrase lists and not in the kept prompt; bench numbers in the PR.'
+  - id: app-short-reply-heard
+    req: 'A spoken one-word reply ("Yes.") in the reply window is heard and logged, never dropped before any log line'
+    source: '2026-12-14 (phone test on 086628c: a spoken "Yes." with the mic open sometimes left no log line at all)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/ListeningTest.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/SpeechEngine.kt'
+    device: 'docs/retest/fix-short-reply-1214b.md: 1, 2, 3'
+    note: 'Cause in code: the main VAD had minSpeechDuration 0.3 s and sherpa drops shorter speech without a segment, so a "Yes." of about 0.2 s never reached MicLoop (whose own minimum for a likely question, 0.25 s, was unreachable). Now 0.15 s (TurnEnd.VAD_MIN_SPEECH_SEC), with the turn check and the likely-question minimum following. Kotlin tests not run in the cloud session.'
   - id: proc-blind-testing
     req: 'Blind testing: cases written by a session that does not know the app, hidden from the sessions that fix things, fresh each round, graded by a separate judge that does not know which app answered, plus a breaker that tries to crash the app. It runs before every release on the commit being released; every finding is fixed (the judge re-runs the same round to confirm), or answered by the owner, or shown a model limit, before shipping. No pass-rate threshold'
     source: '2026-12-14 (owner: "the AI that writes the test be completely separate from any session / AI that knows what the app does"; "it should automatically be triggered ... Myself or claude will not remember to run it ad-hoc. It probably also shouldn''t require a hard pass"; on whether to ship first and fix later: "why send the work out? it''s like not urgent."; "For my decisions, it should wait for me before shipping")'
@@ -4636,3 +4661,44 @@ requirements:
       - 'test: __tests__/blind-presence-test.ts'
       - 'test: __tests__/claude-guard-test.ts'
     note: 'Built 14 Dec 2026. Rounds mix life (about 50%), expect (about 30%) and break (about 20%) cases; honest limits that recur become feature candidates for the owner. No schedule: the release procedure runs the round first; release.yml (job blind) fails unless a blind run exists for the commit (or an older one with no app change since) and blind/findings/<round>.json has no open finding, none malformed and none waiting for the owner. skip_blind is the emergency override; skip_gate does not skip it. Open until the first real round has been written, run, judged and released through.'
+  - id: proc-dev-phone-full-access
+    req: 'The test phone is a dedicated development phone: Claude sessions may do everything on it (settings, Do Not Disturb, Wi-Fi, notifications, other apps, share and view intents, content queries, monkey, phone files). Only these stay blocked: clearing, uninstalling or disabling Sidekick (it holds the models), SENDTO and CALL intents (texting or calling real people), and raw input (it goes through scripts/phone-input.sh). The phone lock still applies, and every setting changed is restored at the end of a run'
+    source: '2026-12-14 (owner: "you should be able to do everything on the phone and not skip anything"; "why is there a safety guard? It''s a development phone. I factory reset it specifically for the app to be developed and tested on.")'
+    kind: process
+    status: done
+    evidence:
+      - 'test: __tests__/claude-guard-test.ts'
+      - 'file: scripts/claude-guard.py'
+      - 'doc: bench/h2h/PIXEL-PROTOCOL.md'
+    note: 'Reverses the earlier rules (leave Do Not Disturb, airplane mode and Wi-Fi alone; only Sidekick may be started; no personal-data queries; rm of phone files asks the owner).'
+  - id: app-lights-end-not-brightness
+    req: 'A request to switch a named light, lamp or room device off or on until a time is the smart-home tool, never screen brightness; brightness needs the screen or display named, or nothing named'
+    source: '2026-12-14 (phone test on b80f74c: a request for named lights with a room until a time went to phone_setting brightness level 0)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/routing-guards-test.ts'
+      - 'file: src/engine/decide-logic.ts'
+      - 'file: src/integrations/setting-end.ts'
+    device: 'docs/retest/fix-lights-wifi-note-1214c.md: 1, 2'
+    note: 'Structural (namesOtherThing in setting-end.ts, used by oneOffStateIsSetting): no phrase list; the sorter and prompts are unchanged, so no decide or fill bench was needed.'
+  - id: app-wifi-end-honest-note
+    req: 'A Wi-Fi (or other switch an app cannot flip) change with an end says it cannot switch it back at that time and offers a reminder, even when the model left the on/off value out'
+    source: '2026-12-14 (phone test on b80f74c: Wi-Fi for an hour opened the panel with no note and no reminder offer)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: src/engine/tools.ts'
+    device: 'docs/retest/fix-lights-wifi-note-1214c.md: 3'
+    note: 'Cause: with on/off missing the control was a plain "open the settings" with no note; the value is now read from the verb by code (phoneSettingByCode) in settingControl.'
+  - id: app-routine-spoken-time
+    req: 'A routine at a spoken or part-of-day time ("every night at ten") keeps that time (22:00) and a clean card text'
+    source: '2026-12-14 (phone test on b80f74c: "every night at ten" showed 21:00 and garbled text)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/routines-logic-test.ts'
+      - 'file: src/engine/routines-logic.ts'
+    device: 'docs/retest/fix-routine-clock-words-1214c.md: 1, 2'
+    note: 'Not a timezone or DST fault: the parser read only digits after "at", so the word was left in the action and the part-of-day default (21:00) won.'

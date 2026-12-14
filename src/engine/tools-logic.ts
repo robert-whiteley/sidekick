@@ -1108,7 +1108,7 @@ export const TOOLS: ToolSpec[] = [
     desc: 'public and bank holidays in any country: when one falls, whether a day is one, the next (known on the phone, not a lookup)',
     kind: 'info',
     args: {
-      country: s('empty: here'),
+      country: s('a country, only if one is named'),
       name: s('the holiday'),
       year: num(1900, 2200),
     },
@@ -1120,7 +1120,7 @@ export const TOOLS: ToolSpec[] = [
     kind: 'info',
     args: {
       what: oneOf(['sun', 'moon'], true),
-      place: s('town; empty: here'),
+      place: s('a town, only if one is named'),
       day: s('a date or weekday the request names; empty: today'),
     },
   },
@@ -1137,7 +1137,7 @@ export const TOOLS: ToolSpec[] = [
     kind: 'info',
     args: {
       what: oneOf(['weather', 'earthquakes'], true),
-      place: s('town; empty: here'),
+      place: s('a town, only if one is named'),
     },
   },
   {

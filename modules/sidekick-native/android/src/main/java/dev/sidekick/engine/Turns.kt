@@ -628,8 +628,13 @@ class TurnEnd(
     const val CHECK_AFTER_MS = 256
     /** SpeechEngine's minSilenceDuration: today's end of a turn. */
     const val LIMIT_MS = 600
-    /** SpeechEngine's minSpeechDuration: shorter blips are not a turn. */
-    const val MIN_SPEECH_MS = 300
+    /**
+     * The main VAD's minimum speech: shorter blips are not a segment (sherpa drops them with no
+     * log). 0.3 s lost a spoken "Yes." (about 0.2 s) in the reply window with no line at all.
+     */
+    const val VAD_MIN_SPEECH_SEC = 0.15f
+    /** The same in ms: shorter blips are not a turn. */
+    const val MIN_SPEECH_MS = 150
     const val SPEECH = 0.5f
     const val QUIET = 0.35f
   }

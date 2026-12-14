@@ -55,7 +55,6 @@ import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
 import {
-  dndUntilPhrase,
   type Control,
   type PanelKind,
   RINGER_MODES,
@@ -90,6 +89,7 @@ import { parkedAnswerData } from './parked-data';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
+import { phoneSettingByCode, settingEnd } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
 import type { WebSource } from '@/web/lookup-logic';
 import {
@@ -1288,12 +1288,12 @@ async function toolOutcome(
         );
       }
     case 'holidays':
-      return info(holidaysTool(a, now));
+      return info(holidaysTool(a, now, question));
     case 'sun_moon': {
       if (a.what === 'moon') return info(sunMoonTool(a, now, null));
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { positionFor } = require('./location') as typeof import('./location');
-      const where = await positionFor(str(a.place));
+      const where = await positionFor(str(a.place), question);
       return 'text' in where
         ? { kind: 'reply', text: where.text }
         : info(sunMoonTool(a, now, where));
@@ -1310,7 +1310,7 @@ async function toolOutcome(
       /* eslint-enable @typescript-eslint/no-require-imports */
       const quakes = a.what === 'earthquakes';
       // No place and no position: earthquakes are then the world's biggest of the week.
-      const where = await positionFor(str(a.place));
+      const where = await positionFor(str(a.place), question);
       if ('text' in where) {
         if (!quakes || str(a.place).trim()) return { kind: 'reply', text: where.text };
         return live(await li.earthquakes(null, now), question);
@@ -1391,8 +1391,20 @@ async function toolOutcome(
           birthday: str(a.birthday),
         }),
       };
-    case 'contact_number':
-      return { kind: 'plan', plan: await contactNumber(str(a.name)) };
+    case 'contact_number': {
+      const plan = await contactNumber(str(a.name));
+      // No contact has it: a number the user told Sidekick to remember ("the plumber is Dan,
+      // 07700 900123") is in the saved facts and notes, so the answer looks there (Pixel 5, 14 Dec:
+      // "what is the plumber's number" said only that no contact matched).
+      if (plan.kind === 'reply') {
+        const { hasContactNumber } =
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          require('@/memory/sources') as typeof import('@/memory/sources');
+        if (!(await hasContactNumber(str(a.name)).catch(() => true)))
+          return { kind: 'answer', data: `${plan.text}\n`, withMemory: true };
+      }
+      return { kind: 'plan', plan };
+    }
     case 'change_contact':
     case 'delete_contact': {
       // Never from a routine: the card needs the user.
@@ -1443,7 +1455,41 @@ async function toolOutcome(
   }
 }
 
-function settingControl(a: Record<string, unknown>, question = '', now = new Date()): Control {
+export function settingControl(
+  a: Record<string, unknown>,
+  question = '',
+  now = new Date(),
+): Control {
+  // The model may leave the value out ("Wi-Fi for an hour" with no on / off): without it the
+  // panel opens with no word of the end. The verb in the words gives it, by code.
+  const named = phoneSettingByCode(question);
+  const args =
+    typeof a.on !== 'boolean' &&
+    named &&
+    typeof named.on === 'boolean' &&
+    named.setting === a.setting
+      ? { ...a, on: named.on }
+      : a;
+  const c = settingControlNow(args, question, now);
+  // "… until noon", "… for two hours": where the change ends is read from the words (not a tool
+  // argument: the sorter prompt is at its budget). Do Not Disturb and the ringer end by
+  // themselves (phone-controls.ts); the other switches say they cannot, and offer a reminder.
+  const end = settingEnd(question, now);
+  if (!end || end <= now.getTime()) return c;
+  if (c.type === 'dnd') return c.on ? { ...c, until: end } : c;
+  if (c.type === 'ringer') return c.mode === 'ring' ? c : { ...c, until: end };
+  if (
+    c.type === 'torch' ||
+    c.type === 'rotation' ||
+    c.type === 'bluetooth' ||
+    c.type === 'panel' ||
+    c.type === 'brightness'
+  )
+    return { ...c, until: end };
+  return c;
+}
+
+function settingControlNow(a: Record<string, unknown>, question = '', now = new Date()): Control {
   const setting = str(a.setting);
   const on = typeof a.on === 'boolean' ? a.on : null;
   const level = a.level as number | undefined;
@@ -1452,11 +1498,7 @@ function settingControl(a: Record<string, unknown>, question = '', now = new Dat
     case 'torch':
       return { type: 'torch', on };
     case 'dnd': {
-      // "Until 8 tomorrow morning": the end is read from the words, not a tool argument (the
-      // sorter prompt is at its budget).
-      const phrase = dndUntilPhrase(question);
-      const end = on !== false && phrase ? parseWhen(phrase, now) : null;
-      return { type: 'dnd', on: on ?? true, ...(end ? { until: end.at } : {}) };
+      return { type: 'dnd', on: on ?? true };
     }
     case 'brightness':
       return {

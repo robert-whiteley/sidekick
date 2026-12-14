@@ -604,6 +604,15 @@ export async function contactDetails(name: string): Promise<string> {
   return numberAnswer(name, await contactRows());
 }
 
+/**
+ * Whether any contact with a phone number matches [name] (else the number may be in memory).
+ * True with Contacts off: that reply says to turn them on.
+ */
+export async function hasContactNumber(name: string): Promise<boolean> {
+  if (!getSettings().sourceContacts) return true;
+  return findContacts(name, await contactRows()).some((c) => c.phones.length > 0);
+}
+
 // --- Notifications (Android) ---
 
 export function notificationAccessGranted(): boolean {

@@ -183,7 +183,12 @@ class SpeechEngine(private var paths: SpeechPaths, keywordsFile: File) {
       ),
     )
 
-  fun newVad(minSilenceSec: Float = 0.6f): Vad =
+  /**
+   * [minSpeechSec]: speech shorter than this is not a segment at all (sherpa drops it with no
+   * trace). The mic loop passes [TurnEnd.VAD_MIN_SPEECH_SEC] so a one-word reply ("Yes.", about
+   * 0.2 s) is a line that is heard and logged; 0.3 s lost it silently.
+   */
+  fun newVad(minSilenceSec: Float = 0.6f, minSpeechSec: Float = 0.3f): Vad =
     Vad(
       null,
       VadModelConfig(
@@ -192,7 +197,7 @@ class SpeechEngine(private var paths: SpeechPaths, keywordsFile: File) {
             model = paths.vad,
             threshold = 0.5f,
             minSilenceDuration = minSilenceSec,
-            minSpeechDuration = 0.3f,
+            minSpeechDuration = minSpeechSec,
             windowSize = VAD_WINDOW,
             maxSpeechDuration = 25f,
           ),

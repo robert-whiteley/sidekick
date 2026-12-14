@@ -3,7 +3,13 @@ import { planIntent, planTelephony, readCalendar } from '@/engine/actions';
 import { resolveAttach } from '@/integrations/share';
 import { findContact, findContacts } from '@/integrations/contacts';
 import { pendingQuestions } from '@/engine/pending-question';
-import { fillTool, locationPhrase, resolveTimeWithModel, runTool } from '@/engine/tools';
+import {
+  fillTool,
+  locationPhrase,
+  resolveTimeWithModel,
+  runTool,
+  settingControl,
+} from '@/engine/tools';
 import { NEW_CHAT_CARD, onNewChatRequest } from '@/engine/new-chat';
 import { gateTool } from '@/engine/approvals';
 import { notices } from '@/engine/notices';
@@ -28,6 +34,10 @@ jest.mock('@/engine/sandbox', () => ({ runCode: (c: string) => mockRunCode(c) })
 jest.mock('@/engine/interpreter', () => ({ openInterpreter: jest.fn(() => 'Interpreting') }));
 jest.mock('@/engine/actions', () => ({
   planIntent: jest.fn(),
+  contactNumber: jest.fn(async (n: string) => ({
+    kind: 'reply',
+    text: `I couldn't find a phone number for ${n} in your contacts.`,
+  })),
   readCalendar: jest.fn(),
   planTelephony: jest.fn(),
   moveEventTo: jest.fn(),
@@ -35,6 +45,8 @@ jest.mock('@/engine/actions', () => ({
   scheduleDraft: (plan: { kind: string; draft?: object } | null, at: number) =>
     plan?.kind === 'draft' ? { kind: 'draft', draft: { ...plan.draft, scheduledAt: at } } : plan,
 }));
+const mockHasNumber = jest.fn(async (_n: string) => false);
+jest.mock('@/memory/sources', () => ({ hasContactNumber: (n: string) => mockHasNumber(n) }));
 jest.mock('@/integrations/share', () => ({ resolveAttach: jest.fn() }));
 jest.mock('@/integrations/contacts', () => ({
   findContact: jest.fn(async () => null),
@@ -618,6 +630,24 @@ describe('running a tool', () => {
     });
   });
 
+  it('a number no contact has is looked for in what I asked to remember', async () => {
+    const r = await runTool(
+      'contact_number',
+      { name: 'Dan' },
+      "what is the plumber's number",
+      quiet,
+      NOW,
+    );
+    expect(r).toEqual({
+      kind: 'answer',
+      data: "I couldn't find a phone number for Dan in your contacts.\n",
+      withMemory: true,
+    });
+    mockHasNumber.mockResolvedValueOnce(true);
+    const found = await runTool('contact_number', { name: 'Dan' }, "Dan's number", quiet, NOW);
+    expect(found?.kind).toBe('plan');
+  });
+
   it("a shared contact's number goes into the text", async () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Done.' } as never);
     jest
@@ -1197,5 +1227,57 @@ describe('look is split in two: now has no arguments, earlier keeps them', () =>
   it('look still takes arguments for what was seen earlier', () => {
     expect(Object.keys(TOOLS.find((t) => t.name === 'look')!.args)).toContain('when');
     expect(TOOLS.find((t) => t.name === 'look_now')!.args).toEqual({});
+  });
+});
+
+const settingNow = new Date(2026, 11, 14, 14, 10);
+const settingAt = (h: number, m = 0, d = 0) => new Date(2026, 11, 14 + d, h, m).getTime();
+
+describe('a setting with an end becomes a control with its end', () => {
+  it('the ringer and Do Not Disturb carry the end they can act on', () => {
+    expect(
+      settingControl({ setting: 'ringer', change: 'silent' }, 'Silence it until 5pm', settingNow),
+    ).toEqual({ type: 'ringer', mode: 'silent', until: settingAt(17) });
+    expect(
+      settingControl({ setting: 'dnd', on: true }, 'Do not disturb for two hours', settingNow),
+    ).toEqual({ type: 'dnd', on: true, until: settingNow.getTime() + 2 * 3_600_000 });
+    // Turning it off, or the ringer back on, has no end to keep.
+    expect(
+      settingControl({ setting: 'dnd', on: false }, 'Do not disturb off until 5pm', settingNow),
+    ).toEqual({ type: 'dnd', on: false });
+    expect(
+      settingControl({ setting: 'ringer', change: 'ring' }, 'Ring again until 5pm', settingNow),
+    ).toEqual({ type: 'ringer', mode: 'ring' });
+  });
+
+  it('a switch Android does not let an app flip carries the end for its note', () => {
+    expect(
+      settingControl({ setting: 'wifi', on: false }, 'Wi-Fi off until 6pm', settingNow),
+    ).toEqual({
+      type: 'panel',
+      kind: 'wifi',
+      on: false,
+      until: settingAt(18),
+    });
+    expect(
+      settingControl({ setting: 'bluetooth', on: false }, 'Bluetooth off for an hour', settingNow),
+    ).toEqual({ type: 'bluetooth', on: false, until: settingNow.getTime() + 3_600_000 });
+  });
+
+  it('a value the model left out is read from the verb, so the note is not lost', () => {
+    expect(
+      settingControl({ setting: 'wifi' }, 'Switch off the Wi-Fi for an hour', settingNow),
+    ).toEqual({ type: 'panel', kind: 'wifi', on: false, until: settingNow.getTime() + 3_600_000 });
+    expect(
+      settingControl({ setting: 'bluetooth' }, 'Enable Bluetooth until 6pm', settingNow),
+    ).toEqual({ type: 'bluetooth', on: true, until: settingAt(18) });
+  });
+
+  it('no end said: the control is as it was', () => {
+    expect(settingControl({ setting: 'wifi', on: false }, 'Turn Wi-Fi off', settingNow)).toEqual({
+      type: 'panel',
+      kind: 'wifi',
+      on: false,
+    });
   });
 });
