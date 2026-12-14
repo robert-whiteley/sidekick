@@ -20,3 +20,9 @@ volume range cannot be seen. Nothing hides the system volume bar or moves the vo
 | 3   | Android phone: close the camera, press volume up                                                | The volume changes as usual in Sidekick and in any other screen                                                               | **[DEVICE: an Android phone with volume keys]** |
 | 4   | iPhone (iOS 17.2 or later): open the camera, press a volume button                              | A photo is taken; the system volume bar does not show and the volume does not change                                          | **[DEVICE: an iPhone on iOS 17.2 or later]**    |
 | 5   | iPhone: close the camera, press a volume button                                                 | The volume changes as usual                                                                                                   | **[DEVICE: an iPhone]**                         |
+
+Result 14 Dec 2026 (Pixel 5, replay debug fb8d947f):
+
+- Row 2: **FAIL**. Camera open, volume up then down: the system volume panel showed and the volume changed, no photo. The camera is a Modal, a window of its own, whose keys never reach the MainActivity hook. Fix: robert-whiteley/sidekick#514 (recheck on its build).
+- Row 3: **PASS**. Camera closed: volume up and down went to the system volume as usual (volume panel shown).
+- Rows 1, 4, 5: not run here (emulator, iPhone).
