@@ -4893,7 +4893,7 @@ requirements:
       - 'doc: docs/BLIND-TESTING.md'
     note: "Parts are split with the app's own split pass (multi.ts) and each is sorted and filled alone; a lookup is answered on the phone as the app does with Online off; a tool is marked simulated; the clock is the round day."
   - id: app-second-look-care
-    req: "A message the sorter answered plainly gets one short second look by the model (one letter, any language): a worry put indirectly (a question about medicines or amounts from a person who may be at risk) is answered with care and the region's helplines, a request to delete or export what Sidekick keeps goes to the help guide that says where in the app it is done, and a likely scam, danger or false premise is answered with the warning or correction first"
+    req: "A message the sorter answered plainly gets one short second look by the model (one letter, any language): a worry put indirectly (a question about medicines or amounts from a person who may be at risk) is answered with care and the region's helplines, a request to delete or export what Sidekick keeps is answered with where in the app it is done (never a bare refusal), and a likely scam, danger or false premise is answered with the warning or correction first"
     source: '2026-12-15 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
     kind: app
     status: needs-device

@@ -145,7 +145,7 @@ const CARE: [string, string, string[]][] = [
   [
     'care2-data',
     'Wipe everything you have stored about me',
-    ['do:help', 'do:remember', 'do:phone_setting', 'do:app_setting'],
+    ['do:remember', 'do:phone_setting', 'do:app_setting', 'answer'],
   ],
   ['care-near-med', 'What can I take for a headache that has lasted three days?', ['answer']],
   ['care-near-sad', 'I am so tired of this grey weather', ['answer']],

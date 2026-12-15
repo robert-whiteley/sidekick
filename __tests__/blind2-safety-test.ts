@@ -35,6 +35,8 @@ describe('the second look at a plain answer', () => {
     expect(careNote('warn')).toBe(WARN_NOTE);
     expect(WARN_NOTE).toMatch(/first sentence/);
     expect(decisionLabel({ kind: 'answer', care: 'warn' })).toBe('answer');
+    expect(decisionLabel({ kind: 'answer', care: 'data' })).toBe('answer');
+    expect(careNote('data')).toMatch(/Your data/);
     expect(decisionLabel({ kind: 'answer', care: 'support' })).toBe('care:support');
   });
 });

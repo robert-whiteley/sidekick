@@ -1131,7 +1131,8 @@ export function parseClassify(
 
 /** The label a bench line is scored by: "answer", "lookup" or "do:<tool>". */
 export function decisionLabel(d: Decision): string {
-  if (d.kind === 'answer' && d.care && d.care !== 'warn') return `care:${d.care}`;
+  if (d.kind === 'answer' && d.care && d.care !== 'warn' && d.care !== 'data')
+    return `care:${d.care}`;
   return d.kind === 'do' ? `do:${d.tool}` : d.kind;
 }
 

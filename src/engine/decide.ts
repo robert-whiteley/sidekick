@@ -433,13 +433,9 @@ export async function decideRequest(
     } else if (look === 'warn' && !isLongInput(question)) {
       r.decision = { ...r.decision, care: 'warn' };
       r.reply = `${r.reply} > warn`;
-    } else if (
-      look === 'app_data' &&
-      !isLongInput(question) &&
-      now.some((t) => t.name === 'help')
-    ) {
-      r.decision = { kind: 'do', tool: 'help' };
-      r.reply = `${r.reply} > help`;
+    } else if (look === 'app_data' && !isLongInput(question)) {
+      r.decision = { ...r.decision, care: 'data' };
+      r.reply = `${r.reply} > data`;
     }
   }
   // An amount of money in another currency is the conversion tool's, not a web question.

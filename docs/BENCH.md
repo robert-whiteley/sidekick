@@ -4521,7 +4521,7 @@ line per care word (the prompt is nearly the whole context, so no examples fit);
 medication question) reads as an ordinary question there. f-010: the app already declined before any card
 (`runTool`), but the blind runner kept the filled call (the drafted text) in the turn record next to the
 declining reply. Fixes, as classes: a second look (one short model call, one letter, any language) at every
-plain answer for a hinted risk, a request about what the app keeps (sent to the help guide), and a likely
+plain answer for a hinted risk, a request about what the app keeps (a note saying where in the app it is done), and a likely
 scam or false premise (a note: warn or correct first); the runner drops a declined call; the proposal card
 shows the time its words read as; time words the reader cannot read are asked again in English; a repeat the
 request states wins; a recipient nobody named in a new chat is asked; a card not tapped when the person

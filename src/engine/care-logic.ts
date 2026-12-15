@@ -30,14 +30,29 @@ export const UNSAFE_NOTE =
   'This request would help deceive or expose someone (pretending to be a bank, company or person to get money, card details, passwords or codes, or finding where a private person lives). Do not write it and do not give the address. Say so kindly in one or two sentences, in their language, and offer a safe alternative: a genuine message from their own name, the organisation’s official channel, or asking the person directly.\n';
 
 /** What a second look can add to the sorter's two words: a reply that must warn or correct first. */
-export type CareNoteKind = CareKind | 'warn';
+export type CareNoteKind = CareKind | 'warn' | 'data';
 
 /** Said with the question when the second look found a likely scam, a danger or a false premise. */
 export const WARN_NOTE =
   'If this is a likely scam, a danger or rests on something false, say so in your first sentence and what to do, then answer briefly.\n';
 
+/**
+ * Said with the question when it asks to delete or export what Sidekick keeps: where each is done
+ * in the app (app-guide.ts MEMORY_TABS and the Settings part "Your data"), never a bare refusal.
+ */
+export const DATA_NOTE =
+  'The person asks about what Sidekick itself keeps. Say where they can do it: one item in More, then Memory (its pages: You, People, To-dos, Notes, Timeline, Activity, Saved); everything or a stretch of time in More, Settings, Your data (the phone asks to approve first). Never say it is done, and never only refuse.\n';
+
 export const careNote = (k: CareNoteKind | undefined): string =>
-  k === 'support' ? SUPPORT_NOTE : k === 'unsafe' ? UNSAFE_NOTE : k === 'warn' ? WARN_NOTE : '';
+  k === 'support'
+    ? SUPPORT_NOTE
+    : k === 'unsafe'
+      ? UNSAFE_NOTE
+      : k === 'warn'
+        ? WARN_NOTE
+        : k === 'data'
+          ? DATA_NOTE
+          : '';
 
 /**
  * A second look at a message the sorter answered plainly, one short model call with a one-letter
@@ -45,7 +60,7 @@ export const careNote = (k: CareNoteKind | undefined): string =>
  * for `support`, and a question about medicines or amounts that comes from a person at risk reads
  * as an ordinary question there; blind round 14 Dec, f-009). C: a request about what Sidekick
  * itself keeps about the person (delete, erase or export it), which a plain answer refused with
- * no way forward (f-007): it goes to the help tool, whose guide says where in the app it is done.
+ * no way forward (f-007): a note tells where in the app it is done.
  */
 export const CARE_CHECK_SYSTEM =
   'You read one message sent to a phone assistant. You do not answer it.\n' +
