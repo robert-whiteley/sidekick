@@ -16,10 +16,10 @@ import { listFollowups } from '@/memory/followups';
 import {
   defaultRecapSpan,
   distinctPlaces,
+  emptyRecapText,
   findStretch,
   type RecapLine,
   recapPictures,
-  RECAP_POINTER,
   recapPrompt,
   type RecapScene,
   type RecapRequest,
@@ -113,6 +113,19 @@ const mentions = (text: string, topic: string) => {
 };
 
 /** When the last moment worth a recap before [t] was kept; null when there is none. */
+/** When the kept moment nearest to [from, to) was (before it or after it); null when none is kept. */
+async function nearestKept(from: number, to: number): Promise<number | null> {
+  const db = await getDb();
+  const r = await db.execute(
+    `SELECT MIN(at) AS next FROM moments WHERE at >= ? AND kind IN (${RECAP_KINDS}) AND kind NOT IN ('question', 'answer') AND length(text) > 0`,
+    [to],
+  );
+  const before = await lastKeptBefore(from).catch(() => null);
+  const after = (r.rows[0]?.next as number | null | undefined) ?? null;
+  if (before == null || after == null) return before ?? after;
+  return from - before <= after - to ? before : after;
+}
+
 async function lastKeptBefore(t: number): Promise<number | null> {
   const db = await getDb();
   const r = await db.execute(
@@ -252,7 +265,12 @@ export async function answerRecap(
   const span = await resolveSpan(req, now);
   const about = req.topic ? ` about ${req.topic}` : '';
   if (!span) {
-    const text = `I couldn't find anything${about} to recap. ${RECAP_POINTER}`;
+    const text = emptyRecapText(
+      'the last twelve hours',
+      about,
+      await nearestKept(now - STRETCH_MAX_MS, now).catch(() => null),
+      now,
+    );
     onText(text);
     return { text, ms: 0, local: true };
   }
@@ -301,7 +319,12 @@ export async function answerRecap(
     due: due.slice(0, 10),
   });
   if (!prompt) {
-    const text = `I don't have anything${about} from ${span.label}. ${RECAP_POINTER}`;
+    const text = emptyRecapText(
+      span.label,
+      about,
+      await nearestKept(span.from, span.to).catch(() => null),
+      now,
+    );
     onText(text);
     return { text, ms: 0, local: true };
   }

@@ -73,7 +73,7 @@ export const PHOTO_CLUES_LINE =
 /** The answer's prompt when memory was wanted and holds nothing about the question. */
 export const NOTHING_KEPT =
   "Nothing kept on this phone is about this. If it asks about the user's own life, say you " +
-  "don't have that saved, in one sentence, and add how to keep it: say “remember that …”.\n";
+  "don't have that saved, in one sentence, say where it can be checked (the paper, card, account or app that holds it), and how to keep it: say “remember that …”.\n";
 /**
  * After the notes, when memory was wanted: notes were found, but maybe none about this (a fact
  * forgotten, never said). With unrelated notes in, the model answered "I do not have access to
@@ -81,7 +81,7 @@ export const NOTHING_KEPT =
  */
 export const NOTES_MAY_MISS =
   "If none of these notes answers a question about the user's own life, say you don't have " +
-  'that saved, in one sentence, and add how to keep it: say “remember that …”.\n';
+  'that saved, in one sentence, say where it can be checked (the paper, card, account or app that holds it), and how to keep it: say “remember that …”.\n';
 
 /** For the background listener's own answers (app closed): every question there is spoken. */
 export const ALL_SPOKEN = ' Every question here is spoken: plain spoken sentences only.';

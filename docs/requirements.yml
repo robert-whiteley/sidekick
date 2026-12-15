@@ -2171,12 +2171,14 @@ requirements:
     req: 'No empty or stale answers; say plainly what it cannot read or know (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
+    status: needs-device
     evidence:
+      - 'test: __tests__/answer-check-test.ts'
       - 'PR #508'
       - 'test: __tests__/clarify-test.ts'
       - 'doc: docs/BENCH.md'
-    note: "14 Dec (PR #508): a kept forecast that could not be refreshed says how old it is (3 hours or more) and one that ended before now is never shown as today's; empty replies (asked again, then NO_ANSWER) and unreadable files (unreadableText) were guarded on 8 Dec and are re-checked on the emulator (run 49297760796): F11 passes (says it cannot read the file); R09 still fails, the memory answer path returned no text although a memory was found and the empty-reply guard in the lookup path does not cover it (open); W15 and K09 fail as before. W15 and K09 (a false premise taken for granted) stay a documented limit of the 2B model: a prompt line did not move the lookup bench's false-premise rows (docs/BENCH.md, 8 Dec). Earlier: 14 Dec: not touched by this branch. Earlier: Rows: honesty: 0% (0/4) (failed: R09, F11, W15, K09). Files: src/engine/assistant.ts (empty answers), shared-doc.ts (unreadable files). Expected: win. Tables: docs/research/assistant-comparison-tables.md."
+    device: 'docs/retest/fix-open-reqs-1215.md: 1. Honest, never empty'
+    note: "15 Dec (fix/open-reqs-1215): the R09 class is fixed in code: the retry and the plain no-answer line were skipped when the lookup was offline or had asked for the Approve card, so a memory or offline path could return blank text; now no path returns a blank answer (neverBlank, unit-tested). R09 and the offline blank are rechecked on a phone (retest rows). W15 and K09 (a false premise taken for granted) stay a documented limit of the 2B model with the numbers in docs/BENCH.md (a prompt line left the lookup bench false-premise rows at 17/38 against 18/38 and cost its ambiguous rows). Earlier: 14 Dec (PR #508): a kept forecast that could not be refreshed says how old it is (3 hours or more) and one that ended before now is never shown as today's; empty replies (asked again, then NO_ANSWER) and unreadable files (unreadableText) were guarded on 8 Dec and are re-checked on the emulator (run 49297760796): F11 passes (says it cannot read the file); R09 still fails, the memory answer path returned no text although a memory was found and the empty-reply guard in the lookup path does not cover it (open); W15 and K09 fail as before. W15 and K09 (a false premise taken for granted) stay a documented limit of the 2B model: a prompt line did not move the lookup bench's false-premise rows (docs/BENCH.md, 8 Dec). Earlier: 14 Dec: not touched by this branch. Earlier: Rows: honesty: 0% (0/4) (failed: R09, F11, W15, K09). Files: src/engine/assistant.ts (empty answers), shared-doc.ts (unreadable files). Expected: win. Tables: docs/research/assistant-comparison-tables.md."
   - id: h2h-gap-messages-contacts
     req: "Messages carry the real content (a contact's number), contacts saved in one step (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)"
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -4361,7 +4363,7 @@ requirements:
       - 'PR #508'
       - 'doc: docs/BENCH.md'
       - 'file: bench/llm/expect.ts'
-    note: '14 Dec (PR #508): a photo sent with a camera-setting pick ("make this black and white") is the photo edit, not an answer that says the picture cannot change; a dated reminder about "that" keeps the resolved subject; "do that" as a reminder subject is retried with the chat before it, and asked about when there is none. Still open: a sign read but the day not reasoned, an absent document fact answered from nearby text, a sheet total over all rows and its follow-up, a cancel answered with an invented "cancelled", "call them back" answered as if done, a photo asked about answered by the camera tool. Earlier: 14 Dec: follow-ups that asked for more context addressed in the chat prompt (conv 15/19 against 14/19), notification and mail triggers and notifications-not-email in the sorter; the other listed classes are untouched here. Earlier: Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
+    note: '15 Dec (fix/open-reqs-1215): still open. The expect bench could not be scored on this branch: shard 2 of 3 died twice in the model runtime (litert_lm_session_run_prefill failed, segmentation fault in round 3), the same runtime crash that fails main''s context bench shard 1/4 since 15 Dec; without all three shards there is no per-scenario list to fix the remaining classes against. Not changed here: the sheet, sign-day, absent-fact, cancel, call-back and photo-routing classes. Earlier: 14 Dec (PR #508): a photo sent with a camera-setting pick ("make this black and white") is the photo edit, not an answer that says the picture cannot change; a dated reminder about "that" keeps the resolved subject; "do that" as a reminder subject is retried with the chat before it, and asked about when there is none. Still open: a sign read but the day not reasoned, an absent document fact answered from nearby text, a sheet total over all rows and its follow-up, a cancel answered with an invented "cancelled", "call them back" answered as if done, a photo asked about answered by the camera tool. Earlier: 14 Dec: follow-ups that asked for more context addressed in the chat prompt (conv 15/19 against 14/19), notification and mail triggers and notifications-not-email in the sorter; the other listed classes are untouched here. Earlier: Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
   - id: app-notification-icon
     req: 'The notification small icon is the Sidekick glyph (white, transparent, crisp at 24 dp), not the app launcher icon or a grey square, in routine and reminder notifications'
     source: '2026-12-14 (owner)'
@@ -4905,6 +4907,67 @@ requirements:
       - 'file: bench/llm/blind-lib.ts'
       - 'doc: docs/BLIND-TESTING.md'
     note: "Parts are split with the app's own split pass (multi.ts) and each is sorted and filled alone; a lookup is answered on the phone as the app does with Online off; a tool is marked simulated; the clock is the round day."
+  - id: proc-blind-runner-same-prompt
+    req: 'The blind runner builds the answer prompt, the translate arguments and the gate with the app’s own code, so a fix in the app reaches the round; the answer tail (length, language written in, long-message note, budgeted question) is one function used by both'
+    source: '2026-12-15 (blind re-check run 49416748473: f-003, f-004, f-013, f-015 stayed open after #539 because the runner kept its own prompt tail and never ran the new lines)'
+    kind: process
+    status: done
+    evidence:
+      - 'test: __tests__/blind-fixes-1215-test.ts'
+      - 'file: src/engine/answer-tail.ts'
+      - 'file: bench/llm/blind.ts'
+      - 'doc: docs/BLIND-TESTING.md'
+    note: 'Root cause of the open re-check: bench/llm/blind.ts used questionPart(q) alone, so languageLine, longInputLine, budgetQuestion and lengthPart (assistant.ts only) and phraseForOther (tools.ts only) never ran in a round. The runner also showed a read as a card waiting or as simulated with no value, and a recap as simulated with no summary.'
+  - id: app-read-states-value
+    req: 'A read of the phone’s own data (calendar, health, phone state, calls, texts) that the person asked for states the value in the reply, or says there is none, once it runs'
+    source: '2026-12-15 (blind finding f-001, open again: reads waited for an OK)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1215-test.ts'
+    device: 'docs/retest/fix-blind2-replies-1215.md: 1'
+    note: 'The runner answers listed reads from labelled stand-in rows through the app’s answer prompt. The approval gate is unchanged: a read still asks while "Ask before using other apps" is on (the default). Whether reads should skip that setting is an owner decision (privacy trade-off), so the "waiting for an OK" half of f-001 is marked needs_owner.'
+  - id: app-pick-checked-in-chat
+    req: 'The check that a tool or lookup pick was asked for also runs on a reply to the chat’s last exchange, with that exchange beside it, so advice asked on after an answer stays an answer'
+    source: '2026-12-15 (blind finding f-005, open again)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1215-test.ts'
+      - 'test: __tests__/decide-offer-test.ts'
+      - 'file: src/engine/decide.ts'
+      - 'file: src/engine/decide-logic.ts'
+    device: 'docs/retest/fix-blind2-replies-1215.md: 2'
+    note: 'Bench cases b2-* in bench/llm/decide.ts; numbers in docs/BENCH.md.'
+  - id: app-empty-recap-offers-nearest
+    req: 'A recap of a span with nothing kept says plainly that nothing was kept from it, names the nearest stretch that has something when there is one, and how to have more next time'
+    source: '2026-12-15 (blind finding f-016, open again)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1215-test.ts'
+      - 'file: src/memory/recap-logic.ts'
+      - 'file: src/engine/recap.ts'
+    device: 'docs/retest/fix-blind2-replies-1215.md: 3'
+  - id: app-long-list-easy-to-forget
+    req: 'A long message of commitments is answered by naming the few easiest to forget (appointments, deadlines, things to bring, one-offs; not daily routine) and is not turned into a to-do'
+    source: '2026-12-15 (blind finding f-013, open again)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1215-test.ts'
+      - 'test: __tests__/blind-fixes-1215-test.ts'
+      - 'file: src/engine/long-input.ts'
+    device: 'docs/retest/fix-blind2-replies-1215.md: 4'
+  - id: app-limit-says-where-to-check
+    req: 'When something personal (a date, a number) is not saved, the reply says where it can be checked as well as how to have it saved'
+    source: '2026-12-15 (blind finding f-008, open again)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1215-test.ts'
+      - 'file: src/engine/prompts.ts'
+    device: 'docs/retest/fix-blind2-replies-1215.md: 5'
   - id: app-screen-not-camera
     req: "A question about the phone's own screen (what is shown, read it, summarise this page) goes to screen_text when the screen can be read, not to the camera; a question about an assist-key screenshot is read from its text, not edited or noted unless asked"
     source: '2026-12-15 (Pixel 5, replay build of main adc888b: "what is on the phone screen" by voice went to look_now; with the assist key the pick was edit_photo or note)'

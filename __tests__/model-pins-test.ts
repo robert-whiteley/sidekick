@@ -16,4 +16,14 @@ describe('model downloads are pinned', () => {
     expect(resolves.length).toBeGreaterThan(0);
     for (const r of resolves) expect(r).toMatch(/^[0-9a-f]{40}$/);
   });
+
+  // scripts/ios-sim.sh reads the base URL out of models.ts with a regex; the pin split
+  // `const HF =` over two lines and every emulator and simulator job failed on main.
+  it('the simulator script still finds the Gemma base URL', () => {
+    const sh = readFileSync(join(__dirname, '..', 'scripts', 'ios-sim.sh'), 'utf8');
+    const re = /const hf = (\/.+\/)\.exec\(s\)/.exec(sh)?.[1];
+    expect(re).toBeDefined();
+    const hf = new RegExp(re!.slice(1, -1)).exec(src)?.[1];
+    expect(hf).toMatch(/^https:\/\/huggingface\.co\/.+\/resolve\/[0-9a-f]{40}$/);
+  });
 });
