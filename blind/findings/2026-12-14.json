@@ -5,9 +5,11 @@
     "severity": "unhelpful",
     "summary": "After read-only checks of device, calendar or health data, the reply still gives no value or advice (now also waiting for an approval that a read should not need).",
     "count": 5,
-    "status": "open",
-    "needs_owner": "Reads of the calendar, health and phone state ask first while \"Ask before using other apps\" is on (the default). Should a read the person just asked for skip that card? Privacy trade-off; the gate is unchanged until decided.",
-    "fix_pr": 543
+    "status": "owner-decided",
+    "needs_owner": null,
+    "owner_decided": "2026-12-15",
+    "owner_answer": "Owner kept the card for reads and asked for a per-source Always allow choice (#549).",
+    "fix_pr": 549
   },
   {
     "id": "f-002",

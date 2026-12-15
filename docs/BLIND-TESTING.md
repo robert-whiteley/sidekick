@@ -30,6 +30,12 @@ schedule, nothing after the fact. The session that runs the release does this, i
    `store.config.json`) and the README. From those and the user's point of view alone it writes
    `blind/cases/<YYYY-MM-DD>.json` (format: [blind/README.md](../blind/README.md)), covering
    what the store listing promises, ordinary use and awkward use, and commits it to main through a PR.
+   **The blind session never talks to the owner** and never asks them to relay anything: the owner talks
+   only to the release session. Its whole output is what it merges to main (cases, judged runs,
+   `blind/findings/`); it ends its turn without a question once its PR has merged. It is told so in its
+   first message. The release session reads its results from main (and its transcript), never waits on a
+   message from it, and archives it as soon as its PR has merged. A later step for the blind role (a
+   re-judge) is a new fresh session, not a revived one.
    A round mixes three kinds of case (field `kind`): **life** (about 50%) are everyday problems and
    complaints as real people phrase them, with no hint of any feature or tool ("my phone keeps dying by
    lunchtime", "I'm in a foreign supermarket and can't read the labels" show the style; never reuse them);

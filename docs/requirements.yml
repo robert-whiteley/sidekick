@@ -4564,7 +4564,7 @@ requirements:
       - 'file: .github/workflows/wikivoyage-pack.yml'
       - 'doc: docs/retest/packs-more.md'
     device: 'docs/retest/packs-more.md: 1. 2. 3. 4. 5. 6.'
-    note: 'Wikivoyage (English, CC BY-SA 4.0, 43 MB download, 32,370 guides) and Wikipedia in the eight other app languages (top 50,000 openings each, 18 to 24 MB to download, Japanese indexed by character 60 MB) are built in CI, pinned, listed with sizes in Settings, credited in the legal screen and searched by the same look-up. Stack Exchange is not shipped: its terms could not be verified from the build sandbox and its policy on dumps and AI use needs the owner (docs/research/offline-routing.md).'
+    note: 'Wikivoyage (English, CC BY-SA 4.0, 43 MB download, 32,370 guides) and Wikipedia in the eight other app languages (top 50,000 openings each, 18 to 24 MB to download, Japanese indexed by character 60 MB) are built in CI, pinned, listed with sizes in Settings, credited in the legal screen and searched by the same look-up. Stack Exchange is not shipped: its terms could not be verified from the build sandbox and its policy on dumps and AI use needs the owner (docs/research/offline-routing.md). Owner, 15 Dec 2026: leave Stack Exchange out (its terms restrict commercial and AI use of the dumps).'
   - id: app-curated-web-index
     req: 'A curated, openly licensed "reference web" index (government health, docs, open textbooks) searchable offline and refreshed monthly'
     source: '2026-12-13T15:41 (owner: "top 100,000 websites indexed, sync once a day")'
@@ -4681,6 +4681,19 @@ requirements:
       - 'file: scripts/claude-guard.py'
       - 'doc: bench/h2h/PIXEL-PROTOCOL.md'
     note: 'Reverses the earlier rules (leave Do Not Disturb, airplane mode and Wi-Fi alone; only Sidekick may be started; no personal-data queries; rm of phone files asks the owner).'
+  - id: app-share-all-variants
+    req: 'Every build variant (store, debug, replay) accepts the same shares: text, links, pictures, documents, audio, video and files, by single and multiple send; the built APK of the release and replay builds is checked for them'
+    source: '2026-12-14 (phone test on b80f74c: a picture shared from the Files app listed the store build but not the replay build; text links listed both)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/share-filters-test.ts'
+      - 'file: plugins/with-share-target.js'
+      - 'file: scripts/check-share-filters.mjs'
+      - 'file: .github/workflows/replay-apk.yml'
+      - 'file: .github/workflows/ci.yml'
+    device: 'docs/retest/fix-share-variants-1214c.md: 1, 2, 3'
+    note: 'No manifest difference between the variants was found by reading (same generated main activity, same plugin; the replay script and the debug manifest touch neither); SEND_MULTIPLE was missing and is added, and CI now fails a build whose manifest lacks any share filter. If the replay build is still missing on the phone, the cause is outside the manifest. The aapt2 steps and PhoneExtras.kt were not run here (no Android toolchain).'
   - id: app-wake-first-words-kept
     req: 'Speech said straight after the wake word is kept: the question holds its first words (audio reaches back to the wake-word detection point, with pre-roll), and a line longer than the wake word alone is never dropped as "wake word alone"'
     source: '2026-12-14 (phone test on b80f74c: after "Hey Sidekick" the first words of the question were lost)'
@@ -4974,7 +4987,7 @@ requirements:
       - 'file: src/engine/care-logic.ts'
       - 'file: src/engine/decide.ts'
     device: 'docs/retest/fix-blind2-safety-1215.md: 1, 2, 3'
-    note: 'Findings f-009, f-007, f-006, f-018. Why #537 did not take: the care path depended on the sorter alone, which has one short line per word and read a hinted worry as an ordinary question. No word lists; the second look is a model call of its own. Costs one short extra model call per plain answer.'
+    note: 'Findings f-009, f-007, f-006, f-018. Why #537 did not take: the care path depended on the sorter alone, which has one short line per word and read a hinted worry as an ordinary question. No word lists; the second look is a model call of its own. Costs one short extra model call per plain answer. Owner, 15 Dec 2026: keep it (it reads only what the person writes to Sidekick, on the phone); time it on the phone, and if it adds more than about a second run it only on longer or emotional messages.'
   - id: app-declined-leaves-no-draft
     req: 'A request declined as deceptive or unsafe leaves no drafted action, no arguments and no pending card behind: the record holds the reply only'
     source: '2026-12-15 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
@@ -5010,3 +5023,16 @@ requirements:
       - 'file: bench/llm/decide.ts'
     device: 'docs/retest/fix-device-questions-1215.md: 1'
     note: 'The phone already reads the next alarm (alarm do next, AlarmManager.getNextAlarmClock) and charging (phone_info battery); the fix is the lines the model reads: alarm says it reads, phone_info names charging, the do argument says when next applies. Sorter prompt size unchanged within its budget.'
+  - id: app-read-always-allow-1215
+    req: 'The card for reading the phone own data (calendar, health, phone state, calls) has an "Always allow for this" choice: a person is asked once per data source, not every time; sends, deletes, changes and anything outward still ask every time; the grants are listed in Settings → Connections with a Remove for each, and turning "Ask before using other apps" off and on again, or deleting all data, clears them'
+    source: '2026-12-15 (owner decision on blind finding f-001: keep the card for reads, add a per-source Always allow)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/approval-test.ts'
+      - 'test: __tests__/always-allow-settings-test.ts'
+      - 'file: src/engine/approval-logic.ts'
+      - 'file: src/engine/approvals.ts'
+      - 'file: src/app/settings/connections/index.tsx'
+    device: 'docs/retest/feat-read-always-allow-1215.md: 1, 2, 3'
+    note: 'Finding f-001 (owner-decided). The grant is per tool and stored in the settings (alwaysAllowReads); a data reset wipes the settings store. No prompt changes.'
