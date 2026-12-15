@@ -311,11 +311,12 @@ describe('what stands between the request and its first visible output (Pixel 5 
     // The fixed prompts of the passes before the card are kept read in: only the request's
     // own words (and the arguments prompt) are read.
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    // The draft card shows once the sorter and the check have run: its fields are pending.
-    expect(r.beforeFirst).toBeLessThanOrEqual(2);
-    expect(r.firstMs).toBeLessThanOrEqual(2000);
-    // The buttons wait for the arguments; the fill is the floor of this.
-    expect(r.cardMs).toBeLessThanOrEqual(7500);
+    // The draft card shows as soon as the sorter has named the tool (about 0.54 s here): its
+    // fields are pending.
+    expect(r.beforeFirst).toBeLessThanOrEqual(1);
+    expect(r.firstMs).toBeLessThanOrEqual(700);
+    // The buttons wait for the check and the arguments (about 5.8 s here); the fill is the floor.
+    expect(r.cardMs).toBeLessThanOrEqual(6500);
   });
 
   test('a question that follows an answer adds one short pass, the reply check', async () => {
