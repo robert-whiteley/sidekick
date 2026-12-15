@@ -1,0 +1,49 @@
+name: Offline reference web pack
+on:
+  push:
+    branches: ['packs/**']
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: 'Only print the sources licence pages and robots.txt'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Probe
+        run: |
+          UA="sidekick-pack-build/1 (CI build of an open data file)"
+          for u in https://medlineplus.gov/about/using/usingcontent/ https://www.cdc.gov/other/agencymaterials.html https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/ https://www.gov.uk/help/terms-conditions https://www.nhs.uk/our-policies/terms-and-conditions/ https://www.nhs.uk/our-policies/content-policy/ https://openstax.org/license https://openstax.org/tos https://developer.mozilla.org/en-US/docs/MDN/Writing_guidelines/Attrib_copyright_license; do
+            echo "===== $u"
+            curl -sSL -A "$UA" --max-time 30 "$u" -o page.html -w "status %{http_code} %{url_effective}\n" || true
+            python3 - page.html <<'PY'
+          import html, re, sys
+          t = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          t = re.sub(r"(?is)<(script|style|nav|header|footer)[^>]*>.*?</\1>", " ", t)
+          t = html.unescape(re.sub(r"<[^>]+>", " ", t))
+          t = re.sub(r"\s+", " ", t)
+          for m in re.finditer(r"(?i)public domain|open government licen[cs]e|commercial|copyright|syndicat|permission|reuse|re-use|creative commons|cc by|attribution", t):
+              pass
+          seen = 0
+          for m in re.finditer(r"(?i)public domain|open government licen[cs]e|commercial|copyright|syndicat|permission|re-?use|creative commons|attribution", t):
+              print("...", t[max(0, m.start() - 300): m.end() + 300], "...")
+              seen += 1
+              if seen > 14: break
+          PY
+          done
+          for h in medlineplus.gov www.cdc.gov www.gov.uk www.nhs.uk openstax.org developer.mozilla.org; do
+            echo "===== robots $h"; curl -sSL -A "$UA" --max-time 30 "https://$h/robots.txt" | head -80
+          done
+          echo "===== medlineplus xml"; curl -sSL -A "$UA" https://medlineplus.gov/xml.html | grep -o 'mplus_topics[^"]*' | sort -u | head
+          echo "===== cdc sitemap"; curl -sSL -A "$UA" https://www.cdc.gov/sitemap.xml | head -c 3000; echo
+          echo "===== govuk search"; curl -sSL -A "$UA" 'https://www.gov.uk/api/search.json?filter_format=guide&count=3&fields=link,title,format' | head -c 1500; echo
+          for f in answer guide detailed_guide; do printf "$f: "; curl -sSL -A "$UA" "https://www.gov.uk/api/search.json?filter_format=$f&count=0" | head -c 300; echo; done
+          echo "===== govuk content"; curl -sSL -A "$UA" https://www.gov.uk/api/content/vehicle-tax | head -c 2500; echo
+          echo "===== openstax repos"; curl -sSL -H "Authorization: Bearer ${{ github.token }}" 'https://api.github.com/orgs/openstax/repos?per_page=100&page=1' | grep -o '"full_name": "openstax/osbooks[^"]*' | head -100
+          curl -sSL -H "Authorization: Bearer ${{ github.token }}" 'https://api.github.com/orgs/openstax/repos?per_page=100&page=2' | grep -o '"full_name": "openstax/osbooks[^"]*' | head -100
+          curl -sSL -H "Authorization: Bearer ${{ github.token }}" 'https://api.github.com/orgs/openstax/repos?per_page=100&page=3' | grep -o '"full_name": "openstax/osbooks[^"]*' | head -100
