@@ -53,3 +53,12 @@ Also run: 60 min soak (feat-vid-rig B1 FAIL on heat: thermal status 2 in 28 of 6
 
 - `~/sk-local`, `~/sk-fix`: git worktrees, with `node_modules` symlinked to `~/sidekick/node_modules`.
 - Scratchpad copies of the replay APK and unpacked dex files, and `~/sk-test/` logs and screenshots.
+
+## Addendum 15 Dec (after the guard was relaxed, #528)
+
+Build: replay debug of main adc888b3 with `SIDEKICK_A11Y=1` (branch claude/replay-a11y-1214, workflow edit only: the flag must be set on the prebuild and the Gradle step). DND was restored to off. The accessibility service was switched on by `settings put secure` for the screen-text rows and removed again at the end (`accessibility_enabled 0`); Hearing, Seeing and the font are as before. The laptop was closed at about 02:00, so the rest was not run.
+
+- Run: screen-text rows 1, 3, 5; setting-until 1, 2, 4; fix-look-split 1; fix-look-ocr 1; routine clock words 1, 2; lights and Wi-Fi note 1-3; reply window "Yes." (3 tries); wake preroll 1; blind-b 1-3; capture share rows 3 (link) and live info row 2.
+- FAIL: screen questions go to `look_now`, or after the assist key to `edit_photo`/`note` (screen-text 3); look split still picks `do:look` with a 12-15 s argument pass; "Yes." heard 1 of 3 (the mic recorder reopens after the reply); dim the display → smart_home args error; "What is my next alarm?" asks to set an alarm; "Is my phone charging?" goes to the camera.
+- Not run 15 Dec: laptop closed: fix-blind-a rows 1-8, fix-blind-b rows 4-6, blind-fixes-1214c rows 1-5, screen-text rows 4, 6-12, look-split 2-4, look-ocr 2-3, reply-window-yes 2-3, wake-preroll 2-3, news (#517), #518 number from memory retest.
+- Owner to-dos: none new. Files left in place: ~/sk-test/apk14b, apk14c (APKs), ~/sk-test/ask1.sh, the worktrees ~/sk-local and ~/sk-fix (branch claude/replay-a11y-1214 is pushed).
