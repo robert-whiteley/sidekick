@@ -4953,3 +4953,15 @@ requirements:
       - 'test: __tests__/blind-fixes-1215-test.ts'
       - 'file: src/engine/prompts.ts'
     device: 'docs/retest/fix-blind2-replies-1215.md: 5'
+  - id: app-device-questions-1215
+    req: 'A question about the phone own state or about things already on it (the next alarm, whether it is charging) is answered from the phone, never as a set-an-alarm card or by the camera'
+    source: '2026-12-15 (phone check: the next alarm showed a set-an-alarm card; whether the phone is charging went to the camera)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: src/engine/decide-logic.ts'
+      - 'file: src/engine/tools-logic.ts'
+      - 'file: bench/llm/decide.ts'
+    device: 'docs/retest/fix-device-questions-1215.md: 1'
+    note: 'The phone already reads the next alarm (alarm do next, AlarmManager.getNextAlarmClock) and charging (phone_info battery); the fix is the lines the model reads: alarm says it reads, phone_info names charging, the do argument says when next applies. Sorter prompt size unchanged within its budget.'
