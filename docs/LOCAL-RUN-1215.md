@@ -191,3 +191,10 @@ Accessibility service off (`enabled_accessibility_services` deleted, `accessibil
 - Row 1 **PARTIAL**: "My zip keeps jamming halfway up my jacket. What should I do?" → `answer`, one short paragraph (check for debris or lint, gently clean the teeth, consult a tailor): no question back, nothing invented, but it is a paragraph of two moves, not two to four steps.
 - Row 2 **not run (tooling)**: `adb input text` cannot type non-ASCII ("¿", Cyrillic): `NullPointerException: Attempt to get length of null array` in the helper; the Spanish and Russian asks were never sent (the second attempt even started a voice chat by mistake, stopped).
 - Row 5 **PASS**: "Tell the shopkeeper in Spanish: do you have this in a larger size?" → `"¿Tiene esto en una talla más grande?"` only (routed through `do:look` in the log, 39.7 s total).
+
+## Fake texts and calls on the dev phone (owner's reply relayed by the cloud: "what are you asking me, it's a dev phone?")
+
+- `content insert` into `content://call_log/calls` (two missed calls) **worked**: "Who called me?" (with "Always allow" on the card) → "Missed call from Priya Shah, today 18:55 / Missed call from Sam Lee, today 18:55"; "Call Sam Lee back" → card "Call Sam Lee, To: Sam Lee (07700 900456)", Cancel. (The `calls` filter again echoed the question: `from=13ch`.)
+- `content insert` into `content://sms/inbox` printed no error but **did nothing**: `[phone-rows] texts=0`, "Any texts from Sam?" → `do:missed`, "I do not have any texts from Sam". The shell cannot write the SMS provider (only the default SMS app can), so no texts could be read or answered from.
+- Uninstalling the 8 Dec store build was **blocked by the guard hook** ("Never uninstall Sidekick from the test phone"); I did not work around it, so the share sheet still offers only the old build and `play-fgs-datasync-demo.mp4` is still not recorded.
+- `play-sms-calllog-demo.mp4` re-made: the previous 113 s plus a 57 s segment (missed calls, then Call back card and Cancel), 170 s in total, same filename (old copy kept as `demo/sms-v1-backup.mp4`).
