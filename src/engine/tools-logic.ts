@@ -1531,13 +1531,13 @@ Reply with one JSON object of this tool's arguments, keyed by the argument names
 }
 
 /**
- * The argument pass as the app asks it: [fillPrompt]'s words, with the tool's own part (its line
- * and how to reply) as the system prompt and only the request's part (the time, the exchange
- * before, the request) as the message. The tool's part is the same for every request to that
- * tool, so the phone keeps it read in (saved to disk, LlmEngine `diskSystem`) and reads only the
- * request's ~30 tokens: on a Pixel 5 the alarm's fill read 316-478 tokens in 3.7-5.1 s before it
- * wrote a word (15 Dec). A tool whose value list is cut to the request ([narrowedSpec]: help,
- * app_setting) differs per request: it is asked as one message, as before.
+ * The argument pass as the app asks it: [fillPrompt]'s words, with the tool's line as the system
+ * prompt and the request's part (the time, the exchange before, the request) and how to reply as
+ * the message. The tool's line is the same for every request to that tool, so the phone keeps it
+ * read in (saved to disk, LlmEngine `diskSystem`) and reads only the message (~100 tokens): on a
+ * Pixel 5 the alarm's fill read 316-478 tokens in 3.7-5.1 s before it wrote a word (15 Dec). A
+ * tool whose value list is cut to the request ([narrowedSpec]: help, app_setting) differs per
+ * request: it is asked as one message, as before.
  */
 export function fillAsk(
   question: string,
@@ -1555,21 +1555,26 @@ export function fillAsk(
   return {
     system: fillSystem(fullTool),
     prompt: `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
-${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}${previous ? `\n${FILL_THAT_LINE}` : ''}`,
+${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
+
+${fillRule(fullTool, !!previous)}`,
     kept: true,
   };
 }
 
-/** A follow-up's "that": what [fillPrompt] says with an exchange before the request. */
-const FILL_THAT_LINE =
-  'When the request says "that" or "it", take what it means from the exchange said just before (its subject, or its wording as the message text) and write that out.';
+/**
+ * How to reply, after the request as in [fillPrompt]: read before the request (all in the system
+ * prompt), the look tool's arguments came out wrong in 21 more fill-bench cases (491 against 504
+ * of 580, 15 Dec). About 60 tokens, read with each request.
+ */
+function fillRule(tool: ToolSpec, previous: boolean): string {
+  return `Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say.${previous ? ' When the request says "that" or "it", take what it means from the exchange said just before (its subject, or its wording as the message text) and write that out.' : ''} If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
+}
 
 /** The fixed part of [tool]'s argument pass ([fillAsk]): the same for every request to it. */
 export function fillSystem(tool: ToolSpec): string {
   return `${ROUTER_SYSTEM}
-Tool: ${catalogText([tool])}
-
-Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say. If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
+Tool: ${catalogText([tool])}`;
 }
 
 /**

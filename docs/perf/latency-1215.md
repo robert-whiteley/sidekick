@@ -194,13 +194,14 @@ with earlier turns now loads its system prompt from its saved state and reads on
 (five days of restarts: the sorter's state is restored at every start after the first).
 
 **3. The argument pass read its tool's prompt every time.** The fill prompt put the request first and
-the tool's description and reply rules after it, so nothing of it could be kept: 316-478 tokens read
-(3.7-5.1 s) before a word was written. `fillAsk` asks the same words with the tool's part as the
-system prompt and only the time, exchange and request as the message; the phone keeps that system
-prompt's state on disk (`diskSystem`: loaded per pass, never kept in memory, so per-tool prompts do
-not push the sorter or the chat out). Tools whose value list is cut to the request (help,
-app_setting) are asked as before. The benches ask it the same way (fill, expect, limits, multi,
-deep).
+the tool's line after it, so nothing of it could be kept: 316-478 tokens read (3.7-5.1 s) before a
+word was written. `fillAsk` asks the same words with the tool's line as the system prompt, and the
+time, exchange, request and reply rule as the message; the phone keeps that system prompt's state on
+disk (`diskSystem`: loaded per pass, never kept in memory, so per-tool prompts do not push the sorter
+or the chat out). The reply rule stays after the request: with it in the system prompt too, the look
+tool's arguments came out wrong in 21 more fill-bench cases (491 against 504 of 580). Tools whose
+value list is cut to the request (help, app_setting) are asked as before. The benches ask it the same
+way (fill, expect, limits, multi, deep).
 
 **Critical path now (passes before the first visible output; Pixel 5 estimate, latency-passes-test).**
 

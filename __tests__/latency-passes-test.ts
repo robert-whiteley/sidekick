@@ -364,10 +364,10 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(r.beforeFirst).toBeLessThanOrEqual(1);
     expect(r.firstMs).toBeLessThanOrEqual(700);
     // The buttons wait for the check and the arguments. The tool's own argument prompt is kept
-    // (on disk, fillAsk): the fill reads only the request's words (about 4 s here, 7.2 s when the
-    // fill read its ~230-token tool prompt every time; 14.9 s measured on a Pixel 5, 15 Dec).
-    expect(r.passes.find((p) => p.name === 'fill')!.read).toBeLessThanOrEqual(40);
-    expect(r.cardMs).toBeLessThanOrEqual(4500);
+    // (on disk, fillAsk): the fill reads only the request and the reply rule (about 5.6 s here,
+    // 7.2 s when it read its ~230-token prompt every time; 14.9 s measured on a Pixel 5, 15 Dec).
+    expect(r.passes.find((p) => p.name === 'fill')!.read).toBeLessThanOrEqual(120);
+    expect(r.cardMs).toBeLessThanOrEqual(6000);
   });
 
   test('after a restart: the fixed prompts come back from disk, none is read again', async () => {
@@ -381,7 +381,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(alarm.passes.map((p) => p.name)).toEqual(['sorter', 'asked', 'fill']);
     expect(alarm.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
     // Each fixed prompt loaded back (~0.3 s), not read (the sorter's alone was 48.6 s).
-    expect(alarm.cardMs).toBeLessThanOrEqual(5500);
+    expect(alarm.cardMs).toBeLessThanOrEqual(6500);
     restart();
     startNewChat(0);
     const plain = await run('What is the tallest mountain in Scotland?', model('answer'));
