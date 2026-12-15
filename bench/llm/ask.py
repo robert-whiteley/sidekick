@@ -238,7 +238,11 @@ for n, it in enumerate(items):
             timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': read, 'decode': written}
             out.append(reply)
         else:
-            reply = ask_fast(it) if prefill else None
+            try:
+                reply = ask_fast(it) if prefill else None
+            except RuntimeError:
+                print('DIAG fail', it['id'], 'sys', len(it['system']), 'prompt', len(it['prompt']), 'hist', sum(len(a)+len(b) for a,b,*_ in (it.get('history') or [])), repr(it['prompt'][:300]), flush=True)
+                raise
             fast += reply is not None
             out.append(ask_conversation(it) if reply is None else reply)
             # Seconds only (the lookup bench's time per case); the token counts are the photos'.
