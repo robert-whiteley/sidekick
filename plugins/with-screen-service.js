@@ -9,8 +9,11 @@ const { withAndroidManifest } = require('expo/config-plugins');
 const SERVICE = 'dev.sidekick.engine.screen.SidekickScreenService';
 const ACTION = 'android.accessibilityservice.AccessibilityService';
 
-/** The build flag: exactly "1" turns the service on. Anything else (unset, "0", "true") is off. */
-const flagOn = (env = process.env) => env.SIDEKICK_A11Y === '1';
+/**
+ * The build flag: exactly "1" turns the service on. Anything else (unset, "0", "true") is off.
+ * SIDEKICK_FORMS=1 (the Play form build, docs/RELEASE.md) implies it.
+ */
+const flagOn = (env = process.env) => env.SIDEKICK_A11Y === '1' || env.SIDEKICK_FORMS === '1';
 
 /** Adds the service to the manifest object when [on], and removes it when not. Returns the manifest. */
 function applyScreenService(manifest, on) {
