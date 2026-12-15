@@ -18,7 +18,9 @@ import { isOn } from './prefs';
 import {
   defaultWindow,
   describeTexts,
+  mergeMessageSources,
   NO_TELEPHONY,
+  pickTexts,
   type SmsItem,
   type TelephonyAsk,
   type TelephonyStatus,
@@ -161,6 +163,43 @@ const WHY: Record<Access | 'off', string> = {
     "I can't read your texts on this phone: this version of Sidekick doesn't have access to them.",
 };
 
+/**
+ * The chat notifications from [name] (all for null), or null when they can't be read. [texts]:
+ * the texts read with them; a notification that only repeats one of them (the SMS app's own) is
+ * left out, so a text is not read twice.
+ */
+function chatSource(
+  name: string | null,
+  texts: SmsItem[] = [],
+): { text: string; found: boolean } | null {
+  const native = integrationsNative();
+  if (!native?.notificationAccess() || !isOn('messages', 'read')) return null;
+  const flat = (x: string) => x.replace(/\s+/g, ' ').trim();
+  const bodies = new Set(texts.map((i) => flat(i.body)).filter(Boolean));
+  const threads = readThreads().filter(
+    (t) => (!name || !looksLikeName(name) || threadIsFrom(t, name)) && !bodies.has(flat(t.text)),
+  );
+  return { text: describeThreads(threads, name), found: threads.length > 0 };
+}
+
+/**
+ * Every message source that can be read now, merged and labelled (mergeMessageSources): the
+ * texts when SMS access is granted (never asked for here), the chat notifications when there is
+ * notification access. [primary]: the tool that asked. Null when neither can be read.
+ */
+export async function readMessageSources(
+  ask: Extract<TelephonyAsk, { type: 'texts' }>,
+  primary: 'texts' | 'chats',
+  now = Date.now(),
+): Promise<string | null> {
+  const smsOk = isOn('messages', 'sms') && (await ensureTelephony('readSms', false)) === 'ok';
+  const items = smsOk ? ((await readTexts(ask, now)) ?? []) : null;
+  const texts = items
+    ? { text: describeTexts(items, ask, now), found: pickTexts(items, ask).length > 0 }
+    : null;
+  return mergeMessageSources(primary, texts, chatSource(ask.name, items ?? []));
+}
+
 /** Answers a question about texts; says plainly when it can't, and why. */
 export async function answerTexts(
   ask: Extract<TelephonyAsk, { type: 'texts' }>,
@@ -173,6 +212,9 @@ export async function answerTexts(
     if (access === 'notAssistant') needAccess('assistant', 'read your texts');
     return fallbackTexts(ask, WHY[access]);
   }
+  // The chat notifications go with the texts when they can be read (labelled as what they are).
+  const merged = await readMessageSources(ask, 'texts', now);
+  if (merged !== null) return { kind: 'reply', text: merged };
   const items = (await readTexts(ask, now)) ?? [];
   return { kind: 'reply', text: describeTexts(items, ask, now) };
 }

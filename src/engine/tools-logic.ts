@@ -59,6 +59,14 @@ export type ToolSpec = {
    */
   risk?: ToolRisk;
   /**
+   * What the tool can't do that is asked of it in its own field's words (a delete of texts sent to
+   * the tool that only reads them): the check on the sorter's pick reads it beside the tool's line
+   * (decide-logic.ts pickedLine), and the model judges whether the request asks for one of those.
+   * `reply`, only where nothing else in Sidekick does it either: the honest answer then, what
+   * Sidekick can't do and where it is done (decide.ts).
+   */
+  limits?: { cannot: string; reply?: string };
+  /**
    * The argument pass reads the request before the tool's line ([fillPrompt] as one message), so
    * nothing of it is kept ([fillAsk]). Set where the fill bench lost cases with the tool's line
    * read first: the look tool, whose `earlier` and `when` follow the request's tense, missed 19
@@ -502,6 +510,11 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'read_messages',
     desc: 'read out my recent chat messages (WhatsApp and other apps), all or from someone',
+    limits: {
+      cannot: 'delete or change chat messages',
+      reply:
+        "I can read your chat messages out, but I can't delete or change them. You can do that in the chat app itself.",
+    },
     kind: 'info',
     args: { from: s('person, as said') },
   },
@@ -557,6 +570,11 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'texts',
     desc: 'read out my text messages (SMS): new ones, the last one, or those from someone; or look in them for what I ask (when my parcel arrives, a code)',
+    limits: {
+      cannot: 'delete, change or mark texts',
+      reply:
+        "I can read your texts, but I can't delete or change them. You can do that in your Messages app.",
+    },
     kind: 'info',
     args: {
       about: s('what to find'),
@@ -569,6 +587,11 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'calls',
     desc: 'who called or phoned me, today or on a day: missed calls and call history',
+    limits: {
+      cannot: 'delete, clear or change the call history, or block a number',
+      reply:
+        "I can tell you who called, but I can't delete or change your call history. You can do that in your Phone app.",
+    },
     kind: 'info',
     args: { from: s('person, as said'), missed: bool(false), when: s('time words') },
   },
@@ -598,6 +621,8 @@ export const TOOLS: ToolSpec[] = [
     name: 'reminder',
     // Not for waking me or ringing at a clock time (that is alarm): a weekday "wake me up" became a PM reminder (h2h D06).
     desc: 'remind me of something with a notification at a time, or a to-do (if you are to do or tell me something then, that is routine)',
+    // A question about when an alarm already set rings is not a new reminder (phone, 15 Dec).
+    limits: { cannot: 'say what is already set or when (my alarms, reminders, plans)' },
     kind: 'action',
     args: {
       what: req('what to do'),
@@ -663,6 +688,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'timer',
     desc: 'start or cancel timers, all or one: a countdown of minutes or seconds (not an alarm clock)',
+    limits: { cannot: 'say when an alarm rings (it only counts down timers)' },
     kind: 'action',
     args: {
       minutes: num(0.1, 1440, false, 'may be a fraction, e.g. 1.5 for 90 seconds'),
@@ -854,6 +880,11 @@ export const TOOLS: ToolSpec[] = [
     name: 'health',
     // Sleep first: "How did I sleep last night?" was sorted as a memory question (cloud bench, 29 Nov).
     desc: "how long or how well I slept, how many steps I took, how far I walked, my heart rate, my workouts (read from the phone's health data, not from memory)",
+    limits: {
+      cannot: 'add, change or delete health data',
+      reply:
+        "I can read your health data, but I can't add, change or delete it. You can do that in your health app.",
+    },
     kind: 'info',
     args: {
       what: oneOf([...HEALTH_KINDS], true),
@@ -1041,6 +1072,12 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'missed',
     desc: 'catch me up on what I missed: what came in during a meeting, a lunch or while I was busy or away (the unread notifications, not email), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
+    limits: {
+      cannot:
+        'delete the call log, texts or emails themselves (clearing notifications from anyone is what it does)',
+      reply:
+        "I can read, clear and snooze your notifications, but I can't delete your call history, texts or email. You can do that in the app that keeps them.",
+    },
     kind: 'info',
     args: {
       about: s('what to find'),
@@ -1090,6 +1127,7 @@ export const TOOLS: ToolSpec[] = [
     // is a Thursday", a Friday) and gave a weekday to 29 February 2025 (phone, vc16, 1 Dec).
     name: 'date',
     desc: "today's date, which weekday any date is (or whether the date exists), the date some days or months before or after a date (a notice period, a lease), days until or since a date I give (not a person’s birthday), leap years, days in a month (not which days are holidays)",
+    limits: { cannot: 'read my alarms, calendar or plans' },
     kind: 'info',
     args: {
       ask: oneOf(
@@ -1315,6 +1353,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'delete_contact',
     desc: 'delete a person from my contacts (I confirm on a card first)',
+    limits: { cannot: 'delete call history, texts or messages (only a whole contact)' },
     kind: 'action',
     args: { name: req('the contact, as said') },
   },

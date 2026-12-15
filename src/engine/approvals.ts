@@ -332,7 +332,12 @@ export function postDraftCard(
     tool,
     group,
     update: (known) => {
-      if (notices.all.some((x) => x.key === key)) show(known);
+      if (!notices.all.some((x) => x.key === key)) return;
+      // The arguments say this call asks nothing after all (the next alarm read, not a new alarm):
+      // the draft goes at once, so no card for another action stands while it runs (phone, 15 Dec).
+      const now = riskOf(tool, known);
+      if (!mustAsk(now) || now.own) notices.dismiss(key);
+      else show(known);
     },
     end: () => notices.dismiss(key),
   };

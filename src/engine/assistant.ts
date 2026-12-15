@@ -2219,6 +2219,10 @@ async function answerRequest(
     // The microphone heard Sidekick's name in talk not said to it: nothing is answered or kept.
     if (decision.kind === 'ignore')
       return { text: '', usedPhoto: null, sources: [], ms, ttftMs: 0, notAddressed: true };
+    // Asked for something no tool here can do (a delete of texts, of the call history): the
+    // honest reply from the tool's own limits, what Sidekick can't do and where it is done,
+    // never a card for another action (decide.ts; phone, 15 Dec).
+    if (decision.kind === 'answer' && decision.cannot) return done(decision.cannot);
     // Several things in one request ("set an alarm for 7 and text Sam I'm late"): the sorter
     // gave a word for more than one, so the model writes each as its own request (multi.ts) and
     // each runs as a request of its own. Not with a photo or file (the request is about it), in

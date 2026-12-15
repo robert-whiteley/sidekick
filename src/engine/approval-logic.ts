@@ -165,7 +165,29 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   calls: rk('read', 'Phone'),
   clipboard: rk('read', 'Clipboard'),
   calendar: rk('read', 'Calendar'),
-  phone_info: rk('read', 'Phone'),
+  // The phone's own state (battery, storage, memory, switches, levels, model) is read from the
+  // system with no permission and shows nothing beyond what the person asked about their own phone:
+  // no card (phone, 15 Dec). Which apps are installed and how long each was used, steps and the
+  // clipboard are other apps' data: those still ask. An unknown kind asks (the base).
+  phone_info: {
+    risk: 'read',
+    app: 'Phone',
+    by: {
+      arg: 'what',
+      values: Object.fromEntries(
+        [
+          'battery',
+          'battery_health',
+          'memory',
+          'storage',
+          'connections',
+          'sound',
+          'display',
+          'device',
+        ].map((k) => [k, { app: null }]),
+      ),
+    },
+  },
   health: rk('read', 'Health'),
   birthdays: rk('read', 'Contacts'),
   contact_number: rk('read', 'Contacts'),
@@ -191,8 +213,12 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
       values: {
         cancel: { propose: false },
         snooze: { propose: false },
+        // show opens the Clock app's list: another app, asked like any other while the setting is on.
         show: { risk: 'read', propose: false },
-        next: { risk: 'read', propose: false },
+        // next reads the phone's next alarm (Android's AlarmManager.getNextAlarmClock), which needs
+        // no permission and shows only what was asked: answered with no card (phone, 15 Dec: an
+        // Allow card "alarm (next) in Clock" stood in front of the answer).
+        next: { risk: 'read', propose: false, app: null },
       },
     },
   },
