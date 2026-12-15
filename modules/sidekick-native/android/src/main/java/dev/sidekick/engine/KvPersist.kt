@@ -16,7 +16,11 @@ import java.security.MessageDigest
  * before, so a wrong guess here costs only time.
  */
 object KvPersist {
-  /** The patched library's version (third_party/litertlm/VERSION): another build, another file. */
+  /**
+   * The patched library's saved-memory format (third_party/litertlm/VERSION): another format,
+   * another file. 0.20.0-sk2 (patch 0003, appending turns) saves and loads as sk1 did, so the files
+   * phones already keep stay usable.
+   */
   const val LIBRARY = "0.20.0-sk1"
 
   /** Saved states kept at once: the sorter's, the reply pass's and the chat's (see MAX_BASES). */

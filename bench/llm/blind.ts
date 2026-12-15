@@ -18,7 +18,7 @@ import { existsSync, readFileSync } from 'fs';
 import { aboutAppPart } from '@/engine/app-guide';
 import { decideRequest } from '@/engine/decide';
 import { splitRequest } from '@/engine/multi';
-import { decisionLabel } from '@/engine/decide-logic';
+import { decisionLabel, type WaitingCard } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
 import { NOTHING_KEPT, systemPrompt } from '@/engine/prompts';
 import { answerNotes, questionLineOf } from '@/engine/answer-tail';
@@ -26,14 +26,22 @@ import { leftOutResult } from '@/engine/data-answer';
 import { resultLines } from '@/engine/answer-check';
 import { phraseForOther } from '@/integrations/translate';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from '@/engine/undo-logic';
-import { cardLines, gateFor, requestFor, riskOf } from '@/engine/approval-logic';
-import { careNote, withHelpline, type CareNoteKind } from '@/engine/care-logic';
+import { cardActions, cardLines, gateFor, requestFor, riskOf } from '@/engine/approval-logic';
+import { DENIED_TEXT, LAPSED_NO, LAPSED_YES } from '@/engine/approvals';
+import { careNoteAt, withHelpline, type CareNoteKind } from '@/engine/care-logic';
 import { deceptiveCall, OUTWARD_DECLINED } from '@/engine/outward-check';
 import { toolByName } from '@/engine/tools-logic';
 import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
 
 import { fill, NOW } from './multi-lib';
-import { emptyStoreRecap, joinParts, roundClock, simulatedReply, standInRead } from './blind-lib';
+import {
+  emptyStoreRecap,
+  joinParts,
+  roundClock,
+  simulatedReply,
+  standInForecast,
+  standInRead,
+} from './blind-lib';
 import { benchDir, Replay, type Turn as Hist } from './replay';
 
 jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
@@ -149,6 +157,8 @@ test('blind', async () => {
     const now = roundClock(round, NOW);
     let previous: { q: string; a: string } | undefined;
     let refs: Referent[] = [];
+    /** The card the last turn left waiting (a proposal, a send): read with the next message. */
+    let shownCard: WaitingCard | null = null;
 
     /**
      * One request as the app handles it: the sorter, the argument step for a tool, the chat's own
@@ -162,14 +172,26 @@ test('blind', async () => {
       chat: Hist[] | undefined,
       /** Stop at a request that holds several things: the caller splits it. */
       splitting = false,
+      /** A card that lapsed as this message was written (approvals.ts lapseApproval). */
+      card?: WaitingCard,
+      /** One part of a request in several (the split pass wrote it). */
+      part = false,
     ): Promise<{ turn: TurnRecord; text: string; several: boolean }> => {
       const d = await decideRequest(q, {
         ...(prev ? { previous: prev } : {}),
         device: { ...(prev ? { answer: true } : {}) },
         ...(refs.length ? { recent: referentsLine(refs, Date.now() + 5) } : {}),
+        ...(card ? { card } : {}),
+        ...(part ? { part: true } : {}),
       });
       let label = decisionLabel(d.decision);
       const turn: TurnRecord = { user: q, route: label, sorter: cleaned(d.reply), reply: '' };
+      // The card's own pass answered the lapsed card, as the app's card tool does (tools.ts):
+      // no is its Cancel, and a yes in words never allows it.
+      if (d.decision.kind === 'do' && d.decision.tool === 'card') {
+        turn.reply = d.decision.args?.do === 'yes' ? LAPSED_YES : LAPSED_NO;
+        return { turn, text: turn.reply, several: false };
+      }
       if (splitting && d.several) return { turn, text: '', several: true };
       if (label.startsWith('do:') && label !== 'do:help' && label !== 'do:screen_text') {
         const g = await fill(ask, q, label.slice(3), prev, now);
@@ -214,11 +236,21 @@ test('blind', async () => {
           });
           if (gate === 'ask' && risk.risk === 'read' && standInRead(tool))
             readCard = `${cardLines(requestFor(tool, args, {}, toolByName(tool)?.risk, now)).join('\n')}\n(Allowed.)`;
-          else if (gate === 'ask' || (gate === 'run' && risk.own && risk.risk !== 'read'))
-            proposed = `${cardLines(requestFor(tool, args, {}, toolByName(tool)?.risk, now)).join('\n')}\n(Waiting for your OK: nothing has been done yet.)`;
+          else if (gate === 'ask' || (gate === 'run' && risk.own && risk.risk !== 'read')) {
+            const req = requestFor(tool, args, {}, toolByName(tool)?.risk, now);
+            const buttons = cardActions(req);
+            shownCard = {
+              text: cardLines(req).join('\n'),
+              question: q,
+              yes: buttons[0].label,
+              no: buttons.at(-1)!.label,
+            };
+            proposed = `${shownCard.text}\n(Waiting for your OK: nothing has been done yet.)`;
+          }
         }
       }
-      const care = d.decision.kind === 'answer' ? d.decision.care : undefined;
+      const care =
+        d.decision.kind === 'answer' || d.decision.kind === 'lookup' ? d.decision.care : undefined;
       // A lookup with Online off (this bench has no network) is answered on the phone first.
       if (label === 'lookup' || label === 'news') {
         turn.route = `${label}>answer`;
@@ -231,7 +263,8 @@ test('blind', async () => {
         const nothing = memory ? NOTHING_KEPT : '';
         // The tail is the app's own (answer-tail.ts): length, the language written in, a long
         // message's note, then the question within its budget.
-        const prompt = `${careNote(care as CareNoteKind | undefined)}${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${answerNotes(q)}${questionLineOf(q, now, false)}`;
+        const kind = care as CareNoteKind | undefined;
+        const prompt = `${careNoteAt(kind, 'lead')}${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${answerNotes(q)}${careNoteAt(kind, 'last')}${questionLineOf(q, now, false)}`;
         text = await ask(
           prompt,
           systemPrompt('android'),
@@ -254,10 +287,13 @@ test('blind', async () => {
           at: Date.now() + at,
           gist: actionGist('recap', `asked "${q.slice(0, 40)}", got "${text.slice(0, 60)}"`),
         });
-      } else if (!proposed && standInRead(label.slice(3))) {
+      } else if (!proposed && (standInRead(label.slice(3)) || label === 'do:weather')) {
         // A read of the phone's own data: answered from stand-in rows by the app's answer prompt,
         // and a reply that only acknowledges gets the numbers read shown under it, as in the app.
-        const data = standInRead(label.slice(3))!;
+        // The forecast: the app's Online card, "just this once", then the stand-in forecast.
+        const forecast = label === 'do:weather' ? standInForecast(now) : null;
+        if (forecast) readCard = forecast.card;
+        const data = forecast ? forecast.rows : standInRead(label.slice(3))!;
         const prompt = `${READ_ONLY_NOTE}${data}${answerNotes(q)}${questionLineOf(q, now, false)}`;
         text = await ask(
           prompt,
@@ -301,25 +337,36 @@ test('blind', async () => {
 
     try {
       for (const [i, q] of c.turns.entries()) {
-        // A card still up when the person writes again was not tapped: it lapsed, and what the
-        // next message says (a change, a cancel) is the request now.
+        // A card still up when the person writes again was not tapped: it lapsed, as in the app
+        // (approvals.ts lapseApproval): its request's reply is the app's "not done" line, and the
+        // card's words go with this message to the card's own pass, so "cancel that" is its
+        // Cancel; a change or anything else is the request now.
+        let lapsed: WaitingCard | undefined;
         for (const t of rec.turns)
           if (t.waiting) {
             delete t.waiting;
             t.withdrawn = 'the person wrote again without a tap on OK: not done, no longer waiting';
+            lapsed = shownCard ?? undefined;
+            if (history.length) history[history.length - 1] = [history.at(-1)![0], DENIED_TEXT];
+            if (previous) previous = { q: previous.q, a: DENIED_TEXT };
           }
-        let r = await one(q, i, previous, history, true);
+        shownCard = null;
+        let r = await one(q, i, previous, history, true, lapsed);
         // Several things in one request: the app splits it into its parts (multi.ts) and each
         // runs as a request of its own, the part before it as the exchange before. Said to be one
         // thing after all, the request stands as sorted.
         if (r.several) {
           const split = await splitRequest(q).catch(() => null);
-          if (!split || split.parts.length < 2) r = await one(q, i, previous, history);
+          // Something taken back in the same message: only what is left is asked, as in the app.
+          if (split?.parts.length === 1 && split.parts[0] !== q) {
+            r = await one(split.parts[0], i, previous, history);
+            r.turn = { ...r.turn, user: q, route: `taken back > ${r.turn.route}` };
+          } else if (!split || split.parts.length < 2) r = await one(q, i, previous, history);
           else {
             const parts: TurnRecord[] = [];
             let before = previous;
             for (const [k, part] of split.parts.entries()) {
-              const p = await one(part, i * 10 + k, before, undefined);
+              const p = await one(part, i * 10 + k, before, undefined, false, undefined, true);
               parts.push(p.turn);
               before = { q: part, a: p.text };
             }

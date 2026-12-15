@@ -9,6 +9,7 @@ import {
   SCREEN_MAX_AGE_MS,
   SCREEN_QUESTION,
   screenNote,
+  screenStaysAfter,
   screenQuestion,
 } from '@/engine/entry-points';
 
@@ -128,5 +129,13 @@ describe('entryReady', () => {
     expect(entryReady('capture', { ...s, cameraReady: true })).toBe(true);
     // Camera off: run now so the screen can say why nothing was captured.
     expect(entryReady('capture', { ...s, cameraOn: false })).toBe(true);
+  });
+});
+
+describe('screenStaysAfter', () => {
+  it('spends an answered screen, keeps one that got no answer', () => {
+    expect(screenStaysAfter({ answered: true, failed: false })).toBe(false);
+    expect(screenStaysAfter({ answered: false, failed: false })).toBe(true);
+    expect(screenStaysAfter({ answered: true, failed: true })).toBe(true);
   });
 });

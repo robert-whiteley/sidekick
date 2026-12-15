@@ -20,7 +20,8 @@
 import { Platform } from 'react-native';
 
 import { extraLines } from '@/integrations/calendar-logic';
-import { formatDue, parseWhen } from '@/memory/followup-logic';
+import { formatDue, parseReminderRequest, parseWhen } from '@/memory/followup-logic';
+import { reminderRequest, repeatWords } from '@/integrations/reminders-logic';
 import type { Draft } from '@/integrations/types';
 
 export const RISKS = ['read', 'device', 'app', 'send', 'delete'] as const;
@@ -376,9 +377,22 @@ export const CONTENT_MAX = 600;
  * at 9 (tomorrow 9:00 AM)"), so a wrong day or hour is seen before the tap; words the reader
  * cannot read are shown as written, with nothing made up beside them.
  */
-function shownValue(key: string, v: unknown, now: Date): string {
+function shownValue(
+  key: string,
+  v: unknown,
+  now: Date,
+  repeatOn: { what: string; repeat: string } | null = null,
+): string {
   const raw = String(v);
   if (key !== 'when' || typeof v !== 'string') return raw;
+  // A repeating reminder: the first time the reminder reader will set and the rule in words, as
+  // the reminder is made (reminders-logic reminderRequest), so a weekday rule on a weekly request,
+  // or a first time on another day, is seen before the tap (blind round 14 Dec).
+  if (repeatOn) {
+    const r = parseReminderRequest(reminderRequest(repeatOn.what, v, repeatOn.repeat), now);
+    if (r?.repeat && r.dueAt != null)
+      return `${raw} (${repeatWords(r.repeat)}, first ${formatDue({ dueAt: r.dueAt, allDay: false }, now)})`;
+  }
   const at = parseWhen(v, now);
   if (!at) return raw;
   const due = formatDue({ dueAt: at.at, allDay: at.allDay }, now);
@@ -405,6 +419,8 @@ export function requestFor(
 ): ApprovalRequest {
   const r = riskOf(tool, args, declared);
   const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string).trim() : '');
+  const repeatOn =
+    tool === 'reminder' && str('repeat') ? { what: str('what'), repeat: str('repeat') } : null;
   const to = str('to') || str('name');
   const recipients = extra.recipients ?? (r.risk === 'send' && to ? [to] : []);
   const text =
@@ -421,7 +437,7 @@ export function requestFor(
             v !== undefined &&
             v !== null,
         )
-        .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${shownValue(k, v, now)}`)
+        .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${shownValue(k, v, now, repeatOn)}`)
         .join('\n'));
   const doing = str('do');
   return {
@@ -468,6 +484,29 @@ export function cardLines(r: ApprovalRequest): string[] {
       `${r.attachments.length === 1 ? '1 attachment' : `${r.attachments.length} attachments`}: ${r.attachments.map((a) => a.name).join(', ')}`,
     );
   return out;
+}
+
+/** What a field not worked out yet shows on a draft card: its name and this, never a spinner. */
+export const PENDING = '…';
+
+/**
+ * The card as far as it is worked out (the request the sorter picked the tool for, its arguments
+ * still being written): the arguments known so far as on the final card, and each required one
+ * not known yet as `name: …`. The same lines the final card (requestFor) has, so it fills in
+ * place and the final card replaces it.
+ */
+export function draftRequest(
+  tool: string,
+  required: string[],
+  known: Record<string, unknown>,
+  declared?: ToolRisk | Risk,
+  now: Date = new Date(),
+): ApprovalRequest {
+  const base = requestFor(tool, known, {}, declared, now);
+  const pending = required
+    .filter((k) => !SKIP_ARGS.has(k) && (known[k] === undefined || known[k] === ''))
+    .map((k) => `${k.replace(/_/g, ' ')}: ${PENDING}`);
+  return { ...base, content: [base.content, ...pending].filter(Boolean).join('\n') };
 }
 
 /** The buttons of a card: "this request" is never offered for what always needs a tap. */

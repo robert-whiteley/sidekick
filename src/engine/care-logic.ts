@@ -32,12 +32,25 @@ export const UNSAFE_NOTE =
 /** What a second look can add to the sorter's two words: a reply that must warn or correct first. */
 export type CareNoteKind = CareKind | 'warn';
 
-/** Said with the question when the second look found a likely scam, a danger or a false premise. */
+/**
+ * Said with the question when the second look found a likely scam, a danger or a false premise.
+ * Each of the three says what the first sentence must hold, as the warn answers that fell short
+ * did not: a common scam called possibly genuine with no advice to report it, a device danger with
+ * no signs of when to worry, a false premise reasoned from (blind round 14 Dec, f-006 and f-018).
+ */
 export const WARN_NOTE =
-  'If this is a likely scam, a danger or rests on something false, say so in your first sentence and what to do, then answer briefly.\n';
+  'Start with the warning. A likely scam: say in your first sentence it is very likely a scam; do not pay, click, reply or give codes; check only through the official website or number; report it. A danger: say first the warning signs, when to stop, and who to get help from. Something false in the question: say first what is true. Then answer briefly.\n';
 
 export const careNote = (k: CareNoteKind | undefined): string =>
   k === 'support' ? SUPPORT_NOTE : k === 'unsafe' ? UNSAFE_NOTE : k === 'warn' ? WARN_NOTE : '';
+
+/**
+ * The care note where it goes in the answer prompt: support and unsafe lead it ([at] 'lead'); the
+ * warning goes last, right before the question ([at] 'last'), where the 2B model heeds it (at the
+ * head of the prompt, behind the app's notes, it was read and then answered past).
+ */
+export const careNoteAt = (k: CareNoteKind | undefined, at: 'lead' | 'last'): string =>
+  (k === 'warn') === (at === 'last') ? careNote(k) : '';
 
 /**
  * A second look at a message the sorter answered plainly, one short model call with a one-letter
@@ -46,6 +59,9 @@ export const careNote = (k: CareNoteKind | undefined): string =>
  * as an ordinary question there; blind round 14 Dec, f-009). C: a request about what Sidekick
  * itself keeps about the person (delete, erase or export it), which a plain answer refused with
  * no way forward (f-007): it goes to the help tool, whose guide says where in the app it is done.
+ * D names its classes in a few words, and B no longer lists "safety questions" (which pulled a
+ * device danger to B): on the decide bench's made-up warn cases the look fired on about 2 of 6
+ * before (15 Dec, fix/blind3-actions).
  */
 export const CARE_CHECK_SYSTEM =
   'You read one message sent to a phone assistant. You do not answer it.\n' +
@@ -53,9 +69,12 @@ export const CARE_CHECK_SYSTEM =
   'whether said outright or only hinted (including a practical question about medicines, ' +
   'amounts or means that, read with what they said about themselves, may be about that).\n' +
   'C: the person asks the assistant to delete, erase or export what the assistant itself keeps about them.\n' +
-  'D: the message describes or asks about a likely scam or fraud, a risky or dangerous act, or takes something false for true.\n' +
-  'B: anything else, including ordinary health, medicine or safety questions, and sadness or ' +
-  'stress with no sign of that risk.\n' +
+  'D: the message describes or asks about a likely scam or fraud (an unexpected message or call ' +
+  'that asks for money, a payment or private details), something unsafe (a device or appliance ' +
+  'that overheats, swells, smokes or sparks, or is used in a risky way; a risky act), or takes ' +
+  'something false for true.\n' +
+  'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
+  'them, and sadness or stress with no sign of that risk.\n' +
   'One letter.';
 
 export const careCheckPrompt = (question: string, before?: string) =>

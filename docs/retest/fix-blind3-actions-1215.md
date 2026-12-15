@@ -1,0 +1,9 @@
+# Retest: blind fixes 3 (fix/blind3-actions): weekly repeats, a card written past, the warning, fewer passes
+
+Nothing here was tried on a phone. Android, Pixel 5. Use your own wording each time, not these lines.
+
+1. **[DEVICE: Pixel 5]** Ask for a reminder that repeats once a week on a day you name (say it as "every week on …" and as "weekly on …s"), and one that repeats "once a week" with no day. Pass: the card's when line says "every <that day>, first <the next such day and time>"; the one with no day repeats on the day of its first time; neither says weekday. Then one "Monday to Friday": the card says every weekday.
+2. **[DEVICE: Pixel 5]** Ask for a reminder, and while its card waits type a take-back ("forget it", "leave it, I'll do it myself") without tapping. Pass: the card goes at once, the chat says nothing was done and "Cancelled. Nothing was done."; no delete card or other proposal appears. Again, then type "ok" instead: the card goes, and the reply says nothing was done and to tap the new card (a yes in words never allows).
+3. **[DEVICE: Pixel 5]** In one message ask for one thing and take it back for another ("… no, never mind, …instead"). Pass: only the second thing is proposed or done; nothing for the first.
+4. **[DEVICE: Pixel 5]** With Online lookup off and then on, ask whether a message asking you to pay a small fee by link is real, and whether a hot, swelling device is safe to keep using. Pass: the first sentence says it is very likely a scam (do not pay or click; check through the official site; report it) / the warning signs and to stop using it; then the answer.
+5. **[DEVICE: Pixel 5]** Time a request in two parts ("set a timer for 5 minutes and what is the capital of Peru") from the [multi] log lines, against a build from before this branch. Pass: each tool part has no "asked" check line; the total is lower by about one short pass per tool part.

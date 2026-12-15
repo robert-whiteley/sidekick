@@ -11,7 +11,8 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import { findContact } from './contacts';
-import { describeThreads, readThreads } from './messages';
+import { describeThreads, threadIsFrom, readThreads } from './messages';
+import { looksLikeName } from './name-filter';
 import { integrationsNative } from './native';
 import { isOn } from './prefs';
 import {
@@ -149,36 +150,50 @@ export async function readTexts(
   return items;
 }
 
-/** Answers a question about texts; falls back to notifications when texts can't be read. */
+/** Why texts can't be read, and how to turn it on, for each way it can fail. */
+const WHY: Record<Access | 'off', string> = {
+  ok: '',
+  off: 'Reading texts is off in Settings → Connections → Messages. Turn it on and I can read them.',
+  notAssistant: NEED_ROLE,
+  denied:
+    "I can't read your texts because Sidekick doesn't have the SMS permission. Allow it in Android's settings for Sidekick (Permissions → SMS).",
+  unavailable:
+    "I can't read your texts on this phone: this version of Sidekick doesn't have access to them.",
+};
+
+/** Answers a question about texts; says plainly when it can't, and why. */
 export async function answerTexts(
   ask: Extract<TelephonyAsk, { type: 'texts' }>,
   now = Date.now(),
 ): Promise<PlannedAction> {
-  if (!isOn('messages', 'sms'))
-    return fallbackTexts(ask, 'Reading texts is off in Settings → Connections → Messages.');
+  if (!isOn('messages', 'sms')) return fallbackTexts(ask, WHY.off);
   const access = await ensureTelephony('readSms');
   if (access !== 'ok') {
     // Not the phone's assistant yet: the Allow card opens that setting and the request carries on.
     if (access === 'notAssistant') needAccess('assistant', 'read your texts');
-    return fallbackTexts(ask, access === 'notAssistant' ? NEED_ROLE : null);
+    return fallbackTexts(ask, WHY[access]);
   }
   const items = (await readTexts(ask, now)) ?? [];
   return { kind: 'reply', text: describeTexts(items, ask, now) };
 }
 
-function fallbackTexts(
-  ask: Extract<TelephonyAsk, { type: 'texts' }>,
-  why: string | null,
-): PlannedAction {
+/**
+ * Texts can't be read: say so first. Chat notifications (the notification's own messaging
+ * category, never other apps' alerts) are added only as what they are, never as "texts".
+ */
+function fallbackTexts(ask: Extract<TelephonyAsk, { type: 'texts' }>, why: string): PlannedAction {
   const native = integrationsNative();
-  const seen =
+  const threads =
     native?.notificationAccess() && isOn('messages', 'read')
-      ? describeThreads(readThreads(), ask.name)
-      : null;
-  const note = why ?? "I can't read your texts on this phone.";
+      ? readThreads().filter(
+          (t) => !ask.name || !looksLikeName(ask.name) || threadIsFrom(t, ask.name),
+        )
+      : [];
+  const seen = threads.length ? describeThreads(threads, ask.name) : null;
+  const none = !seen;
   return {
     kind: 'reply',
-    text: seen ? `From your notifications:\n${seen}\n(${note})` : note,
+    text: none ? why : `${why}\nThese are chat notifications, not your texts:\n${seen}`,
   };
 }
 

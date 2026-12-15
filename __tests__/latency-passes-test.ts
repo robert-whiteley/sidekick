@@ -1,0 +1,344 @@
+/**
+ * Latency budget, device independent: how many model passes a request makes in a row, and how
+ * many tokens each reads, counted by driving the app's real pipeline (assistant.answer ->
+ * decide -> fill -> answer) over a fake model that answers by the kind of pass and counts what
+ * the phone's engine would be given.
+ */
+import { Platform } from 'react-native';
+
+import { answer, setTasksOn, startNewChat } from '@/engine/assistant';
+import { notices } from '@/engine/notices';
+
+type Call = { prompt: string; system: string; maxTokens: number; scratch: boolean; cache: boolean };
+const mockCalls: Call[] = [];
+let mockReplies: (system: string, prompt: string) => string = () => 'x';
+
+jest.mock('../modules/sidekick-native', () => ({
+  __esModule: true,
+  default: {
+    getDeviceInfo: () => ({ totalRamMb: 8000, filesDir: '/app', soc: '' }),
+    llmIsLoaded: () => true,
+    llmCancel: jest.fn(),
+    llmUndoLast: () => true,
+    llmPrepare: async () => true,
+    llmLoad: async () => ({ backend: 'cpu' }),
+    addListener: (_n: string, f: (e: { requestId: string; text: string }) => void) => {
+      mockListener = f;
+      return { remove: () => {} };
+    },
+    llmGenerate: async (
+      id: string,
+      prompt: string,
+      _image: string | null,
+      o: { system?: string; maxTokens?: number; scratch?: boolean; cacheSystem?: boolean },
+    ) => {
+      mockCalls.push({
+        prompt,
+        system: o?.system ?? '',
+        maxTokens: o?.maxTokens ?? 0,
+        scratch: !!o?.scratch,
+        cache: !!o?.cacheSystem,
+      });
+      const text = mockReplies(o?.system ?? '', prompt);
+      mockListener?.({ requestId: id, text });
+      return {
+        ttftMs: 1,
+        prefillTokens: 1,
+        prefillTokensPerSec: 1,
+        decodeTokens: 1,
+        decodeTokensPerSec: 1,
+        totalMs: 1,
+      };
+    },
+    kvGet: (k: string) =>
+      k === 'llm.backend.v2'
+        ? '{"backend":"cpu","soc":"","model":"gemma-4-E2B-it.litertlm","tried":[]}'
+        : null,
+    kvSet: () => {},
+    fileExists: () => true,
+    deleteFile: () => true,
+    copyFile: () => true,
+  },
+}));
+let mockListener: ((e: { requestId: string; text: string }) => void) | null = null;
+
+jest.mock('@/memory/db', () => ({ db: () => ({ execute: async () => ({ rows: [] }) }) }));
+jest.mock('@/engine/knowledge-packs', () => ({
+  anyPackInstalled: () => false,
+  dictionaryInstalled: () => false,
+  searchPacks: async () => [],
+}));
+jest.mock('@/engine/about-app', () => ({ aboutAppNow: () => '', feedbackNow: () => '' }));
+jest.mock('@/engine/app-settings', () => ({ offerBlockedSetting: () => null }));
+jest.mock('@/engine/codes', () => ({ postCodeCards: jest.fn(), scanCodes: async () => [] }));
+jest.mock('@/engine/hands-free', () => ({ readBackOn: () => false }));
+jest.mock('@/engine/live-camera', () => ({ liveCameraOn: () => false }));
+jest.mock('@/engine/location', () => ({ answerLocation: async () => null }));
+jest.mock('@/engine/phone-search', () => ({ findOnPhone: jest.fn(), phoneSearchOn: () => false }));
+jest.mock('@/engine/photo-edit', () => ({ runPhotoEdit: jest.fn() }));
+jest.mock('@/engine/photo-ocr', () => ({ photoTextOrNull: async () => null }));
+jest.mock('@/engine/picture', () => ({ makePicture: jest.fn() }));
+jest.mock('@/engine/quick-commands', () => ({ trackAnswer: (f: unknown) => f }));
+jest.mock('@/engine/recap', () => ({ answerRecap: jest.fn() }));
+jest.mock('@/engine/residency', () => ({ embedderEvictsChat: () => false }));
+jest.mock('@/engine/routines-store', () => ({
+  postRoutineCard: jest.fn(),
+  routineRequest: () => null,
+}));
+let mockWeb = false;
+jest.mock('@/engine/settings', () => ({
+  getSettings: () => ({ webLookup: mockWeb, offTheRecord: false, retentionDays: 0 }),
+  onSettingsChange: () => () => {},
+}));
+jest.mock('@/engine/shared-doc', () => ({
+  answerAboutPage: jest.fn(),
+  answerPastedTable: jest.fn(),
+}));
+jest.mock('@/engine/speech-clip', () => ({
+  speechClipFor: () => undefined,
+  usedSpeechClip: async () => null,
+}));
+jest.mock('@/engine/online-queue', () => ({ queueOnline: jest.fn(() => 'queued') }));
+jest.mock('@/integrations/extras', () => ({ withClipboard: (q: string) => q }));
+jest.mock('@/integrations/phone-controls', () => ({
+  phoneLocked: () => false,
+  UNLOCK_FIRST: 'Unlock first.',
+}));
+jest.mock('@/memory/chat-state', () => ({
+  clearChatState: jest.fn(),
+  loadChatState: () => ({ summary: '', turns: [] }),
+  saveChatStart: jest.fn(),
+  saveChatState: jest.fn(),
+}));
+jest.mock('@/memory/followups', () => ({ addFollowup: jest.fn(), listFollowups: async () => [] }));
+jest.mock('@/memory/frames', () => ({ latestFramePaths: () => [] }));
+jest.mock('@/memory/media-files', () => ({ keptFile: (p: string | null) => p }));
+jest.mock('@/memory/people', () => ({ personPromptContext: async () => '' }));
+jest.mock('@/memory/recall', () => ({
+  recallContext: async () => ({ promptPart: '', images: [], refs: [], intent: 'none' }),
+}));
+jest.mock('@/memory/store', () => ({
+  deleteMoment: jest.fn(),
+  latestPhoto: async () => null,
+  rememberExchange: async () => 7,
+  rememberPhotoQuestion: jest.fn(async () => 8),
+  rememberPicture: jest.fn(),
+  rewriteExchange: jest.fn(),
+  savedFacts: async () => [],
+  searchMemory: async () => [],
+  listSpeakers: async () => [],
+}));
+jest.mock('expo-network', () => ({
+  getNetworkStateAsync: async () => ({ isConnected: true, isInternetReachable: true }),
+}));
+
+jest.useFakeTimers({
+  doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'],
+  advanceTimers: true,
+});
+
+beforeAll(() => {
+  Platform.OS = 'android';
+});
+
+beforeEach(() => {
+  mockCalls.length = 0;
+  startNewChat(0);
+  setTasksOn(false);
+});
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const dl = require('@/engine/decide-logic') as typeof import('@/engine/decide-logic');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const care = require('@/engine/care-logic') as typeof import('@/engine/care-logic');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const tl = require('@/engine/tools-logic') as typeof import('@/engine/tools-logic');
+
+// The phone's engine (LlmEngine.kt), as far as cost goes: up to MAX_BASES system prompts stay read
+// in (least recently used out); a pass reads its own prompt, plus its system prompt when that is
+// not kept. A Pixel 5 reads ~58 tokens a second, writes ~7, and clones a kept prompt in ~0.15 s.
+const MAX_BASES = 6;
+const READ_TPS = 58;
+const WRITE_TPS = 7;
+const CLONE_MS = 150;
+const tok = (s: string) => Math.ceil(s.length / 4);
+
+function label(c: Call): string {
+  if (c.system === dl.sorterSystem(false)) return 'sorter';
+  if (c.system === dl.REPLY_SYSTEM) return 'reply';
+  if (c.system === care.CARE_CHECK_SYSTEM) return 'care';
+  if (c.system === dl.ASKED_SYSTEM) return 'asked';
+  if (c.system === tl.ROUTER_SYSTEM) return 'fill';
+  if (!c.scratch) return 'answer';
+  return `other:${c.system.slice(0, 30)}`;
+}
+
+type Pass = { name: string; read: number; uncachedSystem: number; written: number; ms: number };
+type Run = {
+  passes: Pass[];
+  beforeFirst: number;
+  firstMs: number;
+  /** A tool request: the card with its buttons (the draft before it has the fields pending). */
+  cardMs?: number;
+  totalMs: number;
+};
+
+/** Bases kept now: the chat's, the sorter's and the reply pass's (read in once at the start). */
+let bases: string[] = [];
+const warmBases = () => {
+  bases = [dl.sorterSystem(false), dl.REPLY_SYSTEM, ''];
+};
+
+function cost(c: Call, reply: string): Pass {
+  const kept = c.system ? bases.includes(c.system) : true;
+  const fresh = !c.scratch ? 0 : kept ? 0 : tok(c.system);
+  if (c.system && (c.cache || !c.scratch) && !kept) bases.push(c.system);
+  if (c.system && kept) bases = [...bases.filter((b) => b !== c.system), c.system];
+  while (bases.length > MAX_BASES) bases.shift();
+  const read = tok(c.prompt) + fresh;
+  const written = Math.max(1, tok(reply));
+  const ms = CLONE_MS + (read / READ_TPS) * 1000 + (written / WRITE_TPS) * 1000;
+  return { name: label(c), read: tok(c.prompt) + fresh, uncachedSystem: fresh, written, ms };
+}
+
+/**
+ * Runs one request through the real pipeline. The first visible output is the first word of the
+ * answer (the pass that wrote it counts only to its first token) or, for a tool, the card (the end
+ * of the request).
+ */
+async function run(
+  q: string,
+  replies: (system: string, prompt: string) => string,
+  opts?: Parameters<typeof answer>[3],
+): Promise<Run> {
+  mockCalls.length = 0;
+  const outputs: string[] = [];
+  const tapped: Record<string, boolean> = {};
+  mockReplies = (s, p) => {
+    const r = replies(s, p);
+    outputs.push(r);
+    return r;
+  };
+  let firstAt = -1;
+  let cardAt = -1;
+  // A card that asks for a tap (an alarm, a reminder, a message) is the first visible output of a
+  // tool request; it is tapped at once so the request goes on.
+  const off = notices.subscribe((all) => {
+    for (const n of all) {
+      if (!n.approval || n.key in tapped) continue;
+      // The draft card (fields pending) is the first thing shown; the real card follows.
+      if (n.draft) {
+        if (firstAt < 0) firstAt = mockCalls.length;
+        continue;
+      }
+      tapped[n.key] = true;
+      if (firstAt < 0) firstAt = mockCalls.length;
+      cardAt = mockCalls.length;
+      setImmediate(() => notices.act(n.key, 'allow', Date.now() + 10 * 60_000));
+    }
+  });
+  await answer(
+    q,
+    null,
+    (t) => {
+      if (firstAt < 0 && t.trim()) firstAt = mockCalls.length;
+    },
+    opts,
+  );
+  off();
+  const passes = mockCalls.map((c, i) => cost(c, outputs[i] ?? ''));
+  if (firstAt < 0) firstAt = passes.length;
+  const first = passes.slice(0, firstAt);
+  // The pass that streamed the first word counts to its first token only.
+  const last = first[first.length - 1];
+  const lastIsAnswer = last?.name === 'answer';
+  const firstMs = first.reduce(
+    (n, p, i) =>
+      n +
+      (lastIsAnswer && i === first.length - 1
+        ? CLONE_MS + (p.read / READ_TPS) * 1000 + 1000 / WRITE_TPS
+        : p.ms),
+    0,
+  );
+  const timeOf = (k: number) => Math.round(passes.slice(0, k).reduce((n, p) => n + p.ms, 0));
+  const r = {
+    passes,
+    ...(cardAt >= 0 ? { cardMs: timeOf(cardAt) } : {}),
+    beforeFirst: first.length,
+    firstMs: Math.round(firstMs),
+    totalMs: Math.round(passes.reduce((n, p) => n + p.ms, 0)),
+  };
+  console.log(
+    `[latency] ${q}: ${passes.map((p) => `${p.name} ${p.read}t${p.uncachedSystem ? ` (+${p.uncachedSystem}t system unkept)` : ''}`).join(' > ')}; first output after ${r.beforeFirst} passes, ~${r.firstMs} ms${r.cardMs ? `, the card with its buttons ~${r.cardMs} ms` : ''}`,
+  );
+  return r;
+}
+
+const ANSWER = 'Ben Nevis is the tallest mountain in Scotland at 1,345 metres.';
+const model =
+  (sorter: string, fill?: string) =>
+  (system: string): string => {
+    if (system === dl.sorterSystem(false)) return sorter;
+    if (system === dl.REPLY_SYSTEM) return 'B';
+    if (system === care.CARE_CHECK_SYSTEM) return 'B';
+    if (system === dl.ASKED_SYSTEM) return 'A';
+    if (system === tl.ROUTER_SYSTEM) return fill ?? '{}';
+    return ANSWER;
+  };
+
+beforeEach(() => {
+  warmBases();
+});
+
+describe('what stands between the request and its first visible output (Pixel 5 estimate)', () => {
+  test('a plain question: sorter, care look, then words', async () => {
+    // The app has answered before: the short checks are kept read in after their first use.
+    await run('Who wrote Hamlet?', model('answer'));
+    startNewChat(0);
+    const r = await run('What is the tallest mountain in Scotland?', model('answer'));
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
+    expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
+    expect(r.beforeFirst).toBeLessThanOrEqual(3);
+    expect(r.firstMs).toBeLessThanOrEqual(3000);
+  });
+
+  test('an alarm: sorter, check, arguments, then the card', async () => {
+    const m = model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}');
+    await run('Wake me at 7', m);
+    startNewChat(0);
+    const r = await run('Wake me at 7', m);
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'asked', 'fill']);
+    // The fixed prompts of the passes before the card are kept read in: only the request's
+    // own words (and the arguments prompt) are read.
+    expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
+    // The draft card shows as soon as the sorter has named the tool (about 0.54 s here): its
+    // fields are pending.
+    expect(r.beforeFirst).toBeLessThanOrEqual(1);
+    expect(r.firstMs).toBeLessThanOrEqual(700);
+    // The buttons wait for the check and the arguments (about 7.2 s here); the fill is the floor.
+    expect(r.cardMs).toBeLessThanOrEqual(7500);
+  });
+
+  test('a question that follows an answer adds one short pass, the reply check', async () => {
+    await run('Who wrote Hamlet?', model('answer'));
+    const r = await run('And who wrote Macbeth?', model('answer'));
+    expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'care', 'answer']);
+    expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
+    expect(r.firstMs).toBeLessThanOrEqual(4500);
+  });
+
+  test('a web question: sorter, check, search words, then the answer streams', async () => {
+    mockWeb = true;
+    global.fetch = jest.fn(async () => {
+      throw new Error('offline');
+    }) as never;
+    const m = model('lookup');
+    await run('Who won the 2022 World Cup?', m);
+    startNewChat(0);
+    const r = await run('Who won the 2022 World Cup?', m);
+    mockWeb = false;
+    expect(r.passes.every((p) => p.uncachedSystem <= 30)).toBe(true);
+    expect(r.beforeFirst).toBeLessThanOrEqual(5);
+    expect(r.firstMs).toBeLessThanOrEqual(9000);
+  });
+});

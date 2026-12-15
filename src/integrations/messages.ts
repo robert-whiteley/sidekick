@@ -11,6 +11,7 @@ import {
   type MessageThread,
   type OpenMessageApp,
 } from './native';
+import { looksLikeName } from './name-filter';
 import { isOn } from './prefs';
 import { textOnIphone } from './share';
 import { sendTextDirect } from './sms';
@@ -36,6 +37,8 @@ export function appForPackage(pkg: string): OpenMessageApp | null {
   return null;
 }
 
+export const threadIsFrom = (t: MessageThread, name: string) => nameMatches(t, name);
+
 function nameMatches(thread: MessageThread, name: string): boolean {
   const n = name.toLowerCase();
   return [thread.conversation, thread.sender].some(
@@ -57,7 +60,9 @@ export function chooseApp(app: MessageApp, name: string, threads: MessageThread[
 }
 
 /** "Sam on WhatsApp: see you at 6." for up to [max] chats, newest first. */
-export function describeThreads(threads: MessageThread[], name: string | null, max = 5): string {
+export function describeThreads(threads: MessageThread[], rawName: string | null, max = 5): string {
+  // Never a sentence as a name, in the filter or in the words of the reply.
+  const name = looksLikeName(rawName) ? rawName : null;
   const list = [...threads]
     .sort((a, b) => b.at - a.at)
     .filter((t) => !name || nameMatches(t, name))
