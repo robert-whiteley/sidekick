@@ -169,3 +169,12 @@ Accessibility service off (`enabled_accessibility_services` deleted, `accessibil
 6. **PASS**: "Remind me to water the plants every day at 7" → "when: every day at 7 (every day, first tomorrow 07:00)", repeat: daily.
 7. **FAIL**: "Text him I am late" → `do:message to=Sam`... answered "Which Sam: Sam Okafor or Sam Lee?" — it picked the name Sam instead of asking who. The "no, make it Friday" part was not run.
 8. **Second look timing: FAIL against "about 1 s or less".** From `SidekickPerf` in the perf run above, every plain answer is preceded by three short passes: the sorter (1.4-1.6 s), then two `pass=side` checks (1.2-1.6 s each, ttft 1.4-1.5 s), all with kept=hit, then the answer pass (ttft 1.5-1.6 s). The `[decide]` time was 4.6-5.9 s for plain questions, so the look(s) add roughly 1.5 s each, about 3 s in total. No build from before #546 to compare.
+
+## fix-screen-route-1215 and screen-text rows (Pixel 5, same build as above, service on; Chrome over Wikipedia pages)
+
+- fix-screen-route row 1 **FAIL**: "Hey Sidekick, what is on my phone's screen?" (spoken, Hearing on, Seeing off, Chrome over "Oak") → `do:look_now`, 12.8 s, answered in 16.5 s as before: the camera route, not `screen_text`. Rows 2 and 3 not run (same path).
+- Row 4 **PARTIAL**: assist key + typed "what does this say?" → `do:screen_text do=extract` (answer "I could not find a date, address, tracking number, phone number or link on this screen."); the mic's stray word this time was dropped (`entry listening end: drop`). "who is this from?" → `do:contact_number` (FAIL).
+- Row 5 **FAIL**: with a screenshot attached, "crop this to the top half" → `do:camera on=true` (turned Seeing on); "keep this for later" → `answer (look)`, no note.
+- screen-text row 5 **PARTIAL**: over the Wikipedia "Christmas" page, "pull out the details and what should I add to my calendar?" → an event card "Add "observed primarily", Fri 25 Dec" (the title is junk text from the page); I cancelled it.
+- screen-text row 7 **FAIL**: "Read my screen out loud" → `answer`, "I cannot read your screen out loud as I am a text-based assistant."
+- Rows 2, 4, 6, 8, 9, 10, 11, 12 not run (need Advanced Protection, the status-bar tile or widget, the Sidekick keyboard, banking apps, a day of battery).
