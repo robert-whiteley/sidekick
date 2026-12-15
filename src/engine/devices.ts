@@ -34,7 +34,9 @@ let lastInput: string | null = null;
 function usbCameras(): UsbCamera[] {
   if (!android) return [];
   try {
-    return SidekickNative.usbCameraList();
+    // A native build without this call (or a stand-in) answers undefined: no USB cameras.
+    const list = SidekickNative.usbCameraList() as UsbCamera[] | undefined;
+    return Array.isArray(list) ? list : [];
   } catch {
     return [];
   }
@@ -43,7 +45,7 @@ function usbCameras(): UsbCamera[] {
 function audio(): AudioDevices {
   if (!android) return iosAudio();
   try {
-    return SidekickNative.audioDevices();
+    return SidekickNative.audioDevices() ?? iosAudio();
   } catch {
     return iosAudio();
   }

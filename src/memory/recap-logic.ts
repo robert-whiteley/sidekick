@@ -198,6 +198,26 @@ Recap ${label}${about} in a few short points: what happened and was talked about
 export const RECAP_POINTER =
   'A recap tells what Sidekick saw, heard or was asked, so switch Listen or the live camera on to have more next time, or name a longer stretch such as this week.';
 
+/**
+ * What a recap says when the span asked for holds nothing (blind round 14 Dec, f-016): plainly that
+ * nothing was kept from it, then the nearest stretch that has something ([nearest]: when the
+ * closest kept moment was, null when nothing is kept at all) as the one to ask for, then how to
+ * have more next time. A recap of an empty span is never silent and never made up.
+ */
+export function emptyRecapText(
+  label: string,
+  about: string,
+  nearest: number | null,
+  now: number,
+): string {
+  const lead = `Nothing was kept${about} from ${label}.`;
+  if (nearest == null) return `${lead} ${RECAP_POINTER}`;
+  const day = new Date(nearest);
+  day.setHours(0, 0, 0, 0);
+  const near = spanLabel(day.getTime(), Math.min(day.getTime() + 86_400_000, now), now);
+  return `${lead} The nearest I have is ${near}: ask for a recap of that. ${RECAP_POINTER}`;
+}
+
 /** How a span is said in the answer's first line ("since 14:10", "on Tuesday 17 Nov"). */
 export function spanLabel(from: number, to: number, now: number): string {
   const d0 = new Date(now);

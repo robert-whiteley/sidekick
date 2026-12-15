@@ -85,7 +85,9 @@ export const SETTING_DETAIL: Record<string, string> = {
     'On (the default): every time Sidekick reads another app’s data (calendar, contacts, ' +
     'messages, photos, location) or uses another app (clock, maps, music, notes), a card names ' +
     'the app and what it will do, and you tap Allow, or Allow for this request to stop the ' +
-    'repeats until the request is done. Off: those go ahead without a card. Whatever the ' +
+    'repeats until the request is done. For a read, Always allow for this stops the card for ' +
+    'that data source until you remove it under Always allowed (turning this setting off or on ' +
+    'again clears them all). Off: those go ahead without a card. Whatever the ' +
     'setting, anything that sends or shares to a person (a message, an email, a call, the ' +
     'share sheet) or deletes something shows a card with the person and the exact content and ' +
     'photos, and waits for your tap; a routine can never send or delete. Every answer to a ' +

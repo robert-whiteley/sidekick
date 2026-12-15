@@ -162,7 +162,7 @@ function ToolApprovalCard({
           <Button
             key={a.id}
             variant={i === 0 ? 'filled' : a.id === 'deny' ? 'text' : 'outlined'}
-            title={a.label}
+            title={a.id === 'always' ? t('Always allow for this') : a.label}
             disabled={a.id !== 'deny' && !ready}
             accessibilityLabel={
               a.id !== 'deny' && !ready

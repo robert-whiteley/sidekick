@@ -274,7 +274,20 @@ export type GateInput = {
   grantedForRequest: boolean;
   /** A routine's run: no one is there to tap a card. */
   routine: boolean;
+  /** The person chose "Always allow for this" for this tool's data (reads only; settings.alwaysAllowReads). */
+  alwaysAllowed?: boolean;
 };
+
+/** The tools whose reads are always allowed: only a tool whose call is a read can be in the list. */
+export const canAlwaysAllow = (r: { risk: Risk; propose?: boolean; own?: boolean }): boolean =>
+  r.risk === 'read' && !r.propose && !r.own;
+
+/** A granted tool as the settings list names it. */
+export function grantLabel(tool: string): string {
+  const app = TOOL_RISK[tool]?.app;
+  const what = tool.replace(/_/g, ' ');
+  return app ? `${app}: ${what}` : what;
+}
 
 /**
  * The decision for one call, from its risk alone:
@@ -283,7 +296,8 @@ export type GateInput = {
  * - a call that creates or changes something kept (`propose`) asks every time as a proposal, also
  *   with the setting off, unless this request was allowed or a routine runs it;
  * - a tool with no target app is Sidekick's own and runs;
- * - the rest ask while the setting is on, unless already allowed for this request.
+ * - the rest ask while the setting is on, unless already allowed for this request, or (a read
+ *   only) the person chose "Always allow for this" for that tool.
  */
 export function gateFor(r: ToolRisk, o: GateInput): Gate {
   if (r.own) return 'run';
@@ -292,6 +306,7 @@ export function gateFor(r: ToolRisk, o: GateInput): Gate {
   // confirmed when it was made) is running.
   if (r.propose) return o.routine || o.grantedForRequest ? 'run' : 'ask';
   if (r.app === null) return 'run';
+  if (canAlwaysAllow(r) && o.alwaysAllowed) return 'run';
   if (!o.askBeforeApps || o.grantedForRequest || o.routine) return 'run';
   return 'ask';
 }
@@ -458,6 +473,8 @@ export function cardActions(
     : [
         allow,
         { id: 'request', label: 'Allow for this request' },
+        // Only a read can be allowed for good; changes, sends and deletes ask every time.
+        ...(canAlwaysAllow(r) ? [{ id: 'always', label: 'Always allow for this' }] : []),
         { id: 'deny', label: 'Don’t allow' },
       ];
 }
@@ -465,7 +482,7 @@ export function cardActions(
 /** The line in the record of what Sidekick did. */
 export function auditNote(
   r: ApprovalRequest,
-  decision: 'allowed' | 'allowed-request' | 'denied' | 'expired',
+  decision: 'allowed' | 'allowed-request' | 'allowed-always' | 'denied' | 'expired',
 ): string {
   const who = r.recipients.length ? ` to ${r.recipients.join(', ')}` : '';
   const files = r.attachments.length
@@ -474,6 +491,7 @@ export function auditNote(
   const verb = {
     allowed: 'Approved',
     'allowed-request': 'Approved for this request',
+    'allowed-always': 'Approved, and always allowed',
     denied: 'Not allowed',
     expired: 'No answer, so not done',
   }[decision];

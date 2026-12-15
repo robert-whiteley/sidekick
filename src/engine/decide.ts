@@ -97,10 +97,14 @@ export async function deletedKind(question: string): Promise<string | null> {
  * problem or asks for advice, true when it asks for that, null when the model's reply was not one
  * clear letter (the pick stands).
  */
-export async function askedForPick(question: string, d: Decision): Promise<boolean | null> {
+export async function askedForPick(
+  question: string,
+  d: Decision,
+  earlier?: { q: string; a: string },
+): Promise<boolean | null> {
   const line = pickedLine(d);
   if (!line) return null;
-  const { text } = await askLlm(askedPrompt(question, line), null, () => {}, {
+  const { text } = await askLlm(askedPrompt(question, line, earlier), null, () => {}, {
     system: ASKED_SYSTEM,
     // One letter.
     maxTokens: 2,
@@ -403,11 +407,12 @@ export async function decideRequest(
   }
   // A tool or a lookup runs only when the message asks the phone for it: a problem told, or advice
   // asked, with no request for that (an unasked reminder, a place lookup, directions) is answered
-  // in words. The model judges it (askedForPick), never the words. Not for a reply to the chat's
-  // last exchange or a card, nor with a photo, a file or a draft (their requests are about
-  // those), nor for the parts of a request in several (each is sorted alone again).
+  // in words. The model judges it (askedForPick), never the words. Not for a card, nor with a
+  // photo, a file or a draft (their requests are about those), nor for the parts of a request in
+  // several (each is sorted alone again). A reply to the chat's last exchange is checked too, with
+  // that exchange beside it: advice asked on after an answer ("what else could help?") is
+  // advice like a first ask.
   if (
-    !follow &&
     !r.several &&
     !opts.card &&
     !opts.draftOpen &&
@@ -416,7 +421,11 @@ export async function decideRequest(
     !opts.heard?.reply &&
     (r.decision.kind === 'lookup' || (r.decision.kind === 'do' && !r.decision.args))
   ) {
-    const asked = await askedForPick(question, r.decision).catch(() => null);
+    const asked = await askedForPick(
+      question,
+      r.decision,
+      follow ? opts.previous : undefined,
+    ).catch(() => null);
     if (asked === false) {
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;

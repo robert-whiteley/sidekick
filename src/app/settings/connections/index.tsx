@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import { readDeviceProfile } from '@/engine/device-profile';
 import { onIphone } from '@/engine/platform-text';
@@ -11,9 +12,11 @@ import { Page } from '@/features/settings/Page';
 import { st } from '@/features/settings/registry-text';
 import { SourcesSection } from '@/features/settings/SourcesSection';
 import { useSettings } from '@/features/settings/useSettings';
-import { ChoiceRow, NavRow, Row, Section } from '@/features/settings/ui';
+import { ChoiceRow, NavRow, Row, Section, styles } from '@/features/settings/ui';
 import { integrationAvailability } from '@/features/settings/connections-logic';
 import { AccessRow } from '@/features/settings/AccessRow';
+import { grantLabel } from '@/engine/approval-logic';
+import { AppText, TextButton } from '@/ui';
 import { t } from '@/i18n';
 
 export default function ConnectionsSettings() {
@@ -62,6 +65,29 @@ export default function ConnectionsSettings() {
           />
         )}
       </Section>
+      {settings.alwaysAllowReads.length ? (
+        <Section title="Always allowed">
+          <AppText variant="bodySmall" tone="muted">
+            {t('Read without a card each time. Remove one to be asked again.')}
+          </AppText>
+          {settings.alwaysAllowReads.map((tool) => (
+            <View key={tool} style={styles.itemRow}>
+              <AppText style={styles.flex} numberOfLines={1}>
+                {grantLabel(tool)}
+              </AppText>
+              <TextButton
+                title="Remove"
+                onPress={() =>
+                  set({ alwaysAllowReads: settings.alwaysAllowReads.filter((x) => x !== tool) })
+                }
+                accessibilityLabel={t('Ask again before reading {source}', {
+                  source: grantLabel(tool),
+                })}
+              />
+            </View>
+          ))}
+        </Section>
+      ) : null}
       <Section title="Apps Sidekick can use">
         {/* Health hides itself on Android while the build has no Health Connect permissions. */}
         {INTEGRATIONS.filter((i) => i.id !== 'health' || healthOffered()).map((i) => {

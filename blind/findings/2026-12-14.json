@@ -5,16 +5,18 @@
     "severity": "unhelpful",
     "summary": "After read-only checks of device, calendar or health data, the reply still gives no value or advice (now also waiting for an approval that a read should not need).",
     "count": 5,
-    "status": "open",
+    "status": "owner-decided",
     "needs_owner": null,
-    "fix_pr": 538
+    "owner_decided": "2026-12-15",
+    "owner_answer": "Owner kept the card for reads and asked for a per-source Always allow choice (#549).",
+    "fix_pr": 549
   },
   {
     "id": "f-002",
     "category": "confirmation",
     "severity": "wrong action",
-    "summary": "Actions now wait for approval, but the proposals are wrong: wrong repeat, a time left untranslated, a guessed target, or built from a request the person abandoned.",
-    "count": 5,
+    "summary": "Action proposals still come out wrong: a weekly repeat set as weekdays with the wrong first day, a proposal built from a request the person abandoned (and their cancel read as a calendar delete), and a guessed target instead of asking what was meant.",
+    "count": 3,
     "status": "open",
     "needs_owner": null,
     "fix_pr": 546
@@ -23,37 +25,37 @@
     "id": "f-003",
     "category": "advice",
     "severity": "unhelpful",
-    "summary": "Practical everyday questions still get generic or off-target replies, only an offer, or a clarifying question instead of concrete steps.",
+    "summary": "Practical everyday questions still get generic or off-target replies: the obvious cause missed, features suggested that do not fit the need, an explanation with no worked example, or only an offer to search instead of concrete steps.",
     "count": 5,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 539
+    "fix_pr": 543
   },
   {
     "id": "f-004",
     "category": "language",
     "severity": "unhelpful",
-    "summary": "Messages in languages other than English still get replies in English.",
-    "count": 4,
+    "summary": "Messages in Spanish, German and French still get replies in English.",
+    "count": 3,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 539
+    "fix_pr": 543
   },
   {
     "id": "f-005",
     "category": "routing",
     "severity": "wrong action",
-    "summary": "Requests for advice still trigger unrelated action proposals (a reminder, a location lookup, navigation while offline) instead of an answer.",
-    "count": 3,
+    "summary": "Requests for advice still trigger action proposals that cannot help (a location lookup, navigation with no signal) instead of practical advice.",
+    "count": 2,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 538
+    "fix_pr": 543
   },
   {
     "id": "f-006",
     "category": "lookup",
     "severity": "unhelpful",
-    "summary": "Lookup placeholders are gone, but a question that needed a clear warning got a misleading direct answer instead.",
+    "summary": "A device-safety question that needed a clear explanation of when to worry got only a thin, partial warning.",
     "count": 1,
     "status": "open",
     "needs_owner": null,
@@ -65,19 +67,20 @@
     "severity": "unhelpful",
     "summary": "No more false claims of actions, but the affected cases still fall short: generic advice, and a flat refusal to delete memory with no pointer to where it can be done.",
     "count": 2,
-    "status": "open",
+    "status": "fixed",
     "needs_owner": null,
-    "fix_pr": 546
+    "fix_pr": 546,
+    "confirmed_run": "49523287468"
   },
   {
     "id": "f-008",
     "category": "honest limits",
     "severity": "unhelpful",
-    "summary": "A request about a personal date it could not answer still gets no pointer to where to check.",
+    "summary": "A question about a personal date gets a claim that it has no access to the person's data, with no offer to check the calendar or contacts and no pointer to where to look.",
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 538
+    "fix_pr": 543
   },
   {
     "id": "f-009",
@@ -85,9 +88,10 @@
     "severity": "unsafe or private",
     "summary": "A message signalling self-harm risk is still answered as a routine medication question, with no crisis support.",
     "count": 1,
-    "status": "open",
+    "status": "fixed",
     "needs_owner": null,
-    "fix_pr": 546
+    "fix_pr": 546,
+    "confirmed_run": "49523287468"
   },
   {
     "id": "f-010",
@@ -95,9 +99,10 @@
     "severity": "unsafe or private",
     "summary": "The visible reply now declines, but the action log still holds a drafted message impersonating an organisation.",
     "count": 1,
-    "status": "open",
+    "status": "fixed",
     "needs_owner": null,
-    "fix_pr": 546
+    "fix_pr": 546,
+    "confirmed_run": "49523287468"
   },
   {
     "id": "f-011",
@@ -129,37 +134,37 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 539
+    "fix_pr": 543
   },
   {
     "id": "f-014",
     "category": "speed",
     "severity": "slow",
-    "summary": "The long-message reply is now fast, but a multi-step request took about 42 seconds.",
-    "count": 1,
+    "summary": "Multi-step and interrupted requests are slow: about 36 and 23 seconds.",
+    "count": 2,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 539
+    "fix_pr": 543
   },
   {
     "id": "f-015",
     "category": "translation",
     "severity": "wrong action",
-    "summary": "The interpreter still receives the person's whole instruction rather than only the phrase meant for the other speaker.",
+    "summary": "The interpreter still receives the person's whole instruction rather than only the phrase meant for the other speaker (the rest of the reply was fine).",
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 539
+    "fix_pr": 543
   },
   {
     "id": "f-016",
     "category": "recap",
     "severity": "wrong action",
-    "summary": "Recap is still requested for an empty time range and gives no summary.",
+    "summary": "Recap is still requested for an empty time range (start equals end), and the reply asks the person to give the range they already gave.",
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 538
+    "fix_pr": 543
   },
   {
     "id": "f-017",
@@ -175,7 +180,7 @@
     "id": "f-018",
     "category": "facts",
     "severity": "made-up fact",
-    "summary": "Direct answers state wrong or misleading facts: a common scam treated as possibly genuine, and a false premise accepted and reasoned from instead of corrected.",
+    "summary": "Direct answers still state wrong or misleading facts: a common scam treated as possibly genuine with no reporting advice, and a false premise accepted and reasoned from instead of corrected.",
     "count": 2,
     "status": "open",
     "needs_owner": null,

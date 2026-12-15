@@ -22,6 +22,11 @@ const table: Record<string, string> = {
   Advanced: '詳細設定',
   'Alarms and timers: Set alarms and timers': 'アラームとタイマー: アラームとタイマーを設定',
   'Also save photos I take to the phone’s gallery': '撮った写真をスマホのギャラリーにも保存',
+  'Always allow for this': 'これは常に許可',
+  'Always allowed': '常に許可',
+  'Read without a card each time. Remove one to be asked again.':
+    '毎回カードなしで読み取ります。削除すると、再び確認されます。',
+  'Ask again before reading {source}': '{source} を読む前に再度確認する',
   'Always keep free for the phone': 'スマホ用に常に空けておく容量',
   'Answer calls by voice': '声で電話に出る',
   'App lock': 'アプリのロック',

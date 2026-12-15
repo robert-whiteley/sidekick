@@ -23,6 +23,11 @@ const table: Record<string, string> = {
   'Alarms and timers: Set alarms and timers': 'Sveglie e timer: Imposta sveglie e timer',
   'Also save photos I take to the phone’s gallery':
     'Salva le foto che scatto anche nella galleria del telefono',
+  'Always allow for this': 'Consenti sempre per questo',
+  'Always allowed': 'Sempre consentito',
+  'Read without a card each time. Remove one to be asked again.':
+    'Letto senza scheda ogni volta. Rimuovine uno per essere interpellato di nuovo.',
+  'Ask again before reading {source}': 'Chiedi di nuovo prima di leggere {source}',
   'Always keep free for the phone': 'Lascia sempre libero per il telefono',
   'Answer calls by voice': 'Rispondi alle chiamate con la voce',
   'App lock': 'Blocco app',

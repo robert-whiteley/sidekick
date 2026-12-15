@@ -180,6 +180,8 @@ export type Settings = {
   actionSend: 'countdown' | 'instant' | 'ask';
   /** Ask before using other apps (approvals.ts). Sending, sharing and deleting always ask. */
   askBeforeApps: boolean;
+  /** Tools whose reads the person chose to always allow ("Always allow for this" on the card). Cleared when the setting above changes. */
+  alwaysAllowReads: string[];
   /** Read a draft aloud before it sends and listen for yes / no / changes (null = 'voice'). */
   readBack: ReadBackMode | null;
   /** Driving / walking: spoken answers, read-back, bigger buttons (null = 'auto': car or walk mode). */
@@ -293,6 +295,7 @@ export const DEFAULTS: Settings = {
   quickFixes: true,
   actionSend: 'countdown',
   askBeforeApps: true,
+  alwaysAllowReads: [],
   readBack: null,
   handsFree: null,
   readIncoming: null,
@@ -387,6 +390,9 @@ export function setSettingsChangeHook(h: ((before: Settings, after: Settings) =>
 
 export function updateSettings(patch: Partial<Settings>): Settings {
   const before = getSettings();
+  // Turning "Ask before using other apps" off or on again starts the grants over.
+  if (patch.askBeforeApps !== undefined && patch.askBeforeApps !== before.askBeforeApps)
+    patch = { alwaysAllowReads: [], ...patch };
   cache = { ...before, ...patch };
   const toSave: Partial<Settings> = { ...cache };
   for (const k of NOT_SAVED) delete toSave[k];

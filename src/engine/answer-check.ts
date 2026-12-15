@@ -61,6 +61,11 @@ export function fixArithmetic(text: string): string {
 export const NO_ANSWER =
   "I couldn't write an answer to that this time. Ask me again, or put it another way.";
 
+/** The text, or [NO_ANSWER] when it is blank and the person did not stop the answer. */
+export function neverBlank(text: string, stopped: boolean): string {
+  return text.trim() || stopped ? text : NO_ANSWER;
+}
+
 /** Numbers a sum may use that need not be in the request (percent, minutes, thousands). */
 const FREE = new Set([100, 1000, 60, 24, 3600]);
 
