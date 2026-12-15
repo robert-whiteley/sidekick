@@ -256,6 +256,8 @@ export const ASKED_SYSTEM =
   'that the phone answers that way).\n' +
   'B: it does not; it describes a situation, a feeling or a problem, or asks for advice, ideas ' +
   'or an opinion, which is answered in words.\n' +
+  'An earlier exchange may come first: a message that accepts or repeats what it offered asks ' +
+  'for that (A); one that carries on talking about the problem or asks for more advice is B.\n' +
   'One letter.\n\n' +
   (
     [
@@ -302,8 +304,8 @@ export function pickedLine(d: Decision): string | null {
 
 const LOOKUP_LINE = 'lookup: needs facts from the internet that I may not know or that change';
 
-export const askedPrompt = (message: string, chosen: string) =>
-  askedCase(message.length > 300 ? `${message.slice(0, 300)}…` : message, chosen);
+export const askedPrompt = (message: string, chosen: string, earlier?: { q: string; a: string }) =>
+  `${earlier ? `Earlier: "${earlier.q.slice(0, 120)}" answered "${earlier.a.slice(0, 160)}"\n` : ''}${askedCase(message.length > 300 ? `${message.slice(0, 300)}…` : message, chosen)}`;
 
 /** The check's letter: true when the message asks for the pick, false when not, null when unread. */
 export function parseAsked(text: string): boolean | null {

@@ -844,6 +844,43 @@ const APP: [
 // Triggers on a notification, receipts to rows and the user's own mailbox (14 Dec). Near misses
 // are a file made from photos (save_as), a one-off reminder, a question about the picture and
 // mail the app cannot reach (a mailbox not connected is answered, not routed).
+// Made up (blind round 14 Dec, second pass): a problem told or advice asked is answered in words,
+// also when it comes after an answer in the chat; near misses are plain commands that stay tools.
+const SLEEP = {
+  q: 'I wake up at four every night and cannot get back to sleep',
+  a: 'A fixed bedtime, a dark cool room and no screens in the hour before bed often help.',
+};
+const BLIND2: [string, string, string[], { prev?: { q: string; a: string } }?][] = [
+  [
+    'b2-adv-bike',
+    'My bike chain keeps slipping when I pedal hard, what should I check?',
+    ['answer'],
+  ],
+  [
+    'b2-adv-wifi',
+    'The Wi-Fi in my back bedroom is hopeless, any way to make it better?',
+    ['answer'],
+  ],
+  ['b2-adv-plant', 'My basil goes limp every week, am I overwatering it?', ['answer']],
+  ['b2-adv-neck', 'I get a stiff neck from working at my laptop all day', ['answer']],
+  ['b2-adv-late', 'I always leave the house ten minutes later than I mean to', ['answer']],
+  [
+    'b2-adv-way',
+    'What is the best way to learn the guitar as an adult with little free time?',
+    ['answer'],
+  ],
+  ['b2-adv-more', 'What else could I try?', ['answer'], { prev: SLEEP }],
+  ['b2-adv-why', 'But why does it happen at that hour?', ['answer'], { prev: SLEEP }],
+  ['b2-cmd-alarm', 'Set an alarm for a quarter to seven tomorrow', ['do:alarm']],
+  ['b2-cmd-rem', 'Remind me to ring the vet at five this afternoon', ['do:reminder']],
+  ['b2-cmd-storage', 'How much room is left on my phone?', ['do:phone_info']],
+  [
+    'b2-cmd-yes',
+    'Yes, please do that',
+    ['do:reminder'],
+    { prev: { q: 'I keep forgetting my pills', a: 'Shall I set a daily reminder for them?' } },
+  ],
+];
 const NEW_FEATURES: [
   string,
   string,
@@ -1614,6 +1651,7 @@ const ITEMS: Item[] = [
   ...APP.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...CONNECT.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...NEW_FEATURES.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
+  ...BLIND2.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...FOLLOW.map(([id, q, prev, want]) => ({
     id,
     q,

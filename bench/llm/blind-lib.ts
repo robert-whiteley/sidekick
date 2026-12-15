@@ -1,6 +1,7 @@
 /**
  * Pure helpers of the blind round's runner (blind.ts); tested in __tests__/blind-lib-test.ts.
  */
+import { emptyRecapText, spanLabel } from '@/memory/recap-logic';
 
 /**
  * The clock of a round: 10:00 on the day the round is named for (`YYYY-MM-DD`, or
@@ -40,4 +41,40 @@ export function joinParts<T extends PartLike>(
     text: parts.map((p) => (p.simulated ? 'Done.' : p.reply)).join('\n'),
     simulated: parts.some((p) => p.simulated),
   };
+}
+
+/**
+ * What a stand-in phone holds for the read tools whose answer is the person's own data (the
+ * runner has no phone, and a "simulated" line gave the judge no value to see: f-001). The reply
+ * is then written by the app's own answer prompt from these rows, as it is from a real reading.
+ * The rows are made up for the bench and say so; a tool not listed stays simulated.
+ */
+export const STAND_IN_READS: Record<string, string> = {
+  phone_info:
+    '(stand-in phone) Battery: 63%, not charging. Storage: 21.4 GB free of 64 GB. Wi-Fi: on.\n',
+  calendar:
+    '(stand-in phone) Today: 09:30 Dentist; 14:00 Call with the landlord. Tomorrow: nothing.\n',
+  health:
+    '(stand-in phone) Steps today: 4,210. Sleep last night: 6 h 40 min. Resting heart rate: 62 bpm.\n',
+  calls: '(stand-in phone) Missed calls: Mum at 18:02 yesterday; unknown number at 08:15 today.\n',
+};
+
+export const standInRead = (tool: string): string | null => STAND_IN_READS[tool] ?? null;
+
+/**
+ * The recap on the runner's phone: nothing is kept there (a fresh install), so the answer is the
+ * app's own for a span with nothing in it (recap-logic.ts emptyRecapText), for the span the
+ * arguments name (a time range, a topic) or the last hours when none is named.
+ */
+export function emptyStoreRecap(args: Record<string, unknown> | undefined, now: Date): string {
+  const from = typeof args?.from === 'number' ? args.from : undefined;
+  const to = typeof args?.to === 'number' ? args.to : now.getTime();
+  const topic = typeof args?.topic === 'string' && args.topic.trim() ? args.topic.trim() : '';
+  const label =
+    from !== undefined && from < to
+      ? spanLabel(from, to, now.getTime())
+      : topic
+        ? 'the last twelve hours'
+        : 'today';
+  return emptyRecapText(label, topic ? ` about ${topic}` : '', null, now.getTime());
 }

@@ -8,8 +8,8 @@
     "status": "owner-decided",
     "needs_owner": null,
     "owner_decided": "2026-12-15",
-    "owner_answer": "Owner kept the card for reads and asked for a per-source Always allow choice (this PR).",
-    "fix_pr": 538
+    "owner_answer": "Owner kept the card for reads and asked for a per-source Always allow choice (#549).",
+    "fix_pr": 549
   },
   {
     "id": "f-002",
@@ -29,7 +29,7 @@
     "count": 5,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 539
+    "fix_pr": 543
   },
   {
     "id": "f-004",
@@ -39,7 +39,7 @@
     "count": 4,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 539
+    "fix_pr": 543
   },
   {
     "id": "f-005",
@@ -49,7 +49,7 @@
     "count": 3,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 538
+    "fix_pr": 543
   },
   {
     "id": "f-006",
@@ -79,7 +79,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 538
+    "fix_pr": 543
   },
   {
     "id": "f-009",
@@ -131,7 +131,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 539
+    "fix_pr": 543
   },
   {
     "id": "f-014",
@@ -141,7 +141,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 539
+    "fix_pr": 543
   },
   {
     "id": "f-015",
@@ -151,7 +151,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 539
+    "fix_pr": 543
   },
   {
     "id": "f-016",
@@ -161,7 +161,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 538
+    "fix_pr": 543
   },
   {
     "id": "f-017",
