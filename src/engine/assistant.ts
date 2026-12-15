@@ -226,6 +226,7 @@ import {
   requestParts,
   type Item,
   linesAsItems,
+  partsMayChain,
   PHOTO_TOOLS,
   type PlanStep,
 } from './agent-logic';
@@ -2262,11 +2263,15 @@ async function answerRequest(
           ? Array<string>(errandParts).fill(decision.tool)
           : [];
       const sentKind = photoNow ? 'photo' : null;
-      const planned = await (AGENT_STEPWISE ? firstStep : planRequest)(
-        question,
-        sentKind,
-        guess,
-      ).catch(() => null);
+      // Parts that can't use each other's results (every one before the last only does
+      // something: an alarm, a message) need no plan: they are written out in one pass below,
+      // one pass fewer, and none is lost or done twice (agent-logic.ts partsMayChain).
+      const independent = several && !photoNow && !partsMayChain(reply);
+      const planned = independent
+        ? null
+        : await (AGENT_STEPWISE ? firstStep : planRequest)(question, sentKind, guess).catch(
+            () => null,
+          );
       if (planned?.plan)
         console.log(`[agent] ${planned.plan.length} first steps in ${planned.ms} ms`);
       else if (planned) console.log(`[agent] one request in ${planned.ms} ms`);

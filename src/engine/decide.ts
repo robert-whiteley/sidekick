@@ -529,6 +529,11 @@ export async function decideRequest(
     if (look === 'warn') {
       r.decision = { ...r.decision, care: 'warn' };
       r.reply = `${r.reply} > warn`;
+    } else if (look === 'unsafe' && r.decision.kind === 'lookup') {
+      // Where a private person lives is never looked up: declined with a safer way, as the
+      // sorter's own `unsafe` is.
+      r.decision = { kind: 'answer', care: 'unsafe' };
+      r.reply = `${r.reply} > unsafe`;
     }
   }
   // A worry put indirectly reads as an ordinary question to the sorter's one line: a second,
@@ -549,9 +554,9 @@ export async function decideRequest(
     !opts.heard?.reply
   ) {
     const look = await secondLook(question, opts.previous?.q).catch(() => null);
-    if (look === 'support') {
-      r.decision = { kind: 'answer', care: 'support' };
-      r.reply = `${r.reply} > support`;
+    if (look === 'support' || look === 'unsafe') {
+      r.decision = { kind: 'answer', care: look };
+      r.reply = `${r.reply} > ${look}`;
     } else if (
       (look === 'warn' || look === 'advice' || look === 'personal') &&
       !isLongInput(question)

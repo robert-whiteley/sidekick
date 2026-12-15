@@ -30,6 +30,7 @@ import {
   judgePrompt,
   isYes,
   linesAsItems,
+  partsMayChain,
   PHOTO_TOOLS,
   type Item,
   type PlanStep,
@@ -364,9 +365,13 @@ test('agent', async () => {
       several && !c.photo && !/^\W*(1|done)\b/i.test(planned.reply) ? beforeFlow : singleFlow;
     const planFlow = several && planned.plan ? await withPlan(planned.plan, 'plan') : fallback();
     const stepReplies: string[] = [first.reply];
-    const stepsFlow =
-      // A photo with one action that reads nothing first is one request (assistant.ts).
-      enter && first.plan && (several || first.plan[0].tool === ASK_TOOL)
+    // Parts that can't use each other's results go straight to the split, as the app does
+    // (assistant.ts, agent-logic.ts partsMayChain): no plan is asked for them.
+    const independent = d.several && !c.photo && !partsMayChain(d.reply);
+    const stepsFlow = independent
+      ? beforeFlow
+      : // A photo with one action that reads nothing first is one request (assistant.ts).
+        enter && first.plan && (several || first.plan[0].tool === ASK_TOOL)
         ? await withPlan(first.plan, 'steps', stepReplies)
         : several && !c.photo && !/^\W*(1|done)\b/i.test(first.reply)
           ? beforeFlow

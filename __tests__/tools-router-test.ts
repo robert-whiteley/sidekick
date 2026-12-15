@@ -50,9 +50,11 @@ jest.mock('@/engine/actions', () => ({
 const mockHasNumber = jest.fn(async (_n: string) => false);
 jest.mock('@/memory/sources', () => ({ hasContactNumber: (n: string) => mockHasNumber(n) }));
 jest.mock('@/integrations/share', () => ({ resolveAttach: jest.fn() }));
+const mockContactNames: string[] = [];
 jest.mock('@/integrations/contacts', () => ({
   findContact: jest.fn(async () => null),
   findContacts: jest.fn(async () => []),
+  contactNameList: async () => mockContactNames,
 }));
 // The approval gate is tested in approval-test.ts; here it lets every call through unless asked.
 jest.mock('@/engine/approvals', () => ({
@@ -520,6 +522,24 @@ describe('running a tool', () => {
       await runTool('navigate', { destination: 'Bath station' }, 'q', quiet, NOW);
       expect(confirmHome).toHaveBeenCalledTimes(1);
       expect(gateTool).toHaveBeenCalledTimes(1);
+    });
+    it('directions to a place that names one of the contacts ask on the home card', async () => {
+      mockContactNames.splice(0, mockContactNames.length, 'Ollie Brand', 'Wren Ito');
+      jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
+      // The model left home_of empty: the contact named in the place is enough.
+      await runTool('navigate', { destination: "Ollie's flat" }, 'q', quiet, NOW);
+      expect(confirmHome).toHaveBeenCalledWith('Ollie', "Ollie's flat");
+      expect(gateTool).not.toHaveBeenCalled();
+      // A place that names nobody in the contacts: the usual gate, no home card.
+      await runTool('navigate', { destination: 'the bus depot' }, 'q', quiet, NOW);
+      expect(confirmHome).toHaveBeenCalledTimes(1);
+      // A search is not directions: only the model's home_of brings the card there.
+      jest
+        .requireMock('@/integrations/extras')
+        .runExtra.mockResolvedValue({ kind: 'reply', text: 'ok' });
+      await runTool('app_search', { app: 'maps', query: 'Wren Ito' }, 'q', quiet, NOW);
+      expect(confirmHome).toHaveBeenCalledTimes(1);
+      mockContactNames.length = 0;
     });
   });
   describe('a read-only tool cannot have acted', () => {

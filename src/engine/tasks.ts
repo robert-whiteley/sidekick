@@ -150,8 +150,15 @@ function post(
   kind: TaskPost['kind'],
   line: string,
   text: string,
-  extra: { answer?: unknown; failed?: boolean; sources?: TaskPost['sources'] } = {},
+  extra: {
+    answer?: unknown;
+    failed?: boolean;
+    sources?: TaskPost['sources'];
+    /** No notification for this post (one part's result: the task's end notifies). */
+    quiet?: boolean;
+  } = {},
 ) {
+  const { quiet, ...shown } = extra;
   const p: TaskPost = {
     id: `${task.id}:${kind}:${++seq}`,
     taskId: task.id,
@@ -159,12 +166,12 @@ function post(
     kind,
     line,
     text,
-    ...extra,
+    ...shown,
     at: clock(),
   };
   posters.forEach((l) => l(p));
   // Away from the app: a notification, if asked for (tasks-notify.ts). Never while it is open.
-  void notifyTask(task, kind, !!extra.failed);
+  if (!quiet) void notifyTask(task, kind, !!extra.failed);
 }
 
 /** The measured times, recorded as steps end (the Pixel's own, never sent anywhere). */
@@ -435,6 +442,8 @@ async function runTask(id: string): Promise<void> {
   const lastBegin = { at: 0 };
   let plannerMs = 0;
   let needsPosted = false;
+  /** Steps whose own result is already in the chat (a card, or one part's result). */
+  const shownSteps = new Set<number>();
   const cur = () => taskById(id)!;
   const outcomes = await runPlan<unknown>(first.plan, {
     sent,
@@ -483,6 +492,13 @@ async function runTask(id: string): Promise<void> {
     failed: (_s, e) => console.log(`[task] a step failed: ${errorLabel(e)}`),
     end: (o: StepOutcome<unknown>) => {
       const ms = clock() - lastBegin.at;
+      // A draft the step wrote (a message, an email, an event) waits for the user's tap as a
+      // card does: the count of cards asked for rises only for a permission card
+      // (continue-request.ts), so a step that drafted read as done, its draft was never put in
+      // the chat and the task did not wait for it (Pixel 5, 15 Dec: a request in three parts
+      // showed only its first part's card).
+      const drafted = (o.raw?.[0] as { draftId?: string } | undefined)?.draftId;
+      if (o.state === 'done' && drafted && h.draftOpen(drafted)) o.state = 'waiting';
       const mark: TaskStep['state'] =
         o.state === 'done'
           ? 'done'
@@ -524,6 +540,7 @@ async function runTask(id: string): Promise<void> {
         update(id, { needs: text.split('\n')[0].slice(0, 120) });
         // A draft is drawn by its own card under the line; a permission is the card (tagged) itself.
         needsPosted = true;
+        shownSteps.add(o.n);
         post(
           cur(),
           'needs',
@@ -533,6 +550,15 @@ async function runTask(id: string): Promise<void> {
             answer: raw,
           },
         );
+      }
+      // One part of a request that held several things (multi.ts): its result goes in the chat
+      // as it ends, as if it had been asked alone, so a question's answer is neither held back
+      // until the last part nor lost behind a draft still waiting (the task's line said only
+      // "Draft ready", and the answer to the question after the message was never shown).
+      const said = (o.result?.text ?? '').trim();
+      if (o.step.tool === PART_TOOL && o.state === 'done' && said) {
+        shownSteps.add(o.n);
+        post(cur(), 'result', t('Done'), said, { answer: o.raw?.[0], quiet: true });
       }
     },
     exec: async (step, request, input) => {
@@ -598,23 +624,29 @@ async function runTask(id: string): Promise<void> {
     posted: true,
   });
   const lastDone = [...outcomes].reverse().find((o) => o.state === 'done' || o.state === 'waiting');
+  // "Draft ready" stands for the end only when the draft is the last thing done: an answer after
+  // it is still shown under the line.
   const ending = endingOf(
     lastDone ? { tool: lastDone.step.tool, text: lastDone.result?.text ?? '' } : null,
     (tool) => toolByName(tool)?.kind === 'action',
-    open.length > 0,
+    open.length > 0 && lastDone?.state === 'waiting',
   );
   const web = (lastDone?.raw?.[0] as { web?: { title?: string; url?: string }[] } | undefined)?.web;
   const sources = web?.flatMap((w) => (w.url ? [{ title: w.title ?? w.url, url: w.url }] : []));
   if (sources?.length) update(id, { sources });
-  // A draft already drawn in the chat is not said twice.
-  if (failed || !needsPosted || ending.content)
+  // A draft already drawn in the chat, or a part's result already shown, is not said twice; the
+  // end is still notified when nothing more is posted.
+  const lastShown = !!lastDone && shownSteps.has(lastDone.n);
+  const content = lastShown ? '' : ending.content;
+  if (failed || (!needsPosted && !shownSteps.size) || content)
     post(
       cur(),
       'result',
       failed ? t('A step did not work') : needsPosted ? t('Done') : ending.line,
-      ending.content,
+      content,
       { failed, sources },
     );
+  else if (!needsPosted) void notifyTask(cur(), 'result', false);
   if (open.length) watchDrafts();
 }
 
