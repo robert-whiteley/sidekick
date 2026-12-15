@@ -3498,7 +3498,7 @@ requirements:
     device: 'docs/retest/agent-general.md: 1. any phone, Online on'
     note: '14 Dec (PR #508): a planned links step runs once per errand when the request names more than one (splitErrand, runPlan), so ev-trip and shop-and-recipe no longer lose a part; agent bench errands 4/4 against main 1/4 (test: __tests__/agent-test.ts). Earlier: New catalog tool links (kind: restaurant, hotel, event, shopping, service, takeaway, parking, charging, recipe, film) and trip by train or coach. Calls, messages, email, calendar adds, translation, currency and weather stay their own tools.'
   - id: app-search-more-sources
-    req: 'Web search uses every keyless, free, commercially usable source: DuckDuckGo instant answers and its results page, Wikipedia (also in the language of the place), Wikidata figures (attendance, population, visitors), GDELT for news, and the top result pages themselves; never Google results; when nothing usable is found, a Search Google in your browser link and an honest note that the app cannot read those results back'
+    req: 'Web search uses every keyless, free, commercially usable source: DuckDuckGo instant answers (the API, never its results pages), Wikipedia (also in the language of the place), Wikidata figures (attendance, population, visitors), GDELT for news, and the pages those sources name; never the results page of a search engine; when nothing usable is found, a Search Google in your browser link and an honest note that the app cannot read those results back'
     source: '2026-12-10 (owner)'
     kind: app
     status: needs-device
@@ -3508,7 +3508,7 @@ requirements:
       - 'test: __tests__/sources-test.ts'
       - 'file: src/content/legal.ts'
     device: 'docs/retest/agent-general.md: 2. a Pixel on Wi-Fi, Online on'
-    note: 'New hosts for the owner to approve: html.duckduckgo.com, www.wikidata.org, and the language editions of Wikipedia (de, fr, es, ...). Privacy policy, PRIVACY.md, data-safety and notices updated. GDELT and DuckDuckGo instant answers were already wired.'
+    note: 'New hosts for the owner to approve: www.wikidata.org, and the language editions of Wikipedia (de, fr, es, ...). Privacy policy, PRIVACY.md, data-safety and notices updated. GDELT and DuckDuckGo instant answers were already wired. 15 Dec: the DuckDuckGo html and lite results pages were first read here and then removed (the owner does not want search results pages scraped; ADR 16); the visible in-app browser is the way to search further.'
   - id: app-agent-multi-leg
     req: 'A multi-leg errand ("quickest way to the Nuremberg market from here right now") is carried through every leg: to the departure airport, a Flights link for the right day, the transfer from the destination airport; the loop does not stop after one leg'
     source: '2026-12-10 (owner)'
@@ -3594,7 +3594,7 @@ requirements:
     device: 'docs/retest/agent-general.md: 9. a Pixel, Online on'
     note: 'Replaces the bare "I could not find anything online. Try other words."'
   - id: app-search-engine-google-only
-    req: 'There is no search-engine setting: links that open a search in the browser are always Google. The app own lookups read the DuckDuckGo Instant Answer API and DuckDuckGo results page invisibly (Google has no free keyless API), described simply in the privacy policy; no user-facing source choice'
+    req: 'There is no search-engine setting: links that open a search in the browser are always Google. The app own lookups read the DuckDuckGo Instant Answer API invisibly (never a results page) (Google has no free keyless API), described simply in the privacy policy; no user-facing source choice'
     source: '2026-12-10 (owner phone test)'
     kind: app
     status: needs-device
@@ -5099,3 +5099,33 @@ requirements:
       - 'file: bench/llm/blind.ts'
       - 'file: bench/llm/blind-lib.ts'
     note: 'f-019: the app has MET Norway behind one tap; the runner said only "no forecast source". f-017: travel disruption needs the operator''s live data, which the app does not have; the honest pointer is the right reply with Online off.'
+  - id: app-web-search-window-1215
+    req: 'Real web search the legitimate way: Sidekick offers "Search the web", which slides up a private in-app browser on the search for the question; the app never reads a search engine results page; when the person opens a result Sidekick reads that page and answers the original question with the link; an "Ask Sidekick about this page" button asks about any other page'
+    source: '2026-12-15 (owner: web search for the app, no paid API, nothing against Google or DuckDuckGo terms)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/browser-logic-test.ts'
+      - 'test: __tests__/browser-screen-test.tsx'
+      - 'test: __tests__/browser-handoff-test.ts'
+      - 'test: __tests__/ask-screen-test.tsx'
+      - 'file: src/features/browser/BrowserScreen.tsx'
+      - 'file: src/web/browser-logic.ts'
+      - 'doc: docs/decisions/0016-search-in-a-browser-the-person-drives.md'
+      - 'doc: docs/retest/web-search-h2h-1215.md'
+    device: 'docs/retest/feat-in-app-browser-1215.md: 1, 2, 3, 4, 5, 6, 7, 8, 9'
+    note: 'Needs a native rebuild (react-native-webview 14.0.1, MIT). The chat sends the question with the page attached at once (the typed path, not a spoken one). The setting "Search engine for opened searches" was removed on 10 Dec (ADR 14), so the window opens on Google. No prompt changes.'
+  - id: app-open-reference-sources-1215
+    req: 'Questions people routinely look up about packaged food (calories, ingredients, allergens, a typed barcode), a medicine (side effects, dose, uses, interactions) or a recall are answered from free, keyless open sources whose terms allow app and commercial use (Open Food Facts, openFDA), shown first with their licence and a link; only the subject words or a valid barcode are sent; sources whose terms do not allow it are left out with the reason recorded'
+    source: '2026-12-15 (owner: find Wikipedia-like open sources for what people routinely search, check each licence on its own site, integrate what is allowed and test it)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/reference-test.ts'
+      - 'test: __tests__/no-network-test.ts'
+      - 'file: src/web/reference-logic.ts'
+      - 'file: src/web/lookup.ts'
+      - 'file: scripts/open-sources/smoke.ts'
+      - 'file: docs/research/integrations-strategy.md'
+    device: 'docs/retest/feat-open-sources-1215.md: 1, 2, 3, 4, 5, 6, 7'
+    note: 'Kept: Open Food Facts (ODbL), openFDA (CC0, keyless 1,000 a day per IP). Dropped with evidence: Open Library, REST Countries, Free Dictionary API, Nominatim, Photon, Overpass, Hacker News. No prompt changes: routed inside the existing web lookup by the question, so no bench. Live smoke runs in .github/workflows/open-sources-smoke.yml.'

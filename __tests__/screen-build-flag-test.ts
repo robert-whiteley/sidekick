@@ -45,6 +45,12 @@ describe('the build flag', () => {
     expect(plugin.flagOn({ SIDEKICK_A11Y: '1' })).toBe(true);
   });
 
+  it('SIDEKICK_FORMS=1 implies it, and only exactly 1', () => {
+    expect(plugin.flagOn({ SIDEKICK_FORMS: '1' })).toBe(true);
+    expect(plugin.flagOn({ SIDEKICK_FORMS: '0' })).toBe(false);
+    expect(plugin.flagOn({ SIDEKICK_FORMS: 'true' })).toBe(false);
+  });
+
   it('the production manifest (flag off) has no accessibility service', () => {
     const m = plugin.applyScreenService(manifest(), plugin.flagOn({}));
     expect(names(m)).toEqual(['dev.sidekick.engine.AskTileService']);
@@ -106,7 +112,8 @@ describe('store builds never turn it on', () => {
     const release = read('.github/workflows/release.yml');
     expect(release).not.toMatch(/SIDEKICK_A11Y:\s*['"]?1/);
     expect(release).not.toMatch(/SIDEKICK_A11Y=1/);
-    expect(release).toMatch(/SIDEKICK_A11Y:\s*['"]0['"]/);
+    // Off unless the internal-only `forms` input is set (__tests__/forms-build-flag-test.ts).
+    expect(release).toMatch(/SIDEKICK_A11Y:\s*\$\{\{ inputs\.forms == true && '1' \|\| '0' \}\}/);
     const eas = JSON.parse(read('eas.json'));
     expect(JSON.stringify(eas.build.production)).not.toContain('SIDEKICK_A11Y');
     expect(JSON.stringify(eas.build.preview)).not.toContain('SIDEKICK_A11Y');

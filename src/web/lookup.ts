@@ -18,19 +18,9 @@ import {
   wikipediaTitle,
 } from './research-logic';
 import {
-  duckDuckGoHtmlUrl,
-  duckDuckGoLiteUrl,
-  hasOperators,
-  isDuckDuckGoCheck,
-  nextPageForm,
-  parseDuckDuckGoLite,
-  type SearchFilters,
-  withoutOperators,
   langOfQuery,
   gdeltSpan,
-  rankResults,
   searchFilters,
-  parseDuckDuckGoHtml,
   parseWikidata,
   wikidataIdsUrl,
   wikidataUrl,
@@ -87,6 +77,7 @@ import {
 } from './news-logic';
 import { type Fetch, type PrivateInit, privateFetch } from './net';
 import { politeFetch, wikimedia } from './rate-limit';
+import { parseReference, referenceAsk, referenceUrls } from './reference-logic';
 import { netCounts, onServerReachedAgain } from './reachability';
 
 export type { WebSource };
@@ -161,8 +152,6 @@ export async function fetchText(
   timeoutMs = LOOKUP_TIMEOUT_MS,
   doFetch?: Fetch,
   accept = 'application/rss+xml, application/atom+xml, application/xml, text/xml',
-  /** A form body (the next results page): the request is then a POST. */
-  form?: string,
 ): Promise<string | null> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
@@ -172,10 +161,7 @@ export async function fetchText(
       url,
       {
         signal: ctl.signal,
-        headers: form
-          ? { Accept: accept, 'Content-Type': 'application/x-www-form-urlencoded' }
-          : { Accept: accept },
-        ...(form ? { method: 'POST', body: form } : {}),
+        headers: { Accept: accept },
       },
       { deadline: Date.now() + timeoutMs - REQUEST_ROOM_MS },
     );
@@ -214,67 +200,12 @@ export type SearchOptions = {
 export type Getters = {
   json: (url: string, timeoutMs?: number) => Promise<unknown>;
   text: (url: string) => Promise<string | null>;
-  /** A results page (DuckDuckGo's); the feed getter when not given. */
-  html?: (url: string) => Promise<string | null>;
-  /** The next results page: the form's address and body (sources-logic nextPageForm). */
-  post?: (url: string, body: string) => Promise<string | null>;
 };
 
 const defaultGetters: Getters = {
   json: (u, t) => fetchJson(u, t),
   text: (u) => fetchText(u),
-  html: (u) => fetchText(u, HTML_TIMEOUT_MS, undefined, 'text/html'),
-  post: (u, body) => fetchText(u, HTML_TIMEOUT_MS, undefined, 'text/html', body),
 };
-const HTML_TIMEOUT_MS = 5000;
-
-/**
- * DuckDuckGo's result pages for a search, politely (rate-limit.ts: a few a minute, a cool-down
- * after its "pick the ducks" check). The html page; the lite page when html gives nothing (the two
- * are separate services); the words without their operators when the operators found nothing;
- * and, for research, the second page of results (the page's own Next form, posted back).
- */
-export async function duckDuckGoResults(
-  query: string,
-  filters: SearchFilters,
-  get: Getters,
-  more: boolean,
-): Promise<WebSource[]> {
-  const getHtml = get.html ?? get.text;
-  const attempt = async (words: string): Promise<WebSource[]> => {
-    let page = await getHtml(duckDuckGoHtmlUrl(words, filters));
-    let found = page ? parseDuckDuckGoHtml(page) : [];
-    if (!found.length && !(page && isDuckDuckGoCheck(page))) {
-      page = await getHtml(duckDuckGoLiteUrl(words, filters));
-      found = page ? parseDuckDuckGoLite(page) : [];
-    }
-    if (more && found.length && page && get.post) {
-      const isLite = /result-link/.test(page);
-      const next = nextPageForm(
-        page,
-        isLite ? 'https://lite.duckduckgo.com/lite/' : 'https://html.duckduckgo.com/html/',
-      );
-      if (next) {
-        const second = await get.post(next.url, next.body).catch(() => null);
-        const lite = /result-link/.test(second ?? '');
-        const extra = second
-          ? lite
-            ? parseDuckDuckGoLite(second)
-            : parseDuckDuckGoHtml(second)
-          : [];
-        const seen = new Set(found.map((r) => r.url));
-        found = [...found, ...extra.filter((r) => !seen.has(r.url))];
-      }
-    }
-    return found;
-  };
-  let found = await attempt(query);
-  if (!found.length && hasOperators(query)) {
-    const plainWords = withoutOperators(query);
-    if (plainWords && plainWords !== query) found = await attempt(plainWords);
-  }
-  return found;
-}
 
 /**
  * Wikipedia + DuckDuckGo Instant Answers (+ the user's SearXNG, if set), all at once. For news
@@ -301,7 +232,15 @@ export async function searchWeb(
       )
     : [];
   let ddgItem: string | null = null; // the Wikidata item Instant Answers names, when it does
-  const [wiki, ddg, sx, gd, events, feedItems, results] = await Promise.all([
+  // Packaged food or a US medicine: its open reference source too (reference-logic.ts). The
+  // question is only read here; the search words, without the asking words, are what is sent.
+  const ref = !opts.news && opts.question ? referenceAsk(opts.question, query) : null;
+  const [reference, wiki, ddg, sx, gd, events, feedItems] = await Promise.all([
+    ref
+      ? Promise.all(referenceUrls(ref).map((u) => get.json(u).catch(() => null)))
+          .then((replies) => parseReference(ref, replies))
+          .catch(() => null)
+      : null,
     general
       ? get
           .json(wikipediaSearchUrl(query, WIKI_CANDIDATES, lang))
@@ -352,10 +291,6 @@ export async function searchWeb(
           .catch(() => []),
       ),
     ).then((lists) => feedSources(lists.flat(), words)),
-    // DuckDuckGo's results page: other sites than Wikipedia, whose pages can then be read.
-    general
-      ? duckDuckGoResults(query, filters, get, !!opts.deep).catch(() => [] as WebSource[])
-      : ([] as WebSource[]),
   ]);
   // Wikidata's figures (attendance, population, visitors) for the pages the search found.
   const figures =
@@ -372,12 +307,11 @@ export async function searchWeb(
           .then((j) => parseWikidata(j))
           .catch(() => [] as WebSource[])
       : [];
-  const ranked = rankResults(results);
-  // One Wikipedia page, then the other engines, then Wikipedia's next page: a second page never
+  // One Wikipedia page, then the other sources, then Wikipedia's next page: a second page never
   // pushes out a DuckDuckGo answer or the user's SearXNG.
   if (!opts.news)
     return mergeSources(
-      [wiki[0] ?? null, figures, ddg, ranked.slice(0, 2), sx, wiki.slice(1), ranked.slice(2)],
+      [reference, wiki[0] ?? null, figures, ddg, sx, wiki.slice(1)],
       opts.deep ? MAX_SOURCES * 3 : MAX_SOURCES,
     );
   const news = interleave([events, gd.slice(0, 2), feedItems]);

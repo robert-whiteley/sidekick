@@ -46,12 +46,12 @@ android {
     abortOnError false
   }
   // The accessibility service for "Read the screen text" (docs/decisions/0015-screen-text-service.md)
-  // is compiled in only when SIDEKICK_A11Y=1 (debug, emulator and test builds). A store build
+  // is compiled in only when SIDEKICK_A11Y=1 or SIDEKICK_FORMS=1 (debug, emulator and test builds). A store build
   // has no such class and no manifest entry (plugins/with-screen-service.js) until the owner has
   // filed Play's Accessibility API declaration (docs/local-work-needed.md, docs/RELEASE.md).
   sourceSets {
     main {
-      if (System.getenv('SIDEKICK_A11Y') == '1') {
+      if (System.getenv('SIDEKICK_A11Y') == '1' || System.getenv('SIDEKICK_FORMS') == '1') {
         java.srcDirs += 'src/a11y/java'
       }
     }

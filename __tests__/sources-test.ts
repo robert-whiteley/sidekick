@@ -1,20 +1,9 @@
 import {
-  duckDuckGoHtmlUrl,
-  duckDuckGoLiteUrl,
   ddgWords,
-  dfValue,
-  hasOperators,
-  isDuckDuckGoCheck,
-  nextPageForm,
-  parseDuckDuckGoLite,
-  withoutOperators,
   langOfQuery,
   searchFilters,
   gdeltSpan,
-  rankResults,
-  parseDuckDuckGoHtml,
   parseWikidata,
-  resultAddress,
   wikidataUrl,
 } from '@/web/sources-logic';
 import { researchNothing } from '@/web/research-logic';
@@ -36,38 +25,9 @@ jest.mock('@/engine/llm', () => ({
 }));
 
 // eslint-disable-next-line import/first
-import { duckDuckGoResults, searchWeb } from '@/web/lookup';
+import { searchWeb } from '@/web/lookup';
 // eslint-disable-next-line import/first
 import { readSource } from '@/web/research';
-
-const DDG = `
-<div class="result results_links web-result ">
-  <h2 class="result__title"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fchristmaswanders.com%2Fchristmas%2Dmarket%2Dstatistics%2F&amp;rut=abc">Christmas Market Statistics 2026: 568 Facts &amp; Figures</a></h2>
-  <a class="result__snippet" href="//duckduckgo.com/l/?uddg=x">Nuremberg draws <b>2 million</b> visitors a year &amp; Cologne about 4 million.</a>
-</div>
-<div class="result result--ad"><h2><a class="result__a" href="//duckduckgo.com/y.js?ad_domain=shop.example&amp;u=1">An ad</a></h2></div>
-<div class="result"><h2><a class="result__a" href="https://example.org/plain">Plain link</a></h2>
-<a class="result__snippet" href="x">A page.</a></div>
-<div class="result"><h2><a class="result__a" href="http://insecure.example/">Insecure</a></h2></div>
-`;
-
-describe('DuckDuckGo results page', () => {
-  it('reads the site, title and snippet; leaves out ads and non-https', () => {
-    expect(duckDuckGoHtmlUrl('christmas markets')).toBe(
-      'https://html.duckduckgo.com/html/?q=christmas+markets&kp=1',
-    );
-    const r = parseDuckDuckGoHtml(DDG);
-    expect(r.map((x) => x.url)).toEqual([
-      'https://christmaswanders.com/christmas-market-statistics/',
-      'https://example.org/plain',
-    ]);
-    expect(r[0].title).toBe('Christmas Market Statistics 2026: 568 Facts & Figures');
-    expect(r[0].text).toBe('Nuremberg draws 2 million visitors a year & Cologne about 4 million.');
-    expect(r[0].domain).toBe('christmaswanders.com');
-    expect(parseDuckDuckGoHtml('<html>a challenge page</html>')).toEqual([]);
-    expect(resultAddress('//duckduckgo.com/y.js?ad=1')).toBeNull();
-  });
-});
 
 describe('Wikidata figures', () => {
   const json = {
@@ -142,7 +102,7 @@ describe('searchWeb with the wider sources', () => {
   const wikiJson = {
     query: { search: [{ title: 'Nuremberg Christmas Market', snippet: 'A <b>market</b>' }] },
   };
-  it('DuckDuckGo results join the Wikipedia page; research adds Wikidata and other-language pages', async () => {
+  it('the quick lookup is Wikipedia; research adds Wikidata and other-language pages', async () => {
     const urls: string[] = [];
     const get = {
       json: async (u: string) => {
@@ -163,14 +123,11 @@ describe('searchWeb with the wider sources', () => {
         return u.includes('wikipedia.org') ? wikiJson : null;
       },
       text: async () => null,
-      html: async () => DDG,
     };
     const base = { searx: '', news: false, feeds: [], now: new Date(2026, 11, 10) };
     const quick = await searchWeb('christmas markets visitors', base, get);
     expect(quick.length).toBeLessThanOrEqual(3);
-    expect(
-      quick.some((s) => s.url === 'https://christmaswanders.com/christmas-market-statistics/'),
-    ).toBe(true);
+    expect(quick.some((s) => s.name === 'Wikipedia')).toBe(true);
     expect(urls.some((u) => u.includes('wikidata.org'))).toBe(false);
 
     const deep = await searchWeb('de: Christkindlesmarkt Besucher', { ...base, deep: true }, get);
@@ -180,35 +137,17 @@ describe('searchWeb with the wider sources', () => {
 });
 
 describe('search filters and the rest of an Instant Answer', () => {
-  it('reads when: and region: and leaves operators in the words', () => {
-    expect(searchFilters('top guitars site:org when:y region:uk-en')).toEqual({
-      words: 'top guitars site:org',
-      filters: { when: 'y', region: 'uk-en' },
+  it('reads when: and leaves other words as they are', () => {
+    expect(searchFilters('top guitars when:y')).toEqual({
+      words: 'top guitars',
+      filters: { when: 'y' },
     });
     expect(langOfQuery('when:m de: Weihnachtsmarkt')).toEqual({
       lang: 'de',
       words: 'Weihnachtsmarkt',
     });
-    expect(duckDuckGoHtmlUrl('x', { when: 'w', region: 'de-de' })).toBe(
-      'https://html.duckduckgo.com/html/?q=x&kp=1&kl=de-de&df=w',
-    );
     expect(gdeltSpan('y')).toBe('12m');
     expect(gdeltSpan()).toBe('7d');
-  });
-  it('ranks official and reference pages first, one per site before a second', () => {
-    const w = (url: string) => ({ name: 'x', title: url, url, text: 't' });
-    const r = rankResults([
-      w('https://a.com/1'),
-      w('https://a.com/2'),
-      w('https://stats.gov.uk/x'),
-      w('https://b.com/1'),
-    ]);
-    expect(r.map((x) => x.url)).toEqual([
-      'https://stats.gov.uk/x',
-      'https://a.com/1',
-      'https://b.com/1',
-      'https://a.com/2',
-    ]);
   });
   it('turns infobox, official site and meanings into short sources', () => {
     const r = parseDuckDuckGoMore({
@@ -248,22 +187,17 @@ describe('each source is called from searchWeb and research', () => {
         return null;
       },
       text: async () => null,
-      html: async (u: string) => {
-        urls.push(u);
-        return DDG;
-      },
     };
     return { urls, get };
   };
 
-  it('DuckDuckGo HTML is asked with the region and time filters the plan wrote', async () => {
+  it('no search engine results page is requested, only the APIs', async () => {
     const { urls, get } = calls();
-    const r = await searchWeb('top guitars site:org when:y region:uk-en', base, get);
-    const ddg = urls.find((u) => u.startsWith('https://html.duckduckgo.com/html/'))!;
-    const p = new URL(ddg).searchParams;
-    expect(p.get('q')).toBe('top guitars site:org');
-    expect([p.get('kl'), p.get('df'), p.get('kp')]).toEqual(['uk-en', 'y', '1']);
-    expect(r.some((s) => s.url === 'https://example.org/plain')).toBe(true);
+    await searchWeb('top guitars when:y', base, get);
+    expect(
+      urls.some((u) => /\/\/(html|lite)\.duckduckgo\.com|google\.[a-z.]+\/search/.test(u)),
+    ).toBe(false);
+    expect(urls.some((u) => u.startsWith('https://api.duckduckgo.com/'))).toBe(true);
   });
 
   it('GDELT is asked for a news question, over the span the filter names', async () => {
@@ -301,86 +235,18 @@ describe('each source is called from searchWeb and research', () => {
   });
 });
 
-const LITE = `
-<form action="/lite/" method="post"><input class='query' name="q" value="x"></form>
-<table>
-<tr><td>1.&nbsp;</td><td><a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.mykxlg.com%2Fnews%2Fmarket&amp;rut=1" class='result-link'>Market sees <b>record</b> attendance</a></td></tr>
-<tr><td>&nbsp;</td><td class='result-snippet'>The <b>market</b> set a record &amp; more.</td></tr>
-<tr><td>2.&nbsp;</td><td><a rel="nofollow" href="//duckduckgo.com/y.js?ad_domain=x" class='result-link'>An ad</a></td></tr>
-</table>
-<form class="next_form" action="/lite/" method="post">
-<input type="submit" class='navbutton' value="Next Page &gt;">
-<input type="hidden" name="q" value="x y">
-<input type="hidden" name="s" value="10">
-<input type="hidden" name="dc" value="11">
-<input type="hidden" name="vqd" value="4-123">
-<input name="kl" value="us-en" type="hidden">
-</form>`;
-
-describe('DuckDuckGo operators, filters, lite page and following pages', () => {
+describe('DuckDuckGo Instant Answer words', () => {
   it('keeps operators, drops bangs and the first-result jump', () => {
     expect(ddgWords('!a shoes \\cats "exact phrase" -dogs site:gov.uk filetype:pdf')).toBe(
       'shoes cats "exact phrase" -dogs site:gov.uk filetype:pdf',
     );
     expect(ddgWords('x filetype:exe y')).toBe('x y');
-    expect(hasOperators('a site:gov')).toBe(true);
-    expect(hasOperators('plain words')).toBe(false);
-    expect(withoutOperators('best "strat" -fake site:gov filetype:pdf sales')).toBe(
-      'best strat fake sales',
-    );
   });
-  it('carries region and date filters, and only valid ones', () => {
-    expect(searchFilters('cats when:y region:de-de').filters).toEqual({
-      when: 'y',
-      region: 'de-de',
-    });
+  it('carries the date filter', () => {
+    expect(searchFilters('cats when:y').filters).toEqual({ when: 'y' });
     expect(searchFilters('cats region:zz-zz').filters).toEqual({});
     expect(searchFilters('cats when:2024').filters.when).toBe('2024-01-01..2024-12-31');
-    expect(dfValue('2024-01-01..2024-06-30')).toBe('2024-01-01..2024-06-30');
-    expect(dfValue('x')).toBeNull();
-    expect(duckDuckGoHtmlUrl('a', { when: 'm', region: 'uk-en' })).toBe(
-      'https://html.duckduckgo.com/html/?q=a&kp=1&kl=uk-en&df=m',
-    );
-    expect(duckDuckGoLiteUrl('a', { region: 'bad' })).toBe(
-      'https://lite.duckduckgo.com/lite/?q=a&kp=1',
-    );
     expect(gdeltSpan('2024-01-01..2024-12-31')).toBe('12m');
-  });
-  it('reads the lite page, leaves ads out, and finds the Next form', () => {
-    const r = parseDuckDuckGoLite(LITE);
-    expect(r).toHaveLength(1);
-    expect(r[0].url).toBe('https://www.mykxlg.com/news/market');
-    expect(r[0].title).toBe('Market sees record attendance');
-    expect(r[0].text).toBe('The market set a record & more.');
-    const next = nextPageForm(LITE, 'https://lite.duckduckgo.com/lite/');
-    expect(next?.url).toBe('https://lite.duckduckgo.com/lite/');
-    expect(next?.body).toBe('q=x+y&s=10&dc=11&vqd=4-123&kl=us-en');
-    expect(nextPageForm('<html></html>', 'https://lite.duckduckgo.com/lite/')).toBeNull();
-  });
-  it('knows the check page', () => {
-    expect(
-      isDuckDuckGoCheck('<div class="anomaly-modal">Unfortunately, bots use DuckDuckGo too.'),
-    ).toBe(true);
-    expect(isDuckDuckGoCheck(DDG)).toBe(false);
-  });
-  it('searchWeb falls back to lite, then drops operators, and follows page two for research', async () => {
-    const calls: string[] = [];
-    const get = {
-      json: async () => null,
-      text: async () => null,
-      html: async (u: string) => {
-        calls.push(u);
-        if (u.includes('html.duckduckgo.com')) return '<html>nothing</html>';
-        return /site%3Agov/.test(u) ? '<html>none</html>' : LITE;
-      },
-      post: async (u: string, b: string) => {
-        calls.push(`POST ${u} ${b}`);
-        return LITE.replace('market', 'market2').replace('mykxlg', 'other');
-      },
-    };
-    const r = await duckDuckGoResults('best market site:gov', {}, get, true);
-    expect(r.map((x) => x.domain)).toEqual(['mykxlg.com', 'other.com']);
-    expect(calls.some((c) => c.startsWith('POST https://lite.duckduckgo.com/lite/'))).toBe(true);
   });
 });
 

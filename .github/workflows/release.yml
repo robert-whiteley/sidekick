@@ -66,6 +66,10 @@ on:
         description: 'Skip the check that a blind run exists for this commit (docs/BLIND-TESTING.md). Emergencies only; skip_gate does not skip it'
         type: boolean
         default: false
+      forms:
+        description: 'Play form build: Android declares SMS, call log, phone, Health Connect and the screen-text service so Play Console shows its forms (docs/OWNER-PLAY-FORMS.md). Only with track internal; never roll it out'
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       track:
@@ -142,6 +146,13 @@ jobs:
       ios: ${{ steps.kind.outputs.ios }}
       build_number: ${{ steps.number.outputs.n }}
     steps:
+      # The forms build (docs/RELEASE.md "Play form builds") fails here, before anything is built,
+      # unless it is an internal-track build made from this commit.
+      - name: Forms build only on the internal track, as a build
+        if: inputs.forms == true && (inputs.track != 'internal' || inputs.kind != 'build')
+        run: |
+          echo "::error::forms=true needs track=internal and kind=build (got track '${{ inputs.track }}', kind '${{ inputs.kind }}'): it declares permissions Play has not approved"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -255,9 +266,16 @@ jobs:
       N: ${{ needs.plan.outputs.build_number }}
       # The screen-text accessibility service stays out of store builds until the Play Console
       # Accessibility API declaration is filed (docs/RELEASE.md, docs/local-work-needed.md).
-      # Set to '1' only by the owner, in a commit, after that.
-      SIDEKICK_A11Y: '0'
+      # '1' only for the Play form build (input forms, internal track), never otherwise.
+      SIDEKICK_A11Y: ${{ inputs.forms == true && '1' || '0' }}
+      # The Play form build also declares the held-back permissions (app.config.js, docs/RELEASE.md).
+      SIDEKICK_FORMS: ${{ inputs.forms == true && '1' || '0' }}
     steps:
+      - name: Forms build only on the internal track
+        if: inputs.forms == true && inputs.track != 'internal'
+        run: |
+          echo "::error::forms builds declare permissions Play has not approved: only with track=internal (got '${{ inputs.track }}')"
+          exit 1
       - run: echo "AAB=$RUNNER_TEMP/sidekick.aab" >> "$GITHUB_ENV"
       # The runner keeps ~20 GB free on /; the four-ABI native build needs more. Tools this job
       # never uses go (the Android SDK stays).

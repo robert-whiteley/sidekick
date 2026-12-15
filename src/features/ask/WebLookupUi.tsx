@@ -1,6 +1,7 @@
 import { useNetworkState } from 'expo-network';
 import { useEffect, useState } from 'react';
-import { Linking, StyleSheet } from 'react-native';
+import { router } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
 
 import { getSettings, onSettingsChange } from '@/engine/settings';
 import { setOnlineLookup } from './go-offline';
@@ -49,21 +50,24 @@ export function OnlineBadge({ used }: { used: boolean }) {
 }
 
 /**
- * Full web results for free: opens the phone's browser with search words for the question
- * (nothing is sent until the user taps). Uses the lookup's words if one ran; otherwise they are
- * worked out on tap (Gemma, ≤1.5 s, else the rules), so the answer is never delayed. Known names
- * are taken out either way. No free, key-less web search API exists for apps (see ADR 6).
+ * "Search the web": opens the in-app browser on the search for the question's words, where the
+ * person browses and can ask Sidekick about a page they open (features/browser). Nothing is
+ * requested until it opens, and then by the browser, as in any browser. Uses the lookup's words
+ * if one ran; otherwise they are worked out on tap (Gemma, ≤1.5 s, else the rules), so the
+ * answer is never delayed. Known names are taken out either way. The app never searches or loads a page the person
+ * cannot see (docs/decisions/0016).
  */
 export function WebSearchLink({
   question,
   query,
   getQuery = browserSearchQuery,
-  open = (url: string) => Linking.openURL(url),
+  open = (url: string, asked: string) =>
+    Promise.resolve(router.push({ pathname: '/browser', params: { url, question: asked } })),
 }: {
   question: string;
   query?: string;
   getQuery?: (question: string) => Promise<string>;
-  open?: (url: string) => Promise<unknown>;
+  open?: (url: string, question: string) => Promise<unknown>;
 }) {
   const [opening, setOpening] = useState(false);
   if (!question.trim()) return null;
@@ -72,22 +76,19 @@ export function WebSearchLink({
     setOpening(true);
     try {
       const q = (query?.trim() || (await getQuery(question).catch(() => ''))).trim();
-      if (q) await open(searchUrl(q)).catch(() => {});
+      if (q) await open(searchUrl(q), question).catch(() => {});
     } finally {
       setOpening(false);
     }
   };
   return (
-    <Tappable
-      feedback="dim"
-      style={styles.link}
-      accessibilityRole="link"
-      onPress={() => void onPress()}
-    >
-      <AppText variant="bodySmall" tone="primary">
-        {opening ? t('Opening the browser…') : t('Search the web in your browser')}
-      </AppText>
-    </Tappable>
+    <View style={styles.link}>
+      <Tappable feedback="dim" target accessibilityRole="link" onPress={() => void onPress()}>
+        <AppText variant="bodySmall" tone="primary">
+          {opening ? t('Opening the browser…') : t('Search the web')}
+        </AppText>
+      </Tappable>
+    </View>
   );
 }
 
