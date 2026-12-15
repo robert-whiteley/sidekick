@@ -238,7 +238,13 @@ for n, it in enumerate(items):
             timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': read, 'decode': written}
             out.append(reply)
         else:
-            reply = ask_fast(it) if prefill else None
+            try:
+                reply = ask_fast(it) if prefill else None
+            except RuntimeError:
+                # Which prompt overflowed the window, for the log (the run still stops).
+                print(f"prefill failed for {it['id']}: system {len(it['system'] or '')} chars, "
+                      f"prompt {len(it['prompt'])} chars, {len(it.get('history') or [])} turns", flush=True)
+                raise
             fast += reply is not None
             out.append(ask_conversation(it) if reply is None else reply)
             # Seconds only (the lookup bench's time per case); the token counts are the photos'.

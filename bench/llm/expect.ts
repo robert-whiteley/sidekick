@@ -21,7 +21,8 @@ import { withLensOffer } from '@/engine/photo-where-logic';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
 import { photoNotePrompt, SET_PHOTOS_SYSTEM, setPhotosPrompt } from '@/engine/many-inputs-logic';
-import { NOTHING_KEPT, questionPart, systemPrompt, VIEW_ANSWER_LINE } from '@/engine/prompts';
+import { NOTHING_KEPT, systemPrompt, VIEW_ANSWER_LINE } from '@/engine/prompts';
+import { answerNotes, questionLineOf } from '@/engine/answer-tail';
 import { memoryContext } from '@/engine/prompt-budget';
 import { actionGist, noActionNote } from '@/engine/undo-logic';
 import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
@@ -269,7 +270,7 @@ test('expect', async () => {
           const notes = t.facts?.length ? memoryContext([], t.facts, 0, question) : '';
           const nothing = memory && !t.facts?.length ? NOTHING_KEPT : '';
           const about = label === 'do:help' ? aboutAppPart(STATE, 'both') : '';
-          const prompt = `${noActionNote(refs, Date.now() + 5, false)}${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE : ''}${questionPart(question, NOW, !!t.heard)}`;
+          const prompt = `${noActionNote(refs, Date.now() + 5, false)}${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE : ''}${answerNotes(question)}${questionLineOf(question, NOW, !!t.heard)}`;
           text = await ask(
             prompt,
             sys,
