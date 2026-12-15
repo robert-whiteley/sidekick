@@ -10,7 +10,7 @@
 import { parseTimeRangeRules } from '@/memory/time-range';
 import { namesOtherThing, namesPhoneSetting, phoneSettingByCode } from '@/integrations/setting-end';
 import { TOOLS, type ToolSpec } from './tools-logic';
-import { budgetText } from './long-input';
+import { budgetText, isLongInput } from './long-input';
 import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
 import {
   type CareNoteKind,
@@ -318,8 +318,16 @@ const LOOKUP_LINE = 'lookup: needs facts from the internet that I may not know o
  */
 const ASKED_MESSAGE_CHARS = 400;
 
+/**
+ * Said before a long message (long-input.ts: a pasted list, a long email): its items read like
+ * commands, but a list of things the person has to do is not a request for the phone to keep or
+ * set them (decide bench b3-list and expect edge-long-list-read went to a to-do).
+ */
+export const ASKED_LONG_LINE =
+  'The message is a long pasted text or list: A only if a sentence in it asks the phone to do that with it; a list of what the person has to do is B.\n';
+
 export const askedPrompt = (message: string, chosen: string, earlier?: { q: string; a: string }) =>
-  `${earlier ? `Earlier: "${earlier.q.slice(0, 120)}" answered "${earlier.a.slice(0, 160)}"\n` : ''}${askedCase(budgetText(message, ASKED_MESSAGE_CHARS), chosen)}`;
+  `${earlier ? `Earlier: "${earlier.q.slice(0, 120)}" answered "${earlier.a.slice(0, 160)}"\n` : ''}${isLongInput(message) ? ASKED_LONG_LINE : ''}${askedCase(budgetText(message, ASKED_MESSAGE_CHARS), chosen)}`;
 
 /** The check's letter: true when the message asks for the pick, false when not, null when unread. */
 export function parseAsked(text: string): boolean | null {

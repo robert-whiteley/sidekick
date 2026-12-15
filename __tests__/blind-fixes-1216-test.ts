@@ -21,7 +21,7 @@ import {
   PERSONAL_NOTE,
   shapesOnly,
 } from '@/engine/care-logic';
-import { askedPrompt, ASKED_SYSTEM, decisionLabel } from '@/engine/decide-logic';
+import { ASKED_LONG_LINE, askedPrompt, ASKED_SYSTEM, decisionLabel } from '@/engine/decide-logic';
 import { isLongInput, listItems, LONG_INPUT_CHARS } from '@/engine/long-input';
 import { systemPrompt } from '@/engine/prompts';
 import { spanOf, unreadWhen, validateCall } from '@/engine/tools-logic';
@@ -224,8 +224,10 @@ describe('f-013: a list of many items is a long message, read as one', () => {
     expect(src).toMatch(/r\.several && !opts\.heard && isLongInput\(question\)/);
   });
   it('the pick check reads the end of a long message too', () => {
-    const long = `${'Some context about the week. '.repeat(40)}Which of these matter most?`;
+    const long = `${'Some context about the week. '.repeat(60)}Which of these matter most?`;
     expect(askedPrompt(long, 'todo_list: x')).toMatch(/Which of these matter most\?/);
+    expect(askedPrompt(long, 'todo_list: x')).toContain(ASKED_LONG_LINE);
+    expect(askedPrompt('Set a timer for ten minutes', 'timer: x')).not.toContain(ASKED_LONG_LINE);
   });
 });
 
