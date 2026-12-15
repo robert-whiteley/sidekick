@@ -14,7 +14,7 @@ import {
   parseFillReply,
   splitSharedContact,
   fillTokens,
-  ROUTER_SYSTEM,
+  FILL_SYSTEM,
   TO_USER,
   toolByName,
   type ToolSpec,
@@ -752,7 +752,7 @@ test('fill', async () => {
   for (const it of items()) {
     const ask = rp.ask(it.id);
     const tryOnce = async (p: string) => {
-      const reply = await ask(p, ROUTER_SYSTEM, fillTokens(it.spec.name));
+      const reply = await ask(p, FILL_SYSTEM, fillTokens(it.spec.name));
       const call = parseFillReply(reply, it.spec.name);
       if (!call) return { reply, error: 'unparsed' };
       if (call.tool === 'none') return { reply, error: 'none' };

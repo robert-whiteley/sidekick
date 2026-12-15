@@ -35,6 +35,7 @@ import {
   splitSharedContact,
   rangePrompt,
   fillTokens,
+  FILL_SYSTEM,
   ROUTER_SYSTEM,
   TO_USER,
   toolByName,
@@ -274,7 +275,7 @@ const defaultAsk = async (
       pass: 'arguments',
       // The argument pass's own system prompt is on the way to every tool's card: kept read in
       // (25 tokens, ~0.4 s a request); the other short passes here vary, and are not kept.
-      cacheSystem: system === ROUTER_SYSTEM,
+      cacheSystem: system === ROUTER_SYSTEM || system === FILL_SYSTEM,
     })
   ).text;
 
@@ -1686,7 +1687,7 @@ export async function fillTool(
   const tryOnce = async (p: string): Promise<Try> => {
     const reply = await ask(
       p,
-      ROUTER_SYSTEM,
+      FILL_SYSTEM,
       fillTokens(tool),
       ctx.onArgs ? (t) => ctx.onArgs?.(partialArgs(t)) : undefined,
     ).catch(() => '');

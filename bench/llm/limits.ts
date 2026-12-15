@@ -24,7 +24,7 @@ import {
   fillPrompt,
   fillRetryPrompt,
   parseFillReply,
-  ROUTER_SYSTEM,
+  FILL_SYSTEM,
   TO_USER,
   toolByName,
   validateCall,
@@ -64,7 +64,7 @@ async function fill(ask: ReturnType<Replay['ask']>, q: string, tool: string): Pr
   const spec = toolByName(tool)!;
   type Try = { error?: string; none?: boolean; args?: Record<string, unknown> };
   const tryOnce = async (p: string): Promise<Try> => {
-    const call = parseFillReply(await ask(p, ROUTER_SYSTEM, 140), tool);
+    const call = parseFillReply(await ask(p, FILL_SYSTEM, 140), tool);
     if (!call) return { error: 'unparsed' };
     if (call.tool === 'none') return { none: true };
     const v = validateCall(call, [spec]);

@@ -24,7 +24,7 @@ import { SYSTEM_PROMPT } from '@/engine/prompts';
 import {
   fillPrompt,
   parseFillReply,
-  ROUTER_SYSTEM,
+  FILL_SYSTEM,
   toolByName,
   validateCall,
 } from '@/engine/tools-logic';
@@ -258,7 +258,7 @@ test(
       let deepPicked: boolean | null = null;
       if (routed === 'do:research') {
         const spec = toolByName('research')!;
-        const reply = await rp.ask(`${c.id}:fill`)(fillPrompt(c.q, NOW, spec), ROUTER_SYSTEM, 140);
+        const reply = await rp.ask(`${c.id}:fill`)(fillPrompt(c.q, NOW, spec), FILL_SYSTEM, 140);
         if (!rp.done(`${c.id}:fill`)) continue;
         const call = parseFillReply(reply, 'research');
         const v = call ? validateCall(call, [spec]) : null;

@@ -1468,6 +1468,14 @@ export const fillTokens = (tool: string) => (tool === 'run_js' ? 400 : 140);
 export const ROUTER_SYSTEM =
   "You pick the phone assistant's tool for a request. Reply with one JSON object only, no other text.";
 
+/**
+ * The argument step's system prompt: what is the same for every tool. It was in every fill prompt
+ * (about 530 characters, 100-250 tokens a Pixel 5 read at 58 tok/s, 15 Dec) and the system prompt is
+ * read in once and kept, so each request now reads only its own tool line and request. The one
+ * example of the arguments' shape is the tool's own and stays in the prompt.
+ */
+export const FILL_SYSTEM = `${ROUTER_SYSTEM} You are given a request and one tool: reply with one JSON object of that tool's arguments, keyed by the argument names before the colons in the tool line, only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say. If the tool does not fit the request, reply {"none":true}. If the request only asks whether you can do this, reply {"help":true}.`;
+
 const two = (n: number) => String(n).padStart(2, '0');
 export function localIso(d: Date): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
@@ -1527,7 +1535,7 @@ export function fillPrompt(
 ${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
 Tool: ${catalogText([tool])}
 
-Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say.${previous ? ' When the request says "that" or "it", take what it means from the exchange said just before (its subject, or its wording as the message text) and write that out.' : ''} If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
+Arguments as JSON, for example ${argExample(tool)}.${previous ? ' When the request says "that" or "it", take what it means from the exchange said just before (its subject, or its wording as the message text) and write that out.' : ''}`;
 }
 
 /**

@@ -9,7 +9,7 @@
 // @ts-expect-error -- plain Node runs this file and needs the .ts extension
 import { catalogSystem, DECIDE_TOOLS } from '../../src/engine/decide-logic.ts';
 // @ts-expect-error -- as above
-import { fillPrompt, ROUTER_SYSTEM, toolByName } from '../../src/engine/tools-logic.ts';
+import { FILL_SYSTEM, fillPrompt, toolByName } from '../../src/engine/tools-logic.ts';
 
 const cases: [string, string][] = [
   ['help me talk to this taxi driver in Spanish', 'talk'],
@@ -46,7 +46,7 @@ cases.forEach(([q, expect], i) => {
     JSON.stringify({
       ...base,
       i: `fill${i}`,
-      system: ROUTER_SYSTEM,
+      system: FILL_SYSTEM,
       prompt: fillPrompt(q, now, toolByName('translate')!),
       maxTokens: 140,
     }),
