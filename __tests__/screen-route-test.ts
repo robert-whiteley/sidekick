@@ -44,13 +44,17 @@ describe('the phone screen readable (accessibility service), no screenshot', () 
     expect(d).toEqual({ kind: 'do', tool: 'look_now' });
     expect(request()).toContain('in front of the camera is look');
   });
-  test('a reply to the last exchange keeps its camera pick', async () => {
+  test('with no camera open the camera pick is the screen, a reply to the last exchange too', async () => {
     expect(
       screenNotCamera(
         { kind: 'do', tool: 'look_now' },
-        { screenReadable: true, cameraLive: false, follow: true },
+        { screenReadable: true, cameraLive: false },
       ),
-    ).toEqual({ kind: 'do', tool: 'look_now' });
+    ).toEqual({ kind: 'do', tool: 'screen_text' });
+    // A view kept from an earlier look is still the camera's.
+    expect(
+      screenNotCamera({ kind: 'do', tool: 'look' }, { screenReadable: true, cameraLive: false }),
+    ).toEqual({ kind: 'do', tool: 'look' });
   });
   test('the state is not said without the screen', async () => {
     await pick('What is this?', 'answer', {});

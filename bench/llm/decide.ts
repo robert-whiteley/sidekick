@@ -1421,6 +1421,62 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
   ['shot-who', 'Who is this from?', ['do:screen_text', 'answer'], { device: screen, photo: true }],
   ['shot-crop', 'Crop this to the top half', ['do:edit_photo'], { device: screen, photo: true }],
   ['shot-keep', 'Keep this for later', ['do:note'], { device: screen, photo: true }],
+  // The screen is what "this" means (phone, 15 Dec, fix/screen-context): over the assist key the
+  // camera's tools are not offered and a pick of another tool is checked with the screen said;
+  // with the screen readable and no camera open, the camera's now tool is the screen, also in a
+  // reply to the last exchange. Made up, several not in English.
+  [
+    'ctx-shot-cut',
+    'Schneide das hier auf die linke Hälfte zu',
+    ['do:edit_photo'],
+    { device: screen, photo: true },
+  ],
+  [
+    'ctx-shot-sender',
+    '¿Quién me escribió esto?',
+    ['do:screen_text', 'answer'],
+    { device: screen, photo: true },
+  ],
+  [
+    'ctx-shot-save',
+    'Mets ça de côté, je le relirai ce soir',
+    ['do:note'],
+    { device: screen, photo: true },
+  ],
+  [
+    'ctx-shot-aloud',
+    'Lies mir vor, was hier steht',
+    ['do:screen_text'],
+    { device: screen, photo: true },
+  ],
+  [
+    'ctx-shot-remind',
+    'Remind me about this tomorrow at noon',
+    ['do:reminder'],
+    { device: screen, photo: true },
+  ],
+  [
+    'ctx-scr-aloud',
+    'Read out what my phone is showing',
+    ['do:screen_text'],
+    { device: { screen: true } },
+  ],
+  [
+    'ctx-scr-sum',
+    'Resume lo que tengo en la pantalla',
+    ['do:screen_text'],
+    { device: { screen: true } },
+  ],
+  [
+    'ctx-scr-follow',
+    'And what does my phone display at the moment?',
+    ['do:screen_text'],
+    {
+      device: { screen: true },
+      prev: { q: 'How tall is Ben Nevis?', a: 'Ben Nevis is 1,345 metres tall.' },
+    },
+  ],
+  ['ctx-scr-timer', 'Set a timer for twelve minutes', ['do:timer'], { device: { screen: true } }],
 ];
 
 // Made up, after the phone (vc18): a confirmation card waits ("Delete 1 reminder…?") and the

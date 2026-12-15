@@ -471,8 +471,9 @@ export async function runTool(
       now,
     });
     if (first && 'ask' in first) return { kind: 'reply', text: first.ask };
-    if (first && 'who' in first && (await findContacts(first.who).catch(() => [])).length === 0)
-      return { kind: 'reply', text: ASK_WHO };
+    // A person named neither in the request nor in the chat is asked about, also when a contact
+    // has that name (phone, 15 Dec: "Which Sam…?" for a message to "him" with nothing before it).
+    if (first && 'who' in first) return { kind: 'reply', text: ASK_WHO };
   }
   // The one approval gate: every tool call passes it before its handler runs (approvals.ts).
   const gate =

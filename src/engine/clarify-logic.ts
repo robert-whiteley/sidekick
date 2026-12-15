@@ -113,28 +113,45 @@ export function timeUnread(when: unknown, now: Date = new Date()): boolean {
 export const WHO_ARGS: Record<string, string> = { message: 'to', email: 'to', call: 'to' };
 export const ASK_WHO = 'Who do you mean?';
 
+/** Whether two words are one name written a little differently ("Jon", "Jonathan"; "Mum", "Mom"). */
+function sameName(said: string, written: string): boolean {
+  if (said.length < 3 || written.length < 3) return false;
+  if (written.startsWith(said) || said.startsWith(written)) return true;
+  if (Math.abs(said.length - written.length) > 1) return false;
+  // One letter changed, added or left out.
+  let i = 0;
+  while (i < said.length && said[i] === written[i]) i++;
+  const a = said.slice(i);
+  const b = written.slice(i);
+  return a.slice(1) === b.slice(1) || a.slice(1) === b || a === b.slice(1);
+}
+
 /**
- * A recipient the model wrote that the request never names while the chat holds nothing it could
- * have come from (a new chat): a guess, so it is a question, unless the phone's contacts know the
- * name (the caller checks). Letters only, so a name in any script is compared as written; an
- * address or number (digits, @) is the person's own and stands.
+ * A recipient the model wrote that neither the request nor the chat it read (the exchange before
+ * it and the list of recent things, [chat]) names: a guess, so it is a question, also when the
+ * phone's contacts know the name (phone, 15 Dec: a message to a pronoun with nothing before it
+ * went to a contact, "Which Sam…?", instead of asking who). [chat] null: the chat is not known
+ * here (a step of a longer request), and nothing is asked. Letters only, so a name in any script
+ * is compared as written; an address or number (digits, @) is the person's own and stands.
  */
 export function guessedRecipient(
   tool: string,
   args: Record<string, unknown>,
   question: string,
-  chatEmpty: boolean,
+  chat: string | null,
 ): string | null {
   const key = WHO_ARGS[tool];
-  if (!key || !chatEmpty) return null;
+  if (!key || chat === null) return null;
   const v = typeof args[key] === 'string' ? (args[key] as string).trim() : '';
   if (!v || STAND_IN.test(v) || /[\d@]/.test(v)) return null;
-  const q = question.toLowerCase();
+  const said = `${question}\n${chat}`.toLowerCase();
+  const saidWords = said.split(/[^\p{L}]+/u).filter(Boolean);
   const words = v
     .toLowerCase()
     .split(/[^\p{L}]+/u)
     .filter((w) => w.length >= 2);
-  return words.length > 0 && !words.some((w) => q.includes(w)) ? v : null;
+  const named = (w: string) => said.includes(w) || saidWords.some((s) => sameName(s, w));
+  return words.length > 0 && !words.some(named) ? v : null;
 }
 
 /**
@@ -190,8 +207,7 @@ export function guessedTarget(
  * What to ask the person before a tool call goes any further, card or not: the place a "there"
  * never named, the thing a reminder is about when only a pointer was given, the one thing an
  * action works on when it is a guess, or the person a message goes to when the request never
- * names them (`who`: asked only when the phone's contacts don't know the name, which the caller
- * checks). One place for the app (tools.ts runTool, before its approval gate) and the blind
+ * names them (`who`: asked also when a contact has that name). One place for the app (tools.ts runTool, before its approval gate) and the blind
  * round's runner, so a card never shows a guess that a question should have settled (blind round
  * 14 Dec, f-002: these questions came only after the card, in the tool's own run).
  */
@@ -217,7 +233,7 @@ export function askBeforeCall(
   }
   const target = guessedTarget(tool, args, question, o.chatEmpty ? null : o.chat);
   if (target) return { ask: target };
-  const who = guessedRecipient(tool, args, question, o.chatEmpty);
+  const who = guessedRecipient(tool, args, question, o.chat ?? (o.chatEmpty ? '' : null));
   return who ? { who } : null;
 }
 

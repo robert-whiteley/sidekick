@@ -388,8 +388,22 @@ const ASKED_MESSAGE_CHARS = 400;
 export const ASKED_LONG_LINE =
   'The message is a long pasted text or list: A only if a sentence in it asks the phone to do that with it; a list of what the person has to do is B.\n';
 
-export const askedPrompt = (message: string, chosen: string, earlier?: { q: string; a: string }) =>
-  `${earlier ? `Earlier: "${earlier.q.slice(0, 120)}" answered "${earlier.a.slice(0, 160)}"\n` : ''}${isLongInput(message) ? ASKED_LONG_LINE : ''}${askedCase(budgetText(message, ASKED_MESSAGE_CHARS), chosen)}`;
+/**
+ * Said before a message sent with a screenshot of the screen (the assist key): "this" is what the
+ * screen shows, so a question about it is not a request for another tool (phone, 15 Dec: asked who
+ * a message on the screen was from, the contacts tool was picked).
+ */
+export const ASKED_SCREEN_LINE =
+  'The message comes with a screenshot of my screen, and "this" or "it" is what the screen shows: A only if it asks for that tool with it; a question about what the screen shows is B.\n';
+
+export const askedPrompt = (
+  message: string,
+  chosen: string,
+  earlier?: { q: string; a: string },
+  /** The message comes with a screenshot of the screen (ASKED_SCREEN_LINE). */
+  screen = false,
+) =>
+  `${earlier ? `Earlier: "${earlier.q.slice(0, 120)}" answered "${earlier.a.slice(0, 160)}"\n` : ''}${screen ? ASKED_SCREEN_LINE : ''}${isLongInput(message) ? ASKED_LONG_LINE : ''}${askedCase(budgetText(message, ASKED_MESSAGE_CHARS), chosen)}`;
 
 /**
  * The check's letter: true when the message asks for the pick, false when not, 'cannot' when it
@@ -1098,7 +1112,7 @@ export const CAMERA_STATE =
  * "What is on my phone's screen?" asked by voice went to look_now, 1.1.x (Pixel 5, 15 Dec).
  */
 export const SCREEN_STATE =
-  "with my phone's screen readable; a question about what it shows is screen_text, not the camera";
+  "with my phone's screen readable; a question about what it shows, or reading it out, is screen_text, not the camera";
 export const SCREEN_CAMERA_STATE =
   "with the live camera on and my phone's screen readable; what the phone's screen shows is screen_text, what is in front of the camera is look";
 export const SCREENSHOT_STATE =
@@ -1303,22 +1317,56 @@ export const PHOTO_LOOK =
   /\b(stickers?|cut ?out|pencil sketch|sketch of (this|it)|watercolou?r|cartoon)\b/i;
 
 /**
- * The phone's screen can be read and no live camera is open: a pick of the camera's now tool is
- * about the screen, as there is nothing in front of a lens to look at (and the tool would only say
- * the camera is off). Not for a reply to the chat's last exchange ("no, the one on the left"). The
- * app's state decides, never the words.
+ * The tools that work through the camera's lens: what it sees now or saw, switching it, its
+ * settings, the Camera app, a code scan and a watch. None of them can act on a screenshot of the
+ * phone's screen (decide.ts offers none with one).
+ */
+export const LENS_TOOLS: ReadonlySet<string> = new Set([
+  'look',
+  'look_now',
+  'last_photo',
+  'camera',
+  'camera_setting',
+  'camera_app',
+  'scan',
+  'watch',
+]);
+
+/**
+ * A pick of the camera's now tool (what is in view now) with the screen as what the request is
+ * about, from the app's state, never the words, is the screen's: a screenshot of it came with the
+ * request (the assist key, a screenshot shared in), or it can be read (the accessibility service)
+ * and no live camera is open, as there is nothing in front of a lens to look at (the tool would
+ * only say the camera is off), a reply to the chat's last exchange too (phone, 15 Dec: asked aloud
+ * what the screen showed, the camera's tool answered that the camera was off). The camera's other
+ * tools are not offered with a screenshot (decide.ts): picked, the sorter gives its next word, as
+ * "keep this" can be a note; the camera switch is a change to the screenshot (below).
  */
 export function screenNotCamera(
   d: Decision,
-  o: { screenReadable: boolean; cameraLive: boolean; follow: boolean },
+  o: { screenReadable: boolean; cameraLive: boolean; shot?: boolean },
 ): Decision {
-  return o.screenReadable && !o.cameraLive && !o.follow && d.kind === 'do' && d.tool === 'look_now'
+  // With a screenshot, switching or using the camera is not what "this" can mean: a change to
+  // "this" is a change to that picture, checked as any pick with a screenshot is (decide.ts),
+  // as a camera setting is with a photo (cameraSettingIsPhotoEdit). Phone, 15 Dec: an edit of
+  // "this" over the assist key switched the live camera on; the bench's sorter kept the camera
+  // when told it was not possible.
+  if (o.shot && d.kind === 'do' && d.tool === 'camera') return { kind: 'do', tool: 'edit_photo' };
+  return d.kind === 'do' && d.tool === 'look_now' && (o.shot || (o.screenReadable && !o.cameraLive))
     ? { kind: 'do', tool: 'screen_text' }
     : d;
 }
 
-/** The sorter's picks that a screenshot of the screen is not for unless the person asks (decide.ts). */
-export const NOT_FOR_SCREENSHOT = new Set(['edit_photo', 'note']);
+/**
+ * The tools a screenshot of the screen is for by itself: reading it, and the photo tools a picture
+ * is sent for (a web search of it, a receipt's rows). Any other pick with a screenshot stands
+ * only when the message asks for it (decide.ts): else the question is about what the screen shows.
+ */
+export const FOR_SCREENSHOT: ReadonlySet<string> = new Set([
+  'screen_text',
+  'lens_search',
+  'receipt_rows',
+]);
 
 export function photoEditNotPicture(d: Decision, question: string, photo: boolean): Decision {
   return photo && d.kind === 'do' && d.tool === 'make_picture' && PHOTO_LOOK.test(question)

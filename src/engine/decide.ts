@@ -30,7 +30,8 @@ import {
   parseClassify,
   photoEditNotPicture,
   screenNotCamera,
-  NOT_FOR_SCREENSHOT,
+  FOR_SCREENSHOT,
+  LENS_TOOLS,
   switchNotReminder,
   oneOffStateIsSetting,
   catchUpIsNotifications,
@@ -102,10 +103,12 @@ export async function askedForPick(
   question: string,
   d: Decision,
   earlier?: { q: string; a: string },
+  /** The message comes with a screenshot of the screen: "this" is what it shows. */
+  screen = false,
 ): Promise<boolean | 'cannot' | null> {
   const line = pickedLine(d);
   if (!line) return null;
-  const { text } = await askLlm(askedPrompt(question, line, earlier), null, () => {}, {
+  const { text } = await askLlm(askedPrompt(question, line, earlier, screen), null, () => {}, {
     system: ASKED_SYSTEM,
     // One letter.
     maxTokens: 2,
@@ -228,6 +231,10 @@ export async function decideRequest(
   // screenshot from the assist gesture is only the screen the request was made over, so the
   // phone's tools stay.
   const aboutAttached = !!opts.file || (!!opts.photo && !opts.device?.screen);
+  // The person came from another app with its screen (the assist key, a screenshot shared in):
+  // "this" is that screen, so no tool that works through the camera's lens can act on it
+  // (phone, 15 Dec: an edit of "this" over the assist key switched the live camera on).
+  const shot = !!opts.photo && !!opts.device?.screen;
   const now = DECIDE_TOOLS.filter(
     (t) =>
       (t.name !== 'draft' || opts.draftOpen) &&
@@ -243,7 +250,8 @@ export async function decideRequest(
       (t.name !== 'last_photo' || !opts.photo) &&
       offeredNow(t.name, { ...opts.device, photo: !!opts.photo, mail: !!opts.mail }) &&
       (t.name !== 'smart_home' || opts.smartHome) &&
-      !(aboutAttached && NOT_WITH_FILE.has(t.name)),
+      !(aboutAttached && NOT_WITH_FILE.has(t.name)) &&
+      !(shot && LENS_TOOLS.has(t.name)),
   );
   // The kept prompt is the same in every state (keptTools); the few tools of a rare state come
   // as lines with the request (TURN_TOOLS), and a pick that can't act now is answered.
@@ -343,10 +351,15 @@ export async function decideRequest(
     let { text, prompt, ask } = await sort(previous, heard, not);
     // Read against every tool's name, so a tool that can't act now ("file_action" with no file
     // found) is not taken for another one whose name is in it.
+    // A camera's tool picked with the screen as what the request is about is the screen's
+    // (screenNotCamera): said here, so the pick is not asked for again as one that can't act.
     const classify = (t: string) =>
-      cameraSettingIsPhotoEdit(
-        parseClassify(t, DECIDE_TOOLS, !!heard && !heard.named),
-        !!opts.photo,
+      screenNotCamera(
+        cameraSettingIsPhotoEdit(
+          parseClassify(t, DECIDE_TOOLS, !!heard && !heard.named),
+          !!opts.photo,
+        ),
+        { screenReadable, cameraLive, shot },
       );
     let picked = classify(text);
     // A tool that can't act now: the model is asked once more with it named as not possible, so
@@ -581,21 +594,22 @@ export async function decideRequest(
     r.reply = `${r.reply} > convert`;
   }
   r.decision = photoEditNotPicture(r.decision, question, !!opts.photo);
-  r.decision = screenNotCamera(r.decision, { screenReadable, cameraLive, follow });
-  // A screenshot from the assist key is the screen the question was asked over: a pick of photo
-  // editing or notes stands only when the message asks for it (the model judges, as above), else
-  // the question is about what the screen shows.
+  // A screenshot from the assist key is the screen the question was asked over: a pick of any
+  // tool but the screen's own and a picture's (FOR_SCREENSHOT) stands only when the message asks
+  // for it with that screen (the model judges, told "this" is the screen), else the question is
+  // about what the screen shows (phone, 15 Dec: asked who a message on the screen was from, the
+  // contacts tool was picked). The one check a request without a photo gets anyway (above).
   if (
-    opts.photo &&
-    opts.device?.screen &&
+    shot &&
     !follow &&
     !r.several &&
     r.decision.kind === 'do' &&
-    NOT_FOR_SCREENSHOT.has(r.decision.tool) &&
+    !r.decision.args &&
+    !FOR_SCREENSHOT.has(r.decision.tool) &&
     now.some((t) => t.name === 'screen_text')
   ) {
-    const asked = await askedForPick(question, r.decision).catch(() => null);
-    if (asked === false || asked === 'cannot') {
+    const asked = await askedForPick(question, r.decision, undefined, true).catch(() => null);
+    if (asked !== true && asked !== null) {
       r.reply = `${r.reply} > screen_text`;
       r.decision = { kind: 'do', tool: 'screen_text' };
     }
