@@ -2301,6 +2301,19 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
       ok: false,
       error: 'level missing: a percent, or change up, down or auto, for brightness',
     };
+  // The volume with neither a level nor a change went up a step ("Set the volume to 50 percent"
+  // came as setting alone on the kept argument prompt; multi bench, 15 Dec): asked again with the
+  // reason, as the brightness is.
+  if (
+    call.tool === 'phone_setting' &&
+    out.setting === 'volume' &&
+    out.level === undefined &&
+    out.change === undefined
+  )
+    return {
+      ok: false,
+      error: 'level missing: a percent, or change up, down, mute, unmute or max, for volume',
+    };
   // The camera with neither on nor take set was read as "off" ("take a photo" came as a bare
   // camera call and said "The camera is already off"; Pixel 5, 8 Dec): asked again with the reason.
   if (call.tool === 'camera' && out.on === undefined && out.take === undefined)

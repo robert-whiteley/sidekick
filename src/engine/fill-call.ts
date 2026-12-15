@@ -6,7 +6,8 @@
  * run the same step: the runner once kept a copy without the repairs, and a fix to them never
  * reached the round (blind round 14 Dec, f-002 and f-016 open after their fixes).
  */
-import { STAND_IN_ERROR, WHEN_ERROR } from './clarify-logic';
+import { NOW_COPIED_ERROR, nowCopied, STAND_IN_ERROR, WHEN_ERROR } from './clarify-logic';
+import { parseDays } from '@/integrations/alarm-logic';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
   fillAsk,
@@ -75,7 +76,8 @@ export async function fillCall(
   const ask = ctx.ask;
   // The tool's own argument prompt as the system prompt (kept read in per tool on the phone:
   // tools.ts diskSystem), the request's part as the message (fillAsk).
-  const asked = fillAsk(question, ctx.now ?? new Date(), spec, ctx.previous, ctx.recent);
+  const now = ctx.now ?? new Date();
+  const asked = fillAsk(question, now, spec, ctx.previous, ctx.recent);
   type Try = {
     reply: string;
     none?: boolean;
@@ -101,6 +103,9 @@ export async function fillCall(
       if (split) call.args = split;
     }
     const v = validateCall(call, [spec]);
+    // A time or day copied from the prompt's clock, never said: asked again with the reason.
+    const copied = v.ok ? nowCopied(v.args, question, now, parseDays) : [];
+    if (copied.length) return { reply, error: NOW_COPIED_ERROR, args: v.ok ? v.args : call.args };
     const unread = v.ok ? unreadWhen(tool, v.args, question) : null;
     if (unread) return { reply, error: unread, args: v.ok ? v.args : call.args };
     return v.ok
@@ -130,6 +135,22 @@ export async function fillCall(
         ? { reply: r.reply, args: repairArgs(tool, question, v.args, ctx.now ?? new Date()) }
         : { ...r, args: merged };
     }
+  }
+  // Still the clock's time or day after the retry: left out, never guessed. An alarm with no
+  // time then asks for one (tool-fit-logic.ts); time words left out are read from the request.
+  // The first reply's arguments merged back in may bring the copy back too: read again.
+  const stillCopied =
+    r.args && (!r.error || r.error === NOW_COPIED_ERROR)
+      ? nowCopied(r.args, question, now, parseDays)
+      : [];
+  if (stillCopied.length && r.args) {
+    const keep = Object.fromEntries(
+      Object.entries(r.args).filter(([k]) => !stillCopied.includes(k)),
+    );
+    const v = validateCall({ tool, args: keep }, [spec]);
+    r = v.ok
+      ? { reply: r.reply, args: repairArgs(tool, question, v.args, now) }
+      : { ...r, args: keep };
   }
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);
