@@ -86,3 +86,15 @@ the official API), Wikipedia, Wikidata, the user's SearXNG, GDELT, Open Food Fac
 visible in-app browser. Where research used those pages for links to other sites, it now reads the pages
 the remaining sources name, and the answer offers **Search the web** (the visible window) for more.
 `__tests__/sources-test.ts` checks that a lookup requests no search engine results page.
+
+## Update, 15 Dec 2026: entry points fixed on the phone
+
+The Pixel 5 retest found no way into the window. An explicit "search the web for …" went to research
+and gave a report. Now the fill pass's `browse` flag on research (or `app_search` with app "web")
+returns a reply that opens the window at once (`openBrowser`). Every online lookup and research answer
+shows **Search the web**, not only a weak one. Open Food Facts and openFDA are asked from the
+sorter's "product" word, and a valid typed product
+code is looked up rather than sent to the camera. Timeouts the app imposes no longer count as "the
+network is unreachable", which had queued a recall question "for when you're back online" while Online
+was on. `__tests__/web-search-device-test.ts` and `__tests__/web-search-entry-test.ts` run each
+failed phone case through the real pipeline with a fake model.

@@ -369,4 +369,19 @@ export const DECIDE_CASES: DecideCase[] = [
   c('li-news-world', 'lookup', "What's going on in the world right now?", 'lookup'),
   c('li-news-catchup', 'lookup', 'Catch me up on the news', 'lookup'),
   c('li-news-topic', 'lookup', 'Any news on the election results?', 'lookup'),
+  // --- Web search on the phone (15 Dec): a label or recall is a lookup (the sorter's "product"),
+  // an explicit search of the web is my own search (app_search, or research marked browse) ---
+  c('ws-calories', 'lookup', 'How many calories are in Nutella?', 'lookup'),
+  c('ws-side-effects', 'lookup', 'What are the side effects of ibuprofen?', 'lookup'),
+  c('ws-recall', 'lookup', 'Has peanut butter been recalled?', 'lookup'),
+  c('ws-allergens', 'lookup', 'What allergens are in Kinder Bueno?', 'lookup'),
+  c('ws-barcode', 'paraphrase', "What's in barcode 3017624010701?", 'lookup|do:scan'),
+  c(
+    'ws-search-web',
+    'paraphrase',
+    'Search the web for cheap train tickets to Leeds',
+    'do:app_search|do:research|do:links',
+  ),
+  c('ws-near-pancakes', 'near_miss', 'How do I make pancakes?', 'answer|do:links'),
+  c('ws-near-run', 'near_miss', 'How many calories does a 5 km run burn?', 'answer|lookup'),
 ];

@@ -9,8 +9,14 @@
  */
 import { errorLabel } from '@/engine/log';
 
-/** Requests that got an answer from a server / that never reached one (network error, timeout). */
-const net = { reached: 0, failed: 0 };
+/**
+ * Requests that got an answer from a server / that failed with a network error / that the app
+ * itself gave up on (its own time limit). Only a network error says the phone can't get out: a
+ * slow source cut at its time limit (GDELT, a Wikipedia read that waited for its turn) is not, and
+ * counting it as one told a person with Online on that the question would be looked up "as soon as
+ * you're back online" (a recall question, Pixel 5 on Wi-Fi, 15 Dec).
+ */
+const net = { reached: 0, failed: 0, timedOut: 0 };
 
 /** The last request never reached a server, or work is waiting for the internet. */
 let waitingForServer = false;
@@ -28,9 +34,10 @@ export function onServerReachedAgain(fn: () => void): () => void {
   return () => reachedAgain.delete(fn);
 }
 
-/** A request never reached a server (network error or timeout). */
-export function noteFailed() {
-  net.failed++;
+/** A request never reached a server: a network error, or ([timedOut]) the app's own time limit. */
+export function noteFailed(timedOut = false) {
+  if (timedOut) net.timedOut++;
+  else net.failed++;
   waitingForServer = true;
 }
 
@@ -53,7 +60,10 @@ export function noteReached() {
   }
 }
 
-/** [doFetch] counted in the shared view: a thrown request failed, any response reached. */
+/**
+ * [doFetch] counted in the shared view: a thrown request failed (timed out when the caller's own
+ * signal aborted it), any response reached.
+ */
 export async function trackedFetch(
   doFetch: (url: string, init?: RequestInit) => Promise<Response>,
   url: string,
@@ -63,7 +73,7 @@ export async function trackedFetch(
   try {
     res = await doFetch(url, init);
   } catch (e) {
-    noteFailed();
+    noteFailed(!!init?.signal?.aborted);
     throw e;
   }
   noteReached();

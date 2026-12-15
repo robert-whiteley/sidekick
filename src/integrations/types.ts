@@ -114,8 +114,13 @@ export type PlannedAction =
        */
       done?: boolean;
       readBackId?: string;
-      /** Offline: search words for the "Search the web in your browser" link, opened on tap. */
+      /** Search words for the "Search the web" link: the in-app browser on that search. */
       browserQuery?: string;
+      /**
+       * The person asked to search the web: the in-app browser opens on [browserQuery] at once
+       * (they see and drive it; features/browser). Otherwise it opens on the link's tap.
+       */
+      openBrowser?: boolean;
       /** The items the reply is about, each opened in its own app on tap. */
       links?: ItemLink[];
       /** A picture made for the reply (a chart), shown with it in the chat: its file's path. */

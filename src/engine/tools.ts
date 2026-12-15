@@ -671,6 +671,11 @@ async function toolOutcome(
       if (ctx.routine) return null;
       return { kind: 'receipt', sheet: str(a.sheet).trim() };
     case 'research':
+      // "Search the web for …": the person's own search in the in-app browser, which opens on it
+      // (the sorter chose research and a long report came back with no browser: Pixel 5, 15 Dec).
+      // The model says so in the tool's arguments, never a word list.
+      if (a.browse === true)
+        return extra({ type: 'search', app: 'web', query: str(a.topic) || question });
       return {
         kind: 'research',
         topic: str(a.topic) || question,

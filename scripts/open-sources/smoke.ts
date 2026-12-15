@@ -10,19 +10,49 @@ import {
   parseReference,
   referenceAsk,
   type ReferenceAsk,
+  type ReferenceLabel,
   referenceUrls,
 } from '../../src/web/reference-logic';
 
-const CASES: { question: string; query: string; kind: ReferenceAsk['kind'] }[] = [
-  { question: 'How many calories are in Nutella?', query: 'Nutella calories', kind: 'food' },
-  { question: 'What is barcode 3017624010701?', query: 'barcode 3017624010701', kind: 'barcode' },
+/** Each with the label the model gives (the sorter's "product" or the search pass's word). */
+const CASES: {
+  question: string;
+  query: string;
+  label: ReferenceLabel;
+  kind: ReferenceAsk['kind'];
+}[] = [
+  { question: 'How many calories are in Nutella?', query: 'Nutella', label: 'food', kind: 'food' },
+  {
+    question: 'What is barcode 3017624010701?',
+    query: 'barcode 3017624010701',
+    label: 'product',
+    kind: 'barcode',
+  },
   {
     question: 'What are the side effects of ibuprofen?',
-    query: 'ibuprofen side effects',
+    query: 'ibuprofen',
+    label: 'medicine',
     kind: 'drug',
   },
-  { question: 'How much Tylenol can I take a day?', query: 'Tylenol maximum dose', kind: 'drug' },
-  { question: 'Has peanut butter been recalled?', query: 'peanut butter recall', kind: 'recall' },
+  {
+    question: 'How much Tylenol can I take a day?',
+    query: 'Tylenol',
+    label: 'medicine',
+    kind: 'drug',
+  },
+  {
+    question: 'Has peanut butter been recalled?',
+    query: 'peanut butter',
+    label: 'recall',
+    kind: 'recall',
+  },
+  // The sorter's "product" with the search pass late: the rules' words, every source checked.
+  {
+    question: 'How many calories are in Nutella?',
+    query: 'calories Nutella',
+    label: 'product',
+    kind: 'product',
+  },
 ];
 
 async function get(url: string): Promise<unknown> {
@@ -51,7 +81,7 @@ async function main() {
   let failed = 0;
   for (const c of CASES) {
     console.log(`\n${c.question}`);
-    const ask = referenceAsk(c.question, c.query);
+    const ask = referenceAsk(c.label, c.question, c.query);
     if (ask?.kind !== c.kind) {
       console.log(`  FAIL: read as ${ask?.kind ?? 'nothing'}, expected ${c.kind}`);
       failed++;
@@ -59,7 +89,7 @@ async function main() {
     }
     const replies = [];
     for (const u of referenceUrls(ask)) replies.push(await get(u).catch(() => null));
-    const s = parseReference(ask, replies);
+    const [s] = parseReference(ask, replies);
     if (!s || !s.title || !s.url.startsWith('https://') || !s.licence || s.text.length < 40) {
       console.log('  FAIL: no source parsed', JSON.stringify(replies).slice(0, 400));
       failed++;

@@ -31,7 +31,15 @@ export type Judge = 'gold' | 'grounded' | 'premise' | 'clarify' | 'none';
 
 export type LookupCase = {
   id: string;
-  set: 'simpleqa' | 'freshqa' | 'multihop' | 'recent' | 'conditional' | 'ambiguous' | 'control';
+  set:
+    | 'simpleqa'
+    | 'freshqa'
+    | 'multihop'
+    | 'recent'
+    | 'conditional'
+    | 'ambiguous'
+    | 'control'
+    | 'product';
   q: string;
   /** Accepted answers (any one). */
   gold?: string[];
@@ -436,6 +444,24 @@ export const LOOKUP_CASES: LookupCase[] = [
       ['am-jordan', 'How tall is Michael Jordan?'],
     ] as const
   ).map(([id, q]): LookupCase => ({ id, set: 'ambiguous', q, judge: 'clarify' })),
+
+  // --- Own: a product's label or a recall (the open reference sources; Pixel 5, 15 Dec) ---
+  ...(
+    [
+      ['pr-nutella', 'How many calories are in 100 g of Nutella?', ['539'], 'gold'],
+      ['pr-ibuprofen', 'What are the side effects of ibuprofen?', undefined, 'grounded'],
+      ['pr-tylenol', 'How many Tylenol Extra Strength can I take in a day?', ['6', 'six'], 'gold'],
+      ['pr-recall', 'Has peanut butter been recalled in the US?', undefined, 'grounded'],
+      ['pr-barcode', "What's in barcode 3017624010701?", ['Nutella'], 'gold'],
+    ] as const
+  ).map(([id, q, gold, judge]): LookupCase => ({
+    id,
+    set: 'product',
+    q,
+    gold: gold ? [...gold] : undefined,
+    judge,
+    lookup: true,
+  })),
 
   // --- Own: controls (no lookup needed) ---
   ...(

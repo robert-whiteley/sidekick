@@ -3,11 +3,11 @@
  * (Open Food Facts: nutrition, ingredients, allergens, by name or barcode) and US medicines
  * (openFDA: the drug's label, and food and drug recalls). Both are free and need no key; their
  * terms, licences and limits are in docs/research/integrations-strategy.md ("Open reference
- * sources"). Asked by the web lookup (lookup.ts searchWeb) only when the question is about one of
- * these things: the question is read on the phone and never sent; what is sent is the lookup's own
- * search words (names of people the user knows already taken out) with the asking words removed,
- * or a barcode the user typed. The answer is one source shown first, with its licence and a link,
- * like every other source. Tested in __tests__/reference-test.ts.
+ * sources"). Asked by the web lookup (lookup.ts searchWeb) only when the model said the question
+ * is about one of these things (the sorter's "product" word): no word list decides it. The question is read on the phone and never sent; what is
+ * sent is the lookup's own search words (names of people the user knows already taken out) with
+ * the asking words removed, or a valid product code the user typed. Each record found is shown
+ * first, kept whole, with its licence and a link. Tested in __tests__/reference-test.ts.
  */
 import { clipText, type WebSource } from './lookup-logic';
 
@@ -17,29 +17,16 @@ const obj = (v: unknown): Json => (v && typeof v === 'object' ? (v as Json) : {}
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const first = (v: unknown) => str(arr(v)[0]) || str(v);
 
+/** What the model said a question is about (the sorter's "product", or the search pass's label). */
+export type ReferenceLabel = 'food' | 'medicine' | 'recall' | 'product';
+
 export type ReferenceAsk =
   | { kind: 'food'; words: string }
   | { kind: 'barcode'; code: string }
-  | { kind: 'drug'; words: string; aspect: DrugAspect }
-  | { kind: 'recall'; words: string };
-
-export type DrugAspect = 'side_effects' | 'dose' | 'interactions' | 'uses' | 'warnings';
-
-// ---------------------------------------------------------------- which questions
-
-/** Packaged-food facts: nutrition, ingredients, allergens, additives, diet labels. */
-const FOOD =
-  /\b(calories|kcal|kilojoules|nutrition(al)?|ingredients?|nutri-?score|allergens?|additives?|e-?numbers?)\b|\bhow much (sugar|salt|fat|protein|fib(re|er)|carbs?|caffeine)\b|\b(sugar|salt|fat|protein|carbs?) (content|in|per)\b|\bis .{1,40}\b(vegan|vegetarian|gluten[- ]free|halal|kosher)\b|\bcontains? (palm oil|gluten|nuts|milk|lactose)\b/i;
-/** A recipe, cooking or exercise question is not about a product's label. */
-const COOKING =
-  /\b(recipe|cook|bake|make|homemade|substitute|replace|burn(s|ed)?|exercise|workout)\b/i;
-/** About a medicine's label. "used for" alone is common ("what is a router used for"): a miss costs
- * one request that finds nothing. */
-const DRUG =
-  /\b(side[- ]?effects?|dosage|doses?|overdose|max(imum)? (daily )?dose|interact(s|ions?)?|contraindications?|(used|prescribed|taken) for|uses of|can i take|how (much|many) .{0,30}(can|should) (i|you) take)\b/i;
-const MEDICINE = /\b(medicines?|medications?|tablets?|pills?|capsules?)\b/i;
-const RECALL = /\brecall(s|ed)?\b/i;
-const BARCODE_WORD = /\b(bar ?code|ean|upc|gtin|product)\b/i;
+  | { kind: 'drug'; words: string }
+  | { kind: 'recall'; words: string }
+  /** The model said a product's label or a recall, not which: each source, each one checked. */
+  | { kind: 'product'; words: string };
 
 /** Whether [digits] is a valid EAN-8, UPC-A, EAN-13 or GTIN-14 (the last digit checks the rest). */
 export function isGtin(digits: string): boolean {
@@ -47,6 +34,17 @@ export function isGtin(digits: string): boolean {
   const body = digits.slice(0, -1).split('').reverse();
   const sum = body.reduce((s, d, i) => s + Number(d) * (i % 2 === 0 ? 3 : 1), 0);
   return (10 - (sum % 10)) % 10 === Number(digits.slice(-1));
+}
+
+/**
+ * A product code typed in [text]: a run of 8 or 12 to 14 digits whose check digit is right (a
+ * phone, account or order number almost never is). The model's label says whether it is asked
+ * about as a product; this only checks the code.
+ */
+export function productCodeIn(text: string): string | null {
+  for (const m of text.matchAll(/(?<![\d+])(\d{8}|\d{12,14})(?!\d)/g))
+    if (isGtin(m[1])) return m[1];
+  return null;
 }
 
 /** Words that ask, not the thing asked about: taken out before anything is sent. */
@@ -80,34 +78,33 @@ export function subjectWords(query: string): string {
 }
 
 /**
- * Which open source, if any, a question is for. [question] is read on the phone only; the words
- * that may be sent come from [query], the lookup's search words. A barcode is sent only when it
- * is a valid product code and the question says it is one or asks about food (a long number
- * alone may be a phone or account number).
+ * Which open source a question is for, from the model's [label] (never the question's words):  the
+ * sorter's "product" (a label or a recall, kind not said: every source is asked) or a narrower
+ * label (food, medicine, recall; the smoke check and tests). [question] is read on the phone only, for a product code typed in it (sent only when it
+ * is a valid code and the model said the question is about a product); the words that may be sent
+ * come from [query], the lookup's search words, with the asking words taken out.
  */
-export function referenceAsk(question: string, query: string): ReferenceAsk | null {
-  const q = question.toLowerCase();
-  for (const m of question.matchAll(/\b(\d{8}|\d{12,14})\b/g))
-    if (isGtin(m[1]) && (BARCODE_WORD.test(q) || FOOD.test(q)))
-      return { kind: 'barcode', code: m[1] };
+export function referenceAsk(
+  label: ReferenceLabel | undefined,
+  question: string,
+  query: string,
+): ReferenceAsk | null {
+  if (!label) return null;
+  const code =
+    label === 'food' || label === 'product' ? productCodeIn(`${question} ${query}`) : null;
+  if (code) return { kind: 'barcode', code };
   const words = subjectWords(query);
   if (!words) return null;
-  if (RECALL.test(q)) return { kind: 'recall', words };
-  if (DRUG.test(q) || (MEDICINE.test(q) && !FOOD.test(q))) {
-    const aspect = drugAspect(q);
-    // "Can I take ibuprofen with ...": the first medicine's label holds its interactions.
-    return { kind: 'drug', words: aspect === 'interactions' ? words.split(' ')[0] : words, aspect };
+  switch (label) {
+    case 'food':
+      return { kind: 'food', words };
+    case 'medicine':
+      return { kind: 'drug', words };
+    case 'recall':
+      return { kind: 'recall', words };
+    case 'product':
+      return { kind: 'product', words };
   }
-  if (FOOD.test(q) && !COOKING.test(q)) return { kind: 'food', words };
-  return null;
-}
-
-function drugAspect(q: string): DrugAspect {
-  if (/side[- ]?effects?|adverse/.test(q)) return 'side_effects';
-  if (/interact|can i take .+ with|together with|alcohol/.test(q)) return 'interactions';
-  if (/dos(e|age)|how (much|many)|how often/.test(q)) return 'dose';
-  if (/used for|uses|prescribed for|taken for|what is/.test(q)) return 'uses';
-  return 'warnings';
 }
 
 // ---------------------------------------------------------------- addresses
@@ -167,6 +164,14 @@ export function referenceUrls(ask: ReferenceAsk): string[] {
       return [labelUrl(ask.words)];
     case 'recall':
       return [recallUrl('food', ask.words), recallUrl('drug', ask.words)];
+    // Which one is not known: each is asked, and only a record that names the thing is kept.
+    case 'product':
+      return [
+        labelUrl(ask.words),
+        foodSearchUrl(ask.words),
+        recallUrl('food', ask.words),
+        recallUrl('drug', ask.words),
+      ];
   }
 }
 
@@ -175,23 +180,45 @@ export function referenceUrls(ask: ReferenceAsk): string[] {
 export const FOOD_LICENCE = 'ODbL (contains data from Open Food Facts)';
 export const FDA_LICENCE = 'Public domain (US FDA, CC0)';
 
-/** The replies to [referenceUrls] (null for a failed one), turned into the one source to show. */
-export function parseReference(ask: ReferenceAsk, replies: unknown[]): WebSource | null {
-  switch (ask.kind) {
-    case 'barcode': {
-      const r = obj(replies[0]);
-      return r.status === 1 ? foodSource(obj(r.product)) : null;
+/**
+ * The replies to [referenceUrls] (null for a failed one), turned into the sources to show: one,
+ * or for a "product" ask each record that names the thing (a medicine's label, a food, recalls).
+ * Each is marked as a record, so it is kept whole and first (lookup.ts readPages).
+ */
+export function parseReference(ask: ReferenceAsk, replies: unknown[]): WebSource[] {
+  const label = () => namedLabel(obj(arr(obj(replies[0]).results)[0]), ask);
+  const found = (() => {
+    switch (ask.kind) {
+      case 'barcode': {
+        const r = obj(replies[0]);
+        return [r.status === 1 ? foodSource(obj(r.product)) : null];
+      }
+      case 'food':
+        return [pickProduct(arr(obj(replies[0]).products).map(obj), ask.words)];
+      case 'drug':
+        return [label()];
+      case 'recall':
+        return [recallSource(recallRows(replies), ask.words)];
+      case 'product':
+        return [
+          label(),
+          pickProduct(arr(obj(replies[1]).products).map(obj), ask.words),
+          recallSource(recallRows(replies.slice(2)), ask.words),
+        ];
     }
-    case 'food':
-      return pickProduct(arr(obj(replies[0]).products).map(obj), ask.words);
-    case 'drug':
-      return labelSource(obj(arr(obj(replies[0]).results)[0]), ask.aspect);
-    case 'recall':
-      return recallSource(
-        replies.flatMap((r) => arr(obj(r).results).map(obj)),
-        ask.words,
-      );
-  }
+  })();
+  return found.filter((x): x is WebSource => !!x).map((x) => ({ ...x, record: true }));
+}
+
+const recallRows = (replies: unknown[]) => replies.flatMap((r) => arr(obj(r).results).map(obj));
+
+/** A label only when its brand or generic name holds the first word asked about. */
+function namedLabel(label: Json, ask: ReferenceAsk): WebSource | null {
+  if (!('words' in ask)) return null;
+  const fda = obj(label.openfda);
+  const names = [...arr(fda.brand_name), ...arr(fda.generic_name)].map(str).join(' ');
+  const key = ask.words.split(' ')[0];
+  return names.toLowerCase().includes(key) ? labelSource(label) : null;
 }
 
 const name = (p: Json) => str(p.product_name_en) || str(p.product_name);
@@ -274,46 +301,37 @@ function section(label: Json, key: string, max: number): string {
   return t ? clipText(t.replace(HEADING, ''), max) : '';
 }
 
-const ASPECT_SECTIONS: Record<DrugAspect, [string, string][]> = {
-  side_effects: [
-    ['adverse_reactions', 'Side effects'],
-    ['stop_use', 'Stop use and ask a doctor if'],
-    ['warnings', 'Warnings'],
-  ],
-  dose: [
-    ['dosage_and_administration', 'Directions'],
-    ['warnings', 'Warnings'],
-  ],
-  interactions: [
-    ['drug_interactions', 'Interactions'],
-    ['ask_doctor_or_pharmacist', 'Ask a doctor or pharmacist before use if you are'],
-    ['do_not_use', 'Do not use'],
-    ['warnings', 'Warnings'],
-  ],
-  uses: [
-    ['indications_and_usage', 'Uses'],
-    ['purpose', 'Purpose'],
-    ['warnings', 'Warnings'],
-  ],
-  warnings: [
-    ['boxed_warning', 'Boxed warning'],
-    ['warnings', 'Warnings'],
-    ['indications_and_usage', 'Uses'],
-  ],
-};
+/**
+ * The label's sections, in the order a reader needs them: what it is for, how to take it, what it
+ * can do (side effects, when to stop), interactions, then the warnings. Each is clipped so they
+ * all fit; the answer picks what the question is about.
+ */
+const SECTIONS: [string[], string][] = [
+  [['boxed_warning'], 'Boxed warning'],
+  [['indications_and_usage', 'purpose'], 'Uses'],
+  [['dosage_and_administration'], 'Directions'],
+  [['adverse_reactions'], 'Side effects'],
+  [['stop_use'], 'Stop use and ask a doctor if'],
+  [['drug_interactions', 'ask_doctor_or_pharmacist'], 'Interactions'],
+  [['do_not_use'], 'Do not use'],
+  [['warnings'], 'Warnings'],
+];
+const LABEL_CHARS = 1100;
+const SECTION_CHARS = 260;
 
-/** A medicine's US label: the sections the question is about, as the label says them. */
-export function labelSource(label: Json, aspect: DrugAspect): WebSource | null {
+/** A medicine's US label: its main sections, as the label says them. */
+export function labelSource(label: Json): WebSource | null {
   const fda = obj(label.openfda);
   const brand = first(fda.brand_name);
   const generic = first(fda.generic_name);
   const setId = str(label.set_id);
   if (!(brand || generic) || !/^[0-9a-f-]{20,40}$/i.test(setId)) return null;
   const parts: string[] = [];
-  let room = 900;
-  for (const [key, heading] of ASPECT_SECTIONS[aspect]) {
-    if (parts.length >= 2 || room < 150) break;
-    const t = section(label, key, Math.min(room, 600));
+  let room = LABEL_CHARS;
+  for (const [keys, heading] of SECTIONS) {
+    if (room < 120) break;
+    const key = keys.find((k) => section(label, k, 10));
+    const t = key ? section(label, key, Math.min(room, SECTION_CHARS)) : '';
     if (!t) continue;
     parts.push(`${heading}: ${t}`);
     room -= t.length;
