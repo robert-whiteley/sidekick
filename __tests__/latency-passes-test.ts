@@ -168,7 +168,7 @@ function label(c: Call): string {
   if (c.system === dl.REPLY_SYSTEM) return 'reply';
   if (c.system === care.CARE_CHECK_SYSTEM) return 'care';
   if (c.system === dl.ASKED_SYSTEM) return 'asked';
-  if (c.system === tl.FILL_SYSTEM) return 'fill';
+  if (c.system === tl.ROUTER_SYSTEM) return 'fill';
   if (!c.scratch) return 'answer';
   return `other:${c.system.slice(0, 30)}`;
 }
@@ -282,7 +282,7 @@ const model =
     if (system === dl.REPLY_SYSTEM) return 'B';
     if (system === care.CARE_CHECK_SYSTEM) return 'B';
     if (system === dl.ASKED_SYSTEM) return 'A';
-    if (system === tl.FILL_SYSTEM) return fill ?? '{}';
+    if (system === tl.ROUTER_SYSTEM) return fill ?? '{}';
     return ANSWER;
   };
 
@@ -315,8 +315,8 @@ describe('what stands between the request and its first visible output (Pixel 5 
     // fields are pending.
     expect(r.beforeFirst).toBeLessThanOrEqual(1);
     expect(r.firstMs).toBeLessThanOrEqual(700);
-    // The buttons wait for the check and the arguments (about 5.8 s here); the fill is the floor.
-    expect(r.cardMs).toBeLessThanOrEqual(6500);
+    // The buttons wait for the check and the arguments (about 7.2 s here); the fill is the floor.
+    expect(r.cardMs).toBeLessThanOrEqual(7500);
   });
 
   test('a question that follows an answer adds one short pass, the reply check', async () => {

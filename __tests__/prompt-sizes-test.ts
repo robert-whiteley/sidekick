@@ -25,14 +25,7 @@ import {
 } from '@/engine/decide-logic';
 import { AGENT_SYSTEM, JUDGE_SYSTEM } from '@/engine/agent-logic';
 import { ALL_SPOKEN, systemPrompt } from '@/engine/prompts';
-import {
-  EDIT_TOOL,
-  FILL_SYSTEM,
-  PICTURE_TOOL,
-  ROUTER_SYSTEM,
-  SHEET_TOOL,
-  TOOLS,
-} from '@/engine/tools-logic';
+import { EDIT_TOOL, PICTURE_TOOL, ROUTER_SYSTEM, SHEET_TOOL, TOOLS } from '@/engine/tools-logic';
 
 declare const __dirname: string;
 
@@ -221,13 +214,6 @@ const BUDGETS: Budget[] = [
     why: '98 characters; the chosen tool’s own line is in the prompt, not here.',
   },
   {
-    name: 'argument step system prompt with the shared rules',
-    text: FILL_SYSTEM,
-    chars: 510,
-    date: '2026-12-15',
-    why: 'The rules every fill prompt repeated (about 530 characters of each request, read again every time on the phone) now sit in the kept system prompt, read once. The prompt keeps the request, the tool line and one example.',
-  },
-  {
     name: 'app guide, both parts (only for a question about the app)',
     text: aboutAppPart(guide),
     // 10 Dec (agent quality): +442 characters: the top bar and bottom row named as they are (Online pill, Off the record, spoken answers, Context, Tasks, More; voice chat), and trips as links; bench in docs/BENCH.md "Agent quality, 10 Dec".
@@ -322,7 +308,6 @@ describe('nothing the user made is in an always-read prompt', () => {
       REPLY_SYSTEM,
       CARD_SYSTEM,
       ROUTER_SYSTEM,
-      FILL_SYSTEM,
     ])
       expect(text).not.toMatch(/Saved fact|notes from|feedback from the user|How the user wants/i);
   });

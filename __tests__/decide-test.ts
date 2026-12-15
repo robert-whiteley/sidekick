@@ -16,7 +16,6 @@ import {
 import {
   argExample,
   escapeInnerQuotes,
-  FILL_SYSTEM,
   fillPrompt,
   fillRetryPrompt,
   parseFillReply,
@@ -149,7 +148,7 @@ describe('filling one tool', () => {
     const timer = toolByName('timer')!;
     const p = fillPrompt('five minutes on the clock', new Date(2026, 10, 26, 14, 30), timer);
     expect(p).toContain('Tool: timer(');
-    expect(FILL_SYSTEM).toContain('{"none":true}');
+    expect(p).toContain('{"none":true}');
     expect(p).toContain('"five minutes on the clock"');
     for (const t of TOOLS.filter((x) => x.name !== 'timer')) expect(p).not.toContain(`${t.name}(`);
   });

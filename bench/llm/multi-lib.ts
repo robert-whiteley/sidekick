@@ -16,7 +16,7 @@ import {
   fillPrompt,
   fillRetryPrompt,
   parseFillReply,
-  FILL_SYSTEM,
+  ROUTER_SYSTEM,
   TO_USER,
   toolByName,
   unreadWhen,
@@ -87,7 +87,7 @@ export async function fill(
 ): Promise<Got> {
   const spec = toolByName(tool)!;
   const tryOnce = async (prompt: string) => {
-    const reply = await ask(prompt, FILL_SYSTEM, 140);
+    const reply = await ask(prompt, ROUTER_SYSTEM, 140);
     const call = parseFillReply(reply, tool);
     if (!call) return { error: 'unparsed' };
     if (call.tool === 'none') return { error: 'none' };
@@ -109,7 +109,7 @@ export async function fill(
 /** The argument step returning a list (not kept): one call or an array of them. */
 export async function fillList(ask: Ask, q: string, tool: string): Promise<Got[]> {
   const spec = toolByName(tool)!;
-  const reply = await ask(fillPrompt(q, NOW, spec) + LIST_MORE, FILL_SYSTEM, 220);
+  const reply = await ask(fillPrompt(q, NOW, spec) + LIST_MORE, ROUTER_SYSTEM, 220);
   const label = `do:${tool}`;
   const one = (o: unknown): Got => {
     const call = parseFillReply(JSON.stringify(o), tool);
