@@ -77,3 +77,28 @@ Findings:
 
 - **play-fgs-mediaprojection-demo.mp4** (done): `sk-test/play-fgs-mediaprojection-demo.mp4`, 58 s, captions burned in. Menu → Live captions → Source: phone audio → Android's "Start recording or casting?" prompt → Start now → split screen with Files playing a spoken recording (a made-up garden-meeting file) while Sidekick shows its words as large subtitles → Stop. Findings: the subtitles stop as soon as Sidekick leaves the screen (full-screen switch to the player shows "Subtitles are off"), so the demo needs split screen; YouTube Music's player produced no subtitles ("Waiting for sound…", likely because it blocks capture), Files by Google's player did.
 - **play-fgs-datasync-demo.mp4** (BLOCKED on this phone): sharing a recording into Sidekick from Files. The share sheet lists only one "Sidekick" and it opens the old store build (`app.ondevice.sidekick`, 8 Dec), not the Replay build under test; a manual share intent with a `file://` URI gives "I couldn't read that file", and the paperclip picker handles an .m4a as "Document: I couldn't open that file". The cloud suggested an emulator (single Sidekick package there).
+
+## perf-latency-1215 (Pixel 5, main with #556, #560 and #563, native rebuild, CPU only, Online off, typed asks)
+
+Times are from Send. "First word" = `[decide]` time + the answer pass's ttft from `SidekickPerf`. Not measured: the draft card (no screen timing taken), row 6 (web), row 7 (long task), row 8 (idle 10 min).
+
+| Row | Ask                                                     | decide                                                     | argument pass | first word / card        | Target | Result                     |
+| --- | ------------------------------------------------------- | ---------------------------------------------------------- | ------------- | ------------------------ | ------ | -------------------------- |
+| 0   | cold first ask "capital of France" (+25 s after start)  | 6.9 s                                                      | -             | first word 9.8 s         | -      | -                          |
+| 1   | "tallest mountain in Scotland" (warm, 3rd question)     | 12.0 s (routed to `lookup`; 5.1 s base read)               | -             | first word 13.5 s        | < 3 s  | FAIL                       |
+| 1b  | "How many legs does a spider have?" (warm)              | 5.3 s                                                      | -             | first word 6.9 s         | < 3 s  | FAIL                       |
+| 2   | "And the second tallest?"                               | 6.8 s                                                      | -             | first word 8.3 s         | < 5 s  | FAIL                       |
+| 3   | "Wake me at 7" (warm)                                   | 6.0 s                                                      | 8.9 s         | alarm card at ~14.9 s    | < 8 s  | FAIL (was +21-36 s before) |
+| 4   | "Wake me at 7", sent 20 s after a force-stop and start  | 46.4 s (waited for the 15,039-char sorter prefill, 48.6 s) | 8.8 s         | card at 55.2 s           | < 16 s | FAIL                       |
+| 5   | "Remind me to call Sam tomorrow at 9"                   | 5.4 s                                                      | 8.6 s         | reminder card at ~14.0 s | < 8 s  | FAIL                       |
+| 8b  | restart, wait 75 s, "How many days are in a leap year?" | 9.7 s                                                      | 6.0 s         | answer at 15.8 s         | -      | -                          |
+
+Findings (from `SidekickPerf`):
+
+- Warm passes are fast now: sorter 1.4-1.6 s, the two checks 1.2-1.6 s each (kept=hit, prefill 1.2 s), answer ttft 1.5-1.6 s, decode 8.4 tok/s. The sum of three short serial passes before any answer (about 4.6-6 s `[decide]`) is why the first word is 6.9-8.3 s, not 3 s.
+- Argument pass for alarm/reminder: `kept=miss` first time, `base read chars=98 ms=1.3 s`, then prefill 316-478 tok in 3.7-5.1 s plus decode 19-29 tok in 2.4-3.7 s. That 7.4-8.6 s is the whole gap to the card.
+- A background `pass=side` of 336 tok (prefill 3.5 s + decode 20 tok 2.3 s, ttft 3.8 s, total 5.8 s) runs about every 35 s while the app sits idle or between requests (`[perf] pass=side waited for model load 0 ms, queue 5814 ms (background)`); a request arriving during it queues behind it. This will break row 8 (idle: no model pass).
+- A `side` pass with `kept=miss` and `base read chars=1780 ms=5.1 s` ("prefill start: 1780 chars") happens on a plain question when the router picks `lookup`/`date`, adding 5 s to the decide time.
+- Cold start: the sorter prompt prefill is 15,039 chars and takes 48.6 s again after a force-stop (`base read ... ms=48636 savedMemory=true`), so a request typed within about 50 s of starting waits for it (decide 46.4 s).
+- Each restart re-reads three small prompts from scratch (1185, 1780 and 98 chars, 4.3 s, 5.1 s, 1.3 s) before the first argument pass.
+- Routing seen: "tallest mountain in Scotland" → `lookup`; "How many days are in a leap year?" → `do:date`, args `date ask=leap_year`, which answered with an empty text line (`[ask] text 0 ms`).
