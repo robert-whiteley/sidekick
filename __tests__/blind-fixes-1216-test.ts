@@ -244,7 +244,7 @@ describe('f-003, f-005, f-008: advice and personal dates get their notes', () =>
   });
   it('the advice note asks for the cause, concrete steps and a worked example', () => {
     expect(ADVICE_NOTE).toMatch(/direct answer to what was asked/);
-    expect(ADVICE_NOTE).toMatch(/Only if something has gone wrong, say its most likely cause/);
+    expect(ADVICE_NOTE).toMatch(/its most likely cause/);
     expect(ADVICE_NOTE).toMatch(/numbered concrete steps/);
     expect(ADVICE_NOTE).toMatch(/worked example/);
   });

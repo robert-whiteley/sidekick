@@ -6,11 +6,11 @@
  * cases show the lines the check really reads; a list typed on one line with commas; the warning
  * for a read of the phone's own state.
  */
-import { ADVICE_NOTE, WARN_NOTE } from '@/engine/care-logic';
+import { ADVICE_NOTE, PERSONAL_NOTE, WARN_NOTE } from '@/engine/care-logic';
 import { ASKED_SYSTEM, pickedLine } from '@/engine/decide-logic';
 import { detectLanguage } from '@/engine/language-logic';
-import { isLongInput, listItems } from '@/engine/long-input';
-import { systemPrompt } from '@/engine/prompts';
+import { isLongInput, listItems, longInputLine } from '@/engine/long-input';
+import { answerNotes, PREMISE_LINE } from '@/engine/answer-tail';
 import { languageLine, questionLanguage } from '@/engine/written-language';
 
 jest.mock('@/engine/settings', () => ({
@@ -41,8 +41,10 @@ const { decideRequest } = require('@/engine/decide') as typeof import('@/engine/
 describe('the advice note (f-020, f-003)', () => {
   it('answers the question first, and names a cause only when something went wrong', () => {
     expect(ADVICE_NOTE).toMatch(/^This asks for practical help\. Start with the direct answer/);
-    expect(ADVICE_NOTE).toMatch(/Only if something has gone wrong, say its most likely cause/);
+    expect(ADVICE_NOTE).toMatch(/\(for a fault, its most likely cause\)/);
     expect(ADVICE_NOTE).not.toMatch(/Name the most likely cause first/);
+    // No "if" sentence for the model to write out.
+    expect(ADVICE_NOTE).not.toMatch(/\bIf\b/);
   });
   it('still asks for steps and a worked example, and numbers only when sure', () => {
     expect(ADVICE_NOTE).toMatch(/numbered concrete steps/);
@@ -52,9 +54,11 @@ describe('the advice note (f-020, f-003)', () => {
 });
 
 describe('a false premise (f-018) and a danger (f-006)', () => {
-  it('every answer is told to say what is true first', () => {
-    expect(systemPrompt('android')).toMatch(/built on something false: say first what is true/);
-    expect(ADVICE_NOTE).toMatch(/takes something false for true, say first what is true/);
+  it('every answer is told, next to its question, to say so first', () => {
+    expect(answerNotes('Why do bats see so badly?')).toContain(PREMISE_LINE);
+    expect(answerNotes('Pourquoi est-ce que les chauves-souris ne voient pas bien ?')).toMatch(
+      /French[\s\S]*false premise/,
+    );
   });
   it('the warning lists the signs and says when to stop, and is not cut short', () => {
     expect(WARN_NOTE).toMatch(/whether it is a real risk, then list the warning signs/);
@@ -104,9 +108,10 @@ describe('a list typed on one line (f-013)', () => {
     'parents evening Tuesday 7pm, buy stamps, the dog to the vet Thursday, pay the window ' +
     'cleaner, pick up the prescription, book the MOT, send the gas reading, Sam’s party on Saturday afternoon. ' +
     'Which of these will I forget?';
-  it('counts the parts between commas when they are short', () => {
-    expect(listItems(list)).toBeGreaterThanOrEqual(8);
+  it('counts the parts between commas when they are short, and the answer is told the count', () => {
+    expect(listItems(list)).toBe(11);
     expect(isLongInput(list)).toBe(true);
+    expect(longInputLine(list)).toMatch(/It holds 11 items\./);
   });
   it('leaves a sentence with a few long clauses alone', () => {
     const prose =
@@ -141,5 +146,12 @@ describe('a read of the phone or the body gets the warning look (f-006)', () => 
     mockChecked.mockResolvedValueOnce({ text: 'A' });
     await decideRequest('Set a timer for five minutes');
     expect(mockLooked).not.toHaveBeenCalled();
+  });
+});
+
+describe('the personal note (f-021)', () => {
+  it('gives ideas asked for in full, and offers the calendar only for a fact to find', () => {
+    expect(PERSONAL_NOTE).toMatch(/asks for ideas, advice or help .* give it in full/);
+    expect(PERSONAL_NOTE).toMatch(/asks for a fact of theirs .* calendar and contacts/);
   });
 });

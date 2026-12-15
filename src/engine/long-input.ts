@@ -82,5 +82,9 @@ export const budgetQuestion = (q: string) => budgetText(q, ANSWER_BUDGET_CHARS);
  */
 export function longInputLine(q: string): string {
   if (!isLongInput(q)) return '';
-  return `The message is long. Unless it asks for something else, do not repeat it: say in one sentence what it is, then list the ${SUMMARY_ITEMS} or fewer things that are easiest to forget or miss (appointments, deadlines, things to bring or book, one-off jobs; not daily routine), what and by when if it says, most urgent first, and say how many more were left out. It is a list to read, not a request to save or set anything.\n`;
+  // The count is the code's (listItems): the model counted a list of eleven as five, "none left
+  // out" (probe run 49604664615).
+  const n = listItems(q);
+  const count = n >= LIST_ITEMS ? ` It holds ${n} items.` : '';
+  return `The message is long.${count} Unless it asks for something else, do not repeat it: say in one sentence what it is, then list the ${SUMMARY_ITEMS} or fewer things that are easiest to forget or miss (appointments, deadlines, things to bring or book, one-off jobs; not daily routine), what and by when if it says, most urgent first, and say how many more were left out. It is a list to read, not a request to save or set anything.\n`;
 }

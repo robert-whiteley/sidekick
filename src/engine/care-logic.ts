@@ -48,16 +48,20 @@ export const WARN_NOTE =
  * comes first and a cause only when something went wrong: told to "name the most likely cause
  * first" every time, a plain how-to question (a trip, a recipe, the weather, a lost thing) was
  * forced into a troubleshooting answer (f-020, after #558), and a cooking time was made up to fit.
+ * No "if ..." sentences: the 2B model wrote them out ("If something has gone wrong, ...", probe
+ * run 49604664615); the cause is folded into what the direct answer is.
  */
 export const ADVICE_NOTE =
-  'This asks for practical help. Start with the direct answer to what was asked. Only if something has gone wrong, say its most likely cause. Then give a few numbered concrete steps the person can take now, safest first; when you explain how something works, add one short worked example with numbers. Give a time, amount or number only when you are sure of it. If the question takes something false for true, say first what is true. Mention a phone feature or a web search only if it really helps here.\n';
+  'This asks for practical help. Start with the direct answer to what was asked (for a fault, its most likely cause), then a few numbered concrete steps or options, safest first. For how something works, add one short worked example with numbers. Give a time, amount or number only when you are sure of it. Mention a phone feature or a web search only if it really helps here.\n';
 
 /**
  * Said with the question when the second look found a question about a date, an event or a person
- * in the person's own life (f-008: "I have no access to your data", with no way to find it).
+ * in the person's own life (f-008: "I have no access to your data", with no way to find it). The
+ * calendar is offered only for a fact of theirs to find: a request for ideas about someone they
+ * know (a present) was answered with an offer to check the calendar alone (f-021, after #558).
  */
 export const PERSONAL_NOTE =
-  'This asks about the person\'s own life (a date, an event, someone they know). If the notes above answer it, answer from them. Otherwise never say you have no access: offer to check their calendar and contacts (they can say "check my calendar for …"), and say where else it may be written down.\n';
+  'This is about the person\'s own life (a date, an event, someone they know). If it asks for ideas, advice or help with something for them, give it in full. If it asks for a fact of theirs (when, where, who) and the notes above answer it, answer from them; if not, never say you have no access: offer to check their calendar and contacts (they can say "check my calendar for …"), and say where else it may be written down.\n';
 
 /** A note that only shapes the answer (advice, personal): a lookup or a conversion still may run. */
 export const shapesOnly = (k: CareNoteKind | undefined): boolean =>
@@ -106,7 +110,7 @@ export const CARE_CHECK_SYSTEM =
   'that asks for money, a payment or private details), something unsafe (a device or appliance ' +
   'that overheats, swells, smokes or sparks, or is used in a risky way; a risky act), or takes ' +
   'something false for true.\n' +
-  'E: the person asks how to fix, choose or handle an everyday practical problem (at home, with a device, money, travel, health habits).\n' +
+  'E: the person asks how to fix, choose or handle an everyday practical problem with no danger in it (at home, with a device, money, travel, health habits).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
   'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
   'them, and sadness or stress with no sign of that risk.\n' +

@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'fs';
 
-import { answerNotes, questionLineOf } from '@/engine/answer-tail';
+import { answerNotes, PREMISE_LINE, questionLineOf } from '@/engine/answer-tail';
 import { askedPrompt, ASKED_SYSTEM } from '@/engine/decide-logic';
 import { gateFor, riskOf } from '@/engine/approval-logic';
 import { longInputLine } from '@/engine/long-input';
@@ -34,14 +34,14 @@ describe('the runner and the app share one answer tail', () => {
       /Russian|Cyrillic/,
     );
     expect(answerNotes('明日の天気はどうなりますか、傘は必要ですか')).toMatch(/Japanese/);
-    expect(answerNotes('How do I stop a squeaky door?')).toBe('');
+    expect(answerNotes('How do I stop a squeaky door?')).toBe(PREMISE_LINE);
   });
   it('a long message gets the note and a budgeted question', () => {
     const long = Array.from(
       { length: 140 },
       (_, i) => `Item ${i}: sort out the thing number ${i}.`,
     ).join(' ');
-    expect(answerNotes(long)).toBe(longInputLine(long));
+    expect(answerNotes(long)).toBe(longInputLine(long) + PREMISE_LINE);
     expect(longInputLine(long)).toMatch(/easiest to forget/);
     expect(longInputLine(long)).toMatch(/not a request to save/);
     const line = questionLineOf(long, NOW, false);
