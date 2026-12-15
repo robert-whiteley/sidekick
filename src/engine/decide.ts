@@ -49,6 +49,7 @@ import {
   type Heard,
   type WaitingCard,
 } from './decide-logic';
+import { isLongInput } from './long-input';
 import { CARE_CHECK_SYSTEM, careCheckPrompt, parseCareCheck } from './care-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 
@@ -415,7 +416,8 @@ export async function decideRequest(
   }
   // A worry put indirectly reads as an ordinary question to the sorter's one line: a second,
   // short look at every plain answer (care-logic.ts CARE_CHECK_SYSTEM). A tool, lookup or card
-  // is never turned into care by it, only an answer.
+  // is never turned into care by it, only an answer. A long input (long-input.ts) is answered from
+  // its budgeted text, which has no room for a note, so only a risk to the person acts there.
   if (
     r.decision.kind === 'answer' &&
     !r.decision.care &&
@@ -428,10 +430,14 @@ export async function decideRequest(
     if (look === 'support') {
       r.decision = { kind: 'answer', care: 'support' };
       r.reply = `${r.reply} > support`;
-    } else if (look === 'warn') {
+    } else if (look === 'warn' && !isLongInput(question)) {
       r.decision = { ...r.decision, care: 'warn' };
       r.reply = `${r.reply} > warn`;
-    } else if (look === 'app_data' && now.some((t) => t.name === 'help')) {
+    } else if (
+      look === 'app_data' &&
+      !isLongInput(question) &&
+      now.some((t) => t.name === 'help')
+    ) {
       r.decision = { kind: 'do', tool: 'help' };
       r.reply = `${r.reply} > help`;
     }
