@@ -1,5 +1,6 @@
-// scripts/app-version-check.mjs: release.yml's plan job fails before an iOS build when app.json's
-// version is not higher than every App Store version Apple has approved or put live.
+// scripts/app-version-check.mjs: release.yml's plan job picks the version a store build uses:
+// app.json's when it is higher than every App Store version Apple has approved or put live, else
+// the next patch after the highest approved one (never a failed release over a version bump).
 declare const __dirname: string;
 const cp = jest.requireActual<{
   spawnSync: (
@@ -29,25 +30,29 @@ function run(fn: string, args: unknown[]): { r?: unknown; error?: string } {
   return JSON.parse(p.stdout);
 }
 const v = (versionString: string, appStoreState: string) => ({ versionString, appStoreState });
-const check = (version: string, store: unknown[]) => run('checkAppVersion', [version, store]);
+const pick = (version: string, store: unknown[]) => run('pickAppVersion', [version, store]);
 
-describe('checkAppVersion', () => {
-  it('passes a version higher than every approved one', () => {
-    expect(check('1.0.5', [v('1.0.4', 'READY_FOR_SALE'), v('1.0.3', 'READY_FOR_SALE')]).r).toBe(
-      '1.0.4',
-    );
+describe('pickAppVersion', () => {
+  it("keeps app.json's version when it is higher than every approved one", () => {
+    expect(pick('1.0.5', [v('1.0.4', 'READY_FOR_SALE'), v('1.0.3', 'READY_FOR_SALE')]).r).toEqual({
+      version: '1.0.5',
+      top: '1.0.4',
+    });
   });
 
-  it('fails a version Apple has already approved, naming the next patch', () => {
-    const { error } = check('1.0.4', [v('1.0.4', 'PENDING_DEVELOPER_RELEASE')]);
-    expect(error).toContain('1.0.4');
-    expect(error).toContain('node scripts/changelog.mjs add 1.0.5 notes.txt');
+  it('builds the next patch when Apple has already approved the version', () => {
+    expect(pick('1.0.4', [v('1.0.4', 'PENDING_DEVELOPER_RELEASE')]).r).toEqual({
+      version: '1.0.5',
+      top: '1.0.4',
+    });
+    expect(pick('1.1.0', [v('1.1', 'READY_FOR_SALE')]).r).toEqual({ version: '1.1.1', top: '1.1' });
   });
 
-  it('fails a version lower than the live one', () => {
-    expect(check('1.0.3', [v('1.0.4', 'READY_FOR_SALE')]).error).toContain(
-      'changelog.mjs add 1.0.5 notes.txt',
-    );
+  it("builds the next patch after the live version when app.json's is lower", () => {
+    expect(pick('1.0.3', [v('1.0.4', 'READY_FOR_SALE')]).r).toEqual({
+      version: '1.0.5',
+      top: '1.0.4',
+    });
   });
 
   it.each([
@@ -57,24 +62,57 @@ describe('checkAppVersion', () => {
     'PENDING_APPLE_RELEASE',
     'READY_FOR_DISTRIBUTION',
   ])('treats %s as approved', (state) => {
-    expect(check('2.0.0', [v('2.0.0', state)]).error).toBeDefined();
+    expect(pick('2.0.0', [v('2.0.0', state)]).r).toEqual({ version: '2.0.1', top: '2.0.0' });
   });
 
-  it('passes a version only waiting for review or in preparation', () => {
+  it('keeps a version only waiting for review or in preparation', () => {
     for (const state of ['WAITING_FOR_REVIEW', 'PREPARE_FOR_SUBMISSION', 'IN_REVIEW', 'REJECTED'])
-      expect(check('1.0.5', [v('1.0.5', state), v('1.0.4', 'READY_FOR_SALE')]).r).toBe('1.0.4');
+      expect(pick('1.0.5', [v('1.0.5', state), v('1.0.4', 'READY_FOR_SALE')]).r).toEqual({
+        version: '1.0.5',
+        top: '1.0.4',
+      });
   });
 
   it('compares numerically, not as text', () => {
-    expect(check('1.0.10', [v('1.0.9', 'READY_FOR_SALE')]).r).toBe('1.0.9');
-    expect(check('1.0.9', [v('1.0.10', 'READY_FOR_SALE')]).error).toContain('add 1.0.11 notes.txt');
+    expect(pick('1.0.10', [v('1.0.9', 'READY_FOR_SALE')]).r).toEqual({
+      version: '1.0.10',
+      top: '1.0.9',
+    });
+    expect(pick('1.0.9', [v('1.0.10', 'READY_FOR_SALE')]).r).toEqual({
+      version: '1.0.11',
+      top: '1.0.10',
+    });
   });
 
-  it('passes when nothing is approved yet', () => {
-    expect(check('1.0.0', []).r).toBeNull();
+  it("keeps app.json's version when nothing is approved yet", () => {
+    expect(pick('1.0.0', []).r).toEqual({ version: '1.0.0', top: null });
   });
 
   it('fails an app.json version that is not a version', () => {
-    expect(check('', []).error).toMatch(/not a version/);
+    expect(pick('', []).error).toMatch(/not a version/);
+  });
+});
+
+// app.config.js applies the picked version (SIDEKICK_APP_VERSION) to expo.version.
+describe('app.config.js SIDEKICK_APP_VERSION', () => {
+  const appConfig =
+    jest.requireActual<(a: { config: object }) => { version?: string }>('../app.config.js');
+  const base = { name: 'Sidekick', slug: 'sidekick', version: '1.1.0' };
+  const saved = process.env.SIDEKICK_APP_VERSION;
+  afterEach(() => {
+    if (saved === undefined) delete process.env.SIDEKICK_APP_VERSION;
+    else process.env.SIDEKICK_APP_VERSION = saved;
+  });
+
+  it('sets expo.version when given, and leaves it alone when not', () => {
+    process.env.SIDEKICK_APP_VERSION = '1.1.1';
+    expect(appConfig({ config: base }).version).toBe('1.1.1');
+    process.env.SIDEKICK_APP_VERSION = '';
+    expect(appConfig({ config: base }).version).toBe('1.1.0');
+  });
+
+  it('refuses something that is not a version', () => {
+    process.env.SIDEKICK_APP_VERSION = '1.1.1; rm';
+    expect(() => appConfig({ config: base })).toThrow(/SIDEKICK_APP_VERSION/);
   });
 });

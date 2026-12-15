@@ -20,6 +20,11 @@ name: Release
 # both stores still get the same N: -f platform=ios -f build_number=<N of the first run>. A given
 # number must be a positive whole number the store(s) being built don't have yet, or the plan fails.
 #
+# App version: when iOS is built, the plan picks it (scripts/app-version-check.mjs): app.json's
+# version if it is higher than every approved App Store version, else the next patch after the
+# highest approved one. Both builds use it (SIDEKICK_APP_VERSION, app.config.js), so a release never
+# fails on, or waits for, a version bump. Without an iOS build app.json's version is used as it is.
+#
 # release-dry-run.yml calls this with dry_run: both builds exactly as a release makes them, kept as
 # run artifacts, and nothing is uploaded to a store.
 #
@@ -145,6 +150,7 @@ jobs:
       android: ${{ steps.kind.outputs.android }}
       ios: ${{ steps.kind.outputs.ios }}
       build_number: ${{ steps.number.outputs.n }}
+      app_version: ${{ steps.version.outputs.version }}
     steps:
       # The forms build (docs/RELEASE.md "Play form builds") fails here, before anything is built,
       # unless it is an internal-track build made from this commit.
@@ -198,17 +204,21 @@ jobs:
           echo "android=$android" >> "$GITHUB_OUTPUT"
           echo "ios=$ios" >> "$GITHUB_OUTPUT"
       # Apple refuses a build of a version it has already approved, but only after the hour-long
-      # build (ITMS-90062/90186, "train version X is closed"): app.json's version must be higher
-      # than every approved or live App Store version (scripts/app-version-check.mjs).
-      - name: App version not yet approved
+      # build (ITMS-90062/90186, "train version X is closed"): the version built is app.json's when
+      # it is higher than every approved or live App Store version, else the next patch
+      # (scripts/app-version-check.mjs). Fails only when App Store Connect can't be read.
+      - name: App version
+        id: version
         if: steps.kind.outputs.ios == 'local'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
-          node scripts/app-version-check.mjs 2>version.log || { cat version.log; echo "::error::$(tail -1 version.log)"; exit 1; }
+          version=$(node scripts/app-version-check.mjs 2>version.log) || { cat version.log; echo "::error::$(tail -1 version.log)"; exit 1; }
           cat version.log | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ $version =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || { echo "::error::no app version ($version)"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       # One number for both stores' builds (scripts/next-build-number.mjs). Fails when either store
       # can't be read: the number is never guessed. A given build_number is used instead, once
       # checked against the store(s) built here.
@@ -264,6 +274,8 @@ jobs:
     env:
       BUILD: ${{ needs.plan.outputs.android }}
       N: ${{ needs.plan.outputs.build_number }}
+      # Empty when iOS is not built: app.json's version (app.config.js).
+      SIDEKICK_APP_VERSION: ${{ needs.plan.outputs.app_version }}
       # The screen-text accessibility service stays out of store builds until the Play Console
       # Accessibility API declaration is filed (docs/RELEASE.md, docs/local-work-needed.md).
       # '1' only for the Play form build (input forms, internal track), never otherwise.
@@ -382,6 +394,8 @@ jobs:
     env:
       BUILD: ${{ needs.plan.outputs.ios }}
       N: ${{ needs.plan.outputs.build_number }}
+      # The version the plan picked (app.config.js); asc-submit.mjs takes it from the build.
+      SIDEKICK_APP_VERSION: ${{ needs.plan.outputs.app_version }}
     steps:
       - run: echo "IPA=$RUNNER_TEMP/sidekick.ipa" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

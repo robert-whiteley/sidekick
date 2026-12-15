@@ -14,9 +14,11 @@
 //                                       older build: withdraw it and send this build instead
 //
 // Without --video the recording link already in the App Review notes is kept. With no version
-// being prepared, the next one (app.json's version) is created, released automatically once
-// approved, with What's New from src/content/changelog.ts. While another version is in review it
-// stops without changing anything (Apple reviews one version at a time).
+// being prepared, the next one (the build's version: release.yml may build a higher one than
+// app.json's, scripts/app-version-check.mjs) is created, released automatically once approved,
+// with What's New from src/content/changelog.ts (that version's entry, else the newest). While
+// another version is in review it stops without changing anything (Apple reviews one version at a
+// time).
 //
 // Key: ASC_ENV_FILE (a fastlane .env), or ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 / ASC_KEY_PATH in CI.
 // Never printed. Version texts: store.config.json (eas metadata:push).
@@ -43,7 +45,7 @@ if (video !== undefined && !/^https:\/\/\S+$/.test(video)) {
   console.error('--video needs an https link');
   process.exit(2);
 }
-const appVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8')).expo.version;
+let appVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8')).expo.version;
 // Apple's version string drops a trailing .0 ("1.0" for 1.0.0); 1.0.1 stays.
 const short = (v) => v.replace(/^(\d+\.\d+)\.0$/, '$1');
 
@@ -90,6 +92,18 @@ if (wait && buildNumber) {
     process.exit(1);
   }
   console.log(`build ${buildNumber}: processed by Apple (VALID)`);
+}
+
+// The version is the build's own (the given build, else the newest processed one, as attached
+// below): release.yml builds the next patch when app.json's version is already approved.
+// app.json's when it can't be read.
+{
+  const r = await api(
+    'GET',
+    `/v1/builds?filter[app]=${APP}&filter[preReleaseVersion.platform]=IOS${buildNumber ? `&filter[version]=${encodeURIComponent(buildNumber)}` : '&filter[processingState]=VALID&filter[expired]=false'}&sort=-uploadedDate&limit=1&include=preReleaseVersion`,
+  ).catch(() => null);
+  const pre = r?.included?.find((x) => x.type === 'preReleaseVersions')?.attributes?.version;
+  if (pre) appVersion = pre;
 }
 
 // Apple reviews one version at a time: while one waits or is in review, nothing changes.
@@ -211,7 +225,8 @@ if (ifReady) {
 if (!v) {
   // The next version, released automatically once approved, with What's New from the changelog.
   const { CHANGELOG } = await import(path.join(ROOT, 'src/content/changelog.ts'));
-  const entry = CHANGELOG.find((e) => short(e.version) === short(appVersion));
+  // A version the plan picked (next patch) may have no entry of its own: the newest one then.
+  const entry = CHANGELOG.find((e) => short(e.version) === short(appVersion)) ?? CHANGELOG[0];
   const created = (
     await api('POST', '/v1/appStoreVersions', {
       data: {

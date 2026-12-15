@@ -1,12 +1,16 @@
 #!/usr/bin/env node
-// Fails when app.json's expo.version is not higher than every App Store version Apple has
-// approved or put live. Apple closes a version's train once it is approved, so a build of it is
-// refused after the whole build (ITMS-90062/90186, "train version X is closed"); release.yml's
-// plan job runs this before any iOS build. A version only waiting for review or in preparation is
-// fine: its build can still be replaced.
+// Picks the app version (CFBundleShortVersionString / versionName) a store build uses: app.json's
+// expo.version when it is higher than every App Store version Apple has approved or put live, else
+// the next patch after the highest approved one. Apple closes a version's train once it is
+// approved, so a build of it is refused after the whole build (ITMS-90062/90186, "train version X
+// is closed"). A version only waiting for review or in preparation is fine: its build can still be
+// replaced. release.yml's plan job runs this before the builds and passes the version to both as
+// SIDEKICK_APP_VERSION (app.config.js), so a release never waits for someone to bump app.json.
+// The version is not part of the native fingerprint (@expo/fingerprint skips ExpoConfigVersions),
+// so EAS updates still match the build.
 //
-//   node scripts/app-version-check.mjs     prints what App Store Connect has on stderr; exit 1 if
-//                                          app.json's version is not new enough
+//   node scripts/app-version-check.mjs     prints the version to use on stdout, what App Store
+//                                          Connect has on stderr; exit 1 only when it can't be read
 //
 // Key, never printed: ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 (or ASC_ENV_FILE;
 // scripts/asc-api.mjs), or the sibling project's fastlane/.env.
@@ -48,25 +52,19 @@ export function nextPatch(v) {
 }
 
 /**
- * Checks that version is higher than every approved or live App Store version.
- * storeVersions: [{ versionString, appStoreState }]. Returns the highest approved version (or
- * null); throws, naming the command that makes the next version, when version is not higher.
+ * The version a store build uses. storeVersions: [{ versionString, appStoreState }]. Returns
+ * { version, top }: version is app.json's when it is higher than every approved or live App Store
+ * version, else nextPatch(the highest approved); top is that highest approved version (or null).
+ * Throws only when app.json's version is not a version.
  */
-export function checkAppVersion(version, storeVersions) {
+export function pickAppVersion(version, storeVersions) {
   if (!parse(version)) throw new Error(`app.json version "${version}" is not a version`);
   const closed = storeVersions
     .filter((v) => APPROVED.has(v.appStoreState) && parse(v.versionString))
     .sort((a, b) => compareVersions(b.versionString, a.versionString));
-  const top = closed[0];
-  if (top && compareVersions(version, top.versionString) <= 0) {
-    const next = nextPatch(top.versionString);
-    throw new Error(
-      `app.json version ${version} is not higher than App Store version ${top.versionString} ` +
-        `(${top.appStoreState}): Apple refuses builds of an approved version (ITMS-90062/90186). ` +
-        `Run \`node scripts/changelog.mjs add ${next} notes.txt\` and commit it.`,
-    );
-  }
-  return top?.versionString ?? null;
+  const top = closed[0]?.versionString ?? null;
+  if (top && compareVersions(version, top) <= 0) return { version: nextPatch(top), top };
+  return { version, top };
 }
 
 async function storeVersions() {
@@ -98,15 +96,19 @@ async function main() {
     console.error(`App Store Connect not read: ${String(e.message ?? e).slice(0, 500)}`);
     process.exit(1);
   }
+  let picked;
   try {
-    const top = checkAppVersion(version, versions);
-    console.error(
-      `App version ${version}: higher than the highest approved App Store version (${top ?? 'none'}).`,
-    );
+    picked = pickAppVersion(version, versions);
   } catch (e) {
     console.error(e.message);
     process.exit(1);
   }
+  console.error(
+    picked.version === version
+      ? `App version ${version} (app.json): higher than the highest approved App Store version (${picked.top ?? 'none'}).`
+      : `App version ${picked.version}: app.json's ${version} is not higher than the approved App Store version ${picked.top}, so the next patch is built.`,
+  );
+  console.log(picked.version);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
