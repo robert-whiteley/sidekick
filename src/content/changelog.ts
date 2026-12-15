@@ -17,6 +17,19 @@ export type ChangelogEntry = {
 export const CHANGELOG: ChangelogEntry[] = [
   // NEXT ENTRY (scripts/changelog.mjs inserts here)
   {
+    version: '1.1.1',
+    date: '2026-12-15',
+    items: [
+      'Faster first words and quicker confirm cards.',
+      'Search the web in a built-in browser, and open any source.',
+      'Food and medicine facts from Open Food Facts and openFDA.',
+      'Remembers facts you tell it, and finds them later.',
+      'Better at screen questions, alarms and multi-part requests.',
+      'Dictation no longer stops when you pause.',
+      'Less battery use while idle.',
+    ],
+  },
+  {
     version: '1.1.0',
     date: '2026-12-08',
     items: [
