@@ -1,7 +1,7 @@
 name: Offline reference web pack
 on:
   push:
-    branches: ['packs/**']
+    branches: ['packs/**', 'feat/reference-web-1215']
   workflow_dispatch:
     inputs:
       probe:
