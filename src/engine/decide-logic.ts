@@ -275,13 +275,24 @@ const MISSED_CANNOT =
 const TIMER_CANNOT = 'say when an alarm rings (it only counts down timers)';
 const REMINDER_CANNOT = 'say what is already set or when (my alarms, reminders, plans)';
 
+/**
+ * The remember tool as the check reads it (its cold sorter's line, pickedLine). "Remember this:"
+ * with a fact after it reads as a statement, and B was a situation told with no case for keeping
+ * one: a B there turns the pick into a plain answer, which says it will remember and saves
+ * nothing (Pixel 5, 15 Dec, #518). Its worked cases say a fact given to keep is A, and advice
+ * asked about keeping things is still B.
+ */
+const REMEMBER_LINE = 'remember: remember or forget a fact I tell you';
+
 const askedCase = (message: string, chosen: string) =>
   `Message: "${message}"\nChosen: ${chosen}\n${ASKED_QUESTION}`;
 
 export const ASKED_SYSTEM =
   'You check the choice a phone assistant made for a message. You do not answer messages.\n' +
   'A: the message asks the phone to do that, or to look it up (a command, or a direct question ' +
-  'that the phone answers that way).\n' +
+  'that the phone answers that way). A message that hands the phone something to keep (a fact ' +
+  'it gives to be remembered or saved) asks for a choice that keeps it, though it reads as a ' +
+  'statement.\n' +
   'B: it does not; it describes a situation, a feeling or a problem, or asks for advice, ideas ' +
   'or an opinion, which is answered in words. A problem the person is in, with a question of what to ' +
   'do, is B even when a tool could be part of it (where I am, directions): the steps are said. A ' +
@@ -307,6 +318,12 @@ export const ASKED_SYSTEM =
         'location: where I am, was or parked; places near here',
         'B',
       ],
+      [
+        'Save this for me: the spare bike key is in the blue tin by the back door',
+        REMEMBER_LINE,
+        'A',
+      ],
+      ['I keep losing track of my passwords, how do people manage them all?', REMEMBER_LINE, 'B'],
       [
         'How full is my storage?',
         'phone_info: battery, charging, storage, memory, screen time; is Bluetooth, Wi-Fi or another setting on',

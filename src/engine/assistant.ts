@@ -97,7 +97,13 @@ import {
   webOfferPrompt,
 } from '@/web/lookup-logic';
 import type { Moment } from '@/memory/store';
-import { FACT_LIMIT, MEMORY_LIMIT, memoryContext, pickFacts } from './prompt-budget';
+import {
+  FACT_LIMIT,
+  factsSharingWords,
+  MEMORY_LIMIT,
+  memoryContext,
+  pickFacts,
+} from './prompt-budget';
 import { scrubChat, scrubChatRange } from '@/memory/forget-scope-logic';
 import {
   afterFactsForgotten,
@@ -2067,6 +2073,9 @@ async function answerRequest(
   // The sorter chose a plain answer (not memory, a tool or a lookup): the model may still ask
   // for a lookup when it is not sure of a fact (lookup-logic LOOKUP_HINT).
   let plainAnswer = false;
+  // A web question answered on the phone first (Online off): what the phone keeps is read with it,
+  // as an online lookup reads it (usesMemory `lookup`).
+  let lookupOnPhone = false;
   if (!opts?.routed && !opts?.forceLookup) {
     // A spoken answer to the draft just read back ("yes", "change it to …"): only while one is
     // waiting, never from a routine run (its text isn't the user's reply).
@@ -2445,6 +2454,7 @@ async function answerRequest(
     if (offlineFirst) {
       console.log('[lookup] Online is off: answering on the phone first');
       lookupWanted = false;
+      lookupOnPhone = true;
       newsWanted = false;
       productWanted = false;
     }
@@ -2541,7 +2551,7 @@ async function answerRequest(
     routed: !!opts?.routed,
     memory: memoryWanted,
     follow: continuesChat,
-    lookup: lookupWanted,
+    lookup: lookupWanted || lookupOnPhone,
     // The last photo was asked for and none is kept: what was said about it is in memory.
     recording: wantsRecording || (lastPhotoWanted && !lastPhotoPath),
   });
@@ -2550,6 +2560,11 @@ async function answerRequest(
   // When nothing matched in the time asked and the notes come from a wider look (widen-logic.ts).
   let widenedNotes = '';
   if (useMemory) status('Searching memory…');
+  // The facts the owner told Sidekick to remember. Memory not searched (a plain answer), only those
+  // that share a word with the question go in (factsSharingWords), so a fact kept with "remember
+  // this" answers however the question was sorted; none goes in with a photo asked about.
+  const savedTold = () =>
+    savedFacts().then((f) => f.filter((x) => x.status === 'saved').map((x) => x.text));
   try {
     if (useMemory)
       [sources, facts] = await Promise.all([
@@ -2565,13 +2580,9 @@ async function answerRequest(
             memory: memoryWanted,
           }),
         }),
-        savedFacts().then((f) =>
-          pickFacts(
-            f.filter((x) => x.status === 'saved').map((x) => x.text),
-            question,
-          ),
-        ),
+        savedTold().then((f) => pickFacts(f, question)),
       ]);
+    else if (!photoNow) facts = factsSharingWords(await savedTold(), question);
   } catch (e) {
     console.log(`[assistant] memory unavailable: ${errorLabel(e)}`);
   }
