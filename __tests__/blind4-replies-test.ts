@@ -10,7 +10,7 @@ import { ADVICE_NOTE, PERSONAL_NOTE, WARN_NOTE } from '@/engine/care-logic';
 import { ASKED_SYSTEM, pickedLine } from '@/engine/decide-logic';
 import { detectLanguage } from '@/engine/language-logic';
 import { isLongInput, listItems, longInputLine } from '@/engine/long-input';
-import { answerNotes, PREMISE_LINE } from '@/engine/answer-tail';
+import { answerNotes } from '@/engine/answer-tail';
 import { languageLine, questionLanguage } from '@/engine/written-language';
 
 jest.mock('@/engine/settings', () => ({
@@ -41,24 +41,27 @@ const { decideRequest } = require('@/engine/decide') as typeof import('@/engine/
 describe('the advice note (f-020, f-003)', () => {
   it('answers the question first, and names a cause only when something went wrong', () => {
     expect(ADVICE_NOTE).toMatch(/^This asks for practical help\. Start with the direct answer/);
-    expect(ADVICE_NOTE).toMatch(/\(for a fault, its most likely cause\)/);
+    expect(ADVICE_NOTE).toMatch(/\(for a fault, its most likely cause;/);
     expect(ADVICE_NOTE).not.toMatch(/Name the most likely cause first/);
     // No "if" sentence for the model to write out.
     expect(ADVICE_NOTE).not.toMatch(/\bIf\b/);
   });
   it('still asks for steps and a worked example, and numbers only when sure', () => {
     expect(ADVICE_NOTE).toMatch(/numbered concrete steps/);
-    expect(ADVICE_NOTE).toMatch(/worked example with numbers/);
+    expect(ADVICE_NOTE).toMatch(
+      /When it asks how something works or how much, show one short worked example/,
+    );
     expect(ADVICE_NOTE).toMatch(/only when you are sure/);
   });
 });
 
 describe('a false premise (f-018) and a danger (f-006)', () => {
-  it('every answer is told, next to its question, to say so first', () => {
-    expect(answerNotes('Why do bats see so badly?')).toContain(PREMISE_LINE);
-    expect(answerNotes('Pourquoi est-ce que les chauves-souris ne voient pas bien ?')).toMatch(
-      /French[\s\S]*false premise/,
-    );
+  it('a practical answer starts from what is true, and from the warning signs of a danger', () => {
+    expect(ADVICE_NOTE).toMatch(/for a possible danger, the warning signs and when to stop/);
+    expect(ADVICE_NOTE).toMatch(/for a mistaken belief, what is true\)/);
+  });
+  it('no line of its own: written out of context it was answered ("no false premise here")', () => {
+    expect(answerNotes('Why do bats see so badly?')).toBe('');
   });
   it('the warning lists the signs and says when to stop, and is not cut short', () => {
     expect(WARN_NOTE).toMatch(/whether it is a real risk, then list the warning signs/);

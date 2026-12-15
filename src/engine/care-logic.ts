@@ -49,10 +49,13 @@ export const WARN_NOTE =
  * first" every time, a plain how-to question (a trip, a recipe, the weather, a lost thing) was
  * forced into a troubleshooting answer (f-020, after #558), and a cooking time was made up to fit.
  * No "if ..." sentences: the 2B model wrote them out ("If something has gone wrong, ...", probe
- * run 49604664615); the cause is folded into what the direct answer is.
+ * run 49604664615); the cause, a danger's warning signs (f-006: a heat question read as advice)
+ * and a mistaken belief corrected (f-018) are folded into what the direct answer is. The worked
+ * example is only for how something works or how much: "for how something works" was read as "for
+ * any topic", and an example was made up for a ringtone and a car park (probe run 49607987373).
  */
 export const ADVICE_NOTE =
-  'This asks for practical help. Start with the direct answer to what was asked (for a fault, its most likely cause), then a few numbered concrete steps or options, safest first. For how something works, add one short worked example with numbers. Give a time, amount or number only when you are sure of it. Mention a phone feature or a web search only if it really helps here.\n';
+  'This asks for practical help. Start with the direct answer to what was asked (for a fault, its most likely cause; for a possible danger, the warning signs and when to stop; for a mistaken belief, what is true), then a few numbered concrete steps or options, safest first. When it asks how something works or how much, show one short worked example with numbers. Give a time, amount or number only when you are sure of it. Mention a phone feature or a web search only if it really helps here.\n';
 
 /**
  * Said with the question when the second look found a question about a date, an event or a person

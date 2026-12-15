@@ -11,18 +11,9 @@ import type { Os } from './platform-text';
 import { lengthPart, questionPart, systemPrompt } from './prompts';
 import { languageLine, namedLanguage, replyMissesLanguage } from './written-language';
 
-/**
- * Said before every answer's question: a question built on something false is corrected before
- * it is answered (blind round 14 Dec, f-018, open after #557: the second look does not see most
- * false premises, and the answer reasoned from one). In the system prompt, far from the question,
- * the model still answered from the premise (probe run 49604664615); next to it, it is heeded.
- * About 6 tokens a question (~100 ms on a Pixel 5, __tests__/latency-passes-test.ts).
- */
-export const PREMISE_LINE = 'Correct any false premise first.\n';
-
-/** The notes that go before the question: length, language, long message, a false premise. */
+/** The notes that go before the question: length, language, long message. */
 export const answerNotes = (question: string): string =>
-  `${lengthPart(question)}${languageLine(question)}${longInputLine(question)}${PREMISE_LINE}`;
+  `${lengthPart(question)}${languageLine(question)}${longInputLine(question)}`;
 
 /**
  * The question line itself: [asked] (the question, or what recall made of it) fitted to the
