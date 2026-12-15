@@ -68,6 +68,21 @@ eng = (litert_lm.Engine(model, backend=cpu, vision_backend=cpu, max_num_tokens=4
        litert_lm.Engine(model, backend=cpu, max_num_tokens=4096))
 times_path = f'{d}/times.json'
 timings = json.load(open(times_path)) if os.path.exists(times_path) else {}
+
+
+def cpu_model():
+    # The runner's processor, kept with every time: free runners differ by about 2x on the same
+    # bench (webno 0.46 s against 0.82 s a pass, 15 Dec), so timing.py compares like with like.
+    try:
+        for line in open('/proc/cpuinfo'):
+            if line.lower().startswith('model name'):
+                return ' '.join(line.split(':', 1)[1].split())
+    except OSError:
+        pass
+    return 'unknown'
+
+
+cpu_name = cpu_model()
 sampler = litert_lm.SamplerConfig(top_k=1, top_p=1.0, temperature=1.0) if greedy else None
 bases = {}
 times = []
@@ -249,14 +264,14 @@ for n, it in enumerate(items):
                 reply, read, written = ask_photo(it, n)
             except RuntimeError as e:  # a size the model file cannot do: kept as the reply, the bench goes on
                 reply, read, written = f'[error: {str(e)[-160:]}]', 0, 0
-            timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': read, 'decode': written, 'ttft': round(ttft[0], 2)}
+            timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': read, 'decode': written, 'ttft': round(ttft[0], 2), 'cpu': cpu_name}
             out.append(reply)
         else:
             reply = ask_fast(it) if prefill else None
             fast += reply is not None
             out.append(ask_conversation(it) if reply is None else reply)
             # Seconds only (the lookup bench's time per case); the token counts are the photos'.
-            timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': 0, 'decode': 0, 'ttft': round(ttft[0], 2)}
+            timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': 0, 'decode': 0, 'ttft': round(ttft[0], 2), 'cpu': cpu_name}
         times.append(time.time() - t0)
     replies[it['id']] = out if runs > 1 else out[0]
     json.dump(replies, open(path, 'w'), ensure_ascii=False)
