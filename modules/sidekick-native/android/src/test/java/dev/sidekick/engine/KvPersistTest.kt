@@ -40,21 +40,92 @@ class KvPersistTest {
   }
 
   @Test
-  fun pruneKeepsTheNewestAndTheOneAskedFor() {
+  fun pruneKeepsEachKindsNewestAndTheOneAskedFor() {
     val dir = java.nio.file.Files.createTempDirectory("kv").toFile()
     try {
-      val files = (1..5).map { File(dir, "kv-$it.bin").apply { writeText("x"); setLastModified(1_000L * it) } }
+      val side = (1..12).map { KvPersist.file(dir, "s$it").apply { writeText("x"); setLastModified(1_000L * it) } }
+      val chat = (1..3).map { KvPersist.file(dir, "c$it", KvPersist.Kind.CHAT).apply { writeText("x"); setLastModified(100_000L + it) } }
       File(dir, "kv-9.bin.tmp").writeText("half")
       File(dir, "other.txt").writeText("not ours")
-      // The oldest is asked for: it stays, and the next two oldest go.
-      val gone = KvPersist.prune(dir, keep = files[0])
-      assertTrue(files[0].exists())
-      assertFalse(files[1].exists())
-      assertFalse(files[2].exists())
-      assertTrue(files[3].exists() && files[4].exists())
+      // The oldest side state is asked for: it stays, and the next two oldest go (10 kept).
+      val gone = KvPersist.prune(dir, keep = side[0])
+      assertTrue(side[0].exists())
+      assertFalse(side[1].exists() || side[2].exists())
+      assertTrue(side.drop(3).all { it.exists() })
+      // Of the chat's, only the newest: the chat's never count against the side prompts'.
+      assertFalse(chat[0].exists() || chat[1].exists())
+      assertTrue(chat[2].exists())
       assertFalse(File(dir, "kv-9.bin.tmp").exists())
       assertFalse(File(dir, "other.txt").exists())
-      assertEquals(setOf("kv-2.bin", "kv-3.bin", "kv-9.bin.tmp", "other.txt"), gone.toSet())
+      assertEquals(
+        setOf("kv-s2.bin", "kv-s3.bin", "kv-chat-c1.bin", "kv-chat-c2.bin", "kv-9.bin.tmp", "other.txt"),
+        gone.toSet(),
+      )
+    } finally {
+      dir.deleteRecursively()
+    }
+  }
+
+  @Test
+  fun aFileThereBeforeAndNotWrittenAgainWasRestored() {
+    val dir = java.nio.file.Files.createTempDirectory("kv").toFile()
+    try {
+      val f = KvPersist.file(dir, "k")
+      assertEquals("none", KvPersist.outcome(false, 0, null))
+      assertEquals("none", KvPersist.outcome(false, 0, f))
+      f.writeText("x")
+      f.setLastModified(5_000)
+      assertEquals("saved", KvPersist.outcome(false, 0, f))
+      assertEquals("restored", KvPersist.outcome(true, 5_000, f))
+      // Written again by the library (the file did not fit): saved, not restored.
+      assertEquals("saved", KvPersist.outcome(true, 4_000, f))
+    } finally {
+      dir.deleteRecursively()
+    }
+  }
+
+  /**
+   * The cold start (Pixel 5, 15 Dec): the sorter's prompt (15,039 chars) was read again after every
+   * restart, 48.6 s, and a request sent in that time waited for it. Its saved state was written
+   * first at the start, then the chat's, the reply pass's, both checks' and the argument pass's
+   * were saved after it, and with three files kept the oldest, the sorter's, was deleted within
+   * the session; a state loaded at a start was never written again, so it stayed the oldest.
+   * Replayed here the way LlmEngine reads prompts in (kvDone), over several days of restarts: the
+   * sorter's state is restored at every start after the first, never read again.
+   */
+  @Test
+  fun theSortersStateSurvivesSessionsOfOtherPrompts() {
+    val dir = java.nio.file.Files.createTempDirectory("kv").toFile()
+    var clock = 1_000_000L
+    // One read-in as LlmEngine.baseFor does it: restored when there, else read and saved; then
+    // marked used and the stale ones pruned. Returns the outcome.
+    fun readIn(name: String, kind: KvPersist.Kind = KvPersist.Kind.SIDE): String {
+      clock += 60_000
+      val f = KvPersist.file(dir, name, kind)
+      val before = f.isFile
+      val modified = f.lastModified()
+      if (!before) f.writeText("kv of $name").also { f.setLastModified(clock) }
+      val outcome = KvPersist.outcome(before, modified, f)
+      KvPersist.touch(f, clock)
+      KvPersist.prune(dir, keep = f)
+      return outcome
+    }
+    try {
+      val sorter = mutableListOf<String>()
+      for (day in 1..5) {
+        // A start: the sorter's at once (EarlyLoad), the chat's and the reply pass's after the load.
+        sorter += readIn("sorter")
+        readIn("chat-$day", KvPersist.Kind.CHAT)
+        readIn("reply")
+        // A day of requests: the checks, the argument pass, the card's and delete passes, the chat
+        // restarting with a new summary, and argument prompts of a few tools.
+        for (p in listOf("care", "asked", "router", "card", "delete", "fill-alarm", "fill-reminder", "fill-message")) readIn(p)
+        repeat(4) { readIn("chat-$day-$it", KvPersist.Kind.CHAT) }
+      }
+      assertEquals(listOf("saved", "restored", "restored", "restored", "restored"), sorter)
+      // The small prompts are restored too after the first day.
+      assertEquals("restored", readIn("asked"))
+      assertTrue(KvPersist.file(dir, "sorter").exists())
     } finally {
       dir.deleteRecursively()
     }

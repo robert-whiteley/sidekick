@@ -23,8 +23,27 @@ object KvPersist {
    */
   const val LIBRARY = "0.20.0-sk1"
 
-  /** Saved states kept at once: the sorter's, the reply pass's and the chat's (see MAX_BASES). */
-  const val MAX_FILES = 3
+  /**
+   * Saved states of fixed side prompts kept at once: the sorter's, the reply pass's, the two
+   * checks', the argument pass's and a few per-tool argument prompts (decide.ts, tools.ts). Each
+   * is loaded lazily by the first pass that needs it after a start (the sorter's right after the
+   * load, EarlyLoad), about a second for the sorter's instead of reading it again (48.6 s on a
+   * Pixel 5, 15 Dec). With 3 for every prompt together, the small prompts saved after the sorter's
+   * pushed its file out within one session and every restart read it again.
+   */
+  const val MAX_SIDE_FILES = 10
+
+  /**
+   * Saved states of the chat's system prompt kept at once: it changes with the chat's summary, so
+   * only the newest is worth keeping, and it never pushes a side prompt's file out.
+   */
+  const val MAX_CHAT_FILES = 1
+
+  /** What a saved state is of: a side pass's fixed prompt, or the chat's system prompt. */
+  enum class Kind(val prefix: String) {
+    SIDE("kv-"),
+    CHAT("kv-chat-"),
+  }
 
   /** The only backend whose memory the library can save (the others return "not implemented"). */
   const val BACKEND = "cpu"
@@ -45,25 +64,55 @@ object KvPersist {
     return d.digest().joinToString("") { "%02x".format(it) }.take(32)
   }
 
-  fun file(dir: File, key: String): File = File(dir, "kv-$key.bin")
+  fun file(dir: File, key: String, kind: Kind = Kind.SIDE): File = File(dir, "${kind.prefix}$key.bin")
+
+  /** The kind of a saved state, from its file's name; null for a file that is not one. */
+  fun kindOf(f: File): Kind? =
+    when {
+      !f.name.endsWith(".bin") -> null
+      f.name.startsWith(Kind.CHAT.prefix) -> Kind.CHAT
+      f.name.startsWith(Kind.SIDE.prefix) -> Kind.SIDE
+      else -> null
+    }
 
   /**
-   * Deletes the saved states that are stale: any that is not [keep]'s name once there are more than
-   * [MAX_FILES] (oldest first), and leftovers of an interrupted save. App data only. Returns what it
-   * deleted, for the log.
+   * Marks [f] used now, so [prune] keeps the states used last (least recently used out), not the
+   * ones written last: a state loaded at every start was never written again and went first.
+   */
+  fun touch(f: File, now: Long = System.currentTimeMillis()) {
+    if (f.isFile) f.setLastModified(now)
+  }
+
+  /**
+   * What happened to [f] during one read-in: "restored" (it was there before and the library did
+   * not write it again: loaded instead of read), "saved" (written now), or "none" (no file).
+   */
+  fun outcome(existedBefore: Boolean, modifiedBefore: Long, f: File?): String =
+    when {
+      f == null || !f.isFile -> "none"
+      existedBefore && f.lastModified() == modifiedBefore -> "restored"
+      else -> "saved"
+    }
+
+  /**
+   * Deletes the saved states that are stale: of each kind, any but [keep] past that kind's limit
+   * ([MAX_SIDE_FILES], [MAX_CHAT_FILES]), least recently used first; and leftovers of an
+   * interrupted save or other files. App data only. Returns what it deleted, for the log.
    */
   fun prune(dir: File, keep: File?): List<String> {
     val all = dir.listFiles() ?: return emptyList()
     val gone = mutableListOf<String>()
     for (f in all) {
-      if (f.name.endsWith(".tmp") || !f.name.startsWith("kv-")) {
+      if (f.isFile && kindOf(f) == null) {
         if (f.delete()) gone += f.name
       }
     }
-    val states = all.filter { it.isFile && it.name.startsWith("kv-") && it.name.endsWith(".bin") && it.exists() }
-    val excess = states.size - MAX_FILES
-    if (excess > 0) {
-      states.filter { it != keep }.sortedBy { it.lastModified() }.take(excess).forEach { if (it.delete()) gone += it.name }
+    for ((kind, max) in listOf(Kind.SIDE to MAX_SIDE_FILES, Kind.CHAT to MAX_CHAT_FILES)) {
+      val states = all.filter { it.isFile && it.exists() && kindOf(it) == kind }
+      val excess = states.size - max
+      if (excess > 0) {
+        states.filter { it != keep }.sortedBy { it.lastModified() }.take(excess).forEach { if (it.delete()) gone += it.name }
+      }
     }
     return gone
   }

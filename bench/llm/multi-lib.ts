@@ -13,6 +13,7 @@ import {
   parseClassify,
 } from '@/engine/decide-logic';
 import {
+  fillAsk,
   fillPrompt,
   fillRetryPrompt,
   parseFillReply,
@@ -86,8 +87,8 @@ export async function fill(
   now: Date = NOW,
 ): Promise<Got> {
   const spec = toolByName(tool)!;
-  const tryOnce = async (prompt: string) => {
-    const reply = await ask(prompt, ROUTER_SYSTEM, 140);
+  const tryOnce = async (prompt: string, system = ROUTER_SYSTEM) => {
+    const reply = await ask(prompt, system, 140);
     const call = parseFillReply(reply, tool);
     if (!call) return { error: 'unparsed' };
     if (call.tool === 'none') return { error: 'none' };
@@ -96,8 +97,10 @@ export async function fill(
     const unread = unreadWhen(tool, v.args, q);
     return unread ? { error: unread, args: v.args } : { error: '', args: v.args };
   };
+  const asked = fillAsk(q, now, spec, prev);
   let r: { error: string; args?: Record<string, unknown> } = await tryOnce(
-    fillPrompt(q, now, spec, prev),
+    asked.prompt,
+    asked.system,
   );
   if (r.error && r.error !== 'none' && r.error !== TO_USER)
     r = await tryOnce(fillRetryPrompt(q, now, spec, r.error, prev));

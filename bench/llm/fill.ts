@@ -7,7 +7,7 @@
  * system prompt, 140 tokens, and no retry for a message to the user).
  */
 import {
-  fillPrompt,
+  fillAsk,
   fillRetryPrompt,
   withFirstArgs,
   repairArgs,
@@ -751,8 +751,8 @@ test('fill', async () => {
   }[] = [];
   for (const it of items()) {
     const ask = rp.ask(it.id);
-    const tryOnce = async (p: string) => {
-      const reply = await ask(p, ROUTER_SYSTEM, fillTokens(it.spec.name));
+    const tryOnce = async (p: string, system = ROUTER_SYSTEM) => {
+      const reply = await ask(p, system, fillTokens(it.spec.name));
       const call = parseFillReply(reply, it.spec.name);
       if (!call) return { reply, error: 'unparsed' };
       if (call.tool === 'none') return { reply, error: 'none' };
@@ -771,7 +771,9 @@ test('fill', async () => {
         ? { reply, error: '', args: repairArgs(it.spec.name, it.q, v.args) }
         : { reply, error: v.error, args: call.args };
     };
-    let r = await tryOnce(fillPrompt(it.q, now, it.spec, it.previous));
+    // As the app asks it (fillAsk): the tool's part as the system prompt, the request's as the message.
+    const asked = fillAsk(it.q, now, it.spec, it.previous);
+    let r = await tryOnce(asked.prompt, asked.system);
     const first = r.error;
     const firstReply = first ? r.reply.trim().slice(0, 200) : undefined;
     if (r.error && r.error !== 'none' && r.error !== TO_USER && !it.help) {

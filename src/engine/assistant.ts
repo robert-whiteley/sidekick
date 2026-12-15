@@ -569,11 +569,19 @@ export function compactChat(reason: CompactReason) {
   );
 }
 
+/**
+ * The chat's older turns summarised once it has sat idle, ahead of the next question: only on the
+ * charger, as no one asked for it (a model pass on an idle phone). On the battery the next question
+ * compacts it after its answer instead (answer: idleBefore), so nothing is lost.
+ */
 function scheduleIdleCompaction() {
   if (idleTimer) clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
     idleTimer = null;
-    if (conversation().compactReason(Date.now()) === 'idle') compactChat('idle');
+    if (conversation().compactReason(Date.now()) !== 'idle') return;
+    void batteryState().then((b) => {
+      if (b.charging && conversation().compactReason(Date.now()) === 'idle') compactChat('idle');
+    });
   }, IDLE_COMPACT_MS + 1000);
 }
 

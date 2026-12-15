@@ -886,7 +886,9 @@ describe('filling one tool', () => {
     const ask = replies('{"minutes":5}');
     const out = await fillTool('give me five minutes on the clock', 'timer', { ask, now: NOW });
     expect(out).toMatchObject({ tool: 'timer', args: { minutes: 5 }, offered: ['timer'] });
-    expect(ask.mock.calls[0][0]).toContain('timer');
+    // The tool's part is the system prompt (kept on the phone), the request's the message.
+    expect(ask.mock.calls[0][1]).toContain('timer');
+    expect(ask.mock.calls[0][0]).toContain('give me five minutes on the clock');
   });
   it('lets the model say the tool does not fit, and reports a bad call', async () => {
     expect((await fillTool('ping Sam', 'message', { ask: replies('{"none":true}') }))?.tool).toBe(

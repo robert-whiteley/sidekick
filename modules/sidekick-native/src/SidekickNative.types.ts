@@ -50,6 +50,11 @@ export type GenerateOptions = {
   images?: string[];
   /** Which step of a request this pass is: only labels its log line (Android). */
   pass?: 'sorter' | 'arguments' | 'answer';
+  /**
+   * With scratch: the system prompt is fixed but one of many (a tool's argument prompt): its
+   * read-in state is kept on disk only, loaded for each pass, never kept in memory (Android).
+   */
+  diskSystem?: boolean;
 };
 
 /** The one voice this phone uses (see Voice.kt). */

@@ -9,7 +9,14 @@ import { Platform } from 'react-native';
 import { answer, setTasksOn, startNewChat } from '@/engine/assistant';
 import { notices } from '@/engine/notices';
 
-type Call = { prompt: string; system: string; maxTokens: number; scratch: boolean; cache: boolean };
+type Call = {
+  prompt: string;
+  system: string;
+  maxTokens: number;
+  scratch: boolean;
+  cache: boolean;
+  disk: boolean;
+};
 const mockCalls: Call[] = [];
 let mockReplies: (system: string, prompt: string) => string = () => 'x';
 
@@ -30,7 +37,13 @@ jest.mock('../modules/sidekick-native', () => ({
       id: string,
       prompt: string,
       _image: string | null,
-      o: { system?: string; maxTokens?: number; scratch?: boolean; cacheSystem?: boolean },
+      o: {
+        system?: string;
+        maxTokens?: number;
+        scratch?: boolean;
+        cacheSystem?: boolean;
+        diskSystem?: boolean;
+      },
     ) => {
       mockCalls.push({
         prompt,
@@ -38,6 +51,7 @@ jest.mock('../modules/sidekick-native', () => ({
         maxTokens: o?.maxTokens ?? 0,
         scratch: !!o?.scratch,
         cache: !!o?.cacheSystem,
+        disk: !!o?.diskSystem,
       });
       const text = mockReplies(o?.system ?? '', prompt);
       mockListener?.({ requestId: id, text });
@@ -157,10 +171,14 @@ const tl = require('@/engine/tools-logic') as typeof import('@/engine/tools-logi
 // The phone's engine (LlmEngine.kt), as far as cost goes: up to MAX_BASES system prompts stay read
 // in (least recently used out); a pass reads its own prompt, plus its system prompt when that is
 // not kept. A Pixel 5 reads ~58 tokens a second, writes ~7, and clones a kept prompt in ~0.15 s.
+// A fixed prompt read once is also saved to disk (KvPersist) and survives a restart: loading it
+// back costs about DISK_MS (the sorter's 3,700 tokens: under a second on a Pixel 5, 133 ms on the
+// emulator), not its read.
 const MAX_BASES = 6;
 const READ_TPS = 58;
 const WRITE_TPS = 7;
 const CLONE_MS = 150;
+const DISK_MS = 300;
 const tok = (s: string) => Math.ceil(s.length / 4);
 
 function label(c: Call): string {
@@ -168,7 +186,7 @@ function label(c: Call): string {
   if (c.system === dl.REPLY_SYSTEM) return 'reply';
   if (c.system === care.CARE_CHECK_SYSTEM) return 'care';
   if (c.system === dl.ASKED_SYSTEM) return 'asked';
-  if (c.system === tl.ROUTER_SYSTEM) return 'fill';
+  if (c.system.startsWith(tl.ROUTER_SYSTEM)) return 'fill';
   if (!c.scratch) return 'answer';
   return `other:${c.system.slice(0, 30)}`;
 }
@@ -185,19 +203,29 @@ type Run = {
 
 /** Bases kept now: the chat's, the sorter's and the reply pass's (read in once at the start). */
 let bases: string[] = [];
+/** Fixed prompts whose read-in state is saved on disk (kept, or asked with diskSystem). */
+const disk = new Set<string>();
 const warmBases = () => {
   bases = [dl.sorterSystem(false), dl.REPLY_SYSTEM, ''];
+  bases.forEach((b) => disk.add(b));
+};
+/** A restart: nothing is kept in memory; what was saved to disk is still there. */
+const restart = () => {
+  bases = [];
 };
 
 function cost(c: Call, reply: string): Pass {
   const kept = c.system ? bases.includes(c.system) : true;
-  const fresh = !c.scratch ? 0 : kept ? 0 : tok(c.system);
+  const saved = !!c.system && (c.cache || c.disk || !c.scratch) && disk.has(c.system);
+  const fresh = !c.scratch || kept || saved ? 0 : tok(c.system);
+  const restore = c.scratch && !kept && saved ? DISK_MS : 0;
   if (c.system && (c.cache || !c.scratch) && !kept) bases.push(c.system);
   if (c.system && kept) bases = [...bases.filter((b) => b !== c.system), c.system];
+  if (c.system && (c.cache || c.disk || !c.scratch)) disk.add(c.system);
   while (bases.length > MAX_BASES) bases.shift();
   const read = tok(c.prompt) + fresh;
   const written = Math.max(1, tok(reply));
-  const ms = CLONE_MS + (read / READ_TPS) * 1000 + (written / WRITE_TPS) * 1000;
+  const ms = CLONE_MS + restore + (read / READ_TPS) * 1000 + (written / WRITE_TPS) * 1000;
   return { name: label(c), read: tok(c.prompt) + fresh, uncachedSystem: fresh, written, ms };
 }
 
@@ -282,7 +310,7 @@ const model =
     if (system === dl.REPLY_SYSTEM) return 'B';
     if (system === care.CARE_CHECK_SYSTEM) return 'B';
     if (system === dl.ASKED_SYSTEM) return 'A';
-    if (system === tl.ROUTER_SYSTEM) return fill ?? '{}';
+    if (system.startsWith(tl.ROUTER_SYSTEM)) return fill ?? '{}';
     return ANSWER;
   };
 
@@ -290,7 +318,27 @@ beforeEach(() => {
   warmBases();
 });
 
+/**
+ * The model passes allowed in a row before the first visible output, per kind of request (the
+ * critical path): a pass added in front of any of these fails here before it reaches a phone.
+ */
+const PASS_BUDGET = { plain: 3, followUp: 4, toolDraft: 1, toolCard: 3, web: 5 };
+
 describe('what stands between the request and its first visible output (Pixel 5 estimate)', () => {
+  test('the pass budget per kind of request', async () => {
+    const plain = await run('Who wrote Hamlet?', model('answer'));
+    expect(plain.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.plain);
+    const follow = await run('And who wrote Macbeth?', model('answer'));
+    expect(follow.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.followUp);
+    startNewChat(0);
+    const alarm = await run(
+      'Wake me at 7',
+      model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}'),
+    );
+    expect(alarm.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.toolDraft);
+    expect(alarm.passes.length).toBeLessThanOrEqual(PASS_BUDGET.toolCard);
+  });
+
   test('a plain question: sorter, care look, then words', async () => {
     // The app has answered before: the short checks are kept read in after their first use.
     await run('Who wrote Hamlet?', model('answer'));
@@ -315,8 +363,30 @@ describe('what stands between the request and its first visible output (Pixel 5 
     // fields are pending.
     expect(r.beforeFirst).toBeLessThanOrEqual(1);
     expect(r.firstMs).toBeLessThanOrEqual(700);
-    // The buttons wait for the check and the arguments (about 7.2 s here); the fill is the floor.
-    expect(r.cardMs).toBeLessThanOrEqual(7500);
+    // The buttons wait for the check and the arguments. The tool's own argument prompt is kept
+    // (on disk, fillAsk): the fill reads only the request's words (about 4 s here, 7.2 s when the
+    // fill read its ~230-token tool prompt every time; 14.9 s measured on a Pixel 5, 15 Dec).
+    expect(r.passes.find((p) => p.name === 'fill')!.read).toBeLessThanOrEqual(40);
+    expect(r.cardMs).toBeLessThanOrEqual(4500);
+  });
+
+  test('after a restart: the fixed prompts come back from disk, none is read again', async () => {
+    const m = model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}');
+    // A day of use: a plain question and an alarm read every fixed prompt once.
+    await run('Who wrote Hamlet?', model('answer'));
+    await run('Wake me at 7', m);
+    restart();
+    startNewChat(0);
+    const alarm = await run('Wake me at 7', m);
+    expect(alarm.passes.map((p) => p.name)).toEqual(['sorter', 'asked', 'fill']);
+    expect(alarm.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
+    // Each fixed prompt loaded back (~0.3 s), not read (the sorter's alone was 48.6 s).
+    expect(alarm.cardMs).toBeLessThanOrEqual(5500);
+    restart();
+    startNewChat(0);
+    const plain = await run('What is the tallest mountain in Scotland?', model('answer'));
+    expect(plain.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
+    expect(plain.firstMs).toBeLessThanOrEqual(4000);
   });
 
   test('a question that follows an answer adds one short pass, the reply check', async () => {
@@ -338,7 +408,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     const r = await run('Who won the 2022 World Cup?', m);
     mockWeb = false;
     expect(r.passes.every((p) => p.uncachedSystem <= 30)).toBe(true);
-    expect(r.beforeFirst).toBeLessThanOrEqual(5);
+    expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.web);
     expect(r.firstMs).toBeLessThanOrEqual(9000);
   });
 });

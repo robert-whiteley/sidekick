@@ -21,13 +21,7 @@
 import { decideRequest } from '@/engine/decide';
 import { askLlm } from '@/engine/llm';
 import { SYSTEM_PROMPT } from '@/engine/prompts';
-import {
-  fillPrompt,
-  parseFillReply,
-  ROUTER_SYSTEM,
-  toolByName,
-  validateCall,
-} from '@/engine/tools-logic';
+import { fillAsk, parseFillReply, toolByName, validateCall } from '@/engine/tools-logic';
 import { claimsOf, contentWords, host, support, notePassages } from '@/web/deep-research-logic';
 import { deepResearch, type DeepDeps } from '@/web/deep-research';
 import type { WebSource } from '@/web/lookup-logic';
@@ -258,7 +252,8 @@ test(
       let deepPicked: boolean | null = null;
       if (routed === 'do:research') {
         const spec = toolByName('research')!;
-        const reply = await rp.ask(`${c.id}:fill`)(fillPrompt(c.q, NOW, spec), ROUTER_SYSTEM, 140);
+        const asked = fillAsk(c.q, NOW, spec);
+        const reply = await rp.ask(`${c.id}:fill`)(asked.prompt, asked.system, 140);
         if (!rp.done(`${c.id}:fill`)) continue;
         const call = parseFillReply(reply, 'research');
         const v = call ? validateCall(call, [spec]) : null;

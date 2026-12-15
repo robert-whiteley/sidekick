@@ -23,7 +23,7 @@ test('appends the description once', () => {
   expect(appendSeen(once, 'Scene: a dog.')).toBe('Captured photo.\nSeen: Scene: a dog.');
 });
 
-test('only describes when idle and not draining the battery', () => {
+test('only describes when idle and on the charger', () => {
   const base = {
     llmLoaded: true,
     busy: false,
@@ -31,10 +31,12 @@ test('only describes when idle and not draining the battery', () => {
     batteryLevel: 0.8,
     lowPowerMode: false,
   };
-  expect(shouldDescribeNow(base)).toBe(true);
-  expect(shouldDescribeNow({ ...base, llmLoaded: false })).toBe(false);
-  expect(shouldDescribeNow({ ...base, busy: true })).toBe(false);
-  expect(shouldDescribeNow({ ...base, batteryLevel: 0.3 })).toBe(false);
+  // On the battery, never: not even full (it ran every ~35 s on an idle phone, 15 Dec).
+  expect(shouldDescribeNow(base)).toBe(false);
+  expect(shouldDescribeNow({ ...base, batteryLevel: 1 })).toBe(false);
+  expect(shouldDescribeNow({ ...base, charging: true })).toBe(true);
+  expect(shouldDescribeNow({ ...base, charging: true, llmLoaded: false })).toBe(false);
+  expect(shouldDescribeNow({ ...base, charging: true, busy: true })).toBe(false);
   expect(shouldDescribeNow({ ...base, batteryLevel: 0.3, charging: true })).toBe(true);
   expect(shouldDescribeNow({ ...base, charging: true, lowPowerMode: true })).toBe(false);
 });
