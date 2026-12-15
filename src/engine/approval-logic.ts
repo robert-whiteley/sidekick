@@ -431,6 +431,7 @@ export function requestFor(
     action:
       extra.action ??
       (r.propose ? (PROPOSAL_ACTION[`${tool}:${doing}`] ?? PROPOSAL_ACTION[tool]) : undefined) ??
+      CALL_ACTION[`${tool}:${doing}`] ??
       `${tool.replace(/_/g, ' ')}${doing ? ` (${doing})` : ''}`,
     recipients,
     content: clip(text, CONTENT_MAX),
@@ -438,6 +439,12 @@ export function requestFor(
     ...(r.propose ? { propose: true } : {}),
   };
 }
+
+/** Names what a call really does where the tool's own name misleads (notifications, not messages). */
+const CALL_ACTION: Record<string, string> = {
+  'missed:clear': 'Clear notifications',
+  'missed:snooze': 'Snooze notifications',
+};
 
 /** What a proposal card says it will do, for the tools that propose. */
 const PROPOSAL_ACTION: Record<string, string> = {

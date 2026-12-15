@@ -442,9 +442,9 @@ export async function runTool(
     if (!(await confirmHome(home, place)))
       return { kind: 'reply', text: 'Okay, I didn’t do that.' };
   }
-  // The call is checked against what the tool is for: a question filled as a set, a delete the
-  // tool cannot do (tool-fit-logic.ts), before any card is shown.
-  const fit = fitCall(name, a, question);
+  // The call is checked against its tool's declared contract (an alarm set needs a clock time)
+  // before any card is shown (tool-fit-logic.ts).
+  const fit = fitCall(name, a);
   if ('reply' in fit) return { kind: 'reply', text: fit.reply };
   a = fit.args;
   // The one approval gate: every tool call passes it before its handler runs (approvals.ts).

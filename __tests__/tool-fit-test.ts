@@ -1,56 +1,45 @@
-import { fitCall, isQuestion } from '@/engine/tool-fit-logic';
-import { requestFor, cardLines } from '@/engine/approval-logic';
+import { cardLines, requestFor } from '@/engine/approval-logic';
+import { ASK_ALARM_TIME, fitCall } from '@/engine/tool-fit-logic';
 
-describe('a question filled as a set', () => {
-  it('becomes the next-alarm read when the time is not a clock time', () => {
-    const r = fitCall(
-      'alarm',
-      { do: 'set', time: 'soon', label: 'x' },
-      'What time does my alarm go off?',
-    );
-    expect(r).toEqual({ args: { do: 'next' } });
-    expect(fitCall('alarm', { time: 'next' }, 'Is an alarm set for tomorrow')).toEqual({
+describe('an alarm set needs a clock time', () => {
+  it('reads one of the tool’s own operations written in the time field as that operation', () => {
+    expect(fitCall('alarm', { do: 'set', time: 'next', label: 'x' })).toEqual({
       args: { do: 'next' },
     });
+    expect(fitCall('alarm', { time: 'show' })).toEqual({ args: { do: 'show' } });
   });
-  it('leaves real sets, cancels and polite requests alone', () => {
-    expect(fitCall('alarm', { do: 'set', time: '07:30' }, 'Is 7:30 ok?')).toEqual({
-      args: { do: 'set', time: '07:30' },
-    });
-    expect(fitCall('alarm', { do: 'cancel' }, 'When I wake, cancel it?')).toEqual({
-      args: { do: 'cancel' },
-    });
-    const polite = { do: 'set', time: 'half six' };
-    expect(fitCall('alarm', polite, 'Could you wake me at half six?')).toEqual({ args: polite });
-    expect(isQuestion('Wake me at six')).toBe(false);
+  it('asks for the time instead of making a card when none is valid, in any language', () => {
+    for (const time of ['soon', 'bald', 'pronto', '明日', '25:00', '7']) {
+      expect(fitCall('alarm', { do: 'set', time })).toEqual({ reply: ASK_ALARM_TIME });
+    }
+    expect(fitCall('alarm', { do: 'set' })).toEqual({ reply: ASK_ALARM_TIME });
+    // No operation and no time: left to the handler's own path.
+    expect(fitCall('alarm', {})).toEqual({ args: {} });
+  });
+  it('leaves complete calls and the other operations alone', () => {
+    const set = { do: 'set', time: '07:30', days: 'weekdays' };
+    expect(fitCall('alarm', set)).toEqual({ args: set });
+    expect(fitCall('alarm', { do: 'cancel' })).toEqual({ args: { do: 'cancel' } });
+    expect(fitCall('alarm', { do: 'next' })).toEqual({ args: { do: 'next' } });
+    expect(fitCall('timer', { minutes: 5 })).toEqual({ args: { minutes: 5 } });
   });
 });
 
-describe('a delete a tool cannot do', () => {
-  it.each([
-    ['missed', { do: 'clear', from: 'Alex' }, 'Erase the texts from Alex', 'messages'],
-    ['texts', {}, 'Remove my text conversations with Priya', 'messages'],
-    ['calls', {}, 'Wipe my call history', 'call history'],
-    ['missed', { do: 'clear' }, 'Get rid of my emails', 'emails'],
-  ])('%s says so instead of offering an action', (tool, args, q, kind) => {
-    const r = fitCall(tool, args, q);
-    expect(r).toHaveProperty('reply');
-    expect((r as { reply: string }).reply).toContain(kind);
-  });
-  it('still clears notifications', () => {
-    const a = { do: 'clear', from: 'Alex' };
-    expect(fitCall('missed', a, 'Clear my notifications from Alex')).toEqual({ args: a });
-    expect(fitCall('missed', a, 'Clear the message alerts')).toEqual({ args: a });
+describe('cards say what the call does', () => {
+  it('a clear on the notifications tool is named as clearing notifications', () => {
+    const lines = cardLines(requestFor('missed', { do: 'clear', from: 'Sam' }));
+    expect(lines[0]).toMatch(/^Clear notifications in Notifications/);
+    expect(lines.join('\n')).toContain('Sam');
   });
 });
 
 describe('cards show all key fields', () => {
   it('a proposal card carries the contact name with the number', () => {
-    const lines = cardLines(
-      requestFor('add_contact', { name: 'Dana Reyes', phone: '07700900123' }),
-    );
-    expect(lines.join('\n')).toContain('Dana Reyes');
-    expect(lines.join('\n')).toContain('07700900123');
+    const t = cardLines(
+      requestFor('add_contact', { name: '山田 花子', phone: '07700900123' }),
+    ).join('\n');
+    expect(t).toContain('山田 花子');
+    expect(t).toContain('07700900123');
   });
   it('a send card keeps the name as the recipient only', () => {
     const lines = cardLines(requestFor('message', { to: 'Sam', text: 'Hi' }));
