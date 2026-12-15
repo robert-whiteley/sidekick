@@ -109,11 +109,40 @@ export type DateArgs = {
 };
 
 /**
+ * What each `ask` of the date tool works from: one of the listed arguments must be given (none
+ * listed: it needs nothing). A call that names an `ask` not in this table, or gives none of its
+ * arguments, is not answered by the tool: a general question about the calendar that the sorter
+ * sent here with no year or date must not be answered with today's year (or with nothing); it
+ * goes on to be answered in words.
+ */
+const DATE_ASK_NEEDS: Record<string, (keyof DateArgs)[]> = {
+  today: [],
+  weekday: ['date'],
+  days_until: ['date'],
+  days_since: ['date'],
+  add_days: ['days', 'months'],
+  leap_year: ['year', 'date'],
+  days_in_month: ['month', 'date'],
+};
+
+/** Whether the date tool supports [a].ask and was given what that ask works from. */
+export function dateCallSupported(a: DateArgs): boolean {
+  const needs = Object.hasOwn(DATE_ASK_NEEDS, a.ask) ? DATE_ASK_NEEDS[a.ask] : null;
+  if (!needs) return false;
+  if (!needs.length) return true;
+  return needs.some((k) => {
+    const v = a[k];
+    return typeof v === 'string' ? v.trim() !== '' : typeof v === 'number' && Number.isFinite(v);
+  });
+}
+
+/**
  * Calendar facts from structured arguments, relative to [now]. The date may be written as the
  * model likes (2026-12-25, Christmas, next Friday, the end of the month: date-words.ts); one that
  * does not exist (29 February 2025) is said so. Null when arguments are missing.
  */
 export function dateTool(a: DateArgs, now: Date, monthFirst = false): string | null {
+  if (!dateCallSupported(a)) return null;
   const said = typeof a.date === 'string' ? a.date.trim() : '';
   const read = said
     ? readDate(said, now, a.ask === 'days_since' ? 'past' : 'future', monthFirst)

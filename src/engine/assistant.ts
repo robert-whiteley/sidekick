@@ -1442,9 +1442,21 @@ async function answerRequest(
     card?: ResultCard,
     links?: AnswerResult['links'],
   ): AnswerResult => {
-    if (!opts?.routine && !opts?.agentStep && !opts?.inTask) noteAction(question, text);
-    onText(text);
-    return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true, link, card, links };
+    // Whatever local path got here, the bubble is never empty (answer-check.ts neverBlank).
+    const shown = neverBlank(text, answerStopped());
+    if (!opts?.routine && !opts?.agentStep && !opts?.inTask) noteAction(question, shown);
+    onText(shown);
+    return {
+      text: shown,
+      usedPhoto: null,
+      sources: [],
+      ms: 0,
+      ttftMs: 0,
+      local: true,
+      link,
+      card,
+      links,
+    };
   };
   if (!opts?.routed) forgetRanges();
   const offRecord = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
@@ -1554,6 +1566,12 @@ async function answerRequest(
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
+        // A tool that came back with nothing to show is no answer: the request goes on to be
+        // answered in words (and never ends as an empty bubble).
+        if (!o.text.trim() && !o.quiet) {
+          console.log('[decide] a tool gave a blank reply: answered in words instead');
+          return null;
+        }
         // A self-evident action's result is shown by the tool's own status line, not as an
         // answer: no bubble, and no words from the model (the text is for the voice and the
         // record only).
