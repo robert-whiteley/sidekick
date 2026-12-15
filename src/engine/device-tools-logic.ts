@@ -177,7 +177,7 @@ export type DeviceState = {
   found?: boolean;
   /** The chat has an answer (to save, or to say again). */
   answer?: boolean;
-  /** A screenshot of the screen comes with the request. */
+  /** The screen can be read: a screenshot comes with the request, or the screen-text service is on. */
   screen?: boolean;
   /** Meeting notes just shown have a voice without a name. */
   voices?: boolean;
@@ -186,6 +186,11 @@ export type DeviceState = {
    * (camera-preview.ts): said with the request.
    */
   cameraOn?: boolean;
+  /**
+   * The live camera or the preview is open now, not only a view kept from it (cameraOn counts
+   * that too). Defaults to cameraOn.
+   */
+  cameraLive?: boolean;
   /** With the live camera on: the line telling the text read from its newest view (viewLine, camera-view.ts), if any. */
   view?: string;
   /** What the captions screen heard lately (captionsContext), if anything. */
