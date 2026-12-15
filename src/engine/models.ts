@@ -8,8 +8,11 @@ export type ModelFile = {
   unpackedCheck?: string;
 };
 
+// Every Hugging Face file is pinned to a revision: a repository can replace a file under the same
+// name (litert-community did so on 14 Dec 2026), and the checksum would then fail every new download.
 const SHERPA = 'https://github.com/k2-fsa/sherpa-onnx/releases/download';
-const HF = 'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main';
+const HF =
+  'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/0cf3bf1bda4b23e529296ca85ea8ba97807e027c';
 
 export const MODEL_FILES = {
   gemmaGeneric: {
@@ -34,7 +37,7 @@ export const MODEL_FILES = {
   // Gemma 4 E4B (Apache-2.0): smarter, slower; Recommended on phones with 12 GB+ RAM.
   gemmaE4B: {
     name: 'gemma-4-E4B-it.litertlm',
-    url: 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm',
+    url: 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/f254b5ba6e36f7d89cc7892e268e9877bc20f0a0/gemma-4-E4B-it.litertlm',
     sha256: '0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0',
     bytes: 3659530240,
   },
@@ -70,7 +73,7 @@ export const MODEL_FILES = {
   },
   voiceprint: {
     name: '3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx',
-    url: 'https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/main/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx',
+    url: 'https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/7829dca2f727a909e19d85983779c16db91a8f98/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx',
     sha256: '98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5',
     bytes: 29596979,
   },
@@ -105,7 +108,7 @@ export const OPTIONAL_SPEECH_FILES: ModelFile[] = [MODEL_FILES.voice, MODEL_FILE
  */
 export const EMBEDDER_FILE: ModelFile = {
   name: 'embeddinggemma-2-text-vision-440m.litertlm',
-  url: 'https://huggingface.co/litert-community/embeddinggemma-2-text-vision-440m-litert-lm/resolve/main/embeddinggemma-2-text-vision-440m.litertlm',
+  url: 'https://huggingface.co/litert-community/embeddinggemma-2-text-vision-440m-litert-lm/resolve/538e6574db281b4fe17993a3212f10c73bd678c6/embeddinggemma-2-text-vision-440m.litertlm',
   sha256: '92dcbea108899e5d6e30d919b0744f90d9967e80c67a4ab5503ac16d54f62eb0',
   bytes: 387710976,
 };
