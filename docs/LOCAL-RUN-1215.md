@@ -37,7 +37,7 @@ Source: logcat tag `SidekickHw` (`[hw] llm-answer pass=<name> backend=<cpu|gpu> 
 
 Findings:
 
-- The first model call of a request waits about 1.5-3.7 s for the sorter, and each argument pass costs 5.5-7.6 ms-per-token-free overhead: ttft 5-7.6 s for a 450-550 token prompt, then 20-54 decode tokens at 8 tokens/s. A reminder or alarm therefore needs two passes in series (sorter, then arguments) and takes 20-36 s to show a card; a plain question is 15 s.
+- The first model call of a request waits about 1.5-3.7 s for the sorter, and each argument pass has a time to first token of 5-7.6 s for a 450-550 token prompt, then 20-54 decode tokens at 8 tokens/s. A reminder or alarm therefore needs two passes in series (sorter, then arguments) and takes 20-36 s to show a card; a plain question is 15 s.
 - A stale "Asking about your screen" attachment left in the chat adds an OCR pass (5-7 s) and a **chat-history prefill of about 26-30 s** (`prefill start: 2713 chars, 12 turns` → `done … in 29958 ms`) to the next request; the attachment must be removed (Remove screenshot) or the history is re-read. The screen ask above shows the same: ttft 27 s for the answer.
 - All passes are `backend=cpu` (no GPU lines at all). Decode speed 5.8-9 tokens/s.
 - New finding: the assist-key screen opens the microphone at once; it hears a stray word ("Yeah.", "Okay.", "Mm.", "So") and sends it as the question before the typed ask, so the typed ask queues behind it and the stray word is answered (`do:note`, `do:help`, `screen_text`).
