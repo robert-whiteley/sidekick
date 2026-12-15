@@ -715,7 +715,8 @@ const COLD_GLOSS: Record<string, string> = {
   location: 'where I am, was or parked; places near here',
   name_place: 'name the place I am at',
   look: 'what the live camera saw earlier or over a time',
-  look_now: 'what the live camera sees now, or look again at its last view',
+  look_now:
+    "what the camera sees of the world in front of it now (not the phone's screen), or look again at its last view",
   watch: 'tell me when the camera sees something',
   find_phone: 'ring this phone',
   speech_speed: 'how fast you speak',
@@ -756,7 +757,7 @@ const COLD_GLOSS: Record<string, string> = {
   save_as: 'save or make a file (PDF, spreadsheet, slides…)',
   receipt_rows: 'add the receipt in the photo as a row in my spreadsheet',
   mailbox: 'my own email inbox: read, search or draft mail',
-  screen_text: 'read my screen',
+  screen_text: "what is on my phone's screen: read it, what it shows or says, summarise this page",
   name_voice: 'say who an unnamed voice in the meeting notes is',
   smart_home: 'my smart home: lights, locks, heating, devices, scenes',
 };
@@ -970,6 +971,19 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
 export const CAMERA_STATE =
   'with the live camera on; a question about something in front of it (what it says, shows, costs or means, how many, whether) is look, even when it names a setting, a place or something said earlier';
 
+/**
+ * The phone's own screen can be read (the accessibility service is on, or a screenshot came with
+ * the request). The camera is for the world in front of the lens: a question about what the phone
+ * shows is screen_text. Said with the request, from the app's state, never from the words:
+ * "What is on my phone's screen?" asked by voice went to look_now, 1.1.x (Pixel 5, 15 Dec).
+ */
+export const SCREEN_STATE =
+  "with my phone's screen readable; a question about what it shows is screen_text, not the camera";
+export const SCREEN_CAMERA_STATE =
+  "with the live camera on and my phone's screen readable; what the phone's screen shows is screen_text, what is in front of the camera is look";
+export const SCREENSHOT_STATE =
+  'with a screenshot of my screen; a question about it is screen_text';
+
 export const FILE_STATE =
   'with a file attached; a question about what the file says or shows (what is said in it, who or what it mentions, and when) is answer, one about my own life outside it is memory';
 
@@ -1001,6 +1015,10 @@ export function decidePrompt(
   captions = '',
   /** The few things the chat dealt with lately (referentsLine): what "that" can mean. */
   recent = '',
+  /** The phone's screen can be read with no screenshot (the accessibility service is on). */
+  screenReadable = false,
+  /** The live camera is open now (not only a view kept from it): said with the readable screen. */
+  cameraLive = true,
 ): string {
   const lines = [
     ...extra.map((t) => `${t.name}: ${t.desc}\n`),
@@ -1018,17 +1036,22 @@ export function decidePrompt(
   const state = card
     ? CARD_STATE
     : screen
-      ? 'with a screenshot of my screen'
+      ? SCREENSHOT_STATE
       : photo
         ? 'with a photo'
         : file
           ? FILE_STATE
-          : camera
-            ? CAMERA_STATE
-            : '';
+          : screenReadable
+            ? camera && cameraLive
+              ? SCREEN_CAMERA_STATE
+              : SCREEN_STATE
+            : camera
+              ? CAMERA_STATE
+              : '';
+  const showView = camera && (!screenReadable || cameraLive);
   const line =
     also +
-    (camera && !card && !screen && !photo && !file ? view : '') +
+    (showView && !card && !screen && !photo && !file ? view : '') +
     (!card && !screen && !photo && !file ? captions : '') +
     (heard
       ? `Request (${how}${VOICE_WORDS[heard.voice]}${state ? `, ${state}` : ''}): ${heard.line}`
@@ -1153,6 +1176,24 @@ export function sorterLabel(state: 'kept' | 'reading' | 'none' | null | undefine
  */
 export const PHOTO_LOOK =
   /\b(stickers?|cut ?out|pencil sketch|sketch of (this|it)|watercolou?r|cartoon)\b/i;
+
+/**
+ * The phone's screen can be read and no live camera is open: a pick of the camera's now tool is
+ * about the screen, as there is nothing in front of a lens to look at (and the tool would only say
+ * the camera is off). Not for a reply to the chat's last exchange ("no, the one on the left"). The
+ * app's state decides, never the words.
+ */
+export function screenNotCamera(
+  d: Decision,
+  o: { screenReadable: boolean; cameraLive: boolean; follow: boolean },
+): Decision {
+  return o.screenReadable && !o.cameraLive && !o.follow && d.kind === 'do' && d.tool === 'look_now'
+    ? { kind: 'do', tool: 'screen_text' }
+    : d;
+}
+
+/** The sorter's picks that a screenshot of the screen is not for unless the person asks (decide.ts). */
+export const NOT_FOR_SCREENSHOT = new Set(['edit_photo', 'note']);
 
 export function photoEditNotPicture(d: Decision, question: string, photo: boolean): Decision {
   return photo && d.kind === 'do' && d.tool === 'make_picture' && PHOTO_LOOK.test(question)

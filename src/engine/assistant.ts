@@ -2111,6 +2111,7 @@ async function answerRequest(
             voices: !opts?.routine && voicesToName().length > 0,
             cameraOn:
               !opts?.routine && (liveCameraOn() || previewOpen() || !!recentViewImage(offRecord)),
+            cameraLive: !opts?.routine && (liveCameraOn() || previewOpen()),
             ...(view ? { view } : {}),
             ...(captionsNote ? { captions: captionsNote } : {}),
           },

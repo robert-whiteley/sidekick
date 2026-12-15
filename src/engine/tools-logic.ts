@@ -905,7 +905,7 @@ export const TOOLS: ToolSpec[] = [
     // arguments, so the argument pass (11 to 13 s of prompt on a Pixel 5) is not run for it
     // (fillTool). `look` keeps the arguments for what was seen earlier.
     name: 'look_now',
-    desc: 'say what the camera sees now (what this is, what a sign in view says), or again with my correction',
+    desc: "what the camera sees now (what this is, what a sign says), or my correction; not the phone's screen",
     kind: 'info',
     args: {},
   },

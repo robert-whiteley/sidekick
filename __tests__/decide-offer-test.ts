@@ -392,7 +392,7 @@ test('with the live camera on, the request says so; the kept prompt is the same'
   expect(mockAsk.mock.calls[0][0]).toMatch(
     /^Request \(with the live camera on; .*\): What does the sign say\?$/,
   );
-  expect(await systemFor({})).toMatch(/^look_now: .*what a sign in view says/m);
+  expect(await systemFor({})).toMatch(/^look_now: .*what a sign says/m);
   // A photo sent is what the request is about, camera or not.
   mockAsk.mockClear();
   await decideRequest('What is this?', { photo: true, device: { cameraOn: true } });
