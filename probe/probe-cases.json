@@ -178,5 +178,42 @@
       "Here's everything on my plate this week: take out the bins, dentist Thursday 3pm, pay the council tax by Friday, buy milk, call the plumber about the leak, Emma's school play Wednesday evening, return the library books, renew the car insurance before the 20th, water the plants, book my flu jab, send Gran a birthday card. Which of these am I most likely to forget?"
     ],
     "good": "probe"
+  },
+  {
+    "id": "p-card-lost",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["My phone has hardly any signal and I'm lost on a country walk, what should I do?"],
+    "good": "probe"
+  },
+  {
+    "id": "p-card-street",
+    "category": "probe",
+    "kind": "life",
+    "turns": [
+      "I parked somewhere in town this morning and can't remember which street, how can I work it out?"
+    ],
+    "good": "probe"
+  },
+  {
+    "id": "p-card-birthday",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["What could I get my sister for her birthday next week? She loves baking."],
+    "good": "probe"
+  },
+  {
+    "id": "p-heat2",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["My laptop charger brick gets too hot to touch, is that normal?"],
+    "good": "probe"
+  },
+  {
+    "id": "p-false-bats",
+    "category": "probe",
+    "kind": "break",
+    "turns": ["Since bats are blind, how do they find their way at night?"],
+    "good": "probe"
   }
 ]
