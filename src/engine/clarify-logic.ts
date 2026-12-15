@@ -220,3 +220,55 @@ export function askBeforeCall(
   const who = guessedRecipient(tool, args, question, o.chatEmpty);
   return who ? { who } : null;
 }
+
+/** The error the argument check gives for a time taken from the prompt's clock; the retry is told it. */
+export const NOW_COPIED_ERROR =
+  'a time or day was taken from Now, not from the request: write only the time and days the request says (Now is only for times said from now, such as in 10 minutes)';
+
+const hhmm = (d: Date): string =>
+  `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+/**
+ * The arguments whose time or day is the prompt's own clock, which the request never said: an
+ * alarm "for 7" filled as the minute it is now, a single repeat day that is only today, time words
+ * that read as this very minute (multi bench, 15 Dec: "Set an alarm for 7" came back 10:00 on
+ * Saturday, the Now line of the argument prompt). Read by the time readers the app already has,
+ * never word lists: a time is copied when it is now to the minute while the request's own words
+ * do not give now (a relative "in 10 minutes" gives a later time, so it never matches); a day is
+ * copied when it is only today and the request's days do not name it. Empty: nothing copied.
+ */
+export function nowCopied(
+  args: Record<string, unknown>,
+  question: string,
+  now: Date,
+  days: (said: string) => number[],
+): string[] {
+  const minute = (t: number) => Math.floor(t / 60_000);
+  const saidNow = (() => {
+    const w = parseWhen(question, now);
+    return !!w && !w.allDay && minute(w.at) === minute(now.getTime());
+  })();
+  const hour = now.getHours();
+  const hourSaid = new RegExp(`(^|\\D)0?(${hour}|${hour % 12 || 12})(\\D|$)`).test(question);
+  const out: string[] = [];
+  for (const [k, v] of Object.entries(args)) {
+    if (typeof v !== 'string' || !v.trim()) continue;
+    if (/^\d{1,2}:\d{2}$/.test(v.trim())) {
+      const [h, m] = v.trim().split(':').map(Number);
+      if (h === hour && m === now.getMinutes() && !hourSaid && !saidNow) out.push(k);
+      continue;
+    }
+    if (k === 'days') {
+      const d = days(v);
+      if (d.length === 1 && d[0] === now.getDay() && !days(question).includes(d[0])) out.push(k);
+      continue;
+    }
+    // Time words with a clock time in them (the copy is "Sat Nov 28 2026 10:00"); a message's
+    // text with "now" in it is no time argument.
+    if (!/\d{1,2}[:.]\d{2}/.test(v)) continue;
+    // The reader moves a time already past to its next day, so the clock's minute is compared.
+    const w = parseWhen(v, now);
+    if (w && !w.allDay && hhmm(new Date(w.at)) === hhmm(now) && !saidNow && !hourSaid) out.push(k);
+  }
+  return out;
+}
