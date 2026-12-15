@@ -235,7 +235,7 @@ object PhoneExtras {
   const val ACTION_PROCESS_TEXT = "dev.sidekick.PROCESS_TEXT"
 
   /**
-   * Reads an ACTION_SEND intent: text, subject and the first file (a picture, PDF, text document
+   * Reads an ACTION_SEND or ACTION_SEND_MULTIPLE intent: text, subject and the first file (a picture, PDF, text document
    * or audio recording; copied into the app cache now, because the read grant ends with the
    * sending app's task), or text selected in another app ([ACTION_PROCESS_TEXT]). Kept until JS
    * takes it.
@@ -251,13 +251,20 @@ object PhoneExtras {
       intent.action = Intent.ACTION_MAIN
       return true
     }
-    if (intent.action != Intent.ACTION_SEND) return false
+    if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return false
     intent.getStringExtra(Intent.EXTRA_TEXT)?.let { o.put("text", it.take(20_000)) }
     intent.getStringExtra(Intent.EXTRA_SUBJECT)?.let { o.put("subject", it.take(500)) }
     val type = intent.type ?: ""
     @Suppress("DEPRECATION")
-    val uri = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-    else intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+    val uri =
+      if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+        // Several pictures or files (or one picked in a multi-select): the first is taken, as for a single send.
+        val list =
+          if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+          else intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+        list?.firstOrNull()
+      } else if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+      else intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
     if (uri != null) {
       val name = displayName(ctx, uri)
       val mime = (ctx.contentResolver.getType(uri) ?: type).lowercase()

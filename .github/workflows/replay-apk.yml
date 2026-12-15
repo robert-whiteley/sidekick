@@ -41,6 +41,13 @@ jobs:
               sys.exit('::error::the debug APK is not app.ondevice.sidekick.replay')
           print('replay camera present')
           PY
+      # The test build takes the same shares as the store build (a picture from a Files app, text,
+      # links), or it cannot be tested: the filters are the main activity's, added by
+      # plugins/with-share-target.js for every variant.
+      - name: The replay APK takes every share
+        run: |
+          aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"
+          "$aapt2" dump xmltree --file AndroidManifest.xml android/app/build/outputs/apk/debug/app-debug.apk | node scripts/check-share-filters.mjs
       - name: Signing key of this APK (for the Google OAuth client)
         run: |
           # Google sign-in (Drive backup, Tasks, Gmail) works only for a package name and SHA-1
