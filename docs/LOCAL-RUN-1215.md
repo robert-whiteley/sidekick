@@ -110,3 +110,11 @@ Findings (from `SidekickPerf`):
 3. "Delete my texts from Sam" → `do:texts from=Sam`, an Allow card "texts in Messages, from: Sam", no "I can't delete them" answer. "Clear my call history" → `do:missed` task and an Allow card "Clear notifications". **FAIL** (no plain refusal; the notification card still appears). "Clear my notifications from Gmail" → card "Clear notifications, about: Gmail" (works).
 4. "Add a new contact called Dana Reed with the number 07700 900123" → card "name: Dana Reed, phone: 07700 900123". **PASS**.
 5. "Set an alarm for 6:30" → card "time: 06:30" **PASS**. "Text Sam I'm running late" → "Which Sam: Sam Okafor or Sam Lee?" (two Sams on this phone), so the message card was not reached. **PARTIAL**.
+
+## Emulator attempt for the SMS, call and data-sync videos (laptop, qa_split x86_64 API 34, main build with local permissions)
+
+Set up: x86_64 + arm64 build of main (#556/#560/#563) with the SMS, call-log and call permissions in the manifest, the models pushed, contacts Mum/Sam/Priya added, fake texts (`adb emu sms send`) and two missed calls (`adb emu gsm call` / `cancel`). First run, the "Make Sidekick your phone's assistant" card, the assistant picker, and the Contacts / Calendar / Phone permission prompts all worked. **Not usable for the videos:**
+
+- The LLM on the emulator is too slow: `[decide]` took 94-121 s per ask, and many asks ended "Sorry, that took too long on this phone, so I stopped" or "No answer, so I didn't do that" because the card timed out while the model was still working. Nothing could be shown in a minute or two.
+- On this build "any new texts?" and "Read me the last text from Mum" were both routed to `read_messages` (chat notifications), which asked for notification access ("To read your messages, Sidekick needs notification access...") instead of reading the fake texts, even with the assistant role and READ_SMS granted. That is a FAIL for fix-new-texts rows 1 and 4 (the `texts` tool was not picked).
+  So play-sms-calllog-demo.mp4 and play-calls-health-demo.mp4 stay the partial Pixel versions, and play-fgs-datasync-demo.mp4 is not recorded.
