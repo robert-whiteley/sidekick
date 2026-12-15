@@ -1,6 +1,7 @@
 import { t, tx, useLanguage } from '@/i18n';
 import { onListeningByVoice } from '@/engine/quick-commands';
 import { onNewChatRequest } from '@/engine/new-chat';
+import { watchPageHandoff } from '@/engine/browser-handoff';
 import { pendingRequests } from '@/engine/pending-request';
 import { approvalWaiting } from '@/engine/approvals';
 import { useCameraPermissions } from 'expo-camera';
@@ -1957,6 +1958,8 @@ export function AskScreen({
           attachmentRef.current = a;
           setAttachment(a);
           setFilePending(true);
+          // A page from the in-app browser comes with the question to ask about it.
+          if (item.question) setQuestion(item.question);
         })
         .catch((e) => console.log(`[share] ${errorLabel(e)}`))
         .finally(() => latest() && setStatus(''));
@@ -1964,6 +1967,19 @@ export function AskScreen({
     [attachPhoto, carryWaiting, closeAttachment, setFilePending, setQuestion, shareTurn],
   );
   useEffect(() => watchShares(openShared), [openShared]);
+  // A page read in the in-app browser (the "Ask Sidekick about this page" button): attached with
+  // its question, waiting for Send like a shared link.
+  useEffect(
+    () =>
+      watchPageHandoff((p) =>
+        openShared({
+          page: { url: p.url, title: p.title, text: p.text },
+          question: p.question,
+          at: Date.now(),
+        }),
+      ),
+    [openShared],
+  );
   const attachFile = () => {
     void pickAttachment()
       .then((item) => item && openShared(item))

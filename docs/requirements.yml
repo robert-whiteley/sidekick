@@ -5036,3 +5036,18 @@ requirements:
       - 'file: src/app/settings/connections/index.tsx'
     device: 'docs/retest/feat-read-always-allow-1215.md: 1, 2, 3'
     note: 'Finding f-001 (owner-decided). The grant is per tool and stored in the settings (alwaysAllowReads); a data reset wipes the settings store. No prompt changes.'
+  - id: app-web-search-window-1215
+    req: 'Real web search the legitimate way: Sidekick offers "Search the web", which slides up a private in-app browser on the search for the question; the app never reads a search engine results page; when the person opens a result Sidekick reads that page and answers the original question with the link; an "Ask Sidekick about this page" button asks about any other page'
+    source: '2026-12-15 (owner: web search for the app, no paid API, nothing against Google or DuckDuckGo terms)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/browser-logic-test.ts'
+      - 'test: __tests__/browser-screen-test.tsx'
+      - 'test: __tests__/browser-handoff-test.ts'
+      - 'file: src/features/browser/BrowserScreen.tsx'
+      - 'file: src/web/browser-logic.ts'
+      - 'doc: docs/decisions/0016-search-in-a-browser-the-person-drives.md'
+      - 'doc: docs/retest/web-search-h2h-1215.md'
+    device: 'docs/retest/feat-in-app-browser-1215.md: 1, 2, 3, 4, 5, 6, 7, 8, 9'
+    note: 'Needs a native rebuild (react-native-webview 14.0.1, MIT). The chat attaches the page with the question and waits for Send. The setting "Search engine for opened searches" was removed on 10 Dec (ADR 14), so the window opens on Google. No prompt changes.'

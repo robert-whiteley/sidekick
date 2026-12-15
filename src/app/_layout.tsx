@@ -120,6 +120,11 @@ export default function RootLayout() {
           <Stack.Screen name="person/[id]" options={{ title: t('Person') }} />
           <Stack.Screen name="note/[id]" options={{ title: t('Conversation notes') }} />
           <Stack.Screen name="notes/[id]" options={{ title: t('Note') }} />
+          {/* Slides up over the chat; closing it returns to the chat. */}
+          <Stack.Screen
+            name="browser"
+            options={{ title: t('Search the web'), presentation: 'modal' }}
+          />
         </Stack>
         <DialogHost />
         <DeleteConfirmHost />
