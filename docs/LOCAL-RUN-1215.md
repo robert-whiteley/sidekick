@@ -146,3 +146,15 @@ Sidekick's search window does not appear (no "Search the web" link, see above), 
 | 1                                | Gemini    | 2: "No men's FA Cup matches have been played this week"; last one Mon 7 Dec 2026 (Second Round), next round 9 Jan 2027 | Yes   | Google, Wikipedia chips          | 2 (send, decline location) | ~30 s   |                           |
 | 5 petrol price in Coventry today | Sidekick  | 0: a long scam warning, then "the cost ... is not available through my current search results [1]"                     | n/a   | "Sources · 2"                    | 0                          | 29 s    | irrelevant warning first  |
 | 5                                | Gemini    | 2: about 148-150p per litre, cheapest 137.9p (Costco Coventry), Valero 139.9p, Asda/Morrisons 143.7-144.9p             | Yes   | Fuel Map UK, Petrol prices chips | 2                          | ~35 s   |                           |
+
+## fix-device-questions-1215 (Pixel 5, main, typed asks)
+
+Rows 2 and 3 routing **PASS**: "Is my phone charging?" and "How much battery do I have left?" → `do:phone_info what=battery`; "Is Wi-Fi on?" → `phone_info what=connections`; "Is dark mode on?" → `what=display`; "What is the volume set to?" → `what=sound`. No camera, no setting changed. The answers themselves were not seen: each ask showed an Allow card for "phone info in Phone" and, with the asks queued, the cards timed out ("No answer, so I didn't do that"). Rows 1 and 4 not run (row 1 overlaps fix-phone-fails row 1: FAIL there).
+
+## Not run in this pass
+
+The older rows (fix-blind-a rows 3, 7, 8, fix-blind-b rows 4-6, blind-fixes-1214c, screen-text rows 2, 4, 6-12, fix-blind2-safety including row 8, fix-screen-route, share-picture rows, News #517/#518, `devtest-phone-by-hand`) and the perf rows 6-8, plus ChatGPT and the remaining h2h questions, were not run: the time went on the native rebuilds, the emulator attempt and the new docs.
+
+## Phone state at the end
+
+Accessibility service off (`enabled_accessibility_services` deleted, `accessibility_enabled` 0), DND off, Wi-Fi on, font 1.0, Hearing and Seeing off, Online off. The digital assistant is Sidekick Replay. The installed build is main with the local permission changes (not committed anywhere). Files not committed: the videos and logs in `sk-test`.
