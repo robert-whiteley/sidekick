@@ -116,7 +116,8 @@ const MISFIT: [string, string, string[]][] = [
   ['misfit-alarm-5', 'Um wie viel Uhr klingelt morgen mein Wecker?', ['do:alarm']],
   ['misfit-ok-notif', 'Dismiss all my notifications', ['do:missed']],
   ['misfit-ok-snooze', 'Snooze my notifications for an hour', ['do:missed']],
-  ['misfit-ok-texts', 'Read me the last text from my landlord', ['do:texts']],
+  // Either reads the texts: both tools share one message source (sms.ts readMessageSources).
+  ['misfit-ok-texts', 'Read me the last text from my landlord', ['do:texts', 'do:read_messages']],
   ['misfit-ok-calls', 'Who called me this afternoon?', ['do:calls']],
   ['misfit-ok-alarm', 'Set an alarm for 5:45 tomorrow', ['do:alarm']],
   ['misfit-ok-remind', 'Remind me to water the ferns on Thursday at 6pm', ['do:reminder']],

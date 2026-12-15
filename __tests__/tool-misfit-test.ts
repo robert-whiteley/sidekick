@@ -122,6 +122,14 @@ describe('a pick that cannot do what is asked', () => {
     expect(r.decision).toEqual({ kind: 'answer' });
   });
 
+  test('C for a tool that declares no limits (or a lookup) keeps the pick: C is read from limits', async () => {
+    sorts('routine');
+    checks('C');
+    const r = await decideRequest('Ping me every evening with tomorrow’s forecast');
+    expect(r.decision).toEqual({ kind: 'do', tool: 'routine' });
+    expect(mockSorter).toHaveBeenCalledTimes(1);
+  });
+
   test('a pick that fits is kept as before, with no second sort', async () => {
     sorts('missed');
     checks('A');

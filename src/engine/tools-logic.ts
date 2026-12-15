@@ -676,6 +676,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'timer',
     desc: 'start or cancel timers, all or one: a countdown of minutes or seconds (not an alarm clock)',
+    limits: { cannot: 'say when an alarm rings (it only counts down timers)' },
     kind: 'action',
     args: {
       minutes: num(0.1, 1440, false, 'may be a fraction, e.g. 1.5 for 90 seconds'),
@@ -1040,6 +1041,10 @@ export const TOOLS: ToolSpec[] = [
       'consent, app lock, keep periods, voices, connections, models, routines, being ' +
       'the phone’s assistant app), list a part of Settings, or delete what Sidekick has saved ' +
       'in memory (the last hour, today, everything). Not the phone’s own settings, not clearing the chat',
+    limits: {
+      cannot:
+        'delete what the phone or other apps keep: texts, calls, photos, health data (only what Sidekick saved)',
+    },
     kind: 'action',
     args: {
       do: oneOf([...SETTING_OPS]),
@@ -1113,6 +1118,7 @@ export const TOOLS: ToolSpec[] = [
     // is a Thursday", a Friday) and gave a weekday to 29 February 2025 (phone, vc16, 1 Dec).
     name: 'date',
     desc: "today's date, which weekday any date is (or whether the date exists), the date some days or months before or after a date (a notice period, a lease), days until or since a date I give (not a person’s birthday), leap years, days in a month (not which days are holidays)",
+    limits: { cannot: 'read my alarms, calendar or plans' },
     kind: 'info',
     args: {
       ask: oneOf(
@@ -1338,6 +1344,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'delete_contact',
     desc: 'delete a person from my contacts (I confirm on a card first)',
+    limits: { cannot: 'delete call history, texts or messages (only a whole contact)' },
     kind: 'action',
     args: { name: req('the contact, as said') },
   },

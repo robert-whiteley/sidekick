@@ -114,7 +114,11 @@ export async function askedForPick(
     // it was ~480 tokens, ~8 s on a Pixel 5, before the argument pass could start.
     cacheSystem: true,
   });
-  return parseAsked(text);
+  const said = parseAsked(text);
+  // C is judged from a tool's declared limits only (its line's "it cannot"): for a tool with none,
+  // or a lookup, the pick stands (decide bench, 15 Dec: C on the alarm tool for a question about
+  // the alarm set).
+  return said === 'cannot' && !line.includes('; it cannot ') ? null : said;
 }
 
 /**

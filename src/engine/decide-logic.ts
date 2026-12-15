@@ -279,8 +279,7 @@ export const ASKED_SYSTEM =
   'that the phone answers that way).\n' +
   'B: it does not; it describes a situation, a feeling or a problem, or asks for advice, ideas ' +
   'or an opinion, which is answered in words.\n' +
-  'C: it asks the phone for something, but not what the chosen tool does: the tool cannot do ' +
-  'it, or it would make or change something when the message asks what is already there.\n' +
+  'C: the chosen line says "it cannot" do just what the message asks for.\n' +
   'An earlier exchange may come first: a message that accepts or repeats what it offered asks ' +
   'for that (A); one that carries on talking about the problem or asks for more advice is B.\n' +
   'One letter.\n\n' +
@@ -322,6 +321,11 @@ export const ASKED_SYSTEM =
         'Wipe the list of who rang me yesterday',
         `missed: my unread notifications; clear or snooze them; ${CANNOT}${MISSED_CANNOT}`,
         'C',
+      ],
+      [
+        'Which days is my early alarm set for?',
+        'alarm: alarm clock at a time (wake me); read or turn off my alarms',
+        'A',
       ],
       [
         'Clear the notifications from my bank app',
