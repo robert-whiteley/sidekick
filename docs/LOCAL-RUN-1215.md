@@ -135,3 +135,14 @@ Open sources:
 - Row 4 FAIL: "what are the side effects of ibuprofen?" → `answer` (no lookup), a generic reply, no openFDA source.
 - Row 5 FAIL: "has peanut butter been recalled?" → "I cannot check for current product recalls... I'll look that up online as soon as you're back online" although the Online switch was on, then a follow-up card quoting a 2009 General Mills recall from memory. No openFDA source.
 - Rows 3, 6, 7 not run.
+
+## web-search-h2h-1215 (Pixel 5, Wi-Fi, 15 Dec ~17:20-17:31; 2 of the 9 questions, Sidekick vs Gemini; ChatGPT not run)
+
+Sidekick's search window does not appear (no "Search the web" link, see above), so the S column is Sidekick's direct answer with Online on (0 taps after sending). The Gemini app was usable signed in (it asked for precise location: Not this time). ChatGPT was opened but not used (time).
+
+| Q                                | Assistant | Correct                                                                                                                | Fresh | Sources                          | Taps                       | Seconds | Note                      |
+| -------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------- | ----- | -------------------------------- | -------------------------- | ------- | ------------------------- |
+| 1 FA Cup match this week         | Sidekick  | 0: "Chelsea won the 2026 FA Cup final against Manchester City 1-0 [1]" (not this week, not a result I can confirm)     | No    | "Sources · 2"                    | 0                          | 17 s    | a wrong, confident answer |
+| 1                                | Gemini    | 2: "No men's FA Cup matches have been played this week"; last one Mon 7 Dec 2026 (Second Round), next round 9 Jan 2027 | Yes   | Google, Wikipedia chips          | 2 (send, decline location) | ~30 s   |                           |
+| 5 petrol price in Coventry today | Sidekick  | 0: a long scam warning, then "the cost ... is not available through my current search results [1]"                     | n/a   | "Sources · 2"                    | 0                          | 29 s    | irrelevant warning first  |
+| 5                                | Gemini    | 2: about 148-150p per litre, cheapest 137.9p (Costco Coventry), Valero 139.9p, Asda/Morrisons 143.7-144.9p             | Yes   | Fuel Map UK, Petrol prices chips | 2                          | ~35 s   |                           |
