@@ -255,6 +255,6 @@ describe('f-003, f-005, f-008: advice and personal dates get their notes', () =>
     expect(decisionLabel({ kind: 'answer', care: 'support' })).toBe('care:support');
   });
   it('the pick check says a question of what to do is answered in words', () => {
-    expect(ASKED_SYSTEM).toMatch(/asks what to do is B/);
+    expect(ASKED_SYSTEM).toMatch(/question of what to do, is B/);
   });
 });

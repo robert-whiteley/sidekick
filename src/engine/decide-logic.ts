@@ -256,8 +256,9 @@ export const ASKED_SYSTEM =
   'A: the message asks the phone to do that, or to look it up (a command, or a direct question ' +
   'that the phone answers that way).\n' +
   'B: it does not; it describes a situation, a feeling or a problem, or asks for advice, ideas ' +
-  'or an opinion, which is answered in words. A question that asks what to do is B even when a ' +
-  'tool could be part of the answer (where I am, directions, a search): the steps are said.\n' +
+  'or an opinion, which is answered in words. A problem the person is in, with a question of what to ' +
+  'do, is B even when a tool could be part of it (where I am, directions): the steps are said. A ' +
+  'question for a number, a count or a conversion that the phone works out is A.\n' +
   'An earlier exchange may come first: a message that accepts or repeats what it offered asks ' +
   'for that (A); one that carries on talking about the problem or asks for more advice is B.\n' +
   'One letter.\n\n' +
