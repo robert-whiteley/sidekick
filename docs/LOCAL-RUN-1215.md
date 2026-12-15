@@ -118,3 +118,8 @@ Set up: x86_64 + arm64 build of main (#556/#560/#563) with the SMS, call-log and
 - The LLM on the emulator is too slow: `[decide]` took 94-121 s per ask, and many asks ended "Sorry, that took too long on this phone, so I stopped" or "No answer, so I didn't do that" because the card timed out while the model was still working. Nothing could be shown in a minute or two.
 - On this build "any new texts?" and "Read me the last text from Mum" were both routed to `read_messages` (chat notifications), which asked for notification access ("To read your messages, Sidekick needs notification access...") instead of reading the fake texts, even with the assistant role and READ_SMS granted. That is a FAIL for fix-new-texts rows 1 and 4 (the `texts` tool was not picked).
   So play-sms-calllog-demo.mp4 and play-calls-health-demo.mp4 stay the partial Pixel versions, and play-fgs-datasync-demo.mp4 is not recorded.
+
+## fix-assist-mic-1215 (Pixel 5, laptop room not silent, assist key from the home screen)
+
+- Row 1 (say nothing): **PASS**. Nothing was sent; `[listen] entry listening end: keep`; a stray "Yeah." sat in the field, unsent, with the screenshot attached.
+- Row 5 ("what is the weather today", spoken 3 s after the key): **FAIL**. The spoken words were not captured; the field held "Yeah. Okay." and `entry listening end: keep`; nothing was asked or answered. Rows 2, 3, 4, 6, 7 not run.
