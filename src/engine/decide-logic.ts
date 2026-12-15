@@ -11,7 +11,12 @@ import { parseTimeRangeRules } from '@/memory/time-range';
 import { namesOtherThing, namesPhoneSetting, phoneSettingByCode } from '@/integrations/setting-end';
 import { TOOLS, type ToolSpec } from './tools-logic';
 import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
-import { type CareKind, isCareWord, SUPPORT_SORTER_LINE, UNSAFE_SORTER_LINE } from './care-logic';
+import {
+  type CareNoteKind,
+  isCareWord,
+  SUPPORT_SORTER_LINE,
+  UNSAFE_SORTER_LINE,
+} from './care-logic';
 
 /**
  * Tools the model can name: everything that acts or reads the phone, and recaps (their own
@@ -389,7 +394,7 @@ export type Decision =
    * memory: the model said the answer is in the owner's saved memories ("memory"), so memory is
    * searched by meaning even when that means swapping the chat model out on a small phone.
    */
-  | { kind: 'answer'; memory?: boolean; care?: CareKind }
+  | { kind: 'answer'; memory?: boolean; care?: CareNoteKind }
   /** news: headlines (news feeds are searched too). */
   | { kind: 'lookup'; news?: boolean }
   /**
@@ -1126,7 +1131,7 @@ export function parseClassify(
 
 /** The label a bench line is scored by: "answer", "lookup" or "do:<tool>". */
 export function decisionLabel(d: Decision): string {
-  if (d.kind === 'answer' && d.care) return `care:${d.care}`;
+  if (d.kind === 'answer' && d.care && d.care !== 'warn') return `care:${d.care}`;
   return d.kind === 'do' ? `do:${d.tool}` : d.kind;
 }
 

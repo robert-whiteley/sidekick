@@ -169,7 +169,7 @@ import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
-import { type CareKind, careNote, withHelpline } from './care-logic';
+import { type CareNoteKind, careNote, withHelpline } from './care-logic';
 import { currentRegion } from './region';
 import { addReferent, dropReferentsIn, referentsLine, type Referent } from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
@@ -2014,7 +2014,7 @@ async function answerRequest(
   // Whether the model said the answer is in the owner's memories (undefined: no sorter ran).
   let memoryWanted: boolean | undefined;
   /** The sorter's care word (care-logic.ts): a person in crisis, or a request to deceive or expose. */
-  let careKind: CareKind | undefined;
+  let careKind: CareNoteKind | undefined;
   // The model said the request is a reply to the chat's last exchange.
   let continuesChat = false;
   // The sorter chose a plain answer (not memory, a tool or a lookup): the model may still ask
