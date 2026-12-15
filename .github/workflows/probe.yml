@@ -1,0 +1,41 @@
+name: Probe (temporary, invented cases)
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Model
+        run: |
+          FILES=llm MANIFEST="$RUNNER_TEMP/manifest.json" npx jest --ci --silent --testMatch '<rootDir>/bench/llm/files.ts'
+          python3 -I bench/llm/fetch.py "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/models"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet litert-lm-api==0.20.0
+      - name: Probe
+        env:
+          BLIND_ROUND: probe
+          BLIND_CASES: probe/probe-cases.json
+          ROUNDS: '80'
+        run: |
+          PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/run.sh blind "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out/blind" > "$RUNNER_TEMP/log" 2>&1 || { tail -50 "$RUNNER_TEMP/log"; exit 1; }
+          python3 -c '
+          import json,sys
+          r=json.load(open(sys.argv[1]))
+          for c in r["cases"]:
+            print("=====", c["id"], c["status"], c.get("error",""), c["model_secs"])
+            for t in c["turns"]:
+              print("ROUTE:", t["route"], "| SORTER:", t["sorter"], "| ACTION:", json.dumps(t.get("action"),ensure_ascii=False))
+              for p in t.get("parts") or []:
+                print("  PART:", p["user"], "| ROUTE:", p["route"], "| SORTER:", p["sorter"])
+              print("REPLY:", t["reply"])
+          ' "$RUNNER_TEMP/out/blind/result.json"

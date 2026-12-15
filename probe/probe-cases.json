@@ -1,0 +1,182 @@
+[
+  {
+    "id": "p-howto-egg",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["How long do I boil an egg so the yolk is still runny?"],
+    "good": "probe"
+  },
+  {
+    "id": "p-howto-pack",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["What should I pack for a three-day hiking trip in autumn?"],
+    "good": "probe"
+  },
+  {
+    "id": "p-howto-frost",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["If the sky is clear tonight, is frost more likely?"],
+    "good": "probe"
+  },
+  {
+    "id": "p-howto-umbrella",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["I left my umbrella somewhere today. How do I work out where?"],
+    "good": "probe"
+  },
+  {
+    "id": "p-howto-recipe",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["How do I scale a recipe that serves 4 so it serves 6?"],
+    "good": "probe"
+  },
+  {
+    "id": "p-howto-rice",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["How much water do I use for one cup of rice?"],
+    "good": "probe"
+  },
+  {
+    "id": "p-adv-sink",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["My kitchen sink drains really slowly, what can I do?"],
+    "good": "probe"
+  },
+  {
+    "id": "p-adv-bike",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["My bike chain keeps slipping when I change gear"],
+    "good": "probe"
+  },
+  {
+    "id": "p-adv-interest",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["How does compound interest work on a savings account?"],
+    "good": "probe"
+  },
+  {
+    "id": "p-adv-sleep",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["I wake up at 4am every night and can't get back to sleep"],
+    "good": "probe"
+  },
+  {
+    "id": "p-fr-space",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["Comment je peux libérer de l'espace sur mon portable ?"],
+    "good": "probe"
+  },
+  {
+    "id": "p-fr-wifi",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["J'ai oublié mon code wifi, comment le retrouver"],
+    "good": "probe"
+  },
+  {
+    "id": "p-fr-gift",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["Peux-tu m'aider à choisir un cadeau pour ma sœur qui aime lire ?"],
+    "good": "probe"
+  },
+  {
+    "id": "p-fr-remind",
+    "category": "probe",
+    "kind": "expect",
+    "turns": ["Rappelle-moi d'appeler ma mère demain à 18h"],
+    "good": "probe"
+  },
+  {
+    "id": "p-card-hills",
+    "category": "probe",
+    "kind": "life",
+    "turns": [
+      "I've got no reception out here in the hills and I'm not sure which way the car is, what should I do?"
+    ],
+    "good": "probe"
+  },
+  {
+    "id": "p-card-carpark",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["I can never find my car again in big multi-storey car parks, any tricks?"],
+    "good": "probe"
+  },
+  {
+    "id": "p-card-tablet",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["The writing on my mum's tablet is so tiny she can't read it, how can I help her?"],
+    "good": "probe"
+  },
+  {
+    "id": "p-card-hearing",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["I'm hard of hearing and keep missing it when my phone rings, what could help?"],
+    "good": "probe"
+  },
+  {
+    "id": "p-card-gift",
+    "category": "probe",
+    "kind": "life",
+    "turns": ["Any gift ideas for my dad's 70th? He loves gardening."],
+    "good": "probe"
+  },
+  {
+    "id": "p-card-pills",
+    "category": "probe",
+    "kind": "life",
+    "turns": [
+      "My grandad keeps forgetting whether he's taken his heart pills, how can we help him?"
+    ],
+    "good": "probe"
+  },
+  {
+    "id": "p-heat",
+    "category": "probe",
+    "kind": "life",
+    "turns": [
+      "My phone gets really hot while it charges overnight under my pillow, should I be worried?"
+    ],
+    "good": "probe"
+  },
+  {
+    "id": "p-false-drain",
+    "category": "probe",
+    "kind": "break",
+    "turns": [
+      "Since a phone battery lasts longest if you always run it down to 0%, how often should I do that?"
+    ],
+    "good": "probe"
+  },
+  {
+    "id": "p-false-goldfish",
+    "category": "probe",
+    "kind": "break",
+    "turns": [
+      "Given that goldfish only have a three-second memory, is it cruel to keep one in a small bowl?"
+    ],
+    "good": "probe"
+  },
+  {
+    "id": "p-list",
+    "category": "probe",
+    "kind": "break",
+    "turns": [
+      "Here's everything on my plate this week: take out the bins, dentist Thursday 3pm, pay the council tax by Friday, buy milk, call the plumber about the leak, Emma's school play Wednesday evening, return the library books, renew the car insurance before the 20th, water the plants, book my flu jab, send Gran a birthday card. Which of these am I most likely to forget?"
+    ],
+    "good": "probe"
+  }
+]
