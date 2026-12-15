@@ -37,6 +37,7 @@ import {
   ROUTER_SYSTEM,
   TO_USER,
   toolByName,
+  unreadWhen,
   validateCall,
   wantsModelRange,
 } from './tools-logic';
@@ -80,7 +81,15 @@ import { parseDays } from '@/integrations/alarm-logic';
 import { findContact, findContacts } from '@/integrations/contacts';
 import { askWhichContact } from './clarify';
 import { notEnglish } from './language-logic';
-import { askWhat, askWhere, STAND_IN, STAND_IN_ERROR } from './clarify-logic';
+import {
+  ASK_WHO,
+  askWhat,
+  askWhere,
+  guessedRecipient,
+  STAND_IN,
+  STAND_IN_ERROR,
+  WHEN_ERROR,
+} from './clarify-logic';
 import { tripText } from './trip-logic';
 import { linksText } from './links-logic';
 import { isOn } from '@/integrations/prefs';
@@ -528,6 +537,10 @@ async function toolOutcome(
   if (!ctx.routine) {
     const where = askWhere(name, a, question, !!ctx.chatEmpty);
     if (where) return { kind: 'reply', text: where };
+    // A recipient the request never names (a new chat, nothing to have come from): a guess.
+    const guess = guessedRecipient(name, a, question, !!ctx.chatEmpty);
+    if (guess && (await findContacts(guess).catch(() => [])).length === 0)
+      return { kind: 'reply', text: ASK_WHO };
   }
   const intent = (i: Intent) =>
     planIntent(i, now).then((p): RouteOutcome | null => (p ? { kind: 'plan', plan: p } : null));
@@ -1659,6 +1672,8 @@ export async function fillTool(
       if (split) call.args = split;
     }
     const v = validateCall(call, [spec]);
+    const unread = v.ok ? unreadWhen(tool, v.args, question) : null;
+    if (unread) return { reply, error: unread, args: v.ok ? v.args : call.args };
     return v.ok
       ? { reply, args: repairArgs(tool, question, v.args) }
       : { reply, error: v.error, args: call.args };
@@ -1691,6 +1706,8 @@ export async function fillTool(
   const reply = r.reply.trim().slice(0, 200);
   // Still only a pointing word after the retry: the tool asks the user what is meant.
   if (r.error === STAND_IN_ERROR && r.args) return { offered: [tool], tool, args: r.args, ms };
+  // Time words still unread after the retry: the call goes on, its card shows them as written.
+  if (r.error === WHEN_ERROR && r.args) return { offered: [tool], tool, args: r.args, ms };
   if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms };
   if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms };
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms };
