@@ -12,7 +12,8 @@
  */
 
 import { ATTACH_CHOICES } from '@/integrations/share-logic';
-import { isStandInSubject, STAND_IN_ERROR } from './clarify-logic';
+import { isStandInSubject, STAND_IN_ERROR, timeUnread, WHEN_ERROR } from './clarify-logic';
+import { parseRepeat } from '@/memory/repeat-logic';
 import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
 import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-logic';
@@ -1738,6 +1739,13 @@ export function repairArgs(
 ): Record<string, unknown> {
   if (tool === 'look' && args.earlier === undefined)
     return { ...args, earlier: defaultEarlier(args, question) };
+  // The repeat the request's own words state is the rule, whatever the model wrote (a daily
+  // reminder came back weekly, a one-off came back repeating): the readers' rule wins when the
+  // request has one; with none stated in words they read, the model's stands.
+  if (tool === 'reminder') {
+    const said = parseRepeat(question)?.repeat;
+    if (said && said.split(':')[0] !== args.repeat) return { ...args, repeat: said.split(':')[0] };
+  }
   return args;
 }
 
@@ -1941,6 +1949,9 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     isStandInSubject(call.args.what)
   )
     return { ok: false, error: STAND_IN_ERROR };
+  // Time words the reader cannot read (left in the person's language): asked again once.
+  if ((call.tool === 'reminder' || call.tool === 'todo_list') && timeUnread(call.args.when))
+    return { ok: false, error: WHEN_ERROR };
   if (call.tool === 'help') call = { tool: 'help', args: helpArgs(call.args, spec) };
   if (call.tool === 'phone_info')
     call = { tool: 'phone_info', args: phoneInfoArgs(call.args, spec) };

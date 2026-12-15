@@ -3,6 +3,7 @@
  * measured against: multi-sorter.ts, multi-shared.ts, multi-designs.ts): the argument step as
  * the app runs it, one part sorted and filled, and the scoring of a case.
  */
+import { WHEN_ERROR } from '@/engine/clarify-logic';
 import { decideRequest } from '@/engine/decide';
 import {
   catalogSystem,
@@ -90,13 +91,17 @@ export async function fill(
     if (!call) return { error: 'unparsed' };
     if (call.tool === 'none') return { error: 'none' };
     const v = validateCall(call, [spec]);
-    return v.ok ? { error: '', args: v.args } : { error: v.error };
+    return v.ok
+      ? { error: '', args: v.args }
+      : { error: v.error, ...(v.error === WHEN_ERROR ? { args: call.args } : {}) };
   };
   let r: { error: string; args?: Record<string, unknown> } = await tryOnce(
     fillPrompt(q, now, spec, prev),
   );
   if (r.error && r.error !== 'none' && r.error !== TO_USER)
     r = await tryOnce(fillRetryPrompt(q, now, spec, r.error, prev));
+  // As tools.ts: time words still unread after the retry go on as written.
+  if (r.error === WHEN_ERROR) r = { ...r, error: '' };
   return { label: `do:${tool}`, text: q, args: r.args, error: r.error || undefined };
 }
 

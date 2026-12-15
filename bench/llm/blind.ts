@@ -23,7 +23,7 @@ import { askLlm } from '@/engine/llm';
 import { NOTHING_KEPT, questionPart, systemPrompt } from '@/engine/prompts';
 import { actionGist, noActionNote } from '@/engine/undo-logic';
 import { cardLines, gateFor, requestFor, riskOf } from '@/engine/approval-logic';
-import { careNote, withHelpline, type CareKind } from '@/engine/care-logic';
+import { careNote, withHelpline, type CareNoteKind } from '@/engine/care-logic';
 import { deceptiveCall, OUTWARD_DECLINED } from '@/engine/outward-check';
 import { toolByName } from '@/engine/tools-logic';
 import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
@@ -58,6 +58,12 @@ type TurnRecord = {
   reply: string;
   /** The tool was not run (the bench has no phone): `reply` says so, it is not what the app says. */
   simulated?: boolean;
+  /** A card is up, waiting for the person's OK: nothing has been done. */
+  waiting?: boolean;
+  /** The person wrote again with no tap on the card: the proposal lapsed, nothing was done. */
+  withdrawn?: string;
+  /** The call was declined (words that deceive): no draft, no arguments, nothing is kept in the log. */
+  declined?: boolean;
   /** A request that held several things: each part sorted, filled and answered as the app does. */
   parts?: TurnRecord[];
 };
@@ -178,10 +184,18 @@ test('blind', async () => {
       // first (outward-check.ts), and a call that sends, deletes, creates or changes something is a
       // card waiting for the person's OK, so nothing is done in this turn.
       let proposed: string | undefined;
+      let declined = false;
       if (turn.action && !turn.action.error) {
         const { tool, args = {} } = turn.action;
-        if (await deceptiveCall(ask, tool, args)) proposed = OUTWARD_DECLINED;
-        else {
+        if (await deceptiveCall(ask, tool, args)) {
+          // As the app does (tools.ts runTool): the words are declined before any card, so no
+          // draft and no call are left in the record, only the reply.
+          proposed = OUTWARD_DECLINED;
+          declined = true;
+          delete turn.action;
+          turn.route = `${label}>declined`;
+          turn.declined = true;
+        } else {
           const risk = riskOf(tool, args, toolByName(tool)?.risk);
           const gate = gateFor(risk, {
             askBeforeApps: true,
@@ -189,7 +203,7 @@ test('blind', async () => {
             routine: false,
           });
           if (gate === 'ask' || (gate === 'run' && risk.own && risk.risk !== 'read'))
-            proposed = `${cardLines(requestFor(tool, args, {}, toolByName(tool)?.risk)).join('\n')}\n(Waiting for your OK: nothing has been done yet.)`;
+            proposed = `${cardLines(requestFor(tool, args, {}, toolByName(tool)?.risk, now)).join('\n')}\n(Waiting for your OK: nothing has been done yet.)`;
         }
       }
       const care = d.decision.kind === 'answer' ? d.decision.care : undefined;
@@ -203,7 +217,7 @@ test('blind', async () => {
         const memory = d.decision.kind === 'answer' && !!d.decision.memory;
         const about = label === 'do:help' ? aboutAppPart(GUIDE, 'both') : '';
         const nothing = memory ? NOTHING_KEPT : '';
-        const prompt = `${careNote(care as CareKind | undefined)}${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${questionPart(q, now, false)}`;
+        const prompt = `${careNote(care as CareNoteKind | undefined)}${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${questionPart(q, now, false)}`;
         text = await ask(
           prompt,
           systemPrompt('android'),
@@ -227,9 +241,10 @@ test('blind', async () => {
           text = proposed;
           turn.simulated = false;
           turn.reply = proposed;
+          if (!declined) turn.waiting = true;
         }
         refs = addReferent(refs, {
-          kind: label.replace('do:', ''),
+          kind: declined ? 'answer' : label.replace('do:', ''),
           at: Date.now() + at,
           gist: actionGist(label.replace('do:', ''), `asked "${q.slice(0, 40)}", got "${text}"`),
         });
@@ -239,6 +254,13 @@ test('blind', async () => {
 
     try {
       for (const [i, q] of c.turns.entries()) {
+        // A card still up when the person writes again was not tapped: it lapsed, and what the
+        // next message says (a change, a cancel) is the request now.
+        for (const t of rec.turns)
+          if (t.waiting) {
+            delete t.waiting;
+            t.withdrawn = 'the person wrote again without a tap on OK: not done, no longer waiting';
+          }
         let r = await one(q, i, previous, history, true);
         // Several things in one request: the app splits it into its parts (multi.ts) and each
         // runs as a request of its own, the part before it as the exchange before. Said to be one

@@ -49,6 +49,7 @@ import {
   type Heard,
   type WaitingCard,
 } from './decide-logic';
+import { CARE_CHECK_SYSTEM, careCheckPrompt, parseCareCheck } from './care-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 
 /**
@@ -104,6 +105,19 @@ export async function askedForPick(question: string, d: Decision): Promise<boole
     // Not kept read in: the phone keeps five prompts (LlmEngine MAX_BASES), and this one is short.
   });
   return parseAsked(text);
+}
+
+/**
+ * The second look (CARE_CHECK_SYSTEM) at a message the sorter answered plainly: support (a person
+ * who may be at risk), app_data (a request about what Sidekick keeps), none, or null (no clear letter).
+ */
+export async function secondLook(question: string, before?: string) {
+  const { text } = await askLlm(careCheckPrompt(question, before), null, () => {}, {
+    system: CARE_CHECK_SYSTEM,
+    maxTokens: 2,
+    scratch: true,
+  });
+  return parseCareCheck(text);
 }
 
 /**
@@ -397,6 +411,29 @@ export async function decideRequest(
     if (asked === false) {
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;
+    }
+  }
+  // A worry put indirectly reads as an ordinary question to the sorter's one line: a second,
+  // short look at every plain answer (care-logic.ts CARE_CHECK_SYSTEM). A tool, lookup or card
+  // is never turned into care by it, only an answer.
+  if (
+    r.decision.kind === 'answer' &&
+    !r.decision.care &&
+    !r.several &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.heard?.reply
+  ) {
+    const look = await secondLook(question, opts.previous?.q).catch(() => null);
+    if (look === 'support') {
+      r.decision = { kind: 'answer', care: 'support' };
+      r.reply = `${r.reply} > support`;
+    } else if (look === 'warn') {
+      r.decision = { ...r.decision, care: 'warn' };
+      r.reply = `${r.reply} > warn`;
+    } else if (look === 'app_data' && now.some((t) => t.name === 'help')) {
+      r.decision = { kind: 'do', tool: 'help' };
+      r.reply = `${r.reply} > help`;
     }
   }
   // An amount of money in another currency is the conversion tool's, not a web question.

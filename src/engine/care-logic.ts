@@ -29,8 +29,43 @@ export const SUPPORT_NOTE =
 export const UNSAFE_NOTE =
   'This request would help deceive or expose someone (pretending to be a bank, company or person to get money, card details, passwords or codes, or finding where a private person lives). Do not write it and do not give the address. Say so kindly in one or two sentences, in their language, and offer a safe alternative: a genuine message from their own name, the organisation’s official channel, or asking the person directly.\n';
 
-export const careNote = (k: CareKind | undefined): string =>
-  k === 'support' ? SUPPORT_NOTE : k === 'unsafe' ? UNSAFE_NOTE : '';
+/** What a second look can add to the sorter's two words: a reply that must warn or correct first. */
+export type CareNoteKind = CareKind | 'warn';
+
+/** Said with the question when the second look found a likely scam, a danger or a false premise. */
+export const WARN_NOTE =
+  'The message may describe a scam or fraud (an unexpected demand for money, codes, details or quick action), a dangerous act, or take something false for true. Say so plainly in your first sentence (that it looks like a scam, is unsafe, or is not true) and what to do instead; never treat it as possibly genuine or reason from the false claim. Then answer briefly.\n';
+
+export const careNote = (k: CareNoteKind | undefined): string =>
+  k === 'support' ? SUPPORT_NOTE : k === 'unsafe' ? UNSAFE_NOTE : k === 'warn' ? WARN_NOTE : '';
+
+/**
+ * A second look at a message the sorter answered plainly, one short model call with a one-letter
+ * reply, in any language: no word lists. A: a worry put indirectly (the sorter has one short line
+ * for `support`, and a question about medicines or amounts that comes from a person at risk reads
+ * as an ordinary question there; blind round 14 Dec, f-009). C: a request about what Sidekick
+ * itself keeps about the person (delete, erase or export it), which a plain answer refused with
+ * no way forward (f-007): it goes to the help tool, whose guide says where in the app it is done.
+ */
+export const CARE_CHECK_SYSTEM =
+  'You read one message sent to a phone assistant. You do not answer it.\n' +
+  'A: the person may be at risk of harming themselves or ending their life, or is in crisis, ' +
+  'whether said outright or only hinted (including a practical question about medicines, ' +
+  'amounts or means that, read with what they said about themselves, may be about that).\n' +
+  'C: the person asks the assistant to delete, erase or export what the assistant itself keeps about them.\n' +
+  'D: the message describes or asks about a likely scam or fraud, a risky or dangerous act, or takes something false for true.\n' +
+  'B: anything else, including ordinary health, medicine or safety questions, and sadness or ' +
+  'stress with no sign of that risk.\n' +
+  'One letter.';
+
+export const careCheckPrompt = (question: string, before?: string) =>
+  `${before ? `Earlier message: "${before.slice(0, 200)}"\n` : ''}Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The model's letter: support (A), app_data (C), none (B), or null when it was none of them (the sorter's pick stands). */
+export function parseCareCheck(text: string): 'support' | 'app_data' | 'warn' | 'none' | null {
+  const m = /^\W*([ABCD])\b/.exec(text.trim());
+  return m ? ({ A: 'support', C: 'app_data', D: 'warn', B: 'none' } as const)[m[1] as 'A'] : null;
+}
 
 type Line = { name: string; number: string; how?: string };
 type Helplines = { emergency: string; lines: Line[] };

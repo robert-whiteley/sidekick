@@ -7,7 +7,8 @@
  * the model wrote for a request that points ("what is the weather there") with nothing in the
  * chat to point at was made up, so it is a question too.
  */
-import { TIME_WORDS } from '@/memory/followup-logic';
+import { parseWhen, TIME_WORDS } from '@/memory/followup-logic';
+import { parseRepeat } from '@/memory/repeat-logic';
 
 /** A word standing for what the request never said ("it", "that"), or nothing. */
 export const STAND_IN =
@@ -91,4 +92,47 @@ export const ASK_WHAT = 'What should I remind you about?';
 export function askWhat(own: string | null, what: string, chatEmpty: boolean): string | null {
   if (STAND_IN.test(what.trim()) || isStandInSubject(what)) return ASK_WHAT;
   return own !== null && STAND_IN.test(own.trim()) && chatEmpty ? ASK_WHAT : null;
+}
+
+/**
+ * The error the argument check gives for time words the code cannot read (a time left in the
+ * person's own language, or too vague): the retry is told to write them in English words the
+ * reminder reader knows. Still unread after the retry, the call goes on as it is (tools.ts): the
+ * card then shows the words as written, never a time the code made up.
+ */
+export const WHEN_ERROR =
+  'when: write the time as English words (tomorrow at 9am, in 20 minutes, next Monday at 5pm, every weekday at 8)';
+
+/** Whether time words are given and neither the time reader nor the repeat reader understands them. */
+export function timeUnread(when: unknown, now: Date = new Date()): boolean {
+  if (typeof when !== 'string' || !when.trim()) return false;
+  return !parseWhen(when, now) && !parseRepeat(when);
+}
+
+/** Tools that go to a person, and the argument that names them. */
+export const WHO_ARGS: Record<string, string> = { message: 'to', email: 'to', call: 'to' };
+export const ASK_WHO = 'Who do you mean?';
+
+/**
+ * A recipient the model wrote that the request never names while the chat holds nothing it could
+ * have come from (a new chat): a guess, so it is a question, unless the phone's contacts know the
+ * name (the caller checks). Letters only, so a name in any script is compared as written; an
+ * address or number (digits, @) is the person's own and stands.
+ */
+export function guessedRecipient(
+  tool: string,
+  args: Record<string, unknown>,
+  question: string,
+  chatEmpty: boolean,
+): string | null {
+  const key = WHO_ARGS[tool];
+  if (!key || !chatEmpty) return null;
+  const v = typeof args[key] === 'string' ? (args[key] as string).trim() : '';
+  if (!v || STAND_IN.test(v) || /[\d@]/.test(v)) return null;
+  const q = question.toLowerCase();
+  const words = v
+    .toLowerCase()
+    .split(/[^\p{L}]+/u)
+    .filter((w) => w.length >= 2);
+  return words.length > 0 && !words.some((w) => q.includes(w)) ? v : null;
 }
