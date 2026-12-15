@@ -38,6 +38,8 @@ export const SPLIT_EXAMPLES: [string, string[]][] = [
     'Play some jazz, open the wifi settings and wake me at 6',
     ['Play some jazz', 'Open the wifi settings', 'Wake me at 6'],
   ],
+  // Taken back in the same breath: only what is asked in the end (one thing: "1" and that line).
+  ['Turn the volume up, no, never mind, turn the torch on instead', ['Turn the torch on']],
 ];
 
 const splitCase = (q: string) => `Request: ${q}`;
@@ -58,12 +60,33 @@ export const SPLIT_SYSTEM =
   'When it asks for two or more things that the phone would do or answer separately, reply ' +
   'with how many, then each thing as its own complete request on its own line, in the order ' +
   "asked (never one it does not ask for), in the request's own words and language, with the thing named where the request " +
-  'says "it", "that" or "the same". Nothing else.\n\n' +
+  'says "it", "that" or "the same". Nothing else.\n' +
+  'A thing the request takes back or replaces is not asked: leave it out. When one thing is ' +
+  'left, reply 1 and that request on the next line.\n\n' +
   SPLIT_EXAMPLES.map(([q, parts]) => `${splitCase(q)}\n${splitReply(parts)}`).join('\n\n');
 
 /** The reply the examples show: "1", or the count and the parts. */
 export function splitReply(parts: string[]): string {
   return parts.length ? [String(parts.length), ...parts].join('\n') : '1';
+}
+
+/**
+ * The one request left when the request took something back ("1" and a request on the next line,
+ * shorter than the request itself), or null. Only after the count "1": a count of two with one line
+ * is a split cut short, and the whole request stands.
+ */
+export function remainingRequest(text: string, question: string): string | null {
+  const m = /^\s*1\s*\n+\s*(?:Request:\s*)?(.+?)\s*$/s.exec(text);
+  if (!m || m[1].includes('\n')) return null;
+  const line = m[1].trim();
+  const bare = (t: string) =>
+    t
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+  // What is left is a part of the request: a line about as long as the request is the same
+  // request said again, which stands as asked.
+  return line && bare(line).length <= bare(question).length * 0.8 ? line : null;
 }
 
 export const splitPrompt = (question: string) => splitCase(question);
@@ -78,6 +101,8 @@ export const SPLIT_MAX_TOKENS = 80;
  * Nov: it became a part of its own, sorted as an answer).
  */
 export function parseSplit(text: string, question: string): string[] {
+  const left = remainingRequest(text, question);
+  if (left) return [left];
   const lines = text
     .split('\n')
     .map((l) =>

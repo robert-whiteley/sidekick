@@ -51,7 +51,7 @@ import { alarmFromWords } from './alarm-words-logic';
 import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
-import { confirmHome, gateTool } from './approvals';
+import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
 import { deceptiveCall, OUTWARD_DECLINED } from './outward-check';
 import { noteToolStarting } from './action-started';
@@ -890,7 +890,7 @@ async function toolOutcome(
     case 'card': {
       // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.
       if (ctx.routine) return null;
-      const said = await answerCard(a.do === 'yes');
+      const said = (await answerCard(a.do === 'yes')) ?? answerApproval(a.do === 'yes');
       return { kind: 'reply', text: said ?? 'There is no card waiting for your OK now.' };
     }
     case 'reply_message':

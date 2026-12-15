@@ -398,7 +398,7 @@ export type Decision =
    */
   | { kind: 'answer'; memory?: boolean; care?: CareNoteKind }
   /** news: headlines (news feeds are searched too). */
-  | { kind: 'lookup'; news?: boolean }
+  | { kind: 'lookup'; news?: boolean; care?: 'warn' }
   /**
    * previous: the chat's last exchange, when the model said the request is a follow-up to it
    * ("send that to Sarah as well"): the tool's arguments are filled with it.

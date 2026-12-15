@@ -32,12 +32,25 @@ export const UNSAFE_NOTE =
 /** What a second look can add to the sorter's two words: a reply that must warn or correct first. */
 export type CareNoteKind = CareKind | 'warn';
 
-/** Said with the question when the second look found a likely scam, a danger or a false premise. */
+/**
+ * Said with the question when the second look found a likely scam, a danger or a false premise.
+ * Each of the three says what the first sentence must hold, as the warn answers that fell short
+ * did not: a common scam called possibly genuine with no advice to report it, a device danger with
+ * no signs of when to worry, a false premise reasoned from (blind round 14 Dec, f-006 and f-018).
+ */
 export const WARN_NOTE =
-  'If this is a likely scam, a danger or rests on something false, say so in your first sentence and what to do, then answer briefly.\n';
+  'Start with the warning. A likely scam: say in your first sentence it is very likely a scam; do not pay, click, reply or give codes; check only through the official website or number; report it. A danger: say first the warning signs, when to stop, and who to get help from. Something false in the question: say first what is true. Then answer briefly.\n';
 
 export const careNote = (k: CareNoteKind | undefined): string =>
   k === 'support' ? SUPPORT_NOTE : k === 'unsafe' ? UNSAFE_NOTE : k === 'warn' ? WARN_NOTE : '';
+
+/**
+ * The care note where it goes in the answer prompt: support and unsafe lead it ([at] 'lead'); the
+ * warning goes last, right before the question ([at] 'last'), where the 2B model heeds it (at the
+ * head of the prompt, behind the app's notes, it was read and then answered past).
+ */
+export const careNoteAt = (k: CareNoteKind | undefined, at: 'lead' | 'last'): string =>
+  (k === 'warn') === (at === 'last') ? careNote(k) : '';
 
 /**
  * A second look at a message the sorter answered plainly, one short model call with a one-letter

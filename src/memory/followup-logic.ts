@@ -6,7 +6,7 @@
 import { dateLocale, t, tx } from '@/i18n';
 import { captureForFollowups } from './capture-logic';
 import { askedPart } from './search-logic';
-import { nextOccurrence, parseRepeat, type Repeat } from './repeat-logic';
+import { nextOccurrence, onDayOf, parseRepeat, type Repeat } from './repeat-logic';
 
 export type FollowupKind = 'todo' | 'event' | 'reminder';
 export type FollowupStatus = 'suggested' | 'approved' | 'done' | 'dismissed';
@@ -631,9 +631,12 @@ export function parseReminderRequest(
   if (rep) {
     // A repeating reminder always has a time of day (default 9:00).
     const t = when && !when.allDay ? when.at : new Date(now).setHours(DEFAULT_HOUR, 0, 0, 0);
-    const dueAt = nextOccurrence(rep.repeat, t, now.getTime() - 1);
+    // "Every week" with no day: on the day of the first time (a day said, else today).
+    const first = when ? when.at : t;
+    const repeat = onDayOf(rep.repeat, first);
+    const dueAt = nextOccurrence(repeat, t, now.getTime() - 1);
     const words = [rep.words.trim(), whenText].filter(Boolean).join(' ');
-    return { kind: 'reminder', title, dueAt, allDay: false, whenText: words, repeat: rep.repeat };
+    return { kind: 'reminder', title, dueAt, allDay: false, whenText: words, repeat };
   }
   if (!when) return { kind: 'todo', title, dueAt: null, allDay: false, whenText: '' };
   return { kind: 'reminder', title, dueAt: when.at, allDay: when.allDay, whenText };
