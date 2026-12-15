@@ -2,7 +2,9 @@
 // stores (scripts/next-build-number.mjs) and builds with SIDEKICK_BUILD_NUMBER set, so the Android
 // versionCode and the iOS build number (CFBundleVersion) are the same. eas.json's
 // appVersionSource is "local", so EAS builds take them from here. Without the variable (dev
-// builds, the emulator and simulator checks) app.json is used as it is.
+// builds, the emulator and simulator checks) app.json is used as it is. SIDEKICK_APP_VERSION, set
+// the same way, replaces expo.version (scripts/app-version-check.mjs: higher than every approved
+// App Store version); the fingerprint skips versions, so EAS updates still match the build.
 const SMS_PERMISSIONS = [
   'android.permission.READ_SMS',
   'android.permission.SEND_SMS',
@@ -46,6 +48,12 @@ const appConfig = ({ config: base }) => {
   let config = base;
   if (process.env.SIDEKICK_EMU_TELEPHONY === '1') config = withoutBlocked(config, SMS_PERMISSIONS);
   if (process.env.SIDEKICK_FORMS === '1') config = withoutBlocked(config, FORMS_PERMISSIONS);
+  const version = process.env.SIDEKICK_APP_VERSION;
+  if (version) {
+    if (!/^\d+(\.\d+){0,2}$/.test(version))
+      throw new Error(`SIDEKICK_APP_VERSION must be a version like 1.2.3, not "${version}"`);
+    config = { ...config, version };
+  }
   const n = process.env.SIDEKICK_BUILD_NUMBER;
   if (!n) return config;
   if (!/^[1-9]\d{0,8}$/.test(n))
