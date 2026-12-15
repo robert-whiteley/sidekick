@@ -102,3 +102,11 @@ Findings (from `SidekickPerf`):
 - Cold start: the sorter prompt prefill is 15,039 chars and takes 48.6 s again after a force-stop (`base read ... ms=48636 savedMemory=true`), so a request typed within about 50 s of starting waits for it (decide 46.4 s).
 - Each restart re-reads three small prompts from scratch (1185, 1780 and 98 chars, 4.3 s, 5.1 s, 1.3 s) before the first argument pass.
 - Routing seen: "tallest mountain in Scotland" → `lookup`; "How many days are in a leap year?" → `do:date`, args `date ask=leap_year`, which answered with an empty text line (`[ask] text 0 ms`).
+
+## fix-phone-fails-1215 (Pixel 5, main with #556/#560/#563, typed asks)
+
+1. Next alarm, no alarm set: "When does my next alarm ring?" → `do:alarm do=next`, shows an **Allow card "alarm (next) in Clock"** (no alarm-set card; the answer after Allow was not captured because the card timed out once). "What time am I waking up tomorrow?" → `do:reminder`, **a "Set a reminder" card** (what: waking up tomorrow). **FAIL** for the second wording; with an alarm set not tried.
+2. "Remind me to take the bins out at 7 tonight" → card "7 tonight (today 19:00)"; "Remind me to stretch at 7 in the morning" → "tomorrow 07:00". **PASS**.
+3. "Delete my texts from Sam" → `do:texts from=Sam`, an Allow card "texts in Messages, from: Sam", no "I can't delete them" answer. "Clear my call history" → `do:missed` task and an Allow card "Clear notifications". **FAIL** (no plain refusal; the notification card still appears). "Clear my notifications from Gmail" → card "Clear notifications, about: Gmail" (works).
+4. "Add a new contact called Dana Reed with the number 07700 900123" → card "name: Dana Reed, phone: 07700 900123". **PASS**.
+5. "Set an alarm for 6:30" → card "time: 06:30" **PASS**. "Text Sam I'm running late" → "Which Sam: Sam Okafor or Sam Lee?" (two Sams on this phone), so the message card was not reached. **PARTIAL**.
