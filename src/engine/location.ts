@@ -62,6 +62,7 @@ import {
   MET_SOURCE_URL,
   parseWeatherQuestion,
   staleNote,
+  WEATHER_NEEDS_ONLINE,
   weatherCard,
 } from '@/web/weather-logic';
 import { forecastUnreachable, getForecast, online } from '@/web/weather';
@@ -478,7 +479,7 @@ async function weatherAnswer(
 ): Promise<LocationAnswer> {
   if (!onlineAllowed())
     return {
-      text: 'The weather needs Online lookup, which is off. It sends only your rough location, to about 1 km, to MET Norway.',
+      text: WEATHER_NEEDS_ONLINE,
       needs: 'online_lookup',
     };
   const t0 = Date.now();

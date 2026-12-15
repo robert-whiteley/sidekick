@@ -3,7 +3,7 @@ import { onListeningByVoice } from '@/engine/quick-commands';
 import { onNewChatRequest } from '@/engine/new-chat';
 import { watchPageHandoff } from '@/engine/browser-handoff';
 import { pendingRequests } from '@/engine/pending-request';
-import { approvalWaiting } from '@/engine/approvals';
+import { approvalWaiting, lapseApproval } from '@/engine/approvals';
 import { useCameraPermissions } from 'expo-camera';
 import { router, useFocusEffect } from 'expo-router';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
@@ -2216,6 +2216,9 @@ export function AskScreen({
       if (from) return setQueue((qq) => toFront(enqueue(qq, from), from.id));
       if ((!text && !photoNow) || again)
         return void console.log('[ask] send ignored: nothing to send');
+      // A card waiting for a tap is what keeps the chat busy: writing again leaves it untapped,
+      // so nothing is done and the new message is answered now, not after the card expires.
+      if (lapseApproval()) console.log('[ask] wrote again with a card waiting: the card lapsed');
       if (typed) {
         setQuestion('');
         if (editingRef.current) setEditing(null);
