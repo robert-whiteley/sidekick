@@ -4,7 +4,7 @@
  * every phone keeps under that with one shared per-minute window for all Wikimedia requests
  * (quick lookups and research alike). Any server's "too many requests" (429, or 503 with
  * Retry-After) gets up to MAX_RETRIES waits-and-retries, backing off, while the wait fits the
- * request's time limit. DuckDuckGo has its own windows and a cool-down (below). Tested in
+ * request's time limit. DuckDuckGo's Instant Answer API has its own window (below). Tested in
  * __tests__/rate-limit-test.ts.
  */
 
@@ -17,24 +17,10 @@ export const DEFAULT_RETRY_MS = 1000;
 export const MAX_RETRIES = 2;
 
 /**
- * DuckDuckGo's result pages (html and lite) have no published limit; they answer too many or too
- * fast requests from one address with a 202 page asking to pick the ducks (an "anomaly" check).
- * So: 5 page requests a minute for the whole phone, never two inside 2 s, and after a 202 no
- * more page requests for 10 minutes (the Instant Answer API, a separate host, is unaffected and
- * gets 20 a minute). Nothing else is done about the check: it is never solved or got around.
+ * DuckDuckGo's Instant Answer API (a documented API; its results pages are never requested) gets
+ * 20 requests a minute for the whole phone.
  */
-export const DDG_PAGES_PER_MIN = 5;
 export const DDG_API_PER_MIN = 20;
-export const DDG_MIN_GAP_MS = 2000;
-export const DDG_COOLDOWN_MS = 10 * 60_000;
-
-export function isDuckDuckGoPage(url: string): boolean {
-  try {
-    return /^(html|lite)\.duckduckgo\.com$/i.test(new URL(url).hostname);
-  } catch {
-    return false;
-  }
-}
 
 export function isDuckDuckGoApi(url: string): boolean {
   try {
@@ -90,35 +76,12 @@ export class RateWindow {
   }
   reset() {
     this.times = [];
-    this.coolUntil = 0;
-    this.lastAt = 0;
-  }
-  private coolUntil = 0;
-  private lastAt = 0;
-  /** No request for [ms] from now (the site asked us to slow down). */
-  cool(ms: number) {
-    this.coolUntil = Math.max(this.coolUntil, this.clock() + ms);
-  }
-  /** Whether a cool-down is running. */
-  cooling(): boolean {
-    return this.clock() < this.coolUntil;
-  }
-  /** Like waitMs, also keeping [gapMs] since the last taken request and any cool-down. */
-  waitWithGapMs(gapMs: number): number {
-    const gap = this.lastAt ? this.lastAt + gapMs - this.clock() : 0;
-    return Math.max(this.waitMs(), gap, this.coolUntil - this.clock(), 0);
-  }
-  /** take(), remembering when, for the gap. */
-  takeNow() {
-    this.take();
-    this.lastAt = this.clock();
   }
 }
 
 /** The one window every Wikimedia request on this phone goes through. */
 export const wikimedia = new RateWindow(WIKIMEDIA_PER_MIN, RATE_WINDOW_MS);
-/** DuckDuckGo's result pages, and its Instant Answer API. */
-export const duckduckgoPages = new RateWindow(DDG_PAGES_PER_MIN, RATE_WINDOW_MS);
+/** DuckDuckGo's Instant Answer API. */
 export const duckduckgoApi = new RateWindow(DDG_API_PER_MIN, RATE_WINDOW_MS);
 
 /** Retry-After as milliseconds: seconds ("5") or an HTTP date. Null when missing or unreadable. */
@@ -152,31 +115,22 @@ export async function politeFetch<I>(
 ): Promise<Response | null> {
   const sleep = opts.sleep ?? realSleep;
   const clock = opts.clock ?? Date.now;
-  const page = isDuckDuckGoPage(url);
   const win = isWikimedia(url)
     ? (opts.window ?? wikimedia)
-    : page
-      ? (opts.window ?? duckduckgoPages)
-      : isDuckDuckGoApi(url)
-        ? (opts.window ?? duckduckgoApi)
-        : null;
+    : isDuckDuckGoApi(url)
+      ? (opts.window ?? duckduckgoApi)
+      : null;
   const turn = async () => {
     if (!win) return true;
-    const w = page ? win.waitWithGapMs(DDG_MIN_GAP_MS) : win.waitMs();
+    const w = win.waitMs();
     if (clock() + w > opts.deadline) return false;
     if (w) await sleep(w);
-    if (page) win.takeNow();
-    else win.take();
+    win.take();
     return true;
   };
   // Other sites go straight out (no await first, so the caller's timeout covers the request).
   if (win && !(await turn())) return null;
   let res = await doFetch(url, init);
-  // The anomaly check: stop asking this host's pages for a while, and use the other sources.
-  if (page && win && res.status === 202) {
-    win.cool(DDG_COOLDOWN_MS);
-    return res;
-  }
   // Backs off: Retry-After when the server gives one, else DEFAULT_RETRY_MS doubling each time.
   for (let tries = 0; tries < MAX_RETRIES; tries++) {
     const busy = res.status === 429 || (res.status === 503 && !!res.headers?.get?.('retry-after'));

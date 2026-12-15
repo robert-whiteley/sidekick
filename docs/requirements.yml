@@ -3498,7 +3498,7 @@ requirements:
     device: 'docs/retest/agent-general.md: 1. any phone, Online on'
     note: '14 Dec (PR #508): a planned links step runs once per errand when the request names more than one (splitErrand, runPlan), so ev-trip and shop-and-recipe no longer lose a part; agent bench errands 4/4 against main 1/4 (test: __tests__/agent-test.ts). Earlier: New catalog tool links (kind: restaurant, hotel, event, shopping, service, takeaway, parking, charging, recipe, film) and trip by train or coach. Calls, messages, email, calendar adds, translation, currency and weather stay their own tools.'
   - id: app-search-more-sources
-    req: 'Web search uses every keyless, free, commercially usable source: DuckDuckGo instant answers and its results page, Wikipedia (also in the language of the place), Wikidata figures (attendance, population, visitors), GDELT for news, and the top result pages themselves; never Google results; when nothing usable is found, a Search Google in your browser link and an honest note that the app cannot read those results back'
+    req: 'Web search uses every keyless, free, commercially usable source: DuckDuckGo instant answers (the API, never its results pages), Wikipedia (also in the language of the place), Wikidata figures (attendance, population, visitors), GDELT for news, and the pages those sources name; never the results page of a search engine; when nothing usable is found, a Search Google in your browser link and an honest note that the app cannot read those results back'
     source: '2026-12-10 (owner)'
     kind: app
     status: needs-device
@@ -3508,7 +3508,7 @@ requirements:
       - 'test: __tests__/sources-test.ts'
       - 'file: src/content/legal.ts'
     device: 'docs/retest/agent-general.md: 2. a Pixel on Wi-Fi, Online on'
-    note: 'New hosts for the owner to approve: html.duckduckgo.com, www.wikidata.org, and the language editions of Wikipedia (de, fr, es, ...). Privacy policy, PRIVACY.md, data-safety and notices updated. GDELT and DuckDuckGo instant answers were already wired.'
+    note: 'New hosts for the owner to approve: www.wikidata.org, and the language editions of Wikipedia (de, fr, es, ...). Privacy policy, PRIVACY.md, data-safety and notices updated. GDELT and DuckDuckGo instant answers were already wired. 15 Dec: the DuckDuckGo html and lite results pages were first read here and then removed (the owner does not want search results pages scraped; ADR 16); the visible in-app browser is the way to search further.'
   - id: app-agent-multi-leg
     req: 'A multi-leg errand ("quickest way to the Nuremberg market from here right now") is carried through every leg: to the departure airport, a Flights link for the right day, the transfer from the destination airport; the loop does not stop after one leg'
     source: '2026-12-10 (owner)'
@@ -3594,7 +3594,7 @@ requirements:
     device: 'docs/retest/agent-general.md: 9. a Pixel, Online on'
     note: 'Replaces the bare "I could not find anything online. Try other words."'
   - id: app-search-engine-google-only
-    req: 'There is no search-engine setting: links that open a search in the browser are always Google. The app own lookups read the DuckDuckGo Instant Answer API and DuckDuckGo results page invisibly (Google has no free keyless API), described simply in the privacy policy; no user-facing source choice'
+    req: 'There is no search-engine setting: links that open a search in the browser are always Google. The app own lookups read the DuckDuckGo Instant Answer API invisibly (never a results page) (Google has no free keyless API), described simply in the privacy policy; no user-facing source choice'
     source: '2026-12-10 (owner phone test)'
     kind: app
     status: needs-device

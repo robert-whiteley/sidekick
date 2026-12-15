@@ -75,3 +75,14 @@ lookup keeps its keyless sources (they are not web search and are unchanged).
   so the answer starts at once; it is the existing page-attachment answer path. Nothing here was tried on a phone: `docs/retest/feat-in-app-browser-1215.md`.
 - The window needs a native rebuild (`react-native-webview` 14.0.1, MIT, the Expo SDK 58 version). A
   JavaScript-only update cannot deliver it.
+
+## Update, 15 Dec 2026: DuckDuckGo's results pages are no longer read
+
+The app also stopped requesting DuckDuckGo's html and lite results pages (`html.duckduckgo.com`,
+`lite.duckduckgo.com`) for its own lookups and research. They had been read since 10 Dec; the owner
+does not want the app to scrape search engine results pages, the bot check blocks it anyway, and it is
+against the spirit of DuckDuckGo's terms. What stays: DuckDuckGo Instant Answers (`api.duckduckgo.com`,
+the official API), Wikipedia, Wikidata, the user's SearXNG, GDELT, Open Food Facts, openFDA and the
+visible in-app browser. Where research used those pages for links to other sites, it now reads the pages
+the remaining sources name, and the answer offers **Search the web** (the visible window) for more.
+`__tests__/sources-test.ts` checks that a lookup requests no search engine results page.
