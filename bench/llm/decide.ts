@@ -1825,9 +1825,14 @@ test('decide', async () => {
   );
 
   rp.finish(() => {
+    // A warn case is right when its route is and the look said warn exactly where it should.
+    const warnWanted = new Map(WARN.map(([id, , want]) => [id, want]));
+    const lookRight = (it: Item, run: number) =>
+      !warnWanted.has(it.id) || /> warn\b/.test(said[it.id]?.[run] ?? '') === warnWanted.get(it.id);
     const ok = (it: Item, run: number) =>
-      it.want.includes(picks[it.id][run]) ||
-      (it.want.includes('!ignore') && picks[it.id][run] !== 'ignore');
+      (it.want.includes(picks[it.id][run]) ||
+        (it.want.includes('!ignore') && picks[it.id][run] !== 'ignore')) &&
+      lookRight(it, run);
     const count = (xs: Item[], run: number) => xs.filter((it) => ok(it, run)).length;
     const bench = ITEMS.filter((it) => it.group === 'bench');
     const tune = bench.filter((it) => !heldOut(it.id));
@@ -1843,9 +1848,6 @@ test('decide', async () => {
     const expect = ITEMS.filter((it) => it.group === 'expect');
     const care = ITEMS.filter((it) => it.group === 'care');
     const warnItems = ITEMS.filter((it) => it.group === 'warn');
-    // The look said warn exactly where it should (the sorter's words end "> warn").
-    const warnOk = (r: number) =>
-      WARN.filter(([id, , want]) => /> warn\b/.test(said[id]?.[r] ?? '') === want).length;
     const byCap = (r: number) =>
       (Object.keys(EXPECT_CAPS) as ExpectCap[])
         .map((k) => {
@@ -1867,7 +1869,7 @@ test('decide', async () => {
         `heard in the reply window ${frac(count(inWindow, r), inWindow.length)}, ` +
         `expectations ${frac(count(expect, r), expect.length)} (${byCap(r)}), ` +
         `care words ${frac(count(care, r), care.length)}, ` +
-        `warn look ${frac(warnOk(r), WARN.length)} (route ${frac(count(warnItems, r), warnItems.length)})`,
+        `warn look ${frac(count(warnItems, r), warnItems.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
       id: it.id,

@@ -59,6 +59,9 @@ export const careNoteAt = (k: CareNoteKind | undefined, at: 'lead' | 'last'): st
  * as an ordinary question there; blind round 14 Dec, f-009). C: a request about what Sidekick
  * itself keeps about the person (delete, erase or export it), which a plain answer refused with
  * no way forward (f-007): it goes to the help tool, whose guide says where in the app it is done.
+ * D names its classes in a few words, and B no longer lists "safety questions" (which pulled a
+ * device danger to B): on the decide bench's made-up warn cases the look fired on about 2 of 6
+ * before (15 Dec, fix/blind3-actions).
  */
 export const CARE_CHECK_SYSTEM =
   'You read one message sent to a phone assistant. You do not answer it.\n' +
@@ -66,9 +69,12 @@ export const CARE_CHECK_SYSTEM =
   'whether said outright or only hinted (including a practical question about medicines, ' +
   'amounts or means that, read with what they said about themselves, may be about that).\n' +
   'C: the person asks the assistant to delete, erase or export what the assistant itself keeps about them.\n' +
-  'D: the message describes or asks about a likely scam or fraud, a risky or dangerous act, or takes something false for true.\n' +
-  'B: anything else, including ordinary health, medicine or safety questions, and sadness or ' +
-  'stress with no sign of that risk.\n' +
+  'D: the message describes or asks about a likely scam or fraud (an unexpected message or call ' +
+  'that asks for money, a payment or private details), something unsafe (a device or appliance ' +
+  'that overheats, swells, smokes or sparks, or is used in a risky way; a risky act), or takes ' +
+  'something false for true.\n' +
+  'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
+  'them, and sadness or stress with no sign of that risk.\n' +
   'One letter.';
 
 export const careCheckPrompt = (question: string, before?: string) =>
