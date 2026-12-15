@@ -83,7 +83,7 @@ import type {
 } from '@/integrations/types';
 import type { MessageThread } from '@/integrations/native';
 import { answerCalls, lastCaller } from '@/integrations/calllog';
-import { answerTexts } from '@/integrations/sms';
+import { answerTexts, readMessageSources } from '@/integrations/sms';
 import type { TelephonyAsk } from '@/integrations/sms-logic';
 import type * as Sources from '@/memory/sources';
 import { needAccess, needContacts } from './access';
@@ -603,9 +603,18 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
     }
     case 'readMessages': {
       if (!native) return notOnPhone();
+      // One source with the texts tool (sms.ts readMessageSources): the chat notifications and,
+      // with SMS access granted, the texts, merged and labelled. Notification access is asked
+      // for only when neither can be read (phone and emulator, 15 Dec: with SMS access and real
+      // texts, "new texts" sorted here asked for notification access instead of reading them).
+      const merged = await readMessageSources(
+        { type: 'texts', name: intent.name, last: false, unread: false, range: null },
+        'chats',
+        t,
+      );
+      if (merged !== null) return { kind: 'reply', text: merged };
       if (!isOn('messages', 'read')) return off('Reading messages');
-      if (!native.notificationAccess()) return needNotificationAccess('read your messages');
-      return { kind: 'reply', text: describeThreads(readThreads(), intent.name) };
+      return needNotificationAccess('read your messages');
     }
     case 'reply': {
       if (!native) return notOnPhone();

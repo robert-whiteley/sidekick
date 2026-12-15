@@ -2152,8 +2152,12 @@ async function answerRequest(
           // Nor when a card waiting came after it: the card is what was said last (a tool's reply is
           // not a chat turn), and read after an older exchange the sorter sent "Yes." to delete_event
           // (decide bench, 2 Dec; docs/BENCH.md "A card answered in words").
+          // A part of a request in several: none. The split pass wrote each part whole, with the
+          // thing named where the request said "it", so whether it replies to the part before was
+          // one more pass per part for nothing (blind round 14 Dec, f-014); the part before still
+          // goes to its argument step (recentTurn below).
           previous: opts?.part
-            ? opts.part.previous
+            ? undefined
             : last &&
                 !opts?.attached &&
                 chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS &&
@@ -2219,6 +2223,10 @@ async function answerRequest(
     // The microphone heard Sidekick's name in talk not said to it: nothing is answered or kept.
     if (decision.kind === 'ignore')
       return { text: '', usedPhoto: null, sources: [], ms, ttftMs: 0, notAddressed: true };
+    // Asked for something no tool here can do (a delete of texts, of the call history): the
+    // honest reply from the tool's own limits, what Sidekick can't do and where it is done,
+    // never a card for another action (decide.ts; phone, 15 Dec).
+    if (decision.kind === 'answer' && decision.cannot) return done(decision.cannot);
     // Several things in one request ("set an alarm for 7 and text Sam I'm late"): the sorter
     // gave a word for more than one, so the model writes each as its own request (multi.ts) and
     // each runs as a request of its own. Not with a photo or file (the request is about it), in
@@ -2389,17 +2397,9 @@ async function answerRequest(
           ...(draft.card ? { draftGroup: draft.card.group } : {}),
           // Nothing earlier in the chat for a "there" or an "it" to mean: asked, never guessed.
           chatEmpty: !opts?.part && !opts?.agentStep && !opts?.inTask && !recentTurn && !recent,
-          // What the arguments were written from besides the request: a name in neither is a guess.
+          // What "it" may mean in the chat's words: a thing to act on named nowhere is a guess.
           ...(!opts?.part && !opts?.agentStep && !opts?.inTask
-            ? {
-                chatText: [
-                  (decision.previous ?? recentTurn)?.q,
-                  (decision.previous ?? recentTurn)?.a,
-                  recent,
-                ]
-                  .filter(Boolean)
-                  .join('\n'),
-              }
+            ? { chatText: `${recentTurn ? `${recentTurn.q}\n${recentTurn.a}\n` : ''}${recent}` }
             : {}),
           attach: {
             photo: photoNow,

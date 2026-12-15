@@ -15,6 +15,7 @@ import { ATTACH_CHOICES } from '@/integrations/share-logic';
 import { isWholeInstruction, WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import { isStandInSubject, STAND_IN_ERROR, timeUnread, WHEN_ERROR } from './clarify-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
+import { parseTimeRangeRules } from '@/memory/time-range';
 import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
 import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-logic';
@@ -58,6 +59,14 @@ export type ToolSpec = {
    * test fails for a catalog tool with neither.
    */
   risk?: ToolRisk;
+  /**
+   * What the tool can't do that is asked of it in its own field's words (a delete of texts sent to
+   * the tool that only reads them): the check on the sorter's pick reads it beside the tool's line
+   * (decide-logic.ts pickedLine), and the model judges whether the request asks for one of those.
+   * `reply`, only where nothing else in Sidekick does it either: the honest answer then, what
+   * Sidekick can't do and where it is done (decide.ts).
+   */
+  limits?: { cannot: string; reply?: string };
   /**
    * The argument pass reads the request before the tool's line ([fillPrompt] as one message), so
    * nothing of it is kept ([fillAsk]). Set where the fill bench lost cases with the tool's line
@@ -502,6 +511,11 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'read_messages',
     desc: 'read out my recent chat messages (WhatsApp and other apps), all or from someone',
+    limits: {
+      cannot: 'delete or change chat messages',
+      reply:
+        "I can read your chat messages out, but I can't delete or change them. You can do that in the chat app itself.",
+    },
     kind: 'info',
     args: { from: s('person, as said') },
   },
@@ -557,6 +571,11 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'texts',
     desc: 'read out my text messages (SMS): new ones, the last one, or those from someone; or look in them for what I ask (when my parcel arrives, a code)',
+    limits: {
+      cannot: 'delete, change or mark texts',
+      reply:
+        "I can read your texts, but I can't delete or change them. You can do that in your Messages app.",
+    },
     kind: 'info',
     args: {
       about: s('what to find'),
@@ -569,6 +588,11 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'calls',
     desc: 'who called or phoned me, today or on a day: missed calls and call history',
+    limits: {
+      cannot: 'delete, clear or change the call history, or block a number',
+      reply:
+        "I can tell you who called, but I can't delete or change your call history. You can do that in your Phone app.",
+    },
     kind: 'info',
     args: { from: s('person, as said'), missed: bool(false), when: s('time words') },
   },
@@ -598,6 +622,8 @@ export const TOOLS: ToolSpec[] = [
     name: 'reminder',
     // Not for waking me or ringing at a clock time (that is alarm): a weekday "wake me up" became a PM reminder (h2h D06).
     desc: 'remind me of something with a notification at a time, or a to-do (if you are to do or tell me something then, that is routine)',
+    // A question about when an alarm already set rings is not a new reminder (phone, 15 Dec).
+    limits: { cannot: 'say what is already set or when (my alarms, reminders, plans)' },
     kind: 'action',
     args: {
       what: req('what to do'),
@@ -663,6 +689,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'timer',
     desc: 'start or cancel timers, all or one: a countdown of minutes or seconds (not an alarm clock)',
+    limits: { cannot: 'say when an alarm rings (it only counts down timers)' },
     kind: 'action',
     args: {
       minutes: num(0.1, 1440, false, 'may be a fraction, e.g. 1.5 for 90 seconds'),
@@ -854,6 +881,11 @@ export const TOOLS: ToolSpec[] = [
     name: 'health',
     // Sleep first: "How did I sleep last night?" was sorted as a memory question (cloud bench, 29 Nov).
     desc: "how long or how well I slept, how many steps I took, how far I walked, my heart rate, my workouts (read from the phone's health data, not from memory)",
+    limits: {
+      cannot: 'add, change or delete health data',
+      reply:
+        "I can read your health data, but I can't add, change or delete it. You can do that in your health app.",
+    },
     kind: 'info',
     args: {
       what: oneOf([...HEALTH_KINDS], true),
@@ -1043,6 +1075,12 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'missed',
     desc: 'catch me up on what I missed: what came in during a meeting, a lunch or while I was busy or away (the unread notifications, not email), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
+    limits: {
+      cannot:
+        'delete the call log, texts or emails themselves (clearing notifications from anyone is what it does)',
+      reply:
+        "I can read, clear and snooze your notifications, but I can't delete your call history, texts or email. You can do that in the app that keeps them.",
+    },
     kind: 'info',
     args: {
       about: s('what to find'),
@@ -1092,6 +1130,7 @@ export const TOOLS: ToolSpec[] = [
     // is a Thursday", a Friday) and gave a weekday to 29 February 2025 (phone, vc16, 1 Dec).
     name: 'date',
     desc: "today's date, which weekday any date is (or whether the date exists), the date some days or months before or after a date (a notice period, a lease), days until or since a date I give (not a person’s birthday), leap years, days in a month (not which days are holidays)",
+    limits: { cannot: 'read my alarms, calendar or plans' },
     kind: 'info',
     args: {
       ask: oneOf(
@@ -1317,6 +1356,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'delete_contact',
     desc: 'delete a person from my contacts (I confirm on a card first)',
+    limits: { cannot: 'delete call history, texts or messages (only a whole contact)' },
     kind: 'action',
     args: { name: req('the contact, as said') },
   },
@@ -1798,6 +1838,7 @@ export function repairArgs(
   tool: string,
   question: string,
   args: Record<string, unknown>,
+  now?: Date,
 ): Record<string, unknown> {
   if (tool === 'look' && args.earlier === undefined)
     return { ...args, earlier: defaultEarlier(args, question) };
@@ -1806,10 +1847,63 @@ export function repairArgs(
   // request has one; with none stated in words they read, the model's stands.
   if (tool === 'reminder') {
     const said = parseRepeat(question)?.repeat;
-    if (said && said.split(':')[0] !== args.repeat) return { ...args, repeat: said.split(':')[0] };
+    if (!said) return args;
+    const [rule, day] = said.split(':');
+    const out: Record<string, unknown> = { ...args, repeat: rule };
+    // A weekly rule on a named day: the day goes with the time words, which are all the reminder
+    // reader gets of it (reminderRequest). Left out ("every Thursday at 7" filled as when "7pm"),
+    // the rule repeated on the first time's day, today (blind round 14 Dec, f-002: a weekly
+    // reminder started on the wrong day).
+    if (rule === 'weekly' && day !== undefined) out.when = withWeekday(str(out.when), +day);
+    return out;
+  }
+  // A read over a span: the span the request's own words name, when the time reader reads one,
+  // is the span, whatever the model wrote ("this week" came back as today alone, so the recap
+  // read one day and asked for the week the person had named: blind round 14 Dec, f-016). Never
+  // on a tool that acts, as spanOf.
+  const spec = toolByName(tool);
+  if (now && spec && spec.kind !== 'action' && spec.args.from?.type === 'datetime') {
+    const said = parseTimeRangeRules(question, now);
+    // Past spans only: a read has nothing from the future.
+    if (said && said.to > said.from && said.from < now.getTime()) {
+      const to = Math.min(said.to, now.getTime());
+      if (args.from !== said.from || args.to !== to) return { ...args, from: said.from, to };
+    }
   }
   return args;
 }
+
+const WEEKDAY_NAMES = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+
+/**
+ * Time words [when] with the weekday [day] (0 = Sunday) as their day: kept when they name it
+ * already, the day put in front of the time otherwise, and a day they name that is another one
+ * ("tomorrow at 7" for every Thursday) given way to it. The time of day stays as written.
+ */
+export function withWeekday(when: string, day: number): string {
+  const name = WEEKDAY_NAMES[day];
+  const named = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)s?\b/i.exec(when);
+  if (named?.[1].toLowerCase() === name.toLowerCase()) return when;
+  const rest = when
+    .replace(
+      /\b(?:on |next |this |every )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)s?\b/gi,
+      ' ',
+    )
+    .replace(/\b(?:today|tomorrow|tonight)\b/gi, (w) => (/tonight/i.test(w) ? 'evening' : ' '))
+    .replace(/\s+/g, ' ')
+    .trim();
+  return rest ? `${name} ${rest}` : name;
+}
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /**
  * Time words the reader cannot read (left in the person's language), or a translation's text that

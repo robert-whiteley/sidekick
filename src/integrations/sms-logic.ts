@@ -161,3 +161,31 @@ export function defaultWindow(ask: TelephonyAsk, now: number): { from: number; t
     ask.type === 'texts' ? (ask.unread ? 30 : ask.name ? 60 : 7) : ask.type === 'calls' ? 7 : 3;
   return { from: now - days * 86_400_000, to: now };
 }
+
+/** One place messages are read from, as worded for the reply, and whether it found any. */
+export type MessageSource = { text: string; found: boolean };
+
+/**
+ * Texts (the SMS provider) and chat notifications are one source of messages for both tools that
+ * read them (texts and read_messages): either pick gets what both hold (phone and emulator, 15
+ * Dec: with SMS access, "the last text from …" went to read_messages, which asked for
+ * notification access instead of reading the texts). Each part is labelled when it is not what the
+ * tool is named for, or when both are there; a part that found nothing is left out when the other
+ * found something. Null when neither could be read: the caller then says what access is needed.
+ */
+export function mergeMessageSources(
+  primary: 'texts' | 'chats',
+  texts: MessageSource | null,
+  chats: MessageSource | null,
+): string | null {
+  const parts = (
+    [
+      ['texts', 'Texts (SMS)', texts],
+      ['chats', 'Chat notifications (WhatsApp and other apps)', chats],
+    ] as const
+  ).filter((p): p is typeof p & { 2: MessageSource } => !!p[2]);
+  if (!parts.length) return null;
+  const shown = parts.some((p) => p[2].found) ? parts.filter((p) => p[2].found) : parts;
+  if (shown.length === 1 && shown[0][0] === primary) return shown[0][2].text;
+  return shown.map(([, label, s]) => `${label}:\n${s.text}`).join('\n');
+}

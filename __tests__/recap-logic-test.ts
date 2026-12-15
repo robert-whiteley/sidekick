@@ -132,7 +132,7 @@ describe('the span of a recap that named none (blind round f-016)', () => {
     const span = defaultRecapSpan(now, true, sat);
     expect(span.from).toBe(new Date(2026, 11, 12).getTime());
     expect(span.to).toBe(now);
-    expect(span.label).toBe('from Saturday 00:00');
+    expect(span.label).toBe('since Saturday 12 Dec');
   });
 
   test('the range is never empty or backwards', () => {

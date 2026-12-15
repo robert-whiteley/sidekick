@@ -95,8 +95,9 @@ export async function deletedKind(question: string): Promise<string | null> {
 
 /**
  * Whether [question] asks for the sorter's pick [d] (ASKED_SYSTEM): false when it only describes a
- * problem or asks for advice, true when it asks for that, null when the model's reply was not one
- * clear letter (the pick stands).
+ * problem or asks for advice, true when it asks for that, 'cannot' when it asks for something the
+ * pick can't do (its line says what it can't, ToolSpec.limits), null when the model's reply was not
+ * one clear letter (the pick stands).
  */
 export async function askedForPick(
   question: string,
@@ -104,7 +105,7 @@ export async function askedForPick(
   earlier?: { q: string; a: string },
   /** The message comes with a screenshot of the screen: "this" is what it shows. */
   screen = false,
-): Promise<boolean | null> {
+): Promise<boolean | 'cannot' | null> {
   const line = pickedLine(d);
   if (!line) return null;
   const { text } = await askLlm(askedPrompt(question, line, earlier, screen), null, () => {}, {
@@ -116,7 +117,11 @@ export async function askedForPick(
     // it was ~480 tokens, ~8 s on a Pixel 5, before the argument pass could start.
     cacheSystem: true,
   });
-  return parseAsked(text);
+  const said = parseAsked(text);
+  // C is judged from a tool's declared limits only (its line's "it cannot"): for a tool with none,
+  // or a lookup, the pick stands (decide bench, 15 Dec: C on the alarm tool for a question about
+  // the alarm set).
+  return said === 'cannot' && !line.includes('; it cannot ') ? null : said;
 }
 
 /**
@@ -263,7 +268,13 @@ export async function decideRequest(
   if (!cold && (sorter === 'reading' || sorter === 'none')) opts.onGettingReady?.();
   // Sorted as if no card waited: the card's pass said the request is about something else.
   // [heard]: the heard line, when ignore is offered for this sort.
-  const sort = async (previous: { q: string; a: string } | undefined, heard: Heard | undefined) => {
+  // [not]: a pick the check said can't do what is asked (askedForPick 'cannot'), named to the
+  // sorter as not possible so it gives its next best word.
+  const sort = async (
+    previous: { q: string; a: string } | undefined,
+    heard: Heard | undefined,
+    not?: string,
+  ) => {
     const ask = (p: string) =>
       askLlm(p, null, () => {}, {
         system: cold ? coldSorterSystem(kept) : keptSystem,
@@ -283,10 +294,15 @@ export async function decideRequest(
     const system = cold ? coldSorterSystem(kept) : keptSystem;
     const budget = sortBudgetTokens(system.length);
     const levels = SORT_LEVELS;
-    let level = levels.findIndex((l) => tokensOf(sortPrompt(previous, heard, l).length) <= budget);
+    const notLine = not
+      ? `Not possible: ${not}, it can't do what is asked. Choose another word.\n`
+      : '';
+    let level = levels.findIndex(
+      (l) => tokensOf(notLine.length + sortPrompt(previous, heard, l).length) <= budget,
+    );
     if (level < 0) level = levels.length - 1;
     for (;;) {
-      const prompt = sortPrompt(previous, heard, levels[level]);
+      const prompt = notLine + sortPrompt(previous, heard, levels[level]);
       try {
         return { text: (await ask(prompt)).text, prompt, ask };
       } catch (e) {
@@ -330,8 +346,9 @@ export async function decideRequest(
   const sortWith = async (
     previous: { q: string; a: string } | undefined,
     heard: Heard | undefined,
+    not?: string,
   ) => {
-    let { text, prompt, ask } = await sort(previous, heard);
+    let { text, prompt, ask } = await sort(previous, heard, not);
     // Read against every tool's name, so a tool that can't act now ("file_action" with no file
     // found) is not taken for another one whose name is in it.
     // A camera's tool picked with the screen as what the request is about is the screen's
@@ -474,6 +491,33 @@ export async function decideRequest(
     if (asked === false) {
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;
+    } else if (asked === 'cannot') {
+      // The pick can't do what is asked (a delete of texts sent to the tool that reads them, a
+      // question about the next alarm sent to a new reminder; phone, 15 Dec). The request is sorted
+      // once more with that pick named as not possible, and the next pick is checked the same
+      // way. With no tool that fits, the answer is the honest one from the tool's own limits
+      // (what Sidekick can't do, and where it is done), never a card for something else.
+      const first = r.decision;
+      const firstName = first.kind === 'do' ? first.tool : 'lookup';
+      const again = await sortWith(follow ? opts.previous : undefined, undefined, firstName).catch(
+        () => null,
+      );
+      const next = again?.decision;
+      const other =
+        !!next &&
+        !again.several &&
+        (next.kind === 'lookup' || (next.kind === 'do' && next.tool !== firstName));
+      const fits = other
+        ? await askedForPick(question, next, follow ? opts.previous : undefined).catch(() => null)
+        : null;
+      if (other && (fits === true || fits === null)) {
+        r.decision = next;
+        r.reply = `${r.reply} > cannot > ${again.reply}`;
+      } else {
+        const honest = limitsReply(first) ?? (fits === 'cannot' ? limitsReply(next) : undefined);
+        r.decision = honest ? { kind: 'answer', cannot: honest } : { kind: 'answer' };
+        r.reply = `${r.reply} > cannot${again ? ` > ${again.reply}` : ''}${fits === null ? '' : ` ${fits === 'cannot' ? 'cannot' : 'not asked'}`}`;
+      }
     }
   }
   // A read of the phone's own state or the person's body (STATE_READS) gets it too: "is it safe
@@ -505,9 +549,13 @@ export async function decideRequest(
   // turned into care by it, and a lookup only gets the warning (above). A long input
   // (long-input.ts) is answered from its budgeted text, which has no room for a note, so only a
   // risk to the person acts there.
+  // The honest reply that no tool here can do what was asked (above) stays the answer: no later
+  // look or rule turns it into another tool.
+  const honestly = r.decision.kind === 'answer' && r.decision.cannot ? r.decision : null;
   if (
     r.decision.kind === 'answer' &&
     !r.decision.care &&
+    !honestly &&
     !r.several &&
     !opts.card &&
     !opts.draftOpen &&
@@ -574,6 +622,7 @@ export async function decideRequest(
   if (!follow) r.decision = forgetSpanIsSetting(r.decision, question, new Date());
   const chart = chartIsFile(r.decision, question);
   if (chart !== r.decision && now.some((t) => t.name === 'save_as')) r.decision = chart;
+  if (honestly) r.decision = honestly;
   if (opts.card) r.reply = `card other > ${r.reply}`;
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;
@@ -586,6 +635,11 @@ export async function decideRequest(
     cold,
     sorter,
   };
+}
+
+/** The honest reply a tool's limits give when no tool can do what was asked (ToolSpec.limits). */
+function limitsReply(d: Decision | undefined): string | undefined {
+  return d?.kind === 'do' ? DECIDE_TOOLS.find((t) => t.name === d.tool)?.limits?.reply : undefined;
 }
 
 /**

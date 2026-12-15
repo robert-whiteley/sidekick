@@ -107,13 +107,17 @@ jest.mock('@/engine/speech-clip', () => ({
 }));
 // What the argument step answers: the sorter's tool with no arguments, or another tool.
 let mockFilledAs: string | null = null;
+const mockFillCtx: { previous?: { q: string; a: string } }[] = [];
 jest.mock('@/engine/tools', () => ({
-  fillTool: async (_q: string, tool: string) => ({
-    offered: [tool],
-    tool: mockFilledAs ?? tool,
-    args: {},
-    ms: 0,
-  }),
+  fillTool: async (_q: string, tool: string, ctx: { previous?: { q: string; a: string } } = {}) => {
+    mockFillCtx.push(ctx);
+    return {
+      offered: [tool],
+      tool: mockFilledAs ?? tool,
+      args: {},
+      ms: 0,
+    };
+  },
   resolveTimeWithModel: async () => null,
   runTool: (...a: unknown[]) => mockRunTool(...a),
 }));
@@ -664,10 +668,12 @@ describe('several things in one request', () => {
     expect(ended).toEqual(['done: Alarm set for 07:00.', 'done: Text to Sam: I am late.']);
     expect(r.text).toBe('Alarm set for 07:00.\nText to Sam: I am late.');
     expect(r.parts?.map((x) => x.question)).toEqual(two);
-    // Each part is sorted on its own words; the second is read after the first and its result.
+    // Each part is sorted on its own words alone (the split pass wrote it whole: no pass on
+    // whether it replies to the part before); the second's arguments read the first and its result.
     expect(mockDecide.mock.calls.map((c) => c[0])).toEqual([`${two[0]} and ${two[1]}`, ...two]);
     expect(mockDecide.mock.calls[1][1].previous).toBeUndefined();
-    expect(mockDecide.mock.calls[2][1].previous).toEqual({ q: two[0], a: 'Alarm set for 07:00.' });
+    expect(mockDecide.mock.calls[2][1].previous).toBeUndefined();
+    expect(mockFillCtx.at(-1)?.previous).toEqual({ q: two[0], a: 'Alarm set for 07:00.' });
     // A part is never split again.
     expect(mockSplit).toHaveBeenCalledTimes(1);
   });

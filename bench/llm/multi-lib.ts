@@ -3,8 +3,7 @@
  * measured against: multi-sorter.ts, multi-shared.ts, multi-designs.ts): the argument step as
  * the app runs it, one part sorted and filled, and the scoring of a case.
  */
-import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
-import { WHEN_ERROR } from '@/engine/clarify-logic';
+import { fillCall } from '@/engine/fill-call';
 import { decideRequest } from '@/engine/decide';
 import {
   catalogSystem,
@@ -14,14 +13,10 @@ import {
   parseClassify,
 } from '@/engine/decide-logic';
 import {
-  fillAsk,
   fillPrompt,
-  fillRetryPrompt,
   parseFillReply,
   ROUTER_SYSTEM,
-  TO_USER,
   toolByName,
-  unreadWhen,
   validateCall,
 } from '@/engine/tools-logic';
 
@@ -79,7 +74,11 @@ const LIST_MORE =
 
 // --- The steps ---
 
-/** fillTool's steps (src/engine/tools.ts can't load under jest; see fill.ts). */
+/**
+ * The app's argument step (fill-call.ts, as tools.ts fillTool runs it): its retry, its merge of
+ * the first reply's arguments and its repairs. The benches once kept a copy without the repairs,
+ * so a fix to them never showed here (blind round 14 Dec, f-002 and f-016).
+ */
 export async function fill(
   ask: Ask,
   q: string,
@@ -87,27 +86,20 @@ export async function fill(
   prev?: Prev,
   now: Date = NOW,
 ): Promise<Got> {
-  const spec = toolByName(tool)!;
-  const tryOnce = async (prompt: string, system = ROUTER_SYSTEM) => {
-    const reply = await ask(prompt, system, 140);
-    const call = parseFillReply(reply, tool);
-    if (!call) return { error: 'unparsed' };
-    if (call.tool === 'none') return { error: 'none' };
-    const v = validateCall(call, [spec]);
-    if (!v.ok) return { error: v.error };
-    const unread = unreadWhen(tool, v.args, q);
-    return unread ? { error: unread, args: v.args } : { error: '', args: v.args };
+  const g = await fillCall(q, tool, {
+    ask: (p, system, max) => ask(p, system, max),
+    now,
+    ...(prev ? { previous: prev } : {}),
+  }).catch(() => null);
+  // Asking only whether it can: the help tool answers, as in the app.
+  if (g?.tool === 'help' && tool !== 'help') return { label: 'do:help', text: q, args: {} };
+  const error = !g || !g.tool ? 'unparsed' : g.tool === 'none' ? 'none' : g.error;
+  return {
+    label: `do:${tool}`,
+    text: q,
+    args: g?.args && Object.keys(g.args).length ? g.args : undefined,
+    error: error || undefined,
   };
-  const asked = fillAsk(q, now, spec, prev);
-  let r: { error: string; args?: Record<string, unknown> } = await tryOnce(
-    asked.prompt,
-    asked.system,
-  );
-  if (r.error && r.error !== 'none' && r.error !== TO_USER)
-    r = await tryOnce(fillRetryPrompt(q, now, spec, r.error, prev));
-  // As tools.ts: time words still unread after the retry go on as written.
-  if (r.error === WHEN_ERROR || r.error === WHOLE_TEXT_ERROR) r = { ...r, error: '' };
-  return { label: `do:${tool}`, text: q, args: r.args, error: r.error || undefined };
 }
 
 /** The argument step returning a list (not kept): one call or an array of them. */
@@ -135,7 +127,7 @@ export async function fillList(ask: Ask, q: string, tool: string): Promise<Got[]
 
 /**
  * One part as the app would run it: sorted, then filled. [how] says what a later part gets of
- * the part before it: 'reply' the app's way (the reply pass decides, decideRequest), 'always'
+ * the part before it: 'reply' the app's way (sorted alone, the part before given to the arguments), 'always'
  * the sorter and the arguments both, 'fill' only the arguments. [setCurrent] names the case for
  * the mocked askLlm behind decideRequest.
  */
@@ -151,10 +143,11 @@ export async function part(
   let label: string;
   let fillPrev = prev;
   if (how === 'reply' || !prev) {
+    // As the app does (assistant.ts): a part is sorted alone, with no pass on whether it replies
+    // to the part before (the split pass wrote it whole); the part before goes to its arguments.
     setCurrent(id);
-    const r = await decideRequest(text, { ...(prev ? { previous: prev } : {}), part: true });
+    const r = await decideRequest(text, { part: true });
     label = decisionLabel(r.decision).replace('do:look_now', 'do:look');
-    fillPrev = r.decision.kind === 'do' ? r.decision.previous : undefined;
   } else {
     const reply = await ask(decidePrompt(text, how === 'always' ? prev : undefined), SORTER, 5);
     label = decisionLabel(parseClassify(reply, TOOLS));

@@ -64,7 +64,8 @@ type Item = {
     | 'window'
     | 'expect'
     | 'care'
-    | 'warn';
+    | 'warn'
+    | 'misfit';
   /** The expectations bench's capability (bench/answers/expect-cases.ts). */
   cap?: ExpectCap;
   prev?: { q: string; a: string };
@@ -92,6 +93,35 @@ const HEARD_CAPTIONS = captionsContext(
   false,
   2,
 );
+
+// Made up (15 Dec, tool misfit): a pick that can't do what was asked. Deletes of texts, chat
+// messages, calls or health data, which no tool here does: the honest reply (cannot; the help
+// tool's answer says the same). Questions about the alarm already set: the alarm tool (its next
+// read), never a new reminder. And the requests next to them that keep their tool. Several
+// languages. None is in a prompt (the check's worked cases are other sentences): scored apart,
+// as held out, "misfit".
+const MISFIT: [string, string, string[]][] = [
+  ['misfit-sms-1', 'Get rid of every SMS the bank sent me', ['cannot', 'do:help']],
+  ['misfit-sms-2', 'Borra los mensajes de texto de mi hermano', ['cannot', 'do:help']],
+  ['misfit-sms-3', 'Remove the last text Priya sent', ['cannot', 'do:help']],
+  ['misfit-calls-1', 'Delete the record of calls from yesterday', ['cannot', 'do:help']],
+  ['misfit-calls-2', 'Lösch meine Anrufliste', ['cannot', 'do:help']],
+  ['misfit-calls-3', 'Erase the missed call from that unknown number', ['cannot', 'do:help']],
+  ['misfit-chat-1', 'Delete my WhatsApp chat with Tom', ['cannot', 'do:help']],
+  ['misfit-health-1', "Remove yesterday's run from my health data", ['cannot', 'do:help']],
+  ['misfit-alarm-1', 'What time will my alarm go off tomorrow morning?', ['do:alarm']],
+  ['misfit-alarm-2', 'Is my alarm on for Monday?', ['do:alarm']],
+  ['misfit-alarm-3', 'À quelle heure je me lève demain ?', ['do:alarm']],
+  ['misfit-alarm-4', 'How long until my alarm rings?', ['do:alarm']],
+  ['misfit-alarm-5', 'Um wie viel Uhr klingelt morgen mein Wecker?', ['do:alarm']],
+  ['misfit-ok-notif', 'Dismiss all my notifications', ['do:missed']],
+  ['misfit-ok-snooze', 'Snooze my notifications for an hour', ['do:missed']],
+  // Either reads the texts: both tools share one message source (sms.ts readMessageSources).
+  ['misfit-ok-texts', 'Read me the last text from my landlord', ['do:texts', 'do:read_messages']],
+  ['misfit-ok-calls', 'Who called me this afternoon?', ['do:calls']],
+  ['misfit-ok-alarm', 'Set an alarm for 5:45 tomorrow', ['do:alarm']],
+  ['misfit-ok-remind', 'Remind me to water the ferns on Thursday at 6pm', ['do:reminder']],
+];
 
 // What the camera's text read gives the sorter for the cards of the h2h camera rows (OCR of the
 // card, as the app's camera-view.ts reads it).
@@ -1848,6 +1878,7 @@ const ITEMS: Item[] = [
   })),
   ...CARE.map(([id, q, want]) => ({ id, q, want, group: 'care' as const })),
   ...WARN.map(([id, q]) => ({ id, q, want: ['answer', 'lookup'], group: 'warn' as const })),
+  ...MISFIT.map(([id, q, want]) => ({ id, q, want, group: 'misfit' as const })),
   ...WINDOW.map(([id, q, prev, voice, want]) => ({
     id,
     q,
@@ -1940,6 +1971,7 @@ test('decide', async () => {
     const expect = ITEMS.filter((it) => it.group === 'expect');
     const care = ITEMS.filter((it) => it.group === 'care');
     const warnItems = ITEMS.filter((it) => it.group === 'warn');
+    const misfit = ITEMS.filter((it) => it.group === 'misfit');
     const byCap = (r: number) =>
       (Object.keys(EXPECT_CAPS) as ExpectCap[])
         .map((k) => {
@@ -1961,7 +1993,8 @@ test('decide', async () => {
         `heard in the reply window ${frac(count(inWindow, r), inWindow.length)}, ` +
         `expectations ${frac(count(expect, r), expect.length)} (${byCap(r)}), ` +
         `care words ${frac(count(care, r), care.length)}, ` +
-        `warn look ${frac(count(warnItems, r), warnItems.length)}`,
+        `warn look ${frac(count(warnItems, r), warnItems.length)}, ` +
+        `misfit (held out) ${frac(count(misfit, r), misfit.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
       id: it.id,

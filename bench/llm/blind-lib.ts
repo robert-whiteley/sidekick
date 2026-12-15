@@ -103,5 +103,11 @@ export function emptyStoreRecap(args: Record<string, unknown> | undefined, now: 
       : topic
         ? 'the last twelve hours'
         : 'today';
-  return emptyRecapText(label, topic ? ` about ${topic}` : '', null, now.getTime());
+  return emptyRecapText(
+    label,
+    topic ? ` about ${topic}` : '',
+    null,
+    now.getTime(),
+    from !== undefined && from < to ? { from, to } : undefined,
+  );
 }
