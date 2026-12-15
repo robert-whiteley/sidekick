@@ -3,6 +3,7 @@
  * measured against: multi-sorter.ts, multi-shared.ts, multi-designs.ts): the argument step as
  * the app runs it, one part sorted and filled, and the scoring of a case.
  */
+import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import { WHEN_ERROR } from '@/engine/clarify-logic';
 import { decideRequest } from '@/engine/decide';
 import {
@@ -13,6 +14,7 @@ import {
   parseClassify,
 } from '@/engine/decide-logic';
 import {
+  fillAsk,
   fillPrompt,
   fillRetryPrompt,
   parseFillReply,
@@ -86,8 +88,8 @@ export async function fill(
   now: Date = NOW,
 ): Promise<Got> {
   const spec = toolByName(tool)!;
-  const tryOnce = async (prompt: string) => {
-    const reply = await ask(prompt, ROUTER_SYSTEM, 140);
+  const tryOnce = async (prompt: string, system = ROUTER_SYSTEM) => {
+    const reply = await ask(prompt, system, 140);
     const call = parseFillReply(reply, tool);
     if (!call) return { error: 'unparsed' };
     if (call.tool === 'none') return { error: 'none' };
@@ -96,13 +98,15 @@ export async function fill(
     const unread = unreadWhen(tool, v.args, q);
     return unread ? { error: unread, args: v.args } : { error: '', args: v.args };
   };
+  const asked = fillAsk(q, now, spec, prev);
   let r: { error: string; args?: Record<string, unknown> } = await tryOnce(
-    fillPrompt(q, now, spec, prev),
+    asked.prompt,
+    asked.system,
   );
   if (r.error && r.error !== 'none' && r.error !== TO_USER)
     r = await tryOnce(fillRetryPrompt(q, now, spec, r.error, prev));
   // As tools.ts: time words still unread after the retry go on as written.
-  if (r.error === WHEN_ERROR) r = { ...r, error: '' };
+  if (r.error === WHEN_ERROR || r.error === WHOLE_TEXT_ERROR) r = { ...r, error: '' };
   return { label: `do:${tool}`, text: q, args: r.args, error: r.error || undefined };
 }
 

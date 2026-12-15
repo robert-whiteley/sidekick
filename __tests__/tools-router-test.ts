@@ -886,7 +886,9 @@ describe('filling one tool', () => {
     const ask = replies('{"minutes":5}');
     const out = await fillTool('give me five minutes on the clock', 'timer', { ask, now: NOW });
     expect(out).toMatchObject({ tool: 'timer', args: { minutes: 5 }, offered: ['timer'] });
-    expect(ask.mock.calls[0][0]).toContain('timer');
+    // The tool's part is the system prompt (kept on the phone), the request's the message.
+    expect(ask.mock.calls[0][1]).toContain('timer');
+    expect(ask.mock.calls[0][0]).toContain('give me five minutes on the clock');
   });
   it('lets the model say the tool does not fit, and reports a bad call', async () => {
     expect((await fillTool('ping Sam', 'message', { ask: replies('{"none":true}') }))?.tool).toBe(
@@ -1264,6 +1266,17 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
     expect(
       await runTool('date', { ask: 'days_until', date: 'the big day' }, 'q', quiet, NOW),
     ).toBeNull();
+  });
+  it('a calendar question the call gave no year or date for goes on to be answered in words', async () => {
+    const { birthdayNamedIn } = jest.requireMock('@/integrations/extras');
+    birthdayNamedIn.mockResolvedValue(null);
+    for (const q of [
+      'How many days are in a February that comes every fourth year?',
+      'Wie viele Tage hat ein Schaltjahr?',
+      '閏年は何日ありますか？',
+    ])
+      expect(await runTool('date', { ask: 'leap_year' }, q, quiet, NOW)).toBeNull();
+    expect(await runTool('date', { ask: 'days_in_year', year: 2028 }, 'q', quiet, NOW)).toBeNull();
   });
   it('a named birthday that the contacts lack goes to the answer with the saved notes', async () => {
     const { birthdayOfNamed } = jest.requireMock('@/integrations/extras');

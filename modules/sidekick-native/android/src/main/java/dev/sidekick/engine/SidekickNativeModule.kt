@@ -40,6 +40,8 @@ class GenerateOptionsRecord : Record {
   @Field val images: List<String>? = null
   /** Which step of a request this is (sorter, arguments, answer): labels its log line. */
   @Field val pass: String? = null
+  /** With scratch: keep the system prompt's read-in state on disk only (a tool's argument pass). */
+  @Field val diskSystem: Boolean = false
 }
 
 class LlmTuningRecord : Record {
@@ -167,7 +169,7 @@ class SidekickNativeModule : Module() {
       imagePath: String?,
       opts: GenerateOptionsRecord?,
       promise: Promise ->
-      val options = GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false, opts?.turns.toTurns(), opts?.images.orEmpty(), opts?.pass)
+      val options = GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false, opts?.turns.toTurns(), opts?.images.orEmpty(), opts?.pass, opts?.diskSystem ?: false)
       llmCalls.execute {
         try {
           llm.generate(
@@ -815,7 +817,7 @@ class SidekickNativeModule : Module() {
     AsyncFunction("llmPrepareAside") { system: String, promise: Promise ->
       Thread({
         try {
-          promise.resolve(llm.prepare(system))
+          promise.resolve(llm.prepare(system, side = true))
         } catch (t: Throwable) {
           promise.reject(CodedException("ERR_LLM", t.message ?: "Prepare failed", t))
         }

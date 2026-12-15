@@ -287,7 +287,7 @@ import { ReadAloudBar } from './ReadAloudBar';
 import { DARK, LIGHT, OFF_RECORD } from './theme';
 import { answerKey, MAX_ANSWER_CHARS } from '@/engine/app-intents-logic';
 import { keepFromIntent } from '@/engine/intent-keep';
-import { entryListenStep } from './entry-listen-logic';
+import { dropLeadWords, entryHeardNext, entryListenStep } from './entry-listen-logic';
 import { useEntry } from './useEntry';
 import { supersededByPhoto } from '@/engine/chat-photo-follow';
 import {
@@ -791,6 +791,7 @@ export function AskScreen({
     firstWordAt: number | null;
     lastWordAt: number | null;
     text: string;
+    leadWords?: number;
   }>({
     startedAt: 0,
     firstWordAt: null,
@@ -1143,7 +1144,9 @@ export function AskScreen({
         // The captions screen is hearing (its own words, or the iPhone's push-to-talk path).
         if (e.source === 'captions' || captionsOn()) return;
         if (e.source === 'ptt') startTimes.mark('first words heard');
-        if (e.source === 'ptt' && e.text !== heardRef.current.text)
+        if (e.source === 'ptt' && entryListenRef.current)
+          heardRef.current = entryHeardNext(heardRef.current, e.text, Date.now());
+        else if (e.source === 'ptt' && e.text !== heardRef.current.text)
           heardRef.current = {
             ...heardRef.current,
             firstWordAt: heardRef.current.firstWordAt ?? Date.now(),
@@ -1456,6 +1459,9 @@ export function AskScreen({
 
   // `end`: how a dictation ends (chat-logic.ts DictationEnd); hands-free asks what was heard.
   const holdEnd = async (end: DictationEnd = 'keep') => {
+    // An entry's listening that is sent asks only the real utterance, not the stray words before it.
+    const entryLead =
+      entryListenRef.current && end === 'release' ? (heardRef.current.leadWords ?? 0) : 0;
     entryListenRef.current = false;
     setAsking(false);
     if (handsFree.current) clearTimeout(handsFree.current);
@@ -1488,7 +1494,7 @@ export function AskScreen({
       const d = dictationRef.current;
       if (d) {
         dictationRef.current = null;
-        const heard = text.trim() || d.heard.trim();
+        const heard = dropLeadWords(text.trim() || d.heard.trim(), entryLead);
         if (heard) setQuestion(dictationText(d, heard));
         // The Send arrow sends the field (typed words too); letting go of a held mic sends only
         // when something was heard (a press with nothing said sends nothing).

@@ -125,7 +125,7 @@ import { forgottenNote } from '@/integrations/forget-logic';
 import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
 import { translatePrompt } from '@/integrations/translate';
-import { answerNotes, questionLineOf } from './answer-tail';
+import { answerNotes, inQuestionLanguage, questionLineOf } from './answer-tail';
 import { isLongInput } from './long-input';
 import {
   asksAboutFollowups,
@@ -182,7 +182,7 @@ import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
-import { type CareNoteKind, careNoteAt, withHelpline } from './care-logic';
+import { type CareNoteKind, careNoteAt, shapesOnly, withHelpline } from './care-logic';
 import { currentRegion } from './region';
 import { addReferent, dropReferentsIn, referentsLine, type Referent } from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
@@ -569,11 +569,19 @@ export function compactChat(reason: CompactReason) {
   );
 }
 
+/**
+ * The chat's older turns summarised once it has sat idle, ahead of the next question: only on the
+ * charger, as no one asked for it (a model pass on an idle phone). On the battery the next question
+ * compacts it after its answer instead (answer: idleBefore), so nothing is lost.
+ */
 function scheduleIdleCompaction() {
   if (idleTimer) clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
     idleTimer = null;
-    if (conversation().compactReason(Date.now()) === 'idle') compactChat('idle');
+    if (conversation().compactReason(Date.now()) !== 'idle') return;
+    void batteryState().then((b) => {
+      if (b.charging && conversation().compactReason(Date.now()) === 'idle') compactChat('idle');
+    });
   }, IDLE_COMPACT_MS + 1000);
 }
 
@@ -1442,9 +1450,21 @@ async function answerRequest(
     card?: ResultCard,
     links?: AnswerResult['links'],
   ): AnswerResult => {
-    if (!opts?.routine && !opts?.agentStep && !opts?.inTask) noteAction(question, text);
-    onText(text);
-    return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true, link, card, links };
+    // Whatever local path got here, the bubble is never empty (answer-check.ts neverBlank).
+    const shown = neverBlank(text, answerStopped());
+    if (!opts?.routine && !opts?.agentStep && !opts?.inTask) noteAction(question, shown);
+    onText(shown);
+    return {
+      text: shown,
+      usedPhoto: null,
+      sources: [],
+      ms: 0,
+      ttftMs: 0,
+      local: true,
+      link,
+      card,
+      links,
+    };
   };
   if (!opts?.routed) forgetRanges();
   const offRecord = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
@@ -1554,6 +1574,12 @@ async function answerRequest(
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
+        // A tool that came back with nothing to show is no answer: the request goes on to be
+        // answered in words (and never ends as an empty bubble).
+        if (!o.text.trim() && !o.quiet) {
+          console.log('[decide] a tool gave a blank reply: answered in words instead');
+          return null;
+        }
         // A self-evident action's result is shown by the tool's own status line, not as an
         // answer: no bubble, and no words from the model (the text is for the voice and the
         // record only).
@@ -2765,7 +2791,7 @@ async function answerRequest(
       // exchange (the chat holds what it needs, a lookup's sources included).
       mayLookup:
         plainAnswer &&
-        !careKind &&
+        (!careKind || shapesOnly(careKind)) &&
         !continuesChat &&
         !aboutApp &&
         !toolData &&
@@ -2871,6 +2897,25 @@ async function answerRequest(
       .catch(() => '');
     if (!text.trim()) {
       text = NO_ANSWER;
+      onText(text);
+    }
+  }
+  // Written in another language but answered in English: asked once more with the language named
+  // (answer-tail.ts inQuestionLanguage). Not with a photo (its closer looks are their own turns).
+  if (text.trim() && !image && !answerStopped()) {
+    const lang = await inQuestionLanguage(
+      question,
+      text,
+      questionLine,
+      (p, system) =>
+        askLlm(p, null, onText, { system, scratch: true, maxTokens: 400, pass: 'answer' }).then(
+          (r) => r.text,
+        ),
+      currentOs(),
+    );
+    if (lang.asked) {
+      console.log(`[ask] answered in English, asked again in the question's language`);
+      if (lang.text !== text) text = lang.text;
       onText(text);
     }
   }

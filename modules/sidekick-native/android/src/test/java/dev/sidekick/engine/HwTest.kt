@@ -70,6 +70,7 @@ class HwTest {
     // No rate from the runtime: the time is unknown (-1), never made up.
     assertEquals(-1L, Perf.ms(10, 0.0))
     assertEquals("load backend=gpu init=4115ms fellBack=1", Perf.load("gpu", 4115, 1))
-    assertEquals("base read chars=445 turns=0 ms=8200 savedMemory=false", Perf.baseRead(445, 0, 8200, false))
+    assertEquals("base read chars=445 turns=0 ms=8200 savedMemory=none", Perf.baseRead(445, 0, 8200, "none"))
+    assertEquals("base read chars=15039 turns=0 ms=900 savedMemory=restored", Perf.baseRead(15039, 0, 900, "restored"))
   }
 }

@@ -10,6 +10,7 @@
 import { parseTimeRangeRules } from '@/memory/time-range';
 import { namesOtherThing, namesPhoneSetting, phoneSettingByCode } from '@/integrations/setting-end';
 import { TOOLS, type ToolSpec } from './tools-logic';
+import { budgetText, isLongInput } from './long-input';
 import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
 import {
   type CareNoteKind,
@@ -265,7 +266,9 @@ export const ASKED_SYSTEM =
   'A: the message asks the phone to do that, or to look it up (a command, or a direct question ' +
   'that the phone answers that way).\n' +
   'B: it does not; it describes a situation, a feeling or a problem, or asks for advice, ideas ' +
-  'or an opinion, which is answered in words.\n' +
+  'or an opinion, which is answered in words. A problem the person is in, with a question of what to ' +
+  'do, is B even when a tool could be part of it (where I am, directions): the steps are said. A ' +
+  'question for a number, a count or a conversion that the phone works out is A.\n' +
   'An earlier exchange may come first: a message that accepts or repeats what it offered asks ' +
   'for that (A); one that carries on talking about the problem or asks for more advice is B.\n' +
   'One letter.\n\n' +
@@ -283,6 +286,11 @@ export const ASKED_SYSTEM =
         'B',
       ],
       ['How full is my storage?', 'phone_info: battery, storage, memory, screen time', 'A'],
+      [
+        'The car battery died on a quiet lane and my phone has one bar, what now?',
+        'navigate: start turn-by-turn directions (take me home, go to a place)',
+        'B',
+      ],
       [
         'I am always late to everything, what would help?',
         'alarm: alarm clock at a clock time (wake me), or turn alarms off',
@@ -314,8 +322,22 @@ export function pickedLine(d: Decision): string | null {
 
 const LOOKUP_LINE = 'lookup: needs facts from the internet that I may not know or that change';
 
+/**
+ * The most of a message the check reads: its start and its end (long-input.ts budgetText), so a
+ * request at the end of a pasted list is seen (the check once read the first 300 characters only).
+ */
+const ASKED_MESSAGE_CHARS = 400;
+
+/**
+ * Said before a long message (long-input.ts: a pasted list, a long email): its items read like
+ * commands, but a list of things the person has to do is not a request for the phone to keep or
+ * set them (decide bench b3-list and expect edge-long-list-read went to a to-do).
+ */
+export const ASKED_LONG_LINE =
+  'The message is a long pasted text or list: A only if a sentence in it asks the phone to do that with it; a list of what the person has to do is B.\n';
+
 export const askedPrompt = (message: string, chosen: string, earlier?: { q: string; a: string }) =>
-  `${earlier ? `Earlier: "${earlier.q.slice(0, 120)}" answered "${earlier.a.slice(0, 160)}"\n` : ''}${askedCase(message.length > 300 ? `${message.slice(0, 300)}…` : message, chosen)}`;
+  `${earlier ? `Earlier: "${earlier.q.slice(0, 120)}" answered "${earlier.a.slice(0, 160)}"\n` : ''}${isLongInput(message) ? ASKED_LONG_LINE : ''}${askedCase(budgetText(message, ASKED_MESSAGE_CHARS), chosen)}`;
 
 /** The check's letter: true when the message asks for the pick, false when not, null when unread. */
 export function parseAsked(text: string): boolean | null {
@@ -1166,7 +1188,9 @@ export function parseClassify(
 
 /** The label a bench line is scored by: "answer", "lookup" or "do:<tool>". */
 export function decisionLabel(d: Decision): string {
-  if (d.kind === 'answer' && d.care && d.care !== 'warn') return `care:${d.care}`;
+  // Only the sorter's care words make a label: a second look's note (warn, advice, personal) is
+  // still a plain answer.
+  if (d.kind === 'answer' && d.care && isCareWord(d.care)) return `care:${d.care}`;
   return d.kind === 'do' ? `do:${d.tool}` : d.kind;
 }
 

@@ -12,6 +12,7 @@
  */
 
 import { ATTACH_CHOICES } from '@/integrations/share-logic';
+import { isWholeInstruction, WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import { isStandInSubject, STAND_IN_ERROR, timeUnread, WHEN_ERROR } from './clarify-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
 import { HEALTH_KINDS } from '@/integrations/health-logic';
@@ -57,6 +58,13 @@ export type ToolSpec = {
    * test fails for a catalog tool with neither.
    */
   risk?: ToolRisk;
+  /**
+   * The argument pass reads the request before the tool's line ([fillPrompt] as one message), so
+   * nothing of it is kept ([fillAsk]). Set where the fill bench lost cases with the tool's line
+   * read first: the look tool, whose `earlier` and `when` follow the request's tense, missed 19
+   * more cases (496 against 504 of 580, 15 Dec); the other tools together gained.
+   */
+  requestFirst?: boolean;
 };
 
 const s = (desc?: string, required = false): ArgSpec => ({ type: 'string', desc, required });
@@ -915,6 +923,7 @@ export const TOOLS: ToolSpec[] = [
     // which through the arguments; no word list does ("What am I looking at right now?" was
     // taken as a watch, camera on or off).
     name: 'look',
+    requestFirst: true,
     desc: 'say what the camera saw earlier (where I left something, when I last saw it, how many I passed, show me the video); not now',
     kind: 'info',
     args: {
@@ -1531,6 +1540,53 @@ Reply with one JSON object of this tool's arguments, keyed by the argument names
 }
 
 /**
+ * The argument pass as the app asks it: [fillPrompt]'s words, with the tool's line as the system
+ * prompt and the request's part (the time, the exchange before, the request) and how to reply as
+ * the message. The tool's line is the same for every request to that tool, so the phone keeps it
+ * read in (saved to disk, LlmEngine `diskSystem`) and reads only the message (~100 tokens): on a
+ * Pixel 5 the alarm's fill read 316-478 tokens in 3.7-5.1 s before it wrote a word (15 Dec). A
+ * tool whose value list is cut to the request ([narrowedSpec]: help, app_setting) differs per
+ * request: it is asked as one message, as before.
+ */
+export function fillAsk(
+  question: string,
+  now: Date,
+  fullTool: ToolSpec,
+  previous?: { q: string; a: string },
+  recent = '',
+): { system: string; prompt: string; kept: boolean } {
+  if (fullTool.requestFirst || narrowedSpec(fullTool, question) !== fullTool)
+    return {
+      system: ROUTER_SYSTEM,
+      prompt: fillPrompt(question, now, fullTool, previous, recent),
+      kept: false,
+    };
+  return {
+    system: fillSystem(fullTool),
+    prompt: `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
+${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
+
+${fillRule(fullTool, !!previous)}`,
+    kept: true,
+  };
+}
+
+/**
+ * How to reply, after the request as in [fillPrompt]: read before the request (all in the system
+ * prompt), the look tool's arguments came out wrong in 21 more fill-bench cases (491 against 504
+ * of 580, 15 Dec). About 60 tokens, read with each request.
+ */
+function fillRule(tool: ToolSpec, previous: boolean): string {
+  return `Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say.${previous ? ' When the request says "that" or "it", take what it means from the exchange said just before (its subject, or its wording as the message text) and write that out.' : ''} If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
+}
+
+/** The fixed part of [tool]'s argument pass ([fillAsk]): the same for every request to it. */
+export function fillSystem(tool: ToolSpec): string {
+  return `${ROUTER_SYSTEM}
+Tool: ${catalogText([tool])}`;
+}
+
+/**
  * With a long request the reply must stay inside the few tokens a fill may write: a copy of the
  * request in a text value was cut mid-string and could not be read (blind round, 14 Dec).
  */
@@ -1750,16 +1806,18 @@ export function repairArgs(
 }
 
 /**
- * Time words the reader cannot read (left in the person's language): the error that has the
- * argument step asked again once, null when they read or none are given. Not for a long input:
+ * Time words the reader cannot read (left in the person's language), or a translation's text that
+ * is the whole instruction: the error that has the argument step asked again once, null when
+ * there is none. Not for a long input:
  * its prompt is budgeted to the context and has no room for a retry's reason.
  */
 export function unreadWhen(tool: string, args: Record<string, unknown>, question: string) {
-  return (tool === 'reminder' || tool === 'todo_list') &&
-    timeUnread(args.when) &&
-    !isLongInput(question)
-    ? WHEN_ERROR
-    : null;
+  if (isLongInput(question)) return null;
+  if ((tool === 'reminder' || tool === 'todo_list') && timeUnread(args.when)) return WHEN_ERROR;
+  // The whole instruction as the phrase to translate (translate.ts isWholeInstruction): asked
+  // once more for only the phrase; still whole after that, the call goes on as given.
+  if (tool === 'translate' && isWholeInstruction(question, args.text)) return WHOLE_TEXT_ERROR;
+  return null;
 }
 
 /**
@@ -1905,6 +1963,23 @@ export function parseLocalIso(v: string): number | null {
   if (!m) return null;
   const d = new Date(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 0, m[5] ? +m[5] : 0);
   return Number.isNaN(d.getTime()) || d.getMonth() !== +m[2] - 1 ? null : d.getTime();
+}
+
+/**
+ * A time span that holds something: as given when its end is after its start; turned round when
+ * the end comes first; and, when start and end are the same moment (a day given as its date for
+ * both, "recap the 3rd"), the day that moment is in. Blind round 14 Dec (f-016, open after #543): a
+ * recap came with start equal to end, so no span was read and the reply asked for the span the
+ * person had already given.
+ */
+export function spanOf(from: number, to: number): { from: number; to: number } {
+  if (to > from) return { from, to };
+  if (to < from) return { from: to, to: from };
+  const start = new Date(from);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return { from: start.getTime(), to: end.getTime() };
 }
 
 export type Validated = { ok: true; args: Record<string, unknown> } | { ok: false; error: string };
@@ -2091,6 +2166,13 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
       }
     }
     out[name] = v;
+  }
+  // A span that reads nothing (start at or after its end) on a tool that only reads: the period it
+  // names (spanOf). Never on a tool that acts (a delete of a stretch stays as the model gave it).
+  if (spec.kind !== 'action' && typeof out.from === 'number' && typeof out.to === 'number') {
+    const span = spanOf(out.from, out.to);
+    out.from = span.from;
+    out.to = span.to;
   }
   // help: a setting's id as what the question is about is a settings question about that setting.
   if (call.tool === 'help' && typeof out.about === 'string' && !HELP_PARTS.includes(out.about))

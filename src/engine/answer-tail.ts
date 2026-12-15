@@ -7,8 +7,9 @@
  */
 import { fitQuestion } from './conversation';
 import { budgetQuestion, longInputLine } from './long-input';
-import { lengthPart, questionPart } from './prompts';
-import { languageLine } from './written-language';
+import type { Os } from './platform-text';
+import { lengthPart, questionPart, systemPrompt } from './prompts';
+import { languageLine, namedLanguage, replyMissesLanguage } from './written-language';
 
 /** The notes that go before the question: length, language, long message. */
 export const answerNotes = (question: string): string =>
@@ -20,4 +21,30 @@ export const answerNotes = (question: string): string =>
  */
 export function questionLineOf(asked: string, now: Date, spoken: boolean, extra = ''): string {
   return questionPart(budgetQuestion(fitQuestion(asked)) + extra, now, spoken);
+}
+
+/**
+ * The answer in the language the question was written in (blind round 14 Dec, f-004, open after
+ * the language line alone): when [reply] missed it (written-language.ts replyMissesLanguage), the
+ * question is asked once more in a fresh turn, with the language named in the system prompt (the
+ * lang bench's "named" prompt, which the model keeps to) and the language line before
+ * [questionLine]. The new reply replaces the first only when it is in the language; otherwise,
+ * or when the ask fails, the first stands. [ask] is the caller's fresh-turn model call.
+ */
+export async function inQuestionLanguage(
+  question: string,
+  reply: string,
+  questionLine: string,
+  ask: (prompt: string, system: string) => Promise<string>,
+  os: Os,
+): Promise<{ text: string; asked: boolean }> {
+  if (!replyMissesLanguage(question, reply)) return { text: reply, asked: false };
+  const named = namedLanguage(question) ?? 'the language the question is written in';
+  const again = await ask(
+    `${languageLine(question)}${questionLine}`,
+    systemPrompt(os, named),
+  ).catch(() => '');
+  return again.trim() && !replyMissesLanguage(question, again)
+    ? { text: again, asked: true }
+    : { text: reply, asked: true };
 }

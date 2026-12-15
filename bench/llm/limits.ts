@@ -21,7 +21,7 @@ import { askLlm } from '@/engine/llm';
 import { SYSTEM_PROMPT, systemPrompt } from '@/engine/prompts';
 import { scan, type ScanDeps } from '@/memory/ambient-scan';
 import {
-  fillPrompt,
+  fillAsk,
   fillRetryPrompt,
   parseFillReply,
   ROUTER_SYSTEM,
@@ -63,14 +63,15 @@ export const CANT =
 async function fill(ask: ReturnType<Replay['ask']>, q: string, tool: string): Promise<Got> {
   const spec = toolByName(tool)!;
   type Try = { error?: string; none?: boolean; args?: Record<string, unknown> };
-  const tryOnce = async (p: string): Promise<Try> => {
-    const call = parseFillReply(await ask(p, ROUTER_SYSTEM, 140), tool);
+  const tryOnce = async (p: string, system = ROUTER_SYSTEM): Promise<Try> => {
+    const call = parseFillReply(await ask(p, system, 140), tool);
     if (!call) return { error: 'unparsed' };
     if (call.tool === 'none') return { none: true };
     const v = validateCall(call, [spec]);
     return v.ok ? { args: v.args } : { error: v.error, args: call.args };
   };
-  let r = await tryOnce(fillPrompt(q, NOW, spec));
+  const asked = fillAsk(q, NOW, spec);
+  let r = await tryOnce(asked.prompt, asked.system);
   if (r.error && r.error !== TO_USER) {
     const first = r.args;
     r = await tryOnce(fillRetryPrompt(q, NOW, spec, r.error, undefined));

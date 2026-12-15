@@ -5,8 +5,10 @@ import {
   type BackgroundKind,
   backgroundPassAllowed,
   backgroundPassRan,
+  DEFERRABLE_KINDS,
   thermalLevel,
 } from './background-budget';
+import { batteryState } from './battery';
 import { ForegroundGate } from './foreground-gate';
 import { LlmQueue } from './llm-queue';
 import type {
@@ -565,6 +567,10 @@ export async function askLlmInBackground(
   await backgroundTurn();
   if (drops !== backgroundDrops) throw new BackgroundCancelled();
   if (kind && thermalLevel() === 'hot') throw new BackgroundDeferred();
+  // Memory work nobody waits for runs on the charger only (DEFERRABLE_KINDS): on the battery a
+  // model pass costs charge and, while it runs, the next request's first word.
+  if (kind && DEFERRABLE_KINDS.has(kind) && !(await batteryState()).charging)
+    throw new BackgroundDeferred();
   // Its own throwaway chat: a spoken follow-up must never continue a background prompt's chat.
   // Counted against the budget and logged as it ends (askLlm), before the next job starts.
   return askLlm(prompt, imagePath, () => {}, { ...opts, scratch: true }, true, { drops, kind });
