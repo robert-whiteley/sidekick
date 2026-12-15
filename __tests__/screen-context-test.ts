@@ -279,12 +279,26 @@ describe('a screenshot from the assist key: "this" is that screen', () => {
     expect(sorterCalls()[1]).toMatch(/^Not possible now: camera/);
   });
 
-  test('a camera look picked for it is read from the screen, with no second sort', async () => {
-    mockReplies = model({ sorter: 'look' });
+  test('a camera look now picked for it is read from the screen, with no second sort', async () => {
+    mockReplies = model({ sorter: 'look_now' });
     mockCalls.length = 0;
     const d = (await decideRequest('Lies mir das hier vor', opts)).decision;
     expect(d).toEqual({ kind: 'do', tool: 'screen_text' });
     expect(sorterCalls()).toHaveLength(1);
+  });
+
+  test('an earlier camera view picked for it gives way to the next word (a note to keep it)', async () => {
+    let n = 0;
+    mockReplies = (s) =>
+      s === dl.sorterSystem(false)
+        ? n++ === 0
+          ? 'look'
+          : 'note'
+        : model({ sorter: 'x', asked: 'A' })(s);
+    mockCalls.length = 0;
+    const d = (await decideRequest('Hou dit even vast voor straks', opts)).decision;
+    expect(d).toMatchObject({ kind: 'do', tool: 'note' });
+    expect(sorterCalls()[1]).toMatch(/^Not possible now: look/);
   });
 
   test('a tool of the phone picked for a question about it is checked with the screen said, and read from it', async () => {

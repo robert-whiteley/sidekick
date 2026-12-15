@@ -1282,25 +1282,21 @@ export const LENS_TOOLS: ReadonlySet<string> = new Set([
   'watch',
 ]);
 
-/** The lens tools that answer a question about what is seen: with the screen as the referent, screen_text answers it. */
-const LENS_QUESTIONS = new Set(['look', 'look_now', 'last_photo']);
-
 /**
- * The screen is what the request is about, from the app's state, never the words:
- * - a screenshot of it came with the request (the assist key, a screenshot shared in): a pick of a
- *   tool that answers about what a camera sees or saw is about the screen;
- * - it can be read (the accessibility service) and no live camera is open: a pick of the camera's
- *   now tool is about the screen, as there is nothing in front of a lens to look at (the tool would
- *   only say the camera is off), a reply to the chat's last exchange too (phone, 15 Dec: asked
- *   aloud what the screen showed, the camera's tool answered that the camera was off).
+ * A pick of the camera's now tool (what is in view now) with the screen as what the request is
+ * about, from the app's state, never the words, is the screen's: a screenshot of it came with the
+ * request (the assist key, a screenshot shared in), or it can be read (the accessibility service)
+ * and no live camera is open, as there is nothing in front of a lens to look at (the tool would
+ * only say the camera is off), a reply to the chat's last exchange too (phone, 15 Dec: asked aloud
+ * what the screen showed, the camera's tool answered that the camera was off). The camera's other
+ * tools are not offered with a screenshot (decide.ts): picked, the sorter gives its next word, as
+ * "keep this" can be a note.
  */
 export function screenNotCamera(
   d: Decision,
   o: { screenReadable: boolean; cameraLive: boolean; shot?: boolean },
 ): Decision {
-  if (d.kind !== 'do') return d;
-  if (o.shot && LENS_QUESTIONS.has(d.tool)) return { kind: 'do', tool: 'screen_text' };
-  return o.screenReadable && !o.cameraLive && d.tool === 'look_now'
+  return d.kind === 'do' && d.tool === 'look_now' && (o.shot || (o.screenReadable && !o.cameraLive))
     ? { kind: 'do', tool: 'screen_text' }
     : d;
 }
