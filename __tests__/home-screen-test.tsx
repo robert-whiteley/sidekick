@@ -31,7 +31,7 @@ test('first run downloads the model by itself', async () => {
   Platform.OS = 'android';
   await render(<HomeScreen />);
   expect(screen.getByText('Getting Sidekick ready')).toBeTruthy();
-  expect(screen.getByText(/3\.5 GB/)).toBeTruthy();
+  expect(screen.getByText(/3\.4 GB/)).toBeTruthy();
   // The picker is there, and asks the phone for nothing until something is ticked and Allow is tapped.
   expect(screen.getByText('What should Sidekick be able to use?')).toBeTruthy();
   expect(screen.getByText('Allow ticked')).toBeTruthy();
@@ -40,5 +40,5 @@ test('first run downloads the model by itself', async () => {
 test('the iPhone downloads less: speech and photo text are built into iOS', async () => {
   Platform.OS = 'ios';
   await render(<HomeScreen />);
-  expect(screen.getByText(/3\.0 GB/)).toBeTruthy();
+  expect(screen.getByText(/2\.9 GB/)).toBeTruthy();
 });

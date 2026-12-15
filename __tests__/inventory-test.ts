@@ -75,7 +75,7 @@ describe('the inventory', () => {
     );
     const [line] = downloadedLines(inv);
     expect(line).toContain(
-      'Gemma 4 E2B (the model that answers) 2.6 GB, version generic build, loaded in memory now',
+      'Gemma 4 E2B (the model that answers) 2.5 GB, version generic build, loaded in memory now',
     );
     expect(line).toContain('memory search model');
     expect(line).toContain('EmbeddingGemma 2');

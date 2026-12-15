@@ -22,5 +22,5 @@ for f in kokoro-v1.0.onnx voices-v1.0.bin; do
   [ -f kokoro-onnx/$f ] || curl -sSL -o kokoro-onnx/$f $K/$f # Kokoro's Japanese voices (gen_audio.py)
 done
 [ -f gemma-4-E2B-it.litertlm ] || curl -sSL -o gemma-4-E2B-it.litertlm \
-  https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/0cf3bf1bda4b23e529296ca85ea8ba97807e027c/gemma-4-E2B-it.litertlm
+  https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/ee5aff3ceb300961612fa38b314dd4ff8dfabea0/gemma-4-E2B-it.litertlm
 python3 "$HERE/fetch_mt.py" mt

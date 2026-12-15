@@ -12,14 +12,14 @@ export type ModelFile = {
 // name (litert-community did so on 14 Dec 2026), and the checksum would then fail every new download.
 const SHERPA = 'https://github.com/k2-fsa/sherpa-onnx/releases/download';
 const HF =
-  'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/0cf3bf1bda4b23e529296ca85ea8ba97807e027c';
+  'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/ee5aff3ceb300961612fa38b314dd4ff8dfabea0';
 
 export const MODEL_FILES = {
   gemmaGeneric: {
     name: 'gemma-4-E2B-it.litertlm',
     url: `${HF}/gemma-4-E2B-it.litertlm`,
-    sha256: '181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c',
-    bytes: 2588147712,
+    sha256: '3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415',
+    bytes: 2481831936,
   },
   gemmaTensorG5: {
     name: 'gemma-4-E2B-it_Google_Tensor_G5.litertlm',
@@ -37,9 +37,9 @@ export const MODEL_FILES = {
   // Gemma 4 E4B (Apache-2.0): smarter, slower; Recommended on phones with 12 GB+ RAM.
   gemmaE4B: {
     name: 'gemma-4-E4B-it.litertlm',
-    url: 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/f254b5ba6e36f7d89cc7892e268e9877bc20f0a0/gemma-4-E4B-it.litertlm',
-    sha256: '0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0',
-    bytes: 3659530240,
+    url: 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/80a37bb066c198b9464c839124b8541c33d5463f/gemma-4-E4B-it.litertlm',
+    sha256: '5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d',
+    bytes: 3486040064,
   },
   // Speech (sherpa-onnx). Small, CPU-only, always resident while listening.
   vad: {
