@@ -264,19 +264,29 @@ describe('a screenshot from the assist key: "this" is that screen', () => {
   const sorterCalls = () =>
     mockCalls.filter((c) => c.system === dl.sorterSystem(false)).map((c) => c.prompt);
 
-  test('the camera is not offered: an edit asked of it goes to the next word, never the camera', async () => {
+  test('the camera switch picked for it is a change to the screenshot, checked with the screen said', async () => {
+    mockReplies = model({ sorter: 'camera', asked: 'A' });
+    mockCalls.length = 0;
+    const d = (await decideRequest('Recorta esto y deja solo la parte de abajo', opts)).decision;
+    expect(d).toMatchObject({ kind: 'do', tool: 'edit_photo' });
+    expect(sorterCalls()).toHaveLength(1);
+    const check = mockCalls.find((c) => c.system === dl.ASKED_SYSTEM)!.prompt;
+    expect(check).toContain(dl.ASKED_SCREEN_LINE);
+  });
+
+  test('the other camera tools are not offered with it: the sorter gives its next word', async () => {
     let n = 0;
     mockReplies = (s) =>
       s === dl.sorterSystem(false)
         ? n++ === 0
-          ? 'camera'
-          : 'edit_photo'
+          ? 'camera_app'
+          : 'screen_text'
         : model({ sorter: 'x' })(s);
     mockCalls.length = 0;
-    const d = (await decideRequest('Recorta esto y deja solo la parte de abajo', opts)).decision;
-    expect(d).toMatchObject({ kind: 'do', tool: 'edit_photo' });
-    expect(sorterCalls()[0]).toContain('"this" is that screen');
-    expect(sorterCalls()[1]).toMatch(/^Not possible now: camera/);
+    const d = (await decideRequest('Was steht da?', opts)).decision;
+    expect(d).toMatchObject({ kind: 'do', tool: 'screen_text' });
+    expect(sorterCalls()[0]).toContain('with a screenshot of my screen');
+    expect(sorterCalls()[1]).toMatch(/^Not possible now: camera_app/);
   });
 
   test('a camera look now picked for it is read from the screen, with no second sort', async () => {

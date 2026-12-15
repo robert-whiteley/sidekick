@@ -66,7 +66,7 @@ describe('a screenshot from the assist key', () => {
   const opts: Opts = { photo: true, device: { screen: true } };
   test('the request says a question about it is screen_text', async () => {
     await pick('What does this say?', 'screen_text', opts);
-    expect(request()).toContain('a question about it, or reading it out, is screen_text');
+    expect(request()).toContain('a question about it is screen_text');
   });
   test('photo editing or a note picked for a question is read from the screen', async () => {
     for (const word of ['edit_photo', 'note']) {

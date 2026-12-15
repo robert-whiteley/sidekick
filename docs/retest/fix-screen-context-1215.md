@@ -6,7 +6,7 @@ Phone results this fixes (docs/LOCAL-RUN-1215.md, 15 Dec): a request to wipe wha
 
 What changed: the app's state decides, never the words.
 
-- A screenshot from the assist key (or one shared in) is what "this" means: the camera's tools are not offered with it, a camera look picked for it is read from the screen, and a pick of any other tool but the screen's and a picture's is checked once with "this is the screen" said (the same one check a request without a photo gets); not asked for, it is read from the screen.
+- A screenshot from the assist key (or one shared in) is what "this" means: the camera's tools are not offered with it, a look at what the camera sees now picked for it is read from the screen, the camera switch picked for it is an edit of it, and a pick of any other tool but the screen's and a picture's is checked once with "this is the screen" said (the same one check a request without a photo gets); not asked for, it is read from the screen.
 - With the screen readable and no camera open, the camera's now tool is the screen, also in a reply to the last exchange. The request line says reading it out is the screen's.
 - A recipient that neither the request nor the chat the arguments were written from (the exchange before it, the recent list) names is asked about ("Who do you mean?"), also when a contact has that name.
 - The settings tool's line says keep periods from deletes; the screen tool's says extract is only for pulling things out, a summary is answer; an event made from a date in running text is titled "Event from my screen", not with words from the sentence.

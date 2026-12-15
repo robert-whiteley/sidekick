@@ -1115,13 +1115,8 @@ export const SCREEN_STATE =
   "with my phone's screen readable; a question about what it shows, or reading it out, is screen_text, not the camera";
 export const SCREEN_CAMERA_STATE =
   "with the live camera on and my phone's screen readable; what the phone's screen shows is screen_text, what is in front of the camera is look";
-/**
- * The person came from another app (the assist key, or a screenshot shared in): "this" is that
- * screen, never what a camera sees (phone, 15 Dec: an edit of "this" turned the camera on, a
- * request to keep it was sorted as a camera look).
- */
 export const SCREENSHOT_STATE =
-  'with a screenshot of my screen; "this" is that screen, not the camera: a question about it, or reading it out, is screen_text';
+  'with a screenshot of my screen; a question about it is screen_text';
 
 export const FILE_STATE =
   'with a file attached; a question about what the file says or shows (what is said in it, who or what it mentions, and when) is answer, one about my own life outside it is memory';
@@ -1345,12 +1340,18 @@ export const LENS_TOOLS: ReadonlySet<string> = new Set([
  * only say the camera is off), a reply to the chat's last exchange too (phone, 15 Dec: asked aloud
  * what the screen showed, the camera's tool answered that the camera was off). The camera's other
  * tools are not offered with a screenshot (decide.ts): picked, the sorter gives its next word, as
- * "keep this" can be a note.
+ * "keep this" can be a note; the camera switch is a change to the screenshot (below).
  */
 export function screenNotCamera(
   d: Decision,
   o: { screenReadable: boolean; cameraLive: boolean; shot?: boolean },
 ): Decision {
+  // With a screenshot, switching or using the camera is not what "this" can mean: a change to
+  // "this" is a change to that picture, checked as any pick with a screenshot is (decide.ts),
+  // as a camera setting is with a photo (cameraSettingIsPhotoEdit). Phone, 15 Dec: an edit of
+  // "this" over the assist key switched the live camera on; the bench's sorter kept the camera
+  // when told it was not possible.
+  if (o.shot && d.kind === 'do' && d.tool === 'camera') return { kind: 'do', tool: 'edit_photo' };
   return d.kind === 'do' && d.tool === 'look_now' && (o.shot || (o.screenReadable && !o.cameraLive))
     ? { kind: 'do', tool: 'screen_text' }
     : d;
