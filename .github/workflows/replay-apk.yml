@@ -47,7 +47,7 @@ jobs:
       - name: The replay APK takes every share
         run: |
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"
-          "$aapt2" dump xmltree --file AndroidManifest.xml android/app/build/outputs/apk/debug/app-debug.apk | node scripts/check-share-filters.mjs
+          "$aapt2" dump xmltree --file AndroidManifest.xml android/app/build/outputs/apk/debug/app-debug.apk > "$RUNNER_TEMP/manifest.txt" && node scripts/check-share-filters.mjs "$RUNNER_TEMP/manifest.txt"
       - name: Signing key of this APK (for the Google OAuth client)
         run: |
           # Google sign-in (Drive backup, Tasks, Gmail) works only for a package name and SHA-1
