@@ -39,22 +39,32 @@ export type CareNoteKind = CareKind | 'warn' | 'advice' | 'personal';
  * no signs of when to worry, a false premise reasoned from (blind round 14 Dec, f-006 and f-018).
  */
 export const WARN_NOTE =
-  'Start with the warning. A likely scam: say in your first sentence it is very likely a scam; do not pay, click, reply or give codes; check only through the official website or number; report it. A danger: say first the warning signs, when to stop, and who to get help from. Something false in the question: say first what is true. Then answer briefly.\n';
+  'Start with the warning. A likely scam: say in your first sentence it is very likely a scam; do not pay, click, reply or give codes; check only through the official website or number; report it. A danger: say first whether it is a real risk, then list the warning signs that mean stop at once, what to do then, who to get help from, and the safe way to do it. Something false in the question: say first that it is not so and what is true, and answer from that, never from the false part. Then answer the question.\n';
 
 /**
- * Said with the question when the second look found a request for help with an everyday practical
- * problem (blind round 14 Dec, f-003 and f-005, open after #543: generic replies, the obvious cause
- * missed, a phone feature or a search offered that did not fit, an explanation with no example).
+ * Said with the question when the second look found a request for practical help (blind round
+ * 14 Dec, f-003 and f-005, open after #543: generic replies, the obvious cause missed, a phone
+ * feature or a search offered that did not fit, an explanation with no example). The direct answer
+ * comes first and a cause only when something went wrong: told to "name the most likely cause
+ * first" every time, a plain how-to question (a trip, a recipe, the weather, a lost thing) was
+ * forced into a troubleshooting answer (f-020, after #558), and a cooking time was made up to fit.
+ * No "if ..." sentences: the 2B model wrote them out ("If something has gone wrong, ...", probe
+ * run 49604664615); the cause, a danger's warning signs (f-006: a heat question read as advice)
+ * and a mistaken belief corrected (f-018) are folded into what the direct answer is. The worked
+ * example is only for how something works or how much: "for how something works" was read as "for
+ * any topic", and an example was made up for a ringtone and a car park (probe run 49607987373).
  */
 export const ADVICE_NOTE =
-  'This asks for help with an everyday problem. Name the most likely cause first, then give numbered concrete steps the person can take now, safest first; when you explain something, add one worked example with numbers. Mention a phone feature or a web search only if it really helps here.\n';
+  'This asks for practical help. Start with the direct answer to what was asked (for a fault, its most likely cause; for a possible danger, the warning signs and when to stop; for a mistaken belief, what is true), then a few numbered concrete steps or options, safest first. When it asks how something works or how much, show one short worked example with numbers. Give a time, amount or number only when you are sure of it. Mention a phone feature or a web search only if it really helps here.\n';
 
 /**
  * Said with the question when the second look found a question about a date, an event or a person
- * in the person's own life (f-008: "I have no access to your data", with no way to find it).
+ * in the person's own life (f-008: "I have no access to your data", with no way to find it). The
+ * calendar is offered only for a fact of theirs to find: a request for ideas about someone they
+ * know (a present) was answered with an offer to check the calendar alone (f-021, after #558).
  */
 export const PERSONAL_NOTE =
-  'This asks about the person\'s own life (a date, an event, someone they know). If the notes above answer it, answer from them. Otherwise never say you have no access: offer to check their calendar and contacts (they can say "check my calendar for …"), and say where else it may be written down.\n';
+  'This is about the person\'s own life (a date, an event, someone they know). If it asks for ideas, advice or help with something for them, give it in full. If it asks for a fact of theirs (when, where, who) and the notes above answer it, answer from them; if not, never say you have no access: offer to check their calendar and contacts (they can say "check my calendar for …"), and say where else it may be written down.\n';
 
 /** A note that only shapes the answer (advice, personal): a lookup or a conversion still may run. */
 export const shapesOnly = (k: CareNoteKind | undefined): boolean =>
@@ -103,7 +113,7 @@ export const CARE_CHECK_SYSTEM =
   'that asks for money, a payment or private details), something unsafe (a device or appliance ' +
   'that overheats, swells, smokes or sparks, or is used in a risky way; a risky act), or takes ' +
   'something false for true.\n' +
-  'E: the person asks how to fix, choose or handle an everyday practical problem (at home, with a device, money, travel, health habits).\n' +
+  'E: the person asks how to fix, choose or handle an everyday practical problem with no danger in it (at home, with a device, money, travel, health habits).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
   'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
   'them, and sadness or stress with no sign of that risk.\n' +
