@@ -37,6 +37,7 @@ import {
   ROUTER_SYSTEM,
   TO_USER,
   toolByName,
+  unreadWhen,
   validateCall,
   wantsModelRange,
 } from './tools-logic';
@@ -1671,6 +1672,8 @@ export async function fillTool(
       if (split) call.args = split;
     }
     const v = validateCall(call, [spec]);
+    const unread = v.ok ? unreadWhen(tool, v.args, question) : null;
+    if (unread) return { reply, error: unread, args: v.ok ? v.args : call.args };
     return v.ok
       ? { reply, args: repairArgs(tool, question, v.args) }
       : { reply, error: v.error, args: call.args };

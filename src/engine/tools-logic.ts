@@ -1749,6 +1749,19 @@ export function repairArgs(
   return args;
 }
 
+/**
+ * Time words the reader cannot read (left in the person's language): the error that has the
+ * argument step asked again once, null when they read or none are given. Not for a long input:
+ * its prompt is budgeted to the context and has no room for a retry's reason.
+ */
+export function unreadWhen(tool: string, args: Record<string, unknown>, question: string) {
+  return (tool === 'reminder' || tool === 'todo_list') &&
+    timeUnread(args.when) &&
+    !isLongInput(question)
+    ? WHEN_ERROR
+    : null;
+}
+
 /** The reply to [fillPrompt] → a call to [tool], {tool:'none'}, or null (not JSON). */
 export function parseFillReply(reply: string, tool: string): ToolCall | null {
   const cleaned = reply.replace(/```(?:json)?/g, '');
@@ -1949,9 +1962,6 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     isStandInSubject(call.args.what)
   )
     return { ok: false, error: STAND_IN_ERROR };
-  // Time words the reader cannot read (left in the person's language): asked again once.
-  if ((call.tool === 'reminder' || call.tool === 'todo_list') && timeUnread(call.args.when))
-    return { ok: false, error: WHEN_ERROR };
   if (call.tool === 'help') call = { tool: 'help', args: helpArgs(call.args, spec) };
   if (call.tool === 'phone_info')
     call = { tool: 'phone_info', args: phoneInfoArgs(call.args, spec) };

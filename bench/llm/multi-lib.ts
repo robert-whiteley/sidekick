@@ -19,6 +19,7 @@ import {
   ROUTER_SYSTEM,
   TO_USER,
   toolByName,
+  unreadWhen,
   validateCall,
 } from '@/engine/tools-logic';
 
@@ -91,9 +92,9 @@ export async function fill(
     if (!call) return { error: 'unparsed' };
     if (call.tool === 'none') return { error: 'none' };
     const v = validateCall(call, [spec]);
-    return v.ok
-      ? { error: '', args: v.args }
-      : { error: v.error, ...(v.error === WHEN_ERROR ? { args: call.args } : {}) };
+    if (!v.ok) return { error: v.error };
+    const unread = unreadWhen(tool, v.args, q);
+    return unread ? { error: unread, args: v.args } : { error: '', args: v.args };
   };
   let r: { error: string; args?: Record<string, unknown> } = await tryOnce(
     fillPrompt(q, now, spec, prev),

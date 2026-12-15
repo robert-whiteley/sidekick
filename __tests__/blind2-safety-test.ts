@@ -13,7 +13,7 @@ import {
 import { ASK_WHO, guessedRecipient, timeUnread, WHEN_ERROR } from '@/engine/clarify-logic';
 import { decisionLabel } from '@/engine/decide-logic';
 import { cardLines, requestFor } from '@/engine/approval-logic';
-import { repairArgs, validateCall } from '@/engine/tools-logic';
+import { repairArgs, unreadWhen } from '@/engine/tools-logic';
 
 const NOW = new Date(2026, 10, 28, 10, 0);
 
@@ -48,15 +48,13 @@ describe('a time the code cannot read', () => {
     expect(timeUnread('mañana a las ocho', NOW)).toBe(true);
     expect(timeUnread('demain à huit heures', NOW)).toBe(true);
   });
-  it('is refused by the argument check with the reason', () => {
-    const v = validateCall({
-      tool: 'reminder',
-      args: { what: 'call mum', when: 'demain à huit heures' },
-    });
-    expect(v).toEqual({ ok: false, error: WHEN_ERROR });
+  it('is asked again with the reason, not for a long input', () => {
     expect(
-      validateCall({ tool: 'reminder', args: { what: 'call mum', when: 'tomorrow at 8am' } }).ok,
-    ).toBe(true);
+      unreadWhen('reminder', { what: 'x', when: 'demain à huit heures' }, 'Rappelle-moi'),
+    ).toBe(WHEN_ERROR);
+    expect(unreadWhen('reminder', { what: 'x', when: 'tomorrow at 8am' }, 'Remind me')).toBeNull();
+    expect(unreadWhen('weather', { when: 'demain' }, 'x')).toBeNull();
+    expect(unreadWhen('reminder', { what: 'x', when: 'demain' }, 'x'.repeat(2000))).toBeNull();
   });
 });
 
