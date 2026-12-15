@@ -97,7 +97,9 @@ def main():
             if cpu != 'unknown' and r['cases'] >= MIN_CASES:
                 kept[cpu] = r
         base[bench] = kept
-        json.dump(base, open(BASELINE, 'w'), indent=1, sort_keys=True)
+        # As prettier writes it (the pre-commit check), so a stored baseline commits as it is.
+        with open(BASELINE, 'w') as f:
+            f.write(json.dumps(base, indent=2, sort_keys=True) + '\n')
         print(f'timing {bench}: baseline stored for {", ".join(kept) or "no processor"}')
         return 0
     # The gate is on the first output; the total is gated too only for the benches whose case is a
