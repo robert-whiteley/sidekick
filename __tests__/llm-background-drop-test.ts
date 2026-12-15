@@ -25,6 +25,14 @@ const mockNative = {
   llmUnload: jest.fn(async () => {}),
 };
 jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: mockNative }));
+// On the charger: memory passes (follow-ups among them) run only there (background-budget.ts
+// DEFERRABLE_KINDS); the budget is what these tests check.
+jest.mock('expo-battery', () => ({
+  BatteryState: { CHARGING: 2, FULL: 3 },
+  getBatteryStateAsync: async () => 2,
+  getBatteryLevelAsync: async () => 1,
+  isLowPowerModeEnabledAsync: async () => false,
+}));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const llm = require('@/engine/llm') as typeof import('@/engine/llm');

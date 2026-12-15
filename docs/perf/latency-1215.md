@@ -154,3 +154,67 @@ system prompt kept at the load, so only its turns are read. After a reload the k
 with the model: the first start is read whole, as before (in the background right after the load).
 No extra idle work: nothing is read ahead beyond what was read before, and one kept base per chat
 instead of one per restart. Not measured on a device (docs/retest/perf-latency-1215.md).
+
+## Round 2: the Pixel 5 rows (15 Dec, later)
+
+Measured on main (docs/LOCAL-RUN-1215.md, perf-latency-1215): warm passes are fast (sorter 1.4-1.6 s,
+checks 1.2-1.6 s, answer first token 1.5-1.6 s), but first words took 6.9 s (plain), 13.5 s (routed
+to lookup), 8.3 s (follow-up); the alarm card 14.9 s, the reminder card 14.0 s; and after a restart
+the sorter's prompt was read again (48.6 s) before the first request. Causes and fixes:
+
+**1. A model pass every ~35 s on an idle phone.** The memory tick (AskScreen, every 30 s) starts a
+facts pass over the owner's new lines; its result is checked by two short passes ('checks'). Each
+pass is checked against the background budget as it reaches the model, and the budget's 20 s gap
+after a pass refused the check that came right after the facts pass. The lines were then never
+marked read, so the same facts pass (336 tokens read, 20 written, 5.8 s) ran again at the next
+tick, for ever; a request sent meanwhile waited behind it (part of the 6.9 s). Saved photos were also
+described every tick on the battery (above 50%). Fixed as a class: a later step of a job already
+allowed (`FOLLOW_ON_KINDS`) is never held back for the gap or the share, and memory work nobody
+waits for (`DEFERRABLE_KINDS`: facts, their checks, follow-up suggestions, photo descriptions) runs
+only on the charger, checked as each pass reaches the model (llm.ts askLlmInBackground). The chat's
+idle compaction (one pass 10 min after the last answer) also waits for the charger; on the battery
+the next question compacts after its answer, as before. Listen's live passes (names, translation,
+notes) still run while Listen is on: the owner turned it on, and they run only on new heard lines.
+Test: `__tests__/idle-model-passes-test.ts` (ten idle minutes on the battery with lines and photos
+waiting: no model pass; on the charger: each batch read once).
+
+**2. The sorter's saved state was deleted within each session.** KvPersist kept 3 files for every
+prompt read in (sorter, chat, reply, two checks, argument pass: 6 and more) and deleted the oldest
+by the file's date. The sorter's was written first at the start, and a state loaded at a start was
+never written again, so it was always the oldest: the 4th save of a session deleted it, and every
+restart read 15,039 characters again (48.6 s, `savedMemory=true` meant only that a file path was
+given). The three small prompts (1185, 1780, 98 chars) were lost the same way (4.3, 5.1, 1.3 s at
+each first use after a restart). Now: side prompts (sorter, reply, checks, arguments, tools'
+argument prompts) and the chat's system prompt are kept apart (`kv-` and `kv-chat-`; 16 and 1),
+each file is marked used when loaded (least recently used out), and `SidekickPerf` says
+`savedMemory=restored|saved|none`. Restore stays lazy: the sorter's at the load (EarlyLoad, about a
+second instead of 48.6 s), each other prompt when its pass first needs it. A chat that restarts
+with earlier turns now loads its system prompt from its saved state and reads only the turns
+(patch 0003), instead of reading all of it. Test: `KvPersistTest.theSortersStateSurvivesSessionsOfOtherPrompts`
+(five days of restarts: the sorter's state is restored at every start after the first).
+
+**3. The argument pass read its tool's prompt every time.** The fill prompt put the request first and
+the tool's line after it, so nothing of it could be kept: 316-478 tokens read (3.7-5.1 s) before a
+word was written. `fillAsk` asks the same words with the tool's line as the system prompt, and the
+time, exchange, request and reply rule as the message; the phone keeps that system prompt's state on
+disk (`diskSystem`: loaded per pass, never kept in memory, so per-tool prompts do not push the sorter
+or the chat out). The reply rule stays after the request: with it in the system prompt too, the look
+tool's arguments came out wrong in 21 more fill-bench cases (491 against 504 of 580). With the rule after the request the look tool alone still lost 19 cases (its `earlier` and `when` follow the request's tense), while the other tools together gained: look is asked request first, as before (`requestFirst` on its spec). Tools whose
+value list is cut to the request (help, app_setting) are asked as before. The benches ask it the same
+way (fill, expect, limits, multi, deep).
+
+**Critical path now (passes before the first visible output; Pixel 5 estimate, latency-passes-test).**
+
+| Request                   | Passes in a row                         | Before (phone)           | Expected                                   |
+| ------------------------- | --------------------------------------- | ------------------------ | ------------------------------------------ |
+| Plain question, warm      | sorter > care look > answer             | 6.9 s first word         | ~4.5 s (no queue behind a background pass) |
+| Routed to lookup, warm    | sorter > asked > care > words > answer  | 13.5 s (5.1 s base read) | ~8 s (asked check restored, not read)      |
+| Follow-up                 | reply > sorter > care look > answer     | 8.3 s                    | ~6 s                                       |
+| Alarm / reminder, warm    | sorter (draft card) > asked > arguments | card 14.9 / 14.0 s       | draft ~1.5 s, card ~6 s                    |
+| Alarm right after restart | sorter (restored) > asked > arguments   | card 55.2 s              | card ~8 s                                  |
+| Idle 10 min               | none                                    | a pass every ~35 s       | no model pass on the battery               |
+
+Not changed, with reasons: the care look before a plain answer (its answer changes the first output:
+support, a warning first, or the help tool; the sorter's one word does not say it, so dropping it
+needs the care check merged into the sorter, a decide-bench change); the asked check before a tool's
+card (it turns an unasked pick into a plain answer, decide held-out cases).
