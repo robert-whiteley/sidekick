@@ -199,7 +199,7 @@ word was written. `fillAsk` asks the same words with the tool's line as the syst
 time, exchange, request and reply rule as the message; the phone keeps that system prompt's state on
 disk (`diskSystem`: loaded per pass, never kept in memory, so per-tool prompts do not push the sorter
 or the chat out). The reply rule stays after the request: with it in the system prompt too, the look
-tool's arguments came out wrong in 21 more fill-bench cases (491 against 504 of 580). Tools whose
+tool's arguments came out wrong in 21 more fill-bench cases (491 against 504 of 580). With the rule after the request the look tool alone still lost 19 cases (its `earlier` and `when` follow the request's tense), while the other tools together gained: look is asked request first, as before (`requestFirst` on its spec). Tools whose
 value list is cut to the request (help, app_setting) are asked as before. The benches ask it the same
 way (fill, expect, limits, multi, deep).
 

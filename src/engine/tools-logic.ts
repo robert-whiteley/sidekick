@@ -57,6 +57,13 @@ export type ToolSpec = {
    * test fails for a catalog tool with neither.
    */
   risk?: ToolRisk;
+  /**
+   * The argument pass reads the request before the tool's line ([fillPrompt] as one message), so
+   * nothing of it is kept ([fillAsk]). Set where the fill bench lost cases with the tool's line
+   * read first: the look tool, whose `earlier` and `when` follow the request's tense, missed 19
+   * more cases (496 against 504 of 580, 15 Dec); the other tools together gained.
+   */
+  requestFirst?: boolean;
 };
 
 const s = (desc?: string, required = false): ArgSpec => ({ type: 'string', desc, required });
@@ -915,6 +922,7 @@ export const TOOLS: ToolSpec[] = [
     // which through the arguments; no word list does ("What am I looking at right now?" was
     // taken as a watch, camera on or off).
     name: 'look',
+    requestFirst: true,
     desc: 'say what the camera saw earlier (where I left something, when I last saw it, how many I passed, show me the video); not now',
     kind: 'info',
     args: {
@@ -1546,7 +1554,7 @@ export function fillAsk(
   previous?: { q: string; a: string },
   recent = '',
 ): { system: string; prompt: string; kept: boolean } {
-  if (narrowedSpec(fullTool, question) !== fullTool)
+  if (fullTool.requestFirst || narrowedSpec(fullTool, question) !== fullTool)
     return {
       system: ROUTER_SYSTEM,
       prompt: fillPrompt(question, now, fullTool, previous, recent),
