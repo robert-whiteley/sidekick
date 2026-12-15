@@ -95,7 +95,9 @@ export const SCREEN_TOOL: ToolSpec = {
       required: true,
       // In the arguments only (the sorter reads the line above): asked for the order number on
       // the page, the first reply had no "do" and the retry said read_aloud (cloud bench, 29 Nov).
-      desc: 'read_aloud only if asked to read it out; extract for dates or numbers; reply to write a reply; else answer',
+      // Phone, 15 Dec: asked for a summary of the screen, extract made an event card from a date
+      // on it. extract is for pulling things out to act on; anything else asked about it is answer.
+      desc: 'read_aloud only if asked to read it out; extract only to pull out its dates, addresses or numbers to act on; reply to write a reply; else answer (a summary, a question, a translation)',
     },
   },
 };

@@ -95,17 +95,25 @@ describe('the proposal card', () => {
 });
 
 describe('a recipient nobody named', () => {
-  it('is a guess in a new chat, and not when the request names it, or it is an address, or the chat has more', () => {
-    expect(guessedRecipient('message', { to: 'Jonathan' }, 'Text him I am late', true)).toBe(
+  it('is a guess when neither the request nor the chat names it, and not when one does, or it is an address', () => {
+    expect(guessedRecipient('message', { to: 'Jonathan' }, 'Text him I am late', '')).toBe(
       'Jonathan',
     );
     expect(
-      guessedRecipient('message', { to: 'Jonathan' }, 'Text Jonathan I am late', true),
+      guessedRecipient('message', { to: 'Jonathan' }, 'Text Jonathan I am late', ''),
     ).toBeNull();
-    expect(guessedRecipient('message', { to: 'Jonathan' }, 'Text him I am late', false)).toBeNull();
-    expect(guessedRecipient('email', { to: 'a@b.co' }, 'Email my landlord', true)).toBeNull();
-    expect(guessedRecipient('message', { to: '田中' }, '田中さんにメッセージ', true)).toBeNull();
-    expect(guessedRecipient('weather', { to: 'x' }, 'x', true)).toBeNull();
+    expect(
+      guessedRecipient(
+        'message',
+        { to: 'Jonathan' },
+        'Text him I am late',
+        'What did Jonathan say about the trip?',
+      ),
+    ).toBeNull();
+    expect(guessedRecipient('message', { to: 'Jonathan' }, 'Text him I am late', null)).toBeNull();
+    expect(guessedRecipient('email', { to: 'a@b.co' }, 'Email my landlord', '')).toBeNull();
+    expect(guessedRecipient('message', { to: '田中' }, '田中さんにメッセージ', '')).toBeNull();
+    expect(guessedRecipient('weather', { to: 'x' }, 'x', '')).toBeNull();
     expect(ASK_WHO).toMatch(/\?$/);
   });
 });

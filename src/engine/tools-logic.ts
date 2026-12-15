@@ -1026,7 +1026,9 @@ export const TOOLS: ToolSpec[] = [
         type: 'string',
         values: [...SETTING_IDS, ...Object.keys(SETTING_GROUPS), 'all'],
         required: true,
-        desc: 'the setting meant; for list, any setting of that part',
+        // Phone, 15 Dec: asked to wipe what Sidekick remembers, the fill said keep_memories (how
+        // long memories are kept) and the reply only read that period out.
+        desc: 'the setting meant; for list, any setting of that part; keep_ ones are how long things are kept, delete_ ones erase now',
       },
       value: s('the new value or the item, as said (e.g. on, 30 days, front, a name)'),
       minutes: num(1, 525600, false, 'to delete: minutes back from now, as said (ten minutes: 10)'),

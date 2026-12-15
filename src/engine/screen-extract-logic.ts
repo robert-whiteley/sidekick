@@ -343,8 +343,20 @@ export function extractFromScreen(
   });
 }
 
+/**
+ * Words on a line past which it is running text (an article, a long message), not a label: the
+ * words around a date in it are a piece of a sentence, never a title (phone, 15 Dec: over an
+ * encyclopedia page the event card was titled with two words from the middle of a sentence).
+ */
+export const TITLE_LINE_WORDS = 12;
+/** Most words a title made from a line keeps. */
+const TITLE_WORDS = 8;
+export const SCREEN_EVENT_TITLE = 'Event from my screen';
+
 /** A title for a calendar event made from the line a date was on, without the date itself. */
 export function eventTitle(e: Extracted): string {
+  const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
+  if (words(e.line) > TITLE_LINE_WORDS) return SCREEN_EVENT_TITLE;
   const t = e.line
     .replace(e.text, ' ')
     .replace(/\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/gi, ' ')
@@ -353,7 +365,7 @@ export function eventTitle(e: Extracted): string {
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^[:,\s]+|[:,\s]+$/g, '');
-  return (t.length >= 3 ? t : 'Event from my screen').slice(0, 80);
+  return (t.length >= 3 && words(t) <= TITLE_WORDS ? t : SCREEN_EVENT_TITLE).slice(0, 80);
 }
 
 export const KIND_LABEL: Record<ExtractKind, string> = {

@@ -249,6 +249,12 @@ export type RouteContext = {
   offRecord?: boolean;
   /** The chat holds nothing a "there" or an "it" could mean (a new chat, nothing recent). */
   chatEmpty?: boolean;
+  /**
+   * What the chat holds that the arguments were written from: the exchange before the request and
+   * the list of recent things ('' when nothing). A name in a call that is in neither it nor the
+   * request was made up (clarify-logic.ts guessedRecipient). Unset: not known (a step, a routine).
+   */
+  chatText?: string;
   now?: Date;
   /** The model call; replaceable in tests. */
   ask?: (
@@ -572,9 +578,9 @@ async function toolOutcome(
   if (!ctx.routine) {
     const where = askWhere(name, a, question, !!ctx.chatEmpty);
     if (where) return { kind: 'reply', text: where };
-    // A recipient the request never names (a new chat, nothing to have come from): a guess.
-    const guess = guessedRecipient(name, a, question, !!ctx.chatEmpty);
-    if (guess && (await findContacts(guess).catch(() => [])).length === 0)
+    // A recipient that neither the request nor the chat names: a guess, asked, never sent to a
+    // contact of that name.
+    if (guessedRecipient(name, a, question, ctx.chatText ?? (ctx.chatEmpty ? '' : null)))
       return { kind: 'reply', text: ASK_WHO };
   }
   const intent = (i: Intent) =>

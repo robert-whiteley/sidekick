@@ -327,6 +327,11 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['help', 'What does the online lookup setting do?', { setting: 'online_lookup' }],
   ['help', 'Which setting should I change so answers are read out loud?', { about: 'settings' }],
   ['app_setting', 'Delete everything Sidekick has saved', { setting: 'delete_everything' }],
+  // Phone, 15 Dec (fix/screen-context): asked to wipe what Sidekick remembers, the fill said the
+  // keep period. Made up.
+  ['app_setting', 'Erase all you remember about me', { setting: 'delete_everything' }],
+  ['app_setting', 'Borra todo lo que recuerdas de mí', { setting: 'delete_everything' }],
+  ['app_setting', 'Only keep memories for a month', { setting: 'keep_memories' }],
   // A stretch of time: minutes back from now, or from and to (frames, audio and video text too).
   ['app_setting', 'Forget the last ten minutes', { setting: 'delete_range', minutes: 10 }],
   [
@@ -491,6 +496,11 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ],
   ['screen_text', 'Read this screen to me', { do: 'read_aloud' }],
   ['screen_text', 'What is the order number on this page?', { do: 'answer' }],
+  // Phone, 15 Dec (fix/screen-context): a summary of the screen came back extract (an event card
+  // from a date on it). Made up.
+  ['screen_text', 'Give me the short version of this page', { do: 'answer' }],
+  ['screen_text', 'Fass mir zusammen, worum es hier geht', { do: 'answer' }],
+  ['screen_text', 'Pull out the addresses and phone numbers here', { do: 'extract' }],
   ['look', "I'm live streaming. What am I looking at right now?"],
   // Phone, vc16 (1 Dec): the date as said (the phone reads it and says when it doesn't exist),
   // and both languages for the interpreter (the phone keeps the one that isn't mine).

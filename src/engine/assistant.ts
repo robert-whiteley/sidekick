@@ -2376,6 +2376,18 @@ async function answerRequest(
           ...(draft.card ? { draftGroup: draft.card.group } : {}),
           // Nothing earlier in the chat for a "there" or an "it" to mean: asked, never guessed.
           chatEmpty: !opts?.part && !opts?.agentStep && !opts?.inTask && !recentTurn && !recent,
+          // What the arguments were written from besides the request: a name in neither is a guess.
+          ...(!opts?.part && !opts?.agentStep && !opts?.inTask
+            ? {
+                chatText: [
+                  (decision.previous ?? recentTurn)?.q,
+                  (decision.previous ?? recentTurn)?.a,
+                  recent,
+                ]
+                  .filter(Boolean)
+                  .join('\n'),
+              }
+            : {}),
           attach: {
             photo: photoNow,
             file: opts?.attachedFile,
