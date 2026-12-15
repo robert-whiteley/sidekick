@@ -254,8 +254,21 @@ export function parseDeleteKind(text: string): string | null {
  * forced choice like the delete pass (DELETE_SYSTEM) and the card's (CARD_SYSTEM). Read only after
  * a pick of a tool or a lookup, not kept. A reply that is not one clear letter keeps the pick.
  * The worked cases are made up.
+ *
+ * C (phone, 15 Dec): the message asks the phone for something the chosen tool can't do or does
+ * not do: a delete of texts sent to the tool that only reads them, the call history to the
+ * notifications tool, a question about the next alarm to a new reminder. The tool's line carries
+ * what it can't do (ToolSpec.limits), and the model judges the fit from it, never a list of words.
+ * The request is then sorted again without that tool, or answered honestly (decide.ts).
  */
 const ASKED_QUESTION = 'Does the message ask for that? Answer with one letter.';
+
+/** How a tool's line says what it can't do (ToolSpec.limits), in the check's prompt. */
+const CANNOT = 'it cannot ';
+// The worked cases' lines as pickedLine writes them (a test keeps them the same).
+const MISSED_CANNOT =
+  'delete the call history, texts, chat messages or email themselves (only the notifications about them)';
+const REMINDER_CANNOT = 'say what is already set or when (my alarms, reminders, plans)';
 
 const askedCase = (message: string, chosen: string) =>
   `Message: "${message}"\nChosen: ${chosen}\n${ASKED_QUESTION}`;
@@ -266,6 +279,8 @@ export const ASKED_SYSTEM =
   'that the phone answers that way).\n' +
   'B: it does not; it describes a situation, a feeling or a problem, or asks for advice, ideas ' +
   'or an opinion, which is answered in words.\n' +
+  'C: it asks the phone for something, but not what the chosen tool does: the tool cannot do ' +
+  'it, or it would make or change something when the message asks what is already there.\n' +
   'An earlier exchange may come first: a message that accepts or repeats what it offered asks ' +
   'for that (A); one that carries on talking about the problem or asks for more advice is B.\n' +
   'One letter.\n\n' +
@@ -274,7 +289,7 @@ export const ASKED_SYSTEM =
       ['Set a ten minute timer', 'timer: countdown timer for a length of time', 'A'],
       [
         'I never keep up with my water, how do I build the habit?',
-        'reminder: remind me at a time, or a to-do',
+        `reminder: remind me at a time, or a to-do; ${CANNOT}${REMINDER_CANNOT}`,
         'B',
       ],
       [
@@ -298,6 +313,26 @@ export const ASKED_SYSTEM =
         'lookup: needs facts from the internet that I may not know or that change',
         'B',
       ],
+      [
+        'Mark all my texts as read',
+        `texts: read out my SMS; ${CANNOT}delete, change or mark texts`,
+        'C',
+      ],
+      [
+        'Wipe the list of who rang me yesterday',
+        `missed: my unread notifications; clear or snooze them; ${CANNOT}${MISSED_CANNOT}`,
+        'C',
+      ],
+      [
+        'Clear the notifications from my bank app',
+        `missed: my unread notifications; clear or snooze them; ${CANNOT}${MISSED_CANNOT}`,
+        'A',
+      ],
+      [
+        'How early does my alarm go off on Saturday?',
+        `reminder: remind me at a time, or a to-do; ${CANNOT}${REMINDER_CANNOT}`,
+        'C',
+      ],
     ] as const
   )
     .map(([m, c, x]) => `${askedCase(m, c)}\n${x}`)
@@ -309,7 +344,8 @@ export function pickedLine(d: Decision): string | null {
   if (d.kind !== 'do') return null;
   const spec = DECIDE_TOOLS.find((t) => t.name === d.tool);
   const line = COLD_GLOSS[d.tool] ?? spec?.desc;
-  return line ? `${d.tool}: ${line.slice(0, 110)}` : d.tool;
+  const cannot = spec?.limits?.cannot ? `; ${CANNOT}${spec.limits.cannot}` : '';
+  return line ? `${d.tool}: ${line.slice(0, 110)}${cannot}` : d.tool;
 }
 
 const LOOKUP_LINE = 'lookup: needs facts from the internet that I may not know or that change';
@@ -317,10 +353,14 @@ const LOOKUP_LINE = 'lookup: needs facts from the internet that I may not know o
 export const askedPrompt = (message: string, chosen: string, earlier?: { q: string; a: string }) =>
   `${earlier ? `Earlier: "${earlier.q.slice(0, 120)}" answered "${earlier.a.slice(0, 160)}"\n` : ''}${askedCase(message.length > 300 ? `${message.slice(0, 300)}…` : message, chosen)}`;
 
-/** The check's letter: true when the message asks for the pick, false when not, null when unread. */
-export function parseAsked(text: string): boolean | null {
-  const m = /^\W*([AB])\b/.exec(text.trim());
-  return m ? m[1] === 'A' : null;
+/**
+ * The check's letter: true when the message asks for the pick, false when not, 'cannot' when it
+ * asks for something the pick can't do, null when unread.
+ */
+export function parseAsked(text: string): boolean | 'cannot' | null {
+  const m = /^\W*([ABC])\b/.exec(text.trim());
+  if (!m) return null;
+  return m[1] === 'C' ? 'cannot' : m[1] === 'A';
 }
 
 /** The sorter's kept system prompt: the same in every state of the chat. */
@@ -406,7 +446,16 @@ export type Decision =
    * memory: the model said the answer is in the owner's saved memories ("memory"), so memory is
    * searched by meaning even when that means swapping the chat model out on a small phone.
    */
-  | { kind: 'answer'; memory?: boolean; care?: CareNoteKind }
+  | {
+      kind: 'answer';
+      memory?: boolean;
+      care?: CareNoteKind;
+      /**
+       * The request asks for something Sidekick can't do (the pick check's C, and no other tool
+       * fits): this honest reply, from the tool's own limits (ToolSpec.limits), is the answer.
+       */
+      cannot?: string;
+    }
   /** news: headlines (news feeds are searched too). */
   | { kind: 'lookup'; news?: boolean; care?: 'warn' }
   /**
@@ -1167,6 +1216,7 @@ export function parseClassify(
 /** The label a bench line is scored by: "answer", "lookup" or "do:<tool>". */
 export function decisionLabel(d: Decision): string {
   if (d.kind === 'answer' && d.care && d.care !== 'warn') return `care:${d.care}`;
+  if (d.kind === 'answer' && d.cannot) return 'cannot';
   return d.kind === 'do' ? `do:${d.tool}` : d.kind;
 }
 
