@@ -1,0 +1,79 @@
+# Latency, 15 Dec 2026 (branch perf/latency-budget-1215)
+
+Problem: on a Pixel 5 a typical request took 35-100 s. The owner's target: the first visible output
+is near-instant (first words of an answer, or the confirmation card for an alarm, reminder or
+message), never a spinner. Long work (research, multi-step tasks, overnight jobs) is not capped: it
+may take as long as it needs, but its first acknowledgement and progress must be quick.
+
+## Design: budget the critical path, not the total
+
+What matters is what stands between the request and its **first visible output**. Passes after it
+(the rest of an answer, a second search round, checks of the finished answer, background facts)
+stream or run after, and are not limited. So:
+
+- `__tests__/latency-passes-test.ts` drives the real pipeline (`assistant.answer` -> `decide` ->
+  `fillTool` -> `runTool` -> chat answer, with the real `llm.ts` over a fake native engine) and
+  counts, per request kind, the model passes before the first output, the tokens each reads, and
+  whether any fixed system prompt is read afresh instead of kept. The fake engine models the phone's
+  kept prompts (LlmEngine `MAX_BASES`, least recently used out) and a Pixel 5's speed (reads 58
+  tokens/s, writes 7, clone 0.15 s), so the estimate fails when a pass or a prompt grows the wait.
+  First output = first streamed word of the answer (that pass counts to its first token only), or
+  the card that asks for a tap (the approval notice).
+- No cap on total passes; no cap on long tasks. The bench gate (below) is on the median case time.
+
+## Where the time went (per request, sequential passes before the first output)
+
+| Request                    | Passes before the first output (in order)            | Before                                                                                        | After                                                                                        |
+| -------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Plain question, empty chat | sorter (kept) > care look > answer                   | care look read its 174-token system prompt fresh each time: about 5.5 s                       | 2.8 s                                                                                        |
+| Follow-up question         | reply check > sorter > care look > answer            | 8 s or more                                                                                   | 4.3 s                                                                                        |
+| Alarm / reminder card      | sorter > "was it asked" check > argument fill > card | the check read a 445-token system prompt fresh (about 8 s), fill read its system prompt fresh | 15.3 s the first request after a start (the two short prompts are read in once), 7.2 s after |
+| Web question               | sorter > check > search words > (search) > answer    | as above plus the same                                                                        | 8.1 s to the first word; "Looking it up online" shows from the start of the search words     |
+
+The big wastes, found by counting tokens through the real pipeline:
+
+1. `askedForPick` (runs on every tool pick) and `secondLook` (runs on every plain answer) had no
+   `cacheSystem`, so the phone read their 445- and 174-token system prompts again on every request:
+   about 8 s and 3 s on a Pixel 5, ahead of the first word or the card. Both are now kept read in
+   after first use (the pattern the sorter and reply pass already use). `ROUTER_SYSTEM` (the
+   argument pass) too (25 tokens, 0.4 s). `MAX_BASES` 5 -> 6 so the chat, sorter, reply pass, both
+   checks and the argument pass do not push each other out.
+2. The sorter's and chat's long prompts were already kept (docs/BENCH.md "Latency").
+
+Not run in parallel on purpose: one chat on one CPU engine runs one pass at a time, so parallel
+passes would only slow the first.
+
+## What is still slow, and next levers (each needs a decide/fill bench round)
+
+- Plain answer 2.8 s: 0.9 s of it is the "if you are not sure, reply LOOKUP" hint, sent with every
+  question's prompt (about 50 tokens); moving it into the kept chat system prompt reads it once.
+  Changes what the chat model sees on every turn: needs the lookup bench.
+- Alarm / reminder card 7 s: the argument fill reads about 210 tokens and writes the JSON (about 6 s
+  at 7 tokens/s). Show the card as soon as the sorter has named the tool and stream the arguments
+  into it (a draft card filled in as it is worked out): UI work in the chat card, not done here.
+  The fill prompt can also be shortened per tool (fill-budget-test holds the sizes).
+- Merging the care look into the sorter's single word would remove a pass (about 0.6 s plain, 0 for
+  tools); bench needed (decide held-out 49/56 must hold).
+
+## Battery, RAM, idle CPU
+
+Nothing runs in the background and nothing is read in ahead of time: the three newly kept prompts are
+read in lazily on the first request that needs them (a one-off 3-8 s on that first request, which the
+test shows as 15.3 s against 7.2 s), not at the app's start, so idle CPU and start-up are unchanged
+(existing idle-CPU and cold-start checks: docs/retest/android-emu-idle-cpu.md, claude-kv-cache.md).
+RAM: a kept prompt costs its KV state, about 16 KB a token on E2B (the sorter's 3,760 tokens are about
+60 MB): the checks add about 10 MB and the argument system under 1 MB; `MAX_BASES` 6 allows one more
+small state. Battery: each request spends less CPU, not more (about 600 tokens fewer read per tool
+request, 175 per plain one). Not measured on a device: see docs/retest/perf-latency-1215.md.
+
+## Benches record time
+
+`bench/llm/timing.py` (called by `bench/llm/run.sh` after every scored bench) reads the `times.json`
+the asker writes per model pass, prints median and p90 per pass and per case (a case's passes run in
+a row, so the sum is the wait for its result; for the decide and fill benches that is the time to the
+decision or the arguments), writes `timing.json` beside the score, and fails when the median case is
+more than 25% slower than `bench/llm/latency-baseline.json`. Time to first output vs total: the decide
+and fill benches stop at the first output; benches that run a whole answer report the total and are
+gated on it only where a single answer is the case. Store a baseline from a CI run with
+`LATENCY_UPDATE=1`; with none stored a bench is only reported. `LATENCY_GATE=0` reports without
+failing (CI runners vary; the gate compares like with like, runs of the same workflow).

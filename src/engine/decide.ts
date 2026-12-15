@@ -109,7 +109,9 @@ export async function askedForPick(
     // One letter.
     maxTokens: 2,
     scratch: true,
-    // Not kept read in: the phone keeps five prompts (LlmEngine MAX_BASES), and this one is short.
+    // Kept read in (a short prompt, a few MB): every tool pick is checked with it, and read afresh
+    // it was ~480 tokens, ~8 s on a Pixel 5, before the argument pass could start.
+    cacheSystem: true,
   });
   return parseAsked(text);
 }
@@ -123,6 +125,9 @@ export async function secondLook(question: string, before?: string) {
     system: CARE_CHECK_SYSTEM,
     maxTokens: 2,
     scratch: true,
+    // Kept read in: this look is asked before every plain answer, and its ~175-token system prompt
+    // read afresh each time was ~3 s of the wait before the first word on a Pixel 5.
+    cacheSystem: true,
   });
   return parseCareCheck(text);
 }

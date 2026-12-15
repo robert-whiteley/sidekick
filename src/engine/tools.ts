@@ -253,8 +253,17 @@ export type RouteContext = {
 };
 
 const defaultAsk = async (prompt: string, system: string, maxTokens: number) =>
-  (await askLlm(prompt, null, () => {}, { system, maxTokens, scratch: true, pass: 'arguments' }))
-    .text;
+  (
+    await askLlm(prompt, null, () => {}, {
+      system,
+      maxTokens,
+      scratch: true,
+      pass: 'arguments',
+      // The argument pass's own system prompt is on the way to every tool's card: kept read in
+      // (25 tokens, ~0.4 s a request); the other short passes here vary, and are not kept.
+      cacheSystem: system === ROUTER_SYSTEM,
+    })
+  ).text;
 
 // Wave 2 tools, loaded on use: each reaches its own native module or the network.
 /* eslint-disable @typescript-eslint/no-require-imports */

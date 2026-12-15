@@ -694,7 +694,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
      * short reply pass's (decide-logic.ts REPLY_SYSTEM). With two, the reply pass was read fresh
      * on every request: about 6 s of the 8 s the sorter took on a Pixel 5 (store build, 29 Nov).
      */
-    private const val MAX_BASES = 5
+    private const val MAX_BASES = 6
     /** How long a new question or an unload waits for the running answer to stop. */
     private const val STOP_WAIT_MS = 60_000L
     /** How long a pass waits for a running side pass (a task step) to end before it stops it. */
