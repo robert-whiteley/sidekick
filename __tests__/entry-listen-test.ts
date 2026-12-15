@@ -33,7 +33,11 @@ describe('entryListenStep', () => {
   test('a stray one-word fragment is never sent, only kept in the field', () => {
     const h = heard('the', 1000, 1000);
     expect(entryListenStep({ heard: h, now: 1000 + 200, engaged: false })).toBe('wait');
-    expect(entryListenStep({ heard: h, now: 1000 + ENTRY_PAUSE_MS, engaged: false })).toBe('keep');
+    // The window stays open (the person may start a few seconds after the key).
+    expect(entryListenStep({ heard: h, now: 1000 + ENTRY_PAUSE_MS, engaged: false })).toBe('wait');
+    expect(entryListenStep({ heard: h, now: 1000 + ENTRY_GIVE_UP_MS, engaged: false })).toBe(
+      'keep',
+    );
   });
   test('a real utterance is sent only after the end-of-speech pause', () => {
     const h = heard('what is the weather', 500, 2500);

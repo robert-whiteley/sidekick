@@ -50,6 +50,28 @@ export type BackgroundKind =
   'facts' | 'followups' | 'names' | 'translate' | 'notes' | 'kind' | 'photos' | 'checks';
 
 /**
+ * Kinds of pass that only build memory nobody is waiting for (facts and their checks, follow-up
+ * suggestions, saved photos' descriptions): they run only while the phone charges (llm.ts
+ * askLlmInBackground), never on the battery. On a Pixel 5 a facts pass whose check was held back
+ * read the same lines again every ~35 s while the app sat idle (336 tokens, 5.8 s each, phone
+ * 15 Dec), and a request that came meanwhile waited for it. Their lines and photos keep their
+ * "not yet read" markers, so nothing is lost: the work is done on the next charge.
+ */
+export const DEFERRABLE_KINDS: ReadonlySet<BackgroundKind> = new Set<BackgroundKind>([
+  'facts',
+  'checks',
+  'followups',
+  'photos',
+]);
+
+/**
+ * Kinds that are a later step of a job already allowed to start (the checks after a facts pass):
+ * not held back for the gap or the share, only for heat. Held back after the gap, the job's first
+ * pass was thrown away and read the same lines again at the next tick, for ever.
+ */
+export const FOLLOW_ON_KINDS: ReadonlySet<BackgroundKind> = new Set<BackgroundKind>(['checks']);
+
+/**
  * The time a kind of pass is expected to take before one has been measured: on the long side
  * (the vc21 hour's longest follow-ups pass took 12.8 s), so a first pass doesn't overshoot.
  */
@@ -123,6 +145,8 @@ export class BackgroundBudget {
   refusal(now: number, level: ThermalLevel, kind?: string): string | null {
     const limit = this.limit(level);
     if (limit <= 0) return `phone ${level}`;
+    // A step of a job already under way: the job was checked as it started.
+    if (kind && FOLLOW_ON_KINDS.has(kind as BackgroundKind)) return null;
     if (now - this.lastEnd < this.gapMs) return 'just ran';
     const used = this.used(now);
     const expected = this.estimate(kind);

@@ -58,6 +58,12 @@ data class GenerateOptions(
   val images: List<String> = emptyList(),
   /** Which step of a request this pass is (sorter, arguments, answer), only to label its log line. */
   val pass: String? = null,
+  /**
+   * With [scratch] (and not [cacheSystem]): [system] is fixed but one of many (a tool's argument
+   * prompt): its read-in state is loaded from disk (KvPersist), or read and saved there, and not
+   * kept in memory, so it never pushes the sorter's or the chat's kept prompt out.
+   */
+  val diskSystem: Boolean = false,
 )
 
 /**
@@ -256,12 +262,13 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     val prepStart = System.nanoTime()
     val keptKind =
       if (opts.scratch) {
-        if (opts.system != null && bases[ChatSeed.key(opts.system, emptyList())]?.isAlive == true) "hit" else "miss"
+        if (opts.system != null && bases[ChatSeed.key(opts.system, emptyList())]?.isAlive == true) "hit" else if (opts.diskSystem) "disk" else "miss"
       } else if (opts.keepHistory && conversation?.isAlive == true) "chat" else "miss"
     val conv =
       try {
         if (opts.scratch) {
-          freshConversation(e, opts.system, keepBase = opts.cacheSystem, thinking = thinking).also { scratch = it }
+          val disk = if (opts.diskSystem && !opts.cacheSystem && thinking == null && opts.system != null) fromDisk(e, opts.system) else null
+          (disk ?: freshConversation(e, opts.system, keepBase = opts.cacheSystem, thinking = thinking, side = true)).also { scratch = it }
         } else if (opts.offRecord) {
           (
             offRecord?.takeIf { opts.keepHistory && it.isAlive && it !== failed }
@@ -426,11 +433,11 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
    * model isn't loaded.
    */
   @Synchronized
-  fun prepare(system: String?, turns: List<ChatTurn> = emptyList()): Boolean {
+  fun prepare(system: String?, turns: List<ChatTurn> = emptyList(), side: Boolean = false): Boolean {
     // Under the engine's lock from the first line: an unload must not close the engine between
     // reading it here and making the conversation on it.
     val e = engine ?: return false
-    baseFor(e, system, ChatSeed.exchanges(turns))
+    baseFor(e, system, ChatSeed.exchanges(turns), side)
     return true
   }
 
@@ -461,25 +468,26 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     keepBase: Boolean = true,
     thinking: ThinkingConfig? = null,
     turns: List<ChatTurn> = emptyList(),
+    side: Boolean = false,
   ): Conversation {
     try {
-      return freshWith(e, system, keepBase, thinking, turns)
+      return freshWith(e, system, keepBase, thinking, turns, side)
     } catch (t: Throwable) {
       if (turns.isEmpty()) throw t
       // Never seen, but a question must not fail for it: the chat starts without its earlier
       // turns (the summary in the system prompt is still there), and the log says so.
       Log.w(TAG, "the chat's ${turns.size} earlier turns could not be restored; starting without them", t)
-      return freshWith(e, system, keepBase, thinking, emptyList())
+      return freshWith(e, system, keepBase, thinking, emptyList(), side)
     }
   }
 
-  private fun freshWith(e: Engine, system: String?, keepBase: Boolean, thinking: ThinkingConfig?, turns: List<ChatTurn>): Conversation {
+  private fun freshWith(e: Engine, system: String?, keepBase: Boolean, thinking: ThinkingConfig?, turns: List<ChatTurn>, side: Boolean): Conversation {
     if (thinking != null) {
       ExperimentalFlags.visualTokenBudget = tuning.visualTokenBudget
       return e.createConversation(conversationConfig(system, prefill = false, thinking = thinking, turns = turns))
     }
     try {
-      if (keepBase || bases[ChatSeed.key(system, turns)]?.isAlive == true) return baseFor(e, system, turns).clone()
+      if (keepBase || bases[ChatSeed.key(system, turns)]?.isAlive == true) return baseFor(e, system, turns, side).clone()
       ExperimentalFlags.visualTokenBudget = tuning.visualTokenBudget
       return e.createConversation(conversationConfig(system, prefill = false, turns = turns))
     } catch (t: Throwable) {
@@ -488,8 +496,13 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     return e.createConversation(conversationConfig(system, prefill = false, turns = turns))
   }
 
+  /**
+   * [side]: [system] is a side pass's fixed prompt (the sorter's, a check's), kept in its own pool
+   * of saved states on disk (KvPersist.Kind): the chat's changing system prompt never pushes one
+   * out.
+   */
   @Synchronized
-  private fun baseFor(e: Engine, system: String?, turns: List<ChatTurn> = emptyList()): Conversation {
+  private fun baseFor(e: Engine, system: String?, turns: List<ChatTurn> = emptyList(), side: Boolean = false): Conversation {
     val want = KeptStart(system, turns)
     val key = want.key
     bases[key]?.let { if (it.isAlive) return it else dropBase(key) }
@@ -503,13 +516,19 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     while (bases.size - freed >= MAX_BASES) dropBase(bases.keys.firstOrNull { it != from?.key } ?: break)
     if (from != null) grow(from, want)?.let { return it }
     while (bases.size >= MAX_BASES) dropBase(bases.keys.first())
+    // A chat that starts again with earlier turns and nothing of it kept (after a start): its system
+    // prompt is loaded from its saved state (or read and saved) and only the turns are read after
+    // it, so the next start loads the system prompt instead of reading it again.
+    if (turns.isNotEmpty()) restoreAndAppend(e, want)?.let { return it }
     ExperimentalFlags.visualTokenBudget = tuning.visualTokenBudget
     readingKey = key
     // Each prompt read in (a cache miss) is logged with its time: the sorter's takes ~30 s on a
     // Pixel 5, and when it is read (at the start, or only for a question) is what a cold first
     // question's time depends on.
     val what = "${system?.length ?: 0} chars${if (turns.isEmpty()) "" else ", ${turns.size} turns"} (${keyTag(key)})"
-    var kv = kvFile(system, turns)
+    var kv = kvFile(system, turns, if (side) KvPersist.Kind.SIDE else KvPersist.Kind.CHAT)
+    val kvBefore = kv?.isFile == true
+    val kvModified = kv?.lastModified() ?: 0L
     Log.i(TAG, "prefill start: $what")
     val start = System.nanoTime()
     try {
@@ -530,8 +549,9 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
         keptKeys += key
         val ms = (System.nanoTime() - start) / 1_000_000
         Log.i(TAG, "prefill done: $what in $ms ms")
-        Perf.log(Perf.baseRead(system?.length ?: 0, turns.size, ms, kv != null))
-        kv?.let { f -> kvDone(f, what, ms) }
+        val saved = KvPersist.outcome(kvBefore, kvModified, kv)
+        Perf.log(Perf.baseRead(system?.length ?: 0, turns.size, ms, saved))
+        kv?.let { f -> kvDone(f, what, ms, saved) }
       }
     } catch (t: Throwable) {
       Log.w(TAG, "prefill failed: $what after ${(System.nanoTime() - start) / 1_000_000} ms", t)
@@ -583,6 +603,71 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     return made
   }
 
+  /**
+   * [want] (a chat's system prompt and earlier turns) made from the chat's saved system prompt:
+   * loaded from its file (or read in and saved, the first time), then only the turns appended
+   * (patch 0003). Null where that can't be done (no saved state on this backend, no append in
+   * this library, a failure): the caller reads it all in as before.
+   */
+  private fun restoreAndAppend(e: Engine, want: KeptStart): Conversation? {
+    if (!appendWorks || want.system == null) return null
+    val kv = kvFile(want.system, emptyList(), KvPersist.Kind.CHAT) ?: return null
+    val kvBefore = kv.isFile
+    val kvModified = kv.lastModified()
+    val what = "${want.system.length} chars, saved system + ${want.turns.size} turns (${keyTag(want.key)})"
+    readingKey = want.key
+    val start = System.nanoTime()
+    var made: Conversation? = null
+    try {
+      ExperimentalFlags.visualTokenBudget = tuning.visualTokenBudget
+      made = e.createConversation(conversationConfig(want.system, prefill = true, kvFile = kv))
+      val saved = KvPersist.outcome(kvBefore, kvModified, kv)
+      made.appendMessages(want.turns.map { if (it.role == ChatSeed.MODEL) Message.model(it.text) else Message.user(it.text) })
+      bases[want.key] = made
+      starts[want.key] = want
+      keptKeys += want.key
+      val ms = (System.nanoTime() - start) / 1_000_000
+      Log.i(TAG, "prefill done: $what in $ms ms (system $saved)")
+      Perf.log(Perf.baseRead(want.system.length, want.turns.size, ms, saved))
+      kvDone(kv, what, ms, saved)
+      return made
+    } catch (t: Throwable) {
+      if (t is LinkageError) appendWorks = false
+      Log.w(TAG, "chat from its saved system prompt failed; reading it all in: $what", t)
+      // A saved state that could not be used is not tried again.
+      if (made == null) runCatching { kv.delete() } else dispose(made, "restored chat")
+      return null
+    } finally {
+      readingKey = null
+    }
+  }
+
+  /**
+   * A new conversation with [system] read in from its saved state on disk (read and saved the first
+   * time), not kept among [bases]. Null where there is no saved state (GPU) or it failed: the
+   * caller starts one as before.
+   */
+  private fun fromDisk(e: Engine, system: String): Conversation? {
+    val kv = kvFile(system, emptyList(), KvPersist.Kind.SIDE) ?: return null
+    val before = kv.isFile
+    val modified = kv.lastModified()
+    val what = "${system.length} chars, on disk (${keyTag(system)})"
+    val start = System.nanoTime()
+    return try {
+      ExperimentalFlags.visualTokenBudget = tuning.visualTokenBudget
+      e.createConversation(conversationConfig(system, prefill = true, kvFile = kv)).also {
+        val ms = (System.nanoTime() - start) / 1_000_000
+        val saved = KvPersist.outcome(before, modified, kv)
+        Perf.log(Perf.baseRead(system.length, 0, ms, saved))
+        kvDone(kv, what, ms, saved)
+      }
+    } catch (t: Throwable) {
+      Log.w(TAG, "saved prompt memory failed; reading the prompt in: $what", t)
+      runCatching { kv.delete() }
+      null
+    }
+  }
+
   /** A short tag for a kept prompt's key in the log, to tell the prompts apart. */
   private fun keyTag(key: String): String = Integer.toHexString(key.hashCode())
 
@@ -606,35 +691,34 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     }
   }
 
-  /** Whether [kvFile] existed when this prompt's read-in started (for [kvDone]'s log line). */
-  @Volatile private var kvFoundAtStart = false
-
   /**
    * The file that keeps what the model remembers of [system] once read in (see [KvPersist]), or null
    * where it cannot: another backend than the CPU, a prompt that comes with earlier turns (those
    * change with every message), or no model. The patched library loads it instead of reading the
    * prompt when it fits, and writes it after reading the prompt otherwise.
    */
-  private fun kvFile(system: String?, turns: List<ChatTurn>): File? {
+  private fun kvFile(system: String?, turns: List<ChatTurn>, kind: KvPersist.Kind): File? {
     if (system == null || turns.isNotEmpty()) return null
     val r = loaded ?: return null
     if (r.backend != KvPersist.BACKEND) return null
     return runCatching {
       val model = File(r.modelPath)
       val dir = File(File(cacheDir).parentFile ?: return null, "kv-state").apply { mkdirs() }
-      val f = KvPersist.file(dir, KvPersist.key(model.name, model.length(), model.lastModified(), r.backend, tuning.maxTokens, system))
-      kvFoundAtStart = f.isFile
-      f
+      KvPersist.file(dir, KvPersist.key(model.name, model.length(), model.lastModified(), r.backend, tuning.maxTokens, system), kind)
     }.onFailure { Log.w(TAG, "saved prompt memory unavailable", it) }.getOrNull()
   }
 
-  /** After a prompt's read-in with [file]: what is on disk now, and the stale files gone. */
-  private fun kvDone(file: File, what: String, ms: Long) {
+  /**
+   * After a prompt's read-in with [file] ([saved]: KvPersist.outcome): it is marked used now (least
+   * recently used out), and the stale files go.
+   */
+  private fun kvDone(file: File, what: String, ms: Long, saved: String) {
     runCatching {
+      KvPersist.touch(file)
       val gone = KvPersist.prune(file.parentFile ?: return, keep = file)
       Log.i(
         TAG,
-        "saved prompt memory: $what ${if (kvFoundAtStart) "loaded" else "saved"} in $ms ms, ${file.length() / 1_000_000} MB" +
+        "saved prompt memory: $what ${if (saved == "restored") "loaded" else saved} in $ms ms, ${file.length() / 1_000_000} MB" +
           if (gone.isEmpty()) "" else ", removed ${gone.size} stale",
       )
     }

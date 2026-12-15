@@ -59,6 +59,13 @@ export type ToolSpec = {
    * test fails for a catalog tool with neither.
    */
   risk?: ToolRisk;
+  /**
+   * The argument pass reads the request before the tool's line ([fillPrompt] as one message), so
+   * nothing of it is kept ([fillAsk]). Set where the fill bench lost cases with the tool's line
+   * read first: the look tool, whose `earlier` and `when` follow the request's tense, missed 19
+   * more cases (496 against 504 of 580, 15 Dec); the other tools together gained.
+   */
+  requestFirst?: boolean;
 };
 
 const s = (desc?: string, required = false): ArgSpec => ({ type: 'string', desc, required });
@@ -917,6 +924,7 @@ export const TOOLS: ToolSpec[] = [
     // which through the arguments; no word list does ("What am I looking at right now?" was
     // taken as a watch, camera on or off).
     name: 'look',
+    requestFirst: true,
     desc: 'say what the camera saw earlier (where I left something, when I last saw it, how many I passed, show me the video); not now',
     kind: 'info',
     args: {
@@ -1530,6 +1538,53 @@ ${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringif
 Tool: ${catalogText([tool])}
 
 Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say.${previous ? ' When the request says "that" or "it", take what it means from the exchange said just before (its subject, or its wording as the message text) and write that out.' : ''} If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
+}
+
+/**
+ * The argument pass as the app asks it: [fillPrompt]'s words, with the tool's line as the system
+ * prompt and the request's part (the time, the exchange before, the request) and how to reply as
+ * the message. The tool's line is the same for every request to that tool, so the phone keeps it
+ * read in (saved to disk, LlmEngine `diskSystem`) and reads only the message (~100 tokens): on a
+ * Pixel 5 the alarm's fill read 316-478 tokens in 3.7-5.1 s before it wrote a word (15 Dec). A
+ * tool whose value list is cut to the request ([narrowedSpec]: help, app_setting) differs per
+ * request: it is asked as one message, as before.
+ */
+export function fillAsk(
+  question: string,
+  now: Date,
+  fullTool: ToolSpec,
+  previous?: { q: string; a: string },
+  recent = '',
+): { system: string; prompt: string; kept: boolean } {
+  if (fullTool.requestFirst || narrowedSpec(fullTool, question) !== fullTool)
+    return {
+      system: ROUTER_SYSTEM,
+      prompt: fillPrompt(question, now, fullTool, previous, recent),
+      kept: false,
+    };
+  return {
+    system: fillSystem(fullTool),
+    prompt: `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
+${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
+
+${fillRule(fullTool, !!previous)}`,
+    kept: true,
+  };
+}
+
+/**
+ * How to reply, after the request as in [fillPrompt]: read before the request (all in the system
+ * prompt), the look tool's arguments came out wrong in 21 more fill-bench cases (491 against 504
+ * of 580, 15 Dec). About 60 tokens, read with each request.
+ */
+function fillRule(tool: ToolSpec, previous: boolean): string {
+  return `Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say.${previous ? ' When the request says "that" or "it", take what it means from the exchange said just before (its subject, or its wording as the message text) and write that out.' : ''} If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
+}
+
+/** The fixed part of [tool]'s argument pass ([fillAsk]): the same for every request to it. */
+export function fillSystem(tool: ToolSpec): string {
+  return `${ROUTER_SYSTEM}
+Tool: ${catalogText([tool])}`;
 }
 
 /**

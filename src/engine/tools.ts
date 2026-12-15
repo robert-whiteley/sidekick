@@ -263,8 +263,12 @@ const defaultAsk = async (
       scratch: true,
       pass: 'arguments',
       // The argument pass's own system prompt is on the way to every tool's card: kept read in
-      // (25 tokens, ~0.4 s a request); the other short passes here vary, and are not kept.
+      // (25 tokens, ~0.4 s a request).
       cacheSystem: system === ROUTER_SYSTEM,
+      // A tool's own argument prompt (fillAsk: the router's line, then the tool's): one of many,
+      // so kept on disk, not in memory, where it would push the sorter's or the chat's out. Read
+      // once per tool; after that only the request and the reply rule are read (~100 tokens, ~1.5 s, not 4-5 s).
+      diskSystem: system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM),
     })
   ).text;
 

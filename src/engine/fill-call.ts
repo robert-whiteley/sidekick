@@ -9,7 +9,7 @@
 import { STAND_IN_ERROR, WHEN_ERROR } from './clarify-logic';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
-  fillPrompt,
+  fillAsk,
   fillRetryPrompt,
   fillTokens,
   parseFillReply,
@@ -73,7 +73,9 @@ export async function fillCall(
   if (!Object.keys(spec.args).length) return { offered: [tool], tool, args: {}, ms: 0 };
   const t0 = Date.now();
   const ask = ctx.ask;
-  const prompt = fillPrompt(question, ctx.now ?? new Date(), spec, ctx.previous, ctx.recent);
+  // The tool's own argument prompt as the system prompt (kept read in per tool on the phone:
+  // tools.ts diskSystem), the request's part as the message (fillAsk).
+  const asked = fillAsk(question, ctx.now ?? new Date(), spec, ctx.previous, ctx.recent);
   type Try = {
     reply: string;
     none?: boolean;
@@ -81,10 +83,10 @@ export async function fillCall(
     args?: Record<string, unknown>;
     error?: string;
   };
-  const tryOnce = async (p: string): Promise<Try> => {
+  const tryOnce = async (p: string, system = ROUTER_SYSTEM): Promise<Try> => {
     const reply = await ask(
       p,
-      ROUTER_SYSTEM,
+      system,
       fillTokens(tool),
       ctx.onArgs ? (t) => ctx.onArgs?.(partialArgs(t)) : undefined,
     ).catch(() => '');
@@ -105,7 +107,7 @@ export async function fillCall(
       ? { reply, args: repairArgs(tool, question, v.args, ctx.now ?? new Date()) }
       : { reply, error: v.error, args: call.args };
   };
-  let r = await tryOnce(prompt);
+  let r = await tryOnce(asked.prompt, asked.system);
   // A subject that is only "it" with no exchange before it to say what: not asked again, the
   // tool asks the user (clarify-logic.ts).
   const nothingBefore = !ctx.previous && !ctx.recent;
