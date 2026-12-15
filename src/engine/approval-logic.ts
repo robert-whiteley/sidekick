@@ -11,8 +11,8 @@
  *   call, share sheet);
  * - delete: deletes something (an event, a contact, a note, a file).
  *
- * "Ask before using other apps" (a setting, on by default) decides only device and app, and
- * only for a tool that has a target app; a read never asks. send and delete are always confirmed: the setting never
+ * "Ask before using other apps" (a setting, on by default) decides only read, device and app, and
+ * only for a tool that has a target app. send and delete are always confirmed: the setting never
  * turns that off. Pure; the state and the card are approvals.ts. Tested in
  * __tests__/approval-test.ts.
  */
@@ -282,7 +282,6 @@ export type GateInput = {
  * - a call that creates or changes something kept (`propose`) asks every time as a proposal, also
  *   with the setting off, unless this request was allowed or a routine runs it;
  * - a tool with no target app is Sidekick's own and runs;
- * - a read runs: the person asked for that value, so the asking is the approval;
  * - the rest ask while the setting is on, unless already allowed for this request.
  */
 export function gateFor(r: ToolRisk, o: GateInput): Gate {
@@ -292,10 +291,6 @@ export function gateFor(r: ToolRisk, o: GateInput): Gate {
   // confirmed when it was made) is running.
   if (r.propose) return o.routine || o.grantedForRequest ? 'run' : 'ask';
   if (r.app === null) return 'run';
-  // A read answers the question the person just asked: the asking is the approval, so no card
-  // stands between them and the value (blind round 14 Dec, f-001: reads of the calendar or the
-  // phone's state waited for an OK). The setting keeps its say over what acts on other apps.
-  if (r.risk === 'read') return 'run';
   if (!o.askBeforeApps || o.grantedForRequest || o.routine) return 'run';
   return 'ask';
 }

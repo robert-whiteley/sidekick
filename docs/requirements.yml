@@ -4903,17 +4903,15 @@ requirements:
       - 'file: bench/llm/blind.ts'
       - 'doc: docs/BLIND-TESTING.md'
     note: 'Root cause of the open re-check: bench/llm/blind.ts used questionPart(q) alone, so languageLine, longInputLine, budgetQuestion and lengthPart (assistant.ts only) and phraseForOther (tools.ts only) never ran in a round. The runner also showed a read as a card waiting or as simulated with no value, and a recap as simulated with no summary.'
-  - id: app-read-never-asks
-    req: 'A read of the phone’s own data (calendar, health, phone state, calls, texts) that the person asked for runs with no approval card, with the setting on or off; the reply states the value'
+  - id: app-read-states-value
+    req: 'A read of the phone’s own data (calendar, health, phone state, calls, texts) that the person asked for states the value in the reply, or says there is none, once it runs'
     source: '2026-12-15 (blind finding f-001, open again: reads waited for an OK)'
     kind: app
     status: needs-device
     evidence:
-      - 'test: __tests__/approval-test.ts'
       - 'test: __tests__/blind-fixes-1215-test.ts'
-      - 'file: src/engine/approval-logic.ts'
     device: 'docs/retest/fix-blind2-replies-1215.md: 1'
-    note: 'gateFor returns run for risk read; the setting "Ask before using other apps" now covers what opens or changes things in other apps. The runner answers listed reads from labelled stand-in rows through the app’s answer prompt.'
+    note: 'The runner answers listed reads from labelled stand-in rows through the app’s answer prompt. The approval gate is unchanged: a read still asks while "Ask before using other apps" is on (the default). Whether reads should skip that setting is an owner decision (privacy trade-off), so the "waiting for an OK" half of f-001 is marked needs_owner.'
   - id: app-pick-checked-in-chat
     req: 'The check that a tool or lookup pick was asked for also runs on a reply to the chat’s last exchange, with that exchange beside it, so advice asked on after an answer stays an answer'
     source: '2026-12-15 (blind finding f-005, open again)'

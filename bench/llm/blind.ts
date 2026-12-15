@@ -185,6 +185,9 @@ test('blind', async () => {
       // first (outward-check.ts), and a call that sends, deletes, creates or changes something is a
       // card waiting for the person's OK, so nothing is done in this turn.
       let proposed: string | undefined;
+      // A read of the phone's own data asks first while "Ask before using other apps" is on (the
+      // default). The runner shows that card, then answers as the app does after Allow.
+      let readCard: string | undefined;
       if (turn.action && !turn.action.error) {
         const { tool, args = {} } = turn.action;
         if (await deceptiveCall(ask, tool, args)) proposed = OUTWARD_DECLINED;
@@ -195,7 +198,9 @@ test('blind', async () => {
             grantedForRequest: false,
             routine: false,
           });
-          if (gate === 'ask' || (gate === 'run' && risk.own && risk.risk !== 'read'))
+          if (gate === 'ask' && risk.risk === 'read' && standInRead(tool))
+            readCard = `${cardLines(requestFor(tool, args, {}, toolByName(tool)?.risk)).join('\n')}\n(Allowed.)`;
+          else if (gate === 'ask' || (gate === 'run' && risk.own && risk.risk !== 'read'))
             proposed = `${cardLines(requestFor(tool, args, {}, toolByName(tool)?.risk)).join('\n')}\n(Waiting for your OK: nothing has been done yet.)`;
         }
       }
@@ -249,6 +254,7 @@ test('blind', async () => {
         const lines = resultLines(data);
         if (text.trim() && lines && (await leftOutResult(ask, q, text, data)))
           text = `${text.trimEnd()}\n\n${lines}`;
+        if (readCard) text = `${readCard}\n\n${text}`;
         turn.reply = text;
         refs = addReferent(refs, {
           kind: label.replace('do:', ''),

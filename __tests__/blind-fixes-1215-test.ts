@@ -55,21 +55,15 @@ describe('the runner and the app share one answer tail', () => {
   });
 });
 
-describe('a read never waits for an OK (f-001)', () => {
-  it('every tool whose risk is read runs with the setting on', () => {
-    for (const tool of [
-      'calendar',
-      'phone_info',
-      'health',
-      'calls',
-      'texts',
-      'clipboard',
-      'location',
-    ])
-      expect([tool, gateFor(riskOf(tool), on)]).toEqual([tool, 'run']);
+describe('a read keeps the setting (f-001 is an owner decision)', () => {
+  it('a read of another app asks while the setting is on, as before', () => {
+    for (const tool of ['calendar', 'phone_info', 'health', 'calls'])
+      expect([tool, gateFor(riskOf(tool), on)]).toEqual([tool, 'ask']);
   });
-  it('a change in another app still asks', () => {
-    expect(gateFor({ risk: 'app', app: 'Calendar' }, on)).toBe('ask');
+  it('the runner shows the card, then the value as after Allow', () => {
+    const src = readFileSync('bench/llm/blind.ts', 'utf8');
+    expect(src).toMatch(/readCard/);
+    expect(src).toMatch(/\(Allowed\.\)/);
   });
 });
 
