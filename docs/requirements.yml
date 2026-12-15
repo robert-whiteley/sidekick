@@ -5009,7 +5009,7 @@ requirements:
       - 'file: src/engine/long-input.ts'
       - 'file: src/engine/decide.ts'
     device: 'docs/retest/fix-blind3-replies-1215.md: 4'
-    note: 'Decide bench case b3-list, expect scenario edge-long-list-read.'
+    note: "Decide bench case b3-list, expect scenario edge-long-list-read. The pick check gets ASKED_LONG_LINE before a long message (a list of what the person has to do is not a request to keep it). The expect bench now budgets the question as the app does, and ask.py falls back to the Conversation when the kept session's prefill fails (shard 2 crashed in round 3 on main too)."
   - id: app-advice-concrete
     req: 'A request for help with an everyday problem is answered with the likely cause, numbered concrete steps and a worked example where it explains, and no tool proposal (a place lookup, directions) it did not ask for'
     source: '2026-12-16 (blind findings f-003 and f-005, open after #543)'
