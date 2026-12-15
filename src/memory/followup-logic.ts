@@ -268,6 +268,7 @@ function timeOfDay(s: string): { h: number; m: number } | null {
   if (/\bmidnight\b/.test(s)) return { h: 23, m: 59 };
   const part = Object.keys(PART_OF_DAY).find((p) => new RegExp(`\\b${p}\\b`).test(s));
   const pm = /\b(afternoon|evening|tonight|night)\b/.test(s);
+  const am = /\bmorning\b/.test(s) && !pm;
 
   let h = -1;
   let m = 0;
@@ -281,6 +282,15 @@ function timeOfDay(s: string): { h: number; m: number } | null {
     [h, m, mer] = [+r[1], +r[2], r[3]];
   } else if ((r = /\b(\d{1,2}) ?(am|pm|a m|p m|o'?clock)\b/.exec(s))) {
     [h, mer] = [+r[1], r[2]];
+  } else if (
+    (r =
+      /\b(\d{1,2}) (?:(?:in the|at the|this|at) )?(?:morning|afternoon|evening|tonight|night)\b/.exec(
+        s,
+      ))
+  ) {
+    // A bare hour named with its part of the day ("6 tonight", "9 in the morning"): that hour,
+    // not the part of day's stand-in hour.
+    h = +r[1];
   } else if ((r = /\b(?:at|by|from|around) (\d{1,2}|[a-z]+)\b/.exec(s))) {
     const n = num(r[1]);
     if (!Number.isNaN(n) && n >= 0 && n <= 23) h = n;
@@ -290,7 +300,10 @@ function timeOfDay(s: string): { h: number; m: number } | null {
   const meridiem = mer?.replace(' ', '');
   if (meridiem === 'pm' && h < 12) h += 12;
   else if (meridiem === 'am' && h === 12) h = 0;
-  else if (meridiem !== 'am' && meridiem !== 'pm' && h < 12 && h >= 1 && (h <= 6 || pm)) h += 12;
+  else if (meridiem !== 'am' && meridiem !== 'pm' && h < 12 && h >= 1) {
+    // "at 6 in the morning" is 06:00; an evening, afternoon or night qualifier makes it pm.
+    if (!am && (h <= 6 || pm)) h += 12;
+  }
   return { h, m };
 }
 

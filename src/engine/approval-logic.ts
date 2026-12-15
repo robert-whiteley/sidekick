@@ -385,7 +385,9 @@ function shownValue(key: string, v: unknown, now: Date): string {
   return due && due.toLowerCase() !== raw.trim().toLowerCase() ? `${raw} (${due})` : raw;
 }
 
-const SKIP_ARGS = new Set(['do', 'at', 'to', 'name', 'app']);
+const SKIP_ARGS = new Set(['do', 'at', 'app']);
+/** Shown as the card's recipient line when the tool sends; on any other card they are content. */
+const RECIPIENT_ARGS = new Set(['to', 'name']);
 
 /**
  * The card for a tool call, from the call's own arguments only. [extra] carries what the tool's
@@ -411,7 +413,14 @@ export function requestFor(
       .filter(Boolean)
       .join('\n') ||
       Object.entries(args)
-        .filter(([k, v]) => !SKIP_ARGS.has(k) && v !== '' && v !== undefined && v !== null)
+        .filter(
+          ([k, v]) =>
+            !SKIP_ARGS.has(k) &&
+            !(RECIPIENT_ARGS.has(k) && (r.risk === 'send' || recipients.includes(String(v)))) &&
+            v !== '' &&
+            v !== undefined &&
+            v !== null,
+        )
         .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${shownValue(k, v, now)}`)
         .join('\n'));
   const doing = str('do');
@@ -422,6 +431,7 @@ export function requestFor(
     action:
       extra.action ??
       (r.propose ? (PROPOSAL_ACTION[`${tool}:${doing}`] ?? PROPOSAL_ACTION[tool]) : undefined) ??
+      CALL_ACTION[`${tool}:${doing}`] ??
       `${tool.replace(/_/g, ' ')}${doing ? ` (${doing})` : ''}`,
     recipients,
     content: clip(text, CONTENT_MAX),
@@ -429,6 +439,12 @@ export function requestFor(
     ...(r.propose ? { propose: true } : {}),
   };
 }
+
+/** Names what a call really does where the tool's own name misleads (notifications, not messages). */
+const CALL_ACTION: Record<string, string> = {
+  'missed:clear': 'Clear notifications',
+  'missed:snooze': 'Snooze notifications',
+};
 
 /** What a proposal card says it will do, for the tools that propose. */
 const PROPOSAL_ACTION: Record<string, string> = {
