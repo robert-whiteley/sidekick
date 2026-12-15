@@ -14,9 +14,27 @@ export type Repeat =
   | 'yearly';
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const DAY_NAME = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i;
 
-/** The repeat words in [q] and the rule, or null. */
-export function parseRepeat(q: string): { repeat: Repeat; words: string } | null {
+/**
+ * A repeat as said: a rule, or 'weekly' when the words say "every week" and name no day (the day
+ * is then the first time's own: `onDayOf`).
+ */
+export type SaidRepeat = Repeat | 'weekly';
+
+/** The rule for [r] with a first time at [at]: "every week" repeats on that day of the week. */
+export function onDayOf(r: SaidRepeat, at: number): Repeat {
+  return r === 'weekly' ? `weekly:${new Date(at).getDay()}` : r;
+}
+
+/**
+ * The repeat words in [q] and the rule, or null. "Every week" (also "weekly", "once a week") is
+ * weekly on the day the request names, wherever it names it ("every week on Thursday", "Thursday
+ * at 6, weekly"), or with no day named on the first time's day; never every weekday (blind round
+ * 14 Dec: a weekly reminder came out as weekdays, starting on the wrong day). Monday to Friday and
+ * working days are weekdays.
+ */
+export function parseRepeat(q: string): { repeat: SaidRepeat; words: string } | null {
   let m: RegExpExecArray | null;
   if (
     (m = /\b(every (single )?day|each day|daily|every morning|every evening|every night)\b/i.exec(
@@ -24,13 +42,21 @@ export function parseRepeat(q: string): { repeat: Repeat; words: string } | null
     ))
   )
     return { repeat: 'daily', words: m[0] };
-  if ((m = /\b(every (week ?day)|on weekdays|weekdays|each weekday)\b/i.exec(q)))
+  if (
+    (m =
+      /\b(every (week ?day)|on weekdays|weekdays|each weekday|(?:every|each|on) (?:work(?:ing)? ?days?|business days?)|(?:from )?monday (?:to|through|thru|till|until|-|–) friday)\b/i.exec(
+        q,
+      ))
+  )
     return { repeat: 'weekdays', words: m[0] };
   if (
     (m = /\b(?:every|each) (sunday|monday|tuesday|wednesday|thursday|friday|saturday)s?\b/i.exec(
       q,
     )) ||
-    (m = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)s\b/i.exec(q))
+    (m =
+      /\b(?:(?:every week|each week|once a week|weekly),? )?(?:on )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)s\b/i.exec(
+        q,
+      ))
   )
     return { repeat: `weekly:${DAYS.indexOf(m[1].toLowerCase())}`, words: m[0] };
   if (
@@ -45,7 +71,12 @@ export function parseRepeat(q: string): { repeat: Repeat; words: string } | null
     return { repeat: 'monthly', words: m[0] };
   if ((m = /\b(every year|each year|yearly|annually)\b/i.exec(q)))
     return { repeat: 'yearly', words: m[0] };
-  if ((m = /\b(every week|weekly)\b/i.exec(q))) return null; // needs a day: handled as a one-off
+  if ((m = /\b(every single week|every week|each week|once a week|weekly)\b/i.exec(q))) {
+    const day = DAY_NAME.exec(q);
+    return day
+      ? { repeat: `weekly:${DAYS.indexOf(day[1].toLowerCase())}`, words: m[0] }
+      : { repeat: 'weekly', words: m[0] };
+  }
   return null;
 }
 

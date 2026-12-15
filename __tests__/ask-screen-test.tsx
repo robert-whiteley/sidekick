@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
+import { handOffPage } from '@/engine/browser-handoff';
 import { offerNewChat } from '@/engine/new-chat';
 
 import { continueAfter, resetContinue } from '@/engine/continue-request';
@@ -858,6 +859,41 @@ test('with a file attached the request is still sorted: a setting is changed, no
   await fireEvent.press(screen.getByLabelText('Send'));
   expect(await screen.findByText('The file says hello.')).toBeTruthy();
   expect(mockShared.mock.calls[0][1]).toBe('what does it say?');
+});
+
+test('a page opened in the search window is answered straight away, with its question, no Send', async () => {
+  mockShared.mockReset();
+  mockShared.mockResolvedValue({ text: 'Otters live about twelve years.', ms: 1 });
+  mockAnswer.mockImplementation(async () => ({
+    text: '',
+    usedPhoto: null,
+    sources: [],
+    ms: 0,
+    ttftMs: 0,
+    notTool: true,
+  }));
+  mockFile.next = {
+    kind: 'page',
+    name: 'Otter',
+    at: 3,
+    url: 'https://en.wikipedia.org/wiki/Otter',
+    text: 'Otters live about twelve years.',
+  };
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await act(async () =>
+    handOffPage({
+      url: 'https://en.wikipedia.org/wiki/Otter',
+      title: 'Otter',
+      text: 'Otters live about twelve years.',
+      question: 'How long do otters live?',
+    }),
+  );
+  expect(await screen.findByText('Otters live about twelve years.')).toBeTruthy();
+  expect(mockAnswer.mock.calls[0][0]).toBe('How long do otters live?');
+  expect(mockAnswer.mock.calls[0][3]).toMatchObject({ attached: true });
+  expect(mockShared.mock.calls[0][0]).toMatchObject({ kind: 'page', url: expect.any(String) });
+  expect(mockShared.mock.calls[0][1]).toBe('How long do otters live?');
 });
 
 test('an offline answer the model says needed the web gets the browser link', async () => {

@@ -1371,7 +1371,7 @@ flow_screens_large() {
     settings/pictures settings/privacy settings/routines settings/camera settings/advanced
     settings/backup settings/connections settings/connections/mail settings/connections/smart-home settings/connections/none
     settings/screen settings/knowledge-packs settings/language-packs tasks about about/privacy
-    about/licences storage memory whats-new erase captions interpret notes/none note/none person/none onboarding)
+    about/licences storage memory whats-new erase captions interpret notes/none note/none person/none onboarding browser)
   A shell wm size 720x1440 >/dev/null
   A shell wm density 320 >/dev/null
   for f in 1.3 2.0; do

@@ -108,6 +108,12 @@ const YOGA_CARD = {
   yes: 'Delete',
   no: 'Cancel',
 };
+const ALARM_CARD = {
+  text: 'Set an alarm in Sidekick\ntime: 6:45 tomorrow',
+  question: 'wake me at 6:45',
+  yes: 'OK',
+  no: 'Cancel',
+};
 const JO_CARD = {
   text: 'Delete Jo Park from your contacts?',
   question: 'delete Jo Park',
@@ -117,8 +123,8 @@ const JO_CARD = {
 
 export const CARD_SYSTEM =
   'A card on a phone waits for a tap on one of its two buttons. Say which button the reply ' +
-  'chooses, in any language: A or B. C if it chooses neither and asks for something else. ' +
-  'One letter.\n\n' +
+  'chooses, in any language: A or B. C if it chooses neither and asks for something else, or ' +
+  'changes what the card says. One letter.\n\n' +
   (
     [
       [NOTES_CARD, 'go on then', 'A'],
@@ -131,6 +137,10 @@ export const CARD_SYSTEM =
       // Another of the same kind: once the pass said yes to "Delete Sam Lee from my contacts"
       // with the card about another contact (decide bench, 2 Dec).
       [JO_CARD, 'Delete Max Wu from my contacts', 'C'],
+      // A proposal written past (approvals.ts lapseApproval): giving it up is its Cancel, a change
+      // to it is a new request (blind round 14 Dec, f-002).
+      [ALARM_CARD, 'nah, not bothered', 'B'],
+      [ALARM_CARD, 'set it for 7:15 then', 'C'],
     ] as const
   )
     .map(([c, r, x]) => `${cardCase(c, r)}\n${x}`)
@@ -398,7 +408,7 @@ export type Decision =
    */
   | { kind: 'answer'; memory?: boolean; care?: CareNoteKind }
   /** news: headlines (news feeds are searched too). */
-  | { kind: 'lookup'; news?: boolean }
+  | { kind: 'lookup'; news?: boolean; care?: 'warn' }
   /**
    * previous: the chat's last exchange, when the model said the request is a follow-up to it
    * ("send that to Sarah as well"): the tool's arguments are filled with it.

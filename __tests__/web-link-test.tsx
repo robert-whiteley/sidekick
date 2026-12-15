@@ -5,6 +5,7 @@ import { LIGHT } from '@/features/ask/theme';
 import { sourceMeta, SourcesChip } from '@/features/ask/SourcesChip';
 import { OnlineBadge, onlineLabel, WebSearchLink } from '@/features/ask/WebLookupUi';
 
+jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
 jest.mock('expo-network', () => ({ useNetworkState: () => ({}), getNetworkStateAsync: jest.fn() }));
 jest.mock('@/memory/store', () => ({ listSpeakers: jest.fn(async () => []) }));
 jest.mock('@/engine/settings', () => ({
@@ -19,7 +20,7 @@ jest.mock('@/engine/llm', () => ({
   ensureLlm: jest.fn(),
 }));
 
-describe('Search the web in your browser', () => {
+describe('Search the web', () => {
   test('uses the lookup’s words without asking again', async () => {
     const getQuery = jest.fn(async () => 'other');
     const open = jest.fn(async () => {});
@@ -31,9 +32,12 @@ describe('Search the web in your browser', () => {
         open={open}
       />,
     );
-    await act(async () => fireEvent.press(screen.getByText('Search the web in your browser')));
+    await act(async () => fireEvent.press(screen.getByText('Search the web')));
     expect(getQuery).not.toHaveBeenCalled();
-    expect(open).toHaveBeenCalledWith('https://www.google.com/search?q=COP31%20outcome');
+    expect(open).toHaveBeenCalledWith(
+      'https://www.google.com/search?q=COP31%20outcome',
+      'What happened at COP31?',
+    );
   });
 
   test('no lookup ran: words are worked out on tap', async () => {
@@ -43,14 +47,17 @@ describe('Search the web in your browser', () => {
       <WebSearchLink question="Why does Sam's cat purr?" getQuery={getQuery} open={open} />,
     );
     expect(getQuery).not.toHaveBeenCalled(); // nothing computed (or sent) before the tap
-    await act(async () => fireEvent.press(screen.getByText('Search the web in your browser')));
+    await act(async () => fireEvent.press(screen.getByText('Search the web')));
     expect(getQuery).toHaveBeenCalledWith("Why does Sam's cat purr?");
-    expect(open).toHaveBeenCalledWith('https://www.google.com/search?q=cat%20purring%20reasons');
+    expect(open).toHaveBeenCalledWith(
+      'https://www.google.com/search?q=cat%20purring%20reasons',
+      "Why does Sam's cat purr?",
+    );
   });
 
   test('no question: no link', async () => {
     await render(<WebSearchLink question="" />);
-    expect(screen.queryByText('Search the web in your browser')).toBeNull();
+    expect(screen.queryByText('Search the web')).toBeNull();
   });
 
   test('sources are one small chip, closed until tapped', async () => {

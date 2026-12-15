@@ -124,7 +124,7 @@ tools carry the rest (G15, G17, G19b, G19c pass; reasoning 7/24 on the emulator,
 
 ## Search quality: reading the web in the app (13 Dec 2026, branch claude/search-quality-1213)
 
-What changed: DuckDuckGo html, then lite, with operators, region, date filter, page 2 and polite limits
+What changed (the DuckDuckGo html and lite pages were removed on 15 Dec 2026, ADR 16; this table is history): DuckDuckGo html, then lite, with operators, region, date filter, page 2 and polite limits
 (`docs/research/integrations-strategy.md`, section "DuckDuckGo, read from its own pages"); result pages read on
 the phone through the shared-link reader with robots.txt, bot-page refusal and table rows; deep research
 reads results about the subject first, takes figure passages, labels estimates apart, and a failure says what
@@ -4526,3 +4526,24 @@ scam or false premise (a note: warn or correct first); the runner drops a declin
 shows the time its words read as; time words the reader cannot read are asked again in English; a repeat the
 request states wins; a recipient nobody named in a new chat is asked; a card not tapped when the person
 writes again lapses. Bench numbers are in the pull request.
+
+## Blind fixes 3, 15 Dec 2026 (branch fix/blind3-actions, PR 557)
+
+Findings f-002, f-006, f-014, f-018 (and the theme tallies f-017, f-019) of round 2026-12-14, still open on the
+confirm run 49523287468. Classes, no word lists; all new cases made up. What changed is in the PR and in
+`docs/requirements.yml` (`app-weekly-repeat-1215`, `app-card-written-past-1215`, `app-warn-reaches-lookups-1215`,
+`app-split-parts-fewer-passes-1215`, `proc-blind-runner-forecast-1215`).
+
+| Bench  | main baseline            | this branch (ba4e499)                                                                                                                                                           |
+| ------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| decide | 253/289 (held out 49/56) | 257/289 (tune 210/233, held out 47/56); same on two runs (0190717, ba4e499)                                                                                                     |
+| fill   | 508/577                  | 507/580 after the retry (506 first try)                                                                                                                                         |
+| expect | 145/177 (held out 24/31) | not scored: shard 2 crashed in round 3 (`litert_lm_session_run_prefill failed`) on both runs (49539291822, 49542788253), as main 30d6d54 did on 49522758675; shards 1 and 3 ran |
+| multi  | 45/53 and 46/53 (14 Dec) | 47/53 (compound 24/29, single 23/24)                                                                                                                                            |
+
+New decide cases: "with a card waiting" gains six proposal-card cases (27/31 with them; the take-backs "forget it",
+"nah leave it" and "ok" right, "scrap that, I will do it myself" read as something else, and a change of time went
+to time_in instead of a yes after the card pass learnt that a change is C); "warn look" 5/9 on both runs: the look
+fires on the three scams and stays quiet on the three ordinary questions, but says B for a hot charger, a gas heater
+in a closed room and a false premise, before and after naming those classes in its D line. The card pass prompt grew
+from 1,145 to 1,465 characters (read only while a card waits or just lapsed); the sorter prompt is unchanged.

@@ -21,7 +21,7 @@ const ALLOWED = [
   'src/web/net.ts', // The one request wrapper: no cookies, no referrer, the app-only User-Agent
   'src/web/page.ts', // Reads the links the user shared or pasted (those addresses only)
   'src/web/render.ts', // A page the user gave that needs JavaScript, shown off screen on the phone
-  'src/web/research.ts', // Online lookup (off by default): research reads result pages
+  'src/web/research.ts', // Online lookup (off by default): research reads the pages it found
   'src/web/weather.ts', // Online lookup (off by default)
   'src/integrations/home-assistant.ts', // Smart home (off by default): the user's own box, see USER_HOST
   'src/integrations/google.ts', // Google connections the user signs in to

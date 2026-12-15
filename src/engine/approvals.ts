@@ -25,6 +25,8 @@ import {
   cardActions,
   cardLines,
   alwaysConfirm,
+  draftRequest,
+  mustAsk,
   canAlwaysAllow,
   gateFor,
   type Payload,
@@ -84,6 +86,23 @@ const audit = (r: ApprovalRequest, d: Decision, routine: boolean) => {
 let seq = 0;
 let grantedForRequest = false;
 let waiting = 0;
+/** The request being answered, as asked (the card pass reads it with the card). */
+let asked: string | null = null;
+
+/** A card on screen now, or one that lapsed a moment ago, as the card pass reads it. */
+export type ApprovalCard = {
+  text: string;
+  question: string | null;
+  yes: string;
+  no: string;
+  at: number;
+};
+/** The latest card waiting for a tap, and how to settle it without one. */
+let shown: (ApprovalCard & { key: string; settle: (d: Decision) => void }) | null = null;
+/** A card taken away because the person wrote again, read by the next message's card pass. */
+let lapsed: (ApprovalCard & { until: number }) | null = null;
+/** How long a lapsed card's words are read with the next message. */
+export const LAPSED_MS = 2 * 60_000;
 
 /**
  * A card is up and waits for the user's tap. The answer's stall clock (answer-watch.ts) does not
@@ -94,13 +113,18 @@ export const approvalWaiting = (): boolean => waiting > 0;
 const userNamed = new Set<string>();
 
 /** A request starts: nothing is allowed yet, and these attachments are the ones the user gave. */
-export function beginApprovalRequest(attached: (string | null | undefined)[] = []) {
+export function beginApprovalRequest(
+  attached: (string | null | undefined)[] = [],
+  question: string | null = null,
+) {
   grantedForRequest = false;
+  asked = question;
   userNamed.clear();
   for (const a of attached) if (a) userNamed.add(a);
 }
 export function endApprovalRequest() {
   grantedForRequest = false;
+  asked = null;
   userNamed.clear();
 }
 /** The user named this file in the request (attached it, or asked for the one just found). */
@@ -112,6 +136,7 @@ export function requestApproval(
   req: ApprovalRequest,
   routine = false,
   now = Date.now(),
+  group?: string,
 ): Promise<Decision> {
   const key = `approval:${++seq}`;
   const always = alwaysConfirm(req.risk);
@@ -125,6 +150,7 @@ export function requestApproval(
       if (settled) return;
       settled = true;
       waiting--;
+      if (shown?.key === key) shown = null;
       if (timer) clearTimeout(timer);
       stop?.();
       if (d === 'allowed-request') grantedForRequest = true;
@@ -133,13 +159,28 @@ export function requestApproval(
       resolve(d);
     };
     waiting++;
+    const text = taskTagged(cardLines(req).join('\n'));
+    const actions = cardActions(req);
+    shown = {
+      key,
+      text,
+      question: asked,
+      yes: actions[0].label,
+      no: actions.at(-1)!.label,
+      at: now,
+      settle: (d) => {
+        notices.dismiss(key);
+        done(d);
+      },
+    };
     notices.post(
       {
         key,
         kind: 'decision',
-        text: taskTagged(cardLines(req).join('\n')),
+        text,
         approval: req,
-        actions: cardActions(req),
+        ...(group ? { group } : {}),
+        actions,
         armAt: always ? now + APPROVE_ARM_MS : undefined,
         expiresAt: now + APPROVE_EXPIRES_MS,
       },
@@ -160,6 +201,56 @@ export function requestApproval(
     });
     timer = setTimeout(() => notices.expire(), APPROVE_EXPIRES_MS + 20);
   });
+}
+
+/**
+ * The person wrote again while a card waited for their tap: the card is taken away and nothing is
+ * done (as Cancel), so the new message is answered now instead of waiting behind the card. Its
+ * words are kept a short while for the next message's card pass (decide.ts cardAnswer), so a
+ * "cancel that" is this card's Cancel and is never sorted as a new request (blind round 14 Dec:
+ * a cancel after a proposal was read as a calendar delete, built from the abandoned request).
+ * True when a card was waiting.
+ */
+export function lapseApproval(now = Date.now()): boolean {
+  if (!shown) return false;
+  const { settle, key: _key, ...card } = shown;
+  shown = null;
+  lapsed = { ...card, until: now + LAPSED_MS };
+  settle('denied');
+  return true;
+}
+
+/** The card the next message may be answering: the one waiting, or one that just lapsed. */
+export function approvalCard(now = Date.now()): ApprovalCard | null {
+  if (lapsed && now >= lapsed.until) lapsed = null;
+  const c = shown ?? lapsed;
+  return c ? { text: c.text, question: c.question, yes: c.yes, no: c.no, at: c.at } : null;
+}
+
+/** Said when a "yes" in words answers an approval card: only a tap allows (module header). */
+export const TAP_TO_ALLOW = 'Tap the button on the card to go ahead: a yes in words doesn’t do it.';
+/** Said when a "yes" answers a card that lapsed when the person wrote again. */
+export const LAPSED_YES =
+  'That card closed when you wrote again, so nothing was done. Ask again and tap the button on the new card.';
+export const LAPSED_NO = 'Cancelled. Nothing was done.';
+/** The request's reply when its card was cancelled, or lapsed when the person wrote again. */
+export const DENIED_TEXT = 'Okay, I didn’t do that.';
+
+/**
+ * The card pass's yes or no for an approval card (the waiting one, or one that just lapsed): no
+ * cancels it; yes never allows (only a tap does) and says so. Null when there is none.
+ */
+export function answerApproval(yes: boolean, now = Date.now()): string | null {
+  if (lapsed && now >= lapsed.until) lapsed = null;
+  if (shown) {
+    if (yes) return TAP_TO_ALLOW;
+    shown.settle('denied');
+    shown = null;
+    return LAPSED_NO;
+  }
+  if (!lapsed) return null;
+  lapsed = null;
+  return yes ? LAPSED_YES : LAPSED_NO;
 }
 
 /** What a tool's handler will use that the arguments alone don't show: the found file to share. */
@@ -196,6 +287,57 @@ async function extraFor(tool: string, args: Record<string, unknown>) {
   return {};
 }
 
+/** A card shown the moment the tool is picked, filled in as its arguments are written. */
+export type DraftCard = {
+  tool: string;
+  /** Pass to runTool (ctx.draftGroup): the real card takes this one's place. */
+  group: string;
+  update: (known: Record<string, unknown>) => void;
+  /** Takes the draft off the screen if nothing replaced it (the call failed or needed no card). */
+  end: () => void;
+};
+
+let draftSeq = 0;
+
+/**
+ * The card for [tool] as far as the sorter's pick goes, shown at once: the tool's own words and
+ * its required arguments, if it has any, as pending ("what: …"), filled as they are written (update). Only for a
+ * call that always asks (a send, a delete, a proposal) ; null otherwise.
+ * No tap works on it: the real card (requestApproval, same group) replaces it with the buttons.
+ */
+export function postDraftCard(
+  tool: string,
+  required: string[],
+  ctx: { routine?: boolean } = {},
+): DraftCard | null {
+  const risk = riskOf(tool);
+  if (ctx.routine || !mustAsk(risk) || risk.own) return null;
+  const n = ++draftSeq;
+  const key = `draft:${n}`;
+  const group = key;
+  let shown = 0;
+  const show = (known: Record<string, unknown>) =>
+    notices.post({
+      key,
+      group,
+      kind: 'decision',
+      // A newer draft of the same card is never held back as a repeat.
+      severity: ++shown,
+      draft: true,
+      approval: draftRequest(tool, required, known),
+      text: cardLines(draftRequest(tool, required, known)).join('\n'),
+    });
+  show({});
+  return {
+    tool,
+    group,
+    update: (known) => {
+      if (notices.all.some((x) => x.key === key)) show(known);
+    },
+    end: () => notices.dismiss(key),
+  };
+}
+
 export type GateResult =
   { ok: true; request: ApprovalRequest | null } | { ok: false; text: string };
 
@@ -206,7 +348,7 @@ export type GateResult =
 export async function gateTool(
   tool: string,
   args: Record<string, unknown>,
-  ctx: { routine?: boolean },
+  ctx: { routine?: boolean; draftGroup?: string },
   declared?: ToolRisk,
 ): Promise<GateResult> {
   const r = riskOf(tool, args, declared);
@@ -226,11 +368,11 @@ export async function gateTool(
   const extra = await extraFor(tool, args);
   for (const a of extra.attachments ?? []) nameAttachment(a.uri);
   const req = requestFor(tool, args, extra, declared);
-  const d = await requestApproval(req, routine);
+  const d = await requestApproval(req, routine, Date.now(), ctx.draftGroup);
   if (d !== 'denied' && d !== 'expired') return { ok: true, request: req };
   return {
     ok: false,
-    text: d === 'denied' ? 'Okay, I didn’t do that.' : 'No answer, so I didn’t do that.',
+    text: d === 'denied' ? DENIED_TEXT : 'No answer, so I didn’t do that.',
   };
 }
 

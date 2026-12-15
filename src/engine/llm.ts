@@ -442,10 +442,18 @@ export async function askLlm(
   // The answer was stopped: the steps it would still take (routing, filling a tool, the lookup's
   // second pass) get nothing, so no action runs and nothing more is written after Stop.
   if (stopping && !background) return { text: '', stats: NO_STATS };
+  const loadAt = Date.now();
   await ensureLlm();
+  const loadMs = Date.now() - loadAt;
   const queuedAt = Date.now();
   return queue.run(background, async () => {
     const queuedMs = Date.now() - queuedAt;
+    // Waits the phone's own per-pass line (SidekickPerf) cannot see: the model loading for this
+    // pass, and the queue behind another pass. Numbers only.
+    if (loadMs > 200 || queuedMs > 200)
+      console.log(
+        `[perf] pass=${opts?.pass ?? (opts?.scratch ? 'side' : 'answer')} waited for model load ${loadMs} ms, queue ${queuedMs} ms${background ? ' (background)' : ''}`,
+      );
     // Dropped while it waited in the queue: it gives the model up unread.
     if (pass && pass.drops !== backgroundDrops) throw new BackgroundCancelled();
     // Checked again right before it starts: its caller asked when it queued, but passes queued

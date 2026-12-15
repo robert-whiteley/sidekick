@@ -16,12 +16,15 @@
  * Scored per group; rows that need hardware or the UI are in the matrix with their evidence.
  */
 import { aboutAppPart, type GuideState } from '@/engine/app-guide';
+import { careNoteAt } from '@/engine/care-logic';
+import { isContextFull } from '@/engine/conversation';
 import { decideRequest } from '@/engine/decide';
 import { withLensOffer } from '@/engine/photo-where-logic';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
 import { photoNotePrompt, SET_PHOTOS_SYSTEM, setPhotosPrompt } from '@/engine/many-inputs-logic';
-import { NOTHING_KEPT, questionPart, systemPrompt, VIEW_ANSWER_LINE } from '@/engine/prompts';
+import { NOTHING_KEPT, systemPrompt, VIEW_ANSWER_LINE } from '@/engine/prompts';
+import { answerNotes, questionLineOf } from '@/engine/answer-tail';
 import { memoryContext } from '@/engine/prompt-budget';
 import { actionGist, noActionNote } from '@/engine/undo-logic';
 import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
@@ -238,9 +241,19 @@ test('expect', async () => {
           label = 'answer';
         } else args = g.args;
       }
+      // Online lookup off (the app's default): a lookup is answered on the phone first.
+      const offlineLookup = !!t.offline && label === 'lookup';
+      // The second look's note goes with the answer where the app puts it (care-logic.ts).
+      const care =
+        d.decision.kind === 'answer' || d.decision.kind === 'lookup' ? d.decision.care : undefined;
       if (label.startsWith('do:') && label !== 'do:help' && label !== 'do:screen_text') {
         // filled above
-      } else if (label === 'answer' || label === 'do:help' || label === 'do:screen_text') {
+      } else if (
+        label === 'answer' ||
+        offlineLookup ||
+        label === 'do:help' ||
+        label === 'do:screen_text'
+      ) {
         const sys = systemPrompt('android');
         const memory = d.decision.kind === 'answer' && !!d.decision.memory;
         if (att?.kind === 'sheet') {
@@ -269,7 +282,7 @@ test('expect', async () => {
           const notes = t.facts?.length ? memoryContext([], t.facts, 0, question) : '';
           const nothing = memory && !t.facts?.length ? NOTHING_KEPT : '';
           const about = label === 'do:help' ? aboutAppPart(STATE, 'both') : '';
-          const prompt = `${noActionNote(refs, Date.now() + 5, false)}${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE : ''}${questionPart(question, NOW, !!t.heard)}`;
+          const prompt = `${careNoteAt(care, 'lead')}${noActionNote(refs, Date.now() + 5, false)}${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE : ''}${careNoteAt(care, 'last')}${answerNotes(question)}${questionLineOf(question, NOW, !!t.heard)}`;
           text = await ask(
             prompt,
             sys,
@@ -321,7 +334,23 @@ test('expect', async () => {
     rp.run = run;
     const rows: Row[] = [];
     for (const s of SCORED) {
-      const r = await runScenario(s);
+      let r: Row;
+      try {
+        r = await runScenario(s);
+      } catch (e) {
+        // A pass the app did not recover from (it asks again leaner only where it has a retry):
+        // the scenario misses, the bench goes on.
+        if (!isContextFull(e)) throw e;
+        r = {
+          id: s.id,
+          group: s.group,
+          title: s.title,
+          miss: ['context full'],
+          got: [],
+          sorted: [],
+          text: [],
+        };
+      }
       if (rp.done(s.id)) rows.push(r);
     }
     runs.push(rows);

@@ -6,7 +6,7 @@
 import { dateLocale, t, tx } from '@/i18n';
 import { captureForFollowups } from './capture-logic';
 import { askedPart } from './search-logic';
-import { nextOccurrence, parseRepeat, type Repeat } from './repeat-logic';
+import { nextOccurrence, onDayOf, parseRepeat, type Repeat } from './repeat-logic';
 
 export type FollowupKind = 'todo' | 'event' | 'reminder';
 export type FollowupStatus = 'suggested' | 'approved' | 'done' | 'dismissed';
@@ -268,6 +268,7 @@ function timeOfDay(s: string): { h: number; m: number } | null {
   if (/\bmidnight\b/.test(s)) return { h: 23, m: 59 };
   const part = Object.keys(PART_OF_DAY).find((p) => new RegExp(`\\b${p}\\b`).test(s));
   const pm = /\b(afternoon|evening|tonight|night)\b/.test(s);
+  const am = /\bmorning\b/.test(s) && !pm;
 
   let h = -1;
   let m = 0;
@@ -281,6 +282,15 @@ function timeOfDay(s: string): { h: number; m: number } | null {
     [h, m, mer] = [+r[1], +r[2], r[3]];
   } else if ((r = /\b(\d{1,2}) ?(am|pm|a m|p m|o'?clock)\b/.exec(s))) {
     [h, mer] = [+r[1], r[2]];
+  } else if (
+    (r =
+      /\b(\d{1,2}) (?:(?:in the|at the|this|at) )?(?:morning|afternoon|evening|tonight|night)\b/.exec(
+        s,
+      ))
+  ) {
+    // A bare hour named with its part of the day ("6 tonight", "9 in the morning"): that hour,
+    // not the part of day's stand-in hour.
+    h = +r[1];
   } else if ((r = /\b(?:at|by|from|around) (\d{1,2}|[a-z]+)\b/.exec(s))) {
     const n = num(r[1]);
     if (!Number.isNaN(n) && n >= 0 && n <= 23) h = n;
@@ -290,7 +300,10 @@ function timeOfDay(s: string): { h: number; m: number } | null {
   const meridiem = mer?.replace(' ', '');
   if (meridiem === 'pm' && h < 12) h += 12;
   else if (meridiem === 'am' && h === 12) h = 0;
-  else if (meridiem !== 'am' && meridiem !== 'pm' && h < 12 && h >= 1 && (h <= 6 || pm)) h += 12;
+  else if (meridiem !== 'am' && meridiem !== 'pm' && h < 12 && h >= 1) {
+    // "at 6 in the morning" is 06:00; an evening, afternoon or night qualifier makes it pm.
+    if (!am && (h <= 6 || pm)) h += 12;
+  }
   return { h, m };
 }
 
@@ -631,9 +644,12 @@ export function parseReminderRequest(
   if (rep) {
     // A repeating reminder always has a time of day (default 9:00).
     const t = when && !when.allDay ? when.at : new Date(now).setHours(DEFAULT_HOUR, 0, 0, 0);
-    const dueAt = nextOccurrence(rep.repeat, t, now.getTime() - 1);
+    // "Every week" with no day: on the day of the first time (a day said, else today).
+    const first = when ? when.at : t;
+    const repeat = onDayOf(rep.repeat, first);
+    const dueAt = nextOccurrence(repeat, t, now.getTime() - 1);
     const words = [rep.words.trim(), whenText].filter(Boolean).join(' ');
-    return { kind: 'reminder', title, dueAt, allDay: false, whenText: words, repeat: rep.repeat };
+    return { kind: 'reminder', title, dueAt, allDay: false, whenText: words, repeat };
   }
   if (!when) return { kind: 'todo', title, dueAt: null, allDay: false, whenText: '' };
   return { kind: 'reminder', title, dueAt: when.at, allDay: when.allDay, whenText };

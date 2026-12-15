@@ -89,8 +89,7 @@ export function planPrompt(topic: string, now: Date): string {
     'per likely candidate, and one for a reference list or table that holds them all ("list of ' +
     'tallest buildings"); a comparison, each thing and its numbers. Plain keywords. Optional ' +
     'in a query: "when:y" (past year; also d, w, m) when the request is time-bound ("latest", ' +
-    '"this year"), site:gov or site:org for official figures, "de: Christkindlesmarkt" for a ' +
-    'non-English place.\nReply with JSON only: {"shape":"list","n":5,' +
+    '"this year"), "de: Christkindlesmarkt" for a non-English place.\nReply with JSON only: {"shape":"list","n":5,' +
     '"subject":"<what is listed>","measure":"<what it is ranked by>","queries":["...","..."]}' +
     `\nRequest: ${topic.trim()}`
   );
