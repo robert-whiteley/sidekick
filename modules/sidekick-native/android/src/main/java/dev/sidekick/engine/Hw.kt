@@ -56,9 +56,13 @@ object Perf {
   /** `load backend=cpu init=4115ms fellBack=0`. */
   fun load(backend: String, initMs: Long, fellBack: Int): String = "load backend=$backend init=${initMs}ms fellBack=$fellBack"
 
-  /** A system prompt read in (a kept-prompt miss), [ms] long. */
-  fun baseRead(chars: Int, turns: Int, ms: Long, fromFile: Boolean): String =
-    "base read chars=$chars turns=$turns ms=$ms savedMemory=$fromFile"
+  /**
+   * A system prompt read in as a kept base (a kept-prompt miss), [ms] long. [savedMemory]:
+   * "restored" (loaded from its saved state instead of read), "saved" (read and written for the
+   * next start) or "none" (no file: GPU, or a prompt with turns).
+   */
+  fun baseRead(chars: Int, turns: Int, ms: Long, savedMemory: String): String =
+    "base read chars=$chars turns=$turns ms=$ms savedMemory=$savedMemory"
 
   /**
    * A chat's history grown from a kept start ([fromTurns] turns already in) by reading only
