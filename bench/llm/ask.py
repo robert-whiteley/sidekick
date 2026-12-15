@@ -44,6 +44,9 @@ import collections, ctypes, json, os, re, statistics, sys, time
 
 import litert_lm
 
+# What replay.ts reads as the runtime's "context window is full" (its CONTEXT_FULL).
+CONTEXT_FULL = '\u0001context-window-full'
+
 model, d = sys.argv[1], sys.argv[2]
 runs = int(sys.argv[sys.argv.index('--runs') + 1]) if '--runs' in sys.argv else 1
 greedy = '--greedy' in sys.argv
@@ -241,12 +244,17 @@ for n, it in enumerate(items):
             try:
                 reply = ask_fast(it) if prefill else None
             except RuntimeError:
-                # Which prompt overflowed the window, for the log (the run still stops).
+                # The prompt did not fit beside the system prompt (the runtime says no more than
+                # "prefill failed"). Kept as the reply, as the phone's runtime error is: replay.ts
+                # turns it into the app's own context-full error, and the app asks again leaner
+                # (decide.ts: the next sort level), as it does on a phone.
                 print(f"prefill failed for {it['id']}: system {len(it['system'] or '')} chars, "
                       f"prompt {len(it['prompt'])} chars, {len(it.get('history') or [])} turns", flush=True)
-                raise
-            fast += reply is not None
-            out.append(ask_conversation(it) if reply is None else reply)
+                reply, full = CONTEXT_FULL, True
+            else:
+                full = False
+            fast += reply is not None and not full
+            out.append(reply if full else ask_conversation(it) if reply is None else reply)
             # Seconds only (the lookup bench's time per case); the token counts are the photos'.
             timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': 0, 'decode': 0}
         times.append(time.time() - t0)

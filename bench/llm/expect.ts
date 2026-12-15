@@ -16,6 +16,7 @@
  * Scored per group; rows that need hardware or the UI are in the matrix with their evidence.
  */
 import { aboutAppPart, type GuideState } from '@/engine/app-guide';
+import { isContextFull } from '@/engine/conversation';
 import { decideRequest } from '@/engine/decide';
 import { withLensOffer } from '@/engine/photo-where-logic';
 import { decisionLabel } from '@/engine/decide-logic';
@@ -322,7 +323,23 @@ test('expect', async () => {
     rp.run = run;
     const rows: Row[] = [];
     for (const s of SCORED) {
-      const r = await runScenario(s);
+      let r: Row;
+      try {
+        r = await runScenario(s);
+      } catch (e) {
+        // A pass the app did not recover from (it asks again leaner only where it has a retry):
+        // the scenario misses, the bench goes on.
+        if (!isContextFull(e)) throw e;
+        r = {
+          id: s.id,
+          group: s.group,
+          title: s.title,
+          miss: ['context full'],
+          got: [],
+          sorted: [],
+          text: [],
+        };
+      }
       if (rp.done(s.id)) rows.push(r);
     }
     runs.push(rows);

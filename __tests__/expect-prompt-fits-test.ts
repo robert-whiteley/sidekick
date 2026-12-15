@@ -4,14 +4,16 @@
  * (answer-tail.ts cuts it to a budget): the runner's prefill overflowed the 4,096-token window
  * ("litert_lm_session_run_prefill failed", expect shard 2, round 3) and no run could be scored.
  */
-import { readFileSync } from 'fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { answerNotes, questionLineOf } from '@/engine/answer-tail';
-import { tokensOf, WINDOW_TOKENS } from '@/engine/conversation';
+import { isContextFull, tokensOf, WINDOW_TOKENS } from '@/engine/conversation';
 import { systemPrompt } from '@/engine/prompts';
 
 import { LONG_TEXT } from '../bench/answers/expect-scenarios';
+import { CONTEXT_FULL, Replay } from '../bench/llm/replay';
 
 const question = `${LONG_TEXT}\n\nWhat was the final decision?`;
 
@@ -29,4 +31,24 @@ test('the expect runner builds its answer prompt the way the app does', () => {
   const src = readFileSync(join(__dirname, '../bench/llm/expect.ts'), 'utf8');
   expect(src).toContain('questionLineOf(');
   expect(src).not.toMatch(/\bquestionPart\(/);
+});
+
+describe('a prompt that did not fit the window in the runner', () => {
+  test('ask.py and replay.ts agree on the marker', () => {
+    const py = readFileSync(join(__dirname, '../bench/llm/ask.py'), 'utf8');
+    expect(py).toContain(`CONTEXT_FULL = '\\u0001context-window-full'`);
+    expect(CONTEXT_FULL).toBe('\u0001context-window-full');
+  });
+
+  test('replay hands the app the runtime error it recovers from, then the next reply', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'replay-'));
+    writeFileSync(
+      join(dir, 'replies.json'),
+      JSON.stringify({ 'a#0': CONTEXT_FULL, 'a#1': 'word' }),
+    );
+    const ask = new Replay(dir, undefined).ask('a');
+    const e = await ask('p', 's', 6).catch((x: unknown) => x);
+    expect(isContextFull(e)).toBe(true);
+    expect(await ask('p2', 's', 6)).toBe('word');
+  });
 });

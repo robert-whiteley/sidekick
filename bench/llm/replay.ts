@@ -51,6 +51,9 @@ export const benchDir = () => {
 const readJson = <T>(file: string, empty: T): T =>
   existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as T) : empty;
 
+/** ask.py's reply for a prompt that did not fit the window (its CONTEXT_FULL). */
+export const CONTEXT_FULL = '\u0001context-window-full';
+
 export class Replay {
   readonly replies: Record<string, string | string[]>;
   /** Per prompt id, when ask.py wrote them (the vision bench). */
@@ -96,7 +99,13 @@ export class Replay {
       this.counts.set(item, n + 1);
       const key = `${item}#${n}`;
       const r = this.replies[key];
-      if (r !== undefined) return Array.isArray(r) ? (r[this.run] ?? r[0]) : r;
+      if (r !== undefined) {
+        const text = Array.isArray(r) ? (r[this.run] ?? r[0]) : r;
+        // What the runtime says on a phone: the app's code reads it (isContextFull) and asks again.
+        if (text === CONTEXT_FULL)
+          throw new Error('Not enough space left in the context window for the input');
+        return text;
+      }
       // Another part's case: not asked here (and nothing is scored in a part).
       if (!inPart(item, this.part)) return '';
       if (!this.waiting.has(item)) {
