@@ -14,7 +14,14 @@ import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
 import { codePromptLine } from './codes-logic';
-import { claimsSave, fixArithmetic, NO_ANSWER, NOT_SAVED, resultLines } from './answer-check';
+import {
+  claimsSave,
+  fixArithmetic,
+  neverBlank,
+  NO_ANSWER,
+  NOT_SAVED,
+  resultLines,
+} from './answer-check';
 import { leftOutResult } from './data-answer';
 import { forgetMeetingVoices, voicesToName } from './meeting-voices';
 import { answerRecap } from './recap';
@@ -2810,7 +2817,7 @@ async function answerRequest(
   let { text } = looked;
   // Nothing written (emulator h2h: blank answers): once more in a fresh scratch turn, then say so
   // plainly. Never a blank or a stale answer.
-  if (!text.trim() && !answerStopped() && !looked.offline && !looked.offAsked) {
+  if (!text.trim() && !answerStopped() && !looked.offAsked) {
     console.log('[ask] empty answer, asking once more');
     text = await askLlm(questionLine, image, onText, {
       system: answerSystem(),
@@ -2893,6 +2900,13 @@ async function answerRequest(
       ttftMs: stats.ttftMs,
       waitingOnline: true,
     };
+  // Whatever path got here (memory, offline, an Approve card that was not offered), an answer is
+  // never blank: the user is told plainly, not shown an empty bubble.
+  const filled = neverBlank(text, answerStopped());
+  if (filled !== text) {
+    text = filled;
+    onText(text);
+  }
   // Needed the internet but there was none: kept and answered once back online.
   if (looked.offline && !opts?.forceLookup && !offRecord && !answerStopped()) {
     text = `${text}\n\n${queueOnline('lookup', question)}`;
