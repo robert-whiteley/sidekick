@@ -29,6 +29,8 @@ import {
   pickedLine,
   parseClassify,
   photoEditNotPicture,
+  screenNotCamera,
+  NOT_FOR_SCREENSHOT,
   switchNotReminder,
   oneOffStateIsSetting,
   catchUpIsNotifications,
@@ -246,6 +248,10 @@ export async function decideRequest(
       }
     }
   };
+  // The phone's screen can be read with no screenshot (the accessibility service is on), and
+  // whether a camera is open now, not only a view kept from it.
+  const screenReadable = !!opts.device?.screen && !opts.photo;
+  const cameraLive = !!(opts.device?.cameraLive ?? opts.device?.cameraOn);
   const sortPrompt = (
     previous: { q: string; a: string } | undefined,
     heard: Heard | undefined,
@@ -270,6 +276,8 @@ export async function decideRequest(
       // settings_by_voice and delete_confirm, from 8 Dec on). A "that" with no exchange before it
       // (the chat idle for long) is read with the list, as there is no reply pass then.
       lvl.recent && (!opts.previous || previous) ? opts.recent : undefined,
+      screenReadable,
+      cameraLive,
     );
   const sortWith = async (
     previous: { q: string; a: string } | undefined,
@@ -411,6 +419,25 @@ export async function decideRequest(
     r.reply = `${r.reply} > convert`;
   }
   r.decision = photoEditNotPicture(r.decision, question, !!opts.photo);
+  r.decision = screenNotCamera(r.decision, { screenReadable, cameraLive, follow });
+  // A screenshot from the assist key is the screen the question was asked over: a pick of photo
+  // editing or notes stands only when the message asks for it (the model judges, as above), else
+  // the question is about what the screen shows.
+  if (
+    opts.photo &&
+    opts.device?.screen &&
+    !follow &&
+    !r.several &&
+    r.decision.kind === 'do' &&
+    NOT_FOR_SCREENSHOT.has(r.decision.tool) &&
+    now.some((t) => t.name === 'screen_text')
+  ) {
+    const asked = await askedForPick(question, r.decision).catch(() => null);
+    if (asked === false) {
+      r.reply = `${r.reply} > screen_text`;
+      r.decision = { kind: 'do', tool: 'screen_text' };
+    }
+  }
   r.decision = switchNotReminder(r.decision, question);
   if (now.some((t) => t.name === 'phone_setting'))
     r.decision = oneOffStateIsSetting(r.decision, question);

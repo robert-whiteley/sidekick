@@ -1209,6 +1209,45 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
     ['do:translate', 'answer'],
     { device: screen, photo: true },
   ],
+  // Screen or camera (Pixel 5, 15 Dec): the accessibility service reads the phone's screen with
+  // no screenshot, and a question about what the phone shows is screen_text, not the camera.
+  // Made up. The camera cases keep the live camera's own picks.
+  [
+    'scr-what',
+    'What is on the phone screen right now?',
+    ['do:screen_text'],
+    { device: { screen: true } },
+  ],
+  ['scr-summ', 'Summarise this page for me', ['do:screen_text'], { device: { screen: true } }],
+  [
+    'scr-says',
+    'What does the message on my screen say?',
+    ['do:screen_text'],
+    { device: { screen: true } },
+  ],
+  [
+    'scr-kept-view',
+    'Read me what is shown here',
+    ['do:screen_text'],
+    { device: { screen: true, cameraOn: true, cameraLive: false } },
+  ],
+  [
+    'scr-cam-live',
+    'What does the sign in front of me say?',
+    ['do:look'],
+    { device: { screen: true, cameraOn: true, cameraLive: true } },
+  ],
+  // A screenshot from the assist key, asked about: not edited or noted unless asked.
+  ['shot-ask', 'What does this say?', ['do:screen_text'], { device: screen, photo: true }],
+  [
+    'shot-sum',
+    'Give me the gist of this',
+    ['do:screen_text', 'answer'],
+    { device: screen, photo: true },
+  ],
+  ['shot-who', 'Who is this from?', ['do:screen_text', 'answer'], { device: screen, photo: true }],
+  ['shot-crop', 'Crop this to the top half', ['do:edit_photo'], { device: screen, photo: true }],
+  ['shot-keep', 'Keep this for later', ['do:note'], { device: screen, photo: true }],
 ];
 
 // Made up, after the phone (vc18): a confirmation card waits ("Delete 1 reminder…?") and the
