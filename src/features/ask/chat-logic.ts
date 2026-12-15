@@ -368,7 +368,7 @@ export const DICTATION_IDLE_MS = 30_000;
 export const DICTATION_NO_WORDS_MS = 15_000;
 
 /** What can open a dictation: only a person's own action (a press of the mic, a screen reader's activate). */
-export type DictationTrigger = 'mic-press' | 'mic-activate';
+export type DictationTrigger = 'mic-press' | 'mic-activate' | 'assist-entry';
 
 /** Whether a dictation has been quiet long enough to end. */
 export function dictationIdle(o: {

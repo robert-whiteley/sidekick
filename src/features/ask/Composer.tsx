@@ -140,6 +140,7 @@ export function Composer({
   theme,
   value,
   onChange,
+  onFieldFocus,
   placeholder,
   onSend,
   answering,
@@ -162,6 +163,8 @@ export function Composer({
   theme: ChatTheme;
   value: string;
   onChange: (t: string) => void;
+  /** The field took focus (a tap into it). */
+  onFieldFocus?: () => void;
   placeholder: string;
   onSend: () => void;
   answering: boolean;
@@ -231,6 +234,7 @@ export function Composer({
             style={[styles.input, { color: theme.text }, grow.style]}
             value={value}
             onChangeText={onChange}
+            onFocus={onFieldFocus}
             onContentSizeChange={grow.onContentSizeChange}
             scrollEnabled={grow.scrollEnabled}
             placeholder={placeholder}
