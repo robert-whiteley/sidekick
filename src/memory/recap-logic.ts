@@ -199,6 +199,25 @@ export const RECAP_POINTER =
   'A recap tells what Sidekick saw, heard or was asked, so switch Listen or the live camera on to have more next time, or name a longer stretch such as this week.';
 
 /**
+ * The pointer after a span of a week or more: a longer stretch is not what the person is missing
+ * (a recap of "this week" was told to name a longer stretch such as this week: blind round 14
+ * Dec, f-016).
+ */
+export const RECAP_POINTER_LONG =
+  'A recap tells what Sidekick saw, heard or was asked, so switch Listen or the live camera on to have more next time.';
+
+/**
+ * Whether a span named for a recap is already the week or longer: it starts on or before this
+ * week's Monday, or holds two days or more. Then a longer stretch is not suggested.
+ */
+export function weekOrLonger(span: { from: number; to: number }, now: number): boolean {
+  const monday = new Date(now);
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  return span.from <= monday.getTime() || span.to - span.from >= 2 * 86_400_000;
+}
+
+/**
  * What a recap says when the span asked for holds nothing (blind round 14 Dec, f-016): plainly that
  * nothing was kept from it, then the nearest stretch that has something ([nearest]: when the
  * closest kept moment was, null when nothing is kept at all) as the one to ask for, then how to
@@ -209,14 +228,17 @@ export function emptyRecapText(
   about: string,
   nearest: number | null,
   now: number,
+  /** The span asked for, when one was named. */
+  span?: { from: number; to: number },
 ): string {
+  const pointer = span && weekOrLonger(span, now) ? RECAP_POINTER_LONG : RECAP_POINTER;
   // A label with its own word for when ("on Saturday", "since 09:00") keeps it.
   const lead = `Nothing was kept${about} ${/^(on|from|since) /.test(label) ? label : `from ${label}`}.`;
-  if (nearest == null) return `${lead} ${RECAP_POINTER}`;
+  if (nearest == null) return `${lead} ${pointer}`;
   const day = new Date(nearest);
   day.setHours(0, 0, 0, 0);
   const near = spanLabel(day.getTime(), Math.min(day.getTime() + 86_400_000, now), now);
-  return `${lead} The nearest I have is ${near}: ask for a recap of that. ${RECAP_POINTER}`;
+  return `${lead} The nearest I have is ${near}: ask for a recap of that. ${pointer}`;
 }
 
 /** How a span is said in the answer's first line ("since 14:10", "on Tuesday 17 Nov"). */
@@ -229,10 +251,12 @@ export function spanLabel(from: number, to: number, now: number): string {
     const d = new Date(t);
     return d.getHours() === 0 && d.getMinutes() === 0;
   };
+  const date = (t: number) =>
+    new Date(t).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+  // From the start of an earlier day up to now ("this week", "since Monday"): since that day.
+  if (midnight(from) && from < d0.getTime() && to >= now - 60_000) return `since ${date(from)}`;
   if (midnight(from) && midnight(to) && to > from) {
     if (from === d0.getTime()) return 'today';
-    const date = (t: number) =>
-      new Date(t).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
     const last = to - 3_600_000; // within the last day, whatever the clock change
     return new Date(from).toDateString() === new Date(last).toDateString()
       ? `on ${date(from)}`

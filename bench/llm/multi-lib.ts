@@ -132,7 +132,7 @@ export async function fillList(ask: Ask, q: string, tool: string): Promise<Got[]
 
 /**
  * One part as the app would run it: sorted, then filled. [how] says what a later part gets of
- * the part before it: 'reply' the app's way (the reply pass decides, decideRequest), 'always'
+ * the part before it: 'reply' the app's way (sorted alone, the part before given to the arguments), 'always'
  * the sorter and the arguments both, 'fill' only the arguments. [setCurrent] names the case for
  * the mocked askLlm behind decideRequest.
  */
@@ -148,10 +148,11 @@ export async function part(
   let label: string;
   let fillPrev = prev;
   if (how === 'reply' || !prev) {
+    // As the app does (assistant.ts): a part is sorted alone, with no pass on whether it replies
+    // to the part before (the split pass wrote it whole); the part before goes to its arguments.
     setCurrent(id);
-    const r = await decideRequest(text, { ...(prev ? { previous: prev } : {}), part: true });
+    const r = await decideRequest(text, { part: true });
     label = decisionLabel(r.decision).replace('do:look_now', 'do:look');
-    fillPrev = r.decision.kind === 'do' ? r.decision.previous : undefined;
   } else {
     const reply = await ask(decidePrompt(text, how === 'always' ? prev : undefined), SORTER, 5);
     label = decisionLabel(parseClassify(reply, TOOLS));

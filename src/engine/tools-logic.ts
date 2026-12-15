@@ -15,6 +15,7 @@ import { ATTACH_CHOICES } from '@/integrations/share-logic';
 import { isWholeInstruction, WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import { isStandInSubject, STAND_IN_ERROR, timeUnread, WHEN_ERROR } from './clarify-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
+import { parseTimeRangeRules } from '@/memory/time-range';
 import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
 import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-logic';
@@ -1737,6 +1738,7 @@ export function repairArgs(
   tool: string,
   question: string,
   args: Record<string, unknown>,
+  now?: Date,
 ): Record<string, unknown> {
   if (tool === 'look' && args.earlier === undefined)
     return { ...args, earlier: defaultEarlier(args, question) };
@@ -1745,10 +1747,63 @@ export function repairArgs(
   // request has one; with none stated in words they read, the model's stands.
   if (tool === 'reminder') {
     const said = parseRepeat(question)?.repeat;
-    if (said && said.split(':')[0] !== args.repeat) return { ...args, repeat: said.split(':')[0] };
+    if (!said) return args;
+    const [rule, day] = said.split(':');
+    const out: Record<string, unknown> = { ...args, repeat: rule };
+    // A weekly rule on a named day: the day goes with the time words, which are all the reminder
+    // reader gets of it (reminderRequest). Left out ("every Thursday at 7" filled as when "7pm"),
+    // the rule repeated on the first time's day, today (blind round 14 Dec, f-002: a weekly
+    // reminder started on the wrong day).
+    if (rule === 'weekly' && day !== undefined) out.when = withWeekday(str(out.when), +day);
+    return out;
+  }
+  // A read over a span: the span the request's own words name, when the time reader reads one,
+  // is the span, whatever the model wrote ("this week" came back as today alone, so the recap
+  // read one day and asked for the week the person had named: blind round 14 Dec, f-016). Never
+  // on a tool that acts, as spanOf.
+  const spec = toolByName(tool);
+  if (now && spec && spec.kind !== 'action' && spec.args.from?.type === 'datetime') {
+    const said = parseTimeRangeRules(question, now);
+    // Past spans only: a read has nothing from the future.
+    if (said && said.to > said.from && said.from < now.getTime()) {
+      const to = Math.min(said.to, now.getTime());
+      if (args.from !== said.from || args.to !== to) return { ...args, from: said.from, to };
+    }
   }
   return args;
 }
+
+const WEEKDAY_NAMES = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+
+/**
+ * Time words [when] with the weekday [day] (0 = Sunday) as their day: kept when they name it
+ * already, the day put in front of the time otherwise, and a day they name that is another one
+ * ("tomorrow at 7" for every Thursday) given way to it. The time of day stays as written.
+ */
+export function withWeekday(when: string, day: number): string {
+  const name = WEEKDAY_NAMES[day];
+  const named = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)s?\b/i.exec(when);
+  if (named?.[1].toLowerCase() === name.toLowerCase()) return when;
+  const rest = when
+    .replace(
+      /\b(?:on |next |this |every )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)s?\b/gi,
+      ' ',
+    )
+    .replace(/\b(?:today|tomorrow|tonight)\b/gi, (w) => (/tonight/i.test(w) ? 'evening' : ' '))
+    .replace(/\s+/g, ' ')
+    .trim();
+  return rest ? `${name} ${rest}` : name;
+}
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /**
  * Time words the reader cannot read (left in the person's language), or a translation's text that

@@ -26,20 +26,10 @@ import { navigateOffline } from './online-queue';
 import { askLlm } from './llm';
 import {
   parseRangeReply,
-  fillPrompt,
-  fillRetryPrompt,
-  withFirstArgs,
   repairArgs,
-  parseFillReply,
-  partialArgs,
-  splitSharedContact,
   rangePrompt,
-  fillTokens,
   ROUTER_SYSTEM,
-  TO_USER,
   toolByName,
-  unreadWhen,
-  validateCall,
   wantsModelRange,
 } from './tools-logic';
 import { runParsedCommand } from './quick-commands';
@@ -55,6 +45,7 @@ import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
 import { fitCall } from './tool-fit-logic';
+import { fillCall, type FillContext, type ToolPick } from './fill-call';
 import { deceptiveCall, OUTWARD_DECLINED } from './outward-check';
 import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
@@ -84,15 +75,7 @@ import { parseDays } from '@/integrations/alarm-logic';
 import { findContact, findContacts } from '@/integrations/contacts';
 import { askWhichContact } from './clarify';
 import { notEnglish } from './language-logic';
-import {
-  ASK_WHO,
-  askWhat,
-  askWhere,
-  guessedRecipient,
-  STAND_IN,
-  STAND_IN_ERROR,
-  WHEN_ERROR,
-} from './clarify-logic';
+import { ASK_WHO, askBeforeCall, askWhat, STAND_IN } from './clarify-logic';
 import { tripText } from './trip-logic';
 import { linksText } from './links-logic';
 import { isOn } from '@/integrations/prefs';
@@ -142,7 +125,7 @@ import { runCode } from './sandbox';
 import { SANDBOX_MISSING, sandboxReply } from './sandbox-logic';
 import { numbersFromRequest } from './answer-check';
 import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
-import { translateCallArgs, translateRefusal, WHOLE_TEXT_ERROR } from '@/integrations/translate';
+import { translateCallArgs, translateRefusal } from '@/integrations/translate';
 import {
   addedThings,
   namedList,
@@ -249,6 +232,11 @@ export type RouteContext = {
   offRecord?: boolean;
   /** The chat holds nothing a "there" or an "it" could mean (a new chat, nothing recent). */
   chatEmpty?: boolean;
+  /**
+   * The chat's words a request may point back to (the exchange before and the recent things),
+   * when known: a thing to act on that neither they nor the request name is a guess.
+   */
+  chatText?: string;
   now?: Date;
   /** The model call; replaceable in tests. */
   ask?: (
@@ -470,6 +458,18 @@ export async function runTool(
   const fit = fitCall(name, a);
   if ('reply' in fit) return { kind: 'reply', text: fit.reply };
   a = fit.args;
+  // A place, a thing or a person the request only points at, or that the model made up: asked
+  // before any card, so a card never shows a guess (clarify-logic.ts askBeforeCall).
+  if (!ctx.routine) {
+    const first = askBeforeCall(name, a, question, {
+      chatEmpty: !!ctx.chatEmpty,
+      ...(ctx.chatText !== undefined ? { chat: ctx.chatText } : {}),
+      now,
+    });
+    if (first && 'ask' in first) return { kind: 'reply', text: first.ask };
+    if (first && 'who' in first && (await findContacts(first.who).catch(() => [])).length === 0)
+      return { kind: 'reply', text: ASK_WHO };
+  }
   // The one approval gate: every tool call passes it before its handler runs (approvals.ts).
   const gate =
     home && !STAND_IN.test(home)
@@ -562,16 +562,6 @@ async function toolOutcome(
       );
       return toolOutcome('alarm', { do: 'set', time: w.time }, question, ctx, now);
     }
-  }
-  // "How long does it take to get there?" with no place named before: ask where, whatever place
-  // the model wrote (emulator h2h K01).
-  if (!ctx.routine) {
-    const where = askWhere(name, a, question, !!ctx.chatEmpty);
-    if (where) return { kind: 'reply', text: where };
-    // A recipient the request never names (a new chat, nothing to have come from): a guess.
-    const guess = guessedRecipient(name, a, question, !!ctx.chatEmpty);
-    if (guess && (await findContacts(guess).catch(() => [])).length === 0)
-      return { kind: 'reply', text: ASK_WHO };
   }
   const intent = (i: Intent) =>
     planIntent(i, now).then((p): RouteOutcome | null => (p ? { kind: 'plan', plan: p } : null));
@@ -1666,118 +1656,22 @@ export function locationPhrase(kind: string, place: string, when: string): strin
   }
 }
 
-export type ToolPick = {
-  offered: string[];
-  tool: string | null;
-  args: Record<string, unknown>;
-  error?: string;
-  /** The model's last reply, when it declined or the call was refused (for benches). */
-  reply?: string;
-  ms: number;
-};
+export type { ToolPick } from './fill-call';
 
 /**
- * The arguments for the one tool the model chose (decide-logic.ts), checked against its schema.
- * The model may still decline ({"none":true}) when, seeing the tool's details, it doesn't fit.
+ * The arguments for the one tool the model chose (decide-logic.ts), checked against its schema
+ * (fill-call.ts fillCall, with the phone's model and contacts).
  */
-export async function fillTool(
+export function fillTool(
   question: string,
   tool: string,
-  ctx: Pick<RouteContext, 'now' | 'ask'> & {
-    /**
-     * Called with the arguments written so far as the reply streams in (whole values only), so a
-     * card can fill in as they come (approvals.ts postDraftCard).
-     */
-    onArgs?: (known: Record<string, unknown>) => void;
-    previous?: { q: string; a: string };
-    /** What the chat dealt with lately (referents-logic.ts), for "that" and "it". */
-    recent?: string;
-  } = {},
+  ctx: Omit<FillContext, 'ask' | 'contacts'> & Pick<RouteContext, 'ask'> = {},
 ): Promise<ToolPick | null> {
-  const spec = toolByName(tool);
-  if (!spec) return null;
-  // A tool with no arguments has nothing to fill: the sorter's pick stands and the whole pass (a
-  // prompt read and a reply written, 4 s or more on a Pixel 5) is not run (docs/BENCH.md, Latency).
-  if (!Object.keys(spec.args).length) return { offered: [tool], tool, args: {}, ms: 0 };
-  const t0 = Date.now();
-  const ask = ctx.ask ?? defaultAsk;
-  const prompt = fillPrompt(question, ctx.now ?? new Date(), spec, ctx.previous, ctx.recent);
-  type Try = {
-    reply: string;
-    none?: boolean;
-    asksCan?: boolean;
-    args?: Record<string, unknown>;
-    error?: string;
-  };
-  const tryOnce = async (p: string): Promise<Try> => {
-    const reply = await ask(
-      p,
-      ROUTER_SYSTEM,
-      fillTokens(tool),
-      ctx.onArgs ? (t) => ctx.onArgs?.(partialArgs(t)) : undefined,
-    ).catch(() => '');
-    const call = parseFillReply(reply, tool);
-    if (!call) return { reply, error: 'unparsed' };
-    if (call.tool === 'none') return { reply, none: true };
-    // Asking whether it can: the help tool answers. For the help tool itself the call is the answer
-    // (its arguments, the setting or the topic, are what the filling is for).
-    if (call.tool === 'help' && tool !== 'help') return { reply, args: {}, asksCan: true };
-    if (tool === 'message') {
-      const split = await splitSharedContact(
-        call.args,
-        async (n) => (await findContacts(n).catch(() => [])).length,
-      );
-      if (split) call.args = split;
-    }
-    const v = validateCall(call, [spec]);
-    const unread = v.ok ? unreadWhen(tool, v.args, question) : null;
-    if (unread) return { reply, error: unread, args: v.ok ? v.args : call.args };
-    return v.ok
-      ? { reply, args: repairArgs(tool, question, v.args) }
-      : { reply, error: v.error, args: call.args };
-  };
-  let r = await tryOnce(prompt);
-  // A subject that is only "it" with no exchange before it to say what: not asked again, the
-  // tool asks the user (clarify-logic.ts).
-  const nothingBefore = !ctx.previous && !ctx.recent;
-  if (r.error === STAND_IN_ERROR && nothingBefore && r.args)
-    return { offered: [tool], tool, args: r.args, ms: Date.now() - t0 };
-  // A call the schema refuses (a made-up argument name, a value outside the list) is asked once
-  // more with the reason, so the model corrects it. A message to the user is refused on purpose.
-  if (r.error && r.error !== TO_USER) {
-    const first = r.args;
-    r = await tryOnce(
-      fillRetryPrompt(question, ctx.now ?? new Date(), spec, r.error, ctx.previous, ctx.recent),
-    );
-    // The retry may answer only the argument it was asked about: the first reply's others stay.
-    if (r.error === 'unparsed' || r.none) {
-      // nothing to merge
-    } else if (first) {
-      const merged = withFirstArgs(spec, first, r.args);
-      const v = validateCall({ tool, args: merged }, [spec]);
-      r = v.ok
-        ? { reply: r.reply, args: repairArgs(tool, question, v.args) }
-        : { ...r, args: merged };
-    }
-  }
-  const ms = Date.now() - t0;
-  const reply = r.reply.trim().slice(0, 200);
-  // Still only a pointing word after the retry: the tool asks the user what is meant.
-  if (r.error === STAND_IN_ERROR && r.args) return { offered: [tool], tool, args: r.args, ms };
-  // Time words still unread after the retry: the call goes on, its card shows them as written.
-  if ((r.error === WHEN_ERROR || r.error === WHOLE_TEXT_ERROR) && r.args)
-    return { offered: [tool], tool, args: r.args, ms };
-  if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms };
-  if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms };
-  if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms };
-  return {
-    offered: [tool],
-    tool: r.error === 'unparsed' ? null : tool,
-    args: r.args ?? {},
-    error: r.error,
-    reply,
-    ms,
-  };
+  return fillCall(question, tool, {
+    ...ctx,
+    ask: ctx.ask ?? defaultAsk,
+    contacts: async (n) => (await findContacts(n).catch(() => [])).length,
+  });
 }
 
 /**
