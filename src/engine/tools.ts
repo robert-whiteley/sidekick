@@ -26,7 +26,7 @@ import { navigateOffline } from './online-queue';
 import { askLlm } from './llm';
 import {
   parseRangeReply,
-  fillPrompt,
+  fillAsk,
   fillRetryPrompt,
   withFirstArgs,
   repairArgs,
@@ -275,8 +275,12 @@ const defaultAsk = async (
       scratch: true,
       pass: 'arguments',
       // The argument pass's own system prompt is on the way to every tool's card: kept read in
-      // (25 tokens, ~0.4 s a request); the other short passes here vary, and are not kept.
+      // (25 tokens, ~0.4 s a request).
       cacheSystem: system === ROUTER_SYSTEM,
+      // A tool's own argument prompt (fillAsk: the router's line, then the tool's): one of many,
+      // so kept on disk, not in memory, where it would push the sorter's or the chat's out. Read
+      // once per tool; after that only the request and the reply rule are read (~100 tokens, ~1.5 s, not 4-5 s).
+      diskSystem: system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM),
     })
   ).text;
 
@@ -1701,7 +1705,7 @@ export async function fillTool(
   if (!Object.keys(spec.args).length) return { offered: [tool], tool, args: {}, ms: 0 };
   const t0 = Date.now();
   const ask = ctx.ask ?? defaultAsk;
-  const prompt = fillPrompt(question, ctx.now ?? new Date(), spec, ctx.previous, ctx.recent);
+  const asked = fillAsk(question, ctx.now ?? new Date(), spec, ctx.previous, ctx.recent);
   type Try = {
     reply: string;
     none?: boolean;
@@ -1709,10 +1713,10 @@ export async function fillTool(
     args?: Record<string, unknown>;
     error?: string;
   };
-  const tryOnce = async (p: string): Promise<Try> => {
+  const tryOnce = async (p: string, system = ROUTER_SYSTEM): Promise<Try> => {
     const reply = await ask(
       p,
-      ROUTER_SYSTEM,
+      system,
       fillTokens(tool),
       ctx.onArgs ? (t) => ctx.onArgs?.(partialArgs(t)) : undefined,
     ).catch(() => '');
@@ -1736,7 +1740,7 @@ export async function fillTool(
       ? { reply, args: repairArgs(tool, question, v.args) }
       : { reply, error: v.error, args: call.args };
   };
-  let r = await tryOnce(prompt);
+  let r = await tryOnce(asked.prompt, asked.system);
   // A subject that is only "it" with no exchange before it to say what: not asked again, the
   // tool asks the user (clarify-logic.ts).
   const nothingBefore = !ctx.previous && !ctx.recent;

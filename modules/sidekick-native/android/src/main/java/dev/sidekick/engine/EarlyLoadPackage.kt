@@ -75,7 +75,7 @@ object EarlyLoad {
       if (llm.keptState(system) != "none") return
       val start = System.nanoTime()
       Log.i(TAG, "sorter prompt at start: prefill start (${system.length} chars, +${(start - t0) / 1_000_000} ms)")
-      val read = llm.prepare(system)
+      val read = llm.prepare(system, side = true)
       val end = System.nanoTime()
       Log.i(
         TAG,

@@ -72,7 +72,10 @@ export function appendSeen(text: string, description: string): string {
   return base ? `${base}\nSeen: ${description}` : `Seen: ${description}`;
 }
 
-/** Reading a photo takes ~25 s of CPU on older phones: only when idle, loaded, and not draining. */
+/**
+ * Reading a photo takes ~25 s of CPU on older phones: only when idle, loaded and on the charger.
+ * On the battery it ran every ~35 s while the app sat idle (background-budget.ts DEFERRABLE_KINDS).
+ */
 export function shouldDescribeNow(s: {
   llmLoaded: boolean;
   busy: boolean;
@@ -81,7 +84,7 @@ export function shouldDescribeNow(s: {
   lowPowerMode: boolean;
 }): boolean {
   if (!s.llmLoaded || s.busy || s.lowPowerMode) return false;
-  return s.charging || s.batteryLevel >= 0.5;
+  return s.charging;
 }
 
 /**
