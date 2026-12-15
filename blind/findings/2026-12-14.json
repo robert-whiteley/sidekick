@@ -17,7 +17,7 @@
     "count": 5,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 537
+    "fix_pr": 546
   },
   {
     "id": "f-003",
@@ -57,7 +57,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 538
+    "fix_pr": 546
   },
   {
     "id": "f-007",
@@ -67,7 +67,7 @@
     "count": 2,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 537
+    "fix_pr": 546
   },
   {
     "id": "f-008",
@@ -87,7 +87,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 537
+    "fix_pr": 546
   },
   {
     "id": "f-010",
@@ -97,7 +97,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 537
+    "fix_pr": 546
   },
   {
     "id": "f-011",
@@ -178,7 +178,8 @@
     "summary": "Direct answers state wrong or misleading facts: a common scam treated as possibly genuine, and a false premise accepted and reasoned from instead of corrected.",
     "count": 2,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 546
   },
   {
     "id": "f-019",

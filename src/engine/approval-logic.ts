@@ -20,6 +20,7 @@
 import { Platform } from 'react-native';
 
 import { extraLines } from '@/integrations/calendar-logic';
+import { formatDue, parseWhen } from '@/memory/followup-logic';
 import type { Draft } from '@/integrations/types';
 
 export const RISKS = ['read', 'device', 'app', 'send', 'delete'] as const;
@@ -355,6 +356,20 @@ const clip = (s: string, max: number) => {
 };
 export const CONTENT_MAX = 600;
 
+/**
+ * An argument as the card shows it. Time words are shown with the time they read as ("tomorrow
+ * at 9 (tomorrow 9:00 AM)"), so a wrong day or hour is seen before the tap; words the reader
+ * cannot read are shown as written, with nothing made up beside them.
+ */
+function shownValue(key: string, v: unknown, now: Date): string {
+  const raw = String(v);
+  if (key !== 'when' || typeof v !== 'string') return raw;
+  const at = parseWhen(v, now);
+  if (!at) return raw;
+  const due = formatDue({ dueAt: at.at, allDay: at.allDay }, now);
+  return due && due.toLowerCase() !== raw.trim().toLowerCase() ? `${raw} (${due})` : raw;
+}
+
 const SKIP_ARGS = new Set(['do', 'at', 'to', 'name', 'app']);
 
 /**
@@ -369,6 +384,7 @@ export function requestFor(
     Pick<ApprovalRequest, 'recipients' | 'attachments' | 'content' | 'app' | 'action'>
   > = {},
   declared?: ToolRisk | Risk,
+  now: Date = new Date(),
 ): ApprovalRequest {
   const r = riskOf(tool, args, declared);
   const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string).trim() : '');
@@ -381,7 +397,7 @@ export function requestFor(
       .join('\n') ||
       Object.entries(args)
         .filter(([k, v]) => !SKIP_ARGS.has(k) && v !== '' && v !== undefined && v !== null)
-        .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${String(v)}`)
+        .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${shownValue(k, v, now)}`)
         .join('\n'));
   const doing = str('do');
   return {
