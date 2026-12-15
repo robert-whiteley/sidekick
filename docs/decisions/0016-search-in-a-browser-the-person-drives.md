@@ -71,7 +71,7 @@ lookup keeps its keyless sources (they are not web search and are unchanged).
 - Quality is the person's own search quality plus one page read on the phone: it will not match
   ChatGPT or Gemini, which read several pages. The answer comes from one page; opening another result
   and tapping the button reads that one too.
-- The chat shows the page and question ready; sending is one tap on Send (the answer path is the
-  existing page-attachment path). Nothing here was tried on a phone: `docs/retest/feat-in-app-browser-1215.md`.
+- The question is sent by the chat's typed-question path (the one Send uses) with the page attached,
+  so the answer starts at once; it is the existing page-attachment answer path. Nothing here was tried on a phone: `docs/retest/feat-in-app-browser-1215.md`.
 - The window needs a native rebuild (`react-native-webview` 14.0.1, MIT, the Expo SDK 58 version). A
   JavaScript-only update cannot deliver it.
