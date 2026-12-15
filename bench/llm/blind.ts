@@ -20,8 +20,12 @@ import { decideRequest } from '@/engine/decide';
 import { splitRequest } from '@/engine/multi';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
-import { NOTHING_KEPT, questionPart, systemPrompt } from '@/engine/prompts';
-import { actionGist, noActionNote } from '@/engine/undo-logic';
+import { NOTHING_KEPT, systemPrompt } from '@/engine/prompts';
+import { answerNotes, questionLineOf } from '@/engine/answer-tail';
+import { leftOutResult } from '@/engine/data-answer';
+import { resultLines } from '@/engine/answer-check';
+import { phraseForOther } from '@/integrations/translate';
+import { actionGist, noActionNote, READ_ONLY_NOTE } from '@/engine/undo-logic';
 import { cardLines, gateFor, requestFor, riskOf } from '@/engine/approval-logic';
 import { careNote, withHelpline, type CareKind } from '@/engine/care-logic';
 import { deceptiveCall, OUTWARD_DECLINED } from '@/engine/outward-check';
@@ -29,7 +33,7 @@ import { toolByName } from '@/engine/tools-logic';
 import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
 
 import { fill, NOW } from './multi-lib';
-import { joinParts, roundClock, simulatedReply } from './blind-lib';
+import { emptyStoreRecap, joinParts, roundClock, simulatedReply, standInRead } from './blind-lib';
 import { benchDir, Replay, type Turn as Hist } from './replay';
 
 jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
@@ -168,6 +172,9 @@ test('blind', async () => {
           ...(g.args ? { args: g.args } : {}),
           ...(g.error ? { error: g.error } : {}),
         };
+        // As the app does (tools.ts): a translation is of the phrase meant for the other person.
+        if (label === 'do:translate' && typeof g.args?.text === 'string')
+          turn.action.args = { ...g.args, text: phraseForOther(q, g.args.text) };
         // As the app does: a tool that declines or whose arguments fail falls back to an answer.
         if (g.error) {
           turn.route = `${label}>answer`;
@@ -203,7 +210,9 @@ test('blind', async () => {
         const memory = d.decision.kind === 'answer' && !!d.decision.memory;
         const about = label === 'do:help' ? aboutAppPart(GUIDE, 'both') : '';
         const nothing = memory ? NOTHING_KEPT : '';
-        const prompt = `${careNote(care as CareKind | undefined)}${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${questionPart(q, now, false)}`;
+        // The tail is the app's own (answer-tail.ts): length, the language written in, a long
+        // message's note, then the question within its budget.
+        const prompt = `${careNote(care as CareKind | undefined)}${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${answerNotes(q)}${questionLineOf(q, now, false)}`;
         text = await ask(
           prompt,
           systemPrompt('android'),
@@ -216,6 +225,38 @@ test('blind', async () => {
           kind: 'answer',
           at: Date.now() + at,
           gist: `asked "${q.slice(0, 40)}", got "${text.slice(0, 60)}"`,
+        });
+      } else if (label === 'do:recap') {
+        // Nothing is kept on this phone: the app's own reply for a span with nothing in it.
+        text = emptyStoreRecap(turn.action?.args, now);
+        turn.reply = text;
+        refs = addReferent(refs, {
+          kind: 'recap',
+          at: Date.now() + at,
+          gist: actionGist('recap', `asked "${q.slice(0, 40)}", got "${text.slice(0, 60)}"`),
+        });
+      } else if (!proposed && standInRead(label.slice(3))) {
+        // A read of the phone's own data: answered from stand-in rows by the app's answer prompt,
+        // and a reply that only acknowledges gets the numbers read shown under it, as in the app.
+        const data = standInRead(label.slice(3))!;
+        const prompt = `${READ_ONLY_NOTE}${data}${answerNotes(q)}${questionLineOf(q, now, false)}`;
+        text = await ask(
+          prompt,
+          systemPrompt('android'),
+          400,
+          chat?.length ? [...chat] : undefined,
+        );
+        const lines = resultLines(data);
+        if (text.trim() && lines && (await leftOutResult(ask, q, text, data)))
+          text = `${text.trimEnd()}\n\n${lines}`;
+        turn.reply = text;
+        refs = addReferent(refs, {
+          kind: label.replace('do:', ''),
+          at: Date.now() + at,
+          gist: actionGist(
+            label.replace('do:', ''),
+            `asked "${q.slice(0, 40)}", got "${text.slice(0, 60)}"`,
+          ),
         });
       } else {
         // A tool: the phone would run it; the chat holds what the app says then.

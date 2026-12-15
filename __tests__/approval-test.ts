@@ -182,9 +182,16 @@ describe('the decision is made from the risk', () => {
   const share = riskOf('file_action', { do: 'share' });
   const del = { risk: 'delete', app: 'Files' } as const;
 
-  it('reading another app asks while the setting is on, and not when it is off', () => {
-    expect(gateFor(read, on)).toBe('ask');
+  it('reading another app never asks: the person asked for the value (blind f-001)', () => {
+    expect(gateFor(read, on)).toBe('run');
     expect(gateFor(read, off)).toBe('run');
+    for (const tool of ['phone_info', 'health', 'texts', 'calls', 'location', 'birthdays'])
+      expect([tool, gateFor(riskOf(tool), on)]).toEqual([tool, 'run']);
+  });
+  it('what acts on another app still asks while the setting is on', () => {
+    expect(gateFor({ risk: 'app', app: 'Maps' }, on)).toBe('ask');
+    expect(gateFor({ risk: 'device', app: 'Phone' }, on)).toBe('ask');
+    expect(gateFor({ risk: 'app', app: 'Maps' }, off)).toBe('run');
   });
   it('allow for this request skips the repeats of reads, not sends', () => {
     expect(gateFor(read, { ...on, grantedForRequest: true })).toBe('run');
@@ -346,18 +353,25 @@ describe('the gate in use', () => {
     expect(rows.find((r) => r.tool === 'approval')).toMatchObject({ status: 'cancelled' });
   });
   it('a card taken away without a tap is a no', async () => {
-    const p = approvals().gateTool('calendar', { when: 'today' }, {});
+    const p = approvals().gateTool('file_action', { do: 'share' }, {});
     await flush();
     notices.dismiss(card()!.key);
     expect(await p).toMatchObject({ ok: false });
   });
-  it('allow for this request lets the other reads of the request through, not a send', async () => {
+  it('allow for this request lets the other uses of the request through, not a send', async () => {
     approvals().beginApprovalRequest();
-    const first = approvals().gateTool('calendar', {}, {});
+    const first = approvals().gateTool(
+      'open_app',
+      { app: 'maps' },
+      {},
+      { risk: 'app', app: 'Maps' },
+    );
     await flush();
     await tap('request');
     expect(await first).toMatchObject({ ok: true });
-    expect(await approvals().gateTool('texts', {}, {})).toMatchObject({ ok: true });
+    expect(
+      await approvals().gateTool('open_app', { app: 'x' }, {}, { risk: 'app', app: 'Maps' }),
+    ).toMatchObject({ ok: true });
     expect(notices.all.filter((n) => n.approval)).toHaveLength(0);
     const send = approvals().gateTool('file_action', { do: 'share' }, {});
     await flush();
@@ -366,7 +380,12 @@ describe('the gate in use', () => {
     await send;
     // The next request starts over.
     approvals().beginApprovalRequest();
-    const again = approvals().gateTool('calendar', {}, {});
+    const again = approvals().gateTool(
+      'open_app',
+      { app: 'maps' },
+      {},
+      { risk: 'app', app: 'Maps' },
+    );
     await flush();
     expect(card()).toBeTruthy();
     notices.dismiss(card()!.key);
@@ -381,7 +400,9 @@ describe('the gate in use', () => {
     ).toMatchObject({ ok: false });
     expect(card()).toBeUndefined();
   });
-  it('with the setting off, a read runs with no card', async () => {
+  it('a read runs with no card, the setting on or off', async () => {
+    expect(await approvals().gateTool('calendar', {}, {})).toMatchObject({ ok: true });
+    expect(card()).toBeUndefined();
     mockAsk = false;
     expect(await approvals().gateTool('calendar', {}, {})).toMatchObject({ ok: true });
     expect(card()).toBeUndefined();
