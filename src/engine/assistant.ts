@@ -2416,7 +2416,8 @@ async function answerRequest(
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
-    careKind = decision.kind === 'answer' || decision.kind === 'lookup' ? decision.care : undefined;
+    // A read of the phone's state may carry the warning too (decide.ts STATE_READS).
+    careKind = decision.care;
     plainAnswer = (decision.kind === 'answer' && !decision.memory) || offlineFirst;
     continuesChat = follow;
   }

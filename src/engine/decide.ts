@@ -133,6 +133,12 @@ export async function secondLook(question: string, before?: string) {
 }
 
 /**
+ * Reads of the phone's own state and of the person's body: a question about them can be one of
+ * safety (heat, swelling, a heart rate), so the second look's warning may go with their answer.
+ */
+export const STATE_READS: ReadonlySet<string> = new Set(['phone_info', 'health']);
+
+/**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
  * (send or cancel) only while a draft waits, "card" (yes or no) only while a confirmation card
  * waits and only from its own pass (cardAnswer), "edit_photo" only with a photo, "look" (the live
@@ -457,13 +463,16 @@ export async function decideRequest(
       r.reply = `${r.reply} > not asked`;
     }
   }
+  // A read of the phone's own state or the person's body (STATE_READS) gets it too: "is it safe
+  // that it gets hot while charging?" went to the battery read, and its answer had no note to say
+  // when to worry (blind round 14 Dec, f-006, open after #557). One short pass, on those picks only.
   // A question sent to a lookup gets the same look, for the warning only: a likely scam or a
   // danger asked as "is this real?" or "is this safe?" reads as a web question to the sorter, and
   // its answer then had no note to warn first (blind round 14 Dec, f-006 and f-018). A lookup keeps
   // its route; care and the help guide stay with plain answers.
   if (
-    r.decision.kind === 'lookup' &&
-    !r.decision.news &&
+    ((r.decision.kind === 'lookup' && !r.decision.news) ||
+      (r.decision.kind === 'do' && !r.decision.args && STATE_READS.has(r.decision.tool))) &&
     !r.several &&
     !opts.card &&
     !opts.draftOpen &&

@@ -304,7 +304,10 @@ test('blind', async () => {
         const forecast = label === 'do:weather' ? standInForecast(now) : null;
         if (forecast) readCard = forecast.card;
         const data = forecast ? forecast.rows : standInRead(label.slice(3))!;
-        const prompt = `${READ_ONLY_NOTE}${data}${answerNotes(q)}${questionLineOf(q, now, false)}`;
+        // A read of the phone's state the second look found unsafe carries the warning, as in the
+        // app (decide.ts STATE_READS, assistant.ts careKind).
+        const readCare = d.decision.kind === 'do' ? d.decision.care : undefined;
+        const prompt = `${READ_ONLY_NOTE}${data}${answerNotes(q)}${careNoteAt(readCare, 'last')}${questionLineOf(q, now, false)}`;
         text = await ask(
           prompt,
           systemPrompt('android'),

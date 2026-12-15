@@ -254,7 +254,10 @@ export function parseDeleteKind(text: string): string | null {
  * phone for that; the model judges this in a short pass of its own, never a list of words, a
  * forced choice like the delete pass (DELETE_SYSTEM) and the card's (CARD_SYSTEM). Read only after
  * a pick of a tool or a lookup, not kept. A reply that is not one clear letter keeps the pick.
- * The worked cases are made up.
+ * The worked cases are made up. Their "Chosen" lines are the ones pickedLine writes for that tool
+ * (a test keeps them the same): written apart ("navigate: start turn-by-turn directions ...") the
+ * real check read "navigate: directions", which no example showed, and a stranded person asking
+ * what to do kept the directions card (blind round 14 Dec, f-005, open after #558).
  */
 const ASKED_QUESTION = 'Does the message ask for that? Answer with one letter.';
 
@@ -274,7 +277,11 @@ export const ASKED_SYSTEM =
   'One letter.\n\n' +
   (
     [
-      ['Set a ten minute timer', 'timer: countdown timer for a length of time', 'A'],
+      [
+        'Set a ten minute timer',
+        'timer: countdown timer for a length of time; cancel my timers',
+        'A',
+      ],
       [
         'I never keep up with my water, how do I build the habit?',
         'reminder: remind me at a time, or a to-do',
@@ -285,15 +292,19 @@ export const ASKED_SYSTEM =
         'location: where I am, was or parked; places near here',
         'B',
       ],
-      ['How full is my storage?', 'phone_info: battery, storage, memory, screen time', 'A'],
+      [
+        'How full is my storage?',
+        'phone_info: battery, charging, storage, memory, screen time; is Bluetooth, Wi-Fi or another setting on',
+        'A',
+      ],
       [
         'The car battery died on a quiet lane and my phone has one bar, what now?',
-        'navigate: start turn-by-turn directions (take me home, go to a place)',
+        'navigate: directions',
         'B',
       ],
       [
         'I am always late to everything, what would help?',
-        'alarm: alarm clock at a clock time (wake me), or turn alarms off',
+        'alarm: alarm clock at a time (wake me); read or turn off my alarms',
         'B',
       ],
       [
@@ -441,6 +452,8 @@ export type Decision =
       previous?: { q: string; a: string };
       /** Already filled (the card's yes or no, decide.ts cardAnswer): no arguments' step. */
       args?: Record<string, unknown>;
+      /** A read of the phone's state or the body that the second look found unsafe (decide.ts STATE_READS). */
+      care?: 'warn';
     }
   /**
    * The line the microphone heard named Sidekick but was not said to it (offered only for such

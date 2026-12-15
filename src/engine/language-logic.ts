@@ -71,8 +71,8 @@ export function languageName(code: string): string {
 const STOPWORDS: Record<string, string> = {
   en: 'the and is are was you to of it that in for on with this have what not do be we they my your can',
   de: 'der die das und ist nicht ich du sie wir ein eine mit auf für zu von den dem es auch noch wie',
-  fr: 'le la les et est je tu il elle nous vous une des du pas que qui pour dans avec ce sur au',
-  es: 'el la los las y es que de en un una no por con para lo se del al está muy pero',
+  fr: 'le la les et est je tu il elle nous vous une des du pas que qui pour dans avec ce sur au mon ma mes ton ta tes sa ses ne se te moi toi où très peux veux suis avez sont cette ces leur aux être mais quand comme aussi',
+  es: 'el la los las y es que de en un una no por con para lo se del al está muy pero mi mis su sus cómo qué puedo hay',
   it: 'il lo la gli le e è che di un una non per con sono ma questo anche come del della',
   pt: 'o a os as e é que de em um uma não por com para do da está muito mas você',
   nl: 'de het een en is niet ik je jij we zij van op met voor dat dit maar ook zijn heb',
@@ -101,9 +101,12 @@ const LETTERS: [RegExp, string[]][] = [
   [/ß/, ['de']],
   [/[äöü]/, ['de', 'sv', 'fi', 'et', 'hu']],
   [/ñ/, ['es']],
+  [/[¿¡]/, ['es']],
   [/[ãõ]/, ['pt', 'et']],
   [/ç/, ['fr', 'pt']],
-  [/[èêàù]/, ['fr', 'it']],
+  [/[èàù]/, ['fr', 'it']],
+  [/[êûëïœ]/, ['fr']],
+  [/[ìò]/, ['it']],
   [/[łąęśźżń]/, ['pl']],
   [/[řěů]/, ['cs']],
   [/[ľĺŕô]/, ['sk']],
@@ -116,6 +119,17 @@ const LETTERS: [RegExp, string[]][] = [
   [/[åø]/, ['sv', 'da']],
   [/æ/, ['da']],
   [/[ħġċ]/, ['mt']],
+];
+
+/**
+ * A word cut short before a vowel at its start ("j'ai", "l'eau", "qu'il", "c'est"): French writes
+ * its small words so (Italian l' and d' too), English never does (its apostrophes come after a
+ * word's start: "don't", "it's"). Each one counts as a small word of those languages; the words
+ * themselves were once read whole ("l'espace"), so a French question with them was not sure.
+ */
+const ELISIONS: [RegExp, string[]][] = [
+  [/(?:^|[^\p{L}])(?:qu|[jmtscn])['’]\p{L}/gu, ['fr']],
+  [/(?:^|[^\p{L}])[ld]['’]\p{L}/gu, ['fr', 'it']],
 ];
 
 export type Detected = { code: string; confident: boolean };
@@ -134,11 +148,15 @@ export function detectLanguage(text: string): Detected {
     return { code: 'ru', confident: letters.length >= 8 };
   }
   if (greek / letters.length > 0.5) return { code: 'el', confident: true };
-  const words = t.split(/[^\p{L}']+/u).filter(Boolean);
+  const words = t.split(/[^\p{L}]+/u).filter(Boolean);
   const score: Record<string, number> = {};
   for (const [code, set] of Object.entries(WORDS))
     score[code] = words.filter((w) => set.has(w)).length;
   for (const [re, codes] of LETTERS) if (re.test(t)) for (const c of codes) score[c] += 2;
+  for (const [re, codes] of ELISIONS) {
+    const n = (t.match(re) ?? []).length;
+    for (const c of codes) score[c] += n;
+  }
   // English words that are also short words elsewhere ("a", "i", "de") are weak evidence.
   const ranked = Object.entries(score).sort((a, b) => b[1] - a[1]);
   const [best, top] = ranked[0];

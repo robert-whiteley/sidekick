@@ -20,16 +20,25 @@ export const LIST_ITEMS = 8;
 /** The fewest characters such a list has (eight one-word lines are not a long message). */
 export const LIST_MIN_CHARS = 300;
 
+/** The longest a comma-separated part may be, on average, to be a list's item, not a clause. */
+export const LIST_ITEM_CHARS = 45;
+
 /**
  * The items of a pasted list: its lines with words on them, or, on one line, the parts between
- * semicolons, bullets or item numbers ("1." "2)"). Punctuation decides, never the words; commas
- * are left alone (they are in every sentence).
+ * semicolons, bullets or item numbers ("1." "2)"), or between commas when the parts are short
+ * (a list typed on one line: "the bins, dentist Thursday, pay the tax by Friday, ..."; blind round
+ * 14 Dec, f-013, open after #558: such a list was split into requests and one item became a
+ * to-do). Punctuation and length decide, never the words; a sentence's few commas hold longer
+ * clauses than a list's items.
  */
 export function listItems(q: string): number {
   const words = (p: string) => /\p{L}.*\p{L}/u.test(p);
   const lines = q.split(/\n+/).filter(words);
   if (lines.length > 1) return lines.length;
-  return q.split(/;|•|(?:^|\s)\d{1,2}[.)]\s/u).filter(words).length;
+  const marked = q.split(/;|•|(?:^|\s)\d{1,2}[.)]\s/u).filter(words).length;
+  const commas = q.split(/[,，、]/u).filter(words);
+  const short = commas.length && q.length / commas.length <= LIST_ITEM_CHARS;
+  return Math.max(marked, short ? commas.length : 0);
 }
 
 /**
