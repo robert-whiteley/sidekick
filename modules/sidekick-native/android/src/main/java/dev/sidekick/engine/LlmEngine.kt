@@ -131,6 +131,13 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
   // tokens), most recently used kept, so switching re-reads none.
   private val bases = LinkedHashMap<String, Conversation>(4, 0.75f, true)
   /**
+   * What each kept base holds (its system prompt and turns), by its key: a chat that starts again
+   * grows from its newest kept start, reading only the turns after it (see [KeptChats]).
+   */
+  private val starts = HashMap<String, KeptStart>()
+  /** False once this build's library could not append turns (no patch 0003): read them all as before. */
+  @Volatile private var appendWorks = true
+  /**
    * Which system prompts are kept read in ([bases]' keys) and which one is being read in now, for
    * [keptState]: read without the engine's lock, which a prompt being read in holds for its whole
    * read (about 30 s for the sorter's on a Pixel 5).
@@ -483,8 +490,18 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
 
   @Synchronized
   private fun baseFor(e: Engine, system: String?, turns: List<ChatTurn> = emptyList()): Conversation {
-    val key = ChatSeed.key(system, turns)
+    val want = KeptStart(system, turns)
+    val key = want.key
     bases[key]?.let { if (it.isAlive) return it else dropBase(key) }
+    // A chat's history grows from its newest kept start: only the turns after it are read.
+    // (Iterated, never looked up: a lookup in the access-ordered map would count as a use.)
+    val kept = bases.entries.filter { it.value.isAlive }.mapNotNull { starts[it.key] }
+    val from = if (appendWorks) KeptChats.growFrom(kept, want) else null
+    val freed = if (from != null && from.turns.isNotEmpty()) 1 else 0
+    for (k in KeptChats.toDrop(bases.keys.mapNotNull { starts[it] }, MAX_BASES, setOfNotNull(from?.key), freed)) dropBase(k.key)
+    // A base whose start was not recorded (none should be) goes first, as before.
+    while (bases.size - freed >= MAX_BASES) dropBase(bases.keys.firstOrNull { it != from?.key } ?: break)
+    if (from != null) grow(from, want)?.let { return it }
     while (bases.size >= MAX_BASES) dropBase(bases.keys.first())
     ExperimentalFlags.visualTokenBudget = tuning.visualTokenBudget
     readingKey = key
@@ -509,6 +526,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
         }
       return made.also {
         bases[key] = it
+        starts[key] = want
         keptKeys += key
         val ms = (System.nanoTime() - start) / 1_000_000
         Log.i(TAG, "prefill done: $what in $ms ms")
@@ -523,11 +541,54 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     }
   }
 
+  /**
+   * [want] made from the kept [from] (the same system prompt, the first of [want]'s turns): a clone
+   * of it with only the turns after those read in, instead of the whole history. The shorter start
+   * of the same chat is dropped once the longer one is kept (it would only be read again after a
+   * Try again of more than the turns since). Null if that failed: the caller reads it all in.
+   */
+  private fun grow(from: KeptStart, want: KeptStart): Conversation? {
+    val src = bases[from.key]?.takeIf { it.isAlive } ?: return null
+    val add = KeptChats.toRead(from, want)
+    val what = "${want.system?.length ?: 0} chars, ${from.turns.size} + ${add.size} turns (${keyTag(want.key)})"
+    readingKey = want.key
+    val start = System.nanoTime()
+    val made =
+      try {
+        src.clone()
+      } catch (t: Throwable) {
+        readingKey = null
+        Log.w(TAG, "kept chat clone failed; reading it all in: $what", t)
+        return null
+      }
+    try {
+      made.appendMessages(add.map { if (it.role == ChatSeed.MODEL) Message.model(it.text) else Message.user(it.text) })
+    } catch (t: Throwable) {
+      // The clone is dropped (its cache may hold part of the turns) and the whole history is read
+      // in as before. A build whose library has no append stops trying.
+      if (t is LinkageError) appendWorks = false
+      Log.w(TAG, "growing the kept chat failed; reading it all in: $what", t)
+      dispose(made, "grown base")
+      return null
+    } finally {
+      readingKey = null
+    }
+    bases[want.key] = made
+    starts[want.key] = want
+    keptKeys += want.key
+    if (from.turns.isNotEmpty()) dropBase(from.key)
+    val ms = (System.nanoTime() - start) / 1_000_000
+    Log.i(TAG, "prefill grown: $what in $ms ms")
+    Perf.log(Perf.baseGrown(want.system?.length ?: 0, from.turns.size, add.size, ms))
+    return made
+  }
+
   /** A short tag for a kept prompt's key in the log, to tell the prompts apart. */
   private fun keyTag(key: String): String = Integer.toHexString(key.hashCode())
 
   private fun dropBase(key: String) {
     keptKeys -= key
+    starts -= key
     dispose(bases.remove(key), "base")
   }
 
@@ -602,6 +663,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     keptKeys.clear()
     bases.values.toList().forEach { dispose(it, "base") }
     bases.clear()
+    starts.clear()
   }
 
   private fun speculativeConfig(): SpeculativeDecodingConfig? =

@@ -60,6 +60,13 @@ object Perf {
   fun baseRead(chars: Int, turns: Int, ms: Long, fromFile: Boolean): String =
     "base read chars=$chars turns=$turns ms=$ms savedMemory=$fromFile"
 
+  /**
+   * A chat's history grown from a kept start ([fromTurns] turns already in) by reading only
+   * [addedTurns] more, [ms] long (instead of a `base read` of all of them).
+   */
+  fun baseGrown(chars: Int, fromTurns: Int, addedTurns: Int, ms: Long): String =
+    "base grown chars=$chars turns=$fromTurns+$addedTurns ms=$ms"
+
   fun log(line: String) {
     runCatching { Log.i(TAG, line) }
   }

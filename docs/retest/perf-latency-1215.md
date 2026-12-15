@@ -21,3 +21,4 @@ Target (owner): the first output near-instant; the numbers above are what the cu
 | Draft card | Ask "set an alarm for 7" | A card with fields appears right after the sorter, fields show "…" then fill, no buttons until the real card replaces it | within ~1-2 s |
 | Logcat capture | Run any request with logcat filtered on tag SidekickPerf | One line per pass with prefill/decode tokens and ms, kept hit/miss, backend | per-pass numbers recorded |
 | One-shot screen | Ask about the screen, then ask an unrelated question | Second request does not say "Asking about your screen" and skips the screen read | no OCR pass in the second request |
+| Kept history grows | Ask 6 questions, Stop the 7th mid-answer, ask an 8th | logcat SidekickPerf shows `base grown ... turns=<kept>+<new>` (not `base read` with every turn) before the 8th answer | the 8th answer starts within ~5 s, not 26-30 s |

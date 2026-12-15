@@ -76,7 +76,15 @@ more than 25% slower than `bench/llm/latency-baseline.json`. Time to first outpu
 and fill benches stop at the first output; benches that run a whole answer report the total and are
 gated on it only where a single answer is the case. Store a baseline from a CI run with
 `LATENCY_UPDATE=1`; with none stored a bench is only reported. `LATENCY_GATE=0` reports without
-failing (CI runners vary; the gate compares like with like, runs of the same workflow).
+failing.
+
+Like with like: free runners differ by about 2x on the same commit (webno on fd1f70c: 0.82 s a pass
+on one runner, 0.46 s on the rerun). `ask.py` records the runner's processor with every pass, the
+baseline is kept per processor (`{bench: {processor: row}}`), and each processor's cases (a long
+bench's parts can land on different runners) are compared only with that processor's baseline; a
+processor not seen before, or with fewer than 20 cases in the run, is reported only. The baseline
+stored on 15 Dec comes from runs of this branch with main's prompts (decide, webno; fill after the
+FILL_SYSTEM revert), read from the bench jobs' logs (the artefacts' host is blocked to the agent).
 
 ## Update: draft card, one-shot attachments, instrumentation, GPU (15 Dec, later)
 
@@ -110,7 +118,39 @@ freed with the model). The draft card, one-shot attachment and logging add no mo
 applies to first output, and to total only for short single-answer benches. The baseline file is stored
 from a main-equivalent run with `LATENCY_UPDATE=1`.
 
-**Not done.** Kept conversation prefix for chat history, LOOKUP hint into the kept chat prompt, care
-check merged into the sorter, shorter per-tool arg prompts, and starting the draft before the model
-finishes loading (the draft needs the sorter, which needs the model; the load already starts at the
-beginning of the request).
+**Not done.** LOOKUP hint into the kept chat prompt, care check merged into the sorter, shorter
+per-tool arg prompts, and starting the draft before the model finishes loading (the draft needs the
+sorter, which needs the model; the load already starts at the beginning of the request).
+
+## Update: the kept chat history grows by its newest turns (15 Dec, later)
+
+**Problem.** A chat that starts again (after a reload, Try again, a stopped answer, a deleted
+exchange) is read in from its system prompt and its last turns. LlmEngine kept that start keyed by
+the system prompt and every turn (`ChatSeed.key`), so each new start read the whole history again:
+26-30 s for 10-12 turns on a Pixel 5. Each such start was also one more kept base, pushing the side
+prompts (sorter, checks) out.
+
+**What LiteRT-LM 0.20 offers.** `Conversation.clone()` copies a conversation with its KV cache;
+nothing reads messages in without generating (`has_pending_message` exists in C++ only, and only for
+templates with single-turn rendering, which Gemma's full-history template is not). Our patched build
+(third_party/litertlm) now adds `Conversation.appendMessages` (patch 0003, `0.20.0-sk2`): the
+template's difference for the new messages, read with `RunPrefill`, as the library's own rewind
+refill already does; nothing is generated.
+
+**Design.** `KeptChats.kt` (pure, KeptChatsTest): a start that is wanted and not kept grows from the
+kept start with the same system prompt whose turns it begins with, the longest (the chat's system
+prompt alone counts). LlmEngine clones that base, appends only the turns after it, and keeps the
+grown one in place of the shorter one (the chat's system-only base stays for a new chat). Turn N
+reads only what came after turn N-1's start. Memory stays bounded by `MAX_BASES` (6): a chat counts as
+one base; when room is needed the least recently used goes, a chat whole (all its kept starts at
+once), never the start being grown from. If appending fails (a library without patch 0003, or a
+template that does not render as a prefix) the clone is dropped and the history is read whole, as
+before. `SidekickPerf` logs `base grown chars=… turns=<kept>+<read> ms=…`.
+
+**Expected gain (Pixel 5, ~58 tokens/s read).** A restart after k new exchanges of ~60 tokens each
+reads ~60k tokens instead of the system prompt and the whole history: for a 10-12 turn chat with
+2 new exchanges, about 2 s instead of 26-30 s; a chat begun since the load grows from the chat's
+system prompt kept at the load, so only its turns are read. After a reload the kept starts are gone
+with the model: the first start is read whole, as before (in the background right after the load).
+No extra idle work: nothing is read ahead beyond what was read before, and one kept base per chat
+instead of one per restart. Not measured on a device (docs/retest/perf-latency-1215.md).
