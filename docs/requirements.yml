@@ -4941,7 +4941,7 @@ requirements:
     status: needs-device
     evidence:
       - 'test: __tests__/blind-fixes-1215-test.ts'
-      - 'test: __tests__/long-input-test.ts'
+      - 'test: __tests__/blind-fixes-1215-test.ts'
       - 'file: src/engine/long-input.ts'
     device: 'docs/retest/fix-blind2-replies-1215.md: 4'
   - id: app-limit-says-where-to-check
