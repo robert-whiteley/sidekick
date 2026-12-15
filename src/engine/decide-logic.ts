@@ -973,11 +973,11 @@ export const CAMERA_STATE =
  * "What is on my phone's screen?" asked by voice went to look_now, 1.1.x (Pixel 5, 15 Dec).
  */
 export const SCREEN_STATE =
-  "with my phone's own screen readable; a question about what is shown on it (read it, what it says, summarise this page) is screen_text, and the camera is only for what is in front of the lens";
+  "with my phone's screen readable; a question about what it shows is screen_text, not the camera";
 export const SCREEN_CAMERA_STATE =
-  "with the live camera on and my phone's own screen readable; a question about what is shown on the phone's screen is screen_text, one about what is in front of the camera is look";
+  "with the live camera on and my phone's screen readable; what the phone's screen shows is screen_text, what is in front of the camera is look";
 export const SCREENSHOT_STATE =
-  'with a screenshot of my screen; a question about it (what it shows or says, summarise it) is screen_text, never edit_photo or note unless I ask to change or save it';
+  'with a screenshot of my screen; a question about it is screen_text';
 
 export const FILE_STATE =
   'with a file attached; a question about what the file says or shows (what is said in it, who or what it mentions, and when) is answer, one about my own life outside it is memory';
