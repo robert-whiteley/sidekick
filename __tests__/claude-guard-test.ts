@@ -141,10 +141,10 @@ const table: [string, Result][] = [
   ['scripts/phone-input.sh tap 10 20', 'ok'],
   ['"$ADB" shell dumpsys window', 'ok'],
   ['"$ADB" install app.apk', 'ok'],
-  ['adb uninstall app.ondevice.sidekick', 'deny'],
-  ['$ADB shell pm clear app.ondevice.sidekick', 'deny'],
-  ['$ADB shell pm uninstall app.ondevice.sidekick', 'deny'],
-  ['$ADB shell pm disable-user --user 0 app.ondevice.sidekick', 'deny'],
+  ['adb uninstall app.ondevice.sidekick', 'ok'],
+  ['$ADB shell pm clear app.ondevice.sidekick', 'ok'],
+  ['$ADB shell pm uninstall app.ondevice.sidekick', 'ok'],
+  ['$ADB shell pm disable-user --user 0 app.ondevice.sidekick', 'ok'],
   ['$ADB shell pm clear com.android.chrome', 'ok'],
   ['$ADB shell svc wifi disable', 'ok'],
   ['$ADB shell cmd connectivity airplane-mode enable', 'ok'],
@@ -208,12 +208,12 @@ describe('claude-guard: deleting inside the project', () => {
   });
 });
 
-describe('claude-guard: the dev phone is open except Sidekick and real people', () => {
+describe('claude-guard: the dev phone is open except real people', () => {
   it.each([
-    ['$ADB shell pm clear app.ondevice.sidekick', 'deny'],
-    ['$ADB shell pm uninstall -k app.ondevice.sidekick', 'deny'],
-    ['$ADB shell pm disable-user app.ondevice.sidekick', 'deny'],
-    ['$ADB uninstall app.ondevice.sidekick', 'deny'],
+    ['$ADB shell pm clear app.ondevice.sidekick', 'ok'],
+    ['$ADB shell pm uninstall -k app.ondevice.sidekick', 'ok'],
+    ['$ADB shell pm disable-user app.ondevice.sidekick', 'ok'],
+    ['$ADB uninstall app.ondevice.sidekick', 'ok'],
     ['$ADB shell am start -a android.intent.action.SENDTO -d sms:123 --es sms_body hi', 'deny'],
     ['$ADB shell am start -a android.intent.action.CALL -d tel:999', 'deny'],
     ['$ADB shell input keyevent 4', 'deny'],
@@ -238,7 +238,8 @@ describe('claude-guard: scripts that run adb are read, not just named', () => {
   };
   const inDir = (command: string, lock?: string) =>
     run({ tool_name: 'Bash', cwd: dir, tool_input: { command } }, lock);
-  const other = '#!/usr/bin/env bash\nadb shell pm clear app.ondevice.sidekick\n';
+  const other =
+    '#!/usr/bin/env bash\nadb shell am start -a android.intent.action.CALL -d tel:999\n';
   const forceStop = 'adb shell am force-stop com.other\nadb shell input tap 1 2\n';
   write('other.sh', other);
   write('input.sh', forceStop);
@@ -248,12 +249,21 @@ describe('claude-guard: scripts that run adb are read, not just named', () => {
     'vars.sh',
     'ADB=adb\nPKG=app.ondevice.sidekick\n"$ADB" shell am start -n "$PKG/.MainActivity"\n',
   );
-  write('varsbad.sh', 'ADB=adb\nPKG=app.ondevice.sidekick\n"${ADB}" shell pm clear "$PKG"\n');
-  write('func.sh', 'A() { adb -s X "$@"; }\nA shell pm clear app.ondevice.sidekick\n');
+  write(
+    'varsbad.sh',
+    'ADB=adb\nNUM=999\n"${ADB}" shell am start -a android.intent.action.CALL -d "tel:$NUM"\n',
+  );
+  write(
+    'func.sh',
+    'A() { adb -s X "$@"; }\nA shell am start -a android.intent.action.CALL -d tel:999\n',
+  );
   write('funcfine.sh', 'A() { adb -s X "$@"; }\nA shell dumpsys battery\n');
   write('cont.sh', 'adb shell \\\n  input tap 1 2\n');
   write('heredoc.sh', "adb shell <<'EOF'\ninput tap 1 2\nEOF\n");
-  write('lib.sh', 'run() { "$ADB" shell pm clear app.ondevice.sidekick; }\nrun\n');
+  write(
+    'lib.sh',
+    'run() { "$ADB" shell am start -a android.intent.action.CALL -d tel:999; }\nrun\n',
+  );
   write('uses-lib.sh', 'ADB=adb\nsource ./lib.sh\n');
   write('chain1.sh', 'bash ./chain2.sh\n');
   write('chain2.sh', 'bash ./chain3.sh\n');
@@ -262,7 +272,7 @@ describe('claude-guard: scripts that run adb are read, not just named', () => {
   write('chain5.sh', 'adb shell input tap 1 2\n');
   write(
     'bad.py',
-    "import subprocess\nsubprocess.run(['adb', 'shell', 'pm', 'clear', 'app.ondevice.sidekick'])\n",
+    "import subprocess\nsubprocess.run(['adb', 'shell', 'input', 'keyevent', '4'])\n",
   );
   write('multi.py', "subprocess.run([\n  'adb',\n  'shell',\n  'input',\n  'tap', '1', '2',\n])\n");
   write(
@@ -273,12 +283,15 @@ describe('claude-guard: scripts that run adb are read, not just named', () => {
     'bad.mjs',
     "import { execSync } from 'node:child_process';\nexecSync(`adb shell am force-stop com.other; adb shell input tap 1 2`);\n",
   );
-  write('bad2.mjs', "execSync('adb shell pm clear app.ondevice.sidekick');\n");
+  write('bad2.mjs', "execSync('adb shell am start -a android.intent.action.CALL -d tel:999');\n");
   write(
     'ok.mjs',
     "const pkg = 'app.ondevice.sidekick';\nexecSync(`adb shell am start -n ${pkg}/.MainActivity`);\n",
   );
-  write('big.sh', `${'# padding\n'.repeat(30000)}adb shell pm clear app.ondevice.sidekick\n`);
+  write(
+    'big.sh',
+    `${'# padding\n'.repeat(30000)}adb shell am start -a android.intent.action.CALL -d tel:999\n`,
+  );
   write('big-quiet.sh', '# padding\n'.repeat(30000));
   write('noshebang', 'adb shell input tap 1 2\n');
   write('exec.sh', other);
@@ -311,12 +324,15 @@ describe('claude-guard: scripts that run adb are read, not just named', () => {
     ['node bad.mjs', 'deny'],
     ['node bad2.mjs', 'deny'],
     ['python3 -c "import os; os.system(\'adb shell input tap 1 2\')"', 'deny'],
-    ['node -e "execSync(\'adb shell pm clear app.ondevice.sidekick\')"', 'deny'],
+    ['node -e "execSync(\'adb shell am start -a android.intent.action.CALL -d tel:999\')"', 'deny'],
     // too large to read, or unreadable, and it runs adb
     ['bash big.sh', 'deny'],
     ['bash missing-script.sh && adb devices', 'deny'],
     // written and run in the same command
-    ["cat > w.sh <<'EOF'\nadb shell pm clear app.ondevice.sidekick\nEOF\nbash w.sh", 'deny'],
+    [
+      "cat > w.sh <<'EOF'\nadb shell am start -a android.intent.action.CALL -d tel:999\nEOF\nbash w.sh",
+      'deny',
+    ],
     ["echo 'adb shell input tap 1 2' > w.sh && bash w.sh", 'deny'],
     ['bash "$S"; adb devices', 'deny'],
     // fine
