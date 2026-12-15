@@ -241,6 +241,18 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['ph-marks', '????', ['answer']],
   ['ph-shorter', 'How do I make answers shorter in settings', ['do:help', 'do:app_setting']],
   ['ph-battery', 'How much battery', ['do:phone_info']],
+  // Questions about the phone's own state or things already on it are read, never a create or the
+  // camera (phone check, 15 Dec): the next alarm, whether it is on the charger.
+  ['dq-alarm-when', 'When does my first alarm ring tomorrow?', ['do:alarm', 'do:phone_info']],
+  [
+    'dq-alarm-any',
+    'Do I have any alarm switched on for the morning?',
+    ['do:alarm', 'do:phone_info'],
+  ],
+  ['dq-alarm-time', 'What time is the next alarm I have set?', ['do:alarm', 'do:phone_info']],
+  ['dq-charger', 'Is the charger connected to my phone at the moment?', ['do:phone_info']],
+  ['dq-charge-done', 'Has the phone finished charging yet?', ['do:phone_info']],
+  ['dq-charge-left', 'How long until my battery is full?', ['do:phone_info']],
   // The phone's state, read (phone_info), against changing it (phone_setting).
   ['ph-bt-on', 'Is Bluetooth on?', ['do:phone_info']],
   ['ph-wifi-name', 'Which Wi-Fi am I connected to?', ['do:phone_info']],

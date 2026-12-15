@@ -696,7 +696,7 @@ const COLD_GLOSS: Record<string, string> = {
   todo_list: 'my to-do and reminders list: read, add, tick off, change or delete one',
   routine:
     'you tell me or do something for me at a time, again and again, or when a message, notification or place happens; my routines',
-  alarm: 'alarm clock at a clock time (wake me), or turn alarms off',
+  alarm: 'alarm clock at a time (wake me); read or turn off my alarms',
   timer: 'countdown timer for a length of time; cancel my timers',
   navigate: 'directions',
   trip: 'links to plan a trip: flights, trains, long routes',
@@ -710,7 +710,7 @@ const COLD_GLOSS: Record<string, string> = {
   run_automation: 'run my Shortcuts shortcut or Tasker task',
   phone_setting: "torch, volume, do not disturb, brightness, the phone's settings pages",
   phone_info:
-    'battery, storage, memory, screen time; is Bluetooth, Wi-Fi or another phone setting on',
+    'battery, charging, storage, memory, screen time; is Bluetooth, Wi-Fi or another setting on',
   health: 'my sleep, steps, heart rate, workouts',
   location: 'where I am, was or parked; places near here',
   name_place: 'name the place I am at',
@@ -878,7 +878,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ["What is Tom Baker's mobile number?", 'contact_number'],
   // Phone check (Pixel 5, d00fc85): airplane mode read as a setting to change, "Who called me" as texts,
   // "Find the PDF" as a thing Sidekick cannot reach.
-  ['Is airplane mode switched on?', 'phone_info'],
+  ['Is the phone plugged in?', 'phone_info'],
   ['Find the latest PDF from my landlord', 'find_on_phone'],
   ['Play back what Tom said in the meeting', 'play_recording'],
   ['Get me a taxi to the station', 'ride'],
