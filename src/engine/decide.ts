@@ -424,6 +424,8 @@ export async function decideRequest(
     !r.several &&
     !opts.card &&
     !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
     !opts.heard?.reply
   ) {
     const look = await secondLook(question, opts.previous?.q).catch(() => null);
