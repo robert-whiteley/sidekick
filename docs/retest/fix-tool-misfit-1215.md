@@ -9,6 +9,8 @@ What changed:
 - The gate: reading the next alarm (Android's AlarmManager.getNextAlarmClock, no permission) and the phone's own readings (battery, storage, memory, switches, levels, model) run with no card. Opening the Clock app's alarm list, which apps are installed and how long each was used, steps and the clipboard still ask while "Ask before using other apps" is on. These read other apps' data or open another app, so the card there is deliberate.
 - A draft card goes as soon as the arguments show that the call asks nothing (the next alarm read), so "Set an alarm" no longer stands in front of that answer.
 
+- One message source (phone and emulator on main after #563: with the assistant role, READ_SMS and real texts, asking for new texts or the last text from someone went to read_messages, which asked for notification access instead of reading them). read_messages and texts now read the same sources (sms.ts readMessageSources): the SMS provider when SMS access is granted, and chat notifications when there is notification access. They are merged and labelled ("Texts (SMS):", "Chat notifications …:"). A notification that repeats a text already read is left out. Notification access is asked for only when no source can be read. No routing change.
+
 Rows (typed or spoken; use your own wording, and try one in another language):
 
 1. **[DEVICE]** With an alarm set, ask when it will ring in some wording other than "next alarm" (for example, how long until it goes off). Pass: you get an answer with the time and no Allow card or "Set an alarm" card. Log: `[decide] do:alarm`, `alarm args … do=next`.
@@ -18,4 +20,8 @@ Rows (typed or spoken; use your own wording, and try one in another language):
 5. **[DEVICE]** Controls: "clear my notifications from <an app>" still shows its Clear notifications card. Reading texts from a contact still reads them. Setting an alarm still shows the alarm card. A reminder request still shows the reminder card.
 6. **[DEVICE]** Ask for the battery level or the free storage with "Ask before using other apps" on. Pass: you get an answer with no Allow card. Ask how long you used an app today. Pass: the Allow card still comes.
 
-Automated: `npx jest __tests__/tool-misfit-test.ts`. In the decide bench, the "misfit (held out)" group has 19 made-up cases in four languages.
+7. **[DEVICE: assistant role, READ_SMS, real texts]** With notification access off, ask for your new messages in a wording that may go either way (try "new messages" and "new texts"). Pass: the texts are read, labelled "Texts (SMS):" when read_messages answered, and there is no notification access prompt.
+8. **[DEVICE]** With notification access on too, ask for the last text from a contact who also wrote on WhatsApp or Signal. Pass: both are listed under their own labels, and the SMS app's notification does not repeat the text.
+9. **[DEVICE]** With no SMS access and no notification access, ask for new messages. Pass: you are asked for notification access, as before.
+
+Automated: `npx jest __tests__/tool-misfit-test.ts __tests__/message-sources-test.ts __tests__/sms-runtime-test.ts`. In the decide bench, the "misfit (held out)" group has 19 made-up cases in four languages.
