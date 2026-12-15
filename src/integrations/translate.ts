@@ -95,3 +95,38 @@ export function phraseForOther(question: string, text: string): string {
   if (c > 0 && c <= 80 && t.slice(c + 1).trim().length >= 2) return t.slice(c + 1).trim();
   return text;
 }
+
+/**
+ * Whether the translate tool's [text] is the person's whole instruction rather than the phrase in
+ * it: it covers nearly all of [question] and no quote or colon gives the phrase (phraseForOther).
+ * Blind round 14 Dec (f-015, open after #543): an instruction with no quotes or colon ("tell the
+ * driver in … that …") went to the tool whole. The argument step is then asked once more with
+ * WHOLE_TEXT_ERROR (tools-logic.ts unreadWhen), so the model gives only the phrase.
+ */
+export function isWholeInstruction(question: string, text: unknown): boolean {
+  if (typeof text !== 'string' || !text.trim()) return false;
+  return (
+    text.trim().length >= question.trim().length * WHOLE && phraseForOther(question, text) === text
+  );
+}
+
+/** The reason the argument step is asked again when the text is the whole instruction. */
+export const WHOLE_TEXT_ERROR =
+  'text is my whole request: give only the words to be said or shown to the other person, without my instruction, or empty when there are none';
+
+/**
+ * The translate call's arguments as the phone uses them: the text narrowed to the phrase meant for
+ * the other person (phraseForOther); with the interpreter asked for (talk) and the text still the
+ * whole instruction, no text, since the interpreter only opens and the instruction is not a phrase.
+ */
+export function translateCallArgs(
+  question: string,
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  if (typeof args.text !== 'string') return args;
+  if (args.talk === true && isWholeInstruction(question, args.text)) {
+    const { text: _text, ...rest } = args;
+    return rest;
+  }
+  return { ...args, text: phraseForOther(question, args.text) };
+}

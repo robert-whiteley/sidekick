@@ -29,7 +29,7 @@ describe('the runner and the app share one answer tail', () => {
     // No private copy of the tail left in the runner.
     expect(runner).not.toMatch(/questionPart\(/);
   });
-  it('a message in another script gets the language line, a Latin one does not', () => {
+  it('a message in another script gets the language line, English does not', () => {
     expect(answerNotes('Как мне починить дверной замок, который заедает?')).toMatch(
       /Russian|Cyrillic/,
     );
@@ -80,7 +80,7 @@ describe('a recap of an empty span is plain and points on (f-016)', () => {
     const now = new Date(2026, 11, 14, 10, 0).getTime();
     const near = new Date(2026, 11, 11, 15, 0).getTime();
     const t = emptyRecapText('on Tuesday, 09:00–11:00', '', near, now);
-    expect(t).toMatch(/^Nothing was kept from on Tuesday/);
+    expect(t).toMatch(/^Nothing was kept on Tuesday/);
     expect(t).toMatch(/nearest I have is/);
     expect(t).toMatch(/Listen/);
   });
@@ -93,7 +93,7 @@ describe('a recap of an empty span is plain and points on (f-016)', () => {
   it('the runner answers a recap as the empty store does', () => {
     const from = new Date(2026, 11, 13, 9, 0).getTime();
     const to = new Date(2026, 11, 13, 11, 0).getTime();
-    expect(emptyStoreRecap({ from, to }, NOW)).toMatch(/^Nothing was kept from /);
+    expect(emptyStoreRecap({ from, to }, NOW)).toMatch(/^Nothing was kept (from|on) /);
     expect(emptyStoreRecap(undefined, NOW)).toMatch(/from today/);
   });
 });
@@ -126,7 +126,7 @@ describe('a limit about a personal date says where to check (f-008)', () => {
 });
 
 describe('the runner narrows a translation to the phrase (f-015)', () => {
-  it("applies phraseForOther to the translate tool's text", () => {
-    expect(readFileSync('bench/llm/blind.ts', 'utf8')).toMatch(/phraseForOther\(q,/);
+  it("applies the app's translate arguments (phraseForOther within) to the tool's text", () => {
+    expect(readFileSync('bench/llm/blind.ts', 'utf8')).toMatch(/translateCallArgs\(q,/);
   });
 });

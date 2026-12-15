@@ -210,7 +210,8 @@ export function emptyRecapText(
   nearest: number | null,
   now: number,
 ): string {
-  const lead = `Nothing was kept${about} from ${label}.`;
+  // A label with its own word for when ("on Saturday", "since 09:00") keeps it.
+  const lead = `Nothing was kept${about} ${/^(on|from|since) /.test(label) ? label : `from ${label}`}.`;
   if (nearest == null) return `${lead} ${RECAP_POINTER}`;
   const day = new Date(nearest);
   day.setHours(0, 0, 0, 0);
@@ -222,6 +223,21 @@ export function emptyRecapText(
 export function spanLabel(from: number, to: number, now: number): string {
   const d0 = new Date(now);
   d0.setHours(0, 0, 0, 0);
+  // Whole days (midnight to midnight; a day given as its date): named by their dates, not as
+  // "from Saturday 00:00", which read as a span with no end (blind round 14 Dec, f-016).
+  const midnight = (t: number) => {
+    const d = new Date(t);
+    return d.getHours() === 0 && d.getMinutes() === 0;
+  };
+  if (midnight(from) && midnight(to) && to > from) {
+    if (from === d0.getTime()) return 'today';
+    const date = (t: number) =>
+      new Date(t).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+    const last = to - 3_600_000; // within the last day, whatever the clock change
+    return new Date(from).toDateString() === new Date(last).toDateString()
+      ? `on ${date(from)}`
+      : `from ${date(from)} to ${date(last)}`;
+  }
   if (from >= d0.getTime()) return `since ${hhmm(from)}`;
   const day = new Date(from).toLocaleDateString('en-GB', { weekday: 'long' });
   return new Date(from).toDateString() === new Date(to).toDateString()

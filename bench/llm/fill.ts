@@ -374,6 +374,13 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['recap', 'What are the action items from the conversation I just had?', { meeting: true }],
   ['recap', 'Summarise the meeting so far', { meeting: true }],
   ['recap', 'Recap what I did yesterday', { meeting: /^(false)?$/ }],
+  // A day given as its date for both ends (made up, blind round 14 Dec third pass): the span holds
+  // that day (tools-logic.ts spanOf), never start equal to end.
+  [
+    'recap',
+    'Recap Wednesday the 25th of November for me',
+    { from: (v: unknown) => typeof v === 'number', to: (v: unknown) => typeof v === 'number' },
+  ],
   ['name_voice', 'Person 2 is Sam', { voice: /2/, name: 'Sam' }],
   ['name_voice', 'The third speaker was Dana Whitfield', { voice: /3|third/i, name: /Dana/ }],
   ['weather', 'When will it next rain?'],

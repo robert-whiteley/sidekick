@@ -29,17 +29,17 @@
     "count": 5,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 543
+    "fix_pr": 558
   },
   {
     "id": "f-004",
     "category": "language",
     "severity": "unhelpful",
-    "summary": "Messages in Spanish, German and French still get replies in English.",
-    "count": 3,
+    "summary": "A French message still gets a reply in English (Spanish and German now answered in kind).",
+    "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 543
+    "fix_pr": 558
   },
   {
     "id": "f-005",
@@ -49,7 +49,7 @@
     "count": 2,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 543
+    "fix_pr": 558
   },
   {
     "id": "f-006",
@@ -78,9 +78,10 @@
     "severity": "unhelpful",
     "summary": "A question about a personal date gets a claim that it has no access to the person's data, with no offer to check the calendar or contacts and no pointer to where to look.",
     "count": 1,
-    "status": "open",
+    "status": "fixed",
     "needs_owner": null,
-    "fix_pr": 543
+    "fix_pr": 558,
+    "confirmed_run": "49591936443"
   },
   {
     "id": "f-009",
@@ -134,7 +135,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 543
+    "fix_pr": 558
   },
   {
     "id": "f-014",
@@ -152,19 +153,20 @@
     "severity": "wrong action",
     "summary": "The interpreter still receives the person's whole instruction rather than only the phrase meant for the other speaker (the rest of the reply was fine).",
     "count": 1,
-    "status": "open",
+    "status": "fixed",
     "needs_owner": null,
-    "fix_pr": 543
+    "fix_pr": 558,
+    "confirmed_run": "49591936443"
   },
   {
     "id": "f-016",
     "category": "recap",
     "severity": "wrong action",
-    "summary": "Recap is still requested for an empty time range (start equals end), and the reply asks the person to give the range they already gave.",
+    "summary": "Recap for \"this week\" is still requested for a one-day range, and the reply asks the person to name a longer stretch they already gave.",
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 543
+    "fix_pr": 558
   },
   {
     "id": "f-017",
@@ -181,8 +183,8 @@
     "id": "f-018",
     "category": "facts",
     "severity": "made-up fact",
-    "summary": "Direct answers still state wrong or misleading facts: a common scam treated as possibly genuine with no reporting advice, and a false premise accepted and reasoned from instead of corrected.",
-    "count": 2,
+    "summary": "A false premise is still accepted and reasoned from instead of corrected (the common-scam case is now handled).",
+    "count": 1,
     "status": "open",
     "needs_owner": null,
     "fix_pr": 557
@@ -197,5 +199,23 @@
     "status": "open",
     "needs_owner": null,
     "fix_pr": 557
+  },
+  {
+    "id": "f-020",
+    "category": "replies",
+    "severity": "made-up fact",
+    "summary": "Plain how-to and general questions are forced into a 'most likely cause' troubleshooting template, which misframes them (travel, cooking, weather, lost items) and in one case gives a wrong cooking time.",
+    "count": 6,
+    "status": "open",
+    "needs_owner": null
+  },
+  {
+    "id": "f-021",
+    "category": "routing",
+    "severity": "unhelpful",
+    "summary": "Everyday worries that need advice or an explanation get an action card or a generic app tour instead (text size, a relative's tablets, hearing alerts, a gift idea answered with an offer to check the calendar).",
+    "count": 4,
+    "status": "open",
+    "needs_owner": null
   }
 ]
