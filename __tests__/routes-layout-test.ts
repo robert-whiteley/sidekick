@@ -30,7 +30,8 @@ describe('src/app holds only routes', () => {
  * not the chat itself: a page is built on features/settings/Page, which carries it, or renders
  * the bar itself. The chat, the speed test (a development screen), the erase brush (the whole
  * screen is the photo and its two buttons) and live captions (the whole screen is the large
- * text, and the microphone is hearing for it) have none.
+ * text, and the microphone is hearing for it) and the in-app browser (the whole screen is the
+ * web page, with its own question box for the page) have none.
  */
 describe('the Ask Sidekick bar is on every page', () => {
   const NO_BAR = [
@@ -39,6 +40,8 @@ describe('the Ask Sidekick bar is on every page', () => {
     'src/app/bench.tsx',
     'src/app/erase.tsx',
     'src/app/captions.tsx',
+    // The in-app browser is the whole screen as a web page, with its own "ask about this page" dock.
+    'src/app/browser.tsx',
   ];
   const read = (p: string) => fs.readFileSync(`${root}/${p}`, 'utf8');
   /** The route's own source and that of the screen component it renders from src/features. */

@@ -1,6 +1,6 @@
 import { router, Stack } from 'expo-router';
 import { type ElementRef, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Linking, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Linking, StyleSheet, View } from 'react-native';
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 
 import { handOffPage } from '@/engine/browser-handoff';
@@ -11,6 +11,7 @@ import {
   IconButton,
   makeStyles,
   space,
+  TextField,
   TOUCH,
   useColors,
   useInsets,
@@ -241,13 +242,12 @@ export function BrowserScreen({
       <View style={[s.dock, { paddingBottom: space.md + inset.bottom }]}>
         {can ? (
           <>
-            <TextInput
+            <TextField
               value={typed}
               onChangeText={setTyped}
               placeholder={t('Your question about this page')}
-              placeholderTextColor={c.faint}
               accessibilityLabel={t('Your question about this page')}
-              style={s.input}
+              maxLines={4}
               multiline
               maxLength={BROWSER_LIMITS.maxQuestionChars}
             />
@@ -300,16 +300,5 @@ const useStyles = makeStyles((c) => ({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
     backgroundColor: c.bg,
-  },
-  input: {
-    minHeight: TOUCH,
-    maxHeight: 120,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: c.border,
-    color: c.text,
-    fontSize: 16,
   },
 }));

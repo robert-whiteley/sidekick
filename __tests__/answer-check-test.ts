@@ -5,6 +5,8 @@ import {
   claimsSave,
   figuresOf,
   fixArithmetic,
+  neverBlank,
+  NO_ANSWER,
   numbersFromRequest,
   parseAnswered,
   resultLines,
@@ -136,5 +138,16 @@ describe('a value a tool read is in the reply', () => {
     expect(ACK_SYSTEM).toContain(
       ackPrompt('How many steps did I take today?', 'I checked that for you.'),
     );
+  });
+});
+
+describe('neverBlank', () => {
+  it('says plainly when nothing was written, on any path', () => {
+    expect(neverBlank('', false)).toBe(NO_ANSWER);
+    expect(neverBlank('  \n', false)).toBe(NO_ANSWER);
+  });
+  it('keeps a written answer, and a blank one the person stopped', () => {
+    expect(neverBlank('It is 5.', false)).toBe('It is 5.');
+    expect(neverBlank('', true)).toBe('');
   });
 });

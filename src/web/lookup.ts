@@ -87,6 +87,7 @@ import {
 } from './news-logic';
 import { type Fetch, type PrivateInit, privateFetch } from './net';
 import { politeFetch, wikimedia } from './rate-limit';
+import { parseReference, referenceAsk, referenceUrls } from './reference-logic';
 import { netCounts, onServerReachedAgain } from './reachability';
 
 export type { WebSource };
@@ -301,7 +302,15 @@ export async function searchWeb(
       )
     : [];
   let ddgItem: string | null = null; // the Wikidata item Instant Answers names, when it does
-  const [wiki, ddg, sx, gd, events, feedItems, results] = await Promise.all([
+  // Packaged food or a US medicine: its open reference source too (reference-logic.ts). The
+  // question is only read here; the search words, without the asking words, are what is sent.
+  const ref = !opts.news && opts.question ? referenceAsk(opts.question, query) : null;
+  const [reference, wiki, ddg, sx, gd, events, feedItems, results] = await Promise.all([
+    ref
+      ? Promise.all(referenceUrls(ref).map((u) => get.json(u).catch(() => null)))
+          .then((replies) => parseReference(ref, replies))
+          .catch(() => null)
+      : null,
     general
       ? get
           .json(wikipediaSearchUrl(query, WIKI_CANDIDATES, lang))
@@ -377,7 +386,16 @@ export async function searchWeb(
   // pushes out a DuckDuckGo answer or the user's SearXNG.
   if (!opts.news)
     return mergeSources(
-      [wiki[0] ?? null, figures, ddg, ranked.slice(0, 2), sx, wiki.slice(1), ranked.slice(2)],
+      [
+        reference,
+        wiki[0] ?? null,
+        figures,
+        ddg,
+        ranked.slice(0, 2),
+        sx,
+        wiki.slice(1),
+        ranked.slice(2),
+      ],
       opts.deep ? MAX_SOURCES * 3 : MAX_SOURCES,
     );
   const news = interleave([events, gd.slice(0, 2), feedItems]);

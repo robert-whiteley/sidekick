@@ -73,9 +73,10 @@ describe('no network by default', () => {
   });
 
   it('names every live-info host, and PRIVACY.md lists each one', () => {
-    // Live general information (trending, alerts, earthquakes, default news feeds): each host
-    // the code names is on this list on purpose, with what it is for; the files make requests only
-    // through fetchJson / fetchText (lookup.ts) and so appear in no other list above.
+    // Live general information (trending, alerts, earthquakes, default news feeds, open reference
+    // sources): each host the code names is on this list on purpose, with what it is for; the files
+    // make requests only through fetchJson / fetchText (lookup.ts) and so appear in no other list
+    // above.
     const HOSTS: Record<string, string[]> = {
       'src/web/live-info-logic.ts': [
         'wikimedia.org', // trending: most-read articles (CC0)
@@ -86,6 +87,13 @@ describe('no network by default', () => {
       'src/web/news-logic.ts': [
         'api.gdeltproject.org',
         'en.wikipedia.org', // Wikipedia current events
+      ],
+      // Open reference sources, asked by the web lookup for food, medicine and recall questions
+      'src/web/reference-logic.ts': [
+        'world.openfoodfacts.org', // Open Food Facts (ODbL): product search and barcode
+        'api.fda.gov', // openFDA (CC0): drug labels and recalls, keyless
+        'dailymed.nlm.nih.gov', // the label's link under the answer, opened only by a tap
+        'www.fda.gov', // FDA's recalls page, the link under a recall answer, opened only by a tap
       ],
     };
     const privacy = fs.readFileSync(`${root}/PRIVACY.md`, 'utf8');
