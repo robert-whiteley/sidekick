@@ -31,6 +31,7 @@ import {
   withFirstArgs,
   repairArgs,
   parseFillReply,
+  partialArgs,
   splitSharedContact,
   rangePrompt,
   fillTokens,
@@ -250,13 +251,34 @@ export type RouteContext = {
   chatEmpty?: boolean;
   now?: Date;
   /** The model call; replaceable in tests. */
-  ask?: (prompt: string, system: string, maxTokens: number) => Promise<string>;
+  ask?: (
+    prompt: string,
+    system: string,
+    maxTokens: number,
+    onText?: (full: string) => void,
+  ) => Promise<string>;
+  /** The approval card shown at the sorter's pick, which the real card replaces (approvals.ts postDraftCard). */
+  draftGroup?: string;
   log?: (line: string) => void;
 };
 
-const defaultAsk = async (prompt: string, system: string, maxTokens: number) =>
-  (await askLlm(prompt, null, () => {}, { system, maxTokens, scratch: true, pass: 'arguments' }))
-    .text;
+const defaultAsk = async (
+  prompt: string,
+  system: string,
+  maxTokens: number,
+  onText: (full: string) => void = () => {},
+) =>
+  (
+    await askLlm(prompt, null, onText, {
+      system,
+      maxTokens,
+      scratch: true,
+      pass: 'arguments',
+      // The argument pass's own system prompt is on the way to every tool's card: kept read in
+      // (25 tokens, ~0.4 s a request); the other short passes here vary, and are not kept.
+      cacheSystem: system === ROUTER_SYSTEM,
+    })
+  ).text;
 
 // Wave 2 tools, loaded on use: each reaches its own native module or the network.
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -1658,6 +1680,11 @@ export async function fillTool(
   question: string,
   tool: string,
   ctx: Pick<RouteContext, 'now' | 'ask'> & {
+    /**
+     * Called with the arguments written so far as the reply streams in (whole values only), so a
+     * card can fill in as they come (approvals.ts postDraftCard).
+     */
+    onArgs?: (known: Record<string, unknown>) => void;
     previous?: { q: string; a: string };
     /** What the chat dealt with lately (referents-logic.ts), for "that" and "it". */
     recent?: string;
@@ -1679,7 +1706,12 @@ export async function fillTool(
     error?: string;
   };
   const tryOnce = async (p: string): Promise<Try> => {
-    const reply = await ask(p, ROUTER_SYSTEM, fillTokens(tool)).catch(() => '');
+    const reply = await ask(
+      p,
+      ROUTER_SYSTEM,
+      fillTokens(tool),
+      ctx.onArgs ? (t) => ctx.onArgs?.(partialArgs(t)) : undefined,
+    ).catch(() => '');
     const call = parseFillReply(reply, tool);
     if (!call) return { reply, error: 'unparsed' };
     if (call.tool === 'none') return { reply, none: true };

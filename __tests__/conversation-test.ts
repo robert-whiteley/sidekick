@@ -554,3 +554,18 @@ describe('whole-life context: the runtime count and two summary tiers', () => {
     expect(c.state.summary).toBe('r');
   });
 });
+
+test('a chat that starts again later begins with the turns it started with before (the phone grows its kept history by the new ones)', () => {
+  // LlmEngine keeps a fresh chat's start read in and, when the chat starts again, reads only the
+  // turns after it (KeptChats.kt). That needs the earlier start's turns, word for word, at the
+  // beginning of the later one's while the window still holds them all.
+  const c = new Conversation();
+  c.record('Who wrote Hamlet?', 'Shakespeare.', 40, 1000);
+  c.record('When?', 'Around 1600.', 30, 2000);
+  const before = chatTurns(c.state);
+  c.record('And Macbeth?', 'Around 1606.', 30, 3000);
+  const after = chatTurns(c.state);
+  expect(after.length).toBe(before.length + 2);
+  expect(after.slice(0, before.length)).toEqual(before);
+  expect(after.slice(before.length).map((t) => t.role)).toEqual(['user', 'model']);
+});

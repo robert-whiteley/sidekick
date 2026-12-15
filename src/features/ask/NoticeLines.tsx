@@ -158,7 +158,7 @@ function ToolApprovalCard({
         </ScrollView>
       ) : null}
       <View style={styles.actions}>
-        {actions.map((a, i) => (
+        {(n.draft ? [] : actions).map((a, i) => (
           <Button
             key={a.id}
             variant={i === 0 ? 'filled' : a.id === 'deny' ? 'text' : 'outlined'}

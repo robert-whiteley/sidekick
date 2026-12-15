@@ -67,6 +67,17 @@ export const SHARED_QUESTION = "What's in this picture?";
  */
 export const SCREEN_MAX_AGE_MS = 2 * 3_600_000;
 
+/**
+ * Whether the screenshot asked about stays attached after its request: only when that request did
+ * not get an answer (it failed, or was stopped before one), so Try again still has it. An
+ * answered screen is spent: left attached, every later request re-read it (the screen's text, ~5-7 s
+ * on a Pixel 5) and was sorted as a question about the screen, and the chat's history was read
+ * in again (~26-30 s, Pixel 5, 15 Dec). A reply about it later finds the picture through the
+ * chat's last picture and the kept view (chat-photo-follow.ts, recent-view.ts), as a photo does.
+ */
+export const screenStaysAfter = (o: { answered: boolean; failed: boolean }): boolean =>
+  !o.answered || o.failed;
+
 /** Kinds a link may ask for. A question never travels in a link (any app can open one). */
 const KINDS: readonly EntryKind[] = [
   'listen',

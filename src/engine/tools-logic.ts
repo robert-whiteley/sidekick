@@ -1762,6 +1762,27 @@ export function unreadWhen(tool: string, args: Record<string, unknown>, question
     : null;
 }
 
+/**
+ * The arguments of a reply still being written ({"tool":"alarm","args":{"time":"07:00","da…): every
+ * string, number or boolean value that is already whole, by name. A value cut off mid-way is left
+ * out until its closing quote arrives, so a card never shows half a word as if it were final.
+ */
+export function partialArgs(text: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const re =
+    /"([A-Za-z_]+)"\s*:\s*(?:"((?:[^"\\]|\\.)*)"|(-?\d+(?:\.\d+)?)(?=\s*[,}])|(true|false)(?=\s*[,}]))/g;
+  for (const m of text.matchAll(re)) {
+    if (m[1] === 'tool' || m[1] === 'args') continue;
+    out[m[1]] =
+      m[2] !== undefined
+        ? m[2].replace(/\\(.)/g, '$1')
+        : m[3] !== undefined
+          ? Number(m[3])
+          : m[4] === 'true';
+  }
+  return out;
+}
+
 /** The reply to [fillPrompt] → a call to [tool], {tool:'none'}, or null (not JSON). */
 export function parseFillReply(reply: string, tool: string): ToolCall | null {
   const cleaned = reply.replace(/```(?:json)?/g, '');

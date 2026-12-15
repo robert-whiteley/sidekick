@@ -109,7 +109,9 @@ export async function askedForPick(
     // One letter.
     maxTokens: 2,
     scratch: true,
-    // Not kept read in: the phone keeps five prompts (LlmEngine MAX_BASES), and this one is short.
+    // Kept read in (a short prompt, a few MB): every tool pick is checked with it, and read afresh
+    // it was ~480 tokens, ~8 s on a Pixel 5, before the argument pass could start.
+    cacheSystem: true,
   });
   return parseAsked(text);
 }
@@ -123,6 +125,9 @@ export async function secondLook(question: string, before?: string) {
     system: CARE_CHECK_SYSTEM,
     maxTokens: 2,
     scratch: true,
+    // Kept read in: this look is asked before every plain answer, and its ~175-token system prompt
+    // read afresh each time was ~3 s of the wait before the first word on a Pixel 5.
+    cacheSystem: true,
   });
   return parseCareCheck(text);
 }
@@ -168,6 +173,11 @@ export async function decideRequest(
      * said to Sidekick (ignore: nothing is answered).
      */
     heard?: Heard;
+    /**
+     * Called with the tool the sorter picked, the moment it is picked (before the checks that may
+     * still turn the pick into an answer), so a card can be on the screen while they run.
+     */
+    onPick?: (tool: string) => void;
     /** Called when the request first waits for the sorter's prompt to be read in (after a start). */
     onGettingReady?: () => void;
     /**
@@ -390,6 +400,7 @@ export async function decideRequest(
     follow ? opts.previous : undefined,
     follow && opts.heard?.reply ? undefined : opts.heard,
   );
+  if (!r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
   // A heard line said to Sidekick that got a word for more than one thing: the name before the
   // request was sorted as a thing of its own ("Sidekick, what's the weather tomorrow?" came back
   // "answer, weather" and was answered without the weather; decide bench, 5 Dec). It is not

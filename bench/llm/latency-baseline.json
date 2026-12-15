@@ -1,0 +1,68 @@
+{
+  "decide": {
+    "AMD EPYC 7763 64-Core Processor": {
+      "case_median_s": 1.7,
+      "case_p90_s": 2.52,
+      "cases": 731,
+      "first_output_median_s": 1.69,
+      "first_output_p90_s": 2.52,
+      "pass_median_s": 0.82,
+      "pass_p90_s": 0.89,
+      "passes": 1676
+    },
+    "INTEL(R) XEON(R) PLATINUM 8573C": {
+      "case_median_s": 1.03,
+      "case_p90_s": 1.51,
+      "cases": 727,
+      "first_output_median_s": 1.02,
+      "first_output_p90_s": 1.5,
+      "pass_median_s": 0.48,
+      "pass_p90_s": 0.57,
+      "passes": 1644
+    }
+  },
+  "fill": {
+    "AMD EPYC 9V74 80-Core Processor": {
+      "case_median_s": 1.75,
+      "case_p90_s": 3.26,
+      "cases": 286,
+      "first_output_median_s": 0.83,
+      "first_output_p90_s": 1.57,
+      "pass_median_s": 1.74,
+      "pass_p90_s": 2.88,
+      "passes": 314
+    },
+    "Intel(R) Xeon(R) 6973P-C": {
+      "case_median_s": 1.76,
+      "case_p90_s": 3.78,
+      "cases": 294,
+      "first_output_median_s": 0.74,
+      "first_output_p90_s": 1.84,
+      "pass_median_s": 1.715,
+      "pass_p90_s": 3.04,
+      "passes": 324
+    }
+  },
+  "webno": {
+    "AMD EPYC 7763 64-Core Processor": {
+      "case_median_s": 1.6,
+      "case_p90_s": 1.66,
+      "cases": 100,
+      "first_output_median_s": 1.285,
+      "first_output_p90_s": 1.66,
+      "pass_median_s": 0.82,
+      "pass_p90_s": 0.87,
+      "passes": 151
+    },
+    "AMD EPYC 9V45 96-Core Processor": {
+      "case_median_s": 0.395,
+      "case_p90_s": 0.51,
+      "cases": 100,
+      "first_output_median_s": 0.325,
+      "first_output_p90_s": 0.51,
+      "pass_median_s": 0.24,
+      "pass_p90_s": 0.27,
+      "passes": 151
+    }
+  }
+}

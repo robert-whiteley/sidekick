@@ -46,6 +46,12 @@ export type Notice = {
    * exact text and the attachments, drawn with a thumbnail each.
    */
   approval?: ApprovalRequest;
+  /**
+   * A draft of an approval card: the tool is picked and its arguments are still being worked out.
+   * Drawn like the card with the fields known so far and the rest pending, and no buttons; the
+   * real card (same `group`) replaces it.
+   */
+  draft?: boolean;
   /** A moment the card is about, drawn on it (a camera watch's clip of what it saw). */
   media?: ChatMedia;
   /**

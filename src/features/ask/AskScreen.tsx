@@ -97,6 +97,7 @@ import {
   HANDS_FREE_MAX_MS,
   parseScreenGrab,
   SCREEN_MAX_AGE_MS,
+  screenStaysAfter,
   SCREEN_QUESTION,
   SHARED_QUESTION,
   type ScreenGrab,
@@ -2881,6 +2882,15 @@ export function AskScreen({
       holdLiveCamera(false);
       endAsk();
       setScreenNow(null);
+      // The screen was asked about and answered: it is spent (screenStaysAfter).
+      if (
+        grab &&
+        !screenStaysAfter({
+          answered: !!written.trim() && !stopReasonRef.current,
+          failed: answerFailed,
+        })
+      )
+        setScreen(null);
       owedRef.current = unansweredAfter(owed, {
         question: q,
         text: written,

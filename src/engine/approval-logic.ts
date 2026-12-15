@@ -486,6 +486,29 @@ export function cardLines(r: ApprovalRequest): string[] {
   return out;
 }
 
+/** What a field not worked out yet shows on a draft card: its name and this, never a spinner. */
+export const PENDING = '…';
+
+/**
+ * The card as far as it is worked out (the request the sorter picked the tool for, its arguments
+ * still being written): the arguments known so far as on the final card, and each required one
+ * not known yet as `name: …`. The same lines the final card (requestFor) has, so it fills in
+ * place and the final card replaces it.
+ */
+export function draftRequest(
+  tool: string,
+  required: string[],
+  known: Record<string, unknown>,
+  declared?: ToolRisk | Risk,
+  now: Date = new Date(),
+): ApprovalRequest {
+  const base = requestFor(tool, known, {}, declared, now);
+  const pending = required
+    .filter((k) => !SKIP_ARGS.has(k) && (known[k] === undefined || known[k] === ''))
+    .map((k) => `${k.replace(/_/g, ' ')}: ${PENDING}`);
+  return { ...base, content: [base.content, ...pending].filter(Boolean).join('\n') };
+}
+
 /** The buttons of a card: "this request" is never offered for what always needs a tap. */
 export function cardActions(
   r: Pick<ApprovalRequest, 'risk'> & { propose?: boolean },
