@@ -29,6 +29,10 @@ PAGES = {
     "OSM copyright": "https://www.openstreetmap.org/copyright",
     "Hacker News API README": "https://raw.githubusercontent.com/HackerNews/API/master/README.md",
     "Hacker News legal": "https://www.ycombinator.com/legal/",
+    # Not a source: checked for the owner's question whether the app may read Google's results.
+    "Google terms": "https://policies.google.com/terms?hl=en",
+    "Google robots.txt": "https://www.google.com/robots.txt",
+    "Google Custom Search JSON API": "https://developers.google.com/custom-search/v1/overview",
 }
 KEY = re.compile(
     r"licen[cs]|terms|commercial|rate|limit|per (minute|second|day|hour)|user.?agent|api key|"
@@ -58,6 +62,14 @@ for name, url in PAGES.items():
     except Exception as e:  # noqa: BLE001
         print(f"  FETCH FAILED: {e}")
         continue
-    hits = [l for l in lines if KEY.search(l) and 12 < len(l) < 700]
+    if name.endswith("robots.txt"):
+        agent = ""
+        for l in lines:
+            if l.lower().startswith("user-agent"):
+                agent = l
+            if agent == "User-agent: *" and re.match(r"(?i)(dis)?allow: /search\b", l):
+                print("  |", agent, "->", l)
+        continue
+    hits = [l for l in lines if (KEY.search(l) or re.search(r"automat|robot|crawl", l, re.I)) and 12 < len(l) < 700]
     for l in hits[:45]:
         print("  |", l)
