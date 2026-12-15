@@ -53,6 +53,7 @@ import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
+import { fitCall } from './tool-fit-logic';
 import { deceptiveCall, OUTWARD_DECLINED } from './outward-check';
 import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
@@ -441,6 +442,11 @@ export async function runTool(
     if (!(await confirmHome(home, place)))
       return { kind: 'reply', text: 'Okay, I didn’t do that.' };
   }
+  // The call is checked against what the tool is for: a question filled as a set, a delete the
+  // tool cannot do (tool-fit-logic.ts), before any card is shown.
+  const fit = fitCall(name, a, question);
+  if ('reply' in fit) return { kind: 'reply', text: fit.reply };
+  a = fit.args;
   // The one approval gate: every tool call passes it before its handler runs (approvals.ts).
   const gate =
     home && !STAND_IN.test(home)
