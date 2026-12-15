@@ -5038,3 +5038,17 @@ requirements:
       - 'file: src/app/settings/connections/index.tsx'
     device: 'docs/retest/feat-read-always-allow-1215.md: 1, 2, 3'
     note: 'Finding f-001 (owner-decided). The grant is per tool and stored in the settings (alwaysAllowReads); a data reset wipes the settings store. No prompt changes.'
+  - id: app-open-reference-sources-1215
+    req: 'Questions people routinely look up about packaged food (calories, ingredients, allergens, a typed barcode), a medicine (side effects, dose, uses, interactions) or a recall are answered from free, keyless open sources whose terms allow app and commercial use (Open Food Facts, openFDA), shown first with their licence and a link; only the subject words or a valid barcode are sent; sources whose terms do not allow it are left out with the reason recorded'
+    source: '2026-12-15 (owner: find Wikipedia-like open sources for what people routinely search, check each licence on its own site, integrate what is allowed and test it)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/reference-test.ts'
+      - 'test: __tests__/no-network-test.ts'
+      - 'file: src/web/reference-logic.ts'
+      - 'file: src/web/lookup.ts'
+      - 'file: scripts/open-sources/smoke.ts'
+      - 'file: docs/research/integrations-strategy.md'
+    device: 'docs/retest/feat-open-sources-1215.md: 1, 2, 3, 4, 5, 6, 7'
+    note: 'Kept: Open Food Facts (ODbL), openFDA (CC0, keyless 1,000 a day per IP). Dropped with evidence: Open Library, REST Countries, Free Dictionary API, Nominatim, Photon, Overpass, Hacker News. No prompt changes: routed inside the existing web lookup by the question, so no bench. Live smoke runs in .github/workflows/open-sources-smoke.yml.'
