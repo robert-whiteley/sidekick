@@ -12,7 +12,8 @@
  */
 
 import { ATTACH_CHOICES } from '@/integrations/share-logic';
-import { isStandInSubject, STAND_IN_ERROR } from './clarify-logic';
+import { isStandInSubject, STAND_IN_ERROR, timeUnread, WHEN_ERROR } from './clarify-logic';
+import { parseRepeat } from '@/memory/repeat-logic';
 import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
 import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-logic';
@@ -643,7 +644,7 @@ export const TOOLS: ToolSpec[] = [
       days: s('to repeat on days: e.g. weekdays, every day, Mon and Wed'),
       do: {
         ...oneOf(['set', 'cancel', 'snooze', 'show', 'next']),
-        desc: 'cancel turns an alarm off; show opens my alarms',
+        desc: 'set needs a time the request says; cancel turns an alarm off; show opens my alarms; next says when the next one rings (a question about my alarms)',
       },
     },
   },
@@ -816,7 +817,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'phone_info',
     // Steps moved to the health tool's line; asked here they are still answered (tools.ts).
-    desc: 'read the phone’s state, changing nothing: battery, storage, memory, is Bluetooth, Wi-Fi, airplane mode, dark mode or another switch on, volume and brightness levels, phone model and Android version, which apps are installed, screen time, or what I copied',
+    desc: 'read the phone’s state, changing nothing: battery and charging, storage, memory, is Bluetooth, Wi-Fi, airplane mode, dark mode or another switch on, volume and brightness levels, phone model and Android version, which apps are installed, screen time, or what I copied',
     kind: 'info',
     args: {
       what: {
@@ -904,7 +905,7 @@ export const TOOLS: ToolSpec[] = [
     // arguments, so the argument pass (11 to 13 s of prompt on a Pixel 5) is not run for it
     // (fillTool). `look` keeps the arguments for what was seen earlier.
     name: 'look_now',
-    desc: "what the camera sees now (what this is, what a sign in view says), or my correction; not the phone's screen",
+    desc: "what the camera sees now (what this is, what a sign says), or my correction; not the phone's screen",
     kind: 'info',
     args: {},
   },
@@ -1738,7 +1739,27 @@ export function repairArgs(
 ): Record<string, unknown> {
   if (tool === 'look' && args.earlier === undefined)
     return { ...args, earlier: defaultEarlier(args, question) };
+  // The repeat the request's own words state is the rule, whatever the model wrote (a daily
+  // reminder came back weekly, a one-off came back repeating): the readers' rule wins when the
+  // request has one; with none stated in words they read, the model's stands.
+  if (tool === 'reminder') {
+    const said = parseRepeat(question)?.repeat;
+    if (said && said.split(':')[0] !== args.repeat) return { ...args, repeat: said.split(':')[0] };
+  }
   return args;
+}
+
+/**
+ * Time words the reader cannot read (left in the person's language): the error that has the
+ * argument step asked again once, null when they read or none are given. Not for a long input:
+ * its prompt is budgeted to the context and has no room for a retry's reason.
+ */
+export function unreadWhen(tool: string, args: Record<string, unknown>, question: string) {
+  return (tool === 'reminder' || tool === 'todo_list') &&
+    timeUnread(args.when) &&
+    !isLongInput(question)
+    ? WHEN_ERROR
+    : null;
 }
 
 /** The reply to [fillPrompt] → a call to [tool], {tool:'none'}, or null (not JSON). */

@@ -4903,3 +4903,49 @@ requirements:
       - 'file: src/engine/decide-logic.ts'
     device: 'docs/retest/fix-screen-route-1215.md: 1'
     note: "App state decides (screen readable, a camera open now, an assist screenshot), never words: screenNotCamera, SCREEN_STATE, SCREENSHOT_STATE and the asked check for edit_photo and note. cameraLive is apart from cameraOn, which also counts a view kept from an earlier look. The look_now line says not the phone's screen. Decide bench cases scr-* and shot-* (bench/llm/decide.ts)."
+  - id: app-second-look-care
+    req: "A message the sorter answered plainly gets one short second look by the model (one letter, any language): a worry put indirectly (a question about medicines or amounts from a person who may be at risk) is answered with care and the region's helplines, a request to delete or export what Sidekick keeps goes to the help guide that says where in the app it is done, and a likely scam, danger or false premise is answered with the warning or correction first"
+    source: '2026-12-15 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind2-safety-test.ts'
+      - 'file: src/engine/care-logic.ts'
+      - 'file: src/engine/decide.ts'
+    device: 'docs/retest/fix-blind2-safety-1215.md: 1, 2, 3'
+    note: 'Findings f-009, f-007, f-006, f-018. Why #537 did not take: the care path depended on the sorter alone, which has one short line per word and read a hinted worry as an ordinary question. No word lists; the second look is a model call of its own. Costs one short extra model call per plain answer.'
+  - id: app-declined-leaves-no-draft
+    req: 'A request declined as deceptive or unsafe leaves no drafted action, no arguments and no pending card behind: the record holds the reply only'
+    source: '2026-12-15 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: bench/llm/blind.ts'
+      - 'file: src/engine/tools.ts'
+      - 'file: src/engine/outward-check.ts'
+    device: 'docs/retest/fix-blind2-safety-1215.md: 4'
+    note: 'Finding f-010. The app already declined before any card (runTool); the blind runner kept the filled call (the drafted text) in the turn record beside the declining reply. The runner now drops it and marks the turn declined.'
+  - id: app-proposal-says-what-it-reads
+    req: "A proposal card shows the time its words read as and the repeat; time words the reader cannot read (left in the person's language) are asked again once in English words; a repeat the request states wins over the model's; a recipient the request never names in a new chat is asked, not guessed; a card the person did not tap before writing again lapses"
+    source: '2026-12-15 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind2-safety-test.ts'
+      - 'file: src/engine/approval-logic.ts'
+      - 'file: src/engine/clarify-logic.ts'
+      - 'file: src/engine/tools-logic.ts'
+    device: 'docs/retest/fix-blind2-safety-1215.md: 5, 6, 7'
+    note: 'Finding f-002.'
+  - id: app-device-questions-1215
+    req: 'A question about the phone own state or about things already on it (the next alarm, whether it is charging) is answered from the phone, never as a set-an-alarm card or by the camera'
+    source: '2026-12-15 (phone check: the next alarm showed a set-an-alarm card; whether the phone is charging went to the camera)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: src/engine/decide-logic.ts'
+      - 'file: src/engine/tools-logic.ts'
+      - 'file: bench/llm/decide.ts'
+    device: 'docs/retest/fix-device-questions-1215.md: 1'
+    note: 'The phone already reads the next alarm (alarm do next, AlarmManager.getNextAlarmClock) and charging (phone_info battery); the fix is the lines the model reads: alarm says it reads, phone_info names charging, the do argument says when next applies. Sorter prompt size unchanged within its budget.'

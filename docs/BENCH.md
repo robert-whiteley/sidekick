@@ -4513,3 +4513,16 @@ Benches (model-benches.yml, `bench=decide,expect,fill,agent`, one run each, the 
 Held out did not drop beyond noise (decide 46 and 46, expect 25 and 24, agent 6 and 7). The decide bench's "heard in the reply window" went 9/12 to 7/12 and "state tools" 77 to 76: a case or two either way, as between any two runs. The check adds one pass of about 120 tokens read each time a tool or lookup is picked for a request of its own; phone time is a DEVICE row (`docs/retest/fix-blind-b-1214.md` row 1).
 
 The runner of the blind round itself (`bench/llm/blind.ts`) was part of several findings: it ran only the first tool of a request in several parts with the whole text (f-012), put `(looked up)` for every lookup (f-006), `Done.` for every tool (f-001) and worded dates from a fixed 28 Nov clock (f-008). It now splits as the app does, answers a lookup on the phone as the app does with Online off, marks a tool as simulated and uses the round's own day.
+
+## Blind fixes b, 15 Dec 2026 (branch fix/blind2-safety)
+
+Why #537 did not close f-009: the support path depended on the sorter alone, and the sorter has one short
+line per care word (the prompt is nearly the whole context, so no examples fit); a worry put indirectly (a
+medication question) reads as an ordinary question there. f-010: the app already declined before any card
+(`runTool`), but the blind runner kept the filled call (the drafted text) in the turn record next to the
+declining reply. Fixes, as classes: a second look (one short model call, one letter, any language) at every
+plain answer for a hinted risk, a request about what the app keeps (sent to the help guide), and a likely
+scam or false premise (a note: warn or correct first); the runner drops a declined call; the proposal card
+shows the time its words read as; time words the reader cannot read are asked again in English; a repeat the
+request states wins; a recipient nobody named in a new chat is asked; a card not tapped when the person
+writes again lapses. Bench numbers are in the pull request.

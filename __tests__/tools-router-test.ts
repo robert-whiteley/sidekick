@@ -637,6 +637,29 @@ describe('running a tool', () => {
     // Setting one needs a time.
     expect(await runTool('alarm', {}, 'alarm', quiet, NOW)).toBeNull();
   });
+  // A question about the alarms I already have reads the phone's own state (device-questions, 15 Dec):
+  // it must not build a set-an-alarm card, whether the call says next or is left without a time.
+  it('alarms: a question about the next one is read from the phone, not set', async () => {
+    jest.mocked(planIntent).mockClear();
+    const phoneStatusData = jest.fn(async () => ({ data: { title: 'Next alarm', rows: [] } }));
+    jest.doMock('@/integrations/phone-status', () => ({ phoneStatusData }));
+    const a = await runTool('alarm', { do: 'next' }, 'which alarm rings first?', quiet, NOW);
+    const b = await runTool('alarm', {}, 'when is my next alarm due', quiet, NOW);
+    jest.dontMock('@/integrations/phone-status');
+    expect(phoneStatusData).toHaveBeenCalledTimes(2);
+    expect(phoneStatusData).toHaveBeenCalledWith('sound', '', NOW.getTime());
+    expect(a).toMatchObject({ kind: 'answer' });
+    expect(b).toMatchObject({ kind: 'answer' });
+    expect(planIntent).not.toHaveBeenCalled();
+  });
+  it("the alarm and phone_info tools say they read state, in the model's own lines", () => {
+    const alarm = TOOLS.find((t) => t.name === 'alarm')!;
+    const info = TOOLS.find((t) => t.name === 'phone_info')!;
+    expect(validateCall({ tool: 'alarm', args: { do: 'next' } }).ok).toBe(true);
+    expect(alarm.args.do.desc).toMatch(/next/);
+    expect(info.desc).toMatch(/charging/);
+    expect(validateCall({ tool: 'phone_info', args: { what: 'battery' } }).ok).toBe(true);
+  });
   it('media "what" asks what is playing', async () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Playing: x' } as never);
     await runTool('media', { command: 'what' }, 'what song is this', quiet, NOW);
