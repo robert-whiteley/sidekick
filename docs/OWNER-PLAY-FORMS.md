@@ -27,19 +27,21 @@ draft; do not roll it out. Then open `BASE/app-content/overview`: the new rows a
 
 ## Step 1. Videos (record on the laptop, upload before you start)
 
-Three videos, already recorded by the local session in `~/sk-test` on the laptop:
+Five videos, recorded by the local session on the laptop in `\\wsl.localhost\Ubuntu\home\robert\sk-test` (from Windows):
 
-| File                         | Goes with                                       |
-| ---------------------------- | ----------------------------------------------- |
-| `a11y-declaration-demo.mp4`  | Step 2, Accessibility API declaration           |
-| `play-sms-calllog-demo.mp4`  | Step 3, SMS and Call Log declaration            |
-| `play-calls-health-demo.mp4` | Step 4 (phone/answer calls) and Step 5 (Health) |
+| File                                | Goes with                                       |
+| ----------------------------------- | ----------------------------------------------- |
+| `a11y-declaration-demo.mp4`         | Step 2, Accessibility API declaration           |
+| `play-sms-calllog-demo.mp4`         | Step 3, SMS and Call Log declaration            |
+| `play-calls-health-demo.mp4`        | Step 4 (phone/answer calls) and Step 5 (Health) |
+| `play-fgs-datasync-demo.mp4`        | Step 6, Foreground service: Data sync           |
+| `play-fgs-mediaprojection-demo.mp4` | Step 6, Foreground service: Media projection    |
 
 Upload each to YouTube as **Unlisted**, title: `Sidekick – <feature> demo for Google Play review`,
-with `<feature>` being: `Read the screen text` / `texts and call history` / `answer calls and health`.
-Keep the three links open in a tab; Play asks for a link, not a file. Foreground services (Step 6)
+with `<feature>` being: `Read the screen text` / `texts and call history` / `answer calls and health` / `sharing a recording` / `live subtitles`.
+Keep the five links open in a tab; Play asks for a link, not a file. Foreground services (Step 6)
 reuse the existing link `https://www.youtube.com/watch?v=wAmXAETkeAM` for camera, location and
-microphone; Data sync and Media projection have no video yet (see Step 6).
+microphone.
 
 ## Step 2. Accessibility API declaration
 
@@ -203,12 +205,9 @@ When the user shares a recording into Sidekick from another app, Sidekick turns 
 Sidekick shows live subtitles, optionally translated, for audio the phone is playing (a video, a podcast), for users who are hard of hearing or who do not speak the language. The user starts it in the app and approves Android's capture prompt each time. Only audio is read (no screen content), it is transcribed on the device and not stored or sent anywhere, a notification is shown while it runs, and it stops when the user taps Stop or leaves the app.
 ```
 
-Short service needs nothing. **No video exists yet for Data sync or Media projection** (none of the
-three laptop videos covers them). Record short ones: for Data sync, share a recording into
-Sidekick and show the progress notification; for Media projection, Menu → Live captions → Source:
-phone audio → Android's prompt → Start now → a video playing with subtitles → Stop. The repo says
-the media projection entry was never submitted or checked on a phone, and Play's own wording for
-this form could not be read when it was written: check each question on screen.
+Short service needs nothing. Data sync uses `play-fgs-datasync-demo.mp4`; Media projection uses
+`play-fgs-mediaprojection-demo.mp4`. Play's wording for this form could not be read when this was
+written: if a question differs from the above, answer from the pasted text's meaning.
 
 ## Step 7. Data safety (check, edit one line)
 
