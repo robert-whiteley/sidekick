@@ -10,6 +10,7 @@
 import { parseTimeRangeRules } from '@/memory/time-range';
 import { namesOtherThing, namesPhoneSetting, phoneSettingByCode } from '@/integrations/setting-end';
 import { TOOLS, type ToolSpec } from './tools-logic';
+import { budgetText } from './long-input';
 import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
 import {
   type CareNoteKind,
@@ -255,7 +256,8 @@ export const ASKED_SYSTEM =
   'A: the message asks the phone to do that, or to look it up (a command, or a direct question ' +
   'that the phone answers that way).\n' +
   'B: it does not; it describes a situation, a feeling or a problem, or asks for advice, ideas ' +
-  'or an opinion, which is answered in words.\n' +
+  'or an opinion, which is answered in words. A question that asks what to do is B even when a ' +
+  'tool could be part of the answer (where I am, directions, a search): the steps are said.\n' +
   'An earlier exchange may come first: a message that accepts or repeats what it offered asks ' +
   'for that (A); one that carries on talking about the problem or asks for more advice is B.\n' +
   'One letter.\n\n' +
@@ -273,6 +275,11 @@ export const ASKED_SYSTEM =
         'B',
       ],
       ['How full is my storage?', 'phone_info: battery, storage, memory, screen time', 'A'],
+      [
+        'The car battery died on a quiet lane and my phone has one bar, what now?',
+        'navigate: start turn-by-turn directions (take me home, go to a place)',
+        'B',
+      ],
       [
         'I am always late to everything, what would help?',
         'alarm: alarm clock at a clock time (wake me), or turn alarms off',
@@ -304,8 +311,14 @@ export function pickedLine(d: Decision): string | null {
 
 const LOOKUP_LINE = 'lookup: needs facts from the internet that I may not know or that change';
 
+/**
+ * The most of a message the check reads: its start and its end (long-input.ts budgetText), so a
+ * request at the end of a pasted list is seen (the check once read the first 300 characters only).
+ */
+const ASKED_MESSAGE_CHARS = 400;
+
 export const askedPrompt = (message: string, chosen: string, earlier?: { q: string; a: string }) =>
-  `${earlier ? `Earlier: "${earlier.q.slice(0, 120)}" answered "${earlier.a.slice(0, 160)}"\n` : ''}${askedCase(message.length > 300 ? `${message.slice(0, 300)}…` : message, chosen)}`;
+  `${earlier ? `Earlier: "${earlier.q.slice(0, 120)}" answered "${earlier.a.slice(0, 160)}"\n` : ''}${askedCase(budgetText(message, ASKED_MESSAGE_CHARS), chosen)}`;
 
 /** The check's letter: true when the message asks for the pick, false when not, null when unread. */
 export function parseAsked(text: string): boolean | null {
@@ -1156,7 +1169,9 @@ export function parseClassify(
 
 /** The label a bench line is scored by: "answer", "lookup" or "do:<tool>". */
 export function decisionLabel(d: Decision): string {
-  if (d.kind === 'answer' && d.care && d.care !== 'warn') return `care:${d.care}`;
+  // Only the sorter's care words make a label: a second look's note (warn, advice, personal) is
+  // still a plain answer.
+  if (d.kind === 'answer' && d.care && isCareWord(d.care)) return `care:${d.care}`;
   return d.kind === 'do' ? `do:${d.tool}` : d.kind;
 }
 

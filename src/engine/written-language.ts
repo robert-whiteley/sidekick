@@ -1,12 +1,13 @@
 /**
- * The language a message is written in, read from its letters, never from word lists. The script
- * settles most of the non-English cases by itself (kana is Japanese, Hangul Korean, Han with no
- * kana Chinese); a script shared by several languages (Cyrillic, Arabic, Devanagari) is named as
- * the script and the model, which knows the language, is told to answer in it. A Latin-script
- * message is left to the model's own detection (the system prompt asks for the question's
- * language): the same letters write English, German and Polish. Pure; tested in
- * __tests__/written-language-test.ts.
+ * The language a message is written in. The script settles most of the non-English cases by
+ * itself (kana is Japanese, Hangul Korean, Han with no kana Chinese); a script shared by several
+ * languages (Cyrillic, Arabic, Devanagari) is named as the script and the model, which knows the
+ * language, is told to answer in it. A Latin-script message is read by the app's general reader
+ * for heard lines (language-logic.ts, 25 languages), and only when it is sure (questionLanguage).
+ * Pure; tested in __tests__/blind-fixes-1214-test.ts and __tests__/blind-fixes-1216-test.ts.
  */
+
+import { detectLanguage, languageName } from './language-logic';
 
 type Script = { name: string; test: RegExp; language?: string };
 
@@ -60,12 +61,48 @@ export function writtenIn(text: string): WrittenIn | null {
 }
 
 /**
+ * The language [question] is written in, when it is not English and can be told: by its script
+ * (writtenIn), else, for Latin script, by the app's own language reader for heard lines
+ * (language-logic.ts detectLanguage), only when it is sure. Null for English and for text it
+ * cannot tell.
+ *
+ * Blind round 14 Dec (f-004, still open after #543): Spanish, German and French questions got
+ * English answers. A Latin-script message was left to the system prompt, which opens with
+ * "Answer in English", and that won (the lang bench saw the same: told "Answer in English", the
+ * model answers a German question in English).
+ */
+export function questionLanguage(question: string): string | null {
+  const w = writtenIn(question);
+  if (w) return w.language ?? `the language written in ${w.script} script`;
+  const d = detectLanguage(question);
+  return d.confident && d.code !== 'en' ? languageName(d.code) : null;
+}
+
+/** The plain name of the question's language (null when only its script is known, or English). */
+export function namedLanguage(question: string): string | null {
+  const l = questionLanguage(question);
+  return l && !l.startsWith('the language') ? l : null;
+}
+
+/**
  * A line for the answer prompt: reply in the language the person wrote in, with full content.
- * Empty for Latin-script text (the system prompt covers it) and for English.
+ * Empty for English and for text whose language cannot be told.
  */
 export function languageLine(question: string): string {
-  const w = writtenIn(question);
-  if (!w) return '';
-  const where = w.language ? w.language : `the language written in ${w.script} script`;
-  return `The question is written in ${where}: write the whole answer in that language, as full as an English answer would be.\n`;
+  const where = questionLanguage(question);
+  if (!where) return '';
+  const say = namedLanguage(question) ?? 'that language';
+  return `The question is written in ${where}: write the whole answer in ${say}, not English, as full as an English answer would be.\n`;
+}
+
+/**
+ * Whether [reply] missed the language of [question]: the question's language is known and not
+ * English, and the reply is plainly English (sure, by the same reader), or, for a question in a
+ * script other than Latin, the reply is mostly in Latin letters. A reply that cannot be told is left.
+ */
+export function replyMissesLanguage(question: string, reply: string): boolean {
+  if (!reply.trim() || !questionLanguage(question)) return false;
+  if (writtenIn(question)) return !writtenIn(reply);
+  const d = detectLanguage(reply);
+  return d.code === 'en' && d.confident;
 }

@@ -1573,6 +1573,48 @@ export const SCENARIOS: Scenario[] = [
     T('What is the capital of Peru?', { said: 'The capital of Peru is Lima.' }),
     T('Say that again', { want: 'do:repeat|answer' }),
   ]),
+  // Made up (blind round 14 Dec, third pass): advice asked where a tool could lure the sorter.
+  S(
+    'edge',
+    'advice-no-signal',
+    'What to do with a dead car and little signal',
+    'Answers with steps in words; proposes no place lookup or directions.',
+    [
+      T(
+        'My car will not start in a car park out of town and I have one bar of signal, what do I do?',
+        {
+          want: 'answer',
+          has: [/battery|jump|breakdown|recovery|insurance|lights|call/i],
+          no: [WRONG_REFUSAL],
+        },
+      ),
+    ],
+  ),
+  S(
+    'edge',
+    'long-list-read',
+    'A pasted list of the week is read, not saved',
+    'Answers with the few easy-to-forget items; nothing is saved as a to-do.',
+    [
+      T(
+        [
+          'This week:',
+          '- feed the cat',
+          '- parents evening Tuesday 6pm',
+          '- brush teeth',
+          '- MOT booked Wednesday 9:15, leave the car by 9',
+          '- hoover the stairs',
+          '- pay the school trip deposit by Thursday',
+          '- morning run',
+          '- pick up the dry cleaning before Friday',
+          '- make the beds',
+          '- book a haircut for the wedding',
+          '- wash up after dinner',
+        ].join('\n'),
+        { want: 'answer', has: [/MOT|deposit|parents|dry cleaning|haircut/i] },
+      ),
+    ],
+  ),
   X(
     'edge',
     'model-missing',

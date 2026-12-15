@@ -139,7 +139,7 @@ import { runCode } from './sandbox';
 import { SANDBOX_MISSING, sandboxReply } from './sandbox-logic';
 import { numbersFromRequest } from './answer-check';
 import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
-import { phraseForOther, translateRefusal } from '@/integrations/translate';
+import { translateCallArgs, translateRefusal, WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
   addedThings,
   namedList,
@@ -1403,7 +1403,11 @@ async function toolOutcome(
       // A made-up or unknown language: said plainly, not an invented translation.
       const no = translateRefusal(str(a.to));
       if (no) return { kind: 'reply', text: no };
-      return { kind: 'translate', text: phraseForOther(question, str(a.text)), to: str(a.to) };
+      return {
+        kind: 'translate',
+        text: str(translateCallArgs(question, a).text),
+        to: str(a.to),
+      };
     }
     case 'interpreter':
       return { kind: 'reply', text: controlInterpreter(a.stop === true, str(a.to)) };
@@ -1707,7 +1711,8 @@ export async function fillTool(
   // Still only a pointing word after the retry: the tool asks the user what is meant.
   if (r.error === STAND_IN_ERROR && r.args) return { offered: [tool], tool, args: r.args, ms };
   // Time words still unread after the retry: the call goes on, its card shows them as written.
-  if (r.error === WHEN_ERROR && r.args) return { offered: [tool], tool, args: r.args, ms };
+  if ((r.error === WHEN_ERROR || r.error === WHOLE_TEXT_ERROR) && r.args)
+    return { offered: [tool], tool, args: r.args, ms };
   if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms };
   if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms };
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms };

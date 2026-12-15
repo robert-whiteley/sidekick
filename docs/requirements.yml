@@ -4968,6 +4968,68 @@ requirements:
       - 'test: __tests__/blind-fixes-1215-test.ts'
       - 'file: src/engine/prompts.ts'
     device: 'docs/retest/fix-blind2-replies-1215.md: 5'
+  - id: app-reply-in-question-language
+    req: 'A question written in another language (Latin script included: Spanish, German, French) is answered in that language; an answer that comes back in English is asked once more with the language named, and kept only when it is in the language'
+    source: '2026-12-16 (blind finding f-004, open after #543 in confirm run 49523287468)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1216-test.ts'
+      - 'file: src/engine/written-language.ts'
+      - 'file: src/engine/answer-tail.ts'
+    device: 'docs/retest/fix-blind3-replies-1215.md: 1'
+    note: 'Root cause: languageLine was empty for every Latin-script message by design, and the system prompt opens with "Answer in English". The language is now read by the app''s reader for heard lines (language-logic.ts detectLanguage), only when it is sure; the re-ask uses the lang bench''s named prompt.'
+  - id: app-translate-phrase-only
+    req: 'The translate tool and the interpreter get only the words meant for the other person, never the whole instruction; with no quotes or colon to cut it, the argument step is asked once more for the phrase'
+    source: '2026-12-16 (blind finding f-015, open after #543)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1216-test.ts'
+      - 'file: src/integrations/translate.ts'
+      - 'file: src/engine/tools-logic.ts'
+    device: 'docs/retest/fix-blind3-replies-1215.md: 2'
+  - id: app-span-start-equals-end
+    req: 'A time span whose start equals its end (a day given as its date for both) on a tool that only reads is that day; a reversed span is turned round; a whole day is named by its date in the reply'
+    source: '2026-12-16 (blind finding f-016, open after #543)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1216-test.ts'
+      - 'file: src/engine/tools-logic.ts'
+      - 'file: src/memory/recap-logic.ts'
+    device: 'docs/retest/fix-blind3-replies-1215.md: 3'
+  - id: app-long-list-is-one
+    req: 'A pasted list of eight items or more counts as a long message below 1,500 characters, is never split into several requests, and its pick is checked against both its start and its end'
+    source: '2026-12-16 (blind finding f-013, open after #543)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1216-test.ts'
+      - 'file: src/engine/long-input.ts'
+      - 'file: src/engine/decide.ts'
+    device: 'docs/retest/fix-blind3-replies-1215.md: 4'
+    note: 'Decide bench case b3-list, expect scenario edge-long-list-read.'
+  - id: app-advice-concrete
+    req: 'A request for help with an everyday problem is answered with the likely cause, numbered concrete steps and a worked example where it explains, and no tool proposal (a place lookup, directions) it did not ask for'
+    source: '2026-12-16 (blind findings f-003 and f-005, open after #543)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1216-test.ts'
+      - 'file: src/engine/care-logic.ts'
+      - 'file: src/engine/decide-logic.ts'
+    device: 'docs/retest/fix-blind3-replies-1215.md: 5'
+    note: 'The second look (one letter) gained E (everyday problem: ADVICE_NOTE) and F (a date or person in their own life: PERSONAL_NOTE); both only shape the answer. The pick check says a question of what to do is answered in words. Decide bench cases b3-adv-*, expect scenario edge-advice-no-signal.'
+  - id: app-personal-date-offers-calendar
+    req: "A question about a date, an event or a person in the person's own life that no note answers offers to check the calendar and contacts, and never says it has no access"
+    source: '2026-12-16 (blind finding f-008, open after #543)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-fixes-1216-test.ts'
+      - 'file: src/engine/care-logic.ts'
+    device: 'docs/retest/fix-blind3-replies-1215.md: 6'
   - id: app-screen-not-camera
     req: "A question about the phone's own screen (what is shown, read it, summarise this page) goes to screen_text when the screen can be read, not to the camera; a question about an assist-key screenshot is read from its text, not edited or noted unless asked"
     source: '2026-12-15 (Pixel 5, replay build of main adc888b: "what is on the phone screen" by voice went to look_now; with the assist key the pick was edit_photo or note)'
