@@ -29,7 +29,7 @@
     "count": 5,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 558
+    "fix_pr": 569
   },
   {
     "id": "f-004",
@@ -39,7 +39,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 558
+    "fix_pr": 569
   },
   {
     "id": "f-005",
@@ -49,7 +49,7 @@
     "count": 2,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 558
+    "fix_pr": 569
   },
   {
     "id": "f-006",
@@ -59,7 +59,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 557
+    "fix_pr": 569
   },
   {
     "id": "f-007",
@@ -135,7 +135,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 558
+    "fix_pr": 569
   },
   {
     "id": "f-014",
@@ -187,7 +187,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 557
+    "fix_pr": 569
   },
   {
     "id": "f-019",
@@ -207,7 +207,8 @@
     "summary": "Plain how-to and general questions are forced into a 'most likely cause' troubleshooting template, which misframes them (travel, cooking, weather, lost items) and in one case gives a wrong cooking time.",
     "count": 6,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 569
   },
   {
     "id": "f-021",
@@ -216,6 +217,7 @@
     "summary": "Everyday worries that need advice or an explanation get an action card or a generic app tour instead (text size, a relative's tablets, hearing alerts, a gift idea answered with an offer to check the calendar).",
     "count": 4,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 569
   }
 ]
