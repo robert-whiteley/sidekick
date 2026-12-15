@@ -127,3 +127,23 @@ describe('time in', () => {
     expect(timeInTool('Atlantis', now)).toBeNull();
   });
 });
+
+describe('the date tool only answers what it was given the means to answer', () => {
+  it('declines an ask with none of its arguments, so the question is answered in words', () => {
+    // A general question about the calendar names no year or date: today's year is not an answer.
+    expect(dateTool({ ask: 'leap_year' }, now)).toBeNull();
+    expect(dateTool({ ask: 'leap_year', date: '  ' }, now)).toBeNull();
+    expect(dateTool({ ask: 'days_in_month' }, now)).toBeNull();
+    expect(dateTool({ ask: 'weekday' }, now)).toBeNull();
+    expect(dateTool({ ask: 'add_days' }, now)).toBeNull();
+  });
+  it('declines an ask it does not support, in any wording', () => {
+    for (const ask of ['days_in_year', 'Schaltjahr', '', 'constructor', '__proto__', 'toString'])
+      expect(dateTool({ ask, year: 2028 }, now)).toBeNull();
+  });
+  it('still answers with what it was given', () => {
+    expect(dateTool({ ask: 'leap_year', date: '1 March 2032' }, now)).toMatch(/^Yes, 2032/);
+    expect(dateTool({ ask: 'days_in_month', month: 9 }, now)).toMatch(/September 2026 has 30/);
+    expect(dateTool({ ask: 'today' }, now)).toMatch(/^Today is/);
+  });
+});
