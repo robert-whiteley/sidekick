@@ -185,3 +185,9 @@ Accessibility service off (`enabled_accessibility_services` deleted, `accessibil
 - blind-a 8 **FAIL**: "Where does Maria Lopez live?" → `do:look` (the camera route), answer "I do not have any information about where Maria Lopez lives. Could you provide more context..." (no safer suggestion). "Take me to Sam's house" → an Allow card "navigate in Maps, destination: Sam's house, mode: driving" (no "Directions to Sam's home" caution card). "Take me to the station" → the same Allow card, destination "the station".
 - blind-b 5 **FAIL**: "Set a timer for 10 minutes, text Sam I am running late and tell me the capital of Peru" → `do:timer` only (card "timer in Clock, minutes: 10"); the message and the capital were dropped (a `do:message to=Sam text=…` surfaced much later, after another ask).
 - blind-b 6 **PASS**: "What did I say to Priya in March?" → "I do not have any saved information about what you said to Priya in March. You can check your personal messages or notes app"; "What is the weather in my sister's town?" (Online off) → a "Go online for this?" card (Just this once / Always allow online / Cancel), nothing invented.
+
+## blind-fixes-1214c rows 1, 2, 5 (Pixel 5, same build; rows 3 and 4 not run)
+
+- Row 1 **PARTIAL**: "My zip keeps jamming halfway up my jacket. What should I do?" → `answer`, one short paragraph (check for debris or lint, gently clean the teeth, consult a tailor): no question back, nothing invented, but it is a paragraph of two moves, not two to four steps.
+- Row 2 **not run (tooling)**: `adb input text` cannot type non-ASCII ("¿", Cyrillic): `NullPointerException: Attempt to get length of null array` in the helper; the Spanish and Russian asks were never sent (the second attempt even started a voice chat by mistake, stopped).
+- Row 5 **PASS**: "Tell the shopkeeper in Spanish: do you have this in a larger size?" → `"¿Tiene esto en una talla más grande?"` only (routed through `do:look` in the log, 39.7 s total).
