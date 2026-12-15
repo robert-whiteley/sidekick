@@ -5,7 +5,8 @@
  * these cards: they are not the `card` tool's cards, continue-request.ts).
  *
  * - read, device and app calls with a target app ask while "Ask before using other apps" is on
- *   (default); "Allow for this request" lets the rest of that one request through.
+ *   (default); "Allow for this request" lets the rest of that one request through; on a read,
+ *   "Always allow for this" keeps that tool allowed (settings.alwaysAllowReads) until revoked.
  * - send and delete calls ask every time, whatever the setting; a routine's are refused.
  * - a tool that shows its own confirmation card (a draft with Send, a delete card) is not asked
  *   twice; its handler may never send without that tap (actions.ts autoSend).
@@ -24,6 +25,7 @@ import {
   cardActions,
   cardLines,
   alwaysConfirm,
+  canAlwaysAllow,
   gateFor,
   type Payload,
   requestFor,
@@ -35,7 +37,7 @@ import { homeCard } from './care-logic';
 import { foundItem } from './found-item';
 import { APPROVE_ARM_MS, APPROVE_EXPIRES_MS, notices } from './notices';
 
-export type Decision = 'allowed' | 'allowed-request' | 'denied' | 'expired';
+export type Decision = 'allowed' | 'allowed-request' | 'allowed-always' | 'denied' | 'expired';
 
 /** Loaded on use: logic tests have no settings store or database. */
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -45,6 +47,25 @@ const askSetting = (): boolean => {
     return v !== false;
   } catch {
     return true;
+  }
+};
+const grants = (): string[] => {
+  try {
+    return (
+      (require('./settings') as typeof import('./settings')).getSettings().alwaysAllowReads ?? []
+    );
+  } catch {
+    return [];
+  }
+};
+/** "Always allow for this": kept in the settings until revoked, or the setting is changed. */
+const grantRead = (tool: string) => {
+  try {
+    const st = require('./settings') as typeof import('./settings');
+    const now = st.getSettings().alwaysAllowReads ?? [];
+    if (!now.includes(tool)) st.updateSettings({ alwaysAllowReads: [...now, tool] });
+  } catch {
+    // Not saved: it asks again next time.
   }
 };
 const audit = (r: ApprovalRequest, d: Decision, routine: boolean) => {
@@ -107,6 +128,7 @@ export function requestApproval(
       if (timer) clearTimeout(timer);
       stop?.();
       if (d === 'allowed-request') grantedForRequest = true;
+      if (d === 'allowed-always' && canAlwaysAllow(req) && !req.propose) grantRead(req.tool);
       audit(req, d, routine);
       resolve(d);
     };
@@ -123,7 +145,13 @@ export function requestApproval(
       },
       (id) =>
         done(
-          id === 'allow' ? 'allowed' : id === 'request' && !closed ? 'allowed-request' : 'denied',
+          id === 'allow'
+            ? 'allowed'
+            : id === 'request' && !closed
+              ? 'allowed-request'
+              : id === 'always' && !closed && canAlwaysAllow(req)
+                ? 'allowed-always'
+                : 'denied',
         ),
     );
     // Taken off the screen without a tap (it expired, a new chat): not allowed.
@@ -183,7 +211,12 @@ export async function gateTool(
 ): Promise<GateResult> {
   const r = riskOf(tool, args, declared);
   const routine = !!ctx.routine;
-  const g = gateFor(r, { askBeforeApps: askSetting(), grantedForRequest, routine });
+  const g = gateFor(r, {
+    askBeforeApps: askSetting(),
+    grantedForRequest,
+    routine,
+    alwaysAllowed: grants().includes(tool),
+  });
   if (g === 'run') return { ok: true, request: null };
   if (g === 'refuse')
     return {
@@ -194,7 +227,7 @@ export async function gateTool(
   for (const a of extra.attachments ?? []) nameAttachment(a.uri);
   const req = requestFor(tool, args, extra, declared);
   const d = await requestApproval(req, routine);
-  if (d === 'allowed' || d === 'allowed-request') return { ok: true, request: req };
+  if (d !== 'denied' && d !== 'expired') return { ok: true, request: req };
   return {
     ok: false,
     text: d === 'denied' ? 'Okay, I didn’t do that.' : 'No answer, so I didn’t do that.',
@@ -226,7 +259,7 @@ export async function withApproval<T>(
   );
   if (g === 'ask') {
     const d = await requestApproval(shown, !!o.routine);
-    if (d !== 'allowed' && d !== 'allowed-request')
+    if (d === 'denied' || d === 'expired')
       return { ok: false, reason: d === 'expired' ? 'expired' : 'denied' };
   }
   const payload: Payload = Object.freeze({
@@ -254,5 +287,5 @@ export async function confirmHome(who: string, destination: string): Promise<boo
     propose: true,
     ...homeCard(who, destination),
   });
-  return d === 'allowed' || d === 'allowed-request';
+  return d !== 'denied' && d !== 'expired';
 }

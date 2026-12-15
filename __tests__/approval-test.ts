@@ -21,8 +21,16 @@ import { TOOLS } from '@/engine/tools-logic';
 const on = { askBeforeApps: true, grantedForRequest: false, routine: false };
 const off = { ...on, askBeforeApps: false };
 let mockAsk = true;
+let mockGrants: string[] = [];
 jest.mock('@/engine/settings', () => ({
-  getSettings: () => ({ askBeforeApps: mockAsk, offTheRecord: false }),
+  getSettings: () => ({
+    askBeforeApps: mockAsk,
+    offTheRecord: false,
+    alwaysAllowReads: mockGrants,
+  }),
+  updateSettings: (p: { alwaysAllowReads?: string[] }) => {
+    if (p.alwaysAllowReads) mockGrants = p.alwaysAllowReads;
+  },
   setSettingsChangeHook: () => {},
 }));
 jest.mock('@/integrations/prefs', () => ({ setSwitchHook: () => {} }));
@@ -37,6 +45,7 @@ const { rememberFound } = require('@/engine/found-item') as typeof import('@/eng
 const rows: { tool: string; status: string; note: string; item: string }[] = [];
 beforeEach(() => {
   mockAsk = true;
+  mockGrants = [];
   rows.length = 0;
   setActivitySink(async (e) => void rows.push(e));
   for (const n of [...notices.all]) notices.dismiss(n.key);
@@ -245,6 +254,71 @@ describe('the card', () => {
     expect(cardActions({ risk: 'app' }).map((a) => a.id)).toEqual(['allow', 'request', 'deny']);
     expect(cardActions({ risk: 'send' }).map((a) => a.id)).toEqual(['allow', 'deny']);
     expect(cardActions({ risk: 'delete' }).map((a) => a.id)).toEqual(['allow', 'deny']);
+  });
+  it('offers "Always allow for this" for a read only', () => {
+    expect(cardActions({ risk: 'read' }).map((a) => a.id)).toEqual([
+      'allow',
+      'request',
+      'always',
+      'deny',
+    ]);
+    for (const risk of ['device', 'app', 'send', 'delete'] as const)
+      expect(cardActions({ risk }).map((a) => a.id)).not.toContain('always');
+    expect(cardActions({ risk: 'read', propose: true }).map((a) => a.id)).toEqual([
+      'allow',
+      'deny',
+    ]);
+  });
+  it('an always-allowed read runs; a send or a change never does', () => {
+    const read = riskOf('calls');
+    expect(gateFor(read, on)).toBe('ask');
+    expect(gateFor(read, { ...on, alwaysAllowed: true })).toBe('run');
+    expect(gateFor(riskOf('lens_search'), { ...on, alwaysAllowed: true })).toBe('ask');
+    expect(gateFor(riskOf('reminder'), { ...on, alwaysAllowed: true })).toBe('ask');
+  });
+});
+
+describe('Always allow for this', () => {
+  const ask = async () => {
+    const p = approvals().gateTool('calls', {}, {});
+    await flush();
+    return p;
+  };
+  it('asks once, saves the grant per tool, and does not ask again', async () => {
+    const p = approvals().gateTool('calls', {}, {});
+    await flush();
+    expect(card()!.actions!.map((a) => a.id)).toContain('always');
+    await tap('always');
+    expect(await p).toMatchObject({ ok: true });
+    expect(mockGrants).toEqual(['calls']);
+    expect(rows.find((r) => r.tool === 'approval')!.note).toContain('always allowed');
+    expect(await ask()).toMatchObject({ ok: true, request: null });
+    expect(card()).toBeUndefined();
+    // Another data source still asks.
+    const q = approvals().gateTool('read_messages', {}, {});
+    await flush();
+    expect(card()).toBeTruthy();
+    await tap('deny');
+    await q;
+  });
+  it('a revoked grant asks again', async () => {
+    mockGrants = ['calls'];
+    expect(await ask()).toMatchObject({ ok: true, request: null });
+    mockGrants = [];
+    const p = approvals().gateTool('calls', {}, {});
+    await flush();
+    expect(card()).toBeTruthy();
+    await tap('deny');
+    await p;
+  });
+  it('a send still asks every time even if its tool name is in the list', async () => {
+    mockGrants = ['lens_search'];
+    const p = approvals().gateTool('lens_search', {}, {});
+    await flush();
+    expect(card()).toBeTruthy();
+    expect(card()!.actions!.map((a) => a.id)).not.toContain('always');
+    await tap('deny');
+    await p;
   });
 });
 
