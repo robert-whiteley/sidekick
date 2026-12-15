@@ -266,6 +266,7 @@ test(
             deps: deps(mode === 'on'),
             lookup: decision.kind === 'lookup',
             news: decision.kind === 'lookup' && !!decision.news,
+            product: decision.kind === 'lookup' && !!decision.product,
             mayLookup: decision.kind === 'answer' && !decision.memory,
           });
           reply = r.text;

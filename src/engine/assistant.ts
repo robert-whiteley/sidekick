@@ -177,6 +177,7 @@ import { pendingRequests } from './pending-request';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import { decideRequest } from './decide';
+import { productCodeIn } from '@/web/reference-logic';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
@@ -281,11 +282,14 @@ export type AnswerResult = {
   openCamera?: boolean;
   /** Stored moments the answer is about (video clip or still), shown in the chat player. */
   media?: ChatMedia[];
-  /** Offline search hand-off: show the browser link with these words (opened only on tap). */
+  /** Search words for the "Search the web" link under the answer (the in-app browser). */
   browserQuery?: string;
+  /** The person asked to search the web: the in-app browser opens on [browserQuery] at once. */
+  openBrowser?: boolean;
   /**
-   * Show the "Search the web in your browser" link: online lookup is off and the question needs
-   * the web (news, latest, an explicit search), or a lookup ran and found nothing.
+   * Show the "Search the web" link (the in-app browser): online lookup is off and the question
+   * needs the web (news, latest, an explicit search), or a lookup or research ran online, whatever
+   * it found, so the person can always look further themselves.
    */
   webLink?: boolean;
   /** It needed the internet and there was none: kept for later (online-queue.ts). */
@@ -1513,6 +1517,7 @@ async function answerRequest(
       draftId,
       readBackId,
       browserQuery: plan.kind === 'reply' ? plan.browserQuery : undefined,
+      openBrowser: plan.kind === 'reply' ? plan.openBrowser : undefined,
       links: plan.kind === 'reply' ? plan.links : undefined,
       card: plan.kind === 'reply' ? plan.card : undefined,
       media:
@@ -1755,8 +1760,9 @@ async function answerRequest(
           queries: r.queries,
           pagesRead: r.pagesRead,
           webQuery: r.queries[0],
-          // Nothing found online: offer the browser search instead.
-          webLink: !r.local && !r.web.length && !!r.queries[0],
+          // Searched online: the browser search is offered under the report, found or not (only
+          // when nothing was found, the link never showed under a report: Pixel 5, 15 Dec).
+          webLink: !r.local && !!r.queries[0],
           ...(r.local ? { local: true } : {}),
         };
       }
@@ -2050,6 +2056,8 @@ async function answerRequest(
   // arguments the model then fills in for that tool alone and code checks (tools.ts).
   let lookupWanted = !!opts?.forceLookup;
   let newsWanted = false;
+  /** The sorter's "product": a food's or medicine's label, or a recall (open reference sources). */
+  let productWanted = false;
   // Whether the model said the answer is in the owner's memories (undefined: no sorter ran).
   let memoryWanted: boolean | undefined;
   /** The sorter's care word (care-logic.ts): a person in crisis, or a request to deceive or expose. */
@@ -2127,7 +2135,7 @@ async function answerRequest(
             const h = captionsHeard();
             return captionsContext(h.text, h.lastAt, captionsOn(), Date.now());
           })();
-    const { decision, ms, reply, follow, several, cold, sorter } = opts?.agentStep
+    const sorted = opts?.agentStep
       ? {
           decision: { kind: 'do', tool: opts.agentStep.tool } as Decision,
           ms: 0,
@@ -2195,6 +2203,11 @@ async function answerRequest(
             sorter: null,
           };
         });
+    const { ms, reply, follow, several, cold, sorter } = sorted;
+    // A product code typed in the request is looked up, not scanned: the camera scanner is for a
+    // code in front of the camera ("what's in barcode 3017624010701?" asked to point the camera:
+    // Pixel 5, 15 Dec). The code is checked (its check digit), never a word list.
+    const decision = typedProductCode(sorted.decision, question);
     // Ready now: the line that said so gives way to the answer's own steps.
     if (gettingReady) status('Thinking…');
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
@@ -2411,6 +2424,7 @@ async function answerRequest(
     }
     lookupWanted = decision.kind === 'lookup';
     newsWanted = decision.kind === 'lookup' && !!decision.news;
+    productWanted = decision.kind === 'lookup' && !!decision.product;
     // A web search with Online off: answered on the phone first, as a plain answer that may still
     // ask for a lookup when the model is not sure of a fact; only then the Approve card ("Just
     // this once" / "Always allow online"). Going straight to the card put "Go online?" in front of
@@ -2420,6 +2434,7 @@ async function answerRequest(
       console.log('[lookup] Online is off: answering on the phone first');
       lookupWanted = false;
       newsWanted = false;
+      productWanted = false;
     }
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
@@ -2786,6 +2801,7 @@ async function answerRequest(
     {
       force: lookupWanted,
       news: newsWanted,
+      product: productWanted,
       follows: continuesChat,
       // Only a question answered from what the model knows: not one about the app, a tool's
       // data, the owner's memory or day, a file or a photo, nor a reply to the chat's last
@@ -3138,7 +3154,10 @@ async function answerRequest(
     webLink:
       !looked.offline &&
       !image &&
-      (onlineAllowed() ? !!webQuery && !web.length : lookupWanted || !!looked.offAsked),
+      // Online, every answer that searched offers the browser: a lookup that found pages may
+      // still not hold the answer (a clarifying question with two sources and no link: Pixel 5,
+      // 15 Dec).
+      (onlineAllowed() ? !!webQuery : lookupWanted || !!looked.offAsked),
     waitingOnline: (looked.offline && !offRecord) || undefined,
     momentId,
     media: recall?.chat?.length ? recall.chat : wantsRecording ? speechClipFor(sources) : undefined,
@@ -3157,3 +3176,13 @@ function liveNow(): boolean {
 /** The short throwaway check behind usedNote (answer-source.ts). */
 const askUsedClip = (prompt: string, system: string) =>
   askLlm(prompt, null, () => {}, { system, maxTokens: 3, scratch: true }).then((r) => r.text);
+
+/**
+ * The sorter's scan with a valid product code typed in the request: a product lookup instead
+ * (Open Food Facts by barcode, reference-logic.ts). Anything else is left as sorted.
+ */
+export function typedProductCode(d: Decision, question: string): Decision {
+  return d.kind === 'do' && d.tool === 'scan' && productCodeIn(question)
+    ? { kind: 'lookup', product: true }
+    : d;
+}

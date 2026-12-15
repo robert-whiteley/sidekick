@@ -6,6 +6,7 @@ import { pendingRequests } from '@/engine/pending-request';
 import { approvalWaiting, lapseApproval } from '@/engine/approvals';
 import { useCameraPermissions } from 'expo-camera';
 import { router, useFocusEffect } from 'expo-router';
+import { openSearchWindow } from './WebLookupUi';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -2530,8 +2531,14 @@ export function AskScreen({
           setMessages((m) => patchMessage(m, partId(i), { webAsk: { question } }));
         },
       } as Parameters<typeof answerQuestion>[3];
-      // What a finished answer puts in its bubble.
-      const resultPatch = (x: Answer, asked: string): Partial<ChatMessage> => ({
+      // What a finished answer puts in its bubble. A search the person asked for opens the
+      // in-app browser on it at once (they drive it; the link under the reply opens it again).
+      const resultPatch = (x: Answer, asked: string): Partial<ChatMessage> => {
+        if (x.browserQuery && x.openBrowser && !gaveUp)
+          void openSearchWindow(x.browserQuery, asked).catch(() => {});
+        return answerPatch(x, asked);
+      };
+      const answerPatch = (x: Answer, asked: string): Partial<ChatMessage> => ({
         text: x.text,
         pending: false,
         web: x.web ?? [],

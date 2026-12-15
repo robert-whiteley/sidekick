@@ -26,6 +26,7 @@ import {
   wikidataUrl,
 } from './sources-logic';
 import {
+  ANSWER_SOURCE_CHARS,
   buildQuery,
   cleanCitations,
   fitSources,
@@ -77,7 +78,12 @@ import {
 } from './news-logic';
 import { type Fetch, type PrivateInit, privateFetch } from './net';
 import { politeFetch, wikimedia } from './rate-limit';
-import { parseReference, referenceAsk, referenceUrls } from './reference-logic';
+import {
+  parseReference,
+  referenceAsk,
+  type ReferenceLabel,
+  referenceUrls,
+} from './reference-logic';
 import { netCounts, onServerReachedAgain } from './reachability';
 
 export type { WebSource };
@@ -195,7 +201,16 @@ export type SearchOptions = {
    * sources per search than the quick lookup's three.
    */
   deep?: boolean;
+  /**
+   * The model said the question is about a product's label or a recall (the sorter's "product"):
+   * the open reference sources are asked too
+   * (reference-logic.ts). Never decided from the question's words.
+   */
+  refer?: ReferenceLabel;
 };
+
+/** Open Food Facts' search is slower than the encyclopedia's (1 to 3 s): a little more time. */
+export const REFERENCE_TIMEOUT_MS = 6000;
 
 export type Getters = {
   json: (url: string, timeoutMs?: number) => Promise<unknown>;
@@ -232,15 +247,19 @@ export async function searchWeb(
       )
     : [];
   let ddgItem: string | null = null; // the Wikidata item Instant Answers names, when it does
-  // Packaged food or a US medicine: its open reference source too (reference-logic.ts). The
-  // question is only read here; the search words, without the asking words, are what is sent.
-  const ref = !opts.news && opts.question ? referenceAsk(opts.question, query) : null;
+  // Packaged food or a US medicine, as the model labelled the question: its open reference source
+  // too (reference-logic.ts), news or not ("has it been recalled?" can read as news). The question
+  // is only read here, for a typed product code; the search words, without the asking words, are
+  // what is sent.
+  const ref = referenceAsk(opts.refer, opts.question ?? '', query);
   const [reference, wiki, ddg, sx, gd, events, feedItems] = await Promise.all([
     ref
-      ? Promise.all(referenceUrls(ref).map((u) => get.json(u).catch(() => null)))
+      ? Promise.all(
+          referenceUrls(ref).map((u) => get.json(u, REFERENCE_TIMEOUT_MS).catch(() => null)),
+        )
           .then((replies) => parseReference(ref, replies))
-          .catch(() => null)
-      : null,
+          .catch(() => [] as WebSource[])
+      : ([] as WebSource[]),
     general
       ? get
           .json(wikipediaSearchUrl(query, WIKI_CANDIDATES, lang))
@@ -309,17 +328,21 @@ export async function searchWeb(
       : [];
   // One Wikipedia page, then the other sources, then Wikipedia's next page: a second page never
   // pushes out a DuckDuckGo answer or the user's SearXNG.
+  // A record of an open reference source comes first and takes no other source's place.
   if (!opts.news)
     return mergeSources(
       [reference, wiki[0] ?? null, figures, ddg, sx, wiki.slice(1)],
-      opts.deep ? MAX_SOURCES * 3 : MAX_SOURCES,
+      (opts.deep ? MAX_SOURCES * 3 : MAX_SOURCES) + reference.length,
     );
   const news = interleave([events, gd.slice(0, 2), feedItems]);
   // A news question is answered from the news. The encyclopedia and web hits for its words are
   // only a fallback when no news source has anything: beside the headlines they were read instead
   // ("what's in the news" was answered from the articles on two TV news programmes: Pixel 5,
   // 14 Dec).
-  return mergeSources(news.length ? [news] : [wiki, ddg, sx], MAX_SOURCES + 2);
+  return mergeSources(
+    news.length ? [reference, news] : [reference, wiki, ddg, sx],
+    MAX_SOURCES + 2 + reference.length,
+  );
 }
 
 /**
@@ -466,6 +489,8 @@ const defaultDeps: LookupDeps = {
   knownNames,
   online: isOnline,
   search: async (query, opts) => {
+    // Never the last search's verdict: a search that throws says nothing about the network.
+    lastUnreachable = false;
     const before = netCounts();
     const found = await searchWeb(query, opts);
     const after = netCounts();
@@ -517,9 +542,18 @@ export async function readPages(
   query: string,
   read: (url: string) => Promise<unknown>,
 ): Promise<WebSource[]> {
+  // Open-data records (a food's figures, a medicine's label) are the answer's facts as they are:
+  // first and whole, never scored as passages against pages (a calorie question lost the Open
+  // Food Facts record to two Wikipedia passages: Pixel 5, 15 Dec).
+  const records = fitSources(
+    found.filter((s) => s.record),
+    ANSWER_SOURCE_CHARS - 400,
+  );
+  const room = ANSWER_SOURCE_CHARS - records.reduce((n, s) => n + s.text.length, 0);
+  const rest = found.filter((s) => !s.record);
   let reads = 0;
   const pages: ReadPage[] = await Promise.all(
-    found.map(async (source) => {
+    rest.map(async (source) => {
       const wiki = source.name === 'Wikipedia' ? wikipediaTitle(source.url) : null;
       if (!wiki || reads >= FULL_READS) return { source, query, text: '' };
       reads++;
@@ -527,9 +561,15 @@ export async function readPages(
       return { source, query, text: cleanArticle(parseWikipediaArticle(json)) };
     }),
   );
-  if (!pages.some((p) => p.text)) return fitSources(found);
-  const picked = pickPassages(pages, `${question} ${query}`, 1600);
-  return fitSources(picked.map((p) => ({ ...p.source, text: p.passages.join(' ') })));
+  if (!pages.some((p) => p.text)) return [...records, ...fitSources(rest, room)];
+  const picked = pickPassages(pages, `${question} ${query}`, room);
+  return [
+    ...records,
+    ...fitSources(
+      picked.map((p) => ({ ...p.source, text: p.passages.join(' ') })),
+      room,
+    ),
+  ];
 }
 
 /**
@@ -568,9 +608,18 @@ export async function askWithLookup<T extends Asked>(
    * when it writes the search words (a "lookup" about something recent), and either is enough.
    * follows: the sorter read the request as a reply to [previous], so search words written
    * without the model keep its words too, and the sources found for it are offered again.
-   * mayLookup: a plain answer the model may turn into a lookup (LOOKUP_HINT).
+   * mayLookup: a plain answer the model may turn into a lookup (LOOKUP_HINT). product: the
+   * sorter said the question is about a food's or medicine's label or a recall, so the open
+   * reference sources are asked too (reference-logic.ts); the search pass's own label, when it
+   * gives one in time, says which.
    */
-  opts: { force?: boolean; news?: boolean; follows?: boolean; mayLookup?: boolean } = {},
+  opts: {
+    force?: boolean;
+    news?: boolean;
+    follows?: boolean;
+    mayLookup?: boolean;
+    product?: boolean;
+  } = {},
 ): Promise<T & { web: WebSource[]; webQuery?: string; offline?: boolean; offAsked?: boolean }> {
   const mayLookup = !!opts.mayLookup && !opts.force && !photo;
   // The offline packs read files on the phone: they can answer with Online lookup off.
@@ -654,6 +703,7 @@ export async function askWithLookup<T extends Asked>(
       feeds: deps.feeds(),
       now: deps.now(),
       question,
+      refer: opts.product ? 'product' : undefined,
     };
     // The model said the question is about one word: the dictionary's entry, if it has one.
     const inWord = !!(fromModel && 'word' in fromModel && fromModel.word);
@@ -770,6 +820,8 @@ export function answerWithLookup<T extends Asked>(a: {
   deps: LookupDeps;
   lookup: boolean;
   news?: boolean;
+  /** The sorter's "product": a food's or medicine's label, or a recall. */
+  product?: boolean;
   /** The sorter chose a plain answer: the model may still ask for a lookup (LOOKUP_HINT). */
   mayLookup?: boolean;
   previous?: Earlier | string;
@@ -786,6 +838,12 @@ export function answerWithLookup<T extends Asked>(a: {
     a.deps,
     a.previous,
     a.onStatus,
-    { force: a.lookup, news: a.news, follows: a.follows, mayLookup: a.mayLookup },
+    {
+      force: a.lookup,
+      news: a.news,
+      follows: a.follows,
+      mayLookup: a.mayLookup,
+      product: a.product,
+    },
   );
 }

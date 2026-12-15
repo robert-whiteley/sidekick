@@ -81,9 +81,41 @@ describe('Search the web', () => {
       text: 'x',
     };
     await render(<SourcesChip web={[page, api]} theme={LIGHT} />);
-    await fireEvent.press(screen.getByText('Sources · 2'));
+    // The site names show at once: Wikipedia as a link, the service named with none.
     expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.getByText('MET Norway')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Sources · 2'));
+    expect(screen.getAllByRole('link')).toHaveLength(2);
     expect(screen.getByText('Weather forecast')).toBeTruthy();
+  });
+
+  test('the sites an answer came from are named without a tap, each once (Pixel 5, 15 Dec)', async () => {
+    const off = {
+      name: 'Open Food Facts',
+      title: 'Nutella (Ferrero)',
+      url: 'https://world.openfoodfacts.org/product/3017624010701',
+      text: 'x',
+    };
+    const wiki = {
+      name: 'Wikipedia',
+      title: 'Nutella',
+      url: 'https://en.wikipedia.org/wiki/Nutella',
+      text: 'x',
+    };
+    await render(
+      <SourcesChip
+        web={[
+          off,
+          wiki,
+          { ...wiki, title: 'Ferrero', url: 'https://en.wikipedia.org/wiki/Ferrero' },
+        ]}
+        theme={LIGHT}
+      />,
+    );
+    expect(screen.getByText('Sources · 3')).toBeTruthy();
+    expect(screen.getByText('Open Food Facts')).toBeTruthy();
+    expect(screen.getAllByText('Wikipedia')).toHaveLength(1);
+    expect(screen.queryByText('Nutella (Ferrero)')).toBeNull();
   });
 
   test('source meta shows site and date', () => {

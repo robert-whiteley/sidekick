@@ -18,6 +18,11 @@ export type WebSource = {
   date?: string;
   /** A research report's source number ("[2]" in the text). */
   ref?: number;
+  /**
+   * An open-data record (Open Food Facts, openFDA: reference-logic.ts): kept whole and first in
+   * the answer's sources, never cut into passages with the pages read (lookup.ts readPages).
+   */
+  record?: boolean;
 };
 
 export const LOOKUP_TIMEOUT_MS = 4000;
@@ -529,8 +534,9 @@ export type ModelQuery = { query: string; news?: boolean; word?: boolean };
 
 /**
  * The model writes the words and says where to look (NEWS or FACTS), for any wording: whether a
- * question is about something recent is its reading, not a word list. It is told today's date so
- * it can name the current season or year, which is what finds this year's page and not a list.
+ * question is about something recent is its reading, not a word list. (A food's or medicine's
+ * label is the sorter's "product" word: labels here made this pass ~1.3 s slower on a Pixel 5.)
+ * It is told today's date so it can name the current season or year, which is what finds this year's page and not a list.
  */
 export function modelQueryPrompt(
   question: string,
