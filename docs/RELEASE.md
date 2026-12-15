@@ -132,6 +132,16 @@ The screen-text Accessibility service (ADR 15, `docs/decisions/0015-screen-text-
 
 `__tests__/screen-build-flag-test.ts` fails if the production manifest gains an accessibility service or a store workflow turns the flag on.
 
+## Play form builds (`forms`)
+
+Play Console shows a declaration form (SMS and Call Log, Accessibility API, Health apps, phone permissions) only after a bundle that declares the permission has been uploaded, and it blocks rolling that bundle out until the form is filled. Store builds keep these permissions out (`app.json` `blockedPermissions`, the `SIDEKICK_A11Y` flag), so the forms never appear. A forms build is one upload that declares them all, so the owner can file every form in one sitting (`docs/OWNER-PLAY-FORMS.md`).
+
+- **Run it:** `gh workflow run release.yml -f track=internal -f kind=build -f forms=true`. The `forms` input (boolean, default false) sets `SIDEKICK_FORMS=1` and `SIDEKICK_A11Y=1` on the Android job.
+- **Internal track only.** The `plan` job fails the run at once, before anything is built, unless `track=internal` and `kind=build` (an EAS update cannot carry permissions); the Android job checks `track=internal` again. Never roll the bundle out to testers outside the owner's own list, and never promote it: it declares permissions Play has not approved yet.
+- **What the flag does** (`app.config.js`, `plugins/with-screen-service.js`, `modules/sidekick-native/android/build.gradle`): `SIDEKICK_FORMS=1` takes exactly `READ_SMS`, `SEND_SMS`, `READ_CALL_LOG`, `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS` and the five `android.permission.health.READ_*` permissions out of `blockedPermissions` at prebuild time, and implies `SIDEKICK_A11Y=1` (the screen-text service is declared and compiled in). Nothing else changes: photos, media and overlay stay blocked.
+- **Off everywhere else:** without the input every `release.yml` build (store, alpha, beta, internal) has `SIDEKICK_FORMS=0` and `SIDEKICK_A11Y=0`, exactly as before. No other workflow and no EAS profile sets it. `__tests__/forms-build-flag-test.ts` proves the default build still blocks everything and the flag unblocks only that list.
+- **After the forms are accepted:** the permissions go live in store builds by removing them from `blockedPermissions` (and, for screen text, flipping `SIDEKICK_A11Y` as in the next section) in a normal commit; the forms build is then no longer needed.
+
 ## Releasing from any session (cloud or laptop)
 
 Future sessions run in the cloud, which has no local key files and no phone. Everything that ships
