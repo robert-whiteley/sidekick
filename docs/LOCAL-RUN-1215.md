@@ -123,3 +123,15 @@ Set up: x86_64 + arm64 build of main (#556/#560/#563) with the SMS, call-log and
 
 - Row 1 (say nothing): **PASS**. Nothing was sent; `[listen] entry listening end: keep`; a stray "Yeah." sat in the field, unsent, with the screenshot attached.
 - Row 5 ("what is the weather today", spoken 3 s after the key): **FAIL**. The spoken words were not captured; the field held "Yeah. Okay." and `entry listening end: keep`; nothing was asked or answered. Rows 2, 3, 4, 6, 7 not run.
+
+## feat-in-app-browser-1215 and feat-open-sources-1215 (Pixel 5, main with #555/#556/#560/#563, Online on, Wi-Fi)
+
+In-app search window: **rows 1 and 4 FAIL, rest not reachable.** "who won the match last night" → `lookup (news)`, the model replied with a clarifying question ("Could you please specify which match...") plus "Sources · 2"; no "Search the web" link under the answer. "search the web for cheap train tickets to Leeds" → `do:research`, a long answer with "Sources · 3", no link, no window opened. Rows 2, 3 and 5-10 need the window, so not run.
+
+Open sources:
+
+- Row 1 FAIL: "how many calories are in Nutella?" → `lookup`, answer "A two-tablespoon (37-gram) serving of Nutella contains 200 calories [1]", no 539 kcal per 100 g; the sources line only reads "Sources · 3" (no Open Food Facts name visible).
+- Row 2 FAIL: "what's in barcode 3017624010701?" → `do:scan`, "Point the camera at the code, then say 'scan this'". No lookup.
+- Row 4 FAIL: "what are the side effects of ibuprofen?" → `answer` (no lookup), a generic reply, no openFDA source.
+- Row 5 FAIL: "has peanut butter been recalled?" → "I cannot check for current product recalls... I'll look that up online as soon as you're back online" although the Online switch was on, then a follow-up card quoting a 2009 General Mills recall from memory. No openFDA source.
+- Rows 3, 6, 7 not run.
