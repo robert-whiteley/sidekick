@@ -174,7 +174,14 @@ function label(c: Call): string {
 }
 
 type Pass = { name: string; read: number; uncachedSystem: number; written: number; ms: number };
-type Run = { passes: Pass[]; beforeFirst: number; firstMs: number; totalMs: number };
+type Run = {
+  passes: Pass[];
+  beforeFirst: number;
+  firstMs: number;
+  /** A tool request: the card with its buttons (the draft before it has the fields pending). */
+  cardMs?: number;
+  totalMs: number;
+};
 
 /** Bases kept now: the chat's, the sorter's and the reply pass's (read in once at the start). */
 let bases: string[] = [];
@@ -213,13 +220,20 @@ async function run(
     return r;
   };
   let firstAt = -1;
+  let cardAt = -1;
   // A card that asks for a tap (an alarm, a reminder, a message) is the first visible output of a
   // tool request; it is tapped at once so the request goes on.
   const off = notices.subscribe((all) => {
     for (const n of all) {
       if (!n.approval || n.key in tapped) continue;
+      // The draft card (fields pending) is the first thing shown; the real card follows.
+      if (n.draft) {
+        if (firstAt < 0) firstAt = mockCalls.length;
+        continue;
+      }
       tapped[n.key] = true;
       if (firstAt < 0) firstAt = mockCalls.length;
+      cardAt = mockCalls.length;
       setImmediate(() => notices.act(n.key, 'allow', Date.now() + 10 * 60_000));
     }
   });
@@ -246,14 +260,16 @@ async function run(
         : p.ms),
     0,
   );
+  const timeOf = (k: number) => Math.round(passes.slice(0, k).reduce((n, p) => n + p.ms, 0));
   const r = {
     passes,
+    ...(cardAt >= 0 ? { cardMs: timeOf(cardAt) } : {}),
     beforeFirst: first.length,
     firstMs: Math.round(firstMs),
     totalMs: Math.round(passes.reduce((n, p) => n + p.ms, 0)),
   };
   console.log(
-    `[latency] ${q}: ${passes.map((p) => `${p.name} ${p.read}t${p.uncachedSystem ? ` (+${p.uncachedSystem}t system unkept)` : ''}`).join(' > ')}; first output after ${r.beforeFirst} passes, ~${r.firstMs} ms`,
+    `[latency] ${q}: ${passes.map((p) => `${p.name} ${p.read}t${p.uncachedSystem ? ` (+${p.uncachedSystem}t system unkept)` : ''}`).join(' > ')}; first output after ${r.beforeFirst} passes, ~${r.firstMs} ms${r.cardMs ? `, the card with its buttons ~${r.cardMs} ms` : ''}`,
   );
   return r;
 }
@@ -295,8 +311,11 @@ describe('what stands between the request and its first visible output (Pixel 5 
     // The fixed prompts of the passes before the card are kept read in: only the request's
     // own words (and the arguments prompt) are read.
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    expect(r.beforeFirst).toBeLessThanOrEqual(3);
-    expect(r.firstMs).toBeLessThanOrEqual(7500);
+    // The draft card shows once the sorter and the check have run: its fields are pending.
+    expect(r.beforeFirst).toBeLessThanOrEqual(2);
+    expect(r.firstMs).toBeLessThanOrEqual(2000);
+    // The buttons wait for the arguments; the fill is the floor of this.
+    expect(r.cardMs).toBeLessThanOrEqual(7500);
   });
 
   test('a question that follows an answer adds one short pass, the reply check', async () => {

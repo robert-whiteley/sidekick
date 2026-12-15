@@ -76,6 +76,8 @@ often = collections.Counter((it['system'], it['max_tokens']) for it in items)
 read_once = {}
 fast = 0
 t_start = time.time()
+# Seconds from the start of the pass to its first token (ask_fast, ask_conversation, ask_photo set it).
+ttft = [0.0]
 # One system prompt after the other, in the order each first appears.
 order = {}
 for it in items:
@@ -145,9 +147,15 @@ def ask_fast(it):
         return None
     s = session.clone()
     try:
+        t0 = time.time()
         s.run_prefill([whole[len(start):]])
         # Streamed: at the token limit the text so far is the reply, as the Conversation gives it.
-        return ''.join(t for r in s.run_decode_async() for t in r.texts)
+        parts = []
+        for r in s.run_decode_async():
+            if not parts:
+                ttft[0] = time.time() - t0
+            parts.extend(r.texts)
+        return ''.join(parts)
     finally:
         s.close()
 
@@ -158,6 +166,10 @@ def ask_conversation(it):
         bases[key] = conversation(it)
     c = conversation(it) if it.get('history') else bases[key].clone()
     m = c.send_message(it['prompt'])
+    try:
+        ttft[0] = c.get_benchmark_info().time_to_first_token_in_second
+    except Exception:  # pylint: disable=broad-exception-caught
+        ttft[0] = 0.0
     c.close()
     return ''.join(p.get('text', '') for p in m['content']) if isinstance(m, dict) else str(m)
 
@@ -202,6 +214,7 @@ def ask_photo(it, n):
         try:
             b = c.get_benchmark_info()
             read, written = b.last_prefill_token_count, b.last_decode_token_count
+            ttft[0] = b.time_to_first_token_in_second
         except Exception:  # pylint: disable=broad-exception-caught
             read = written = 0
         text = ''.join(p.get('text', '') for p in m['content']) if isinstance(m, dict) else str(m)
@@ -230,19 +243,20 @@ for n, it in enumerate(items):
     out = []
     for _ in range(runs):
         t0 = time.time()
+        ttft[0] = 0.0
         if photos:
             try:
                 reply, read, written = ask_photo(it, n)
             except RuntimeError as e:  # a size the model file cannot do: kept as the reply, the bench goes on
                 reply, read, written = f'[error: {str(e)[-160:]}]', 0, 0
-            timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': read, 'decode': written}
+            timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': read, 'decode': written, 'ttft': round(ttft[0], 2)}
             out.append(reply)
         else:
             reply = ask_fast(it) if prefill else None
             fast += reply is not None
             out.append(ask_conversation(it) if reply is None else reply)
             # Seconds only (the lookup bench's time per case); the token counts are the photos'.
-            timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': 0, 'decode': 0}
+            timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': 0, 'decode': 0, 'ttft': round(ttft[0], 2)}
         times.append(time.time() - t0)
     replies[it['id']] = out if runs > 1 else out[0]
     json.dump(replies, open(path, 'w'), ensure_ascii=False)

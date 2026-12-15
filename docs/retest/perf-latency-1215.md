@@ -17,3 +17,7 @@ lines (`adb logcat -s SidekickLlm ReactNativeJS`). Design and numbers: docs/perf
 
 Target (owner): the first output near-instant; the numbers above are what the current design reaches
 (the card still waits for the argument pass, about 6 s: next lever in docs/perf/latency-1215.md).
+
+| Draft card | Ask "set an alarm for 7" | A card with fields appears right after the sorter, fields show "…" then fill, no buttons until the real card replaces it | within ~1-2 s |
+| Logcat capture | Run any request with logcat filtered on tag SidekickPerf | One line per pass with prefill/decode tokens and ms, kept hit/miss, backend | per-pass numbers recorded |
+| One-shot screen | Ask about the screen, then ask an unrelated question | Second request does not say "Asking about your screen" and skips the screen read | no OCR pass in the second request |

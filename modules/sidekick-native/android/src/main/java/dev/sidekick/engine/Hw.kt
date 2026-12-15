@@ -25,6 +25,47 @@ object Hw {
 }
 
 /**
+ * One line per model pass and per load, for the phone session to read real latency from
+ * (logcat tag SidekickPerf): what each request's passes cost, whether the prompt they use was
+ * kept read in ("hit") or had to be read ("miss"; a chat that goes on is "chat"), the backend, and
+ * how long the model took to load. Names and numbers only, never any text of a request.
+ */
+object Perf {
+  const val TAG = "SidekickPerf"
+
+  /** Milliseconds a count of tokens took at [perSec] tokens a second; -1 when the runtime gave no rate. */
+  fun ms(tokens: Int, perSec: Double): Long = if (tokens > 0 && perSec > 0) Math.round(tokens * 1000.0 / perSec) else -1
+
+  /** `pass=sorter backend=cpu kept=hit prepare=3ms prefill=14tok/241ms decode=2tok/290ms ttft=402ms total=560ms`. */
+  fun pass(
+    name: String,
+    backend: String,
+    kept: String,
+    prepareMs: Long,
+    prefillTokens: Int,
+    prefillPerSec: Double,
+    decodeTokens: Int,
+    decodePerSec: Double,
+    ttftMs: Long,
+    totalMs: Long,
+  ): String =
+    "pass=$name backend=$backend kept=$kept prepare=${prepareMs}ms " +
+      "prefill=${prefillTokens}tok/${ms(prefillTokens, prefillPerSec)}ms " +
+      "decode=${decodeTokens}tok/${ms(decodeTokens, decodePerSec)}ms ttft=${ttftMs}ms total=${totalMs}ms"
+
+  /** `load backend=cpu init=4115ms fellBack=0`. */
+  fun load(backend: String, initMs: Long, fellBack: Int): String = "load backend=$backend init=${initMs}ms fellBack=$fellBack"
+
+  /** A system prompt read in (a kept-prompt miss), [ms] long. */
+  fun baseRead(chars: Int, turns: Int, ms: Long, fromFile: Boolean): String =
+    "base read chars=$chars turns=$turns ms=$ms savedMemory=$fromFile"
+
+  fun log(line: String) {
+    runCatching { Log.i(TAG, line) }
+  }
+}
+
+/**
  * Remembers that a hardware backend was being tried, so a native crash (not an exception: the
  * process dies) while trying it is known at the next start, and that backend is skipped on this
  * build of the app instead of crashing every launch. Pure over [Store] so it is unit-tested.

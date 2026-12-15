@@ -203,6 +203,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
         val result = LlmLoadResult(c.modelPath, c.backend, (System.nanoTime() - start) / 1_000_000, failures)
         loaded = result
         Hw.log("llm", "backend" to c.backend, "init" to "${result.initMs}ms", "fellBack" to failures.size)
+        Perf.log(Perf.load(c.backend, result.initMs, failures.size))
         return result
       } catch (t: Throwable) {
         runCatching { guardrail?.finished() }
@@ -243,6 +244,13 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     // was already read (a clone of a prefilled base) ignores a per-message ThinkingConfig: a turn
     // with thinking on starts its own conversation with thinking set from the start.
     val thinking = opts.thinkingBudget?.takeIf { it != 0 }?.let { ThinkingConfig(enableThinking = true, thinkingTokenBudget = it) }
+    // Whether the prompt this pass needs was kept read in (for SidekickPerf): a side pass looks its
+    // system prompt up among the kept ones, a chat that goes on has its turns already in.
+    val prepStart = System.nanoTime()
+    val keptKind =
+      if (opts.scratch) {
+        if (opts.system != null && bases[ChatSeed.key(opts.system, emptyList())]?.isAlive == true) "hit" else "miss"
+      } else if (opts.keepHistory && conversation?.isAlive == true) "chat" else "miss"
     val conv =
       try {
         if (opts.scratch) {
@@ -273,6 +281,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     // From here until the last callback [conv] is the running conversation: the only one a cancel
     // may reach, and one nothing may close (see ConversationGuard).
     chatRunning = !opts.scratch
+    val prepareMs = (System.nanoTime() - prepStart) / 1_000_000
     val turn = guard.begin(conv)
     val finish = { turn.finish() }
     val start = System.nanoTime()
@@ -313,6 +322,13 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
               // The backend has now answered: a crash from here on is not blamed on loading it.
               runCatching { guardrail?.finished() }
               if (b != null) {
+                Perf.log(
+                  Perf.pass(
+                    passLabel, loaded?.backend ?: "-", keptKind, prepareMs,
+                    b.lastPrefillTokenCount, b.lastPrefillTokensPerSecond,
+                    b.lastDecodeTokenCount, b.lastDecodeTokensPerSecond, firstTokenMs, totalMs,
+                  )
+                )
                 Hw.log(
                   "llm-answer",
                   "pass" to passLabel,
@@ -496,6 +512,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
         keptKeys += key
         val ms = (System.nanoTime() - start) / 1_000_000
         Log.i(TAG, "prefill done: $what in $ms ms")
+        Perf.log(Perf.baseRead(system?.length ?: 0, turns.size, ms, kv != null))
         kv?.let { f -> kvDone(f, what, ms) }
       }
     } catch (t: Throwable) {

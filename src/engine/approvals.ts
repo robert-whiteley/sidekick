@@ -25,6 +25,8 @@ import {
   cardActions,
   cardLines,
   alwaysConfirm,
+  draftRequest,
+  mustAsk,
   canAlwaysAllow,
   gateFor,
   type Payload,
@@ -112,6 +114,7 @@ export function requestApproval(
   req: ApprovalRequest,
   routine = false,
   now = Date.now(),
+  group?: string,
 ): Promise<Decision> {
   const key = `approval:${++seq}`;
   const always = alwaysConfirm(req.risk);
@@ -139,6 +142,7 @@ export function requestApproval(
         kind: 'decision',
         text: taskTagged(cardLines(req).join('\n')),
         approval: req,
+        ...(group ? { group } : {}),
         actions: cardActions(req),
         armAt: always ? now + APPROVE_ARM_MS : undefined,
         expiresAt: now + APPROVE_EXPIRES_MS,
@@ -196,6 +200,57 @@ async function extraFor(tool: string, args: Record<string, unknown>) {
   return {};
 }
 
+/** A card shown the moment the tool is picked, filled in as its arguments are written. */
+export type DraftCard = {
+  tool: string;
+  /** Pass to runTool (ctx.draftGroup): the real card takes this one's place. */
+  group: string;
+  update: (known: Record<string, unknown>) => void;
+  /** Takes the draft off the screen if nothing replaced it (the call failed or needed no card). */
+  end: () => void;
+};
+
+let draftSeq = 0;
+
+/**
+ * The card for [tool] as far as the sorter's pick goes, shown at once: the tool's own words and
+ * its required arguments, if it has any, as pending ("what: …"), filled as they are written (update). Only for a
+ * call that always asks (a send, a delete, a proposal) ; null otherwise.
+ * No tap works on it: the real card (requestApproval, same group) replaces it with the buttons.
+ */
+export function postDraftCard(
+  tool: string,
+  required: string[],
+  ctx: { routine?: boolean } = {},
+): DraftCard | null {
+  const risk = riskOf(tool);
+  if (ctx.routine || !mustAsk(risk) || risk.own) return null;
+  const n = ++draftSeq;
+  const key = `draft:${n}`;
+  const group = key;
+  let shown = 0;
+  const show = (known: Record<string, unknown>) =>
+    notices.post({
+      key,
+      group,
+      kind: 'decision',
+      // A newer draft of the same card is never held back as a repeat.
+      severity: ++shown,
+      draft: true,
+      approval: draftRequest(tool, required, known),
+      text: cardLines(draftRequest(tool, required, known)).join('\n'),
+    });
+  show({});
+  return {
+    tool,
+    group,
+    update: (known) => {
+      if (notices.all.some((x) => x.key === key)) show(known);
+    },
+    end: () => notices.dismiss(key),
+  };
+}
+
 export type GateResult =
   { ok: true; request: ApprovalRequest | null } | { ok: false; text: string };
 
@@ -206,7 +261,7 @@ export type GateResult =
 export async function gateTool(
   tool: string,
   args: Record<string, unknown>,
-  ctx: { routine?: boolean },
+  ctx: { routine?: boolean; draftGroup?: string },
   declared?: ToolRisk,
 ): Promise<GateResult> {
   const r = riskOf(tool, args, declared);
@@ -226,7 +281,7 @@ export async function gateTool(
   const extra = await extraFor(tool, args);
   for (const a of extra.attachments ?? []) nameAttachment(a.uri);
   const req = requestFor(tool, args, extra, declared);
-  const d = await requestApproval(req, routine);
+  const d = await requestApproval(req, routine, Date.now(), ctx.draftGroup);
   if (d !== 'denied' && d !== 'expired') return { ok: true, request: req };
   return {
     ok: false,

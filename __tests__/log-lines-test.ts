@@ -272,6 +272,10 @@ const REVIEWED: Record<string, string[]> = {
     'speeds', // those, with their measured speeds
     'best.candidate.backend',
     'tried',
+    // The pass's own name (a fixed label: sorter | fill | answer | side ...) and the ms it waited.
+    "opts?.pass ?? (opts?.scratch ? 'side' : 'answer')",
+    'loadMs',
+    'queuedMs',
   ],
   'src/engine/memory-pressure.ts': ['why', 'e.level', "e.freed.join(', ') || 'caches'"],
   'src/engine/model-updates.ts': ['name'], // a model file of the catalog

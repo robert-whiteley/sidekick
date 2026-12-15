@@ -6,12 +6,15 @@ A prompt id is "<case>#<n>": the n-th model pass of that case, so a case's time 
 passes (the passes of one request run in a row on the phone: that sum is the wait before its
 result, for the benches that stop at the decision or the arguments, the time to first output).
 Prints median and p90 of both, writes OUT_DIR/timing.json, and compares the median case time with
-bench/llm/latency-baseline.json: more than 25% slower fails (exit 1). --update stores this run as
+bench/llm/latency-baseline.json: the median time to first output (and, for the short single-answer
+benches, the median total) more than 25% slower fails (exit 1). --update stores this run as
 the bench's baseline. A bench with no baseline yet is only reported.
 """
 import json, os, statistics, sys
 
 LIMIT = 1.25
+# Benches whose case is one short answer: the total is gated as well as the first output.
+TOTAL_GATED = {'decide', 'fill', 'webno', 'facts', 'honest', 'expect-route'}
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASELINE = os.path.join(HERE, 'latency-baseline.json')
 
@@ -35,6 +38,20 @@ def main():
         passes.append(secs)
         cases[pid.rsplit('#', 1)[0]] = cases.get(pid.rsplit('#', 1)[0], 0.0) + secs
     case_times = list(cases.values())
+    # Time to first output: every pass of a case but the last runs before anything shows, and the
+    # last pass shows its first token after its own ttft (the answer streams from there). A bench
+    # whose last pass is a decision or a tool's arguments (decide, fill) has no ttft to show:
+    # the whole case is the wait, so it falls back to the total (no 'ttft' recorded).
+    by_case = {}
+    for pid, t in times.items():
+        case, _, n = pid.rpartition('#')
+        by_case.setdefault(case, []).append((int(n) if n.isdigit() else 0, t))
+    first_outputs = []
+    for ps in by_case.values():
+        ps.sort(key=lambda x: x[0])
+        last = ps[-1][1]
+        before = sum(float(t['secs']) for _, t in ps[:-1])
+        first_outputs.append(before + (float(last['ttft']) if last.get('ttft') else float(last['secs'])))
     row = {
         'passes': len(passes),
         'cases': len(case_times),
@@ -42,6 +59,8 @@ def main():
         'pass_p90_s': round(pct(passes, 0.9), 3),
         'case_median_s': round(statistics.median(case_times), 3) if case_times else 0,
         'case_p90_s': round(pct(case_times, 0.9), 3),
+        'first_output_median_s': round(statistics.median(first_outputs), 3) if first_outputs else 0,
+        'first_output_p90_s': round(pct(first_outputs, 0.9), 3),
         'passes_per_case_median': statistics.median(
             [sum(1 for k in times if k.rsplit('#', 1)[0] == c) for c in cases]
         ) if cases else 0,
@@ -49,7 +68,8 @@ def main():
     json.dump(row, open(os.path.join(out, 'timing.json'), 'w'), indent=1)
     print(
         f"timing {bench}: {row['cases']} cases, {row['passes']} passes; pass median {row['pass_median_s']} s "
-        f"p90 {row['pass_p90_s']} s; case median {row['case_median_s']} s p90 {row['case_p90_s']} s"
+        f"p90 {row['pass_p90_s']} s; case total median {row['case_median_s']} s p90 {row['case_p90_s']} s; "
+        f"first output median {row['first_output_median_s']} s p90 {row['first_output_p90_s']} s"
     )
     base = json.load(open(BASELINE)) if os.path.exists(BASELINE) else {}
     if '--update' in sys.argv:
@@ -61,12 +81,20 @@ def main():
     if not b:
         print(f'timing {bench}: no baseline yet (run with --update to store this one)')
         return 0
-    now, was = row['case_median_s'], b['case_median_s']
-    if was and now > was * LIMIT:
-        print(f'timing {bench}: FAIL median case time {now} s is {now / was - 1:.0%} over the baseline {was} s (limit 25%)')
-        return 1
-    print(f'timing {bench}: median case time {now} s against baseline {was} s: ok')
-    return 0
+    # The gate is on the first output; the total is gated too only for the benches whose case is a
+    # single short answer (BENCHES_TOTAL), never for research, agent or multi-step work.
+    failed = False
+    checks = [('first output', 'first_output_median_s')]
+    if bench in TOTAL_GATED:
+        checks.append(('total', 'case_median_s'))
+    for name, key in checks:
+        now, was = row[key], b.get(key, 0)
+        if was and now > was * LIMIT:
+            print(f'timing {bench}: FAIL median {name} {now} s is {now / was - 1:.0%} over the baseline {was} s (limit 25%)')
+            failed = True
+        else:
+            print(f'timing {bench}: median {name} {now} s against baseline {was} s: ok')
+    return 1 if failed else 0
 
 
 sys.exit(main())

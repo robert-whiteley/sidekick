@@ -173,6 +173,11 @@ export async function decideRequest(
      * said to Sidekick (ignore: nothing is answered).
      */
     heard?: Heard;
+    /**
+     * Called with the tool the sorter picked, the moment it is picked (before the checks that may
+     * still turn the pick into an answer), so a card can be on the screen while they run.
+     */
+    onPick?: (tool: string) => void;
     /** Called when the request first waits for the sorter's prompt to be read in (after a start). */
     onGettingReady?: () => void;
   } = {},
@@ -390,6 +395,7 @@ export async function decideRequest(
     follow ? opts.previous : undefined,
     follow && opts.heard?.reply ? undefined : opts.heard,
   );
+  if (!r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
   // A heard line said to Sidekick that got a word for more than one thing: the name before the
   // request was sorted as a thing of its own ("Sidekick, what's the weather tomorrow?" came back
   // "answer, weather" and was answered without the weather; decide bench, 5 Dec). It is not

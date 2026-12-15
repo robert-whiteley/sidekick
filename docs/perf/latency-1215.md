@@ -77,3 +77,40 @@ and fill benches stop at the first output; benches that run a whole answer repor
 gated on it only where a single answer is the case. Store a baseline from a CI run with
 `LATENCY_UPDATE=1`; with none stored a bench is only reported. `LATENCY_GATE=0` reports without
 failing (CI runners vary; the gate compares like with like, runs of the same workflow).
+
+## Update: draft card, one-shot attachments, instrumentation, GPU (15 Dec, later)
+
+**Draft card.** The moment the sorter picks a tool that needs a tap (alarm, reminder, contact, ...), the
+approval card is posted as a draft: the tool's fields fill in as the arguments stream, fields still
+being worked out show "…" (never a spinner), and there are no buttons until the real card replaces it
+(same notice group). The critical path to first visible output is now the sorter pass only. Cost: no
+extra model work; one notice update per streamed field. Tests: `__tests__/draft-card-test.ts`,
+alarm scenario in `__tests__/latency-passes-test.ts`.
+
+**One-shot attachments.** A screen grab that was answered is dropped from the screen state
+(`screenStaysAfter`), so it no longer re-runs the screen read (5-7 s) and re-reads the chat history
+(26-30 s) on every later request. A failed or stopped ask keeps it for Try again. Follow-ups still find
+the picture through the chat's last picture / kept view.
+
+**SidekickPerf.** Every pass logs `SidekickPerf` (pass name, prefill tokens and ms, decode tokens and
+ms, kept hit/miss/chat, backend, model load ms); `[perf]` in the JS log shows time waited for the model
+load or queue (>200 ms). Capture with logcat filtered on tag SidekickPerf.
+
+**GPU.** The app's own startup measurement (docs/retest/hw-accel.md) already tries GPU: reads 108 tok/s
+vs CPU 87, but writes 3.9 vs 8.8 tok/s. With kept prompts a request is write-dominated, so CPU is the
+right pick. LiteRT-LM's EngineConfig takes one backend per engine, so a GPU-prefill / CPU-decode split
+is not available without two resident copies of the model (RAM and battery cost the owner ruled out).
+No change.
+
+**Battery / RAM.** No always-on model, no background precompute. The two checks moved to kept prompts
+are read in lazily on first use (one extra kept base, MAX_BASES 5 -> 6, ~tens of MB KV on the phone,
+freed with the model). The draft card, one-shot attachment and logging add no model work.
+
+**Bench timing.** `bench/llm/timing.py` reports time-to-first-output separately from total; the gate
+applies to first output, and to total only for short single-answer benches. The baseline file is stored
+from a main-equivalent run with `LATENCY_UPDATE=1`.
+
+**Not done.** Kept conversation prefix for chat history, LOOKUP hint into the kept chat prompt, care
+check merged into the sorter, shorter per-tool arg prompts, and starting the draft before the model
+finishes loading (the draft needs the sorter, which needs the model; the load already starts at the
+beginning of the request).
