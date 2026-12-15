@@ -31,7 +31,7 @@ object KvPersist {
    * Pixel 5, 15 Dec). With 3 for every prompt together, the small prompts saved after the sorter's
    * pushed its file out within one session and every restart read it again.
    */
-  const val MAX_SIDE_FILES = 10
+  const val MAX_SIDE_FILES = 16
 
   /**
    * Saved states of the chat's system prompt kept at once: it changes with the chat's summary, so

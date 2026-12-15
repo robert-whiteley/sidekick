@@ -43,11 +43,11 @@ class KvPersistTest {
   fun pruneKeepsEachKindsNewestAndTheOneAskedFor() {
     val dir = java.nio.file.Files.createTempDirectory("kv").toFile()
     try {
-      val side = (1..12).map { KvPersist.file(dir, "s$it").apply { writeText("x"); setLastModified(1_000L * it) } }
+      val side = (1..KvPersist.MAX_SIDE_FILES + 2).map { KvPersist.file(dir, "s$it").apply { writeText("x"); setLastModified(1_000L * it) } }
       val chat = (1..3).map { KvPersist.file(dir, "c$it", KvPersist.Kind.CHAT).apply { writeText("x"); setLastModified(100_000L + it) } }
       File(dir, "kv-9.bin.tmp").writeText("half")
       File(dir, "other.txt").writeText("not ours")
-      // The oldest side state is asked for: it stays, and the next two oldest go (10 kept).
+      // The oldest side state is asked for: it stays, and the next two oldest go.
       val gone = KvPersist.prune(dir, keep = side[0])
       assertTrue(side[0].exists())
       assertFalse(side[1].exists() || side[2].exists())

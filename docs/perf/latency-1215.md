@@ -185,7 +185,7 @@ never written again, so it was always the oldest: the 4th save of a session dele
 restart read 15,039 characters again (48.6 s, `savedMemory=true` meant only that a file path was
 given). The three small prompts (1185, 1780, 98 chars) were lost the same way (4.3, 5.1, 1.3 s at
 each first use after a restart). Now: side prompts (sorter, reply, checks, arguments, tools'
-argument prompts) and the chat's system prompt are kept apart (`kv-` and `kv-chat-`; 10 and 1),
+argument prompts) and the chat's system prompt are kept apart (`kv-` and `kv-chat-`; 16 and 1),
 each file is marked used when loaded (least recently used out), and `SidekickPerf` says
 `savedMemory=restored|saved|none`. Restore stays lazy: the sorter's at the load (EarlyLoad, about a
 second instead of 48.6 s), each other prompt when its pass first needs it. A chat that restarts
