@@ -128,12 +128,27 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
         ride(n, e.app, e.destination, await sidekickOnline()),
       );
     case 'search': {
-      if (!isOn('appLinks', 'search')) return off('Searching in other apps', 'Other apps');
+      // The web search opens Sidekick's own browser window, not another app.
+      if (e.app !== 'web' && !isOn('appLinks', 'search'))
+        return off('Searching in other apps', 'Other apps');
+      const online = await sidekickOnline();
+      // "Search the web for X": the in-app browser opens on that search at once (the person asked
+      // for it and drives it), with the link under the reply to open it again. Before, it waited
+      // for a tap on the link, and the phone check found no window (Pixel 5, 15 Dec). Offline, the
+      // link waits for a tap.
+      if (e.app === 'web')
+        return online
+          ? {
+              kind: 'reply',
+              text: `Here is the web search for ${e.query}. Open a result and I can read it for you.`,
+              browserQuery: e.query,
+              openBrowser: true,
+            }
+          : { kind: 'reply', text: offlineSearchLine(e.app, e.query), browserQuery: e.query };
       if (!n?.openLink) return reply(NOT_HERE);
       const link = searchLink(e.app, e.query, locale());
       const pkg = APP_PACKAGES[e.app];
-      const name = e.app === 'web' ? 'Google' : APP_NAMES[e.app];
-      const online = await sidekickOnline();
+      const name = APP_NAMES[e.app];
       const how = searchHandOff(e.app, (p) => n.isInstalled(p), online);
       // Maps with no signal, or with no maps app: the offline places pack (Settings → Offline
       // knowledge) names the nearest matches; a maps app that is on a connection still opens.
@@ -141,14 +156,6 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
         const near = offlinePlaces(e.query);
         if (near) return reply(near);
       }
-      // "Search the web for X": the in-app browser opens on the person's tap on the link under
-      // the reply (the answer's "Search the web"), where they can ask about a page they open.
-      if (e.app === 'web' && online)
-        return {
-          kind: 'reply',
-          text: `Here is the web search for ${e.query}. Open a result and I can read it for you.`,
-          browserQuery: e.query,
-        };
       // Maps: with Google Maps missing, any installed maps app takes the geo: link (an offline
       // one such as CoMaps or OsmAnd too), and no place is looked up online by Sidekick.
       if (e.app === 'maps' && how !== 'app' && n.openLink(link.app, ''))

@@ -6,6 +6,7 @@ import {
   isGtin,
   labelSource,
   parseReference,
+  productCodeIn,
   recallSource,
   referenceAsk,
   referenceUrls,
@@ -94,53 +95,47 @@ const RECALLS = {
 };
 
 describe('which questions ask an open reference source', () => {
-  it('reads food, medicine and recall questions; sends only the subject words', () => {
-    expect(referenceAsk('How many calories are in Nutella?', 'Nutella calories')).toEqual({
+  it("follows the model's label, never the question's words; sends only the subject words", () => {
+    expect(referenceAsk('food', 'How many calories are in Nutella?', 'Nutella calories')).toEqual({
       kind: 'food',
       words: 'nutella',
     });
     expect(
-      referenceAsk('what are the side effects of ibuprofen', 'ibuprofen side effects'),
-    ).toEqual({ kind: 'drug', words: 'ibuprofen', aspect: 'side_effects' });
+      referenceAsk('medicine', 'what are the side effects of ibuprofen', 'ibuprofen side effects'),
+    ).toEqual({ kind: 'drug', words: 'ibuprofen' });
     expect(
-      referenceAsk('can I take ibuprofen with paracetamol?', 'ibuprofen paracetamol interaction'),
-    ).toEqual({ kind: 'drug', words: 'ibuprofen', aspect: 'interactions' });
-    expect(referenceAsk('how much Tylenol can I take a day', 'Tylenol maximum dose')).toMatchObject(
-      {
-        kind: 'drug',
-        words: 'tylenol',
-        aspect: 'dose',
-      },
-    );
-    expect(referenceAsk('Has peanut butter been recalled?', 'peanut butter recall')).toEqual({
-      kind: 'recall',
-      words: 'peanut butter',
+      referenceAsk('recall', 'Has peanut butter been recalled?', 'peanut butter recall'),
+    ).toEqual({ kind: 'recall', words: 'peanut butter' });
+    // The sorter's "product": which source is not said, so each is asked and checked.
+    expect(referenceAsk('product', 'Is Oreo vegan?', 'Oreo vegan')).toEqual({
+      kind: 'product',
+      words: 'oreo',
     });
   });
 
-  it('leaves other questions alone', () => {
-    expect(referenceAsk('Who won the 2018 World Cup?', '2018 World Cup winner')).toBeNull();
-    expect(referenceAsk('recipe ingredients for pancakes', 'pancake recipe')).toBeNull();
+  it('asks nothing without a label, or with only asking words', () => {
     expect(
-      referenceAsk('how many calories does running burn', 'running calories burned'),
+      referenceAsk(undefined, 'How many calories are in Nutella?', 'Nutella calories'),
     ).toBeNull();
-    // Only asking words: nothing to send.
-    expect(referenceAsk('what are the side effects?', 'side effects')).toBeNull();
+    expect(referenceAsk('medicine', 'what are the side effects?', 'side effects')).toBeNull();
   });
 
-  it('sends a barcode only when it is a valid product code and asked as one', () => {
+  it('sends a barcode only when it is a valid product code and the model said a product', () => {
     expect(isGtin('3017624010701')).toBe(true);
     expect(isGtin('3017624010702')).toBe(false);
-    expect(referenceAsk('what is barcode 3017624010701', 'barcode 3017624010701')).toEqual({
+    expect(productCodeIn("what's in barcode 3017624010701?")).toBe('3017624010701');
+    expect(productCodeIn('call 07700900123')).toBeNull();
+    expect(productCodeIn('order 3017624010702')).toBeNull();
+    expect(referenceAsk('product', "what's in barcode 3017624010701?", 'barcode')).toEqual({
       kind: 'barcode',
       code: '3017624010701',
     });
-    // A long number with no food or barcode word may be a phone or account number: not sent.
-    expect(referenceAsk('call 3017624010701', '3017624010701')).toBeNull();
+    // No product label: a long number is never sent (a phone or account number).
+    expect(referenceAsk(undefined, 'call 3017624010701', '3017624010701')).toBeNull();
     // A number that is not a valid code is never sent as one.
-    expect(referenceAsk('ingredients of 3017624010702', 'ingredients 3017624010702')).toMatchObject(
-      { kind: 'food' },
-    );
+    expect(
+      referenceAsk('food', 'ingredients of 3017624010702', 'ingredients 3017624010702'),
+    ).toMatchObject({ kind: 'food' });
   });
 
   it('takes out the asking words and search filters', () => {
@@ -152,7 +147,7 @@ describe('which questions ask an open reference source', () => {
     const urls = [
       ...referenceUrls({ kind: 'food', words: 'nutella' }),
       ...referenceUrls({ kind: 'barcode', code: '3017624010701' }),
-      ...referenceUrls({ kind: 'drug', words: 'ibuprofen', aspect: 'uses' }),
+      ...referenceUrls({ kind: 'drug', words: 'ibuprofen' }),
       ...referenceUrls({ kind: 'recall', words: 'peanut butter' }),
     ];
     for (const u of urls) {
@@ -190,20 +185,23 @@ describe('answers from the replies', () => {
       product_name: 'Hazelnut spread',
       brands: 'X',
     };
-    const s = parseReference({ kind: 'food', words: 'nutella' }, [{ products: [other, NUTELLA] }]);
+    const [s] = parseReference({ kind: 'food', words: 'nutella' }, [
+      { products: [other, NUTELLA] },
+    ]);
     expect(s?.title).toBe('Nutella (Nutella)');
-    expect(parseReference({ kind: 'food', words: 'oreo' }, [{ products: [other] }])).toBeNull();
-    expect(parseReference({ kind: 'food', words: 'oreo' }, [null])).toBeNull();
+    expect(s?.record).toBe(true);
+    expect(parseReference({ kind: 'food', words: 'oreo' }, [{ products: [other] }])).toEqual([]);
+    expect(parseReference({ kind: 'food', words: 'oreo' }, [null])).toEqual([]);
   });
 
   it('a barcode reply: the product, or nothing when not found', () => {
     const ask = { kind: 'barcode' as const, code: '3017624010701' };
-    expect(parseReference(ask, [{ status: 1, product: NUTELLA }])?.name).toBe('Open Food Facts');
-    expect(parseReference(ask, [{ status: 0, status_verbose: 'product not found' }])).toBeNull();
+    expect(parseReference(ask, [{ status: 1, product: NUTELLA }])[0]?.name).toBe('Open Food Facts');
+    expect(parseReference(ask, [{ status: 0, status_verbose: 'product not found' }])).toEqual([]);
   });
 
-  it("a medicine's label: the sections the question is about, as the label says them", () => {
-    const side = labelSource(LABEL, 'side_effects')!;
+  it("a medicine's label: its main sections, as the label says them", () => {
+    const side = labelSource(LABEL)!;
     expect(side.name).toBe('openFDA');
     expect(side.title).toBe('Advil (ibuprofen): US drug label');
     expect(side.url).toBe(
@@ -212,10 +210,26 @@ describe('answers from the replies', () => {
     expect(side.licence).toMatch(/Public domain/);
     expect(side.text).toContain('Stop use and ask a doctor if: you experience');
     expect(side.text).toContain('not advice for a person');
-    expect(labelSource(LABEL, 'dose')!.text).toContain('take 1 tablet every 4 to 6 hours');
-    expect(labelSource(LABEL, 'uses')!.text).toContain('temporarily relieves minor aches');
-    expect(labelSource({ openfda: {} }, 'uses')).toBeNull();
-    expect(parseReference({ kind: 'drug', words: 'x', aspect: 'uses' }, [null])).toBeNull();
+    expect(side.text).toContain('take 1 tablet every 4 to 6 hours');
+    expect(side.text).toContain('temporarily relieves minor aches');
+    expect(labelSource({ openfda: {} })).toBeNull();
+    expect(parseReference({ kind: 'drug', words: 'x' }, [null])).toEqual([]);
+    // A label is kept only when it names the medicine asked about.
+    expect(parseReference({ kind: 'drug', words: 'advil' }, [{ results: [LABEL] }])).toHaveLength(
+      1,
+    );
+    expect(parseReference({ kind: 'drug', words: 'aspirin' }, [{ results: [LABEL] }])).toEqual([]);
+  });
+
+  it('a product of unknown kind: each record that names it, label first, recalls last', () => {
+    const found = parseReference({ kind: 'product', words: 'peanut butter' }, [
+      { results: [LABEL] },
+      { products: [{ ...NUTELLA, product_name: 'Peanut Butter Smooth', brands: 'Acme' }] },
+      RECALLS,
+      null,
+    ]);
+    expect(found.map((x) => x.name)).toEqual(['Open Food Facts', 'openFDA']);
+    expect(found[1].title).toBe('US recalls: peanut butter');
   });
 
   it('recalls: food and medicine reports together, newest first, US only said', () => {
@@ -224,9 +238,9 @@ describe('answers from the replies', () => {
     expect(s.text).toContain('United States recalls only');
     expect(s.text).toContain('Reason: Undeclared tree nuts');
     expect(s.date).toBe('2024-01-03');
-    expect(parseReference({ kind: 'recall', words: 'peanut butter' }, [RECALLS, null])?.title).toBe(
-      'US recalls: peanut butter',
-    );
+    expect(
+      parseReference({ kind: 'recall', words: 'peanut butter' }, [RECALLS, null])[0]?.title,
+    ).toBe('US recalls: peanut butter');
     expect(recallSource([], 'x')).toBeNull();
   });
 });
@@ -255,7 +269,7 @@ describe('the web lookup shows the reference source first', () => {
     const base = { searx: '', news: false, feeds: [], now: new Date(2026, 11, 15) };
     const found = await searchWeb(
       'Nutella calories',
-      { ...base, question: 'how many calories in Nutella for my mum Jane?' },
+      { ...base, question: 'how many calories in Nutella for my mum Jane?', refer: 'food' },
       get,
     );
     expect(found[0].name).toBe('Open Food Facts');
@@ -265,14 +279,21 @@ describe('the web lookup shows the reference source first', () => {
     expect(off[0]).toContain('search_terms=nutella&');
     expect(off[0]).not.toMatch(/jane|mum/i);
 
-    // No question (or a news question): no reference request at all.
+    // No label from the model: no reference request at all, whatever the words.
     urls.length = 0;
     await searchWeb('Nutella calories', base, get);
     await searchWeb(
       'Nutella calories',
-      { ...base, news: true, question: 'Nutella calories news' },
+      { ...base, news: true, question: 'how many calories in Nutella' },
       get,
     );
     expect(urls.some((u) => u.includes('openfoodfacts') || u.includes('api.fda.gov'))).toBe(false);
+    // A news reading does not stop a labelled one ("has it been recalled?" reads as news).
+    await searchWeb(
+      'peanut butter',
+      { ...base, news: true, question: 'has peanut butter been recalled', refer: 'recall' },
+      get,
+    );
+    expect(urls.some((u) => u.includes('/food/enforcement.json'))).toBe(true);
   });
 });

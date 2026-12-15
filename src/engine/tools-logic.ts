@@ -426,6 +426,10 @@ export const TOOLS: ToolSpec[] = [
     kind: 'info',
     args: {
       topic: req('what to research, as asked'),
+      browse: {
+        type: 'boolean',
+        desc: 'true if I asked to search the web or google it myself (a web search to look through), not for a report',
+      },
       news: { type: 'boolean', desc: 'true if about recent news or events' },
       deep: {
         type: 'boolean',

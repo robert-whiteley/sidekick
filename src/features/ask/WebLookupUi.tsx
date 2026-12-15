@@ -49,6 +49,13 @@ export function OnlineBadge({ used }: { used: boolean }) {
   );
 }
 
+/** The in-app browser on the search for [query], with the question asked in the chat. */
+export function openSearchWindow(query: string, question: string): Promise<unknown> {
+  return Promise.resolve(
+    router.push({ pathname: '/browser', params: { url: searchUrl(query), question } }),
+  );
+}
+
 /**
  * "Search the web": opens the in-app browser on the search for the question's words, where the
  * person browses and can ask Sidekick about a page they open (features/browser). Nothing is

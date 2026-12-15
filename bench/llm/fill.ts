@@ -109,7 +109,18 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['links', 'A good lamb tagine recipe', { kind: 'recipe', query: /tagine/i }],
   ['links', 'Where can I watch Dune?', { kind: 'film', query: /dune/i }],
   ['recap', 'Give me a recap of yesterday'],
-  ['research', 'Research the best heat pumps for a small flat'],
+  [
+    'research',
+    'Research the best heat pumps for a small flat',
+    { browse: (v: unknown) => v !== true },
+  ],
+  // Asked to search the web myself: the in-app browser, not a report (Pixel 5, 15 Dec).
+  [
+    'research',
+    'Search the web for cheap train tickets to Leeds',
+    { topic: /train tickets/i, browse: true },
+  ],
+  ['app_search', 'Google cheap train tickets to Leeds', { app: /^(google|web)$/, query: /leeds/i }],
   ['reply_message', 'Reply to Ana that I will be there at six'],
   // Photos and files: attach is one of four words (share-logic.ts); a text alone has none.
   [

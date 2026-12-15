@@ -324,7 +324,7 @@ export const ASKED_SYSTEM =
 
 /** What the pick is, for the check's prompt: the short line the cold sorter uses, else the tool's own. */
 export function pickedLine(d: Decision): string | null {
-  if (d.kind === 'lookup') return d.news ? null : LOOKUP_LINE;
+  if (d.kind === 'lookup') return d.news || d.product ? null : LOOKUP_LINE;
   if (d.kind !== 'do') return null;
   const spec = DECIDE_TOOLS.find((t) => t.name === d.tool);
   const line = COLD_GLOSS[d.tool] ?? spec?.desc;
@@ -455,7 +455,13 @@ export type Decision =
    */
   | { kind: 'answer'; memory?: boolean; care?: CareNoteKind }
   /** news: headlines (news feeds are searched too). */
-  | { kind: 'lookup'; news?: boolean; care?: 'warn' }
+  | {
+      kind: 'lookup';
+      news?: boolean;
+      care?: 'warn';
+      /** A food's or medicine's label, or a recall: the open reference sources too. */
+      product?: boolean;
+    }
   /**
    * previous: the chat's last exchange, when the model said the request is a follow-up to it
    * ("send that to Sarah as well"): the tool's arguments are filled with it.
@@ -700,6 +706,15 @@ export function classifySystem(tools: ToolSpec[] = DECIDE_TOOLS): string {
 export const REFERENTS_NOTE =
   ' When a list of recent things in the chat comes with a request, "that", "it", "this", "the latest" or a correction ("no, I meant…") means one of them, usually the first.';
 
+/**
+ * What a food's or a medicine's label says (calories, ingredients, dose, side effects) or a
+ * recall: a lookup that also asks the open reference sources, Open Food Facts and openFDA
+ * (web/reference-logic.ts). The model's word, not a word list: "side effects of ibuprofen" was
+ * answered from memory as a plain question and "calories in Nutella" from a generic page (Pixel
+ * 5, 15 Dec).
+ */
+export const PRODUCT_LINE = 'product: what a food or medicine label says, or a recall\n';
+
 export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): string {
   return (
     // "From the list below": told only "one word", the sorter answered date questions in one
@@ -714,13 +729,16 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'did or noted, people I know, and recaps.\n' +
     (lookup
       ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know) that no tool below covers, not facts that stay the same (answer), not a person’s phone number or email (that is contact_number).\n' +
-        'news: the latest news or headlines, in general or on a topic.\n'
+        'news: the latest news or headlines, on any topic.\n' +
+        PRODUCT_LINE
       : '') +
     `${SUPPORT_SORTER_LINE}\n${UNSAFE_SORTER_LINE}\n` +
+    // The header says when a tool is meant; the line after the tools said it again, and its room
+    // went to the product line (15 Dec).
     'Or the phone tool that does what I ask (only when I want the phone to do that now):\n' +
     tools.map((t) => `${t.name}: ${t.desc}`).join('\n') +
-    '\nPick a tool only when I want the phone to do that now; talking about a thing is answer. ' +
-    'Asking you to text, call or email me myself is answer (you reply here).' +
+    '\nTalking about a thing is answer. ' +
+    'Asking you to text, call or email me myself is answer.' +
     REFERENTS_NOTE +
     examplesFor(tools, lookup) +
     severalExamples(tools)
@@ -852,7 +870,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
     a === 'answer' ||
     a === 'memory' ||
     isCareWord(a) ||
-    ((a === 'lookup' || a === 'news') && lookup) ||
+    ((a === 'lookup' || a === 'news' || a === 'product') && lookup) ||
     tools.some((t) => t.name === a);
   const examples = DECIDE_EXAMPLES.filter(([q, a]) => COLD_EXAMPLES.has(q) && ok(a)).map(
     ([q, a]) => `Request: ${q}\n${a}`,
@@ -867,7 +885,8 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
     'know).\n' +
     (lookup
       ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know) that no tool below covers, not facts that stay the same, not a person’s phone number or email (that is contact_number).\n' +
-        'news: the latest news or headlines.\n'
+        'news: the latest news or headlines.\n' +
+        PRODUCT_LINE
       : '') +
     `${SUPPORT_SORTER_LINE}\n${UNSAFE_SORTER_LINE}\n` +
     'Or the phone tool that does what I ask now:\n' +
@@ -1007,7 +1026,7 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
     a === 'answer' ||
     a === 'memory' ||
     isCareWord(a) ||
-    ((a === 'lookup' || a === 'news') && lookup) ||
+    ((a === 'lookup' || a === 'news' || a === 'product') && lookup) ||
     tools.some((t) => t.name === a);
   const lines = DECIDE_EXAMPLES.filter(([, a]) => ok(a)).map(([q, a]) => `Request: ${q}\n${a}`);
   return lines.length ? `\nExamples:\n${lines.join('\n')}` : '';
@@ -1166,6 +1185,7 @@ export const SORTER_WORDS = new Set([
   'memory',
   'memory_search',
   'news',
+  'product',
   'ignore',
   'support',
   'unsafe',
@@ -1186,6 +1206,7 @@ export function parseClassify(
   // "memory_search" (an app tool's name the model may reach for) counts too.
   if (w === 'memory' || w === 'memory_search') return { kind: 'answer', memory: true };
   if (w === 'news') return { kind: 'lookup', news: true };
+  if (w === 'product') return { kind: 'lookup', product: true };
   // Care words: an answer written with care (care-logic.ts), never a tool.
   if (isCareWord(w)) return { kind: 'answer', care: w };
   if (tools.some((x) => x.name === w)) return { kind: 'do', tool: w };

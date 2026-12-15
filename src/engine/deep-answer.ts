@@ -145,7 +145,7 @@ export async function deepAnswer(
     queries: r.queries,
     pagesRead: r.pagesRead,
     webQuery: r.queries[0],
-    webLink: !r.local && !r.web.length && !!r.queries[0],
+    webLink: !r.local && !!r.queries[0],
     ...(link ? { link } : {}),
     ...(r.local ? { local: true } : {}),
   };

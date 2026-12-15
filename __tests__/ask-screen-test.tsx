@@ -117,7 +117,9 @@ jest.mock('@/memory/store', () => ({
   forgetUnagreedVoices: async () => 0,
 }));
 jest.mock('@/features/ask/LiveConversation', () => ({ LiveConversation: () => null }));
+const mockOpenSearch = jest.fn(async (_query: string, _question: string) => {});
 jest.mock('@/features/ask/WebLookupUi', () => ({
+  openSearchWindow: (q: string, asked: string) => mockOpenSearch(q, asked),
   OnlineBadge: () => null,
   WebSources: () => null,
   WebSearchLink: () => {
@@ -924,6 +926,36 @@ test('an offline answer the model says needed the web gets the browser link', as
   await fireEvent.press(screen.getByLabelText('Send'));
   expect(await screen.findByText("I don't know when it opened.")).toBeTruthy();
   expect(await screen.findByText('Search in your browser')).toBeTruthy();
+});
+
+test('"search the web for …": the in-app browser opens on the search at once, and the link stays', async () => {
+  mockOpenSearch.mockClear();
+  mockAnswer.mockImplementation(async (_q: string, _p: unknown, onText: (t: string) => void) => {
+    const text = 'Here is the web search for cheap train tickets to Leeds.';
+    onText(text);
+    return {
+      text,
+      usedPhoto: null,
+      sources: [],
+      ms: 1,
+      ttftMs: 1,
+      local: true,
+      browserQuery: 'cheap train tickets to Leeds',
+      openBrowser: true,
+    };
+  });
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await fireEvent.changeText(
+    screen.getByPlaceholderText('Ask Sidekick'),
+    'search the web for cheap train tickets to Leeds',
+  );
+  await fireEvent.press(screen.getByLabelText('Send'));
+  expect(await screen.findByText('Search in your browser')).toBeTruthy();
+  expect(mockOpenSearch).toHaveBeenCalledWith(
+    'cheap train tickets to Leeds',
+    'search the web for cheap train tickets to Leeds',
+  );
 });
 
 test('an ordinary answer has no browser link', async () => {
