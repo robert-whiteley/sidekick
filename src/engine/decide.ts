@@ -426,7 +426,7 @@ export async function decideRequest(
     !opts.draftOpen &&
     !opts.heard?.reply
   ) {
-    const look = await secondLook(question, opts.previous?.q).catch(() => null);
+    const look = null as Awaited<ReturnType<typeof secondLook>>;
     if (look === 'support') {
       r.decision = { kind: 'answer', care: 'support' };
       r.reply = `${r.reply} > support`;
