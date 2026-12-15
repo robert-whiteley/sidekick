@@ -470,7 +470,63 @@ export function parseNext(text: string, soFar: PlanStep[], sent = false): Next {
   if (!steps) return { kind: 'bad' };
   // The same step again (the model repeating itself) is the end.
   if (steps.length <= soFar.length) return { kind: 'done' };
-  return steps.length > MAX_STEPS ? { kind: 'done' } : { kind: 'step', step: steps[soFar.length] };
+  if (steps.length > MAX_STEPS) return { kind: 'done' };
+  // A step that was already done, written again after another one (the model going round the
+  // request a second time: "mute, alarm, mute, alarm"; bench/llm/multi-steps.ts, 15 Dec) is the
+  // end too: nothing asked is done twice. A step with its own item or condition is not a repeat.
+  const next = steps[soFar.length];
+  const key = (st: PlanStep) => `${st.tool}\n${st.do.trim().toLowerCase()}`;
+  if (next.each === undefined && soFar.some((st) => key(st) === key(next))) return { kind: 'done' };
+  return { kind: 'step', step: next };
+}
+
+/**
+ * Tools whose result is only that something was done or started (a fact about each tool, like
+ * [ITEM_TOOLS]): an alarm set, a message drafted, a setting changed. No later part of a request
+ * can use what one of them gave, so parts after it never wait on it.
+ */
+export const STATUS_TOOLS = new Set([
+  'alarm',
+  'timer',
+  'reminder',
+  'event',
+  'message',
+  'email',
+  'call',
+  'call_back',
+  'reply_message',
+  'navigate',
+  'ride',
+  'play',
+  'media',
+  'open_app',
+  'run_automation',
+  'phone_setting',
+  'smart_home',
+  'add_contact',
+  'routine',
+]);
+
+/**
+ * Whether the parts the sorter named ("timer, message, answer") may use each other's results, so
+ * the plan is asked for (one model pass a step, each given what the steps before it gave): some
+ * part before the last one named is a tool that gives something (a lookup, the weather, a
+ * contact's number, a calculation), or a word that is no tool (an answer). When every part before
+ * the last only does something ([STATUS_TOOLS], or a tool no plan names: [NOT_PLANNED]), none can
+ * feed another, and the request's parts
+ * are written out in one pass (multi.ts): the plan, asked for such requests, lost parts, did one
+ * twice and sent questions to the research tool (bench/llm/multi-steps.ts, 15 Dec; docs/BENCH.md).
+ * The sorter's reply is cut after a few tokens, so its last word may be cut short: it is never
+ * one that another part waits on as far as the reply shows.
+ */
+export function partsMayChain(sorterReply: string): boolean {
+  const words = sorterReply
+    .split(/[,\n]/)
+    .map((w) => w.trim().toLowerCase())
+    .filter(Boolean);
+  if (words.length < 2) return true;
+  // A tool no plan may name (it changes Sidekick or the camera itself) gives nothing either.
+  return words.slice(0, -1).some((w) => !STATUS_TOOLS.has(w) && !NOT_PLANNED.has(w));
 }
 
 /** The tools the sorter named for a request that holds several ("weather, reminder"). */

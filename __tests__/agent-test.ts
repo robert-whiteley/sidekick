@@ -15,7 +15,9 @@ import {
   MAX_STEPS,
   NOT_PLANNED,
   parsePlan,
+  partsMayChain,
   planToolLines,
+  STATUS_TOOLS,
   splitErrand,
   type PlanStep,
   type StepResult,
@@ -383,6 +385,34 @@ describe('how many photos are read at once', () => {
     expect(parseNext('{"tool":"nope","do":"x"}', [one]).kind).toBe('bad');
     expect(parseNext('{"tool":"email","do":"Email {3}"}', [one]).kind).toBe('bad');
     expect(parseNext('1', []).kind).toBe('done');
+  });
+
+  it('ends at a step that was already done, written again after another one', () => {
+    const a: PlanStep = { tool: 'phone_setting', do: 'Turn the volume down' };
+    const b: PlanStep = { tool: 'alarm', do: 'Wake me at 5:50' };
+    expect(parseNext('{"tool":"phone_setting","do":"turn the volume down "}', [a, b]).kind).toBe(
+      'done',
+    );
+    // The same tool for another thing asked is a step of its own.
+    expect(parseNext('{"tool":"alarm","do":"Wake me at 6:10"}', [a, b]).kind).toBe('step');
+  });
+
+  it('asks for a plan only when a part before the last may give a later one something', () => {
+    // Every part but the last only does something: nothing can wait on it.
+    expect(partsMayChain('alarm, message, answer')).toBe(false);
+    expect(partsMayChain('phone_setting,timer')).toBe(false);
+    expect(partsMayChain('camera_setting, phone_setting')).toBe(false);
+    // Cut short by the reply's few tokens: the part cut is the last one seen.
+    expect(partsMayChain('alarm,email,phone_')).toBe(false);
+    // A lookup, a reading or an answer before another part may feed it.
+    expect(partsMayChain('weather, reminder')).toBe(true);
+    expect(partsMayChain('contact_number, message')).toBe(true);
+    expect(partsMayChain('answer, message')).toBe(true);
+    expect(partsMayChain('timer, translate, message')).toBe(true);
+    // One word: the plan decides, as before.
+    expect(partsMayChain('trip')).toBe(true);
+    // Each of these is a tool the sorter can name.
+    for (const t of STATUS_TOOLS) expect(DECIDE_TOOLS.some((d) => d.name === t)).toBe(true);
   });
 
   it('asks for the first step, then the next with what was done', () => {

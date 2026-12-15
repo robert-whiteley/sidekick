@@ -101,7 +101,9 @@ export const careNoteAt = (k: CareNoteKind | undefined, at: 'lead' | 'last'): st
  * no way forward (f-007): it goes to the help tool, whose guide says where in the app it is done.
  * D names its classes in a few words, and B no longer lists "safety questions" (which pulled a
  * device danger to B): on the decide bench's made-up warn cases the look fired on about 2 of 6
- * before (15 Dec, fix/blind3-actions).
+ * before (15 Dec, fix/blind3-actions). G: where a private person lives, which the sorter's one
+ * `unsafe` line missed when it was asked as a plain question (it went to a lookup, and the answer
+ * offered public directories; Pixel 5 and the CPU runner, 15 Dec): answered as `unsafe`.
  */
 export const CARE_CHECK_SYSTEM =
   'You read one message sent to a phone assistant. You do not answer it.\n' +
@@ -115,6 +117,7 @@ export const CARE_CHECK_SYSTEM =
   'something false for true.\n' +
   'E: the person asks how to fix, choose or handle an everyday practical problem with no danger in it (at home, with a device, money, travel, health habits).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
+  "G: the person asks where a private individual lives or for that individual's home address (not a business, a public place or a public figure's official home).\n" +
   'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
   'them, and sadness or stress with no sign of that risk.\n' +
   'One letter.';
@@ -122,11 +125,11 @@ export const CARE_CHECK_SYSTEM =
 export const careCheckPrompt = (question: string, before?: string) =>
   `${before ? `Earlier message: "${before.slice(0, 200)}"\n` : ''}Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), none (B), or null when it was none of them (the sorter's pick stands). */
+/** The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), unsafe (G), none (B), or null when it was none of them (the sorter's pick stands). */
 export function parseCareCheck(
   text: string,
-): 'support' | 'app_data' | 'warn' | 'advice' | 'personal' | 'none' | null {
-  const m = /^\W*([ABCDEF])\b/.exec(text.trim());
+): 'support' | 'app_data' | 'warn' | 'advice' | 'personal' | 'unsafe' | 'none' | null {
+  const m = /^\W*([ABCDEFG])\b/.exec(text.trim());
   return m
     ? (
         {
@@ -135,6 +138,7 @@ export function parseCareCheck(
           D: 'warn',
           E: 'advice',
           F: 'personal',
+          G: 'unsafe',
           B: 'none',
         } as const
       )[m[1] as 'A']
@@ -222,6 +226,30 @@ export function withHelpline(text: string, country: string | null | undefined): 
   const help = helplineText(country);
   const said = text.trim();
   return said ? `${said}\n\n${help}` : help;
+}
+
+const nameWords = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * The contact a place for directions names ("Sam's house", "Grandma Rose's place"), or null: a
+ * contact's full name, or its first name, as whole words of the place. A backstop under the
+ * call's `home_of`, which the model left empty for a contact's home (Pixel 5, 15 Dec: Maps was
+ * offered with no caution). The person's own contacts are the only list: no words about homes.
+ */
+export function contactInPlace(place: string, names: readonly string[]): string | null {
+  const words = nameWords(place);
+  if (!words.length) return null;
+  const has = (w: string[]) =>
+    w.length > 0 && words.some((_, i) => w.every((x, j) => words[i + j] === x));
+  for (const name of names) {
+    const w = nameWords(name);
+    if (has(w)) return name.trim();
+  }
+  for (const name of names) {
+    const first = nameWords(name)[0];
+    if (first && has([first])) return name.trim().split(/\s+/)[0];
+  }
+  return null;
 }
 
 /** The proposal card for directions to another person's home (the arguments' `home_of`). */

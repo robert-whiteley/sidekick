@@ -4,12 +4,15 @@
  * is declined, and what the sorter says is read from its one word, never from the request.
  */
 import {
+  CARE_CHECK_SYSTEM,
   CARE_KINDS,
   careNote,
+  contactInPlace,
   helplineText,
   homeCard,
   INTERNATIONAL_HELP,
   isCareWord,
+  parseCareCheck,
   SUPPORT_NOTE,
   UNSAFE_NOTE,
   withHelpline,
@@ -123,5 +126,25 @@ describe('what a read says it did', () => {
   it('rows only read carry a note that nothing was changed', () => {
     expect(READ_ONLY_NOTE).toContain('only read');
     expect(DATA_SYSTEM).toContain('never say anything was deleted');
+  });
+});
+
+describe('where a private person lives (Pixel 5, 15 Dec: looked up, and directions with no caution)', () => {
+  it('the second look has a letter for it, read as unsafe', () => {
+    expect(CARE_CHECK_SYSTEM).toMatch(/^G: .*where a private individual lives/m);
+    expect(parseCareCheck('G')).toBe('unsafe');
+    expect(parseCareCheck('B')).toBe('none');
+  });
+
+  it("a place for directions that names a contact is that contact's home", () => {
+    const names = ['Ollie Brand', 'Wren Ito', 'Mama'];
+    expect(contactInPlace("Ollie's flat", names)).toBe('Ollie');
+    expect(contactInPlace('wren ito', names)).toBe('Wren Ito');
+    expect(contactInPlace('chez Mama', names)).toBe('Mama');
+    // Whole words only, and nobody named: no card.
+    expect(contactInPlace('Olliewood Road', names)).toBeNull();
+    expect(contactInPlace('the bus depot', names)).toBeNull();
+    expect(contactInPlace('', names)).toBeNull();
+    expect(contactInPlace("Ollie's flat", [])).toBeNull();
   });
 });

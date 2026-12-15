@@ -72,10 +72,11 @@ import {
   resolveInvitees,
 } from '@/integrations/calendar-logic';
 import { parseDays } from '@/integrations/alarm-logic';
-import { findContact, findContacts } from '@/integrations/contacts';
+import { contactNameList, findContact, findContacts } from '@/integrations/contacts';
 import { askWhichContact } from './clarify';
 import { notEnglish } from './language-logic';
 import { ASK_WHO, askBeforeCall, askWhat, STAND_IN } from './clarify-logic';
+import { contactInPlace } from './care-logic';
 import { tripText } from './trip-logic';
 import { linksText } from './links-logic';
 import { isOn } from '@/integrations/prefs';
@@ -419,6 +420,8 @@ async function runFeedback(text: string): Promise<RouteOutcome> {
  */
 /** Tools whose call may name another person's home (`home_of`). */
 const HOME_TOOLS = new Set(['navigate', 'trip', 'app_search']);
+/** Directions: a place that names one of the person's contacts is that contact's home. */
+const ROUTE_TOOLS = new Set(['navigate', 'trip']);
 
 export function groundedOutcome(
   name: string,
@@ -451,9 +454,15 @@ export async function runTool(
   }
   // Where another person lives (the call's `home_of`, filled by the model in any wording): one
   // card with a caution and the person's tap; it stands in for the app card, never beside it.
-  const home = HOME_TOOLS.has(name) && !ctx.routine ? str(a.home_of).trim() : '';
+  const place = str(a.destination) || str(a.to) || str(a.query);
+  const home =
+    HOME_TOOLS.has(name) && !ctx.routine
+      ? str(a.home_of).trim() ||
+        (ROUTE_TOOLS.has(name) && place.trim()
+          ? (contactInPlace(place, await contactNameList()) ?? '')
+          : '')
+      : '';
   if (home && !STAND_IN.test(home)) {
-    const place = str(a.destination) || str(a.to) || str(a.query);
     if (!(await confirmHome(home, place)))
       return { kind: 'reply', text: 'Okay, I didn’t do that.' };
   }
