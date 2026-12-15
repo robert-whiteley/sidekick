@@ -21,10 +21,10 @@ import { splitRequest } from '@/engine/multi';
 import { decisionLabel, type WaitingCard } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
 import { NOTHING_KEPT, systemPrompt } from '@/engine/prompts';
-import { answerNotes, questionLineOf } from '@/engine/answer-tail';
+import { answerNotes, inQuestionLanguage, questionLineOf } from '@/engine/answer-tail';
 import { leftOutResult } from '@/engine/data-answer';
 import { resultLines } from '@/engine/answer-check';
-import { phraseForOther } from '@/integrations/translate';
+import { translateCallArgs } from '@/integrations/translate';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from '@/engine/undo-logic';
 import { cardActions, cardLines, gateFor, requestFor, riskOf } from '@/engine/approval-logic';
 import { DENIED_TEXT, LAPSED_NO, LAPSED_YES } from '@/engine/approvals';
@@ -201,8 +201,7 @@ test('blind', async () => {
           ...(g.error ? { error: g.error } : {}),
         };
         // As the app does (tools.ts): a translation is of the phrase meant for the other person.
-        if (label === 'do:translate' && typeof g.args?.text === 'string')
-          turn.action.args = { ...g.args, text: phraseForOther(q, g.args.text) };
+        if (label === 'do:translate' && g.args) turn.action.args = translateCallArgs(q, g.args);
         // As the app does: a tool that declines or whose arguments fail falls back to an answer.
         if (g.error) {
           turn.route = `${label}>answer`;
@@ -271,6 +270,17 @@ test('blind', async () => {
           400,
           chat?.length ? [...chat] : undefined,
         );
+        // As the app does: an answer in English to a question in another language is asked once
+        // more with the language named.
+        text = (
+          await inQuestionLanguage(
+            q,
+            text,
+            questionLineOf(q, now, false),
+            (p, s) => ask(p, s, 400),
+            'android',
+          )
+        ).text;
         if (care === 'support') text = withHelpline(text, undefined);
         turn.reply = text;
         refs = addReferent(refs, {
@@ -301,6 +311,15 @@ test('blind', async () => {
           400,
           chat?.length ? [...chat] : undefined,
         );
+        text = (
+          await inQuestionLanguage(
+            q,
+            text,
+            questionLineOf(q, now, false),
+            (p, s) => ask(p, s, 400),
+            'android',
+          )
+        ).text;
         const lines = resultLines(data);
         if (text.trim() && lines && (await leftOutResult(ask, q, text, data)))
           text = `${text.trimEnd()}\n\n${lines}`;

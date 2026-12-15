@@ -15,7 +15,31 @@ export const FILL_BUDGET_CHARS = 1600;
 /** Items a summary of a long message names at most. */
 export const SUMMARY_ITEMS = 5;
 
-export const isLongInput = (q: string) => q.length > LONG_INPUT_CHARS;
+/** A list of this many items or more is read as a long message too, below LONG_INPUT_CHARS. */
+export const LIST_ITEMS = 8;
+/** The fewest characters such a list has (eight one-word lines are not a long message). */
+export const LIST_MIN_CHARS = 300;
+
+/**
+ * The items of a pasted list: its lines with words on them, or, on one line, the parts between
+ * semicolons, bullets or item numbers ("1." "2)"). Punctuation decides, never the words; commas
+ * are left alone (they are in every sentence).
+ */
+export function listItems(q: string): number {
+  const words = (p: string) => /\p{L}.*\p{L}/u.test(p);
+  const lines = q.split(/\n+/).filter(words);
+  if (lines.length > 1) return lines.length;
+  return q.split(/;|•|(?:^|\s)\d{1,2}[.)]\s/u).filter(words).length;
+}
+
+/**
+ * A long message: past LONG_INPUT_CHARS, or a list of LIST_ITEMS or more (blind round 14 Dec,
+ * f-013, open after #543: a list of a dozen commitments, shorter than LONG_INPUT_CHARS, was
+ * sorted as a request and one routine item became a to-do; as a long message it is read and the
+ * easy-to-forget items are picked out).
+ */
+export const isLongInput = (q: string) =>
+  q.length > LONG_INPUT_CHARS || (q.length >= LIST_MIN_CHARS && listItems(q) >= LIST_ITEMS);
 
 /**
  * [q] cut to [max] characters: about two thirds from the start, the rest from the end, each cut

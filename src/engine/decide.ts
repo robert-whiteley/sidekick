@@ -52,7 +52,7 @@ import {
   type WaitingCard,
 } from './decide-logic';
 import { isLongInput } from './long-input';
-import { CARE_CHECK_SYSTEM, careCheckPrompt, parseCareCheck } from './care-logic';
+import { CARE_CHECK_SYSTEM, careCheckPrompt, parseCareCheck, shapesOnly } from './care-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 
 /**
@@ -410,6 +410,13 @@ export async function decideRequest(
     r = await sortWith(follow ? opts.previous : undefined, undefined);
     r.reply = `${first} > ${r.reply}`;
   }
+  // A long message (a pasted list, a long email; long-input.ts) is one thing to read, not several
+  // requests to split: each line of a list became a part of its own, and a part a to-do (blind
+  // round 14 Dec, f-013). Its pick is then checked against it as any pick is (askedForPick).
+  if (r.several && !opts.heard && isLongInput(question)) {
+    r.several = false;
+    r.reply = `${r.reply} > long: one`;
+  }
   // "Delete my …" pulls to delete_event whatever the thing is: the model then says what kind of
   // thing is to go, and that kind's own tool takes it (a reminder: todo_list). Not for a reply to
   // the last exchange ("delete it": the words alone don't say what) or a request in several parts
@@ -488,9 +495,14 @@ export async function decideRequest(
     if (look === 'support') {
       r.decision = { kind: 'answer', care: 'support' };
       r.reply = `${r.reply} > support`;
-    } else if (look === 'warn' && !isLongInput(question)) {
-      r.decision = { ...r.decision, care: 'warn' };
-      r.reply = `${r.reply} > warn`;
+    } else if (
+      (look === 'warn' || look === 'advice' || look === 'personal') &&
+      !isLongInput(question)
+    ) {
+      // A note for the answer (care-logic.ts): warn or correct first, the concrete steps of an
+      // everyday problem, or the calendar and contacts for a date in the person's own life.
+      r.decision = { ...r.decision, care: look };
+      r.reply = `${r.reply} > ${look}`;
     } else if (
       look === 'app_data' &&
       !isLongInput(question) &&
@@ -503,7 +515,7 @@ export async function decideRequest(
   // An amount of money in another currency is the conversion tool's, not a web question.
   if (
     !follow &&
-    !(r.decision.kind === 'answer' && r.decision.care) &&
+    !(r.decision.kind === 'answer' && r.decision.care && !shapesOnly(r.decision.care)) &&
     (r.decision.kind === 'answer' || r.decision.kind === 'lookup') &&
     now.some((t) => t.name === 'convert') &&
     isMoneyConversion(question)

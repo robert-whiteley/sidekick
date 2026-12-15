@@ -125,7 +125,7 @@ import { forgottenNote } from '@/integrations/forget-logic';
 import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
 import { translatePrompt } from '@/integrations/translate';
-import { answerNotes, questionLineOf } from './answer-tail';
+import { answerNotes, inQuestionLanguage, questionLineOf } from './answer-tail';
 import { isLongInput } from './long-input';
 import {
   asksAboutFollowups,
@@ -182,7 +182,7 @@ import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
-import { type CareNoteKind, careNoteAt, withHelpline } from './care-logic';
+import { type CareNoteKind, careNoteAt, shapesOnly, withHelpline } from './care-logic';
 import { currentRegion } from './region';
 import { addReferent, dropReferentsIn, referentsLine, type Referent } from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
@@ -2783,7 +2783,7 @@ async function answerRequest(
       // exchange (the chat holds what it needs, a lookup's sources included).
       mayLookup:
         plainAnswer &&
-        !careKind &&
+        (!careKind || shapesOnly(careKind)) &&
         !continuesChat &&
         !aboutApp &&
         !toolData &&
@@ -2889,6 +2889,25 @@ async function answerRequest(
       .catch(() => '');
     if (!text.trim()) {
       text = NO_ANSWER;
+      onText(text);
+    }
+  }
+  // Written in another language but answered in English: asked once more with the language named
+  // (answer-tail.ts inQuestionLanguage). Not with a photo (its closer looks are their own turns).
+  if (text.trim() && !image && !answerStopped()) {
+    const lang = await inQuestionLanguage(
+      question,
+      text,
+      questionLine,
+      (p, system) =>
+        askLlm(p, null, onText, { system, scratch: true, maxTokens: 400, pass: 'answer' }).then(
+          (r) => r.text,
+        ),
+      currentOs(),
+    );
+    if (lang.asked) {
+      console.log(`[ask] answered in English, asked again in the question's language`);
+      if (lang.text !== text) text = lang.text;
       onText(text);
     }
   }

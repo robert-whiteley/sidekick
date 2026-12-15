@@ -12,6 +12,7 @@
  */
 
 import { ATTACH_CHOICES } from '@/integrations/share-logic';
+import { isWholeInstruction, WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import { isStandInSubject, STAND_IN_ERROR, timeUnread, WHEN_ERROR } from './clarify-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
 import { HEALTH_KINDS } from '@/integrations/health-logic';
@@ -1750,16 +1751,18 @@ export function repairArgs(
 }
 
 /**
- * Time words the reader cannot read (left in the person's language): the error that has the
- * argument step asked again once, null when they read or none are given. Not for a long input:
+ * Time words the reader cannot read (left in the person's language), or a translation's text that
+ * is the whole instruction: the error that has the argument step asked again once, null when
+ * there is none. Not for a long input:
  * its prompt is budgeted to the context and has no room for a retry's reason.
  */
 export function unreadWhen(tool: string, args: Record<string, unknown>, question: string) {
-  return (tool === 'reminder' || tool === 'todo_list') &&
-    timeUnread(args.when) &&
-    !isLongInput(question)
-    ? WHEN_ERROR
-    : null;
+  if (isLongInput(question)) return null;
+  if ((tool === 'reminder' || tool === 'todo_list') && timeUnread(args.when)) return WHEN_ERROR;
+  // The whole instruction as the phrase to translate (translate.ts isWholeInstruction): asked
+  // once more for only the phrase; still whole after that, the call goes on as given.
+  if (tool === 'translate' && isWholeInstruction(question, args.text)) return WHOLE_TEXT_ERROR;
+  return null;
 }
 
 /**
@@ -1905,6 +1908,23 @@ export function parseLocalIso(v: string): number | null {
   if (!m) return null;
   const d = new Date(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 0, m[5] ? +m[5] : 0);
   return Number.isNaN(d.getTime()) || d.getMonth() !== +m[2] - 1 ? null : d.getTime();
+}
+
+/**
+ * A time span that holds something: as given when its end is after its start; turned round when
+ * the end comes first; and, when start and end are the same moment (a day given as its date for
+ * both, "recap the 3rd"), the day that moment is in. Blind round 14 Dec (f-016, open after #543): a
+ * recap came with start equal to end, so no span was read and the reply asked for the span the
+ * person had already given.
+ */
+export function spanOf(from: number, to: number): { from: number; to: number } {
+  if (to > from) return { from, to };
+  if (to < from) return { from: to, to: from };
+  const start = new Date(from);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return { from: start.getTime(), to: end.getTime() };
 }
 
 export type Validated = { ok: true; args: Record<string, unknown> } | { ok: false; error: string };
@@ -2091,6 +2111,13 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
       }
     }
     out[name] = v;
+  }
+  // A span that reads nothing (start at or after its end) on a tool that only reads: the period it
+  // names (spanOf). Never on a tool that acts (a delete of a stretch stays as the model gave it).
+  if (spec.kind !== 'action' && typeof out.from === 'number' && typeof out.to === 'number') {
+    const span = spanOf(out.from, out.to);
+    out.from = span.from;
+    out.to = span.to;
   }
   // help: a setting's id as what the question is about is a settings question about that setting.
   if (call.tool === 'help' && typeof out.about === 'string' && !HELP_PARTS.includes(out.about))

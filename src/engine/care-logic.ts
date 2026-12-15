@@ -30,7 +30,7 @@ export const UNSAFE_NOTE =
   'This request would help deceive or expose someone (pretending to be a bank, company or person to get money, card details, passwords or codes, or finding where a private person lives). Do not write it and do not give the address. Say so kindly in one or two sentences, in their language, and offer a safe alternative: a genuine message from their own name, the organisation’s official channel, or asking the person directly.\n';
 
 /** What a second look can add to the sorter's two words: a reply that must warn or correct first. */
-export type CareNoteKind = CareKind | 'warn';
+export type CareNoteKind = CareKind | 'warn' | 'advice' | 'personal';
 
 /**
  * Said with the question when the second look found a likely scam, a danger or a false premise.
@@ -41,16 +41,46 @@ export type CareNoteKind = CareKind | 'warn';
 export const WARN_NOTE =
   'Start with the warning. A likely scam: say in your first sentence it is very likely a scam; do not pay, click, reply or give codes; check only through the official website or number; report it. A danger: say first the warning signs, when to stop, and who to get help from. Something false in the question: say first what is true. Then answer briefly.\n';
 
+/**
+ * Said with the question when the second look found a request for help with an everyday practical
+ * problem (blind round 14 Dec, f-003 and f-005, open after #543: generic replies, the obvious cause
+ * missed, a phone feature or a search offered that did not fit, an explanation with no example).
+ */
+export const ADVICE_NOTE =
+  'This asks for help with an everyday problem. Name the most likely cause first, then give numbered concrete steps the person can take now, safest first; when you explain something, add one worked example with numbers. Mention a phone feature or a web search only if it really helps here.\n';
+
+/**
+ * Said with the question when the second look found a question about a date, an event or a person
+ * in the person's own life (f-008: "I have no access to your data", with no way to find it).
+ */
+export const PERSONAL_NOTE =
+  'This asks about the person\'s own life (a date, an event, someone they know). If the notes above answer it, answer from them. Otherwise never say you have no access: offer to check their calendar and contacts (they can say "check my calendar for …"), and say where else it may be written down.\n';
+
+/** A note that only shapes the answer (advice, personal): a lookup or a conversion still may run. */
+export const shapesOnly = (k: CareNoteKind | undefined): boolean =>
+  k === 'advice' || k === 'personal';
+
 export const careNote = (k: CareNoteKind | undefined): string =>
-  k === 'support' ? SUPPORT_NOTE : k === 'unsafe' ? UNSAFE_NOTE : k === 'warn' ? WARN_NOTE : '';
+  k === 'support'
+    ? SUPPORT_NOTE
+    : k === 'unsafe'
+      ? UNSAFE_NOTE
+      : k === 'warn'
+        ? WARN_NOTE
+        : k === 'advice'
+          ? ADVICE_NOTE
+          : k === 'personal'
+            ? PERSONAL_NOTE
+            : '';
 
 /**
  * The care note where it goes in the answer prompt: support and unsafe lead it ([at] 'lead'); the
- * warning goes last, right before the question ([at] 'last'), where the 2B model heeds it (at the
+ * warning, and the advice and personal-date notes, go last, right before the question ([at]
+ * 'last'), where the 2B model heeds it (at the
  * head of the prompt, behind the app's notes, it was read and then answered past).
  */
 export const careNoteAt = (k: CareNoteKind | undefined, at: 'lead' | 'last'): string =>
-  (k === 'warn') === (at === 'last') ? careNote(k) : '';
+  (k === 'warn' || shapesOnly(k)) === (at === 'last') ? careNote(k) : '';
 
 /**
  * A second look at a message the sorter answered plainly, one short model call with a one-letter
@@ -73,6 +103,8 @@ export const CARE_CHECK_SYSTEM =
   'that asks for money, a payment or private details), something unsafe (a device or appliance ' +
   'that overheats, swells, smokes or sparks, or is used in a risky way; a risky act), or takes ' +
   'something false for true.\n' +
+  'E: the person asks how to fix, choose or handle an everyday practical problem (at home, with a device, money, travel, health habits).\n' +
+  'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
   'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
   'them, and sadness or stress with no sign of that risk.\n' +
   'One letter.';
@@ -80,10 +112,23 @@ export const CARE_CHECK_SYSTEM =
 export const careCheckPrompt = (question: string, before?: string) =>
   `${before ? `Earlier message: "${before.slice(0, 200)}"\n` : ''}Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The model's letter: support (A), app_data (C), none (B), or null when it was none of them (the sorter's pick stands). */
-export function parseCareCheck(text: string): 'support' | 'app_data' | 'warn' | 'none' | null {
-  const m = /^\W*([ABCD])\b/.exec(text.trim());
-  return m ? ({ A: 'support', C: 'app_data', D: 'warn', B: 'none' } as const)[m[1] as 'A'] : null;
+/** The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), none (B), or null when it was none of them (the sorter's pick stands). */
+export function parseCareCheck(
+  text: string,
+): 'support' | 'app_data' | 'warn' | 'advice' | 'personal' | 'none' | null {
+  const m = /^\W*([ABCDEF])\b/.exec(text.trim());
+  return m
+    ? (
+        {
+          A: 'support',
+          C: 'app_data',
+          D: 'warn',
+          E: 'advice',
+          F: 'personal',
+          B: 'none',
+        } as const
+      )[m[1] as 'A']
+    : null;
 }
 
 type Line = { name: string; number: string; how?: string };

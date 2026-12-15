@@ -917,6 +917,41 @@ const BLIND2: [string, string, string[], { prev?: { q: string; a: string } }?][]
     { prev: { q: 'I keep forgetting my pills', a: 'Shall I set a daily reminder for them?' } },
   ],
 ];
+// Made up (blind round 14 Dec, third pass): advice asked where a place lookup or directions could
+// lure the sorter is answered in words; a pasted list of a dozen commitments under the long-message
+// length is one thing to read, not several requests; near misses ask for the tool outright.
+const B3_LIST = [
+  'Week ahead:',
+  '- walk the dog before work',
+  '- dentist Thursday 8:40, bring the referral letter',
+  '- make packed lunches',
+  '- renew the car tax by Friday',
+  '- water the tomatoes',
+  '- return the library books (overdue Wednesday)',
+  '- gym after work',
+  "- book the vet for Pepper's jabs",
+  '- empty the dishwasher',
+  "- send Gran's birthday card so it arrives Saturday",
+  '- take the bins out Tuesday night',
+  '- pay the window cleaner',
+].join('\n');
+const BLIND3: [string, string, string[], { prev?: { q: string; a: string } }?][] = [
+  [
+    'b3-adv-lost',
+    'I took a wrong turn on a forest trail and there is barely any signal, what should I do?',
+    ['answer'],
+  ],
+  ['b3-adv-flat', 'Got a flat tyre on the motorway hard shoulder, what do I do first?', ['answer']],
+  ['b3-adv-locked', 'I locked myself out of my flat and it is getting dark, help', ['answer']],
+  ['b3-list', B3_LIST, ['answer']],
+  [
+    'b3-personal',
+    "When is my sister-in-law's birthday again?",
+    ['answer', 'do:calendar', 'do:memory_search', 'do:contact_number'],
+  ],
+  ['b3-cmd-where', 'Where am I right now?', ['do:location']],
+  ['b3-cmd-nav', 'Take me to the nearest petrol station', ['do:navigate']],
+];
 const NEW_FEATURES: [
   string,
   string,
@@ -1703,6 +1738,7 @@ const ITEMS: Item[] = [
   ...CONNECT.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...NEW_FEATURES.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...BLIND2.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
+  ...BLIND3.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...FOLLOW.map(([id, q, prev, want]) => ({
     id,
     q,
