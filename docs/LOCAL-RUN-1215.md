@@ -41,3 +41,23 @@ Findings:
 - A stale "Asking about your screen" attachment left in the chat adds an OCR pass (5-7 s) and a **chat-history prefill of about 26-30 s** (`prefill start: 2713 chars, 12 turns` → `done … in 29958 ms`) to the next request; the attachment must be removed (Remove screenshot) or the history is re-read. The screen ask above shows the same: ttft 27 s for the answer.
 - All passes are `backend=cpu` (no GPU lines at all). Decode speed 5.8-9 tokens/s.
 - New finding: the assist-key screen opens the microphone at once; it hears a stray word ("Yeah.", "Okay.", "Mm.", "So") and sends it as the question before the typed ask, so the typed ask queues behind it and the stray word is answered (`do:note`, `do:help`, `screen_text`).
+
+## Why the GPU backend is not used (logcat at app start, force-stop then start, +seconds after start)
+
+```
++4.5s  SidekickHw: [hw] gpu-libs public=libvulkan.so,libOpenCL-pixel.so files=lib64/libOpenCL-pixel.so,lib64/libOpenCL.so
++5.0s  litert_lm_loader.cc: Section not found: SP_Tokenizer (tf_lite_prefill_decode)
++5.7s  litert: [environment.cc:36] Creating LiteRT environment with options
++5.7s  litert: [accelerator_registry.cc:54] RegisterAccelerator: name=CpuAccelerator
++5.7s  litert: [cpu_registry.cc:75] XNNPACK CPU accelerator registered.
++5.9s  tflite: Created TensorFlow Lite XNNPACK delegate for CPU.
++5.9s  tflite: XNNPack weight cache loaded from '.../no_backup/litert-cache/gemma-4-E2B-it.litertlm_….xnnpack_cache'
++8.9s  ReactNativeJS: [llm] saved choice cpu (read/s write/s: gpu 108/3.9 cpu 87/8.8)
++9.6s  SidekickHw: [hw] llm backend=cpu init=5118ms fellBack=0
++9.6s  SidekickLlm: model loaded at start in 5368 ms
++9.6s  SidekickLlm: sorter prompt at start: prefill start (15039 chars, +5369 ms)
+```
+
+- The GPU libraries are present (libOpenCL-pixel.so, libvulkan.so). The app measured both backends earlier and **saved the choice "cpu"**: prefill ("read") 108 tok/s on GPU against 87 on CPU, but decode ("write") 3.9 tok/s on GPU against 8.8 on CPU. The choice is read from that saved benchmark at each start; no GPU/OpenCL error line, no `skipped`, no fallback (`fellBack=0`). At each start only `CpuAccelerator` is registered in LiteRT (no GPU accelerator line).
+- Code: `LlmEngine.kt` tries the candidates in order (`backendFor`), proves a backend with a one-token answer; `GpuProbe.reportOnce()` runs first. The saved choice picked CPU, so the GPU engine is not even initialised in these runs.
+- Cold costs at start: model load 5368 ms, then the sorter prompt prefill (15,039 chars). The chat history prefill (26-30 s) happens on the first request, not at start.
