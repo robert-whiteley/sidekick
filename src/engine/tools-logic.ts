@@ -1042,10 +1042,6 @@ export const TOOLS: ToolSpec[] = [
       'consent, app lock, keep periods, voices, connections, models, routines, being ' +
       'the phone’s assistant app), list a part of Settings, or delete what Sidekick has saved ' +
       'in memory (the last hour, today, everything). Not the phone’s own settings, not clearing the chat',
-    limits: {
-      cannot:
-        'delete what the phone or other apps keep: texts, calls, photos, health data (only what Sidekick saved)',
-    },
     kind: 'action',
     args: {
       do: oneOf([...SETTING_OPS]),
@@ -1066,7 +1062,7 @@ export const TOOLS: ToolSpec[] = [
     desc: 'catch me up on what I missed: what came in during a meeting, a lunch or while I was busy or away (the unread notifications, not email), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
     limits: {
       cannot:
-        'delete the call history, texts, chat messages or email themselves (only the notifications about them)',
+        'delete the call log, texts or emails themselves (clearing notifications from anyone is what it does)',
       reply:
         "I can read, clear and snooze your notifications, but I can't delete your call history, texts or email. You can do that in the app that keeps them.",
     },

@@ -268,7 +268,7 @@ const ASKED_QUESTION = 'Does the message ask for that? Answer with one letter.';
 const CANNOT = 'it cannot ';
 // The worked cases' lines as pickedLine writes them (a test keeps them the same).
 const MISSED_CANNOT =
-  'delete the call history, texts, chat messages or email themselves (only the notifications about them)';
+  'delete the call log, texts or emails themselves (clearing notifications from anyone is what it does)';
 const REMINDER_CANNOT = 'say what is already set or when (my alarms, reminders, plans)';
 
 const askedCase = (message: string, chosen: string) =>
@@ -336,7 +336,7 @@ export const ASKED_SYSTEM =
         'A',
       ],
       [
-        'Clear the notifications from my bank app',
+        'Clear the notifications my brother sent',
         `missed: my unread notifications; clear or snooze them; ${CANNOT}${MISSED_CANNOT}`,
         'A',
       ],
