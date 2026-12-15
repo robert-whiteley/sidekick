@@ -124,7 +124,7 @@ tools carry the rest (G15, G17, G19b, G19c pass; reasoning 7/24 on the emulator,
 
 ## Search quality: reading the web in the app (13 Dec 2026, branch claude/search-quality-1213)
 
-What changed: DuckDuckGo html, then lite, with operators, region, date filter, page 2 and polite limits
+What changed (the DuckDuckGo html and lite pages were removed on 15 Dec 2026, ADR 16; this table is history): DuckDuckGo html, then lite, with operators, region, date filter, page 2 and polite limits
 (`docs/research/integrations-strategy.md`, section "DuckDuckGo, read from its own pages"); result pages read on
 the phone through the shared-link reader with robots.txt, bot-page refusal and table rows; deep research
 reads results about the subject first, takes figure passages, labels estimates apart, and a failure says what

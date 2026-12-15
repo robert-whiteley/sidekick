@@ -1,6 +1,7 @@
 import { t, tx, useLanguage } from '@/i18n';
 import { onListeningByVoice } from '@/engine/quick-commands';
 import { onNewChatRequest } from '@/engine/new-chat';
+import { watchPageHandoff } from '@/engine/browser-handoff';
 import { pendingRequests } from '@/engine/pending-request';
 import { approvalWaiting } from '@/engine/approvals';
 import { useCameraPermissions } from 'expo-camera';
@@ -588,6 +589,8 @@ export function AskScreen({
   /** A Shortcut waiting for the answer to this question (app-intents-logic.ts answerKey). */
   const intentReplyRef = useRef<{ token: string; q: string } | null>(null);
   const askRef = useRef<(q: string, followUp?: boolean, heard?: Heard) => void>(() => {});
+  /** Sends what is in the composer, as the Send button does (a typed question, not a spoken one). */
+  const sendTypedRef = useRef<() => void>(() => {});
   // A routine run shown like a question (routines.ts): its label and "routine" mode for ask().
   const routineRef = useRef<{ label: string } | null>(null);
   const routineAskRef = useRef<(q: string) => Promise<void>>(async () => {});
@@ -1995,6 +1998,12 @@ export function AskScreen({
           attachmentRef.current = a;
           setAttachment(a);
           setFilePending(true);
+          // A page from the in-app browser comes with the question to ask about it, and is
+          // answered at once: the same path as Send, with the page attached.
+          if (item.question) {
+            setQuestion(item.question);
+            if (item.page) sendTypedRef.current();
+          }
         })
         .catch((e) => console.log(`[share] ${errorLabel(e)}`))
         .finally(() => latest() && setStatus(''));
@@ -2002,6 +2011,19 @@ export function AskScreen({
     [attachPhoto, carryWaiting, closeAttachment, setFilePending, setQuestion, shareTurn],
   );
   useEffect(() => watchShares(openShared), [openShared]);
+  // A page read in the in-app browser (the "Ask Sidekick about this page" button): attached with
+  // its question, waiting for Send like a shared link.
+  useEffect(
+    () =>
+      watchPageHandoff((p) =>
+        openShared({
+          page: { url: p.url, title: p.title, text: p.text },
+          question: p.question,
+          at: Date.now(),
+        }),
+      ),
+    [openShared],
+  );
   const attachFile = () => {
     void pickAttachment()
       .then((item) => item && openShared(item))
@@ -3145,6 +3167,7 @@ export function AskScreen({
         void ask(undefined, false, offRecordRef.current, againOf(x));
       else void ask(q);
     });
+    sendTypedRef.current = () => void ask();
     routineAskRef.current = (q: string) => ask(q);
     holdEndRef.current = (end) => void holdEnd(end);
     holdStartRef.current = (free, maxMs) => void holdStart(free, maxMs);
