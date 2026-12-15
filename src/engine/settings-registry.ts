@@ -236,6 +236,8 @@ export const INTERNAL_KEYS: Partial<Record<keyof Settings, string>> = {
   screenMemoryConsent: 'consent to remember the screen text: only its own disclosure records it',
   screenMemory: 'the screen memory switch: its own page, behind its own disclosure',
   screenExcluded: 'apps never read: edited on the screen text page',
+  alwaysAllowReads:
+    'tools whose reads are always allowed: listed, with Remove, on the Connections page',
   screenRetentionDays: 'how long screen text is kept: chosen on the screen text page',
   screenInBackup: 'whether screen text is in backups and export: chosen on its own page',
 };

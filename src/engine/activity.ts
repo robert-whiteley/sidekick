@@ -156,10 +156,10 @@ export function notePermission(name: string, status: 'asked' | 'done' | 'failed'
  */
 export function noteApproval(
   r: ApprovalRequest,
-  decision: 'allowed' | 'allowed-request' | 'denied' | 'expired',
+  decision: 'allowed' | 'allowed-request' | 'allowed-always' | 'denied' | 'expired',
   by: ActivityBy = 'sidekick',
 ): void {
-  const ok = decision === 'allowed' || decision === 'allowed-request';
+  const ok = decision !== 'denied' && decision !== 'expired';
   record({
     tool: 'approval',
     kind: RECORDED_TOOLS[r.tool]?.kind ?? 'phone',

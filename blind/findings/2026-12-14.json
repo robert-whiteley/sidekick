@@ -5,8 +5,10 @@
     "severity": "unhelpful",
     "summary": "After read-only checks of device, calendar or health data, the reply still gives no value or advice (now also waiting for an approval that a read should not need).",
     "count": 5,
-    "status": "open",
+    "status": "owner-decided",
     "needs_owner": null,
+    "owner_decided": "2026-12-15",
+    "owner_answer": "Owner kept the card for reads and asked for a per-source Always allow choice (this PR).",
     "fix_pr": 538
   },
   {

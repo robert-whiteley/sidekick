@@ -4962,3 +4962,16 @@ requirements:
       - 'file: bench/llm/decide.ts'
     device: 'docs/retest/fix-device-questions-1215.md: 1'
     note: 'The phone already reads the next alarm (alarm do next, AlarmManager.getNextAlarmClock) and charging (phone_info battery); the fix is the lines the model reads: alarm says it reads, phone_info names charging, the do argument says when next applies. Sorter prompt size unchanged within its budget.'
+  - id: app-read-always-allow-1215
+    req: 'The card for reading the phone own data (calendar, health, phone state, calls) has an "Always allow for this" choice: a person is asked once per data source, not every time; sends, deletes, changes and anything outward still ask every time; the grants are listed in Settings → Connections with a Remove for each, and turning "Ask before using other apps" off and on again, or deleting all data, clears them'
+    source: '2026-12-15 (owner decision on blind finding f-001: keep the card for reads, add a per-source Always allow)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/approval-test.ts'
+      - 'test: __tests__/always-allow-settings-test.ts'
+      - 'file: src/engine/approval-logic.ts'
+      - 'file: src/engine/approvals.ts'
+      - 'file: src/app/settings/connections/index.tsx'
+    device: 'docs/retest/feat-read-always-allow-1215.md: 1, 2, 3'
+    note: 'Finding f-001 (owner-decided). The grant is per tool and stored in the settings (alwaysAllowReads); a data reset wipes the settings store. No prompt changes.'
