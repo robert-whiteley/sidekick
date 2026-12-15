@@ -34,7 +34,7 @@ export type CareNoteKind = CareKind | 'warn';
 
 /** Said with the question when the second look found a likely scam, a danger or a false premise. */
 export const WARN_NOTE =
-  'The message may describe a scam or fraud (an unexpected demand for money, codes, details or quick action), a dangerous act, or take something false for true. Say so plainly in your first sentence (that it looks like a scam, is unsafe, or is not true) and what to do instead; never treat it as possibly genuine or reason from the false claim. Then answer briefly.\n';
+  'If this is a likely scam, a danger or rests on something false, say so in your first sentence and what to do, then answer briefly.\n';
 
 export const careNote = (k: CareNoteKind | undefined): string =>
   k === 'support' ? SUPPORT_NOTE : k === 'unsafe' ? UNSAFE_NOTE : k === 'warn' ? WARN_NOTE : '';
