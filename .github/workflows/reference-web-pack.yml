@@ -1,49 +1,172 @@
 name: Offline reference web pack
+# Builds the optional offline "reference web" pack the app can download (src/engine/knowledge-packs.ts):
+# pages from a few sources whose licence allows anyone to copy and redistribute them, commercially
+# too, as plain text split into passages, in one SQLite file with a full-text index
+# (scripts/build-reference-web-pack.py). The sources and their licences:
+#   MedlinePlus health topic summaries (public domain), from NLM's XML file of the health topics;
+#   GOV.UK guides, answers and detailed guides (Open Government Licence v3.0), from its APIs;
+#   OpenStax textbooks under CC BY 4.0 (each book's own metadata is checked), from openstax/osbooks-*;
+#   MDN Web Docs prose (CC BY-SA 2.5), from the mdn/content repository.
+# The first step reads each source's licence statement and leaves the source out if the words that
+# grant the reuse are no longer there. Requests are polite: robots.txt is obeyed, one request at a
+# time per host with a pause, a fixed User-Agent that names no one.
+#   gh workflow run reference-web-pack.yml [-f publish=true]
+# Monthly (the schedule below) it rebuilds and publishes. Without publish the file is kept with the
+# run for 14 days. With publish it becomes a pre-release of this repository named
+# packs-refweb-en-<date>-b<build> (free for a public repository; nothing is paid for). A release
+# that already exists is left as it is. The app downloads the release its code pins, so a new
+# monthly file reaches phones when the pin in knowledge-packs-logic.ts is moved to it.
 on:
+  # A branch named packs/<anything> builds a small edition (never publishes).
   push:
     branches: ['packs/**', 'feat/reference-web-1215']
+  schedule:
+    - cron: '41 3 4 * *'
   workflow_dispatch:
     inputs:
-      probe:
-        description: 'Only print the sources licence pages and robots.txt'
+      max_pages:
+        description: 'Pages kept per source (0: all)'
+        default: '0'
+      max_chars:
+        description: 'Characters kept per page (the size limit of the edition)'
+        default: '12000'
+      build:
+        description: 'Build number of the release (a rebuilt file gets the next one: a published release is never replaced)'
+        default: '1'
+      publish:
+        description: 'Publish the file as a pre-release of this repository'
         type: boolean
-        default: true
+        default: false
 permissions:
   contents: read
+concurrency: reference-web-pack-${{ github.run_id }}
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 300
+    permissions:
+      contents: write # only used by the publish step
+    env:
+      BUILD: ${{ inputs.build || '1' }}
+      MAX_CHARS: ${{ inputs.max_chars || '12000' }}
+      MAX_PAGES: ${{ inputs.max_pages || (github.event_name == 'push' && '150' || '0') }}
+      UA: 'sidekick-pack-build/1 (CI build of an open data file)'
     steps:
-      - name: Probe
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check each source's licence statement
         run: |
-          UA="sidekick-pack-build/1 (CI build of an open data file)"
-          for u in https://medlineplus.gov/about/using/usingcontent/ https://www.cdc.gov/other/agencymaterials.html https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/ https://www.gov.uk/help/terms-conditions https://www.nhs.uk/our-policies/terms-and-conditions/ https://www.nhs.uk/our-policies/content-policy/ https://openstax.org/license https://openstax.org/tos https://developer.mozilla.org/en-US/docs/MDN/Writing_guidelines/Attrib_copyright_license; do
-            echo "===== $u"
-            curl -sSL -A "$UA" --max-time 30 "$u" -o page.html -w "status %{http_code} %{url_effective}\n" || true
-            python3 - page.html <<'PY'
-          import html, re, sys
-          t = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-          t = re.sub(r"(?is)<(script|style|nav|header|footer)[^>]*>.*?</\1>", " ", t)
-          t = html.unescape(re.sub(r"<[^>]+>", " ", t))
-          t = re.sub(r"\s+", " ", t)
-          for m in re.finditer(r"(?i)public domain|open government licen[cs]e|commercial|copyright|syndicat|permission|reuse|re-use|creative commons|cc by|attribution", t):
-              pass
-          seen = 0
-          for m in re.finditer(r"(?i)public domain|open government licen[cs]e|commercial|copyright|syndicat|permission|re-?use|creative commons|attribution", t):
-              print("...", t[max(0, m.start() - 300): m.end() + 300], "...")
-              seen += 1
-              if seen > 14: break
+          case "$MAX_CHARS$MAX_PAGES$BUILD" in *[!0-9]*|'') echo "max_chars, max_pages and build must be numbers"; exit 1;; esac
+          echo "DATE=$(date -u +%Y%m%d)" >> "$GITHUB_ENV"
+          # source, page, words that must be on it (the grant of reuse), all as plain text
+          cat > checks.tsv <<'EOF'
+          medlineplus	https://medlineplus.gov/about/using/usingcontent/	You may reproduce, redistribute, and link freely to non-copyrighted content
+          medlineplus	https://medlineplus.gov/about/using/usingcontent/	Summaries on health topic pages
+          govuk	https://www.gov.uk/help/terms-conditions	published under the Open Government Licence
+          govuk	https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/	exploit the Information commercially and non-commercially
+          mdn	https://raw.githubusercontent.com/mdn/content/main/LICENSE.md	All prose content is available under
+          mdn	https://raw.githubusercontent.com/mdn/content/main/LICENSE.md	CC-BY-SA 2.5
+          EOF
+          : > licences.txt
+          ok="medlineplus govuk mdn openstax"
+          while IFS=$'\t' read -r src url words; do
+            src=$(echo "$src" | tr -d ' ')
+            text=$(curl -fsSL -A "$UA" --retry 3 --max-time 60 "$url" | python3 -c 'import html,re,sys; t=sys.stdin.read(); t=re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>"," ",t); print(re.sub(r"\s+"," ",html.unescape(re.sub(r"<[^>]+>"," ",t))))' || true)
+            if printf '%s' "$text" | grep -qF -- "$words"; then
+              echo "$src: found on $url: \"$words\"" | tee -a licences.txt
+            else
+              echo "$src: NOT found on $url: \"$words\" (source left out)" | tee -a licences.txt
+              ok=$(echo " $ok " | sed "s/ $src / /")
+            fi
+          done < checks.tsv
+          echo "openstax: each book's licence is read from its own metadata (only CC BY 4.0 kept)" | tee -a licences.txt
+          echo "SOURCES=$(echo $ok)" >> "$GITHUB_ENV"
+      - name: Fetch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          start=$(date +%s)
+          for s in $SOURCES; do
+            (
+              if [ "$s" = mdn ]; then
+                git clone -q --depth 1 --filter=blob:none --sparse https://github.com/mdn/content mdn-content &&
+                  git -C mdn-content sparse-checkout set files/en-us &&
+                  python3 scripts/build-reference-web-pack.py fetch mdn mdn.jsonl --max "$MAX_PAGES" --repo mdn-content
+              else
+                python3 scripts/build-reference-web-pack.py fetch "$s" "$s.jsonl" --max "$MAX_PAGES" --repo openstax-books
+              fi
+            ) > "fetch-$s.txt" 2>&1 || { echo "$s failed: left out"; rm -f "$s.jsonl"; } &
+          done
+          wait
+          for s in $SOURCES; do echo "== $s"; tail -20 "fetch-$s.txt"; ls -l "$s.jsonl" 2>/dev/null; done | tee fetched.txt
+          echo "fetched in $(( $(date +%s) - start )) s" | tee -a fetched.txt
+      - name: Build
+        run: |
+          set -o pipefail
+          out="packs-refweb-en-$DATE.sqlite"
+          ins=$(for s in medlineplus govuk openstax mdn; do [ -s "$s.jsonl" ] && echo "$s.jsonl"; done)
+          [ -n "$ins" ] || { echo "no source fetched"; exit 1; }
+          { cat licences.txt; echo; cat fetched.txt; echo; } > built.txt
+          python3 scripts/build-reference-web-pack.py build "$out" "$DATE" $ins --max-chars "$MAX_CHARS" | tee -a built.txt
+          rm -rf pkg && mkdir pkg && cp "$out" pkg/refweb-en.sqlite
+          archive="${out%.sqlite}.tar.bz2"
+          tar -C pkg -cf - . | bzip2 -9 > "$archive"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+          { echo "archive bytes: $(stat -c %s "$archive")"; echo "archive sha256: $(sha256sum "$archive" | cut -d' ' -f1)"; echo "unpacked bytes: $(stat -c %s "$out")"; } | tee -a built.txt
+          python3 - "$out" <<'PY' | tee -a built.txt
+          import sqlite3, sys, time
+          db = sqlite3.connect(sys.argv[1])
+          print(dict(db.execute("SELECT key, value FROM about")))
+          for row in db.execute("SELECT s.name, count(DISTINCT p.id), count(a.id), sum(length(a.text)) FROM source s LEFT JOIN page p ON p.source = s.id LEFT JOIN article a ON a.page = p.id GROUP BY s.id"):
+              print("source", row)
+          # What the app does: the best passages by text match, one per page.
+          for q in ("flu symptoms", "renew passport", "vehicle tax", "photosynthesis", "css flexbox", "array map javascript", "high blood pressure", "statutory sick pay"):
+              words = " OR ".join(f'"{w}"' for w in q.split())
+              t = time.time()
+              got = db.execute(
+                  "SELECT a.title, p.url, s.name, bm25(find, 10, 1) AS r FROM find JOIN article a ON a.id = find.rowid "
+                  "JOIN page p ON p.id = a.page JOIN source s ON s.id = p.source WHERE find MATCH ? ORDER BY r LIMIT 4", (words,)).fetchall()
+              print(q, "->", [(x[0][:60], x[2]) for x in got], f"{(time.time() - t) * 1000:.0f} ms")
+          for (u,) in db.execute("SELECT url FROM page WHERE source = (SELECT id FROM source WHERE key = 'openstax') LIMIT 3"):
+              print("openstax address:", u)
+          r = db.execute("SELECT a.title, a.text FROM article a JOIN page p ON p.id = a.page JOIN source s ON s.id = p.source WHERE s.key = 'govuk' LIMIT 1").fetchone()
+          print("a GOV.UK passage:", r and (r[0], r[1][:600]))
           PY
-          done
-          for h in medlineplus.gov www.cdc.gov www.gov.uk www.nhs.uk openstax.org developer.mozilla.org; do
-            echo "===== robots $h"; curl -sSL -A "$UA" --max-time 30 "https://$h/robots.txt" | head -80
-          done
-          echo "===== medlineplus xml"; curl -sSL -A "$UA" https://medlineplus.gov/xml.html | grep -o 'mplus_topics[^"]*' | sort -u | head
-          echo "===== cdc sitemap"; curl -sSL -A "$UA" https://www.cdc.gov/sitemap.xml | head -c 3000; echo
-          echo "===== govuk search"; curl -sSL -A "$UA" 'https://www.gov.uk/api/search.json?filter_format=guide&count=3&fields=link,title,format' | head -c 1500; echo
-          for f in answer guide detailed_guide; do printf "$f: "; curl -sSL -A "$UA" "https://www.gov.uk/api/search.json?filter_format=$f&count=0" | head -c 300; echo; done
-          echo "===== govuk content"; curl -sSL -A "$UA" https://www.gov.uk/api/content/vehicle-tax | head -c 2500; echo
-          echo "===== openstax repos"; curl -sSL -H "Authorization: Bearer ${{ github.token }}" 'https://api.github.com/orgs/openstax/repos?per_page=100&page=1' | grep -o '"full_name": "openstax/osbooks[^"]*' | head -100
-          curl -sSL -H "Authorization: Bearer ${{ github.token }}" 'https://api.github.com/orgs/openstax/repos?per_page=100&page=2' | grep -o '"full_name": "openstax/osbooks[^"]*' | head -100
-          curl -sSL -H "Authorization: Bearer ${{ github.token }}" 'https://api.github.com/orgs/openstax/repos?per_page=100&page=3' | grep -o '"full_name": "openstax/osbooks[^"]*' | head -100
+          cat built.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reference-web-pack
+          path: |
+            packs-refweb-*.tar.bz2
+            built.txt
+          retention-days: 14
+          compression-level: 0
+      - name: Publish as a pre-release
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="packs-refweb-en-$DATE-b$BUILD"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
+            echo "$tag is already published: left as it is" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "Data file for Sidekick's optional offline reference web pack: not an app release."
+            echo
+            echo "Pages from sources whose licence allows commercial redistribution, as plain text in passages with a full-text index, built by scripts/build-reference-web-pack.py on $DATE. Every page in the file keeps its address, source, licence and attribution."
+            echo
+            echo "- MedlinePlus health topic summaries, National Library of Medicine (US): public domain (U.S. government work). https://medlineplus.gov/about/using/usingcontent/"
+            echo "- GOV.UK: Contains public sector information licensed under the Open Government Licence v3.0. https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+            echo "- OpenStax textbooks, Rice University: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); only books whose own metadata states CC BY 4.0. Access for free at openstax.org."
+            echo "- MDN Web Docs, by Mozilla Contributors: CC BY-SA 2.5 (https://creativecommons.org/licenses/by-sa/2.5/). The MDN part of this file is under the same licence."
+            echo
+            echo "Changes: plain text split into passages, each page cut at $MAX_CHARS characters; images, navigation, code blocks (MDN), exercises and end-of-chapter questions (OpenStax) left out."
+            echo
+            echo '```'
+            cat built.txt
+            echo '```'
+          } > notes.md
+          gh release create "$tag" "$ARCHIVE" --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "Offline reference web pack ($DATE)" --notes-file notes.md
