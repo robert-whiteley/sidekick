@@ -81,6 +81,24 @@ export function pickFacts(facts: string[], question: string, n = FACT_LIMIT): st
   );
 }
 
+/**
+ * The saved facts that share a word with [question] (at most [n], ranked as [pickFacts] ranks
+ * them), for an answer that does not search memory. A fact the owner told Sidekick to remember
+ * ("the locksmith is Priya, 01632 960555") is theirs to be answered from whatever way the
+ * question was sorted: a plain answer, or a web question answered on the phone with Online off,
+ * had no saved facts, so "what is the locksmith's number?" was answered as if none were kept
+ * (Pixel 5, 15 Dec, #518). None shares a word: none goes in, so an unrelated answer keeps its
+ * short prompt.
+ */
+export function factsSharingWords(facts: string[], question: string, n = FACT_LIMIT): string[] {
+  const q = words(question);
+  return pickFacts(
+    facts.filter((f) => [...words(f)].some((w) => q.has(w))),
+    question,
+    n,
+  );
+}
+
 function when(at: number): string {
   const d = new Date(at);
   return d.toLocaleString(undefined, {

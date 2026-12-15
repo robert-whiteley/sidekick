@@ -315,14 +315,15 @@ describe('nothing the user made is in an always-read prompt', () => {
   it('the chat prompt gets only the fixed text, the user’s own answer style and the chat so far', () => {
     // conversation.ts builds the chat's system prompt (chatPrompt): the fixed prompt, the
     // "How Sidekick answers" setting and the running summary of this chat. Saved facts, notes
-    // and feedback are never read there; memory goes into a question's prompt only when the
-    // sorter says the request needs it (assistant.ts usesMemory).
+    // and feedback are never read there; memory is searched for a question's prompt only when
+    // the sorter says the request needs it (assistant.ts usesMemory). Without it, only the saved
+    // facts that share a word with the question go in (prompt-budget.ts factsSharingWords).
     const conv = src('src/engine/conversation.ts');
     expect(conv).not.toMatch(/savedFacts|searchMemory|memoryContext|listNotes|feedback/);
     const assistant = src('src/engine/assistant.ts');
-    // Facts and notes are fetched only under useMemory.
     const fetch = assistant.slice(assistant.indexOf('if (useMemory)\n      [sources, facts]'));
     expect(fetch.startsWith('if (useMemory)')).toBe(true);
     expect(assistant.match(/savedFacts\(\)/g)?.length).toBe(1);
+    expect(fetch).toMatch(/else if \(!photoNow\) facts = factsSharingWords\(/);
   });
 });
