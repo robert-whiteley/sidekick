@@ -363,8 +363,9 @@ def check_adb(w):
     sub, rest = args[i], args[i + 1:]
     if sub in ADB_OK or re.fullmatch(r'\$[@*]|\$\{[@*]\}', sub):
         return  # `adb "$@"` in a wrapper: the caller's arguments are checked where they are given
-    if sub == 'uninstall':
-        deny('Never uninstall Sidekick from the test phone (it holds models and test state).')
+    # Owner, 15 Dec 2026: "claude should be able to do anything it needs on the test device", so
+    # uninstalling (e.g. the old Play Store build) is allowed. The build under test holds the models
+    # and test state, so only remove it when a fresh install is actually needed.
     if sub in ('reboot', 'root', 'unroot', 'remount', 'disable-verity', 'sideload'):
         deny(f'adb {sub} would lock the phone behind the owner\'s PIN or change the system.')
     if not os.path.isdir(lock_dir()):
@@ -387,12 +388,10 @@ def check_phone_shell(w):
         deny('Phone input goes through scripts/phone-input.sh (checks Sidekick is in front first).')
     # The test phone is a dedicated, factory-reset development phone (owner, 14 Dec 2026: "It's a
     # development phone. I factory reset it specifically for the app to be developed and tested on").
-    # Only two things stay off limits: wiping Sidekick (it holds the models and test state) and
-    # reaching real people (calls, texts). Settings, Do Not Disturb, Wi-Fi, other apps, share
-    # intents and phone files are all fair game; restore what you change.
-    if p == 'pm' and args and args[0] in ('clear', 'uninstall', 'disable', 'disable-user', 'hide', 'suspend') \
-            and APP in text:
-        deny('Never clear, uninstall or disable Sidekick on the test phone (it holds models and test state).')
+    # Owner, 15 Dec 2026: "claude should be able to do anything it needs on the test device", so
+    # clearing or uninstalling a Sidekick build (e.g. the old Play Store one) is allowed; the build
+    # under test holds the models, so only wipe it when a fresh install is needed. One thing stays
+    # off limits: reaching real people (calls, texts). Restore what you change.
     if p == 'am' and args and args[0] in ('start', 'start-activity', 'startservice', 'start-foreground-service', 'broadcast'):
         if re.search(r'android\.intent\.action\.(SENDTO|CALL)\b', text) \
                 and APP not in text and not re.search(r'(^|\s)-d\s+[\'"]?sidekick:', text) \
