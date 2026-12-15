@@ -643,7 +643,7 @@ export const TOOLS: ToolSpec[] = [
       days: s('to repeat on days: e.g. weekdays, every day, Mon and Wed'),
       do: {
         ...oneOf(['set', 'cancel', 'snooze', 'show', 'next']),
-        desc: 'cancel turns an alarm off; show opens my alarms',
+        desc: 'set needs a time the request says; cancel turns an alarm off; show opens my alarms; next says when the next one rings (a question about my alarms)',
       },
     },
   },
@@ -816,7 +816,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'phone_info',
     // Steps moved to the health tool's line; asked here they are still answered (tools.ts).
-    desc: 'read the phone’s state, changing nothing: battery, storage, memory, is Bluetooth, Wi-Fi, airplane mode, dark mode or another switch on, volume and brightness levels, phone model and Android version, which apps are installed, screen time, or what I copied',
+    desc: 'read the phone’s state, changing nothing: battery and charging, storage, memory, is Bluetooth, Wi-Fi, airplane mode, dark mode or another switch on, volume and brightness levels, phone model and Android version, which apps are installed, screen time, or what I copied',
     kind: 'info',
     args: {
       what: {

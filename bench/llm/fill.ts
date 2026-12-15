@@ -286,6 +286,9 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['phone_info', 'How loud is my media volume right now?', { what: 'sound' }],
   ['phone_info', 'Which Android version is this phone on?', { what: 'device' }],
   ['phone_info', 'How healthy is my battery?', { what: 'battery' }],
+  ['phone_info', 'Is the charger plugged into my phone right now?', { what: 'battery' }],
+  ['alarm', 'What time does my next alarm ring?', { do: 'next' }],
+  ['alarm', 'Is there an alarm coming up this morning?', { do: 'next' }],
   ['phone_info', 'Is dark mode on?', { what: 'display' }],
   [
     'phone_info',
