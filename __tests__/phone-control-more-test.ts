@@ -258,9 +258,12 @@ describe('the phone_setting tool', () => {
     expect(ok({ setting: 'media_output' })).toBe(true);
     // A slider Android does not have is dropped: the media volume, as before.
     expect(
-      validateCall({ tool: 'phone_setting', args: { setting: 'volume', stream: 'everything' } }, [
-        spec,
-      ]),
-    ).toEqual({ ok: true, args: { setting: 'volume' } });
+      validateCall(
+        { tool: 'phone_setting', args: { setting: 'volume', stream: 'everything', change: 'up' } },
+        [spec],
+      ),
+    ).toEqual({ ok: true, args: { setting: 'volume', change: 'up' } });
+    // A volume with neither a level nor a change is asked again, as the brightness is.
+    expect(ok({ setting: 'volume' })).toBe(false);
   });
 });

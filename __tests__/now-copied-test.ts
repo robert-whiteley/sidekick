@@ -68,3 +68,19 @@ describe('fillCall with a copied time', () => {
     expect(g?.error).toBeUndefined();
   });
 });
+
+describe('a volume with no level or change', () => {
+  it('is asked again with the reason, as the brightness is', async () => {
+    const prompts: string[] = [];
+    const replies = ['{"setting":"volume"}', '{"setting":"volume","level":50}'];
+    const g = await fillCall('Set the volume to 50 percent', 'phone_setting', {
+      now,
+      ask: async (p) => {
+        prompts.push(p);
+        return replies.shift() ?? '';
+      },
+    });
+    expect(prompts[1]).toMatch(/level missing/);
+    expect(g?.args).toMatchObject({ setting: 'volume', level: 50 });
+  });
+});
