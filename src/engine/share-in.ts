@@ -25,6 +25,9 @@ export type SharedItem = {
   /** Text selected in another app, and whether that app can't take new text back. */
   selection?: string;
   readonly?: boolean;
+  /** A page read in the in-app browser (browser-handoff.ts), with the question to ask about it. */
+  page?: { url: string; title: string; text: string };
+  question?: string;
   at: number;
 };
 
@@ -52,6 +55,7 @@ export function sharedKind(
   item: SharedItem,
 ): 'selection' | 'file' | 'file-error' | 'image' | 'link' | 'text' | null {
   if (typeof item.selection === 'string' && item.selection.trim()) return 'selection';
+  if (item.page) return 'link';
   if (item.filePath) return 'file';
   if (item.fileError) return 'file-error';
   if (item.imagePath) return 'image';
@@ -125,6 +129,7 @@ export function watchShares(onItem: (item: SharedItem) => void): () => void {
  * recording, a failed copy or an empty share: those are asked about, not kept.
  */
 export function keepableShare(item: SharedItem): CaptureInput | null {
+  if (item.page) return null;
   switch (sharedKind(item)) {
     case 'image':
       return item.imagePath

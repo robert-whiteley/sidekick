@@ -31,6 +31,7 @@ import {
   withFirstArgs,
   repairArgs,
   parseFillReply,
+  partialArgs,
   splitSharedContact,
   rangePrompt,
   fillTokens,
@@ -51,11 +52,13 @@ import { alarmFromWords } from './alarm-words-logic';
 import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
-import { confirmHome, gateTool } from './approvals';
+import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
+import { fitCall } from './tool-fit-logic';
 import { deceptiveCall, OUTWARD_DECLINED } from './outward-check';
 import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
+import { nameFromModel } from '@/integrations/name-filter';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
 import {
   type Control,
@@ -248,13 +251,34 @@ export type RouteContext = {
   chatEmpty?: boolean;
   now?: Date;
   /** The model call; replaceable in tests. */
-  ask?: (prompt: string, system: string, maxTokens: number) => Promise<string>;
+  ask?: (
+    prompt: string,
+    system: string,
+    maxTokens: number,
+    onText?: (full: string) => void,
+  ) => Promise<string>;
+  /** The approval card shown at the sorter's pick, which the real card replaces (approvals.ts postDraftCard). */
+  draftGroup?: string;
   log?: (line: string) => void;
 };
 
-const defaultAsk = async (prompt: string, system: string, maxTokens: number) =>
-  (await askLlm(prompt, null, () => {}, { system, maxTokens, scratch: true, pass: 'arguments' }))
-    .text;
+const defaultAsk = async (
+  prompt: string,
+  system: string,
+  maxTokens: number,
+  onText: (full: string) => void = () => {},
+) =>
+  (
+    await askLlm(prompt, null, onText, {
+      system,
+      maxTokens,
+      scratch: true,
+      pass: 'arguments',
+      // The argument pass's own system prompt is on the way to every tool's card: kept read in
+      // (25 tokens, ~0.4 s a request); the other short passes here vary, and are not kept.
+      cacheSystem: system === ROUTER_SYSTEM,
+    })
+  ).text;
 
 // Wave 2 tools, loaded on use: each reaches its own native module or the network.
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -441,6 +465,11 @@ export async function runTool(
     if (!(await confirmHome(home, place)))
       return { kind: 'reply', text: 'Okay, I didn’t do that.' };
   }
+  // The call is checked against its tool's declared contract (an alarm set needs a clock time)
+  // before any card is shown (tool-fit-logic.ts).
+  const fit = fitCall(name, a);
+  if ('reply' in fit) return { kind: 'reply', text: fit.reply };
+  a = fit.args;
   // The one approval gate: every tool call passes it before its handler runs (approvals.ts).
   const gate =
     home && !STAND_IN.test(home)
@@ -459,7 +488,9 @@ export async function runTool(
  * name that is no contact, has no capital letter and no digit is not a person, so the list is
  * not narrowed by it.
  */
-async function personFilter(from: string): Promise<string | null> {
+async function personFilter(raw: string, question: string): Promise<string | null> {
+  // A sentence or the request echoed back is no name, whatever letters it has (name-filter.ts).
+  const from = nameFromModel(raw, question) ?? '';
   if (!from) return null;
   if (/\d/.test(from) || /\p{Lu}/u.test(from)) return from;
   const n = (await findContacts(from).catch(() => [])).length;
@@ -758,7 +789,7 @@ async function toolOutcome(
       // A question to answer from them: their rows go to the answer (the model finds it).
       if (name === 'texts' && str(a.about).trim()) return phoneAnswer();
       const range = str(a.when) ? parseTimeRangeRules(str(a.when), now) : null;
-      const who = await personFilter(str(a.from));
+      const who = await personFilter(str(a.from), question);
       const p = await planTelephony(
         name === 'texts'
           ? { type: 'texts', name: who, last: a.last === true, unread: a.unread === true, range }
@@ -890,13 +921,16 @@ async function toolOutcome(
     case 'card': {
       // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.
       if (ctx.routine) return null;
-      const said = await answerCard(a.do === 'yes');
+      const said = (await answerCard(a.do === 'yes')) ?? answerApproval(a.do === 'yes');
       return { kind: 'reply', text: said ?? 'There is no card waiting for your OK now.' };
     }
     case 'reply_message':
       return intent({ type: 'reply', name: str(a.to) || null, text: str(a.text) });
     case 'read_messages':
-      return intent({ type: 'readMessages', name: str(a.from) || null });
+      return intent({
+        type: 'readMessages',
+        name: await personFilter(str(a.from), question),
+      });
     case 'reminder': {
       // "Remind me about it tomorrow" with nothing earlier saying what "it" is: ask, never a
       // reminder with a stand-in for its subject (emulator h2h G16).
@@ -1104,11 +1138,21 @@ async function toolOutcome(
     case 'missed':
       if (str(a.about).trim() && a.do !== 'clear' && a.do !== 'snooze') return phoneAnswer();
       // Clearing or snoozing acts on the shade; a summary only reads it (actions.ts).
+      if (
+        (a.do === 'clear' || a.do === 'snooze') &&
+        str(a.from) &&
+        !nameFromModel(str(a.from), question)
+      )
+        // A sentence in place of an app or person must never widen to "all of them".
+        return {
+          kind: 'reply',
+          text: `Which notifications should I ${a.do}? Name an app or a person.`,
+        };
       return a.do === 'clear' || a.do === 'snooze'
         ? intent({
             type: 'notificationsDo',
             do: a.do,
-            who: str(a.from) || null,
+            who: nameFromModel(str(a.from), question),
             minutes: typeof a.minutes === 'number' ? a.minutes : SNOOZE_DEFAULT_MIN,
           })
         : intent({
@@ -1640,6 +1684,11 @@ export async function fillTool(
   question: string,
   tool: string,
   ctx: Pick<RouteContext, 'now' | 'ask'> & {
+    /**
+     * Called with the arguments written so far as the reply streams in (whole values only), so a
+     * card can fill in as they come (approvals.ts postDraftCard).
+     */
+    onArgs?: (known: Record<string, unknown>) => void;
     previous?: { q: string; a: string };
     /** What the chat dealt with lately (referents-logic.ts), for "that" and "it". */
     recent?: string;
@@ -1661,7 +1710,12 @@ export async function fillTool(
     error?: string;
   };
   const tryOnce = async (p: string): Promise<Try> => {
-    const reply = await ask(p, ROUTER_SYSTEM, fillTokens(tool)).catch(() => '');
+    const reply = await ask(
+      p,
+      ROUTER_SYSTEM,
+      fillTokens(tool),
+      ctx.onArgs ? (t) => ctx.onArgs?.(partialArgs(t)) : undefined,
+    ).catch(() => '');
     const call = parseFillReply(reply, tool);
     if (!call) return { reply, error: 'unparsed' };
     if (call.tool === 'none') return { reply, none: true };

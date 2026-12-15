@@ -108,6 +108,9 @@ export async function attachmentFor(item: SharedItem): Promise<Attachment | null
     };
   if (item.filePath)
     return fileAttachment(item.filePath, item.fileName || 'Shared file', item.mime, at);
+  // A page read in the in-app browser: its text is already here, so nothing is requested again.
+  if (item.page)
+    return { kind: 'page', name: item.page.title, at, url: item.page.url, text: item.page.text };
   const url = firstUrl(item.text ?? '');
   if (url) return { kind: 'page', name: item.subject?.trim() || siteOf(url), at, url };
   return null;

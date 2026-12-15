@@ -16,6 +16,7 @@
  * Scored per group; rows that need hardware or the UI are in the matrix with their evidence.
  */
 import { aboutAppPart, type GuideState } from '@/engine/app-guide';
+import { careNoteAt } from '@/engine/care-logic';
 import { decideRequest } from '@/engine/decide';
 import { withLensOffer } from '@/engine/photo-where-logic';
 import { decisionLabel } from '@/engine/decide-logic';
@@ -241,9 +242,19 @@ test('expect', async () => {
           label = 'answer';
         } else args = g.args;
       }
+      // Online lookup off (the app's default): a lookup is answered on the phone first.
+      const offlineLookup = !!t.offline && label === 'lookup';
+      // The second look's note goes with the answer where the app puts it (care-logic.ts).
+      const care =
+        d.decision.kind === 'answer' || d.decision.kind === 'lookup' ? d.decision.care : undefined;
       if (label.startsWith('do:') && label !== 'do:help' && label !== 'do:screen_text') {
         // filled above
-      } else if (label === 'answer' || label === 'do:help' || label === 'do:screen_text') {
+      } else if (
+        label === 'answer' ||
+        offlineLookup ||
+        label === 'do:help' ||
+        label === 'do:screen_text'
+      ) {
         const sys = systemPrompt('android');
         const memory = d.decision.kind === 'answer' && !!d.decision.memory;
         if (att?.kind === 'sheet') {
@@ -272,7 +283,7 @@ test('expect', async () => {
           const notes = t.facts?.length ? memoryContext([], t.facts, 0, question) : '';
           const nothing = memory && !t.facts?.length ? NOTHING_KEPT : '';
           const about = label === 'do:help' ? aboutAppPart(STATE, 'both') : '';
-          const prompt = `${noActionNote(refs, Date.now() + 5, false)}${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE : ''}${questionLineOf(question, NOW, !!t.heard)}`;
+          const prompt = `${careNoteAt(care, 'lead')}${noActionNote(refs, Date.now() + 5, false)}${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE : ''}${careNoteAt(care, 'last')}${questionLineOf(question, NOW, !!t.heard)}`;
           text = await ask(
             prompt,
             sys,

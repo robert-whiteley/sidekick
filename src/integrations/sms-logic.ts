@@ -6,6 +6,8 @@
  */
 import { type TimeRange } from '@/memory/time-range';
 
+import { looksLikeName } from './name-filter';
+
 export type SmsItem = {
   address: string;
   name: string | null;
@@ -95,7 +97,7 @@ export function describeTexts(
 ): string {
   const list = pickTexts(items, ask);
   if (!list.length) {
-    const from = ask.name ? ` from ${ask.name}` : '';
+    const from = ask.name && looksLikeName(ask.name) ? ` from ${ask.name}` : '';
     const span = ask.range ? ` ${ask.range.label}` : '';
     return ask.unread ? `No new texts${from}.` : `No texts${from}${span}.`;
   }
@@ -132,7 +134,7 @@ export function describeCalls(
   if (ask.missed) list = list.filter((c) => c.type === 'missed' || c.type === 'rejected');
   list = list.slice(0, 8);
   if (!list.length) {
-    const from = ask.name ? ` from ${ask.name}` : '';
+    const from = ask.name && looksLikeName(ask.name) ? ` from ${ask.name}` : '';
     const span = ask.range ? ` ${ask.range.label}` : '';
     return ask.missed ? `No missed calls${from}${span}.` : `No calls${from}${span}.`;
   }

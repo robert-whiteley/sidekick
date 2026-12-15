@@ -1,6 +1,7 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import { drafts, planIntent, planTelephony, runAction } from '../src/engine/actions';
+import { runTool } from '../src/engine/tools';
 import { notices } from '../src/engine/notices';
 import { setIntegrationsNative } from '../src/integrations/native';
 import { setPrefsStore, setSwitch } from '../src/integrations/prefs';
@@ -34,6 +35,9 @@ jest.mock('../src/integrations/contacts', () => ({
       : /sam/i.test(n)
         ? { name: 'Sam Taylor', phones: ['+441234567890'], emails: [] }
         : null,
+}));
+jest.mock('../src/engine/approvals', () => ({
+  gateTool: async () => ({ ok: true, request: null }),
 }));
 jest.mock('expo-constants', () => ({ expoConfig: { extra: {} } }));
 
@@ -149,7 +153,10 @@ it('not the assistant: notification fallback and a one-time card, no permission 
   status = { assistant: false, readSms: false, sendSms: false, callLog: false };
   const req = jest.spyOn(PermissionsAndroid, 'request');
   const p = await texts('Mum', { when: 'yesterday' });
-  expect(p?.kind === 'reply' && p.text).toMatch(/^From your notifications:\nMum on Messages/);
+  const said = p?.kind === 'reply' ? p.text : '';
+  // Honest first: the texts can't be read, and why; the chat notification is labelled as one.
+  expect(said).toMatch(/^I can't read your texts yet/);
+  expect(said).toMatch(/chat notifications, not your texts:\nMum on Messages/);
   expect(native.readSms).not.toHaveBeenCalled();
   expect(req).not.toHaveBeenCalled();
   expect(notices.all.some((n) => n.key === 'telephony-assistant')).toBe(true);
@@ -166,7 +173,46 @@ it('assistant without the permission asks for it', async () => {
   const req = jest.spyOn(PermissionsAndroid, 'request').mockResolvedValue('denied' as never);
   const p = await texts(null, { unread: true });
   expect(req).toHaveBeenCalledWith('android.permission.READ_SMS');
-  expect(p?.kind === 'reply' && p.text).toMatch(/From your notifications/);
+  expect(p?.kind === 'reply' && p.text).toMatch(/SMS permission/);
+});
+
+it('texts that cannot be read are never answered from other apps notifications', async () => {
+  status = { assistant: false, readSms: false, sendSms: false, callLog: false };
+  native.messageThreads.mockImplementationOnce(() => JSON.stringify([]));
+  const p = await texts(null, { unread: true });
+  expect(p?.kind === 'reply' && p.text).toBe(
+    "I can't read your texts yet: Sidekick needs to be your phone's assistant. Tap Allow below.",
+  );
+  // The notification list asked for is the messaging one only.
+  expect(native.messageThreads).toHaveBeenLastCalledWith(true);
+});
+
+it('read_messages ignores a filter that is the request echoed back, in any language', async () => {
+  for (const q of ['Gibt es neue Nachrichten?', 'did anyone write to me today']) {
+    const out = await runTool('read_messages', { from: q }, q, { log: () => {} }, now);
+    const text = out && 'plan' in out && out.plan.kind === 'reply' ? out.plan.text : '';
+    expect(text).toMatch(/Mum on Messages: From the notification/);
+    expect(text).not.toContain(q);
+  }
+  const out = await runTool(
+    'read_messages',
+    { from: 'Priya' },
+    'messages from Priya',
+    { log: () => {} },
+    now,
+  );
+  expect(JSON.stringify(out)).toContain('Nothing new from Priya.');
+});
+
+it('clearing notifications never widens when the filter is a sentence', async () => {
+  const out = await runTool(
+    'missed',
+    { do: 'clear', from: 'wipe out everything I got today' },
+    'wipe out everything I got today',
+    { log: () => {} },
+    now,
+  );
+  expect(JSON.stringify(out)).toMatch(/Which notifications should I clear/);
 });
 
 it('approved texts to a number are sent directly', async () => {

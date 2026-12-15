@@ -1,0 +1,35 @@
+name: Open reference sources smoke
+# Calls each open reference source the app uses (src/web/reference-logic.ts) once with a real
+# query and checks the parse (scripts/open-sources/smoke.ts), and prints the lines about use,
+# licence and rate limits from each one's own terms page (scripts/open-sources/terms.py), the
+# evidence in docs/research/integrations-strategy.md. Dev sandboxes cannot reach these hosts.
+# Nothing is published; no key is used.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feat/open-sources-**']
+    paths:
+      [
+        'scripts/open-sources/**',
+        'src/web/reference-logic.ts',
+        '.github/workflows/open-sources-smoke.yml',
+      ]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Terms pages
+        run: python3 scripts/open-sources/terms.py
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: hashFiles('scripts/open-sources/smoke.ts') != ''
+        with:
+          node-version-file: .nvmrc
+      - name: Live smoke
+        if: hashFiles('scripts/open-sources/smoke.ts') != ''
+        run: npx --yes tsx@4.19.2 scripts/open-sources/smoke.ts

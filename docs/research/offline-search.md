@@ -29,7 +29,7 @@ are my arithmetic, not measurements; a step to measure them is in section 6.
 Added 13 Dec after the owner clarified that the 100k-site index was only one idea. The goal is:
 **the user asks, the app searches, reads the top pages itself and answers, with no hop to a
 browser.** Direct answer: **yes, and most of it already works** (`src/web/sources-logic.ts` builds
-the DuckDuckGo HTML request, `research.ts` and `deep-research.ts` read result pages, `page.ts`
+the DuckDuckGo HTML request (removed 15 Dec 2026, ADR 16), `research.ts` and `deep-research.ts` read result pages, `page.ts`
 fetches and extracts a page, `render.ts` renders a JavaScript page in a hidden WebView). The work
 left is **resilience** (more than one result source, so one blocked engine is not a dead end),
 **reading quality** and **honest fallbacks**, not a new engine.
@@ -70,7 +70,7 @@ left is **resilience** (more than one result source, so one blocked engine is no
 **Effort:** S-M. Add the engine-fallback chain and bot-page detection (S), the robots check and
 Readability extraction (S-M), Marginalia and Mwmbl adapters once cleared (S each), the in-app
 Google tab (M, uses the existing WebView module). **Size:** no storage. **Hosts:**
-`html.duckduckgo.com`, `lite.duckduckgo.com`, `api.duckduckgo.com` (have); `*.wikipedia.org`,
+`api.duckduckgo.com` (have; the html and lite pages were removed on 15 Dec 2026, ADR 16); `*.wikipedia.org`,
 `*.wikidata.org` (have for en; add the user's languages); `api.gdeltproject.org` (have); **new:**
 the Marginalia API host and `api.mwmbl.org` / `xx.mwmbl.org` (after terms and permission);
 `www.google.com` only inside the visible tab; and every result page's own host, fetched the way

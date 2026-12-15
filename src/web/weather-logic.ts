@@ -6,6 +6,10 @@
 
 import type { Sky, WeatherCard } from '@/engine/cards';
 
+/** The weather tool's reply with Online lookup off (location.ts); the Online card is offered next to it. */
+export const WEATHER_NEEDS_ONLINE =
+  'The weather needs Online lookup, which is off. It sends only your rough location, to about 1 km, to MET Norway.';
+
 export const MET_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/compact';
 /**
  * MET's terms: requests must name the application; a contact email or website is recommended

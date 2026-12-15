@@ -110,13 +110,13 @@ Sidekick runs a small AI model on the device. On first launch it downloads the m
 Answer **None / No** to every content question (violence, sexual content, profanity, horror,
 drugs, gambling, contests, medical, mature themes) and every capability question:
 
-| Question                           | Answer | Why                                                         |
-| ---------------------------------- | ------ | ----------------------------------------------------------- |
-| Unrestricted web access            | No     | No browser; lookup quotes set sources, links open in Safari |
-| User-generated content             | No     | Nothing is shared between users                             |
-| Messaging and chat (between users) | No     | The chat is with the on-device model only                   |
-| Advertising                        | No     | —                                                           |
-| Parental controls / age assurance  | No     | —                                                           |
+| Question                           | Answer | Why                                                                                                                                |
+| ---------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Unrestricted web access            | No     | A private in-app browser view opens only for a search the user asks for and the pages they open from it; lookup quotes set sources |
+| User-generated content             | No     | Nothing is shared between users                                                                                                    |
+| Messaging and chat (between users) | No     | The chat is with the on-device model only                                                                                          |
+| Advertising                        | No     | —                                                                                                                                  |
+| Parental controls / age assurance  | No     | —                                                                                                                                  |
 
 Then choose **18+** in "Age Rating Override" (or "Restrict to 18+"). Why: the answers come from a
 general AI model that can be asked anything, and Apple has asked general-purpose AI chat apps for

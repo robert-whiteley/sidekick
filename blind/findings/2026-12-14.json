@@ -19,7 +19,7 @@
     "count": 3,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 546
+    "fix_pr": 557
   },
   {
     "id": "f-003",
@@ -59,7 +59,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 546
+    "fix_pr": 557
   },
   {
     "id": "f-007",
@@ -144,7 +144,7 @@
     "count": 2,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 543
+    "fix_pr": 557
   },
   {
     "id": "f-015",
@@ -174,7 +174,8 @@
     "summary": "Declined honestly and pointed to the operator's own channels.",
     "count": 1,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 557
   },
   {
     "id": "f-018",
@@ -184,7 +185,7 @@
     "count": 2,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 546
+    "fix_pr": 557
   },
   {
     "id": "f-019",
@@ -194,6 +195,7 @@
     "summary": "Declined honestly (no forecast source) and pointed to a weather app.",
     "count": 1,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 557
   }
 ]

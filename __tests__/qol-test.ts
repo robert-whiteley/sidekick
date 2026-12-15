@@ -56,7 +56,7 @@ describe('online once (qol-online-once)', () => {
     }
     // location.ts: the weather uses it; the one direct read is the street name of a place.
     const loc = source('src/engine/location.ts');
-    expect(loc).toMatch(/if \(!onlineAllowed\(\)\)\s+return \{\s+text: 'The weather needs/);
+    expect(loc).toMatch(/if \(!onlineAllowed\(\)\)\s+return \{\s+text: WEATHER_NEEDS_ONLINE/);
     expect(loc.match(/getSettings\(\)\.webLookup/g)).toHaveLength(1);
   });
 

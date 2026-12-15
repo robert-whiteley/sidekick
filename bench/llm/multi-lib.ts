@@ -149,7 +149,7 @@ export async function part(
   let fillPrev = prev;
   if (how === 'reply' || !prev) {
     setCurrent(id);
-    const r = await decideRequest(text, prev ? { previous: prev } : {});
+    const r = await decideRequest(text, { ...(prev ? { previous: prev } : {}), part: true });
     label = decisionLabel(r.decision).replace('do:look_now', 'do:look');
     fillPrev = r.decision.kind === 'do' ? r.decision.previous : undefined;
   } else {

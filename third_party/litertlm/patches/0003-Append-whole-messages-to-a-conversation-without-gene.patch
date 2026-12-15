@@ -1,0 +1,183 @@
+From ca82dbb41e92bfcb6ffced494019d5f5e5c0e17c Mon Sep 17 00:00:00 2001
+From: robert-whiteley <152287704+robert-whiteley@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 12:47:55 +0000
+Subject: [PATCH] Append whole messages to a conversation without generating
+
+Conversation::AppendMessages reads messages (e.g. an earlier exchange) into the
+KV cache after what the conversation holds, using the template's difference
+(GetInputDataVectorForMessages) and RunPrefill, and adds them to the history.
+A kept, prefilled conversation can then be extended by its newest turns instead
+of reading the whole history again. Through JNI and Kotlin
+(Conversation.appendMessages).
+---
+ .../google/ai/edge/litertlm/Conversation.kt   | 21 +++++++++++
+ .../google/ai/edge/litertlm/LiteRtLmJni.kt    |  9 +++++
+ .../google/ai/edge/litertlm/jni/litertlm.cc   | 27 ++++++++++++++
+ runtime/conversation/conversation.cc          | 37 +++++++++++++++++++
+ runtime/conversation/conversation.h           | 12 ++++++
+ 5 files changed, 106 insertions(+)
+
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/Conversation.kt b/kotlin/java/com/google/ai/edge/litertlm/Conversation.kt
+index a2296ef..05b7b85 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/Conversation.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/Conversation.kt
+@@ -820,6 +820,27 @@ class Conversation(
+     )
+   }
+ 
++  /**
++   * Appends whole messages (for example an earlier exchange: the user's message and the model's
++   * answer) to the conversation and reads them into its KV cache, without generating anything. A
++   * conversation extended this way holds the same as one created with the messages in
++   * [ConversationConfig.initialMessages], so a kept conversation can be extended by its newest
++   * turns instead of reading the whole history again. Must not be called while a message is being
++   * sent. If it throws, the conversation should be closed (its KV cache may hold part of the text).
++   *
++   * @param messages The messages to append, oldest first.
++   * @throws IllegalStateException if the conversation is not alive.
++   * @throws LiteRtLmJniException if an error occurs during the native call.
++   */
++  @ExperimentalApi
++  fun appendMessages(messages: List<Message>) {
++    checkIsAlive()
++    if (messages.isEmpty()) return
++    val json = JsonArray()
++    for (message in messages) json.add(message.toJson())
++    LiteRtLmJni.nativeConversationAppendMessages(handle, json.toString())
++  }
++
+   /**
+    * Closes the conversation and releases the native conversation's resources.
+    *
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt b/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt
+index 4d85ed7..4798254 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt
+@@ -334,6 +334,15 @@ internal object LiteRtLmJni {
+    */
+   external fun nativeCloneConversation(conversationPointer: Long): Long
+ 
++  /**
++   * Appends whole messages (a JSON array) to the conversation and reads them into its KV cache
++   * without generating anything.
++   *
++   * @param conversationPointer A pointer to the native conversation instance.
++   * @param messagesJsonString The messages, as a JSON array of message objects.
++   */
++  external fun nativeConversationAppendMessages(conversationPointer: Long, messagesJsonString: String)
++
+   /**
+    * Send message from the given input data asynchronously.
+    *
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc b/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc
+index beade35..c7ac4b7 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc
++++ b/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc
+@@ -1558,6 +1558,33 @@ LITERTLM_JNIEXPORT jlong JNICALL JNI_METHOD(nativeCloneConversation)(
+   return reinterpret_cast<jlong>(cloned_conversation->release());
+ }
+ 
++LITERTLM_JNIEXPORT void JNICALL JNI_METHOD(nativeConversationAppendMessages)(
++    JNIEnv* env, jclass thiz, jlong conversation_pointer,
++    jstring messages_json_string) {
++  Conversation* conversation =
++      reinterpret_cast<Conversation*>(conversation_pointer);
++  const char* json_chars =
++      env->GetStringUTFChars(messages_json_string, nullptr);
++  nlohmann::ordered_json parsed = nlohmann::ordered_json::parse(
++      json_chars, /*cb=*/nullptr, /*allow_exceptions=*/false);
++  env->ReleaseStringUTFChars(messages_json_string, json_chars);
++  if (!parsed.is_array()) {
++    ThrowLiteRtLmJniException(
++        env, "Failed to append messages: not a JSON array of messages");
++    return;
++  }
++  std::vector<litert::lm::Message> messages;
++  messages.reserve(parsed.size());
++  for (auto& message : parsed) {
++    messages.push_back(std::move(message));
++  }
++  auto status = conversation->AppendMessages(messages);
++  if (!status.ok()) {
++    ThrowLiteRtLmJniException(
++        env, "Failed to append messages: " + status.ToString());
++  }
++}
++
+ LITERTLM_JNIEXPORT void JNICALL JNI_METHOD(nativeSendMessageAsync)(
+     JNIEnv* env, jclass thiz, jlong conversation_pointer,
+     jstring messageJSONString, jstring extraContextJsonString, jobject callback,
+diff --git a/runtime/conversation/conversation.cc b/runtime/conversation/conversation.cc
+index a5b317f..efe93ee 100644
+--- a/runtime/conversation/conversation.cc
++++ b/runtime/conversation/conversation.cc
+@@ -1220,6 +1220,43 @@ void Conversation::CancelGroup(absl::string_view task_group_id) {
+   }
+ }
+ 
++absl::Status Conversation::AppendMessages(
++    const std::vector<Message>& messages) {
++  if (messages.empty()) {
++    return absl::OkStatus();
++  }
++  for (const auto& message : messages) {
++    if (!message.is_object()) {
++      return absl::InvalidArgumentError("Message must be a JSON object.");
++    }
++  }
++  // Wait for any task still running on the session (e.g. a background
++  // refill) so the new text goes after everything already held.
++  ABSL_RETURN_IF_ERROR(session_->WaitUntilDone());
++  std::vector<Message> old_messages;
++  {
++    absl::MutexLock lock(history_mutex_);  // NOLINT
++    if (is_appending_message_) {
++      return absl::FailedPreconditionError(
++          "A pending message is being appended; cannot append whole messages.");
++    }
++    old_messages = history_;
++  }
++  ABSL_ASSIGN_OR_RETURN(
++      const auto session_inputs,
++      GetInputDataVectorForMessages(
++          absl::MakeConstSpan(old_messages), absl::MakeConstSpan(messages),
++          OptionalArgs(),
++          /*include_preface=*/!config_.prefill_preface_on_init(),
++          /*add_generation_prompt_to_old=*/false));
++  if (!session_inputs.empty()) {
++    ABSL_RETURN_IF_ERROR(session_->RunPrefill(session_inputs));
++  }
++  absl::MutexLock lock(history_mutex_);  // NOLINT
++  history_.insert(history_.end(), messages.begin(), messages.end());
++  return absl::OkStatus();
++}
++
+ absl::StatusOr<std::unique_ptr<Conversation>> Conversation::Clone() {
+   ABSL_ASSIGN_OR_RETURN(auto session, session_->Clone());
+   ABSL_ASSIGN_OR_RETURN(
+diff --git a/runtime/conversation/conversation.h b/runtime/conversation/conversation.h
+index 2c9a1ac..39090c9 100644
+--- a/runtime/conversation/conversation.h
++++ b/runtime/conversation/conversation.h
+@@ -708,6 +708,18 @@ class Conversation {
+   // ongoing tasks.
+   absl::StatusOr<std::unique_ptr<Conversation>> Clone();
+ 
++  // Appends whole messages (e.g. an earlier exchange: a user message and the
++  // model's answer) to the conversation's history and reads them into the KV
++  // cache, without generating anything. The text read is what the prompt
++  // template adds for them after the messages already held, so a conversation
++  // extended this way holds the same as one created with all of them as its
++  // preface. Used to extend a kept, prefilled conversation by its newest
++  // turns instead of reading the whole history again. Must not be called while
++  // a message is being sent. On an error nothing is added to the history (the
++  // KV cache may hold part of the text: the caller should drop the
++  // conversation).
++  absl::Status AppendMessages(const std::vector<Message>& messages);
++
+   // Cancels all ongoing asynchronous tasks with the given task_group_id.
+   // Args:
+   // - `task_group_id`: The id of the task group to cancel.
+-- 
+2.43.0
+

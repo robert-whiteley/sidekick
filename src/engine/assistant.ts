@@ -1,7 +1,14 @@
 import { AppState, Platform } from 'react-native';
 
 import { AnswerStages } from './answer-stages';
-import { approvalWaiting, beginApprovalRequest, endApprovalRequest } from '@/engine/approvals';
+import {
+  approvalCard,
+  approvalWaiting,
+  beginApprovalRequest,
+  endApprovalRequest,
+  type DraftCard,
+  postDraftCard,
+} from '@/engine/approvals';
 import {
   answerReadBack,
   autoSend,
@@ -175,7 +182,7 @@ import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
-import { type CareNoteKind, careNote, shapesOnly, withHelpline } from './care-logic';
+import { type CareNoteKind, careNoteAt, shapesOnly, withHelpline } from './care-logic';
 import { currentRegion } from './region';
 import { addReferent, dropReferentsIn, referentsLine, type Referent } from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
@@ -752,7 +759,7 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   // A one-off "Just this once" given for this question opens for this request only.
   beginOnlineOnce(opts?.asked ?? question);
   // What the user allows for this request ends with it; a photo sent with it is theirs to share.
-  beginApprovalRequest([photoNow]);
+  beginApprovalRequest([photoNow], opts?.routine ? null : question);
   const seq = recordSeq;
   try {
     return keptResult(
@@ -2054,7 +2061,10 @@ async function answerRequest(
     // A confirmation card waiting for the user's OK ("Delete 1 reminder…?"): the sorter reads its
     // words with the `card` tool, so "yes" or "no, keep it" answers it. Not for a routine's text,
     // nor a part of a longer request (the card the part before it made is not its reply).
-    const card = opts?.routine || opts?.part ? null : waitingCard();
+    // An approval card (a proposal, a send) waiting, or one that lapsed when this message was
+    // written (approvals.ts lapseApproval): read the same way, so "cancel that" is its Cancel; a
+    // yes in words never allows it (only a tap does).
+    const card = opts?.routine || opts?.part ? null : (waitingCard() ?? approvalCard());
     const chatNow = conversation();
     const last = lastTurnForFollowUp(chatNow.state.turns.at(-1));
     const recent = opts?.routine || opts?.part ? '' : referentsLine(referents, Date.now());
@@ -2062,6 +2072,21 @@ async function answerRequest(
     const recentSorted =
       opts?.routine || opts?.part ? '' : referentsLine(referents, Date.now(), 'listed');
     let gettingReady = false;
+    // The card for the tool the sorter picked, on the screen while the checks and the argument
+    // pass run (approvals.ts postDraftCard).
+    const draft: { card: DraftCard | null } = { card: null };
+    const startDraft = (tool: string) => {
+      const spec = toolByName(tool);
+      if (draft.card?.tool === tool || !spec || opts?.routine || opts?.dryActions || opts?.part)
+        return;
+      draft.card?.end();
+      draft.card = postDraftCard(
+        tool,
+        Object.entries(spec.args)
+          .filter(([, a]) => a.required)
+          .map(([k]) => k),
+      );
+    };
     // With the live camera on, what its view shows goes to the sorter: a card, menu or board in
     // view makes "What's the Wi-Fi password?" a question about it, not about the settings.
     const view =
@@ -2124,6 +2149,8 @@ async function answerRequest(
           smartHome: !!getSettings().smartHome,
           mail: !opts?.routine && !!getSettings().mail,
           heard: opts?.part || opts?.routine ? undefined : opts?.heard,
+          part: !!opts?.part,
+          onPick: startDraft,
           onGettingReady: () => {
             gettingReady = true;
             status(GETTING_READY);
@@ -2149,6 +2176,7 @@ async function answerRequest(
       `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms${sorterLabel(sorter)}`,
     );
     stages.mark('sorter');
+    if (decision.kind !== 'do' || several) draft.card?.end();
     // The microphone heard Sidekick's name in talk not said to it: nothing is answered or kept.
     if (decision.kind === 'ignore')
       return { text: '', usedPhoto: null, sources: [], ms, ttftMs: 0, notAddressed: true };
@@ -2236,6 +2264,11 @@ async function answerRequest(
           );
         if (split && split.parts.length > 1)
           return answerParts(split.parts, onText, opts, follow ? last : undefined);
+        // Something taken back in the same message ("…no, never mind, do this instead"): only
+        // what is left is asked, never the part given up (blind round 14 Dec: a proposal was made
+        // from the part the person dropped, and their take-back was sorted as a delete).
+        if (split?.parts.length === 1 && split.parts[0] !== question)
+          return answerParts(split.parts, onText, opts, follow ? last : undefined);
       }
     }
     // Phone locked (screen off, hands-free): nothing personal until it is unlocked. Routine and
@@ -2254,7 +2287,8 @@ async function answerRequest(
         !opts?.attached &&
         !opts?.dryActions &&
         handOff(false, decision.tool, timings())
-      )
+      ) {
+        draft.card?.end();
         return handOffTask(
           [{ tool: decision.tool, do: question }],
           question,
@@ -2264,6 +2298,7 @@ async function answerRequest(
           onText,
           true,
         );
+      }
       // The argument step reads the exchange just before, follow-up or not: its
       // topic ("and its population?" after "Capital of Peru?") is written from it (phone check,
       // 30 Nov: the search lost Peru). Other tools take it only when the sorter said follow.
@@ -2272,11 +2307,19 @@ async function answerRequest(
           ? (opts?.part?.previous ?? lastExchange ?? last)
           : opts?.part?.previous;
       // Filled already: the card's yes or no (decide.ts cardAnswer).
+      // A card that always asks (a proposal, a send) is on the screen from here, its fields
+      // pending and filling in as the arguments are written (approvals.ts postDraftCard); the
+      // real card replaces it, and it is taken down if no card comes.
+      if (decision.args || locked) {
+        draft.card?.end();
+        draft.card = null;
+      } else startDraft(decision.tool);
       const fill = decision.args
         ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
         : await fillTool(question, decision.tool, {
             previous: decision.previous ?? recentTurn,
             recent,
+            ...(draft.card ? { onArgs: draft.card.update } : {}),
           }).catch(() => null);
       // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
       // and whether the last exchange went with it (phone, vc18: "remember args remember" did
@@ -2290,6 +2333,7 @@ async function answerRequest(
       // registry (app-guide.ts), not the feature's own run.
       const call =
         fill && !fill.error && (fill.tool === decision.tool || fill.tool === 'help') ? fill : null;
+      if (!call) draft.card?.end();
       if (call) {
         const fill = { ...call, tool: call.tool as string };
         if (locked && !lockSafe(fill.tool, fill.args)) return done(UNLOCK_FIRST);
@@ -2303,6 +2347,7 @@ async function answerRequest(
         const outcome = await runTool(fill.tool, fill.args, question, {
           routine: opts?.routine,
           offRecord,
+          ...(draft.card ? { draftGroup: draft.card.group } : {}),
           // Nothing earlier in the chat for a "there" or an "it" to mean: asked, never guessed.
           chatEmpty: !opts?.part && !opts?.agentStep && !opts?.inTask && !recentTurn && !recent,
           attach: {
@@ -2311,6 +2356,7 @@ async function answerRequest(
             gathered: gathered?.map((i) => ({ path: i.path!, name: i.name ?? '', mime: i.mime })),
           },
         }).catch(() => null);
+        draft.card?.end();
         if (outcome) ranToolName = fill.tool;
         // Timed for the handoff choice (tasks-logic.ts handOff), unless a person's tap was in it.
         if (outcome && !opts?.agentStep && cardsAsked() === cardsThen)
@@ -2352,7 +2398,7 @@ async function answerRequest(
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
-    careKind = decision.kind === 'answer' ? decision.care : undefined;
+    careKind = decision.kind === 'answer' || decision.kind === 'lookup' ? decision.care : undefined;
     plainAnswer = (decision.kind === 'answer' && !decision.memory) || offlineFirst;
     continuesChat = follow;
   }
@@ -2624,7 +2670,7 @@ async function answerRequest(
     appNotes +
     (aboutApp ? aboutAppNow(aboutTopic, undefined, aboutSetting) : '') +
     (opts?.where ? `${opts.where}\n` : '') +
-    careNote(careKind) +
+    careNoteAt(careKind, 'lead') +
     (toolData ? READ_ONLY_NOTE : '') +
     (offRecord ? '' : noActionNote(referents, Date.now(), !!ranToolName)) +
     (offRecord ? OFF_RECORD_NOTE : '');
@@ -2685,7 +2731,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question)}${questionLine}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question)}${careNoteAt(careKind, 'last')}${questionLine}`,
     // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
     // another turn of the same chat.
     async (prompt, t, o) =>

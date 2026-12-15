@@ -1,8 +1,9 @@
 import { t, tx, useLanguage } from '@/i18n';
 import { onListeningByVoice } from '@/engine/quick-commands';
 import { onNewChatRequest } from '@/engine/new-chat';
+import { watchPageHandoff } from '@/engine/browser-handoff';
 import { pendingRequests } from '@/engine/pending-request';
-import { approvalWaiting } from '@/engine/approvals';
+import { approvalWaiting, lapseApproval } from '@/engine/approvals';
 import { useCameraPermissions } from 'expo-camera';
 import { router, useFocusEffect } from 'expo-router';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
@@ -96,6 +97,7 @@ import {
   HANDS_FREE_MAX_MS,
   parseScreenGrab,
   SCREEN_MAX_AGE_MS,
+  screenStaysAfter,
   SCREEN_QUESTION,
   SHARED_QUESTION,
   type ScreenGrab,
@@ -285,6 +287,7 @@ import { ReadAloudBar } from './ReadAloudBar';
 import { DARK, LIGHT, OFF_RECORD } from './theme';
 import { answerKey, MAX_ANSWER_CHARS } from '@/engine/app-intents-logic';
 import { keepFromIntent } from '@/engine/intent-keep';
+import { entryListenStep } from './entry-listen-logic';
 import { useEntry } from './useEntry';
 import { supersededByPhoto } from '@/engine/chat-photo-follow';
 import {
@@ -587,6 +590,8 @@ export function AskScreen({
   /** A Shortcut waiting for the answer to this question (app-intents-logic.ts answerKey). */
   const intentReplyRef = useRef<{ token: string; q: string } | null>(null);
   const askRef = useRef<(q: string, followUp?: boolean, heard?: Heard) => void>(() => {});
+  /** Sends what is in the composer, as the Send button does (a typed question, not a spoken one). */
+  const sendTypedRef = useRef<() => void>(() => {});
   // A routine run shown like a question (routines.ts): its label and "routine" mode for ask().
   const routineRef = useRef<{ label: string } | null>(null);
   const routineAskRef = useRef<(q: string) => Promise<void>>(async () => {});
@@ -734,7 +739,7 @@ export function AskScreen({
   useOnScreen('chat:live', live && 'The live camera is on above the chat');
   // Opened hands-free (tile, widget, assistant) or the mic was tapped: a tap, or a timeout, ends it.
   const handsFree = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const holdEndRef = useRef<() => void>(() => {});
+  const holdEndRef = useRef<(end?: DictationEnd) => void | Promise<void>>(() => {});
   const holdStartRef = useRef<(free?: boolean, maxMs?: number) => void>(() => {});
   // The screen goes away: a mic left listening has no timer left behind.
   useEffect(
@@ -760,6 +765,12 @@ export function AskScreen({
   const dictationSendingRef = useRef(false);
   /** The composer is being sent by the mic (tap → Send, or hold and let go): asked as spoken. */
   const voiceSendRef = useRef(false);
+  /**
+   * The listening opened by an entry (assist key, tile, widget), not by a press of the mic: it
+   * dictates into the field, asks only a real utterance after a pause, and stops for good once
+   * the person types or taps into the field (entry-listen-logic.ts).
+   */
+  const entryListenRef = useRef(false);
   /** The composer's mic is dictating: heard words go into the field, nothing is sent. */
   const dictationRef = useRef<Dictation | null>(null);
   /** Microphone access was given in this session: later presses start with no wait. */
@@ -775,8 +786,14 @@ export function AskScreen({
     dictate: false,
   });
   /** The current listening's words: when it began, and when they last changed. */
-  const heardRef = useRef<{ startedAt: number; lastWordAt: number | null; text: string }>({
+  const heardRef = useRef<{
+    startedAt: number;
+    firstWordAt: number | null;
+    lastWordAt: number | null;
+    text: string;
+  }>({
     startedAt: 0,
+    firstWordAt: null,
     lastWordAt: null,
     text: '',
   });
@@ -786,6 +803,14 @@ export function AskScreen({
     if (!holding) return;
     const t = setInterval(() => {
       if (!pttOnRef.current) return;
+      if (entryListenRef.current) {
+        const step = entryListenStep({ heard: heardRef.current, now: Date.now(), engaged: false });
+        if (step === 'wait') return;
+        console.log(`[listen] entry listening end: ${step}`);
+        entryListenRef.current = false;
+        holdEndRef.current(step === 'send' ? 'release' : 'keep');
+        return;
+      }
       // A dictation always ends when quiet (the words stay); other taps only with the setting.
       if (dictationRef.current && dictationIdle({ ...heardRef.current, now: Date.now() })) {
         console.log('[listen] dictation end: trigger=idle');
@@ -1119,7 +1144,12 @@ export function AskScreen({
         if (e.source === 'captions' || captionsOn()) return;
         if (e.source === 'ptt') startTimes.mark('first words heard');
         if (e.source === 'ptt' && e.text !== heardRef.current.text)
-          heardRef.current = { ...heardRef.current, lastWordAt: Date.now(), text: e.text };
+          heardRef.current = {
+            ...heardRef.current,
+            firstWordAt: heardRef.current.firstWordAt ?? Date.now(),
+            lastWordAt: Date.now(),
+            text: e.text,
+          };
         // Dictating: the words so far go straight into the field (the final text replaces them).
         const d = dictationRef.current;
         if (d && e.source === 'ptt') {
@@ -1382,9 +1412,10 @@ export function AskScreen({
       console.log('[listen] dictation start: trigger=mic-activate');
     else if (dictate) console.log('[listen] dictation start: trigger=mic-press');
     clearBargeWait();
+    entryListenRef.current = trigger === 'assist-entry';
     dictationRef.current = dictate ? startDictation(questionRef.current) : null;
     const seq = ++holdSeqRef.current;
-    heardRef.current = { startedAt: Date.now(), lastWordAt: null, text: '' };
+    heardRef.current = { startedAt: Date.now(), firstWordAt: null, lastWordAt: null, text: '' };
     setHolding(true);
     const hint = dictate
       ? free
@@ -1425,6 +1456,7 @@ export function AskScreen({
 
   // `end`: how a dictation ends (chat-logic.ts DictationEnd); hands-free asks what was heard.
   const holdEnd = async (end: DictationEnd = 'keep') => {
+    entryListenRef.current = false;
     setAsking(false);
     if (handsFree.current) clearTimeout(handsFree.current);
     handsFree.current = null;
@@ -1673,6 +1705,16 @@ export function AskScreen({
     const d = dictationRef.current;
     if (d) dictationRef.current = editedDuringDictation(d, t);
     setQuestion(t);
+    // Typing ends an entry's tentative listening: what was heard stays in the field, unsent.
+    if (entryListenRef.current) stopEntryListening();
+  };
+
+  /** The person took over the field: stop the entry's listening, keep what it heard. */
+  const stopEntryListening = () => {
+    if (!entryListenRef.current) return;
+    console.log('[listen] entry listening end: field touched');
+    entryListenRef.current = false;
+    void holdEndRef.current('keep');
   };
 
   const notSaved = () => {
@@ -1957,6 +1999,12 @@ export function AskScreen({
           attachmentRef.current = a;
           setAttachment(a);
           setFilePending(true);
+          // A page from the in-app browser comes with the question to ask about it, and is
+          // answered at once: the same path as Send, with the page attached.
+          if (item.question) {
+            setQuestion(item.question);
+            if (item.page) sendTypedRef.current();
+          }
         })
         .catch((e) => console.log(`[share] ${errorLabel(e)}`))
         .finally(() => latest() && setStatus(''));
@@ -1964,6 +2012,19 @@ export function AskScreen({
     [attachPhoto, carryWaiting, closeAttachment, setFilePending, setQuestion, shareTurn],
   );
   useEffect(() => watchShares(openShared), [openShared]);
+  // A page read in the in-app browser (the "Ask Sidekick about this page" button): attached with
+  // its question, waiting for Send like a shared link.
+  useEffect(
+    () =>
+      watchPageHandoff((p) =>
+        openShared({
+          page: { url: p.url, title: p.title, text: p.text },
+          question: p.question,
+          at: Date.now(),
+        }),
+      ),
+    [openShared],
+  );
   const attachFile = () => {
     void pickAttachment()
       .then((item) => item && openShared(item))
@@ -2156,6 +2217,9 @@ export function AskScreen({
       if (from) return setQueue((qq) => toFront(enqueue(qq, from), from.id));
       if ((!text && !photoNow) || again)
         return void console.log('[ask] send ignored: nothing to send');
+      // A card waiting for a tap is what keeps the chat busy: writing again leaves it untapped,
+      // so nothing is done and the new message is answered now, not after the card expires.
+      if (lapseApproval()) console.log('[ask] wrote again with a card waiting: the card lapsed');
       if (typed) {
         setQuestion('');
         if (editingRef.current) setEditing(null);
@@ -2818,6 +2882,15 @@ export function AskScreen({
       holdLiveCamera(false);
       endAsk();
       setScreenNow(null);
+      // The screen was asked about and answered: it is spent (screenStaysAfter).
+      if (
+        grab &&
+        !screenStaysAfter({
+          answered: !!written.trim() && !stopReasonRef.current,
+          failed: answerFailed,
+        })
+      )
+        setScreen(null);
       owedRef.current = unansweredAfter(owed, {
         question: q,
         text: written,
@@ -3107,8 +3180,9 @@ export function AskScreen({
         void ask(undefined, false, offRecordRef.current, againOf(x));
       else void ask(q);
     });
+    sendTypedRef.current = () => void ask();
     routineAskRef.current = (q: string) => ask(q);
-    holdEndRef.current = () => void holdEnd();
+    holdEndRef.current = (end) => void holdEnd(end);
     holdStartRef.current = (free, maxMs) => void holdStart(free, maxMs);
     pumpRef.current = pump;
     loadOlderRef.current = loadOlder;
@@ -3230,7 +3304,8 @@ export function AskScreen({
         }
         setScreen(grab);
       }
-      void holdStart(true);
+      // Opened from outside, nobody pressed the mic: a tentative listening (see entryListenRef).
+      void holdStart(true, HANDS_FREE_MAX_MS, true, 'assist-entry');
     },
     onEntryHandled,
   );
@@ -3961,6 +4036,7 @@ export function AskScreen({
             theme={theme}
             value={question}
             onChange={editQuestion}
+            onFieldFocus={stopEntryListening}
             placeholder={placeholder}
             onSend={() => {
               // A dictation being sent already takes the field with it.

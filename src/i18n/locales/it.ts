@@ -1207,7 +1207,6 @@ const table: Record<string, string> = {
   'Saved screenshot': 'Screenshot salvato',
   'Scheduling in {n} s': 'Programmazione tra {n} s',
   Screen: 'Schermo',
-  'Search the web in your browser': 'Cerca sul web nel tuo browser',
   'Search with Google Lens': 'Cerca con Google Lens',
   'Selected text · {text}': 'Testo selezionato · {text}',
   'Send now': 'Invia ora',
@@ -1742,6 +1741,24 @@ const table: Record<string, string> = {
   today: 'oggi',
   tomorrow: 'domani',
   yesterday: 'ieri',
+  'Search the web': 'Cerca sul web',
+  'Ask Sidekick about this page': 'Chiedi a Sidekick di questa pagina',
+  'Tap a result and I will read it for you.': 'Tocca un risultato e lo leggerò per te.',
+  'This page asks for a check. Go back and open another result.':
+    'Questa pagina chiede una verifica. Torna indietro e apri un altro risultato.',
+  'Your question about this page': 'La tua domanda su questa pagina',
+  'Sidekick reads a page only when you tap this, on your phone.':
+    'Sidekick legge una pagina solo quando tocchi qui, sul tuo telefono.',
+  'There is nothing to open.': 'Non c’è niente da aprire.',
+  'There is nothing to read on this page. Open another page.':
+    'Non c’è nulla da leggere in questa pagina. Apri un’altra pagina.',
+  'I could not read this page. Try again, or open another.':
+    'Non sono riuscito a leggere questa pagina. Riprova o aprine un’altra.',
+  Back: 'Indietro',
+  Forward: 'Avanti',
+  Reload: 'Ricarica',
+  Loading: 'Caricamento',
+  'Open in your browser': 'Apri nel tuo browser',
 };
 
 export default table;

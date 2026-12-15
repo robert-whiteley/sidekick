@@ -1,7 +1,9 @@
 /**
  * Pure helpers of the blind round's runner (blind.ts); tested in __tests__/blind-lib-test.ts.
  */
+import { ONLINE_ONCE_OFFER } from '@/engine/online-queue-logic';
 import { emptyRecapText, spanLabel } from '@/memory/recap-logic';
+import { WEATHER_NEEDS_ONLINE } from '@/web/weather-logic';
 
 /**
  * The clock of a round: 10:00 on the day the round is named for (`YYYY-MM-DD`, or
@@ -60,6 +62,31 @@ export const STAND_IN_READS: Record<string, string> = {
 };
 
 export const standInRead = (tool: string): string | null => STAND_IN_READS[tool] ?? null;
+
+/**
+ * The forecast on the runner's phone. The app has one (MET Norway) once Online lookup allows it,
+ * and with Online off (the runner's state, as for lookups) it offers "just this once" on the spot;
+ * a reply that only said there is no forecast source was the runner, not the app (f-019). So the
+ * turn shows the app's own line and card, the tap on "just this once", then the forecast answered
+ * from these rows by the app's answer prompt, as a read is. Made up and labelled as a stand-in;
+ * the days follow the round's clock.
+ */
+export function standInForecast(now: Date): { card: string; rows: string } {
+  const day = (n: number) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() + n).toLocaleDateString('en-GB', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    });
+  return {
+    card: `${WEATHER_NEEDS_ONLINE} ${ONLINE_ONCE_OFFER}\n(Just this once.)`,
+    rows:
+      `(stand-in forecast, MET Norway, for where the phone is) Today, ${day(0)}: cloudy, light rain from 15:00, 8 to 11°C, wind 20 km/h. ` +
+      `${day(1)}: dry, sunny spells, 6 to 12°C, wind 10 km/h. ` +
+      `${day(2)}: showers all day, 7 to 10°C, wind 25 km/h, gusts 45 km/h. ` +
+      `${day(3)}: cloudy, dry, 5 to 9°C. Further ahead: no forecast yet.\n`,
+  };
+}
 
 /**
  * The recap on the runner's phone: nothing is kept there (a fresh install), so the answer is the

@@ -272,3 +272,7 @@ export const RETRY_MAX_MS = 5 * 60_000;
 export function retryDelayMs(attempt: number): number {
   return Math.min(RETRY_FIRST_MS * 2 ** Math.max(0, attempt), RETRY_MAX_MS);
 }
+
+/** The chat's line next to the Online card that can allow just this request (app-settings.ts). */
+export const ONLINE_ONCE_OFFER =
+  'Choose below: just this once, or always allow online. I’ll carry on with what you asked.';

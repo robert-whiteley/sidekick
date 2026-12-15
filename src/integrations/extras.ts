@@ -141,6 +141,14 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
         const near = offlinePlaces(e.query);
         if (near) return reply(near);
       }
+      // "Search the web for X": the in-app browser opens on the person's tap on the link under
+      // the reply (the answer's "Search the web"), where they can ask about a page they open.
+      if (e.app === 'web' && online)
+        return {
+          kind: 'reply',
+          text: `Here is the web search for ${e.query}. Open a result and I can read it for you.`,
+          browserQuery: e.query,
+        };
       // Maps: with Google Maps missing, any installed maps app takes the geo: link (an offline
       // one such as CoMaps or OsmAnd too), and no place is looked up online by Sidekick.
       if (e.app === 'maps' && how !== 'app' && n.openLink(link.app, ''))

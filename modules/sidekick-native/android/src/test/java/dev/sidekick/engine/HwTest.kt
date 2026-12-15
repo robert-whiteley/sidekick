@@ -60,4 +60,16 @@ class HwTest {
     val text = "# comment\nlibOpenCL.so\nlibvulkan.so nopreload\nlibc.so\n\nlibOpenCL-pixel.so\n"
     assertEquals(listOf("libOpenCL.so", "libvulkan.so", "libOpenCL-pixel.so"), GpuProbe.gpuNames(text))
   }
+
+  @Test
+  fun perfLinesHoldOnlyNamesAndNumbers() {
+    assertEquals(
+      "pass=sorter backend=cpu kept=hit prepare=3ms prefill=14tok/241ms decode=2tok/290ms ttft=402ms total=560ms",
+      Perf.pass("sorter", "cpu", "hit", 3, 14, 58.0, 2, 6.9, 402, 560),
+    )
+    // No rate from the runtime: the time is unknown (-1), never made up.
+    assertEquals(-1L, Perf.ms(10, 0.0))
+    assertEquals("load backend=gpu init=4115ms fellBack=1", Perf.load("gpu", 4115, 1))
+    assertEquals("base read chars=445 turns=0 ms=8200 savedMemory=false", Perf.baseRead(445, 0, 8200, false))
+  }
 }
