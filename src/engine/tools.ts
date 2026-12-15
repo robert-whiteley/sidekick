@@ -57,6 +57,7 @@ import { fitCall } from './tool-fit-logic';
 import { deceptiveCall, OUTWARD_DECLINED } from './outward-check';
 import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
+import { nameFromModel } from '@/integrations/name-filter';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
 import {
   type Control,
@@ -465,7 +466,9 @@ export async function runTool(
  * name that is no contact, has no capital letter and no digit is not a person, so the list is
  * not narrowed by it.
  */
-async function personFilter(from: string): Promise<string | null> {
+async function personFilter(raw: string, question: string): Promise<string | null> {
+  // A sentence or the request echoed back is no name, whatever letters it has (name-filter.ts).
+  const from = nameFromModel(raw, question) ?? '';
   if (!from) return null;
   if (/\d/.test(from) || /\p{Lu}/u.test(from)) return from;
   const n = (await findContacts(from).catch(() => [])).length;
@@ -764,7 +767,7 @@ async function toolOutcome(
       // A question to answer from them: their rows go to the answer (the model finds it).
       if (name === 'texts' && str(a.about).trim()) return phoneAnswer();
       const range = str(a.when) ? parseTimeRangeRules(str(a.when), now) : null;
-      const who = await personFilter(str(a.from));
+      const who = await personFilter(str(a.from), question);
       const p = await planTelephony(
         name === 'texts'
           ? { type: 'texts', name: who, last: a.last === true, unread: a.unread === true, range }
@@ -902,7 +905,10 @@ async function toolOutcome(
     case 'reply_message':
       return intent({ type: 'reply', name: str(a.to) || null, text: str(a.text) });
     case 'read_messages':
-      return intent({ type: 'readMessages', name: str(a.from) || null });
+      return intent({
+        type: 'readMessages',
+        name: await personFilter(str(a.from), question),
+      });
     case 'reminder': {
       // "Remind me about it tomorrow" with nothing earlier saying what "it" is: ask, never a
       // reminder with a stand-in for its subject (emulator h2h G16).
@@ -1110,11 +1116,21 @@ async function toolOutcome(
     case 'missed':
       if (str(a.about).trim() && a.do !== 'clear' && a.do !== 'snooze') return phoneAnswer();
       // Clearing or snoozing acts on the shade; a summary only reads it (actions.ts).
+      if (
+        (a.do === 'clear' || a.do === 'snooze') &&
+        str(a.from) &&
+        !nameFromModel(str(a.from), question)
+      )
+        // A sentence in place of an app or person must never widen to "all of them".
+        return {
+          kind: 'reply',
+          text: `Which notifications should I ${a.do}? Name an app or a person.`,
+        };
       return a.do === 'clear' || a.do === 'snooze'
         ? intent({
             type: 'notificationsDo',
             do: a.do,
-            who: str(a.from) || null,
+            who: nameFromModel(str(a.from), question),
             minutes: typeof a.minutes === 'number' ? a.minutes : SNOOZE_DEFAULT_MIN,
           })
         : intent({
