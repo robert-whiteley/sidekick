@@ -7,7 +7,7 @@
  * the model wrote for a request that points ("what is the weather there") with nothing in the
  * chat to point at was made up, so it is a question too.
  */
-import { parseWhen, TIME_WORDS } from '@/memory/followup-logic';
+import { parseReminderRequest, parseWhen, TIME_WORDS } from '@/memory/followup-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
 
 /** A word standing for what the request never said ("it", "that"), or nothing. */
@@ -135,4 +135,88 @@ export function guessedRecipient(
     .split(/[^\p{L}]+/u)
     .filter((w) => w.length >= 2);
   return words.length > 0 && !words.some((w) => q.includes(w)) ? v : null;
+}
+
+/**
+ * Tools that act on one thing the person already has, and the argument that names it: a calendar
+ * event to move or delete, a to-do to tick off, change or delete.
+ */
+export const TARGET_ARGS: Record<string, string> = {
+  move_event: 'event',
+  delete_event: 'event',
+  todo_list: 'title',
+};
+
+/** The to-do list's operations that act on a thing already on it. */
+const ON_EXISTING = new Set(['done', 'change', 'delete']);
+
+export const ASK_WHICH = 'Which one do you mean?';
+
+/** The words of [s] of two letters or more, in any script, lower-cased. */
+const wordsOf = (s: string) =>
+  s
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length >= 2);
+
+/**
+ * The thing an action works on, when it is a guess: only a pointing word ("move it to Friday"
+ * filled as event "it"), or a name that neither the request nor the chat before it ([chat]: the
+ * exchange before and the list of recent things; null when the chat holds nothing) says anywhere,
+ * so the model made it up. Then the person is asked which one, before any card (blind round 14
+ * Dec, f-002: a target was guessed instead of asked). Null: nothing to ask. A delete with no event
+ * named deletes what is in the time it names, so an empty one is no guess.
+ */
+export function guessedTarget(
+  tool: string,
+  args: Record<string, unknown>,
+  question: string,
+  /** Undefined: the chat's words are not known here (a part, a task step): only a stand-in is asked. */
+  chat: string | null | undefined,
+): string | null {
+  const key = TARGET_ARGS[tool];
+  if (!key) return null;
+  if (tool === 'todo_list' && !ON_EXISTING.has(String(args.do))) return null;
+  const v = typeof args[key] === 'string' ? (args[key] as string).trim() : '';
+  if (!v) return tool === 'move_event' ? ASK_WHICH : null;
+  if (STAND_IN.test(v)) return ASK_WHICH;
+  if (chat === undefined) return null;
+  const said = new Set([...wordsOf(question), ...wordsOf(chat ?? '')]);
+  const own = wordsOf(v);
+  return own.length > 0 && !own.some((w) => said.has(w)) ? ASK_WHICH : null;
+}
+
+/**
+ * What to ask the person before a tool call goes any further, card or not: the place a "there"
+ * never named, the thing a reminder is about when only a pointer was given, the one thing an
+ * action works on when it is a guess, or the person a message goes to when the request never
+ * names them (`who`: asked only when the phone's contacts don't know the name, which the caller
+ * checks). One place for the app (tools.ts runTool, before its approval gate) and the blind
+ * round's runner, so a card never shows a guess that a question should have settled (blind round
+ * 14 Dec, f-002: these questions came only after the card, in the tool's own run).
+ */
+export function askBeforeCall(
+  tool: string,
+  args: Record<string, unknown>,
+  question: string,
+  o: {
+    /** Nothing earlier in the chat for "there" or "it" to mean. */
+    chatEmpty: boolean;
+    /** The chat's words before the request (the exchange before, the recent things), when known. */
+    chat?: string;
+    now: Date;
+  },
+): { ask: string } | { who: string } | null {
+  const where = askWhere(tool, args, question, o.chatEmpty);
+  if (where) return { ask: where };
+  if (tool === 'reminder') {
+    const own = parseReminderRequest(question, o.now);
+    const what = typeof args.what === 'string' ? args.what : '';
+    const unsaid = askWhat(own?.title ?? null, what, o.chatEmpty);
+    if (unsaid) return { ask: unsaid };
+  }
+  const target = guessedTarget(tool, args, question, o.chatEmpty ? null : o.chat);
+  if (target) return { ask: target };
+  const who = guessedRecipient(tool, args, question, o.chatEmpty);
+  return who ? { who } : null;
 }

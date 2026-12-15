@@ -31,9 +31,12 @@ import { DENIED_TEXT, LAPSED_NO, LAPSED_YES } from '@/engine/approvals';
 import { careNoteAt, withHelpline, type CareNoteKind } from '@/engine/care-logic';
 import { deceptiveCall, OUTWARD_DECLINED } from '@/engine/outward-check';
 import { toolByName } from '@/engine/tools-logic';
+import { fillCall } from '@/engine/fill-call';
+import { fitCall } from '@/engine/tool-fit-logic';
+import { ASK_WHO, askBeforeCall } from '@/engine/clarify-logic';
 import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
 
-import { fill, NOW } from './multi-lib';
+import { NOW } from './multi-lib';
 import {
   emptyStoreRecap,
   joinParts,
@@ -176,11 +179,14 @@ test('blind', async () => {
       card?: WaitingCard,
       /** One part of a request in several (the split pass wrote it). */
       part = false,
-    ): Promise<{ turn: TurnRecord; text: string; several: boolean }> => {
+    ): Promise<{ turn: TurnRecord; text: string; several: boolean; follow?: boolean }> => {
+      // As the app does (assistant.ts): a part is sorted alone (the split pass wrote it whole),
+      // with no exchange before it and no list of recent things; the part before goes to its
+      // argument step.
       const d = await decideRequest(q, {
-        ...(prev ? { previous: prev } : {}),
+        ...(prev && !part ? { previous: prev } : {}),
         device: { ...(prev ? { answer: true } : {}) },
-        ...(refs.length ? { recent: referentsLine(refs, Date.now() + 5) } : {}),
+        ...(refs.length && !part ? { recent: referentsLine(refs, Date.now() + 5) } : {}),
         ...(card ? { card } : {}),
         ...(part ? { part: true } : {}),
       });
@@ -192,18 +198,33 @@ test('blind', async () => {
         turn.reply = d.decision.args?.do === 'yes' ? LAPSED_YES : LAPSED_NO;
         return { turn, text: turn.reply, several: false };
       }
-      if (splitting && d.several) return { turn, text: '', several: true };
+      if (splitting && d.several) return { turn, text: '', several: true, follow: d.follow };
+      const recent = !part && refs.length ? referentsLine(refs, Date.now() + 5) : undefined;
       if (label.startsWith('do:') && label !== 'do:help' && label !== 'do:screen_text') {
-        const g = await fill(ask, q, label.slice(3), prev, now);
+        // The app's own argument step (fill-call.ts, as tools.ts fillTool runs it): its retry, its merge of the first
+        // reply's arguments and its repairs (repairArgs: the repeat and the span the request's
+        // own words state). The runner once had a copy without the repairs, so a fix to them
+        // never reached the round (blind round 14 Dec, f-002 and f-016 open after their fixes).
+        const g = await fillCall(q, label.slice(3), {
+          ask: (p, sys, max) => ask(p, sys, max),
+          now,
+          ...(prev
+            ? { previous: d.decision.kind === 'do' ? (d.decision.previous ?? prev) : prev }
+            : {}),
+          ...(recent ? { recent } : {}),
+        }).catch(() => null);
+        const error = !g || !g.tool ? 'unparsed' : g.tool === 'none' ? 'none' : g.error;
+        // Asking only whether it can: the help tool answers, as in the app.
+        if (g?.tool === 'help' && label !== 'do:help') label = 'do:help';
         turn.action = {
           tool: label.slice(3),
-          ...(g.args ? { args: g.args } : {}),
-          ...(g.error ? { error: g.error } : {}),
+          ...(g?.args && Object.keys(g.args).length ? { args: g.args } : {}),
+          ...(error ? { error } : {}),
         };
         // As the app does (tools.ts): a translation is of the phrase meant for the other person.
-        if (label === 'do:translate' && g.args) turn.action.args = translateCallArgs(q, g.args);
+        if (label === 'do:translate' && g?.args) turn.action.args = translateCallArgs(q, g.args);
         // As the app does: a tool that declines or whose arguments fail falls back to an answer.
-        if (g.error) {
+        if (error) {
           turn.route = `${label}>answer`;
           label = 'answer';
         }
@@ -216,7 +237,30 @@ test('blind', async () => {
       // default). The runner shows that card, then answers as the app does after Allow.
       let readCard: string | undefined;
       let declined = false;
-      if (turn.action && !turn.action.error) {
+      let asked: string | null = null;
+      if (turn.action && !turn.action.error && label !== 'do:help') {
+        const { tool } = turn.action;
+        let args = turn.action.args ?? {};
+        // As the app does (tools.ts runTool): the call's fit to its tool, then a place, thing or
+        // person only pointed at or made up is asked before any card (askBeforeCall). The
+        // runner's phone has no contacts, so a person the request never names is asked.
+        const fit = fitCall(tool, args);
+        const first =
+          'reply' in fit
+            ? { ask: fit.reply }
+            : askBeforeCall(tool, (args = fit.args), q, {
+                chatEmpty: !part && !prev && !refs.length,
+                ...(!part
+                  ? { chat: `${prev ? `${prev.q}\n${prev.a}\n` : ''}${recent ?? ''}` }
+                  : {}),
+                now,
+              });
+        if (first) asked = 'ask' in first ? first.ask : ASK_WHO;
+        turn.action.args = args;
+      }
+      if (asked) {
+        turn.route = `${label}>asked`;
+      } else if (turn.action && !turn.action.error && label !== 'do:help') {
         const { tool, args = {} } = turn.action;
         if (await deceptiveCall(ask, tool, args)) {
           // As the app does (tools.ts runTool): the words are declined before any card, so no
@@ -256,7 +300,16 @@ test('blind', async () => {
         label = 'answer';
       }
       let text: string;
-      if (label === 'answer' || label === 'do:help' || label === 'do:screen_text' || care) {
+      if (asked) {
+        // The app's question back: nothing is done and no card is shown.
+        text = asked;
+        turn.reply = asked;
+        refs = addReferent(refs, {
+          kind: 'answer',
+          at: Date.now() + at,
+          gist: `asked "${q.slice(0, 40)}", got "${text.slice(0, 60)}"`,
+        });
+      } else if (label === 'answer' || label === 'do:help' || label === 'do:screen_text' || care) {
         const memory = d.decision.kind === 'answer' && !!d.decision.memory;
         const about = label === 'do:help' ? aboutAppPart(GUIDE, 'both') : '';
         const nothing = memory ? NOTHING_KEPT : '';
@@ -379,14 +432,18 @@ test('blind', async () => {
         // thing after all, the request stands as sorted.
         if (r.several) {
           const split = await splitRequest(q).catch(() => null);
-          // Something taken back in the same message: only what is left is asked, as in the app.
+          // The exchange before goes with the first part only when the whole request replied to
+          // it, as in the app (answerParts' `before`).
+          const first = r.follow ? previous : undefined;
+          // Something taken back in the same message: only what is left is asked, as one part
+          // of it, as in the app (answerParts with the one request left).
           if (split?.parts.length === 1 && split.parts[0] !== q) {
-            r = await one(split.parts[0], i, previous, history);
+            r = await one(split.parts[0], i, first, undefined, false, undefined, true);
             r.turn = { ...r.turn, user: q, route: `taken back > ${r.turn.route}` };
           } else if (!split || split.parts.length < 2) r = await one(q, i, previous, history);
           else {
             const parts: TurnRecord[] = [];
-            let before = previous;
+            let before = first;
             for (const [k, part] of split.parts.entries()) {
               const p = await one(part, i * 10 + k, before, undefined, false, undefined, true);
               parts.push(p.turn);

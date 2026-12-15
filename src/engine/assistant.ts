@@ -2152,8 +2152,12 @@ async function answerRequest(
           // Nor when a card waiting came after it: the card is what was said last (a tool's reply is
           // not a chat turn), and read after an older exchange the sorter sent "Yes." to delete_event
           // (decide bench, 2 Dec; docs/BENCH.md "A card answered in words").
+          // A part of a request in several: none. The split pass wrote each part whole, with the
+          // thing named where the request said "it", so whether it replies to the part before was
+          // one more pass per part for nothing (blind round 14 Dec, f-014); the part before still
+          // goes to its argument step (recentTurn below).
           previous: opts?.part
-            ? opts.part.previous
+            ? undefined
             : last &&
                 !opts?.attached &&
                 chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS &&
@@ -2393,6 +2397,10 @@ async function answerRequest(
           ...(draft.card ? { draftGroup: draft.card.group } : {}),
           // Nothing earlier in the chat for a "there" or an "it" to mean: asked, never guessed.
           chatEmpty: !opts?.part && !opts?.agentStep && !opts?.inTask && !recentTurn && !recent,
+          // What "it" may mean in the chat's words: a thing to act on named nowhere is a guess.
+          ...(!opts?.part && !opts?.agentStep && !opts?.inTask
+            ? { chatText: `${recentTurn ? `${recentTurn.q}\n${recentTurn.a}\n` : ''}${recent}` }
+            : {}),
           attach: {
             photo: photoNow,
             file: opts?.attachedFile,

@@ -324,6 +324,7 @@ export async function answerRecap(
       about,
       await nearestKept(span.from, span.to).catch(() => null),
       now,
+      req.range ? span : undefined,
     );
     onText(text);
     return { text, ms: 0, local: true };

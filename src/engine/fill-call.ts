@@ -1,0 +1,152 @@
+/**
+ * The argument step for the one tool the sorter chose (decide.ts): the model fills the tool's
+ * arguments, they are checked against its schema, asked once more with the reason when refused,
+ * and repaired where code can settle them (tools-logic.ts repairArgs). Pure but for the model call
+ * it is given, so the app (tools.ts fillTool) and the blind round's runner (bench/llm/blind.ts)
+ * run the same step: the runner once kept a copy without the repairs, and a fix to them never
+ * reached the round (blind round 14 Dec, f-002 and f-016 open after their fixes).
+ */
+import { STAND_IN_ERROR, WHEN_ERROR } from './clarify-logic';
+import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
+import {
+  fillAsk,
+  fillRetryPrompt,
+  fillTokens,
+  parseFillReply,
+  partialArgs,
+  repairArgs,
+  ROUTER_SYSTEM,
+  splitSharedContact,
+  toolByName,
+  TO_USER,
+  unreadWhen,
+  validateCall,
+  withFirstArgs,
+} from './tools-logic';
+
+export type FillAsk = (
+  prompt: string,
+  system: string,
+  maxTokens: number,
+  onText?: (full: string) => void,
+) => Promise<string>;
+
+export type ToolPick = {
+  offered: string[];
+  tool: string | null;
+  args: Record<string, unknown>;
+  error?: string;
+  /** The model's last reply, when it declined or the call was refused (for benches). */
+  reply?: string;
+  ms: number;
+};
+
+export type FillContext = {
+  now?: Date;
+  /** The model call (tools.ts: the phone's model; the blind round's runner: its replies). */
+  ask: FillAsk;
+  /** How many of the phone's contacts have this name (a message's shared contact); none by default. */
+  contacts?: (name: string) => Promise<number>;
+  /**
+   * Called with the arguments written so far as the reply streams in (whole values only), so a
+   * card can fill in as they come (approvals.ts postDraftCard).
+   */
+  onArgs?: (known: Record<string, unknown>) => void;
+  previous?: { q: string; a: string };
+  /** What the chat dealt with lately (referents-logic.ts), for "that" and "it". */
+  recent?: string;
+};
+
+/**
+ * The arguments for the one tool the model chose (decide-logic.ts), checked against its schema.
+ * The model may still decline ({"none":true}) when, seeing the tool's details, it doesn't fit.
+ */
+export async function fillCall(
+  question: string,
+  tool: string,
+  ctx: FillContext,
+): Promise<ToolPick | null> {
+  const spec = toolByName(tool);
+  if (!spec) return null;
+  // A tool with no arguments has nothing to fill: the sorter's pick stands and the whole pass (a
+  // prompt read and a reply written, 4 s or more on a Pixel 5) is not run (docs/BENCH.md, Latency).
+  if (!Object.keys(spec.args).length) return { offered: [tool], tool, args: {}, ms: 0 };
+  const t0 = Date.now();
+  const ask = ctx.ask;
+  // The tool's own argument prompt as the system prompt (kept read in per tool on the phone:
+  // tools.ts diskSystem), the request's part as the message (fillAsk).
+  const asked = fillAsk(question, ctx.now ?? new Date(), spec, ctx.previous, ctx.recent);
+  type Try = {
+    reply: string;
+    none?: boolean;
+    asksCan?: boolean;
+    args?: Record<string, unknown>;
+    error?: string;
+  };
+  const tryOnce = async (p: string, system = ROUTER_SYSTEM): Promise<Try> => {
+    const reply = await ask(
+      p,
+      system,
+      fillTokens(tool),
+      ctx.onArgs ? (t) => ctx.onArgs?.(partialArgs(t)) : undefined,
+    ).catch(() => '');
+    const call = parseFillReply(reply, tool);
+    if (!call) return { reply, error: 'unparsed' };
+    if (call.tool === 'none') return { reply, none: true };
+    // Asking whether it can: the help tool answers. For the help tool itself the call is the answer
+    // (its arguments, the setting or the topic, are what the filling is for).
+    if (call.tool === 'help' && tool !== 'help') return { reply, args: {}, asksCan: true };
+    if (tool === 'message') {
+      const split = await splitSharedContact(call.args, ctx.contacts ?? (async () => 0));
+      if (split) call.args = split;
+    }
+    const v = validateCall(call, [spec]);
+    const unread = v.ok ? unreadWhen(tool, v.args, question) : null;
+    if (unread) return { reply, error: unread, args: v.ok ? v.args : call.args };
+    return v.ok
+      ? { reply, args: repairArgs(tool, question, v.args, ctx.now ?? new Date()) }
+      : { reply, error: v.error, args: call.args };
+  };
+  let r = await tryOnce(asked.prompt, asked.system);
+  // A subject that is only "it" with no exchange before it to say what: not asked again, the
+  // tool asks the user (clarify-logic.ts).
+  const nothingBefore = !ctx.previous && !ctx.recent;
+  if (r.error === STAND_IN_ERROR && nothingBefore && r.args)
+    return { offered: [tool], tool, args: r.args, ms: Date.now() - t0 };
+  // A call the schema refuses (a made-up argument name, a value outside the list) is asked once
+  // more with the reason, so the model corrects it. A message to the user is refused on purpose.
+  if (r.error && r.error !== TO_USER) {
+    const first = r.args;
+    r = await tryOnce(
+      fillRetryPrompt(question, ctx.now ?? new Date(), spec, r.error, ctx.previous, ctx.recent),
+    );
+    // The retry may answer only the argument it was asked about: the first reply's others stay.
+    if (r.error === 'unparsed' || r.none) {
+      // nothing to merge
+    } else if (first) {
+      const merged = withFirstArgs(spec, first, r.args);
+      const v = validateCall({ tool, args: merged }, [spec]);
+      r = v.ok
+        ? { reply: r.reply, args: repairArgs(tool, question, v.args, ctx.now ?? new Date()) }
+        : { ...r, args: merged };
+    }
+  }
+  const ms = Date.now() - t0;
+  const reply = r.reply.trim().slice(0, 200);
+  // Still only a pointing word after the retry: the tool asks the user what is meant.
+  if (r.error === STAND_IN_ERROR && r.args) return { offered: [tool], tool, args: r.args, ms };
+  // Time words still unread after the retry: the call goes on, its card shows them as written.
+  if ((r.error === WHEN_ERROR || r.error === WHOLE_TEXT_ERROR) && r.args)
+    return { offered: [tool], tool, args: r.args, ms };
+  if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms };
+  if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms };
+  if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms };
+  return {
+    offered: [tool],
+    tool: r.error === 'unparsed' ? null : tool,
+    args: r.args ?? {},
+    error: r.error,
+    reply,
+    ms,
+  };
+}

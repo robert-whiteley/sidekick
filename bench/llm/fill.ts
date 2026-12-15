@@ -786,7 +786,7 @@ test('fill', async () => {
       }
       const v = validateCall(call, [it.spec]);
       return v.ok
-        ? { reply, error: '', args: repairArgs(it.spec.name, it.q, v.args) }
+        ? { reply, error: '', args: repairArgs(it.spec.name, it.q, v.args, now) }
         : { reply, error: v.error, args: call.args };
     };
     // As the app asks it (fillAsk): the tool's part as the system prompt, the request's as the message.
@@ -806,7 +806,7 @@ test('fill', async () => {
         );
         const v = validateCall({ tool: it.spec.name, args: merged }, [it.spec]);
         r = v.ok
-          ? { reply: r.reply, error: '', args: repairArgs(it.spec.name, it.q, v.args) }
+          ? { reply: r.reply, error: '', args: repairArgs(it.spec.name, it.q, v.args, now) }
           : { ...r, args: merged };
       }
     }
