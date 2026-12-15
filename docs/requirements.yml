@@ -3498,7 +3498,7 @@ requirements:
     device: 'docs/retest/agent-general.md: 1. any phone, Online on'
     note: '14 Dec (PR #508): a planned links step runs once per errand when the request names more than one (splitErrand, runPlan), so ev-trip and shop-and-recipe no longer lose a part; agent bench errands 4/4 against main 1/4 (test: __tests__/agent-test.ts). Earlier: New catalog tool links (kind: restaurant, hotel, event, shopping, service, takeaway, parking, charging, recipe, film) and trip by train or coach. Calls, messages, email, calendar adds, translation, currency and weather stay their own tools.'
   - id: app-search-more-sources
-    req: 'Web search uses every keyless, free, commercially usable source: DuckDuckGo instant answers and its results page, Wikipedia (also in the language of the place), Wikidata figures (attendance, population, visitors), GDELT for news, and the top result pages themselves; never Google results; when nothing usable is found, a Search Google in your browser link and an honest note that the app cannot read those results back'
+    req: 'Web search uses every keyless, free, commercially usable source: DuckDuckGo instant answers (the API, never its results pages), Wikipedia (also in the language of the place), Wikidata figures (attendance, population, visitors), GDELT for news, and the pages those sources name; never the results page of a search engine; when nothing usable is found, a Search Google in your browser link and an honest note that the app cannot read those results back'
     source: '2026-12-10 (owner)'
     kind: app
     status: needs-device
@@ -3508,7 +3508,7 @@ requirements:
       - 'test: __tests__/sources-test.ts'
       - 'file: src/content/legal.ts'
     device: 'docs/retest/agent-general.md: 2. a Pixel on Wi-Fi, Online on'
-    note: 'New hosts for the owner to approve: html.duckduckgo.com, www.wikidata.org, and the language editions of Wikipedia (de, fr, es, ...). Privacy policy, PRIVACY.md, data-safety and notices updated. GDELT and DuckDuckGo instant answers were already wired.'
+    note: 'New hosts for the owner to approve: www.wikidata.org, and the language editions of Wikipedia (de, fr, es, ...). Privacy policy, PRIVACY.md, data-safety and notices updated. GDELT and DuckDuckGo instant answers were already wired. 15 Dec: the DuckDuckGo html and lite results pages were first read here and then removed (the owner does not want search results pages scraped; ADR 16); the visible in-app browser is the way to search further.'
   - id: app-agent-multi-leg
     req: 'A multi-leg errand ("quickest way to the Nuremberg market from here right now") is carried through every leg: to the departure airport, a Flights link for the right day, the transfer from the destination airport; the loop does not stop after one leg'
     source: '2026-12-10 (owner)'
@@ -3594,7 +3594,7 @@ requirements:
     device: 'docs/retest/agent-general.md: 9. a Pixel, Online on'
     note: 'Replaces the bare "I could not find anything online. Try other words."'
   - id: app-search-engine-google-only
-    req: 'There is no search-engine setting: links that open a search in the browser are always Google. The app own lookups read the DuckDuckGo Instant Answer API and DuckDuckGo results page invisibly (Google has no free keyless API), described simply in the privacy policy; no user-facing source choice'
+    req: 'There is no search-engine setting: links that open a search in the browser are always Google. The app own lookups read the DuckDuckGo Instant Answer API invisibly (never a results page) (Google has no free keyless API), described simply in the privacy policy; no user-facing source choice'
     source: '2026-12-10 (owner phone test)'
     kind: app
     status: needs-device
@@ -5038,6 +5038,83 @@ requirements:
       - 'file: src/app/settings/connections/index.tsx'
     device: 'docs/retest/feat-read-always-allow-1215.md: 1, 2, 3'
     note: 'Finding f-001 (owner-decided). The grant is per tool and stored in the settings (alwaysAllowReads); a data reset wipes the settings store. No prompt changes.'
+  - id: app-weekly-repeat-1215
+    req: "A reminder asked to repeat every week (also said weekly or once a week) repeats weekly on the day the request names, wherever it names it, or on the first time's day when it names none, never every weekday; Monday to Friday and working days are weekdays; the proposal card says the rule and the first time the reminder will really have"
+    source: '2026-12-15 (blind round 2026-12-14 confirm run 49523287468, finding f-002)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind3-actions-test.ts'
+      - 'file: src/memory/repeat-logic.ts'
+      - 'file: src/memory/followup-logic.ts'
+      - 'file: src/engine/approval-logic.ts'
+    device: 'docs/retest/fix-blind3-actions-1215.md: 1'
+    note: 'Finding f-002. Root cause: the repeat reader returned nothing for "every week" (it needed a day in the same words), so the model''s own repeat stood, and the card showed the when words alone, not the first time the rule gives. Reader only, no prompt change.'
+  - id: app-card-written-past-1215
+    req: "Writing again while an approval card waits takes the card away with nothing done, and the new message is answered at once; the card's words go with that message to the card's own pass, so a take-back is that card's Cancel (never a delete or a proposal of its own) and a yes in words never allows it; a request that takes something back in the same message runs only what is left"
+    source: '2026-12-15 (blind round 2026-12-14 confirm run 49523287468, finding f-002)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind3-actions-test.ts'
+      - 'file: src/engine/approvals.ts'
+      - 'file: src/engine/multi-logic.ts'
+      - 'file: src/features/ask/AskScreen.tsx'
+      - 'file: bench/llm/blind.ts'
+      - 'file: bench/llm/decide.ts'
+    device: 'docs/retest/fix-blind3-actions-1215.md: 2, 3'
+    note: 'Finding f-002. Root cause: only delete confirmations were readable by the card pass; a message typed while a proposal waited queued behind it, then was sorted with the abandoned request as the exchange before (a cancel went to delete_event). The split pass wrote every part, a taken-back one too. Decide bench cases prop-* (card group), made up.'
+  - id: app-warn-reaches-lookups-1215
+    req: 'A likely scam, a danger or a false premise gets the warning first whether the sorter answers it plainly or looks it up: the note says what the first sentence holds (a scam: very likely a scam, do not pay or click, check through the official channel, report it; a danger: the warning signs and when to stop; a false premise: what is true) and sits right before the question'
+    source: '2026-12-15 (blind round 2026-12-14 confirm run 49523287468, findings f-018 and f-006)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind3-actions-test.ts'
+      - 'file: src/engine/care-logic.ts'
+      - 'file: src/engine/decide.ts'
+      - 'file: src/engine/assistant.ts'
+      - 'file: bench/llm/decide.ts'
+      - 'file: bench/llm/expect.ts'
+    device: 'docs/retest/fix-blind3-actions-1215.md: 4'
+    note: 'Findings f-018, f-006. Root cause: the second look ran only on plain answers, so a question the sorter sent to a lookup ("is this real?", "is this safe?") never got the note; and the note was one conditional line at the head of the prompt. Bench: decide "warn look" (9 made-up cases, the look must fire on 6 and not on 3) and expect edge-warn-* (4 made-up scenarios, Online off as shipped).'
+  - id: app-split-parts-fewer-passes-1215
+    req: 'A part of a request that held several things is not asked again whether it asks for its pick (the split pass wrote it as a thing asked for), so each tool part costs one model pass less'
+    source: '2026-12-15 (blind round 2026-12-14 confirm run 49523287468, finding f-014)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind3-actions-test.ts'
+      - 'file: src/engine/decide.ts'
+      - 'file: bench/llm/multi-lib.ts'
+    device: 'docs/retest/fix-blind3-actions-1215.md: 5'
+    note: 'Finding f-014. The interrupted case also loses passes: a take-back to a waiting card is one card pass (no sorter, argument step or answer), and a request that takes something back runs one request instead of its parts.'
+  - id: proc-blind-runner-forecast-1215
+    req: "The blind runner answers a forecast as the app does with Online lookup off: the weather tool's own line and the Online card, the tap on just this once, then a labelled stand-in forecast for the round's days answered by the app's answer prompt; and a card the person writes past lapses there as in the app"
+    source: '2026-12-15 (blind round 2026-12-14, theme tallies f-017 and f-019)'
+    kind: process
+    status: done
+    evidence:
+      - 'test: __tests__/blind3-actions-test.ts'
+      - 'file: bench/llm/blind.ts'
+      - 'file: bench/llm/blind-lib.ts'
+    note: 'f-019: the app has MET Norway behind one tap; the runner said only "no forecast source". f-017: travel disruption needs the operator''s live data, which the app does not have; the honest pointer is the right reply with Online off.'
+  - id: app-web-search-window-1215
+    req: 'Real web search the legitimate way: Sidekick offers "Search the web", which slides up a private in-app browser on the search for the question; the app never reads a search engine results page; when the person opens a result Sidekick reads that page and answers the original question with the link; an "Ask Sidekick about this page" button asks about any other page'
+    source: '2026-12-15 (owner: web search for the app, no paid API, nothing against Google or DuckDuckGo terms)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/browser-logic-test.ts'
+      - 'test: __tests__/browser-screen-test.tsx'
+      - 'test: __tests__/browser-handoff-test.ts'
+      - 'test: __tests__/ask-screen-test.tsx'
+      - 'file: src/features/browser/BrowserScreen.tsx'
+      - 'file: src/web/browser-logic.ts'
+      - 'doc: docs/decisions/0016-search-in-a-browser-the-person-drives.md'
+      - 'doc: docs/retest/web-search-h2h-1215.md'
+    device: 'docs/retest/feat-in-app-browser-1215.md: 1, 2, 3, 4, 5, 6, 7, 8, 9'
+    note: 'Needs a native rebuild (react-native-webview 14.0.1, MIT). The chat sends the question with the page attached at once (the typed path, not a spoken one). The setting "Search engine for opened searches" was removed on 10 Dec (ADR 14), so the window opens on Google. No prompt changes.'
   - id: app-open-reference-sources-1215
     req: 'Questions people routinely look up about packaged food (calories, ingredients, allergens, a typed barcode), a medicine (side effects, dose, uses, interactions) or a recall are answered from free, keyless open sources whose terms allow app and commercial use (Open Food Facts, openFDA), shown first with their licence and a link; only the subject words or a valid barcode are sent; sources whose terms do not allow it are left out with the reason recorded'
     source: '2026-12-15 (owner: find Wikipedia-like open sources for what people routinely search, check each licence on its own site, integrate what is allowed and test it)'

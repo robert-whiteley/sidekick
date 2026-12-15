@@ -1,11 +1,10 @@
 /**
- * More keyless web sources, the pure part: DuckDuckGo's own results page (the HTML version made
- * for browsers without scripts), Wikidata's structured figures, and Wikipedia in the language of
- * the place a question is about. Each is a public page or API that needs no account or key; only
- * the search words are sent (lookup.ts, through the one wrapper in net.ts). Google's results are
- * never fetched: its terms do not allow it, so a search that finds nothing is offered as a link
- * for the user's browser (browserSearchLink) and the app says it cannot read those results back.
- * Tested in __tests__/sources-test.ts.
+ * More keyless web sources, the pure part: Wikidata's structured figures and Wikipedia in the
+ * language of the place a question is about. Each is a public API that needs no account or key;
+ * only the search words are sent (lookup.ts, through the one wrapper in net.ts). No search
+ * engine's results page is fetched or read, Google's or DuckDuckGo's: a search that finds nothing
+ * is offered in the visible in-app browser (browserSearchLink), where the person reads the
+ * results. Tested in __tests__/sources-test.ts.
  */
 import { clipText, ddgWords, type WebSource } from './lookup-logic';
 import { searchUrl } from './search-engine';
@@ -16,104 +15,19 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' ? (v as Json) : {});
 
-// ---------- DuckDuckGo results page ----------
-
-/**
- * DuckDuckGo's region codes (kl; help page "URL parameters", Region): the one a search may carry.
- * Anything else is dropped, so a made-up code never reaches the request.
- */
-export const DDG_REGIONS = (
-  'xa-ar xa-en ar-es au-en at-de be-fr be-nl br-pt bg-bg ca-en ca-fr ct-ca cl-es cn-zh co-es ' +
-  'hr-hr cz-cs dk-da ee-et fi-fi fr-fr de-de gr-el hk-tzh hu-hu in-en id-id id-en ie-en il-he ' +
-  'it-it jp-jp kr-kr lv-lv lt-lt xl-es my-ms my-en mx-es nl-nl nz-en no-no pe-es ph-en ph-tl ' +
-  'pl-pl pt-pt ro-ro ru-ru sg-en sk-sk sl-sl za-en es-es se-sv ch-de ch-fr ch-it tw-tzh th-th ' +
-  'tr-tr ua-uk uk-en us-en ue-es ve-es vn-vi wt-wt'
-).split(' ');
-
-/** Time and region limits a search can carry (DuckDuckGo df and kl, GDELT timespan). */
+/** Time limit a search can carry (GDELT timespan). */
 export type SearchFilters = {
   /** d, w, m or y (past day, week, month, year), or a date range "2024-01-01..2024-12-31". */
   when?: string;
-  region?: string;
 };
 
 const DATE_RANGE = /^\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}$/;
 
-/** The df value for a filter: the four named spans or a custom date range; else nothing. */
-export const dfValue = (when?: string): string | null =>
-  when && (/^[dwmy]$/.test(when) || DATE_RANGE.test(when)) ? when : null;
-
-/** The operators of a search, for the retry without them (DuckDuckGo may find nothing with them). */
-export const hasOperators = (q: string) =>
-  /(^|\s)-?(site|filetype|intitle|inurl):\S/i.test(q) || /"[^"]+"/.test(q);
-
-/** The same words with the operators taken out (quotes kept as plain words). */
-export const withoutOperators = (q: string) =>
-  q
-    .replace(/(^|\s)-?(site|filetype|intitle|inurl):\S+/gi, ' ')
-    .replace(/(^|\s)[-+](?=\S)/g, '$1')
-    .replace(/[~"]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-/** The results page for the search words (GET, no cookies; the words are the only thing sent). */
-export function duckDuckGoHtmlUrl(query: string, f: SearchFilters = {}): string {
-  return `https://html.duckduckgo.com/html/?${pageParams(query, f)}`;
-}
-
-/** The lite page (a plainer table of the same results); the fallback when html gives nothing. */
-export function duckDuckGoLiteUrl(query: string, f: SearchFilters = {}): string {
-  return `https://lite.duckduckgo.com/lite/?${pageParams(query, f)}`;
-}
-
-function pageParams(query: string, f: SearchFilters): string {
-  const p: Record<string, string> = { q: ddgWords(query), kp: '1' }; // kp=1: safe search on
-  if (f.region && DDG_REGIONS.includes(f.region)) p.kl = f.region; // region, like "de-de"
-  const df = dfValue(f.when);
-  if (df) p.df = df;
-  return new URLSearchParams(p).toString();
-}
-
-/** Whether a page is DuckDuckGo's "pick the ducks" check (it gives no results; never solved). */
-export const isDuckDuckGoCheck = (html: string) =>
-  /anomaly-modal|bots use DuckDuckGo/i.test(html) && !/result__a|result-link/.test(html);
-
-/**
- * The form of the page's "Next" button: the address and the hidden fields (q, s, dc, vqd, kl, df,
- * ...) it posts to get the next ten results. Null on the last page. Only the page's own fields
- * are sent back, to the same host.
- */
-export function nextPageForm(html: string, base: string): { url: string; body: string } | null {
-  const forms = html.match(/<form[^>]*>[\s\S]*?<\/form>/gi) ?? [];
-  const form = forms.find((f) => /value=["']Next/i.test(f) && /name=["']vqd["']/.test(f));
-  if (!form) return null;
-  const fields = new URLSearchParams();
-  for (const m of form.matchAll(/<input\b[^>]*>/gi)) {
-    const tag = m[0];
-    if (!/type=["']hidden["']/i.test(tag)) continue;
-    const name = /name=["']([^"']*)["']/i.exec(tag)?.[1];
-    const value = /value=["']([^"']*)["']/i.exec(tag)?.[1] ?? '';
-    if (name) fields.set(name, plain(value));
-  }
-  if (!fields.get('vqd') || !fields.get('q')) return null;
-  let url = base;
-  try {
-    const action = /<form[^>]*action=["']([^"']*)["']/i.exec(form)?.[1];
-    const u = new URL(action ?? base, base);
-    if (!/^(html|lite)\.duckduckgo\.com$/.test(u.hostname) || u.protocol !== 'https:') return null;
-    url = u.toString();
-  } catch {
-    return null;
-  }
-  return { url, body: fields.toString() };
-}
-
 /**
  * The plan writes a search as words, with optional filters the model chose for the question:
  * "when:y" (past day d, week w, month m, year y: for time-bound questions such as "latest" or
- * "this year"; also a range "when:2024-01-01..2024-12-31", or a year "when:2024") and
- * "region:de-de" (one of DDG_REGIONS). Operators stay in the words, as DuckDuckGo reads them.
- * Returns the words without the filters.
+ * "this year"; also a range "when:2024-01-01..2024-12-31", or a year "when:2024"). Returns the
+ * words without the filter.
  */
 export function searchFilters(q: string): { words: string; filters: SearchFilters } {
   const filters: SearchFilters = {};
@@ -125,10 +39,6 @@ export function searchFilters(q: string): { words: string; filters: SearchFilter
         return ' ';
       },
     )
-    .replace(/(?:^|\s)region:([a-z]{2}-[a-z]{2,3})\b/i, (_m, g: string) => {
-      if (DDG_REGIONS.includes(g.toLowerCase())) filters.region = g.toLowerCase();
-      return ' ';
-    })
     .replace(/\s+/g, ' ')
     .trim();
   return { words, filters };
@@ -139,122 +49,6 @@ export const gdeltSpan = (when?: string) =>
   when && DATE_RANGE.test(when)
     ? '12m'
     : (({ d: '1d', w: '7d', m: '1m', y: '12m' } as Record<string, string>)[when ?? ''] ?? '7d');
-
-/**
- * Result pages ranked for authority and variety: official and reference sites (.gov, .edu, .int,
- * Wikipedia, the big encyclopedias) first, then the rest, and no site twice until each has one.
- */
-export function rankResults(list: WebSource[]): WebSource[] {
-  const host = (s: WebSource) => {
-    try {
-      return new URL(s.url).hostname.replace(/^www\./, '');
-    } catch {
-      return s.url;
-    }
-  };
-  const authority = (h: string) =>
-    /(\.gov(\.[a-z]{2})?|\.edu|\.ac\.[a-z]{2}|\.int|\.mil)$/.test(h) ||
-    /(wikipedia|britannica|statista|who\.int|worldbank|oecd)\./.test(h)
-      ? 0
-      : 1;
-  const sorted = list
-    .map((s, i) => ({ s, i, a: authority(host(s)) }))
-    .sort((x, y) => x.a - y.a || x.i - y.i);
-  const seen = new Set<string>();
-  const first: WebSource[] = [];
-  const rest: WebSource[] = [];
-  for (const { s } of sorted) {
-    const h = host(s);
-    (seen.has(h) ? rest : first).push(s);
-    seen.add(h);
-  }
-  return [...first, ...rest];
-}
-
-const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-const plain = (html: string) =>
-  html
-    .replace(/<[^>]*>/g, '')
-    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, e: string) => {
-      if (e[0] === '#') {
-        const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-        return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
-      }
-      return ENT[e.toLowerCase()] ?? all;
-    })
-    .replace(/\s+/g, ' ')
-    .trim();
-
-/** The page a result link leads to: DuckDuckGo wraps it as /l/?uddg=<address>. */
-export function resultAddress(href: string): string | null {
-  const raw = href.replace(/&amp;/g, '&');
-  let url = raw;
-  try {
-    const u = new URL(raw.startsWith('//') ? `https:${raw}` : raw);
-    if (/(^|\.)duckduckgo\.com$/.test(u.hostname)) {
-      // An ad has no uddg address (it goes through y.js): left out.
-      const to = u.searchParams.get('uddg');
-      if (!to) return null;
-      url = to;
-    }
-    const t = new URL(url);
-    if (t.protocol !== 'https:' || /(^|\.)duckduckgo\.com$/.test(t.hostname)) return null;
-    return t.toString();
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The results on DuckDuckGo's page, in its order: the site, the title and the snippet. Empty when
- * the page is a challenge or has changed (the other sources then carry the answer).
- */
-export function parseDuckDuckGoHtml(html: string, max = 5): WebSource[] {
-  const out: WebSource[] = [];
-  const blocks = html.split(/class="result__a"/).slice(1);
-  for (const b of blocks) {
-    const href = /^[^>]*?href="([^"]+)"/.exec(b)?.[1] ?? /href="([^"]+)"/.exec(b)?.[1] ?? '';
-    const title = plain(/>([\s\S]*?)<\/a>/.exec(b)?.[1] ?? '');
-    const snippet = plain(/class="result__snippet"[^>]*>([\s\S]*?)<\/a>/.exec(b)?.[1] ?? '');
-    const url = resultAddress(href);
-    if (!url || !title) continue;
-    let domain = '';
-    try {
-      domain = new URL(url).hostname.replace(/^www\./, '');
-    } catch {}
-    out.push({ name: 'DuckDuckGo', title, url, text: clipText(snippet || title), domain });
-    if (out.length >= max) break;
-  }
-  return out;
-}
-
-/**
- * The same for the lite page: a table with a link (class result-link) and a snippet row after it.
- * Sponsored rows have no uddg address and are left out by resultAddress.
- */
-export function parseDuckDuckGoLite(html: string, max = 5): WebSource[] {
-  const out: WebSource[] = [];
-  const blocks = html.split(/class=["']result-link["']/).slice(1);
-  for (const b of blocks) {
-    // the href sits before the class in the same tag: take it from the text before, via split
-    const title = plain(/^[^>]*>([\s\S]*?)<\/a>/.exec(b)?.[1] ?? '');
-    const snippet = plain(/class=["']result-snippet["'][^>]*>([\s\S]*?)<\/td>/.exec(b)?.[1] ?? '');
-    out.push({ name: 'DuckDuckGo', title, url: '', text: clipText(snippet || title), domain: '' });
-  }
-  // the hrefs, in order, from the tags that hold the class
-  const hrefs = [...html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*class=["']result-link["']/g)];
-  const list: WebSource[] = [];
-  out.forEach((s, i) => {
-    const url = hrefs[i] ? resultAddress(hrefs[i][1]) : null;
-    if (!url || !s.title) return;
-    let domain = '';
-    try {
-      domain = new URL(url).hostname.replace(/^www\./, '');
-    } catch {}
-    list.push({ ...s, url, domain });
-  });
-  return list.slice(0, max);
-}
 
 // ---------- Wikidata ----------
 

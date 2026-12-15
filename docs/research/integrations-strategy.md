@@ -93,6 +93,8 @@ your browser" for the same query, and gives the model's own labelled estimate (`
 
 ## DuckDuckGo, read from its own pages, 13 Dec 2026
 
+> **Superseded, 15 Dec 2026.** The app no longer requests DuckDuckGo's html or lite results pages (the owner does not want search results pages scraped; ADR 16). This section is kept as history; only the Instant Answer API (`api.duckduckgo.com`) remains. The hosts `html.duckduckgo.com` and `lite.duckduckgo.com` are no longer used.
+
 What was read (duckduckgo.com was reachable from the build session on 13 Dec): the help pages "Advanced search syntax" (/duckduckgo-help-pages/results/syntax), "URL parameters" (/settings/params), "Sort results by date" (/features/dates), "Instant Answers and other features", "Where results come from" (/results/sources), "Non-JavaScript search" (html and lite), "The t parameter", "Safe search", "!Bang shortcuts" and "DuckDuckBot". **The Instant Answer API page (duckduckgo.com/api) now serves only a stub that redirects to the non-JavaScript site, so its field list could not be read; it was checked against live replies of api.duckduckgo.com (an article, an ambiguous word, a calculation, a periodic-table answer, a bang) on the same day.** No page states usage terms for the html and lite endpoints; the URL-parameters page says the parameters are for individual use and asks that apps keep branding and advertising parameters (ko, kr, k1, k4) and send their own `t` string. The app is a person's own phone searching for that person, sends `t=sidekickapp`, sets none of the branding or advertising parameters, and attributes results to "DuckDuckGo" with the page's own address.
 
 What each feature is for, and what was not used:

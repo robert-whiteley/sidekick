@@ -163,7 +163,7 @@ describe('every kind of note the chat shows becomes an entry', () => {
       picture: {},
     })!;
     expect(e.type).toBe('offer');
-    expect(e.text).toContain('Search the web in your browser');
+    expect(e.text).toContain('Search the web');
     expect(e.text).toContain('Sources');
     expect(e.text.length).toBeLessThanOrEqual(LINE_MAX + 40);
   });

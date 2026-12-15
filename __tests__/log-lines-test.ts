@@ -313,6 +313,7 @@ const REVIEWED: Record<string, string[]> = {
     'heardToWordMs',
     'why',
     'replyWindowLabel(windowState)', // one of four fixed labels (reply-window.ts)
+    'step', // entryListenStep: one of fixed labels (entry-listen-logic.ts)
   ],
   'src/files/read.ts': ['type', 'extOf(e.name)'], // file kind, file ending
   'src/memory/db.ts': ['tKey - t0', "suffix || 'the file'", "moved.join(', ') || 'nothing'"], // -wal, -shm, db

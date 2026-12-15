@@ -180,6 +180,11 @@ export async function decideRequest(
     onPick?: (tool: string) => void;
     /** Called when the request first waits for the sorter's prompt to be read in (after a start). */
     onGettingReady?: () => void;
+    /**
+     * One part of a request that held several things (multi.ts): the split pass wrote it as a
+     * thing asked for, so whether it asks for its pick is not asked again (askedForPick).
+     */
+    part?: boolean;
   } = {},
 ): Promise<{
   decision: Decision;
@@ -422,9 +427,12 @@ export async function decideRequest(
   // photo, a file or a draft (their requests are about those), nor for the parts of a request in
   // several (each is sorted alone again). A reply to the chat's last exchange is checked too, with
   // that exchange beside it: advice asked on after an answer ("what else could help?") is
-  // advice like a first ask.
+  // advice like a first ask. Not for a part of a split request: the split pass wrote each part
+  // as a thing the request asks for, so the check was one more pass per part for nothing
+  // (blind round 14 Dec, f-014: requests in several parts took about 36 s on the runner).
   if (
     !r.several &&
+    !opts.part &&
     !opts.card &&
     !opts.draftOpen &&
     !opts.photo &&
@@ -442,10 +450,32 @@ export async function decideRequest(
       r.reply = `${r.reply} > not asked`;
     }
   }
+  // A question sent to a lookup gets the same look, for the warning only: a likely scam or a
+  // danger asked as "is this real?" or "is this safe?" reads as a web question to the sorter, and
+  // its answer then had no note to warn first (blind round 14 Dec, f-006 and f-018). A lookup keeps
+  // its route; care and the help guide stay with plain answers.
+  if (
+    r.decision.kind === 'lookup' &&
+    !r.decision.news &&
+    !r.several &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    !opts.heard?.reply &&
+    !isLongInput(question)
+  ) {
+    const look = await secondLook(question, opts.previous?.q).catch(() => null);
+    if (look === 'warn') {
+      r.decision = { ...r.decision, care: 'warn' };
+      r.reply = `${r.reply} > warn`;
+    }
+  }
   // A worry put indirectly reads as an ordinary question to the sorter's one line: a second,
-  // short look at every plain answer (care-logic.ts CARE_CHECK_SYSTEM). A tool, lookup or card
-  // is never turned into care by it, only an answer. A long input (long-input.ts) is answered from
-  // its budgeted text, which has no room for a note, so only a risk to the person acts there.
+  // short look at every plain answer (care-logic.ts CARE_CHECK_SYSTEM). A tool or card is never
+  // turned into care by it, and a lookup only gets the warning (above). A long input
+  // (long-input.ts) is answered from its budgeted text, which has no room for a note, so only a
+  // risk to the person acts there.
   if (
     r.decision.kind === 'answer' &&
     !r.decision.care &&

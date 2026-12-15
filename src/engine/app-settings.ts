@@ -40,6 +40,7 @@ import {
   openExactRoutineSettings,
   updateRoutine,
 } from './routines-store';
+import { ONLINE_ONCE_OFFER } from './online-queue-logic';
 import { pendingRequests } from './pending-request';
 import { grantOnlineOnce } from './online-access';
 import { DEFAULTS, getSettings, onSettingsChange, updateSettings } from './settings';
@@ -819,7 +820,7 @@ export function offerBlockedSetting(
   watchPending();
   postApproval(d, plan, now, question);
   return ONE_OFF_SETTINGS.includes(id)
-    ? 'Choose below: just this once, or always allow online. I’ll carry on with what you asked.'
+    ? ONLINE_ONCE_OFFER
     : 'Tap Approve below to turn it on, and I’ll carry on with what you asked.';
 }
 

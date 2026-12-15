@@ -185,3 +185,24 @@ describe('follow-ups never come from requests to Sidekick', () => {
     expect(parseFollowups(reply, lines).map((x) => x.title)).toEqual(['Send the invoice to Sam']);
   });
 });
+
+describe('a bare hour with a part-of-day qualifier', () => {
+  const hm = (p: string) => when(p)?.time;
+  it('keeps the hour said', () => {
+    expect(hm('7 tonight')).toBe('19:00');
+    expect(hm('9 this evening')).toBe('21:00');
+    expect(hm('3 in the afternoon')).toBe('15:00');
+    expect(hm('tomorrow 8 in the morning')).toBe('8:00');
+    expect(hm('at 6 in the morning')).toBe('6:00');
+    expect(hm('at 5 this evening')).toBe('17:00');
+  });
+  it('reads the same shape in other languages where the day words are known', () => {
+    // Words not in the table fall back to no part-of-day: the hour alone is read as said.
+    expect(hm('at 18:00 heute abend')).toBe('18:00');
+    expect(hm('mañana a las 7:30')).toBeDefined();
+  });
+  it('still uses the part of day alone when no hour is said', () => {
+    expect(hm('tonight')).toBe('20:00');
+    expect(hm('tomorrow morning')).toBe('9:00');
+  });
+});

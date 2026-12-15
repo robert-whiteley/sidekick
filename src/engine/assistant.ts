@@ -2,6 +2,7 @@ import { AppState, Platform } from 'react-native';
 
 import { AnswerStages } from './answer-stages';
 import {
+  approvalCard,
   approvalWaiting,
   beginApprovalRequest,
   endApprovalRequest,
@@ -181,7 +182,7 @@ import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
-import { type CareNoteKind, careNote, withHelpline } from './care-logic';
+import { type CareNoteKind, careNoteAt, withHelpline } from './care-logic';
 import { currentRegion } from './region';
 import { addReferent, dropReferentsIn, referentsLine, type Referent } from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
@@ -758,7 +759,7 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   // A one-off "Just this once" given for this question opens for this request only.
   beginOnlineOnce(opts?.asked ?? question);
   // What the user allows for this request ends with it; a photo sent with it is theirs to share.
-  beginApprovalRequest([photoNow]);
+  beginApprovalRequest([photoNow], opts?.routine ? null : question);
   const seq = recordSeq;
   try {
     return keptResult(
@@ -2060,7 +2061,10 @@ async function answerRequest(
     // A confirmation card waiting for the user's OK ("Delete 1 reminder…?"): the sorter reads its
     // words with the `card` tool, so "yes" or "no, keep it" answers it. Not for a routine's text,
     // nor a part of a longer request (the card the part before it made is not its reply).
-    const card = opts?.routine || opts?.part ? null : waitingCard();
+    // An approval card (a proposal, a send) waiting, or one that lapsed when this message was
+    // written (approvals.ts lapseApproval): read the same way, so "cancel that" is its Cancel; a
+    // yes in words never allows it (only a tap does).
+    const card = opts?.routine || opts?.part ? null : (waitingCard() ?? approvalCard());
     const chatNow = conversation();
     const last = lastTurnForFollowUp(chatNow.state.turns.at(-1));
     const recent = opts?.routine || opts?.part ? '' : referentsLine(referents, Date.now());
@@ -2145,6 +2149,7 @@ async function answerRequest(
           smartHome: !!getSettings().smartHome,
           mail: !opts?.routine && !!getSettings().mail,
           heard: opts?.part || opts?.routine ? undefined : opts?.heard,
+          part: !!opts?.part,
           onPick: startDraft,
           onGettingReady: () => {
             gettingReady = true;
@@ -2258,6 +2263,11 @@ async function answerRequest(
             true,
           );
         if (split && split.parts.length > 1)
+          return answerParts(split.parts, onText, opts, follow ? last : undefined);
+        // Something taken back in the same message ("…no, never mind, do this instead"): only
+        // what is left is asked, never the part given up (blind round 14 Dec: a proposal was made
+        // from the part the person dropped, and their take-back was sorted as a delete).
+        if (split?.parts.length === 1 && split.parts[0] !== question)
           return answerParts(split.parts, onText, opts, follow ? last : undefined);
       }
     }
@@ -2388,7 +2398,7 @@ async function answerRequest(
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
-    careKind = decision.kind === 'answer' ? decision.care : undefined;
+    careKind = decision.kind === 'answer' || decision.kind === 'lookup' ? decision.care : undefined;
     plainAnswer = (decision.kind === 'answer' && !decision.memory) || offlineFirst;
     continuesChat = follow;
   }
@@ -2660,7 +2670,7 @@ async function answerRequest(
     appNotes +
     (aboutApp ? aboutAppNow(aboutTopic, undefined, aboutSetting) : '') +
     (opts?.where ? `${opts.where}\n` : '') +
-    careNote(careKind) +
+    careNoteAt(careKind, 'lead') +
     (toolData ? READ_ONLY_NOTE : '') +
     (offRecord ? '' : noActionNote(referents, Date.now(), !!ranToolName)) +
     (offRecord ? OFF_RECORD_NOTE : '');
@@ -2721,7 +2731,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question)}${questionLine}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question)}${careNoteAt(careKind, 'last')}${questionLine}`,
     // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
     // another turn of the same chat.
     async (prompt, t, o) =>
