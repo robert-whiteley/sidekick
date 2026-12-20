@@ -369,13 +369,24 @@ export function parseTimeRangeRules(
   }
 
   // Weeks, months, years.
+  // "This week" or "this month" asked on its first day: the period has only today in it, and read
+  // as such it is today alone (blind round 14 Dec, a Monday: a recap of "this week" read from
+  // midnight, f-016). The person means the stretch they have just lived through, so the period
+  // that has just begun reads as the last week or month up to now; on any later day it starts at
+  // its own start, as before.
   const monday = day(-((nowDate.getDay() + 6) % 7));
-  if (/\bthis week\b/.test(s)) return { from: monday, to: day(1), label: 'this week' };
+  if (/\bthis week\b/.test(s))
+    return monday === day(0)
+      ? { from: day(-7), to: day(1), label: 'the last 7 days' }
+      : { from: monday, to: day(1), label: 'this week' };
   if (/\blast week\b/.test(s)) return { from: monday - 7 * DAY, to: monday, label: 'last week' };
   const monthStart = (y: number, m: number) => new Date(y, m, 1).getTime();
   const y = nowDate.getFullYear();
   const mo = nowDate.getMonth();
-  if (/\bthis month\b/.test(s)) return { from: monthStart(y, mo), to: day(1), label: 'this month' };
+  if (/\bthis month\b/.test(s))
+    return monthStart(y, mo) === day(0)
+      ? { from: monthStart(y, mo - 1), to: day(1), label: 'the last month' }
+      : { from: monthStart(y, mo), to: day(1), label: 'this month' };
   if (/\blast month\b/.test(s))
     return { from: monthStart(y, mo - 1), to: monthStart(y, mo), label: 'last month' };
   const inMonth = new RegExp(`\\b(in|during|last|this) ${MONTH_FULL_RE}\\b`).exec(s);

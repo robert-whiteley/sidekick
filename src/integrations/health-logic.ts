@@ -66,13 +66,24 @@ export function healthSpan(when: string, now: Date): HealthSpan {
     .replace(/\s+/g, ' ')} `;
   const sinceMonday = (now.getDay() + 6) % 7;
   const monday = dayStart(t) - sinceMonday * DAY;
-  if (/ (this|the) week /.test(s)) return { from: dayStart(monday), to: t, label: 'this week' };
+  // A week or month asked on its first day holds only today: the stretch just lived through is
+  // meant (as time-range.ts reads it), so it reads as the last 7 days or the last month.
+  if (/ (this|the) week /.test(s))
+    return sinceMonday === 0
+      ? { from: dayStart(t) - 7 * DAY, to: t, label: 'the last 7 days' }
+      : { from: dayStart(monday), to: t, label: 'this week' };
   if (/ this month /.test(s))
-    return {
-      from: new Date(now.getFullYear(), now.getMonth(), 1).getTime(),
-      to: t,
-      label: 'this month',
-    };
+    return now.getDate() === 1
+      ? {
+          from: new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime(),
+          to: t,
+          label: 'the last month',
+        }
+      : {
+          from: new Date(now.getFullYear(), now.getMonth(), 1).getTime(),
+          to: t,
+          label: 'this month',
+        };
   if (/ (last night|tonight) /.test(s)) return { ...today, label: 'last night' };
   const past = parseTimeRangeRules(words, now);
   if (past && past.from < t)
