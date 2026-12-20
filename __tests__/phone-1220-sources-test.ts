@@ -164,7 +164,7 @@ describe('news found is the answer: never "no access" beside the sources', () =>
     expect(d.undoLast).toHaveBeenCalledTimes(1);
   });
 
-  test('still without them: the headlines found are the answer, each with its number', async () => {
+  test('the news with no topic, still without them: the headlines found are the answer', async () => {
     const shown: string[] = [];
     const ask = replies('Je ne peux pas suivre l’actualité.');
     const r = await askWithLookup(
@@ -173,17 +173,31 @@ describe('news found is the answer: never "no access" beside the sources', () =>
       build,
       ask,
       (t) => shown.push(t),
-      deps(news),
+      deps(news, { writeQuery: async () => ({ query: 'news today', news: true }) }),
       undefined,
       undefined,
-      {
-        force: true,
-        news: true,
-      },
+      { force: true, news: true },
     );
     expect(r.text).toBe(headlineList(r.web));
     expect(r.text).toBe('- Storm closes mountain passes [1]\n- Elections called for spring [2]');
     expect(shown[shown.length - 1]).toBe(r.text);
+  });
+
+  test('news about a topic, still without them: the second answer stands, no list in its place', async () => {
+    const ask = replies('Keine Angabe.', 'Die Pässe sind wegen Sturm gesperrt.');
+    const r = await askWithLookup(
+      'q',
+      false,
+      build,
+      ask,
+      () => {},
+      deps(news, { writeQuery: async () => ({ query: 'mountain passes storm', news: true }) }),
+      undefined,
+      undefined,
+      { force: true, news: true },
+    );
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(r.text).toBe('Die Pässe sind wegen Sturm gesperrt.');
   });
 
   test('an answer that is not news is left as written', async () => {

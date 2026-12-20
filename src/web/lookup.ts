@@ -687,6 +687,8 @@ export async function askWithLookup<T extends Asked>(
   let wordsByModel: boolean | undefined;
   /** A search ran for the news (the sorter's reading, or the search pass's). */
   let newsLookup = false;
+  /** That search was for the news with no topic: the headlines are what was asked for. */
+  let headlinesOnly = false;
   const lookup = async (words?: string): Promise<WebSource[]> => {
     const reachable = deps.enabled() && (await deps.online());
     if (!reachable && !local) {
@@ -724,6 +726,9 @@ export async function askWithLookup<T extends Asked>(
       refer: opts.product ? 'product' : undefined,
     };
     if (searchOpts.news) newsLookup = true;
+    // The news with no topic ("what's in the news?"): the search's own reading (searchWeb reads
+    // only the headlines then), so the headlines may stand as the answer.
+    if (searchOpts.news && !topicWords(q).length) headlinesOnly = true;
     // The model said the question is about one word: the dictionary's entry, if it has one.
     const inWord = !!(fromModel && 'word' in fromModel && fromModel.word);
     const fromPacks = local
@@ -812,8 +817,9 @@ export async function askWithLookup<T extends Asked>(
   let text = shownText(asked);
   // News found and answered from none of it (the chat's earlier "I do not have access to
   // real-time news" won over the sources: Pixel 5, 20 Dec): asked once more with the news named
-  // as found, and if it still cites none, the headlines found are the answer, each with its
-  // number. A citation is the sign the sources were used; no words of the reply are read.
+  // as found for this question; for the news with no topic, if it still cites none, the
+  // headlines found are the answer, each with its number. A citation is the sign the sources
+  // were used; no words of the reply are read.
   if (newsLookup && shown.length && !citesSources(text, shown.length)) {
     console.log('[lookup] news answered without its sources: asked again');
     if (canUndo) deps.undoLast?.();
@@ -822,7 +828,7 @@ export async function askWithLookup<T extends Asked>(
       holdBack(onText, CONTROL_WORDS),
     );
     text = shownText(asked);
-    if (!citesSources(text, shown.length)) {
+    if (headlinesOnly && !citesSources(text, shown.length)) {
       console.log('[lookup] news still without its sources: the headlines are shown');
       text = headlineList(shown);
       onText(text);

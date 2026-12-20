@@ -400,16 +400,18 @@ export function citesSources(text: string, count: number): boolean {
 }
 
 /**
- * Said with the news sources when the first answer used none of them: the sources are the news,
- * found just now.
+ * Said with the news sources when the first answer used none of them: they were found just now
+ * for this question, so the answer comes from them.
  */
 export const NEWS_FROM_SOURCES =
-  'These sources are news reports found online just now. Tell the main stories in them, each ' +
-  'with its number in brackets. They are the news: never say you cannot get the news.\n';
+  'These sources are news reports found online just now for this question. Answer from them, ' +
+  'with the number of each source you use in brackets. Never say you cannot get the news or ' +
+  'have no access to it: the news is above.\n';
 
 /**
- * The news found, as the answer when the model would not answer from it: each headline with its
- * source number, in the headlines' own words (no sentence of the app's around them).
+ * The news found, as the answer to a request for the news with no topic when the model would
+ * not answer from it: each headline with its source number, in the headlines' own words (no
+ * sentence of the app's around them).
  */
 export function headlineList(sources: WebSource[]): string {
   return sources.map((s, i) => `- ${s.title} [${i + 1}]`).join('\n');
