@@ -20,7 +20,9 @@ An item with "image" (a file under BENCH_DIR, or a list of them; the vision benc
 its photos: each is shrunk to the item's "edge" px (the app's ModelImage.kt; "#x,y,w,h" after a
 name first cuts that part from the file's own pixels, the app's imageRegion) and read at the
 item's "visual_tokens" image tokens (LlmEngine.kt's visual token budget). A history turn may
-carry the photo it was asked with as a third entry. Needs Pillow; the engine then loads its
+carry the photo it was asked with as a third entry. An item with "kept" holds a chat that goes on
+(the blind round): its earlier turns are read before the clock starts, as the phone's kept chat
+already holds them, and its time is the new message's alone. Needs Pillow; the engine then loads its
 vision encoder too. BENCH_DIR/times.json gets, per prompt, the seconds it took (every bench) and, with photos, the
 tokens read and written.
 
@@ -96,6 +98,8 @@ fast = 0
 t_start = time.time()
 # Seconds from the start of the pass to its first token (ask_fast, ask_conversation, ask_photo set it).
 ttft = [0.0]
+# Seconds of the pass not timed: a kept chat's earlier turns read in first (ask_fast, "kept").
+untimed = [0.0]
 # One system prompt after the other, in the order each first appears.
 order = {}
 for it in items:
@@ -148,6 +152,21 @@ def reader(it):
     return read_once[key]
 
 
+def history_end(it):
+    """Where the item's earlier turns end in its text (the chat template's own rendering): the
+    text of two different messages after them is the same up to there."""
+    a, b = conversation(it), conversation(it)
+    try:
+        x, y = a.render_message_to_string('\u0001'), b.render_message_to_string('\u0002')
+    finally:
+        a.close()
+        b.close()
+    n = 0
+    while n < min(len(x), len(y)) and x[n] == y[n]:
+        n += 1
+    return n
+
+
 def ask_fast(it):
     """The reply through the kept Session, or None when this item's text does not start with
     the system prompt as the Session read it."""
@@ -165,8 +184,19 @@ def ask_fast(it):
         return None
     s = session.clone()
     try:
+        rest = whole[len(start):]
+        # A chat that goes on ("kept"): the phone holds its earlier turns already and reads only
+        # the new message, so the turns are read here before the clock starts (the same tokens in
+        # the same order, read in two steps as the phone's kept chat reads them).
+        if it.get('kept') and it.get('history'):
+            cut = history_end(it) - len(start)
+            if 0 < cut < len(rest):
+                t_hist = time.time()
+                s.run_prefill([rest[:cut]])
+                untimed[0] = time.time() - t_hist
+                rest = rest[cut:]
         t0 = time.time()
-        s.run_prefill([whole[len(start):]])
+        s.run_prefill([rest])
         # Streamed: at the token limit the text so far is the reply, as the Conversation gives it.
         parts = []
         for r in s.run_decode_async():
@@ -262,6 +292,7 @@ for n, it in enumerate(items):
     for _ in range(runs):
         t0 = time.time()
         ttft[0] = 0.0
+        untimed[0] = 0.0
         if photos:
             try:
                 reply, read, written = ask_photo(it, n)
@@ -285,7 +316,7 @@ for n, it in enumerate(items):
             fast += reply is not None and not full
             out.append(reply if full else ask_conversation(it) if reply is None else reply)
             # Seconds only (the lookup bench's time per case); the token counts are the photos'.
-            timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': 0, 'decode': 0, 'ttft': round(ttft[0], 2), 'cpu': cpu_name}
+            timings[it['id']] = {'secs': round(time.time() - t0 - untimed[0], 2), 'prefill': 0, 'decode': 0, 'ttft': round(ttft[0], 2), 'cpu': cpu_name}
         times.append(time.time() - t0)
     replies[it['id']] = out if runs > 1 else out[0]
     json.dump(replies, open(path, 'w'), ensure_ascii=False)

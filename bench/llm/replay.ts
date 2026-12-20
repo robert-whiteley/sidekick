@@ -34,6 +34,11 @@ export type Pending = {
   image?: string | string[];
   edge?: number;
   visual_tokens?: number;
+  /**
+   * The [history] is what the phone's kept chat already holds (a chat that goes on, not one that
+   * starts again): ask.py reads it before its clock starts, so the time is this message's alone.
+   */
+  kept?: boolean;
 };
 
 /** One earlier exchange: what was asked, the reply, and the photo that went with it (if any). */
@@ -93,7 +98,7 @@ export class Replay {
       system: string,
       maxTokens: number,
       history?: Turn[],
-      photo?: Pick<Pending, 'image' | 'edge' | 'visual_tokens'>,
+      photo?: Pick<Pending, 'image' | 'edge' | 'visual_tokens' | 'kept'>,
     ): Promise<string> => {
       const n = this.counts.get(item) ?? 0;
       this.counts.set(item, n + 1);
