@@ -19,7 +19,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 570
+    "fix_pr": 582
   },
   {
     "id": "f-003",
@@ -50,7 +50,7 @@
     "count": 2,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 569
+    "fix_pr": 582
   },
   {
     "id": "f-006",
@@ -146,7 +146,7 @@
     "count": 6,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 570
+    "fix_pr": 582
   },
   {
     "id": "f-015",
@@ -167,7 +167,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 570
+    "fix_pr": 582
   },
   {
     "id": "f-017",
@@ -246,6 +246,7 @@
     "summary": "A reminder for a named month is proposed with no date: the timing is left inside the reminder text and the card has no when.",
     "count": 1,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 582
   }
 ]
