@@ -20,7 +20,7 @@ const EXISTS =
 
 // What is left of a subject once its time words are taken out: only these mean nothing by themselves.
 const EMPTY_WORDS = new Set(
-  'to do doing about please that it this them those these thing things there here something stuff the a'.split(
+  'to do doing about please that it this them those these thing things there here something stuff the a one ones'.split(
     ' ',
   ),
 );
@@ -196,11 +196,30 @@ export function guessedTarget(
   if (tool === 'todo_list' && !ON_EXISTING.has(String(args.do))) return null;
   const v = typeof args[key] === 'string' ? (args[key] as string).trim() : '';
   if (!v) return tool === 'move_event' ? ASK_WHICH : null;
-  if (STAND_IN.test(v)) return ASK_WHICH;
+  // Only pointing words, with or without time words ("that one on Friday", "the thing"): no
+  // thing is named.
+  if (STAND_IN.test(v) || isStandInSubject(v)) return ASK_WHICH;
   if (chat === undefined) return null;
   const said = new Set([...wordsOf(question), ...wordsOf(chat ?? '')]);
   const own = wordsOf(v);
   return own.length > 0 && !own.some((w) => said.has(w)) ? ASK_WHICH : null;
+}
+
+export const ASK_MOVE_TO = 'When should it move to? Say a day and time.';
+
+/**
+ * An event move with no new time the time reader can read ("move it later", "push it back a
+ * bit", nothing) while nothing else about it changes: the move tool itself can only ask when to
+ * (actions.ts moveEventTo), but only after its card was tapped, so the card showed a move with
+ * no time (blind round 14 Dec, f-002). Asked before any card instead. Null: a time it reads, or
+ * a rename or new place.
+ */
+export function unclearMove(tool: string, args: Record<string, unknown>, now: Date): string | null {
+  if (tool !== 'move_event') return null;
+  const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string).trim() : '');
+  const to = str('to');
+  if (to) return parseWhen(to, now) ? null : ASK_MOVE_TO;
+  return str('title') || str('place') ? null : ASK_MOVE_TO;
 }
 
 /**
@@ -233,6 +252,8 @@ export function askBeforeCall(
   }
   const target = guessedTarget(tool, args, question, o.chatEmpty ? null : o.chat);
   if (target) return { ask: target };
+  const move = unclearMove(tool, args, o.now);
+  if (move) return { ask: move };
   const who = guessedRecipient(tool, args, question, o.chat ?? (o.chatEmpty ? '' : null));
   return who ? { who } : null;
 }

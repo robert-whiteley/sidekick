@@ -4,7 +4,7 @@
     python3 scripts/blind-transcript.py <result.json> <out.json> --round R --sha SHA [--run-url URL] [--trigger T] [--app NAME]
 
 The transcript holds, per case, the turns (what was asked, the app's route, tool and arguments,
-reply), model seconds and errors, plus the ids of cases skipped for needing a device. It holds
+reply, seconds to the first output), model seconds and errors, plus the ids of cases skipped for needing a device. It holds
 no case text beyond what the chat itself said, and no goals: the judge gets those from the cases.
 """
 import argparse

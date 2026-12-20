@@ -81,6 +81,13 @@ type TurnRecord = {
   declined?: boolean;
   /** A request that held several things: each part sorted, filled and answered as the app does. */
   parts?: TurnRecord[];
+  /**
+   * Model seconds before the person sees anything (the latency the owner set as the target,
+   * docs/perf/latency-1215.md): every pass before the answer and the answer to its first token,
+   * as it streams; for a card or a question back, every pass of the turn. Work after the first
+   * output (the rest of the answer, checks of it) is in the case's model_secs only.
+   */
+  first_output_secs?: number;
 };
 
 type CaseRecord = {
@@ -92,6 +99,8 @@ type CaseRecord = {
   note?: string;
   turns: TurnRecord[];
   model_secs: number;
+  /** The longest wait for a first output over the case's turns (TurnRecord.first_output_secs). */
+  first_output_secs?: number;
   error?: string;
 };
 
@@ -180,6 +189,19 @@ test('blind', async () => {
       /** One part of a request in several (the split pass wrote it). */
       part = false,
     ): Promise<{ turn: TurnRecord; text: string; several: boolean; follow?: boolean }> => {
+      // The calls this turn makes start here; [streamAt]: the call whose words stream to the
+      // person (an answer), so the first output is that call's first token.
+      const t0 = rp.calls(c.id);
+      let streamAt = -1;
+      const timed = <T extends { turn: TurnRecord }>(r: T): T => {
+        r.turn.first_output_secs = rp.firstOutput(
+          c.id,
+          t0,
+          streamAt >= 0 ? streamAt : rp.calls(c.id),
+          streamAt >= 0,
+        );
+        return r;
+      };
       // As the app does (assistant.ts): a part is sorted alone (the split pass wrote it whole),
       // with no exchange before it and no list of recent things; the part before goes to its
       // argument step.
@@ -196,7 +218,7 @@ test('blind', async () => {
       // no is its Cancel, and a yes in words never allows it.
       if (d.decision.kind === 'do' && d.decision.tool === 'card') {
         turn.reply = d.decision.args?.do === 'yes' ? LAPSED_YES : LAPSED_NO;
-        return { turn, text: turn.reply, several: false };
+        return timed({ turn, text: turn.reply, several: false });
       }
       if (splitting && d.several) return { turn, text: '', several: true, follow: d.follow };
       const recent = !part && refs.length ? referentsLine(refs, Date.now() + 5) : undefined;
@@ -316,6 +338,7 @@ test('blind', async () => {
         // The tail is the app's own (answer-tail.ts): length, the language written in, a long
         // message's note, then the question within its budget.
         const kind = care as CareNoteKind | undefined;
+        streamAt = rp.calls(c.id);
         const prompt = `${careNoteAt(kind, 'lead')}${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${answerNotes(q)}${careNoteAt(kind, 'last')}${questionLineOf(q, now, false)}`;
         text = await ask(
           prompt,
@@ -360,6 +383,7 @@ test('blind', async () => {
         // A read of the phone's state the second look found unsafe carries the warning, as in the
         // app (decide.ts STATE_READS, assistant.ts careKind).
         const readCare = d.decision.kind === 'do' ? d.decision.care : undefined;
+        streamAt = rp.calls(c.id);
         const prompt = `${READ_ONLY_NOTE}${data}${answerNotes(q)}${careNoteAt(readCare, 'last')}${questionLineOf(q, now, false)}`;
         text = await ask(
           prompt,
@@ -407,7 +431,7 @@ test('blind', async () => {
           gist: actionGist(label.replace('do:', ''), `asked "${q.slice(0, 40)}", got "${text}"`),
         });
       }
-      return { turn, text, several: false };
+      return timed({ turn, text, several: false });
     };
 
     try {
@@ -426,6 +450,7 @@ test('blind', async () => {
             if (previous) previous = { q: previous.q, a: DENIED_TEXT };
           }
         shownCard = null;
+        const turnStart = rp.calls(c.id);
         let r = await one(q, i, previous, history, true, lapsed);
         // Several things in one request: the app splits it into its parts (multi.ts) and each
         // runs as a request of its own, the part before it as the exchange before. Said to be one
@@ -437,11 +462,19 @@ test('blind', async () => {
           const first = r.follow ? previous : undefined;
           // Something taken back in the same message: only what is left is asked, as one part
           // of it, as in the app (answerParts with the one request left).
+          // The sort of the whole and the split come before any output of what runs after them.
+          const ahead = rp.firstOutput(c.id, turnStart, rp.calls(c.id), false);
+          const after = (t: TurnRecord): TurnRecord => ({
+            ...t,
+            first_output_secs: Math.round((ahead + (t.first_output_secs ?? 0)) * 100) / 100,
+          });
           if (split?.parts.length === 1 && split.parts[0] !== q) {
             r = await one(split.parts[0], i, first, undefined, false, undefined, true);
-            r.turn = { ...r.turn, user: q, route: `taken back > ${r.turn.route}` };
-          } else if (!split || split.parts.length < 2) r = await one(q, i, previous, history);
-          else {
+            r.turn = after({ ...r.turn, user: q, route: `taken back > ${r.turn.route}` });
+          } else if (!split || split.parts.length < 2) {
+            r = await one(q, i, previous, history);
+            r.turn = after(r.turn);
+          } else {
             const parts: TurnRecord[] = [];
             let before = first;
             for (const [k, part] of split.parts.entries()) {
@@ -458,6 +491,8 @@ test('blind', async () => {
                 reply: joined.reply,
                 parts,
                 ...(joined.simulated ? { simulated: true } : {}),
+                first_output_secs: after(parts[0] ?? { ...r.turn, first_output_secs: 0 })
+                  .first_output_secs,
               },
               text: joined.text,
               several: true,
@@ -480,6 +515,10 @@ test('blind', async () => {
     const r = await runCase(c);
     if (r.status === 'ran' && !rp.done(c.id)) r.status = 'incomplete';
     r.model_secs = Math.round(rp.spent(c.id).secs * 100) / 100;
+    const firsts = r.turns.flatMap((t) =>
+      t.first_output_secs === undefined ? [] : [t.first_output_secs],
+    );
+    if (firsts.length) r.first_output_secs = Math.max(...firsts);
     records.push(r);
   }
 

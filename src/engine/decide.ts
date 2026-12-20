@@ -73,8 +73,10 @@ export async function cardAnswer(
     // One letter.
     maxTokens: 2,
     scratch: true,
-    // Not kept read in: a card waits rarely, and the phone keeps three prompts (the sorter's,
-    // the reply pass's and the chat's; LlmEngine MAX_BASES).
+    // Not kept read in memory: a card waits rarely, and the phone keeps few prompts there
+    // (LlmEngine MAX_BASES). Kept on disk (diskSystem), so the prompt is loaded, not read afresh,
+    // before the person's yes or no is acted on.
+    diskSystem: true,
   });
   return parseCardAnswer(text);
 }
@@ -88,7 +90,9 @@ export async function deletedKind(question: string): Promise<string | null> {
     system: DELETE_SYSTEM,
     maxTokens: 3,
     scratch: true,
-    // Not kept read in: deleting is rare, and the phone keeps three prompts (LlmEngine MAX_BASES).
+    // Not kept read in memory: deleting is rare (LlmEngine MAX_BASES). Kept on disk
+    // (diskSystem), so the delete's card is not held up by a fresh read of this prompt.
+    diskSystem: true,
   });
   return parseDeleteKind(text);
 }
@@ -452,6 +456,34 @@ export async function decideRequest(
   if (r.several && !opts.heard && isLongInput(question)) {
     r.several = false;
     r.reply = `${r.reply} > long: one`;
+  }
+  // Words for several things are no request for them when the message tells a problem or asks
+  // for advice: split, each part was written as a command and sorted alone with no check, so a
+  // worry came back as a location card and a route with no signal (blind round 14 Dec, f-005).
+  // The first thing the sorter named that acts or looks up is checked against the whole message,
+  // as a single pick is (askedForPick, below); not asked, the message is answered in words, and
+  // the split and every part's passes are not run.
+  if (
+    r.several &&
+    !opts.part &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    !opts.heard
+  ) {
+    const named = r.reply
+      .split(',')
+      .map((w) => parseClassify(w, DECIDE_TOOLS))
+      .find((d) => d.kind === 'lookup' || (d.kind === 'do' && !d.args));
+    const asked = named
+      ? await askedForPick(question, named, follow ? opts.previous : undefined).catch(() => null)
+      : null;
+    if (asked === false) {
+      r.several = false;
+      r.decision = { kind: 'answer' };
+      r.reply = `${r.reply} > not asked`;
+    }
   }
   // "Delete my …" pulls to delete_event whatever the thing is: the model then says what kind of
   // thing is to go, and that kind's own tool takes it (a reminder: todo_list). Not for a reply to

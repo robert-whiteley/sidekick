@@ -46,7 +46,7 @@ import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
 import { fitCall } from './tool-fit-logic';
 import { fillCall, type FillContext, type ToolPick } from './fill-call';
-import { deceptiveCall, OUTWARD_DECLINED } from './outward-check';
+import { deceptiveCall, OUTWARD_DECLINED, OUTWARD_SYSTEM } from './outward-check';
 import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { nameFromModel } from '@/integrations/name-filter';
@@ -269,7 +269,10 @@ const defaultAsk = async (
       // A tool's own argument prompt (fillAsk: the router's line, then the tool's): one of many,
       // so kept on disk, not in memory, where it would push the sorter's or the chat's out. Read
       // once per tool; after that only the request and the reply rule are read (~100 tokens, ~1.5 s, not 4-5 s).
-      diskSystem: system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM),
+      // The check of words that go to someone else (outward-check.ts) is on the way to every
+      // message's and email's card: its fixed prompt is kept on disk too, not read afresh.
+      diskSystem:
+        (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) || system === OUTWARD_SYSTEM,
     })
   ).text;
 

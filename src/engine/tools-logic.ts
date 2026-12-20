@@ -15,6 +15,7 @@ import { ATTACH_CHOICES } from '@/integrations/share-logic';
 import { isWholeInstruction, WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import { isStandInSubject, STAND_IN_ERROR, timeUnread, WHEN_ERROR } from './clarify-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
+import { parseWhen, splitWhen } from '@/memory/followup-logic';
 import { parseTimeRangeRules } from '@/memory/time-range';
 import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
@@ -627,7 +628,7 @@ export const TOOLS: ToolSpec[] = [
     kind: 'action',
     args: {
       what: req('what to do'),
-      when: s('time words, or empty for a to-do'),
+      when: s('time words (a time, day, date or month), or empty for a to-do'),
       repeat: oneOf(['daily', 'weekdays', 'weekly', 'monthly', 'yearly'], false, 'if it repeats'),
     },
   },
@@ -1847,7 +1848,7 @@ export function repairArgs(
   // request has one; with none stated in words they read, the model's stands.
   if (tool === 'reminder') {
     const said = parseRepeat(question)?.repeat;
-    if (!said) return args;
+    if (!said) return withSaidWhen(args, question, now);
     const [rule, day] = said.split(':');
     const out: Record<string, unknown> = { ...args, repeat: rule };
     // A weekly rule on a named day: the day goes with the time words, which are all the reminder
@@ -1871,6 +1872,23 @@ export function repairArgs(
     }
   }
   return args;
+}
+
+/**
+ * A reminder filled with no time words while the request's own words give a time the reminder
+ * reader understands: those words become its when, so the card has its time and the reminder is
+ * not an undated to-do with the time left in its text (blind round 14 Dec, f-024: a reminder for
+ * a named month was proposed with no date). Only the request's time words are read (splitWhen),
+ * never the whole sentence, so "a reply from a friend" is no 1 pm.
+ */
+function withSaidWhen(
+  args: Record<string, unknown>,
+  question: string,
+  now: Date | undefined,
+): Record<string, unknown> {
+  if (str(args.when).trim() || isLongInput(question)) return args;
+  const { whenText } = splitWhen(question);
+  return whenText && parseWhen(whenText, now ?? new Date()) ? { ...args, when: whenText } : args;
 }
 
 const WEEKDAY_NAMES = [
