@@ -15,7 +15,7 @@ import { ATTACH_CHOICES } from '@/integrations/share-logic';
 import { isWholeInstruction, WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import { isStandInSubject, STAND_IN_ERROR, timeUnread, WHEN_ERROR } from './clarify-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
-import { parseWhen, splitWhen } from '@/memory/followup-logic';
+import { namesSeveralDays, parseWhen, splitWhen, timeRuns } from '@/memory/followup-logic';
 import { parseTimeRangeRules } from '@/memory/time-range';
 import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
@@ -1892,13 +1892,42 @@ function withSaidWhen(
 ): Record<string, unknown> {
   if (isLongInput(question)) return args;
   const at = now ?? new Date();
+  // More than one day named: the words do not say which is the reminder's, so the model's when
+  // stands (none: the person is asked, clarify-logic.ts askBeforeCall), with its own time words
+  // taken out of the thing (blind round 14 Dec, f-024: a month told as background became the
+  // reminder's, and the request's words stayed in the reminder's text).
+  if (namesSeveralDays(question, at)) return withoutOwnWhen(args, at);
   const { whenText } = splitWhen(question);
   const said = whenText ? parseWhen(whenText, at) : null;
-  if (!said) return args;
+  if (!said) return withoutOwnWhen(args, at);
   const written = str(args.when).trim();
-  if (!written) return { ...args, when: whenText };
+  if (!written) return withoutOwnWhen({ ...args, when: whenText }, at);
   const own = parseWhen(written, at);
-  return own && !said.allDay && own.at !== said.at ? { ...args, when: whenText } : args;
+  return withoutOwnWhen(
+    own && !said.allDay && own.at !== said.at ? { ...args, when: whenText } : args,
+    at,
+  );
+}
+
+/**
+ * A reminder's thing with the time words of its own when taken out ("renew the permit in May"
+ * with when "in May": "renew the permit"): they are the reminder's time, said again in its text.
+ * Other time words in it stay, as part of what it is about. Not for a repeat written in it.
+ */
+function withoutOwnWhen(args: Record<string, unknown>, now: Date): Record<string, unknown> {
+  const what = str(args.what);
+  const when = parseWhen(str(args.when), now);
+  if (!what || !when || parseRepeat(what)) return args;
+  let out = what;
+  for (const [a, b] of timeRuns(what).reverse()) {
+    const own = parseWhen(what.slice(a, b), now);
+    if (own && own.at === when.at) out = `${out.slice(0, a)} ${out.slice(b)}`;
+  }
+  out = out
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[,.;:]+$/, '');
+  return out === what || out.length < 3 ? args : { ...args, what: out };
 }
 
 const WEEKDAY_NAMES = [

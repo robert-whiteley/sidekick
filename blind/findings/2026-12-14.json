@@ -19,7 +19,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 582
+    "fix_pr": 585
   },
   {
     "id": "f-003",
@@ -136,7 +136,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 569
+    "fix_pr": 585
   },
   {
     "id": "f-014",
@@ -146,7 +146,7 @@
     "count": 5,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 582
+    "fix_pr": 585
   },
   {
     "id": "f-015",
@@ -230,7 +230,8 @@
     "summary": "After reading the phone's state for a problem question, the checks given are generic computer advice that misses the usual phone causes (now noticing when the reading contradicts what was said).",
     "count": 1,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 585
   },
   {
     "id": "f-023",
@@ -239,7 +240,8 @@
     "summary": "Regression of f-008: a non-English question about a relative's date gets a claim of no access to personal data, with no offer to check the calendar or contacts, and misreads whose date it is.",
     "count": 1,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 585
   },
   {
     "id": "f-024",
@@ -249,7 +251,7 @@
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 582
+    "fix_pr": 585
   },
   {
     "id": "f-025",
@@ -258,7 +260,8 @@
     "summary": "Answers add a forced worked example with invented numbers that do not fit the person's situation (a made-up duration, a storage sum that does not add up, an irrelevant quantity).",
     "count": 3,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 585
   },
   {
     "id": "f-026",
@@ -267,6 +270,7 @@
     "summary": "A plain request for a reading or a saved fact is padded with troubleshooting steps, and twice told the reading does not match what the person said when they said nothing about it.",
     "count": 3,
     "status": "open",
-    "needs_owner": null
+    "needs_owner": null,
+    "fix_pr": 585
   }
 ]

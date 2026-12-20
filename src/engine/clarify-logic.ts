@@ -7,7 +7,12 @@
  * the model wrote for a request that points ("what is the weather there") with nothing in the
  * chat to point at was made up, so it is a question too.
  */
-import { parseReminderRequest, parseWhen, TIME_WORDS } from '@/memory/followup-logic';
+import {
+  namesSeveralDays,
+  parseReminderRequest,
+  parseWhen,
+  TIME_WORDS,
+} from '@/memory/followup-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
 
 /** A word standing for what the request never said ("it", "that"), or nothing. */
@@ -200,10 +205,24 @@ export function guessedTarget(
   // thing is named.
   if (STAND_IN.test(v) || isStandInSubject(v)) return ASK_WHICH;
   if (chat === undefined) return null;
-  const said = new Set([...wordsOf(question), ...wordsOf(chat ?? '')]);
+  const said = [...wordsOf(question), ...wordsOf(chat ?? '')];
+  // A word is said when the request or chat has it, or the same word with another ending
+  // ("meeting", "meetings").
+  const isSaid = (w: string) =>
+    said.some(
+      (x) => x === w || (Math.min(x.length, w.length) >= 4 && (x.startsWith(w) || w.startsWith(x))),
+    );
   const own = wordsOf(v);
-  return own.length > 0 && !own.some((w) => said.has(w)) ? ASK_WHICH : null;
+  // A move's target made up as much as it was taken from what was said ("the dentist appointment"
+  // for "move my appointment"): which one is meant is the person's to say, not a guess on the
+  // card (blind round 14 Dec, f-002, open after #582: an unclear move still got a guessed target).
+  // Elsewhere only a target made up whole is asked: a delete or a to-do names its time or item.
+  const unsaid = own.filter((w) => !isSaid(w)).length;
+  const guessed = tool === 'move_event' ? unsaid >= own.length - unsaid : unsaid === own.length;
+  return own.length > 0 && guessed ? ASK_WHICH : null;
 }
+
+export const ASK_REMIND_WHEN = 'When should I remind you? Say a day or a time.';
 
 export const ASK_MOVE_TO = 'When should it move to? Say a day and time.';
 
@@ -249,6 +268,10 @@ export function askBeforeCall(
     const what = typeof args.what === 'string' ? args.what : '';
     const unsaid = askWhat(own?.title ?? null, what, o.chatEmpty);
     if (unsaid) return { ask: unsaid };
+    // Several days named and none written as the reminder's: which one is asked, never the first
+    // taken (blind round 14 Dec, f-024).
+    const when = typeof args.when === 'string' ? args.when.trim() : '';
+    if (!when && !args.repeat && namesSeveralDays(question, o.now)) return { ask: ASK_REMIND_WHEN };
   }
   const target = guessedTarget(tool, args, question, o.chatEmpty ? null : o.chat);
   if (target) return { ask: target };

@@ -282,7 +282,7 @@ test('expect', async () => {
           const notes = t.facts?.length ? memoryContext([], t.facts, 0, question) : '';
           const nothing = memory && !t.facts?.length ? NOTHING_KEPT : '';
           const about = label === 'do:help' ? aboutAppPart(STATE, 'both') : '';
-          const prompt = `${careNoteAt(care, 'lead')}${noActionNote(refs, Date.now() + 5, false)}${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE : ''}${careNoteAt(care, 'last')}${answerNotes(question)}${questionLineOf(question, NOW, !!t.heard)}`;
+          const prompt = `${careNoteAt(care, 'lead')}${noActionNote(refs, Date.now() + 5, false)}${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE : ''}${careNoteAt(care, 'last', question)}${answerNotes(question)}${questionLineOf(question, NOW, !!t.heard)}`;
           text = await ask(
             prompt,
             sys,

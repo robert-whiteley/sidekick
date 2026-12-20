@@ -86,7 +86,13 @@ import { NO_PHONE_ROWS } from './phone-rows-logic';
 import { parkedAnswerData } from './parked-data';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
-import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
+import { parseRepeat } from '@/memory/repeat-logic';
+import {
+  namesSeveralDays,
+  parseReminderRequest,
+  parseWhen,
+  splitWhen,
+} from '@/memory/followup-logic';
 import { phoneSettingByCode, settingEnd } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
 import type { WebSource } from '@/web/lookup-logic';
@@ -960,7 +966,10 @@ async function toolOutcome(
         return toolOutcome('todo_list', { do: 'show' }, question, ctx, now);
       // "Remind me in 2 minutes to stretch" came with the time inside the thing and no when, so
       // it was an undated to-do (h2h D04): the request's own words say when.
-      if (!ctx.routine && own?.dueAt) {
+      // More than one day named: the request's own words don't say which is the reminder's (the
+      // first one won, blind round 14 Dec, f-024), so the arguments the card showed stand.
+      const several = !ctx.routine && namesSeveralDays(question, now);
+      if (!ctx.routine && own?.dueAt && !several) {
         // The request's own subject is a pronoun the model resolved from the chat ("remind me
         // about that tomorrow"): the resolved subject is kept, never the pronoun.
         if (STAND_IN.test(own.title.trim()))
@@ -968,9 +977,15 @@ async function toolOutcome(
         return rules(question);
       }
       // iPhone with Apple Reminders chosen: added there; else Sidekick's own list, as before.
+      // The time is the when's alone: other day words in the thing ("before the March renewal")
+      // were read first by the reminder reader, which then takes them all out of the title anyway.
+      const what =
+        parseWhen(str(a.when), now) && !parseRepeat(str(a.what))
+          ? splitWhen(str(a.what)).rest || str(a.what)
+          : str(a.what);
       const apple = await lazy.reminders().addToAppleReminders(str(a.what), str(a.when), now);
       if (apple) return { kind: 'plan', plan: apple };
-      return rules(reminderRequest(str(a.what), str(a.when), str(a.repeat)));
+      return rules(reminderRequest(what, str(a.when), str(a.repeat)));
     }
     case 'todo_list':
       if (ctx.routine) return null;

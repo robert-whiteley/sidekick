@@ -38,7 +38,13 @@ export function listItems(q: string): number {
   const marked = q.split(/;|•|(?:^|\s)\d{1,2}[.)]\s/u).filter(words).length;
   const commas = q.split(/[,，、]/u).filter(words);
   const short = commas.length && q.length / commas.length <= LIST_ITEM_CHARS;
-  return Math.max(marked, short ? commas.length : 0);
+  // Short sentences, each an item ("Bins out Tuesday. Dentist Thursday 8:40. ..."): a list of
+  // commitments typed as sentences was not read as one, and a reminder took one item with every
+  // day and time jumbled into its time (blind round 14 Dec, f-013, open after #581). Only when
+  // they are as short as a list's items: a story's sentences are longer.
+  const sentences = q.split(/(?<=[.!?。！？])\s+/u).filter(words);
+  const terse = sentences.length && q.length / sentences.length <= LIST_ITEM_CHARS;
+  return Math.max(marked, short ? commas.length : 0, terse ? sentences.length : 0);
 }
 
 /**
