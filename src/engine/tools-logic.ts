@@ -857,7 +857,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'phone_info',
     // Steps moved to the health tool's line; asked here they are still answered (tools.ts).
-    desc: 'read the phone’s state, changing nothing: battery and charging, storage, memory, is Bluetooth, Wi-Fi, airplane mode, dark mode or another switch on, volume and brightness levels, phone model and Android version, which apps are installed, screen time, or what I copied',
+    desc: 'read the phone’s state, changing nothing: battery and charging, storage, memory, is Bluetooth, Wi-Fi, airplane mode, dark mode or another switch on, volume and brightness levels, phone model and Android version, which apps are installed, time spent in apps (screen time), or what I copied',
     kind: 'info',
     args: {
       what: {
@@ -1065,7 +1065,9 @@ export const TOOLS: ToolSpec[] = [
         required: true,
         // Phone, 15 Dec: asked to wipe what Sidekick remembers, the fill said keep_memories (how
         // long memories are kept) and the reply only read that period out.
-        desc: 'the setting meant; for list, any setting of that part; keep_ ones are how long things are kept, delete_ ones erase now',
+        // Phone, 20 Dec: asked to erase everything it remembers, the fill said all, and the reply
+        // listed the parts of Settings: all is only for listing every part.
+        desc: 'the setting meant; for list, any of that part, or all; keep_ ones are how long things are kept, delete_ ones erase now (delete_everything: all)',
       },
       value: s('the new value or the item, as said (e.g. on, 30 days, front, a name)'),
       minutes: num(1, 525600, false, 'to delete: minutes back from now, as said (ten minutes: 10)'),
@@ -1077,8 +1079,10 @@ export const TOOLS: ToolSpec[] = [
     name: 'missed',
     desc: 'catch me up on what I missed: what came in during a meeting, a lunch or while I was busy or away (the unread notifications, not email), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
     limits: {
+      // Phone, 20 Dec: with "texts or emails themselves (clearing notifications from anyone is
+      // what it does)" the check said C to clearing one mail app's notifications.
       cannot:
-        'delete the call log, texts or emails themselves (clearing notifications from anyone is what it does)',
+        'delete the call log, or the texts and emails kept in their own apps (it clears their notifications)',
       reply:
         "I can read, clear and snooze your notifications, but I can't delete your call history, texts or email. You can do that in the app that keeps them.",
     },

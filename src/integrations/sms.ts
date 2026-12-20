@@ -200,6 +200,25 @@ export async function readMessageSources(
   return mergeMessageSources(primary, texts, chatSource(ask.name, items ?? []));
 }
 
+/**
+ * The texts that came in since [from], worded as the texts tool words them, for a catch-up on
+ * what came in ("did anyone write to me today?"): read only when SMS access is already granted
+ * (never asked for here), null otherwise or when none came. The catch-up read notifications
+ * alone, so texts were missing from it (phone, 20 Dec).
+ */
+export async function textsSince(from: number, now = Date.now()): Promise<string | null> {
+  if (!isOn('messages', 'sms') || (await ensureTelephony('readSms', false)) !== 'ok') return null;
+  const ask = {
+    type: 'texts' as const,
+    name: null,
+    last: false,
+    unread: false,
+    range: { from, to: now, label: '' },
+  };
+  const items = (await readTexts(ask, now)) ?? [];
+  return pickTexts(items, ask).length ? describeTexts(items, ask, now) : null;
+}
+
 /** Answers a question about texts; says plainly when it can't, and why. */
 export async function answerTexts(
   ask: Extract<TelephonyAsk, { type: 'texts' }>,

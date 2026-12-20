@@ -428,6 +428,17 @@ export const LOOKUP_HINT =
   'with only the word LOOKUP. Ideas, suggestions, writing, opinions and advice need no ' +
   'looking up: answer those yourself.\n';
 
+/**
+ * Said instead of LOOKUP_HINT when the model asked for a lookup with Online lookup off and nothing
+ * on the phone to look in: it answers what it can from what it knows, and asks for the lookup
+ * again only for a fact it can't give. A gift idea came back as "That needs the internet" with
+ * Online off (phone, 20 Dec).
+ */
+export const LOOKUP_OFF_HINT =
+  'Online lookup is off, so nothing can be looked up now. Ideas, suggestions, writing, opinions, ' +
+  'advice and facts that stay the same: answer them yourself. Only if it needs a fact that ' +
+  'changes (a price, a score, the news) or one you do not know, reply with only the word LOOKUP.\n';
+
 /** The model asked for a lookup (LOOKUP_HINT): the whole reply, or the word in capitals in it. */
 export const requestsLookup = (text: string) =>
   /^\W*LOOKUP\W*$/i.test(text.trim()) || /(?:^|[^\p{L}])LOOKUP(?!\p{Ll})/u.test(text);

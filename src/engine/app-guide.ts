@@ -683,7 +683,7 @@ ${abilityLines(s)
 `;
   const settingsPart = `Your settings and their values now (More, top right, then Settings):
 ${settings}
-You can change any of them when asked; a change that records, sends or deletes more asks the user to approve first.
+You can change any of them when asked; a change that records, sends or deletes more asks the user to approve first. Asked how one is set (how long something is kept), say its value now first.
 `;
   const body =
     topic === 'settings'
@@ -692,7 +692,7 @@ You can change any of them when asked; a change that records, sends or deletes m
   return `About this app (you are Sidekick; this is how you really work, for questions about yourself):
 It runs on the phone; nothing is sent anywhere unless Online lookup or a connection is switched on.
 ${body}Now: ${state}.${ios ? `\n${IOS_LIMITS}` : ''}
-Answer the question about the app from this only, briefly, in plain words for someone who is not technical, and say where to tap. Asked what you can do, give a few things that fit, not the whole list; if this chat already gave some, go on with others. Asked if you can do something: yes if listed; if it needs a download or switch, say yes, what it needs, and offer to do it. Asked which setting to change, name it, say what it is now and offer to change it. If it is not covered here, say you don't know rather than guess.
+Answer the question about the app from this only, briefly, in plain words for someone who is not technical, and say where to tap. Asked what you can do, give a few things that fit, not the whole list; if this chat already gave some, go on with others. Asked if you can do something: yes if listed; if it needs a download or switch, say yes, what it needs, and offer to do it. Asked which setting to change, name it, say what it is now and offer to change it.If it is not covered here, say you don't know rather than guess.
 `;
 }
 

@@ -79,7 +79,27 @@ export type WaitingCard = {
   question?: string | null;
   yes?: string;
   no?: string;
+  /**
+   * Only a tap allows it (an approval card, approvals.ts): a yes in words does nothing but say
+   * so, so only a short reply is read as its yes ([tapYesFits]); a longer one is a new request.
+   */
+  tapOnly?: boolean;
 };
+
+/** The most words a yes to a tap-only card has ("yes", "go ahead", "ok do it"). */
+export const TAP_YES_MAX_WORDS = 4;
+
+/**
+ * Whether a reply the card pass read as yes to a tap-only card is short enough to be only that
+ * yes. With a card for reading a contact's number waiting, "text him that I'm on my way" was read
+ * as its yes and answered "Tap the button on the card" (phone, 20 Dec): the message was lost.
+ * Counted as cardReplyFits counts (words, or characters for a script with no spaces).
+ */
+export function tapYesFits(request: string): boolean {
+  const words = request.trim().split(/\s+/).filter(Boolean).length;
+  const chars = [...request.trim()].length;
+  return words <= TAP_YES_MAX_WORDS && chars <= TAP_YES_MAX_WORDS * 6;
+}
 
 /**
  * Which of the waiting card's own two buttons a request chooses (A the action, B Cancel), or
@@ -271,7 +291,7 @@ const ASKED_QUESTION = 'Does the message ask for that? Answer with one letter.';
 const CANNOT = 'it cannot ';
 // The worked cases' lines as pickedLine writes them (a test keeps them the same).
 const MISSED_CANNOT =
-  'delete the call log, texts or emails themselves (clearing notifications from anyone is what it does)';
+  'delete the call log, or the texts and emails kept in their own apps (it clears their notifications)';
 const TIMER_CANNOT = 'say when an alarm rings (it only counts down timers)';
 const REMINDER_CANNOT = 'say what is already set or when (my alarms, reminders, plans)';
 
@@ -305,7 +325,8 @@ export const ASKED_SYSTEM =
   'or an opinion, which is answered in words. A problem the person is in, with a question of what to ' +
   'do, is B even when a tool could be part of it (where I am, directions): the steps are said. A ' +
   'question for a number, a count or a conversion that the phone works out is A.\n' +
-  'C: the chosen line says "it cannot" do just what the message asks for.\n' +
+  'C: the chosen line says "it cannot" do just what the message asks for. What the line says it ' +
+  'does, before "it cannot", is A, whatever app or person the message names.\n' +
   'An earlier exchange may come first: a message that accepts or repeats what it offered asks ' +
   'for that (A); one that carries on talking about the problem or asks for more advice is B.\n' +
   'One letter.\n\n' +
@@ -334,7 +355,7 @@ export const ASKED_SYSTEM =
       ['I keep losing track of my passwords, how do people manage them all?', REMEMBER_LINE, 'B'],
       [
         'How full is my storage?',
-        'phone_info: battery, charging, storage, memory, screen time; is Bluetooth, Wi-Fi or another setting on',
+        'phone_info: battery, charging, storage, memory, time spent in apps (screen time); is Bluetooth, Wi-Fi or a setting on',
         'A',
       ],
       [
@@ -374,6 +395,11 @@ export const ASKED_SYSTEM =
       ],
       [
         'Clear the notifications my brother sent',
+        `missed: my unread notifications; clear or snooze them; ${CANNOT}${MISSED_CANNOT}`,
+        'A',
+      ],
+      [
+        'Get rid of the alerts my banking app left on the lock screen',
         `missed: my unread notifications; clear or snooze them; ${CANNOT}${MISSED_CANNOT}`,
         'A',
       ],
@@ -878,7 +904,7 @@ const COLD_GLOSS: Record<string, string> = {
   run_automation: 'run my Shortcuts shortcut or Tasker task',
   phone_setting: "torch, volume, do not disturb, brightness, the phone's settings pages",
   phone_info:
-    'battery, charging, storage, memory, screen time; is Bluetooth, Wi-Fi or another setting on',
+    'battery, charging, storage, memory, time spent in apps (screen time); is Bluetooth, Wi-Fi or a setting on',
   health: 'my sleep, steps, heart rate, workouts',
   location: 'where I am, was or parked; places near here',
   name_place: 'name the place I am at',
