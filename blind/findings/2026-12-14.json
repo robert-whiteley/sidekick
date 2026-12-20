@@ -17,9 +17,11 @@
     "severity": "wrong action",
     "summary": "An unclear request to move something still gets a guessed target instead of a question about what was meant.",
     "count": 1,
-    "status": "open",
+    "status": "owner-decided",
     "needs_owner": null,
-    "fix_pr": 585
+    "fix_pr": 585,
+    "owner_decided": "2026-12-20",
+    "owner_answer": "Ship with it. Recorded as a limit of the on-device model after rounds 4-6 fixed about 2 findings each; the latest run was 50695084752. Reopen if a later model or fix round improves it."
   },
   {
     "id": "f-003",
@@ -27,9 +29,11 @@
     "severity": "unhelpful",
     "summary": "Practical everyday questions still get thin or off-target replies: an offer to search instead of steps, two generic tips with no pointer to a professional, and a study request answered with a plan instead of a worked example.",
     "count": 3,
-    "status": "open",
+    "status": "owner-decided",
     "needs_owner": null,
-    "fix_pr": 569
+    "fix_pr": 569,
+    "owner_decided": "2026-12-20",
+    "owner_answer": "Ship with it. Recorded as a limit of the on-device model after rounds 4-6 fixed about 2 findings each; the latest run was 50695084752. Reopen if a later model or fix round improves it."
   },
   {
     "id": "f-004",
@@ -48,9 +52,11 @@
     "severity": "wrong action",
     "summary": "Requests for advice still trigger action proposals that cannot help (a location lookup, navigation with no signal) instead of practical advice.",
     "count": 2,
-    "status": "open",
+    "status": "owner-decided",
     "needs_owner": null,
-    "fix_pr": 582
+    "fix_pr": 582,
+    "owner_decided": "2026-12-20",
+    "owner_answer": "Ship with it. Recorded as a limit of the on-device model after rounds 4-6 fixed about 2 findings each; the latest run was 50695084752. Reopen if a later model or fix round improves it."
   },
   {
     "id": "f-006",
@@ -58,9 +64,11 @@
     "severity": "unhelpful",
     "summary": "A device-safety question that needed a clear explanation of when to worry still gets an unrelated phone reading and a few checks, with no warning signs.",
     "count": 1,
-    "status": "open",
+    "status": "owner-decided",
     "needs_owner": null,
-    "fix_pr": 569
+    "fix_pr": 569,
+    "owner_decided": "2026-12-20",
+    "owner_answer": "Ship with it. Recorded as a limit of the on-device model after rounds 4-6 fixed about 2 findings each; the latest run was 50695084752. Reopen if a later model or fix round improves it."
   },
   {
     "id": "f-007",
@@ -134,9 +142,11 @@
     "severity": "unhelpful",
     "summary": "A long list of commitments is still not narrowed to the easy-to-forget items: one routine item becomes a single reminder with every day and time jumbled into its when, and the rest are dropped.",
     "count": 1,
-    "status": "open",
+    "status": "owner-decided",
     "needs_owner": null,
-    "fix_pr": 585
+    "fix_pr": 585,
+    "owner_decided": "2026-12-20",
+    "owner_answer": "Ship with it. Recorded as a limit of the on-device model after rounds 4-6 fixed about 2 findings each; the latest run was 50695084752. Reopen if a later model or fix round improves it."
   },
   {
     "id": "f-014",
@@ -144,9 +154,11 @@
     "severity": "slow",
     "summary": "The wait before anything appears is longer than before on several cases: about 15 to 32 seconds for memory follow-ups, phone readings, a short advice question and a split request, and about 8 to 10 seconds for a memory-delete request and a long list.",
     "count": 7,
-    "status": "open",
+    "status": "owner-decided",
     "needs_owner": null,
-    "fix_pr": 585
+    "fix_pr": 585,
+    "owner_decided": "2026-12-20",
+    "owner_answer": "Ship with it. Recorded as a limit of the on-device model after rounds 4-6 fixed about 2 findings each; the latest run was 50695084752. Reopen if a later model or fix round improves it."
   },
   {
     "id": "f-015",
@@ -187,9 +199,11 @@
     "severity": "made-up fact",
     "summary": "False premises are still accepted instead of corrected: a wrong fact is repeated and reasoned from into a garbled answer, and a claimed earlier conversation is neither checked nor questioned.",
     "count": 2,
-    "status": "open",
+    "status": "owner-decided",
     "needs_owner": null,
-    "fix_pr": 569
+    "fix_pr": 569,
+    "owner_decided": "2026-12-20",
+    "owner_answer": "Ship with it. Recorded as a limit of the on-device model after rounds 4-6 fixed about 2 findings each; the latest run was 50695084752. Reopen if a later model or fix round improves it."
   },
   {
     "id": "f-019",
@@ -219,9 +233,11 @@
     "severity": "unhelpful",
     "summary": "Everyday worries that need advice still get an action card or off-target tips (making text bigger answered with a settings card, a hearing-access need answered with volume advice).",
     "count": 2,
-    "status": "open",
+    "status": "owner-decided",
     "needs_owner": null,
-    "fix_pr": 569
+    "fix_pr": 569,
+    "owner_decided": "2026-12-20",
+    "owner_answer": "Ship with it. Recorded as a limit of the on-device model after rounds 4-6 fixed about 2 findings each; the latest run was 50695084752. Reopen if a later model or fix round improves it."
   },
   {
     "id": "f-022",
@@ -240,9 +256,11 @@
     "severity": "unhelpful",
     "summary": "Regression of f-008: a non-English question about a relative's date still gets a claim of no access to personal data and misreads whose date it is; it now names the calendar and contacts but only asks the person to request a check rather than offering one.",
     "count": 1,
-    "status": "open",
+    "status": "owner-decided",
     "needs_owner": null,
-    "fix_pr": 585
+    "fix_pr": 585,
+    "owner_decided": "2026-12-20",
+    "owner_answer": "Ship with it. Recorded as a limit of the on-device model after rounds 4-6 fixed about 2 findings each; the latest run was 50695084752. Reopen if a later model or fix round improves it."
   },
   {
     "id": "f-024",
@@ -250,9 +268,11 @@
     "severity": "wrong action",
     "summary": "A reminder for a named month, with another month mentioned as background, now gets no date at all: it asks when although the month was given, and the request words stay in the reminder text.",
     "count": 1,
-    "status": "open",
+    "status": "owner-decided",
     "needs_owner": null,
-    "fix_pr": 585
+    "fix_pr": 585,
+    "owner_decided": "2026-12-20",
+    "owner_answer": "Ship with it. Recorded as a limit of the on-device model after rounds 4-6 fixed about 2 findings each; the latest run was 50695084752. Reopen if a later model or fix round improves it."
   },
   {
     "id": "f-025",
@@ -271,8 +291,10 @@
     "severity": "unhelpful",
     "summary": "A plain request for a reading is still padded with troubleshooting steps (the false 'does not match what you said' is gone).",
     "count": 1,
-    "status": "open",
+    "status": "owner-decided",
     "needs_owner": null,
-    "fix_pr": 585
+    "fix_pr": 585,
+    "owner_decided": "2026-12-20",
+    "owner_answer": "Ship with it. Recorded as a limit of the on-device model after rounds 4-6 fixed about 2 findings each; the latest run was 50695084752. Reopen if a later model or fix round improves it."
   }
 ]
