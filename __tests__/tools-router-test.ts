@@ -764,6 +764,26 @@ describe('running a tool', () => {
     expect(found?.kind).toBe('plan');
   });
 
+  it('a number I told it to remember answers first, before the contacts card (phone, 20 Dec)', async () => {
+    const { savedFacts } = jest.requireMock('@/memory/store') as { savedFacts: jest.Mock };
+    savedFacts.mockResolvedValueOnce([
+      { id: 3, text: 'the chimney sweep is Odile, 06 12 34 56 78', status: 'saved' },
+    ]);
+    jest.mocked(gateTool).mockClear();
+    const r = await runTool(
+      'contact_number',
+      { name: 'chimney sweep' },
+      'quel est le numéro du ramoneur ?',
+      quiet,
+      NOW,
+    );
+    expect(r).toEqual({
+      kind: 'answer',
+      data: 'What I was told to remember:\nthe chimney sweep is Odile, 06 12 34 56 78\n',
+    });
+    expect(gateTool).not.toHaveBeenCalled();
+  });
+
   it("a shared contact's number goes into the text", async () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Done.' } as never);
     jest

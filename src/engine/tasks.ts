@@ -64,6 +64,8 @@ export type TaskHost = {
   width: () => number | Promise<number>;
   /** Cards asked for so far (continue-request.ts). */
   cards: () => number;
+  /** Approval cards shown so far (approvals.ts): a step that waited on one is not timed. */
+  approvals?: () => number;
   /** The draft with this id still waits for the user's tap. */
   draftOpen: (id: string) => boolean;
   /** Called when any draft changes (sent, cancelled); returns how to stop listening. */
@@ -566,6 +568,7 @@ async function runTask(id: string): Promise<void> {
       for (;;) {
         await stepAcquire();
         const s0 = clock();
+        const tapsThen = h.cards() + (h.approvals?.() ?? 0);
         const run: Running = { tool: step.tool, s0, aborts, aborted: false };
         active.add(run);
         setTaskContext({ id, name: cur().name });
@@ -576,7 +579,8 @@ async function runTask(id: string): Promise<void> {
             continue;
           }
           // A step that goes through items is timed per item, so the estimate scales with them.
-          record(step.tool, clock() - s0);
+          // Not when a card waited for a tap in it: the wait is the person's, not the tool's.
+          if (h.cards() + (h.approvals?.() ?? 0) === tapsThen) record(step.tool, clock() - s0);
           console.log(`[task] step ${input.n}.${input.at} (${step.tool}) in ${clock() - s0} ms`);
           return r;
         } catch (e) {

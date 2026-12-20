@@ -156,3 +156,38 @@ export function memoryContext(
   ];
   return lines.length ? `${NOTES_HEADER}\n${lines.join('\n')}\n\n` : '';
 }
+
+/** The words of a text in any script, lower-cased, of more than two letters. */
+const anyWords = (s: string) =>
+  new Set(
+    s
+      .toLocaleLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((w) => [...w].length > 2),
+  );
+
+/** A phone number (six digits or more, spaces, dashes and brackets between them) or an email. */
+const CONTACT_DETAIL = /(?:\+?\d[\d ()-]{4,}\d)|\S@\S/u;
+
+/**
+ * The saved facts that give a phone number or an email for [subject] (a name or a role, as the
+ * contact tool's argument says it): they share a word with it and hold a number of six digits or
+ * more, or an email. A number the person told Sidekick to remember ("the locksmith is …, 01632
+ * …") is theirs to be answered from before the contacts are read or asked for: the contact tool
+ * showed its Allow card first and the fact was never looked at (phone, 20 Dec, #518). Any script;
+ * the words of the subject, never a word list.
+ */
+export function factsWithDetailFor(facts: string[], subject: string): string[] {
+  // The subject's own words, not the short ones beside them ("the" in "the dentist"): those as
+  // long as its longest word, up to four letters (a three-letter name alone still counts).
+  const all = [...anyWords(subject)];
+  const longest = Math.max(0, ...all.map((w) => [...w].length));
+  const want = new Set(all.filter((w) => [...w].length >= Math.min(4, longest)));
+  if (!want.size) return [];
+  return facts.filter((f) => {
+    const m = CONTACT_DETAIL.exec(f);
+    if (!m) return false;
+    if (!m[0].includes('@') && m[0].replace(/\D/g, '').length < 6) return false;
+    return [...anyWords(f)].some((w) => want.has(w));
+  });
+}

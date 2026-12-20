@@ -116,6 +116,7 @@ import {
   replacePrompt,
 } from '@/memory/fact-extraction';
 import { countMoments, listSpeakers, replaceFacts, savedFacts, saveFact } from '@/memory/store';
+import { factsWithDetailFor } from './prompt-budget';
 import type { ResultCard } from './cards';
 import {
   calculateCard,
@@ -492,6 +493,21 @@ export async function runTool(
     // A person named neither in the request nor in the chat is asked about, also when a contact
     // has that name (phone, 15 Dec: "Which Sam…?" for a message to "him" with nothing before it).
     if (first && 'who' in first) return { kind: 'reply', text: ASK_WHO };
+  }
+  // A number the person told Sidekick to remember answers first, with no card: the contacts are
+  // another app's data, the saved fact is theirs (phone, 20 Dec, #518).
+  if (!ctx.routine && name === 'contact_number' && str(a.name).trim()) {
+    const told = await Promise.resolve()
+      .then(() => savedFacts())
+      .then((f) =>
+        factsWithDetailFor(
+          f.filter((x) => x.status === 'saved').map((x) => x.text),
+          str(a.name),
+        ),
+      )
+      .catch(() => [] as string[]);
+    if (told.length)
+      return { kind: 'answer', data: `What I was told to remember:\n${told.join('\n')}\n` };
   }
   // The one approval gate: every tool call passes it before its handler runs (approvals.ts).
   const gate =

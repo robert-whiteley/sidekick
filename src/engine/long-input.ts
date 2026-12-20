@@ -17,8 +17,12 @@ export const SUMMARY_ITEMS = 5;
 
 /** A list of this many items or more is read as a long message too, below LONG_INPUT_CHARS. */
 export const LIST_ITEMS = 8;
-/** The fewest characters such a list has (eight one-word lines are not a long message). */
-export const LIST_MIN_CHARS = 300;
+/**
+ * The fewest characters such a list has (eight one-word lines are not a long message). Ten short
+ * jobs typed on one line, with a question about them, are about 200: at 300 they were sorted as a
+ * to-do card and the question was never answered (phone, 20 Dec).
+ */
+export const LIST_MIN_CHARS = 160;
 
 /** The longest a comma-separated part may be, on average, to be a list's item, not a clause. */
 export const LIST_ITEM_CHARS = 45;

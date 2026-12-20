@@ -83,7 +83,7 @@ import type {
 } from '@/integrations/types';
 import type { MessageThread } from '@/integrations/native';
 import { answerCalls, lastCaller } from '@/integrations/calllog';
-import { answerTexts, readMessageSources } from '@/integrations/sms';
+import { answerTexts, readMessageSources, textsSince } from '@/integrations/sms';
 import type { TelephonyAsk } from '@/integrations/sms-logic';
 import type * as Sources from '@/memory/sources';
 import { needAccess, needContacts } from './access';
@@ -576,6 +576,8 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
           since: intent.since,
           offRecord: !!intent.offRecord,
           live: messageThreads(false),
+          // Texts too, when they can be read: "did anyone write to me?" is both (sms.ts).
+          texts: (from) => textsSince(from),
         }),
       };
     }

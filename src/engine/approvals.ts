@@ -99,6 +99,12 @@ export type ApprovalCard = {
   no: string;
   at: number;
 };
+/**
+ * How many approval cards have been shown, for timings that must leave out a person's tap: a read
+ * whose Allow card waited counted the wait as the tool's own time, so the texts read measured
+ * slow and went to a background task (phone, 20 Dec).
+ */
+export const approvalsAsked = () => seq;
 /** The latest card waiting for a tap, and how to settle it without one. */
 let shown: (ApprovalCard & { key: string; settle: (d: Decision) => void }) | null = null;
 /** A card taken away because the person wrote again, read by the next message's card pass. */
@@ -227,11 +233,8 @@ export function wouldAsk(
   );
 }
 
-/** How many approval cards have been shown so far (for [withdrawApprovalSince]). */
-export const approvalsShown = (): number => seq;
-
 /**
- * Takes back the card waiting for a tap, if it was shown after [since] (approvalsShown) and no
+ * Takes back the card waiting for a tap, if it was shown after [since] (approvalsAsked) and no
  * tap has settled it: nothing is done, as when it expires. The check the card waited beside said
  * the message did not ask for it (assistant.ts). True when a card was taken back.
  */

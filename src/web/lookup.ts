@@ -33,6 +33,7 @@ import {
   FULL_READS,
   holdBack,
   LOOKUP_HINT,
+  LOOKUP_OFF_HINT,
   LOOKUP_OFF_REPLY,
   requestsLookup,
   searchAgainWords,
@@ -657,6 +658,13 @@ export async function askWithLookup<T extends Asked>(
       `[lookup] the model was not sure: ${deps.enabled() ? 'looking it up' : local ? 'reading the packs' : 'Online is off'}`,
     );
     if (!canLook) {
+      // Nothing to look in: asked once more, told so, and what it can answer is answered (an
+      // idea, advice); only a fact it can't give is said to need the internet.
+      const again = await ask(build(LOOKUP_OFF_HINT), holdBack(onText, ['LOOKUP']), {
+        undoable: true,
+      });
+      if (again.text.trim() && !requestsLookup(again.text)) return { ...again, web: [] };
+      deps.undoLast?.();
       onText(LOOKUP_OFF_REPLY);
       return { ...first, text: LOOKUP_OFF_REPLY, web: [], offAsked: true };
     }

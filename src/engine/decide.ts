@@ -46,6 +46,7 @@ import {
   REPLY_SYSTEM,
   replyPrompt,
   saysSeveral,
+  tapYesFits,
   SORTER_WORDS,
   TURN_TOOLS,
   type Decision,
@@ -482,7 +483,10 @@ export async function decideRequest(
   // as if no card waited, so it never confirms the card. Asked only after the sorter picked card,
   // "Ja, lösch es" never got there (the sorter said delete_event, decide bench, 2 Dec).
   if (opts.card && cardReplyFits(question)) {
-    const said = await cardAnswer(question, opts.card, side).catch(() => null);
+    const read = await cardAnswer(question, opts.card, side).catch(() => null);
+    // A yes in words never allows a tap-only card: a longer reply read as its yes is sorted as
+    // the new request it is (tapYesFits), and the card lapses as for any other request.
+    const said = read === 'yes' && opts.card.tapOnly && !tapYesFits(question) ? null : read;
     if (said) {
       return {
         decision: { kind: 'do', tool: 'card', args: { do: said } },
