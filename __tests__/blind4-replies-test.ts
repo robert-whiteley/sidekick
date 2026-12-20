@@ -6,7 +6,7 @@
  * cases show the lines the check really reads; a list typed on one line with commas; the warning
  * for a read of the phone's own state.
  */
-import { ADVICE_NOTE, HOWTO_NOTE, PERSONAL_NOTE, WARN_NOTE } from '@/engine/care-logic';
+import { ADVICE_NOTE, PERSONAL_NOTE, WARN_NOTE } from '@/engine/care-logic';
 import { ASKED_SYSTEM, pickedLine } from '@/engine/decide-logic';
 import { detectLanguage } from '@/engine/language-logic';
 import { isLongInput, listItems, longInputLine } from '@/engine/long-input';
@@ -39,21 +39,20 @@ const { decideRequest } = require('@/engine/decide') as typeof import('@/engine/
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 describe('the advice note (f-020, f-003)', () => {
-  it('names a cause only for something gone wrong; a how-to has none', () => {
-    expect(ADVICE_NOTE).toMatch(
-      /^Something of theirs has gone wrong\. Start with the most likely cause/,
-    );
-    expect(HOWTO_NOTE).not.toMatch(/cause/);
+  it("answers in the question's own terms; why something broke only for a breakdown", () => {
+    expect(ADVICE_NOTE).toMatch(/^This asks for practical help\. Answer what was asked directly/);
+    expect(ADVICE_NOTE).toMatch(/only for something broken, why it broke comes first/);
+    // The words the replies turned into a troubleshooting template are gone.
+    expect(ADVICE_NOTE).not.toMatch(/most likely cause/);
     // No "if" sentence for the model to write out.
     expect(ADVICE_NOTE).not.toMatch(/\bIf\b/);
-    expect(HOWTO_NOTE).not.toMatch(/\bIf\b/);
   });
   it('still asks for steps and a worked example, and numbers only when sure', () => {
-    expect(ADVICE_NOTE).toMatch(/numbered checks and fixes/);
-    expect(HOWTO_NOTE).toMatch(/numbered steps or options/);
-    expect(HOWTO_NOTE).toMatch(/For how something works or how much, add one short worked example/);
+    expect(ADVICE_NOTE).toMatch(/numbered steps or options/);
+    expect(ADVICE_NOTE).toMatch(
+      /For how something works or how much, add one short worked example/,
+    );
     expect(ADVICE_NOTE).toMatch(/only when you are sure/);
-    expect(HOWTO_NOTE).toMatch(/only when you are sure/);
   });
 });
 

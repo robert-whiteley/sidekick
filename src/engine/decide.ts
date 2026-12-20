@@ -595,16 +595,16 @@ export async function decideRequest(
     !isLongInput(question)
   ) {
     const look = await secondLook(question, opts.previous?.q).catch(() => null);
-    if (look === 'warn' || look === 'premise') {
-      r.decision = { ...r.decision, care: look };
-      r.reply = `${r.reply} > ${look}`;
-    } else if ((look === 'advice' || look === 'howto') && r.decision.kind === 'lookup') {
+    if (look === 'warn') {
+      r.decision = { ...r.decision, care: 'warn' };
+      r.reply = `${r.reply} > warn`;
+    } else if (look === 'advice' && r.decision.kind === 'lookup') {
       // Practical help sent to a lookup keeps its route and gets the note that shapes the answer:
       // with Online off the answer is written on the phone, and without the note it offered a
       // search in place of the steps (blind round 14 Dec, f-003, open after #569).
-      r.decision = { ...r.decision, care: look };
-      r.reply = `${r.reply} > ${look}`;
-    } else if ((look === 'advice' || look === 'howto') && r.decision.kind === 'do') {
+      r.decision = { ...r.decision, care: 'advice' };
+      r.reply = `${r.reply} > advice`;
+    } else if (look === 'advice' && r.decision.kind === 'do') {
       // A problem asked about with a read of the phone's state: the reading, then whether it fits
       // what was said, the causes and the checks (blind round 14 Dec, f-022: only the reading or a
       // one-line tip came back).
@@ -639,11 +639,7 @@ export async function decideRequest(
       r.decision = { kind: 'answer', care: look };
       r.reply = `${r.reply} > ${look}`;
     } else if (
-      (look === 'warn' ||
-        look === 'premise' ||
-        look === 'advice' ||
-        look === 'howto' ||
-        look === 'personal') &&
+      (look === 'warn' || look === 'advice' || look === 'personal') &&
       !isLongInput(question)
     ) {
       // A note for the answer (care-logic.ts): warn or correct first, the concrete steps of an

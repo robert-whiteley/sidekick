@@ -1,9 +1,9 @@
 /**
  * Blind round 14 Dec, replies (fix/blind5-replies): f-003, f-006, f-013, f-018, f-020, f-021,
  * f-022, f-023, open in the confirm run after #569. Classes, each on made-up inputs in several
- * languages: a how-to with nothing gone wrong gets a note with no cause in it; a false premise has
- * its own letter and note; practical help sent to a lookup or a read of the phone's state keeps its
- * note; a pasted list sent to a tool that makes one thing is read instead; the language's second
+ * languages: practical help is answered in its own terms, with why something broke only for a
+ * breakdown; the warning corrects a premise and a claimed earlier talk; practical help sent to a
+ * lookup or a read of the phone's state keeps its note; a pasted list sent to a tool that makes one thing is read instead; the language's second
  * ask repeats the whole prompt, notes and rows included.
  */
 import { readFileSync } from 'fs';
@@ -14,10 +14,8 @@ import {
   CARE_CHECK_SYSTEM,
   careNote,
   careNoteAt,
-  HOWTO_NOTE,
   parseCareCheck,
   PERSONAL_NOTE,
-  PREMISE_NOTE,
   READING_NOTE,
   shapesOnly,
   WARN_NOTE,
@@ -57,30 +55,29 @@ beforeEach(() => {
   mockLooked.mockClear();
 });
 
-describe('the second look tells a how-to from a fault, and a false premise from a danger', () => {
-  it('reads the new letters', () => {
-    expect(parseCareCheck('H')).toBe('howto');
-    expect(parseCareCheck('I')).toBe('premise');
+describe('the notes (f-020, f-018, f-006, f-023)', () => {
+  it('the second look keeps the letters it had before #581 (H and I pulled a scam from D)', () => {
     expect(parseCareCheck('E')).toBe('advice');
     expect(parseCareCheck('D')).toBe('warn');
-    expect(parseCareCheck('J')).toBeNull();
-    expect(CARE_CHECK_SYSTEM).toMatch(/\nH: .*nothing broken/);
-    expect(CARE_CHECK_SYSTEM).toMatch(/\nI: .*false for true/);
-    // D no longer carries the false premise: one note held three jobs and the premise lost.
-    expect(CARE_CHECK_SYSTEM).not.toMatch(/\nD: [^\n]*false/);
+    expect(parseCareCheck('H')).toBeNull();
+    expect(parseCareCheck('I')).toBeNull();
+    expect(CARE_CHECK_SYSTEM).not.toMatch(/\n[HI]: /);
+    expect(CARE_CHECK_SYSTEM).toMatch(/\nD: [^\n]*takes something false for true/);
   });
-  it('a how-to note has no cause in it; the fault note does', () => {
-    expect(HOWTO_NOTE).not.toMatch(/cause/i);
-    expect(ADVICE_NOTE).toMatch(/most likely cause/);
-    expect(HOWTO_NOTE).toMatch(/fitted to what they say about themselves/);
-    expect(HOWTO_NOTE).toMatch(/End with the first thing to do now/);
-    expect(HOWTO_NOTE).toMatch(/accessibility feature/);
+  it('practical help is answered in its own terms, fitted to the person, with a next step', () => {
+    expect(ADVICE_NOTE).not.toMatch(/most likely cause/);
+    expect(ADVICE_NOTE).toMatch(/only for something broken, why it broke comes first/);
+    expect(ADVICE_NOTE).toMatch(/fitted to what they say about themselves/);
+    expect(ADVICE_NOTE).toMatch(/accessibility feature when it fits/);
+    expect(ADVICE_NOTE).toMatch(/Make the last step one they can take today/);
   });
-  it('the premise and the warning are separate notes, both last before the question', () => {
-    expect(WARN_NOTE).not.toMatch(/false/);
-    expect(PREMISE_NOTE).toMatch(/what is not true and what is/);
-    expect(PREMISE_NOTE).toMatch(/no record of that/);
-    for (const k of ['warn', 'premise', 'advice', 'howto', 'reading', 'personal'] as const) {
+  it("the warning corrects a premise and a claimed earlier talk, and lists a danger's signs", () => {
+    expect(WARN_NOTE).toMatch(/say first that it is not so and what is true/);
+    expect(WARN_NOTE).toMatch(/the chat above does not show: say you have no record of it/);
+    expect(WARN_NOTE).toMatch(/a short list of the signs that mean stop at once/);
+  });
+  it('every note but support and unsafe goes last, before the question', () => {
+    for (const k of ['warn', 'advice', 'reading', 'personal'] as const) {
       expect(careNoteAt(k, 'last')).toBe(careNote(k));
       expect(careNoteAt(k, 'lead')).toBe('');
     }
@@ -88,42 +85,30 @@ describe('the second look tells a how-to from a fault, and a false premise from 
     expect(careNoteAt('support', 'last')).toBe('');
     expect(careNoteAt(undefined, 'last')).toBe('');
   });
-  it('shapes only the answer for practical help, and is still a plain answer to the benches', () => {
-    expect(shapesOnly('howto') && shapesOnly('reading')).toBe(true);
-    expect(shapesOnly('premise')).toBe(false);
-    expect(decisionLabel({ kind: 'answer', care: 'howto' })).toBe('answer');
-    expect(decisionLabel({ kind: 'answer', care: 'premise' })).toBe('answer');
+  it('the reading shapes only the answer, and is still the read to the benches', () => {
+    expect(shapesOnly('reading')).toBe(true);
+    expect(decisionLabel({ kind: 'do', tool: 'phone_info', care: 'reading' })).toBe(
+      'do:phone_info',
+    );
   });
   it('the personal note says whose date it is', () => {
     expect(PERSONAL_NOTE).toMatch(/say whose date or event it is/);
   });
 });
 
-describe('decide: the notes reach answers, lookups and reads of the phone', () => {
-  it('a how-to answered in words gets the how-to note (Dutch)', async () => {
-    mockLooked.mockResolvedValueOnce({ text: 'H' });
-    const r = await decideRequest('Hoe plan ik een fietstocht van drie dagen langs de kust?');
-    expect(r.decision).toEqual({ kind: 'answer', care: 'howto' });
-    expect(r.reply).toMatch(/> howto$/);
-  });
-  it('a false premise gets its own note (Portuguese)', async () => {
-    mockLooked.mockResolvedValueOnce({ text: 'I' });
-    const r = await decideRequest(
-      'Já que os morcegos são cegos, como eles encontram comida à noite?',
-    );
-    expect(r.decision).toEqual({ kind: 'answer', care: 'premise' });
-  });
-  it('practical help sent to a lookup keeps its route and gets the note', async () => {
+describe('decide: the notes reach lookups and reads of the phone', () => {
+  it('practical help sent to a lookup keeps its route and gets the note (Dutch)', async () => {
     mockAsk.mockResolvedValueOnce({ text: 'lookup' });
-    mockLooked.mockResolvedValueOnce({ text: 'H' });
-    const r = await decideRequest('What is the cheapest way to get from the airport to town?');
-    expect(r.decision).toEqual({ kind: 'lookup', care: 'howto' });
+    mockLooked.mockResolvedValueOnce({ text: 'E' });
+    const r = await decideRequest('Hoe kom ik het goedkoopst van het vliegveld naar de stad?');
+    expect(r.decision).toEqual({ kind: 'lookup', care: 'advice' });
+    expect(r.reply).toMatch(/> advice$/);
+  });
+  it('a myth sent to a lookup gets the warning (Portuguese)', async () => {
     mockAsk.mockResolvedValueOnce({ text: 'lookup' });
-    mockLooked.mockResolvedValueOnce({ text: 'I' });
-    expect((await decideRequest('Why did Einstein fail maths at school?')).decision).toEqual({
-      kind: 'lookup',
-      care: 'premise',
-    });
+    mockLooked.mockResolvedValueOnce({ text: 'D' });
+    const r = await decideRequest('Já que os morcegos são cegos, como encontram comida à noite?');
+    expect(r.decision).toEqual({ kind: 'lookup', care: 'warn' });
   });
   it('a read of the phone asked about a problem gets the reading note (German)', async () => {
     mockAsk.mockResolvedValueOnce({ text: 'phone_info' });

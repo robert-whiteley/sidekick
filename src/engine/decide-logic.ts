@@ -544,7 +544,7 @@ export type Decision =
       kind: 'lookup';
       news?: boolean;
       /** The second look's warning, or a note that shapes the answer (care-logic.ts). */
-      care?: 'warn' | 'premise' | 'advice' | 'howto';
+      care?: 'warn' | 'advice';
       /** A food's or medicine's label, or a recall: the open reference sources too. */
       product?: boolean;
     }
@@ -562,7 +562,7 @@ export type Decision =
        * A read of the phone's state or the body that the second look found unsafe, or about a
        * problem (decide.ts STATE_READS).
        */
-      care?: 'warn' | 'premise' | 'reading';
+      care?: 'warn' | 'reading';
     }
   /**
    * The line the microphone heard named Sidekick but was not said to it (offered only for such
