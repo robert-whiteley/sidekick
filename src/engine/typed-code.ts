@@ -1,0 +1,28 @@
+/**
+ * A product code typed in a request (Open Food Facts by barcode, reference-logic.ts): looked up,
+ * not scanned or answered from memory. Pure; tested in __tests__/phone-1220-sources-test.ts.
+ */
+import type { Decision } from './decide-logic';
+import { productCodeIn } from '@/web/reference-logic';
+
+/**
+ * The tools that read a picture or the camera: a product code typed in the request needs none of
+ * them (the code itself is looked up).
+ */
+const PICTURE_TOOLS = new Set(['scan', 'look_now', 'look', 'last_photo', 'lens_search', 'camera']);
+
+/**
+ * A valid product code typed in the request, with no photo sent: a product lookup (Open Food Facts
+ * by barcode, reference-logic.ts), whatever the sorter made of it, unless it chose an action that
+ * takes the number itself or said the request can't be done. The sorter read a typed code as a
+ * scan, a look at the camera or a plain answer, and the answer then asked for a picture of the
+ * barcode (Pixel 5, 15 and 20 Dec). The code is checked by its check digit, never by words.
+ */
+export function typedProductCode(d: Decision, question: string, photo = false): Decision {
+  if (photo || !productCodeIn(question)) return d;
+  if (d.kind === 'lookup') return d.news ? d : { ...d, product: true };
+  if (d.kind === 'answer')
+    return d.cannot || d.memory || d.care ? d : { kind: 'lookup', product: true };
+  if (d.kind === 'do' && PICTURE_TOOLS.has(d.tool)) return { kind: 'lookup', product: true };
+  return d;
+}

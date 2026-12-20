@@ -156,8 +156,8 @@ describe('which questions ask an open reference source', () => {
     }
     expect(urls[0]).toContain('search_terms=nutella');
     expect(urls[1]).toContain('/api/v2/product/3017624010701.json');
-    expect(urls[2]).toContain('openfda.brand_name:%22ibuprofen%22');
-    expect(urls[3]).toContain('product_description:%22peanut+butter%22');
+    expect(urls[2]).toContain('openfda.brand_name:ibuprofen+openfda.generic_name:ibuprofen');
+    expect(urls[3]).toContain('product_description:peanut+product_description:butter');
     expect(urls[3]).toContain('/food/enforcement.json');
     expect(urls[4]).toContain('/drug/enforcement.json');
   });

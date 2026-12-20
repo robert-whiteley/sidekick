@@ -135,21 +135,55 @@ function productUrl(code: string): string {
   return `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=${FOOD_FIELDS}`;
 }
 
-/** openFDA's search syntax: a quoted phrase, spaces as +. */
-const phrase = (words: string) => `%22${encodeURIComponent(words).replace(/%20/g, '+')}%22`;
+/**
+ * The words openFDA is searched for: the subject words without numbers (a year or an amount
+ * matches no name), at most four. Each is searched on its own (OR) and the replies come back by
+ * relevance, so a word that is in no name (an extra word the search pass wrote) never empties
+ * the reply, as one quoted phrase of all the words did ("no openFDA source" for a medicine's side
+ * effects and for a food recall: Pixel 5, 20 Dec). Which reply fits is then counted on the phone
+ * (fdaTerms in fdaHits).
+ */
+export function fdaTerms(words: string): string[] {
+  return [
+    ...new Set(
+      words
+        .split(/\s+/)
+        .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+        .filter((w) => w.length >= 2 && !/^\p{N}+$/u.test(w)),
+    ),
+  ].slice(0, 4);
+}
+
+/** How many of [terms] are in [text] (case folded). */
+export function fdaHits(text: string, terms: string[]): number {
+  const t = text.toLowerCase();
+  return terms.filter((w) => t.includes(w.toLowerCase())).length;
+}
+
+/** openFDA's search: each term in each field, any of them (+ is OR), as the API reads it. */
+function anyOf(fields: string[], words: string): string {
+  const terms = fdaTerms(words);
+  return fields
+    .flatMap((f) => terms.map((w) => `${f}:${encodeURIComponent(w).replace(/%20/g, '+')}`))
+    .join('+');
+}
+
+/** Labels read per search: the one that names the most of the words is kept (namedLabel). */
+const LABELS_READ = 3;
+/** Recall reports read per search: the ones that name the most of the words are kept. */
+const RECALLS_READ = 20;
 
 function labelUrl(words: string): string {
-  const w = phrase(words);
   return (
-    `https://api.fda.gov/drug/label.json?search=openfda.brand_name:${w}+openfda.generic_name:${w}` +
-    '&limit=1'
+    `https://api.fda.gov/drug/label.json?search=${anyOf(['openfda.brand_name', 'openfda.generic_name'], words)}` +
+    `&limit=${LABELS_READ}`
   );
 }
 
 function recallUrl(kind: 'food' | 'drug', words: string): string {
   return (
-    `https://api.fda.gov/${kind}/enforcement.json?search=product_description:${phrase(words)}` +
-    '&sort=report_date:desc&limit=3'
+    `https://api.fda.gov/${kind}/enforcement.json?search=${anyOf(['product_description'], words)}` +
+    `&limit=${RECALLS_READ}`
   );
 }
 
@@ -186,7 +220,7 @@ export const FDA_LICENCE = 'Public domain (US FDA, CC0)';
  * Each is marked as a record, so it is kept whole and first (lookup.ts readPages).
  */
 export function parseReference(ask: ReferenceAsk, replies: unknown[]): WebSource[] {
-  const label = () => namedLabel(obj(arr(obj(replies[0]).results)[0]), ask);
+  const label = () => namedLabel(arr(obj(replies[0]).results).map(obj), ask);
   const found = (() => {
     switch (ask.kind) {
       case 'barcode': {
@@ -212,13 +246,27 @@ export function parseReference(ask: ReferenceAsk, replies: unknown[]): WebSource
 
 const recallRows = (replies: unknown[]) => replies.flatMap((r) => arr(obj(r).results).map(obj));
 
-/** A label only when its brand or generic name holds the first word asked about. */
-function namedLabel(label: Json, ask: ReferenceAsk): WebSource | null {
+/**
+ * Of the labels found, the one whose brand or generic name holds the most of the words asked
+ * about (the first of equals: openFDA's own order is by relevance); none when no name holds any.
+ */
+function namedLabel(labels: Json[], ask: ReferenceAsk): WebSource | null {
   if (!('words' in ask)) return null;
-  const fda = obj(label.openfda);
-  const names = [...arr(fda.brand_name), ...arr(fda.generic_name)].map(str).join(' ');
-  const key = ask.words.split(' ')[0];
-  return names.toLowerCase().includes(key) ? labelSource(label) : null;
+  const terms = fdaTerms(ask.words);
+  const hits = (label: Json) => {
+    const fda = obj(label.openfda);
+    return fdaHits([...arr(fda.brand_name), ...arr(fda.generic_name)].map(str).join(' '), terms);
+  };
+  // A stable sort keeps openFDA's relevance order among labels that name as many words.
+  const ranked = labels
+    .map((label) => ({ label, n: hits(label) }))
+    .filter((x) => x.n > 0)
+    .sort((x, y) => y.n - x.n);
+  for (const { label } of ranked) {
+    const s = labelSource(label);
+    if (s) return s;
+  }
+  return null;
 }
 
 const name = (p: Json) => str(p.product_name_en) || str(p.product_name);
@@ -361,8 +409,16 @@ const day = (yyyymmdd: string) =>
 
 /** US recalls of food or medicines whose description names the thing, newest first (three). */
 export function recallSource(list: Json[], words: string): WebSource | null {
-  const rows = list
-    .filter((r) => str(r.product_description) && str(r.reason_for_recall))
+  // Only the reports that name the most of the words asked about: searched word by word, a report
+  // of another product sharing one word ("butter" for peanut butter) is left out when better ones
+  // name more of them, and a report needs at least two words when two or more were asked.
+  const terms = fdaTerms(words);
+  const named = list.filter((r) => str(r.product_description) && str(r.reason_for_recall));
+  const hits = (r: Json) => fdaHits(str(r.product_description), terms);
+  const most = Math.max(0, ...named.map(hits));
+  if (terms.length && most < Math.min(2, terms.length)) return null;
+  const rows = named
+    .filter((r) => !terms.length || hits(r) === most)
     .map((r) => ({
       date: day(str(r.recall_initiation_date)) || day(str(r.report_date)),
       firm: str(r.recalling_firm),

@@ -392,6 +392,31 @@ export function webContext(sources: WebSource[], today: Date, again = false): st
   );
 }
 
+/** Whether [text] cites at least one of [count] numbered sources ("[2]", "[1, 3]"). */
+export function citesSources(text: string, count: number): boolean {
+  for (const m of text.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g))
+    if (m[1].split(',').some((n) => Number(n) >= 1 && Number(n) <= count)) return true;
+  return false;
+}
+
+/**
+ * Said with the news sources when the first answer used none of them: they were found just now
+ * for this question, so the answer comes from them.
+ */
+export const NEWS_FROM_SOURCES =
+  'These sources are news reports found online just now for this question. Answer from them, ' +
+  'with the number of each source you use in brackets. Never say you cannot get the news or ' +
+  'have no access to it: the news is above.\n';
+
+/**
+ * The news found, as the answer to a request for the news with no topic when the model would
+ * not answer from it: each headline with its source number, in the headlines' own words (no
+ * sentence of the app's around them).
+ */
+export function headlineList(sources: WebSource[]): string {
+  return sources.map((s, i) => `- ${s.title} [${i + 1}]`).join('\n');
+}
+
 /** The model's "one more search" reply (webContext with again): its words, or null. */
 export function searchAgainWords(text: string, knownNames: string[]): string | null {
   // The small model often writes a sentence first ("I do not have it. SEARCH Kanji 2021"): the
@@ -438,6 +463,17 @@ export const LOOKUP_OFF_HINT =
   'Online lookup is off, so nothing can be looked up now. Ideas, suggestions, writing, opinions, ' +
   'advice and facts that stay the same: answer them yourself. Only if it needs a fact that ' +
   'changes (a price, a score, the news) or one you do not know, reply with only the word LOOKUP.\n';
+
+/**
+ * The words in capitals an answer prompt lets the model reply with to ask the app for something
+ * (LOOKUP_HINT, webContext's SEARCH): requests for the app, never part of an answer. Every answer
+ * that may hold one is shown and returned without it (withoutControlWords), whatever pass wrote
+ * it: a reply of only "LOOKUP" was once the whole answer to a medicine question (Pixel 5, 20 Dec).
+ */
+export const CONTROL_WORDS = ['LOOKUP', 'SEARCH'];
+
+/** [text] as shown: up to the first control word, without a capital tail that could become one. */
+export const withoutControlWords = (text: string): string => beforeWords(text, CONTROL_WORDS);
 
 /** The model asked for a lookup (LOOKUP_HINT): the whole reply, or the word in capitals in it. */
 export const requestsLookup = (text: string) =>

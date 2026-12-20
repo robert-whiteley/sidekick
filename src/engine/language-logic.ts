@@ -96,6 +96,18 @@ const WORDS: Record<string, Set<string>> = Object.fromEntries(
   Object.entries(STOPWORDS).map(([k, v]) => [k, new Set(v.split(' '))]),
 );
 
+/**
+ * The short words on more than one language's list above ("a", "is", "de", "en"): worked out from
+ * the lists, not written out. They never settle a language on their own: a short English question
+ * with a number in it (two short words and a year) read as Hungarian, the only other list holding
+ * both words, and was answered in Hungarian (Pixel 5, 20 Dec).
+ */
+const SHARED: Set<string> = (() => {
+  const seen = new Map<string, number>();
+  for (const set of Object.values(WORDS)) for (const w of set) seen.set(w, (seen.get(w) ?? 0) + 1);
+  return new Set([...seen].filter(([, n]) => n > 1).map(([w]) => w));
+})();
+
 /** Letters that point at a language (weight 2 each, once per letter kind). */
 const LETTERS: [RegExp, string[]][] = [
   [/ß/, ['de']],
@@ -150,20 +162,34 @@ export function detectLanguage(text: string): Detected {
   if (greek / letters.length > 0.5) return { code: 'el', confident: true };
   const words = t.split(/[^\p{L}]+/u).filter(Boolean);
   const score: Record<string, number> = {};
-  for (const [code, set] of Object.entries(WORDS))
-    score[code] = words.filter((w) => set.has(w)).length;
-  for (const [re, codes] of LETTERS) if (re.test(t)) for (const c of codes) score[c] += 2;
+  /** Evidence only that language's list or letters give (a word no other list has). */
+  const own: Record<string, number> = {};
+  for (const [code, set] of Object.entries(WORDS)) {
+    const hits = words.filter((w) => set.has(w));
+    score[code] = hits.length;
+    own[code] = hits.filter((w) => !SHARED.has(w)).length;
+  }
+  for (const [re, codes] of LETTERS)
+    if (re.test(t))
+      for (const c of codes) {
+        score[c] += 2;
+        own[c] += 1;
+      }
   for (const [re, codes] of ELISIONS) {
     const n = (t.match(re) ?? []).length;
-    for (const c of codes) score[c] += n;
+    for (const c of codes) {
+      score[c] += n;
+      own[c] += n;
+    }
   }
-  // English words that are also short words elsewhere ("a", "i", "de") are weak evidence.
   const ranked = Object.entries(score).sort((a, b) => b[1] - a[1]);
   const [best, top] = ranked[0];
   const second = ranked[1][1];
   if (best === 'en' || top === 0) return { code: 'en', confident: score.en > 0 };
-  // Another language must clearly beat English (and the runner-up) to count.
-  const confident = top >= 2 && top > score.en * 1.5 && top > second;
+  // Another language must clearly beat English (and the runner-up) to count, with at least one
+  // sign of its own: shared short words alone never name a language. Unsure is English here, and
+  // the app's own language for an answer (written-language.ts).
+  const confident = top >= 2 && top > score.en * 1.5 && top > second && own[best] > 0;
   return confident ? { code: best, confident } : { code: 'en', confident: false };
 }
 
