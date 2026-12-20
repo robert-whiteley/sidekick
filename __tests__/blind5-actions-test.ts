@@ -168,7 +168,7 @@ describe('advice whose sorter reply named several things (f-005)', () => {
   });
   it('is answered in words when the check says it asks for none of them', async () => {
     mockSorter.mockResolvedValueOnce({ text: 'location, navigate' });
-    mockChecked.mockResolvedValueOnce({ text: 'B' });
+    mockChecked.mockResolvedValueOnce({ text: 'B' }).mockResolvedValueOnce({ text: 'B' });
     const r = await decideRequest(
       'Je me suis perdu en randonnée et je n’ai plus de réseau, que dois-je faire ?',
     );
@@ -178,6 +178,14 @@ describe('advice whose sorter reply named several things (f-005)', () => {
     // The check read the whole message with the first thing named.
     expect(String(mockChecked.mock.calls[0][0])).toMatch(/randonnée/);
     expect(String(mockChecked.mock.calls[0][0])).toMatch(/location/);
+    expect(String(mockChecked.mock.calls[1][0])).toMatch(/navigate/);
+  });
+  it('one thing named that is asked for keeps the request in parts', async () => {
+    mockSorter.mockResolvedValueOnce({ text: 'media, weather' });
+    mockChecked.mockResolvedValueOnce({ text: 'B' }).mockResolvedValueOnce({ text: 'A' });
+    const r = await decideRequest('Pausa la música y dime qué tiempo hará mañana');
+    expect(r.several).toBe(true);
+    expect(mockChecked).toHaveBeenCalledTimes(2);
   });
   it('a real request for several things is still split', async () => {
     mockSorter.mockResolvedValueOnce({ text: 'alarm, message' });

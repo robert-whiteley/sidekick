@@ -51,6 +51,7 @@ import {
   type Decision,
   type Heard,
   type WaitingCard,
+  decisionLabel,
 } from './decide-logic';
 import { isLongInput } from './long-input';
 import { CARE_CHECK_SYSTEM, careCheckPrompt, parseCareCheck, shapesOnly } from './care-logic';
@@ -460,9 +461,11 @@ export async function decideRequest(
   // Words for several things are no request for them when the message tells a problem or asks
   // for advice: split, each part was written as a command and sorted alone with no check, so a
   // worry came back as a location card and a route with no signal (blind round 14 Dec, f-005).
-  // The first thing the sorter named that acts or looks up is checked against the whole message,
-  // as a single pick is (askedForPick, below); not asked, the message is answered in words, and
-  // the split and every part's passes are not run.
+  // Each thing the sorter named that acts or looks up is checked against the whole message, as a
+  // single pick is (askedForPick, below), until one is asked for; none asked, the message is
+  // answered in words, and the split and every part's passes are not run. One check alone was
+  // not enough: beside a second request the first could read as not asked ("pause the music,
+  // and what's the forecast?" came back not asked for the music; multi bench, 20 Dec).
   if (
     r.several &&
     !opts.part &&
@@ -475,10 +478,13 @@ export async function decideRequest(
     const named = r.reply
       .split(',')
       .map((w) => parseClassify(w, DECIDE_TOOLS))
-      .find((d) => d.kind === 'lookup' || (d.kind === 'do' && !d.args));
-    const asked = named
-      ? await askedForPick(question, named, follow ? opts.previous : undefined).catch(() => null)
-      : null;
+      .filter((d) => d.kind === 'lookup' || (d.kind === 'do' && !d.args))
+      .filter((d, i, all) => all.findIndex((x) => decisionLabel(x) === decisionLabel(d)) === i);
+    let asked: boolean | 'cannot' | null = named.length ? false : null;
+    for (const d of named) {
+      asked = await askedForPick(question, d, follow ? opts.previous : undefined).catch(() => null);
+      if (asked !== false) break;
+    }
     if (asked === false) {
       r.several = false;
       r.decision = { kind: 'answer' };
