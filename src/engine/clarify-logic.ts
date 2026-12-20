@@ -311,11 +311,13 @@ export function nowCopied(
   const hour = now.getHours();
   const hourSaid = new RegExp(`(^|\\D)0?(${hour}|${hour % 12 || 12})(\\D|$)`).test(question);
   const out: string[] = [];
+  const drift = (h: number, m: number) => shiftedByNumber(h, m, question, now);
   for (const [k, v] of Object.entries(args)) {
     if (typeof v !== 'string' || !v.trim()) continue;
     if (/^\d{1,2}:\d{2}$/.test(v.trim())) {
       const [h, m] = v.trim().split(':').map(Number);
-      if (h === hour && m === now.getMinutes() && !hourSaid && !saidNow) out.push(k);
+      if ((h === hour && m === now.getMinutes() && !hourSaid && !saidNow) || drift(h, m))
+        out.push(k);
       continue;
     }
     if (k === 'days') {
@@ -329,6 +331,29 @@ export function nowCopied(
     // The reader moves a time already past to its next day, so the clock's minute is compared.
     const w = parseWhen(v, now);
     if (w && !w.allDay && hhmm(new Date(w.at)) === hhmm(now) && !saidNow && !hourSaid) out.push(k);
+    else if (w && !w.allDay) {
+      const d = new Date(w.at);
+      if (drift(d.getHours(), d.getMinutes())) out.push(k);
+    }
   }
   return out;
+}
+
+/**
+ * Whether the clock time [h]:[m] is the prompt's Now moved on by one of the request's other
+ * numbers, as minutes or hours, which the request never gives as that time: a length said for
+ * another thing, carried into this one ("a timer for 5 minutes, no, an alarm for 6 instead" came
+ * back as an alarm at Now plus five minutes; phone, 20 Dec). Only when the request says more than
+ * one number (a time said as "in 20 minutes" alone is that time), the minute itself is not one of
+ * them, and the request's own time words do not read as that time. Numbers by their digits, any
+ * language.
+ */
+export function shiftedByNumber(h: number, m: number, question: string, now: Date): boolean {
+  const said = (question.match(/\d+/g) ?? []).map(Number);
+  if (said.length < 2 || said.includes(m)) return false;
+  const cur = now.getHours() * 60 + now.getMinutes();
+  const ahead = (h * 60 + m - cur + 1440) % 1440;
+  if (!ahead || !said.some((n) => n === ahead || n * 60 === ahead)) return false;
+  const w = parseWhen(question, now);
+  return !(w && !w.allDay && hhmm(new Date(w.at)) === hhmm(new Date(0, 0, 0, h, m)));
 }

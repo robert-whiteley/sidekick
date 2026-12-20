@@ -116,6 +116,17 @@ const MISFIT: [string, string, string[]][] = [
   ['misfit-alarm-5', 'Um wie viel Uhr klingelt morgen mein Wecker?', ['do:alarm']],
   ['misfit-ok-notif', 'Dismiss all my notifications', ['do:missed']],
   ['misfit-ok-snooze', 'Snooze my notifications for an hour', ['do:missed']],
+  // Phone, 20 Dec: one app's notifications cleared read as C (its line named emails as a limit).
+  ['misfit-ok-notif-app-1', 'Wipe the Outlook notifications off my screen', ['do:missed']],
+  ['misfit-ok-notif-app-2', 'Borra las notificaciones de Instagram', ['do:missed']],
+  ['misfit-ok-notif-app-3', 'Clear what Slack has been pinging me with', ['do:missed']],
+  // Phone, 20 Dec: time in one app went to Sidekick's own record (activity).
+  ['misfit-ok-screen-1', 'How many hours was I on TikTok yesterday?', ['do:phone_info']],
+  [
+    'misfit-ok-screen-2',
+    "Combien de temps j'ai passé sur YouTube aujourd'hui ?",
+    ['do:phone_info'],
+  ],
   // Either reads the texts: both tools share one message source (sms.ts readMessageSources).
   ['misfit-ok-texts', 'Read me the last text from my landlord', ['do:texts', 'do:read_messages']],
   ['misfit-ok-calls', 'Who called me this afternoon?', ['do:calls']],

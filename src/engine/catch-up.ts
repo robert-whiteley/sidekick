@@ -17,6 +17,7 @@ import {
   mergeNotifications,
   nothingSince,
   storedAsThread,
+  withTexts,
 } from './catch-up-logic';
 import { errorLabel } from './log';
 import { summariseMissed } from './missed';
@@ -60,13 +61,20 @@ export async function catchMeUp(a: {
   since?: number | null;
   offRecord: boolean;
   live: MessageThread[];
+  /**
+   * The texts that came in since a time, when they can be read (sms.ts textsSince): what came in
+   * is the notifications and the texts together, the texts under their own heading.
+   */
+  texts?: (from: number) => Promise<string | null>;
 }): Promise<string> {
   const w = catchUpWindow(a.now, a.since, lastCatchUp());
   const threads = mergeNotifications(await keptSince(w.from), a.live, w.from);
-  const text = await summariseMissed(threads, {
+  const texts = a.texts ? await a.texts(w.from).catch(() => null) : null;
+  const summary = await summariseMissed(threads, {
     header: catchUpHeader(w),
     none: nothingSince(w),
   });
+  const text = withTexts(summary, texts, threads.length > 0);
   if (!a.offRecord) {
     try {
       SidekickNative.kvSet(LAST_KEY, String(a.now));

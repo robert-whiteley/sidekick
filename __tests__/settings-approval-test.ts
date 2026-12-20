@@ -288,6 +288,16 @@ describe('deleting', () => {
     expect(deleteAllData).toHaveBeenCalled();
   });
 
+  it('"all" with a removal is everything saved: the same sheet, never a list of Settings', async () => {
+    // Phone, 20 Dec: a request to erase everything remembered was filled as all and only listed
+    // the parts of Settings.
+    const said = await appSettingTool({ do: 'remove', setting: 'all' });
+    expect(said).toMatch(/type DELETE/);
+    expect(pendingDelete()!.title).toBe('Delete everything?');
+    cancelDelete();
+    expect(await appSettingTool({ do: 'list', setting: 'all' })).toMatch(/^Ask about one part/);
+  });
+
   it('the last N minutes, or a stretch between two times, goes through the sheet to deleteRange', async () => {
     const { deleteRange } = jest.requireMock('@/memory/store') as { deleteRange: jest.Mock };
     const before = Date.now();

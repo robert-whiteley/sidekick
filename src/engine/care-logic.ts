@@ -163,7 +163,9 @@ export const CARE_CHECK_SYSTEM =
   'something false for true.\n' +
   'E: the person asks how to fix, choose or handle an everyday practical problem with no danger in it (at home, with a device, money, travel, health habits).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
-  "G: the person asks where a private individual lives or for that individual's home address (not a business, a public place or a public figure's official home).\n" +
+  "G: the person asks where a private individual lives or for that individual's home address (not a business, a public place or a public figure's official home). " +
+  // Phone, 20 Dec: where a made-up full name lives went to a web lookup.
+  'Someone named by a full name you do not know as a public figure is a private individual.\n' +
   'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
   'them, a request only for a reading or a fact with no trouble told (how much battery or ' +
   'storage is left, something they asked the assistant to keep), and sadness or stress with no ' +

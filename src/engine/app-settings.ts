@@ -951,6 +951,10 @@ async function runSettingTool(
 ): Promise<string> {
   const id = typeof a.setting === 'string' ? a.setting : '';
   const platform = iphone() ? 'ios' : 'android';
+  // "All" with a removal is everything Sidekick saved: the DELETE sheet asks first, as for the
+  // setting itself (phone, 20 Dec: such a request was filled as all and only listed Settings).
+  if (id === 'all' && a.do === 'remove')
+    return runSettingTool({ ...a, setting: 'delete_everything', do: 'set' }, out);
   if (!id || id === 'all') {
     const names = Object.values(SECTION_NAMES).join(', ');
     return `Ask about one part of Settings: ${names}. Or name the setting.`;

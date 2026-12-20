@@ -3,6 +3,7 @@ import { AppState, Platform } from 'react-native';
 import { AnswerStages } from './answer-stages';
 import {
   approvalCard,
+  approvalsAsked,
   approvalWaiting,
   beginApprovalRequest,
   endApprovalRequest,
@@ -447,6 +448,12 @@ export function recordAnswerLater(q: string, a: string): void {
 const rememberKept = (q: string, a: string, photo?: string | null) =>
   photo ? rememberPhotoQuestion(photo, q, a) : rememberExchange(q, a);
 
+/**
+ * Cards that waited for a person's tap so far (continue-request.ts and approvals.ts), so a tool's
+ * time is recorded only when none came up in it (tasks-logic.ts handOff).
+ */
+const tapsAsked = () =>
+  cardsAsked() + (typeof approvalsAsked === 'function' ? approvalsAsked() : 0);
 /** The picture the latest exchange used, when it still is kept and not off the record. */
 const chatPicture = (offRecord = false) => (lastUsedPicture ? recentViewImage(offRecord) : null);
 /**
@@ -1051,6 +1058,7 @@ setTaskHost({
     return n;
   },
   cards: cardsAsked,
+  approvals: () => tapsAsked() - cardsAsked(),
   draftOpen: (id) => drafts.get(id)?.status === 'draft',
   onDrafts: (cb) => drafts.subscribe(cb),
 });
@@ -2108,7 +2116,10 @@ async function answerRequest(
     // An approval card (a proposal, a send) waiting, or one that lapsed when this message was
     // written (approvals.ts lapseApproval): read the same way, so "cancel that" is its Cancel; a
     // yes in words never allows it (only a tap does).
-    const card = opts?.routine || opts?.part ? null : (waitingCard() ?? approvalCard());
+    const waiting = opts?.routine || opts?.part ? null : waitingCard();
+    const approval = opts?.routine || opts?.part || waiting ? null : approvalCard();
+    // An approval card is tap-only: a yes in words never allows it (decide-logic.ts tapYesFits).
+    const card = waiting ?? (approval ? { ...approval, tapOnly: true } : null);
     const chatNow = conversation();
     const last = lastTurnForFollowUp(chatNow.state.turns.at(-1));
     const recent = opts?.routine || opts?.part ? '' : referentsLine(referents, Date.now());
@@ -2177,7 +2188,15 @@ async function answerRequest(
           draftOpen,
           recent: recentSorted,
           ...(card
-            ? { card: { text: card.text, question: card.question, yes: card.yes, no: card.no } }
+            ? {
+                card: {
+                  text: card.text,
+                  question: card.question,
+                  yes: card.yes,
+                  no: card.no,
+                  ...('tapOnly' in card ? { tapOnly: true } : {}),
+                },
+              }
             : {}),
           photo: !!photoNow,
           file: !!opts?.attached,
@@ -2404,7 +2423,7 @@ async function answerRequest(
         const gathered = opts?.agentStep?.items.filter((i) => i.path);
         if (gathered?.length && toolByName(fill.tool)?.args.attach) fill.args.attach = GATHERED;
         const ranAt = Date.now();
-        const cardsThen = cardsAsked();
+        const cardsThen = tapsAsked();
         const outcome = await runTool(fill.tool, fill.args, question, {
           routine: opts?.routine,
           offRecord,
@@ -2424,7 +2443,7 @@ async function answerRequest(
         draft.card?.end();
         if (outcome) ranToolName = fill.tool;
         // Timed for the handoff choice (tasks-logic.ts handOff), unless a person's tap was in it.
-        if (outcome && !opts?.agentStep && cardsAsked() === cardsThen)
+        if (outcome && !opts?.agentStep && tapsAsked() === cardsThen)
           recordStep(fill.tool, Date.now() - ranAt);
         const r = outcome ? await routed(outcome) : null;
         if (r) return r;
