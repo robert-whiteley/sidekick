@@ -325,15 +325,8 @@ test('blind', async () => {
         );
         // As the app does: an answer in English to a question in another language is asked once
         // more with the language named.
-        text = (
-          await inQuestionLanguage(
-            q,
-            text,
-            questionLineOf(q, now, false),
-            (p, s) => ask(p, s, 400),
-            'android',
-          )
-        ).text;
+        text = (await inQuestionLanguage(q, text, prompt, (p, s) => ask(p, s, 400), 'android'))
+          .text;
         if (care === 'support') text = withHelpline(text, undefined);
         turn.reply = text;
         refs = addReferent(refs, {
@@ -367,15 +360,8 @@ test('blind', async () => {
           400,
           chat?.length ? [...chat] : undefined,
         );
-        text = (
-          await inQuestionLanguage(
-            q,
-            text,
-            questionLineOf(q, now, false),
-            (p, s) => ask(p, s, 400),
-            'android',
-          )
-        ).text;
+        text = (await inQuestionLanguage(q, text, prompt, (p, s) => ask(p, s, 400), 'android'))
+          .text;
         const lines = resultLines(data);
         if (text.trim() && lines && (await leftOutResult(ask, q, text, data)))
           text = `${text.trimEnd()}\n\n${lines}`;

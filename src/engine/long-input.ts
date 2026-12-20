@@ -86,5 +86,5 @@ export function longInputLine(q: string): string {
   // out" (probe run 49604664615).
   const n = listItems(q);
   const count = n >= LIST_ITEMS ? ` It holds ${n} items.` : '';
-  return `The message is long.${count} Unless it asks for something else, do not repeat it: say in one sentence what it is, then list the ${SUMMARY_ITEMS} or fewer things that are easiest to forget or miss (appointments, deadlines, things to bring or book, one-off jobs; not daily routine), what and by when if it says, most urgent first, and say how many more were left out. It is a list to read, not a request to save or set anything.\n`;
+  return `The message is long.${count} Unless it asks for something else, do not repeat it: say in one sentence what it is, then list the ${SUMMARY_ITEMS} or fewer things that are easiest to forget or miss (appointments, deadlines, things to bring or book, one-off jobs; not daily routine), what and by when if it says, most urgent first, and say how many more were left out. It is a list to read: set nothing, and when it asks for reminders, end by saying they can ask for each one ("remind me to … on …").\n`;
 }
