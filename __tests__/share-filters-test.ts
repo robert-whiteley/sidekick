@@ -67,13 +67,20 @@ describe('the share filters the plugin adds', () => {
 });
 
 describe('scripts/check-share-filters.mjs', () => {
-  const tree = (pairsIn: [string, string][]) =>
+  const tree = (pairsIn: [string, string][], meta = true) =>
     [
       'N: android=http://schemas.android.com/apk/res/android',
       '  E: manifest',
       '    E: application',
       '      E: activity',
       '        A: http://schemas.android.com/apk/res/android:name(0x01010003)=".MainActivity"',
+      ...(meta
+        ? [
+            '        E: meta-data',
+            '          A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.app.shortcuts"',
+            '          A: http://schemas.android.com/apk/res/android:resource(0x01010025)=@0x7f150001',
+          ]
+        : []),
       ...pairsIn.flatMap(([a, t]) => [
         '        E: intent-filter',
         `          E: action`,
@@ -110,9 +117,51 @@ describe('scripts/check-share-filters.mjs', () => {
     expect(r.stderr).not.toContain('android.intent.action.SEND image/*');
   });
 
+  it('fails without the share target meta-data', () => {
+    const r = run(tree(all, false));
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('meta-data android.app.shortcuts');
+  });
+
   it('fails when pictures are not taken at all', () => {
     const r = run(tree(all.filter(([, t]) => t !== 'image/*')));
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('android.intent.action.SEND image/*');
+  });
+});
+
+describe('the sharing shortcut ("Ask Sidekick" in the direct-share row)', () => {
+  const p = plugin as unknown as {
+    addShortcutsMeta: (a: Record<string, unknown>) => {
+      'meta-data': { $: Record<string, string> }[];
+    };
+    shareTargetsXml: (mainClass: string) => string;
+    SHARE_CATEGORY: string;
+  };
+  it('names the share target on the main activity, once', () => {
+    const once = p.addShortcutsMeta({});
+    const twice = p.addShortcutsMeta(once);
+    expect(twice['meta-data']).toEqual([
+      {
+        $: {
+          'android:name': 'android.app.shortcuts',
+          'android:resource': '@xml/sidekick_share_targets',
+        },
+      },
+    ]);
+  });
+
+  it("targets the app's main activity for every type the filters take, with the shortcut's category", () => {
+    const xml = p.shareTargetsXml('app.example.MainActivity');
+    expect(xml).toContain('<share-target android:targetClass="app.example.MainActivity">');
+    for (const t of plugin.TYPES) expect(xml).toContain(`android:mimeType="${t}"`);
+    expect(xml).toContain(`<category android:name="${p.SHARE_CATEGORY}" />`);
+    // The same category string as the shortcut that Shortcuts.kt publishes.
+    const kt = fs.readFileSync(
+      `${__dirname}/../modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Shortcuts.kt`,
+      'utf8',
+    );
+    expect(kt).toContain(`SHARE_CATEGORY = "${p.SHARE_CATEGORY}"`);
+    expect(kt).toMatch(/setLongLived\(true\)/);
   });
 });

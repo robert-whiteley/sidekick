@@ -288,7 +288,15 @@ import { ReadAloudBar } from './ReadAloudBar';
 import { DARK, LIGHT, OFF_RECORD } from './theme';
 import { answerKey, MAX_ANSWER_CHARS } from '@/engine/app-intents-logic';
 import { keepFromIntent } from '@/engine/intent-keep';
-import { dropLeadWords, entryHeardNext, entryListenStep } from './entry-listen-logic';
+import {
+  dropLeadWords,
+  entryHeardNext,
+  entryListenStep,
+  ENTRY_SILENT_CHECK_MS,
+  ENTRY_SILENT_READINGS,
+  micSilenced,
+  whenInFront,
+} from './entry-listen-logic';
 import { useEntry } from './useEntry';
 import { supersededByPhoto } from '@/engine/chat-photo-follow';
 import {
@@ -772,6 +780,15 @@ export function AskScreen({
    * the person types or taps into the field (entry-listen-logic.ts).
    */
   const entryListenRef = useRef(false);
+  /**
+   * The entry's microphone levels since it opened, watched once for silenced audio (Android gives
+   * an app that opened the mic before it was in front only zeros): reopened at most once.
+   */
+  const entryMicRef = useRef<{ since: number; levels: number[]; checked: boolean }>({
+    since: 0,
+    levels: [],
+    checked: true,
+  });
   /** The composer's mic is dictating: heard words go into the field, nothing is sent. */
   const dictationRef = useRef<Dictation | null>(null);
   /** Microphone access was given in this session: later presses start with no wait. */
@@ -806,6 +823,31 @@ export function AskScreen({
     const t = setInterval(() => {
       if (!pttOnRef.current) return;
       if (entryListenRef.current) {
+        const watch = entryMicRef.current;
+        const openedMs = Date.now() - watch.since;
+        if (!watch.checked && micSilenced(watch.levels, openedMs)) {
+          // Only zeros came: the microphone is opened again, now that the app is in front.
+          watch.checked = true;
+          console.log('[listen] entry mic gave only silence: opened again');
+          pttOnRef.current = false;
+          void SidekickNative.pttStop()
+            .catch(() => null)
+            .then(() => {
+              if (!entryListenRef.current || !holdingRef.current) return;
+              heardRef.current = {
+                startedAt: Date.now(),
+                firstWordAt: null,
+                lastWordAt: null,
+                text: '',
+              };
+              SidekickNative.pttStart();
+              pttOnRef.current = true;
+            });
+          return;
+        }
+        // Real sound came in the watched stretch: the microphone is trusted from now on.
+        if (openedMs >= ENTRY_SILENT_CHECK_MS && watch.levels.length >= ENTRY_SILENT_READINGS)
+          watch.checked = true;
         const step = entryListenStep({ heard: heardRef.current, now: Date.now(), engaged: false });
         if (step === 'wait') return;
         console.log(`[listen] entry listening end: ${step}`);
@@ -1141,6 +1183,12 @@ export function AskScreen({
         setStatus(t('Listening…'));
       }),
       // The words so far, live while the user talks; the final text replaces them.
+      // An entry's microphone: its levels for the first moment, to tell silenced audio (zeros).
+      SidekickNative.addListener('onMicLevel', (e: { level: number }) => {
+        const watch = entryMicRef.current;
+        if (watch.checked || !entryListenRef.current || !pttOnRef.current) return;
+        watch.levels.push(e.level);
+      }),
       SidekickNative.addListener('onPartialTranscript', (e) => {
         // The captions screen is hearing (its own words, or the iPhone's push-to-talk path).
         if (e.source === 'captions' || captionsOn()) return;
@@ -1451,6 +1499,11 @@ export function AskScreen({
     // The mic opens first (nothing said after the tap is lost); the rest follows.
     SidekickNative.pttStart();
     pttOnRef.current = true;
+    entryMicRef.current = {
+      since: Date.now(),
+      levels: [],
+      checked: trigger !== 'assist-entry',
+    };
     haptic('listen');
     listenCue('start');
     speaker.current?.stop();
@@ -3318,7 +3371,12 @@ export function AskScreen({
         setScreen(grab);
       }
       // Opened from outside, nobody pressed the mic: a tentative listening (see entryListenRef).
-      void holdStart(true, HANDS_FREE_MAX_MS, true, 'assist-entry');
+      // The microphone opens once the app is in front: opened while it was still coming forward,
+      // Android gave it silenced audio and the spoken question was never heard (Pixel 5, 20 Dec).
+      void whenInFront(
+        () => String(AppState.currentState),
+        (cb) => AppState.addEventListener('change', cb),
+      ).then(() => holdStart(true, HANDS_FREE_MAX_MS, true, 'assist-entry'));
     },
     onEntryHandled,
   );

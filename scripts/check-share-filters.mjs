@@ -1,5 +1,6 @@
 // The built APK takes the same shares in every variant: the main activity has an ACTION_SEND and an
-// ACTION_SEND_MULTIPLE filter for text, pictures, documents, audio, video and files. Reads the
+// ACTION_SEND_MULTIPLE filter for text, pictures, documents, audio, video and files, and the
+// android.app.shortcuts meta-data that names the sharing shortcut's target. Reads the
 // output of `aapt2 dump xmltree --file AndroidManifest.xml <apk>` (stdin or the file named), prints
 // what is missing and exits 1. Used by ci.yml (release) and replay-apk.yml (debug / replay).
 import { readFileSync } from 'node:fs';
@@ -39,12 +40,16 @@ function flush(filter, pairs) {
   for (const a of filter.actions) for (const t of filter.types) pairs.add(`${a} ${t}`);
 }
 
+/** The meta-data that names the share target of the "Ask Sidekick" sharing shortcut. */
+export const SHORTCUTS_META = 'android.app.shortcuts';
+
 /** What the manifest lacks of the shares every variant must take (empty: nothing). */
 export function missingShares(tree) {
   const have = shareFilters(tree);
   const missing = [];
   for (const a of ACTIONS)
     for (const t of TYPES) if (!have.has(`${a} ${t}`)) missing.push(`${a} ${t}`);
+  if (!tree.includes(`"${SHORTCUTS_META}"`)) missing.push(`meta-data ${SHORTCUTS_META}`);
   return missing;
 }
 

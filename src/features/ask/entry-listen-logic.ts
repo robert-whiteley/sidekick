@@ -119,3 +119,50 @@ export function entryListenStep(o: {
   if (quietFor >= ENTRY_GIVE_UP_MS) return hasWords ? 'keep' : 'drop';
   return 'wait';
 }
+
+/**
+ * The microphone's own level (onMicLevel, 0 to 1) below which a stretch is digital silence: a
+ * real microphone always hears some room noise above it, even in a quiet room. Android hands an
+ * app that opened the microphone while it was not yet in the foreground silenced audio (zeros),
+ * which the recognizer turns into a stray word or nothing: opened by the assist key, the field
+ * held only "Okay." and the question spoken after it was never heard (Pixel 5, 20 Dec).
+ */
+export const SILENT_LEVEL = 0.0002;
+/** How long the entry's microphone is watched for silenced audio before it is trusted. */
+export const ENTRY_SILENT_CHECK_MS = 1200;
+/** Level readings needed before the stretch counts (they come about every 80 ms). */
+export const ENTRY_SILENT_READINGS = 6;
+
+/**
+ * Whether the entry's microphone gave only digital silence since it opened [openedMs] ago, so it
+ * is reopened (once) now that the app is in front. Levels only; nothing heard is read.
+ */
+export function micSilenced(levels: number[], openedMs: number): boolean {
+  return (
+    openedMs >= ENTRY_SILENT_CHECK_MS &&
+    levels.length >= ENTRY_SILENT_READINGS &&
+    levels.every((l) => l < SILENT_LEVEL)
+  );
+}
+
+/**
+ * Resolves once the app is in the foreground ([state] says 'active'), or after [maxMs] whatever
+ * it says: an entry's microphone opens only then, so Android gives it the room's real sound, not
+ * the silenced audio of an app still coming forward.
+ */
+export function whenInFront(
+  state: () => string,
+  onChange: (cb: (s: string) => void) => { remove: () => void },
+  maxMs = 3000,
+): Promise<void> {
+  if (state() === 'active') return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      sub.remove();
+      resolve();
+    };
+    const sub = onChange((s) => s === 'active' && done());
+    const timer = setTimeout(done, maxMs);
+  });
+}
