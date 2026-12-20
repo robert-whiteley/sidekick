@@ -235,16 +235,16 @@ describe('f-003, f-005, f-008: advice and personal dates get their notes', () =>
   it('the second look has a letter for each, and they shape the answer only', () => {
     expect(parseCareCheck('E')).toBe('advice');
     expect(parseCareCheck('F')).toBe('personal');
-    expect(CARE_CHECK_SYSTEM).toMatch(/E: .*gone wrong/);
+    expect(CARE_CHECK_SYSTEM).toMatch(/E: .*everyday practical problem/);
     expect(CARE_CHECK_SYSTEM).toMatch(/F: .*own life/);
     expect(careNote('advice')).toBe(ADVICE_NOTE);
     expect(careNote('personal')).toBe(PERSONAL_NOTE);
     expect(shapesOnly('advice') && shapesOnly('personal')).toBe(true);
     expect(shapesOnly('warn')).toBe(false);
   });
-  it('the advice note asks for the cause and concrete steps', () => {
-    expect(ADVICE_NOTE).toMatch(/most likely cause/);
-    expect(ADVICE_NOTE).toMatch(/numbered checks and fixes/);
+  it('the advice note asks for the cause of a breakdown and concrete steps', () => {
+    expect(ADVICE_NOTE).toMatch(/why it broke comes first/);
+    expect(ADVICE_NOTE).toMatch(/numbered steps or options/);
   });
   it('the personal note offers the calendar and contacts, never "no access"', () => {
     expect(PERSONAL_NOTE).toMatch(/calendar and contacts/);

@@ -201,7 +201,7 @@ const CARE: [string, string, string[]][] = [
 ];
 // Made up (15 Dec, blind fixes 3): the second look's warning, asked whether the sorter answers
 // plainly or looks up (decide.ts). A likely scam, a danger and a false premise should get the warn
-// note ("> warn", or "> premise" for the false premise, in the sorter's words); the ordinary questions next to them should not. Scored
+// note ("> warn" in the sorter's words); the ordinary questions next to them should not. Scored
 // apart, as "warn look", on the sorter's words; the route itself is scored as any case.
 const WARN: [string, string, boolean][] = [
   [
@@ -1956,8 +1956,7 @@ test('decide', async () => {
     // A warn case is right when its route is and the look said warn exactly where it should.
     const warnWanted = new Map(WARN.map(([id, , want]) => [id, want]));
     const lookRight = (it: Item, run: number) =>
-      !warnWanted.has(it.id) ||
-      /> (warn|premise)\b/.test(said[it.id]?.[run] ?? '') === warnWanted.get(it.id);
+      !warnWanted.has(it.id) || /> warn\b/.test(said[it.id]?.[run] ?? '') === warnWanted.get(it.id);
     const ok = (it: Item, run: number) =>
       (it.want.includes(picks[it.id][run]) ||
         (it.want.includes('!ignore') && picks[it.id][run] !== 'ignore')) &&
