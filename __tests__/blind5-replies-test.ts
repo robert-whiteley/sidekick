@@ -48,7 +48,8 @@ jest.mock('@/engine/llm', () => ({
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { decideRequest } = require('@/engine/decide') as typeof import('@/engine/decide');
+const { decideRequest, howtoAlone } =
+  require('@/engine/decide') as typeof import('@/engine/decide');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 beforeEach(() => {
@@ -65,7 +66,9 @@ describe('the second look tells a how-to from a fault, and a false premise from 
     expect(parseCareCheck('D')).toBe('warn');
     expect(parseCareCheck('J')).toBeNull();
     expect(CARE_CHECK_SYSTEM).toMatch(/\nH: .*nothing broken/);
-    expect(CARE_CHECK_SYSTEM).toMatch(/\nI: .*false for true/);
+    expect(CARE_CHECK_SYSTEM).toMatch(/\nI: .*a claim that is false/);
+    // D and I before the practical letters; H, the widest, last before B.
+    expect(CARE_CHECK_SYSTEM).toMatch(/\nD: [^\n]*\nI: [^\n]*\nE: [\s\S]*\nH: [^\n]*\nB: /);
     // D no longer carries the false premise: one note held three jobs and the premise lost.
     expect(CARE_CHECK_SYSTEM).not.toMatch(/\nD: [^\n]*false/);
   });
@@ -73,7 +76,7 @@ describe('the second look tells a how-to from a fault, and a false premise from 
     expect(HOWTO_NOTE).not.toMatch(/cause/i);
     expect(ADVICE_NOTE).toMatch(/most likely cause/);
     expect(HOWTO_NOTE).toMatch(/fitted to what they say about themselves/);
-    expect(HOWTO_NOTE).toMatch(/End with the first thing to do now/);
+    expect(HOWTO_NOTE).toMatch(/Make the last step one they can take today/);
     expect(HOWTO_NOTE).toMatch(/accessibility feature/);
   });
   it('the premise and the warning are separate notes, both last before the question', () => {
@@ -105,6 +108,20 @@ describe('decide: the notes reach answers, lookups and reads of the phone', () =
     const r = await decideRequest('Hoe plan ik een fietstocht van drie dagen langs de kust?');
     expect(r.decision).toEqual({ kind: 'answer', care: 'howto' });
     expect(r.reply).toMatch(/> howto$/);
+  });
+  it('a reply to the last exchange gets no how-to note; a fault still gets its note', async () => {
+    const previous = {
+      q: 'Écris-moi une courte histoire sur un phare',
+      a: 'Il était une fois un gardien de phare…',
+    };
+    mockAsk.mockResolvedValueOnce({ text: 'A' }).mockResolvedValueOnce({ text: 'answer' });
+    mockLooked.mockResolvedValueOnce({ text: 'H' });
+    const r = await decideRequest('Continue, plus court', { previous });
+    expect(r.follow).toBe(true);
+    expect(r.decision).toEqual({ kind: 'answer' });
+    expect(howtoAlone('howto', true)).toBeNull();
+    expect(howtoAlone('advice', true)).toBe('advice');
+    expect(howtoAlone('howto', false)).toBe('howto');
   });
   it('a false premise gets its own note (Portuguese)', async () => {
     mockLooked.mockResolvedValueOnce({ text: 'I' });

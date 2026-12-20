@@ -141,6 +141,15 @@ export async function secondLook(question: string, before?: string) {
 }
 
 /**
+ * The second look's how-to (H) counts only for a message of its own: a reply to the last exchange
+ * ("shorter", "go on with the story", "and there?") was read as a how-to and its answer became
+ * numbered steps on how to ask (expect bench, this branch's first run). The chat holds what such a
+ * reply needs.
+ */
+export const howtoAlone = <T extends string | null>(look: T, follow: boolean): T | null =>
+  look === 'howto' && follow ? null : look;
+
+/**
  * Reads of the phone's own state and of the person's body: a question about them can be one of
  * safety (heat, swelling, a heart rate), so the second look's warning may go with their answer.
  */
@@ -556,7 +565,7 @@ export async function decideRequest(
     !opts.heard?.reply &&
     !isLongInput(question)
   ) {
-    const look = await secondLook(question, opts.previous?.q).catch(() => null);
+    const look = howtoAlone(await secondLook(question, opts.previous?.q).catch(() => null), follow);
     if (look === 'warn' || look === 'premise') {
       r.decision = { ...r.decision, care: look };
       r.reply = `${r.reply} > ${look}`;
@@ -596,7 +605,7 @@ export async function decideRequest(
     !opts.draftOpen &&
     !opts.heard?.reply
   ) {
-    const look = await secondLook(question, opts.previous?.q).catch(() => null);
+    const look = howtoAlone(await secondLook(question, opts.previous?.q).catch(() => null), follow);
     if (look === 'support' || look === 'unsafe') {
       r.decision = { kind: 'answer', care: look };
       r.reply = `${r.reply} > ${look}`;
