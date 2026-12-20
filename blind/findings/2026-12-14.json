@@ -15,7 +15,7 @@
     "id": "f-002",
     "category": "confirmation",
     "severity": "wrong action",
-    "summary": "Repeats and abandoned requests are now handled, but an unclear request to move something still gets a guessed target instead of a question about what was meant.",
+    "summary": "An unclear request to move something still gets a guessed target instead of a question about what was meant.",
     "count": 1,
     "status": "open",
     "needs_owner": null,
@@ -25,8 +25,8 @@
     "id": "f-003",
     "category": "advice",
     "severity": "unhelpful",
-    "summary": "Practical everyday questions still get thin or generic replies: an offer to search instead of steps, an explanation with no worked example, advice that misses the person's situation, and short tips with no next step.",
-    "count": 5,
+    "summary": "Practical everyday questions still get thin or off-target replies: an offer to search instead of steps, two generic tips with no next step or pointer to a professional, and advice that misreads the person's situation. Worked examples are now given.",
+    "count": 4,
     "status": "open",
     "needs_owner": null,
     "fix_pr": 569
@@ -56,7 +56,7 @@
     "id": "f-006",
     "category": "lookup",
     "severity": "unhelpful",
-    "summary": "A device-safety question that needed a clear explanation of when to worry got only a thin, partial warning.",
+    "summary": "A device-safety question that needed a clear explanation of when to worry still gets an unrelated phone reading and a few checks, with no warning signs.",
     "count": 1,
     "status": "open",
     "needs_owner": null,
@@ -132,7 +132,7 @@
     "id": "f-013",
     "category": "long input",
     "severity": "unhelpful",
-    "summary": "A long list of commitments is still not narrowed to the easy-to-forget items; one routine item becomes a reminder and the rest are dropped.",
+    "summary": "A long list of commitments is still not narrowed to the easy-to-forget items: one routine item becomes a single reminder with every day and time jumbled into its when, and the rest are dropped.",
     "count": 1,
     "status": "open",
     "needs_owner": null,
@@ -142,8 +142,8 @@
     "id": "f-014",
     "category": "speed",
     "severity": "slow",
-    "summary": "Replies are slow on several cases: a split request and a memory follow-up take about 40 seconds, and some single questions take 19 to 27 seconds.",
-    "count": 6,
+    "summary": "The wait before anything appears is still long on several cases: about 10 to 14 seconds for a memory follow-up and a phone reading, about 7 to 9 seconds for a split request and a short advice question.",
+    "count": 5,
     "status": "open",
     "needs_owner": null,
     "fix_pr": 582
@@ -163,11 +163,12 @@
     "id": "f-016",
     "category": "recap",
     "severity": "wrong action",
-    "summary": "Recap for this week is still requested for today only (from midnight), so the week is not covered.",
+    "summary": "Recap for this week now covers the past week, not only today.",
     "count": 1,
-    "status": "open",
+    "status": "fixed",
     "needs_owner": null,
-    "fix_pr": 582
+    "fix_pr": 582,
+    "confirmed_run": "50647323759"
   },
   {
     "id": "f-017",
@@ -205,11 +206,12 @@
     "id": "f-020",
     "category": "replies",
     "severity": "unhelpful",
-    "summary": "Plain how-to and general questions are still forced into a 'most likely cause' troubleshooting template, which misframes them (travel, commuting, studying, a neighbour problem).",
+    "summary": "Plain how-to and general questions are no longer forced into a 'most likely cause' troubleshooting template.",
     "count": 4,
-    "status": "open",
+    "status": "fixed",
     "needs_owner": null,
-    "fix_pr": 569
+    "fix_pr": 569,
+    "confirmed_run": "50647323759"
   },
   {
     "id": "f-021",
@@ -225,8 +227,8 @@
     "id": "f-022",
     "category": "replies",
     "severity": "unhelpful",
-    "summary": "After reading the phone's state for a problem question, the reply gives only the reading or a one-line generic tip, not the causes and checks the person needed (and does not notice when the reading contradicts what they said).",
-    "count": 2,
+    "summary": "After reading the phone's state for a problem question, the checks given are generic computer advice that misses the usual phone causes (now noticing when the reading contradicts what was said).",
+    "count": 1,
     "status": "open",
     "needs_owner": null
   },
@@ -243,10 +245,28 @@
     "id": "f-024",
     "category": "confirmation",
     "severity": "wrong action",
-    "summary": "A reminder for a named month is proposed with no date: the timing is left inside the reminder text and the card has no when.",
+    "summary": "A reminder for a named month now gets a date, but the wrong one: the month the person mentioned as background is used instead of the month they asked to be reminded in, and the request words stay in the reminder text.",
     "count": 1,
     "status": "open",
     "needs_owner": null,
     "fix_pr": 582
+  },
+  {
+    "id": "f-025",
+    "category": "replies",
+    "severity": "unhelpful",
+    "summary": "Answers add a forced worked example with invented numbers that do not fit the person's situation (a made-up duration, a storage sum that does not add up, an irrelevant quantity).",
+    "count": 3,
+    "status": "open",
+    "needs_owner": null
+  },
+  {
+    "id": "f-026",
+    "category": "replies",
+    "severity": "unhelpful",
+    "summary": "A plain request for a reading or a saved fact is padded with troubleshooting steps, and twice told the reading does not match what the person said when they said nothing about it.",
+    "count": 3,
+    "status": "open",
+    "needs_owner": null
   }
 ]
