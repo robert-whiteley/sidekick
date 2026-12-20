@@ -111,6 +111,14 @@ describe('a reminder for a month with no day (f-024)', () => {
     const card = cardLines(requestFor('reminder', args, {}, undefined, thursday)).join('\n');
     expect(card).toMatch(/October/);
   });
+  it('a clock time the request names wins over time words that lost it', () => {
+    const q = 'remind me at 7 tonight to call the vet';
+    const args = repairArgs('reminder', q, { what: 'call the vet', when: 'tonight' }, thursday);
+    expect(new Date(parseWhen(String(args.when), thursday)!.at).getHours()).toBe(19);
+    // Words that read to the same moment stand as written.
+    const same = { what: 'call the vet', when: '7pm' };
+    expect(repairArgs('reminder', q, same, thursday)).toEqual(same);
+  });
   it('a reminder with no time words stays a to-do, and a time the model wrote stands', () => {
     const a = { what: 'reply to the note from a friend' };
     expect(

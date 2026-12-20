@@ -628,7 +628,7 @@ export const TOOLS: ToolSpec[] = [
     kind: 'action',
     args: {
       what: req('what to do'),
-      when: s('time words (a time, day, date or month), or empty for a to-do'),
+      when: s('time words, or empty for a to-do'),
       repeat: oneOf(['daily', 'weekdays', 'weekly', 'monthly', 'yearly'], false, 'if it repeats'),
     },
   },
@@ -1875,20 +1875,30 @@ export function repairArgs(
 }
 
 /**
- * A reminder filled with no time words while the request's own words give a time the reminder
- * reader understands: those words become its when, so the card has its time and the reminder is
- * not an undated to-do with the time left in its text (blind round 14 Dec, f-024: a reminder for
- * a named month was proposed with no date). Only the request's time words are read (splitWhen),
- * never the whole sentence, so "a reply from a friend" is no 1 pm.
+ * A reminder's time as the request's own words give it, when the reminder reader reads them
+ * (only the request's time words, splitWhen, never the whole sentence, so "a reply from a friend"
+ * is no 1 pm):
+ * - filled with no time words, those words become its when, so the card has its time and the
+ *   reminder is not an undated to-do with the time left in its text (blind round 14 Dec, f-024:
+ *   a reminder for a named month was proposed with no date);
+ * - filled with words that read to another moment while the request names a clock time (only
+ *   "tonight" for "at 7 tonight"), the request's words win, as its repeat does.
+ * Time words the reader can't read in either are left to the argument check (unreadWhen).
  */
 function withSaidWhen(
   args: Record<string, unknown>,
   question: string,
   now: Date | undefined,
 ): Record<string, unknown> {
-  if (str(args.when).trim() || isLongInput(question)) return args;
+  if (isLongInput(question)) return args;
+  const at = now ?? new Date();
   const { whenText } = splitWhen(question);
-  return whenText && parseWhen(whenText, now ?? new Date()) ? { ...args, when: whenText } : args;
+  const said = whenText ? parseWhen(whenText, at) : null;
+  if (!said) return args;
+  const written = str(args.when).trim();
+  if (!written) return { ...args, when: whenText };
+  const own = parseWhen(written, at);
+  return own && !said.allDay && own.at !== said.at ? { ...args, when: whenText } : args;
 }
 
 const WEEKDAY_NAMES = [
