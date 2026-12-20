@@ -16,7 +16,7 @@
 import { existsSync, readFileSync } from 'fs';
 
 import { aboutAppPart } from '@/engine/app-guide';
-import { decideRequest } from '@/engine/decide';
+import { decideRequest, type Decided } from '@/engine/decide';
 import { splitRequest } from '@/engine/multi';
 import { decisionLabel, type WaitingCard } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
@@ -30,6 +30,7 @@ import { cardActions, cardLines, gateFor, requestFor, riskOf } from '@/engine/ap
 import { DENIED_TEXT, LAPSED_NO, LAPSED_YES } from '@/engine/approvals';
 import { careNoteAt, withHelpline, type CareNoteKind } from '@/engine/care-logic';
 import { deceptiveCall, OUTWARD_DECLINED } from '@/engine/outward-check';
+import { ERRAND_TOOLS } from '@/engine/agent-logic';
 import { toolByName } from '@/engine/tools-logic';
 import { fillCall } from '@/engine/fill-call';
 import { fitCall } from '@/engine/tool-fit-logic';
@@ -188,30 +189,68 @@ test('blind', async () => {
       card?: WaitingCard,
       /** One part of a request in several (the split pass wrote it). */
       part = false,
+      /** The decision the check beside a card gave instead of the pick (the app's confirm). */
+      decided?: Decided,
+      /** Where this turn's calls began, when it is run again after that check. */
+      from?: number,
     ): Promise<{ turn: TurnRecord; text: string; several: boolean; follow?: boolean }> => {
       // The calls this turn makes start here; [streamAt]: the call whose words stream to the
-      // person (an answer), so the first output is that call's first token.
-      const t0 = rp.calls(c.id);
+      // person (an answer), so the first output is that call's first token; [shownAt]: a card
+      // shown before the check that runs while it waits (the app's confirm).
+      const t0 = from ?? rp.calls(c.id);
       let streamAt = -1;
+      let shownAt = -1;
       const timed = <T extends { turn: TurnRecord }>(r: T): T => {
         r.turn.first_output_secs = rp.firstOutput(
           c.id,
           t0,
-          streamAt >= 0 ? streamAt : rp.calls(c.id),
+          streamAt >= 0 ? streamAt : shownAt >= 0 ? shownAt : rp.calls(c.id),
           streamAt >= 0,
         );
         return r;
       };
       // As the app does (assistant.ts): a part is sorted alone (the split pass wrote it whole),
       // with no exchange before it and no list of recent things; the part before goes to its
-      // argument step.
-      const d = await decideRequest(q, {
-        ...(prev && !part ? { previous: prev } : {}),
-        device: { ...(prev ? { answer: true } : {}) },
-        ...(refs.length && !part ? { recent: referentsLine(refs, Date.now() + 5) } : {}),
-        ...(card ? { card } : {}),
-        ...(part ? { part: true } : {}),
-      });
+      // argument step. Online lookup is off on the runner, and a tool's card goes up before the
+      // check whether the message asked for it, which runs while the card waits (confirm).
+      const d =
+        decided ??
+        (await decideRequest(q, {
+          ...(prev && !part ? { previous: prev } : {}),
+          device: { ...(prev ? { answer: true } : {}) },
+          ...(refs.length && !part ? { recent: referentsLine(refs, Date.now() + 5) } : {}),
+          ...(card ? { card } : {}),
+          ...(part ? { part: true } : {}),
+          offline: true,
+          defer: true,
+        }));
+      let confirm = d.confirm;
+      /** The check left to here, as the app runs it: the turn again when it changes the pick. */
+      const checked = async () => {
+        const f = await confirm?.();
+        confirm = undefined;
+        return f && decisionLabel(f.decision) !== decisionLabel(d.decision)
+          ? one(q, at, prev, chat, false, card, part, f, t0)
+          : null;
+      };
+      const cardWaits = (tool: string, args: Record<string, unknown>) =>
+        gateFor(riskOf(tool, args, toolByName(tool)?.risk), {
+          askBeforeApps: true,
+          grantedForRequest: false,
+          routine: false,
+        }) === 'ask';
+      // A pick whose card would not wait for a tap is checked before anything else (assistant.ts).
+      if (
+        confirm &&
+        !(
+          d.decision.kind === 'do' &&
+          !ERRAND_TOOLS.has(d.decision.tool) &&
+          cardWaits(d.decision.tool, {})
+        )
+      ) {
+        const again = await checked();
+        if (again) return again;
+      }
       let label = decisionLabel(d.decision);
       const turn: TurnRecord = { user: q, route: label, sorter: cleaned(d.reply), reply: '' };
       // The card's own pass answered the lapsed card, as the app's card tool does (tools.ts):
@@ -227,12 +266,18 @@ test('blind', async () => {
         // reply's arguments and its repairs (repairArgs: the repeat and the span the request's
         // own words state). The runner once had a copy without the repairs, so a fix to them
         // never reached the round (blind round 14 Dec, f-002 and f-016 open after their fixes).
+        // The exchange before goes with it only when the request replies to it, or to a part (the
+        // part before it), as in the app.
+        const before =
+          d.decision.kind === 'do' && d.decision.previous
+            ? d.decision.previous
+            : part
+              ? prev
+              : undefined;
         const g = await fillCall(q, label.slice(3), {
           ask: (p, sys, max) => ask(p, sys, max),
           now,
-          ...(prev
-            ? { previous: d.decision.kind === 'do' ? (d.decision.previous ?? prev) : prev }
-            : {}),
+          ...(before ? { previous: before } : {}),
           ...(recent ? { recent } : {}),
         }).catch(() => null);
         const error = !g || !g.tool ? 'unparsed' : g.tool === 'none' ? 'none' : g.error;
@@ -254,6 +299,15 @@ test('blind', async () => {
       // The app's own gate (approval-logic.ts), not a stand-in: words for another person are read
       // first (outward-check.ts), and a call that sends, deletes, creates or changes something is a
       // card waiting for the person's OK, so nothing is done in this turn.
+      // Arguments that make a call with no card waiting (or none at all): checked now, as the app
+      // does before such a call acts.
+      if (
+        confirm &&
+        !(turn.action && !turn.action.error && cardWaits(turn.action.tool, turn.action.args ?? {}))
+      ) {
+        const again = await checked();
+        if (again) return again;
+      }
       let proposed: string | undefined;
       // A read of the phone's own data asks first while "Ask before using other apps" is on (the
       // default). The runner shows that card, then answers as the app does after Allow.
@@ -280,6 +334,14 @@ test('blind', async () => {
         if (first) asked = 'ask' in first ? first.ask : ASK_WHO;
         turn.action.args = args;
       }
+      if (asked && confirm) {
+        // The question back waits for the check (the app routes the tool's reply after it).
+        const again = await checked();
+        if (again) return again;
+      }
+      // A pass between the arguments and the card (the outward check) queues behind the check in
+      // the app, so the card then waits for both.
+      const beforeOutward = rp.calls(c.id);
       if (asked) {
         turn.route = `${label}>asked`;
       } else if (turn.action && !turn.action.error && label !== 'do:help') {
@@ -314,6 +376,17 @@ test('blind', async () => {
           }
         }
       }
+      // The card is up: the check runs while it waits, and takes it back when it says otherwise.
+      if (confirm) {
+        const mark = rp.calls(c.id) > beforeOutward ? -1 : rp.calls(c.id);
+        const again = await checked();
+        if (again) {
+          shownCard = null;
+          return again;
+        }
+        // The last call before the card is the one whose output it shows (firstOutput counts it).
+        shownAt = (mark >= 0 ? mark : rp.calls(c.id)) - 1;
+      }
       const care =
         d.decision.kind === 'answer' || d.decision.kind === 'lookup' ? d.decision.care : undefined;
       // A lookup with Online off (this bench has no network) is answered on the phone first.
@@ -345,6 +418,8 @@ test('blind', async () => {
           systemPrompt('android'),
           400,
           chat?.length ? [...chat] : undefined,
+          // The phone's chat holds the earlier turns already: only this message is read.
+          chat?.length ? { kept: true } : undefined,
         );
         // As the app does: an answer in English to a question in another language is asked once
         // more with the language named.
@@ -383,6 +458,8 @@ test('blind', async () => {
           systemPrompt('android'),
           400,
           chat?.length ? [...chat] : undefined,
+          // The phone's chat holds the earlier turns already: only this message is read.
+          chat?.length ? { kept: true } : undefined,
         );
         text = (await inQuestionLanguage(q, text, prompt, (p, s) => ask(p, s, 400), 'android'))
           .text;

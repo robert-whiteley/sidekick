@@ -85,11 +85,14 @@ export async function fill(
   tool: string,
   prev?: Prev,
   now: Date = NOW,
+  /** The list of things the chat dealt with lately, as the app gives it (referents-logic.ts). */
+  recent?: string,
 ): Promise<Got> {
   const g = await fillCall(q, tool, {
     ask: (p, system, max) => ask(p, system, max),
     now,
     ...(prev ? { previous: prev } : {}),
+    ...(recent ? { recent } : {}),
   }).catch(() => null);
   // Asking only whether it can: the help tool answers, as in the app.
   if (g?.tool === 'help' && tool !== 'help') return { label: 'do:help', text: q, args: {} };

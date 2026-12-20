@@ -19,6 +19,8 @@ type Call = {
 };
 const mockCalls: Call[] = [];
 let mockReplies: (system: string, prompt: string) => string = () => 'x';
+/** A card is tapped OK as soon as it shows (off: it waits). */
+let mockTap = true;
 
 jest.mock('../modules/sidekick-native', () => ({
   __esModule: true,
@@ -262,7 +264,7 @@ async function run(
       tapped[n.key] = true;
       if (firstAt < 0) firstAt = mockCalls.length;
       cardAt = mockCalls.length;
-      setImmediate(() => notices.act(n.key, 'allow', Date.now() + 10 * 60_000));
+      if (mockTap) setImmediate(() => notices.act(n.key, 'allow', Date.now() + 10 * 60_000));
     }
   });
   await answer(
@@ -350,12 +352,14 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(r.firstMs).toBeLessThanOrEqual(3000);
   });
 
-  test('an alarm: sorter, check, arguments, then the card', async () => {
+  test('an alarm: sorter, arguments, the card, and the check while it waits', async () => {
     const m = model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}');
     await run('Wake me at 7', m);
     startNewChat(0);
     const r = await run('Wake me at 7', m);
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'asked', 'fill']);
+    // The check whether the message asks for an alarm runs while the card waits for a tap: it no
+    // longer stands between the pick and the card (latency round 3).
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked']);
     // The fixed prompts of the passes before the card are kept read in: only the request's
     // own words (and the arguments prompt) are read.
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
@@ -367,7 +371,58 @@ describe('what stands between the request and its first visible output (Pixel 5 
     // (on disk, fillAsk): the fill reads only the request and the reply rule (about 5.6 s here,
     // 7.2 s when it read its ~230-token prompt every time; 14.9 s measured on a Pixel 5, 15 Dec).
     expect(r.passes.find((p) => p.name === 'fill')!.read).toBeLessThanOrEqual(120);
-    expect(r.cardMs).toBeLessThanOrEqual(6000);
+    // Sorter and arguments only (about 4.7 s here; 5.6 s with the check before the arguments).
+    expect(r.cardMs).toBeLessThanOrEqual(5000);
+  });
+
+  test('a card the check says was not asked for is taken back and answered in words', async () => {
+    const m = (system: string, prompt: string) =>
+      system === dl.ASKED_SYSTEM
+        ? 'B'
+        : model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}')(system);
+    await run(
+      'Wake me at 7',
+      model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}'),
+    );
+    startNewChat(0);
+    mockTap = false;
+    let cardSeen = false;
+    const off = notices.subscribe((all) => {
+      if (all.some((n) => n.approval && !n.draft)) cardSeen = true;
+    });
+    const r = await run('I keep sleeping through my alarm', m);
+    off();
+    mockTap = true;
+    expect(cardSeen).toBe(true);
+    // Taken back: no card waits, nothing was set, and the answer is in words after the look.
+    expect(notices.all.some((n) => n.approval)).toBe(false);
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked', 'care', 'answer']);
+  });
+
+  test('an alarm after an answer: its argument pass reads no exchange it does not reply to', async () => {
+    const m = model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}');
+    await run('Wake me at 7', m);
+    startNewChat(0);
+    await run('Who wrote Hamlet?', model('answer'));
+    const r = await run('Wake me at 7', m);
+    expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'fill', 'asked']);
+    const fill = mockCalls.find((c) => c.system.startsWith(tl.ROUTER_SYSTEM))!;
+    expect(fill.prompt).not.toContain('Said just before');
+    // A request that replies to the exchange (the reply pass says A) gets it.
+    const follow = (system: string, prompt: string) =>
+      system === dl.REPLY_SYSTEM ? 'A' : m(system);
+    await run('Who wrote Hamlet?', model('answer'));
+    await run('Wake me at 7', follow);
+    const fill2 = mockCalls.find((c) => c.system.startsWith(tl.ROUTER_SYSTEM))!;
+    expect(fill2.prompt).toContain('Said just before');
+  });
+
+  test('Online off: a lookup is answered on the phone with no check whether it was asked', async () => {
+    const m = model('lookup');
+    await run('Who won the 2022 World Cup?', m);
+    startNewChat(0);
+    const r = await run('Who won the 2022 World Cup?', m);
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
   });
 
   test('after a restart: the fixed prompts come back from disk, none is read again', async () => {
@@ -378,7 +433,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     restart();
     startNewChat(0);
     const alarm = await run('Wake me at 7', m);
-    expect(alarm.passes.map((p) => p.name)).toEqual(['sorter', 'asked', 'fill']);
+    expect(alarm.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked']);
     expect(alarm.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
     // Each fixed prompt loaded back (~0.3 s), not read (the sorter's alone was 48.6 s).
     expect(alarm.cardMs).toBeLessThanOrEqual(6500);

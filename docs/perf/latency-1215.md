@@ -218,3 +218,91 @@ Not changed, with reasons: the care look before a plain answer (its answer chang
 support, a warning first, or the help tool; the sorter's one word does not say it, so dropping it
 needs the care check merged into the sorter, a decide-bench change); the asked check before a tool's
 card (it turns an unasked pick into a plain answer, decide held-out cases).
+
+## Round 3: the check beside the card, offline lookups, the argument pass (20 Dec)
+
+Measured on main 0ba03f4 (docs/LOCAL-RUN-1220.md on branch claude/local-results-1220, Pixel 5,
+warm, Online off): plain question first word ~6.5 s (`[decide]` 4.5 s, then the answer's first
+token 1.5 s); follow-up ~7.3 s; alarm card ~12.8 s, reminder ~11.9 s; lookup ~11 s.
+
+**What `[decide]` is.** The time of `decideRequest` (decide.ts): every model pass that runs before
+the request's route is known, in a row. On a warm chat with an earlier exchange: the reply pass
+(does the request reply to the last exchange, ~1.3 s), the sorter (1.5 s; 2.8 s when it reads the
+exchange), then one short check, each ~1.2-1.6 s on the phone (a pass costs ~0.5 s however short,
+plus its own words): the care look before a plain answer, the "was it asked for" check before a
+tool or a lookup (a lookup gets both). So `[decide]` 4.5 s = reply + sorter + look (plain), 4.7 s =
+reply + sorter + check (alarm), 6.2 s = reply + sorter + look + check (lookup).
+
+**Passes before the first output, before and after this round.**
+
+| Request                       | Before (in a row)                                   | After                                                                           |
+| ----------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Alarm / reminder after a chat | reply > sorter > check > arguments (358 tok) > card | reply > sorter (draft card) > arguments (~240 tok) > card; check while it waits |
+| Alarm right after a start     | sorter > check > arguments > card                   | sorter > arguments > card; check while it waits                                 |
+| Lookup, Online off            | reply > sorter > look > check > answer              | reply > sorter > look > answer                                                  |
+| Plain question                | reply > sorter > look > answer                      | unchanged (see "Not cut")                                                       |
+
+1. **The check beside the card** (decide.ts `defer`/`confirm`, assistant.ts). The "was it asked
+   for" check (askedForPick) no longer stands between a tool's pick and its card: the arguments are
+   filled right after the sorter (streaming into the draft card), the card with its buttons goes up,
+   and the check runs while it waits for a tap. If the check says the message did not ask for it
+   (or asked for something the tool can't do), the card is taken back before any tap
+   (approvals.ts `withdrawApprovalSince`; one asked for meanwhile is not shown), nothing is done,
+   and the request goes on with the check's decision (an answer in words, the honest "can't", or
+   the next tool). A tap that came first stands. The decision is the same as before by
+   construction: `confirm` runs decideRequest again with every pass already asked read from a
+   per-request memo, so only the check (and what follows from it) reaches the model. Only a call
+   whose card waits for a tap is checked this way (approvals.ts `wouldAsk`); a call that would act
+   with no card, an errand, a handoff to a task, a locked phone, a routine: checked first, as before.
+   Saves one pass (~1.5 s) before every card the approval gate shows (an alarm, a reminder, a new
+   contact, a note, and a timer or other app while "Ask before using other apps" is on). Tools that
+   show their own card (a message, a calendar event) are checked first, as before.
+2. **Online off: no "was it asked for" check on a lookup.** With Online off a lookup is answered
+   in words on the phone either way (assistant.ts `offlineFirst`), so the check changed only
+   whether saved memory is read with the answer. Skipped (decide.ts `offline`); a person who may be
+   at risk still gets the support answer from the look (`support` on an offline lookup). ~1.5 s off
+   every offline lookup (the app's default).
+3. **The argument pass reads the last exchange only when the request replies to it** (the reply
+   pass said so: `decision.previous`), or for a part of a split request or a task's step (the part
+   before it). Before, every argument pass in an active chat read it (~115 tokens: 358 tokens in
+   3.6 s after an answer against 195 right after a start). The list of recent things still goes
+   with it, so "that" and "it" still resolve. The expect bench mirrors it.
+4. **The blind runner keeps the chat** (bench/llm/ask.py `kept`, blind.ts): a chat answer's earlier
+   turns are read before the clock starts, as the phone's kept chat holds them, so a turn's
+   first_output is its own message's read and not the whole chat's again. It also sorts as the app
+   now does (Online off, the check beside the card), so its card timings are the phone's.
+
+**Expected on the Pixel 5 (warm, Online off; from the per-pass numbers above).**
+
+| Row                            | Before | Expected                                                                                           |
+| ------------------------------ | ------ | -------------------------------------------------------------------------------------------------- |
+| Alarm card after a chat (R5)   | 12.8 s | draft ~2.8 s, card ~7 s (~9.5 s the first time a tool's prompt is read after install: `base read`) |
+| Reminder card (R6)             | 11.9 s | card ~7 s                                                                                          |
+| Alarm right after a start (R2) | 9.7 s  | card ~8 s                                                                                          |
+| Lookup, Online off (R4)        | ~11 s  | first word ~9.5 s                                                                                  |
+| Plain question (R3)            | ~6.5 s | unchanged                                                                                          |
+
+**Bench time.** decide, fill and multi run decideRequest and the argument step as before (no
+`defer`, no `offline`): the same passes, so the same scores and times. The latency test
+(`__tests__/latency-passes-test.ts`) shows the alarm's card after sorter and arguments only
+(~4.7 s against ~5.6 s in its Pixel 5 model), a check that takes the card back, and the offline lookup
+with one pass fewer.
+
+**Not cut, with reasons.**
+
+- **The care look before a plain answer.** Streaming the answer and dropping it if the look vetoes
+  would show an ordinary answer first to a person the look finds may be at risk (its A), which is
+  what the look is for; its other letters change the answer's note, so a streamed answer would be
+  written again. It stays before the answer.
+- **Merging the look or the check into the sorter.** The sorter's kept prompt is ~3,700 of the
+  model's 4,096 tokens (decide.ts sortBudgetTokens): there is no room for the look's ~300-token
+  instructions, and a second word from the sorter needs the decide bench's held-out set to hold.
+- **The reply pass.** Its answer decides whether the sorter reads the last exchange; sorting
+  without it first and again with it would add a pass to every follow-up.
+- **The first read of a tool's argument prompt** (`base read chars=520 … savedMemory=saved`, 1.4-2.6 s):
+  once per tool and prompt version, then loaded from disk. Reading every tool's prompt ahead of use
+  would be idle work.
+
+**Battery, RAM, idle.** No new background work and no new kept prompt: the check runs once per
+tool request as before, only later; the memo lives for one request. A check that takes a card back
+costs the argument pass that was not needed (rare: the request named a tool without asking for it).

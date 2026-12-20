@@ -232,10 +232,17 @@ test('expect', async () => {
         // As the app runs a pick: the argument step fills the tool, and a tool that declines
         // ({"none":true}) or whose arguments the schema refuses falls through to a plain answer
         // (assistant.ts), so a question about a tool that the sorter sent to it is still answered.
-        // The app gives the argument step the chat's last exchange whether or not the reply pass
-        // called the request a follow-up (assistant.ts).
-        const prev = previous;
-        const g = await fill(ask, question, label.slice(3), prev);
+        // As the app does (assistant.ts): the chat's last exchange goes with it when the reply
+        // pass said the request replies to it, and the list of recent things always.
+        const prev = d.decision.kind === 'do' ? d.decision.previous : undefined;
+        const g = await fill(
+          ask,
+          question,
+          label.slice(3),
+          prev,
+          NOW,
+          refs.length ? referentsLine(refs, Date.now() + 5) : undefined,
+        );
         if (g.error) {
           row.got[row.got.length - 1] = `${label}>answer (${g.error})`;
           label = 'answer';

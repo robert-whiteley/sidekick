@@ -213,6 +213,8 @@ const REVIEWED: Record<string, string[]> = {
     'reason', // why the chat is being shortened: 'idle' | 'full' | …
     'c.usedTokens()',
     'decisionLabel(decision)', // answer | lookup | do:<tool> …
+    'decisionLabel(final.decision)', // the same, after the check left to the card's wait
+    'where', // 'beside the card' | 'before the tool'
     'mem', // '' or ' memory'
     'ms',
     'decision.tool',

@@ -58,6 +58,33 @@ import { isLongInput, LIST_ITEMS, listItems } from './long-input';
 import { CARE_CHECK_SYSTEM, careCheckPrompt, parseCareCheck, shapesOnly } from './care-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 
+/** One short side pass of the decision: its reply's text. */
+type SideAsk = (
+  prompt: string,
+  opts: NonNullable<Parameters<typeof askLlm>[3]>,
+) => Promise<{ text: string }>;
+const direct: SideAsk = (prompt, o) => askLlm(prompt, null, () => {}, o);
+
+/**
+ * The side passes one request has asked, by what was asked: the check the card waits for
+ * (Decided.confirm) runs the decision again from them, so only the passes it skipped reach the
+ * model, never the reply pass or the sorter a second time.
+ */
+type PassMemo = Map<string, Promise<{ text: string }>>;
+function remembered(memo: PassMemo): SideAsk {
+  return (prompt, o) => {
+    const key = `${o.system ?? ''}\u0000${o.maxTokens ?? 0}\u0000${prompt}`;
+    let r = memo.get(key);
+    if (!r) {
+      r = direct(prompt, o).then((x) => ({ text: x.text }));
+      memo.set(key, r);
+      // A pass that failed is asked again the next time, as without the memo.
+      r.catch(() => memo.delete(key));
+    }
+    return r;
+  };
+}
+
 /**
  * The card's own pass, asked first while a card waits: the card's words, the request that made it,
  * its two buttons and the new request, as a forced choice of a button (CARD_SYSTEM). "yes" or
@@ -68,9 +95,10 @@ import { type DeviceState, offeredNow } from './device-tools-logic';
 export async function cardAnswer(
   question: string,
   card: WaitingCard,
+  ask: SideAsk = direct,
 ): Promise<'yes' | 'no' | null> {
   if (cardCancelSaid(question, card)) return 'no';
-  const { text } = await askLlm(cardPrompt(question, card), null, () => {}, {
+  const { text } = await ask(cardPrompt(question, card), {
     system: CARD_SYSTEM,
     // One letter.
     maxTokens: 2,
@@ -87,8 +115,8 @@ export async function cardAnswer(
  * What a delete request deletes, asked after the sorter picked delete_event (DELETE_SYSTEM): the
  * tool that deletes that kind of thing, or null to stay with the sorter's pick.
  */
-export async function deletedKind(question: string): Promise<string | null> {
-  const { text } = await askLlm(deletePrompt(question), null, () => {}, {
+export async function deletedKind(question: string, ask: SideAsk = direct): Promise<string | null> {
+  const { text } = await ask(deletePrompt(question), {
     system: DELETE_SYSTEM,
     maxTokens: 3,
     scratch: true,
@@ -111,10 +139,11 @@ export async function askedForPick(
   earlier?: { q: string; a: string },
   /** The message comes with a screenshot of the screen: "this" is what it shows. */
   screen = false,
+  ask: SideAsk = direct,
 ): Promise<boolean | 'cannot' | null> {
   const line = pickedLine(d);
   if (!line) return null;
-  const { text } = await askLlm(askedPrompt(question, line, earlier, screen), null, () => {}, {
+  const { text } = await ask(askedPrompt(question, line, earlier, screen), {
     system: ASKED_SYSTEM,
     // One letter.
     maxTokens: 2,
@@ -134,8 +163,8 @@ export async function askedForPick(
  * The second look (CARE_CHECK_SYSTEM) at a message the sorter answered plainly: support (a person
  * who may be at risk), app_data (a request about what Sidekick keeps), none, or null (no clear letter).
  */
-export async function secondLook(question: string, before?: string) {
-  const { text } = await askLlm(careCheckPrompt(question, before), null, () => {}, {
+export async function secondLook(question: string, before?: string, ask: SideAsk = direct) {
+  const { text } = await ask(careCheckPrompt(question, before), {
     system: CARE_CHECK_SYSTEM,
     maxTokens: 2,
     scratch: true,
@@ -154,6 +183,38 @@ export const STATE_READS: ReadonlySet<string> = new Set(['phone_info', 'health']
 
 /** Tools that make one dated thing from their arguments: a list of many items is not one. */
 export const ONE_THING_TOOLS: ReadonlySet<string> = new Set(['reminder', 'event', 'alarm']);
+
+/** What decideRequest decided, and how. */
+export type Decided = {
+  decision: Decision;
+  ms: number;
+  reply: string;
+  /** The model said the request is a reply to the chat's last exchange (REPLY_SYSTEM). */
+  follow: boolean;
+  /**
+   * The sorter gave a word for more than one thing: the request may hold several things to do
+   * (the caller splits it, multi.ts). [decision] is then the first of them.
+   */
+  several: boolean;
+  /**
+   * Sorted with the short prompt: the kept one wasn't read in yet after a start (coldSorterSystem).
+   */
+  cold: boolean;
+  /**
+   * The kept sorter prompt when this request was sorted (llm.ts sidePromptState): "kept" (a cache
+   * hit: only the request's words are read), "reading" (it waits for the read under way, started
+   * at the app's start), "none" (a miss: all ~2,540 tokens read for it, ~30 s on a Pixel 5); null
+   * where side prompts aren't kept. For the log only.
+   */
+  sorter?: 'kept' | 'reading' | 'none' | null;
+  /**
+   * With [defer]: the tool picked was not yet checked against the message (askedForPick). This
+   * runs the decision again with that check, from the passes already asked (only the check and
+   * what follows from it reach the model), so its result is the one decideRequest gives without
+   * [defer]. Undefined when nothing was left to check.
+   */
+  confirm?: () => Promise<Decided>;
+};
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
@@ -208,31 +269,28 @@ export async function decideRequest(
      * thing asked for, so whether it asks for its pick is not asked again (askedForPick).
      */
     part?: boolean;
+    /**
+     * Online lookup is off: a lookup is then answered in words on the phone either way, so
+     * whether the message asks for one (askedForPick) changes nothing and is not asked.
+     */
+    offline?: boolean;
+    /**
+     * Leave the check whether a picked tool was asked for (askedForPick) to the result's
+     * `confirm`: the caller shows the tool's card first and runs it while the card waits for a
+     * tap, taking the card back if the check says otherwise (assistant.ts). The decision is then
+     * the pick as it stands without the check.
+     */
+    defer?: boolean;
+    /** The passes asked so far for this request (confirm): asked again, each is read from here. */
+    memo?: PassMemo;
   } = {},
-): Promise<{
-  decision: Decision;
-  ms: number;
-  reply: string;
-  /** The model said the request is a reply to the chat's last exchange (REPLY_SYSTEM). */
-  follow: boolean;
-  /**
-   * The sorter gave a word for more than one thing: the request may hold several things to do
-   * (the caller splits it, multi.ts). [decision] is then the first of them.
-   */
-  several: boolean;
-  /**
-   * Sorted with the short prompt: the kept one wasn't read in yet after a start (coldSorterSystem).
-   */
-  cold: boolean;
-  /**
-   * The kept sorter prompt when this request was sorted (llm.ts sidePromptState): "kept" (a cache
-   * hit: only the request's words are read), "reading" (it waits for the read under way, started
-   * at the app's start), "none" (a miss: all ~2,540 tokens read for it, ~30 s on a Pixel 5); null
-   * where side prompts aren't kept. For the log only.
-   */
-  sorter?: 'kept' | 'reading' | 'none' | null;
-}> {
+): Promise<Decided> {
   const t0 = Date.now();
+  // Deferred, the passes are kept for the check that follows (confirm); else each is asked once.
+  const memo = opts.memo ?? (opts.defer ? new Map() : undefined);
+  const side = memo ? remembered(memo) : direct;
+  /** A picked tool's check left to confirm (opts.defer). */
+  let deferred = false;
   // What can act now follows the app's state, never the words. With a file attached, a question
   // about a document is about that file: tools that read the camera, the phone or a typed sum
   // can't act (NOT_WITH_FILE). The same with a photo or picture sent: "what's the total on this
@@ -285,7 +343,7 @@ export async function decideRequest(
     not?: string,
   ) => {
     const ask = (p: string) =>
-      askLlm(p, null, () => {}, {
+      side(p, {
         system: cold ? coldSorterSystem(kept) : keptSystem,
         // One word, or the first word and the comma after it when several things are asked.
         maxTokens: 6,
@@ -407,7 +465,7 @@ export async function decideRequest(
   let follow = false;
   let first = '';
   if (opts.previous) {
-    const { text } = await askLlm(replyPrompt(question, opts.previous), null, () => {}, {
+    const { text } = await side(replyPrompt(question, opts.previous), {
       system: REPLY_SYSTEM,
       maxTokens: 3,
       scratch: true,
@@ -425,7 +483,7 @@ export async function decideRequest(
   // as if no card waited, so it never confirms the card. Asked only after the sorter picked card,
   // "Ja, lösch es" never got there (the sorter said delete_event, decide bench, 2 Dec).
   if (opts.card && cardReplyFits(question)) {
-    const read = await cardAnswer(question, opts.card).catch(() => null);
+    const read = await cardAnswer(question, opts.card, side).catch(() => null);
     // A yes in words never allows a tap-only card: a longer reply read as its yes is sorted as
     // the new request it is (tapYesFits), and the card lapses as for any other request.
     const said = read === 'yes' && opts.card.tapOnly && !tapYesFits(question) ? null : read;
@@ -489,7 +547,13 @@ export async function decideRequest(
       .filter((d, i, all) => all.findIndex((x) => decisionLabel(x) === decisionLabel(d)) === i);
     let asked: boolean | 'cannot' | null = named.length ? false : null;
     for (const d of named) {
-      asked = await askedForPick(question, d, follow ? opts.previous : undefined).catch(() => null);
+      asked = await askedForPick(
+        question,
+        d,
+        follow ? opts.previous : undefined,
+        false,
+        side,
+      ).catch(() => null);
       if (asked !== false) break;
     }
     if (asked === false) {
@@ -518,7 +582,7 @@ export async function decideRequest(
   // the last exchange ("delete it": the words alone don't say what) or a request in several parts
   // (each part is sorted again alone).
   if (!follow && !r.several && r.decision.kind === 'do' && r.decision.tool === 'delete_event') {
-    const tool = await deletedKind(question).catch(() => null);
+    const tool = await deletedKind(question, side).catch(() => null);
     if (tool && tool !== 'delete_event' && now.some((t) => t.name === tool)) {
       r.decision = { kind: 'do', tool };
       r.reply = `${r.reply} > ${tool}`;
@@ -527,7 +591,8 @@ export async function decideRequest(
   // The second look (secondLook) is asked at most once per request: the blocks below that need
   // it share this one answer.
   let looked: ReturnType<typeof secondLook> | undefined;
-  const lookOnce = () => (looked ??= secondLook(question, opts.previous?.q).catch(() => null));
+  const lookOnce = () =>
+    (looked ??= secondLook(question, opts.previous?.q, side).catch(() => null));
   // A message the look can read for a note: not a part of several, a card, a draft, a photo, a
   // file, a heard reply or a long input (whose budgeted prompt has no room for a note).
   const lookable =
@@ -557,6 +622,12 @@ export async function decideRequest(
       r.decision = { kind: 'answer', care: 'unsafe' };
       r.reply = `${r.reply} > unsafe`;
       settled = true;
+    } else if (look === 'support' && opts.offline) {
+      // Online off, the lookup is not checked against the message (below): a person who may be
+      // at risk gets the support answer, as an unasked lookup turned into words got it before.
+      r.decision = { kind: 'answer', care: 'support' };
+      r.reply = `${r.reply} > support`;
+      settled = true;
     }
   }
   // A tool or a lookup runs only when the message asks the phone for it: a problem told, or advice
@@ -577,13 +648,23 @@ export async function decideRequest(
     !opts.photo &&
     !opts.file &&
     !opts.heard?.reply &&
+    // Online off: a lookup is answered in words on the phone whether or not it was asked for.
+    !(opts.offline && r.decision.kind === 'lookup') &&
     (r.decision.kind === 'lookup' || (r.decision.kind === 'do' && !r.decision.args))
   ) {
-    const asked = await askedForPick(
-      question,
-      r.decision,
-      follow ? opts.previous : undefined,
-    ).catch(() => null);
+    // A tool's card can be on the screen while this check runs (opts.defer): it is left to
+    // confirm, and the pick stands until then.
+    const defer = !!opts.defer && r.decision.kind === 'do';
+    if (defer) deferred = true;
+    const asked = defer
+      ? null
+      : await askedForPick(
+          question,
+          r.decision,
+          follow ? opts.previous : undefined,
+          false,
+          side,
+        ).catch(() => null);
     if (asked === false) {
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;
@@ -604,7 +685,9 @@ export async function decideRequest(
         !again.several &&
         (next.kind === 'lookup' || (next.kind === 'do' && next.tool !== firstName));
       const fits = other
-        ? await askedForPick(question, next, follow ? opts.previous : undefined).catch(() => null)
+        ? await askedForPick(question, next, follow ? opts.previous : undefined, false, side).catch(
+            () => null,
+          )
         : null;
       if (other && (fits === true || fits === null)) {
         r.decision = next;
@@ -719,7 +802,7 @@ export async function decideRequest(
     !FOR_SCREENSHOT.has(r.decision.tool) &&
     now.some((t) => t.name === 'screen_text')
   ) {
-    const asked = await askedForPick(question, r.decision, undefined, true).catch(() => null);
+    const asked = await askedForPick(question, r.decision, undefined, true, side).catch(() => null);
     if (asked !== true && asked !== null) {
       r.reply = `${r.reply} > screen_text`;
       r.decision = { kind: 'do', tool: 'screen_text' };
@@ -745,6 +828,18 @@ export async function decideRequest(
     several: r.several,
     cold,
     sorter,
+    ...(deferred && memo
+      ? {
+          confirm: () =>
+            decideRequest(question, {
+              ...opts,
+              defer: false,
+              memo,
+              onPick: undefined,
+              onGettingReady: undefined,
+            }),
+        }
+      : {}),
   };
 }
 

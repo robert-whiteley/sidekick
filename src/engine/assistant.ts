@@ -2,6 +2,7 @@ import { AppState, Platform } from 'react-native';
 
 import { AnswerStages } from './answer-stages';
 import {
+  allowApprovals,
   approvalCard,
   approvalsAsked,
   approvalWaiting,
@@ -9,6 +10,8 @@ import {
   endApprovalRequest,
   type DraftCard,
   postDraftCard,
+  withdrawApprovalSince,
+  wouldAsk,
 } from '@/engine/approvals';
 import {
   answerReadBack,
@@ -186,7 +189,7 @@ import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
-import { decideRequest } from './decide';
+import { decideRequest, type Decided } from './decide';
 import { typedProductCode } from './typed-code';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
@@ -2220,6 +2223,11 @@ async function answerRequest(
           mail: !opts?.routine && !!getSettings().mail,
           heard: opts?.part || opts?.routine ? undefined : opts?.heard,
           part: !!opts?.part,
+          // Online off: a lookup is answered on the phone in words either way (decide.ts).
+          offline: !onlineAllowed(),
+          // A tool's card goes up before the check whether it was asked for; the check runs while
+          // the card waits for a tap (below).
+          defer: !opts?.routine && !opts?.dryActions,
           onPick: startDraft,
           onGettingReady: () => {
             gettingReady = true;
@@ -2239,11 +2247,36 @@ async function answerRequest(
             sorter: null,
           };
         });
-    const { ms, reply, follow, several, cold, sorter } = sorted;
+    const { ms, reply, several, cold, sorter } = sorted;
+    let follow = sorted.follow;
     // A product code typed in the request is looked up, not scanned: the camera scanner is for a
     // code in front of the camera ("what's in barcode 3017624010701?" asked to point the camera:
     // Pixel 5, 15 Dec). The code is checked (its check digit), never a word list.
-    const decision = typedProductCode(sorted.decision, question, !!photoNow);
+    let decision = typedProductCode(sorted.decision, question, !!photoNow);
+    // The tool picked is not yet checked against the message (decide.ts defer): settled here,
+    // where the card waits for a tap, or before anything acts without one ([confirmNow]).
+    let confirm = 'confirm' in sorted ? sorted.confirm : undefined;
+    /** The check left to here, run now: the decision it gives when that is not the pick, else null. */
+    const confirmNow = async (beside: boolean): Promise<Decided | null> => {
+      const c = confirm;
+      confirm = undefined;
+      if (!c) return null;
+      const was = decisionLabel(decision);
+      const t0 = Date.now();
+      const final = await c().catch(() => null);
+      const changed = !!final && decisionLabel(final.decision) !== was;
+      const where = beside ? 'beside the card' : 'before the tool';
+      if (final && changed)
+        console.log(
+          `[decide] checked ${where}: ${decisionLabel(final.decision)} (${logWord(final.reply)}) in ${Date.now() - t0} ms`,
+        );
+      else if (final) console.log(`[decide] checked ${where}: stands in ${Date.now() - t0} ms`);
+      return changed ? final : null;
+    };
+    const take = (final: Decided) => {
+      decision = typedProductCode(final.decision, question, !!photoNow);
+      follow = final.follow;
+    };
     // Ready now: the line that said so gives way to the answer's own steps.
     if (gettingReady) status('Thinking…');
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
@@ -2251,6 +2284,27 @@ async function answerRequest(
       `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms${sorterLabel(sorter)}`,
     );
     stages.mark('sorter');
+    // The check is left for the card's wait only when the pick is a tool whose card will wait for
+    // a tap here; any other pick is checked now, before anything acts on it.
+    if (confirm) {
+      const cardWaits =
+        decision.kind === 'do' &&
+        !decision.args &&
+        !ERRAND_TOOLS.has(decision.tool) &&
+        !phoneLocked() &&
+        wouldAsk(decision.tool, {}, !!opts?.routine, toolByName(decision.tool)?.risk) &&
+        !(
+          onlyTasks &&
+          !opts?.part &&
+          !opts?.agentStep &&
+          !opts?.attached &&
+          handOff(false, decision.tool, timings())
+        );
+      if (!cardWaits) {
+        const final = await confirmNow(false);
+        if (final) take(final);
+      }
+    }
     if (decision.kind !== 'do' || several) draft.card?.end();
     // The microphone heard Sidekick's name in talk not said to it: nothing is answered or kept.
     if (decision.kind === 'ignore')
@@ -2357,100 +2411,152 @@ async function answerRequest(
     // Phone locked (screen off, hands-free): nothing personal until it is unlocked. Routine and
     // back-online runs are the user's own standing requests: they answer into a notification.
     const locked = !opts?.routine && phoneLocked();
-    if (decision.kind === 'do' && !(opts?.routine && NOT_IN_ROUTINES.has(decision.tool))) {
-      // A single tool this phone has measured to take over ~10 s goes to the background like a
-      // compound request; quick actions stay here (the handoff would cost more than it saves).
-      if (
-        onlyTasks &&
-        !decision.args &&
-        !locked &&
-        !opts?.part &&
-        !opts?.agentStep &&
-        !opts?.routine &&
-        !opts?.attached &&
-        !opts?.dryActions &&
-        handOff(false, decision.tool, timings())
-      ) {
-        draft.card?.end();
-        return handOffTask(
-          [{ tool: decision.tool, do: question }],
-          question,
-          photoNow,
-          [],
-          opts,
-          onText,
-          true,
+    // Run again (at most once more) when the check beside the card picked another tool.
+    for (let round = 0; round < 2; round++) {
+      if (decision.kind === 'do' && !(opts?.routine && NOT_IN_ROUTINES.has(decision.tool))) {
+        // A single tool this phone has measured to take over ~10 s goes to the background like a
+        // compound request; quick actions stay here (the handoff would cost more than it saves).
+        if (
+          onlyTasks &&
+          !decision.args &&
+          !locked &&
+          !opts?.part &&
+          !opts?.agentStep &&
+          !opts?.routine &&
+          !opts?.attached &&
+          !opts?.dryActions &&
+          handOff(false, decision.tool, timings())
+        ) {
+          draft.card?.end();
+          return handOffTask(
+            [{ tool: decision.tool, do: question }],
+            question,
+            photoNow,
+            [],
+            opts,
+            onText,
+            true,
+          );
+        }
+        // The chat's last exchange, for what "it" or "there" may mean when the tool runs.
+        const recentTurn =
+          last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS
+            ? (opts?.part?.previous ?? lastExchange ?? last)
+            : opts?.part?.previous;
+        // Filled already: the card's yes or no (decide.ts cardAnswer).
+        // A card that always asks (a proposal, a send) is on the screen from here, its fields
+        // pending and filling in as the arguments are written (approvals.ts postDraftCard); the
+        // real card replaces it, and it is taken down if no card comes.
+        if (decision.args || locked) {
+          draft.card?.end();
+          draft.card = null;
+        } else startDraft(decision.tool);
+        const fill = decision.args
+          ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
+          : await fillTool(question, decision.tool, {
+              // The exchange just before goes with it when the reply pass said the request replies
+              // to it (decision.previous), and to a part of a split request or a task's step (the
+              // part before it). A request of its own is filled from its own words and the list
+              // of recent things: the exchange was ~115 tokens of every card's argument pass, read
+              // before the card (Pixel 5, 20 Dec: 358 tokens in 3.6 s after an answer, 195 without).
+              previous:
+                decision.previous ??
+                opts?.part?.previous ??
+                (opts?.agentStep ? recentTurn : undefined),
+              recent,
+              ...(draft.card ? { onArgs: draft.card.update } : {}),
+            }).catch(() => null);
+        // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
+        // and whether the last exchange went with it (phone, vc18: "remember args remember" did
+        // not show that a forget came back as a remember).
+        console.log(
+          `[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'} ${argsLabel(fill?.args, toolByName(decision.tool))}${decision.previous ? ' (after the last exchange)' : ''} in ${fill?.ms ?? 0} ms`,
         );
-      }
-      // The argument step reads the exchange just before, follow-up or not: its
-      // topic ("and its population?" after "Capital of Peru?") is written from it (phone check,
-      // 30 Nov: the search lost Peru). Other tools take it only when the sorter said follow.
-      const recentTurn =
-        last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS
-          ? (opts?.part?.previous ?? lastExchange ?? last)
-          : opts?.part?.previous;
-      // Filled already: the card's yes or no (decide.ts cardAnswer).
-      // A card that always asks (a proposal, a send) is on the screen from here, its fields
-      // pending and filling in as the arguments are written (approvals.ts postDraftCard); the
-      // real card replaces it, and it is taken down if no card comes.
-      if (decision.args || locked) {
-        draft.card?.end();
-        draft.card = null;
-      } else startDraft(decision.tool);
-      const fill = decision.args
-        ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
-        : await fillTool(question, decision.tool, {
-            previous: decision.previous ?? recentTurn,
-            recent,
-            ...(draft.card ? { onArgs: draft.card.update } : {}),
+        stages.mark('args');
+        // The argument step may find the request only asks whether Sidekick can do this ("Can you
+        // set alarms?" sorted to alarm): the answer is then the help tool's, from the capability
+        // registry (app-guide.ts), not the feature's own run.
+        const call =
+          fill && !fill.error && (fill.tool === decision.tool || fill.tool === 'help')
+            ? fill
+            : null;
+        // The check left to here (decide.ts defer) runs beside the card while it waits for a tap,
+        // so the card is not held up by it; a call that would act with no card is checked first.
+        const beside =
+          !!confirm &&
+          !!call &&
+          !locked &&
+          wouldAsk(call.tool ?? '', call.args, !!opts?.routine, toolByName(call.tool ?? '')?.risk);
+        if (confirm && !beside) {
+          const final = await confirmNow(false);
+          if (final) {
+            draft.card?.end();
+            draft.card = null;
+            take(final);
+            const next = decision as Decision;
+            if (next.kind === 'answer' && next.cannot) return done(next.cannot);
+            if (next.kind === 'do') continue;
+            break;
+          }
+        }
+        if (!call) draft.card?.end();
+        if (call) {
+          const fill = { ...call, tool: call.tool as string };
+          if (locked && !lockSafe(fill.tool, fill.args)) return done(UNLOCK_FIRST);
+          if (opts?.dryActions) return done(`[dry] ${fill.tool} ${JSON.stringify(fill.args)}`);
+          // A step of a compound request sends what its earlier steps found: set here, by code,
+          // after the arguments were filled (the model never names a file).
+          const gathered = opts?.agentStep?.items.filter((i) => i.path);
+          if (gathered?.length && toolByName(fill.tool)?.args.attach) fill.args.attach = GATHERED;
+          const ranAt = Date.now();
+          const cardsThen = tapsAsked();
+          // The check beside the card: when it says the message did not ask for this, the card is
+          // taken back (or never shown) and nothing is done, unless a tap already answered it.
+          const shownBefore = approvalsAsked();
+          let vetoed: Decided | null = null;
+          const checking = beside
+            ? confirmNow(true).then((final) => {
+                if (final && withdrawApprovalSince(shownBefore)) vetoed = final;
+              })
+            : null;
+          const outcome = await runTool(fill.tool, fill.args, question, {
+            routine: opts?.routine,
+            offRecord,
+            ...(draft.card ? { draftGroup: draft.card.group } : {}),
+            // Nothing earlier in the chat for a "there" or an "it" to mean: asked, never guessed.
+            chatEmpty: !opts?.part && !opts?.agentStep && !opts?.inTask && !recentTurn && !recent,
+            // What "it" may mean in the chat's words: a thing to act on named nowhere is a guess.
+            ...(!opts?.part && !opts?.agentStep && !opts?.inTask
+              ? { chatText: `${recentTurn ? `${recentTurn.q}\n${recentTurn.a}\n` : ''}${recent}` }
+              : {}),
+            attach: {
+              photo: photoNow,
+              file: opts?.attachedFile,
+              gathered: gathered?.map((i) => ({ path: i.path!, name: i.name ?? '', mime: i.mime })),
+            },
           }).catch(() => null);
-      // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
-      // and whether the last exchange went with it (phone, vc18: "remember args remember" did
-      // not show that a forget came back as a remember).
-      console.log(
-        `[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'} ${argsLabel(fill?.args, toolByName(decision.tool))}${decision.previous ? ' (after the last exchange)' : ''} in ${fill?.ms ?? 0} ms`,
-      );
-      stages.mark('args');
-      // The argument step may find the request only asks whether Sidekick can do this ("Can you
-      // set alarms?" sorted to alarm): the answer is then the help tool's, from the capability
-      // registry (app-guide.ts), not the feature's own run.
-      const call =
-        fill && !fill.error && (fill.tool === decision.tool || fill.tool === 'help') ? fill : null;
-      if (!call) draft.card?.end();
-      if (call) {
-        const fill = { ...call, tool: call.tool as string };
-        if (locked && !lockSafe(fill.tool, fill.args)) return done(UNLOCK_FIRST);
-        if (opts?.dryActions) return done(`[dry] ${fill.tool} ${JSON.stringify(fill.args)}`);
-        // A step of a compound request sends what its earlier steps found: set here, by code,
-        // after the arguments were filled (the model never names a file).
-        const gathered = opts?.agentStep?.items.filter((i) => i.path);
-        if (gathered?.length && toolByName(fill.tool)?.args.attach) fill.args.attach = GATHERED;
-        const ranAt = Date.now();
-        const cardsThen = tapsAsked();
-        const outcome = await runTool(fill.tool, fill.args, question, {
-          routine: opts?.routine,
-          offRecord,
-          ...(draft.card ? { draftGroup: draft.card.group } : {}),
-          // Nothing earlier in the chat for a "there" or an "it" to mean: asked, never guessed.
-          chatEmpty: !opts?.part && !opts?.agentStep && !opts?.inTask && !recentTurn && !recent,
-          // What "it" may mean in the chat's words: a thing to act on named nowhere is a guess.
-          ...(!opts?.part && !opts?.agentStep && !opts?.inTask
-            ? { chatText: `${recentTurn ? `${recentTurn.q}\n${recentTurn.a}\n` : ''}${recent}` }
-            : {}),
-          attach: {
-            photo: photoNow,
-            file: opts?.attachedFile,
-            gathered: gathered?.map((i) => ({ path: i.path!, name: i.name ?? '', mime: i.mime })),
-          },
-        }).catch(() => null);
-        draft.card?.end();
-        if (outcome) ranToolName = fill.tool;
-        // Timed for the handoff choice (tasks-logic.ts handOff), unless a person's tap was in it.
-        if (outcome && !opts?.agentStep && tapsAsked() === cardsThen)
-          recordStep(fill.tool, Date.now() - ranAt);
-        const r = outcome ? await routed(outcome) : null;
-        if (r) return r;
+          if (checking) {
+            await checking;
+            allowApprovals();
+          }
+          draft.card?.end();
+          if (vetoed) {
+            draft.card = null;
+            take(vetoed);
+            const next = decision as Decision;
+            if (next.kind === 'answer' && next.cannot) return done(next.cannot);
+            if (next.kind === 'do') continue;
+            break;
+          }
+          if (outcome) ranToolName = fill.tool;
+          // Timed for the handoff choice (tasks-logic.ts handOff), unless a person's tap was in it.
+          if (outcome && !opts?.agentStep && tapsAsked() === cardsThen)
+            recordStep(fill.tool, Date.now() - ranAt);
+          const r = outcome ? await routed(outcome) : null;
+          if (r) return r;
+        }
       }
+      break;
     }
     if (locked) return done(UNLOCK_FIRST);
     if (opts?.attached) {

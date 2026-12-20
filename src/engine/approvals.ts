@@ -84,6 +84,8 @@ const audit = (r: ApprovalRequest, d: Decision, routine: boolean) => {
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 let seq = 0;
+/** A card asked for now is not shown, and nothing is done ([withdrawApprovalSince]). */
+let withheld = false;
 let grantedForRequest = false;
 let waiting = 0;
 /** The request being answered, as asked (the card pass reads it with the card). */
@@ -130,6 +132,7 @@ export function beginApprovalRequest(
 }
 export function endApprovalRequest() {
   grantedForRequest = false;
+  withheld = false;
   asked = null;
   userNamed.clear();
 }
@@ -144,6 +147,7 @@ export function requestApproval(
   now = Date.now(),
   group?: string,
 ): Promise<Decision> {
+  if (withheld) return Promise.resolve('expired');
   const key = `approval:${++seq}`;
   const always = alwaysConfirm(req.risk);
   // A proposal is answered by "OK" or "Cancel" alone (no "for this request").
@@ -207,6 +211,50 @@ export function requestApproval(
     });
     timer = setTimeout(() => notices.expire(), APPROVE_EXPIRES_MS + 20);
   });
+}
+
+/**
+ * Whether a call of [tool] with [args] would wait for a tap on its card (gateTool's choice, with
+ * nothing shown): the caller can then check the request while the card is up (assistant.ts).
+ */
+export function wouldAsk(
+  tool: string,
+  args: Record<string, unknown>,
+  routine = false,
+  declared?: ToolRisk,
+): boolean {
+  return (
+    gateFor(riskOf(tool, args, declared), {
+      askBeforeApps: askSetting(),
+      grantedForRequest,
+      routine,
+      alwaysAllowed: grants().includes(tool),
+    }) === 'ask'
+  );
+}
+
+/**
+ * Takes back the card waiting for a tap, if it was shown after [since] (approvalsAsked) and no
+ * tap has settled it: nothing is done, as when it expires. The check the card waited beside said
+ * the message did not ask for it (assistant.ts). True when a card was taken back.
+ */
+export function withdrawApprovalSince(since: number): boolean {
+  if (shown && Number(shown.key.slice('approval:'.length)) > since) {
+    const { settle } = shown;
+    shown = null;
+    settle('expired');
+    return true;
+  }
+  // A card came and a tap (or its expiry) already settled it: what the person chose stands.
+  if (seq > since) return false;
+  // No card yet (a step before it is still running): none is shown until [allowApprovals].
+  withheld = true;
+  return true;
+}
+
+/** Cards are shown again (after [withdrawApprovalSince] held them back). */
+export function allowApprovals() {
+  withheld = false;
 }
 
 /**
