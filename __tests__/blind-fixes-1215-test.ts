@@ -43,7 +43,7 @@ describe('the runner and the app share one answer tail', () => {
     ).join(' ');
     expect(answerNotes(long)).toBe(longInputLine(long));
     expect(longInputLine(long)).toMatch(/easiest to forget/);
-    expect(longInputLine(long)).toMatch(/not a request to save/);
+    expect(longInputLine(long)).toMatch(/a list to read: set nothing/);
     const line = questionLineOf(long, NOW, false);
     expect(line).toMatch(/characters left out/);
     expect(line.length).toBeLessThan(long.length);

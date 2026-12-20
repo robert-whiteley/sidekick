@@ -27,21 +27,26 @@ export function questionLineOf(asked: string, now: Date, spoken: boolean, extra 
  * The answer in the language the question was written in (blind round 14 Dec, f-004, open after
  * the language line alone): when [reply] missed it (written-language.ts replyMissesLanguage), the
  * question is asked once more in a fresh turn, with the language named in the system prompt (the
- * lang bench's "named" prompt, which the model keeps to) and the language line before
- * [questionLine]. The new reply replaces the first only when it is in the language; otherwise,
- * or when the ask fails, the first stands. [ask] is the caller's fresh-turn model call.
+ * lang bench's "named" prompt, which the model keeps to) and the language line before the
+ * question. The new reply replaces the first only when it is in the language; otherwise, or when
+ * the ask fails, the first stands. [prompt] is the first ask's whole prompt (its notes, a tool's
+ * rows, the question): asked again with the question line alone, a relative's date in another
+ * language lost the note that offers the calendar and was answered "I have no access" (blind
+ * round 14 Dec, f-023), and a read of the phone's state lost its rows. [ask] is the caller's
+ * fresh-turn model call.
  */
 export async function inQuestionLanguage(
   question: string,
   reply: string,
-  questionLine: string,
+  prompt: string,
   ask: (prompt: string, system: string) => Promise<string>,
   os: Os,
 ): Promise<{ text: string; asked: boolean }> {
   if (!replyMissesLanguage(question, reply)) return { text: reply, asked: false };
   const named = namedLanguage(question) ?? 'the language the question is written in';
+  const line = languageLine(question);
   const again = await ask(
-    `${languageLine(question)}${questionLine}`,
+    line && prompt.includes(line) ? prompt : `${line}${prompt}`,
     systemPrompt(os, named),
   ).catch(() => '');
   return again.trim() && !replyMissesLanguage(question, again)

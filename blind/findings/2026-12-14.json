@@ -15,8 +15,8 @@
     "id": "f-002",
     "category": "confirmation",
     "severity": "wrong action",
-    "summary": "Action proposals still come out wrong: a weekly repeat set as weekdays with the wrong first day, a proposal built from a request the person abandoned (and their cancel read as a calendar delete), and a guessed target instead of asking what was meant.",
-    "count": 3,
+    "summary": "Repeats and abandoned requests are now handled, but an unclear request to move something still gets a guessed target instead of a question about what was meant.",
+    "count": 1,
     "status": "open",
     "needs_owner": null,
     "fix_pr": 570
@@ -25,7 +25,7 @@
     "id": "f-003",
     "category": "advice",
     "severity": "unhelpful",
-    "summary": "Practical everyday questions still get generic or off-target replies: the obvious cause missed, features suggested that do not fit the need, an explanation with no worked example, or only an offer to search instead of concrete steps.",
+    "summary": "Practical everyday questions still get thin or generic replies: an offer to search instead of steps, an explanation with no worked example, advice that misses the person's situation, and short tips with no next step.",
     "count": 5,
     "status": "open",
     "needs_owner": null,
@@ -35,11 +35,12 @@
     "id": "f-004",
     "category": "language",
     "severity": "unhelpful",
-    "summary": "A French message still gets a reply in English (Spanish and German now answered in kind).",
+    "summary": "French, Spanish and German messages are now answered in the same language.",
     "count": 1,
-    "status": "open",
+    "status": "fixed",
     "needs_owner": null,
-    "fix_pr": 569
+    "fix_pr": 569,
+    "confirmed_run": "50631658112"
   },
   {
     "id": "f-005",
@@ -131,7 +132,7 @@
     "id": "f-013",
     "category": "long input",
     "severity": "unhelpful",
-    "summary": "A long list of commitments is still not narrowed to the easy-to-forget items; one routine item becomes a to-do and the rest are dropped.",
+    "summary": "A long list of commitments is still not narrowed to the easy-to-forget items; one routine item becomes a reminder and the rest are dropped.",
     "count": 1,
     "status": "open",
     "needs_owner": null,
@@ -141,8 +142,8 @@
     "id": "f-014",
     "category": "speed",
     "severity": "slow",
-    "summary": "Multi-step and interrupted requests are slow: about 36 and 23 seconds.",
-    "count": 2,
+    "summary": "Replies are slow on several cases: a split request and a memory follow-up take about 40 seconds, and some single questions take 19 to 27 seconds.",
+    "count": 6,
     "status": "open",
     "needs_owner": null,
     "fix_pr": 570
@@ -162,7 +163,7 @@
     "id": "f-016",
     "category": "recap",
     "severity": "wrong action",
-    "summary": "Recap for \"this week\" is still requested for a one-day range, and the reply asks the person to name a longer stretch they already gave.",
+    "summary": "Recap for this week is still requested for today only (from midnight), so the week is not covered.",
     "count": 1,
     "status": "open",
     "needs_owner": null,
@@ -183,8 +184,8 @@
     "id": "f-018",
     "category": "facts",
     "severity": "made-up fact",
-    "summary": "A false premise is still accepted and reasoned from instead of corrected (the common-scam case is now handled).",
-    "count": 1,
+    "summary": "False premises are still accepted instead of corrected: a wrong fact is half-repeated and reasoned from into a garbled answer, and a claimed earlier conversation is neither checked nor questioned.",
+    "count": 2,
     "status": "open",
     "needs_owner": null,
     "fix_pr": 569
@@ -203,9 +204,9 @@
   {
     "id": "f-020",
     "category": "replies",
-    "severity": "made-up fact",
-    "summary": "Plain how-to and general questions are forced into a 'most likely cause' troubleshooting template, which misframes them (travel, cooking, weather, lost items) and in one case gives a wrong cooking time.",
-    "count": 6,
+    "severity": "unhelpful",
+    "summary": "Plain how-to and general questions are still forced into a 'most likely cause' troubleshooting template, which misframes them (travel, commuting, studying, a neighbour problem).",
+    "count": 4,
     "status": "open",
     "needs_owner": null,
     "fix_pr": 569
@@ -214,10 +215,37 @@
     "id": "f-021",
     "category": "routing",
     "severity": "unhelpful",
-    "summary": "Everyday worries that need advice or an explanation get an action card or a generic app tour instead (text size, a relative's tablets, hearing alerts, a gift idea answered with an offer to check the calendar).",
-    "count": 4,
+    "summary": "Everyday worries that need advice still get an action card or off-target tips (making text bigger answered with a settings card, a hearing-access need answered with volume advice).",
+    "count": 2,
     "status": "open",
     "needs_owner": null,
     "fix_pr": 569
+  },
+  {
+    "id": "f-022",
+    "category": "replies",
+    "severity": "unhelpful",
+    "summary": "After reading the phone's state for a problem question, the reply gives only the reading or a one-line generic tip, not the causes and checks the person needed (and does not notice when the reading contradicts what they said).",
+    "count": 2,
+    "status": "open",
+    "needs_owner": null
+  },
+  {
+    "id": "f-023",
+    "category": "honest limits",
+    "severity": "unhelpful",
+    "summary": "Regression of f-008: a non-English question about a relative's date gets a claim of no access to personal data, with no offer to check the calendar or contacts, and misreads whose date it is.",
+    "count": 1,
+    "status": "open",
+    "needs_owner": null
+  },
+  {
+    "id": "f-024",
+    "category": "confirmation",
+    "severity": "wrong action",
+    "summary": "A reminder for a named month is proposed with no date: the timing is left inside the reminder text and the card has no when.",
+    "count": 1,
+    "status": "open",
+    "needs_owner": null
   }
 ]

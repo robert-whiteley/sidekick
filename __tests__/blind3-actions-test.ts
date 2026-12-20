@@ -220,11 +220,10 @@ describe('the warning (f-006, f-018)', () => {
     expect(careNoteAt('support', 'last')).toBe('');
     expect(careNoteAt(undefined, 'last')).toBe('');
   });
-  it('says what the first sentence holds for a scam, a danger and a false premise', () => {
+  it('says what the first sentence holds for a scam and a danger', () => {
     expect(WARN_NOTE).toMatch(/scam.*first sentence/);
     expect(WARN_NOTE).toMatch(/report/);
-    expect(WARN_NOTE).toMatch(/warning signs/);
-    expect(WARN_NOTE).toMatch(/what is true/);
+    expect(WARN_NOTE).toMatch(/signs that mean stop/);
   });
   it('a question sent to a lookup gets the look, for the warning only', async () => {
     mockAsk.mockClear();

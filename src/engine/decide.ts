@@ -53,7 +53,7 @@ import {
   type WaitingCard,
   decisionLabel,
 } from './decide-logic';
-import { isLongInput } from './long-input';
+import { isLongInput, LIST_ITEMS, listItems } from './long-input';
 import { CARE_CHECK_SYSTEM, careCheckPrompt, parseCareCheck, shapesOnly } from './care-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 
@@ -150,6 +150,9 @@ export async function secondLook(question: string, before?: string) {
  * safety (heat, swelling, a heart rate), so the second look's warning may go with their answer.
  */
 export const STATE_READS: ReadonlySet<string> = new Set(['phone_info', 'health']);
+
+/** Tools that make one dated thing from their arguments: a list of many items is not one. */
+export const ONE_THING_TOOLS: ReadonlySet<string> = new Set(['reminder', 'event', 'alarm']);
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
@@ -491,6 +494,21 @@ export async function decideRequest(
       r.reply = `${r.reply} > not asked`;
     }
   }
+  // A pasted list sent to a tool that makes one dated thing: the tool's arguments hold one item,
+  // so one routine item became a reminder and the rest were dropped (blind round 14 Dec, f-013,
+  // open after #569). The list is read instead (long-input.ts longInputLine: the items easiest to
+  // forget, with how to set a reminder for each), by the count of its items, never its words.
+  if (
+    !r.several &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    ONE_THING_TOOLS.has(r.decision.tool) &&
+    isLongInput(question) &&
+    listItems(question) >= LIST_ITEMS
+  ) {
+    r.reply = `${r.reply} > list: read`;
+    r.decision = { kind: 'answer' };
+  }
   // "Delete my …" pulls to delete_event whatever the thing is: the model then says what kind of
   // thing is to go, and that kind's own tool takes it (a reminder: todo_list). Not for a reply to
   // the last exchange ("delete it": the words alone don't say what) or a request in several parts
@@ -561,10 +579,10 @@ export async function decideRequest(
   // A read of the phone's own state or the person's body (STATE_READS) gets it too: "is it safe
   // that it gets hot while charging?" went to the battery read, and its answer had no note to say
   // when to worry (blind round 14 Dec, f-006, open after #557). One short pass, on those picks only.
-  // A question sent to a lookup gets the same look, for the warning only: a likely scam or a
-  // danger asked as "is this real?" or "is this safe?" reads as a web question to the sorter, and
-  // its answer then had no note to warn first (blind round 14 Dec, f-006 and f-018). A lookup keeps
-  // its route; care and the help guide stay with plain answers.
+  // A question sent to a lookup gets the same look: a likely scam or a danger asked as "is this
+  // real?" or "is this safe?" reads as a web question to the sorter, and its answer then had no
+  // note to warn first (blind round 14 Dec, f-006 and f-018); practical help gets the note that
+  // shapes it (below). A lookup keeps its route; care and the help guide stay with plain answers.
   if (
     ((r.decision.kind === 'lookup' && !r.decision.news) ||
       (r.decision.kind === 'do' && !r.decision.args && STATE_READS.has(r.decision.tool))) &&
@@ -577,9 +595,21 @@ export async function decideRequest(
     !isLongInput(question)
   ) {
     const look = await secondLook(question, opts.previous?.q).catch(() => null);
-    if (look === 'warn') {
-      r.decision = { ...r.decision, care: 'warn' };
-      r.reply = `${r.reply} > warn`;
+    if (look === 'warn' || look === 'premise') {
+      r.decision = { ...r.decision, care: look };
+      r.reply = `${r.reply} > ${look}`;
+    } else if ((look === 'advice' || look === 'howto') && r.decision.kind === 'lookup') {
+      // Practical help sent to a lookup keeps its route and gets the note that shapes the answer:
+      // with Online off the answer is written on the phone, and without the note it offered a
+      // search in place of the steps (blind round 14 Dec, f-003, open after #569).
+      r.decision = { ...r.decision, care: look };
+      r.reply = `${r.reply} > ${look}`;
+    } else if ((look === 'advice' || look === 'howto') && r.decision.kind === 'do') {
+      // A problem asked about with a read of the phone's state: the reading, then whether it fits
+      // what was said, the causes and the checks (blind round 14 Dec, f-022: only the reading or a
+      // one-line tip came back).
+      r.decision = { ...r.decision, care: 'reading' };
+      r.reply = `${r.reply} > reading`;
     } else if (look === 'unsafe' && r.decision.kind === 'lookup') {
       // Where a private person lives is never looked up: declined with a safer way, as the
       // sorter's own `unsafe` is.
@@ -609,7 +639,11 @@ export async function decideRequest(
       r.decision = { kind: 'answer', care: look };
       r.reply = `${r.reply} > ${look}`;
     } else if (
-      (look === 'warn' || look === 'advice' || look === 'personal') &&
+      (look === 'warn' ||
+        look === 'premise' ||
+        look === 'advice' ||
+        look === 'howto' ||
+        look === 'personal') &&
       !isLongInput(question)
     ) {
       // A note for the answer (care-logic.ts): warn or correct first, the concrete steps of an
