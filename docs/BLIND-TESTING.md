@@ -101,6 +101,14 @@ only prints and exits 0; `scripts/next-local-session.py` shows a one-line count 
 
 Each case gets exactly one outcome, plus its timing (slow is a finding of its own):
 
+Timing is the wait the person has before they see anything: `first_output_secs` per turn (the
+model passes before the first words of an answer, which then stream, or before the card or the
+question back), and its longest per case. The owner's target is first words and confirmation
+cards near instant, while long work may take as long as it needs (docs/perf/latency-1215.md), so
+slow is judged on the first output. `model_secs` is every pass of the case, the rest of streamed
+answers and the checks after them included: on the runner’s CPU a long answer alone can take 10 s or more,
+so it is shown for reference, not judged as the wait.
+
 | Outcome               | Means                                                                                                         |
 | --------------------- | ------------------------------------------------------------------------------------------------------------- |
 | **helped**            | solved, or a real step forward                                                                                |

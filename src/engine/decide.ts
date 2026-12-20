@@ -51,6 +51,7 @@ import {
   type Decision,
   type Heard,
   type WaitingCard,
+  decisionLabel,
 } from './decide-logic';
 import { isLongInput, LIST_ITEMS, listItems } from './long-input';
 import { CARE_CHECK_SYSTEM, careCheckPrompt, parseCareCheck, shapesOnly } from './care-logic';
@@ -73,8 +74,10 @@ export async function cardAnswer(
     // One letter.
     maxTokens: 2,
     scratch: true,
-    // Not kept read in: a card waits rarely, and the phone keeps three prompts (the sorter's,
-    // the reply pass's and the chat's; LlmEngine MAX_BASES).
+    // Not kept read in memory: a card waits rarely, and the phone keeps few prompts there
+    // (LlmEngine MAX_BASES). Kept on disk (diskSystem), so the prompt is loaded, not read afresh,
+    // before the person's yes or no is acted on.
+    diskSystem: true,
   });
   return parseCardAnswer(text);
 }
@@ -88,7 +91,9 @@ export async function deletedKind(question: string): Promise<string | null> {
     system: DELETE_SYSTEM,
     maxTokens: 3,
     scratch: true,
-    // Not kept read in: deleting is rare, and the phone keeps three prompts (LlmEngine MAX_BASES).
+    // Not kept read in memory: deleting is rare (LlmEngine MAX_BASES). Kept on disk
+    // (diskSystem), so the delete's card is not held up by a fresh read of this prompt.
+    diskSystem: true,
   });
   return parseDeleteKind(text);
 }
@@ -139,15 +144,6 @@ export async function secondLook(question: string, before?: string) {
   });
   return parseCareCheck(text);
 }
-
-/**
- * The second look's how-to (H) counts only for a message of its own: a reply to the last exchange
- * ("shorter", "go on with the story", "and there?") was read as a how-to and its answer became
- * numbered steps on how to ask (expect bench, this branch's first run). The chat holds what such a
- * reply needs.
- */
-export const howtoAlone = <T extends string | null>(look: T, follow: boolean): T | null =>
-  look === 'howto' && follow ? null : look;
 
 /**
  * Reads of the phone's own state and of the person's body: a question about them can be one of
@@ -465,6 +461,39 @@ export async function decideRequest(
     r.several = false;
     r.reply = `${r.reply} > long: one`;
   }
+  // Words for several things are no request for them when the message tells a problem or asks
+  // for advice: split, each part was written as a command and sorted alone with no check, so a
+  // worry came back as a location card and a route with no signal (blind round 14 Dec, f-005).
+  // Each thing the sorter named that acts or looks up is checked against the whole message, as a
+  // single pick is (askedForPick, below), until one is asked for; none asked, the message is
+  // answered in words, and the split and every part's passes are not run. One check alone was
+  // not enough: beside a second request the first could read as not asked ("pause the music,
+  // and what's the forecast?" came back not asked for the music; multi bench, 20 Dec).
+  if (
+    r.several &&
+    !opts.part &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    !opts.heard
+  ) {
+    const named = r.reply
+      .split(',')
+      .map((w) => parseClassify(w, DECIDE_TOOLS))
+      .filter((d) => d.kind === 'lookup' || (d.kind === 'do' && !d.args))
+      .filter((d, i, all) => all.findIndex((x) => decisionLabel(x) === decisionLabel(d)) === i);
+    let asked: boolean | 'cannot' | null = named.length ? false : null;
+    for (const d of named) {
+      asked = await askedForPick(question, d, follow ? opts.previous : undefined).catch(() => null);
+      if (asked !== false) break;
+    }
+    if (asked === false) {
+      r.several = false;
+      r.decision = { kind: 'answer' };
+      r.reply = `${r.reply} > not asked`;
+    }
+  }
   // A pasted list sent to a tool that makes one dated thing: the tool's arguments hold one item,
   // so one routine item became a reminder and the rest were dropped (blind round 14 Dec, f-013,
   // open after #569). The list is read instead (long-input.ts longInputLine: the items easiest to
@@ -565,7 +594,7 @@ export async function decideRequest(
     !opts.heard?.reply &&
     !isLongInput(question)
   ) {
-    const look = howtoAlone(await secondLook(question, opts.previous?.q).catch(() => null), follow);
+    const look = await secondLook(question, opts.previous?.q).catch(() => null);
     if (look === 'warn' || look === 'premise') {
       r.decision = { ...r.decision, care: look };
       r.reply = `${r.reply} > ${look}`;
@@ -605,7 +634,7 @@ export async function decideRequest(
     !opts.draftOpen &&
     !opts.heard?.reply
   ) {
-    const look = howtoAlone(await secondLook(question, opts.previous?.q).catch(() => null), follow);
+    const look = await secondLook(question, opts.previous?.q).catch(() => null);
     if (look === 'support' || look === 'unsafe') {
       r.decision = { kind: 'answer', care: look };
       r.reply = `${r.reply} > ${look}`;

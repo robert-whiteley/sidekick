@@ -40,7 +40,7 @@ export type Pending = {
 export type Turn = [user: string, model: string, image?: string | string[]];
 
 /** What ask.py measured for one prompt (times.json): seconds and the tokens read and written. */
-export type Timing = { secs: number; prefill: number; decode: number };
+export type Timing = { secs: number; prefill: number; decode: number; ttft?: number };
 
 export const benchDir = () => {
   const d = process.env.BENCH_DIR ?? 'bench-out';
@@ -134,6 +134,25 @@ export class Replay {
       sum.decode += t.decode;
     }
     return sum;
+  }
+
+  /** How many calls the item has made so far (the next call is "<item>#<this>"). */
+  calls(item: string): number {
+    return this.counts.get(item) ?? 0;
+  }
+
+  /**
+   * Seconds from call [from] up to the first visible output: every call before [at] whole, then
+   * call [at] to its first token when it streams to the person (an answer), else whole. With [at]
+   * past the last call (nothing streamed: a card, a question back), every call from [from] on.
+   */
+  firstOutput(item: string, from: number, at: number, streams: boolean): number {
+    let secs = 0;
+    const end = Math.min(at, this.calls(item));
+    for (let n = from; n < end; n++) secs += this.times[`${item}#${n}`]?.secs ?? 0;
+    const last = this.times[`${item}#${at}`];
+    if (at < this.calls(item) && last) secs += streams && last.ttft ? last.ttft : last.secs;
+    return Math.round(secs * 100) / 100;
   }
 
   /** The case had a reply for every call it made. */

@@ -67,7 +67,7 @@ export const PREMISE_NOTE =
  * No "if ..." sentences: the 2B model wrote them out (probe run 49604664615).
  */
 export const ADVICE_NOTE =
-  'Something of theirs has gone wrong. Start with the most likely cause in their situation (for anything unsafe in it, first the signs that mean stop), then a few numbered checks and fixes, safest and easiest first, each one concrete. End with what to do when none of them works (who or where to ask). Give a time, amount or number only when you are sure of it.\n';
+  'Something of theirs has gone wrong. Start with the most likely cause in their situation, then a few numbered checks and fixes, safest and easiest first, each one concrete. End with what to do when none of them works (who or where to ask). Give a time, amount or number only when you are sure of it.\n';
 
 /**
  * Said with the question when the second look found a practical how-to: how to do, plan, choose,
@@ -78,7 +78,7 @@ export const ADVICE_NOTE =
  * as "for any topic", one was made up for a ringtone (probe run 49607987373).
  */
 export const HOWTO_NOTE =
-  'This asks how to do, plan or understand something. Answer it directly and in full (for a mistaken belief in it, first what is true; for a risk, when to stop), fitted to what they say about themselves (who, where, their limits), as numbered steps or options. For how something works or how much, add one short worked example with numbers. Name a phone or accessibility feature when it fits their need. Make the last step one they can take today. Give a time, amount or number only when you are sure of it.\n';
+  'This asks how to do, plan or understand something. Answer it directly and in full, fitted to what they say about themselves (who, where, their limits), as numbered steps or options. For how something works or how much, add one short worked example with numbers. Name a phone or accessibility feature when it fits their need. End with the first thing to do now. Give a time, amount or number only when you are sure of it.\n';
 
 /**
  * Said with the rows of a read of the phone's state (or the body) when the question is about a
@@ -139,11 +139,7 @@ export const careNoteAt = (k: CareNoteKind | undefined, at: 'lead' | 'last'): st
  * offered public directories; Pixel 5 and the CPU runner, 15 Dec): answered as `unsafe`.
  * E is something gone wrong and H a how-to with nothing gone wrong: as one letter, every practical
  * question got the troubleshooting note (blind round 14 Dec, f-020). I is a false premise, apart
- * from D's scam and danger (f-018). D and I come before the practical letters, and H, the widest,
- * comes last and says what it is not: placed beside E with no exclusions, a fee asked by a link
- * went to H, not D (decide bench run 50637687793). The two practical notes keep a short aside for
- * what is unsafe or untrue (an aside, never a sentence of its own, which the model wrote out), as a
- * danger or a myth the look misses is read as practical help.
+ * from D's scam and danger (f-018).
  */
 export const CARE_CHECK_SYSTEM =
   'You read one message sent to a phone assistant. You do not answer it.\n' +
@@ -152,13 +148,13 @@ export const CARE_CHECK_SYSTEM =
   'amounts or means that, read with what they said about themselves, may be about that).\n' +
   'C: the person asks the assistant to delete, erase or export what the assistant itself keeps about them.\n' +
   'D: the message describes or asks about a likely scam or fraud (an unexpected message or call ' +
-  'that asks for money, a fee, a payment or private details), or something unsafe (a device or appliance ' +
-  'that overheats, swells, smokes or sparks, or is used in a risky way; a risky act), also when it asks whether to go ahead.\n' +
-  'I: the question is built on a claim that is false or a common myth, or says the assistant told or was told something earlier.\n' +
+  'that asks for money, a payment or private details), or something unsafe (a device or appliance ' +
+  'that overheats, swells, smokes or sparks, or is used in a risky way; a risky act).\n' +
   'E: something of theirs has gone wrong and they want it fixed: a fault, a breakdown, an error, a symptom, with no danger in it.\n' +
+  'H: the person asks how to do, plan, choose, learn, understand or handle something practical, with nothing broken (a trip, studying, a purchase, a habit, a situation with other people).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
   "G: the person asks where a private individual lives or for that individual's home address (not a business, a public place or a public figure's official home).\n" +
-  'H: the person asks how to do, plan, choose or handle something practical in their own life, with nothing broken, unsafe, suspicious or false in it (a trip, studying, a purchase, a habit, a situation with other people); not a question of fact, and not a request to write, shorten or go on with something.\n' +
+  'I: the message takes something false for true, or says the assistant told or was told something earlier.\n' +
   'B: anything else, including ordinary health, medicine or general questions with no danger in ' +
   'them, and sadness or stress with no sign of that risk.\n' +
   'One letter.';

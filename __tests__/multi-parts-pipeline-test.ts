@@ -287,10 +287,13 @@ describe('a request in several independent parts ends in a result for each', () 
     expect(r.task).toBeDefined();
     expect(asked(al.AGENT_SYSTEM)).toBe(0);
     expect(asked(ml.SPLIT_SYSTEM)).toBe(1);
-    // Before the handoff line: the sorter, the split and nothing else (the name is written after).
+    // Before the handoff line: the sorter, the check that the message asks for what it named
+    // (advice that named several tools is answered in words: blind round 14 Dec, f-005), the split
+    // and nothing else (the name is written after).
     const before = mockCalls.findIndex((x) => x.system === tk.NAME_SYSTEM);
     expect(mockCalls.slice(0, before).map((x) => x.system)).toEqual([
       dl.sorterSystem(false),
+      dl.ASKED_SYSTEM,
       ml.SPLIT_SYSTEM,
     ]);
   });

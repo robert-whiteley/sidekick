@@ -213,7 +213,36 @@ export function parseWhen(phrase: string, ref: Date): { at: number; allDay: bool
     if (wd >= 0) day = atDay(ref, (wd - ref.getDay() + 7) % 7 || 7);
   }
   if (!day) day = calendarDate(s, ref);
+  if (!day) day = monthAlone(phrase, ref);
   return withTime(day, s, ref, false);
+}
+
+const MONTH_FULL = [
+  'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september',
+  'october', 'november', 'december',
+]; // prettier-ignore
+
+/**
+ * A month named with no day ("in March", "March 2027"): its first day, the next time it comes
+ * (this year while it is still ahead, else next year). Before this a reminder for a month had no
+ * time at all, and its card no when (blind round 14 Dec, f-024). Full names only ("mar" is no
+ * month here), and May only written as a name, capitalised and not the phrase's first word, so
+ * "you may want to" or "May I" is no date.
+ */
+function monthAlone(phrase: string, ref: Date): Date | null {
+  const re =
+    /\b(january|february|march|april|may|june|july|august|september|october|november|december)\b(?:,? (\d{4}))?/gi;
+  for (const m of phrase.matchAll(re)) {
+    const word = m[1];
+    if (word.toLowerCase() === 'may' && (word !== 'May' || !phrase.slice(0, m.index).trim()))
+      continue;
+    const month = MONTH_FULL.indexOf(word.toLowerCase());
+    const year = m[2] ? +m[2] : null;
+    const d = new Date(year ?? ref.getFullYear(), month, 1);
+    if (year == null && d < atDay(ref, 0)) d.setFullYear(d.getFullYear() + 1);
+    return d;
+  }
+  return null;
 }
 
 function calendarDate(s: string, ref: Date): Date | null {
@@ -584,6 +613,9 @@ export const TIME_WORDS = [
   /\b(at|by|around) (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)( (am|pm|o'?clock))?\b/g,
   /\b\d{1,2}([:h]\d{2})? ?(am|pm|a m|p m)\b/g,
   /\b(in the )?(morning|afternoon|evening)\b/g,
+  // A month named with no day ("in March"; parseWhen's monthAlone). May is left out: as a word it
+  // is mostly the verb.
+  /\b(in|by|during|until|before|next|this) (january|february|march|april|june|july|august|september|october|november|december)( \d{4})?\b/g,
 ];
 
 /**
