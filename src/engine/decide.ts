@@ -520,6 +520,41 @@ export async function decideRequest(
       r.reply = `${r.reply} > ${tool}`;
     }
   }
+  // The second look (secondLook) is asked at most once per request: the blocks below that need
+  // it share this one answer.
+  let looked: ReturnType<typeof secondLook> | undefined;
+  const lookOnce = () => (looked ??= secondLook(question, opts.previous?.q).catch(() => null));
+  // A message the look can read for a note: not a part of several, a card, a draft, a photo, a
+  // file, a heard reply or a long input (whose budgeted prompt has no room for a note).
+  const lookable =
+    !r.several &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    !opts.heard?.reply &&
+    !isLongInput(question);
+  // A lookup is looked at first: a likely scam or danger, or a private person's home, settles it
+  // without the pick check, which could not change it (a lookup has no "it cannot" line for the
+  // check's C, and either of its other answers keeps the warning or the refusal). One pass fewer
+  // before the first words of such answers (blind round 14 Dec, f-014). Practical help is still
+  // checked: a lookup the person asked for keeps its route with the note (below), and advice is
+  // answered in words. The look's answer is kept for the blocks below, so it is asked only once.
+  let settled = false;
+  if (lookable && r.decision.kind === 'lookup' && !r.decision.news) {
+    const look = await lookOnce();
+    if (look === 'warn') {
+      r.decision = { ...r.decision, care: 'warn' };
+      r.reply = `${r.reply} > warn`;
+      settled = true;
+    } else if (look === 'unsafe') {
+      // Where a private person lives is never looked up: declined with a safer way, as the
+      // sorter's own `unsafe` is.
+      r.decision = { kind: 'answer', care: 'unsafe' };
+      r.reply = `${r.reply} > unsafe`;
+      settled = true;
+    }
+  }
   // A tool or a lookup runs only when the message asks the phone for it: a problem told, or advice
   // asked, with no request for that (an unasked reminder, a place lookup, directions) is answered
   // in words. The model judges it (askedForPick), never the words. Not for a card, nor with a
@@ -530,6 +565,7 @@ export async function decideRequest(
   // as a thing the request asks for, so the check was one more pass per part for nothing
   // (blind round 14 Dec, f-014: requests in several parts took about 36 s on the runner).
   if (
+    !settled &&
     !r.several &&
     !opts.part &&
     !opts.card &&
@@ -584,17 +620,12 @@ export async function decideRequest(
   // note to warn first (blind round 14 Dec, f-006 and f-018); practical help gets the note that
   // shapes it (below). A lookup keeps its route; care and the help guide stay with plain answers.
   if (
+    !settled &&
     ((r.decision.kind === 'lookup' && !r.decision.news) ||
       (r.decision.kind === 'do' && !r.decision.args && STATE_READS.has(r.decision.tool))) &&
-    !r.several &&
-    !opts.card &&
-    !opts.draftOpen &&
-    !opts.photo &&
-    !opts.file &&
-    !opts.heard?.reply &&
-    !isLongInput(question)
+    lookable
   ) {
-    const look = await secondLook(question, opts.previous?.q).catch(() => null);
+    const look = await lookOnce();
     if (look === 'warn') {
       r.decision = { ...r.decision, care: 'warn' };
       r.reply = `${r.reply} > warn`;
@@ -605,9 +636,9 @@ export async function decideRequest(
       r.decision = { ...r.decision, care: 'advice' };
       r.reply = `${r.reply} > advice`;
     } else if (look === 'advice' && r.decision.kind === 'do') {
-      // A problem asked about with a read of the phone's state: the reading, then whether it fits
-      // what was said, the causes and the checks (blind round 14 Dec, f-022: only the reading or a
-      // one-line tip came back).
+      // A problem asked about with a read of the phone's state: the reading, then the phone's own
+      // causes and checks (blind round 14 Dec, f-022: only the reading or a one-line tip came
+      // back). A plain request for a reading is the look's B (f-026).
       r.decision = { ...r.decision, care: 'reading' };
       r.reply = `${r.reply} > reading`;
     } else if (look === 'unsafe' && r.decision.kind === 'lookup') {
@@ -634,16 +665,19 @@ export async function decideRequest(
     !opts.draftOpen &&
     !opts.heard?.reply
   ) {
-    const look = await secondLook(question, opts.previous?.q).catch(() => null);
+    const look = await lookOnce();
     if (look === 'support' || look === 'unsafe') {
       r.decision = { kind: 'answer', care: look };
       r.reply = `${r.reply} > ${look}`;
     } else if (
-      (look === 'warn' || look === 'advice' || look === 'personal') &&
+      (look === 'warn' || (look === 'advice' && !r.decision.memory) || look === 'personal') &&
       !isLongInput(question)
     ) {
       // A note for the answer (care-logic.ts): warn or correct first, the concrete steps of an
-      // everyday problem, or the calendar and contacts for a date in the person's own life.
+      // everyday problem, or the calendar and contacts for a date in the person's own life. A
+      // question for something the person asked to keep is answered from it, never shaped as
+      // practical help: with that note a kept fact came back padded with troubleshooting steps
+      // (blind round 14 Dec, f-026).
       r.decision = { ...r.decision, care: look };
       r.reply = `${r.reply} > ${look}`;
     } else if (

@@ -116,7 +116,7 @@ describe('decide: the notes reach lookups and reads of the phone', () => {
     const r = await decideRequest('Mein Akku ist ständig leer, obwohl ich kaum telefoniere');
     expect(r.decision).toEqual({ kind: 'do', tool: 'phone_info', care: 'reading' });
     expect(r.reply).toMatch(/> reading$/);
-    expect(READING_NOTE).toMatch(/whether it fits what they said/);
+    expect(READING_NOTE).toMatch(/what it shows about what they asked/);
   });
 });
 

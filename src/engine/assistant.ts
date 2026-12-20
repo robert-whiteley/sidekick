@@ -2803,7 +2803,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question)}${careNoteAt(careKind, 'last')}${questionLine}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question)}${careNoteAt(careKind, 'last', question)}${questionLine}`,
     // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
     // another turn of the same chat.
     async (prompt, t, o) =>

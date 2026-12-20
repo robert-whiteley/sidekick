@@ -339,7 +339,7 @@ test('blind', async () => {
         // message's note, then the question within its budget.
         const kind = care as CareNoteKind | undefined;
         streamAt = rp.calls(c.id);
-        const prompt = `${careNoteAt(kind, 'lead')}${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${answerNotes(q)}${careNoteAt(kind, 'last')}${questionLineOf(q, now, false)}`;
+        const prompt = `${careNoteAt(kind, 'lead')}${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${answerNotes(q)}${careNoteAt(kind, 'last', q)}${questionLineOf(q, now, false)}`;
         text = await ask(
           prompt,
           systemPrompt('android'),
@@ -377,7 +377,7 @@ test('blind', async () => {
         // app (decide.ts STATE_READS, assistant.ts careKind).
         const readCare = d.decision.kind === 'do' ? d.decision.care : undefined;
         streamAt = rp.calls(c.id);
-        const prompt = `${READ_ONLY_NOTE}${data}${answerNotes(q)}${careNoteAt(readCare, 'last')}${questionLineOf(q, now, false)}`;
+        const prompt = `${READ_ONLY_NOTE}${data}${answerNotes(q)}${careNoteAt(readCare, 'last', q)}${questionLineOf(q, now, false)}`;
         text = await ask(
           prompt,
           systemPrompt('android'),

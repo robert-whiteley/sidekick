@@ -401,17 +401,14 @@ export function titleWithoutDay(
 }
 
 /**
- * [text] with each relative day written as its real date, counted from [ref] (when it was said):
- * "My appointment is tomorrow at 9" → "My appointment is on Monday 30 November 2026 at 09:00".
- * Text with no relative day, or already dated, comes back unchanged.
+ * Where [text]'s time words are, as [start, end) runs, each joined across the spaces and commas
+ * between its words ("tomorrow at 9", "Friday, 3pm"): one run is one moment as it was said.
  */
-export function withRealDates(text: string, ref: Date): string {
-  if (parseRepeat(text)) return text; // "every Monday": a habit
+export function timeRuns(text: string): [number, number][] {
   const mask = new Array<boolean>(text.length).fill(false);
   for (const re of TIME_WORDS)
     for (const m of text.matchAll(new RegExp(re.source, 'gi')))
       mask.fill(true, m.index, m.index + m[0].length);
-  // Runs of time words, joined across the spaces and commas between them.
   const runs: [number, number][] = [];
   for (let i = 0; i < text.length; i++) {
     if (!mask[i]) continue;
@@ -422,6 +419,33 @@ export function withRealDates(text: string, ref: Date): string {
     else runs.push([i, j]);
     i = j;
   }
+  return runs;
+}
+
+/**
+ * Whether [text] names more than one day on its own, each a day with no clock time ("in March"
+ * and "in September", "Monday" and "Thursday"): then its time words do not say which one a
+ * reminder is for, as one of them is only background. Read together, the first such day won (blind
+ * round 14 Dec, f-024: a month told as background became the reminder's month). A day with its
+ * clock time, or a clock time alone, is no second day ("tomorrow ... at 9").
+ */
+export function namesSeveralDays(text: string, ref: Date): boolean {
+  const days = new Set<number>();
+  for (const [a, b] of timeRuns(text)) {
+    const when = parseWhen(text.slice(a, b), ref);
+    if (when?.allDay) days.add(new Date(when.at).setHours(0, 0, 0, 0));
+  }
+  return days.size > 1;
+}
+
+/**
+ * [text] with each relative day written as its real date, counted from [ref] (when it was said):
+ * "My appointment is tomorrow at 9" → "My appointment is on Monday 30 November 2026 at 09:00".
+ * Text with no relative day, or already dated, comes back unchanged.
+ */
+export function withRealDates(text: string, ref: Date): string {
+  if (parseRepeat(text)) return text; // "every Monday": a habit
+  const runs = timeRuns(text);
   let out = text;
   for (const [a, b] of runs.reverse()) {
     const phrase = text.slice(a, b);

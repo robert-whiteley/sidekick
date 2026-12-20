@@ -47,12 +47,9 @@ describe('the advice note (f-020, f-003)', () => {
     // No "if" sentence for the model to write out.
     expect(ADVICE_NOTE).not.toMatch(/\bIf\b/);
   });
-  it('still asks for steps and a worked example, and numbers only when sure', () => {
+  it('still asks for steps, and numbers only when given or sure (the worked example: blind6-test)', () => {
     expect(ADVICE_NOTE).toMatch(/numbered steps or options/);
-    expect(ADVICE_NOTE).toMatch(
-      /For how something works or how much, add one short worked example/,
-    );
-    expect(ADVICE_NOTE).toMatch(/only when you are sure/);
+    expect(ADVICE_NOTE).toMatch(/only when they gave it or you are sure of it/);
   });
 });
 

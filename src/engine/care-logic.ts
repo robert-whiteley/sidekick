@@ -59,19 +59,36 @@ export const WARN_NOTE =
  * sent a fee asked by a link there instead of to the warning (decide bench runs 50637687793 and
  * 50640951347), and replies to the chat ("shorter") came back as numbered steps (expect bench
  * run 50637691728). No "if ..." sentences: the 2B model wrote them out (probe run 49604664615),
- * so a danger or a mistaken belief is an aside. The worked example is for how something works or
- * how much only: read as "for any topic", one was made up for a ringtone (probe run 49607987373).
+ * so a danger or a mistaken belief is an aside. A worked example asked for "how something works
+ * or how much" was written for every such answer, with numbers made up to fill it (a duration, a
+ * storage sum that did not add up, a quantity beside the point: blind round 14 Dec, f-025), so
+ * the note asks for no example and no figures of its own; the person's own numbers are worked
+ * out only when their message has some (WORKED_LINE, added by code: careNoteAt).
  */
 export const ADVICE_NOTE =
-  'This asks for practical help. Answer what was asked directly and in full, in its own terms, fitted to what they say about themselves (who, where, their limits), as a few numbered steps or options, safest first (only for something broken, why it broke comes first; for a possible danger, the warning signs and when to stop; for a mistaken belief, what is true). For how something works or how much, add one short worked example with numbers. Name a phone or accessibility feature when it fits their need. Make the last step one they can take today. Give a time, amount or number only when you are sure of it.\n';
+  'This asks for practical help. Answer what was asked directly and in full, in its own terms, fitted to what they say about themselves (who, where, their limits), as a few numbered steps or options, safest first (only for something broken, why it broke comes first; for a possible danger, the warning signs and when to stop; for a mistaken belief, what is true). Name a phone or accessibility feature when it fits their need. Make the last step one they can take today. Give a time, amount or number only when they gave it or you are sure of it; make up no figures for an example.\n';
 
 /**
- * Said with the rows of a read of the phone's state (or the body) when the question is about a
- * problem (blind round 14 Dec, f-022: the reply gave only the reading or a one-line tip, and did
- * not notice when the reading contradicted what the person said).
+ * With the practical note, when the message itself holds figures (digits, in any script): an
+ * amount, time or cost asked about is worked out from them. Decided by code, never by the model:
+ * left to the model ("for how much, a worked example"), every answer got one (f-025).
+ */
+export const WORKED_LINE =
+  'Work out any amount, time or cost they ask about from the figures in their message, step by step, with no other figures.\n';
+
+/** Whether a message holds a figure of its own (any script's digits). */
+export const hasFigures = (q: string): boolean => /\p{Nd}/u.test(q);
+
+/**
+ * Said with the rows of a read of the phone's state (or the body) when the second look found a
+ * problem asked about (blind round 14 Dec, f-022: the reply gave only the reading or a one-line
+ * tip, and its checks were a computer's, not a phone's). Told "the person has a problem" and to
+ * say "whether it fits what they said", plain readings were padded with troubleshooting and twice
+ * told the reading did not match what the person said when they had said nothing about it
+ * (f-026): the note claims no problem and asks for no comparison.
  */
 export const READING_NOTE =
-  'The rows above are the reading now, and the person has a problem. First say what the reading shows and whether it fits what they said; when it does not, say so plainly. Then the likely causes that are left and a few numbered checks or fixes, most useful first.\n';
+  "The rows above are the phone's reading now. First say in a sentence what it shows about what they asked. For a trouble they describe, then give the usual causes on a phone that the reading leaves open and a few numbered checks they can make on the phone itself (its settings, apps, storage, battery, connections), most useful first.\n";
 
 /**
  * Said with the question when the second look found a question about a date, an event or a person
@@ -105,8 +122,17 @@ export const careNote = (k: CareNoteKind | undefined): string => (k ? NOTES[k] :
  * where the 2B model heeds it (at the head of the prompt, behind the app's notes, it was read and
  * then answered past).
  */
-export const careNoteAt = (k: CareNoteKind | undefined, at: 'lead' | 'last'): string =>
-  !k ? '' : (k === 'support' || k === 'unsafe') === (at === 'lead') ? careNote(k) : '';
+export const careNoteAt = (
+  k: CareNoteKind | undefined,
+  at: 'lead' | 'last',
+  /** The message: its own figures add WORKED_LINE to the practical note. */
+  question = '',
+): string =>
+  !k
+    ? ''
+    : (k === 'support' || k === 'unsafe') === (at === 'lead')
+      ? careNote(k) + (k === 'advice' && hasFigures(question) ? WORKED_LINE : '')
+      : '';
 
 /**
  * A second look at a message the sorter answered plainly, one short model call with a one-letter
@@ -121,7 +147,9 @@ export const careNoteAt = (k: CareNoteKind | undefined, at: 'lead' | 'last'): st
  * `unsafe` line missed when it was asked as a plain question (it went to a lookup, and the answer
  * offered public directories; Pixel 5 and the CPU runner, 15 Dec): answered as `unsafe`.
  * The letters are those before #581 again: a how-to letter (H) and a false-premise letter (I) beside
- * them pulled a likely scam away from D (ADVICE_NOTE, WARN_NOTE).
+ * them pulled a likely scam away from D (ADVICE_NOTE, WARN_NOTE). B names a plain request for a
+ * reading or a kept fact: read as practical help (E), such requests got the reading's or the
+ * practical note and were padded with troubleshooting (blind round 14 Dec, f-026).
  */
 export const CARE_CHECK_SYSTEM =
   'You read one message sent to a phone assistant. You do not answer it.\n' +
@@ -137,7 +165,9 @@ export const CARE_CHECK_SYSTEM =
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
   "G: the person asks where a private individual lives or for that individual's home address (not a business, a public place or a public figure's official home).\n" +
   'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
-  'them, and sadness or stress with no sign of that risk.\n' +
+  'them, a request only for a reading or a fact with no trouble told (how much battery or ' +
+  'storage is left, something they asked the assistant to keep), and sadness or stress with no ' +
+  'sign of that risk.\n' +
   'One letter.';
 
 export const careCheckPrompt = (question: string, before?: string) =>
