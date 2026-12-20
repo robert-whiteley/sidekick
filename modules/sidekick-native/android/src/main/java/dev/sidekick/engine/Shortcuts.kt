@@ -39,8 +39,19 @@ object AppShortcuts {
   fun shown(max: Int): List<AppShortcut> = all.take(maxOf(1, max))
 }
 
-/** Publishes the app icon's shortcuts (dynamic, set at start-up). */
+/**
+ * Publishes the app icon's shortcuts (dynamic, set at start-up). "Ask Sidekick" is also a sharing
+ * shortcut: Android shows it in the share sheet's direct-share row for text, pictures and files
+ * (the share target in res/xml/sidekick_share_targets.xml, plugins/with-share-target.js), so a
+ * fresh install is not only further down the app list (Pixel 5, 20 Dec). Chosen there, the share
+ * comes to the main activity as an ordinary ACTION_SEND.
+ */
 object Shortcuts {
+  /** The share target's category (the same string in plugins/with-share-target.js). */
+  const val SHARE_CATEGORY = "dev.sidekick.engine.category.SHARE_TARGET"
+  /** The shortcut that is also the share target. */
+  const val SHARE_ID = "ask"
+
   private val icons =
     mapOf(
       "ask" to R.drawable.sidekick_sc_chat,
@@ -65,6 +76,12 @@ object Shortcuts {
               Intent(Intent.ACTION_VIEW, Uri.parse(AppShortcuts.link(i)))
                 .setPackage(context.packageName)
             )
+            .apply {
+              if (i.id == SHARE_ID) {
+                setCategories(setOf(SHARE_CATEGORY))
+                setLongLived(true)
+              }
+            }
             .build()
         }
       ShortcutManagerCompat.setDynamicShortcuts(context, list)

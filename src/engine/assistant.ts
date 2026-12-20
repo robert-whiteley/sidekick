@@ -90,7 +90,10 @@ import { keptFile } from '@/memory/media-files';
 import { clipCheckWanted, clipOf, speechClipFor } from './speech-clip';
 import { type AnswerSource, givenNotes, sourceOf, usedNote } from './answer-source';
 import {
+  CONTROL_WORDS,
+  holdBack,
   LOOKUP_OFF_REPLY_CARD,
+  withoutControlWords,
   WEB_OFFER_MAX_TOKENS,
   WEB_OFFER_SYSTEM,
   wantsWebOffer,
@@ -184,7 +187,7 @@ import { pendingRequests } from './pending-request';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import { decideRequest } from './decide';
-import { productCodeIn } from '@/web/reference-logic';
+import { typedProductCode } from './typed-code';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
@@ -2240,7 +2243,7 @@ async function answerRequest(
     // A product code typed in the request is looked up, not scanned: the camera scanner is for a
     // code in front of the camera ("what's in barcode 3017624010701?" asked to point the camera:
     // Pixel 5, 15 Dec). The code is checked (its check digit), never a word list.
-    const decision = typedProductCode(sorted.decision, question);
+    const decision = typedProductCode(sorted.decision, question, !!photoNow);
     // Ready now: the line that said so gives way to the answer's own steps.
     if (gettingReady) status('Thinking…');
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
@@ -2954,13 +2957,13 @@ async function answerRequest(
   // plainly. Never a blank or a stale answer.
   if (!text.trim() && !answerStopped() && !looked.offAsked) {
     console.log('[ask] empty answer, asking once more');
-    text = await askLlm(questionLine, image, onText, {
+    text = await askLlm(questionLine, image, holdBack(onText, CONTROL_WORDS), {
       system: answerSystem(),
       scratch: true,
       maxTokens: 400,
       pass: 'answer',
     })
-      .then((r) => r.text)
+      .then((r) => withoutControlWords(r.text))
       .catch(() => '');
     if (!text.trim()) {
       text = NO_ANSWER;
@@ -3226,13 +3229,3 @@ function liveNow(): boolean {
 /** The short throwaway check behind usedNote (answer-source.ts). */
 const askUsedClip = (prompt: string, system: string) =>
   askLlm(prompt, null, () => {}, { system, maxTokens: 3, scratch: true }).then((r) => r.text);
-
-/**
- * The sorter's scan with a valid product code typed in the request: a product lookup instead
- * (Open Food Facts by barcode, reference-logic.ts). Anything else is left as sorted.
- */
-export function typedProductCode(d: Decision, question: string): Decision {
-  return d.kind === 'do' && d.tool === 'scan' && productCodeIn(question)
-    ? { kind: 'lookup', product: true }
-    : d;
-}

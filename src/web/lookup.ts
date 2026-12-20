@@ -37,7 +37,11 @@ import {
   LOOKUP_OFF_REPLY,
   requestsLookup,
   searchAgainWords,
-  beforeWords,
+  CONTROL_WORDS,
+  withoutControlWords,
+  citesSources,
+  headlineList,
+  NEWS_FROM_SOURCES,
   duckDuckGoUrl,
   type Earlier,
   followUpQuery,
@@ -623,17 +627,20 @@ export async function askWithLookup<T extends Asked>(
   } = {},
 ): Promise<T & { web: WebSource[]; webQuery?: string; offline?: boolean; offAsked?: boolean }> {
   const mayLookup = !!opts.mayLookup && !opts.force && !photo;
+  /** An answer with no lookup: never a request word for the app in it (CONTROL_WORDS). */
+  const clean = (r: T) => ({ ...r, text: withoutControlWords(r.text), web: [] as WebSource[] });
   // The offline packs read files on the phone: they can answer with Online lookup off.
   const local = !!deps.packs?.ready();
   const canLook = deps.enabled() || local;
   if (photo || (!opts.force && !mayLookup) || (opts.force && !canLook)) {
-    if (photo || opts.force) return { ...(await ask(build(''), onText)), web: [] };
+    if (photo || opts.force) return clean(await ask(build(''), holdBack(onText, CONTROL_WORDS)));
     // A plain answer the model still wrote as LOOKUP (the chat's earlier turns taught it, h2h
     // W11 showed the bare word): never shown; looked up when that can be, else said as such.
-    const plain = await ask(build(''), holdBack(onText, ['LOOKUP']), { undoable: true });
+    const plain = await ask(build(''), holdBack(onText, CONTROL_WORDS), { undoable: true });
     if (!requestsLookup(plain.text)) {
-      onText(plain.text);
-      return { ...plain, web: [] };
+      const shown = clean(plain);
+      onText(shown.text);
+      return shown;
     }
     deps.undoLast?.();
     if (!canLook) {
@@ -648,10 +655,10 @@ export async function askWithLookup<T extends Asked>(
   /** The reply that asked for a lookup (undone), kept for when there turns out to be none. */
   let unsure: T | undefined;
   if (mayLookup) {
-    const first = await ask(build(LOOKUP_HINT), holdBack(onText, ['LOOKUP']), {
+    const first = await ask(build(LOOKUP_HINT), holdBack(onText, CONTROL_WORDS), {
       undoable: true,
     });
-    if (!requestsLookup(first.text)) return { ...first, web: [] };
+    if (!requestsLookup(first.text)) return clean(first);
     deps.undoLast?.();
     unsure = first;
     console.log(
@@ -660,10 +667,11 @@ export async function askWithLookup<T extends Asked>(
     if (!canLook) {
       // Nothing to look in: asked once more, told so, and what it can answer is answered (an
       // idea, advice); only a fact it can't give is said to need the internet.
-      const again = await ask(build(LOOKUP_OFF_HINT), holdBack(onText, ['LOOKUP']), {
+      const again = await ask(build(LOOKUP_OFF_HINT), holdBack(onText, CONTROL_WORDS), {
         undoable: true,
       });
-      if (again.text.trim() && !requestsLookup(again.text)) return { ...again, web: [] };
+      if (withoutControlWords(again.text).trim() && !requestsLookup(again.text))
+        return clean(again);
       deps.undoLast?.();
       onText(LOOKUP_OFF_REPLY);
       return { ...first, text: LOOKUP_OFF_REPLY, web: [], offAsked: true };
@@ -677,6 +685,8 @@ export async function askWithLookup<T extends Asked>(
   /** A lookup was wanted but there was no internet (the question can wait for it). */
   let offline = false;
   let wordsByModel: boolean | undefined;
+  /** A search ran for the news (the sorter's reading, or the search pass's). */
+  let newsLookup = false;
   const lookup = async (words?: string): Promise<WebSource[]> => {
     const reachable = deps.enabled() && (await deps.online());
     if (!reachable && !local) {
@@ -713,6 +723,7 @@ export async function askWithLookup<T extends Asked>(
       question,
       refer: opts.product ? 'product' : undefined,
     };
+    if (searchOpts.news) newsLookup = true;
     // The model said the question is about one word: the dictionary's entry, if it has one.
     const inWord = !!(fromModel && 'word' in fromModel && fromModel.word);
     const fromPacks = local
@@ -756,7 +767,7 @@ export async function askWithLookup<T extends Asked>(
       onText(LOOKUP_OFF_REPLY);
       return { ...unsure, text: LOOKUP_OFF_REPLY, web: [], offAsked: true };
     }
-    return { ...(await ask(build(''), onText)), web: [] };
+    return clean(await ask(build(''), holdBack(onText, CONTROL_WORDS)));
   }
   const withEarlier = (found: WebSource[]) =>
     earlier.length ? fitSources(mergeSources([found, earlier], MAX_SOURCES + 2)) : found;
@@ -769,9 +780,11 @@ export async function askWithLookup<T extends Asked>(
       : offline
         ? LOOKUP_OFFLINE_NOTE
         : lookupFailedNote(webQuery);
-  let asked = await ask(build(part(shown, shown.length > 0)), holdBack(onText, ['SEARCH']), {
+  let asked = await ask(build(part(shown, shown.length > 0)), holdBack(onText, CONTROL_WORDS), {
     undoable: true,
   });
+  /** The chat's last turn is the answer's and may be dropped (asked with undoable). */
+  let canUndo = true;
   const next = shown.length ? searchAgainWords(asked.text, names) : null;
   if (next) {
     deps.undoLast?.();
@@ -779,23 +792,47 @@ export async function askWithLookup<T extends Asked>(
     // The second search's sources first: they hold the step the first ones lacked.
     web = fitSources(mergeSources([more, web], MAX_SOURCES + 2));
     shown = withEarlier(web);
-    asked = await ask(build(part(shown, false)), holdBack(onText, ['SEARCH']));
-  } else if (shown.length && beforeWords(asked.text, ['SEARCH']) !== asked.text.trimEnd()) {
-    // SEARCH with no usable words: what was written before it is the answer (it says what was
-    // not found), or with nothing before it, answered again without the choice.
-    const said = beforeWords(asked.text, ['SEARCH']);
+    asked = await ask(build(part(shown, false)), holdBack(onText, CONTROL_WORDS));
+    canUndo = false;
+  } else if (withoutControlWords(asked.text) !== asked.text.trimEnd()) {
+    // SEARCH with no usable words, or a LOOKUP asked again with the sources already there: what
+    // was written before it is the answer (it says what was not found), or with nothing before
+    // it, answered again without the choice.
+    const said = withoutControlWords(asked.text);
     if (!said) {
       deps.undoLast?.();
-      asked = await ask(build(part(shown, false)), holdBack(onText, ['SEARCH']));
+      asked = await ask(build(part(shown, false)), holdBack(onText, CONTROL_WORDS));
+      canUndo = false;
     } else asked = { ...asked, text: said };
+  }
+  const shownText = (r: T) =>
+    shown.length
+      ? cleanCitations(withoutControlWords(r.text), shown.length)
+      : withoutControlWords(r.text);
+  let text = shownText(asked);
+  // News found and answered from none of it (the chat's earlier "I do not have access to
+  // real-time news" won over the sources: Pixel 5, 20 Dec): asked once more with the news named
+  // as found, and if it still cites none, the headlines found are the answer, each with its
+  // number. A citation is the sign the sources were used; no words of the reply are read.
+  if (newsLookup && shown.length && !citesSources(text, shown.length)) {
+    console.log('[lookup] news answered without its sources: asked again');
+    if (canUndo) deps.undoLast?.();
+    asked = await ask(
+      build(`${part(shown, false)}${NEWS_FROM_SOURCES}`),
+      holdBack(onText, CONTROL_WORDS),
+    );
+    text = shownText(asked);
+    if (!citesSources(text, shown.length)) {
+      console.log('[lookup] news still without its sources: the headlines are shown');
+      text = headlineList(shown);
+      onText(text);
+    }
   }
   if (shown.length) keepSources(shown, deps.now());
   const refs = shown.map((s, i) => ({ ...s, ref: i + 1 }));
   return {
     ...asked,
-    text: shown.length
-      ? cleanCitations(beforeWords(asked.text, ['SEARCH']), shown.length)
-      : asked.text,
+    text,
     web: refs,
     webQuery,
     offline,

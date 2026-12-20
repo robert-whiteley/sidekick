@@ -1,0 +1,27 @@
+# Retest: open sources, news, reply language, share sheet and the assist mic (fix/phone-1220-sources)
+
+From the local phone run of 20 Dec (`docs/LOCAL-RUN-1220.md` on `claude/local-results-1220`). Nothing here was tried on a phone. Android, Pixel 5, a dev or replay build of this branch. Online on unless a row says otherwise.
+
+What changed, by class:
+
+- **Request words never shown.** LOOKUP and SEARCH (the answer prompts' requests to the app) are held back while an answer streams and cut from every answer the lookup returns, whichever pass wrote them. A reply of only the word after a lookup is asked again with the sources; if it is still only the word, the app's empty-answer retry answers. (`src/web/lookup.ts`, `withoutControlWords` in `lookup-logic.ts`.)
+- **News answers come from the news found.** When news sources were found and the answer cites none of them, it is asked once more with a line that the sources are the news, found just now; if it still cites none, the headlines found are the answer, each with its number. Citations are the sign; no words of the reply are read.
+- **openFDA is searched word by word.** The label and recall searches ask for any of the subject words (by relevance) instead of one quoted phrase of all of them, so an extra word (a year, "adults", a cause) no longer empties the reply; the label naming most of the words is kept, and only the recall reports naming the most words (at least two when two were asked).
+- **A typed product code is looked up** whatever the sorter made of it (a plain answer, a look at the camera, a scan, a lookup without the product flag), unless a photo was sent, an action takes the number, it is news, or the request can't be done. Checked by the code's check digit only.
+- **Reply language.** Short words that several languages share never name a language on their own: a language is named only with a sign of its own (a word only its list has, its letters, its elisions). Unsure means no language line, so the answer is in the app's language.
+- **Share sheet.** "Ask Sidekick" is also a sharing shortcut (direct-share row) for text, pictures and files, in every build variant; the share filters were already there (the app list ranks by use, so a fresh install sits lower).
+- **Assist mic.** The entry's microphone opens only once the app is in front; if it still hears only digital silence for its first 1.2 s, it is opened again once.
+
+## Rows
+
+1. **[DEVICE: Online on]** Type a valid product barcode alone (take one from any packet in the kitchen), then the same with a question around it in another language ("Was ist in …?"). Pass: a "Looking it up online…" step and an answer with an Open Food Facts source for that product; never "provide an image" or "point the camera". Log: `[decide] lookup` and `[lookup] … sources (Open Food Facts, …)`. With Online off: "That needs the internet" / the Online card, not a picture request.
+2. **[DEVICE: Online on]** Ask about a medicine's side effects in your own words (a common painkiller, then a brand name). Pass: an openFDA source ("…: US drug label") among the sources. Log: `[lookup] … sources (openFDA, …)`.
+3. **[DEVICE: Online on]** Ask how much of a brand-name medicine an adult may take in a day, twice in a row. Pass: a real answer (from the label, with a note to ask a pharmacist), never the bare word LOOKUP or SEARCH, on screen or read aloud.
+4. **[DEVICE: Online on]** Ask whether a common food (pick one: nut butter, flour, spinach) has been recalled. Pass: an openFDA "US recalls: …" source when the FDA has reports for it, or an answer that says none were found; never recalls of a different product sharing one word.
+5. **[DEVICE: Online on]** Ask for today's news, first right after a chat in which an answer said it had no internet (Online off, ask anything recent, then turn Online on). Pass: the answer names stories from the sources with [n] numbers, or a list of headlines with numbers; never "I do not have access to real-time news" under the sources. Log, when it had to: `[lookup] news answered without its sources: asked again`.
+6. **[DEVICE]** Ask short English questions with a number in them (whether a year is a leap year, whether a number is prime). Pass: answered in English (the app's language). Then the same in German, French and Spanish: answered in that language.
+7. **[DEVICE: Pixel 5, only the dev/replay build installed]** Files → Images → open a picture → Share. Pass: "Ask Sidekick" in the direct-share row at the top, or Sidekick / Sidekick Replay in the app list (swipe the sheet up for the full list). Choose it: the chat opens with the picture. Repeat with text from the browser. Note where it showed if it did not show in the top row.
+8. **[DEVICE: microphone]** Assist key, wait about 4 s, then say a question (your own words) and pause. Pass: only the question is sent and answered; the field never holds just a stray word. Log: `[listen] entry listening end: send`; if the mic first gave only zeros, also `[listen] entry mic gave only silence: opened again`.
+9. **[DEVICE: microphone]** Rows 1-4 and 6-7 of `fix-assist-mic-1215.md` again (silence, a noise, typing, tapping the field, tile and widget, the composer mic). Pass: as written there.
+
+Automated: `npx jest __tests__/phone-1220-sources-test.ts __tests__/reference-test.ts __tests__/web-lookup-test.ts __tests__/share-filters-test.ts __tests__/entry-listen-test.ts`.

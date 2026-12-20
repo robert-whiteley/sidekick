@@ -30,4 +30,11 @@ class ShortcutsTest {
     assertEquals(listOf("ask"), AppShortcuts.shown(0).map { it.id })
     assertEquals(AppShortcuts.all, AppShortcuts.shown(15))
   }
+
+  @Test
+  fun theShareTargetIsPublishedOnEveryLauncher() {
+    // The sharing shortcut is the first one, so even a launcher with room for one publishes it.
+    assertEquals(Shortcuts.SHARE_ID, AppShortcuts.shown(1).single().id)
+    assertEquals("dev.sidekick.engine.category.SHARE_TARGET", Shortcuts.SHARE_CATEGORY)
+  }
 }
