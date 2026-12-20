@@ -284,6 +284,14 @@ const REMINDER_CANNOT = 'say what is already set or when (my alarms, reminders, 
  */
 const REMEMBER_LINE = 'remember: remember or forget a fact I tell you';
 
+/**
+ * The phone's settings as the check reads them (its cold sorter's line, pickedLine). A worry about
+ * seeing or hearing the phone, with a question of what to do, was answered with a settings card
+ * alone (blind round 14 Dec, f-021): it is advice, answered in words that may name the setting.
+ */
+const SETTING_LINE =
+  "phone_setting: torch, volume, do not disturb, brightness, the phone's settings pages";
+
 const askedCase = (message: string, chosen: string) =>
   `Message: "${message}"\nChosen: ${chosen}\n${ASKED_QUESTION}`;
 
@@ -374,6 +382,12 @@ export const ASKED_SYSTEM =
         `reminder: remind me at a time, or a to-do; ${CANNOT}${REMINDER_CANNOT}`,
         'C',
       ],
+      [
+        'Since my eye operation everything on my phone looks blurry and tiny, how do people cope?',
+        SETTING_LINE,
+        'B',
+      ],
+      ['Turn the screen brightness down', SETTING_LINE, 'A'],
     ] as const
   )
     .map(([m, c, x]) => `${askedCase(m, c)}\n${x}`)
@@ -529,7 +543,8 @@ export type Decision =
   | {
       kind: 'lookup';
       news?: boolean;
-      care?: 'warn';
+      /** The second look's warning, or a note that shapes the answer (care-logic.ts). */
+      care?: 'warn' | 'premise' | 'advice' | 'howto';
       /** A food's or medicine's label, or a recall: the open reference sources too. */
       product?: boolean;
     }
@@ -543,8 +558,11 @@ export type Decision =
       previous?: { q: string; a: string };
       /** Already filled (the card's yes or no, decide.ts cardAnswer): no arguments' step. */
       args?: Record<string, unknown>;
-      /** A read of the phone's state or the body that the second look found unsafe (decide.ts STATE_READS). */
-      care?: 'warn';
+      /**
+       * A read of the phone's state or the body that the second look found unsafe, or about a
+       * problem (decide.ts STATE_READS).
+       */
+      care?: 'warn' | 'premise' | 'reading';
     }
   /**
    * The line the microphone heard named Sidekick but was not said to it (offered only for such

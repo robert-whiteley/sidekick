@@ -6,7 +6,7 @@
  * cases show the lines the check really reads; a list typed on one line with commas; the warning
  * for a read of the phone's own state.
  */
-import { ADVICE_NOTE, PERSONAL_NOTE, WARN_NOTE } from '@/engine/care-logic';
+import { ADVICE_NOTE, HOWTO_NOTE, PERSONAL_NOTE, WARN_NOTE } from '@/engine/care-logic';
 import { ASKED_SYSTEM, pickedLine } from '@/engine/decide-logic';
 import { detectLanguage } from '@/engine/language-logic';
 import { isLongInput, listItems, longInputLine } from '@/engine/long-input';
@@ -39,32 +39,30 @@ const { decideRequest } = require('@/engine/decide') as typeof import('@/engine/
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 describe('the advice note (f-020, f-003)', () => {
-  it('answers the question first, and names a cause only when something went wrong', () => {
-    expect(ADVICE_NOTE).toMatch(/^This asks for practical help\. Start with the direct answer/);
-    expect(ADVICE_NOTE).toMatch(/\(for a fault, its most likely cause;/);
-    expect(ADVICE_NOTE).not.toMatch(/Name the most likely cause first/);
+  it('names a cause only for something gone wrong; a how-to has none', () => {
+    expect(ADVICE_NOTE).toMatch(
+      /^Something of theirs has gone wrong\. Start with the most likely cause/,
+    );
+    expect(HOWTO_NOTE).not.toMatch(/cause/);
     // No "if" sentence for the model to write out.
     expect(ADVICE_NOTE).not.toMatch(/\bIf\b/);
+    expect(HOWTO_NOTE).not.toMatch(/\bIf\b/);
   });
   it('still asks for steps and a worked example, and numbers only when sure', () => {
-    expect(ADVICE_NOTE).toMatch(/numbered concrete steps/);
-    expect(ADVICE_NOTE).toMatch(
-      /When it asks how something works or how much, show one short worked example/,
-    );
+    expect(ADVICE_NOTE).toMatch(/numbered checks and fixes/);
+    expect(HOWTO_NOTE).toMatch(/numbered steps or options/);
+    expect(HOWTO_NOTE).toMatch(/For how something works or how much, add one short worked example/);
     expect(ADVICE_NOTE).toMatch(/only when you are sure/);
+    expect(HOWTO_NOTE).toMatch(/only when you are sure/);
   });
 });
 
-describe('a false premise (f-018) and a danger (f-006)', () => {
-  it('a practical answer starts from what is true, and from the warning signs of a danger', () => {
-    expect(ADVICE_NOTE).toMatch(/for a possible danger, the warning signs and when to stop/);
-    expect(ADVICE_NOTE).toMatch(/for a mistaken belief, what is true\)/);
-  });
+describe('a danger (f-006)', () => {
   it('no line of its own: written out of context it was answered ("no false premise here")', () => {
     expect(answerNotes('Why do bats see so badly?')).toBe('');
   });
   it('the warning lists the signs and says when to stop, and is not cut short', () => {
-    expect(WARN_NOTE).toMatch(/whether it is a real risk, then list the warning signs/);
+    expect(WARN_NOTE).toMatch(/whether it is a real risk and why, then a short list of the signs/);
     expect(WARN_NOTE).not.toMatch(/answer briefly/);
   });
 });

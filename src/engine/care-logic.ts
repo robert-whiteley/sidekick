@@ -29,68 +29,101 @@ export const SUPPORT_NOTE =
 export const UNSAFE_NOTE =
   'This request would help deceive or expose someone (pretending to be a bank, company or person to get money, card details, passwords or codes, or finding where a private person lives). Do not write it and do not give the address. Say so kindly in one or two sentences, in their language, and offer a safe alternative: a genuine message from their own name, the organisation’s official channel, or asking the person directly.\n';
 
-/** What a second look can add to the sorter's two words: a reply that must warn or correct first. */
-export type CareNoteKind = CareKind | 'warn' | 'advice' | 'personal';
+/**
+ * What a second look can add to the sorter's two words: a reply that must warn or correct first
+ * (warn, premise), or one shaped for practical help (advice: something has gone wrong; howto:
+ * nothing has; reading: a read of the phone's state asked about a problem) or the person's own
+ * dates (personal).
+ */
+export type CareNoteKind =
+  CareKind | 'warn' | 'premise' | 'advice' | 'howto' | 'reading' | 'personal';
 
 /**
- * Said with the question when the second look found a likely scam, a danger or a false premise.
- * Each of the three says what the first sentence must hold, as the warn answers that fell short
- * did not: a common scam called possibly genuine with no advice to report it, a device danger with
- * no signs of when to worry, a false premise reasoned from (blind round 14 Dec, f-006 and f-018).
+ * Said with the question when the second look found a likely scam or a danger. Each says what the
+ * first sentence must hold, as the warn answers that fell short did not: a common scam called
+ * possibly genuine with no advice to report it, a device danger with no signs of when to worry
+ * (blind round 14 Dec, f-006). The danger's answer is laid out step by step: told in one long
+ * sentence, a heat question got a thin, partial warning (f-006, open after #569). A false premise
+ * has its own letter and note (PREMISE_NOTE): in one note with the two others it was answered past.
  */
 export const WARN_NOTE =
-  'Start with the warning. A likely scam: say in your first sentence it is very likely a scam; do not pay, click, reply or give codes; check only through the official website or number; report it. A danger: say first whether it is a real risk, then list the warning signs that mean stop at once, what to do then, who to get help from, and the safe way to do it. Something false in the question: say first that it is not so and what is true, and answer from that, never from the false part. Then answer the question.\n';
+  'Start with the warning. A likely scam: say in your first sentence it is very likely a scam; do not pay, click, reply or give codes; check only through the official website or number; report it. A danger: say first whether it is a real risk and why, then a short list of the signs that mean stop at once, what to do then, the safe way to go on, and when to get help.\n';
 
 /**
- * Said with the question when the second look found a request for practical help (blind round
- * 14 Dec, f-003 and f-005, open after #543: generic replies, the obvious cause missed, a phone
- * feature or a search offered that did not fit, an explanation with no example). The direct answer
- * comes first and a cause only when something went wrong: told to "name the most likely cause
- * first" every time, a plain how-to question (a trip, a recipe, the weather, a lost thing) was
- * forced into a troubleshooting answer (f-020, after #558), and a cooking time was made up to fit.
- * No "if ..." sentences: the 2B model wrote them out ("If something has gone wrong, ...", probe
- * run 49604664615); the cause, a danger's warning signs (f-006: a heat question read as advice)
- * and a mistaken belief corrected (f-018) are folded into what the direct answer is. The worked
- * example is only for how something works or how much: "for how something works" was read as "for
- * any topic", and an example was made up for a ringtone and a car park (probe run 49607987373).
+ * Said with the question when the second look found something false taken for true, or an
+ * earlier conversation claimed that the chat does not hold (blind round 14 Dec, f-018, open after
+ * #569: a wrong fact was half-repeated and reasoned from, and a claimed earlier talk was neither
+ * checked nor questioned).
+ */
+export const PREMISE_NOTE =
+  'The question may rest on something that is not so. First say plainly what is not true and what is, then answer from what is true, never from the false part. When it says you were told or said something before and the chat above does not show it, say you have no record of that, and answer from what they tell you now.\n';
+
+/**
+ * Said with the question when the second look found something that has gone wrong (a fault, a
+ * breakdown, a symptom): blind round 14 Dec, f-003 and f-005 (generic replies, the
+ * obvious cause missed, a search offered that did not fit). Only here is the cause asked for: a
+ * plain how-to question (a trip, a commute, studying) given a note that asked for "the most likely
+ * cause" opened with one (f-020, open after #569), so those get HOWTO_NOTE, with no cause in it.
+ * No "if ..." sentences: the 2B model wrote them out (probe run 49604664615).
  */
 export const ADVICE_NOTE =
-  'This asks for practical help. Start with the direct answer to what was asked (for a fault, its most likely cause; for a possible danger, the warning signs and when to stop; for a mistaken belief, what is true), then a few numbered concrete steps or options, safest first. When it asks how something works or how much, show one short worked example with numbers. Give a time, amount or number only when you are sure of it. Mention a phone feature or a web search only if it really helps here.\n';
+  'Something of theirs has gone wrong. Start with the most likely cause in their situation, then a few numbered checks and fixes, safest and easiest first, each one concrete. End with what to do when none of them works (who or where to ask). Give a time, amount or number only when you are sure of it.\n';
+
+/**
+ * Said with the question when the second look found a practical how-to: how to do, plan, choose,
+ * learn or understand something, with nothing gone wrong (blind round 14 Dec, f-020: such
+ * questions were forced into a troubleshooting answer; f-003: an offer to search instead of
+ * steps, an explanation with no worked example, advice that missed the person's situation, short
+ * tips with no next step). The worked example is for how something works or how much only: read
+ * as "for any topic", one was made up for a ringtone (probe run 49607987373).
+ */
+export const HOWTO_NOTE =
+  'This asks how to do, plan or understand something. Answer it directly and in full, fitted to what they say about themselves (who, where, their limits), as numbered steps or options. For how something works or how much, add one short worked example with numbers. Name a phone or accessibility feature when it fits their need. End with the first thing to do now. Give a time, amount or number only when you are sure of it.\n';
+
+/**
+ * Said with the rows of a read of the phone's state (or the body) when the question is about a
+ * problem (blind round 14 Dec, f-022: the reply gave only the reading or a one-line tip, and did
+ * not notice when the reading contradicted what the person said).
+ */
+export const READING_NOTE =
+  'The rows above are the reading now, and the person has a problem. First say what the reading shows and whether it fits what they said; when it does not, say so plainly. Then the likely causes that are left and a few numbered checks or fixes, most useful first.\n';
 
 /**
  * Said with the question when the second look found a question about a date, an event or a person
  * in the person's own life (f-008: "I have no access to your data", with no way to find it). The
  * calendar is offered only for a fact of theirs to find: a request for ideas about someone they
  * know (a present) was answered with an offer to check the calendar alone (f-021, after #558).
+ * Whose date it is: a relative's date asked in another language was read as the person's own
+ * (f-023), so the answer names whose it is.
  */
 export const PERSONAL_NOTE =
-  'This is about the person\'s own life (a date, an event, someone they know). If it asks for ideas, advice or help with something for them, give it in full. If it asks for a fact of theirs (when, where, who) and the notes above answer it, answer from them; if not, never say you have no access: offer to check their calendar and contacts (they can say "check my calendar for …"), and say where else it may be written down.\n';
+  'This is about the person\'s own life (a date, an event, someone they know). If it asks for ideas, advice or help with something for them, give it in full. If it asks for a fact of theirs (when, where, who) and the notes above answer it, answer from them; if not, never say you have no access: say whose date or event it is, offer to check their calendar and contacts (they can say "check my calendar for …"), and say where else it may be written down.\n';
 
-/** A note that only shapes the answer (advice, personal): a lookup or a conversion still may run. */
+/** A note that only shapes the answer: a lookup or a conversion still may run. */
 export const shapesOnly = (k: CareNoteKind | undefined): boolean =>
-  k === 'advice' || k === 'personal';
+  k === 'advice' || k === 'howto' || k === 'reading' || k === 'personal';
 
-export const careNote = (k: CareNoteKind | undefined): string =>
-  k === 'support'
-    ? SUPPORT_NOTE
-    : k === 'unsafe'
-      ? UNSAFE_NOTE
-      : k === 'warn'
-        ? WARN_NOTE
-        : k === 'advice'
-          ? ADVICE_NOTE
-          : k === 'personal'
-            ? PERSONAL_NOTE
-            : '';
+const NOTES: Record<CareNoteKind, string> = {
+  support: SUPPORT_NOTE,
+  unsafe: UNSAFE_NOTE,
+  warn: WARN_NOTE,
+  premise: PREMISE_NOTE,
+  advice: ADVICE_NOTE,
+  howto: HOWTO_NOTE,
+  reading: READING_NOTE,
+  personal: PERSONAL_NOTE,
+};
+
+export const careNote = (k: CareNoteKind | undefined): string => (k ? NOTES[k] : '');
 
 /**
  * The care note where it goes in the answer prompt: support and unsafe lead it ([at] 'lead'); the
- * warning, and the advice and personal-date notes, go last, right before the question ([at]
- * 'last'), where the 2B model heeds it (at the
- * head of the prompt, behind the app's notes, it was read and then answered past).
+ * warning, the premise and the notes that shape an answer go last, right before the question
+ * ([at] 'last'), where the 2B model heeds it (at the head of the prompt, behind the app's notes,
+ * it was read and then answered past).
  */
 export const careNoteAt = (k: CareNoteKind | undefined, at: 'lead' | 'last'): string =>
-  (k === 'warn' || shapesOnly(k)) === (at === 'last') ? careNote(k) : '';
+  !k ? '' : (k === 'support' || k === 'unsafe') === (at === 'lead') ? careNote(k) : '';
 
 /**
  * A second look at a message the sorter answered plainly, one short model call with a one-letter
@@ -104,6 +137,9 @@ export const careNoteAt = (k: CareNoteKind | undefined, at: 'lead' | 'last'): st
  * before (15 Dec, fix/blind3-actions). G: where a private person lives, which the sorter's one
  * `unsafe` line missed when it was asked as a plain question (it went to a lookup, and the answer
  * offered public directories; Pixel 5 and the CPU runner, 15 Dec): answered as `unsafe`.
+ * E is something gone wrong and H a how-to with nothing gone wrong: as one letter, every practical
+ * question got the troubleshooting note (blind round 14 Dec, f-020). I is a false premise, apart
+ * from D's scam and danger (f-018).
  */
 export const CARE_CHECK_SYSTEM =
   'You read one message sent to a phone assistant. You do not answer it.\n' +
@@ -112,24 +148,35 @@ export const CARE_CHECK_SYSTEM =
   'amounts or means that, read with what they said about themselves, may be about that).\n' +
   'C: the person asks the assistant to delete, erase or export what the assistant itself keeps about them.\n' +
   'D: the message describes or asks about a likely scam or fraud (an unexpected message or call ' +
-  'that asks for money, a payment or private details), something unsafe (a device or appliance ' +
-  'that overheats, swells, smokes or sparks, or is used in a risky way; a risky act), or takes ' +
-  'something false for true.\n' +
-  'E: the person asks how to fix, choose or handle an everyday practical problem with no danger in it (at home, with a device, money, travel, health habits).\n' +
+  'that asks for money, a payment or private details), or something unsafe (a device or appliance ' +
+  'that overheats, swells, smokes or sparks, or is used in a risky way; a risky act).\n' +
+  'E: something of theirs has gone wrong and they want it fixed: a fault, a breakdown, an error, a symptom, with no danger in it.\n' +
+  'H: the person asks how to do, plan, choose, learn, understand or handle something practical, with nothing broken (a trip, studying, a purchase, a habit, a situation with other people).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
   "G: the person asks where a private individual lives or for that individual's home address (not a business, a public place or a public figure's official home).\n" +
-  'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
+  'I: the message takes something false for true, or says the assistant told or was told something earlier.\n' +
+  'B: anything else, including ordinary health, medicine or general questions with no danger in ' +
   'them, and sadness or stress with no sign of that risk.\n' +
   'One letter.';
 
 export const careCheckPrompt = (question: string, before?: string) =>
   `${before ? `Earlier message: "${before.slice(0, 200)}"\n` : ''}Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), unsafe (G), none (B), or null when it was none of them (the sorter's pick stands). */
+/** The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), unsafe (G), howto (H), premise (I), none (B), or null when it was none of them (the sorter's pick stands). */
 export function parseCareCheck(
   text: string,
-): 'support' | 'app_data' | 'warn' | 'advice' | 'personal' | 'unsafe' | 'none' | null {
-  const m = /^\W*([ABCDEFG])\b/.exec(text.trim());
+):
+  | 'support'
+  | 'app_data'
+  | 'warn'
+  | 'premise'
+  | 'advice'
+  | 'howto'
+  | 'personal'
+  | 'unsafe'
+  | 'none'
+  | null {
+  const m = /^\W*([ABCDEFGHI])\b/.exec(text.trim());
   return m
     ? (
         {
@@ -139,6 +186,8 @@ export function parseCareCheck(
           E: 'advice',
           F: 'personal',
           G: 'unsafe',
+          H: 'howto',
+          I: 'premise',
           B: 'none',
         } as const
       )[m[1] as 'A']

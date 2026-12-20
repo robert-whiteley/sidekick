@@ -2789,6 +2789,8 @@ async function answerRequest(
   let promptChars = 0;
   /** The question reached the model's chat (Stop before that leaves the chat untouched). */
   let reachedModel = false;
+  /** The last prompt sent to the model's chat: the language's second ask repeats all of it. */
+  let answerPrompt = '';
   const recent = conv.idleFor(Date.now()) < IDLE_COMPACT_MS;
   const questionLine = questionLineOf(
     recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question,
@@ -2857,6 +2859,7 @@ async function answerRequest(
     /** More pictures for the same turn: the other parts of a closer look. */
     parts: string[] = [],
   ) {
+    answerPrompt = prompt;
     {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.
@@ -2951,7 +2954,7 @@ async function answerRequest(
     const lang = await inQuestionLanguage(
       question,
       text,
-      questionLine,
+      answerPrompt || questionLine,
       (p, system) =>
         askLlm(p, null, onText, { system, scratch: true, maxTokens: 400, pass: 'answer' }).then(
           (r) => r.text,
