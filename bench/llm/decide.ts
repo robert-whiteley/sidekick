@@ -13,7 +13,17 @@ import { REFERENT_CASES } from './referent-cases';
 import { writeFileSync } from 'fs';
 
 import { decideRequest } from '@/engine/decide';
-import { DECIDE_TOOLS, decisionLabel, heardLine, type Heard } from '@/engine/decide-logic';
+import {
+  ASKED_SYSTEM,
+  CARD_SYSTEM,
+  DECIDE_TOOLS,
+  DELETE_SYSTEM,
+  decisionLabel,
+  heardLine,
+  REPLY_SYSTEM,
+  type Heard,
+} from '@/engine/decide-logic';
+import { CARE_CHECK_SYSTEM, TOLD_SYSTEM, TROUBLE_SYSTEM } from '@/engine/care-logic';
 import type { DeviceState } from '@/engine/device-tools-logic';
 import { askLlm } from '@/engine/llm';
 import { captionsContext } from '@/engine/captions-logic';
@@ -1938,13 +1948,32 @@ const ITEMS: Item[] = [
   })),
 ];
 
+/** A side pass by its fixed prompt, for the passes-per-case lines in the log. */
+function passKind(system: string): string {
+  const known: [string, string][] = [
+    [ASKED_SYSTEM, 'asked'],
+    [TOLD_SYSTEM, 'told'],
+    [TROUBLE_SYSTEM, 'trouble'],
+    [CARE_CHECK_SYSTEM, 'look'],
+    [DELETE_SYSTEM, 'delete'],
+    [CARD_SYSTEM, 'card'],
+    [REPLY_SYSTEM, 'reply'],
+  ];
+  // Any other is the sorter's (kept or cold, with the tools offered then).
+  return known.find(([s]) => s === system)?.[1] ?? 'sorter';
+}
+
 test('decide', async () => {
   const rp = new Replay();
   const calls: Record<string, { prompt: string; system: string }> = {};
   let current = '';
+  // The passes each case took in the first run, by kind (passKind), with each one's reply.
+  const passes: Record<string, string[]> = {};
   jest.mocked(askLlm).mockImplementation(async (prompt, _image, _onText, opts) => {
     calls[current] ??= { prompt, system: opts?.system ?? '' };
     const text = await rp.ask(current)(prompt, opts?.system ?? '', opts?.maxTokens ?? 0);
+    if (rp.run === 0)
+      (passes[current] ??= []).push(`${passKind(opts?.system ?? '')}=${text.trim().slice(0, 12)}`);
     return { text } as Awaited<ReturnType<typeof askLlm>>;
   });
   const picks: Record<string, string[]> = {};
@@ -1957,6 +1986,7 @@ test('decide', async () => {
     for (const it of ITEMS) {
       current = it.id;
       rp.reset(it.id);
+      if (run === 0) passes[it.id] = [];
       const r = await decideRequest(it.q, {
         ...(it.prev ? { previous: it.prev } : {}),
         ...(it.recent ? { recent: it.recent } : {}),
@@ -2054,6 +2084,28 @@ test('decide', async () => {
       held: it.group === 'bench' && heldOut(it.id),
     }));
     const changed = misses.filter((m) => new Set(m.got).size > 1).length;
+    // Passes per case by kind (first run), and every case's passes when a narrow question (told,
+    // trouble) ran: where the passes beyond the sorter and the pick check go.
+    const byKind: Record<string, number> = {};
+    for (const ps of Object.values(passes))
+      for (const p of ps) {
+        const k = p.split('=')[0];
+        byKind[k] = (byKind[k] ?? 0) + 1;
+      }
+    const total = Object.values(byKind).reduce((a, b) => a + b, 0);
+    const n = Object.keys(passes).length;
+    const log = [
+      `passes: ${total} on ${n} cases (${(total / Math.max(1, n)).toFixed(2)} a case): ` +
+        Object.entries(byKind)
+          .sort((a, b) => b[1] - a[1])
+          .map(([k, v]) => `${k} ${v}`)
+          .join(', '),
+      ...ITEMS.filter((it) => passes[it.id]?.some((p) => /^(told|trouble)=/.test(p))).map(
+        (it) =>
+          `narrow: ${it.id} [${passes[it.id].join(' ')}] ${said[it.id]?.[0] ?? ''} -> ${picks[it.id][0]}` +
+          (ok(it, 0) ? '' : ' MISS'),
+      ),
+    ];
     return {
       line:
         `decide: ${per[0]}, given several words ` +
@@ -2061,7 +2113,7 @@ test('decide', async () => {
         (runs > 1
           ? `; ${runs} runs: ${per.map((p) => p.split(' ')[0]).join(', ')}, ${changed} cases change`
           : ''),
-      result: { per, misses, picks, several: [...several] },
+      result: { per, misses, picks, several: [...several], log },
     };
   });
 });
