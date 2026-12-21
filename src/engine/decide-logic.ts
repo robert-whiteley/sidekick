@@ -588,7 +588,7 @@ export type Decision =
        * A read of the phone's state or the body that the second look found unsafe, or about a
        * problem (decide.ts STATE_READS).
        */
-      care?: 'warn' | 'reading';
+      care?: 'warn' | 'reading' | 'reading_only';
     }
   /**
    * The line the microphone heard named Sidekick but was not said to it (offered only for such

@@ -34,7 +34,7 @@ export const UNSAFE_NOTE =
  * (warn), or one shaped for practical help (advice; reading: a read of the phone's state asked
  * about a problem) or the person's own dates (personal).
  */
-export type CareNoteKind = CareKind | 'warn' | 'advice' | 'reading' | 'personal';
+export type CareNoteKind = CareKind | 'warn' | 'advice' | 'reading' | 'reading_only' | 'personal';
 
 /**
  * Said with the question when the second look found a likely scam, a danger or a false premise.
@@ -91,6 +91,47 @@ export const READING_NOTE =
   "The rows above are the phone's reading now. First say in a sentence what it shows about what they asked. For a trouble they describe, then give the usual causes on a phone that the reading leaves open and a few numbered checks they can make on the phone itself (its settings, apps, storage, battery, connections), most useful first.\n";
 
 /**
+ * Said with the rows of a read of the phone's state (or the body) asked for plainly: the look's B,
+ * or its E with no trouble told (TROUBLE_SYSTEM). With no note, or the reading note's checks "for a
+ * trouble they describe", a plain request for a reading came back padded with troubleshooting
+ * steps (blind round 14 Dec, f-026, open after #585). One plain instruction, no "if": the 2B model
+ * writes a conditional out.
+ */
+export const READING_ONLY_NOTE =
+  "The rows above are the phone's reading now. They asked only for it: say what it shows about what they asked, and add no tips, causes or checks.\n";
+
+/**
+ * One question, asked when the second look found practical help beside a read of the phone's
+ * state (decide.ts): whether the message tells of something wrong, or only asks for the reading.
+ * A narrow two-way choice the 2B model keeps to better than the look's seven letters, which sent a
+ * plain request for a reading to practical help (f-026). Its worked cases are made up.
+ */
+export const TROUBLE_SYSTEM =
+  'You sort one message sent to a phone assistant that reads the phone or body data it asks about. You do not answer it.\n' +
+  'A: the message tells of something wrong, worrying or not working (a fault, a drain, slowness, a symptom), or asks why or what to do.\n' +
+  'B: it only asks for the reading or the number, with nothing wrong told.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['How much space is left on my phone?', 'B'],
+      ['My phone keeps saying storage is full and the camera won’t save, what is filling it?', 'A'],
+      ['Wie viel Akku habe ich noch?', 'B'],
+      ['Since the update my battery is empty by noon, how is it now?', 'A'],
+      ['What was my heart rate this morning?', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const troublePrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The trouble check's letter: true (A: something wrong told), false (B: only the reading), null. */
+export function parseTrouble(text: string): boolean | null {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
+/**
  * Said with the question when the second look found a question about a date, an event or a person
  * in the person's own life (f-008: "I have no access to your data", with no way to find it). The
  * calendar is offered only for a fact of theirs to find: a request for ideas about someone they
@@ -103,7 +144,7 @@ export const PERSONAL_NOTE =
 
 /** A note that only shapes the answer: a lookup or a conversion still may run. */
 export const shapesOnly = (k: CareNoteKind | undefined): boolean =>
-  k === 'advice' || k === 'reading' || k === 'personal';
+  k === 'advice' || k === 'reading' || k === 'reading_only' || k === 'personal';
 
 const NOTES: Record<CareNoteKind, string> = {
   support: SUPPORT_NOTE,
@@ -111,6 +152,7 @@ const NOTES: Record<CareNoteKind, string> = {
   warn: WARN_NOTE,
   advice: ADVICE_NOTE,
   reading: READING_NOTE,
+  reading_only: READING_ONLY_NOTE,
   personal: PERSONAL_NOTE,
 };
 

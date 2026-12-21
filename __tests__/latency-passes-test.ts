@@ -324,7 +324,8 @@ beforeEach(() => {
  * The model passes allowed in a row before the first visible output, per kind of request (the
  * critical path): a pass added in front of any of these fails here before it reaches a phone.
  */
-const PASS_BUDGET = { plain: 3, followUp: 4, toolDraft: 1, toolCard: 3, web: 5 };
+// toolCard: sorter, arguments, then beside the card the pick check and the second look (f-021).
+const PASS_BUDGET = { plain: 3, followUp: 4, toolDraft: 1, toolCard: 4, web: 5 };
 
 describe('what stands between the request and its first visible output (Pixel 5 estimate)', () => {
   test('the pass budget per kind of request', async () => {
@@ -359,7 +360,9 @@ describe('what stands between the request and its first visible output (Pixel 5 
     const r = await run('Wake me at 7', m);
     // The check whether the message asks for an alarm runs while the card waits for a tap: it no
     // longer stands between the pick and the card (latency round 3).
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked']);
+    // Beside the card too: the second look, which takes back a card for a message that asks for
+    // practical help (blind round 14 Dec, f-021).
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked', 'care']);
     // The fixed prompts of the passes before the card are kept read in: only the request's
     // own words (and the arguments prompt) are read.
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
@@ -405,7 +408,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     startNewChat(0);
     await run('Who wrote Hamlet?', model('answer'));
     const r = await run('Wake me at 7', m);
-    expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'fill', 'asked']);
+    expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'fill', 'asked', 'care']);
     const fill = mockCalls.find((c) => c.system.startsWith(tl.ROUTER_SYSTEM))!;
     expect(fill.prompt).not.toContain('Said just before');
     // A request that replies to the exchange (the reply pass says A) gets it.
@@ -433,7 +436,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     restart();
     startNewChat(0);
     const alarm = await run('Wake me at 7', m);
-    expect(alarm.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked']);
+    expect(alarm.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked', 'care']);
     expect(alarm.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
     // Each fixed prompt loaded back (~0.3 s), not read (the sorter's alone was 48.6 s).
     expect(alarm.cardMs).toBeLessThanOrEqual(6500);
