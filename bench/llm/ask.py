@@ -178,34 +178,47 @@ def written_tokens(text):
 held = collections.defaultdict(lambda: {'n': 0, 'c': [], 'f': [], 'cd': [], 'fd': [], 'same': 0, 'refused': 0})
 
 
+# Each constrained item is asked through a Conversation, which reads the whole system prompt
+# again (the sorter's 2,500 tokens: 10-14 s on a runner): asking every one unconstrained too made
+# the decide bench outrun its 3 hours. The unconstrained comparison is asked for the first item of
+# each kind and then every COMPARE_EVERY-th; the others take the kind's median difference so far.
+COMPARE_EVERY = int(os.environ.get('COMPARE_EVERY', '4'))
+
+
 def ask_constrained(it, n):
     """A constrained item (see the module's note): (reply, seconds as on the phone, ttft, timing
     extras), or raises RuntimeError when it does not fit at all (the context is full)."""
     c = it['constraint']
     k = held[c['kind']]
     k['n'] += 1
+    compare = (k['n'] - 1) % COMPARE_EVERY == 0
     # Asked in turn both ways, which first alternating, so neither is always the warm one.
-    order = [True, False] if n % 2 == 0 else [False, True]
+    order = ([True, False] if n % 2 == 0 else [False, True]) if compare else [True]
     got = {}
     for on in order:
         try:
             got[on] = conv_once(it, response_format(c) if on else None)
         except RuntimeError as e:
             got[on] = e
-    free = got[False]
+    con = got[True]
+    if isinstance(con, Exception) and not compare:
+        got[False] = conv_once(it, None)  # raises when it does not fit even unconstrained
+    free = got.get(False)
     if isinstance(free, Exception):
         raise free  # does not fit even unconstrained: the context is full (handled as before)
-    con = got[True]
     if isinstance(con, Exception):
         # The runtime refused the constraint: answered unconstrained, as the app does.
         k['refused'] += 1
         print(f"constraint refused for {it['id']} ({c['kind']}): {str(con)[-200:]}", flush=True)
         con = free
-    k['c'].append(con[1])
-    k['f'].append(free[1])
-    k['cd'].append(con[3])
-    k['fd'].append(free[3])
-    k['same'] += con[0].strip() == free[0].strip()
+    if free is not None:
+        k['c'].append(con[1])
+        k['f'].append(free[1])
+        k['cd'].append(con[3])
+        k['fd'].append(free[3])
+        k['same'] += con[0].strip() == free[0].strip()
+    diffs = [a - b for a, b in zip(k['c'], k['f'])]
+    added = (con[1] - free[1]) if free is not None else (statistics.median(diffs) if diffs else 0.0)
     t0 = time.time()
     ttft[0] = 0.0
     fast = ask_fast(it) if prefill else None
@@ -214,11 +227,12 @@ def ask_constrained(it, n):
         # Asked through the Conversation before constraints too: the constrained time as it is.
         secs, first = con[1], con[2]
     else:
-        secs = max(0.01, fast_secs + con[1] - free[1])
-        first = max(0.0, fast_ttft + con[2] - free[2])
-    extras = {'constrained': c['kind'], 'c_secs': round(con[1], 3), 'f_secs': round(free[1], 3),
+        secs = max(0.01, fast_secs + added)
+        first = max(0.0, fast_ttft + added)
+    extras = {'constrained': c['kind'], 'c_secs': round(con[1], 3),
+              'f_secs': round(free[1], 3) if free is not None else None,
               'fast_secs': round(fast_secs, 3) if fast is not None else None,
-              'c_decode': con[3], 'f_decode': free[3]}
+              'c_decode': con[3], 'f_decode': free[3] if free is not None else None}
     return con[0], secs, first, extras
 
 
@@ -503,10 +517,10 @@ print(f'asked {len(items)} x {runs}, median {statistics.median(times) if times e
 med = lambda xs: statistics.median(xs) if xs else 0
 for kind, k in sorted(held.items()):
     deltas = [a - b for a, b in zip(k['c'], k['f'])]
-    print(f"constrained {kind}: {k['n']} passes, median {med(k['c']):.3f} s constrained against "
+    print(f"constrained {kind}: {k['n']} passes ({len(k['c'])} compared), median {med(k['c']):.3f} s constrained against "
           f"{med(k['f']):.3f} s unconstrained (median difference {med(deltas):+.3f} s), "
           f"tokens written {med(k['cd'])} against {med(k['fd'])} (mean {statistics.fmean(k['cd']) if k['cd'] else 0:.2f} "
-          f"against {statistics.fmean(k['fd']) if k['fd'] else 0:.2f}), same reply {k['same']}, refused {k['refused']}, {cpu_name}",
+          f"against {statistics.fmean(k['fd']) if k['fd'] else 0:.2f}), same reply {k['same']} of {len(k['c'])}, refused {k['refused']}, {cpu_name}",
           flush=True)
 # The kept chats are closed before the engine goes: left open, the engine's own clean-up crashed
 # at exit (a segmentation fault after the replies were written), which failed the bench.
