@@ -181,6 +181,15 @@ function atDay(ref: Date, addDays: number): Date {
  * at DEFAULT_HOUR. Only a time already past today → tomorrow. Returns null if no time is found.
  */
 export function parseWhen(phrase: string, ref: Date): { at: number; allDay: boolean } | null {
+  const w = readWhen(phrase, ref);
+  return w && { at: w.at, allDay: w.allDay };
+}
+
+/** [parseWhen], and whether the day is a month named alone ("March": its first day stands in). */
+function readWhen(
+  phrase: string,
+  ref: Date,
+): { at: number; allDay: boolean; wholeMonth: boolean } | null {
   const s = ` ${phrase.toLowerCase().replace(/[,.]/g, ' ').replace(/\s+/g, ' ')} `;
 
   // "in 20 minutes", "in an hour", "in half an hour", "in 3 days", "in two weeks"
@@ -189,14 +198,17 @@ export function parseWhen(phrase: string, ref: Date): { at: number; allDay: bool
     const n = rel[1] === 'half an' ? 0.5 : num(rel[1]);
     if (!Number.isNaN(n)) {
       const unit = rel[2];
-      if (unit.startsWith('min')) return { at: ref.getTime() + n * 60_000, allDay: false };
-      if (unit.startsWith('h')) return { at: ref.getTime() + n * 3_600_000, allDay: false };
+      if (unit.startsWith('min'))
+        return { at: ref.getTime() + n * 60_000, allDay: false, wholeMonth: false };
+      if (unit.startsWith('h'))
+        return { at: ref.getTime() + n * 3_600_000, allDay: false, wholeMonth: false };
       const days = unit === 'day' ? n : unit === 'week' ? n * 7 : 0;
       const d =
         unit === 'month'
           ? new Date(ref.getFullYear(), ref.getMonth() + n, ref.getDate())
           : atDay(ref, days);
-      return withTime(d, s, ref, true);
+      const r = withTime(d, s, ref, true);
+      return r && { ...r, wholeMonth: false };
     }
   }
 
@@ -215,8 +227,10 @@ export function parseWhen(phrase: string, ref: Date): { at: number; allDay: bool
     if (wd >= 0) day = atDay(ref, (wd - ref.getDay() + 7) % 7 || 7);
   }
   if (!day) day = calendarDate(s, ref);
+  const wholeMonth = !day;
   if (!day) day = monthAlone(phrase, ref);
-  return withTime(day, s, ref, false);
+  const r = withTime(day, s, ref, false);
+  return r && { ...r, wholeMonth: wholeMonth && r.allDay };
 }
 
 const MONTH_FULL = [
@@ -560,14 +574,17 @@ export function formatDue(f: Pick<Followup, 'dueAt' | 'allDay'>, now: Date): str
 
 /**
  * The end of a repeat from the words the argument step wrote for it ("until June", "31 March"),
- * read by the same time reader as a start: a day alone ends at the end of that day. Null when
- * there are no words or the reader cannot read them.
+ * read by the same time reader as a start: a day alone ends at the end of that day, a month alone
+ * at the end of its last day. Null when there are no words or the reader cannot read them.
  */
 export function readUntil(words: string, now: Date): number | null {
   if (!words.trim()) return null;
-  const w = parseWhen(words, now);
+  const w = readWhen(words, now);
   if (!w) return null;
-  return w.allDay ? atDay(new Date(w.at), 1).getTime() - 1 : w.at;
+  // A month alone ends with its last day: "until the end of March" is not 1 March.
+  const d = new Date(w.at);
+  if (w.wholeMonth) return new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime() - 1;
+  return w.allDay ? atDay(d, 1).getTime() - 1 : w.at;
 }
 
 /** "Mon 1 Jun", the last day of a repeat (the year only when it is another year). */

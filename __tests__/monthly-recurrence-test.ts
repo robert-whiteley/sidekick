@@ -43,6 +43,10 @@ describe('the end of a repeat as words', () => {
     expect(readUntil('next Friday', NOW)).toBe(day(2026, 11, 25) + 86_400_000 - 1);
     expect(readUntil('', NOW)).toBeNull();
     expect(readUntil('whenever', NOW)).toBeNull();
+    // A month alone ends with its last day; a day of it still ends that day.
+    expect(readUntil('the end of March', NOW)).toBe(day(2027, 3, 1) - 1);
+    expect(readUntil('June', NOW)).toBe(day(2027, 6, 1) - 1);
+    expect(readUntil('1 March', NOW)).toBe(day(2027, 2, 1) + 86_400_000 - 1);
     expect(untilUnread('whenever', NOW)).toBe(true);
     expect(untilUnread('31 March', NOW)).toBe(false);
     expect(untilUnread('', NOW)).toBe(false);

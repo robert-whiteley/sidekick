@@ -94,6 +94,27 @@ function readRoutine(when: string, instruction: string, question: string, now: D
   return (words ? parseRoutine(words, now) : null) ?? parseRoutine(question, now) ?? byRepeat();
 }
 
+/**
+ * An end the argument step left in when ("every morning at 7 until the end of March", until
+ * empty): the when words the schedule reader did not use, which came back in the action ahead of
+ * the instruction. Taken as the end only when they read as a time after the first run; else null
+ * and the routine is read as before, its card showing the action with those words.
+ */
+function endLeftInWhen(
+  p: { when: When; action: string },
+  a: RoutineCall,
+  first: number | null,
+  now: Date,
+): number | null {
+  const instruction = a.instruction.trim();
+  if (first == null || p.when.type === 'once' || !instruction) return null;
+  const left = withoutWords(p.action, instruction);
+  if (!left || left === p.action.trim() || !a.when.toLowerCase().includes(left.toLowerCase()))
+    return null;
+  const end = readUntil(left, now);
+  return end != null && end > first ? end : null;
+}
+
 /** One routine as the user knows it: "Weekdays at 08:00: tell me the weather (paused)". */
 export function routineLine(r: Pick<Routine, 'when' | 'action' | 'paused'>, now = new Date()) {
   return `${describeWhen(r.when, now)}: ${r.action}${r.paused ? ' (paused)' : ''}`;
@@ -202,15 +223,17 @@ export async function routineTool(
       'When should I do it, and what should I do? For example: “every weekday at 8am, tell me the weather”.',
     );
   if (!p.ok) return reply(p.reason);
-  const { action } = p;
-  // A one-off has nothing to end.
-  const when: When = until != null && p.when.type !== 'once' ? { ...p.when, until } : p.when;
-  const first = isSchedule(when)
+  const first = isSchedule(p.when)
     ? nextTime({ when: p.when, lastRunAt: null, createdAt: now.getTime() }, now.getTime())
     : null;
-  if (until != null && first != null && first > until)
+  const leftEnd = untilWords ? null : endLeftInWhen(p, a, first, now);
+  const action = leftEnd ? a.instruction.trim() : p.action;
+  const end = until ?? leftEnd;
+  // A one-off has nothing to end.
+  const when: When = end != null && p.when.type !== 'once' ? { ...p.when, until: end } : p.when;
+  if (end != null && first != null && first > end)
     return reply(
-      `The end you gave (${untilText(until, now)}) comes before the first time (${describeWhen(p.when, now)}). When should it stop?`,
+      `The end you gave (${untilText(end, now)}) comes before the first time (${describeWhen(p.when, now)}). When should it stop?`,
     );
   continueAfter({
     key: 'routine-add',

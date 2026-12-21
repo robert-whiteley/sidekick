@@ -259,4 +259,34 @@ describe('monthly routines and ends (plan audit 21 Dec, rm-monthly-recurrence)',
     );
     expect((early as { text: string }).text).toMatch(/comes before the first time/);
   });
+
+  it('an end left in when, with until empty, is the end and not part of the action', async () => {
+    const out = await routineTool(
+      {
+        do: 'add',
+        when: 'every morning at 7 until the end of March',
+        instruction: 'tell me the weather',
+      },
+      'Every morning at 7 until the end of March, tell me the weather',
+      ask,
+      NOW,
+    );
+    expect((out as { text: string }).text).toMatch(/^Every day at 07:00 until .*Mar/);
+    expect(cards().at(-1)!.text).toMatch(/: tell me the weather\.$/);
+    tap('Set up');
+    await flush();
+    const r = listRoutines().at(-1)!;
+    expect(r.action).toBe('tell me the weather');
+    expect(new Date(r.when.until!)).toEqual(new Date(2027, 2, 31, 23, 59, 59, 999));
+  });
+
+  it('when words left over that are no time stay in the action', async () => {
+    await routineTool(
+      { do: 'add', when: 'every day at 7am in the kitchen', instruction: 'tell me the weather' },
+      'Every day at 7am in the kitchen tell me the weather',
+      ask,
+      NOW,
+    );
+    expect(cards().at(-1)!.text).not.toMatch(/until/);
+  });
 });
