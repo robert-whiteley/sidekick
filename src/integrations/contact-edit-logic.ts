@@ -174,11 +174,30 @@ export function contactSummary(c: ContactNow): string {
   return parts.length ? `${c.name} (${parts.join(', ')})` : c.name;
 }
 
+/** A new contact as asked: only what was said (empty strings and null for the rest). */
+export type NewContact = {
+  name: string;
+  phone: string;
+  email: string;
+  address: string;
+  birthday: Birthday | null;
+};
+
+/** "Mia (07700 900123, 12 March)": the name and every detail that will be saved. */
+export function newContactSummary(n: NewContact): string {
+  const parts = [n.phone, n.email, n.address, n.birthday ? birthdayText(n.birthday) : '']
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return parts.length ? `${n.name} (${parts.join(', ')})` : n.name;
+}
+
 /** The card for saving a new contact straight into the phone's contacts. */
-export function saveCard(c: ContactNow): { card: string; button: string } {
+export function saveCard(n: NewContact): { card: string; button: string; say: string } {
+  const what = newContactSummary(n);
   return {
-    card: `Add ${contactSummary(c)} to your contacts? It is saved in your phone's contacts and the account they sync with.`,
+    card: `Add ${what} to your contacts? It is saved in your phone's contacts and the account they sync with.`,
     button: 'Save',
+    say: `Tap Save on the card to add ${what} to your contacts.`,
   };
 }
 

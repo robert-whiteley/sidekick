@@ -4,13 +4,16 @@
  * (contact-edit-logic.ts). Nothing is written until the card's button is tapped; the button
  * works after a short delay and the card expires (notices.ts). Never from a routine.
  *
+ * Saving a new contact (planSaveContact) works the same way: a card, then the tap writes it.
+ *
  * Needs the phone's permission to change contacts, asked in place the first time
  * (access.ts `contactsWrite`; the request then carries on by itself). The change is made in the
  * phone's own contacts and nothing is sent anywhere by Sidekick.
  */
 import { friendlyMessage } from '@/engine/friendly-error';
 import { Platform } from 'react-native';
-import { needAccess, accessState } from '@/engine/access';
+import { needAccess, accessState, requestAccess } from '@/engine/access';
+import { launchOutcome } from '@/engine/launch-logic';
 import { record } from '@/engine/activity';
 import { continueAfter } from '@/engine/continue-request';
 import { notices } from '@/engine/notices';
@@ -24,6 +27,8 @@ import {
   contactSummary,
   deleteCard,
   type FieldChange,
+  type NewContact,
+  newContactSummary,
   parseBirthday,
   pickContact,
   saveCard,
@@ -32,6 +37,7 @@ import {
 import { contactLink, markGone } from './open-item';
 import { isOn } from './prefs';
 import type { PlannedAction } from './types';
+import type { CreateContactRecord } from 'expo-contacts';
 
 // Loaded on use (native modules), with require so tests can stand in for them.
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -234,27 +240,68 @@ export async function planDeleteContact(said: string): Promise<PlannedAction> {
 }
 
 /**
- * "Add contact Zed 01632 960001" when the phone's new-contact screen couldn't open: a card saves
- * the contact straight into the phone's contacts after the tap. [lead] says what happened first.
+ * The record the phone's contacts take for [n]: both the direct save and the phone's own
+ * new-contact screen get the same fields. Android keeps a birthday as a dated entry labelled
+ * birthday; iPhone has a birthday field.
  */
-export async function planSaveContact(
-  name: string,
-  phone: string,
-  email: string,
-  lead: string,
-): Promise<PlannedAction> {
-  const shown: ContactNow = {
-    id: '',
-    name: name.trim(),
-    phones: phone.trim() ? [phone.trim()] : [],
-    emails: email.trim() ? [email.trim()] : [],
-    company: null,
+function newRecord(n: NewContact): CreateContactRecord {
+  const [first, ...rest] = n.name.trim().split(/\s+/);
+  return {
+    givenName: first,
+    familyName: rest.join(' ') || undefined,
+    phones: n.phone.trim() ? [{ label: 'mobile', number: n.phone.trim() }] : undefined,
+    emails: n.email.trim() ? [{ label: 'home', address: n.email.trim() }] : undefined,
+    addresses: n.address.trim() ? [{ label: 'home', street: n.address.trim() }] : undefined,
+    ...(n.birthday
+      ? Platform.OS === 'ios'
+        ? { birthday: n.birthday }
+        : { dates: [{ label: 'birthday', date: n.birthday }] }
+      : {}),
   };
-  if (!isOn('contacts', 'write'))
-    return say(`${lead}, and saving contacts is off in Settings → Connections → Contacts.`);
-  if ((await accessState('contactsWrite')) !== 'allowed')
-    return needAccess('contactsWrite', `save ${shown.name} in your contacts`);
-  const card = saveCard(shown);
+}
+
+/**
+ * Opens the phone's own new-contact screen with [n] filled in; the person saves it there (that
+ * screen is the confirmation). Settles when the screen is closed: true when it was saved.
+ */
+export function presentNewContact(n: NewContact): Promise<boolean> {
+  return api().Contact.presentCreateForm(newRecord(n));
+}
+
+/**
+ * Whether a card can save the contact directly: the Contacts "change" switch is on and the
+ * permission to change contacts is given or can still be asked. Anything else (the switch off,
+ * Android's "don't ask again", a build that does not declare WRITE_CONTACTS, no contacts on this
+ * phone) goes to the phone's own new-contact screen instead.
+ */
+async function canSaveDirectly(): Promise<boolean> {
+  if (!isOn('contacts', 'write')) return false;
+  const s = await accessState('contactsWrite');
+  return s === 'allowed' || s === 'ask';
+}
+
+/** Asks for the permission on the tap when it is not given yet; true when it is given now. */
+async function writeAllowed(): Promise<boolean> {
+  if ((await accessState('contactsWrite')) === 'allowed') return true;
+  try {
+    return (await requestAccess('contactsWrite')) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * "Add contact Zed 01632 960001": a card states exactly what will be saved and the tap saves it
+ * straight into the phone's contacts. When the permission is not given yet the tap asks for it in
+ * place (one prompt, the card is the context). When it is refused, or a card can't save directly
+ * (canSaveDirectly), the phone's own new-contact screen opens with the details filled in.
+ * null: no card, the caller opens that screen at once.
+ */
+export async function planSaveContact(n: NewContact): Promise<PlannedAction | null> {
+  if (!(await canSaveDirectly())) return null;
+  const card = saveCard(n);
+  const shown = n.name.trim();
+  const what = newContactSummary(n);
   continueAfter({
     key: 'contact-save',
     text: card.card,
@@ -264,26 +311,37 @@ export async function planSaveContact(
     run: async () => {
       let text: string;
       let id: string | null = null;
-      try {
-        const [first, ...rest] = shown.name.split(/\s+/);
-        const made = await api().Contact.create({
-          givenName: first,
-          familyName: rest.join(' ') || undefined,
-          phones: shown.phones.map((number) => ({ label: 'mobile', number })),
-          emails: shown.emails.map((address) => ({ label: 'home', address })),
-        });
-        id = made.id;
-        text = `Saved ${contactSummary(shown)} in your contacts.`;
-      } catch (e) {
-        text = `${shown.name} was not saved. ${reason(e)}`;
+      let ok = true;
+      if (!(await writeAllowed())) {
+        // No permission to write: the phone's own screen, filled in, saves it instead.
+        const opened = await launchOutcome(presentNewContact(n));
+        if (opened.state === 'failed') {
+          ok = false;
+          text = `${shown} was not saved: Sidekick isn't allowed to change contacts and your Contacts app didn't open.`;
+        } else if (opened.state === 'open')
+          text = `Sidekick isn't allowed to change contacts, so your Contacts app is open with ${what} filled in. Tap Save there to keep it.`;
+        else if (opened.value) text = `Saved ${what} in your contacts.`;
+        else {
+          ok = false;
+          text = `The Contacts screen closed without saving ${shown}.`;
+        }
+      } else {
+        try {
+          const made = await api().Contact.create(newRecord(n));
+          id = made.id;
+          text = `Saved ${what} in your contacts.`;
+        } catch (e) {
+          ok = false;
+          text = `${shown} was not saved. ${reason(e)}`;
+        }
       }
       record({
         tool: 'add_contact',
         kind: 'contact',
         app: 'Contacts',
-        item: shown.name,
+        item: shown,
         open: id ? `contact:${id}` : null,
-        status: id ? 'done' : 'failed',
+        status: ok ? 'done' : 'failed',
         note: text,
         by: 'sidekick',
       });
@@ -297,5 +355,5 @@ export async function planSaveContact(
       return true;
     },
   });
-  return say(`${lead}, so tap Save on the card to add ${shown.name} directly.`);
+  return say(card.say);
 }

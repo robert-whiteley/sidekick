@@ -68,8 +68,8 @@ const table: Record<string, string> = {
   Contacts: '連絡先',
   'Contacts permission': '連絡先の権限',
   'Contacts: Answer about birthdays': '連絡先: 誕生日について答える',
-  'Contacts: Change and delete contacts (you confirm each one)':
-    '連絡先: 連絡先の変更と削除（1 件ずつ確認します）',
+  'Contacts: Save, change and delete contacts (you confirm each one)':
+    '連絡先: 連絡先の保存・変更・削除（1 件ずつ確認します）',
   'Contacts: Look up contacts': '連絡先: 連絡先を調べる',
   'Conversation notes': '会話メモ',
   'Delete everything': 'すべて削除',
@@ -1392,7 +1392,8 @@ const table: Record<string, string> = {
   'Camera, headphone or phone microphone.': 'カメラ、ヘッドホン、またはスマホのマイク。',
   'Captions need a newer version of the app.':
     '字幕を使うには、アプリの新しいバージョンが必要です。',
-  'Change and delete contacts (you confirm each one)': '連絡先の変更と削除(1件ずつ確認します)',
+  'Save, change and delete contacts (you confirm each one)':
+    '連絡先の保存・変更・削除(1件ずつ確認します)',
   'Contacts permission (asked the first time)': '連絡先の許可(初回に確認します)',
   'Control playback': '再生を操作',
   'Copy all your data to a folder you choose.': 'すべてのデータを選んだフォルダにコピーします。',

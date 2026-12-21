@@ -69,8 +69,8 @@ const table: Record<string, string> = {
   Contacts: 'Kontakty',
   'Contacts permission': 'Uprawnienie do kontaktów',
   'Contacts: Answer about birthdays': 'Kontakty: Odpowiadaj na pytania o urodziny',
-  'Contacts: Change and delete contacts (you confirm each one)':
-    'Kontakty: Zmieniaj i usuwaj kontakty (potwierdzasz każdy)',
+  'Contacts: Save, change and delete contacts (you confirm each one)':
+    'Kontakty: Zapisuj, zmieniaj i usuwaj kontakty (potwierdzasz każdy)',
   'Contacts: Look up contacts': 'Kontakty: Wyszukuj kontakty',
   'Conversation notes': 'Notatki z rozmów',
   'Delete everything': 'Usuń wszystko',
@@ -1411,8 +1411,8 @@ const table: Record<string, string> = {
   'Camera frames remembered each second.': 'Klatki z aparatu zapamiętywane co sekundę.',
   'Camera, headphone or phone microphone.': 'Mikrofon aparatu, słuchawek lub telefonu.',
   'Captions need a newer version of the app.': 'Napisy wymagają nowszej wersji aplikacji.',
-  'Change and delete contacts (you confirm each one)':
-    'Zmieniaj i usuwaj kontakty (każdy potwierdzasz)',
+  'Save, change and delete contacts (you confirm each one)':
+    'Zapisuj, zmieniaj i usuwaj kontakty (każdy potwierdzasz)',
   'Contacts permission (asked the first time)':
     'Uprawnienie do kontaktów (pytanie przy pierwszym użyciu)',
   'Control playback': 'Steruj odtwarzaniem',

@@ -24,7 +24,9 @@ import { NOT_IN_ROUTINES, toolByName } from '@/engine/tools-logic';
 
 const mockPhone = {
   granted: false,
+  refuse: false,
   asked: 0,
+  form: [] as string[],
   contacts: [] as (ContactNow & { phoneIds?: string[] })[],
   calls: [] as string[],
 };
@@ -42,8 +44,8 @@ jest.mock('react-native', () => ({
     check: async () => mockPhone.granted,
     requestMultiple: async (ps: string[]) => {
       mockPhone.asked++;
-      mockPhone.granted = true;
-      return Object.fromEntries(ps.map((p) => [p, 'granted']));
+      mockPhone.granted = !mockPhone.refuse;
+      return Object.fromEntries(ps.map((p) => [p, mockPhone.refuse ? 'denied' : 'granted']));
     },
   },
 }));
@@ -93,12 +95,18 @@ jest.mock('expo-contacts', () => {
     static async create(c: {
       givenName: string;
       familyName?: string;
-      phones: { number: string }[];
+      phones?: { number: string }[];
+      dates?: { label: string; date: { day: number; month: number } }[];
     }) {
+      const dates = (c.dates ?? []).map((d) => ` ${d.label} ${d.date.day}/${d.date.month}`);
       mockPhone.calls.push(
-        `create ${c.givenName}|${c.familyName} ${c.phones.map((p) => p.number).join(',')}`,
+        `create ${c.givenName}|${c.familyName} ${(c.phones ?? []).map((p) => p.number).join(',')}${dates.join('')}`,
       );
       return new Contact('42');
+    }
+    static presentCreateForm(c: { givenName: string; phones?: { number: string }[] }) {
+      mockPhone.form.push(`${c.givenName} ${(c.phones ?? []).map((p) => p.number).join(',')}`);
+      return new Promise<boolean>(() => {}); // open until the person closes it
     }
   }
   return {
@@ -150,6 +158,7 @@ beforeEach(() => {
   mockPhone.asked = 0;
   mockPhone.contacts = [sam, jo];
   mockPhone.calls = [];
+  mockPhone.form = [];
 });
 afterAll(() => setActivitySink(null));
 
@@ -260,28 +269,67 @@ describe('from the chat', () => {
     expect(rows).toMatchObject([{ tool: 'delete_contact', item: 'Jo Marsh', status: 'done' }]);
   });
 
-  it("the Contacts screen didn't open: a card saves the contact only after the tap", async () => {
-    const p = await planSaveContact(
-      'Zed Testperson',
-      '01632 960001',
-      '',
-      "I couldn't open your Contacts app",
-    );
+  const zed = {
+    name: 'Zed Testperson',
+    phone: '01632 960001',
+    email: '',
+    address: '',
+    birthday: null,
+  };
+
+  it('a new contact: the card states what is saved and the tap writes it directly', async () => {
+    const p = await planSaveContact({ ...zed, birthday: { day: 12, month: 3 } });
     expect(p).toEqual({
       kind: 'reply',
-      text: "I couldn't open your Contacts app, so tap Save on the card to add Zed Testperson directly.",
+      text: 'Tap Save on the card to add Zed Testperson (01632 960001, 12 March) to your contacts.',
     });
     expect(card()!.text).toBe(
-      "Add Zed Testperson (01632 960001) to your contacts? It is saved in your phone's contacts and the account they sync with.",
+      "Add Zed Testperson (01632 960001, 12 March) to your contacts? It is saved in your phone's contacts and the account they sync with.",
     );
     expect(mockPhone.calls).toEqual([]);
     await tap();
-    expect(mockPhone.calls).toEqual(['create Zed|Testperson 01632 960001']);
+    expect(mockPhone.calls).toEqual(['create Zed|Testperson 01632 960001 birthday 12/3']);
+    expect(mockPhone.form).toEqual([]);
     expect(notices.all.find((n) => n.kind === 'info')).toMatchObject({
-      text: 'Saved Zed Testperson (01632 960001) in your contacts. Tap to open.',
+      text: 'Saved Zed Testperson (01632 960001, 12 March) in your contacts. Tap to open.',
       open: 'contact:42',
     });
     expect(rows).toMatchObject([{ tool: 'add_contact', status: 'done', open: 'contact:42' }]);
+  });
+
+  it('a new contact before the permission: the tap asks for it, then writes', async () => {
+    mockPhone.granted = false;
+    expect(await planSaveContact(zed)).toMatchObject({ text: expect.stringMatching(/^Tap Save/) });
+    expect(mockPhone.asked).toBe(0);
+    await tap();
+    expect(mockPhone.asked).toBe(1);
+    expect(mockPhone.calls).toEqual(['create Zed|Testperson 01632 960001']);
+  });
+
+  it('a new contact with the permission refused: the Contacts app opens filled in', async () => {
+    mockPhone.granted = false;
+    mockPhone.refuse = true;
+    try {
+      await planSaveContact(zed);
+      const c = card()!;
+      expect(notices.act(c.key, 'go', (c.armAt ?? 0) + 1)).toBe(true);
+      // The filled-in screen counts as open once it has not failed for a moment.
+      await new Promise((r) => setTimeout(r, 1400));
+      expect(mockPhone.calls).toEqual([]);
+      expect(mockPhone.form).toEqual(['Zed 01632 960001']);
+      expect(notices.all.find((n) => n.kind === 'info')?.text).toBe(
+        "Sidekick isn't allowed to change contacts, so your Contacts app is open with Zed Testperson (01632 960001) filled in. Tap Save there to keep it.",
+      );
+      expect(rows).toMatchObject([{ tool: 'add_contact', status: 'done', open: null }]);
+    } finally {
+      mockPhone.refuse = false;
+    }
+  });
+
+  it('a new contact with changing contacts switched off: no card, the caller opens the form', async () => {
+    setSwitch('contacts', 'write', false);
+    expect(await planSaveContact(zed)).toBeNull();
+    expect(card()).toBeUndefined();
   });
 
   it('a deleted contact’s Open button goes from the chat', async () => {

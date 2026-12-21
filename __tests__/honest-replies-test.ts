@@ -8,11 +8,10 @@ import { eventMinutes, matchEvents } from '../src/integrations/calendar-logic';
 import { isGone, markGone } from '../src/integrations/open-item';
 import { setPrefsStore } from '../src/integrations/prefs';
 
-const mockForm = { result: 'open' as 'open' | 'fail' | 'saved', asked: 0 };
-const mockSave = jest.fn(async (_n: string, _p: string, _e: string, lead: string) => ({
-  kind: 'reply' as const,
-  text: `${lead}, so tap Save on the card.`,
-}));
+const mockForm = { result: 'open' as 'open' | 'fail' | 'saved', asked: 0, card: false };
+const mockSave = jest.fn(async (n: { name: string }) =>
+  mockForm.card ? { kind: 'reply' as const, text: `Tap Save on the card to add ${n.name}.` } : null,
+);
 
 jest.mock('../src/engine/llm', () => ({ askLlm: jest.fn() }));
 jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
@@ -27,16 +26,12 @@ jest.mock('../src/integrations/contacts', () => ({ findContact: async () => null
 jest.mock('../src/memory/sources', () => ({}));
 jest.mock('../src/integrations/calendar', () => ({}));
 jest.mock('../src/integrations/contact-edit', () => ({
-  planSaveContact: (n: string, p: string, e: string, lead: string) => mockSave(n, p, e, lead),
-}));
-jest.mock('expo-contacts', () => ({
-  Contact: {
-    presentCreateForm: () => {
-      mockForm.asked++;
-      if (mockForm.result === 'fail') return Promise.reject(new Error('No activity'));
-      if (mockForm.result === 'saved') return Promise.resolve(true);
-      return new Promise(() => {}); // open until the user closes it
-    },
+  planSaveContact: (n: { name: string }) => mockSave(n),
+  presentNewContact: () => {
+    mockForm.asked++;
+    if (mockForm.result === 'fail') return Promise.reject(new Error('No activity'));
+    if (mockForm.result === 'saved') return Promise.resolve(true);
+    return new Promise(() => {}); // open until the user closes it
   },
 }));
 
@@ -56,7 +51,24 @@ describe('a screen another app shows', () => {
 });
 
 describe('add contact', () => {
-  it('says the Contacts app is open only when it opened', async () => {
+  it('a card that saves directly comes first, with every detail that was said', async () => {
+    mockForm.card = true;
+    const asked = mockForm.asked;
+    expect(
+      await addContact('Zed Testperson', '01632 960001', '', { birthday: '12 March' }),
+    ).toEqual({ kind: 'reply', text: 'Tap Save on the card to add Zed Testperson.' });
+    expect(mockSave).toHaveBeenLastCalledWith({
+      name: 'Zed Testperson',
+      phone: '01632 960001',
+      email: '',
+      address: '',
+      birthday: { day: 12, month: 3 },
+    });
+    expect(mockForm.asked).toBe(asked);
+    mockForm.card = false;
+  });
+
+  it('no card (no permission to write): says the Contacts app is open only when it opened', async () => {
     jest.useFakeTimers();
     mockForm.result = 'open';
     const p = addContact('Zed Testperson', '01632 960001', '');
@@ -73,23 +85,12 @@ describe('add contact', () => {
     });
   });
 
-  it("when it can't open: says so and offers the save card, and goes straight there after", async () => {
+  it("no card and the Contacts app doesn't open: says so and where to allow it", async () => {
     mockForm.result = 'fail';
-    expect(await addContact('Zed Testperson', '01632 960001', '')).toEqual({
-      kind: 'reply',
-      text: "I couldn't open your Contacts app, so tap Save on the card.",
-    });
-    const asked = mockForm.asked;
     expect(await addContact('Amy Pond', '', 'amy@example.org')).toMatchObject({
-      text: expect.stringMatching(/^Your Contacts app's new-contact screen doesn't open/),
+      done: false,
+      text: expect.stringMatching(/^I couldn't open your Contacts app to save Amy Pond/),
     });
-    expect(mockForm.asked).toBe(asked);
-    expect(mockSave).toHaveBeenLastCalledWith(
-      'Amy Pond',
-      '',
-      'amy@example.org',
-      expect.any(String),
-    );
   });
 });
 
