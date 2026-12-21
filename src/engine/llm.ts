@@ -499,6 +499,12 @@ let constraintFails = 0;
 function constrained(prompt: string, opts?: GenerateOptions): GenerateOptions | undefined {
   if (!opts?.scratch || !opts.system || opts.constraint || constraintFails >= CONSTRAINT_FAILS)
     return opts;
+  // Android only. Stock LiteRT-LM builds LLGuidance's tokenizer for every conversation made with
+  // a response format (about 0.75 s on a desktop CPU, more on a phone) before the first token;
+  // our patched Android library shares one (third_party/litertlm, patch 0004). iOS runs Google's
+  // prebuilt library, so a constraint there would slow every side pass: it stays unconstrained
+  // (docs/retest/constrained-decoding.md).
+  if (Platform.OS !== 'android') return opts;
   // Loaded on use: the prompts' modules are not needed to start the model.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { constraintFor } = require('./constrain-logic') as typeof import('./constrain-logic');

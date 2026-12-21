@@ -5,4 +5,4 @@ UPSTREAM_TAG=v0.20.0
 UPSTREAM_MAVEN=0.20.0
 # The version the patched AAR is published under in third_party/litertlm/maven. Raise the
 # suffix on every rebuild so Gradle never reuses an older cached copy.
-PATCHED_VERSION=0.20.0-sk2
+PATCHED_VERSION=0.20.0-sk3

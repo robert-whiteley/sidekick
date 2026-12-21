@@ -18,8 +18,8 @@ import java.security.MessageDigest
 object KvPersist {
   /**
    * The patched library's saved-memory format (third_party/litertlm/VERSION): another format,
-   * another file. 0.20.0-sk2 (patch 0003, appending turns) saves and loads as sk1 did, so the files
-   * phones already keep stay usable.
+   * another file. 0.20.0-sk2 (patch 0003, appending turns) and 0.20.0-sk3 (patch 0004, a shared
+   * LLGuidance tokenizer) save and load as sk1 did, so the files phones already keep stay usable.
    */
   const val LIBRARY = "0.20.0-sk1"
 

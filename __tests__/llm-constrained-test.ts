@@ -25,6 +25,11 @@ const mockNative = {
 };
 jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: mockNative }));
 
+// Constraints are Android only (stock LiteRT-LM on iOS builds LLGuidance per conversation).
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { Platform } = require('react-native') as typeof import('react-native');
+Platform.OS = 'android';
+
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const llm = require('@/engine/llm') as typeof import('@/engine/llm');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -86,6 +91,8 @@ test('a stop or a full context is not asked again unconstrained', async () => {
   // (Constraints are off for this module after the test above: a fresh module checks this.)
   jest.resetModules();
   // eslint-disable-next-line @typescript-eslint/no-require-imports
+  (require('react-native') as typeof import('react-native')).Platform.OS = 'android';
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const fresh = require('@/engine/llm') as typeof import('@/engine/llm');
   await fresh.ensureLlm();
   mockNative.llmGenerate.mockClear();
@@ -100,4 +107,22 @@ test('a stop or a full context is not asked again unconstrained', async () => {
     }),
   ).rejects.toThrow(/context window/);
   expect(mockNative.llmGenerate).toHaveBeenCalledTimes(1);
+  expect((mockNative.llmGenerate.mock.calls[0][3] as Opts).constraint).toBe('[A-G]');
+});
+
+test('on iOS no pass is constrained (stock LiteRT-LM)', async () => {
+  jest.resetModules();
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  (require('react-native') as typeof import('react-native')).Platform.OS = 'ios';
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const fresh = require('@/engine/llm') as typeof import('@/engine/llm');
+  await fresh.ensureLlm();
+  mockNative.llmGenerate.mockClear();
+  await fresh.askLlm('Message: "hi"\nLetter:', null, () => {}, {
+    system: care.CARE_CHECK_SYSTEM,
+    maxTokens: 2,
+    scratch: true,
+  });
+  expect(mockNative.llmGenerate).toHaveBeenCalledTimes(1);
+  expect((mockNative.llmGenerate.mock.calls[0][3] as Opts).constraint).toBeUndefined();
 });
