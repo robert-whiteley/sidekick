@@ -75,7 +75,7 @@ def main():
     ap.add_argument('--steps', type=int, default=0, help='stop after this many optimizer steps (0: epochs)')
     ap.add_argument('--batch-tokens', type=int, default=8192, help='tokens per GPU per micro-batch')
     ap.add_argument('--accum', type=int, default=2)
-    ap.add_argument('--max-len', type=int, default=3072)
+    ap.add_argument('--max-len', type=int, default=4096)
     ap.add_argument('--val', type=int, default=64, help='rows held back for the validation loss')
     ap.add_argument('--dtype', default='fp16', choices=['fp16', 'bf16', 'fp32'])
     ap.add_argument('--no-srq', action='store_true', help='drop the activation rounding')
@@ -218,13 +218,21 @@ def main():
             att[j, :len(seq)] = 1
         return inp.to(dev), lab.to(dev), att.to(dev)
 
+    def reply_logits(inp, lab, att):
+        """Logits only where a reply token is predicted: the head over every position of a long
+        prompt is 262,144 wide and does not fit a T4."""
+        with torch.autocast(dev.type, dtype=dtype, enabled=dtype != torch.float32):
+            h = model.model(input_ids=inp, attention_mask=att).last_hidden_state
+            sel = lab[:, 1:] != -100
+            lg = model.lm_head(h[:, :-1][sel])
+            cap = getattr(model.config.get_text_config(), 'final_logit_softcapping', None)
+            if cap is not None:
+                lg = torch.tanh(lg / cap) * cap
+        return lg.float(), sel
+
     def loss_of(ids_xs, ids):
         inp, lab, att = collate(ids_xs, ids)
-        with torch.autocast(dev.type, dtype=dtype, enabled=dtype != torch.float32):
-            logits = model(input_ids=inp, attention_mask=att).logits
-        # Only where there are labels: the full vocabulary over every position is large.
-        sel = lab[:, 1:] != -100
-        lg = logits[:, :-1][sel].float()
+        lg, sel = reply_logits(inp, lab, att)
         return F.cross_entropy(lg, lab[:, 1:][sel], reduction='sum'), int(sel.sum())
 
     def evaluate():
@@ -233,16 +241,14 @@ def main():
         with torch.no_grad():
             for ids in batches(val, 0):
                 inp, lab, att = collate(val, ids)
-                with torch.autocast(dev.type, dtype=dtype, enabled=dtype != torch.float32):
-                    logits = model(input_ids=inp, attention_mask=att).logits
-                sel = lab[:, 1:] != -100
-                lg = logits[:, :-1][sel].float()
-                tot += float(F.cross_entropy(lg, lab[:, 1:][sel], reduction='sum'))
+                lg, sel = reply_logits(inp, lab, att)
+                want = lab[:, 1:][sel]
+                tot += float(F.cross_entropy(lg, want, reduction='sum'))
                 n += int(sel.sum())
                 # Whole reply right under greedy reading, token by token (teacher forced).
-                pred = logits[:, :-1].argmax(-1)
-                ok = ((pred == lab[:, 1:]) | ~sel).all(-1)
-                right += int(ok.sum())
+                wrong = torch.zeros(sel.shape, dtype=torch.bool, device=sel.device)
+                wrong[sel] = lg.argmax(-1) != want
+                right += int((~wrong.any(-1)).sum())
         model.train()
         return tot / max(n, 1), right / max(len(val), 1)
 
