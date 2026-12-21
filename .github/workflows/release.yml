@@ -4,7 +4,8 @@ name: Release
 # or an EAS update reaches the installed apps (scripts/ship-kind.mjs). Builds: both stores from
 # the same commit, built here on GitHub's free runners (public repo) with `eas build --local`, so
 # no EAS build quota is used (the free plan's builds ran out; EAS keeps the signing credentials),
-# in two jobs at once: Android on ubuntu-latest, iOS on macos-26. Each is
+# in two jobs at once: Android on ubuntu-latest, iOS on xcode-27 (Xcode 27.2,
+# iOS 27 SDK: scripts/use-xcode.sh). Each is
 # uploaded with `eas submit --path` (submissions are not metered); with track store, Play's
 # release is rolled out to production and the App Store version is sent to review, released
 # automatically once approved (scripts/play-rollout.mjs, scripts/asc-submit.mjs). The owner's
@@ -388,8 +389,8 @@ jobs:
   ios:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.kind == 'build' && needs.plan.outputs.ios != '-' }}
-    # Free for public repositories (standard runner); its Xcode is the one ci.yml builds with.
-    runs-on: macos-26
+    # Free for public repositories (standard runner, macOS 27); the same Xcode as ci.yml's ios-build.
+    runs-on: xcode-27
     timeout-minutes: 300
     env:
       BUILD: ${{ needs.plan.outputs.ios }}
@@ -419,7 +420,7 @@ jobs:
         if: env.BUILD == 'local'
         run: |
           command -v fastlane >/dev/null || brew install fastlane
-          xcodebuild -version; pod --version; fastlane --version | tail -1
+          scripts/use-xcode.sh; pod --version; fastlane --version | tail -1
       # Capabilities app.json's entitlements need, turned on for the bundle id (EAS doesn't do it).
       # Not fatal: a capability still missing shows in the build's own error.
       - name: Apple capabilities
@@ -466,8 +467,11 @@ jobs:
           unzip -o -q "$IPA" 'Payload/*.app/PlugIns/SidekickShare.appex/Info.plist' -d "$RUNNER_TEMP/ipa"
           share=$(plutil -extract CFBundleVersion raw "$RUNNER_TEMP"/ipa/Payload/*.app/PlugIns/SidekickShare.appex/Info.plist)
           [ "$share" = "$N" ] || { echo "::error::the share extension's CFBundleVersion is $share, not $N"; exit 1; }
+          # Built with the iOS 27 SDK or later (ITMS-90725: required for uploads from April 2027).
+          sdk=$(plutil -extract DTSDKName raw "$RUNNER_TEMP"/ipa/Payload/*.app/Info.plist)
+          [[ $sdk =~ ^iphoneos([0-9]+) ]] && [ "${BASH_REMATCH[1]}" -ge 27 ] || { echo "::error::the IPA was built with $sdk, not the iOS 27 SDK or later"; exit 1; }
           runtime=$(npx expo-updates runtimeversion:resolve --platform ios | node -p 'JSON.parse(require("fs").readFileSync(0)).runtimeVersion')
-          echo "iOS: built here in $(( ($(date +%s) - start) / 60 )) min, build $build, $(du -h "$IPA" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "iOS: built here in $(( ($(date +%s) - start) / 60 )) min, build $build, $sdk, $(du -h "$IPA" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
       - name: Given EAS build

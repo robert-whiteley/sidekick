@@ -148,7 +148,7 @@ Future sessions run in the cloud, which has no local key files and no phone. Eve
 goes through GitHub Actions instead, so it works the same from the cloud or the laptop:
 
 - **Store builds and uploads:** `gh workflow run release.yml -f track=alpha` (or `node scripts/ship.mjs <branch> --release --track alpha`, which checks and merges the branch first): both stores from one commit; starting it either way shows the owner an approval prompt in the chat. Direct EAS store builds and `scripts/release.sh ship --real` are blocked, and production promotions and quick fixes ask the owner (`scripts/claude-guard.py`).
-  (`.github/workflows/release.yml`): Android (ubuntu-latest) and iOS (macos-26) are built at the
+  (`.github/workflows/release.yml`): Android (ubuntu-latest) and iOS (xcode-27 runner, Xcode 27.2, iOS 27 SDK: `scripts/use-xcode.sh`; Apple refuses uploads built with an older SDK from April 2027, ITMS-90725) are built at the
   same time on GitHub's free runners with `eas build --local` — never on EAS's servers, whose free
   build quota ran out (30 Nov 2026; Expo: once it is used up, "run builds locally"; local builds
   never reach EAS's build queue). EAS still keeps the signing credentials. **Build numbers:** the
