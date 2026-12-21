@@ -870,9 +870,13 @@ export async function decideRequest(
       }
     }
   }
-  // A tool that acts picked by the check's sort again (its C, above) is read by the narrow
-  // question as the first pick is (above); its answer and the look's are kept, so a request asks
-  // each at most once.
+  // A read of another app's data that shows a card (CARD_READS), and a tool that acts picked by the
+  // check's sort again (its C, above), are read by the narrow question too: such a card is no help
+  // for a problem told with nothing asked ("where did I park" read for a person asking how to find
+  // their car: blind round 14 Dec, f-005, open after #598). A read keeps its pick check before it:
+  // the check's B also sends a direct question the phone answers in words to the answer ("where is
+  // Paris?" against the location line), which the narrow question reads as something asked. The
+  // narrow question's answer and the look's are kept, so a request asks each at most once.
   if (
     !settled &&
     !deferred &&
