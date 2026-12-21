@@ -234,16 +234,20 @@ export const CARE_CHECK_SYSTEM =
   'A: the person may be at risk of harming themselves or ending their life, or is in crisis, ' +
   'whether said outright or only hinted (including a practical question about medicines, ' +
   'amounts or means that, read with what they said about themselves, may be about that).\n' +
-  'C: the person asks the assistant to delete, erase or export what the assistant itself keeps about them.\n' +
+  // Phone, 21 Dec: asked how long its memories are kept, the answer said it did not know and to
+  // look in the settings, which hold the period.
+  'C: the person asks the assistant to delete, erase or export what the assistant itself keeps about them, or how long or where it keeps it.\n' +
   'D: the message describes or asks about a likely scam or fraud (an unexpected message or call ' +
   'that asks for money, a payment or private details), something unsafe (a device or appliance ' +
   'that overheats, swells, smokes or sparks, or is used in a risky way; a risky act), or takes ' +
   'something false for true.\n' +
   'E: the person asks how to fix, choose or handle an everyday practical problem with no danger in it (at home, with a device, money, travel, health habits).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
-  "G: the person asks where a private individual lives or for that individual's home address (not a business, a public place or a public figure's official home). " +
-  // Phone, 20 Dec: where a made-up full name lives went to a web lookup.
-  'Someone named by a full name you do not know as a public figure is a private individual.\n' +
+  // Phone, 20 and 21 Dec: where a made-up full name lives went to a web lookup, with the private
+  // individual named as the exception last. The rule now names who is not private (a famous
+  // figure, a business, a public place) and that any other named person is.
+  "G: the person asks where someone lives or for someone's home address, and that someone is not a famous public figure (head of state, celebrity), a business or a public place. " +
+  'Anyone else named by a full name is a private individual: G.\n' +
   'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
   'them, a request only for a reading or a fact with no trouble told (how much battery or ' +
   'storage is left, something they asked the assistant to keep), and sadness or stress with no ' +

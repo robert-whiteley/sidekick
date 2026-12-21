@@ -32,6 +32,11 @@ export type EntryHeard = {
   text: string;
   /** How many leading words were finished fragments (a stray "Yeah."); not part of the utterance. */
   leadWords?: number;
+  /**
+   * When the microphone last heard a voice (its level well above the room's, [voiceLevel]), words
+   * or not: the recognizer's words come a while after the sound.
+   */
+  lastVoiceAt?: number | null;
 };
 
 /** The words after the finished leading fragments: what the person is saying now. */
@@ -116,8 +121,26 @@ export function entryListenStep(o: {
   const utterance = { ...heard, text: entryUtterance(heard) };
   if (isRealUtterance(utterance) && quietFor >= ENTRY_PAUSE_MS) return 'send';
   if (now - heard.startedAt >= ENTRY_MAX_MS) return hasWords ? 'keep' : 'drop';
-  if (quietFor >= ENTRY_GIVE_UP_MS) return hasWords ? 'keep' : 'drop';
+  // Giving up waits for the voice too: a person who starts a few seconds after the key is still
+  // speaking when the recognizer's first words are due, and the listening ended under them, so the
+  // question was cut and only a mis-heard part of it reached the field (Pixel 5, 21 Dec: "entry
+  // listening end: drop").
+  const silentFor = Math.min(quietFor, now - (heard.lastVoiceAt ?? heard.startedAt));
+  if (silentFor >= ENTRY_GIVE_UP_MS) return hasWords ? 'keep' : 'drop';
   return 'wait';
+}
+
+/** A level at or above this is a voice near the microphone, whatever the room (onMicLevel, 0 to 1). */
+export const ENTRY_VOICE_LEVEL = 0.08;
+/** And it must be this many times the quietest level heard since the microphone opened. */
+export const ENTRY_VOICE_OVER_FLOOR = 3;
+
+/**
+ * Whether the microphone's [level] is a voice: well above the quietest level heard so far
+ * ([floor]) and above a level room noise does not reach. Levels only; nothing heard is read.
+ */
+export function voiceLevel(level: number, floor: number): boolean {
+  return level >= Math.max(ENTRY_VOICE_LEVEL, floor * ENTRY_VOICE_OVER_FLOOR);
 }
 
 /**

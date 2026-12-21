@@ -125,10 +125,10 @@ describe('a pick that cannot do what is asked', () => {
   });
 
   test('C for a tool that declares no limits (or a lookup) keeps the pick: C is read from limits', async () => {
-    sorts('routine');
+    sorts('event');
     checks('C');
-    const r = await decideRequest('Ping me every evening with tomorrow’s forecast');
-    expect(r.decision).toEqual({ kind: 'do', tool: 'routine' });
+    const r = await decideRequest('Put lunch with Ana in my calendar on Friday at one');
+    expect(r.decision).toEqual({ kind: 'do', tool: 'event' });
     expect(mockSorter).toHaveBeenCalledTimes(1);
   });
 

@@ -324,6 +324,7 @@ describe('nothing the user made is in an always-read prompt', () => {
     const fetch = assistant.slice(assistant.indexOf('if (useMemory)\n      [sources, facts]'));
     expect(fetch.startsWith('if (useMemory)')).toBe(true);
     expect(assistant.match(/savedFacts\(\)/g)?.length).toBe(1);
-    expect(fetch).toMatch(/else if \(!photoNow\) facts = factsSharingWords\(/);
+    // A product code's lookup takes none (typed-code.ts codeLookup).
+    expect(fetch).toMatch(/else if \(!photoNow && !codeAsked\) facts = factsSharingWords\(/);
   });
 });

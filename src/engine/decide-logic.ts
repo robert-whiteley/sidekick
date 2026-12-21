@@ -440,10 +440,12 @@ const ASKED_MESSAGE_CHARS = 400;
 /**
  * Said before a long message (long-input.ts: a pasted list, a long email): its items read like
  * commands, but a list of things the person has to do is not a request for the phone to keep or
- * set them (decide bench b3-list and expect edge-long-list-read went to a to-do).
+ * set them (decide bench b3-list and expect edge-long-list-read went to a to-do). A question about
+ * the list after it read as a request to keep the list: ten jobs on one line with a question about
+ * them came back as a to-do card holding all ten (Pixel 5, 20 and 21 Dec).
  */
 export const ASKED_LONG_LINE =
-  'The message is a long pasted text or list: A only if a sentence in it asks the phone to do that with it; a list of what the person has to do is B.\n';
+  'The message is a long pasted text or list: A only if a sentence in it asks the phone to do that with it; a list of what the person has to do is B, also when a question about the list follows (which of them, what first): that question is answered in words.\n';
 
 /**
  * Said before a message sent with a screenshot of the screen (the assist key): "this" is what the

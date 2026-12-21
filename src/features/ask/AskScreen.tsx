@@ -296,6 +296,7 @@ import {
   ENTRY_SILENT_CHECK_MS,
   ENTRY_SILENT_READINGS,
   micSilenced,
+  voiceLevel,
   whenInFront,
 } from './entry-listen-logic';
 import { useEntry } from './useEntry';
@@ -785,7 +786,13 @@ export function AskScreen({
    * The entry's microphone levels since it opened, watched once for silenced audio (Android gives
    * an app that opened the mic before it was in front only zeros): reopened at most once.
    */
-  const entryMicRef = useRef<{ since: number; levels: number[]; checked: boolean }>({
+  const entryMicRef = useRef<{
+    since: number;
+    levels: number[];
+    checked: boolean;
+    /** The quietest level since it opened: a voice is well above it (voiceLevel). */
+    floor?: number;
+  }>({
     since: 0,
     levels: [],
     checked: true,
@@ -811,6 +818,7 @@ export function AskScreen({
     lastWordAt: number | null;
     text: string;
     leadWords?: number;
+    lastVoiceAt?: number | null;
   }>({
     startedAt: 0,
     firstWordAt: null,
@@ -1185,10 +1193,14 @@ export function AskScreen({
       }),
       // The words so far, live while the user talks; the final text replaces them.
       // An entry's microphone: its levels for the first moment, to tell silenced audio (zeros).
+      // Its voice, too: the listening does not give up while someone is speaking (voiceLevel).
       SidekickNative.addListener('onMicLevel', (e: { level: number }) => {
         const watch = entryMicRef.current;
-        if (watch.checked || !entryListenRef.current || !pttOnRef.current) return;
-        watch.levels.push(e.level);
+        if (!entryListenRef.current || !pttOnRef.current) return;
+        if (!watch.checked) watch.levels.push(e.level);
+        watch.floor = Math.min(watch.floor ?? e.level, e.level);
+        if (voiceLevel(e.level, watch.floor))
+          heardRef.current = { ...heardRef.current, lastVoiceAt: Date.now() };
       }),
       SidekickNative.addListener('onPartialTranscript', (e) => {
         // The captions screen is hearing (its own words, or the iPhone's push-to-talk path).
