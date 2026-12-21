@@ -751,7 +751,8 @@ flow_pasted_table() {
   A shell "am start -a android.intent.action.SEND -t text/plain -n $PKG/.MainActivity \
     --es android.intent.extra.TEXT \"\$(cat $TEST/sk-test-table.txt)\"" >/dev/null
   wait_for 'What is the total cost for each team' 60 || return 1
-  local n=$(($(answers) + 1))
+  local n
+  n=$(($(answers) + 1))
   tap '^Send$' || return 1
   wait_answers "$n" || return 1
   sleep 3
@@ -1158,10 +1159,15 @@ flow_qol() {
   local fail=0
   # 1. A setting changed at once: a small line with Undo, and no answer in the chat.
   online_on || return 1
-  ask 'Turn off online lookup' || return 1
-  wait_for 'Online lookup: off' 30 || { note 'no status chip for the setting change'; fail=1; }
+  # The chip stays 10 s. Looked for from the send, not after the answer count and ask's pause: the
+  # emulator's screen reads made that 11 s on main (21 Dec) and the chip had gone.
+  local n
+  n=$(($(answers) + 1))
+  send 'Turn off online lookup' || return 1
+  wait_for 'Online lookup: off' "$SLOW" || { note 'no status chip for the setting change'; fail=1; }
   shot qol_chip
   has '^Undo$' || note 'the chip has no Undo'
+  wait_answers "$n" 60 || return 1
   has 'Online lookup is now|I turned off|has been turned off' && { note 'a chat answer came with the chip'; fail=1; }
   # 2. Online is off now: a request that needs it offers the one-off card; "Just this once"
   # answers it and leaves Online off.
@@ -2348,8 +2354,14 @@ case "${1:-}" in
     A shell cmd connectivity airplane-mode disable
     # Out of airplane mode the emulator is not always back on the internet: on main (video_count,
     # 21 Dec) Wi-Fi stayed off, mobile data had no internet, every first-run download failed with
-    # "Something went wrong" and first_run waited out its 10 minutes. Wi-Fi on, then wait for the
-    # internet; once more with Wi-Fi and data switched off and on if it does not come.
+    # "Something went wrong" and first_run waited out its 10 minutes. Wait for the internet; if it
+    # does not come, Wi-Fi and data off and on, and wait once more.
+    # Wi-Fi is touched only once airplane mode is off: Android remembers Wi-Fi turned on in airplane
+    # mode and keeps it on in the next one (wifi_apm_state), and offline_queue then never goes
+    # offline. A Wi-Fi switch that raced the airplane-mode change did just that (21 Dec).
+    end=$((SECONDS + 30))
+    until [ "$(A shell settings get global airplane_mode_on | tr -d '\r')" = 0 ] || [ $SECONDS -ge $end ]; do sleep 1; done
+    sleep 2
     net_up() {
       local end=$((SECONDS + $1))
       # A connected network Android itself has checked reaches the internet (VALIDATED), or a ping does.
@@ -2359,9 +2371,8 @@ case "${1:-}" in
         sleep 2
       done
     }
-    A shell svc wifi enable 2>/dev/null || true
-    if ! net_up 90; then
-      note 'no internet 90 s after airplane mode: Wi-Fi and mobile data off and on'
+    if ! net_up 60; then
+      note 'no internet 60 s after airplane mode: Wi-Fi and mobile data off and on'
       A shell svc wifi disable 2>/dev/null || true
       A shell svc data disable 2>/dev/null || true
       sleep 3
@@ -2369,6 +2380,8 @@ case "${1:-}" in
       A shell svc wifi enable 2>/dev/null || true
       net_up 120 || note 'still no internet: the first-run downloads will fail'
     fi
+    # Airplane mode in the flows must take Wi-Fi down with it, whatever was remembered.
+    A shell settings put secure wifi_apm_state 0 2>/dev/null || true
     A shell ls -ld "$EXT" || exit 1
     A shell mkdir -p "$EXT/models" "$TEST"
     # The chat model and memory search as a finished download leaves them; the rest of the
