@@ -73,3 +73,13 @@ cover the logic and the model's check.
 19. **[DEVICE: a Pixel, Online on]** Leave the app idle for 30 minutes after rows 1 to 18. Pass: no
     network requests from Sidekick in that time (Android data usage, or logcat `[web]`/`[lookup]`
     lines stop with the last question).
+
+## Benches (model-benches.yml, 21 Dec 2026)
+
+- lookup, Online on (run 50794097150): 41 correct / 10 wrong / 47 not sure of 98, looked up 77/97
+  (main: 41 / 11 / 46). Online off 11 / 13 / 74.
+- webno (same run): check alone cases 18/20, held 12/14, held2 13/16, **looked 16/16** (the new set:
+  answers written from sources); through the sorter 12/13, 10/12, 12/14, 16/16. Main the same hour
+  (run 50794160092): 18/20, 13/14, 14/16; 12/13, 9/11, 12/14. The check's prompt is unchanged, so
+  the one-case moves are the model's sampling (BENCH.md has recorded 12/14 and 13/16 for it before).
+- decide: not run; no routing prompt or tool changed.
