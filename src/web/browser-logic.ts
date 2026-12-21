@@ -217,3 +217,53 @@ export const openedAResult = (fromResults: boolean, to: string): boolean =>
 
 /** After a result opens, the page gets this long to settle before it is read. */
 export const SETTLE_MS = 1500;
+
+// ---------------------------------------------------------------- opening by itself
+
+/**
+ * Whether the chat may open the search window by itself now (docs/decisions/0018): the app is
+ * on screen, the question was the person's own (not a routine's), no photo, file or screen is
+ * being asked about (the web can't see it), the answer was not given up on or stopped, and the
+ * window was not opened for this question already. Anything else gets the link under the answer.
+ */
+export function mayOpenSearchWindow(s: {
+  foreground: boolean;
+  routine: boolean;
+  attachment: boolean;
+  gaveUp: boolean;
+  stopped: boolean;
+  openedAlready: boolean;
+}): boolean {
+  return s.foreground && !s.routine && !s.attachment && !s.gaveUp && !s.stopped && !s.openedAlready;
+}
+
+/**
+ * What the chat does when the check after an answer says it needed the web:
+ * - Online off: the "Search the web" link (nothing goes online until the person taps it; Online
+ *   lookup off is their choice that the app sends nothing by itself);
+ * - Online on and the window may open: it opens on the search, and the link stays to open it again;
+ * - Online on but it may not open now (in the background, a routine): the link, with the lookup's
+ *   words when one ran; else "Look it up online", which asks again with a lookup.
+ */
+export function webOfferMove(s: {
+  online: boolean;
+  mayOpen: boolean;
+  query?: string;
+}): 'open' | 'link' | 'lookup' {
+  if (!s.online) return 'link';
+  if (s.mayOpen) return 'open';
+  return s.query ? 'link' : 'lookup';
+}
+
+/**
+ * What the strip under the browser shows:
+ * - 'reading': a page the person opened from the results while a chat question is waiting is
+ *   being read by itself (no button: the opening tap was the person's choice of page);
+ * - 'ask': the "Ask Sidekick about this page" button (a page reached any other way, or a page
+ *   that could not be read by itself);
+ * - 'hint': a results, check or blank page: nothing is read, the person opens a result.
+ */
+export function dockMode(s: { url: string; autoReading: boolean }): 'reading' | 'ask' | 'hint' {
+  if (!canAskAbout(s.url)) return 'hint';
+  return s.autoReading ? 'reading' : 'ask';
+}

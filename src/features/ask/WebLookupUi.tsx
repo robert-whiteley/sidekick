@@ -49,11 +49,16 @@ export function OnlineBadge({ used }: { used: boolean }) {
   );
 }
 
-/** The in-app browser on the search for [query], with the question asked in the chat. */
-export function openSearchWindow(query: string, question: string): Promise<unknown> {
-  return Promise.resolve(
-    router.push({ pathname: '/browser', params: { url: searchUrl(query), question } }),
-  );
+/**
+ * The in-app browser on the search for [query], with the question asked in the chat. No [query]:
+ * the words are worked out from the question first (browserSearchQuery: known names taken out).
+ * Opened by itself when an answer needs the web (docs/decisions/0018) or when the person asked
+ * for a search; the browser makes the request, as any browser, and the results page is never read.
+ */
+export async function openSearchWindow(query: string, question: string): Promise<unknown> {
+  const q = query.trim() || (await browserSearchQuery(question).catch(() => '')).trim();
+  if (!q) return;
+  return router.push({ pathname: '/browser', params: { url: searchUrl(q), question } });
 }
 
 /**

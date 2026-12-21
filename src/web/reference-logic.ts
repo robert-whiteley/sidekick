@@ -25,8 +25,24 @@ export type ReferenceAsk =
   | { kind: 'barcode'; code: string }
   | { kind: 'drug'; words: string }
   | { kind: 'recall'; words: string }
-  /** The model said a product's label or a recall, not which: each source, each one checked. */
-  | { kind: 'product'; words: string };
+  /**
+   * The model said a product's label or a recall, not which: each source, each one checked.
+   * food only: openFDA is not relevant where the phone is (fdaRelevant), so only Open Food Facts.
+   */
+  | { kind: 'product'; words: string; foodOnly?: boolean };
+
+/** US states' and territories' own codes: openFDA's labels and recalls are for these markets. */
+const US_MARKET = new Set(['US', 'PR', 'GU', 'VI', 'AS', 'MP', 'UM']);
+
+/**
+ * Whether openFDA is worth asking from a phone in [country] (ISO code, null when unknown).
+ * openFDA holds US drug labels and US recalls only: elsewhere a medicine has other brand names,
+ * doses and warnings, and a US recall says nothing about what is sold there, so outside the US it
+ * is not asked (Wikipedia answers about the medicine). Unknown country: asked, as before, and the
+ * source says it is the US FDA's.
+ */
+export const fdaRelevant = (country: string | null | undefined): boolean =>
+  !country || US_MARKET.has(country.toUpperCase());
 
 /** Whether [digits] is a valid EAN-8, UPC-A, EAN-13 or GTIN-14 (the last digit checks the rest). */
 export function isGtin(digits: string): boolean {
@@ -88,8 +104,11 @@ export function referenceAsk(
   label: ReferenceLabel | undefined,
   question: string,
   query: string,
+  /** fda: openFDA is relevant where the phone is (fdaRelevant); default true. */
+  where: { fda?: boolean } = {},
 ): ReferenceAsk | null {
   if (!label) return null;
+  const fda = where.fda ?? true;
   const code =
     label === 'food' || label === 'product' ? productCodeIn(`${question} ${query}`) : null;
   if (code) return { kind: 'barcode', code };
@@ -99,11 +118,11 @@ export function referenceAsk(
     case 'food':
       return { kind: 'food', words };
     case 'medicine':
-      return { kind: 'drug', words };
+      return fda ? { kind: 'drug', words } : null;
     case 'recall':
-      return { kind: 'recall', words };
+      return fda ? { kind: 'recall', words } : null;
     case 'product':
-      return { kind: 'product', words };
+      return fda ? { kind: 'product', words } : { kind: 'product', words, foodOnly: true };
   }
 }
 
@@ -200,6 +219,7 @@ export function referenceUrls(ask: ReferenceAsk): string[] {
       return [recallUrl('food', ask.words), recallUrl('drug', ask.words)];
     // Which one is not known: each is asked, and only a record that names the thing is kept.
     case 'product':
+      if (ask.foodOnly) return [foodSearchUrl(ask.words)];
       return [
         labelUrl(ask.words),
         foodSearchUrl(ask.words),
@@ -234,6 +254,7 @@ export function parseReference(ask: ReferenceAsk, replies: unknown[]): WebSource
       case 'recall':
         return [recallSource(recallRows(replies), ask.words)];
       case 'product':
+        if (ask.foodOnly) return [pickProduct(arr(obj(replies[0]).products).map(obj), ask.words)];
         return [
           label(),
           pickProduct(arr(obj(replies[1]).products).map(obj), ask.words),

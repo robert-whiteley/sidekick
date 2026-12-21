@@ -702,16 +702,19 @@ export const WEB_OFFER_SYSTEM =
 export const WEB_OFFER_MAX_TOKENS = 3;
 
 /**
- * Whether the check runs after an answer written without the web: the sorter didn't already want
- * a lookup (that answer shows the link, or was looked up) or say the answer is in the owner's
- * memories (no web search knows their life), no photo, nothing queued for later, not a routine,
- * not stopped, and some answer to check. With lookup off the browser link is offered; with it on
- * (the sorter saw no need to look, and the answer then couldn't say), "Look it up online" under
- * the answer, which asks again with a web search: the model's "I don't know" is never the end.
+ * Whether the check runs after an answer: the sorter didn't already want a lookup (that answer
+ * shows the link, or was looked up) or say the answer is in the owner's memories (no web search
+ * knows their life), no photo, nothing queued for later, not a routine, not stopped, and some
+ * answer to check. With lookup off the browser link is offered. With it on, the in-app search
+ * window opens by itself on the question (docs/decisions/0018): the model's "I don't know" is
+ * never the end. [lookedUp]: an online lookup ran for this answer (Online on); the check then
+ * runs too, so an answer the open sources could not give also opens the window.
  */
 export function webOfferCheckWanted(s: {
   lookupOn: boolean;
   lookupWanted: boolean;
+  /** An online lookup ran for the answer (Online on, searched): checked whatever the sorter said. */
+  lookedUp?: boolean;
   memoryWanted?: boolean;
   photo: boolean;
   queuedOffline: boolean;
@@ -720,7 +723,7 @@ export function webOfferCheckWanted(s: {
   text: string;
 }): boolean {
   return (
-    !s.lookupWanted &&
+    (!s.lookupWanted || (!!s.lookedUp && s.lookupOn)) &&
     !s.memoryWanted &&
     !s.photo &&
     !s.queuedOffline &&

@@ -7,6 +7,7 @@ import { approvalWaiting, lapseApproval } from '@/engine/approvals';
 import { useCameraPermissions } from 'expo-camera';
 import { router, useFocusEffect } from 'expo-router';
 import { openSearchWindow } from './WebLookupUi';
+import { mayOpenSearchWindow, webOfferMove } from '@/web/browser-logic';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -2477,6 +2478,10 @@ export function AskScreen({
       const imagePath: string | null = photoNow?.path ?? grab?.shot ?? null;
       let answered = false;
       let webOffered = false;
+      /** The lookup's words the check's offer came with (Online on, a lookup ran). */
+      let webOfferQuery: string | undefined;
+      /** The search window was opened by itself for this question (once per question). */
+      let windowOpened = false;
       let shownFinal = false;
       // A slow step counts its seconds; nothing new for STALL_MS and the chat stops waiting
       // (answer-watch.ts).
@@ -2529,14 +2534,14 @@ export function AskScreen({
         where,
         setting,
         heard,
-        // Lookup off and the answer couldn't give the facts: the browser link, under it.
-        // With lookup on (the sorter saw no need for one): "Look it up online", one tap.
-        onWebOffer: () => {
+        // The answer couldn't give the facts. Online off: the browser link, under it. Online on:
+        // the search window opens by itself on the question (docs/decisions/0018), the link
+        // stays to open it again.
+        onWebOffer: (o?: { query?: string }) => {
           webOffered = true;
+          webOfferQuery = o?.query;
           if (shownFinal && !imagePath && !grab) {
-            const patch: Partial<ChatMessage> = getSettings().webLookup
-              ? { lookupOffer: true }
-              : { webAsk: { question: q } };
+            const patch = webOfferPatch(q);
             recordOffers(patch);
             setMessages((m) => patchMessage(m, replyId, patch));
           }
@@ -2584,40 +2589,71 @@ export function AskScreen({
           setMessages((m) => patchMessage(m, partId(i), { webAsk: { question } }));
         },
       } as Parameters<typeof answerQuestion>[3];
-      // What a finished answer puts in its bubble. A search the person asked for opens the
-      // in-app browser on it at once (they drive it; the link under the reply opens it again).
+      /** Whether the search window may open by itself now (browser-logic.ts mayOpenSearchWindow). */
+      const mayOpen = () =>
+        mayOpenSearchWindow({
+          foreground: AppState.currentState !== 'background',
+          routine: !!routine,
+          attachment: !!imagePath || !!grab,
+          gaveUp,
+          stopped: !!stopReasonRef.current,
+          openedAlready: windowOpened,
+        });
+      const openWindow = (query: string, asked: string) => {
+        windowOpened = true;
+        console.log('[web] search window opened by itself');
+        void openSearchWindow(query, asked).catch(() => {});
+      };
+      /** The check said the answer needed the web: what the bubble gets, and the window opened. */
+      const webOfferPatch = (asked: string): Partial<ChatMessage> => {
+        const move = webOfferMove({
+          online: getSettings().webLookup,
+          mayOpen: mayOpen(),
+          query: webOfferQuery,
+        });
+        if (move === 'open') openWindow(webOfferQuery ?? '', asked);
+        return move === 'lookup'
+          ? { lookupOffer: true }
+          : { webAsk: { question: asked, ...(webOfferQuery ? { query: webOfferQuery } : {}) } };
+      };
+      // What a finished answer puts in its bubble. A search the person asked for, or one the open
+      // sources found nothing for, opens the in-app browser on it at once (they drive it; the
+      // link under the reply opens it again).
       const resultPatch = (x: Answer, asked: string): Partial<ChatMessage> => {
-        if (x.browserQuery && x.openBrowser && !gaveUp)
-          void openSearchWindow(x.browserQuery, asked).catch(() => {});
+        if (x.browserQuery && x.openBrowser && mayOpen()) openWindow(x.browserQuery, asked);
         return answerPatch(x, asked);
       };
-      const answerPatch = (x: Answer, asked: string): Partial<ChatMessage> => ({
-        text: x.text,
-        pending: false,
-        web: x.web ?? [],
-        webAsk: x.browserQuery
-          ? { question: asked, query: x.browserQuery }
-          : (x.webLink || (webOffered && asked === q && !getSettings().webLookup)) &&
-              !imagePath &&
-              !grab
-            ? { question: asked, query: x.webQuery }
-            : { question: '' },
-        lookupOffer:
-          (webOffered && asked === q && getSettings().webLookup && !imagePath && !grab) ||
-          undefined,
-        media: mediaForAnswer(x as Answer & { media?: ChatMedia[] }, [
-          ...postedPhotos(messagesRef.current),
-          ...(photoNow ? [{ path: photoNow.path, at: Date.now() }] : []),
-        ]),
-        draftId: x.draftId,
-        textResult: att?.kind === 'selection' || undefined,
-        momentId: x.momentId,
-        picture: x.picture,
-        link: x.link,
-        links: x.links,
-        card: x.card,
-        task: x.task ? { id: x.task.id } : undefined,
-      });
+      const answerPatch = (x: Answer, asked: string): Partial<ChatMessage> => {
+        // The check already answered (before the bubble was final): its offer goes in now.
+        const offer = webOffered && asked === q && !imagePath && !grab ? webOfferPatch(q) : null;
+        return {
+          text: x.text,
+          pending: false,
+          web: x.web ?? [],
+          webAsk: x.browserQuery
+            ? { question: asked, query: x.browserQuery }
+            : offer?.webAsk
+              ? x.webQuery && !offer.webAsk.query
+                ? { ...offer.webAsk, query: x.webQuery }
+                : offer.webAsk
+              : x.webLink && !imagePath && !grab
+                ? { question: asked, query: x.webQuery }
+                : { question: '' },
+          lookupOffer: offer?.lookupOffer || undefined,
+          media: mediaForAnswer(x as Answer & { media?: ChatMedia[] }, [
+            ...postedPhotos(messagesRef.current),
+            ...(photoNow ? [{ path: photoNow.path, at: Date.now() }] : []),
+          ]),
+          draftId: x.draftId,
+          textResult: att?.kind === 'selection' || undefined,
+          momentId: x.momentId,
+          picture: x.picture,
+          link: x.link,
+          links: x.links,
+          card: x.card,
+          task: x.task ? { id: x.task.id } : undefined,
+        };
+      };
       holdLiveCamera(true);
       // The screen asked about, for the screen_text tool (its exact words, on demand).
       setScreenNow(grab && !grab.shared ? grab : null);

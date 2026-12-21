@@ -928,6 +928,83 @@ test('an offline answer the model says needed the web gets the browser link', as
   expect(await screen.findByText('Search in your browser')).toBeTruthy();
 });
 
+test('Online on: an answer the check says needed the web opens the search window by itself', async () => {
+  mockOpenSearch.mockClear();
+  updateSettings({ webLookup: true });
+  try {
+    mockAnswer.mockImplementation(
+      async (
+        _q: string,
+        _p: unknown,
+        onText: (t: string) => void,
+        o: { onWebOffer?: (x?: { query?: string }) => void },
+      ) => {
+        onText('The sources I found do not give the opening time.');
+        setTimeout(() => o.onWebOffer?.({ query: 'Tate Modern Sunday closing time' }), 0);
+        return {
+          text: 'The sources I found do not give the opening time.',
+          usedPhoto: null,
+          sources: [],
+          ms: 1,
+          ttftMs: 1,
+          webQuery: 'Tate Modern Sunday closing time',
+          webLink: true,
+        };
+      },
+    );
+    await render(<AskScreen />);
+    await screen.findByText('Level 2, by the lift.');
+    await fireEvent.changeText(
+      screen.getByPlaceholderText('Ask Sidekick'),
+      'when does the Tate Modern close on Sunday?',
+    );
+    await fireEvent.press(screen.getByLabelText('Send'));
+    expect(
+      await screen.findByText('The sources I found do not give the opening time.'),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(mockOpenSearch).toHaveBeenCalledWith(
+        'Tate Modern Sunday closing time',
+        'when does the Tate Modern close on Sunday?',
+      ),
+    );
+    // Once only, and the link stays under the answer to open it again.
+    expect(mockOpenSearch).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Search in your browser')).toBeTruthy();
+  } finally {
+    updateSettings({ webLookup: false });
+  }
+});
+
+test('Online off: the same answer only gets the link; nothing opens by itself', async () => {
+  mockOpenSearch.mockClear();
+  updateSettings({ webLookup: false });
+  mockAnswer.mockImplementation(
+    async (
+      _q: string,
+      _p: unknown,
+      onText: (t: string) => void,
+      o: { onWebOffer?: (x?: { query?: string }) => void },
+    ) => {
+      onText("I don't know when it closes.");
+      setTimeout(() => o.onWebOffer?.(), 0);
+      return {
+        text: "I don't know when it closes.",
+        usedPhoto: null,
+        sources: [],
+        ms: 1,
+        ttftMs: 1,
+      };
+    },
+  );
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await fireEvent.changeText(screen.getByPlaceholderText('Ask Sidekick'), 'when does it close?');
+  await fireEvent.press(screen.getByLabelText('Send'));
+  expect(await screen.findByText('Search in your browser')).toBeTruthy();
+  expect(mockOpenSearch).not.toHaveBeenCalled();
+});
+
 test('"search the web for …": the in-app browser opens on the search at once, and the link stays', async () => {
   mockOpenSearch.mockClear();
   mockAnswer.mockImplementation(async (_q: string, _p: unknown, onText: (t: string) => void) => {

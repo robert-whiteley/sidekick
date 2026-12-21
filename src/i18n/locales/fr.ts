@@ -1759,6 +1759,7 @@ const table: Record<string, string> = {
   'Search the web': 'Chercher sur le web',
   'Ask Sidekick about this page': 'Demander à Sidekick à propos de cette page',
   'Tap a result and I will read it for you.': 'Touche un résultat et je le lirai pour toi.',
+  'Reading this page for your question…': 'Je lis cette page pour ta question…',
   'This page asks for a check. Go back and open another result.':
     'Cette page demande une vérification. Reviens en arrière et ouvre un autre résultat.',
   'Your question about this page': 'Ta question sur cette page',

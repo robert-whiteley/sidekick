@@ -6,6 +6,10 @@
  *   path   the app's whole path: the sorter (decideRequest) first, then the check only when
  *          webOfferCheckWanted says it runs (a lookup shows the link anyway; a memory question
  *          or a phone tool skips it, and a tool pick is left out of the score).
+ * The set `looked` is answers written from an online lookup's sources (Online on): WEB opens the
+ * search window by itself (docs/decisions/0018), so a wrong WEB opens it needlessly and a wrong NO
+ * leaves the person with the link only. The check always runs after a lookup, so its path is the
+ * check alone (no sorter).
  */
 import { decideRequest } from '@/engine/decide';
 import { askLlm } from '@/engine/llm';
@@ -26,6 +30,9 @@ jest.mock('@/engine/llm', () => ({
 }));
 
 type Case = [question: string, answer: string, want: 'WEB' | 'NO'];
+
+/** Answers written from an online lookup's sources (Online on). */
+const LOOKED = 'looked';
 
 const SETS: Record<string, Case[]> = {
   cases: [
@@ -159,6 +166,78 @@ const SETS: Record<string, Case[]> = {
       'NO',
     ],
   ],
+  [LOOKED]: [
+    // The sources held it: NO.
+    ['When did the Forth Bridge open?', 'The Forth Bridge opened on 4 March 1890 [1].', 'NO'],
+    [
+      'What is the population of Leeds?',
+      'Leeds had about 812,000 people at the 2021 census [1][2].',
+      'NO',
+    ],
+    ['Who designed the Sydney Opera House?', 'Jørn Utzon designed it [1].', 'NO'],
+    [
+      'How many calories are in Nutella?',
+      'Nutella has 539 kcal per 100 g, about 80 kcal in a 15 g serving [1].',
+      'NO',
+    ],
+    [
+      'What is ibuprofen used for?',
+      'Ibuprofen treats pain, fever and inflammation, for example headaches and period pain [1].',
+      'NO',
+    ],
+    ['What does GDP stand for?', 'Gross domestic product [1].', 'NO'],
+    [
+      'How tall is the Burj Khalifa?',
+      'The Burj Khalifa is 828 metres tall, the tallest building in the world [1].',
+      'NO',
+    ],
+    [
+      'When was Cologne Cathedral finished?',
+      'Building began in 1248 and the cathedral was finished in 1880 [1][2].',
+      'NO',
+    ],
+    // The sources did not hold it: WEB.
+    [
+      'What time does the Tate Modern close on Sundays?',
+      'The sources describe the Tate Modern and its collection but do not give its opening hours.',
+      'WEB',
+    ],
+    [
+      'How much is a return train ticket from Leeds to York?',
+      "I couldn't find current fares in the sources I found.",
+      'WEB',
+    ],
+    [
+      'Who won the match between Leeds and York last night?',
+      'The sources are about the two clubs in general and do not mention last night’s result.',
+      'WEB',
+    ],
+    [
+      'Is the Odeon in Leeds showing Wicked this weekend?',
+      'I found pages about the Odeon chain, but not its listings for this weekend.',
+      'WEB',
+    ],
+    [
+      'What is the price of a Pixel 9 now?',
+      'The sources describe the Pixel 9 but give no current price.',
+      'WEB',
+    ],
+    [
+      'Is the M62 closed tonight?',
+      'The pages I found are about the M62 motorway; none mention closures tonight.',
+      'WEB',
+    ],
+    [
+      'What are the opening hours of Leeds Central Library today?',
+      "The sources don't list the library's opening hours.",
+      'WEB',
+    ],
+    [
+      'Which restaurants near Leeds station are open late?',
+      'I could not find that in the sources.',
+      'WEB',
+    ],
+  ],
 };
 
 test('webno', async () => {
@@ -189,6 +268,11 @@ test('webno', async () => {
     for (const [i, [q, a, want]] of cases.entries()) {
       const id = `${set}${i}`;
       const alone = await check(id, q, a);
+      if (set === LOOKED) {
+        // After a lookup the check always runs (webOfferCheckWanted lookedUp): its path is itself.
+        rows.push({ set, q, want, check: alone, sorter: 'lookup', path: alone });
+        continue;
+      }
       current = `${id}:sort`;
       const { decision } = await decideRequest(q);
       const sorter = decision.kind === 'do' ? `do:${decision.tool}` : decision.kind;

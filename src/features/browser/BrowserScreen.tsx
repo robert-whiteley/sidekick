@@ -23,6 +23,7 @@ import {
   browserHint,
   canAskAbout,
   captureScript,
+  dockMode,
   openedAResult,
   pageClass,
   SETTLE_MS,
@@ -36,8 +37,10 @@ import { siteOf } from '@/web/page-logic';
 type Problem = 'results' | 'empty' | 'unread' | 'address' | null;
 
 /**
- * The in-app browser: the person searches and browses a page of their own choosing; Sidekick reads
- * a page only when the button under it is tapped, and then only that page's text, on the phone.
+ * The in-app browser: the person searches and browses a page of their own choosing. Sidekick reads
+ * a page they open from the results by itself when a chat question is waiting (no button: opening
+ * it was their choice, docs/decisions/0018), or any other page when the button under it is tapped;
+ * then only that page's text, on the phone. A results page is never read.
  * The view keeps nothing (a private session: no cookies or cache kept, none shared with the other
  * features), loads web addresses only, opens no pop-ups and has no way into the app but the one
  * reply to a tap (browser-logic.ts captureScript, checked by a one-time code).
@@ -64,6 +67,8 @@ export function BrowserScreen({
   const [typed, setTyped] = useState(question ?? '');
   const [busy, setBusy] = useState(false);
   const [readState, setReadState] = useState<Problem>(null);
+  /** A page opened from the results is being read by itself for the chat's question. */
+  const [autoReading, setAutoReading] = useState(false);
   const waiting = useRef<{ nonce: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const canGoBack = useRef(false);
   useEffect(() => {
@@ -78,12 +83,18 @@ export function BrowserScreen({
       // A result the person opened from the results page is read once it has loaded (a question
       // from the chat goes with it). The results page itself is never read.
       const cls = pageClass(n.url);
-      if (cls === 'results' || cls === 'none')
+      const waitingQuestion = !!question?.trim();
+      if (cls === 'results' || cls === 'none') {
         fromResults.current = fromResults.current || cls === 'results';
-      else if (openedAResult(fromResults.current, n.url) && !n.loading && question?.trim()) {
-        fromResults.current = false;
-        if (autoTimer.current) clearTimeout(autoTimer.current);
-        autoTimer.current = setTimeout(() => askRef.current(), SETTLE_MS);
+        setAutoReading(false);
+      } else if (openedAResult(fromResults.current, n.url) && waitingQuestion) {
+        // Shown as being read from the moment it starts loading: no button to tap meanwhile.
+        setAutoReading(true);
+        if (!n.loading) {
+          fromResults.current = false;
+          if (autoTimer.current) clearTimeout(autoTimer.current);
+          autoTimer.current = setTimeout(() => askRef.current(), SETTLE_MS);
+        }
       }
       setNow(n.url);
       setCanBack(n.canGoBack);
@@ -127,6 +138,7 @@ export function BrowserScreen({
     const timer = setTimeout(() => {
       waiting.current = null;
       setBusy(false);
+      setAutoReading(false);
       setReadState('unread');
     }, BROWSER_LIMITS.timeoutMs);
     waiting.current = { nonce, timer };
@@ -147,6 +159,8 @@ export function BrowserScreen({
     setBusy(false);
     const r = pageFromBrowser(cap);
     if (!r.ok) {
+      // Not readable by itself: the button is back, with what went wrong.
+      setAutoReading(false);
       setReadState(r.reason);
       return;
     }
@@ -182,7 +196,8 @@ export function BrowserScreen({
   }
 
   const hint = browserHint(now);
-  const can = canAskAbout(now);
+  const mode = dockMode({ url: now, autoReading });
+  const can = mode === 'ask';
   return (
     <View style={s.screen}>
       <Stack.Screen options={{ title: t('Search the web') }} />
@@ -240,7 +255,14 @@ export function BrowserScreen({
         onLoadEnd={() => setLoading(false)}
       />
       <View style={[s.dock, { paddingBottom: space.md + inset.bottom }]}>
-        {can ? (
+        {mode === 'reading' ? (
+          <View style={s.reading} accessibilityLiveRegion="polite">
+            <ActivityIndicator color={c.primary} />
+            <AppText variant="bodySmall" tone="muted" style={s.site}>
+              {t('Reading this page for your question…')}
+            </AppText>
+          </View>
+        ) : can ? (
           <>
             <TextField
               value={typed}
@@ -292,6 +314,7 @@ const useStyles = makeStyles((c) => ({
     borderColor: c.border,
   },
   site: { flex: 1 },
+  reading: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: TOUCH },
   web: { flex: 1, backgroundColor: c.bg },
   dock: {
     gap: space.sm,
