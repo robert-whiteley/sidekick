@@ -155,8 +155,8 @@ const BUDGETS: Budget[] = [
     ),
     // 10 Dec (agent quality): +17 characters: lens_search also covers the place a photo shows; bench in docs/BENCH.md "Agent quality, 10 Dec".
     // 14 Dec (receipts to rows, mail): +298 characters: the receipt_rows and mailbox lines are read only with a photo or a connected mailbox; docs/BENCH.md "Receipts, mail and notification triggers, 14 Dec".
-    // 21 Dec (read the screen in parts): the reading tool's line (a rare state, read with the request only while a text is read aloud; +about 100 characters where every tool is listed); docs/BENCH.md "Read the screen in parts, 21 Dec".
-    chars: 1215,
+    // 21 Dec (read the screen in parts): the reading tool's line (a rare state, read with the request only while a text is read aloud; +about 100 characters where every tool is listed), and the request says a text is being read aloud (+about 30 with every rare state); docs/BENCH.md "Read the screen in parts, 21 Dec".
+    chars: 1250,
     date: '2026-12-21',
     why:
       '465 characters (a photo and a draft at once; a draft alone adds about 70, a photo about ' +

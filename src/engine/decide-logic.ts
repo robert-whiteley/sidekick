@@ -71,6 +71,14 @@ export function keptTools(smartHome = false): ToolSpec[] {
 export const CARD_STATE = 'with a card waiting for my OK';
 
 /**
+ * Sidekick is reading a text aloud part by part (read-aloud.ts): said with the request, so a word
+ * about that reading (to stop, go on, skip or go back) goes to the reading tool. With only its line
+ * read with the request, the sorter sent such words to repeat, media, translate or an answer
+ * (decide bench, 21 Dec: 1 of 7).
+ */
+export const READING_STATE = 'while you read a text aloud to me';
+
+/**
  * The card waiting, as the card pass reads it: its words, the request that made it, and its two
  * buttons as shown (the action's label, then Cancel; NoticeLines). Without the labels (an older
  * caller) the buttons read as Yes and No.
@@ -1234,19 +1242,21 @@ export function decidePrompt(
   // 7 Dec 2026), while the same line typed was told "with the camera on".
   const state = card
     ? CARD_STATE
-    : screen
-      ? SCREENSHOT_STATE
-      : photo
-        ? 'with a photo'
-        : file
-          ? FILE_STATE
-          : screenReadable
-            ? camera && cameraLive
-              ? SCREEN_CAMERA_STATE
-              : SCREEN_STATE
-            : camera
-              ? CAMERA_STATE
-              : '';
+    : extra.some((t) => t.name === 'reading')
+      ? READING_STATE
+      : screen
+        ? SCREENSHOT_STATE
+        : photo
+          ? 'with a photo'
+          : file
+            ? FILE_STATE
+            : screenReadable
+              ? camera && cameraLive
+                ? SCREEN_CAMERA_STATE
+                : SCREEN_STATE
+              : camera
+                ? CAMERA_STATE
+                : '';
   const showView = camera && (!screenReadable || cameraLive);
   const line =
     also +
