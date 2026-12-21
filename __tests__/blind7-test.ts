@@ -1,8 +1,8 @@
 /**
  * Blind round 14 Dec, seventh pass (f-002, f-005, f-013, f-021, f-024, f-026): what each pass sees
- * and how the model's output is checked against the request, on classes, not phrasings. Advice
- * that names several tools is looked at whole before it is split; a tool that acts is looked at
- * beside its card; a read asked for plainly gets the plain reading note, and a look's practical
+ * and how the model's output is checked against the request, on classes, not phrasings. A
+ * message that names several tools, or is sent to a tool that acts, is answered in words only when
+ * the model reads it as asking the phone to do nothing and the look finds help, a danger or a risk; a read asked for plainly gets the plain reading note, and a look's practical
  * help beside a read is settled by one narrow question; a list of commitments is told by the days
  * and times it names; a reminder that names several days is asked again for its own; a move's
  * target with a made-up word is asked which. Every request here is made up, in several languages;
@@ -11,9 +11,11 @@
 import { ACTING_TOOLS, decideRequest } from '@/engine/decide';
 import {
   careNoteAt,
+  parseTold,
   parseTrouble,
   READING_ONLY_NOTE,
   shapesOnly,
+  TOLD_SYSTEM,
   TROUBLE_SYSTEM,
   troublePrompt,
 } from '@/engine/care-logic';
@@ -40,12 +42,14 @@ const mockSorter = jest.fn(async (..._a: unknown[]) => ({ text: 'answer' }));
 const mockChecked = jest.fn(async (..._a: unknown[]) => ({ text: 'A' }));
 const mockLooked = jest.fn(async (..._a: unknown[]) => ({ text: 'B' }));
 const mockTrouble = jest.fn(async (..._a: unknown[]) => ({ text: 'A' }));
+const mockTold = jest.fn(async (..._a: unknown[]) => ({ text: 'A' }));
 jest.mock('@/engine/llm', () => ({
   askLlm: (...a: unknown[]) => {
     const system = (a[3] as { system?: string } | undefined)?.system ?? '';
     if (system.startsWith('You check the choice')) return mockChecked(...a);
     if (system.startsWith('You read one message')) return mockLooked(...a);
     if (system.startsWith('You sort one message')) return mockTrouble(...a);
+    if (system.startsWith('You tell whether')) return mockTold(...a);
     return mockSorter(...a);
   },
   sidePromptCold: () => false,
@@ -57,14 +61,16 @@ beforeEach(() => {
   mockChecked.mockReset().mockResolvedValue({ text: 'A' });
   mockLooked.mockReset().mockResolvedValue({ text: 'B' });
   mockTrouble.mockReset().mockResolvedValue({ text: 'A' });
+  mockTold.mockReset().mockResolvedValue({ text: 'A' });
 });
 
 // Monday 14 Dec 2026, 10:00.
 const now = new Date(2026, 11, 14, 10, 0);
 
-describe('advice that names several tools is looked at whole before any split (f-005)', () => {
-  it('practical help is one message answered in words with its note: no check, no split', async () => {
+describe('advice that names several tools is one answer when nothing is asked to be done (f-005)', () => {
+  it('nothing to do and practical help: one message answered in words with its note, no check, no split', async () => {
     mockSorter.mockResolvedValue({ text: 'location, navigate' });
+    mockTold.mockResolvedValue({ text: 'B' });
     mockLooked.mockResolvedValue({ text: 'E' });
     const r = await decideRequest(
       'Mi bici se ha pinchado en un camino de montaña y casi no tengo cobertura, ¿qué hago?',
@@ -74,19 +80,29 @@ describe('advice that names several tools is looked at whole before any split (f
     expect(r.reply).toMatch(/one: advice/);
     expect(mockChecked).not.toHaveBeenCalled();
   });
-  it('a danger told with several tools gets the warning in words', async () => {
+  it('a danger told with several tools and nothing to do gets the warning in words', async () => {
     mockSorter.mockResolvedValue({ text: 'call, navigate' });
+    mockTold.mockResolvedValue({ text: 'B' });
     mockLooked.mockResolvedValue({ text: 'D' });
     const r = await decideRequest(
       'The smoke alarm keeps chirping and the wall socket by the heater is warm, who do I ring?',
     );
     expect(r.decision).toEqual({ kind: 'answer', care: 'warn' });
   });
-  it('several commands (look B) are checked and split as before', async () => {
+  it('several commands are never one answer by the look alone: its practical help is not asked first', async () => {
     mockSorter.mockResolvedValue({ text: 'alarm, timer' });
+    mockLooked.mockResolvedValue({ text: 'E' });
     const r = await decideRequest('Stell einen Wecker für 6 Uhr und einen Timer für 10 Minuten');
     expect(r.several).toBe(true);
+    expect(mockTold).toHaveBeenCalledTimes(1);
+    expect(mockLooked).not.toHaveBeenCalled();
     expect(mockChecked).toHaveBeenCalledTimes(1);
+  });
+  it('nothing to do but the look finds nothing: checked and split as before', async () => {
+    mockSorter.mockResolvedValue({ text: 'alarm, timer' });
+    mockTold.mockResolvedValue({ text: 'B' });
+    const r = await decideRequest('Alarm at 7, and a timer for the eggs');
+    expect(r.several).toBe(true);
   });
   it('a check with no clear letter is no yes: the next thing named is checked', async () => {
     mockSorter.mockResolvedValue({ text: 'alarm, timer' });
@@ -104,32 +120,53 @@ describe('advice that names several tools is looked at whole before any split (f
   });
 });
 
-describe('a tool that acts is looked at beside its card (f-021, f-005)', () => {
+describe('a tool that acts gives way to help only when nothing is asked to be done (f-021, f-005)', () => {
   it('a worry with a settings pick is answered with practical help', async () => {
     mockSorter.mockResolvedValue({ text: 'phone_setting' });
+    mockTold.mockResolvedValue({ text: 'B' });
     mockLooked.mockResolvedValue({ text: 'E' });
     const r = await decideRequest(
       'Depuis ma cataracte je ne lis plus rien sur l’écran, comment font les autres ?',
     );
     expect(r.decision).toEqual({ kind: 'answer', care: 'advice' });
+    expect(r.reply).toMatch(/told: advice/);
   });
-  it('a plain command keeps its card when the look finds nothing', async () => {
+  it('a plain command keeps its card whatever the look says, and the look is not asked', async () => {
+    mockSorter.mockResolvedValue({ text: 'timer' });
+    mockLooked.mockResolvedValue({ text: 'E' });
+    const r = await decideRequest('Set a timer for ten minutes');
+    expect(r.decision).toEqual({ kind: 'do', tool: 'timer' });
+    expect(mockTold).toHaveBeenCalledTimes(1);
+    expect(mockLooked).not.toHaveBeenCalled();
+  });
+  it('nothing to do but the look finds nothing: the card stands', async () => {
     mockSorter.mockResolvedValue({ text: 'phone_setting' });
+    mockTold.mockResolvedValue({ text: 'B' });
     const r = await decideRequest('Turn the ringer volume up to full');
+    expect(r.decision).toEqual({ kind: 'do', tool: 'phone_setting' });
+  });
+  it('no clear letter from the narrow question: the card stands', async () => {
+    mockSorter.mockResolvedValue({ text: 'phone_setting' });
+    mockTold.mockResolvedValue({ text: '?' });
+    mockLooked.mockResolvedValue({ text: 'E' });
+    const r = await decideRequest('Brightness');
     expect(r.decision).toEqual({ kind: 'do', tool: 'phone_setting' });
   });
   it("a private person's home from the look never takes a route's card", async () => {
     mockSorter.mockResolvedValue({ text: 'navigate' });
+    mockTold.mockResolvedValue({ text: 'B' });
     mockLooked.mockResolvedValue({ text: 'G' });
     const r = await decideRequest('Take me to my cousin’s flat');
     expect(r.decision).toEqual({ kind: 'do', tool: 'navigate' });
   });
-  it('with the card shown first (defer), the look runs in confirm with the check', async () => {
+  it('with the card shown first (defer), the narrow question and the look run in confirm', async () => {
     mockSorter.mockResolvedValue({ text: 'phone_setting' });
+    mockTold.mockResolvedValue({ text: 'B' });
     mockLooked.mockResolvedValue({ text: 'E' });
     const q = 'Mi madre no oye el teléfono cuando la llaman, ¿qué puede hacer?';
     const first = await decideRequest(q, { defer: true });
     expect(first.decision).toEqual({ kind: 'do', tool: 'phone_setting' });
+    expect(mockTold).not.toHaveBeenCalled();
     expect(mockLooked).not.toHaveBeenCalled();
     const final = await first.confirm!();
     expect(final.decision).toEqual({ kind: 'answer', care: 'advice' });
@@ -139,6 +176,13 @@ describe('a tool that acts is looked at beside its card (f-021, f-005)', () => {
       expect(ACTING_TOOLS.has(t)).toBe(true);
     for (const t of ['phone_info', 'weather', 'location', 'help'])
       expect(ACTING_TOOLS.has(t)).toBe(false);
+  });
+  it('the narrow question has two letters, its own opening line and no tool line', () => {
+    expect(parseTold('B')).toBe(true);
+    expect(parseTold(' A.')).toBe(false);
+    expect(parseTold('perhaps')).toBeNull();
+    expect(TOLD_SYSTEM).toMatch(/^You tell whether/);
+    expect(TOLD_SYSTEM).not.toMatch(/phone_setting|navigate/);
   });
 });
 

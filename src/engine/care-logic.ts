@@ -132,6 +132,42 @@ export function parseTrouble(text: string): boolean | null {
 }
 
 /**
+ * One question, asked before a request the sorter gave several words is split and beside a tool
+ * that acts (decide.ts onlyTold): whether the message asks the assistant to do anything, or only
+ * tells of a problem and asks what to do. The second look's practical help (E) read plain commands
+ * as everyday problems ("set a timer", "turn the volume up"), so it never withdraws a card or a
+ * split alone: this narrow two-way choice, with no tool's line beside it to pull the reading toward
+ * the tool, says first that nothing is to be done (blind round 14 Dec, f-005 and f-021). Its worked
+ * cases are made up.
+ */
+export const TOLD_SYSTEM =
+  'You tell whether one message gives a phone assistant something to do. You do not answer it.\n' +
+  'A: it asks the assistant to do something now or for something it gives (set, start, turn on or off, open, send, call, add, remind, move, show, find, take me somewhere), also when it says why.\n' +
+  'B: it tells of a problem, a worry or a situation and asks what to do, how to cope or for advice, and asks the assistant itself to do nothing.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Set an alarm for 6 and a timer for the rice', 'A'],
+      ['It is too dark in here, turn the screen up', 'A'],
+      ['My hands shake and I keep pressing the wrong keys, how do people manage?', 'B'],
+      ['Ruf meinen Bruder an und schick ihm meinen Standort', 'A'],
+      ['I ran out of fuel on a farm track and my map will not load, what now?', 'B'],
+      ['Remind me tonight to water the plants, they keep dying', 'A'],
+      ['Mi padre ya no oye el timbre de la puerta, ¿qué le puede ayudar?', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const toldPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The told check's letter: true (B: nothing asked to be done), false (A: something is), null. */
+export function parseTold(text: string): boolean | null {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'B' : null;
+}
+
+/**
  * Said with the question when the second look found a question about a date, an event or a person
  * in the person's own life (f-008: "I have no access to your data", with no way to find it). The
  * calendar is offered only for a fact of theirs to find: a request for ideas about someone they
