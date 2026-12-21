@@ -14,7 +14,7 @@ import type { Segment } from '@/features/media/media-logic';
 import { errorLabel } from '@/engine/log';
 import { ftsQuery } from './search-logic';
 import type { HeardLine } from './recall-logic';
-import { nextWatchFrame } from '@/engine/camera-logic';
+import { nextWatchFrame, unchangedSinceFed } from '@/engine/camera-logic';
 import { isDownloaded, modelPath } from '@/engine/downloads';
 import { EMBEDDER_FILE } from '@/engine/models';
 import { embedderEvictsChat } from '@/engine/residency';
@@ -98,8 +98,30 @@ export function onNewFrames(
   return () => frameListeners.delete(l);
 }
 
-let lastFedAt = 0;
+let lastFed: { at: number; sig?: number[] } | null = null;
 let feeding = false;
+/** Frames handed over and left out as unchanged since the last log line (once a minute). */
+const feedCount = { fed: 0, same: 0, since: 0 };
+
+/** `[watch-feed] …` about once a minute, from the feed itself (no frames handed over, no line). */
+function logFeed(now: number) {
+  if (!feedCount.since) feedCount.since = now;
+  if (now - feedCount.since < 60_000) return;
+  console.log(
+    `[watch-feed] ${Math.round((now - feedCount.since) / 1000)} s: fed ${feedCount.fed}, same scene skipped ${feedCount.same}`,
+  );
+  feedCount.fed = 0;
+  feedCount.same = 0;
+  feedCount.since = now;
+}
+
+/** Tests: forget what was handed over. */
+export function resetLiveFeed() {
+  lastFed = null;
+  feedCount.fed = 0;
+  feedCount.same = 0;
+  feedCount.since = 0;
+}
 
 /**
  * iPhone: hands the live camera's newest frame to the camera watches, with its vector (the same
@@ -110,17 +132,26 @@ let feeding = false;
 export async function feedLiveFrame(): Promise<boolean> {
   if (Platform.OS !== 'ios' || feeding || !frameListeners.size) return false;
   if (!isDownloaded(EMBEDDER_FILE) || embedderEvictsChat()) return false;
-  let latest: { at: number; path: string }[] = [];
+  let latest: { at: number; path: string; sig?: number[] }[] = [];
   try {
     latest = SidekickNative.cameraLatestFrames(1);
   } catch {
     return false;
   }
-  const f = nextWatchFrame(latest, lastFedAt);
+  const f = nextWatchFrame(latest, lastFed?.at ?? 0);
   if (!f) return false;
+  // The same scene as the frame handed over last: nothing new for a watch, and its vector would
+  // cost the phone seconds. A still scene is still handed over every REFEED_MS.
+  if (unchangedSinceFed(f, lastFed)) {
+    feedCount.same++;
+    logFeed(Date.now());
+    return false;
+  }
   feeding = true;
   try {
-    lastFedAt = f.at;
+    lastFed = { at: f.at, sig: f.sig };
+    feedCount.fed++;
+    logFeed(Date.now());
     const [vector] = await SidekickNative.embedImages(
       modelPath(EMBEDDER_FILE),
       [f.path],
