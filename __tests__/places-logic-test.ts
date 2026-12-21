@@ -102,6 +102,7 @@ describe('places: reading the reply', () => {
     expect(got?.map((p) => p.id)).toEqual(['node/1', 'way/2']);
     expect(got?.[1].pos).toEqual({ lat: 51.6, lon: -0.2 });
     expect(parseOverpass({ remark: 'runtime error' })).toBeNull();
+    expect(parseOverpass({ elements: [], remark: 'runtime error: Query timed out' })).toBeNull();
     expect(parseOverpass(null)).toBeNull();
     expect(parseOverpass({ elements: [] })).toEqual([]);
   });

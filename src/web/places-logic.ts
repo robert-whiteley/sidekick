@@ -191,6 +191,10 @@ export function parseOverpass(json: unknown): Place[] | null {
   if (!json || typeof json !== 'object') return null;
   const els = (json as { elements?: unknown }).elements;
   if (!Array.isArray(els)) return null;
+  // A query the server stopped (out of time or memory) says so in a remark: a failure, not an
+  // empty map.
+  const remark = (json as { remark?: unknown }).remark;
+  if (!els.length && typeof remark === 'string' && /error/i.test(remark)) return null;
   const out: Place[] = [];
   for (const e of els) {
     if (!e || typeof e !== 'object') continue;

@@ -35,6 +35,7 @@ PAGES = {
     "Private.coffee terms": "https://private.coffee/terms",
     "Private.coffee privacy": "https://private.coffee/privacy",
     "Dresel Overpass": "https://ovp.dresel.systems/",
+    "Dresel FAQ": "https://ovp.dresel.systems/faq",
     "OSM attribution guidelines": "https://osmfoundation.org/wiki/Licence/Attribution_Guidelines",
     "Hacker News API README": "https://raw.githubusercontent.com/HackerNews/API/master/README.md",
     "Hacker News legal": "https://www.ycombinator.com/legal/",
@@ -44,7 +45,7 @@ PAGES = {
     "Google Custom Search JSON API": "https://developers.google.com/custom-search/v1/overview",
 }
 # Printed whole: the instance's own page is short and its rules matter word for word (ADR 19).
-FULL = {"Private.coffee Overpass"}
+FULL = {"Private.coffee Overpass", "Dresel Overpass", "Dresel FAQ"}
 KEY = re.compile(
     r"licen[cs]|terms|commercial|rate|limit|per (minute|second|day|hour)|user.?agent|api key|"
     r"apikey|attribut|odbl|cc0|public domain|creative commons|heavy|bulk|scrap|app\b|apps\b|"
