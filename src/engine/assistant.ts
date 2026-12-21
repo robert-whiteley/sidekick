@@ -1628,6 +1628,8 @@ async function answerRequest(
   let toolData = '';
   let toolWeb: WebSource[] = [];
   let toolWithMemory = false;
+  // The tool's own source could not answer: the usual online lookup answers it (RouteOutcome lookup).
+  let toolLookup = false;
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
@@ -1763,6 +1765,7 @@ async function answerRequest(
         toolData = o.data ?? '';
         toolWeb = o.web ?? [];
         toolWithMemory = !!o.withMemory;
+        toolLookup = !!o.lookup;
         return null;
       case 'research': {
         // The model chose depth (the tool's `deep`): rounds of searches and notes, in the
@@ -2671,7 +2674,7 @@ async function answerRequest(
         `[decide] about my own life: answered with the file's matches, the file stays attached`,
       );
     }
-    lookupWanted = decision.kind === 'lookup';
+    lookupWanted = decision.kind === 'lookup' || toolLookup;
     newsWanted = decision.kind === 'lookup' && !!decision.news;
     productWanted = decision.kind === 'lookup' && !!decision.product;
     codeAsked = codeLookup(decision, question, !!photoNow);

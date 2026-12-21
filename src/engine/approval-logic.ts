@@ -90,6 +90,7 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   sun_moon: rk('read', null),
   trending: rk('read', null),
   alerts: rk('read', null),
+  places: rk('read', null),
   weather: rk('read', null),
   play_recording: rk('read', null),
   // Reading the screen is a read; a reply draft is put on the clipboard (a device change); the

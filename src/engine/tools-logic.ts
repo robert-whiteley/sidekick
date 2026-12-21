@@ -35,6 +35,7 @@ import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
 import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-logic';
 import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
+import { PLACE_KINDS } from '@/web/places-logic';
 
 import { MEASURES } from '@/memory/ambient-logic';
 import { defaultEarlier } from '@/memory/recall-logic';
@@ -1245,6 +1246,20 @@ export const TOOLS: ToolSpec[] = [
     args: {
       what: oneOf(['weather', 'earthquakes'], true),
       place: s('a town, only if one is named'),
+    },
+  },
+  {
+    // Online lookup only, and only when asked: OpenStreetMap through a public Overpass server
+    // (osm-places.ts, ADR 19). The kind is one of OpenStreetMap's own tag values, chosen by the
+    // model in any language; a place's own name is searched as written on the map.
+    name: 'places',
+    desc: 'a shop, pharmacy, museum or other place near me or in a town, and its opening hours',
+    kind: 'info',
+    args: {
+      kind: oneOf(Object.keys(PLACE_KINDS), false, 'the kind of place, if one fits'),
+      name: s("the place's own name, only if one is said"),
+      near: s('a town, only if one is named'),
+      when: when('the time asked about, only if one is said; empty: now'),
     },
   },
   {

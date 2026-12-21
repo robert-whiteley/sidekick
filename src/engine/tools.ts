@@ -209,6 +209,11 @@ export type RouteOutcome =
       web?: WebSource[];
       /** Memory notes go in after the data, a few of them, and the model chooses (a calendar miss). */
       withMemory?: boolean;
+      /**
+       * The tool's own source could not answer (OpenStreetMap failed or holds nothing there): the
+       * question goes to the usual online lookup instead, and from there to the search window.
+       */
+      lookup?: boolean;
     }
   /**
    * A file with content still to be written (save_as with new content, or the attached file in
@@ -1474,6 +1479,13 @@ async function toolOutcome(
         quakes ? await li.earthquakes(where, now) : await li.weatherAlerts(where),
         question,
       );
+    }
+    case 'places': {
+      // OpenStreetMap (osm-places.ts); when it can't answer, the usual online lookup does.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const op = require('./osm-places') as typeof import('./osm-places');
+      const r = await op.findPlaces(a, question, now);
+      return 'lookup' in r ? { kind: 'answer', lookup: true } : live(r, question);
     }
     case 'remember':
       // Forgetting: only after a card that says what (forget-tool.ts), never just said.

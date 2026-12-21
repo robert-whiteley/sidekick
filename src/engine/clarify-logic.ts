@@ -63,6 +63,7 @@ export const PLACE_ARGS: Record<string, string> = {
   weather: 'place',
   sun_moon: 'place',
   alerts: 'place',
+  places: 'near',
   links: 'near',
   event: 'place',
 };

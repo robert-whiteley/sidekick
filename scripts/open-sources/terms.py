@@ -43,6 +43,8 @@ PAGES = {
     "Google robots.txt": "https://www.google.com/robots.txt",
     "Google Custom Search JSON API": "https://developers.google.com/custom-search/v1/overview",
 }
+# Printed whole: the instance's own page is short and its rules matter word for word (ADR 19).
+FULL = {"Private.coffee Overpass"}
 KEY = re.compile(
     r"licen[cs]|terms|commercial|rate|limit|per (minute|second|day|hour)|user.?agent|api key|"
     r"apikey|attribut|odbl|cc0|public domain|creative commons|heavy|bulk|scrap|app\b|apps\b|"
@@ -79,6 +81,10 @@ for name, url in PAGES.items():
                 agent = l
             if agent == "User-agent: *" and re.match(r"(?i)(dis)?allow: /search\b", l):
                 print("  |", agent, "->", l)
+        continue
+    if name in FULL:
+        for l in lines[:220]:
+            print("  |", l[:600])
         continue
     hits = [l for l in lines if (KEY.search(l) or re.search(r"automat|robot|crawl", l, re.I)) and 12 < len(l) < 700]
     for l in hits[: 120 if "Overpass" in name else 45]:
