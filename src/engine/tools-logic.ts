@@ -869,6 +869,13 @@ export const TOOLS: ToolSpec[] = [
       'do not disturb, brightness, auto-rotate, screen timeout, Bluetooth or Wi-Fi on or off; or a ' +
       'page of the phone’s own settings (airplane mode, hotspot, battery saver, location, ' +
       'display, text size, sound; not the camera or listening)',
+    // Phone, 21 Dec: putting one app's notifications off for half an hour was sorted here (the
+    // notifications page of the phone's settings) and an Allow card to open that page came up.
+    // The check's C sends it back to the sorter for its next word (decide.ts).
+    limits: {
+      cannot:
+        'snooze or clear notifications that came in, or quiet one app for a while (it only switches a setting or opens a settings page)',
+    },
     kind: 'action',
     args: {
       setting: oneOf(

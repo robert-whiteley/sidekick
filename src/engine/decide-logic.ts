@@ -309,8 +309,9 @@ const REMEMBER_LINE = 'remember: remember or forget a fact I tell you';
  * seeing or hearing the phone, with a question of what to do, was answered with a settings card
  * alone (blind round 14 Dec, f-021): it is advice, answered in words that may name the setting.
  */
-const SETTING_LINE =
-  "phone_setting: torch, volume, do not disturb, brightness, the phone's settings pages";
+const SETTING_CANNOT =
+  'snooze or clear notifications that came in, or quiet one app for a while (it only switches a setting or opens a settings page)';
+const SETTING_LINE = `phone_setting: torch, volume, do not disturb, brightness, the phone's settings pages; ${CANNOT}${SETTING_CANNOT}`;
 
 const askedCase = (message: string, chosen: string) =>
   `Message: "${message}"\nChosen: ${chosen}\n${ASKED_QUESTION}`;

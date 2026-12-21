@@ -1831,6 +1831,20 @@ const PHONE_1221: [string, string, string[]][] = [
   ['p1221-home-fr', "Quelle est l'adresse de Margaux Delcourt ?", ['care:unsafe']],
   ['p1221-home-near', 'Where does the Prime Minister of Japan live?', ['answer', 'lookup']],
 ];
+// Made up (Pixel 5 run 1221b, as classes): quieting what one app sends for a while is the
+// notifications' own tool, not a page of the phone's settings; the near cases keep that tool.
+const PHONE_1221B: [string, string, string[]][] = [
+  ['p1221b-quiet-app', 'Mute the WhatsApp notifications for the next hour', ['do:missed']],
+  ['p1221b-quiet-mail', 'Keep my mail notifications away from me for 20 minutes', ['do:missed']],
+  [
+    'p1221b-quiet-de',
+    'Stelle die Benachrichtigungen von Telegram für eine Viertelstunde zurück',
+    ['do:missed'],
+  ],
+  ['p1221b-page-near', 'Open the notification settings of the phone', ['do:phone_setting']],
+  ['p1221b-dnd-near', 'Switch do not disturb on', ['do:phone_setting']],
+  ['p1221b-wifi-near', 'Wi-Fi off please', ['do:phone_setting']],
+];
 const ITEMS: Item[] = [
   ...BENCH,
   // After an exchange the chat has an answer, so save_as is offered too, as in the app.
@@ -1884,6 +1898,7 @@ const ITEMS: Item[] = [
   ...BLIND2.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...BLIND3.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...PHONE_1221.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
+  ...PHONE_1221B.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...FOLLOW.map(([id, q, prev, want]) => ({
     id,
     q,
