@@ -139,8 +139,11 @@ Owner steps needed later (not blocking the build):
 - [x] Scrollable chat history, copy and share an answer. Long-press copy / share.
 - [x] Long-press: Edit the last question, Try again on the last answer (last exchange only; taken
       out of the chat, saved chat state and memory first), Read aloud any answer.
-- [x] "How Sidekick answers" box (Settings → Assistant, ≤ 300 characters), added to the chat
-      prompt; on the phone only, in the export, gone with Delete all data.
+- [ ] ~~"How Sidekick answers" box (Settings → Assistant, ≤ 300 characters), added to the chat
+      prompt; on the phone only, in the export, gone with Delete all data.~~ **Dropped** (owner,
+      5 Dec: "no, it should just work correctly, that would add context and slowness"; ledger
+      app-v2-answer-style-box, declined-by-owner, and app-no-custom-instructions, done: the setting
+      and its prompt line are gone, src/engine/settings.ts; plan audit 21 Dec).
 - [x] Typed answers may use lists, steps, bold and small tables (own renderer, light/dark);
       spoken answers stay plain.
 - [x] Private topics (health, beliefs, sexuality, politics, money) never suggested as facts
@@ -252,10 +255,15 @@ Owner steps needed later (not blocking the build):
       notification at that time, card shows "Sends at 18:00". Built, not phone-tested.
 - [x] Recurring reminders ("every Monday at 9", "every day", "every weekday"). Built, not
       phone-tested.
-- [x] Quiet at night: no speaking out loud 22:00–07:00 or in Do Not Disturb, except into
-      headphones / the car (on by default). Built, not phone-tested.
-- [x] Daily briefing (off by default): notification at the chosen hour with today's calendar,
-      due to-dos and follow-ups, read out on the next open. Built, not phone-tested.
+- [ ] ~~Quiet at night: no speaking out loud 22:00–07:00 or in Do Not Disturb, except into
+      headphones / the car (on by default).~~ **Dropped** (owner, 5 Dec: "because of the "quiet at
+      night" setting - remove this."; ledger app-quiet-at-night, declined-by-owner; removed in PR
+      #204, ledger app-quiet-at-night-removed; plan audit 21 Dec).
+- [ ] ~~Daily briefing (off by default): notification at the chosen hour with today's calendar,
+      due to-dos and follow-ups, read out on the next open.~~ **Dropped** as a fixed feature (owner,
+      round 4: "Your day" and the daily briefing removed as fixed features, recaps on request; ledger
+      app-v2-your-day-fixed, declined-by-owner). A briefing is now a routine template
+      (src/engine/routines-logic.ts briefingRoutine); plan audit 21 Dec.
 - [x] "What did we talk about today / this week": that time's lines, summarised on the phone.
       Built, not phone-tested.
 - [x] Haptic tick on send, cancel and listen start (expo-haptics, MIT; needs a new build).
@@ -284,9 +292,11 @@ Owner steps needed later (not blocking the build):
       action items as a 'conversation_note' moment; action items go to follow-up approval; a faint
       "Notes from your chat with Sam" line opens the note page; Timeline links to it. Nothing off
       the record; only kept (consented) lines are read. Built + unit-tested, not phone-tested.
-- [x] "Your day" recap (Off Recommended / 18:00–22:00): one evening line in the chat with the
+- [ ] ~~"Your day" recap (Off Recommended / 18:00–22:00): one evening line in the chat with the
       day's notes, places, things seen, to-dos done and due; tap opens the recap page. Shown
-      while Sidekick runs (no system notification). Built + unit-tested, not phone-tested.
+      while Sidekick runs (no system notification).~~ **Dropped** as a fixed feature (owner, round 4;
+      ledger app-v2-your-day-fixed, declined-by-owner). A recap of any time or topic is given on
+      request or by a routine (src/engine/recap.ts); plan audit 21 Dec.
 - [x] Google Drive backup runs: weekly on Wi-Fi + charging while the switch is on, plus "Back up
       now" in Settings → Privacy; keeps the last two (alternating files); notice on success or
       failure. Restore is manual (ADR 0006). Built + unit-tested, not phone-tested.
