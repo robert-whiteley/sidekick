@@ -1120,6 +1120,7 @@ export async function answerReadBack(
 }
 
 const CANT_BY_VOICE = "I can't change that one by voice. Tap Edit.";
+const ALREADY_SO = 'The draft already says that.';
 
 /**
  * Changes a waiting draft as said ([c], the model's words: readback-logic.ts DraftChange): who it
@@ -1168,6 +1169,10 @@ export async function changeDraft(id: string, c: DraftChange, now: Date): Promis
     else Object.assign(fields, t);
   }
   if (!Object.keys(fields).length && scheduledAt === undefined) return CANT_BY_VOICE;
+  // What the draft already says is no change (its own person named again).
+  const cur = d.fields as Record<string, unknown>;
+  for (const k of Object.keys(fields)) if (cur[k] === fields[k]) delete fields[k];
+  if (!Object.keys(fields).length && scheduledAt === undefined) return ALREADY_SO;
   holdDraft(id);
   if (Object.keys(fields).length) drafts.update(id, fields as Partial<Draft['fields']>);
   if (scheduledAt !== undefined) {
@@ -1181,13 +1186,19 @@ export async function changeDraft(id: string, c: DraftChange, now: Date): Promis
 }
 
 /**
- * "Change it to 4pm", "make the subject Invoice", "send it to Priya instead": the draft waiting in
- * the chat (the draft tool's change). Says the changed draft back.
+ * The draft waiting in the chat, changed as said (the draft tool's change): a new time, subject,
+ * person and so on. Says the changed draft back. With [send] (a send that named a person, a day
+ * or a time), null when that is what the draft already says, so it is sent as it is.
  */
-export async function changeOpenDraft(c: DraftChange, now: Date): Promise<PlannedAction> {
+export async function changeOpenDraft(
+  c: DraftChange,
+  now: Date,
+  send = false,
+): Promise<PlannedAction | null> {
   const d = drafts.latestOpen();
   if (!d) return { kind: 'reply', text: 'There is no draft waiting to change.' };
   const wrong = await changeDraft(d.id, c, now);
+  if (wrong === ALREADY_SO && send) return null;
   if (wrong) return { kind: 'reply', text: wrong };
   const next = drafts.get(d.id)!;
   return { kind: 'reply', text: `Changed. ${readBackText(next)}` };

@@ -953,18 +953,24 @@ async function toolOutcome(
               seconds: typeof a.seconds === 'number' ? a.seconds : undefined,
             },
       );
-    case 'draft':
-      // A change to the waiting draft by voice or typed: only the parts the model filled.
-      if (a.do === 'change') {
+    case 'draft': {
+      // A change to the waiting draft by voice or typed: only the parts the model filled. A send
+      // filled with a new person, subject, day, time, name or place is that change first (read
+      // back for an OK), never a send to someone or at a time the card does not show (fill bench,
+      // 21 Dec: a send with a new person). Words filled with a send are not a change: the model
+      // copies the request into them.
+      const change = Object.fromEntries(
+        (['to', 'subject', 'text', 'day', 'time', 'title', 'place'] as const)
+          .map((k) => [k, str(a[k]).trim()])
+          .filter(([k, v]) => v && (a.do === 'change' || k !== 'text')),
+      );
+      if (a.do === 'change' || (a.do === 'send' && Object.keys(change).length)) {
         if (ctx.routine) return null;
-        const change = Object.fromEntries(
-          (['to', 'subject', 'text', 'day', 'time', 'title', 'place'] as const)
-            .map((k) => [k, str(a[k]).trim()])
-            .filter(([, v]) => v),
-        );
-        return { kind: 'plan', plan: await changeOpenDraft(change, now) };
+        const plan = await changeOpenDraft(change, now, a.do === 'send');
+        if (plan) return { kind: 'plan', plan };
       }
       return intent(a.do === 'send' ? { type: 'sendIt' } : { type: 'cancelIt' });
+    }
     case 'card': {
       // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.
       if (ctx.routine) return null;

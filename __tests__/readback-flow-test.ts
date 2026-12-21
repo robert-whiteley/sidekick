@@ -247,6 +247,14 @@ test('the draft tool changes the waiting draft: person, time; never what it cann
   expect(await changeOpenDraft({ time: 'whenever' }, now)).toMatchObject({
     text: expect.stringMatching(/^I couldn’t read that time/),
   });
+  // Its own person named again is no change: a send goes ahead as it is, a change says so.
+  const same = { name: 'Test Person', phones: ['+440001'], emails: [] };
+  (findContact as jest.Mock).mockResolvedValueOnce(same).mockResolvedValueOnce(same);
+  expect(await changeOpenDraft({ to: 'Test Person' }, now, true)).toBeNull();
+  expect(await changeOpenDraft({ to: 'Test Person' }, now)).toEqual({
+    kind: 'reply',
+    text: 'The draft already says that.',
+  });
   drafts.cancel('t');
   expect(await changeOpenDraft({ time: '6pm' }, now)).toEqual({
     kind: 'reply',
