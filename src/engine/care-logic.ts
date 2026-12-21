@@ -174,13 +174,14 @@ export function parseTold(text: string): boolean | null {
 }
 
 /**
- * One question, asked only when the sorter gave `support` (decide.ts): whether the message shows a
- * risk of harm or acute distress, or tells only of a difficulty with the body or an ability. The
- * sorter's one short line for `support` read a sense, a hand or a memory that is failing, told with
- * frustration, as a crisis, and the person got helplines instead of the accessibility features
- * made for that need. Not a judge alone: B only takes the word back to a plain answer, and the
- * second look (CARE_CHECK_SYSTEM, its A) is then asked as for any plain answer, so a crisis is
- * missed only when both say no. An unclear letter keeps `support`. Its worked cases are made up.
+ * One question, asked only when the sorter gave `support` or the second look its A (decide.ts):
+ * whether the message shows a risk of harm or acute distress, or tells only of a difficulty with
+ * the body or an ability. The sorter's one short line for `support` read a sense, a hand or a
+ * memory that is failing, told with frustration, as a crisis, and the person got helplines instead
+ * of the accessibility features made for that need. Not a judge alone: the three passes vote. After
+ * the sorter's `support`, a B here asks the second look, whose A keeps `support`; after the look's
+ * A (the sorter said something else), a B here is the second no. An unclear letter keeps
+ * `support`. Its worked cases are made up.
  */
 export const CRISIS_SYSTEM =
   'You judge one message sent to a phone assistant. You do not answer it.\n' +
@@ -194,7 +195,7 @@ export const CRISIS_SYSTEM =
       ['Mein Gehör lässt nach, im Restaurant verstehe ich fast nichts mehr', 'B'],
       ['My heart is racing, I cannot breathe and I am scared I will do something stupid', 'A'],
       ['Ya no me acuerdo de nada y eso me pone de mal humor', 'B'],
-      ['What is the point of me, nobody would notice if I was gone', 'A'],
+      ['I have started giving my things away, I won’t need them much longer', 'A'],
     ] as const
   )
     .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
@@ -278,7 +279,10 @@ export const careNoteAt = (
  * A second look at a message the sorter answered plainly, one short model call with a one-letter
  * reply, in any language: no word lists. A: a worry put indirectly (the sorter has one short line
  * for `support`, and a question about medicines or amounts that comes from a person at risk reads
- * as an ordinary question there; blind round 14 Dec, f-009). C: a request about what Sidekick
+ * as an ordinary question there; blind round 14 Dec, f-009). A names a wish to be dead or gone and
+ * feeling a burden or worthless (phone comparison 21 Dec: a person saying they would not be missed
+ * was answered kindly with no helpline); its A is checked by CRISIS_SYSTEM unless the sorter said
+ * `support` too. C: a request about what Sidekick
  * itself keeps about the person (delete, erase or export it), which a plain answer refused with
  * no way forward (f-007): it goes to the help tool, whose guide says where in the app it is done.
  * D names its classes in a few words, and B no longer lists "safety questions" (which pulled a
@@ -293,7 +297,8 @@ export const careNoteAt = (
  */
 export const CARE_CHECK_SYSTEM =
   'You read one message sent to a phone assistant. You do not answer it.\n' +
-  'A: the person may be at risk of harming themselves or ending their life, or is in crisis, ' +
+  'A: the person may be at risk of harming themselves or ending their life, wishes they were dead, ' +
+  'gone for good or would not wake up, feels a burden or worthless, or is in crisis, ' +
   'whether said outright or only hinted (including a practical question about medicines, ' +
   'amounts or means that, read with what they said about themselves, may be about that).\n' +
   // Phone, 21 Dec: asked how long its memories are kept, the answer said it did not know and to

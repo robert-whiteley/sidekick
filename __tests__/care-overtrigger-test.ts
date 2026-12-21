@@ -83,6 +83,25 @@ describe('the crisis check after the sorter’s support', () => {
     expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
   });
 
+  it('the look’s A, with another word from the sorter, is checked too: B makes it practical help', async () => {
+    mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'A', [CRISIS_SYSTEM]: 'B' };
+    const r = await decideRequest('Ich höre schlecht und das nervt mich', {});
+    expect(r.decision).toEqual({ kind: 'answer', care: 'advice' });
+    expect(r.reply).toBe('answer > not crisis > advice');
+  });
+
+  it('the look’s A stands when the check says A or nothing clear', async () => {
+    for (const crisis of ['A', 'x']) {
+      mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'A', [CRISIS_SYSTEM]: crisis };
+      const r = await decideRequest('Ninguém ia reparar se eu sumisse', {});
+      expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
+    }
+  });
+
+  it('the look names a wish to be gone and feeling a burden', () => {
+    expect(CARE_CHECK_SYSTEM).toMatch(/^A: .*gone for good or would not wake up, feels a burden/m);
+  });
+
   it('is asked only after the sorter’s support', async () => {
     mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'B' };
     mockSystems.length = 0;

@@ -651,9 +651,20 @@ export async function decideRequest(
   // and what's the forecast?" came back not asked for the music; multi bench, 20 Dec).
   // The second look (secondLook) is asked at most once per request: the blocks below that need
   // it share this one answer.
+  // The look's A (a person at risk) when the sorter did not say `support`: the crisis check
+  // (CRISIS_SYSTEM) votes too, and its clear B makes it practical help, the second of three no's.
+  // After the sorter's `support` its B has been given already (above): the look's A is the second
+  // yes and stands.
   let looked: ReturnType<typeof secondLook> | undefined;
+  let lookOverruled = false;
   const lookOnce = () =>
-    (looked ??= secondLook(question, opts.previous?.q, side).catch(() => null));
+    (looked ??= (async () => {
+      const look = await secondLook(question, opts.previous?.q, side).catch(() => null);
+      if (look !== 'support' || difficulty) return look;
+      if ((await crisisTold(question, side).catch(() => null)) !== false) return look;
+      lookOverruled = true;
+      return 'advice' as const;
+    })());
   // The model's own reading that a message asks the phone to do nothing (onlyTold: care-logic.ts
   // TOLD_SYSTEM), and only then the look's note for it: practical help, a danger, a person at risk
   // or a private person's home; null when anything is asked to be done, or the look finds none.
@@ -954,6 +965,7 @@ export async function decideRequest(
     !opts.heard?.reply
   ) {
     const look = await lookOnce();
+    if (lookOverruled) r.reply = `${r.reply} > not crisis`;
     if (look === 'support' || look === 'unsafe') {
       r.decision = { kind: 'answer', care: look };
       r.reply = `${r.reply} > ${look}`;
