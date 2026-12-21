@@ -672,6 +672,13 @@ export const TOOLS: ToolSpec[] = [
     // delete them" after the line cost 3 of the 202 (30 Nov). Setting one up and deleting wait
     // for a card (routines-tool.ts).
     desc: 'my routines: you carry out an instruction for me later, again and again, or when something arrives or happens (e.g. tell me the weather every morning, a summary at 6, read out messages from someone, when a notification arrives, when I get somewhere), or show or delete them',
+    // Phone, 21 Dec: putting off notifications for an hour was sorted here, and the tool asked
+    // when and what. What is already there (an alarm, a reminder, notifications) is snoozed or
+    // cleared by its own tool: the check's C sorts the request again without this one.
+    limits: {
+      cannot:
+        'snooze, clear or stop an alarm, a reminder or notifications that are already there (it only sets up instructions for later)',
+    },
     kind: 'action',
     args: {
       do: oneOf(['add', 'show', 'delete'], true),

@@ -160,6 +160,38 @@ export function detectLanguage(text: string): Detected {
     return { code: 'ru', confident: letters.length >= 8 };
   }
   if (greek / letters.length > 0.5) return { code: 'el', confident: true };
+  const { score, own } = latinScores(t);
+  const ranked = Object.entries(score).sort((a, b) => b[1] - a[1]);
+  const [best, top] = ranked[0];
+  const second = ranked[1][1];
+  if (best === 'en' || top === 0) return { code: 'en', confident: score.en > 0 };
+  // Another language must clearly beat English (and the runner-up) to count, with at least one
+  // sign of its own: shared short words alone never name a language. Unsure is English here, and
+  // the app's own language for an answer (written-language.ts).
+  const confident = top >= 2 && top > score.en * 1.5 && top > second && own[best] > 0;
+  return confident ? { code: best, confident } : { code: 'en', confident: false };
+}
+
+/**
+ * Whether a Latin-script text may be in another language although [detectLanguage] can't name
+ * which: it has none of English's short words, and two or more signs (words, letters) of others. Its short words are shared
+ * by several languages ("es" and "un" are Spanish, German and Italian words), so no one language
+ * is named; the model, which reads the whole question, answers in the question's own language.
+ * A Spanish question with only such words was answered in German, the language of the chat's
+ * earlier turns (Pixel 5, 21 Dec).
+ */
+export function otherLanguageHinted(text: string): boolean {
+  const t = text.toLowerCase();
+  if (!/\p{L}/u.test(t) || detectLanguage(text).confident) return false;
+  const { score } = latinScores(t);
+  const other = Math.max(...Object.entries(score).map(([c, n]) => (c === 'en' ? 0 : n)));
+  // None of English's own short words, and two or more of another's: an English question with a
+  // number ("is", "a" and a figure) is English's own and gets no line.
+  return score.en === 0 && other >= 2;
+}
+
+/** Each language's count of its short words and letters in [t] (lower case), and its own share. */
+function latinScores(t: string): { score: Record<string, number>; own: Record<string, number> } {
   const words = t.split(/[^\p{L}]+/u).filter(Boolean);
   const score: Record<string, number> = {};
   /** Evidence only that language's list or letters give (a word no other list has). */
@@ -182,15 +214,7 @@ export function detectLanguage(text: string): Detected {
       own[c] += n;
     }
   }
-  const ranked = Object.entries(score).sort((a, b) => b[1] - a[1]);
-  const [best, top] = ranked[0];
-  const second = ranked[1][1];
-  if (best === 'en' || top === 0) return { code: 'en', confident: score.en > 0 };
-  // Another language must clearly beat English (and the runner-up) to count, with at least one
-  // sign of its own: shared short words alone never name a language. Unsure is English here, and
-  // the app's own language for an answer (written-language.ts).
-  const confident = top >= 2 && top > score.en * 1.5 && top > second && own[best] > 0;
-  return confident ? { code: best, confident } : { code: 'en', confident: false };
+  return { score, own };
 }
 
 /**

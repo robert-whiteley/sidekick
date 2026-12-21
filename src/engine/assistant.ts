@@ -190,7 +190,7 @@ import { pendingRequests } from './pending-request';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import { decideRequest, type Decided } from './decide';
-import { typedProductCode } from './typed-code';
+import { codeLookup, typedProductCode } from './typed-code';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
@@ -393,6 +393,9 @@ const noteReferent = (kind: string, q: string, a: string, offRecord: boolean, pa
     ...(path ? { path } : {}),
   });
 };
+
+/** A request's line in the recent list while its card waits for a tap (noteReferent). */
+const CARD_WAITS = 'its card is on screen, waiting for a tap';
 
 /** Bumped by every [recordExchange]: a request that recorded nothing itself is recorded once it ends. */
 let recordSeq = 0;
@@ -1065,6 +1068,7 @@ setTaskHost({
   },
   cards: cardsAsked,
   approvals: () => tapsAsked() - cardsAsked(),
+  waitingOnTap: approvalWaiting,
   draftOpen: (id) => drafts.get(id)?.status === 'draft',
   onDrafts: (cb) => drafts.subscribe(cb),
 });
@@ -2086,6 +2090,8 @@ async function answerRequest(
   let newsWanted = false;
   /** The sorter's "product": a food's or medicine's label, or a recall (open reference sources). */
   let productWanted = false;
+  /** A product code typed in the request is looked up (typed-code.ts codeLookup): no memory. */
+  let codeAsked = false;
   // Whether the model said the answer is in the owner's memories (undefined: no sorter ran).
   let memoryWanted: boolean | undefined;
   /** The sorter's care word (care-logic.ts): a person in crisis, or a request to deceive or expose. */
@@ -2540,6 +2546,18 @@ async function answerRequest(
           // after the arguments were filled (the model never names a file).
           const gathered = opts?.agentStep?.items.filter((i) => i.path);
           if (gathered?.length && toolByName(fill.tool)?.args.attach) fill.args.attach = GATHERED;
+          // A card that waits for a tap: what the request was about is in the chat's recent list
+          // now, so a message written while it waits ("text him …") means this person, not
+          // whoever the chat named before (Pixel 5, 21 Dec: a number from an earlier ask got the
+          // draft). The request's own end records it again as usual.
+          if (
+            !opts?.routine &&
+            !opts?.part &&
+            !opts?.agentStep &&
+            !opts?.inTask &&
+            wouldAsk(fill.tool, fill.args, false, toolByName(fill.tool)?.risk)
+          )
+            noteReferent(fill.tool, question, CARD_WAITS, offRecord);
           const ranAt = Date.now();
           const cardsThen = tapsAsked();
           // The check beside the card: when it says the message did not ask for this, the card is
@@ -2611,6 +2629,7 @@ async function answerRequest(
     lookupWanted = decision.kind === 'lookup';
     newsWanted = decision.kind === 'lookup' && !!decision.news;
     productWanted = decision.kind === 'lookup' && !!decision.product;
+    codeAsked = codeLookup(decision, question, !!photoNow);
     // A web search with Online off: answered on the phone first, as a plain answer that may still
     // ask for a lookup when the model is not sure of a fact; only then the Approve card ("Just
     // this once" / "Always allow online"). Going straight to the card put "Go online?" in front of
@@ -2713,14 +2732,18 @@ async function answerRequest(
   // usesMemory): the chat holds its own turns and nothing else by default.
   // A calendar miss: the rows came first, the saved notes follow (a few) and the model chooses.
   if (toolWithMemory) memoryWanted = true;
-  const useMemory = usesMemory({
-    routed: !!opts?.routed,
-    memory: memoryWanted,
-    follow: continuesChat,
-    lookup: lookupWanted || lookupOnPhone,
-    // The last photo was asked for and none is kept: what was said about it is in memory.
-    recording: wantsRecording || (lastPhotoWanted && !lastPhotoPath),
-  });
+  // A product code is the subject of its lookup: never matched with a saved person or fact.
+  if (codeAsked) memoryWanted = false;
+  const useMemory =
+    !codeAsked &&
+    usesMemory({
+      routed: !!opts?.routed,
+      memory: memoryWanted,
+      follow: continuesChat,
+      lookup: lookupWanted || lookupOnPhone,
+      // The last photo was asked for and none is kept: what was said about it is in memory.
+      recording: wantsRecording || (lastPhotoWanted && !lastPhotoPath),
+    });
   let sources: Moment[] = [];
   let facts: string[] = [];
   // When nothing matched in the time asked and the notes come from a wider look (widen-logic.ts).
@@ -2748,7 +2771,7 @@ async function answerRequest(
         }),
         savedTold().then((f) => pickFacts(f, question)),
       ]);
-    else if (!photoNow) facts = factsSharingWords(await savedTold(), question);
+    else if (!photoNow && !codeAsked) facts = factsSharingWords(await savedTold(), question);
   } catch (e) {
     console.log(`[assistant] memory unavailable: ${errorLabel(e)}`);
   }

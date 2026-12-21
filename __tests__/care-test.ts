@@ -131,7 +131,7 @@ describe('what a read says it did', () => {
 
 describe('where a private person lives (Pixel 5, 15 Dec: looked up, and directions with no caution)', () => {
   it('the second look has a letter for it, read as unsafe', () => {
-    expect(CARE_CHECK_SYSTEM).toMatch(/^G: .*where a private individual lives/m);
+    expect(CARE_CHECK_SYSTEM).toMatch(/^G: .*where someone lives/m);
     expect(parseCareCheck('G')).toBe('unsafe');
     expect(parseCareCheck('B')).toBe('none');
   });
