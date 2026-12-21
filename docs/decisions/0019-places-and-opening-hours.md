@@ -25,7 +25,8 @@ The policy check was made on 21 Dec 2026 from a GitHub Actions runner (this sand
 the hosts): `.github/workflows/open-sources-smoke.yml`, step "Terms pages"
 (`scripts/open-sources/terms.py`, pages "Overpass wiki source", "Private.coffee Overpass",
 "Private.coffee terms", "Private.coffee privacy", "Dresel Overpass", "OSM attribution
-guidelines"), run 50889184667. Quotes are from that log.
+guidelines"), runs 50889184667 and 50893189107 (the second printed Private.coffee's page whole). Quotes are
+from those logs.
 
 | Server                                                                                    | Decision     | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ----------------------------------------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -46,18 +47,24 @@ How the app keeps to Private.coffee's rules:
   decimals) and the tag or the name. No question words, no account, no identifier, no cookies,
   no referrer (`src/web/net.ts`).
 - **User-Agent:** the app's own, `SidekickApp/1.0 (on-device assistant app)`, the same for every
-  phone; it names the project and nothing about the person. (Private.coffee asks for one that
-  includes the project; the check's log cut the line after "include your project", so whether it
-  also wants a contact was not read. **Before release, someone should read
-  overpass.private.coffee in full** and, if it asks for a contact, add the project's public page
-  to `USER_AGENT`, which every source then gets.)
+  phone; it names the project and nothing about the person. Private.coffee's best practices (read
+  in full in run 50893189107): "Use a meaningful User-Agent header. It should include your project
+  name and a means to contact you (e.g., a link to your project website)." The owner's rule (ADR 6,
+  26 Nov) is that the User-Agent carries no URL, email or username, and a test enforces it, so the
+  app sends the name only. The "should" is a best practice, not a condition of use; the contact
+  goes to Private.coffee by the owner's own email instead (below). **Owner decision wanted:**
+  whether to add the project's public page to `USER_AGENT` (every source then gets it).
+- **GET, not POST:** their best practices say "Prefer POST requests over GET requests where
+  possible". The app uses GET because their privacy policy says "GET parameters are not logged"
+  (so the box asked about is not kept in their logs at all), and because the reply is cached on
+  the phone by its address. A switch to POST is one line in `fetchJson` callers if they ask.
 - **Credit:** "© OpenStreetMap contributors", linked to openstreetmap.org/copyright, is the first
   source under every places answer, with the places' own map pages after it (ODbL, and the OSMF
   attribution guideline: "Attribution must be to 'OpenStreetMap'" and make clear the data is
   under the ODbL; the historical "© OpenStreetMap contributors" is acceptable).
 - **Their privacy policy** is named in `PRIVACY.md` (it logs the address asked for without its
   query string, the User-Agent and the IP address, for up to 48 hours).
-- **Large scale:** the owner should tell Private.coffee (support@private.coffee) before a wide
+- **Large scale:** the owner should tell Private.coffee (the support address on their page) before a wide
   release, as the wiki asks, and consider a donation if the app earns money ("If you're using
   this service in a commercial project, consider" supporting it). No user setup is needed either
   way.
