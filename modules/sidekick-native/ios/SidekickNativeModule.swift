@@ -14,7 +14,9 @@ public class SidekickNativeModule: Module {
 
     Events("onLlmText", "onPartialTranscript", "onCamera", "onVolumeShutter")
 
-    OnCreate {
+    // The definition's closures are kept by the module itself, so they hold it weakly (a strong
+    // outer capture would keep the module alive whatever the inner [weak self] says).
+    OnCreate { [weak self] in
       _ = SidekickNativeModule.startedAt
       DispatchQueue.main.async { UIDevice.current.isBatteryMonitoringEnabled = true }
       PushToTalk.shared.onPartial = { [weak self] text in
@@ -25,7 +27,7 @@ public class SidekickNativeModule: Module {
       }
     }
 
-    Function("volumeShutterEnable") { (on: Bool) in
+    Function("volumeShutterEnable") { [weak self] (on: Bool) in
       if on {
         VolumeShutter.shared.onPress = { [weak self] in self?.sendEvent("onVolumeShutter", [:]) }
       } else {
@@ -164,7 +166,7 @@ public class SidekickNativeModule: Module {
     }
 
     AsyncFunction("llmGenerate") {
-      (requestId: String, prompt: String, imagePath: String?, opts: [String: Any]?, promise: Promise) in
+      [weak self] (requestId: String, prompt: String, imagePath: String?, opts: [String: Any]?, promise: Promise) in
       Task {
         do {
           let stats = try await Llm.shared.generate(
