@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   simulator:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 240
     env:
       LOGS: ${{ github.workspace }}/logs
@@ -52,6 +52,7 @@ jobs:
           path: ${{ github.workspace }}/../sim-models
           key: ios-sim-models-${{ hashFiles('src/engine/models.ts') }}
           restore-keys: ios-sim-models-
+      - run: scripts/use-xcode.sh
       - run: brew install ccache
       - run: npm ci
       # A Debug build fetches its JS from Metro, so the app itself changes only with the native
