@@ -1,12 +1,12 @@
 /**
  * Sends an approved email from the user's Gmail account (Gmail API, scope gmail.send only:
  * Sidekick can send but never read mail). The sign-in uses Google's Authorization API on the
- * phone; there is no Sidekick server. Inactive until the owner's Google Cloud OAuth client is
- * set up and `expo.extra.google.androidClientId` is filled in app.json (ADR 0008).
+ * phone (Android) or Google's OAuth page in Apple's sign-in sheet (iPhone); there is no Sidekick
+ * server. Inactive until the owner's Google Cloud OAuth client for that platform is set up and its
+ * id is in app.json `expo.extra.google` (ADR 0008, docs/OWNER-GOOGLE-SIGNIN.md).
  */
-import { googleConfigured, googleFetch } from './google';
+import { googleAvailable, googleConfigured, googleFetch } from './google';
 import type { Fetch } from '@/web/net';
-import { integrationsNative } from './native';
 import { safeName } from './share-logic';
 import type { EmailFields } from './types';
 
@@ -20,12 +20,12 @@ export const GMAIL_UPLOAD_URL =
 /** A file in a sent email; the bytes are already base64. */
 export type MailFile = { name: string; mime: string; base64: string };
 
-export function gmailConfigured(extra?: unknown): boolean {
-  return extra === undefined ? googleConfigured() : googleConfigured(extra);
+export function gmailConfigured(extra?: unknown, platform?: string): boolean {
+  return googleConfigured(extra === undefined ? undefined : extra, platform);
 }
 
 export function gmailAvailable(): boolean {
-  return gmailConfigured() && !!integrationsNative();
+  return googleAvailable();
 }
 
 function utf8(s: string): number[] {
@@ -126,8 +126,7 @@ export async function sendGmail(
   fetchImpl?: Fetch,
   read: FileReader = readBase64,
 ): Promise<void> {
-  if (!integrationsNative() || !gmailConfigured())
-    throw new Error('Gmail sending is not set up on this phone');
+  if (!gmailAvailable()) throw new Error('Gmail sending is not set up on this phone');
   if (!f.to) throw new Error('No email address');
   const items = f.attachments ?? [];
   if (!items.length) {

@@ -138,12 +138,34 @@ requirements:
     source: '2026-12-07'
     kind: app
     status: owner-step
-    owner_action: 'Google Cloud console (project sidekick-515813) → Google Auth Platform → Clients → Create client → Android, once per build you sign in with: package app.ondevice.sidekick.replay with the debug key SHA-1 (expected 5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25; the replay-apk.yml job log prints the real one); also add the Play App Signing SHA-1 for app.ondevice.sidekick. Exact steps: docs/store/oauth-verification.md, "Replay and other debug builds". Also add the Pixel 5 account as a test user while the consent screen is in testing.'
+    owner_action: "docs/OWNER-GOOGLE-SIGNIN.md Steps 1 to 8 (click by click, every value to paste): enable the Gmail, Drive and Tasks APIs in project sidekick-515813; Android clients for app.ondevice.sidekick with the Play app-signing SHA-1 (AC:A1:1D:0F:B9:5A:1B:4B:6B:F2:33:52:7F:AF:C2:56:60:5D:E8:3A, and 47:C2:76:19:49:CF:5B:5F:2D:26:FE:10:A6:8A:2D:6A:E0:64:2F:F4 for Android 17+, both read from Play's signed copy of build 37) and for app.ondevice.sidekick.replay with the debug SHA-1 5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25 (one client per package and SHA-1); branding, test users, the three scopes and the demo video; submit for verification (free: no restricted scope)."
     evidence:
       - 'test: __tests__/backup-drive-connect-test.ts'
       - 'file: src/integrations/google.ts'
       - 'doc: docs/store/oauth-verification.md'
     note: 'Code side done: the switch used to snap back silently because connectGoogle swallowed the error. It now logs "[google] drive sign-in failed: ... status N" and the Connections page shows the reason. Likely cause of the Pixel 5 failure: the account chooser opens and closes, then Google answers DEVELOPER_ERROR (status 10) because the replay package app.ondevice.sidekick.replay and its debug SHA-1 are not on the OAuth client (only app.ondevice.sidekick is). The log line will confirm the status once the build has this change. Phone steps: docs/retest/feat-data-restore.md section 7, rows 2 and 3.'
+  - id: app-google-signin-ios
+    req: "Gmail send, Drive backup and Google Tasks on iPhone through Google sign-in (OAuth for installed apps with PKCE in Apple's sign-in sheet), narrowest scopes only (gmail.send, drive.file, tasks; no restricted scope), only to Google's own hosts, and the app whole without signing in"
+    source: '2026-12-21 (owner: "You create the sign-in setup in Google Cloud and go through Google''s review", docs/decisions/0017-owner-decisions-1221.md)'
+    kind: app
+    status: owner-step
+    owner_action: 'docs/OWNER-GOOGLE-SIGNIN.md Step 4: create the iOS OAuth client (bundle app.ondevice.sidekick, App Store ID 6838426860, Team ID 8PBS672H8Y) and paste its client ID to Claude, who puts it in app.json expo.extra.google.iosClientId; then the iPhone rows of docs/retest/feat-google-signin.md.'
+    evidence:
+      - 'test: __tests__/google-oauth-test.ts'
+      - 'file: src/integrations/google-oauth-logic.ts'
+      - 'file: modules/sidekick-native/ios/GoogleSignIn.swift'
+      - 'doc: docs/OWNER-GOOGLE-SIGNIN.md'
+      - 'retest: docs/retest/feat-google-signin.md'
+    note: 'Code side done on feat/google-signin. Until iosClientId is filled in, the iPhone shows the Google connections as "Not on iPhone yet" and emails open the Mail app, as before. Turning a switch off revokes that sign-in at Google and deletes it from the keychain.'
+  - id: app-google-verification
+    req: 'Google OAuth brand and sensitive-scope verification for gmail.send and tasks (drive.file is non-sensitive), so every user can sign in without the unverified-app screen; free, no security assessment'
+    source: '2026-12-21 (owner: "why does it cost money? you can just give me the url and i click the button")'
+    kind: release
+    status: owner-step
+    owner_action: 'docs/OWNER-GOOGLE-SIGNIN.md Steps 5 to 8: branding, audience, the three scopes with the pasted justifications, the demo video (unlisted YouTube), then Verification center → Submit. No fee: only restricted scopes need the paid outside assessment, and none is asked for.'
+    evidence:
+      - 'doc: docs/OWNER-GOOGLE-SIGNIN.md'
+      - 'doc: docs/store/oauth-verification.md'
   - id: ui-rich-cards
     req: 'Tool results with structured data are drawn as typed cards picked by result type (weather with sky icons and hourly and daily rows, calendar, conversion, maths, time in a place), and model text gets good markdown (tables, lists, checklists, quotes, headings, code); lightweight, memoised, no library'
     source: '2026-12-07'

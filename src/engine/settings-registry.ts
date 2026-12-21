@@ -1703,7 +1703,9 @@ const SWITCHES: SettingDef[] = INTEGRATIONS.flatMap((i) =>
     consequence: i.google
       ? `Sidekick signs in to Google for ${i.name} and can use it.`
       : `Sidekick can use ${i.name}: ${sw.label.toLowerCase()}.`,
-    android: !!i.androidOnly && !sw.iphone,
+    // Google connections run on iPhone too once its sign-in is set up (google.ts); until then
+    // turning one on says so (googleProblem).
+    android: !!i.androidOnly && !sw.iphone && !i.google,
   })),
 );
 

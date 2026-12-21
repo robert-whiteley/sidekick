@@ -62,7 +62,8 @@ export function shareEnv(): ShareEnv {
     }
     return {
       platform: 'ios',
-      gmail: false,
+      // Gmail once the person has signed in to Google for it (Settings → Connections → Email).
+      gmail: isOn('email', 'send') && gmailAvailable(),
       canText: caps?.text,
       canMail: caps?.mail,
     };

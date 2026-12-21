@@ -46,7 +46,7 @@ import { clockLink, conversationLink, eventLink } from '@/integrations/open-item
 import { findContact } from '@/integrations/contacts';
 import { askWhichContact } from './clarify';
 import { newContactSummary, parseBirthday } from '@/integrations/contact-edit-logic';
-import { gmailConfigured, OfflineError, sendGmail } from '@/integrations/gmail';
+import { gmailAvailable, OfflineError, sendGmail } from '@/integrations/gmail';
 import {
   APP_LABEL,
   chooseApp,
@@ -1236,9 +1236,9 @@ export async function runAction(id: string): Promise<Draft> {
             return finish(d, 'failed', 'No internet: try again when you are online');
           }
         }
-        // No Gmail sending here (iPhone, the switch off, or not set up): the phone's own email
-        // app opens with the email written, and the user presses Send there.
-        if (!isOn('email', 'send') || !gmailConfigured()) {
+        // No Gmail sending here (the switch off, or Google sign-in not set up for this phone):
+        // the phone's own email app opens with the email written, and the user presses Send there.
+        if (!isOn('email', 'send') || !gmailAvailable()) {
           const f = d.fields;
           const url = `mailto:${encodeURIComponent(f.to ?? '')}?subject=${encodeURIComponent(f.subject)}&body=${encodeURIComponent(f.body)}`;
           const ok = await Linking.openURL(url).then(
