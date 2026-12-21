@@ -65,6 +65,36 @@ export function nextWatchFrame<T extends { at: number }>(latest: T[], lastAt: nu
 }
 
 /**
+ * A frame changed less than this from the one before it is the same scene (the mean difference of
+ * the brightness grids, times 5, as Android's motion: IndexPace.SAME_SCENE).
+ */
+export const SAME_SCENE = 0.02;
+/** A scene that stays the same is still handed to the watches this often. */
+export const REFEED_MS = 10_000;
+
+/** How much the scene changed between two brightness grids (0..1); null when they can't be compared. */
+export function sceneMotion(a: number[] | undefined, b: number[] | undefined): number | null {
+  if (!a || !b || !a.length || a.length !== b.length) return null;
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+  return Math.min(1, (sum / a.length) * 5);
+}
+
+/**
+ * Whether [f] can be left out of the watches: the same scene as the frame handed over last, which
+ * was handed over less than [REFEED_MS] ago. Reading a picture's vector takes the phone seconds, and
+ * an unchanged picture has nothing new for a watch. A frame that can't be compared is never left out.
+ */
+export function unchangedSinceFed(
+  f: { at: number; sig?: number[] },
+  last: { at: number; sig?: number[] } | null,
+): boolean {
+  if (!last || f.at - last.at >= REFEED_MS) return false;
+  const m = sceneMotion(last.sig, f.sig);
+  return m != null && m < SAME_SCENE;
+}
+
+/**
  * Whether a start really took: the service can refuse the camera when asked from the background
  * (Android 14+, e.g. by voice with the phone locked), and then shows "Tap to turn it back on".
  */

@@ -327,6 +327,9 @@ const REVIEWED: Record<string, string[]> = {
   ],
   // Counts of frames and vectors, and the vector table's shape (int8:512).
   'src/memory/frames.ts': [
+    // The iPhone watch feed: frames handed over and left out as unchanged (counts).
+    'feedCount.fed',
+    'feedCount.same',
     'frames.filter((f) => f.vec2).length',
     'frames.filter((f) => f.vector).length',
     'shape',

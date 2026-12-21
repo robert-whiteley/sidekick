@@ -3425,8 +3425,11 @@ requirements:
       - 'file: src/video/timeline.ts'
       - 'branch: claude/video-tasks'
       - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/camera/IndexPaceTest.kt'
-    device: 'docs/retest/fix-voice-chat-echo.md: step 4'
-    note: 'Frames are encoded on arrival at the rate the phone can process (sampler window follows the measured cost); a frame of the same scene reuses the last vector (IndexPace.reuseVector). Needs a phone run for the per-frame cost.'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/camera/PipelineMeterTest.kt'
+      - 'test: __tests__/camera-logic-test.ts'
+      - 'test: __tests__/ios-live-camera-test.ts'
+    device: 'docs/retest/camera-skip-frames.md: 1, 2, 3, 4, 5'
+    note: 'Frames are encoded on arrival at the rate the phone can process (sampler window follows the measured cost); a frame of the same scene reuses the last vector (IndexPace.reuseVector). 21 Dec (perf/camera-skip-frames): question frames are cut to one per scene before the chat model, the iPhone watch feed skips unchanged frames before the picture model, and a [camera-meter] line a minute gives the fps of each stage, encoder load and CPU for the phone run (rows in docs/retest/camera-skip-frames.md; the earlier row was docs/retest/fix-voice-chat-echo.md step 4).'
   # ---------------------------------------------------------------- agent quality (10 Dec, claude/agent-quality-1210)
   - id: app-deep-research-answer-shape
     req: 'Deep research answers the question asked: the plan names the answer''s shape (a list of N ranked by a measure, a comparison, a timeline, a fact), queries target it with a search per missing item, several distinct sites are read, and before the report is shown it is checked that it delivers N items with their figures and sources, or it says exactly what is missing ("found 4 of 5")'

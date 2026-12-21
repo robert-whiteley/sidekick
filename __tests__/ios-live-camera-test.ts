@@ -6,10 +6,10 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-import { feedLiveFrame, onNewFrames } from '@/memory/frames';
+import { feedLiveFrame, onNewFrames, resetLiveFeed } from '@/memory/frames';
 
 const mockNative = {
-  cameraLatestFrames: jest.fn((_n: number): { at: number; path: string }[] => []),
+  cameraLatestFrames: jest.fn((_n: number): { at: number; path: string; sig?: number[] }[] => []),
   embedImages: jest.fn(async (..._a: unknown[]): Promise<number[][]> => [[0.1, 0.2]]),
 };
 let mockDownloaded = true;
@@ -77,6 +77,7 @@ describe('feeding the camera watches on iPhone', () => {
     mockDownloaded = true;
     mockEvicts = false;
     mockNative.embedImages.mockClear();
+    resetLiveFeed();
     off = onNewFrames(
       (frames) => void seen.push(...frames.map((f) => ({ at: f.at, path: f.path }))),
     );
@@ -102,6 +103,35 @@ describe('feeding the camera watches on iPhone', () => {
     off();
     expect(await feedLiveFrame()).toBe(false);
     expect(mockNative.embedImages).not.toHaveBeenCalled();
+  });
+
+  test('a frame of the same scene is left out until the scene changes or 10 s pass', async () => {
+    const still = Array.from({ length: 192 }, () => 0.4);
+    const moved = still.map((v, i) => (i < 40 ? 0.9 : v));
+    const frame = (at: number, sig: number[]) => [{ at, path: `/c/${at}.jpg`, sig }];
+    mockNative.cameraLatestFrames.mockReturnValue(frame(20_000, still));
+    expect(await feedLiveFrame()).toBe(true);
+    // Two seconds later, the same scene (a little sensor noise): not read again.
+    mockNative.cameraLatestFrames.mockReturnValue(
+      frame(
+        22_000,
+        still.map((v) => v + 0.001),
+      ),
+    );
+    expect(await feedLiveFrame()).toBe(false);
+    // The scene changed: read.
+    mockNative.cameraLatestFrames.mockReturnValue(frame(24_000, moved));
+    expect(await feedLiveFrame()).toBe(true);
+    // Still the same scene, but 10 s since it was read: read again.
+    mockNative.cameraLatestFrames.mockReturnValue(frame(34_000, moved));
+    expect(await feedLiveFrame()).toBe(true);
+    expect(mockNative.embedImages).toHaveBeenCalledTimes(3);
+    expect(seen.map((f) => f.at)).toEqual([20_000, 24_000, 34_000]);
+  });
+
+  test('the Swift hands each frame its brightness grid', () => {
+    expect(swift).toMatch(/out\["sig"\]/);
+    expect(swift).toMatch(/frames\.append\(\(at: now, path: url\.path, sig: sig\)\)/);
   });
 
   test('no frame (Live off, app in the background): nothing happens', async () => {

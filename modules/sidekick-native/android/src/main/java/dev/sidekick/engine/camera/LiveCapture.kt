@@ -142,6 +142,8 @@ object LiveCapture {
   /** What the small picture model costs a frame (a running average), and how long frames waited to be searchable. */
   @Volatile private var avgFastMs = 300L
   private val indexLag = IndexPace.Lag()
+  /** The pipeline's rates for the log, once a minute while frames come ([PipelineMeter]). */
+  private val meter = PipelineMeter()
   @Volatile private var lastIndexLogAt = 0L
   private val sizeCache = HashMap<String, Long>()
 
@@ -304,7 +306,10 @@ object LiveCapture {
     if (cfg.source == "usb" && usb == null && activeSource != "phone") emit(mapOf("kind" to "lost", "reason" to "no usb camera", "fallback" to "phone"))
     activeSource = now
     if (r.recordVideo && !videoBlockedForSpace) {
-      val rec = SegmentRecorder(videoDir(ctx), r.videoFps, cfg.videoBitrate, cfg.segmentSec * 1000L, cfg.codec) { seg -> onSegment(seg) }
+      val rec =
+        SegmentRecorder(videoDir(ctx), r.videoFps, cfg.videoBitrate, cfg.segmentSec * 1000L, cfg.codec, onEncoded = { meter.videoFrame(it) }) { seg ->
+          onSegment(seg)
+        }
       recorder = rec
       src.videoSink = rec
     }
@@ -383,6 +388,7 @@ object LiveCapture {
     }
     val bmp = frame.bitmap
     val at = frame.atMs
+    meter.frameSeen(at, android.os.Process.getElapsedCpuTime())
     val grid = lumaGrid(bmp)
     val sig = FrameDedupe.signature(grid)
     val (small, sw, sh) = lumaSmall(bmp)
@@ -391,12 +397,19 @@ object LiveCapture {
     prevSignature = sig
     // Every sample is in the ring, kept as a memory or not: a question is shown what was in view
     // when the wake word was heard, which is rarely a kept frame.
-    addToRing(bmp, at, sharp)
+    addToRing(bmp, at, sharp, sig)
     addGlance(ctx, bmp, at, sig)
     val step = sampler.offer(Sample(at, sharp, Quality.dark(grid), motion, sig, bmp))
     step.dropped.forEach { runCatching { it.payload.recycle() } }
     step.keep?.let { commit(ctx, it) }
     logSampler()
+    logMeter(at)
+  }
+
+  /** `[camera-meter] …` once a minute, from the frame path itself (no frames, no line, no timer). */
+  private fun logMeter(now: Long) {
+    val videoFps = if (recorder != null) rates?.videoFps ?: 0 else 0
+    meter.lineIfDue(now, android.os.Process.getElapsedCpuTime(), videoFps)?.let { Log.i(TAG, it) }
   }
 
   /** Closes the sampler's window when its time is up (timer), or at once with [all] (stopping). */
@@ -417,6 +430,7 @@ object LiveCapture {
         return
       }
       framesKept++
+      meter.frameKept()
       val at = kept.at
       val bucket = HourBuckets.name(at)
       val key = File(File(framesDir(ctx), bucket).apply { mkdirs() }, "$at.jpg")
@@ -500,7 +514,10 @@ object LiveCapture {
         lastVecAt = t0
         val took = System.currentTimeMillis() - t0
         avgFastMs = (avgFastMs * 3 + took) / 4
+        meter.encoded(took)
       }
+    } else {
+      meter.reused()
     }
     entry.put("vec2", v2 ?: JSONObject.NULL)
     entry.put("vector", JSONObject.NULL)
@@ -535,13 +552,24 @@ object LiveCapture {
     emit(mapOf("kind" to "storage", "reason" to "full", "shortBytes" to 0L, "video" to false))
   }
 
-  private fun addToRing(bmp: Bitmap, at: Long, sharp: Float) {
+  private fun addToRing(bmp: Bitmap, at: Long, sharp: Float, sig: FloatArray) {
     val small = scaled(bmp, RING_EDGE)
     val out = ByteArrayOutputStream(64 * 1024)
     small.compress(Bitmap.CompressFormat.JPEG, 80, out)
     if (small !== bmp) small.recycle()
     val bytes = out.toByteArray()
-    ring.add(at, bytes.size, sharp, bytes)
+    ring.add(at, bytes.size, sharp, bytes, sig)
+  }
+
+  /**
+   * Of the ring frames picked for the model, one of each scene (the sharpest): frames that did not
+   * change are never shown to it twice (each picture costs the model seconds of reading on a
+   * phone). Counted for the meter.
+   */
+  private fun oneOfEachScene(picked: List<FrameRing.Entry<ByteArray>>): List<FrameRing.Entry<ByteArray>> {
+    val out = SceneSkip.distinct(picked, { it.sig }, { it.sharp })
+    meter.forModel(picked.size, picked.size - out.size)
+    return out
   }
 
   private fun addGlance(ctx: Context, bmp: Bitmap, at: Long, sig: FloatArray) {
@@ -753,11 +781,12 @@ object LiveCapture {
    */
   fun framesAt(ctx: Context, atMs: Long, n: Int): List<Map<String, Any>> {
     val at = if (atMs > 0) atMs else lastWakeAt.takeIf { it > 0 } ?: System.currentTimeMillis()
-    val fromRing = if (running) ring.around(at, n) else emptyList()
+    val picked = if (running) ring.around(at, n) else emptyList()
+    val fromRing = oneOfEachScene(picked)
     val out =
       if (fromRing.isNotEmpty()) fromRing.map { mapOf("at" to it.at, "path" to materialize(ctx, it.at, it.payload)) }
       else framesAround(ctx, at, n, 1_000)
-    Log.i(TAG, "[wake] frames at $at n=${out.size} from=${if (fromRing.isNotEmpty()) "ring" else "keyframes"}")
+    Log.i(TAG, "[wake] frames at $at n=${out.size} from=${if (fromRing.isNotEmpty()) "ring" else "keyframes"} sameScene=${picked.size - fromRing.size}")
     return out
   }
 
@@ -768,7 +797,7 @@ object LiveCapture {
       if (n <= 0) emptyList()
       else if (inside.size <= n) inside
       else List(n) { i -> inside[(i * (inside.size - 1).toDouble() / (n - 1).coerceAtLeast(1)).toInt().coerceIn(0, inside.size - 1)] }.distinct()
-    return picked.map { mapOf("at" to it.at, "path" to materialize(ctx, it.at, it.payload)) }
+    return oneOfEachScene(picked).map { mapOf("at" to it.at, "path" to materialize(ctx, it.at, it.payload)) }
   }
 
   /** Writes a ring frame to a file the model can read (once; old ones are removed after 5 minutes). */

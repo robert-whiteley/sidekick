@@ -28,7 +28,8 @@ final class LiveCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   private let lock = NSLock()
 
   // Guarded by [lock].
-  private var frames: [(at: Double, path: String)] = []
+  /// [sig]: the frame's brightness grid ([signature]), so JS can tell a frame that did not change.
+  private var frames: [(at: Double, path: String, sig: [Float]?)] = []
   private var running = false
   private var paused = false
   private var lens = "back"
@@ -182,7 +183,11 @@ final class LiveCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     lock.lock()
     let fresh = running ? frames.filter { now - $0.at <= freshMs } : []
     lock.unlock()
-    return fresh.suffix(max(0, min(n, liveFrames))).map { ["at": $0.at, "path": $0.path] }
+    return fresh.suffix(max(0, min(n, liveFrames))).map { f -> [String: Any] in
+      var out: [String: Any] = ["at": f.at, "path": f.path]
+      if let sig = f.sig { out["sig"] = sig.map { Double($0) } }
+      return out
+    }
   }
 
   // MARK: - Private
@@ -278,8 +283,11 @@ final class LiveCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     } catch {
       return
     }
+    // One small grid a frame (16 × 12): the watches skip a frame that did not change, and the
+    // keyframe check below uses the same grid.
+    let sig = Self.signature(of: image, context: context)
     lock.lock()
-    frames.append((at: now, path: url.path))
+    frames.append((at: now, path: url.path, sig: sig))
     let old = frames.filter { now - $0.at > keepFileMs }
     frames.removeAll { now - $0.at > keepFileMs }
     let keep = keepFrames
@@ -287,7 +295,7 @@ final class LiveCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     let gap = maxGapMs
     lock.unlock()
     for f in old { try? FileManager.default.removeItem(atPath: f.path) }
-    if keep { keepIfNew(image, at: now, threshold: threshold, maxGapMs: gap) }
+    if keep, let sig { keepIfNew(image, sig: sig, at: now, threshold: threshold, maxGapMs: gap) }
   }
 
   // MARK: - Keyframe memory
@@ -310,10 +318,10 @@ final class LiveCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   }
 
   /// Keeps [image] as a memory when it is new enough (a different scene, or the gap passed). On [queue].
-  private func keepIfNew(_ image: CIImage, at now: Double, threshold: Float, maxGapMs: Double) {
-    guard now - keptAt >= minKeepMs, let sig = Self.signature(of: image, context: context) else {
-      return
-    }
+  private func keepIfNew(
+    _ image: CIImage, sig: [Float], at now: Double, threshold: Float, maxGapMs: Double
+  ) {
+    guard now - keptAt >= minKeepMs else { return }
     let diff = keptSignature.map { Self.difference($0, sig) } ?? 1
     guard diff > threshold || now - keptAt >= maxGapMs else { return }
     let name = "\(Int64(now)).jpg"
