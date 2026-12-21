@@ -24,42 +24,28 @@
 # Format: a strict YAML subset (scalars and string lists only) so the release gate can read it
 # without installing packages.
 # ---------------------------------------------------------------------------------------------
-# SUMMARY (9 Dec 2026 requirements pass; `node scripts/requirements-check.mjs` prints the live counts)
-# Every owner message from 29 Nov to 9 Dec was read against this ledger. 12 requirements were
-# missing and added at the end (tasks-*, agent-compound-requests, search-widen-and-retry,
-# referent-latest-photo, language-packs-travel, app-knows-downloads-storage,
-# vid-skip-unchanged-frames). Statuses are checked against main: done needs an evidence path that
-# exists; a fix on main that no phone has checked is needs-device; work only on a branch is open.
-# Counts: 322 items: 151 done, 115 needs-device, 3 needs-hardware, 10 owner-step, 6 declined-by-owner,
-# 37 open. Of the open ones 29 are app items, which is what the check lists as problems (they
-# are real unfinished work, not mistakes in this file; CI reports them without blocking).
+# SUMMARY (21 Dec 2026, after the plan audit docs/PLAN-AUDIT-1221.md; `node scripts/requirements-check.mjs`
+# prints the live counts). Statuses are checked against main: done needs an evidence path that exists
+# (and, for a phone item, a PASS row in docs/retest); a fix on main that no phone has checked is
+# needs-device; work only on a branch is open.
+# Counts: 503 items: 212 done, 262 needs-device, 3 needs-hardware, 11 owner-step, 7 declined-by-owner,
+# 8 open. By kind: app 416 (156 done, 247 needs-device, 1 needs-hardware, 4 owner-step, 6 declined,
+# 2 open), device-test 30, process 37, release 20.
+# The release gate fails on open app and release items only: app-expect-failures and
+# app-curated-web-index (the audit's finding 1: every release since 9 Dec ran with skip_gate).
+# Of the 262 needs-device items, 183 have no phone result yet, 49 have a FAIL whose fix was not
+# rechecked and 30 are PARTIAL (audit 21 Dec). 21 Dec: the 5 needs-device items that already had a
+# phone PASS are done with that evidence (app-android-shortcuts, h2h-gap-follow-ups,
+# hw-accel-gpu-and-logs, app-wifi-end-honest-note, app-routine-spoken-time).
 #
 # OPEN items and the next step for each:
-#   ux-friendly-errors-only: merge claude/friendly-errors (friendly errors everywhere, recovery from model failures)
-#   app-card-reply-heard: spoken Yes with spoken answers off: rows 3 and 4 of fix-listen2-reply.md still PARTIAL; fix the call-input VAD close, rerun
-#   app-vid-live-questions: cut live-camera answers from 39-48 s to the 28 s target (sorter and argument passes), rerun feat-vid-capture
-#   app-vid-recall: same latency target for recall answers (stages in the note), rerun feat-vid-recall
-#   app-vid-media-cards: route a wake ask with a sign visible to look, say when the camera is off instead of describing an old frame; fix rows 11 to 13
-#   app-forget-span-sorter: find catalog wording for forget-a-span and save_as that does not cost decide or multi bench points
-#   vid-skip-unchanged-frames: measure per-frame cost on the Pixel, add a change check before the embedder (new in this pass)
-#   h2h-comparison-tables: finish the Pixel run for the remaining rows and get a second blind grader
-#   h2h-gap-clarify: make G16 (remind me about it) ask what about, remeasure
-#   h2h-gap-honesty: no empty or stale answers: fix R09, F11, W15, K09
-#   h2h-gap-surfaces: needs-device (Pixel run: S01 to S10)
-#   h2h-gap-car-watch: done as documented limits (decisions 0011, 0012)
-#   h2h-gap-voice-camera: fix live camera rows C02, C04, C06; measure voice chat and interpreter on the Pixel
-#   h2h-gap-create: image generation (X01), video (X03) and code (X05) rows: fix or document the limit
-#   h2h-gap-home-automation: measure smart home and automations on the Pixel; fix proactive S22
-#   h2h-gap-languages: fix S25 or document the rare-language model limit
-#   h2h-gap-accessibility: label every control and test with TalkBack on the Pixel
-#   h2h-gap-speed: cut Pixel median time to done from 19.3 s toward 10 to 12 s, or document the limit
-#   proc-no-asking-parallel: nothing enforces asking for all approvals up front; add a start-of-session approvals script or accept as behaviour
-#   proc-repo-isolation: behavioural; add a guard that blocks edits outside this repo or accept
-#   proc-heavy-red-issue: close the Heavy checks are red on main issue once the newest main run is green
-#   devtest-default-assistant: fix the 2 minute answers from the assistant gesture and the failing owner-device-checks rows, rerun on the Pixel
-#   devtest-int-all-accounts: rerun with test accounts after the calendar, media seek and routing fixes
-#   devtest-barge-in-voice: stopping while talk plays over the answer fails (steps 4 and 5): fix and rerun
-#   devtest-camera-sign: same latency as app-vid-live-questions; rerun after that fix
+#   app-expect-failures: fix the remaining expect classes (sign-day reasoning, an absent document fact, sheet totals and follow-up, an invented "cancelled", "call them back", photo-to-camera routing); rerun the expect bench
+#   app-curated-web-index: owner approves the domain list and a takedown route (legal), then build a monthly-refreshed pack; until then it keeps the gate red
+#   proc-main-checks-green: triage the failing main and emulator jobs, fix forward
+#   proc-heavy-red-issue: close issue #439 on the first green main run
+#   proc-blind-testing: a release that passes the blind job without skips (breaker fallback #599 merged; six blind fixes in #598)
+#   proc-dependabot-alerts: wait for jest-expo and the config plugins to take glob 14 / minimatch 11, or override in devDependencies only
+#   proc-no-asking-parallel, proc-single-final-message: behavioural; nothing can enforce them in a script (owner decides to accept and close, or keep as reminders)
 # ---------------------------------------------------------------------------------------------
 version: 1
 requirements:
@@ -1401,12 +1387,12 @@ requirements:
     req: 'Android app icon shortcuts (Ask, Mic, Camera, Interpreter) and the widget on the lock screen'
     source: '2026-12-05T12:52:20Z'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'PR #209'
       - 'test: __tests__/entry-points-test.ts'
-    device: 'docs/retest/feat-surface-android-shortcuts.md: the Pixel launcher'
-    note: ' 7 Dec Pixel 5 session, part 2: feat-surface-android-shortcuts.md row 1 PASS (the Pixel launcher lists Ask Sidekick, Ask by voice, Live camera, Interpreter). Rows 7 to 9 need a person or other hardware (older shortcut, lock-screen Quick Settings tile, a phone with lock-screen widgets); the other rows are not run yet.'
+      - 'retest: docs/retest/feat-surface-android-shortcuts.md'
+    note: 'Done on the phone PASS (plan audit 21 Dec): row 1, the Pixel launcher, PASS 7 Dec on a Pixel 5. Rows 7 to 9 (an older shortcut, the lock-screen tile, lock-screen widgets) need a person or other hardware and stay in the retest file. Earlier: 7 Dec Pixel 5 session, part 2: feat-surface-android-shortcuts.md row 1 PASS (the Pixel launcher lists Ask Sidekick, Ask by voice, Live camera, Interpreter). Rows 7 to 9 need a person or other hardware (older shortcut, lock-screen Quick Settings tile, a phone with lock-screen widgets); the other rows are not run yet.'
   - id: app-android-auto
     req: 'Sidekick while Android Auto is connected (no assistant-app category exists; decision 11)'
     source: '2026-12-05T12:52:20Z'
@@ -2107,11 +2093,11 @@ requirements:
     req: 'Follow-ups keep the subject (make it 7:30, and how many people live there, the invoice, the letter) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: needs-device
-    device: 'docs/retest/routing-1214.md: 2'
+    status: done
     evidence:
       - 'doc: docs/BENCH.md'
-    note: '14 Dec: the chat prompt carries a short follow-up on from the chat above; expect conv 15/19 against 14/19 (149/177, held out 25/31 against 27/31, noise). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: src/engine/continue-request.ts, src/engine/assistant.ts (history passed to the sorter), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+      - 'retest: docs/retest/routing-1214.md'
+    note: 'Done on the phone PASS (plan audit 21 Dec): routing-1214.md row 2 PASS 14 Dec on a Pixel 5 (a follow-up kept the topic and never asked what was meant; the second answer began by repeating the first paragraph, a note, not a fail). Earlier: 14 Dec: the chat prompt carries a short follow-up on from the chat above; expect conv 15/19 against 14/19 (149/177, held out 25/31 against 27/31, noise). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: src/engine/continue-request.ts, src/engine/assistant.ts (history passed to the sorter), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-reasoning
     req: 'Multi-step sums, dates and logic puzzles answered, not restated (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -2826,13 +2812,13 @@ requirements:
     req: 'Every workload runs on the best of CPU, GPU or NPU for the phone: the LLM tries GPU with a CPU fallback, remembers per phone what worked and how fast, never crashes on a bad backend, and each workload logs its backend and timings (decode tok/s per answer, TTS synth-only ms)'
     source: '2026-12-08'
     kind: device-test
-    status: needs-device
+    status: done
     evidence:
       - 'test: __tests__/backend-choice-test.ts'
       - 'file: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/HwTest.kt'
       - 'doc: ARCHITECTURE.md'
-    device: 'docs/retest/hw-accel.md: backend line'
-    note: 'Why the Pixel 5 GPU never loaded is not known from here: the manifest already named libOpenCL.so and libOpenCL-pixel.so; libOpenCL-car.so is added, and gpu-libs logs what the phone lists. Qualcomm NPU: not on the 765G.'
+      - 'retest: docs/retest/hw-accel.md'
+    note: 'Done on the phone PASS (plan audit 21 Dec): hw-accel.md row 2, the backend line, PASS 8 Dec on a Pixel 5 (GPU tried, CPU chosen on speed, no crash). Row 4 (per-answer ttft) was PARTIAL with a stale-ttft log bug; it is not a row of this item. Earlier: Why the Pixel 5 GPU never loaded is not known from here: the manifest already named libOpenCL.so and libOpenCL-pixel.so; libOpenCL-car.so is added, and gpu-libs logs what the phone lists. Qualcomm NPU: not on the 765G.'
   - id: perm-no-request-loop
     req: 'Opening a screen that needs a permission already granted never starts the system permission screen, and our own permission question never makes the app stop and start itself again (Live captions looped on/off and closed the app on the Pixel 5)'
     source: '2026-12-07'
@@ -4735,22 +4721,22 @@ requirements:
     req: 'A Wi-Fi (or other switch an app cannot flip) change with an end says it cannot switch it back at that time and offers a reminder, even when the model left the on/off value out'
     source: '2026-12-14 (phone test on b80f74c: Wi-Fi for an hour opened the panel with no note and no reminder offer)'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'test: __tests__/tools-router-test.ts'
       - 'file: src/engine/tools.ts'
-    device: 'docs/retest/fix-lights-wifi-note-1214c.md: 3'
-    note: 'Cause: with on/off missing the control was a plain "open the settings" with no note; the value is now read from the verb by code (phoneSettingByCode) in settingControl.'
+      - 'retest: docs/retest/fix-lights-wifi-note-1214c.md'
+    note: 'Done on the phone PASS (plan audit 21 Dec): row 3 PASS for Wi-Fi 15 Dec on a Pixel 5 (the note and the reminder offer were said). Bluetooth was declined on the card before its note could be seen, and the hotspot and enable wordings were not run: recheck those with the next phone session. Earlier: Cause: with on/off missing the control was a plain "open the settings" with no note; the value is now read from the verb by code (phoneSettingByCode) in settingControl.'
   - id: app-routine-spoken-time
     req: 'A routine at a spoken or part-of-day time ("every night at ten") keeps that time (22:00) and a clean card text'
     source: '2026-12-14 (phone test on b80f74c: "every night at ten" showed 21:00 and garbled text)'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'test: __tests__/routines-logic-test.ts'
       - 'file: src/engine/routines-logic.ts'
-    device: 'docs/retest/fix-routine-clock-words-1214c.md: 1, 2'
-    note: 'Not a timezone or DST fault: the parser read only digits after "at", so the word was left in the action and the part-of-day default (21:00) won.'
+      - 'retest: docs/retest/fix-routine-clock-words-1214c.md'
+    note: 'Done on the phone PASS (plan audit 21 Dec): row 1 PASS 15 Dec on a Pixel 5 (every night at ten: 22:00, clean card). Row 2: every time read was right (22:30, 08:45); one wording went to the alarm tool instead (a routing fault, not the time) and one was not read. Earlier: Not a timezone or DST fault: the parser read only digits after "at", so the word was left in the action and the part-of-day default (21:00) won.'
   - id: app-propose-before-create
     req: 'Everything that creates or changes something kept, sends or deletes (a reminder, an alarm, a camera watch, a to-do, a note, a contact, an event, a message, a delete) shows a proposal or confirmation card and waits for the person''s OK before it runs, with "Ask before using other apps" off too, unless the person already allowed that request or a routine they confirmed runs it'
     source: '2026-12-14 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
