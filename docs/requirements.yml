@@ -138,7 +138,7 @@ requirements:
     source: '2026-12-07'
     kind: app
     status: owner-step
-    owner_action: 'docs/OWNER-GOOGLE-SIGNIN.md Steps 1 to 8 (click by click, every value to paste): enable the Gmail, Drive and Tasks APIs in project sidekick-515813; Android clients for app.ondevice.sidekick with the Play app-signing SHA-1 and for app.ondevice.sidekick.replay with the debug SHA-1 5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25 (one client per package and SHA-1); branding, test users, the three scopes and the demo video; submit for verification (free: no restricted scope).'
+    owner_action: "docs/OWNER-GOOGLE-SIGNIN.md Steps 1 to 8 (click by click, every value to paste): enable the Gmail, Drive and Tasks APIs in project sidekick-515813; Android clients for app.ondevice.sidekick with the Play app-signing SHA-1 (AC:A1:1D:0F:B9:5A:1B:4B:6B:F2:33:52:7F:AF:C2:56:60:5D:E8:3A, and 47:C2:76:19:49:CF:5B:5F:2D:26:FE:10:A6:8A:2D:6A:E0:64:2F:F4 for Android 17+, both read from Play's signed copy of build 37) and for app.ondevice.sidekick.replay with the debug SHA-1 5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25 (one client per package and SHA-1); branding, test users, the three scopes and the demo video; submit for verification (free: no restricted scope)."
     evidence:
       - 'test: __tests__/backup-drive-connect-test.ts'
       - 'file: src/integrations/google.ts'

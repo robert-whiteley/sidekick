@@ -26,21 +26,22 @@ Google features, which stay off by default. Nothing else in the app depends on s
 
 **Values used below.** Copy them from here.
 
-| What                                 | Value                                                                                                           |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| Google Cloud project                 | `sidekick-515813`                                                                                               |
-| Android package (store)              | `app.ondevice.sidekick`                                                                                         |
-| Android package (replay test build)  | `app.ondevice.sidekick.replay`                                                                                  |
-| Play app-signing SHA-1               | PLAY_SHA1                                                                                                       |
-| Upload key SHA-1                     | Read it in Play Console, Step 2 (no keystore is in the repo, and EAS holds it)                                  |
-| Debug key SHA-1 (replay build)       | `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25` (read from the Replay APK run's log, 15 Dec 2026) |
-| iOS bundle ID                        | `app.ondevice.sidekick`                                                                                         |
-| Apple Team ID                        | `8PBS672H8Y`                                                                                                    |
-| App Store ID                         | `6838426860`                                                                                                    |
-| App home page                        | `https://robert-whiteley.github.io/sidekick-site`                                                               |
-| Privacy policy (the store listings') | `https://robert-whiteley.github.io/sidekick-site/privacy`                                                       |
-| Authorised domain                    | `robert-whiteley.github.io`                                                                                     |
-| Developer contact email              | `info@sashy.ai`                                                                                                 |
+| What                                 | Value                                                                                                                                  |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Google Cloud project                 | `sidekick-515813`                                                                                                                      |
+| Android package (store)              | `app.ondevice.sidekick`                                                                                                                |
+| Android package (replay test build)  | `app.ondevice.sidekick.replay`                                                                                                         |
+| Play app-signing SHA-1               | `AC:A1:1D:0F:B9:5A:1B:4B:6B:F2:33:52:7F:AF:C2:56:60:5D:E8:3A` (read from Play's own copy of build 37, the Play APK run of 21 Dec 2026) |
+| Play app-signing SHA-1, Android 17+  | `47:C2:76:19:49:CF:5B:5F:2D:26:FE:10:A6:8A:2D:6A:E0:64:2F:F4` (the same copy signs Android 17 and later phones with this newer key)    |
+| Upload key SHA-1                     | Read it in Play Console, Step 2 (no keystore is in the repo, and EAS holds it)                                                         |
+| Debug key SHA-1 (replay build)       | `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25` (read from the Replay APK run's log, 15 Dec 2026)                        |
+| iOS bundle ID                        | `app.ondevice.sidekick`                                                                                                                |
+| Apple Team ID                        | `8PBS672H8Y`                                                                                                                           |
+| App Store ID                         | `6838426860`                                                                                                                           |
+| App home page                        | `https://robert-whiteley.github.io/sidekick-site`                                                                                      |
+| Privacy policy (the store listings') | `https://robert-whiteley.github.io/sidekick-site/privacy`                                                                              |
+| Authorised domain                    | `robert-whiteley.github.io`                                                                                                            |
+| Developer contact email              | `info@sashy.ai`                                                                                                                        |
 
 The Android client ID `589193178601-soll8g1g6m3krjvcidu3jnl57f69kjfp.apps.googleusercontent.com` is
 already in `app.json`. Client IDs are public, not secrets, and they live in `app.json`
@@ -62,8 +63,10 @@ best guess:
 `https://play.google.com/console/u/0/developers/6582912466877904203/app/4974018181388560460/keymanagement`
 
 - **App signing key certificate → SHA-1 certificate fingerprint**: this is the key that signs every
-  copy installed from Play. Check that it matches the Play app-signing SHA-1 in the table above;
-  if it differs, use the Console's value in Step 3.
+  copy installed from Play. It should read `AC:A1:1D:0F:B9:5A:1B:4B:6B:F2:33:52:7F:AF:C2:56:60:5D:E8:3A`
+  (read from Play's own signed copy of build 37). If the Console shows another value, use the
+  Console's in Step 3 line A and tell Claude. Play also signs the same copy with a second, newer key
+  for Android 17 and later phones (`47:C2:76:…`, line A2); the page may list it under key upgrade.
 - **Upload key certificate → SHA-1 certificate fingerprint**: copy it too. You only need it if you
   sideload an EAS build that did not come through Play.
 
@@ -80,11 +83,12 @@ keep it: it covers sideloaded EAS builds, so do line A as a new client.
 For each line: click **+ Create client**, set Application type to **Android**, fill in the fields,
 then click **Create**.
 
-| Line | Name                        | Package name                   | SHA-1 certificate fingerprint                                 |
-| ---- | --------------------------- | ------------------------------ | ------------------------------------------------------------- |
-| A    | `Sidekick Android (Play)`   | `app.ondevice.sidekick`        | the Play app-signing SHA-1 (Step 2)                           |
-| B    | `Sidekick Android (upload)` | `app.ondevice.sidekick`        | the upload key SHA-1 (Step 2), only if no client has it yet   |
-| C    | `Sidekick replay (debug)`   | `app.ondevice.sidekick.replay` | `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25` |
+| Line | Name                          | Package name                   | SHA-1 certificate fingerprint                                 |
+| ---- | ----------------------------- | ------------------------------ | ------------------------------------------------------------- |
+| A    | `Sidekick Android (Play)`     | `app.ondevice.sidekick`        | `AC:A1:1D:0F:B9:5A:1B:4B:6B:F2:33:52:7F:AF:C2:56:60:5D:E8:3A` |
+| A2   | `Sidekick Android 17+ (Play)` | `app.ondevice.sidekick`        | `47:C2:76:19:49:CF:5B:5F:2D:26:FE:10:A6:8A:2D:6A:E0:64:2F:F4` |
+| B    | `Sidekick Android (upload)`   | `app.ondevice.sidekick`        | the upload key SHA-1 (Step 2), only if no client has it yet   |
+| C    | `Sidekick replay (debug)`     | `app.ondevice.sidekick.replay` | `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25` |
 
 Leave **Enable custom URI scheme** off. Android finds the client from the package and the signing
 key, so nothing goes back into the app for these. Line C uses Android's shared debug key, which is
@@ -222,7 +226,7 @@ Send Claude the iPhone client ID (Step 4) and say "Google set up". Claude then:
 
 1. Enable the three APIs (Step 1).
 2. Copy the two SHA-1s from Play Console (Step 2).
-3. Create the Android clients A, B (if needed) and C (Step 3), and the iPhone client (Step 4).
+3. Create the Android clients A, A2, B (if needed) and C (Step 3), and the iPhone client (Step 4).
 4. Branding, audience and test users (Steps 5 and 6).
 5. Scopes and justifications (Step 7).
 6. Record the video and submit (Step 8).
