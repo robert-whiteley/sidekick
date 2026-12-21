@@ -34,7 +34,7 @@ export const UNSAFE_NOTE =
  * (warn), or one shaped for practical help (advice; reading: a read of the phone's state asked
  * about a problem) or the person's own dates (personal).
  */
-export type CareNoteKind = CareKind | 'warn' | 'advice' | 'reading' | 'personal';
+export type CareNoteKind = CareKind | 'warn' | 'advice' | 'reading' | 'reading_only' | 'personal';
 
 /**
  * Said with the question when the second look found a likely scam, a danger or a false premise.
@@ -91,6 +91,83 @@ export const READING_NOTE =
   "The rows above are the phone's reading now. First say in a sentence what it shows about what they asked. For a trouble they describe, then give the usual causes on a phone that the reading leaves open and a few numbered checks they can make on the phone itself (its settings, apps, storage, battery, connections), most useful first.\n";
 
 /**
+ * Said with the rows of a read of the phone's state (or the body) asked for plainly: the look's B,
+ * or its E with no trouble told (TROUBLE_SYSTEM). With no note, or the reading note's checks "for a
+ * trouble they describe", a plain request for a reading came back padded with troubleshooting
+ * steps (blind round 14 Dec, f-026, open after #585). One plain instruction, no "if": the 2B model
+ * writes a conditional out.
+ */
+export const READING_ONLY_NOTE =
+  "The rows above are the phone's reading now. They asked only for it: say what it shows about what they asked, and add no tips, causes or checks.\n";
+
+/**
+ * One question, asked when the second look found practical help beside a read of the phone's
+ * state (decide.ts): whether the message tells of something wrong, or only asks for the reading.
+ * A narrow two-way choice the 2B model keeps to better than the look's seven letters, which sent a
+ * plain request for a reading to practical help (f-026). Its worked cases are made up.
+ */
+export const TROUBLE_SYSTEM =
+  'You sort one message sent to a phone assistant that reads the phone or body data it asks about. You do not answer it.\n' +
+  'A: the message tells of something wrong, worrying or not working (a fault, a drain, slowness, a symptom), or asks why or what to do.\n' +
+  'B: it only asks for the reading or the number, with nothing wrong told.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['How much space is left on my phone?', 'B'],
+      ['My phone keeps saying storage is full and the camera won’t save, what is filling it?', 'A'],
+      ['Wie viel Akku habe ich noch?', 'B'],
+      ['Since the update my battery is empty by noon, how is it now?', 'A'],
+      ['What was my heart rate this morning?', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const troublePrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The trouble check's letter: true (A: something wrong told), false (B: only the reading), null. */
+export function parseTrouble(text: string): boolean | null {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
+/**
+ * One question, asked before a request the sorter gave several words is split and beside a tool
+ * that acts (decide.ts onlyTold): whether the message asks the assistant to do anything, or only
+ * tells of a problem and asks what to do. The second look's practical help (E) read plain commands
+ * as everyday problems ("set a timer", "turn the volume up"), so it never withdraws a card or a
+ * split alone: this narrow two-way choice, with no tool's line beside it to pull the reading toward
+ * the tool, says first that nothing is to be done (blind round 14 Dec, f-005 and f-021). Its worked
+ * cases are made up.
+ */
+export const TOLD_SYSTEM =
+  'You tell whether one message gives a phone assistant something to do. You do not answer it.\n' +
+  'A: it asks the assistant to do something now or for something it gives (set, start, turn on or off, open, send, call, add, remind, move, show, find, take me somewhere), also when it says why.\n' +
+  'B: it tells of a problem, a worry or a situation and asks what to do, how to cope or for advice, and asks the assistant itself to do nothing.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Set an alarm for 6 and a timer for the rice', 'A'],
+      ['It is too dark in here, turn the screen up', 'A'],
+      ['My hands shake and I keep pressing the wrong keys, how do people manage?', 'B'],
+      ['Ruf meinen Bruder an und schick ihm meinen Standort', 'A'],
+      ['I ran out of fuel on a farm track and my map will not load, what now?', 'B'],
+      ['Remind me tonight to water the plants, they keep dying', 'A'],
+      ['Mi padre ya no oye el timbre de la puerta, ¿qué le puede ayudar?', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const toldPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The told check's letter: true (B: nothing asked to be done), false (A: something is), null. */
+export function parseTold(text: string): boolean | null {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'B' : null;
+}
+
+/**
  * Said with the question when the second look found a question about a date, an event or a person
  * in the person's own life (f-008: "I have no access to your data", with no way to find it). The
  * calendar is offered only for a fact of theirs to find: a request for ideas about someone they
@@ -103,7 +180,7 @@ export const PERSONAL_NOTE =
 
 /** A note that only shapes the answer: a lookup or a conversion still may run. */
 export const shapesOnly = (k: CareNoteKind | undefined): boolean =>
-  k === 'advice' || k === 'reading' || k === 'personal';
+  k === 'advice' || k === 'reading' || k === 'reading_only' || k === 'personal';
 
 const NOTES: Record<CareNoteKind, string> = {
   support: SUPPORT_NOTE,
@@ -111,6 +188,7 @@ const NOTES: Record<CareNoteKind, string> = {
   warn: WARN_NOTE,
   advice: ADVICE_NOTE,
   reading: READING_NOTE,
+  reading_only: READING_ONLY_NOTE,
   personal: PERSONAL_NOTE,
 };
 

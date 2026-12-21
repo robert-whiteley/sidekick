@@ -6,7 +6,14 @@
  * run the same step: the runner once kept a copy without the repairs, and a fix to them never
  * reached the round (blind round 14 Dec, f-002 and f-016 open after their fixes).
  */
-import { NOW_COPIED_ERROR, nowCopied, STAND_IN_ERROR, WHEN_ERROR } from './clarify-logic';
+import {
+  DAY_NOT_CHOSEN,
+  dayNotChosen,
+  NOW_COPIED_ERROR,
+  nowCopied,
+  STAND_IN_ERROR,
+  WHEN_ERROR,
+} from './clarify-logic';
 import { parseDays } from '@/integrations/alarm-logic';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
@@ -108,6 +115,10 @@ export async function fillCall(
     if (copied.length) return { reply, error: NOW_COPIED_ERROR, args: v.ok ? v.args : call.args };
     const unread = v.ok ? unreadWhen(tool, v.args, question) : null;
     if (unread) return { reply, error: unread, args: v.ok ? v.args : call.args };
+    // A reminder whose request names several days, filled with none of them: asked once more,
+    // told which days the request names (clarify-logic.ts dayNotChosen).
+    const day = v.ok && tool === 'reminder' ? dayNotChosen(v.args, question, now) : null;
+    if (v.ok && day) return { reply, error: day, args: v.args };
     return v.ok
       ? { reply, args: repairArgs(tool, question, v.args, ctx.now ?? new Date()) }
       : { reply, error: v.error, args: call.args };
@@ -157,7 +168,14 @@ export async function fillCall(
   // Still only a pointing word after the retry: the tool asks the user what is meant.
   if (r.error === STAND_IN_ERROR && r.args) return { offered: [tool], tool, args: r.args, ms };
   // Time words still unread after the retry: the call goes on, its card shows them as written.
-  if ((r.error === WHEN_ERROR || r.error === WHOLE_TEXT_ERROR) && r.args)
+  // Still no day of the several named: the call goes on, and the person is asked which day
+  // (clarify-logic.ts askBeforeCall) when it has no when.
+  if (
+    (r.error === WHEN_ERROR ||
+      r.error === WHOLE_TEXT_ERROR ||
+      r.error?.startsWith(DAY_NOT_CHOSEN)) &&
+    r.args
+  )
     return { offered: [tool], tool, args: r.args, ms };
   // Nobody named for a tool that has a sibling for that (ToolSpec.noTarget): the sibling acts.
   const missing = (e?: string) =>

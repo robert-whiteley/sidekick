@@ -5,6 +5,7 @@
  * answer is told to pick out the few things worth acting on rather than echo it. Pure; tested in
  * __tests__/long-input-test.ts.
  */
+import { parseWhen, timeRuns } from '@/memory/followup-logic';
 
 /** From this many characters a message is long: summarised, not repeated. */
 export const LONG_INPUT_CHARS = 1500;
@@ -52,13 +53,42 @@ export function listItems(q: string): number {
 }
 
 /**
+ * A message of LIST_MIN_CHARS or more that names this many different days and times is a list of
+ * commitments (a week's plans told in one breath), however it is punctuated: no one reminder,
+ * event or alarm holds them, and no request asks for so many at once.
+ */
+export const LIST_MOMENTS = 4;
+
+/**
+ * How many different moments [q] names: its runs of time words (followup-logic.ts timeRuns) that
+ * the time reader reads, counted once each. A list of commitments run together with "and" or
+ * with clauses too long for a list's items (listItems) was read as one request, and one routine
+ * item became a reminder with every day and time jumbled into its when (blind round 14 Dec,
+ * f-013, open after #585). The time reader decides, never the words between.
+ */
+export function momentsNamed(q: string, ref: Date = new Date()): number {
+  const seen = new Set<number>();
+  for (const [a, b] of timeRuns(q)) {
+    const when = parseWhen(q.slice(a, b), ref);
+    if (when) seen.add(when.at);
+  }
+  return seen.size;
+}
+
+/**
+ * A list of commitments or items below LONG_INPUT_CHARS: LIST_ITEMS or more items by its
+ * punctuation, or LIST_MOMENTS or more different days and times.
+ */
+export const isListInput = (q: string): boolean =>
+  q.length >= LIST_MIN_CHARS && (listItems(q) >= LIST_ITEMS || momentsNamed(q) >= LIST_MOMENTS);
+
+/**
  * A long message: past LONG_INPUT_CHARS, or a list of LIST_ITEMS or more (blind round 14 Dec,
  * f-013, open after #543: a list of a dozen commitments, shorter than LONG_INPUT_CHARS, was
  * sorted as a request and one routine item became a to-do; as a long message it is read and the
  * easy-to-forget items are picked out).
  */
-export const isLongInput = (q: string) =>
-  q.length > LONG_INPUT_CHARS || (q.length >= LIST_MIN_CHARS && listItems(q) >= LIST_ITEMS);
+export const isLongInput = (q: string) => q.length > LONG_INPUT_CHARS || isListInput(q);
 
 /**
  * [q] cut to [max] characters: about two thirds from the start, the rest from the end, each cut

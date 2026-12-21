@@ -30,6 +30,8 @@ jest.mock('@/engine/llm', () => ({
     const system = (a[3] as { system?: string } | undefined)?.system ?? '';
     if (system.startsWith('You check the choice')) return mockChecked(...a);
     if (system.startsWith('You read one message')) return mockLooked(...a);
+    // The narrow question whether anything is asked to be done (care-logic.ts TOLD_SYSTEM).
+    if (system.startsWith('You tell whether')) return Promise.resolve({ text: 'A' });
     return mockSorter(...a);
   },
   sidePromptCold: () => false,

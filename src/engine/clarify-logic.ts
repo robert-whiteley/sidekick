@@ -8,6 +8,7 @@
  * chat to point at was made up, so it is a question too.
  */
 import {
+  namedDays,
   namesSeveralDays,
   parseReminderRequest,
   parseWhen,
@@ -217,12 +218,46 @@ export function guessedTarget(
   // for "move my appointment"): which one is meant is the person's to say, not a guess on the
   // card (blind round 14 Dec, f-002, open after #582: an unclear move still got a guessed target).
   // Elsewhere only a target made up whole is asked: a delete or a to-do names its time or item.
-  const unsaid = own.filter((w) => !isSaid(w)).length;
-  const guessed = tool === 'move_event' ? unsaid >= own.length - unsaid : unsaid === own.length;
+  // A move (an event to a new time, a reminder on the list changed) asks also for one word of
+  // four letters or more that nothing said: "the team meeting" for "move the meeting" took the
+  // short words said ("the") as half of it, and the made-up "team" went on the card (f-002, open
+  // after #585). Short words alone ("the dentist" for "move dentist") are no guess.
+  const unsaidWords = own.filter((w) => !isSaid(w));
+  const unsaid = unsaidWords.length;
+  const moves = tool === 'move_event' || (tool === 'todo_list' && args.do === 'change');
+  const guessed = moves
+    ? unsaid >= own.length - unsaid || unsaidWords.some((w) => w.length >= 4)
+    : unsaid === own.length;
   return own.length > 0 && guessed ? ASK_WHICH : null;
 }
 
 export const ASK_REMIND_WHEN = 'When should I remind you? Say a day or a time.';
+
+/** How the error for a reminder's day left unchosen among several begins (dayNotChosen). */
+export const DAY_NOT_CHOSEN = 'when: the request names more than one day';
+
+/**
+ * A reminder filled with no day of the ones its request names, when it names more than one ("in
+ * October" for the reminder, "in March" as background): the argument step is asked once more,
+ * told the days the time reader found in the request, to write the reminder's own in its when.
+ * Filled with no when, the card had no date and asked when although the month was said, and the
+ * request's words stayed in its text (blind round 14 Dec, f-024, open after #585). The model
+ * chooses which day is the reminder's; code only finds the days and checks the when is one of
+ * them. Null: nothing to ask again (one day or none named, a repeat, or the when is one of them).
+ */
+export function dayNotChosen(
+  args: Record<string, unknown>,
+  question: string,
+  now: Date,
+): string | null {
+  const days = namedDays(question, now);
+  if (days.length < 2) return null;
+  const when = typeof args.when === 'string' ? args.when.trim() : '';
+  if (args.repeat || (when && parseRepeat(when))) return null;
+  const at = when ? parseWhen(when, now) : null;
+  if (at && days.some((d) => d.day === new Date(at.at).setHours(0, 0, 0, 0))) return null;
+  return `${DAY_NOT_CHOSEN} (${days.map((d) => `"${d.words}"`).join(', ')}): write in when the one the reminder is for, in the request's words`;
+}
 
 export const ASK_MOVE_TO = 'When should it move to? Say a day and time.';
 

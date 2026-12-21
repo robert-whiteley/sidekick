@@ -430,12 +430,22 @@ export function timeRuns(text: string): [number, number][] {
  * clock time, or a clock time alone, is no second day ("tomorrow ... at 9").
  */
 export function namesSeveralDays(text: string, ref: Date): boolean {
-  const days = new Set<number>();
+  return namedDays(text, ref).length > 1;
+}
+
+/**
+ * The days [text] names on their own (each with no clock time), as its words say them, once per
+ * day, and the start of each day: "in March" and "in October" for a reminder that names both.
+ */
+export function namedDays(text: string, ref: Date): { words: string; day: number }[] {
+  const out: { words: string; day: number }[] = [];
   for (const [a, b] of timeRuns(text)) {
     const when = parseWhen(text.slice(a, b), ref);
-    if (when?.allDay) days.add(new Date(when.at).setHours(0, 0, 0, 0));
+    if (!when?.allDay) continue;
+    const day = new Date(when.at).setHours(0, 0, 0, 0);
+    if (!out.some((d) => d.day === day)) out.push({ words: text.slice(a, b).trim(), day });
   }
-  return days.size > 1;
+  return out;
 }
 
 /**
