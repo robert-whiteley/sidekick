@@ -1733,6 +1733,28 @@ export type { PageId } from './settings-detail';
 
 export const settingById = (id: string) => REGISTRY.find((d) => d.id === id);
 
+const words = (t: string) =>
+  ` ${t
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `;
+
+/**
+ * The one setting the request names whole by its name of two words or more ("Turn on online
+ * lookup"), the longest when names overlap; none when two as long are named or only a one-word
+ * name ("Camera", "Calendar": as often the thing as the setting).
+ */
+export function settingNamedIn(text: string): string | undefined {
+  const t = words(text);
+  const hits = REGISTRY.filter((d) => {
+    const n = words(d.name);
+    return n.trim().includes(' ') && t.includes(n);
+  });
+  const longest = Math.max(0, ...hits.map((d) => d.name.length));
+  const top = hits.filter((d) => d.name.length === longest);
+  return top.length === 1 ? top[0].id : undefined;
+}
+
 /** The ids, for the app_setting tool's schema. */
 export const SETTING_IDS: string[] = REGISTRY.map((d) => d.id);
 

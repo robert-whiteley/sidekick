@@ -16,11 +16,13 @@ import {
   REGISTRY,
   type RegistryCtx,
   settingById,
+  settingNamedIn,
   settingOp,
   SETTING_GROUPS,
   SETTING_IDS,
   switchSettingId,
 } from '@/engine/settings-registry';
+import { fillCall } from '@/engine/fill-call';
 import { TOOLS, validateCall } from '@/engine/tools-logic';
 import { firstSentence } from '@/ui/text-logic';
 
@@ -532,4 +534,36 @@ test('a setting named without what to do: an action is done, a switch is said', 
   expect(settingOp(web, undefined, true)).toBe('set');
   expect(settingOp(web, 'on', undefined)).toBe('on');
   expect(settingOp(web, 'enable', undefined)).toBe('get');
+});
+
+describe('a setting named in the request', () => {
+  it('is found by its whole name of two words or more', () => {
+    expect(settingNamedIn('Turn on online lookup')).toBe('online_lookup');
+    expect(settingNamedIn('turn ONLINE LOOKUP off, please')).toBe('online_lookup');
+  });
+  it('is not found from a one-word name or a part of a name', () => {
+    expect(settingNamedIn('Turn on the camera')).toBeUndefined();
+    expect(settingNamedIn('Look something up online')).toBeUndefined();
+  });
+  it('settles an app_setting fill that came back with no setting', async () => {
+    const prompts: string[] = [];
+    const g = await fillCall('Turn on online lookup', 'app_setting', {
+      now: new Date(2026, 11, 21, 14, 0),
+      ask: async (p) => {
+        prompts.push(p);
+        return '{"do":"on"}';
+      },
+    });
+    expect(g?.error).toBeUndefined();
+    expect(g?.args).toMatchObject({ do: 'on', setting: 'online_lookup' });
+    // Settled from the first reply: no second pass.
+    expect(prompts).toHaveLength(1);
+  });
+  it('leaves the model’s own setting alone', async () => {
+    const g = await fillCall('Turn on online lookup', 'app_setting', {
+      now: new Date(2026, 11, 21, 14, 0),
+      ask: async () => '{"do":"on","setting":"searxng_server"}',
+    });
+    expect(g?.args).toMatchObject({ setting: 'searxng_server' });
+  });
 });
