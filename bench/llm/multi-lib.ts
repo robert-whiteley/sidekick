@@ -97,8 +97,11 @@ export async function fill(
   // Asking only whether it can: the help tool answers, as in the app.
   if (g?.tool === 'help' && tool !== 'help') return { label: 'do:help', text: q, args: {} };
   const error = !g || !g.tool ? 'unparsed' : g.tool === 'none' ? 'none' : g.error;
+  // Nobody named for a tool with a sibling for that (ToolSpec.noTarget): the sibling acts, as in
+  // the app.
+  const acting = g?.tool && g.tool === toolByName(tool)?.noTarget ? g.tool : tool;
   return {
-    label: `do:${tool}`,
+    label: `do:${acting}`,
     text: q,
     args: g?.args && Object.keys(g.args).length ? g.args : undefined,
     error: error || undefined,

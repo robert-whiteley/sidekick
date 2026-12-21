@@ -159,6 +159,11 @@ export async function fillCall(
   // Time words still unread after the retry: the call goes on, its card shows them as written.
   if ((r.error === WHEN_ERROR || r.error === WHOLE_TEXT_ERROR) && r.args)
     return { offered: [tool], tool, args: r.args, ms };
+  // Nobody named for a tool that has a sibling for that (ToolSpec.noTarget): the sibling acts.
+  const missing = (e?: string) =>
+    !!e && Object.entries(spec.args).some(([k, a]) => a.required && e === `${k} missing`);
+  if (spec.noTarget && (r.none || missing(r.error)))
+    return { offered: [tool, spec.noTarget], tool: spec.noTarget, args: {}, reply, ms };
   if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms };
   if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms };
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms };
