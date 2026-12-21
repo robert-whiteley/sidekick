@@ -1760,6 +1760,11 @@ const table: Record<string, string> = {
   Reload: 'Opnieuw laden',
   Loading: 'Laden',
   'Open in your browser': 'Openen in je browser',
+  'Picture credit: {credit}. Opens its page': 'Afbeeldingsbron: {credit}. Opent de pagina',
+  'Picture: {title}': 'Afbeelding: {title}',
+  'Pictures in answers': 'Afbeeldingen bij antwoorden',
+  'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
+    'Toont de afbeelding van het Wikipedia-artikel dat een antwoord gebruikte, met maker en licentie (online zoeken aan; uit bespaart data).',
 };
 
 export default table;
