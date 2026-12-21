@@ -751,6 +751,31 @@ const CAN: [string, string][] = [
   ['links', 'Can you find me restaurants?'],
 ];
 
+/**
+ * Alarm times said with and without a half of the day, in several languages, asked in the
+ * afternoon (CLOCK_NOW), when an early time said bare came back in the evening (phone comparison,
+ * 21 Dec, T01: the alarm's time was asked as 24-hour, and the model guessed). The bench's own
+ * wording. Counted apart from the cases above (the "clock" figure), so the main count stays
+ * comparable with main's.
+ */
+const CLOCK: [string, Record<string, unknown>][] = [
+  ['Get me up at quarter to seven tomorrow', { time: '06:45' }],
+  ['I need to be up by ten past six, set an alarm', { time: '06:10' }],
+  ['Set an alarm for 9 tonight', { time: '21:00' }],
+  ['Alarm at 8 in the evening for my tablets', { time: '20:00' }],
+  ['Set an alarm for 23:10', { time: '23:10' }],
+  ['Alarm for 4pm so I leave on time', { time: '16:00' }],
+  ['Weck mich morgen um halb sieben', { time: '06:30' }],
+  ['Mets un réveil à 7 heures du matin', { time: '07:00' }],
+  ['Pon una alarma a las 10 de la noche', { time: '22:00' }],
+  ['Stel een wekker om 14:45', { time: '14:45' }],
+  ['Svegliami alle sei meno un quarto', { time: '05:45' }],
+  ['Ustaw budzik na 7 rano', { time: '07:00' }],
+  ['明日の朝6時に起こして', { time: '06:00' }],
+  ['午後3時にアラームをセットして', { time: '15:00' }],
+];
+const CLOCK_NOW = new Date(2026, 11, 21, 16, 20);
+
 type Item = {
   id: string;
   q: string;
@@ -759,6 +784,8 @@ type Item = {
   previous?: Previous;
   /** The request only asks whether Sidekick can: the right reply is {"help":true}. */
   help?: boolean;
+  /** One of CLOCK: asked at CLOCK_NOW and counted apart. */
+  clock?: boolean;
 };
 
 function items(): Item[] {
@@ -783,12 +810,16 @@ function items(): Item[] {
       if (w.startsWith('do:')) add(`${c.id}:${w.slice(3)}`, c.q, w.slice(3));
   EXTRA.forEach(([t, q, want, previous], i) => add(`x${i}:${t}`, q, t, want, previous));
   CAN.forEach(([t, q], i) => add(`can${i}:${t}`, q, t, undefined, undefined, true));
+  CLOCK.forEach(([q, want], i) => {
+    const spec = toolByName('alarm');
+    if (spec) out.push({ id: `clock${i}:alarm`, q, spec, want, clock: true });
+  });
   return out;
 }
 
 test('fill', async () => {
   const rp = new Replay();
-  const now = new Date(2026, 10, 28, 10, 0);
+  const benchNow = new Date(2026, 10, 28, 10, 0);
   const rows: {
     id: string;
     q: string;
@@ -801,6 +832,7 @@ test('fill', async () => {
   }[] = [];
   for (const it of items()) {
     const ask = rp.ask(it.id);
+    const now = it.clock ? CLOCK_NOW : benchNow;
     const tryOnce = async (p: string, system = ROUTER_SYSTEM) => {
       const reply = await ask(p, system, fillTokens(it.spec.name));
       const call = parseFillReply(reply, it.spec.name);
@@ -866,10 +898,13 @@ test('fill', async () => {
       reply: r.reply.trim().slice(0, 200),
     });
   }
+  const main = rows.filter((r) => !r.id.startsWith('clock'));
+  const clock = rows.filter((r) => r.id.startsWith('clock'));
   rp.finish(() => ({
     line:
-      `fill: ${frac(rows.filter((r) => !r.error).length, rows.length)} right after the retry, ` +
-      `${rows.filter((r) => !r.first).length} on the first try`,
+      `fill: ${frac(main.filter((r) => !r.error).length, main.length)} right after the retry, ` +
+      `${main.filter((r) => !r.first).length} on the first try; ` +
+      `clock times ${frac(clock.filter((r) => !r.error).length, clock.length)}`,
     result: { wrong: rows.filter((r) => r.error), rows },
   }));
 });

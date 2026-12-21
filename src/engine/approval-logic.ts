@@ -17,6 +17,7 @@
  * __tests__/approval-test.ts.
  */
 
+import { withAlarmHalf } from './clock-half-logic';
 import { Platform } from 'react-native';
 
 import { extraLines } from '@/integrations/calendar-logic';
@@ -454,6 +455,9 @@ export function requestFor(
   declared?: ToolRisk | Risk,
   now: Date = new Date(),
 ): ApprovalRequest {
+  // An alarm's card while its arguments are still being written: the time as the handler reads
+  // it, never "ampm" as a line of its own (clock-half-logic.ts).
+  if (tool === 'alarm') args = withAlarmHalf(args);
   const r = riskOf(tool, args, declared);
   const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string).trim() : '');
   const repeatOn =

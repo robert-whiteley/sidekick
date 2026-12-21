@@ -43,6 +43,7 @@ import type { ToolRisk } from './approval-logic';
 import { STATUS_PARTS } from './app-status-logic';
 import { DEVICE_TOOLS } from './device-tools-logic';
 import { budgetText, FILL_BUDGET_CHARS, isLongInput } from './long-input';
+import { HALVES, withAlarmHalf } from './clock-half-logic';
 import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS, settingById } from './settings-registry';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
@@ -715,7 +716,15 @@ export const TOOLS: ToolSpec[] = [
     desc: 'an alarm clock that rings at a time (wake me up); also turn one off, snooze it, show alarms or the next',
     kind: 'action',
     args: {
-      time: s('HH:MM, 24-hour'),
+      // The time as said and its half of the day apart (clock-half-logic.ts): asked for a 24-hour
+      // time, the model did the am/pm itself, and an early wake-up said with no am or pm came
+      // back as 17:30 (phone comparison, 21 Dec, T01).
+      time: s('H:MM, the clock time as said; a 24-hour time stays as it is'),
+      ampm: oneOf(
+        [...HALVES],
+        false,
+        'only when the request says or means a half of the day: am (morning) or pm (afternoon, evening, night)',
+      ),
       label: s(),
       days: s('to repeat on days: e.g. weekdays, every day, Mon and Wed'),
       do: {
@@ -1919,6 +1928,8 @@ export function repairArgs(
   now?: Date,
 ): Record<string, unknown> {
   if (tool === 'app_setting') return settingArgsFromWords(question, args);
+  // The hour as said and am or pm apart: the 24-hour time the card and the handler read.
+  if (tool === 'alarm') return withAlarmHalf(args);
   if (tool === 'look' && args.earlier === undefined)
     return { ...args, earlier: defaultEarlier(args, question) };
   // The repeat the request's own words state is the rule, whatever the model wrote (a daily

@@ -173,6 +173,8 @@ const tl = require('@/engine/tools-logic') as typeof import('@/engine/tools-logi
 const llm = require('@/engine/llm') as typeof import('@/engine/llm');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const lookupLogic = require('@/web/lookup-logic') as typeof import('@/web/lookup-logic');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const premiseLogic = require('@/engine/premise-logic') as typeof import('@/engine/premise-logic');
 
 // The phone's engine (LlmEngine.kt), as far as cost goes: up to MAX_BASES system prompts stay read
 // in (least recently used out); a pass reads its own prompt, plus its system prompt when that is
@@ -185,6 +187,14 @@ const READ_TPS = 58;
 const WRITE_TPS = 7;
 const CLONE_MS = 150;
 const DISK_MS = 300;
+/**
+ * A lookup's search and page reads on the phone, which the premise check (premise-logic.ts) runs
+ * beside: it starts once the search words are written and the model is free while the requests
+ * wait. An estimate for Wi-Fi (Wikipedia's search, then two pages read side by side, about 0.4 s:
+ * docs/BENCH.md, Online lookup); only what the check takes beyond it is on the path to the first
+ * word. To be measured on a phone (docs/retest/fix-comparison-bugs.md).
+ */
+const NET_MS = 1000;
 const tok = (s: string) => Math.ceil(s.length / 4);
 
 function label(c: Call): string {
@@ -194,6 +204,7 @@ function label(c: Call): string {
   if (c.system === dl.ASKED_SYSTEM) return 'asked';
   if (c.system === care.TOLD_SYSTEM) return 'told';
   if (c.system.startsWith(tl.ROUTER_SYSTEM)) return 'fill';
+  if (c.system === premiseLogic.PREMISE_SYSTEM) return 'premise';
   if (!c.scratch) return 'answer';
   return `other:${c.system.slice(0, 30)}`;
 }
@@ -284,7 +295,9 @@ async function run(
   const passes = mockCalls.map((c, i) => cost(c, outputs[i] ?? ''));
   if (firstAt < 0) firstAt = passes.length;
   const first = passes.slice(0, firstAt);
-  // The pass that streamed the first word counts to its first token only.
+  // The pass that streamed the first word counts to its first token only. The premise check runs
+  // while the lookup waits on the network: not a pass in a row, and only its time beyond the
+  // network's (NET_MS) is on the path.
   const last = first[first.length - 1];
   const lastIsAnswer = last?.name === 'answer';
   const firstMs = first.reduce(
@@ -292,14 +305,16 @@ async function run(
       n +
       (lastIsAnswer && i === first.length - 1
         ? CLONE_MS + (p.read / READ_TPS) * 1000 + 1000 / WRITE_TPS
-        : p.ms),
+        : p.name === 'premise'
+          ? Math.max(0, p.ms - NET_MS)
+          : p.ms),
     0,
   );
   const timeOf = (k: number) => Math.round(passes.slice(0, k).reduce((n, p) => n + p.ms, 0));
   const r = {
     passes,
     ...(cardAt >= 0 ? { cardMs: timeOf(cardAt) } : {}),
-    beforeFirst: first.length,
+    beforeFirst: first.filter((p) => p.name !== 'premise').length,
     firstMs: Math.round(firstMs),
     totalMs: Math.round(passes.reduce((n, p) => n + p.ms, 0)),
   };
@@ -319,6 +334,8 @@ const model =
     if (system === dl.ASKED_SYSTEM) return 'A';
     if (system === care.TOLD_SYSTEM) return 'A';
     if (system.startsWith(tl.ROUTER_SYSTEM)) return fill ?? '{}';
+    // The premise check's reply is one short check and its answer.
+    if (system === premiseLogic.PREMISE_SYSTEM) return 'Was there a World Cup in 2022? Yes.';
     return ANSWER;
   };
 
@@ -474,8 +491,15 @@ describe('what stands between the request and its first visible output (Pixel 5 
     const r = await run('Who won the 2022 World Cup?', m);
     mockWeb = false;
     expect(r.passes.every((p) => p.uncachedSystem <= 30)).toBe(true);
+    // The premise check comes right after the search words, beside the network wait.
+    const names = r.passes.map((p) => p.name);
+    expect(names.indexOf('premise')).toBe(
+      names.findIndex((n) => n.startsWith('other:You write web')) + 1,
+    );
     expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.web);
-    expect(r.firstMs).toBeLessThanOrEqual(9000);
+    // 9 s before the premise check; it adds about 1 s beyond the network wait here (a check that
+    // the answer is told to make against the sources: phone comparison, 21 Dec, T35).
+    expect(r.firstMs).toBeLessThanOrEqual(10000);
   });
 });
 
