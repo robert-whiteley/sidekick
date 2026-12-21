@@ -20,7 +20,13 @@
 import { Platform } from 'react-native';
 
 import { extraLines } from '@/integrations/calendar-logic';
-import { formatDue, parseReminderRequest, parseWhen } from '@/memory/followup-logic';
+import {
+  formatDue,
+  parseReminderRequest,
+  parseWhen,
+  readUntil,
+  untilDay,
+} from '@/memory/followup-logic';
 import { reminderRequest, repeatWords } from '@/integrations/reminders-logic';
 import type { Draft } from '@/integrations/types';
 
@@ -410,6 +416,11 @@ function shownValue(
   repeatOn: { what: string; repeat: string } | null = null,
 ): string {
   const raw = String(v);
+  // The end of a repeat: the last day it reads as, so a wrong end is seen before the tap.
+  if (key === 'until' && typeof v === 'string') {
+    const end = readUntil(v, now);
+    return end == null ? raw : `${raw} (${untilDay(end, now)})`;
+  }
   if (key !== 'when' || typeof v !== 'string') return raw;
   // A repeating reminder: the first time the reminder reader will set and the rule in words, as
   // the reminder is made (reminders-logic reminderRequest), so a weekday rule on a weekly request,

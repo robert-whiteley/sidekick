@@ -13,7 +13,14 @@
 
 import { ATTACH_CHOICES } from '@/integrations/share-logic';
 import { isWholeInstruction, WHOLE_TEXT_ERROR } from '@/integrations/translate';
-import { isStandInSubject, STAND_IN_ERROR, timeUnread, WHEN_ERROR } from './clarify-logic';
+import {
+  isStandInSubject,
+  STAND_IN_ERROR,
+  timeUnread,
+  UNTIL_ERROR,
+  untilUnread,
+  WHEN_ERROR,
+} from './clarify-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
 import { namesSeveralDays, parseWhen, splitWhen, timeRuns } from '@/memory/followup-logic';
 import { parseTimeRangeRules } from '@/memory/time-range';
@@ -639,6 +646,7 @@ export const TOOLS: ToolSpec[] = [
       what: req('what to do'),
       when: s('time words, or empty for a to-do'),
       repeat: oneOf(['daily', 'weekdays', 'weekly', 'monthly', 'yearly'], false, 'if it repeats'),
+      until: s('when it stops repeating, if said'),
     },
   },
   {
@@ -676,9 +684,10 @@ export const TOOLS: ToolSpec[] = [
     args: {
       do: oneOf(['add', 'show', 'delete'], true),
       when: s(
-        'to add: e.g. in 10 minutes, at 5pm, every day at 6pm, whenever Sam messages me, when a notification about my parcel arrives, when I get home',
+        'to add: e.g. in 10 minutes, at 5pm, every day at 6pm, on the 1st of every month at 9am, whenever Sam messages me, when a notification about my parcel arrives, when I get home (when it stops goes in until)',
       ),
       instruction: s('to add: what to do then; to delete: which routine'),
+      until: s('to add: when it stops repeating, if said'),
     },
   },
   {
@@ -1905,6 +1914,15 @@ function withSaidWhen(
 ): Record<string, unknown> {
   if (isLongInput(question)) return args;
   const at = now ?? new Date();
+  // An end was written for the repeat ("until June"): its words are the end, never the start, so
+  // the request's time words are read without them. Not found as written in the request, the
+  // model's own split of start and end stands.
+  const end = str(args.until).trim();
+  if (end) {
+    const i = question.toLowerCase().indexOf(end.toLowerCase());
+    if (i < 0) return withoutOwnWhen(args, at);
+    question = `${question.slice(0, i)} ${question.slice(i + end.length)}`;
+  }
   // More than one day named: the words do not say which is the reminder's, so the model's when
   // stands (none: the person is asked, clarify-logic.ts askBeforeCall), with its own time words
   // taken out of the thing (blind round 14 Dec, f-024: a month told as background became the
@@ -1984,6 +2002,9 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 export function unreadWhen(tool: string, args: Record<string, unknown>, question: string) {
   if (isLongInput(question)) return null;
   if ((tool === 'reminder' || tool === 'todo_list') && timeUnread(args.when)) return WHEN_ERROR;
+  // An end the time reader cannot read: asked once more, as for a start, so a repeat is never set
+  // with an end shown on the card that nothing would keep to.
+  if ((tool === 'reminder' || tool === 'routine') && untilUnread(args.until)) return UNTIL_ERROR;
   // The whole instruction as the phrase to translate (translate.ts isWholeInstruction): asked
   // once more for only the phrase; still whole after that, the call goes on as given.
   if (tool === 'translate' && isWholeInstruction(question, args.text)) return WHOLE_TEXT_ERROR;

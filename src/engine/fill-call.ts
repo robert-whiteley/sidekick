@@ -12,6 +12,7 @@ import {
   NOW_COPIED_ERROR,
   nowCopied,
   STAND_IN_ERROR,
+  UNTIL_ERROR,
   WHEN_ERROR,
 } from './clarify-logic';
 import { parseDays } from '@/integrations/alarm-logic';
@@ -167,11 +168,13 @@ export async function fillCall(
   const reply = r.reply.trim().slice(0, 200);
   // Still only a pointing word after the retry: the tool asks the user what is meant.
   if (r.error === STAND_IN_ERROR && r.args) return { offered: [tool], tool, args: r.args, ms };
-  // Time words still unread after the retry: the call goes on, its card shows them as written.
+  // Time words still unread after the retry: the call goes on, its card shows them as written (an
+  // end that cannot be read: the tool asks when it should stop).
   // Still no day of the several named: the call goes on, and the person is asked which day
   // (clarify-logic.ts askBeforeCall) when it has no when.
   if (
     (r.error === WHEN_ERROR ||
+      r.error === UNTIL_ERROR ||
       r.error === WHOLE_TEXT_ERROR ||
       r.error?.startsWith(DAY_NOT_CHOSEN)) &&
     r.args

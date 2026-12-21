@@ -94,23 +94,30 @@ export const repeatWords = (r: Repeat | null | undefined): string | undefined =>
  * A Sidekick repeat as an EventKit recurrence (expo-calendar's RecurrenceRule; its days run
  * 1 = Sunday … 7 = Saturday).
  */
-export function appleRecurrence(r: Repeat | null | undefined): {
+export function appleRecurrence(
+  r: Repeat | null | undefined,
+  until?: number | null,
+): {
   frequency: 'daily' | 'weekly' | 'monthly' | 'yearly';
   interval: number;
   daysOfTheWeek?: { dayOfTheWeek: number }[];
   daysOfTheMonth?: number[];
+  endDate?: Date;
 } | null {
   if (!r) return null;
-  if (r === 'daily') return { frequency: 'daily', interval: 1 };
-  if (r === 'yearly') return { frequency: 'yearly', interval: 1 };
-  if (r === 'monthly') return { frequency: 'monthly', interval: 1 };
+  // The end of the repeat ("until June"): EventKit's recurrence end.
+  const end = until != null ? { endDate: new Date(until) } : {};
+  if (r === 'daily') return { frequency: 'daily', interval: 1, ...end };
+  if (r === 'yearly') return { frequency: 'yearly', interval: 1, ...end };
+  if (r === 'monthly') return { frequency: 'monthly', interval: 1, ...end };
   if (r.startsWith('monthly:'))
-    return { frequency: 'monthly', interval: 1, daysOfTheMonth: [Number(r.slice(8))] };
+    return { frequency: 'monthly', interval: 1, daysOfTheMonth: [Number(r.slice(8))], ...end };
   const days = r === 'weekdays' ? [1, 2, 3, 4, 5] : [Number(r.slice(7))];
   return {
     frequency: 'weekly',
     interval: 1,
     daysOfTheWeek: days.map((d) => ({ dayOfTheWeek: d + 1 })),
+    ...end,
   };
 }
 

@@ -91,6 +91,7 @@ import {
   namesSeveralDays,
   parseReminderRequest,
   parseWhen,
+  readUntil,
   splitWhen,
 } from '@/memory/followup-logic';
 import { phoneSettingByCode, settingEnd } from '@/integrations/setting-end';
@@ -175,7 +176,8 @@ export type RouteOutcome =
   /** A draft card or a done action: handled like a rule's plan (read-back, countdown). */
   | { kind: 'plan'; plan: PlannedAction }
   /** Run this canonical request through the rules (reminders, routines, location, weather). */
-  | { kind: 'rules'; text: string }
+  /** [until]: a repeat's end the argument step gave (a reminder "until June"), ms. */
+  | { kind: 'rules'; text: string; until?: number }
   /** The normal answer path (memory search, recaps), with any time span already remembered. */
   /**
    * Answer normally; clipboard: with the copied text added (extras.ts); recording: the saved
@@ -985,7 +987,18 @@ async function toolOutcome(
       // More than one day named: the request's own words don't say which is the reminder's (the
       // first one won, blind round 14 Dec, f-024), so the arguments the card showed stand.
       const several = !ctx.routine && namesSeveralDays(question, now);
-      if (!ctx.routine && own?.dueAt && !several) {
+      // An end for the repeat ("until June"): read by the time reader; words it cannot read are
+      // asked about, never left off a reminder that was asked to stop.
+      const untilWords = str(a.until).trim();
+      const until = untilWords ? readUntil(untilWords, now) : null;
+      if (untilWords && until == null)
+        return { kind: 'reply', text: 'When should the reminder stop? Say a day, e.g. 31 March.' };
+      // With an end, the request's own words hold it as well as the start, and the reminder
+      // reader would take the end for the first time: the arguments, which keep them apart, are
+      // used (the fill pass already read the start from the request without the end).
+      const withEnd = (text: string): RouteOutcome =>
+        until != null ? { kind: 'rules', text: text.trim(), until } : rules(text);
+      if (!ctx.routine && own?.dueAt && !several && until == null) {
         // The request's own subject is a pronoun the model resolved from the chat ("remind me
         // about that tomorrow"): the resolved subject is kept, never the pronoun.
         if (STAND_IN.test(own.title.trim()))
@@ -999,9 +1012,11 @@ async function toolOutcome(
         parseWhen(str(a.when), now) && !parseRepeat(str(a.what))
           ? splitWhen(str(a.what)).rest || str(a.what)
           : str(a.what);
-      const apple = await lazy.reminders().addToAppleReminders(str(a.what), str(a.when), now);
+      const apple = await lazy
+        .reminders()
+        .addToAppleReminders(str(a.what), str(a.when), now, str(a.repeat), until);
       if (apple) return { kind: 'plan', plan: apple };
-      return rules(reminderRequest(what, str(a.when), str(a.repeat)));
+      return withEnd(reminderRequest(what, str(a.when), str(a.repeat)));
     }
     case 'todo_list':
       if (ctx.routine) return null;
@@ -1080,15 +1095,18 @@ async function toolOutcome(
       if (ctx.routine) return null;
       return {
         kind: 'plan',
-        plan: await lazy
-          .routines()
-          .routineTool(
-            { do: str(a.do) || 'add', when: str(a.when), instruction: str(a.instruction) },
-            question,
-            ctx.ask ?? defaultAsk,
-            now,
-            !!ctx.offRecord,
-          ),
+        plan: await lazy.routines().routineTool(
+          {
+            do: str(a.do) || 'add',
+            when: str(a.when),
+            instruction: str(a.instruction),
+            ...(str(a.until) ? { until: str(a.until) } : {}),
+          },
+          question,
+          ctx.ask ?? defaultAsk,
+          now,
+          !!ctx.offRecord,
+        ),
       };
     case 'ride':
       return extra({

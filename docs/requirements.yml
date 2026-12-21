@@ -5228,3 +5228,16 @@ requirements:
       - 'file: docs/research/integrations-strategy.md'
     device: 'docs/retest/feat-open-sources-1215.md: 1, 2, 3, 4, 5, 6, 7'
     note: 'Kept: Open Food Facts (ODbL), openFDA (CC0, keyless 1,000 a day per IP). Dropped with evidence: Open Library, REST Countries, Free Dictionary API, Nominatim, Photon, Overpass, Hacker News. No prompt changes: routed inside the existing web lookup by the question, so no bench. Live smoke runs in .github/workflows/open-sources-smoke.yml.'
+  - id: app-monthly-recurrence-end-dates
+    req: 'Routines can run on a day of every month, and routines and repeating reminders can end on a day ("until June"), set by a spoken or typed request, shown on the cards and lists, and scheduled so nothing runs or rings after the end, on Android and on iPhone where the platform has it (Apple Reminders end date; no routines on iPhone)'
+    source: '2026-12-21 (plan audit docs/PLAN-AUDIT-1221.md item 15; ROADMAP "Monthly recurrence and end dates")'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/monthly-recurrence-test.ts'
+      - 'test: __tests__/repeat-end-tools-test.ts'
+      - 'test: __tests__/routines-tool-test.ts'
+      - 'file: src/engine/routines-logic.ts'
+      - 'file: src/memory/repeat-logic.ts'
+    device: 'docs/retest/monthly-recurrence.md: 1, 2, 3, 4, 5, 6, 7, 8'
+    note: 'The end is its own argument of the reminder and routine tools (until), read by the time reader; its words are never read as the start. Fill bench run on the branch (PR body).'
