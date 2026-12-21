@@ -881,7 +881,7 @@ const COLD_GLOSS: Record<string, string> = {
   card: 'my yes or no to a card waiting for my OK',
   read_messages: 'read out my chat messages',
   clipboard: 'the text I copied',
-  calendar: "what's in my calendar",
+  calendar: "what's in my calendar, or when I'm free",
   delete_event: 'delete an event in my calendar (not a reminder, a routine or saved data)',
   move_event: 'change a calendar event',
   texts: 'read out my SMS',
