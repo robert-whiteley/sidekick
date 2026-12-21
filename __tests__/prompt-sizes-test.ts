@@ -184,9 +184,8 @@ const BUDGETS: Budget[] = [
     text: AGENT_SYSTEM,
     // 10 Dec (agent quality): +95 characters: the trip tool and navigate lines in the plan’s tool list (first agent bench: a plan of several legs chose navigate or research, and one trip then ended it, so the lines say once per leg and one place); bench in docs/BENCH.md "Agent quality, 10 Dec".
     // 10 Dec (general assistant): +99 characters: the links tool line (find or book a table, hotel, tickets, price, trade, takeaway, parking, recipe, film as links) and trains in the trip line; bench in docs/BENCH.md "General assistant, 10 Dec".
-    // 21 Dec (read the screen in parts): the reading tool's line (a rare state, read with the request only while a text is read aloud; +about 100 characters where every tool is listed); docs/BENCH.md "Read the screen in parts, 21 Dec".
-    chars: 4295,
-    date: '2026-12-21',
+    chars: 4260,
+    date: '2026-12-13',
     why: 'The rules of a plan (one step at a time, or the whole plan) and a line for each tool a plan may name (the catalog shortened); the worked plans are picked for the request and sent with it, not in this prompt. Read once and kept in the prefix cache like the sorter, and only for a request the sorter gave several words. Bench in docs/BENCH.md, "Compound tasks".',
   },
   {
