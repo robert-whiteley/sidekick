@@ -75,6 +75,14 @@ export type ToolSpec = {
    * more cases (496 against 504 of 580, 15 Dec); the other tools together gained.
    */
   requestFirst?: boolean;
+  /**
+   * The tool that acts when the request names no one for this tool (its argument pass declines,
+   * or leaves the required argument out): a call with nobody named is a call back to whoever
+   * called last. A request to ring back whoever rang was sorted to call, whose pass declined with
+   * no person, and fell to an answer that asked who, or said the call would be made (expect bench,
+   * every run from 15 to 20 Dec). The sibling's own card names who it acts on before it acts.
+   */
+  noTarget?: string;
 };
 
 const s = (desc?: string, required = false): ArgSpec => ({ type: 'string', desc, required });
@@ -480,6 +488,7 @@ export const TOOLS: ToolSpec[] = [
     desc: 'ring someone on the phone (a phone call)',
     kind: 'action',
     args: { to: req('person or number') },
+    noTarget: 'call_back',
   },
   {
     name: 'draft',

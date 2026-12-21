@@ -17,20 +17,23 @@
  */
 import { aboutAppPart, type GuideState } from '@/engine/app-guide';
 import { careNoteAt } from '@/engine/care-logic';
+import { cameraPickAnswersChatPhoto } from '@/engine/chat-photo-follow';
 import { isContextFull } from '@/engine/conversation';
 import { decideRequest } from '@/engine/decide';
 import { withLensOffer } from '@/engine/photo-where-logic';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
 import { photoNotePrompt, SET_PHOTOS_SYSTEM, setPhotosPrompt } from '@/engine/many-inputs-logic';
-import { NOTHING_KEPT, systemPrompt, VIEW_ANSWER_LINE } from '@/engine/prompts';
+import { NOTHING_KEPT, PHOTO_CLUES_LINE, systemPrompt, VIEW_ANSWER_LINE } from '@/engine/prompts';
 import { answerNotes, questionLineOf } from '@/engine/answer-tail';
 import { memoryContext } from '@/engine/prompt-budget';
 import { actionGist, noActionNote } from '@/engine/undo-logic';
 import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
 import { DOC_SYSTEM, docPrompt } from '@/engine/shared-doc-logic';
 import { answerSheetQuestion } from '@/engine/sheet-query';
+import { toolByName } from '@/engine/tools-logic';
 import { csvSheet } from '@/files/sheet';
+import { asksToSee } from '@/memory/recall-logic';
 
 import {
   DOCS,
@@ -193,6 +196,8 @@ test('expect', async () => {
       if (t.said !== undefined) {
         history.push([t.q, t.said, ...(view ? [view] : [])] as Hist);
         previous = { q: t.q, a: t.said };
+        // The sheet's own last question and answer, as the app keeps them for a follow-up.
+        if (att?.kind === 'sheet') sheetPrev = { q: t.q, a: t.said };
         if (view) usedPicture = [view];
         refs = addReferent(refs, {
           kind: t.tool ?? (view ? 'photo' : 'answer'),
@@ -225,6 +230,25 @@ test('expect', async () => {
       let label = decisionLabel(d.decision);
       row.got.push(label);
       row.sorted.push(d.reply);
+      // The camera picked for a reply about the picture the chat just used: answered from that
+      // picture, as the app does (assistant.ts, chat-photo-follow.ts).
+      if (
+        d.decision.kind === 'do' &&
+        cameraPickAnswersChatPhoto(d.decision.tool, {
+          continuesChat: !!d.follow,
+          usedPicture: !!usedPicture,
+          pictureKept: !!usedPicture,
+          photoNow,
+          liveCamera: !!t.cam,
+          isolated: false,
+          asksToSee: asksToSee(question),
+        })
+      ) {
+        row.got[row.got.length - 1] = `${label}>answer (chat photo)`;
+        label = 'answer';
+      }
+      // A tool that acts was picked and did not run: the answer is told so (undo-logic.ts).
+      let pickedAction = false;
       let args: Record<string, unknown> | undefined;
       let text: string | undefined;
 
@@ -245,8 +269,16 @@ test('expect', async () => {
         );
         if (g.error) {
           row.got[row.got.length - 1] = `${label}>answer (${g.error})`;
+          pickedAction = toolByName(label.slice(3))?.kind === 'action';
           label = 'answer';
-        } else args = g.args;
+        } else {
+          args = g.args;
+          // Nobody named for a tool with a sibling for that (ToolSpec.noTarget): the sibling acts.
+          if (g.label !== label) {
+            row.got[row.got.length - 1] = `${label}>${g.label}`;
+            label = g.label;
+          }
+        }
       }
       // Online lookup off (the app's default): a lookup is answered on the phone first.
       const offlineLookup = !!t.offline && label === 'lookup';
@@ -266,6 +298,8 @@ test('expect', async () => {
         if (att?.kind === 'sheet') {
           const a = await answerSheetQuestion(question, sheets, 0, ask, NOW, sheetPrev);
           text = `${'text' in a ? a.text : ''}${'chart' in a && a.chart ? ` chart:${a.chart}` : ''}`;
+          // Why no formula worked, in the misses' log only (never scored).
+          if (a.kind === 'failed' && a.error) row.text.push(`[sheet: ${a.error}]`.slice(0, 220));
           sheetPrev = { q: t.q, a: text };
         } else if (att?.kind === 'doc') {
           const doc = DOCS[att.key];
@@ -289,7 +323,7 @@ test('expect', async () => {
           const notes = t.facts?.length ? memoryContext([], t.facts, 0, question) : '';
           const nothing = memory && !t.facts?.length ? NOTHING_KEPT : '';
           const about = label === 'do:help' ? aboutAppPart(STATE, 'both') : '';
-          const prompt = `${careNoteAt(care, 'lead')}${noActionNote(refs, Date.now() + 5, false)}${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE : ''}${careNoteAt(care, 'last', question)}${answerNotes(question)}${questionLineOf(question, NOW, !!t.heard)}`;
+          const prompt = `${careNoteAt(care, 'lead')}${noActionNote(refs, Date.now() + 5, false, pickedAction)}${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE + PHOTO_CLUES_LINE : ''}${careNoteAt(care, 'last', question)}${answerNotes(question)}${questionLineOf(question, NOW, !!t.heard)}`;
           text = await ask(
             prompt,
             sys,

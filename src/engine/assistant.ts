@@ -130,7 +130,7 @@ import { ocrPromptLine } from '@/memory/photo-text';
 import { withDistances } from '@/memory/photo-dates';
 import { photoTextOrNull } from './photo-ocr';
 import { cutOffAnswer } from './cut-off';
-import { followsChatPhoto } from './chat-photo-follow';
+import { cameraPickAnswersChatPhoto, followsChatPhoto } from './chat-photo-follow';
 import { GETTING_READY, memoryStatus } from './progress';
 import { parkedAnswerData } from './parked-data';
 import { parseLocationQuestion } from './location-logic';
@@ -2095,6 +2095,9 @@ async function answerRequest(
   // The sorter chose a plain answer (not memory, a tool or a lookup): the model may still ask
   // for a lookup when it is not sure of a fact (lookup-logic LOOKUP_HINT).
   let plainAnswer = false;
+  // The sorter picked a tool that acts, and it did not run: the answer says nothing was done
+  // (undo-logic.ts noActionNote).
+  let pickedAction = false;
   // A web question answered on the phone first (Online off): what the phone keeps is read with it,
   // as an online lookup reads it (usesMemory `lookup`).
   let lookupOnPhone = false;
@@ -2260,6 +2263,23 @@ async function answerRequest(
     // code in front of the camera ("what's in barcode 3017624010701?" asked to point the camera:
     // Pixel 5, 15 Dec). The code is checked (its check digit), never a word list.
     let decision = typedProductCode(sorted.decision, question, !!photoNow);
+    // The camera picked for a reply about the picture the chat just used: answered from that
+    // picture (chat-photo-follow.ts), with no camera tool run.
+    if (
+      decision.kind === 'do' &&
+      cameraPickAnswersChatPhoto(decision.tool, {
+        continuesChat: follow,
+        usedPicture: lastUsedPicture,
+        pictureKept: !!chatPicture(offRecord),
+        photoNow: !!photoNow,
+        liveCamera: liveNow(),
+        isolated: !!(opts?.routine || opts?.part),
+        asksToSee: asksToSee(question),
+      })
+    ) {
+      console.log(`[chat] ${decision.tool} for a reply about the picture just shown: answered`);
+      decision = { kind: 'answer' };
+    }
     // The tool picked is not yet checked against the message (decide.ts defer): settled here,
     // where the card waits for a tap, or before anything acts without one ([confirmNow]).
     let confirm = 'confirm' in sorted ? sorted.confirm : undefined;
@@ -2483,8 +2503,13 @@ async function answerRequest(
         // The argument step may find the request only asks whether Sidekick can do this ("Can you
         // set alarms?" sorted to alarm): the answer is then the help tool's, from the capability
         // registry (app-guide.ts), not the feature's own run.
+        // A call with nobody named comes back as its sibling (ToolSpec.noTarget: a call back).
         const call =
-          fill && !fill.error && (fill.tool === decision.tool || fill.tool === 'help')
+          fill &&
+          !fill.error &&
+          (fill.tool === decision.tool ||
+            fill.tool === 'help' ||
+            fill.tool === toolByName(decision.tool)?.noTarget)
             ? fill
             : null;
         // The check left to here (decide.ts defer) runs beside the card while it waits for a tap,
@@ -2598,6 +2623,7 @@ async function answerRequest(
       newsWanted = false;
       productWanted = false;
     }
+    pickedAction = decision.kind === 'do' && toolByName(decision.tool)?.kind === 'action';
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
@@ -2877,7 +2903,7 @@ async function answerRequest(
     (opts?.where ? `${opts.where}\n` : '') +
     careNoteAt(careKind, 'lead') +
     (toolData ? READ_ONLY_NOTE : '') +
-    (offRecord ? '' : noActionNote(referents, Date.now(), !!ranToolName)) +
+    (offRecord ? '' : noActionNote(referents, Date.now(), !!ranToolName, pickedAction)) +
     (offRecord ? OFF_RECORD_NOTE : '');
   // A camera frame answers the question: unrelated notes would only pull the model away from it
   // ("I have no information about what you saw"), so they stay out of the prompt.

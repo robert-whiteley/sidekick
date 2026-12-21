@@ -307,6 +307,12 @@ export function columnHolding(sheet: Sheet, values: string[]): string | null {
   return null;
 }
 
+/** Whether column [c] (an index) of [sheet] is a column of numbers. */
+export function isNumberColumn(sheet: Sheet, c: number): boolean {
+  const t = tableOf(sheet);
+  return c >= 0 && c < t.width && columnKind(columnValues(t, c)) === 'numbers';
+}
+
 /** The header (or letter) of [sheet]'s one column of numbers, or null when it has none or several. */
 export function onlyNumberColumn(sheet: Sheet): string | null {
   const t = tableOf(sheet);

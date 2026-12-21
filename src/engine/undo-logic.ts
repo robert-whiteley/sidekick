@@ -53,9 +53,17 @@ export function noActionNote(
   list: { kind: string; at: number }[],
   now: number,
   ranTool: boolean,
+  /**
+   * A tool that acts was picked for this request and did not run (its argument pass declined it,
+   * or it could not act): the request asked for an action, so the answer is the one place left to
+   * claim it: a call back whose pick did not run was answered with a promise to make the call, and
+   * none was made (expect bench, 20 Dec). Said then whatever the list holds.
+   */
+  pickedAction = false,
 ): string {
   if (ranTool) return '';
-  const lately = list.some((x) => isAction(x.kind) && now - x.at <= ACTION_LATELY_MS);
+  const lately =
+    pickedAction || list.some((x) => isAction(x.kind) && now - x.at <= ACTION_LATELY_MS);
   return lately
     ? 'No action on the phone was carried out for this request: a tool does that, never this answer. Do not say anything was done, set, sent or cancelled.\n'
     : '';

@@ -33,6 +33,23 @@ export function followsChatPhoto(o: {
   );
 }
 
+/** The tools that read the camera: its view now, its frames over time, the last photo taken. */
+const CAMERA_TOOLS = new Set(['look_now', 'look', 'last_photo']);
+
+/**
+ * A camera tool picked for a reply to an exchange about a picture ([followsChatPhoto]): the reply
+ * is about that picture, so the pick is answered from it and no camera tool runs. The sorter
+ * read a question about a detail of the photo just sent as a look at the camera (expect bench,
+ * 15 to 20 Dec: look_now for such follow-ups). Settled by the chat's state, never the request's
+ * words.
+ */
+export function cameraPickAnswersChatPhoto(
+  tool: string | null,
+  o: Parameters<typeof followsChatPhoto>[0],
+): boolean {
+  return !!tool && CAMERA_TOOLS.has(tool) && followsChatPhoto(o);
+}
+
 /**
  * An attachment that is only pictures (one photo, or a set of photos) stops being what the chat is
  * about once a newer photo is sent: a follow-up ("Is there a red one?") is about the newest photo,
