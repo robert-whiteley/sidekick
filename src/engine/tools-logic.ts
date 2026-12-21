@@ -684,10 +684,10 @@ export const TOOLS: ToolSpec[] = [
     args: {
       do: oneOf(['add', 'show', 'delete'], true),
       when: s(
-        'to add: e.g. in 10 minutes, at 5pm, every day at 6pm, on the 1st of every month at 9am, whenever Sam messages me, when a notification about my parcel arrives, when I get home',
+        'to add: e.g. in 10 minutes, at 5pm, every day at 6pm, on the 1st of every month at 9am, whenever Sam messages me, when a notification about my parcel arrives, when I get home (when it stops goes in until)',
       ),
       instruction: s('to add: what to do then; to delete: which routine'),
-      until: s('to add: when it stops, if said'),
+      until: s('to add: when it stops repeating, if said'),
     },
   },
   {
