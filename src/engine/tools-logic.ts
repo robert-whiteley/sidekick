@@ -1259,7 +1259,9 @@ export const TOOLS: ToolSpec[] = [
       kind: oneOf(Object.keys(PLACE_KINDS), false, 'the kind of place, if one fits'),
       name: s("the place's own name, only if one is said"),
       near: s('a town, only if one is named'),
-      when: when('the time asked about, only if one is said; empty: now'),
+      when: when(
+        'the day and time asked about (a weekday: the next one), only if said; empty: now',
+      ),
     },
   },
   {

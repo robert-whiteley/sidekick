@@ -94,6 +94,12 @@ function sunAt(pos: LatLon): (d: Date) => SunMinutes {
   };
 }
 
+function townKnown(name: string): boolean {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const loc = require('./location') as typeof import('./location');
+  return !!loc.findTown(name);
+}
+
 /** Where to look: a named town, or the phone (asking for location the usual way). */
 async function whereFor(
   near: string,
@@ -122,7 +128,14 @@ export async function findPlaces(
   now: Date,
 ): Promise<PlacesResult> {
   const kind = PLACE_KINDS[str(a.kind)] ? str(a.kind) : undefined;
-  const name = str(a.name).trim();
+  let name = str(a.name).trim();
+  let near = str(a.near).trim();
+  // A kind of place "in <town>" with the town filled as the place's name: the town is where to
+  // look (the phone's own place list says it is a town; no words are matched).
+  if (kind && name && !near && townKnown(name)) {
+    near = name;
+    name = '';
+  }
   if (!kind && !name) return { lookup: true };
   if (!onlineAllowed())
     return {
@@ -133,7 +146,7 @@ export async function findPlaces(
     return {
       text: "There's no internet right now, so I can't get that. Ask again when you're back online.",
     };
-  const where = await whereFor(str(a.near).trim(), !!name, question);
+  const where = await whereFor(near, !!name, question);
   if (!where) return { lookup: true };
   if ('text' in where) return { text: where.text };
   const from = roundPos(where.pos);

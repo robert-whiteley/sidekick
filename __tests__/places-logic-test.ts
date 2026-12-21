@@ -164,7 +164,9 @@ describe('places: reading the reply', () => {
     expect(rows).toContain('Mon 21 Dec 10:00');
     expect(rows).toContain('1. Corner Chemist, pharmacy, 330 m north, 12 High Street.');
     expect(rows).toContain('open, closes 18:00');
-    expect(rows).toContain('hours on Mon: 09:00-18:00');
+    expect(rows).toContain(
+      'by day: Mon 09:00-18:00; Tue 09:00-18:00; Wed 09:00-18:00; Thu 09:00-18:00; Fri 09:00-18:00; Sat closed; Sun closed',
+    );
     expect(rows).toContain('2. (no name on the map), pharmacy');
     expect(rows).toContain('no opening hours on the map');
     expect(rows).toContain('opening hours as written on the map: "week 1-26 Mo 09:00-10:00"');

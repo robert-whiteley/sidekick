@@ -97,6 +97,13 @@ describe('the places tool', () => {
     expect(decodeURIComponent(String(mockFetchJson.mock.calls[0][0]))).toContain('53.');
   });
 
+  it('a kind of place with the town filled as its name: the town is where to look', async () => {
+    mockFetchJson.mockResolvedValue(reply);
+    const r = await findPlaces({ kind: 'library', name: 'Leeds' }, 'library question', now);
+    expect('data' in r && r.data).toContain('around the centre of Leeds');
+    expect(decodeURIComponent(String(mockFetchJson.mock.calls[0][0]))).not.toContain('Leeds');
+  });
+
   it('a town the phone does not know, said in the question: the usual lookup', async () => {
     expect(
       await findPlaces({ kind: 'museum', near: 'Smalltown' }, 'museum in Smalltown', now),

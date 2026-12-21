@@ -17,6 +17,7 @@ import {
   parseOpeningHours,
   type EvalContext,
   type HoursState,
+  type OpeningHours,
 } from './opening-hours-logic';
 
 /** The public Overpass instance used (ADR 19). */
@@ -360,6 +361,20 @@ export type RowsInput = {
   ctx: EvalContext;
 };
 
+/** How many places get their whole week in the rows (each line is read on the phone). */
+const WEEK_ROWS = 3;
+
+/** Seven days from [from]: "Mon 09:00-18:00; Tue …; Sun closed" (days the tag can't tell left out). */
+export function weekText(h: OpeningHours, from: Date, ctx: EvalContext): string | null {
+  const out: string[] = [];
+  for (let k = 0; k < 7; k++) {
+    const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + k);
+    const day = hoursOnDay(h, d, ctx);
+    if (day) out.push(`${WD[d.getDay()]} ${day}`);
+  }
+  return out.length ? out.join('; ') : null;
+}
+
 /** The rows the model answers from. */
 export function placeRows(r: RowsInput): string {
   const where = r.town ? `around the centre of ${r.town}` : 'near the phone';
@@ -379,8 +394,14 @@ export function placeRows(r: RowsInput): string {
     else if (!p.state) hours = `opening hours as written on the map: "${raw}"`;
     else {
       const h = parseOpeningHours(raw);
-      const day = h ? hoursOnDay(h, r.at, r.ctx) : null;
-      hours = `at that time: ${stateText(p.state, r.at)}${day ? `; hours on ${WD[r.at.getDay()]}: ${day}` : ''}; as mapped: "${raw}"`;
+      // The week from the day asked about, for the first few: a question about another day is
+      // answered from it even when the time asked about was not filled in.
+      const week = h && i < WEEK_ROWS ? weekText(h, r.at, r.ctx) : null;
+      const day = h && !week ? hoursOnDay(h, r.at, r.ctx) : null;
+      hours =
+        `at that time: ${stateText(p.state, r.at)}` +
+        (week ? `; by day: ${week}` : day ? `; hours on ${WD[r.at.getDay()]}: ${day}` : '') +
+        `; as mapped: "${raw}"`;
     }
     const phone = p.tags.phone ?? p.tags['contact:phone'];
     return `${i + 1}. ${bits.join(', ')}. ${hours}.${phone ? ` Phone: ${phone}.` : ''}`;
