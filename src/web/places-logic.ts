@@ -34,7 +34,7 @@ const MAX_RESULTS = 60;
 /** Kinds of place: a box this far each way, then a wider one if the first finds nothing. */
 export const KIND_RADII_M = [2500, 12000];
 /** A named place: around a named town or the phone. */
-export const NAME_RADIUS_M = 25000;
+export const NAME_RADIUS_M = 12000;
 
 /**
  * Kinds of place the tool's argument offers (the model chooses one in any language), each with
@@ -146,7 +146,19 @@ export function nameRegex(name: string): string {
     .slice(0, 60);
 }
 
-export type PlaceAsk = { kind?: string; name?: string };
+export type PlaceAsk = {
+  kind?: string;
+  name?: string;
+  /** The question's own language when the phone can tell it (a name said in it is `name:<lang>`). */
+  lang?: string | null;
+};
+
+/** The tags a place's name is looked for in: indexed keys only, so the server answers fast. */
+export function nameKeys(lang?: string | null): string[] {
+  const keys = ['name', 'name:en', 'official_name', 'alt_name', 'brand'];
+  if (lang && /^[a-z]{2,3}$/.test(lang) && lang !== 'en') keys.splice(1, 0, `name:${lang}`);
+  return keys;
+}
 
 /** The Overpass QL for a kind of place or a name, in a box. Null when there is nothing to ask. */
 export function overpassQuery(ask: PlaceAsk, box: [number, number, number, number]): string | null {
@@ -154,12 +166,11 @@ export function overpassQuery(ask: PlaceAsk, box: [number, number, number, numbe
   const parts: string[] = [];
   const name = ask.name ? nameRegex(ask.name) : '';
   const tags = ask.kind ? PLACE_KINDS[ask.kind] : undefined;
-  // A name in any language the map holds (name, name:de, official_name, brand…).
-  const nameSel = name
-    ? `[~"^(name|name:[a-z]{2,3}|official_name|alt_name|brand)$"~"${name}",i]`
-    : '';
-  if (tags) for (const [k, v] of tags) parts.push(`nwr["${k}"="${v}"]${nameSel}(${b});`);
-  else if (name) parts.push(`nwr${nameSel}(${b});`);
+  const nameSels = name ? nameKeys(ask.lang).map((k) => `["${k}"~"${name}",i]`) : [''];
+  if (tags) {
+    for (const [k, v] of tags)
+      for (const n of nameSels) parts.push(`nwr["${k}"="${v}"]${n}(${b});`);
+  } else if (name) for (const n of nameSels) parts.push(`nwr${n}(${b});`);
   if (!parts.length) return null;
   return `[out:json][timeout:${QUERY_TIMEOUT_S}];(${parts.join('')});out tags center ${MAX_RESULTS};`;
 }
@@ -273,7 +284,17 @@ export function stateText(s: HoursState, at: Date): string {
 }
 
 function kindOf(tags: Record<string, string>): string {
-  for (const k of ['amenity', 'shop', 'tourism', 'leisure', 'healthcare', 'railway'])
+  for (const k of [
+    'amenity',
+    'shop',
+    'tourism',
+    'leisure',
+    'healthcare',
+    'office',
+    'craft',
+    'historic',
+    'railway',
+  ])
     if (tags[k]) return tags[k].replace(/_/g, ' ');
   return '';
 }
@@ -295,7 +316,12 @@ export function rankPlaces(
   at: Date,
   ctx: EvalContext,
   n = 5,
+  named = false,
 ): Found[] {
+  // Asked by name: the place itself (a museum, a shop) before what only shares its name (a bus
+  // stop, a street, a bicycle dock), and one with its hours mapped first.
+  const rank = (p: Place) =>
+    named ? (kindOf(p.tags) && !p.tags.highway ? 0 : 2) + (p.tags.opening_hours ? 0 : 1) : 0;
   const seen = new Set<string>();
   const all = places
     .filter((p) => {
@@ -310,7 +336,7 @@ export function rankPlaces(
       const h = raw ? parseOpeningHours(raw) : null;
       return { ...p, distance: distanceM(from, p.pos), state: h ? hoursAt(h, at, ctx) : null };
     })
-    .sort((a, b) => a.distance - b.distance);
+    .sort((a, b) => rank(a) - rank(b) || a.distance - b.distance);
   const top = all.slice(0, n);
   if (!top.some((p) => p.state?.open === true)) {
     const open = all.find((p) => p.state?.open === true);

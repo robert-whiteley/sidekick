@@ -37,7 +37,7 @@ const CASES: { label: string; pos: { lat: number; lon: number }; ask: PlaceAsk }
   {
     label: 'Madrid, a museum by its Spanish name',
     pos: { lat: 40.4168, lon: -3.7038 },
-    ask: { name: 'Museo del Prado' },
+    ask: { name: 'Museo del Prado', lang: 'es' },
   },
   { label: 'New York, fuel', pos: { lat: 40.758, lon: -73.9855 }, ask: { kind: 'fuel' } },
 ];
@@ -60,11 +60,19 @@ async function main() {
       });
       const ms = Date.now() - t0;
       const body = await res.text();
-      const places = res.ok ? parseOverpass(JSON.parse(body)) : null;
+      let json: unknown = null;
+      try {
+        json = JSON.parse(body);
+      } catch {
+        json = null;
+      }
+      const places = res.ok ? parseOverpass(json) : null;
       console.log(`\n${c.label}: HTTP ${res.status} in ${ms} ms, ${places?.length ?? 'no'} places`);
       if (!places) {
         failed++;
-        console.log(`  body: ${body.slice(0, 300)}`);
+        console.log(
+          `  ${res.headers.get('content-type')}: ${body.replace(/\s+/g, ' ').slice(0, 900)}`,
+        );
       } else {
         for (const p of places) {
           const oh = p.tags.opening_hours;
@@ -74,14 +82,14 @@ async function main() {
           else if (unread.length < 40) unread.push(oh);
         }
         const at = new Date();
-        const found = rankPlaces(places, c.pos, at, {}, 3);
+        const found = rankPlaces(places, c.pos, at, {}, 5, !!c.ask.name);
         console.log(placeRows({ found, from: c.pos, town: null, at, now: true, ctx: {} }));
       }
     } catch (e) {
       failed++;
       console.log(`\n${c.label}: FAILED ${String(e)}`);
     }
-    await sleep(3000);
+    await sleep(10_000);
   }
   console.log(`\nopening_hours read: ${read} of ${tags}`);
   for (const u of unread) console.log(`  not read: ${u}`);

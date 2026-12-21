@@ -13,6 +13,7 @@
 import { countryFor, holidaysIn } from '@/integrations/holidays-logic';
 import { sunTimes } from '@/integrations/sky-logic';
 import { fetchJson, isOnline } from '@/web/lookup';
+import { questionWikiLang } from '@/web/sources-logic';
 import type { EvalContext, SunMinutes } from '@/web/opening-hours-logic';
 import {
   bbox,
@@ -136,7 +137,10 @@ export async function findPlaces(
   if (!where) return { lookup: true };
   if ('text' in where) return { text: where.text };
   const from = roundPos(where.pos);
-  const ask: PlaceAsk = { ...(kind ? { kind } : {}), ...(name ? { name } : {}) };
+  const ask: PlaceAsk = {
+    ...(kind ? { kind } : {}),
+    ...(name ? { name, lang: questionWikiLang(question) } : {}),
+  };
   const radii = name ? [NAME_RADIUS_M] : KIND_RADII_M;
   let places: Place[] = [];
   for (const r of radii) {
@@ -159,7 +163,7 @@ export async function findPlaces(
     sun: sunAt(from),
     ...(where.town ? {} : { holiday: homeHolidays() }),
   };
-  const found = rankPlaces(places, from, at, ctx);
+  const found = rankPlaces(places, from, at, ctx, 5, !!name);
   console.log(`[places] ${places.length} mapped, ${found.length} given`);
   return {
     data: placeRows({

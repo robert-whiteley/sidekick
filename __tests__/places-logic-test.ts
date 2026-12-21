@@ -3,6 +3,7 @@ import {
   bbox,
   direction,
   distanceText,
+  nameKeys,
   nameRegex,
   OSM_COPYRIGHT_URL,
   OVERPASS_HOST,
@@ -51,15 +52,21 @@ describe('places: what is sent', () => {
     expect(q).toMatch(/out tags center \d+;$/);
   });
 
-  it('asks for a name in any of the map’s name tags, case-insensitive', () => {
-    const q = overpassQuery({ name: 'Museo del Prado' }, [1, 2, 3, 4])!;
-    expect(q).toContain('~"Museo del Prado",i](1,2,3,4);');
-    expect(q).toContain('name:[a-z]{2,3}');
+  it('asks for a name in the map’s name tags and the question’s language, case-insensitive', () => {
+    const q = overpassQuery({ name: 'Museo del Prado', lang: 'es' }, [1, 2, 3, 4])!;
+    expect(q).toContain('nwr["name"~"Museo del Prado",i](1,2,3,4);');
+    expect(q).toContain('nwr["name:es"~"Museo del Prado",i](1,2,3,4);');
+    expect(q).toContain('nwr["brand"~"Museo del Prado",i](1,2,3,4);');
+    // Indexed keys only: no key expression, which makes the server read every tag in the box.
+    expect(q).not.toContain('[~');
+    expect(nameKeys(null)).not.toContain('name:null');
+    expect(nameKeys('en').filter((k) => k === 'name:en')).toHaveLength(1);
+    expect(nameKeys('x"]')).toEqual(nameKeys(null));
   });
 
   it('a kind and a name together narrow the kind', () => {
     const q = overpassQuery({ kind: 'cafe', name: 'Blue Door' }, [1, 2, 3, 4])!;
-    expect(q).toContain('nwr["amenity"="cafe"][~');
+    expect(q).toContain('nwr["amenity"="cafe"]["name"~"Blue Door",i](1,2,3,4);');
   });
 
   it('nothing to ask: no query', () => {
@@ -109,6 +116,20 @@ describe('places: reading the reply', () => {
     expect(found.map((p) => p.name)).toEqual(['Near Shut', 'Mid Shut', 'Far Open']);
     expect(found[0].state?.open).toBe(false);
     expect(found[2].state?.open).toBe(true);
+  });
+
+  it('asked by name: the place itself, with its hours, before what shares its name', () => {
+    const places = [
+      place(1, 'Grand Museum', 0.001, { highway: 'bus_stop' }),
+      place(2, 'Grand Museum', 0.02, { tourism: 'museum', opening_hours: 'Mo-Su 10:00-17:00' }),
+      place(3, 'Grand Museum Shop', 0.005, { shop: 'gift' }),
+    ];
+    expect(rankPlaces(places, here, mon10, {}, 5, true).map((p) => p.id)).toEqual([
+      'node/2',
+      'node/3',
+      'node/1',
+    ]);
+    expect(rankPlaces(places, here, mon10, {}, 5).map((p) => p.id)[0]).toBe('node/1');
   });
 
   it('one shop mapped twice (a point and its building) is listed once', () => {
