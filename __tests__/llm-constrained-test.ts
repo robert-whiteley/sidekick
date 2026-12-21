@@ -52,7 +52,7 @@ const careAsk = () =>
     scratch: true,
   });
 
-test("a side pass carries its pattern; the chat's answer carries none", async () => {
+test("a check carries its pattern; the argument pass and the chat's answer carry none", async () => {
   await careAsk();
   const alarm = tools.toolByName('alarm')!;
   await llm.askLlm('Request: "wake me at 7"', null, () => {}, {
@@ -64,8 +64,7 @@ test("a side pass carries its pattern; the chat's answer carries none", async ()
   await llm.askLlm('Hello', null, () => {}, { system: 'You are Sidekick.', scratch: true });
   const [letter, fill, chat, other] = sent();
   expect(letter).toMatchObject({ constraintType: 'regex', constraint: '[A-G]' });
-  expect(fill?.constraintType).toBe('json');
-  expect(JSON.parse(fill!.constraint!).anyOf).toHaveLength(3);
+  expect(fill?.constraint).toBeUndefined();
   expect(chat?.constraint).toBeUndefined();
   expect(other?.constraint).toBeUndefined();
 });

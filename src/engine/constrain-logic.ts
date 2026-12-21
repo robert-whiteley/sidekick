@@ -1,13 +1,19 @@
 /**
  * Constrained decoding for the short side passes (LiteRT-LM's response format, LLGuidance): the
  * model can only write what the app reads. The sorter writes one of the words its prompt offers
- * (or several, with commas), a letter check one of its letters, and the argument pass one JSON
- * object of the picked tool's arguments, {"none":true} or {"help":true}.
+ * (or several, with commas), and a letter check one of its letters.
  *
- * Which pass a prompt is comes from its system prompt (and, for an argument pass whose tool line
- * is in the message, from the message), so the app (llm.ts) and the benches (bench/llm/replay.ts)
- * constrain exactly the same passes with exactly the same pattern, whoever built the prompt.
- * Anything else (the chat's answer, a lookup's pass, a split) is not constrained: null.
+ * The argument pass is not constrained. A JSON schema of the tool's arguments made more first
+ * replies valid (fill bench 539 of 594 on the first try, against about 507), but none more after
+ * the retry, and it cost the expectations bench whole arguments: LLGuidance writes an object's
+ * properties in the schema's order and only its names, so a reply the model starts in another
+ * order or with its own name for a value (which the reply's reader takes) ends early, e.g.
+ * "Turn on the torch" lost on=true (docs/retest/constrained-decoding.md).
+ *
+ * Which pass a prompt is comes from its system prompt, so the app (llm.ts) and the benches
+ * (bench/llm/replay.ts) constrain exactly the same passes with exactly the same pattern, whoever
+ * built the prompt. Anything else (the chat's answer, the argument pass, a lookup's pass, a split)
+ * is not constrained: null.
  *
  * Pure. Tested in __tests__/constrain-logic-test.ts. Measured in docs/retest/constrained-decoding.md.
  */
@@ -21,15 +27,14 @@ import {
   SORTER_HEAD,
   SORTER_WORDS,
 } from './decide-logic';
-import { type ArgSpec, ROUTER_SYSTEM, toolByName, type ToolSpec } from './tools-logic';
 
 export type Constraint = {
-  /** LiteRT-LM's ResponseFormat type: a regular expression, or a JSON schema. */
-  type: 'regex' | 'json';
-  /** The pattern or the schema (as JSON text). */
+  /** LiteRT-LM's ResponseFormat type: a regular expression (the native side also takes 'json'). */
+  type: 'regex';
+  /** The pattern. */
   value: string;
   /** Which pass it is: for the log and the bench's timing lines. */
-  kind: 'sorter' | 'letter' | 'fill';
+  kind: 'sorter' | 'letter';
 };
 
 /** The letter checks: their system prompt and the letters they may answer. */
@@ -74,58 +79,6 @@ export function sorterPattern(words: string[]): string {
   return `${alt}(?:, ${alt})*`;
 }
 
-/** One argument's schema. A choice is held to its values; text, times and dates are free text. */
-function argSchema(a: ArgSpec): Record<string, unknown> {
-  if (a.type === 'number') return { type: 'number' };
-  if (a.type === 'boolean') return { type: 'boolean' };
-  return a.values?.length ? { type: 'string', enum: a.values } : { type: 'string' };
-}
-
-/**
- * The argument pass's reply for [tool]: an object of its own arguments only (in the order of its
- * line, none required: a missing one is still asked again with the reason, fill-call.ts), or
- * {"none":true} (the tool does not fit), or {"help":true} (only asks whether it can). Number
- * ranges are not held: an out-of-range value is refused and asked again, as before.
- */
-export function fillSchema(tool: ToolSpec): Record<string, unknown> {
-  const flag = (k: string) => ({
-    type: 'object',
-    properties: { [k]: { const: true } },
-    required: [k],
-    additionalProperties: false,
-  });
-  return {
-    anyOf: [
-      {
-        type: 'object',
-        properties: Object.fromEntries(
-          Object.entries(tool.args).map(([n, a]) => [n, argSchema(a)]),
-        ),
-        additionalProperties: false,
-      },
-      flag('none'),
-      flag('help'),
-    ],
-  };
-}
-
-/**
- * The tool an argument pass is for: its line in the system prompt (fillSystem, kept per tool),
- * in the message (fillPrompt, for a tool read request first) or the retry's "Tool <name>, to"
- * (fillRetryPrompt). Null for any other pass on the router's prompt.
- */
-export function fillTool(system: string, prompt: string): ToolSpec | null {
-  const line = /(?:^|\n)Tool: ([a-z_]+)\(/;
-  const name =
-    system === ROUTER_SYSTEM
-      ? (line.exec(prompt)?.[1] ?? /(?:^|\n)Tool ([a-z_]+), to /.exec(prompt)?.[1])
-      : system.startsWith(`${ROUTER_SYSTEM}\nTool: `)
-        ? line.exec(system)?.[1]
-        : undefined;
-  const spec = name ? toolByName(name) : undefined;
-  return spec && Object.keys(spec.args).length ? spec : null;
-}
-
 /** The constraint for a side pass with [system] and [prompt], or null when it is not one. */
 export function constraintFor(system: string | undefined, prompt: string): Constraint | null {
   if (!system) return null;
@@ -135,7 +88,5 @@ export function constraintFor(system: string | undefined, prompt: string): Const
     const words = sorterWords(system, prompt);
     return words.length ? { type: 'regex', value: sorterPattern(words), kind: 'sorter' } : null;
   }
-  const tool = fillTool(system, prompt);
-  if (tool) return { type: 'json', value: JSON.stringify(fillSchema(tool)), kind: 'fill' };
   return null;
 }

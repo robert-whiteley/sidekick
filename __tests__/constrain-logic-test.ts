@@ -2,15 +2,8 @@
  * Constrained decoding (constrain-logic.ts): each side pass the app asks gets the pattern of what
  * its reader takes, built from the real prompts, and nothing else is constrained.
  */
-import Ajv from 'ajv';
 import { CARE_CHECK_SYSTEM, careCheckPrompt, parseCareCheck } from '@/engine/care-logic';
-import {
-  constraintFor,
-  fillSchema,
-  fillTool,
-  sorterPattern,
-  sorterWords,
-} from '@/engine/constrain-logic';
+import { constraintFor, sorterPattern, sorterWords } from '@/engine/constrain-logic';
 import {
   ASKED_SYSTEM,
   CARD_SYSTEM,
@@ -34,11 +27,9 @@ import {
   fillAsk,
   fillRetryPrompt,
   fillSystem,
-  parseFillReply,
   ROUTER_SYSTEM,
   toolByName,
   TOOLS,
-  validateCall,
 } from '@/engine/tools-logic';
 import { SHEET_SYSTEM } from '@/engine/sheet-query';
 
@@ -148,60 +139,17 @@ describe('the letter checks', () => {
 });
 
 describe('the argument pass', () => {
-  const ajv = new Ajv();
-
-  it("knows the tool from its kept line, the request-first prompt and the retry's", () => {
+  it('is not constrained, whichever prompt asks it', () => {
     const alarm = toolByName('alarm')!;
-    expect(fillTool(fillSystem(alarm), 'Request: "wake me at 7"')?.name).toBe('alarm');
+    expect(constraintFor(fillSystem(alarm), 'Request: "wake me at 7"')).toBeNull();
     const asked = fillAsk('Wake me at 7', NOW, alarm);
-    expect(fillTool(asked.system, asked.prompt)?.name).toBe('alarm');
+    expect(constraintFor(asked.system, asked.prompt)).toBeNull();
     const look = TOOLS.find((t) => t.requestFirst)!;
     const first = fillAsk('what did the camera see', NOW, look);
-    expect(first.system).toBe(ROUTER_SYSTEM);
-    expect(fillTool(first.system, first.prompt)?.name).toBe(look.name);
+    expect(constraintFor(first.system, first.prompt)).toBeNull();
     const retry = fillRetryPrompt('Wake me at 7', NOW, alarm, 'time missing');
-    expect(fillTool(ROUTER_SYSTEM, retry)?.name).toBe('alarm');
-  });
-
-  it('leaves the other passes on the router prompt alone', () => {
-    expect(
-      constraintFor(ROUTER_SYSTEM, 'Translate the place name "Köln" into English.'),
-    ).toBeNull();
+    expect(constraintFor(ROUTER_SYSTEM, retry)).toBeNull();
     expect(constraintFor(SHEET_SYSTEM, 'Request: "total of column B"')).toBeNull();
-  });
-
-  it("holds every tool's reply to its own arguments, and accepts none and help", () => {
-    for (const t of TOOLS.filter((x) => Object.keys(x.args).length)) {
-      const c = constraintFor(fillSystem(t), 'Request: "x"')!;
-      expect(c.kind).toBe('fill');
-      const valid = ajv.compile(JSON.parse(c.value));
-      expect(valid({ none: true })).toBe(true);
-      expect(valid({ help: true })).toBe(true);
-      expect(valid({})).toBe(true);
-      expect(valid({ not_an_argument: 1 })).toBe(false);
-      expect(valid({ none: false })).toBe(false);
-    }
-  });
-
-  it('types and choices hold, and what they allow passes the schema check', () => {
-    const alarm = toolByName('alarm')!;
-    const valid = ajv.compile(fillSchema(alarm));
-    const choice = Object.entries(alarm.args).find(([, a]) => a.values)!;
-    const ok = { [choice[0]]: choice[1].values![0] };
-    expect(valid(ok)).toBe(true);
-    expect(valid({ [choice[0]]: 'no such choice' })).toBe(false);
-    const call = parseFillReply(JSON.stringify({ ...ok, time: '07:00' }), 'alarm');
-    expect(call?.tool).toBe('alarm');
-    expect(validateCall(call!).ok).toBe(true);
-    const listening = toolByName('listening')!;
-    const on = ajv.compile(fillSchema(listening));
-    expect(on({ on: false })).toBe(true);
-    expect(on({ on: 'off' })).toBe(false);
-  });
-
-  it('is not given to a tool with no arguments (no pass is asked for it)', () => {
-    const bare = TOOLS.find((t) => !Object.keys(t.args).length);
-    if (bare) expect(constraintFor(fillSystem(bare), 'Request: "x"')).toBeNull();
   });
 });
 
