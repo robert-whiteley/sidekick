@@ -71,7 +71,17 @@ How the app keeps to Private.coffee's rules:
 
 The live check: step "Places smoke (Overpass, ADR 19)" of the same workflow
 (`scripts/open-sources/places-smoke.ts`) asks the server six questions as the app does and reads
-every `opening_hours` tag it gets back with the app's reader.
+every `opening_hours` tag it gets back with the app's reader. **Measured on 21 Dec:** at 20:49 UTC
+the first query (a museum by name in London, with the slow key expression since replaced by
+indexed name keys) answered in 9.6 s and the next five got an error page; in two later runs
+(about 21:40 and 22:30 UTC) every query got, within 0.4 s, an HTTP 200 HTML page saying
+"runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base" (the server's
+database was down). The app reads such a page as a failure and the question goes to the usual
+online lookup, so a person sees an answer either way; but the server's uptime is the feature's
+weak point. A second server would be a new host and its own policy check: `ovp.dresel.systems`
+(free, no key, four parallel queries per IP, one database per continent so the app would pick the
+path by position; its FAQ on commercial use was not found at /faq) is the candidate. **Re-run the
+smoke before release** (Actions, "Open reference sources smoke") and look at the places step.
 
 ## The opening-hours reader is our own
 
