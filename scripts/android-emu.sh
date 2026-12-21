@@ -2346,6 +2346,29 @@ case "${1:-}" in
     sleep 3
     A shell am force-stop "$PKG"
     A shell cmd connectivity airplane-mode disable
+    # Out of airplane mode the emulator is not always back on the internet: on main (video_count,
+    # 21 Dec) Wi-Fi stayed off, mobile data had no internet, every first-run download failed with
+    # "Something went wrong" and first_run waited out its 10 minutes. Wi-Fi on, then wait for the
+    # internet; once more with Wi-Fi and data switched off and on if it does not come.
+    net_up() {
+      local end=$((SECONDS + $1))
+      # A connected network Android itself has checked reaches the internet (VALIDATED), or a ping does.
+      until A shell dumpsys connectivity 2>/dev/null | grep -qE '^ *NetworkAgentInfo.*INTERNET.*[ &]VALIDATED' ||
+        A shell ping -c 1 -W 2 8.8.8.8 >/dev/null 2>&1; do
+        [ $SECONDS -ge $end ] && return 1
+        sleep 2
+      done
+    }
+    A shell svc wifi enable 2>/dev/null || true
+    if ! net_up 90; then
+      note 'no internet 90 s after airplane mode: Wi-Fi and mobile data off and on'
+      A shell svc wifi disable 2>/dev/null || true
+      A shell svc data disable 2>/dev/null || true
+      sleep 3
+      A shell svc data enable 2>/dev/null || true
+      A shell svc wifi enable 2>/dev/null || true
+      net_up 120 || note 'still no internet: the first-run downloads will fail'
+    fi
     A shell ls -ld "$EXT" || exit 1
     A shell mkdir -p "$EXT/models" "$TEST"
     # The chat model and memory search as a finished download leaves them; the rest of the
