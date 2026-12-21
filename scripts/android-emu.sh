@@ -2354,8 +2354,8 @@ case "${1:-}" in
     A shell cmd connectivity airplane-mode disable
     # Out of airplane mode the emulator is not always back on the internet: on main (video_count,
     # 21 Dec) Wi-Fi stayed off, mobile data had no internet, every first-run download failed with
-    # "Something went wrong" and first_run waited out its 10 minutes. Wait for the internet; if it
-    # does not come, Wi-Fi and data off and on, and wait once more.
+    # "Something went wrong" and first_run waited out its 10 minutes. Wi-Fi is switched on and
+    # joined to the emulator's own network (AndroidWifi), then the internet is waited for.
     # Wi-Fi is touched only once airplane mode is off: Android remembers Wi-Fi turned on in airplane
     # mode and keeps it on in the next one (wifi_apm_state), and offline_queue then never goes
     # offline. A Wi-Fi switch that raced the airplane-mode change did just that (21 Dec).
@@ -2371,14 +2371,29 @@ case "${1:-}" in
         sleep 2
       done
     }
-    if ! net_up 60; then
-      note 'no internet 60 s after airplane mode: Wi-Fi and mobile data off and on'
-      A shell svc wifi disable 2>/dev/null || true
+    wifi_on() {
+      local end=$((SECONDS + 30))
+      A shell cmd wifi set-wifi-enabled enabled >/dev/null 2>&1 || A shell svc wifi enable 2>/dev/null
+      until A shell cmd wifi status 2>/dev/null | grep -q 'Wifi is enabled' || [ $SECONDS -ge $end ]; do sleep 1; done
+      A shell cmd wifi connect-network AndroidWifi open >/dev/null 2>&1 || true
+    }
+    # What the network is, in the job log, when it will not come.
+    net_state() {
+      { A shell cmd wifi status 2>/dev/null | head -4
+        A shell dumpsys connectivity 2>/dev/null | grep -E '^ *NetworkAgentInfo' | cut -c1-200
+        echo "airplane_mode_on=$(A shell settings get global airplane_mode_on | tr -d '\r')"
+      } | sed 's/^/  net: /'
+    }
+    wifi_on
+    if ! net_up 90; then
+      note 'no internet 90 s after airplane mode: Wi-Fi off and on, mobile data off and on'
+      net_state
+      A shell cmd wifi set-wifi-enabled disabled >/dev/null 2>&1
       A shell svc data disable 2>/dev/null || true
-      sleep 3
+      sleep 5
       A shell svc data enable 2>/dev/null || true
-      A shell svc wifi enable 2>/dev/null || true
-      net_up 120 || note 'still no internet: the first-run downloads will fail'
+      wifi_on
+      net_up 120 || { note 'still no internet: the first-run downloads will fail'; net_state; }
     fi
     # Airplane mode in the flows must take Wi-Fi down with it, whatever was remembered.
     A shell settings put secure wifi_apm_state 0 2>/dev/null || true
