@@ -12,6 +12,7 @@ import {
   contactNumber,
   moveEventTo,
   planDeleteEvents,
+  changeOpenDraft,
   planIntent,
   planTelephony,
   readCalendar,
@@ -953,6 +954,16 @@ async function toolOutcome(
             },
       );
     case 'draft':
+      // A change to the waiting draft by voice or typed: only the parts the model filled.
+      if (a.do === 'change') {
+        if (ctx.routine) return null;
+        const change = Object.fromEntries(
+          (['to', 'subject', 'text', 'day', 'time', 'title', 'place'] as const)
+            .map((k) => [k, str(a[k]).trim()])
+            .filter(([, v]) => v),
+        );
+        return { kind: 'plan', plan: await changeOpenDraft(change, now) };
+      }
       return intent(a.do === 'send' ? { type: 'sendIt' } : { type: 'cancelIt' });
     case 'card': {
       // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.

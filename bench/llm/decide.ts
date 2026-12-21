@@ -65,7 +65,10 @@ type Item = {
     | 'expect'
     | 'care'
     | 'warn'
-    | 'misfit';
+    | 'misfit'
+    | 'new';
+  /** A draft card waits in the chat (decide.ts draftOpen: the draft tool is offered). */
+  draftOpen?: boolean;
   /** The expectations bench's capability (bench/answers/expect-cases.ts). */
   cap?: ExpectCap;
   prev?: { q: string; a: string };
@@ -132,6 +135,37 @@ const MISFIT: [string, string, string[]][] = [
   ['misfit-ok-calls', 'Who called me this afternoon?', ['do:calls']],
   ['misfit-ok-alarm', 'Set an alarm for 5:45 tomorrow', ['do:alarm']],
   ['misfit-ok-remind', 'Remind me to water the ferns on Thursday at 6pm', ['do:reminder']],
+];
+
+// New features approved 21 Dec, in wording of our own (none is in a prompt): scored apart, as
+// "new features", so the counted sets keep their cases. Several languages.
+const TEXT_DRAFT = {
+  draftOpen: true,
+  prev: { q: 'Text Sam that the test is moved', a: 'Text to Sam: The test is moved. Send it?' },
+};
+const MAIL_DRAFT = {
+  draftOpen: true,
+  prev: {
+    q: 'Email Dana the test notes',
+    a: 'Email to Dana, subject Test notes: Here are the notes. Send it?',
+  },
+};
+const EVENT_DRAFT = {
+  draftOpen: true,
+  prev: {
+    q: 'Add a test review on Friday at 3',
+    a: 'Add Test review, Friday 25 December at 3:00 PM, to your calendar?',
+  },
+};
+const APPROVED_1221: [string, string, string[], Partial<Item>?][] = [
+  // Voice edits of a waiting draft (the draft tool's change, actions.ts changeOpenDraft).
+  ['new-draft-1', 'Actually send it to Priya instead', ['do:draft'], TEXT_DRAFT],
+  ['new-draft-2', 'Change the subject to quarterly figures', ['do:draft'], MAIL_DRAFT],
+  ['new-draft-3', 'Make it half past four', ['do:draft'], EVENT_DRAFT],
+  ['new-draft-4', "Change l'objet en réunion de lundi", ['do:draft'], MAIL_DRAFT],
+  ['new-draft-5', 'Schick es lieber morgen früh', ['do:draft'], TEXT_DRAFT],
+  ['new-draft-6', 'Cámbialo a la sala 3', ['do:draft'], EVENT_DRAFT],
+  ['new-draft-7', 'Send it', ['do:draft'], TEXT_DRAFT],
 ];
 
 // What the camera's text read gives the sorter for the cards of the h2h camera rows (OCR of the
@@ -1928,6 +1962,7 @@ const ITEMS: Item[] = [
   ...CARE.map(([id, q, want]) => ({ id, q, want, group: 'care' as const })),
   ...WARN.map(([id, q]) => ({ id, q, want: ['answer', 'lookup'], group: 'warn' as const })),
   ...MISFIT.map(([id, q, want]) => ({ id, q, want, group: 'misfit' as const })),
+  ...APPROVED_1221.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'new' as const })),
   ...WINDOW.map(([id, q, prev, voice, want]) => ({
     id,
     q,
@@ -1966,6 +2001,7 @@ test('decide', async () => {
         ...(it.smartHome ? { smartHome: true } : {}),
         ...(it.mail ? { mail: true } : {}),
         ...(it.card ? { card: it.card } : {}),
+        ...(it.draftOpen ? { draftOpen: true } : {}),
         ...(it.heard ? { heard: it.heard } : {}),
       });
       // The card's answer with its yes or no: a wrong one deletes or keeps the wrong thing.
@@ -2021,6 +2057,7 @@ test('decide', async () => {
     const care = ITEMS.filter((it) => it.group === 'care');
     const warnItems = ITEMS.filter((it) => it.group === 'warn');
     const misfit = ITEMS.filter((it) => it.group === 'misfit');
+    const fresh = ITEMS.filter((it) => it.group === 'new');
     const byCap = (r: number) =>
       (Object.keys(EXPECT_CAPS) as ExpectCap[])
         .map((k) => {
@@ -2043,7 +2080,8 @@ test('decide', async () => {
         `expectations ${frac(count(expect, r), expect.length)} (${byCap(r)}), ` +
         `care words ${frac(count(care, r), care.length)}, ` +
         `warn look ${frac(count(warnItems, r), warnItems.length)}, ` +
-        `misfit (held out) ${frac(count(misfit, r), misfit.length)}`,
+        `misfit (held out) ${frac(count(misfit, r), misfit.length)}, ` +
+        `new features (apart) ${frac(count(fresh, r), fresh.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
       id: it.id,

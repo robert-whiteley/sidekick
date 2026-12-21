@@ -751,7 +751,47 @@ const CAN: [string, string][] = [
   ['links', 'Can you find me restaurants?'],
 ];
 
+/**
+ * New tools and arguments (features approved 21 Dec), in wording of our own: scored apart, so the
+ * counted line above keeps its cases. Several languages.
+ */
+const TEXT_DRAFT: Previous = {
+  q: 'Text Sam that the test is moved',
+  a: 'Text to Sam: The test is moved. Send it?',
+};
+const MAIL_DRAFT: Previous = {
+  q: 'Email Dana the test notes',
+  a: 'Email to Dana, subject Test notes: Here are the notes. Send it?',
+};
+const EVENT_DRAFT: Previous = {
+  q: 'Add a test review on Friday at 3',
+  a: 'Add Test review, Friday 25 December at 3:00 PM, to your calendar?',
+};
+const said = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
+const NEW_FEATURES: [string, string, Record<string, unknown>?, Previous?][] = [
+  // Voice edits of a waiting draft: change, with only the parts said.
+  ['draft', 'Actually send it to Priya instead', { do: 'change', to: /priya/i }, TEXT_DRAFT],
+  [
+    'draft',
+    'Change the subject to quarterly figures',
+    { do: 'change', subject: /quarterly figures/i },
+    MAIL_DRAFT,
+  ],
+  ['draft', 'Make it half past four', { do: 'change', time: said }, EVENT_DRAFT],
+  [
+    'draft',
+    "Change l'objet en réunion de lundi",
+    { do: 'change', subject: /r[ée]union/i },
+    MAIL_DRAFT,
+  ],
+  ['draft', 'Schick es lieber morgen früh', { do: 'change', day: said }, TEXT_DRAFT],
+  ['draft', 'Cámbialo a la sala 3', { do: 'change', place: /3/ }, EVENT_DRAFT],
+  ['draft', 'Send it', { do: 'send' }, TEXT_DRAFT],
+];
+
 type Item = {
+  /** Scored apart from the counted line (NEW_FEATURES). */
+  apart?: boolean;
   id: string;
   q: string;
   spec: ToolSpec;
@@ -783,13 +823,16 @@ function items(): Item[] {
       if (w.startsWith('do:')) add(`${c.id}:${w.slice(3)}`, c.q, w.slice(3));
   EXTRA.forEach(([t, q, want, previous], i) => add(`x${i}:${t}`, q, t, want, previous));
   CAN.forEach(([t, q], i) => add(`can${i}:${t}`, q, t, undefined, undefined, true));
-  return out;
+  const counted = out.length;
+  NEW_FEATURES.forEach(([t, q, want, previous], i) => add(`new${i}:${t}`, q, t, want, previous));
+  return out.map((it, i) => (i >= counted ? { ...it, apart: true } : it));
 }
 
 test('fill', async () => {
   const rp = new Replay();
   const now = new Date(2026, 10, 28, 10, 0);
   const rows: {
+    apart?: boolean;
     id: string;
     q: string;
     first: string;
@@ -857,6 +900,7 @@ test('fill', async () => {
         error: `${off[0]} is not ${typeof off[1] === 'function' ? 'what the check wants' : String(off[1])}`,
       };
     rows.push({
+      ...(it.apart ? { apart: true } : {}),
       id: it.id,
       q: it.q,
       first,
@@ -866,10 +910,13 @@ test('fill', async () => {
       reply: r.reply.trim().slice(0, 200),
     });
   }
+  const counted = rows.filter((r) => !r.apart);
+  const apart = rows.filter((r) => r.apart);
   rp.finish(() => ({
     line:
-      `fill: ${frac(rows.filter((r) => !r.error).length, rows.length)} right after the retry, ` +
-      `${rows.filter((r) => !r.first).length} on the first try`,
+      `fill: ${frac(counted.filter((r) => !r.error).length, counted.length)} right after the retry, ` +
+      `${counted.filter((r) => !r.first).length} on the first try; ` +
+      `new features (apart) ${frac(apart.filter((r) => !r.error).length, apart.length)}`,
     result: { wrong: rows.filter((r) => r.error), rows },
   }));
 });

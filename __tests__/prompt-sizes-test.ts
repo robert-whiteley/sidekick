@@ -98,8 +98,9 @@ const BUDGETS: Budget[] = [
     // 14 Dec (routing classes): +about 420 characters over main with the receipts and mail lines: lookup not for facts that stay the same, four examples (a catch-up on what came in, a briefing before a meeting, a public holiday abroad, a trigger), sharper recap, missed, holidays, routine, media and calendar lines, recipes in the links line; bench in docs/BENCH.md "Routing classes, 14 Dec".
     // 13 Dec (code sandbox): +290 characters over main: the run_js tool line, and calculate saying it is for one sum (the sorter picked calculate for primes, sequences and lists in the first bench; decide 216/252 after, docs/BENCH.md "Offline packs and code sandbox"); the plan pass +70, the rare-state lines unchanged.
     // 14 Dec (receipts to rows, mail): +219 characters: the receipt_rows and mailbox tool lines (offered only with a photo or a connected mailbox, so not in the kept prompt); docs/BENCH.md "Receipts, mail and notification triggers, 14 Dec".
-    chars: 16350,
-    date: '2026-12-14',
+    // 21 Dec (voice edits of drafts): the draft tool's line names a change (its person, subject, words, day, time or place; a rare state, read with the request only while a draft waits); docs/BENCH.md "Voice edits of drafts, 21 Dec".
+    chars: 16390,
+    date: '2026-12-21',
     why:
       '12,684 characters (12,439 before remember, notes, texts and missed said how to tell a stated fact from a note and a question to look up in texts, 7 Dec): 12,439 characters (12,325 before the birthdays line named days until one and the date line sent a person’s birthday to birthdays, 7 Dec; texts and notifications took an `about`): 11,574 characters (11,531 before the listening line took in live captions, 6 Dec; 11,458 before phone_setting named the ringer, auto-rotate, the screen timeout and turning Bluetooth or Wi-Fi on or off, 5 Dec; 11,410 before the example of asking whether a switch is on, 5 Dec; 11,320 before phone_info and phone_setting said which reads and which changes, 5 Dec; 11,176 before the phone_info line named the phone’s state it reads: memory, Bluetooth, Wi-Fi and other switches, volume, brightness, model and system version, installed apps, 5 Dec; 11,086 before the help line named Sidekick’s own state: version, updates, what’s new, models, storage and memory use, permissions, 5 Dec; 10,983 before the card line, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
       'that it does not exist, with an example of a weekday question; 10,685 before date and timer said what they do, add days and cancel, ' +
@@ -154,8 +155,9 @@ const BUDGETS: Budget[] = [
     ),
     // 10 Dec (agent quality): +17 characters: lens_search also covers the place a photo shows; bench in docs/BENCH.md "Agent quality, 10 Dec".
     // 14 Dec (receipts to rows, mail): +298 characters: the receipt_rows and mailbox lines are read only with a photo or a connected mailbox; docs/BENCH.md "Receipts, mail and notification triggers, 14 Dec".
-    chars: 1130,
-    date: '2026-12-10',
+    // 21 Dec (voice edits of drafts): the draft tool's line names a change (its person, subject, words, day, time or place; a rare state, read with the request only while a draft waits); docs/BENCH.md "Voice edits of drafts, 21 Dec".
+    chars: 1150,
+    date: '2026-12-21',
     why:
       '465 characters (a photo and a draft at once; a draft alone adds about 70, a photo about ' +
       '370). Read with that request only. On 6 Dec lens_search is the third rare tool, read only with a photo: 648 characters with a photo and a draft (+170 for lens_search); bench in docs/BENCH.md.',
