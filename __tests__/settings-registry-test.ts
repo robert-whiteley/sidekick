@@ -96,6 +96,7 @@ describe('every setting is in the registry', () => {
     setSwitch: 'prefs',
     connectGoogle: 'prefs',
     connectGoogleResult: 'prefs',
+    forgetGoogle: 'prefs',
     setChatChoice: 'ai_model',
     // Read the screen text (ADR 15): consent and its switches live on their own page, outside the
     // registry on purpose, so no voice command, routine or agent can give or widen the consent.

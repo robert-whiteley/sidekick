@@ -27,6 +27,14 @@ jobs:
           printf '%s' "$KEY" > "$RUNNER_TEMP/key.json"
           GOOGLE_SERVICE_ACCOUNT_KEY_PATH="$RUNNER_TEMP/key.json" node scripts/play-apk.mjs "$CODE" "sidekick-$CODE.apk"
           rm -f "$RUNNER_TEMP/key.json"
+      - name: Play app-signing key of this APK (for the Google OAuth client)
+        env:
+          CODE: ${{ inputs.version_code }}
+        run: |
+          # The SHA-1 Google sign-in needs on the Android OAuth client for Play-installed copies
+          # (docs/OWNER-GOOGLE-SIGNIN.md, Step 3 line A). Printing it must never stop the job.
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "sidekick-$CODE.apk" \
+            | grep -E 'DN|SHA-1' || echo "signing key not readable"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sidekick-${{ inputs.version_code }}

@@ -8,6 +8,7 @@ import {
   runAction,
 } from '../src/engine/actions';
 import { rememberFound } from '../src/engine/found-item';
+import { Platform } from 'react-native';
 import { setIntegrationsNative } from '../src/integrations/native';
 import { setPrefsStore, setSwitch } from '../src/integrations/prefs';
 import { requestForDraft } from '../src/engine/approval-logic';
@@ -283,6 +284,9 @@ describe('a message with a photo', () => {
 });
 
 describe('an email with files', () => {
+  // Gmail through Android's Authorization API (the native module mocked above).
+  beforeEach(() => jest.replaceProperty(Platform, 'OS', 'android'));
+  afterEach(() => jest.restoreAllMocks());
   const mail = () =>
     draftOf({
       type: 'email',

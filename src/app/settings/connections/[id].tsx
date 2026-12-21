@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { readDeviceProfile } from '@/engine/device-profile';
-import { connectGoogleResult } from '@/integrations/google';
+import { connectGoogleResult, forgetGoogle, googleAvailable } from '@/integrations/google';
 import { isOn, onPrefsChange, setSwitch } from '@/integrations/prefs';
 import { integration } from '@/integrations/registry';
 import { integrationAvailability } from '@/features/settings/connections-logic';
@@ -32,7 +32,7 @@ export default function ConnectionSettings() {
     );
   }
   const profile = readDeviceProfile();
-  const a = integrationAvailability(item, profile);
+  const a = integrationAvailability(item, profile, googleAvailable());
   const needs = profile.platform === 'ios' ? (item.needsIphone ?? item.needs) : item.needs;
   return (
     <Page title={item.name}>
@@ -69,7 +69,11 @@ export default function ConnectionSettings() {
                     void connectGoogleResult(item.google).then((r) =>
                       setProblem(r.ok ? null : r.why),
                     );
-                  } else setSwitch(item.id, sw.id, v);
+                  } else {
+                    setSwitch(item.id, sw.id, v);
+                    // Off: the saved sign-in for that access is removed (iPhone keeps one).
+                    if (!v && item.google) void forgetGoogle(item.google);
+                  }
                 }}
               />
             ))}

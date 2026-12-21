@@ -54,11 +54,15 @@ describe('contacts', () => {
 
 describe('gmail', () => {
   it('only when a client id is configured', () => {
-    expect(gmailConfigured({})).toBe(false);
-    expect(gmailConfigured({ gmail: { androidClientId: '' } })).toBe(false);
-    expect(gmailConfigured({ gmail: { androidClientId: 'x.apps.googleusercontent.com' } })).toBe(
-      true,
-    );
+    expect(gmailConfigured({}, 'android')).toBe(false);
+    expect(gmailConfigured({ gmail: { androidClientId: '' } }, 'android')).toBe(false);
+    expect(
+      gmailConfigured({ gmail: { androidClientId: 'x.apps.googleusercontent.com' } }, 'android'),
+    ).toBe(true);
+    // iPhone needs its own client: the Android one does not sign in there.
+    expect(
+      gmailConfigured({ gmail: { androidClientId: 'x.apps.googleusercontent.com' } }, 'ios'),
+    ).toBe(false);
   });
   it('base64 matches known vectors', () => {
     const bytes = (s: string) => [...s].map((c) => c.charCodeAt(0));

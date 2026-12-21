@@ -18,6 +18,7 @@ import { AccessRow } from '@/features/settings/AccessRow';
 import { grantLabel } from '@/engine/approval-logic';
 import { AppText, TextButton } from '@/ui';
 import { t } from '@/i18n';
+import { googleAvailable } from '@/integrations/google';
 
 export default function ConnectionsSettings() {
   const [profile] = useState(() => readDeviceProfile());
@@ -91,7 +92,7 @@ export default function ConnectionsSettings() {
       <Section title="Apps Sidekick can use">
         {/* Health hides itself on Android while the build has no Health Connect permissions. */}
         {INTEGRATIONS.filter((i) => i.id !== 'health' || healthOffered()).map((i) => {
-          const a = integrationAvailability(i, profile);
+          const a = integrationAvailability(i, profile, googleAvailable());
           return (
             <NavRow
               key={i.id}

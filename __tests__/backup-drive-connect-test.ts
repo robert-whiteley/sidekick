@@ -9,6 +9,7 @@ import { setSwitch } from '@/integrations/prefs';
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { Platform } from 'react-native';
 
 const mockNative: Record<string, unknown> = {};
 jest.mock('expo-file-system', () => ({}));
@@ -22,6 +23,8 @@ jest.mock('@/integrations/prefs', () => ({ setSwitch: jest.fn() }));
 
 let lines: string[] = [];
 beforeEach(() => {
+  // Drive here goes through Android's Authorization API (the native module mocked above).
+  jest.replaceProperty(Platform, 'OS', 'android');
   lines = [];
   jest.spyOn(console, 'log').mockImplementation((l: string) => void lines.push(l));
   mockNative.native = { googleAuthorize: async () => 'token' };

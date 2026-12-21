@@ -76,7 +76,7 @@ import {
   smallPicturesKeepDays,
   stillsKeepDays,
 } from './storage-monitor';
-import { connectGoogleResult } from '@/integrations/google';
+import { connectGoogleResult, forgetGoogle } from '@/integrations/google';
 import {
   addPhotoFolder,
   chooseMorePhotos,
@@ -216,6 +216,7 @@ async function applyNow(d: SettingDef, next: SettingValue, item?: string): Promi
       return r.ok ? null : r.why;
     }
     setSwitch(w.integration, w.sw, next === true);
+    if (!next && w.google) await forgetGoogle(w.google as Parameters<typeof forgetGoogle>[0]);
     return null;
   }
   if (d.store === 'settings') return applySettings(d, next);

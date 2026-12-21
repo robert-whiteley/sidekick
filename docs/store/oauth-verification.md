@@ -13,9 +13,12 @@ No **restricted** scopes (`gmail.readonly`, `gmail.modify`, full `drive`), so th
 ## Consent screen (Google Cloud Console → Google Auth Platform)
 
 - App name: Sidekick. Logo: the app icon (512 px). Support email: info@sashy.ai.
-- App home page: https://robert-whiteley.github.io/sidekick-site. Privacy policy: https://robert-whiteley.github.io/sidekick-site/privacy (same as Play). Authorised domain: sashy.ai (verify it in Google Search Console first). The home page describes the app and links to the policy.
+- App home page: https://robert-whiteley.github.io/sidekick-site. Privacy policy: https://robert-whiteley.github.io/sidekick-site/privacy (same as Play). Authorised domain: robert-whiteley.github.io (the domain the home page and policy are on; the site carries a Search Console tag). Developer contact: info@sashy.ai. The home page describes the app and links to the policy.
 - Publishing status: In production (submit for verification).
-- Android OAuth client: package `app.ondevice.sidekick` with the **Play App Signing** SHA-1 (Play Console → Test and release → App integrity), not only the upload key's SHA-1. Without it, sign-in fails in Play-installed builds. Add both fingerprints.
+- Android OAuth clients: one client per package and SHA-1 (an Android client holds one of each): `app.ondevice.sidekick` with the **Play App Signing** SHA-1 (Play Console → Test and release → App integrity), another with the upload key's SHA-1 if sideloaded EAS builds must sign in. Without the Play one, sign-in fails in Play-installed builds.
+- iPhone OAuth client: type iOS, bundle ID `app.ondevice.sidekick`, App Store ID `6838426860`, Team ID `8PBS672H8Y`; its client ID goes in `app.json` `expo.extra.google.iosClientId`.
+
+The click-by-click version, with every value to paste, is `docs/OWNER-GOOGLE-SIGNIN.md`.
 
 ## Replay and other debug builds (owner step)
 

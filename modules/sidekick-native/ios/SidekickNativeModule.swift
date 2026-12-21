@@ -485,6 +485,17 @@ public class SidekickNativeModule: Module {
     }
 
     // HealthKit, read-only (Health.swift): one permission per kind of data, asked on first use.
+    // Google sign-in (GoogleSignIn.swift): Apple's sign-in sheet on Google's page; answers with
+    // the redirect address, "" when closed.
+    AsyncFunction("googleAuthSession") { (url: String, scheme: String, promise: Promise) in
+      GoogleSignIn.shared.start(url: url, scheme: scheme) { back, error in
+        if let back = back {
+          promise.resolve(back)
+        } else {
+          promise.reject("E_GOOGLE_AUTH", error ?? "Google sign-in failed")
+        }
+      }
+    }
     // Photos and files to other people (Share.swift): each answers when its screen closes.
     Function("shareCapabilities") { () -> [String: Bool] in
       ["text": Share.canText(), "mail": Share.canMail()]
