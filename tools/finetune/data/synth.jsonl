@@ -1,0 +1,693 @@
+{"id": "syn-00000", "q": "Set an alarm for noon", "label": "do:alarm", "tool": "alarm", "args": {"time": "12:00", "do": "set"}, "kind": "fill"}
+{"id": "syn-00001", "q": "Wake me up at 9 pm", "label": "do:alarm", "tool": "alarm", "args": {"time": "21:00", "do": "set"}, "kind": "fill"}
+{"id": "syn-00002", "q": "Can you get me up at 6:30 tomorrow", "label": "do:alarm", "tool": "alarm", "args": {"time": "06:30", "do": "set"}, "kind": "fill"}
+{"id": "syn-00003", "q": "Alarm at 6:30 please", "label": "do:alarm", "tool": "alarm", "args": {"time": "06:30", "do": "set"}, "kind": "fill"}
+{"id": "syn-00004", "q": "Wake me up at 7:20", "label": "do:alarm", "tool": "alarm", "args": {"time": "07:20", "do": "set"}, "kind": "fill"}
+{"id": "syn-00005", "q": "Set an alarm for 6", "label": "do:alarm", "tool": "alarm", "args": {"time": "06:00", "do": "set"}, "kind": "fill"}
+{"id": "syn-00006", "q": "Wake me up at 7am", "label": "do:alarm", "tool": "alarm", "args": {"time": "07:00", "do": "set"}, "kind": "fill"}
+{"id": "syn-00007", "q": "I need to be up at 9 pm, set an alarm", "label": "do:alarm", "tool": "alarm", "args": {"time": "21:00", "do": "set"}, "kind": "fill"}
+{"id": "syn-00008", "q": "Set an alarm for 6:30", "label": "do:alarm", "tool": "alarm", "args": {"time": "06:30", "do": "set"}, "kind": "fill"}
+{"id": "syn-00009", "q": "Can you get me up at quarter to eight tomorrow", "label": "do:alarm", "tool": "alarm", "args": {"time": "07:45", "do": "set"}, "kind": "fill"}
+{"id": "syn-00010", "q": "Can you get me up at 7am tomorrow", "label": "do:alarm", "tool": "alarm", "args": {"time": "07:00", "do": "set"}, "kind": "fill"}
+{"id": "syn-00011", "q": "I need to be up at 7:20, set an alarm", "label": "do:alarm", "tool": "alarm", "args": {"time": "07:20", "do": "set"}, "kind": "fill"}
+{"id": "syn-00012", "q": "Set an alarm for 7am", "label": "do:alarm", "tool": "alarm", "args": {"time": "07:00", "do": "set"}, "kind": "fill"}
+{"id": "syn-00013", "q": "Alarm at half past six please", "label": "do:alarm", "tool": "alarm", "args": {"time": "06:30", "do": "set"}, "kind": "fill"}
+{"id": "syn-00014", "q": "Set an alarm for 9 pm", "label": "do:alarm", "tool": "alarm", "args": {"time": "21:00", "do": "set"}, "kind": "fill"}
+{"id": "syn-00015", "q": "Wake me up at 6", "label": "do:alarm", "tool": "alarm", "args": {"time": "06:00", "do": "set"}, "kind": "fill"}
+{"id": "syn-00016", "q": "Alarm at 7:20 please", "label": "do:alarm", "tool": "alarm", "args": {"time": "07:20", "do": "set"}, "kind": "fill"}
+{"id": "syn-00017", "q": "Set an alarm for 7:20", "label": "do:alarm", "tool": "alarm", "args": {"time": "07:20", "do": "set"}, "kind": "fill"}
+{"id": "syn-00018", "q": "Wake me up at noon", "label": "do:alarm", "tool": "alarm", "args": {"time": "12:00", "do": "set"}, "kind": "fill"}
+{"id": "syn-00019", "q": "Can you get me up at ten past seven tomorrow", "label": "do:alarm", "tool": "alarm", "args": {"time": "07:10", "do": "set"}, "kind": "fill"}
+{"id": "syn-00020", "q": "Alarm at 9 pm please", "label": "do:alarm", "tool": "alarm", "args": {"time": "21:00", "do": "set"}, "kind": "fill"}
+{"id": "syn-00021", "q": "Alarm at ten past seven please", "label": "do:alarm", "tool": "alarm", "args": {"time": "07:10", "do": "set"}, "kind": "fill"}
+{"id": "syn-00022", "q": "Set an alarm for 5:15 in the morning", "label": "do:alarm", "tool": "alarm", "args": {"time": "05:15", "do": "set"}, "kind": "fill"}
+{"id": "syn-00023", "q": "Set an alarm for half past six", "label": "do:alarm", "tool": "alarm", "args": {"time": "06:30", "do": "set"}, "kind": "fill"}
+{"id": "syn-00024", "q": "Can you get me up at 5:15 in the morning tomorrow", "label": "do:alarm", "tool": "alarm", "args": {"time": "05:15", "do": "set"}, "kind": "fill"}
+{"id": "syn-00025", "q": "Show me my alarms", "label": "do:alarm", "tool": "alarm", "args": {"do": "show"}, "kind": "fill"}
+{"id": "syn-00026", "q": "Snooze", "label": "do:alarm", "tool": "alarm", "args": {"do": "snooze"}, "kind": "fill"}
+{"id": "syn-00027", "q": "When does my next alarm go off?", "label": "do:alarm", "tool": "alarm", "args": {"do": "next"}, "kind": "fill"}
+{"id": "syn-00028", "q": "Turn off my alarms", "label": "do:alarm", "tool": "alarm", "args": {"do": "cancel"}, "kind": "fill"}
+{"id": "syn-00029", "q": "Count down 12 minutes", "label": "do:timer", "tool": "timer", "args": {"minutes": 12}, "kind": "fill"}
+{"id": "syn-00030", "q": "Count down 5 minutes", "label": "do:timer", "tool": "timer", "args": {"minutes": 5}, "kind": "fill"}
+{"id": "syn-00031", "q": "Count down 25 minutes", "label": "do:timer", "tool": "timer", "args": {"minutes": 25}, "kind": "fill"}
+{"id": "syn-00032", "q": "Timer for 25 minutes", "label": "do:timer", "tool": "timer", "args": {"minutes": 25}, "kind": "fill"}
+{"id": "syn-00033", "q": "Timer for 5 minutes", "label": "do:timer", "tool": "timer", "args": {"minutes": 5}, "kind": "fill"}
+{"id": "syn-00034", "q": "Timer for 3 minutes", "label": "do:timer", "tool": "timer", "args": {"minutes": 3}, "kind": "fill"}
+{"id": "syn-00035", "q": "Set a 10 minute timer", "label": "do:timer", "tool": "timer", "args": {"minutes": 10}, "kind": "fill"}
+{"id": "syn-00036", "q": "Count down 20 minutes", "label": "do:timer", "tool": "timer", "args": {"minutes": 20}, "kind": "fill"}
+{"id": "syn-00037", "q": "Set a 5 minute timer", "label": "do:timer", "tool": "timer", "args": {"minutes": 5}, "kind": "fill"}
+{"id": "syn-00038", "q": "Start a 12-minute timer for the parking", "label": "do:timer", "tool": "timer", "args": {"minutes": 12, "label": "parking"}, "kind": "fill"}
+{"id": "syn-00039", "q": "Start a 12-minute timer for the laundry", "label": "do:timer", "tool": "timer", "args": {"minutes": 12, "label": "laundry"}, "kind": "fill"}
+{"id": "syn-00040", "q": "Start a 3-minute timer for the laundry", "label": "do:timer", "tool": "timer", "args": {"minutes": 3, "label": "laundry"}, "kind": "fill"}
+{"id": "syn-00041", "q": "Set a 3 minute timer", "label": "do:timer", "tool": "timer", "args": {"minutes": 3}, "kind": "fill"}
+{"id": "syn-00042", "q": "Set a 20 minute timer", "label": "do:timer", "tool": "timer", "args": {"minutes": 20}, "kind": "fill"}
+{"id": "syn-00043", "q": "Start a 45-minute timer for the pasta", "label": "do:timer", "tool": "timer", "args": {"minutes": 45, "label": "pasta"}, "kind": "fill"}
+{"id": "syn-00044", "q": "Start a 20-minute timer for the eggs", "label": "do:timer", "tool": "timer", "args": {"minutes": 20, "label": "eggs"}, "kind": "fill"}
+{"id": "syn-00045", "q": "Give me 3 minutes on a timer", "label": "do:timer", "tool": "timer", "args": {"minutes": 3}, "kind": "fill"}
+{"id": "syn-00046", "q": "Timer for 10 minutes", "label": "do:timer", "tool": "timer", "args": {"minutes": 10}, "kind": "fill"}
+{"id": "syn-00047", "q": "Count down 3 minutes", "label": "do:timer", "tool": "timer", "args": {"minutes": 3}, "kind": "fill"}
+{"id": "syn-00048", "q": "Set a 12 minute timer", "label": "do:timer", "tool": "timer", "args": {"minutes": 12}, "kind": "fill"}
+{"id": "syn-00049", "q": "Count down 45 minutes", "label": "do:timer", "tool": "timer", "args": {"minutes": 45}, "kind": "fill"}
+{"id": "syn-00050", "q": "Timer for 20 minutes", "label": "do:timer", "tool": "timer", "args": {"minutes": 20}, "kind": "fill"}
+{"id": "syn-00051", "q": "Count down 10 minutes", "label": "do:timer", "tool": "timer", "args": {"minutes": 10}, "kind": "fill"}
+{"id": "syn-00052", "q": "Set a 25 minute timer", "label": "do:timer", "tool": "timer", "args": {"minutes": 25}, "kind": "fill"}
+{"id": "syn-00053", "q": "Start a 45-minute timer for the eggs", "label": "do:timer", "tool": "timer", "args": {"minutes": 45, "label": "eggs"}, "kind": "fill"}
+{"id": "syn-00054", "q": "Don't let me forget to pay the gas bill on Friday at 3pm", "label": "do:reminder", "tool": "reminder", "args": {"what": "pay the gas bill", "when": "on Friday at 3pm"}, "kind": "fill"}
+{"id": "syn-00055", "q": "Don't let me forget to book a haircut next Monday at 10am", "label": "do:reminder", "tool": "reminder", "args": {"what": "book a haircut", "when": "next Monday at 10am"}, "kind": "fill"}
+{"id": "syn-00056", "q": "Remind me to book a haircut tonight at 8", "label": "do:reminder", "tool": "reminder", "args": {"what": "book a haircut", "when": "tonight at 8"}, "kind": "fill"}
+{"id": "syn-00057", "q": "Remind me to take my tablets tomorrow at 9", "label": "do:reminder", "tool": "reminder", "args": {"what": "take my tablets", "when": "tomorrow at 9"}, "kind": "fill"}
+{"id": "syn-00058", "q": "On Friday at 3pm, remind me to pick up the parcel", "label": "do:reminder", "tool": "reminder", "args": {"what": "pick up the parcel", "when": "on Friday at 3pm"}, "kind": "fill"}
+{"id": "syn-00059", "q": "Don't let me forget to take my tablets next Monday at 10am", "label": "do:reminder", "tool": "reminder", "args": {"what": "take my tablets", "when": "next Monday at 10am"}, "kind": "fill"}
+{"id": "syn-00060", "q": "Don't let me forget to buy milk next Monday at 10am", "label": "do:reminder", "tool": "reminder", "args": {"what": "buy milk", "when": "next Monday at 10am"}, "kind": "fill"}
+{"id": "syn-00061", "q": "Don't let me forget to book a haircut this evening at 6:30", "label": "do:reminder", "tool": "reminder", "args": {"what": "book a haircut", "when": "this evening at 6:30"}, "kind": "fill"}
+{"id": "syn-00062", "q": "Don't let me forget to water the plants this evening at 6:30", "label": "do:reminder", "tool": "reminder", "args": {"what": "water the plants", "when": "this evening at 6:30"}, "kind": "fill"}
+{"id": "syn-00063", "q": "Don't let me forget to water the plants next Monday at 10am", "label": "do:reminder", "tool": "reminder", "args": {"what": "water the plants", "when": "next Monday at 10am"}, "kind": "fill"}
+{"id": "syn-00064", "q": "Remind me to take my tablets next Monday at 10am", "label": "do:reminder", "tool": "reminder", "args": {"what": "take my tablets", "when": "next Monday at 10am"}, "kind": "fill"}
+{"id": "syn-00065", "q": "Don't let me forget to send the invoice this evening at 6:30", "label": "do:reminder", "tool": "reminder", "args": {"what": "send the invoice", "when": "this evening at 6:30"}, "kind": "fill"}
+{"id": "syn-00066", "q": "Don't let me forget to book a haircut tomorrow at 9", "label": "do:reminder", "tool": "reminder", "args": {"what": "book a haircut", "when": "tomorrow at 9"}, "kind": "fill"}
+{"id": "syn-00067", "q": "Next Monday at 10am, remind me to send the invoice", "label": "do:reminder", "tool": "reminder", "args": {"what": "send the invoice", "when": "next Monday at 10am"}, "kind": "fill"}
+{"id": "syn-00068", "q": "Remind me to water the plants on the 14th at noon", "label": "do:reminder", "tool": "reminder", "args": {"what": "water the plants", "when": "on the 14th at noon"}, "kind": "fill"}
+{"id": "syn-00069", "q": "Remind me to call the garage on Friday at 3pm", "label": "do:reminder", "tool": "reminder", "args": {"what": "call the garage", "when": "on Friday at 3pm"}, "kind": "fill"}
+{"id": "syn-00070", "q": "In two hours, remind me to call the garage", "label": "do:reminder", "tool": "reminder", "args": {"what": "call the garage", "when": "in two hours"}, "kind": "fill"}
+{"id": "syn-00071", "q": "Don't let me forget to call the garage in two hours", "label": "do:reminder", "tool": "reminder", "args": {"what": "call the garage", "when": "in two hours"}, "kind": "fill"}
+{"id": "syn-00072", "q": "On the 14th at noon, remind me to pick up the parcel", "label": "do:reminder", "tool": "reminder", "args": {"what": "pick up the parcel", "when": "on the 14th at noon"}, "kind": "fill"}
+{"id": "syn-00073", "q": "Remind me to call the garage tomorrow at 9", "label": "do:reminder", "tool": "reminder", "args": {"what": "call the garage", "when": "tomorrow at 9"}, "kind": "fill"}
+{"id": "syn-00074", "q": "Don't let me forget to water the plants in two hours", "label": "do:reminder", "tool": "reminder", "args": {"what": "water the plants", "when": "in two hours"}, "kind": "fill"}
+{"id": "syn-00075", "q": "Remind me to call the garage next Monday at 10am", "label": "do:reminder", "tool": "reminder", "args": {"what": "call the garage", "when": "next Monday at 10am"}, "kind": "fill"}
+{"id": "syn-00076", "q": "Tomorrow at 9, remind me to take my tablets", "label": "do:reminder", "tool": "reminder", "args": {"what": "take my tablets", "when": "tomorrow at 9"}, "kind": "fill"}
+{"id": "syn-00077", "q": "Don't let me forget to take my tablets tonight at 8", "label": "do:reminder", "tool": "reminder", "args": {"what": "take my tablets", "when": "tonight at 8"}, "kind": "fill"}
+{"id": "syn-00078", "q": "Don't let me forget to take my tablets this evening at 6:30", "label": "do:reminder", "tool": "reminder", "args": {"what": "take my tablets", "when": "this evening at 6:30"}, "kind": "fill"}
+{"id": "syn-00079", "q": "Don't let me forget to book a haircut tonight at 8", "label": "do:reminder", "tool": "reminder", "args": {"what": "book a haircut", "when": "tonight at 8"}, "kind": "fill"}
+{"id": "syn-00080", "q": "Remind me to send the invoice this evening at 6:30", "label": "do:reminder", "tool": "reminder", "args": {"what": "send the invoice", "when": "this evening at 6:30"}, "kind": "fill"}
+{"id": "syn-00081", "q": "On the 14th at noon, remind me to buy milk", "label": "do:reminder", "tool": "reminder", "args": {"what": "buy milk", "when": "on the 14th at noon"}, "kind": "fill"}
+{"id": "syn-00082", "q": "Don't let me forget to pick up the parcel on the 14th at noon", "label": "do:reminder", "tool": "reminder", "args": {"what": "pick up the parcel", "when": "on the 14th at noon"}, "kind": "fill"}
+{"id": "syn-00083", "q": "Don't let me forget to renew my passport next Monday at 10am", "label": "do:reminder", "tool": "reminder", "args": {"what": "renew my passport", "when": "next Monday at 10am"}, "kind": "fill"}
+{"id": "syn-00084", "q": "Remind me to call the garage in two hours", "label": "do:reminder", "tool": "reminder", "args": {"what": "call the garage", "when": "in two hours"}, "kind": "fill"}
+{"id": "syn-00085", "q": "Remind me to renew my passport in two hours", "label": "do:reminder", "tool": "reminder", "args": {"what": "renew my passport", "when": "in two hours"}, "kind": "fill"}
+{"id": "syn-00086", "q": "Remind me to pick up the parcel this evening at 6:30", "label": "do:reminder", "tool": "reminder", "args": {"what": "pick up the parcel", "when": "this evening at 6:30"}, "kind": "fill"}
+{"id": "syn-00087", "q": "Remind me to buy milk this evening at 6:30", "label": "do:reminder", "tool": "reminder", "args": {"what": "buy milk", "when": "this evening at 6:30"}, "kind": "fill"}
+{"id": "syn-00088", "q": "On Friday at 3pm, remind me to call the garage", "label": "do:reminder", "tool": "reminder", "args": {"what": "call the garage", "when": "on Friday at 3pm"}, "kind": "fill"}
+{"id": "syn-00089", "q": "Remind me to water the plants in two hours", "label": "do:reminder", "tool": "reminder", "args": {"what": "water the plants", "when": "in two hours"}, "kind": "fill"}
+{"id": "syn-00090", "q": "Don't let me forget to book a haircut on the 14th at noon", "label": "do:reminder", "tool": "reminder", "args": {"what": "book a haircut", "when": "on the 14th at noon"}, "kind": "fill"}
+{"id": "syn-00091", "q": "In two hours, remind me to renew my passport", "label": "do:reminder", "tool": "reminder", "args": {"what": "renew my passport", "when": "in two hours"}, "kind": "fill"}
+{"id": "syn-00092", "q": "Tell Nadia on WhatsApp can you grab bread on the way home", "label": "do:message", "tool": "message", "args": {"to": "Nadia", "text": "can you grab bread on the way home", "app": "whatsapp"}, "kind": "fill"}
+{"id": "syn-00093", "q": "Message Priya: running ten minutes late", "label": "do:message", "tool": "message", "args": {"to": "Priya", "text": "running ten minutes late"}, "kind": "fill"}
+{"id": "syn-00094", "q": "Text Hana running ten minutes late", "label": "do:message", "tool": "message", "args": {"to": "Hana", "text": "running ten minutes late"}, "kind": "fill"}
+{"id": "syn-00095", "q": "Send Oliver a message saying happy birthday!", "label": "do:message", "tool": "message", "args": {"to": "Oliver", "text": "happy birthday!"}, "kind": "fill"}
+{"id": "syn-00096", "q": "Message Ben: the meeting moved to 3", "label": "do:message", "tool": "message", "args": {"to": "Ben", "text": "the meeting moved to 3"}, "kind": "fill"}
+{"id": "syn-00097", "q": "Tell Dev on WhatsApp can you grab bread on the way home", "label": "do:message", "tool": "message", "args": {"to": "Dev", "text": "can you grab bread on the way home", "app": "whatsapp"}, "kind": "fill"}
+{"id": "syn-00098", "q": "Message Hana: can you grab bread on the way home", "label": "do:message", "tool": "message", "args": {"to": "Hana", "text": "can you grab bread on the way home"}, "kind": "fill"}
+{"id": "syn-00099", "q": "Text Aisha the meeting moved to 3", "label": "do:message", "tool": "message", "args": {"to": "Aisha", "text": "the meeting moved to 3"}, "kind": "fill"}
+{"id": "syn-00100", "q": "Tell Dad on WhatsApp the meeting moved to 3", "label": "do:message", "tool": "message", "args": {"to": "Dad", "text": "the meeting moved to 3", "app": "whatsapp"}, "kind": "fill"}
+{"id": "syn-00101", "q": "Send Lena a message saying thanks for dinner last night", "label": "do:message", "tool": "message", "args": {"to": "Lena", "text": "thanks for dinner last night"}, "kind": "fill"}
+{"id": "syn-00102", "q": "Send Grandma a message saying running ten minutes late", "label": "do:message", "tool": "message", "args": {"to": "Grandma", "text": "running ten minutes late"}, "kind": "fill"}
+{"id": "syn-00103", "q": "Send Keiko a message saying running ten minutes late", "label": "do:message", "tool": "message", "args": {"to": "Keiko", "text": "running ten minutes late"}, "kind": "fill"}
+{"id": "syn-00104", "q": "Tell Mum on WhatsApp can you grab bread on the way home", "label": "do:message", "tool": "message", "args": {"to": "Mum", "text": "can you grab bread on the way home", "app": "whatsapp"}, "kind": "fill"}
+{"id": "syn-00105", "q": "Send Aisha a message saying the meeting moved to 3", "label": "do:message", "tool": "message", "args": {"to": "Aisha", "text": "the meeting moved to 3"}, "kind": "fill"}
+{"id": "syn-00106", "q": "Message Tom: the meeting moved to 3", "label": "do:message", "tool": "message", "args": {"to": "Tom", "text": "the meeting moved to 3"}, "kind": "fill"}
+{"id": "syn-00107", "q": "Send Marco a message saying thanks for dinner last night", "label": "do:message", "tool": "message", "args": {"to": "Marco", "text": "thanks for dinner last night"}, "kind": "fill"}
+{"id": "syn-00108", "q": "Message Marco: thanks for dinner last night", "label": "do:message", "tool": "message", "args": {"to": "Marco", "text": "thanks for dinner last night"}, "kind": "fill"}
+{"id": "syn-00109", "q": "Tell Dev on WhatsApp the meeting moved to 3", "label": "do:message", "tool": "message", "args": {"to": "Dev", "text": "the meeting moved to 3", "app": "whatsapp"}, "kind": "fill"}
+{"id": "syn-00110", "q": "Tell Grandma on WhatsApp can you grab bread on the way home", "label": "do:message", "tool": "message", "args": {"to": "Grandma", "text": "can you grab bread on the way home", "app": "whatsapp"}, "kind": "fill"}
+{"id": "syn-00111", "q": "Tell Ravi on WhatsApp running ten minutes late", "label": "do:message", "tool": "message", "args": {"to": "Ravi", "text": "running ten minutes late", "app": "whatsapp"}, "kind": "fill"}
+{"id": "syn-00112", "q": "Message Sam: happy birthday!", "label": "do:message", "tool": "message", "args": {"to": "Sam", "text": "happy birthday!"}, "kind": "fill"}
+{"id": "syn-00113", "q": "Text Oliver thanks for dinner last night", "label": "do:message", "tool": "message", "args": {"to": "Oliver", "text": "thanks for dinner last night"}, "kind": "fill"}
+{"id": "syn-00114", "q": "Tell Dad on WhatsApp happy birthday!", "label": "do:message", "tool": "message", "args": {"to": "Dad", "text": "happy birthday!", "app": "whatsapp"}, "kind": "fill"}
+{"id": "syn-00115", "q": "Text Dev running ten minutes late", "label": "do:message", "tool": "message", "args": {"to": "Dev", "text": "running ten minutes late"}, "kind": "fill"}
+{"id": "syn-00116", "q": "Text Nadia running ten minutes late", "label": "do:message", "tool": "message", "args": {"to": "Nadia", "text": "running ten minutes late"}, "kind": "fill"}
+{"id": "syn-00117", "q": "Text Ben happy birthday!", "label": "do:message", "tool": "message", "args": {"to": "Ben", "text": "happy birthday!"}, "kind": "fill"}
+{"id": "syn-00118", "q": "Send Marco a message saying happy birthday!", "label": "do:message", "tool": "message", "args": {"to": "Marco", "text": "happy birthday!"}, "kind": "fill"}
+{"id": "syn-00119", "q": "Tell Grandma on WhatsApp thanks for dinner last night", "label": "do:message", "tool": "message", "args": {"to": "Grandma", "text": "thanks for dinner last night", "app": "whatsapp"}, "kind": "fill"}
+{"id": "syn-00120", "q": "Message Dad: can you grab bread on the way home", "label": "do:message", "tool": "message", "args": {"to": "Dad", "text": "can you grab bread on the way home"}, "kind": "fill"}
+{"id": "syn-00121", "q": "Send Priya a message saying thanks for dinner last night", "label": "do:message", "tool": "message", "args": {"to": "Priya", "text": "thanks for dinner last night"}, "kind": "fill"}
+{"id": "syn-00122", "q": "Tell Grandma on WhatsApp running ten minutes late", "label": "do:message", "tool": "message", "args": {"to": "Grandma", "text": "running ten minutes late", "app": "whatsapp"}, "kind": "fill"}
+{"id": "syn-00123", "q": "Text Sam thanks for dinner last night", "label": "do:message", "tool": "message", "args": {"to": "Sam", "text": "thanks for dinner last night"}, "kind": "fill"}
+{"id": "syn-00124", "q": "Send Ben a message saying running ten minutes late", "label": "do:message", "tool": "message", "args": {"to": "Ben", "text": "running ten minutes late"}, "kind": "fill"}
+{"id": "syn-00125", "q": "Text Lena happy birthday!", "label": "do:message", "tool": "message", "args": {"to": "Lena", "text": "happy birthday!"}, "kind": "fill"}
+{"id": "syn-00126", "q": "Tell Oliver on WhatsApp running ten minutes late", "label": "do:message", "tool": "message", "args": {"to": "Oliver", "text": "running ten minutes late", "app": "whatsapp"}, "kind": "fill"}
+{"id": "syn-00127", "q": "Tell Hana on WhatsApp the meeting moved to 3", "label": "do:message", "tool": "message", "args": {"to": "Hana", "text": "the meeting moved to 3", "app": "whatsapp"}, "kind": "fill"}
+{"id": "syn-00128", "q": "Text Freya can you grab bread on the way home", "label": "do:message", "tool": "message", "args": {"to": "Freya", "text": "can you grab bread on the way home"}, "kind": "fill"}
+{"id": "syn-00129", "q": "Send Dev a message saying thanks for dinner last night", "label": "do:message", "tool": "message", "args": {"to": "Dev", "text": "thanks for dinner last night"}, "kind": "fill"}
+{"id": "syn-00130", "q": "Tell Tom on WhatsApp can you grab bread on the way home", "label": "do:message", "tool": "message", "args": {"to": "Tom", "text": "can you grab bread on the way home", "app": "whatsapp"}, "kind": "fill"}
+{"id": "syn-00131", "q": "Email Priya that the report is attached and ready for review", "label": "do:email", "tool": "email", "args": {"to": "Priya", "body": "the report is attached and ready for review"}, "kind": "fill"}
+{"id": "syn-00132", "q": "Send an email to Keiko about the invoice saying please send the invoice for October", "label": "do:email", "tool": "email", "args": {"to": "Keiko", "body": "please send the invoice for October", "subject": "the invoice"}, "kind": "fill"}
+{"id": "syn-00133", "q": "Send an email to Dev about the report saying the report is attached and ready for review", "label": "do:email", "tool": "email", "args": {"to": "Dev", "body": "the report is attached and ready for review", "subject": "the report"}, "kind": "fill"}
+{"id": "syn-00134", "q": "Email Oliver that please send the invoice for October", "label": "do:email", "tool": "email", "args": {"to": "Oliver", "body": "please send the invoice for October"}, "kind": "fill"}
+{"id": "syn-00135", "q": "Email Ben that I can't make Friday, can we move it to Monday", "label": "do:email", "tool": "email", "args": {"to": "Ben", "body": "I can't make Friday, can we move it to Monday"}, "kind": "fill"}
+{"id": "syn-00136", "q": "Email Ben that the report is attached and ready for review", "label": "do:email", "tool": "email", "args": {"to": "Ben", "body": "the report is attached and ready for review"}, "kind": "fill"}
+{"id": "syn-00137", "q": "Email Sam that please send the invoice for October", "label": "do:email", "tool": "email", "args": {"to": "Sam", "body": "please send the invoice for October"}, "kind": "fill"}
+{"id": "syn-00138", "q": "Email Dev that I can't make Friday, can we move it to Monday", "label": "do:email", "tool": "email", "args": {"to": "Dev", "body": "I can't make Friday, can we move it to Monday"}, "kind": "fill"}
+{"id": "syn-00139", "q": "Send an email to Oliver about the report saying the report is attached and ready for review", "label": "do:email", "tool": "email", "args": {"to": "Oliver", "body": "the report is attached and ready for review", "subject": "the report"}, "kind": "fill"}
+{"id": "syn-00140", "q": "Send an email to Chloe about the invoice saying please send the invoice for October", "label": "do:email", "tool": "email", "args": {"to": "Chloe", "body": "please send the invoice for October", "subject": "the invoice"}, "kind": "fill"}
+{"id": "syn-00141", "q": "Email Nadia that I can't make Friday, can we move it to Monday", "label": "do:email", "tool": "email", "args": {"to": "Nadia", "body": "I can't make Friday, can we move it to Monday"}, "kind": "fill"}
+{"id": "syn-00142", "q": "Send an email to Aisha about Friday saying I can't make Friday, can we move it to Monday", "label": "do:email", "tool": "email", "args": {"to": "Aisha", "body": "I can't make Friday, can we move it to Monday", "subject": "Friday"}, "kind": "fill"}
+{"id": "syn-00143", "q": "Send an email to Lena about the invoice saying please send the invoice for October", "label": "do:email", "tool": "email", "args": {"to": "Lena", "body": "please send the invoice for October", "subject": "the invoice"}, "kind": "fill"}
+{"id": "syn-00144", "q": "Email Grandma that the report is attached and ready for review", "label": "do:email", "tool": "email", "args": {"to": "Grandma", "body": "the report is attached and ready for review"}, "kind": "fill"}
+{"id": "syn-00145", "q": "Send an email to Dev about the invoice saying please send the invoice for October", "label": "do:email", "tool": "email", "args": {"to": "Dev", "body": "please send the invoice for October", "subject": "the invoice"}, "kind": "fill"}
+{"id": "syn-00146", "q": "Send an email to Freya about the report saying the report is attached and ready for review", "label": "do:email", "tool": "email", "args": {"to": "Freya", "body": "the report is attached and ready for review", "subject": "the report"}, "kind": "fill"}
+{"id": "syn-00147", "q": "Email Priya that I can't make Friday, can we move it to Monday", "label": "do:email", "tool": "email", "args": {"to": "Priya", "body": "I can't make Friday, can we move it to Monday"}, "kind": "fill"}
+{"id": "syn-00148", "q": "Send an email to Marco about Friday saying I can't make Friday, can we move it to Monday", "label": "do:email", "tool": "email", "args": {"to": "Marco", "body": "I can't make Friday, can we move it to Monday", "subject": "Friday"}, "kind": "fill"}
+{"id": "syn-00149", "q": "Send an email to Sam about Friday saying I can't make Friday, can we move it to Monday", "label": "do:email", "tool": "email", "args": {"to": "Sam", "body": "I can't make Friday, can we move it to Monday", "subject": "Friday"}, "kind": "fill"}
+{"id": "syn-00150", "q": "Send an email to Ravi about the invoice saying please send the invoice for October", "label": "do:email", "tool": "email", "args": {"to": "Ravi", "body": "please send the invoice for October", "subject": "the invoice"}, "kind": "fill"}
+{"id": "syn-00151", "q": "Send an email to Nadia about the report saying the report is attached and ready for review", "label": "do:email", "tool": "email", "args": {"to": "Nadia", "body": "the report is attached and ready for review", "subject": "the report"}, "kind": "fill"}
+{"id": "syn-00152", "q": "Email Jo that I can't make Friday, can we move it to Monday", "label": "do:email", "tool": "email", "args": {"to": "Jo", "body": "I can't make Friday, can we move it to Monday"}, "kind": "fill"}
+{"id": "syn-00153", "q": "Send an email to Lena about Friday saying I can't make Friday, can we move it to Monday", "label": "do:email", "tool": "email", "args": {"to": "Lena", "body": "I can't make Friday, can we move it to Monday", "subject": "Friday"}, "kind": "fill"}
+{"id": "syn-00154", "q": "Email Dev that please send the invoice for October", "label": "do:email", "tool": "email", "args": {"to": "Dev", "body": "please send the invoice for October"}, "kind": "fill"}
+{"id": "syn-00155", "q": "Email Nadia that please send the invoice for October", "label": "do:email", "tool": "email", "args": {"to": "Nadia", "body": "please send the invoice for October"}, "kind": "fill"}
+{"id": "syn-00156", "q": "Email Lena that I can't make Friday, can we move it to Monday", "label": "do:email", "tool": "email", "args": {"to": "Lena", "body": "I can't make Friday, can we move it to Monday"}, "kind": "fill"}
+{"id": "syn-00157", "q": "Email Aisha that I can't make Friday, can we move it to Monday", "label": "do:email", "tool": "email", "args": {"to": "Aisha", "body": "I can't make Friday, can we move it to Monday"}, "kind": "fill"}
+{"id": "syn-00158", "q": "Send an email to Dad about the report saying the report is attached and ready for review", "label": "do:email", "tool": "email", "args": {"to": "Dad", "body": "the report is attached and ready for review", "subject": "the report"}, "kind": "fill"}
+{"id": "syn-00159", "q": "Email Keiko that please send the invoice for October", "label": "do:email", "tool": "email", "args": {"to": "Keiko", "body": "please send the invoice for October"}, "kind": "fill"}
+{"id": "syn-00160", "q": "Email Lena that please send the invoice for October", "label": "do:email", "tool": "email", "args": {"to": "Lena", "body": "please send the invoice for October"}, "kind": "fill"}
+{"id": "syn-00161", "q": "Send an email to Freya about Friday saying I can't make Friday, can we move it to Monday", "label": "do:email", "tool": "email", "args": {"to": "Freya", "body": "I can't make Friday, can we move it to Monday", "subject": "Friday"}, "kind": "fill"}
+{"id": "syn-00162", "q": "Send an email to Chloe about the report saying the report is attached and ready for review", "label": "do:email", "tool": "email", "args": {"to": "Chloe", "body": "the report is attached and ready for review", "subject": "the report"}, "kind": "fill"}
+{"id": "syn-00163", "q": "Email Freya that please send the invoice for October", "label": "do:email", "tool": "email", "args": {"to": "Freya", "body": "please send the invoice for October"}, "kind": "fill"}
+{"id": "syn-00164", "q": "Send an email to Priya about the invoice saying please send the invoice for October", "label": "do:email", "tool": "email", "args": {"to": "Priya", "body": "please send the invoice for October", "subject": "the invoice"}, "kind": "fill"}
+{"id": "syn-00165", "q": "Email Dev that the report is attached and ready for review", "label": "do:email", "tool": "email", "args": {"to": "Dev", "body": "the report is attached and ready for review"}, "kind": "fill"}
+{"id": "syn-00166", "q": "Email Luis that please send the invoice for October", "label": "do:email", "tool": "email", "args": {"to": "Luis", "body": "please send the invoice for October"}, "kind": "fill"}
+{"id": "syn-00167", "q": "Call Lena", "label": "do:call", "tool": "call", "args": {"to": "Lena"}, "kind": "fill"}
+{"id": "syn-00168", "q": "Ring Priya", "label": "do:call", "tool": "call", "args": {"to": "Priya"}, "kind": "fill"}
+{"id": "syn-00169", "q": "Call Mum", "label": "do:call", "tool": "call", "args": {"to": "Mum"}, "kind": "fill"}
+{"id": "syn-00170", "q": "Give Dad a call", "label": "do:call", "tool": "call", "args": {"to": "Dad"}, "kind": "fill"}
+{"id": "syn-00171", "q": "Call Hana", "label": "do:call", "tool": "call", "args": {"to": "Hana"}, "kind": "fill"}
+{"id": "syn-00172", "q": "Ring Sam", "label": "do:call", "tool": "call", "args": {"to": "Sam"}, "kind": "fill"}
+{"id": "syn-00173", "q": "Phone Chloe please", "label": "do:call", "tool": "call", "args": {"to": "Chloe"}, "kind": "fill"}
+{"id": "syn-00174", "q": "Give Sam a call", "label": "do:call", "tool": "call", "args": {"to": "Sam"}, "kind": "fill"}
+{"id": "syn-00175", "q": "Call Dev", "label": "do:call", "tool": "call", "args": {"to": "Dev"}, "kind": "fill"}
+{"id": "syn-00176", "q": "Phone Lena please", "label": "do:call", "tool": "call", "args": {"to": "Lena"}, "kind": "fill"}
+{"id": "syn-00177", "q": "Ring Nadia", "label": "do:call", "tool": "call", "args": {"to": "Nadia"}, "kind": "fill"}
+{"id": "syn-00178", "q": "Give Nadia a call", "label": "do:call", "tool": "call", "args": {"to": "Nadia"}, "kind": "fill"}
+{"id": "syn-00179", "q": "Give Chloe a call", "label": "do:call", "tool": "call", "args": {"to": "Chloe"}, "kind": "fill"}
+{"id": "syn-00180", "q": "Give Lena a call", "label": "do:call", "tool": "call", "args": {"to": "Lena"}, "kind": "fill"}
+{"id": "syn-00181", "q": "Call Keiko", "label": "do:call", "tool": "call", "args": {"to": "Keiko"}, "kind": "fill"}
+{"id": "syn-00182", "q": "Ring Freya", "label": "do:call", "tool": "call", "args": {"to": "Freya"}, "kind": "fill"}
+{"id": "syn-00183", "q": "Ring Lena", "label": "do:call", "tool": "call", "args": {"to": "Lena"}, "kind": "fill"}
+{"id": "syn-00184", "q": "Phone Ravi please", "label": "do:call", "tool": "call", "args": {"to": "Ravi"}, "kind": "fill"}
+{"id": "syn-00185", "q": "Ring Keiko", "label": "do:call", "tool": "call", "args": {"to": "Keiko"}, "kind": "fill"}
+{"id": "syn-00186", "q": "Give Priya a call", "label": "do:call", "tool": "call", "args": {"to": "Priya"}, "kind": "fill"}
+{"id": "syn-00187", "q": "Call Ben", "label": "do:call", "tool": "call", "args": {"to": "Ben"}, "kind": "fill"}
+{"id": "syn-00188", "q": "Give Jo a call", "label": "do:call", "tool": "call", "args": {"to": "Jo"}, "kind": "fill"}
+{"id": "syn-00189", "q": "Phone Keiko please", "label": "do:call", "tool": "call", "args": {"to": "Keiko"}, "kind": "fill"}
+{"id": "syn-00190", "q": "Give Oliver a call", "label": "do:call", "tool": "call", "args": {"to": "Oliver"}, "kind": "fill"}
+{"id": "syn-00191", "q": "Call Oliver", "label": "do:call", "tool": "call", "args": {"to": "Oliver"}, "kind": "fill"}
+{"id": "syn-00192", "q": "Ring Hana", "label": "do:call", "tool": "call", "args": {"to": "Hana"}, "kind": "fill"}
+{"id": "syn-00193", "q": "Call Chloe", "label": "do:call", "tool": "call", "args": {"to": "Chloe"}, "kind": "fill"}
+{"id": "syn-00194", "q": "Give Keiko a call", "label": "do:call", "tool": "call", "args": {"to": "Keiko"}, "kind": "fill"}
+{"id": "syn-00195", "q": "Give Ben a call", "label": "do:call", "tool": "call", "args": {"to": "Ben"}, "kind": "fill"}
+{"id": "syn-00196", "q": "Ring Jo", "label": "do:call", "tool": "call", "args": {"to": "Jo"}, "kind": "fill"}
+{"id": "syn-00197", "q": "Phone Aisha please", "label": "do:call", "tool": "call", "args": {"to": "Aisha"}, "kind": "fill"}
+{"id": "syn-00198", "q": "Ring Mum", "label": "do:call", "tool": "call", "args": {"to": "Mum"}, "kind": "fill"}
+{"id": "syn-00199", "q": "Phone Freya please", "label": "do:call", "tool": "call", "args": {"to": "Freya"}, "kind": "fill"}
+{"id": "syn-00200", "q": "Phone Tom please", "label": "do:call", "tool": "call", "args": {"to": "Tom"}, "kind": "fill"}
+{"id": "syn-00201", "q": "Directions to the supermarket by bus", "label": "do:navigate", "tool": "navigate", "args": {"destination": "the supermarket", "mode": "transit"}, "kind": "fill"}
+{"id": "syn-00202", "q": "Directions to Seville by bus", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Seville", "mode": "transit"}, "kind": "fill"}
+{"id": "syn-00203", "q": "Directions to the station walking", "label": "do:navigate", "tool": "navigate", "args": {"destination": "the station", "mode": "walking"}, "kind": "fill"}
+{"id": "syn-00204", "q": "Directions to the station by bus", "label": "do:navigate", "tool": "navigate", "args": {"destination": "the station", "mode": "transit"}, "kind": "fill"}
+{"id": "syn-00205", "q": "Directions to Aarhus by bus", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Aarhus", "mode": "transit"}, "kind": "fill"}
+{"id": "syn-00206", "q": "Directions to Lyon driving", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Lyon", "mode": "driving"}, "kind": "fill"}
+{"id": "syn-00207", "q": "Directions to Toulouse walking", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Toulouse", "mode": "walking"}, "kind": "fill"}
+{"id": "syn-00208", "q": "Directions to Galway driving", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Galway", "mode": "driving"}, "kind": "fill"}
+{"id": "syn-00209", "q": "Directions to the leisure centre driving", "label": "do:navigate", "tool": "navigate", "args": {"destination": "the leisure centre", "mode": "driving"}, "kind": "fill"}
+{"id": "syn-00210", "q": "Directions to the station driving", "label": "do:navigate", "tool": "navigate", "args": {"destination": "the station", "mode": "driving"}, "kind": "fill"}
+{"id": "syn-00211", "q": "Directions to Kraków by bus", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Kraków", "mode": "transit"}, "kind": "fill"}
+{"id": "syn-00212", "q": "Directions to the leisure centre walking", "label": "do:navigate", "tool": "navigate", "args": {"destination": "the leisure centre", "mode": "walking"}, "kind": "fill"}
+{"id": "syn-00213", "q": "How do I get to Cork? Start directions", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Cork"}, "kind": "fill"}
+{"id": "syn-00214", "q": "Directions to Porto driving", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Porto", "mode": "driving"}, "kind": "fill"}
+{"id": "syn-00215", "q": "Navigate to Osaka", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Osaka"}, "kind": "fill"}
+{"id": "syn-00216", "q": "Directions to Lyon by bike", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Lyon", "mode": "cycling"}, "kind": "fill"}
+{"id": "syn-00217", "q": "Directions to the nearest pharmacy driving", "label": "do:navigate", "tool": "navigate", "args": {"destination": "the nearest pharmacy", "mode": "driving"}, "kind": "fill"}
+{"id": "syn-00218", "q": "Directions to the library driving", "label": "do:navigate", "tool": "navigate", "args": {"destination": "the library", "mode": "driving"}, "kind": "fill"}
+{"id": "syn-00219", "q": "How do I get to the leisure centre? Start directions", "label": "do:navigate", "tool": "navigate", "args": {"destination": "the leisure centre"}, "kind": "fill"}
+{"id": "syn-00220", "q": "Directions to Porto walking", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Porto", "mode": "walking"}, "kind": "fill"}
+{"id": "syn-00221", "q": "Directions to the supermarket driving", "label": "do:navigate", "tool": "navigate", "args": {"destination": "the supermarket", "mode": "driving"}, "kind": "fill"}
+{"id": "syn-00222", "q": "Directions to Galway by bike", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Galway", "mode": "cycling"}, "kind": "fill"}
+{"id": "syn-00223", "q": "Directions to Kraków walking", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Kraków", "mode": "walking"}, "kind": "fill"}
+{"id": "syn-00224", "q": "Directions to Osaka by bus", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Osaka", "mode": "transit"}, "kind": "fill"}
+{"id": "syn-00225", "q": "Directions to Brighton by bike", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Brighton", "mode": "cycling"}, "kind": "fill"}
+{"id": "syn-00226", "q": "Take me to the town hall", "label": "do:navigate", "tool": "navigate", "args": {"destination": "the town hall"}, "kind": "fill"}
+{"id": "syn-00227", "q": "Directions to Toulouse by bus", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Toulouse", "mode": "transit"}, "kind": "fill"}
+{"id": "syn-00228", "q": "Directions to Bergen by bike", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Bergen", "mode": "cycling"}, "kind": "fill"}
+{"id": "syn-00229", "q": "Directions to the airport driving", "label": "do:navigate", "tool": "navigate", "args": {"destination": "the airport", "mode": "driving"}, "kind": "fill"}
+{"id": "syn-00230", "q": "How do I get to Seville? Start directions", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Seville"}, "kind": "fill"}
+{"id": "syn-00231", "q": "Directions to the airport walking", "label": "do:navigate", "tool": "navigate", "args": {"destination": "the airport", "mode": "walking"}, "kind": "fill"}
+{"id": "syn-00232", "q": "Directions to Kraków driving", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Kraków", "mode": "driving"}, "kind": "fill"}
+{"id": "syn-00233", "q": "Directions to Toulouse driving", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Toulouse", "mode": "driving"}, "kind": "fill"}
+{"id": "syn-00234", "q": "Directions to Lyon walking", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Lyon", "mode": "walking"}, "kind": "fill"}
+{"id": "syn-00235", "q": "Directions to Porto by bus", "label": "do:navigate", "tool": "navigate", "args": {"destination": "Porto", "mode": "transit"}, "kind": "fill"}
+{"id": "syn-00236", "q": "Add car service on the 14th at noon to my calendar", "label": "do:event", "tool": "event", "args": {"title": "car service", "when": "on the 14th at noon"}, "kind": "fill"}
+{"id": "syn-00237", "q": "Schedule dentist on Friday at 3pm", "label": "do:event", "tool": "event", "args": {"title": "dentist", "when": "on Friday at 3pm"}, "kind": "fill"}
+{"id": "syn-00238", "q": "Put team lunch in my calendar tomorrow at 9", "label": "do:event", "tool": "event", "args": {"title": "team lunch", "when": "tomorrow at 9"}, "kind": "fill"}
+{"id": "syn-00239", "q": "Add car service this evening at 6:30 to my calendar", "label": "do:event", "tool": "event", "args": {"title": "car service", "when": "this evening at 6:30"}, "kind": "fill"}
+{"id": "syn-00240", "q": "Add car service on Friday at 3pm to my calendar", "label": "do:event", "tool": "event", "args": {"title": "car service", "when": "on Friday at 3pm"}, "kind": "fill"}
+{"id": "syn-00241", "q": "Add yoga class this evening at 6:30 to my calendar", "label": "do:event", "tool": "event", "args": {"title": "yoga class", "when": "this evening at 6:30"}, "kind": "fill"}
+{"id": "syn-00242", "q": "Schedule parents evening on Friday at 3pm", "label": "do:event", "tool": "event", "args": {"title": "parents evening", "when": "on Friday at 3pm"}, "kind": "fill"}
+{"id": "syn-00243", "q": "Put team lunch in my calendar on Friday at 3pm", "label": "do:event", "tool": "event", "args": {"title": "team lunch", "when": "on Friday at 3pm"}, "kind": "fill"}
+{"id": "syn-00244", "q": "Schedule team lunch tonight at 8", "label": "do:event", "tool": "event", "args": {"title": "team lunch", "when": "tonight at 8"}, "kind": "fill"}
+{"id": "syn-00245", "q": "Put dentist in my calendar tonight at 8", "label": "do:event", "tool": "event", "args": {"title": "dentist", "when": "tonight at 8"}, "kind": "fill"}
+{"id": "syn-00246", "q": "Schedule yoga class tonight at 8", "label": "do:event", "tool": "event", "args": {"title": "yoga class", "when": "tonight at 8"}, "kind": "fill"}
+{"id": "syn-00247", "q": "Schedule team lunch tomorrow at 9", "label": "do:event", "tool": "event", "args": {"title": "team lunch", "when": "tomorrow at 9"}, "kind": "fill"}
+{"id": "syn-00248", "q": "Add parents evening next Monday at 10am to my calendar", "label": "do:event", "tool": "event", "args": {"title": "parents evening", "when": "next Monday at 10am"}, "kind": "fill"}
+{"id": "syn-00249", "q": "Put yoga class in my calendar tonight at 8", "label": "do:event", "tool": "event", "args": {"title": "yoga class", "when": "tonight at 8"}, "kind": "fill"}
+{"id": "syn-00250", "q": "Schedule parents evening tonight at 8", "label": "do:event", "tool": "event", "args": {"title": "parents evening", "when": "tonight at 8"}, "kind": "fill"}
+{"id": "syn-00251", "q": "Schedule yoga class on Friday at 3pm", "label": "do:event", "tool": "event", "args": {"title": "yoga class", "when": "on Friday at 3pm"}, "kind": "fill"}
+{"id": "syn-00252", "q": "Schedule car service in two hours", "label": "do:event", "tool": "event", "args": {"title": "car service", "when": "in two hours"}, "kind": "fill"}
+{"id": "syn-00253", "q": "Add team lunch tomorrow at 9 to my calendar", "label": "do:event", "tool": "event", "args": {"title": "team lunch", "when": "tomorrow at 9"}, "kind": "fill"}
+{"id": "syn-00254", "q": "Add team lunch next Monday at 10am to my calendar", "label": "do:event", "tool": "event", "args": {"title": "team lunch", "when": "next Monday at 10am"}, "kind": "fill"}
+{"id": "syn-00255", "q": "Put dentist in my calendar on Friday at 3pm", "label": "do:event", "tool": "event", "args": {"title": "dentist", "when": "on Friday at 3pm"}, "kind": "fill"}
+{"id": "syn-00256", "q": "Add parents evening on the 14th at noon to my calendar", "label": "do:event", "tool": "event", "args": {"title": "parents evening", "when": "on the 14th at noon"}, "kind": "fill"}
+{"id": "syn-00257", "q": "Put car service in my calendar next Monday at 10am", "label": "do:event", "tool": "event", "args": {"title": "car service", "when": "next Monday at 10am"}, "kind": "fill"}
+{"id": "syn-00258", "q": "Schedule dentist next Monday at 10am", "label": "do:event", "tool": "event", "args": {"title": "dentist", "when": "next Monday at 10am"}, "kind": "fill"}
+{"id": "syn-00259", "q": "Put parents evening in my calendar next Monday at 10am", "label": "do:event", "tool": "event", "args": {"title": "parents evening", "when": "next Monday at 10am"}, "kind": "fill"}
+{"id": "syn-00260", "q": "Schedule team lunch in two hours", "label": "do:event", "tool": "event", "args": {"title": "team lunch", "when": "in two hours"}, "kind": "fill"}
+{"id": "syn-00261", "q": "Schedule dentist this evening at 6:30", "label": "do:event", "tool": "event", "args": {"title": "dentist", "when": "this evening at 6:30"}, "kind": "fill"}
+{"id": "syn-00262", "q": "Schedule parents evening tomorrow at 9", "label": "do:event", "tool": "event", "args": {"title": "parents evening", "when": "tomorrow at 9"}, "kind": "fill"}
+{"id": "syn-00263", "q": "Put dentist in my calendar tomorrow at 9", "label": "do:event", "tool": "event", "args": {"title": "dentist", "when": "tomorrow at 9"}, "kind": "fill"}
+{"id": "syn-00264", "q": "Put team lunch in my calendar in two hours", "label": "do:event", "tool": "event", "args": {"title": "team lunch", "when": "in two hours"}, "kind": "fill"}
+{"id": "syn-00265", "q": "Schedule yoga class in two hours", "label": "do:event", "tool": "event", "args": {"title": "yoga class", "when": "in two hours"}, "kind": "fill"}
+{"id": "syn-00266", "q": "Put parents evening in my calendar on the 14th at noon", "label": "do:event", "tool": "event", "args": {"title": "parents evening", "when": "on the 14th at noon"}, "kind": "fill"}
+{"id": "syn-00267", "q": "Add dentist tomorrow at 9 to my calendar", "label": "do:event", "tool": "event", "args": {"title": "dentist", "when": "tomorrow at 9"}, "kind": "fill"}
+{"id": "syn-00268", "q": "Put car service in my calendar in two hours", "label": "do:event", "tool": "event", "args": {"title": "car service", "when": "in two hours"}, "kind": "fill"}
+{"id": "syn-00269", "q": "Put parents evening in my calendar tonight at 8", "label": "do:event", "tool": "event", "args": {"title": "parents evening", "when": "tonight at 8"}, "kind": "fill"}
+{"id": "syn-00270", "q": "Put car service in my calendar tomorrow at 9", "label": "do:event", "tool": "event", "args": {"title": "car service", "when": "tomorrow at 9"}, "kind": "fill"}
+{"id": "syn-00271", "q": "Add car service tonight at 8 to my calendar", "label": "do:event", "tool": "event", "args": {"title": "car service", "when": "tonight at 8"}, "kind": "fill"}
+{"id": "syn-00272", "q": "Do I have anything Friday?", "label": "do:calendar", "tool": "calendar", "args": {"when": "Friday"}, "kind": "fill"}
+{"id": "syn-00273", "q": "Do I have anything tomorrow?", "label": "do:calendar", "tool": "calendar", "args": {"when": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00274", "q": "What's on my calendar next week?", "label": "do:calendar", "tool": "calendar", "args": {"when": "next week"}, "kind": "fill"}
+{"id": "syn-00275", "q": "Do I have anything today?", "label": "do:calendar", "tool": "calendar", "args": {"when": "today"}, "kind": "fill"}
+{"id": "syn-00276", "q": "What's on my calendar Friday?", "label": "do:calendar", "tool": "calendar", "args": {"when": "Friday"}, "kind": "fill"}
+{"id": "syn-00277", "q": "What's on my calendar today?", "label": "do:calendar", "tool": "calendar", "args": {"when": "today"}, "kind": "fill"}
+{"id": "syn-00278", "q": "What meetings have I got this week", "label": "do:calendar", "tool": "calendar", "args": {"when": "this week"}, "kind": "fill"}
+{"id": "syn-00279", "q": "What's on my calendar this week?", "label": "do:calendar", "tool": "calendar", "args": {"when": "this week"}, "kind": "fill"}
+{"id": "syn-00280", "q": "Do I have anything this week?", "label": "do:calendar", "tool": "calendar", "args": {"when": "this week"}, "kind": "fill"}
+{"id": "syn-00281", "q": "What meetings have I got today", "label": "do:calendar", "tool": "calendar", "args": {"when": "today"}, "kind": "fill"}
+{"id": "syn-00282", "q": "What meetings have I got Friday", "label": "do:calendar", "tool": "calendar", "args": {"when": "Friday"}, "kind": "fill"}
+{"id": "syn-00283", "q": "What's on my calendar tomorrow?", "label": "do:calendar", "tool": "calendar", "args": {"when": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00284", "q": "What meetings have I got next week", "label": "do:calendar", "tool": "calendar", "args": {"when": "next week"}, "kind": "fill"}
+{"id": "syn-00285", "q": "Play the latest episode of my history podcast", "label": "do:play", "tool": "play", "args": {"query": "the latest episode of my history podcast"}, "kind": "fill"}
+{"id": "syn-00286", "q": "I want to listen to my running playlist", "label": "do:play", "tool": "play", "args": {"query": "my running playlist"}, "kind": "fill"}
+{"id": "syn-00287", "q": "Put on something by a Brazilian samba band", "label": "do:play", "tool": "play", "args": {"query": "something by a Brazilian samba band"}, "kind": "fill"}
+{"id": "syn-00288", "q": "Put on 80s pop", "label": "do:play", "tool": "play", "args": {"query": "80s pop"}, "kind": "fill"}
+{"id": "syn-00289", "q": "Put on my running playlist", "label": "do:play", "tool": "play", "args": {"query": "my running playlist"}, "kind": "fill"}
+{"id": "syn-00290", "q": "Play lo-fi beats", "label": "do:play", "tool": "play", "args": {"query": "lo-fi beats"}, "kind": "fill"}
+{"id": "syn-00291", "q": "Play some jazz", "label": "do:play", "tool": "play", "args": {"query": "some jazz"}, "kind": "fill"}
+{"id": "syn-00292", "q": "Play my running playlist", "label": "do:play", "tool": "play", "args": {"query": "my running playlist"}, "kind": "fill"}
+{"id": "syn-00293", "q": "I want to listen to some jazz", "label": "do:play", "tool": "play", "args": {"query": "some jazz"}, "kind": "fill"}
+{"id": "syn-00294", "q": "Play 80s pop", "label": "do:play", "tool": "play", "args": {"query": "80s pop"}, "kind": "fill"}
+{"id": "syn-00295", "q": "Put on the latest episode of my history podcast", "label": "do:play", "tool": "play", "args": {"query": "the latest episode of my history podcast"}, "kind": "fill"}
+{"id": "syn-00296", "q": "Put on lo-fi beats", "label": "do:play", "tool": "play", "args": {"query": "lo-fi beats"}, "kind": "fill"}
+{"id": "syn-00297", "q": "Put on calm piano music", "label": "do:play", "tool": "play", "args": {"query": "calm piano music"}, "kind": "fill"}
+{"id": "syn-00298", "q": "I want to listen to lo-fi beats", "label": "do:play", "tool": "play", "args": {"query": "lo-fi beats"}, "kind": "fill"}
+{"id": "syn-00299", "q": "Put on some jazz", "label": "do:play", "tool": "play", "args": {"query": "some jazz"}, "kind": "fill"}
+{"id": "syn-00300", "q": "Play something by a Brazilian samba band", "label": "do:play", "tool": "play", "args": {"query": "something by a Brazilian samba band"}, "kind": "fill"}
+{"id": "syn-00301", "q": "I want to listen to something by a Brazilian samba band", "label": "do:play", "tool": "play", "args": {"query": "something by a Brazilian samba band"}, "kind": "fill"}
+{"id": "syn-00302", "q": "I want to listen to 80s pop", "label": "do:play", "tool": "play", "args": {"query": "80s pop"}, "kind": "fill"}
+{"id": "syn-00303", "q": "Resume", "label": "do:media", "tool": "media", "args": {"command": "play"}, "kind": "fill"}
+{"id": "syn-00304", "q": "Next song", "label": "do:media", "tool": "media", "args": {"command": "skip"}, "kind": "fill"}
+{"id": "syn-00305", "q": "Pause the music", "label": "do:media", "tool": "media", "args": {"command": "pause"}, "kind": "fill"}
+{"id": "syn-00306", "q": "Go back 30 seconds", "label": "do:media", "tool": "media", "args": {"command": "back", "seconds": 30}, "kind": "fill"}
+{"id": "syn-00307", "q": "What song is this?", "label": "do:media", "tool": "media", "args": {"command": "what"}, "kind": "fill"}
+{"id": "syn-00308", "q": "Skip this track", "label": "do:media", "tool": "media", "args": {"command": "skip"}, "kind": "fill"}
+{"id": "syn-00309", "q": "Jump forward a minute", "label": "do:media", "tool": "media", "args": {"command": "forward", "seconds": 60}, "kind": "fill"}
+{"id": "syn-00310", "q": "Mute the phone", "label": "do:phone_setting", "tool": "phone_setting", "args": {"setting": "volume", "change": "mute"}, "kind": "fill"}
+{"id": "syn-00311", "q": "Set brightness to 40 percent", "label": "do:phone_setting", "tool": "phone_setting", "args": {"setting": "brightness", "level": 40}, "kind": "fill"}
+{"id": "syn-00312", "q": "Flashlight off", "label": "do:phone_setting", "tool": "phone_setting", "args": {"setting": "torch", "on": false}, "kind": "fill"}
+{"id": "syn-00313", "q": "Turn on the torch", "label": "do:phone_setting", "tool": "phone_setting", "args": {"setting": "torch", "on": true}, "kind": "fill"}
+{"id": "syn-00314", "q": "Switch Wi-Fi off", "label": "do:phone_setting", "tool": "phone_setting", "args": {"setting": "wifi", "on": false}, "kind": "fill"}
+{"id": "syn-00315", "q": "Turn on do not disturb", "label": "do:phone_setting", "tool": "phone_setting", "args": {"setting": "dnd", "on": true}, "kind": "fill"}
+{"id": "syn-00316", "q": "Volume up", "label": "do:phone_setting", "tool": "phone_setting", "args": {"setting": "volume", "change": "up"}, "kind": "fill"}
+{"id": "syn-00317", "q": "Put the phone on vibrate", "label": "do:phone_setting", "tool": "phone_setting", "args": {"setting": "ringer", "change": "vibrate"}, "kind": "fill"}
+{"id": "syn-00318", "q": "Convert 12 inches to cm", "label": "do:convert", "tool": "convert", "args": {"amount": 12, "from": "inches", "to": "cm"}, "kind": "fill"}
+{"id": "syn-00319", "q": "How many pounds is 100 euros?", "label": "do:convert", "tool": "convert", "args": {"amount": 100, "from": "euros", "to": "pounds"}, "kind": "fill"}
+{"id": "syn-00320", "q": "70 fahrenheit in celsius", "label": "do:convert", "tool": "convert", "args": {"amount": 70, "from": "fahrenheit", "to": "celsius"}, "kind": "fill"}
+{"id": "syn-00321", "q": "200 grams in ounces", "label": "do:convert", "tool": "convert", "args": {"amount": 200, "from": "grams", "to": "ounces"}, "kind": "fill"}
+{"id": "syn-00322", "q": "Convert 6 feet to metres", "label": "do:convert", "tool": "convert", "args": {"amount": 6, "from": "feet", "to": "metres"}, "kind": "fill"}
+{"id": "syn-00323", "q": "Convert 200 grams to ounces", "label": "do:convert", "tool": "convert", "args": {"amount": 200, "from": "grams", "to": "ounces"}, "kind": "fill"}
+{"id": "syn-00324", "q": "How many metres is 6 feet?", "label": "do:convert", "tool": "convert", "args": {"amount": 6, "from": "feet", "to": "metres"}, "kind": "fill"}
+{"id": "syn-00325", "q": "How many km is 5 miles?", "label": "do:convert", "tool": "convert", "args": {"amount": 5, "from": "miles", "to": "km"}, "kind": "fill"}
+{"id": "syn-00326", "q": "Convert 70 fahrenheit to celsius", "label": "do:convert", "tool": "convert", "args": {"amount": 70, "from": "fahrenheit", "to": "celsius"}, "kind": "fill"}
+{"id": "syn-00327", "q": "Convert 5 miles to km", "label": "do:convert", "tool": "convert", "args": {"amount": 5, "from": "miles", "to": "km"}, "kind": "fill"}
+{"id": "syn-00328", "q": "12 inches in cm", "label": "do:convert", "tool": "convert", "args": {"amount": 12, "from": "inches", "to": "cm"}, "kind": "fill"}
+{"id": "syn-00329", "q": "How many grams is 3 cups of flour?", "label": "do:convert", "tool": "convert", "args": {"amount": 3, "from": "cups of flour", "to": "grams"}, "kind": "fill"}
+{"id": "syn-00330", "q": "2.5 litres in pints", "label": "do:convert", "tool": "convert", "args": {"amount": 2.5, "from": "litres", "to": "pints"}, "kind": "fill"}
+{"id": "syn-00331", "q": "Convert 2.5 litres to pints", "label": "do:convert", "tool": "convert", "args": {"amount": 2.5, "from": "litres", "to": "pints"}, "kind": "fill"}
+{"id": "syn-00332", "q": "How many cm is 12 inches?", "label": "do:convert", "tool": "convert", "args": {"amount": 12, "from": "inches", "to": "cm"}, "kind": "fill"}
+{"id": "syn-00333", "q": "6 feet in metres", "label": "do:convert", "tool": "convert", "args": {"amount": 6, "from": "feet", "to": "metres"}, "kind": "fill"}
+{"id": "syn-00334", "q": "Convert 100 euros to pounds", "label": "do:convert", "tool": "convert", "args": {"amount": 100, "from": "euros", "to": "pounds"}, "kind": "fill"}
+{"id": "syn-00335", "q": "100 euros in pounds", "label": "do:convert", "tool": "convert", "args": {"amount": 100, "from": "euros", "to": "pounds"}, "kind": "fill"}
+{"id": "syn-00336", "q": "3 cups of flour in grams", "label": "do:convert", "tool": "convert", "args": {"amount": 3, "from": "cups of flour", "to": "grams"}, "kind": "fill"}
+{"id": "syn-00337", "q": "How many pints is 2.5 litres?", "label": "do:convert", "tool": "convert", "args": {"amount": 2.5, "from": "litres", "to": "pints"}, "kind": "fill"}
+{"id": "syn-00338", "q": "What is 15% of 580?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "15%*580"}, "kind": "fill"}
+{"id": "syn-00339", "q": "Work out 63 divided by 2", "label": "do:calculate", "tool": "calculate", "args": {"expression": "63/2"}, "kind": "fill"}
+{"id": "syn-00340", "q": "What's 32 times 30 plus 3?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "32*30+3"}, "kind": "fill"}
+{"id": "syn-00341", "q": "Work out 63 divided by 7", "label": "do:calculate", "tool": "calculate", "args": {"expression": "63/7"}, "kind": "fill"}
+{"id": "syn-00342", "q": "What's 32 times 11 plus 2?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "32*11+2"}, "kind": "fill"}
+{"id": "syn-00343", "q": "What's 82 times 12 plus 8?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "82*12+8"}, "kind": "fill"}
+{"id": "syn-00344", "q": "What's 85 times 26 plus 4?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "85*26+4"}, "kind": "fill"}
+{"id": "syn-00345", "q": "What is 21% of 560?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "21%*560"}, "kind": "fill"}
+{"id": "syn-00346", "q": "Work out 33 divided by 3", "label": "do:calculate", "tool": "calculate", "args": {"expression": "33/3"}, "kind": "fill"}
+{"id": "syn-00347", "q": "What's 74 times 15 plus 6?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "74*15+6"}, "kind": "fill"}
+{"id": "syn-00348", "q": "What's 17 times 33 plus 7?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "17*33+7"}, "kind": "fill"}
+{"id": "syn-00349", "q": "What is 27% of 890?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "27%*890"}, "kind": "fill"}
+{"id": "syn-00350", "q": "What is 13% of 910?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "13%*910"}, "kind": "fill"}
+{"id": "syn-00351", "q": "What's 63 times 15 plus 9?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "63*15+9"}, "kind": "fill"}
+{"id": "syn-00352", "q": "Work out 84 divided by 2", "label": "do:calculate", "tool": "calculate", "args": {"expression": "84/2"}, "kind": "fill"}
+{"id": "syn-00353", "q": "Work out 78 divided by 8", "label": "do:calculate", "tool": "calculate", "args": {"expression": "78/8"}, "kind": "fill"}
+{"id": "syn-00354", "q": "What is 12% of 270?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "12%*270"}, "kind": "fill"}
+{"id": "syn-00355", "q": "What is 5% of 360?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "5%*360"}, "kind": "fill"}
+{"id": "syn-00356", "q": "What is 10% of 530?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "10%*530"}, "kind": "fill"}
+{"id": "syn-00357", "q": "What is 38% of 700?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "38%*700"}, "kind": "fill"}
+{"id": "syn-00358", "q": "Work out 65 divided by 5", "label": "do:calculate", "tool": "calculate", "args": {"expression": "65/5"}, "kind": "fill"}
+{"id": "syn-00359", "q": "What is 26% of 610?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "26%*610"}, "kind": "fill"}
+{"id": "syn-00360", "q": "What's 68 times 14 plus 2?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "68*14+2"}, "kind": "fill"}
+{"id": "syn-00361", "q": "What's 91 times 34 plus 9?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "91*34+9"}, "kind": "fill"}
+{"id": "syn-00362", "q": "Work out 69 divided by 4", "label": "do:calculate", "tool": "calculate", "args": {"expression": "69/4"}, "kind": "fill"}
+{"id": "syn-00363", "q": "What's 63 times 9 plus 3?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "63*9+3"}, "kind": "fill"}
+{"id": "syn-00364", "q": "What's 57 times 30 plus 7?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "57*30+7"}, "kind": "fill"}
+{"id": "syn-00365", "q": "What's 68 times 35 plus 2?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "68*35+2"}, "kind": "fill"}
+{"id": "syn-00366", "q": "What is 11% of 930?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "11%*930"}, "kind": "fill"}
+{"id": "syn-00367", "q": "What's 52 times 35 plus 3?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "52*35+3"}, "kind": "fill"}
+{"id": "syn-00368", "q": "What's 76 times 27 plus 4?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "76*27+4"}, "kind": "fill"}
+{"id": "syn-00369", "q": "What's 20 times 10 plus 5?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "20*10+5"}, "kind": "fill"}
+{"id": "syn-00370", "q": "What is 21% of 740?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "21%*740"}, "kind": "fill"}
+{"id": "syn-00371", "q": "What is 7% of 400?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "7%*400"}, "kind": "fill"}
+{"id": "syn-00372", "q": "What is 13% of 440?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "13%*440"}, "kind": "fill"}
+{"id": "syn-00373", "q": "Work out 47 divided by 4", "label": "do:calculate", "tool": "calculate", "args": {"expression": "47/4"}, "kind": "fill"}
+{"id": "syn-00374", "q": "What is 33% of 760?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "33%*760"}, "kind": "fill"}
+{"id": "syn-00375", "q": "Work out 45 divided by 5", "label": "do:calculate", "tool": "calculate", "args": {"expression": "45/5"}, "kind": "fill"}
+{"id": "syn-00376", "q": "What's 59 times 5 plus 5?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "59*5+5"}, "kind": "fill"}
+{"id": "syn-00377", "q": "What is 13% of 630?", "label": "do:calculate", "tool": "calculate", "args": {"expression": "13%*630"}, "kind": "fill"}
+{"id": "syn-00378", "q": "Time in Dundee right now", "label": "do:time_in", "tool": "time_in", "args": {"place": "Dundee"}, "kind": "fill"}
+{"id": "syn-00379", "q": "Time in Galway right now", "label": "do:time_in", "tool": "time_in", "args": {"place": "Galway"}, "kind": "fill"}
+{"id": "syn-00380", "q": "Is it late in Osaka now?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Osaka"}, "kind": "fill"}
+{"id": "syn-00381", "q": "Is it late in Porto now?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Porto"}, "kind": "fill"}
+{"id": "syn-00382", "q": "Time in Graz right now", "label": "do:time_in", "tool": "time_in", "args": {"place": "Graz"}, "kind": "fill"}
+{"id": "syn-00383", "q": "Is it late in Brazil now?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Brazil"}, "kind": "fill"}
+{"id": "syn-00384", "q": "Is it late in Canada now?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Canada"}, "kind": "fill"}
+{"id": "syn-00385", "q": "Time in Osaka right now", "label": "do:time_in", "tool": "time_in", "args": {"place": "Osaka"}, "kind": "fill"}
+{"id": "syn-00386", "q": "Is it late in Bologna now?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Bologna"}, "kind": "fill"}
+{"id": "syn-00387", "q": "Time in Bologna right now", "label": "do:time_in", "tool": "time_in", "args": {"place": "Bologna"}, "kind": "fill"}
+{"id": "syn-00388", "q": "What time is it in Canada?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Canada"}, "kind": "fill"}
+{"id": "syn-00389", "q": "What time is it in Greece?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Greece"}, "kind": "fill"}
+{"id": "syn-00390", "q": "What time is it in Cork?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Cork"}, "kind": "fill"}
+{"id": "syn-00391", "q": "Is it late in Galway now?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Galway"}, "kind": "fill"}
+{"id": "syn-00392", "q": "What time is it in Chile?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Chile"}, "kind": "fill"}
+{"id": "syn-00393", "q": "Is it late in Brighton now?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Brighton"}, "kind": "fill"}
+{"id": "syn-00394", "q": "Time in Utrecht right now", "label": "do:time_in", "tool": "time_in", "args": {"place": "Utrecht"}, "kind": "fill"}
+{"id": "syn-00395", "q": "Is it late in Norway now?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Norway"}, "kind": "fill"}
+{"id": "syn-00396", "q": "Time in Mexico right now", "label": "do:time_in", "tool": "time_in", "args": {"place": "Mexico"}, "kind": "fill"}
+{"id": "syn-00397", "q": "What time is it in Seville?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Seville"}, "kind": "fill"}
+{"id": "syn-00398", "q": "Time in Norway right now", "label": "do:time_in", "tool": "time_in", "args": {"place": "Norway"}, "kind": "fill"}
+{"id": "syn-00399", "q": "Is it late in Aarhus now?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Aarhus"}, "kind": "fill"}
+{"id": "syn-00400", "q": "What time is it in Graz?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Graz"}, "kind": "fill"}
+{"id": "syn-00401", "q": "Time in Lyon right now", "label": "do:time_in", "tool": "time_in", "args": {"place": "Lyon"}, "kind": "fill"}
+{"id": "syn-00402", "q": "Is it late in Seville now?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Seville"}, "kind": "fill"}
+{"id": "syn-00403", "q": "What time is it in Norway?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Norway"}, "kind": "fill"}
+{"id": "syn-00404", "q": "What time is it in Leeds?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Leeds"}, "kind": "fill"}
+{"id": "syn-00405", "q": "Is it late in Leeds now?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Leeds"}, "kind": "fill"}
+{"id": "syn-00406", "q": "Is it late in Graz now?", "label": "do:time_in", "tool": "time_in", "args": {"place": "Graz"}, "kind": "fill"}
+{"id": "syn-00407", "q": "Time in Seville right now", "label": "do:time_in", "tool": "time_in", "args": {"place": "Seville"}, "kind": "fill"}
+{"id": "syn-00408", "q": "Time in Canada right now", "label": "do:time_in", "tool": "time_in", "args": {"place": "Canada"}, "kind": "fill"}
+{"id": "syn-00409", "q": "Translate \"two coffees please\" into Japanese", "label": "do:translate", "tool": "translate", "args": {"text": "two coffees please", "to": "Japanese"}, "kind": "fill"}
+{"id": "syn-00410", "q": "How do you say \"thank you very much\" in German?", "label": "do:translate", "tool": "translate", "args": {"text": "thank you very much", "to": "German"}, "kind": "fill"}
+{"id": "syn-00411", "q": "Translate \"thank you very much\" into Japanese", "label": "do:translate", "tool": "translate", "args": {"text": "thank you very much", "to": "Japanese"}, "kind": "fill"}
+{"id": "syn-00412", "q": "How do you say \"where is the train station\" in French?", "label": "do:translate", "tool": "translate", "args": {"text": "where is the train station", "to": "French"}, "kind": "fill"}
+{"id": "syn-00413", "q": "Translate \"I am allergic to nuts\" into Italian", "label": "do:translate", "tool": "translate", "args": {"text": "I am allergic to nuts", "to": "Italian"}, "kind": "fill"}
+{"id": "syn-00414", "q": "Translate \"where is the train station\" into Spanish", "label": "do:translate", "tool": "translate", "args": {"text": "where is the train station", "to": "Spanish"}, "kind": "fill"}
+{"id": "syn-00415", "q": "How do you say \"I am allergic to nuts\" in Dutch?", "label": "do:translate", "tool": "translate", "args": {"text": "I am allergic to nuts", "to": "Dutch"}, "kind": "fill"}
+{"id": "syn-00416", "q": "How do you say \"where is the train station\" in German?", "label": "do:translate", "tool": "translate", "args": {"text": "where is the train station", "to": "German"}, "kind": "fill"}
+{"id": "syn-00417", "q": "How do you say \"where is the train station\" in Spanish?", "label": "do:translate", "tool": "translate", "args": {"text": "where is the train station", "to": "Spanish"}, "kind": "fill"}
+{"id": "syn-00418", "q": "How do you say \"I am allergic to nuts\" in Japanese?", "label": "do:translate", "tool": "translate", "args": {"text": "I am allergic to nuts", "to": "Japanese"}, "kind": "fill"}
+{"id": "syn-00419", "q": "Translate \"where is the train station\" into Italian", "label": "do:translate", "tool": "translate", "args": {"text": "where is the train station", "to": "Italian"}, "kind": "fill"}
+{"id": "syn-00420", "q": "How do you say \"I am allergic to nuts\" in Spanish?", "label": "do:translate", "tool": "translate", "args": {"text": "I am allergic to nuts", "to": "Spanish"}, "kind": "fill"}
+{"id": "syn-00421", "q": "Translate \"I am allergic to nuts\" into Polish", "label": "do:translate", "tool": "translate", "args": {"text": "I am allergic to nuts", "to": "Polish"}, "kind": "fill"}
+{"id": "syn-00422", "q": "How do you say \"I am allergic to nuts\" in French?", "label": "do:translate", "tool": "translate", "args": {"text": "I am allergic to nuts", "to": "French"}, "kind": "fill"}
+{"id": "syn-00423", "q": "Translate \"where is the train station\" into Japanese", "label": "do:translate", "tool": "translate", "args": {"text": "where is the train station", "to": "Japanese"}, "kind": "fill"}
+{"id": "syn-00424", "q": "How do you say \"where is the train station\" in Japanese?", "label": "do:translate", "tool": "translate", "args": {"text": "where is the train station", "to": "Japanese"}, "kind": "fill"}
+{"id": "syn-00425", "q": "How do you say \"two coffees please\" in Portuguese?", "label": "do:translate", "tool": "translate", "args": {"text": "two coffees please", "to": "Portuguese"}, "kind": "fill"}
+{"id": "syn-00426", "q": "How do you say \"thank you very much\" in Italian?", "label": "do:translate", "tool": "translate", "args": {"text": "thank you very much", "to": "Italian"}, "kind": "fill"}
+{"id": "syn-00427", "q": "Translate \"thank you very much\" into Spanish", "label": "do:translate", "tool": "translate", "args": {"text": "thank you very much", "to": "Spanish"}, "kind": "fill"}
+{"id": "syn-00428", "q": "How do you say \"thank you very much\" in Japanese?", "label": "do:translate", "tool": "translate", "args": {"text": "thank you very much", "to": "Japanese"}, "kind": "fill"}
+{"id": "syn-00429", "q": "Translate \"thank you very much\" into Portuguese", "label": "do:translate", "tool": "translate", "args": {"text": "thank you very much", "to": "Portuguese"}, "kind": "fill"}
+{"id": "syn-00430", "q": "Translate \"thank you very much\" into Italian", "label": "do:translate", "tool": "translate", "args": {"text": "thank you very much", "to": "Italian"}, "kind": "fill"}
+{"id": "syn-00431", "q": "How do you say \"thank you very much\" in French?", "label": "do:translate", "tool": "translate", "args": {"text": "thank you very much", "to": "French"}, "kind": "fill"}
+{"id": "syn-00432", "q": "Translate \"thank you very much\" into French", "label": "do:translate", "tool": "translate", "args": {"text": "thank you very much", "to": "French"}, "kind": "fill"}
+{"id": "syn-00433", "q": "How do you say \"thank you very much\" in Spanish?", "label": "do:translate", "tool": "translate", "args": {"text": "thank you very much", "to": "Spanish"}, "kind": "fill"}
+{"id": "syn-00434", "q": "How do you say \"thank you very much\" in Portuguese?", "label": "do:translate", "tool": "translate", "args": {"text": "thank you very much", "to": "Portuguese"}, "kind": "fill"}
+{"id": "syn-00435", "q": "How do you say \"where is the train station\" in Polish?", "label": "do:translate", "tool": "translate", "args": {"text": "where is the train station", "to": "Polish"}, "kind": "fill"}
+{"id": "syn-00436", "q": "How do you say \"I am allergic to nuts\" in Italian?", "label": "do:translate", "tool": "translate", "args": {"text": "I am allergic to nuts", "to": "Italian"}, "kind": "fill"}
+{"id": "syn-00437", "q": "Remember that I parked on level 3", "label": "do:remember", "tool": "remember", "args": {"do": "remember", "fact": "I parked on level 3"}, "kind": "fill"}
+{"id": "syn-00438", "q": "Note for later: I parked on level 3, keep it in mind", "label": "do:remember", "tool": "remember", "args": {"do": "remember", "fact": "I parked on level 3"}, "kind": "fill"}
+{"id": "syn-00439", "q": "Note for later: my niece is called Ada, keep it in mind", "label": "do:remember", "tool": "remember", "args": {"do": "remember", "fact": "my niece is called Ada"}, "kind": "fill"}
+{"id": "syn-00440", "q": "Note for later: I'm allergic to penicillin, keep it in mind", "label": "do:remember", "tool": "remember", "args": {"do": "remember", "fact": "I'm allergic to penicillin"}, "kind": "fill"}
+{"id": "syn-00441", "q": "Note for later: my locker number is 214, keep it in mind", "label": "do:remember", "tool": "remember", "args": {"do": "remember", "fact": "my locker number is 214"}, "kind": "fill"}
+{"id": "syn-00442", "q": "Please remember my locker number is 214", "label": "do:remember", "tool": "remember", "args": {"do": "remember", "fact": "my locker number is 214"}, "kind": "fill"}
+{"id": "syn-00443", "q": "Please remember the wifi password at the cabin is on the fridge", "label": "do:remember", "tool": "remember", "args": {"do": "remember", "fact": "the wifi password at the cabin is on the fridge"}, "kind": "fill"}
+{"id": "syn-00444", "q": "Remember that the wifi password at the cabin is on the fridge", "label": "do:remember", "tool": "remember", "args": {"do": "remember", "fact": "the wifi password at the cabin is on the fridge"}, "kind": "fill"}
+{"id": "syn-00445", "q": "Remember that my niece is called Ada", "label": "do:remember", "tool": "remember", "args": {"do": "remember", "fact": "my niece is called Ada"}, "kind": "fill"}
+{"id": "syn-00446", "q": "Remember that I'm allergic to penicillin", "label": "do:remember", "tool": "remember", "args": {"do": "remember", "fact": "I'm allergic to penicillin"}, "kind": "fill"}
+{"id": "syn-00447", "q": "Please remember I'm allergic to penicillin", "label": "do:remember", "tool": "remember", "args": {"do": "remember", "fact": "I'm allergic to penicillin"}, "kind": "fill"}
+{"id": "syn-00448", "q": "Note for later: the wifi password at the cabin is on the fridge, keep it in mind", "label": "do:remember", "tool": "remember", "args": {"do": "remember", "fact": "the wifi password at the cabin is on the fridge"}, "kind": "fill"}
+{"id": "syn-00449", "q": "What's the weather in Seville tomorrow?", "label": "do:weather", "tool": "weather", "args": {"day": "tomorrow", "place": "Seville"}, "kind": "fill"}
+{"id": "syn-00450", "q": "What's the weather in Toulouse today?", "label": "do:weather", "tool": "weather", "args": {"day": "today", "place": "Toulouse"}, "kind": "fill"}
+{"id": "syn-00451", "q": "What's the weather in Graz Saturday?", "label": "do:weather", "tool": "weather", "args": {"day": "Saturday", "place": "Graz"}, "kind": "fill"}
+{"id": "syn-00452", "q": "What's the weather in Bergen tomorrow?", "label": "do:weather", "tool": "weather", "args": {"day": "tomorrow", "place": "Bergen"}, "kind": "fill"}
+{"id": "syn-00453", "q": "What's the weather in Osaka Saturday?", "label": "do:weather", "tool": "weather", "args": {"day": "Saturday", "place": "Osaka"}, "kind": "fill"}
+{"id": "syn-00454", "q": "What's the weather in Leeds tomorrow?", "label": "do:weather", "tool": "weather", "args": {"day": "tomorrow", "place": "Leeds"}, "kind": "fill"}
+{"id": "syn-00455", "q": "What's the weather in Brighton Saturday?", "label": "do:weather", "tool": "weather", "args": {"day": "Saturday", "place": "Brighton"}, "kind": "fill"}
+{"id": "syn-00456", "q": "What's the weather in Osaka tomorrow?", "label": "do:weather", "tool": "weather", "args": {"day": "tomorrow", "place": "Osaka"}, "kind": "fill"}
+{"id": "syn-00457", "q": "What's the weather in Brighton today?", "label": "do:weather", "tool": "weather", "args": {"day": "today", "place": "Brighton"}, "kind": "fill"}
+{"id": "syn-00458", "q": "What's the weather in Aarhus tomorrow?", "label": "do:weather", "tool": "weather", "args": {"day": "tomorrow", "place": "Aarhus"}, "kind": "fill"}
+{"id": "syn-00459", "q": "What's the weather in Seville Saturday?", "label": "do:weather", "tool": "weather", "args": {"day": "Saturday", "place": "Seville"}, "kind": "fill"}
+{"id": "syn-00460", "q": "What's the weather in Bergen today?", "label": "do:weather", "tool": "weather", "args": {"day": "today", "place": "Bergen"}, "kind": "fill"}
+{"id": "syn-00461", "q": "What's the weather in Brighton tomorrow?", "label": "do:weather", "tool": "weather", "args": {"day": "tomorrow", "place": "Brighton"}, "kind": "fill"}
+{"id": "syn-00462", "q": "What's the weather in Bergen Saturday?", "label": "do:weather", "tool": "weather", "args": {"day": "Saturday", "place": "Bergen"}, "kind": "fill"}
+{"id": "syn-00463", "q": "What's the weather in Galway tomorrow?", "label": "do:weather", "tool": "weather", "args": {"day": "tomorrow", "place": "Galway"}, "kind": "fill"}
+{"id": "syn-00464", "q": "What's the weather in Utrecht Saturday?", "label": "do:weather", "tool": "weather", "args": {"day": "Saturday", "place": "Utrecht"}, "kind": "fill"}
+{"id": "syn-00465", "q": "What's the weather in Osaka today?", "label": "do:weather", "tool": "weather", "args": {"day": "today", "place": "Osaka"}, "kind": "fill"}
+{"id": "syn-00466", "q": "What's the weather in Toulouse tomorrow?", "label": "do:weather", "tool": "weather", "args": {"day": "tomorrow", "place": "Toulouse"}, "kind": "fill"}
+{"id": "syn-00467", "q": "What's the weather in Lyon today?", "label": "do:weather", "tool": "weather", "args": {"day": "today", "place": "Lyon"}, "kind": "fill"}
+{"id": "syn-00468", "q": "What's the weather in Kraków today?", "label": "do:weather", "tool": "weather", "args": {"day": "today", "place": "Kraków"}, "kind": "fill"}
+{"id": "syn-00469", "q": "What's the weather in Graz today?", "label": "do:weather", "tool": "weather", "args": {"day": "today", "place": "Graz"}, "kind": "fill"}
+{"id": "syn-00470", "q": "What's the weather in Utrecht tomorrow?", "label": "do:weather", "tool": "weather", "args": {"day": "tomorrow", "place": "Utrecht"}, "kind": "fill"}
+{"id": "syn-00471", "q": "What's the weather in Seville today?", "label": "do:weather", "tool": "weather", "args": {"day": "today", "place": "Seville"}, "kind": "fill"}
+{"id": "syn-00472", "q": "What's the weather in Kraków Saturday?", "label": "do:weather", "tool": "weather", "args": {"day": "Saturday", "place": "Kraków"}, "kind": "fill"}
+{"id": "syn-00473", "q": "What's the weather in Kraków tomorrow?", "label": "do:weather", "tool": "weather", "args": {"day": "tomorrow", "place": "Kraków"}, "kind": "fill"}
+{"id": "syn-00474", "q": "What's the weather in Aarhus today?", "label": "do:weather", "tool": "weather", "args": {"day": "today", "place": "Aarhus"}, "kind": "fill"}
+{"id": "syn-00475", "q": "Will it rain tomorrow?", "label": "do:weather", "tool": "weather", "args": {"day": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00476", "q": "What's the weather in Bologna Saturday?", "label": "do:weather", "tool": "weather", "args": {"day": "Saturday", "place": "Bologna"}, "kind": "fill"}
+{"id": "syn-00477", "q": "Will it rain today?", "label": "do:weather", "tool": "weather", "args": {"day": "today"}, "kind": "fill"}
+{"id": "syn-00478", "q": "Give me Nadia's email", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Nadia"}, "kind": "fill"}
+{"id": "syn-00479", "q": "Have I got Luis in my contacts?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Luis"}, "kind": "fill"}
+{"id": "syn-00480", "q": "What's Grandma's number?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Grandma"}, "kind": "fill"}
+{"id": "syn-00481", "q": "What's Luis's number?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Luis"}, "kind": "fill"}
+{"id": "syn-00482", "q": "Have I got Marco in my contacts?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Marco"}, "kind": "fill"}
+{"id": "syn-00483", "q": "Give me Tom's email", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Tom"}, "kind": "fill"}
+{"id": "syn-00484", "q": "Give me Grandma's email", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Grandma"}, "kind": "fill"}
+{"id": "syn-00485", "q": "Have I got Ben in my contacts?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Ben"}, "kind": "fill"}
+{"id": "syn-00486", "q": "Give me Marco's email", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Marco"}, "kind": "fill"}
+{"id": "syn-00487", "q": "What's Oliver's number?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Oliver"}, "kind": "fill"}
+{"id": "syn-00488", "q": "Give me Freya's email", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Freya"}, "kind": "fill"}
+{"id": "syn-00489", "q": "Have I got Dev in my contacts?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Dev"}, "kind": "fill"}
+{"id": "syn-00490", "q": "What's Ravi's number?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Ravi"}, "kind": "fill"}
+{"id": "syn-00491", "q": "Give me Dad's email", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Dad"}, "kind": "fill"}
+{"id": "syn-00492", "q": "What's Tom's number?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Tom"}, "kind": "fill"}
+{"id": "syn-00493", "q": "What's Jo's number?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Jo"}, "kind": "fill"}
+{"id": "syn-00494", "q": "Have I got Jo in my contacts?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Jo"}, "kind": "fill"}
+{"id": "syn-00495", "q": "What's Mum's number?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Mum"}, "kind": "fill"}
+{"id": "syn-00496", "q": "Give me Luis's email", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Luis"}, "kind": "fill"}
+{"id": "syn-00497", "q": "What's Hana's number?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Hana"}, "kind": "fill"}
+{"id": "syn-00498", "q": "Have I got Chloe in my contacts?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Chloe"}, "kind": "fill"}
+{"id": "syn-00499", "q": "Have I got Sam in my contacts?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Sam"}, "kind": "fill"}
+{"id": "syn-00500", "q": "Have I got Mum in my contacts?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Mum"}, "kind": "fill"}
+{"id": "syn-00501", "q": "Give me Ravi's email", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Ravi"}, "kind": "fill"}
+{"id": "syn-00502", "q": "What's Dev's number?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Dev"}, "kind": "fill"}
+{"id": "syn-00503", "q": "Give me Priya's email", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Priya"}, "kind": "fill"}
+{"id": "syn-00504", "q": "Give me Ben's email", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Ben"}, "kind": "fill"}
+{"id": "syn-00505", "q": "What's Dad's number?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Dad"}, "kind": "fill"}
+{"id": "syn-00506", "q": "What's Sam's number?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Sam"}, "kind": "fill"}
+{"id": "syn-00507", "q": "What's Ben's number?", "label": "do:contact_number", "tool": "contact_number", "args": {"name": "Ben"}, "kind": "fill"}
+{"id": "syn-00508", "q": "Launch Gmail", "label": "do:open_app", "tool": "open_app", "args": {"name": "Gmail"}, "kind": "fill"}
+{"id": "syn-00509", "q": "Bring up Settings", "label": "do:open_app", "tool": "open_app", "args": {"name": "Settings"}, "kind": "fill"}
+{"id": "syn-00510", "q": "Open YouTube", "label": "do:open_app", "tool": "open_app", "args": {"name": "YouTube"}, "kind": "fill"}
+{"id": "syn-00511", "q": "Open the calculator", "label": "do:open_app", "tool": "open_app", "args": {"name": "calculator"}, "kind": "fill"}
+{"id": "syn-00512", "q": "Bring up Maps", "label": "do:open_app", "tool": "open_app", "args": {"name": "Maps"}, "kind": "fill"}
+{"id": "syn-00513", "q": "Bring up Calendar", "label": "do:open_app", "tool": "open_app", "args": {"name": "Calendar"}, "kind": "fill"}
+{"id": "syn-00514", "q": "Open Gmail", "label": "do:open_app", "tool": "open_app", "args": {"name": "Gmail"}, "kind": "fill"}
+{"id": "syn-00515", "q": "Bring up the camera", "label": "do:open_app", "tool": "open_app", "args": {"name": "camera"}, "kind": "fill"}
+{"id": "syn-00516", "q": "Launch Settings", "label": "do:open_app", "tool": "open_app", "args": {"name": "Settings"}, "kind": "fill"}
+{"id": "syn-00517", "q": "Bring up WhatsApp", "label": "do:open_app", "tool": "open_app", "args": {"name": "WhatsApp"}, "kind": "fill"}
+{"id": "syn-00518", "q": "Launch the calculator", "label": "do:open_app", "tool": "open_app", "args": {"name": "calculator"}, "kind": "fill"}
+{"id": "syn-00519", "q": "Open the camera", "label": "do:open_app", "tool": "open_app", "args": {"name": "camera"}, "kind": "fill"}
+{"id": "syn-00520", "q": "Launch WhatsApp", "label": "do:open_app", "tool": "open_app", "args": {"name": "WhatsApp"}, "kind": "fill"}
+{"id": "syn-00521", "q": "Bring up Spotify", "label": "do:open_app", "tool": "open_app", "args": {"name": "Spotify"}, "kind": "fill"}
+{"id": "syn-00522", "q": "Bring up Gmail", "label": "do:open_app", "tool": "open_app", "args": {"name": "Gmail"}, "kind": "fill"}
+{"id": "syn-00523", "q": "Launch YouTube", "label": "do:open_app", "tool": "open_app", "args": {"name": "YouTube"}, "kind": "fill"}
+{"id": "syn-00524", "q": "Open Spotify", "label": "do:open_app", "tool": "open_app", "args": {"name": "Spotify"}, "kind": "fill"}
+{"id": "syn-00525", "q": "Launch Notes", "label": "do:open_app", "tool": "open_app", "args": {"name": "Notes"}, "kind": "fill"}
+{"id": "syn-00526", "q": "Bring up the calculator", "label": "do:open_app", "tool": "open_app", "args": {"name": "calculator"}, "kind": "fill"}
+{"id": "syn-00527", "q": "Open Notes", "label": "do:open_app", "tool": "open_app", "args": {"name": "Notes"}, "kind": "fill"}
+{"id": "syn-00528", "q": "How did I sleep last night?", "label": "do:health", "tool": "health", "args": {"what": "sleep", "when": "last night"}, "kind": "fill"}
+{"id": "syn-00529", "q": "What was my heart rate today?", "label": "do:health", "tool": "health", "args": {"what": "heart_rate", "when": "today"}, "kind": "fill"}
+{"id": "syn-00530", "q": "What was my heart rate this week?", "label": "do:health", "tool": "health", "args": {"what": "heart_rate", "when": "this week"}, "kind": "fill"}
+{"id": "syn-00531", "q": "How many steps have I done yesterday?", "label": "do:health", "tool": "health", "args": {"what": "steps", "when": "yesterday"}, "kind": "fill"}
+{"id": "syn-00532", "q": "What was my heart rate last night?", "label": "do:health", "tool": "health", "args": {"what": "heart_rate", "when": "last night"}, "kind": "fill"}
+{"id": "syn-00533", "q": "What was my heart rate yesterday?", "label": "do:health", "tool": "health", "args": {"what": "heart_rate", "when": "yesterday"}, "kind": "fill"}
+{"id": "syn-00534", "q": "How did I sleep yesterday?", "label": "do:health", "tool": "health", "args": {"what": "sleep", "when": "yesterday"}, "kind": "fill"}
+{"id": "syn-00535", "q": "How many steps have I done last night?", "label": "do:health", "tool": "health", "args": {"what": "steps", "when": "last night"}, "kind": "fill"}
+{"id": "syn-00536", "q": "How many steps have I done today?", "label": "do:health", "tool": "health", "args": {"what": "steps", "when": "today"}, "kind": "fill"}
+{"id": "syn-00537", "q": "How many steps have I done this week?", "label": "do:health", "tool": "health", "args": {"what": "steps", "when": "this week"}, "kind": "fill"}
+{"id": "syn-00538", "q": "How did I sleep this week?", "label": "do:health", "tool": "health", "args": {"what": "sleep", "when": "this week"}, "kind": "fill"}
+{"id": "syn-00539", "q": "How did I sleep today?", "label": "do:health", "tool": "health", "args": {"what": "sleep", "when": "today"}, "kind": "fill"}
+{"id": "syn-00540", "q": "Write a new note saying gift list: book for Jo, scarf for Mum", "label": "do:note", "tool": "note", "args": {"do": "new", "text": "gift list: book for Jo, scarf for Mum"}, "kind": "fill"}
+{"id": "syn-00541", "q": "Write a new note saying ideas for the garden: raised beds and a bench", "label": "do:note", "tool": "note", "args": {"do": "new", "text": "ideas for the garden: raised beds and a bench"}, "kind": "fill"}
+{"id": "syn-00542", "q": "Make a note: gift list: book for Jo, scarf for Mum", "label": "do:note", "tool": "note", "args": {"do": "new", "text": "gift list: book for Jo, scarf for Mum"}, "kind": "fill"}
+{"id": "syn-00543", "q": "Make a note: ideas for the garden: raised beds and a bench", "label": "do:note", "tool": "note", "args": {"do": "new", "text": "ideas for the garden: raised beds and a bench"}, "kind": "fill"}
+{"id": "syn-00544", "q": "Take dog food off my list", "label": "do:todo_list", "tool": "todo_list", "args": {"do": "delete", "title": "dog food"}, "kind": "fill"}
+{"id": "syn-00545", "q": "Tick off batteries", "label": "do:todo_list", "tool": "todo_list", "args": {"do": "done", "title": "batteries"}, "kind": "fill"}
+{"id": "syn-00546", "q": "Add batteries to my to-do list", "label": "do:todo_list", "tool": "todo_list", "args": {"do": "add", "title": "batteries"}, "kind": "fill"}
+{"id": "syn-00547", "q": "Take batteries off my list", "label": "do:todo_list", "tool": "todo_list", "args": {"do": "delete", "title": "batteries"}, "kind": "fill"}
+{"id": "syn-00548", "q": "Tick off stamps", "label": "do:todo_list", "tool": "todo_list", "args": {"do": "done", "title": "stamps"}, "kind": "fill"}
+{"id": "syn-00549", "q": "Tick off birthday card", "label": "do:todo_list", "tool": "todo_list", "args": {"do": "done", "title": "birthday card"}, "kind": "fill"}
+{"id": "syn-00550", "q": "Add dog food to my to-do list", "label": "do:todo_list", "tool": "todo_list", "args": {"do": "add", "title": "dog food"}, "kind": "fill"}
+{"id": "syn-00551", "q": "Add stamps to my to-do list", "label": "do:todo_list", "tool": "todo_list", "args": {"do": "add", "title": "stamps"}, "kind": "fill"}
+{"id": "syn-00552", "q": "Tick off dog food", "label": "do:todo_list", "tool": "todo_list", "args": {"do": "done", "title": "dog food"}, "kind": "fill"}
+{"id": "syn-00553", "q": "Add birthday card to my to-do list", "label": "do:todo_list", "tool": "todo_list", "args": {"do": "add", "title": "birthday card"}, "kind": "fill"}
+{"id": "syn-00554", "q": "Take birthday card off my list", "label": "do:todo_list", "tool": "todo_list", "args": {"do": "delete", "title": "birthday card"}, "kind": "fill"}
+{"id": "syn-00555", "q": "Take stamps off my list", "label": "do:todo_list", "tool": "todo_list", "args": {"do": "delete", "title": "stamps"}, "kind": "fill"}
+{"id": "syn-00556", "q": "What phase is the moon tonight?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "moon"}, "kind": "fill"}
+{"id": "syn-00557", "q": "What time does the sun rise in Bergen tomorrow?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "sun", "place": "Bergen", "day": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00558", "q": "What time does the sun rise in Porto tomorrow?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "sun", "place": "Porto", "day": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00559", "q": "What time does the sun rise in Cork tomorrow?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "sun", "place": "Cork", "day": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00560", "q": "What time does the sun rise in Kraków tomorrow?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "sun", "place": "Kraków", "day": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00561", "q": "When is sunset in Graz?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "sun", "place": "Graz"}, "kind": "fill"}
+{"id": "syn-00562", "q": "What time does the sun rise in Utrecht tomorrow?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "sun", "place": "Utrecht", "day": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00563", "q": "When is sunset in Bergen?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "sun", "place": "Bergen"}, "kind": "fill"}
+{"id": "syn-00564", "q": "When is sunset in Kraków?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "sun", "place": "Kraków"}, "kind": "fill"}
+{"id": "syn-00565", "q": "When is sunset in Lyon?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "sun", "place": "Lyon"}, "kind": "fill"}
+{"id": "syn-00566", "q": "What time does the sun rise in Graz tomorrow?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "sun", "place": "Graz", "day": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00567", "q": "When is sunset in Cork?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "sun", "place": "Cork"}, "kind": "fill"}
+{"id": "syn-00568", "q": "When is sunset in Leeds?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "sun", "place": "Leeds"}, "kind": "fill"}
+{"id": "syn-00569", "q": "When is sunset in Porto?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "sun", "place": "Porto"}, "kind": "fill"}
+{"id": "syn-00570", "q": "What time does the sun rise in Toulouse tomorrow?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "sun", "place": "Toulouse", "day": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00571", "q": "When is sunset in Bologna?", "label": "do:sun_moon", "tool": "sun_moon", "args": {"what": "sun", "place": "Bologna"}, "kind": "fill"}
+{"id": "syn-00572", "q": "Find a plumber near me", "label": "do:links", "tool": "links", "args": {"kind": "service", "query": "plumber"}, "kind": "fill"}
+{"id": "syn-00573", "q": "Book a table for Italian food in Osaka", "label": "do:links", "tool": "links", "args": {"kind": "restaurant", "query": "Italian food", "near": "Osaka"}, "kind": "fill"}
+{"id": "syn-00574", "q": "Where can I park near here?", "label": "do:links", "tool": "links", "args": {"kind": "parking"}, "kind": "fill"}
+{"id": "syn-00575", "q": "Book a table for Italian food in Seville", "label": "do:links", "tool": "links", "args": {"kind": "restaurant", "query": "Italian food", "near": "Seville"}, "kind": "fill"}
+{"id": "syn-00576", "q": "Find me a hotel in Bologna for tomorrow", "label": "do:links", "tool": "links", "args": {"kind": "hotel", "near": "Bologna", "when": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00577", "q": "Find me a hotel in Cork for tomorrow", "label": "do:links", "tool": "links", "args": {"kind": "hotel", "near": "Cork", "when": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00578", "q": "Find me a hotel in Graz for tomorrow", "label": "do:links", "tool": "links", "args": {"kind": "hotel", "near": "Graz", "when": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00579", "q": "Find me a hotel in Seville for tomorrow", "label": "do:links", "tool": "links", "args": {"kind": "hotel", "near": "Seville", "when": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00580", "q": "Book a table for Italian food in Graz", "label": "do:links", "tool": "links", "args": {"kind": "restaurant", "query": "Italian food", "near": "Graz"}, "kind": "fill"}
+{"id": "syn-00581", "q": "Book a table for Italian food in Leeds", "label": "do:links", "tool": "links", "args": {"kind": "restaurant", "query": "Italian food", "near": "Leeds"}, "kind": "fill"}
+{"id": "syn-00582", "q": "Book a table for Italian food in Porto", "label": "do:links", "tool": "links", "args": {"kind": "restaurant", "query": "Italian food", "near": "Porto"}, "kind": "fill"}
+{"id": "syn-00583", "q": "Find me a hotel in Leeds for tomorrow", "label": "do:links", "tool": "links", "args": {"kind": "hotel", "near": "Leeds", "when": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00584", "q": "Book a table for Italian food in Bergen", "label": "do:links", "tool": "links", "args": {"kind": "restaurant", "query": "Italian food", "near": "Bergen"}, "kind": "fill"}
+{"id": "syn-00585", "q": "Find me a hotel in Galway for tomorrow", "label": "do:links", "tool": "links", "args": {"kind": "hotel", "near": "Galway", "when": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00586", "q": "Find me a hotel in Dundee for tomorrow", "label": "do:links", "tool": "links", "args": {"kind": "hotel", "near": "Dundee", "when": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00587", "q": "Book a table for Italian food in Toulouse", "label": "do:links", "tool": "links", "args": {"kind": "restaurant", "query": "Italian food", "near": "Toulouse"}, "kind": "fill"}
+{"id": "syn-00588", "q": "Find me a hotel in Porto for tomorrow", "label": "do:links", "tool": "links", "args": {"kind": "hotel", "near": "Porto", "when": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00589", "q": "Find me a hotel in Aarhus for tomorrow", "label": "do:links", "tool": "links", "args": {"kind": "hotel", "near": "Aarhus", "when": "tomorrow"}, "kind": "fill"}
+{"id": "syn-00590", "q": "Give me three ideas for a rainy Sunday", "label": "answer", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00591", "q": "How do I get red wine out of a carpet?", "label": "answer", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00592", "q": "What does a timer app actually do?", "label": "answer", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00593", "q": "Help me plan a vegetarian dinner for four", "label": "answer", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00594", "q": "What is the difference between weather and climate?", "label": "answer", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00595", "q": "Why is the sky blue?", "label": "answer", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00596", "q": "Tell me a joke about cats", "label": "answer", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00597", "q": "Explain how vaccines work in simple terms", "label": "answer", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00598", "q": "Write a short poem about autumn", "label": "answer", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00599", "q": "Rewrite this more politely: send it now", "label": "answer", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00600", "q": "Summarise the plot of Hamlet in two sentences", "label": "answer", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00601", "q": "What did Luis say about the holiday?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00602", "q": "Where did I put my passport, did I tell you?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00603", "q": "What did I note about the trip to Porto?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00604", "q": "When did I last see Marco?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00605", "q": "What was the name of the café I liked in Lyon?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00606", "q": "What did Tom say about the holiday?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00607", "q": "What was the name of the café I liked in Graz?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00608", "q": "What was the name of the café I liked in Leeds?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00609", "q": "What was the name of the café I liked in Seville?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00610", "q": "When did I last see Luis?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00611", "q": "What did Nadia say about the holiday?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00612", "q": "What did I note about the kitchen quote?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00613", "q": "What did Marco say about the holiday?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00614", "q": "When did I last see Sam?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00615", "q": "What did Ravi say about the holiday?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00616", "q": "When did I last see Grandma?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00617", "q": "When did I last see Ben?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00618", "q": "When did I last see Dad?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00619", "q": "What was the name of the café I liked in Utrecht?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00620", "q": "What was the name of the café I liked in Brighton?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00621", "q": "What did Lena say about the holiday?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00622", "q": "When did I last see Lena?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00623", "q": "What did I note about my sister's wedding?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00624", "q": "What did Mum say about the holiday?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00625", "q": "When did I last see Keiko?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00626", "q": "What did Dad say about the holiday?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00627", "q": "What was the name of the café I liked in Galway?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00628", "q": "What was the name of the café I liked in Aarhus?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00629", "q": "What did Keiko say about the holiday?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00630", "q": "What did Priya say about the holiday?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00631", "q": "What did Grandma say about the holiday?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00632", "q": "What did Hana say about the holiday?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00633", "q": "When did I last see Hana?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00634", "q": "When did I last see Mum?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00635", "q": "What was the name of the café I liked in Porto?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00636", "q": "What was the name of the café I liked in Osaka?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00637", "q": "When did I last see Chloe?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00638", "q": "When did I last see Aisha?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00639", "q": "What did Oliver say about the holiday?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00640", "q": "What did I note about the budget meeting?", "label": "memory", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00641", "q": "Who won the football last night?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00642", "q": "What is the current population of Norway?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00643", "q": "What's the price of bitcoin right now?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00644", "q": "What time does the Dundee museum close today?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00645", "q": "What time does the Brighton museum close today?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00646", "q": "How much is a return train to Cork now?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00647", "q": "What is the current population of Greece?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00648", "q": "Is the ring road closed today?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00649", "q": "How much is a return train to Utrecht now?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00650", "q": "What is the current population of India?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00651", "q": "What time does the Graz museum close today?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00652", "q": "How much is a return train to Graz now?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00653", "q": "What is the current population of Chile?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00654", "q": "What time does the Aarhus museum close today?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00655", "q": "What time does the Toulouse museum close today?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00656", "q": "What time does the Bologna museum close today?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00657", "q": "What is the current population of Kenya?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00658", "q": "How much is a return train to Osaka now?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00659", "q": "How much is a return train to Kraków now?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00660", "q": "What is the current population of Mexico?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00661", "q": "How much is a return train to Bergen now?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00662", "q": "How much is a return train to Seville now?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00663", "q": "What time does the Cork museum close today?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00664", "q": "How much is a return train to Porto now?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00665", "q": "How much is a return train to Dundee now?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00666", "q": "How much is a return train to Lyon now?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00667", "q": "How much is a return train to Leeds now?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00668", "q": "What time does the Lyon museum close today?", "label": "lookup", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00669", "q": "What's in the news today?", "label": "news", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00670", "q": "Latest tech news please", "label": "news", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00671", "q": "Any headlines about Kenya?", "label": "news", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00672", "q": "Any headlines about Chile?", "label": "news", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00673", "q": "Any headlines about Japan?", "label": "news", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00674", "q": "Any headlines about Brazil?", "label": "news", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00675", "q": "Any headlines about Greece?", "label": "news", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00676", "q": "Any headlines about India?", "label": "news", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00677", "q": "Any headlines about Norway?", "label": "news", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00678", "q": "Any headlines about Canada?", "label": "news", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00679", "q": "Any headlines about Mexico?", "label": "news", "tool": null, "args": null, "kind": "route"}
+{"id": "syn-00680", "q": "Set an alarm on my partner's phone for 7", "label": null, "tool": "alarm", "args": {"none": true}, "kind": "none"}
+{"id": "syn-00681", "q": "Unsend the message I sent to Keiko", "label": null, "tool": "message", "args": {"none": true}, "kind": "none"}
+{"id": "syn-00682", "q": "Unsend the message I sent to Aisha", "label": null, "tool": "message", "args": {"none": true}, "kind": "none"}
+{"id": "syn-00683", "q": "Unsend the message I sent to Oliver", "label": null, "tool": "message", "args": {"none": true}, "kind": "none"}
+{"id": "syn-00684", "q": "Record my call with Priya", "label": null, "tool": "call", "args": {"none": true}, "kind": "none"}
+{"id": "syn-00685", "q": "Record my call with Oliver", "label": null, "tool": "call", "args": {"none": true}, "kind": "none"}
+{"id": "syn-00686", "q": "Record my call with Aisha", "label": null, "tool": "call", "args": {"none": true}, "kind": "none"}
+{"id": "syn-00687", "q": "How long have I been running the timer app this week?", "label": null, "tool": "timer", "args": {"none": true}, "kind": "none"}
+{"id": "syn-00688", "q": "Change my phone's ringtone to a song", "label": null, "tool": "phone_setting", "args": {"none": true}, "kind": "none"}
+{"id": "syn-00689", "q": "Can you set alarms?", "label": null, "tool": "alarm", "args": {"help": true}, "kind": "can"}
+{"id": "syn-00690", "q": "Are you able to send WhatsApp messages?", "label": null, "tool": "message", "args": {"help": true}, "kind": "can"}
+{"id": "syn-00691", "q": "Can you translate a conversation live?", "label": null, "tool": "translate", "args": {"help": true}, "kind": "can"}
+{"id": "syn-00692", "q": "Can you give directions?", "label": null, "tool": "navigate", "args": {"help": true}, "kind": "can"}

@@ -17,6 +17,7 @@ Read this before proposing any of these again. Each line says why.
 - **sherpa-onnx 2.0.3:** the JitPack build is broken. Stay on 2.0.2.
 - **onnxruntime-android next to sherpa-onnx:** both ship `libonnxruntime.so` with different symbol versions, so one side breaks. OCR uses a small JNI bridge (`ort_shim.cpp`) over sherpa's copy.
 - **Paid web search APIs (Brave, Bing, Google, SerpAPI):** cost money or need an account. See "Web lookup" below.
+- **Changing the models themselves (21 Dec 2026, [model-tuning.md](../research/model-tuning.md)):** more quantisation of Gemma (already mixed 2/4/8-bit from Google's quantisation-aware training), pruning, a small router model beside it (FunctionGemma 270M: 27–30 of 56 first steps against 44, and the chat 55–67% slower while it runs; BENCH.md, 9 Dec) and fine-tuning the vision encoder: no. A LoRA on the routing and argument passes is the one open item, behind the gates in that note.
 
 ## Known gaps (shipped without)
 
