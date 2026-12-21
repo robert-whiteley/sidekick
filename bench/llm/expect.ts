@@ -298,6 +298,8 @@ test('expect', async () => {
         if (att?.kind === 'sheet') {
           const a = await answerSheetQuestion(question, sheets, 0, ask, NOW, sheetPrev);
           text = `${'text' in a ? a.text : ''}${'chart' in a && a.chart ? ` chart:${a.chart}` : ''}`;
+          // Why no formula worked, in the misses' log only (never scored).
+          if (a.kind === 'failed' && a.error) row.text.push(`[sheet: ${a.error}]`.slice(0, 220));
           sheetPrev = { q: t.q, a: text };
         } else if (att?.kind === 'doc') {
           const doc = DOCS[att.key];

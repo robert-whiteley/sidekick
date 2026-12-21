@@ -66,7 +66,7 @@ export type SheetAnswer =
   /** The model said the tool doesn't fit (a question about the sheet's words): read it instead. */
   | { kind: 'read' }
   /** No formula worked, after one retry: the reason, for the reply. */
-  | { kind: 'failed'; text: string; formula?: string };
+  | { kind: 'failed'; text: string; formula?: string; error?: string };
 
 /** Columns offered by name as choices up to this many (a wider sheet's are written freely). */
 const MAX_CHOICES = 40;
@@ -207,6 +207,7 @@ export function previousMeasure(
 export function resolveColumns(args: Record<string, unknown>, sheet: Sheet): string | null {
   const t = tableOf(sheet);
   const names = columnNames(sheet);
+  valueAsOf(args, sheet);
   for (const key of ['of', 'group_by']) {
     const raw = args[key];
     if (typeof raw !== 'string' || !raw.trim()) continue;
@@ -222,6 +223,30 @@ export function resolveColumns(args: Record<string, unknown>, sheet: Sheet): str
       return `${key} "${raw.trim()}" is not a column of the sheet: its columns are ${names.join(', ')}`;
   }
   return null;
+}
+
+/**
+ * "of" naming a value of a column, not a column ({"of": "<a team>"} for a follow-up about one
+ * more group): the rows with that value are meant, so it becomes a named group of the column that
+ * holds it, and "of" is left to the sheet's column of numbers. Read on the sheet's cells; a value
+ * that is also a column's name stays the column.
+ */
+function valueAsOf(args: Record<string, unknown>, sheet: Sheet): void {
+  const raw = typeof args.of === 'string' ? args.of.replace(/^\[|\]$/g, '').trim() : '';
+  if (!raw || findColumn(tableOf(sheet), raw) >= 0) return;
+  const holder = columnHolding(sheet, [raw]);
+  if (!holder) return;
+  const group = typeof args.group_by === 'string' ? args.group_by.trim() : '';
+  if (
+    group &&
+    findColumn(tableOf(sheet), group.replace(/^\[|\]$/g, '').trim()) !==
+      findColumn(tableOf(sheet), holder)
+  )
+    return;
+  args.group_by = holder;
+  args.show = 'named';
+  args.groups = raw;
+  delete args.of;
 }
 
 /**
@@ -605,5 +630,5 @@ function failed(last: { formula?: string; error: string }): SheetAnswer {
   const text = last.formula
     ? `I couldn't work that out from the sheet: ${last.error}.\n\nFormula tried: ${asFormula(last.formula)}`
     : "I couldn't work that out from the sheet. Try asking with the column names.";
-  return { kind: 'failed', text, formula: last.formula };
+  return { kind: 'failed', text, formula: last.formula, error: last.error };
 }

@@ -40,6 +40,13 @@ describe('a sum needs a column of numbers', () => {
     expect(numbersFor(args, two)).toMatch(/holds no numbers/);
   });
 
+  it('a value of a column given as "of" is that group’s total', async () => {
+    const replies = ['{"of": "Green", "aggregate": "sum"}'];
+    const r = await answerSheetQuestion('And green?', costs, 0, async () => replies.shift() ?? '');
+    expect(r.kind).toBe('answer');
+    expect('text' in r ? r.text : '').toMatch(/\b7\b/);
+  });
+
   it('a follow-up filled with the group column as "of" still gets each group’s total', async () => {
     const replies = ['{"group_by": "Team", "of": "Team", "aggregate": "sum"}'];
     const r = await answerSheetQuestion(
