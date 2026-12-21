@@ -39,10 +39,13 @@ on:
       parts:
         description: 'Parts per long bench (empty: decide 2, context 4, fill 2; 1: every bench in one job)'
         default: ''
+      constrain:
+        description: 'Constrained decoding of the side passes (sorter, letter checks, arguments) as the app does it; off: none, as before (src/engine/constrain-logic.ts)'
+        default: ''
 permissions:
   contents: read
 concurrency:
-  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}
+  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}-${{ inputs.constrain }}
   cancel-in-progress: true
 jobs:
   plan:
@@ -120,6 +123,7 @@ jobs:
           RECENT_STYLE: ${{ inputs.recent_style }}
           STEP_MODEL: ${{ inputs.step_model }}
           BENCH_DEEP_ONLY: ${{ inputs.deep_only }}
+          CONSTRAIN: ${{ inputs.constrain }}
         run: |
           if [ "$BENCH" = submodel ]; then
             PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/submodel.sh "$RUNNER_TEMP/models" "$RUNNER_TEMP/out/$BENCH"

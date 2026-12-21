@@ -830,11 +830,15 @@ export const REFERENTS_NOTE =
  */
 export const PRODUCT_LINE = 'product: what a food or medicine label says, or a recall\n';
 
+/** How every sorter prompt starts (catalogSystem, coldSorterSystem): constrain-logic.ts knows it by this. */
+export const SORTER_HEAD =
+  'You sort requests to a phone assistant. Reply with one word from the list below only.';
+
 export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): string {
   return (
     // "From the list below": told only "one word", the sorter answered date questions in one
     // word ("Thursday" for 29 February 2025, a date that doesn't exist; phone, vc16, 1 Dec).
-    'You sort requests to a phone assistant. Reply with one word from the list below only.' +
+    SORTER_HEAD +
     SEVERAL_LINE +
     '\n' +
     'answer: a question, a chat, advice, or a request to write, rewrite, explain or plan something, also ' +
@@ -991,7 +995,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
     ([q, a]) => `Request: ${q}\n${a}`,
   );
   return (
-    'You sort requests to a phone assistant. Reply with one word from the list below only.' +
+    SORTER_HEAD +
     SEVERAL_LINE +
     '\n' +
     'answer: a question, a chat, advice, or something to write, explain or plan, also about what ' +

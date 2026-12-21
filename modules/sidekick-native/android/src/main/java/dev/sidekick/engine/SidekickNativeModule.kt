@@ -42,6 +42,9 @@ class GenerateOptionsRecord : Record {
   @Field val pass: String? = null
   /** With scratch: keep the system prompt's read-in state on disk only (a tool's argument pass). */
   @Field val diskSystem: Boolean = false
+  /** Constrained decoding for a side pass: "regex" or "json", and the pattern or schema. */
+  @Field val constraintType: String? = null
+  @Field val constraint: String? = null
 }
 
 class LlmTuningRecord : Record {
@@ -169,7 +172,7 @@ class SidekickNativeModule : Module() {
       imagePath: String?,
       opts: GenerateOptionsRecord?,
       promise: Promise ->
-      val options = GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false, opts?.turns.toTurns(), opts?.images.orEmpty(), opts?.pass, opts?.diskSystem ?: false)
+      val options = GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false, opts?.turns.toTurns(), opts?.images.orEmpty(), opts?.pass, opts?.diskSystem ?: false, opts?.constraintType, opts?.constraint)
       llmCalls.execute {
         try {
           llm.generate(

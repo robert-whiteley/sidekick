@@ -13,6 +13,7 @@
  *              is then the same as a run that asked everything itself.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { type Constraint, constraintFor } from '@/engine/constrain-logic';
 
 export type Pending = {
   id: string;
@@ -39,6 +40,12 @@ export type Pending = {
    * starts again): ask.py reads it before its clock starts, so the time is this message's alone.
    */
   kept?: boolean;
+  /**
+   * What the reply is held to (constrained decoding), as the app holds this pass on the phone
+   * (llm.ts, from constrain-logic.ts): ask.py asks it with that response format. None with
+   * CONSTRAIN=off (the run before constraints).
+   */
+  constraint?: Constraint;
 };
 
 /** One earlier exchange: what was asked, the reply, and the photo that went with it (if any). */
@@ -115,6 +122,7 @@ export class Replay {
       if (!inPart(item, this.part)) return '';
       if (!this.waiting.has(item)) {
         this.waiting.add(item);
+        const constraint = process.env.CONSTRAIN === 'off' ? null : constraintFor(system, prompt);
         this.pending.push({
           id: key,
           prompt,
@@ -122,6 +130,7 @@ export class Replay {
           max_tokens: maxTokens,
           ...(history ? { history } : {}),
           ...photo,
+          ...(constraint ? { constraint } : {}),
         });
       }
       return '';
