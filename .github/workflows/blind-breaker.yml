@@ -9,7 +9,7 @@ name: Blind breaker
 # and those block the release until resolved (docs/BLIND-TESTING.md).
 #   gh workflow run blind-breaker.yml --ref main [-f ref=<commit>]
 # Called by release.yml on the commit being released. No schedule, nothing else starts it.
-# The APK is the one android-emu.yml cached for this commit (same key), or the artefact of a run named in apk_run_id.
+# The APK is the one android-emu.yml cached for this commit (same key), the artefact of a run named in apk_run_id, or else the newest good build on main (with a warning).
 on:
   # A branch blind-test/<anything> that changes the breaker tries it before it is on main (a new
   # workflow cannot be dispatched from a branch).
@@ -69,7 +69,12 @@ jobs:
           NAMED: ${{ inputs.apk_run_id }}
         run: |
           id=$NAMED
-          [ -n "$id" ] || [ "$GITHUB_EVENT_NAME" != push ] || id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-emu.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id')
+          # No build for this exact commit (a release often starts before android-emu.yml has made
+          # one): use the newest good one on main, so the advisory breaker still runs, and say so.
+          if [ -z "$id" ]; then
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-emu.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id')
+            [ -z "$id" ] || echo "::warning::no emulator build for this commit; the breaker uses the newest one on main (run $id)"
+          fi
           echo "id=$id" >> "$GITHUB_OUTPUT"
       - if: steps.cached.outputs.cache-hit != 'true' && steps.run.outputs.id != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
