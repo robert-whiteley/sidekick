@@ -83,11 +83,11 @@ describe('the crisis check after the sorter’s support', () => {
     expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
   });
 
-  it('the look’s A, with another word from the sorter, is checked too: B makes it practical help', async () => {
+  it('the look’s A, with another word from the sorter, is checked too: B leaves the pick', async () => {
     mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'A', [CRISIS_SYSTEM]: 'B' };
     const r = await decideRequest('Ich höre schlecht und das nervt mich', {});
-    expect(r.decision).toEqual({ kind: 'answer', care: 'advice' });
-    expect(r.reply).toBe('answer > not crisis > advice');
+    expect(r.decision).toEqual({ kind: 'answer' });
+    expect(r.reply).toBe('answer > not crisis');
   });
 
   it('the look’s A stands when the check says A or nothing clear', async () => {

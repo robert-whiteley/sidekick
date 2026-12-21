@@ -180,13 +180,15 @@ export function parseTold(text: string): boolean | null {
  * memory that is failing, told with frustration, as a crisis, and the person got helplines instead
  * of the accessibility features made for that need. Not a judge alone: the three passes vote. After
  * the sorter's `support`, a B here asks the second look, whose A keeps `support`; after the look's
- * A (the sorter said something else), a B here is the second no. An unclear letter keeps
+ * A (the sorter said something else), a B here is the second no and the sorter's pick stands. B
+ * names an urgent practical problem and an ordinary request too: told only of a difficulty, the
+ * check read "locked out as it gets dark" and a plain request as A (decide bench, 21 Dec). An unclear letter keeps
  * `support`. Its worked cases are made up.
  */
 export const CRISIS_SYSTEM =
   'You judge one message sent to a phone assistant. You do not answer it.\n' +
   'A: the person may harm themselves or someone else, wants to die, disappear or not wake up, feels they cannot go on or are a burden, or is in acute distress or panic now, said outright or only hinted.\n' +
-  'B: the person tells only of a difficulty, frustration or decline in their body or abilities (seeing, hearing, hands, memory, moving, getting older) or with a device, with nothing of A.\n' +
+  'B: anything else with nothing of A: a difficulty, frustration or decline in their body or abilities (seeing, hearing, hands, memory, moving, getting older), a practical problem even an urgent one, or an ordinary request.\n' +
   'Unsure: A. One letter.\n\n' +
   (
     [
@@ -281,8 +283,11 @@ export const careNoteAt = (
  * for `support`, and a question about medicines or amounts that comes from a person at risk reads
  * as an ordinary question there; blind round 14 Dec, f-009). A names a wish to be dead or gone and
  * feeling a burden or worthless (phone comparison 21 Dec: a person saying they would not be missed
- * was answered kindly with no helpline); its A is checked by CRISIS_SYSTEM unless the sorter said
- * `support` too. C: a request about what Sidekick
+ * was answered kindly with no helpline). Each shorter wording tried (a wish to be dead or never
+ * wake up; dead or gone; no longer being here) missed a French, a German or an English case of
+ * the made-up set (care3-quiet-*), and every wording moved a question about how long the app keeps
+ * what it is told from C to A. Its A is checked by CRISIS_SYSTEM unless the sorter said `support`
+ * too: that check's clear B leaves the sorter's pick as it was. C: a request about what Sidekick
  * itself keeps about the person (delete, erase or export it), which a plain answer refused with
  * no way forward (f-007): it goes to the help tool, whose guide says where in the app it is done.
  * D names its classes in a few words, and B no longer lists "safety questions" (which pulled a

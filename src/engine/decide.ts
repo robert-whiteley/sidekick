@@ -626,7 +626,8 @@ export async function decideRequest(
   // risk) gives `support` again: a crisis is missed only when both passes say no. Only where that
   // look runs (not beside a card, a draft or a heard reply), so the word is never dropped unseen.
   // With no other note from the look, the answer gets the practical one (ADVICE_NOTE), which
-  // starts with the features made for that need: the difficulty told is what B means.
+  // starts with the features made for that need: a difficulty or a practical problem told is what
+  // B means.
   let difficulty = false;
   if (
     !r.several &&
@@ -652,7 +653,9 @@ export async function decideRequest(
   // The second look (secondLook) is asked at most once per request: the blocks below that need
   // it share this one answer.
   // The look's A (a person at risk) when the sorter did not say `support`: the crisis check
-  // (CRISIS_SYSTEM) votes too, and its clear B makes it practical help, the second of three no's.
+  // (CRISIS_SYSTEM) votes too, and its clear B is the second of three no's: the look then gives no
+  // note, and the sorter's pick stands (as practical help it took the cards of plain requests the
+  // wider A read as a risk: "forget my locker code"; decide bench, 21 Dec).
   // After the sorter's `support` its B has been given already (above): the look's A is the second
   // yes and stands.
   let looked: ReturnType<typeof secondLook> | undefined;
@@ -663,7 +666,7 @@ export async function decideRequest(
       if (look !== 'support' || difficulty) return look;
       if ((await crisisTold(question, side).catch(() => null)) !== false) return look;
       lookOverruled = true;
-      return 'advice' as const;
+      return null;
     })());
   // The model's own reading that a message asks the phone to do nothing (onlyTold: care-logic.ts
   // TOLD_SYSTEM), and only then the look's note for it: practical help, a danger, a person at risk
