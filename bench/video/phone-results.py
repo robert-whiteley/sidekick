@@ -54,7 +54,7 @@ TEST_TARGETS = {  # test id: (first word ms, done ms) from bench/video/questions
     'D5': (None, 20000), 'K1': (None, 12000), 'C1': (None, 30000), 'W1': (None, 25000),
 }
 
-LINE = re.compile(r'^(?:(?P<t>\d{9,10}\.\d+)\s+)?.*?(?P<msg>\[(?:frame|sampler|wake|look|recall|retention|video|replay|index)\].*)$')
+LINE = re.compile(r'^\s*(?:(?P<t>\d{9,10}\.\d+)\s+)?.*?(?P<msg>\[(?:frame|sampler|wake|look|recall|retention|video|replay|index)\].*)$')
 
 
 def pct(v, p):

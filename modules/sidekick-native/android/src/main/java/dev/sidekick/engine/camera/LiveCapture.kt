@@ -722,7 +722,8 @@ object LiveCapture {
     Log.i(TAG, "journaled $done frames ($embedded embedded) in $tookMs ms")
     val rest = EmbedPace.restSec(tookMs, embedded, charging = deviceState(ctx).charging, throttled = rates?.reason != null)
     if (model != null && files.size > done && !budget.mayStart(System.currentTimeMillis(), avgEmbedMs)) {
-      return maxOf(rest, budget.waitMs(System.currentTimeMillis()) / 1000).coerceAtMost(30L)
+      // At least a second: 0 here asks again at once, and nothing in between changes the answer.
+      return maxOf(rest, budget.waitMs(System.currentTimeMillis()) / 1000).coerceIn(1L, 30L)
     }
     return if (files.size > done && done > 0) rest else if (done == 0 && model != null) 5 else -1
   }
