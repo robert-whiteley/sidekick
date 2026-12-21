@@ -13,6 +13,7 @@ import {
   withdrawApprovalSince,
   wouldAsk,
 } from '@/engine/approvals';
+import { draftFields } from './approval-logic';
 import {
   answerReadBack,
   autoSend,
@@ -196,9 +197,21 @@ import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
-import { type CareNoteKind, careNoteAt, shapesOnly, withHelpline } from './care-logic';
+import {
+  CARE_CHECK_SYSTEM,
+  type CareNoteKind,
+  careNoteAt,
+  shapesOnly,
+  withHelpline,
+} from './care-logic';
 import { currentRegion } from './region';
-import { addReferent, dropReferentsIn, referentsLine, type Referent } from './referents-logic';
+import {
+  addReferent,
+  dropReferentsIn,
+  fillRecent,
+  referentsLine,
+  type Referent,
+} from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
 import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
 import { NO_SCREEN, NO_WORDS, screenNow, screenWords, withScreenText } from './screen-read';
@@ -246,7 +259,7 @@ import {
 import { decideParallel, ENGINE_PARALLEL_CHATS, Width } from './agent-concurrency';
 import { batteryState } from './battery';
 import { readDeviceProfile, speedTier } from './device-profile';
-import { thermalLevel } from './background-budget';
+import { memoryWorkAllowed, thermalLevel } from './background-budget';
 import { haltedText, runPlan, type StepOutcome } from './agent-run';
 import { chatEnd, chatEntry, onChatWait, setStepBlockedProbe } from './chat-priority';
 import { taskContext } from './task-context';
@@ -557,8 +570,15 @@ afterRangeDeleted?.push((from, to) => {
   referents = dropReferentsIn(referents, from, to);
 });
 // The sorter's prompt reads the same in every state of the chat (decide-logic.ts keptTools), so
-// it and the reply pass's are read in once after each load, ahead of the first question.
-setKeptPromptsSource(() => [sorterSystem(!!getSettings().smartHome), REPLY_SYSTEM]);
+// it, the second look's (asked before every plain answer) and the reply pass's are read in once
+// after each load (each loaded from its saved state), ahead of the first question. The look's was
+// read afresh by the first plain question after a start (phone, 21 Dec: "base read chars=1581
+// ms=3927" before its first word).
+setKeptPromptsSource(() => [
+  sorterSystem(!!getSettings().smartHome),
+  CARE_CHECK_SYSTEM,
+  REPLY_SYSTEM,
+]);
 // Smart home switched on or off changes it (its line): read the new one in then, not at the next
 // question.
 let smartHomeNow = !!getSettings().smartHome;
@@ -595,8 +615,9 @@ export function compactChat(reason: CompactReason) {
 
 /**
  * The chat's older turns summarised once it has sat idle, ahead of the next question: only on the
- * charger, as no one asked for it (a model pass on an idle phone). On the battery the next question
- * compacts it after its answer instead (answer: idleBefore), so nothing is lost.
+ * charger with the app put away, as no one asked for it (a model pass on an idle phone). On the
+ * battery, or with the app open, the next question compacts it after its answer instead (answer:
+ * idleBefore), so nothing is lost.
  */
 function scheduleIdleCompaction() {
   if (idleTimer) clearTimeout(idleTimer);
@@ -604,7 +625,8 @@ function scheduleIdleCompaction() {
     idleTimer = null;
     if (conversation().compactReason(Date.now()) !== 'idle') return;
     void batteryState().then((b) => {
-      if (b.charging && conversation().compactReason(Date.now()) === 'idle') compactChat('idle');
+      if (memoryWorkAllowed(b.charging) && conversation().compactReason(Date.now()) === 'idle')
+        compactChat('idle');
     });
   }, IDLE_COMPACT_MS + 1000);
 }
@@ -2145,18 +2167,20 @@ async function answerRequest(
     let gettingReady = false;
     // The card for the tool the sorter picked, on the screen while the checks and the argument
     // pass run (approvals.ts postDraftCard).
-    const draft: { card: DraftCard | null } = { card: null };
+    const draft: { card: DraftCard | null; drawn?: Promise<void> } = { card: null };
+    const requestAt = Date.now();
     const startDraft = (tool: string) => {
       const spec = toolByName(tool);
       if (draft.card?.tool === tool || !spec || opts?.routine || opts?.dryActions || opts?.part)
         return;
       draft.card?.end();
-      draft.card = postDraftCard(
-        tool,
-        Object.entries(spec.args)
-          .filter(([, a]) => a.required)
-          .map(([k]) => k),
-      );
+      draft.card = postDraftCard(tool, draftFields(spec));
+      if (!draft.card) return;
+      // Drawn before the argument pass takes the phone's cores: posted in the same tick as the
+      // pass started, the draft waited for a frame while the pass ran and the real card took
+      // its place first (never seen on a Pixel 5, 15-21 Dec).
+      draft.drawn = afterFrame();
+      console.log(`[card] draft ${spec.name} up at ${Date.now() - requestAt} ms`);
     };
     // With the live camera on, what its view shows goes to the sorter: a card, menu or board in
     // view makes "What's the Wi-Fi password?" a question about it, not about the settings.
@@ -2172,6 +2196,15 @@ async function answerRequest(
             const h = captionsHeard();
             return captionsContext(h.text, h.lastAt, captionsOn(), Date.now());
           })();
+    // The chat's last exchange, offered to the reply pass: the request may reply to it.
+    const offeredPrevious = opts?.part
+      ? undefined
+      : last &&
+          !opts?.attached &&
+          chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS &&
+          !(card && card.at >= last.at)
+        ? last
+        : undefined;
     const sorted = opts?.agentStep
       ? {
           decision: { kind: 'do', tool: opts.agentStep.tool } as Decision,
@@ -2193,14 +2226,7 @@ async function answerRequest(
           // thing named where the request said "it", so whether it replies to the part before was
           // one more pass per part for nothing (blind round 14 Dec, f-014); the part before still
           // goes to its argument step (recentTurn below).
-          previous: opts?.part
-            ? undefined
-            : last &&
-                !opts?.attached &&
-                chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS &&
-                !(card && card.at >= last.at)
-              ? last
-              : undefined,
+          previous: offeredPrevious,
           draftOpen,
           recent: recentSorted,
           ...(card
@@ -2478,6 +2504,7 @@ async function answerRequest(
           draft.card?.end();
           draft.card = null;
         } else startDraft(decision.tool);
+        if (draft.card && draft.drawn && !decision.args) await draft.drawn;
         const fill = decision.args
           ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
           : await fillTool(question, decision.tool, {
@@ -2490,7 +2517,12 @@ async function answerRequest(
                 decision.previous ??
                 opts?.part?.previous ??
                 (opts?.agentStep ? recentTurn : undefined),
-              recent,
+              // The list of recent things goes as it goes to the sorter (decide.ts): with a reply
+              // to the last exchange, or when there was none to reply to. A request of its own
+              // after an exchange is filled from its own words: the list was up to ~100 tokens of
+              // every card's argument pass after a few requests (Pixel 5, 21 Dec: a reminder after
+              // two alarms read 275 tokens, the alarm after a start 195).
+              recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
               ...(draft.card ? { onArgs: draft.card.update } : {}),
             }).catch(() => null);
         // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
@@ -2994,6 +3026,8 @@ async function answerRequest(
       news: newsWanted,
       product: productWanted,
       follows: continuesChat,
+      // The sorter chose a lookup, answered on the phone with Online off (offlineFirst).
+      sorted: lookupOnPhone,
       // Only a question answered from what the model knows: not one about the app, a tool's
       // data, the owner's memory or day, a file or a photo, nor a reply to the chat's last
       // exchange (the chat holds what it needs, a lookup's sources included).
@@ -3306,10 +3340,12 @@ async function answerRequest(
     })
   ) {
     const offer = opts.onWebOffer;
-    void askLlm(webOfferPrompt(question, text), null, () => {}, {
+    // After the answer, as a background pass: it waits for the answer to be written and spoken,
+    // and the next request goes ahead of it (and stops it), never behind it.
+    void askLlmInBackground(webOfferPrompt(question, text), null, {
       system: WEB_OFFER_SYSTEM,
       maxTokens: WEB_OFFER_MAX_TOKENS,
-      scratch: true,
+      pass: 'offer',
     })
       .then((r) => {
         const yes = wantsWebOffer(r.text);
@@ -3370,6 +3406,27 @@ function liveNow(): boolean {
   }
 }
 
+/**
+ * Resolves once what was just put on the screen has had a frame to be drawn (a draft card), so a
+ * model pass started next does not hold its drawing up. Where there are no frames (tests), at once.
+ */
+function afterFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    const raf = (globalThis as { requestAnimationFrame?: (f: () => void) => unknown })
+      .requestAnimationFrame;
+    if (typeof raf !== 'function') return resolve();
+    // A frame to lay it out and draw it, and a guard if frames stop (the app put away).
+    const guard = setTimeout(resolve, 100);
+    raf(() =>
+      raf(() => {
+        clearTimeout(guard);
+        resolve();
+      }),
+    );
+  });
+}
+
 /** The short throwaway check behind usedNote (answer-source.ts). */
 const askUsedClip = (prompt: string, system: string) =>
-  askLlm(prompt, null, () => {}, { system, maxTokens: 3, scratch: true }).then((r) => r.text);
+  // After the answer, as a background pass the next request goes ahead of (see the web offer).
+  askLlmInBackground(prompt, null, { system, maxTokens: 3, pass: 'source' }).then((r) => r.text);

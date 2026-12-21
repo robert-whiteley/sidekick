@@ -111,6 +111,7 @@ export async function cardAnswer(
   if (cardCancelSaid(question, card)) return 'no';
   const { text } = await ask(cardPrompt(question, card), {
     system: CARD_SYSTEM,
+    pass: 'card',
     // One letter.
     maxTokens: 2,
     scratch: true,
@@ -129,6 +130,7 @@ export async function cardAnswer(
 export async function deletedKind(question: string, ask: SideAsk = direct): Promise<string | null> {
   const { text } = await ask(deletePrompt(question), {
     system: DELETE_SYSTEM,
+    pass: 'delete',
     maxTokens: 3,
     scratch: true,
     // Not kept read in memory: deleting is rare (LlmEngine MAX_BASES). Kept on disk
@@ -156,6 +158,7 @@ export async function askedForPick(
   if (!line) return null;
   const { text } = await ask(askedPrompt(question, line, earlier, screen), {
     system: ASKED_SYSTEM,
+    pass: 'asked',
     // One letter.
     maxTokens: 2,
     scratch: true,
@@ -177,6 +180,7 @@ export async function askedForPick(
 export async function secondLook(question: string, before?: string, ask: SideAsk = direct) {
   const { text } = await ask(careCheckPrompt(question, before), {
     system: CARE_CHECK_SYSTEM,
+    pass: 'look',
     maxTokens: 2,
     scratch: true,
     // Kept read in: this look is asked before every plain answer, and its ~175-token system prompt
@@ -193,6 +197,7 @@ export async function secondLook(question: string, before?: string, ask: SideAsk
 export async function troubleTold(question: string, ask: SideAsk = direct) {
   const { text } = await ask(troublePrompt(question), {
     system: TROUBLE_SYSTEM,
+    pass: 'trouble',
     maxTokens: 2,
     scratch: true,
     // Not kept read in memory: asked only when the second look found practical help beside a
@@ -209,6 +214,7 @@ export async function troubleTold(question: string, ask: SideAsk = direct) {
 export async function onlyTold(question: string, ask: SideAsk = direct) {
   const { text } = await ask(toldPrompt(question), {
     system: TOLD_SYSTEM,
+    pass: 'told',
     maxTokens: 2,
     scratch: true,
     // Asked beside an acting tool's card and before a split: kept on disk, so it is loaded, not
@@ -518,6 +524,7 @@ export async function decideRequest(
   if (opts.previous) {
     const { text } = await side(replyPrompt(question, opts.previous), {
       system: REPLY_SYSTEM,
+      pass: 'reply',
       maxTokens: 3,
       scratch: true,
       // Kept read in like the sorter's prompt (the phone keeps five: LlmEngine MAX_BASES). Read

@@ -233,6 +233,42 @@ export function chatStart(
   return { system: chatSystem(base, state), turns: chatTurns(state, keepTokens) };
 }
 
+/**
+ * The most a chat's earlier turns are read in by one background step (about 1.5-2 s on a Pixel 5,
+ * at least one whole exchange): a request waits for at most the step under way, never for the
+ * whole history (phone, 21 Dec: "base read chars=2648 turns=24 ms=17821" stood before the first
+ * request after a start, and its card came at about 29 s).
+ */
+export const CHAT_READ_STEP_TOKENS = 120;
+
+/**
+ * Where each background step of reading a chat's start in ends, as counts of [turns] (whole
+ * exchanges), from [from] turns already read: 0 first (the system prompt alone, loaded from its
+ * saved state) when nothing is read yet, then about [stepTokens] of turns a step, the last step
+ * ending at all of them. Empty when everything is read already.
+ */
+export function chatReadEnds(
+  turns: ChatTurn[],
+  from = 0,
+  stepTokens = CHAT_READ_STEP_TOKENS,
+): number[] {
+  const ends: number[] = from <= 0 ? [0] : [];
+  let at = Math.max(0, from - (from % 2));
+  let size = 0;
+  for (let i = at; i + 1 < turns.length; i += 2) {
+    const pair = tokensOf(turns[i].text.length + turns[i + 1].text.length);
+    if (i > at && size + pair > stepTokens) {
+      ends.push(i);
+      at = i;
+      size = 0;
+    }
+    size += pair;
+  }
+  const last = turns.length - (turns.length % 2);
+  if (last > Math.max(0, from) && ends.at(-1) !== last) ends.push(last);
+  return ends;
+}
+
 /** Characters a fresh chat starts with (its system prompt and its turns), for [Conversation.started]. */
 export const startChars = (s: ChatStart) =>
   s.system.length + s.turns.reduce((n, t) => n + t.text.length, 0);

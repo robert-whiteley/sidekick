@@ -87,3 +87,13 @@ export function referentsLine(list: Referent[], now = Date.now(), style?: Refere
     style,
   );
 }
+
+/**
+ * The list of recent things ([list], referentsLine) as a tool's argument pass gets it: as the
+ * sorter gets it (decide.ts), with a request that replies to the chat's last exchange
+ * ([replies]: the reply pass said so), or when no exchange was offered to reply to
+ * ([offered] false: the chat idle, a new chat). A request of its own after an exchange is filled
+ * from its own words; the list was up to ~100 tokens read before every card.
+ */
+export const fillRecent = (list: string, offered: boolean, replies: boolean): string =>
+  !offered || replies ? list : '';

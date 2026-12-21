@@ -169,6 +169,10 @@ const dl = require('@/engine/decide-logic') as typeof import('@/engine/decide-lo
 const care = require('@/engine/care-logic') as typeof import('@/engine/care-logic');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const tl = require('@/engine/tools-logic') as typeof import('@/engine/tools-logic');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const llm = require('@/engine/llm') as typeof import('@/engine/llm');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const lookupLogic = require('@/web/lookup-logic') as typeof import('@/web/lookup-logic');
 
 // The phone's engine (LlmEngine.kt), as far as cost goes: up to MAX_BASES system prompts stay read
 // in (least recently used out); a pass reads its own prompt, plus its system prompt when that is
@@ -472,5 +476,103 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(r.passes.every((p) => p.uncachedSystem <= 30)).toBe(true);
     expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.web);
     expect(r.firstMs).toBeLessThanOrEqual(9000);
+  });
+});
+
+describe('phone round 21 Dec: nothing in front of the answer or the card that it does not need', () => {
+  const ALARM = '{"tool":"alarm","args":{"time":"07:00","do":"set"}}';
+  const REMINDER = '{"tool":"reminder","args":{"text":"call mum","time":"18:00"}}';
+  const RECENT = 'The chat dealt with these lately';
+
+  test('a reminder after an answer it does not reply to: its argument pass reads no recent list', async () => {
+    // Phone, 21 Dec: the reminder's card came at 9.7 s against the alarm's 7.8 s; its argument
+    // pass read the list of things the chat dealt with lately, which the sorter's own rule
+    // gives only to a request that replies to the exchange (or when nothing was offered).
+    await run('Who wrote Hamlet?', model('answer'));
+    await run('Remind me to call mum at 6', model('reminder', REMINDER));
+    const fill = mockCalls.find((c) => c.system.startsWith(tl.ROUTER_SYSTEM))!;
+    expect(fill.prompt).not.toContain(RECENT);
+    // A reply to the exchange (the reply pass says A) still gets the list.
+    const follow = (system: string, prompt: string) =>
+      system === dl.REPLY_SYSTEM ? 'A' : model('reminder', REMINDER)(system);
+    await run('Who wrote Hamlet?', model('answer'));
+    await run('Remind me to read that at 6', follow);
+    const fill2 = mockCalls.find((c) => c.system.startsWith(tl.ROUTER_SYSTEM))!;
+    expect(fill2.prompt).toContain(RECENT);
+  });
+
+  test('Online off, a lookup the model is unsure of: one answer pass, told Online is off', async () => {
+    // Phone, 21 Dec: first word at about 13 s; a hidden answer pass replied LOOKUP and the
+    // question was asked a second time.
+    const unsure = (system: string, prompt: string) =>
+      prompt.includes(lookupLogic.LOOKUP_HINT) ? 'LOOKUP' : model('lookup')(system);
+    await run('Who won the 2022 World Cup?', unsure);
+    startNewChat(0);
+    const r = await run('Who won the 2022 World Cup?', unsure);
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
+    const answers = mockCalls.filter((c) => label(c) === 'answer');
+    expect(answers).toHaveLength(1);
+    expect(answers[0].prompt).toContain(lookupLogic.LOOKUP_OFF_HINT);
+    expect(answers[0].prompt).not.toContain(lookupLogic.LOOKUP_HINT);
+  });
+
+  test('the check whether to offer the web waits for the answer to be over, as a background pass', async () => {
+    // Phone, 21 Dec: a side pass ran after every plain answer, in front of the next request.
+    await run('Who wrote Hamlet?', model('answer'));
+    startNewChat(0);
+    llm.holdBackground();
+    const offered = jest.fn();
+    const r = await run('What is the tallest mountain in Scotland?', model('answer'), {
+      onWebOffer: offered,
+    });
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
+    mockCalls.length = 0;
+    llm.releaseBackground();
+    for (let i = 0; i < 20 && !mockCalls.length; i++) await new Promise((x) => setImmediate(x));
+    expect(mockCalls.map((c) => c.system)).toEqual([lookupLogic.WEB_OFFER_SYSTEM]);
+  });
+
+  test('an alarm: the draft card shows the field it waits for before the argument pass runs', async () => {
+    // Phone, 21 Dec: the draft was never seen; an alarm's had no field to show pending and was
+    // posted in the same moment the argument pass began.
+    const m = model('alarm', ALARM);
+    await run('Wake me at 7', m);
+    startNewChat(0);
+    mockTap = false;
+    let fillsWhenDrawn = -1;
+    let fields = '';
+    const off = notices.subscribe((all) => {
+      const d = all.find((n) => n.approval && n.draft);
+      if (d && fillsWhenDrawn < 0) {
+        fillsWhenDrawn = mockCalls.filter((c) => label(c) === 'fill').length;
+        fields = JSON.stringify(d);
+      }
+    });
+    const done = run('Wake me at 7', m);
+    for (let i = 0; i < 200 && fillsWhenDrawn < 0; i++) await new Promise((x) => setImmediate(x));
+    mockTap = true;
+    for (const n of notices.all) if (n.approval && !n.draft) notices.act(n.key, 'allow', 0);
+    await done;
+    off();
+    expect(fillsWhenDrawn).toBe(0);
+    expect(fields).toContain('time');
+  });
+});
+
+describe('memory work nobody waits for', () => {
+  test('with the app open on the charger it waits; put away on the charger it runs', async () => {
+    // Phone, 21 Dec: ten minutes idle on the charger with the app open ran four side passes.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const bb = require('@/engine/background-budget') as typeof import('@/engine/background-budget');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { AppState } = require('react-native') as typeof import('react-native');
+    const was = AppState.currentState;
+    (AppState as { currentState: unknown }).currentState = 'active';
+    expect(bb.memoryWorkAllowed(true)).toBe(false);
+    expect(bb.memoryWorkAllowed(false)).toBe(false);
+    (AppState as { currentState: unknown }).currentState = 'background';
+    expect(bb.memoryWorkAllowed(true)).toBe(true);
+    expect(bb.memoryWorkAllowed(false)).toBe(false);
+    (AppState as { currentState: unknown }).currentState = was;
   });
 });

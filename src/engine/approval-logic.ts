@@ -521,6 +521,18 @@ export const PENDING = '…';
  * not known yet as `name: …`. The same lines the final card (requestFor) has, so it fills in
  * place and the final card replaces it.
  */
+/**
+ * The fields a tool's draft card shows pending ("time: …") until the argument pass writes them:
+ * its required arguments, or, for a tool with none required, its first argument (the one the
+ * argument pass's example names, tools-logic.ts argExample). With no field pending, an alarm's
+ * draft was only its title, the same as its card without the buttons.
+ */
+export function draftFields(spec: { args: Record<string, { required?: boolean }> }): string[] {
+  const all = Object.entries(spec.args);
+  const required = all.filter(([, a]) => a.required).map(([k]) => k);
+  return required.length ? required : all.slice(0, 1).map(([k]) => k);
+}
+
 export function draftRequest(
   tool: string,
   required: string[],

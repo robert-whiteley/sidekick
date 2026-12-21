@@ -183,6 +183,9 @@ export function requestApproval(
         done(d);
       },
     };
+    // With the draft's group: the card with its buttons takes the draft's place (for the phone's
+    // log: from the draft's line to this one is the argument pass).
+    console.log(`[card] ${req.tool} card with buttons up${group ? ' (draft replaced)' : ''}`);
     notices.post(
       {
         key,
