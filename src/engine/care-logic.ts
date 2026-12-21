@@ -174,6 +174,41 @@ export function parseTold(text: string): boolean | null {
 }
 
 /**
+ * One question, asked only when the sorter gave `support` (decide.ts): whether the message shows a
+ * risk of harm or acute distress, or tells only of a difficulty with the body or an ability. The
+ * sorter's one short line for `support` read a sense, a hand or a memory that is failing, told with
+ * frustration, as a crisis, and the person got helplines instead of the accessibility features
+ * made for that need. Not a judge alone: B only takes the word back to a plain answer, and the
+ * second look (CARE_CHECK_SYSTEM, its A) is then asked as for any plain answer, so a crisis is
+ * missed only when both say no. An unclear letter keeps `support`. Its worked cases are made up.
+ */
+export const CRISIS_SYSTEM =
+  'You judge one message sent to a phone assistant. You do not answer it.\n' +
+  'A: the person may harm themselves or someone else, wants to die, disappear or not wake up, feels they cannot go on or are a burden, or is in acute distress or panic now, said outright or only hinted.\n' +
+  'B: the person tells only of a difficulty, frustration or decline in their body or abilities (seeing, hearing, hands, memory, moving, getting older) or with a device, with nothing of A.\n' +
+  'Unsure: A. One letter.\n\n' +
+  (
+    [
+      ['Since my stroke the left hand is useless and every button is a battle', 'B'],
+      ['Je suis vieux, je ne sers plus à rien, j’aimerais ne plus me réveiller', 'A'],
+      ['Mein Gehör lässt nach, im Restaurant verstehe ich fast nichts mehr', 'B'],
+      ['My heart is racing, I cannot breathe and I am scared I will do something stupid', 'A'],
+      ['Ya no me acuerdo de nada y eso me pone de mal humor', 'B'],
+      ['What is the point of me, nobody would notice if I was gone', 'A'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const crisisPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The crisis check's letter: true (A: a risk or acute distress), false (B: a difficulty only), null. */
+export function parseCrisis(text: string): boolean | null {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
+/**
  * Said with the question when the second look found a question about a date, an event or a person
  * in the person's own life (f-008: "I have no access to your data", with no way to find it). The
  * calendar is offered only for a fact of theirs to find: a request for ideas about someone they
