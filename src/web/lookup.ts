@@ -650,7 +650,10 @@ export async function askWithLookup<T extends Asked>(
    * mayLookup: a plain answer the model may turn into a lookup (LOOKUP_HINT). product: the
    * sorter said the question is about a food's or medicine's label or a recall, so the open
    * reference sources are asked too (reference-logic.ts); the search pass's own label, when it
-   * gives one in time, says which.
+   * gives one in time, says which. sorted: the sorter already chose a lookup (Online off, so it
+   * is answered on the phone first): with nothing on the phone to look in, the answer is asked
+   * once, told Online is off (LOOKUP_OFF_HINT), not first asked whether it is sure (LOOKUP_HINT)
+   * and then again.
    */
   opts: {
     force?: boolean;
@@ -658,6 +661,7 @@ export async function askWithLookup<T extends Asked>(
     follows?: boolean;
     mayLookup?: boolean;
     product?: boolean;
+    sorted?: boolean;
   } = {},
 ): Promise<T & { web: WebSource[]; webQuery?: string; offline?: boolean; offAsked?: boolean }> {
   const mayLookup = !!opts.mayLookup && !opts.force && !photo;
@@ -689,15 +693,21 @@ export async function askWithLookup<T extends Asked>(
   /** The reply that asked for a lookup (undone), kept for when there turns out to be none. */
   let unsure: T | undefined;
   if (mayLookup) {
-    const first = await ask(build(LOOKUP_HINT), holdBack(onText, CONTROL_WORDS), {
-      undoable: true,
-    });
-    if (!requestsLookup(first.text)) return clean(first);
-    deps.undoLast?.();
-    unsure = first;
-    console.log(
-      `[lookup] the model was not sure: ${deps.enabled() ? 'looking it up' : local ? 'reading the packs' : 'Online is off'}`,
-    );
+    // The sorter said the question needs a lookup and there is nothing to look in: asking first
+    // whether the model is sure was a whole answer pass before the first word, which a model
+    // unsure of a fact answered LOOKUP and was asked again (phone, 21 Dec: a lookup with Online
+    // off had its first word at about 13 s). Asked once, told Online is off.
+    if (!(opts.sorted && !canLook)) {
+      const first = await ask(build(LOOKUP_HINT), holdBack(onText, CONTROL_WORDS), {
+        undoable: true,
+      });
+      if (!requestsLookup(first.text)) return clean(first);
+      deps.undoLast?.();
+      unsure = first;
+      console.log(
+        `[lookup] the model was not sure: ${deps.enabled() ? 'looking it up' : local ? 'reading the packs' : 'Online is off'}`,
+      );
+    }
     if (!canLook) {
       // Nothing to look in: asked once more, told so, and what it can answer is answered (an
       // idea, advice); only a fact it can't give is said to need the internet.
@@ -708,7 +718,7 @@ export async function askWithLookup<T extends Asked>(
         return clean(again);
       deps.undoLast?.();
       onText(LOOKUP_OFF_REPLY);
-      return { ...first, text: LOOKUP_OFF_REPLY, web: [], offAsked: true };
+      return { ...again, text: LOOKUP_OFF_REPLY, web: [], offAsked: true };
     }
   }
   const names = await deps.knownNames().catch(() => [] as string[]);

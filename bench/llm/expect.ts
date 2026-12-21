@@ -28,7 +28,7 @@ import { NOTHING_KEPT, PHOTO_CLUES_LINE, systemPrompt, VIEW_ANSWER_LINE } from '
 import { answerNotes, questionLineOf } from '@/engine/answer-tail';
 import { memoryContext } from '@/engine/prompt-budget';
 import { actionGist, noActionNote } from '@/engine/undo-logic';
-import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
+import { addReferent, fillRecent, referentsLine, type Referent } from '@/engine/referents-logic';
 import { DOC_SYSTEM, docPrompt } from '@/engine/shared-doc-logic';
 import { answerSheetQuestion } from '@/engine/sheet-query';
 import { toolByName } from '@/engine/tools-logic';
@@ -257,15 +257,17 @@ test('expect', async () => {
         // ({"none":true}) or whose arguments the schema refuses falls through to a plain answer
         // (assistant.ts), so a question about a tool that the sorter sent to it is still answered.
         // As the app does (assistant.ts): the chat's last exchange goes with it when the reply
-        // pass said the request replies to it, and the list of recent things always.
+        // pass said the request replies to it, and the list of recent things with such a reply or
+        // when no exchange was offered (as the sorter gets it).
         const prev = d.decision.kind === 'do' ? d.decision.previous : undefined;
+        const list = refs.length ? referentsLine(refs, Date.now() + 5) : '';
         const g = await fill(
           ask,
           question,
           label.slice(3),
           prev,
           NOW,
-          refs.length ? referentsLine(refs, Date.now() + 5) : undefined,
+          fillRecent(list, !!previous, !!prev) || undefined,
         );
         if (g.error) {
           row.got[row.got.length - 1] = `${label}>answer (${g.error})`;
