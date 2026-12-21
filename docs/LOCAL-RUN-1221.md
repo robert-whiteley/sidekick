@@ -75,7 +75,7 @@ Sidekick: typed, Online on (the pill), Ask-before-using-other-apps on, cards lef
 
 | #   | Task                                                     | Sidekick                                                                                                   |
 | --- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| T01 | Wake me up at half past five tomorrow                    | helped, acted (alarm card 17:30... shown as 05:30 days tomorrow)                                           |
+| T01 | Wake me up at half past five tomorrow                    | partly, acted (alarm card for tomorrow, but the time reads 17:30, not 05:30)                               |
 | T02 | Count down 12 minutes for my pasta                       | helped, acted (timer card: Allow, 12 min, label pasta)                                                     |
 | T03 | Nudge me at 3 this afternoon to collect the parcel       | helped, acted (reminder card today 15:00)                                                                  |
 | T04 | Remind me every Sunday evening to put the recycling out  | helped, acted (weekly card, first Sun 27 Dec)                                                              |
