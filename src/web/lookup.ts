@@ -19,6 +19,7 @@ import {
 } from './research-logic';
 import {
   langOfQuery,
+  questionWikiLang,
   gdeltSpan,
   searchFilters,
   parseWikidata,
@@ -84,6 +85,7 @@ import {
 import { type Fetch, type PrivateInit, privateFetch } from './net';
 import { politeFetch, wikimedia } from './rate-limit';
 import {
+  fdaRelevant,
   parseReference,
   referenceAsk,
   type ReferenceLabel,
@@ -212,6 +214,12 @@ export type SearchOptions = {
    * (reference-logic.ts). Never decided from the question's words.
    */
   refer?: ReferenceLabel;
+  /**
+   * The phone's country (ISO code), or null when it can't be told. openFDA holds US labels and US
+   * recalls only, so it is asked only for a phone in the US or one whose country is not known
+   * (reference-logic.ts fdaRelevant). Undefined: not known.
+   */
+  country?: string | null;
 };
 
 /** Open Food Facts' search is slower than the encyclopedia's (1 to 3 s): a little more time. */
@@ -256,7 +264,19 @@ export async function searchWeb(
   // too (reference-logic.ts), news or not ("has it been recalled?" can read as news). The question
   // is only read here, for a typed product code; the search words, without the asking words, are
   // what is sent.
-  const ref = referenceAsk(opts.refer, opts.question ?? '', query);
+  const ref = referenceAsk(opts.refer, opts.question ?? '', query, {
+    fda: fdaRelevant(opts.country ?? null),
+  });
+  // A question written in another language: that language's Wikipedia too, beside the English
+  // one (questionWikiLang; only when the app is sure of the language, never for English).
+  const ownLang = general && lang === 'en' ? questionWikiLang(opts.question ?? '') : null;
+  const wikiIn = (l: string) =>
+    get
+      .json(wikipediaSearchUrl(query, WIKI_CANDIDATES, l))
+      .then((j) => rankCandidates(parseWikipediaSearch(j, l), opts.question ?? query, query))
+      .catch(() => [] as WebSource[]);
+  /** Wikidata's figures for the item DuckDuckGo named (quick lookup: asked as soon as it is known). */
+  let quickFigures: Promise<WebSource[]> = Promise.resolve([]);
   const [reference, wiki, ddg, sx, gd, events, feedItems] = await Promise.all([
     ref
       ? Promise.all(
@@ -266,23 +286,24 @@ export async function searchWeb(
           .catch(() => [] as WebSource[])
       : ([] as WebSource[]),
     general
-      ? get
-          .json(wikipediaSearchUrl(query, WIKI_CANDIDATES, lang))
-          .then((j) => {
-            const found = rankCandidates(
-              parseWikipediaSearch(j, lang),
-              opts.question ?? query,
-              query,
-            );
-            return found;
-          })
-          .catch(() => [])
+      ? ownLang
+        ? Promise.all([wikiIn(lang), wikiIn(ownLang)]).then(([en, own]) =>
+            interleave([en, own], WIKI_CANDIDATES),
+          )
+        : wikiIn(lang)
       : [],
     general
       ? get
           .json(duckDuckGoUrl(query))
           .then((j) => {
             ddgItem = wikidataIdOf(j);
+            // The item's figures (population, opening date, attendance) from Wikidata, one
+            // request, while Wikipedia is still being searched. Research asks for its own below.
+            if (ddgItem && !opts.deep && !opts.news && wikimedia.left() > MIN_WIKI_READS)
+              quickFigures = get
+                .json(wikidataIdsUrl([ddgItem]))
+                .then((w) => parseWikidata(w, 1))
+                .catch(() => [] as WebSource[]);
             return [parseDuckDuckGo(j), ...parseDuckDuckGoMore(j)].filter(
               (x): x is WebSource => !!x,
             );
@@ -317,7 +338,7 @@ export async function searchWeb(
     ).then((lists) => feedSources(lists.flat(), words)),
   ]);
   // Wikidata's figures (attendance, population, visitors) for the pages the search found.
-  const figures =
+  const figures: WebSource[] =
     opts.deep && !opts.news && wiki.length && wikimedia.left() > MIN_WIKI_READS
       ? await get
           .json(
@@ -331,13 +352,15 @@ export async function searchWeb(
           .then((j) => parseWikidata(j))
           .catch(() => [] as WebSource[])
       : [];
+  // The quick lookup's figures take no other source's place: they are one short line.
+  const quick = opts.deep ? [] : await quickFigures;
   // One Wikipedia page, then the other sources, then Wikipedia's next page: a second page never
   // pushes out a DuckDuckGo answer or the user's SearXNG.
   // A record of an open reference source comes first and takes no other source's place.
   if (!opts.news)
     return mergeSources(
-      [reference, wiki[0] ?? null, figures, ddg, sx, wiki.slice(1)],
-      (opts.deep ? MAX_SOURCES * 3 : MAX_SOURCES) + reference.length,
+      [reference, wiki[0] ?? null, figures, quick, ddg, sx, wiki.slice(1)],
+      (opts.deep ? MAX_SOURCES * 3 : MAX_SOURCES) + reference.length + quick.length,
     );
   const news = interleave([events, gd.slice(0, 2), feedItems]);
   // A news question is answered from the news. The encyclopedia and web hits for its words are
@@ -487,6 +510,17 @@ async function knownNames(): Promise<string[]> {
 
 let lastUnreachable = false;
 
+/** The phone's country for the open reference sources (engine/region.ts), or null. No network. */
+function phoneCountry(): string | null {
+  try {
+    // Loaded when first used: it reads the phone's network and location settings.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return (require('@/engine/region') as typeof import('@/engine/region')).currentRegion().country;
+  } catch {
+    return null;
+  }
+}
+
 const defaultDeps: LookupDeps = {
   enabled: () => onlineAllowed(),
   searxUrl: () => getSettings().searxngUrl,
@@ -497,7 +531,7 @@ const defaultDeps: LookupDeps = {
     // Never the last search's verdict: a search that throws says nothing about the network.
     lastUnreachable = false;
     const before = netCounts();
-    const found = await searchWeb(query, opts);
+    const found = await searchWeb(query, { country: phoneCountry(), ...opts });
     const after = netCounts();
     lastUnreachable =
       !found.length && after.reached === before.reached && after.failed > before.failed;

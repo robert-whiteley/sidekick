@@ -1393,10 +1393,12 @@ async function answerRequest(
     /** The answer will be read out: plain sentences, no lists or tables. */
     voiceAnswer?: boolean;
     /**
-     * Online lookup off and the answer couldn't give the facts asked for (the model checks after
-     * the answer is shown): offer the "Search the web in your browser" link under it.
+     * The answer couldn't give the facts asked for (the model checks after the answer is shown):
+     * with Online off, the "Search the web" link under it; with Online on, the in-app search
+     * window opens on [query] (the lookup's words, when one ran; else worked out from the
+     * question). docs/decisions/0018.
      */
-    onWebOffer?: () => void;
+    onWebOffer?: (o?: { query?: string }) => void;
     /**
      * A file is attached in the chat: only the tool choice runs here, so "turn off spoken answers"
      * still changes the setting; anything else comes back as `notTool` for the caller to answer
@@ -1784,6 +1786,11 @@ async function answerRequest(
           // Searched online: the browser search is offered under the report, found or not (only
           // when nothing was found, the link never showed under a report: Pixel 5, 15 Dec).
           webLink: !r.local && !!r.queries[0],
+          // Nothing usable in the open sources: the search window opens by itself on the search,
+          // instead of a "couldn't find it" the person has to act on (docs/decisions/0018).
+          ...(r.nothing && !r.local && !opts?.routine
+            ? { browserQuery: r.queries[0] || o.topic, openBrowser: true }
+            : {}),
           ...(r.local ? { local: true } : {}),
         };
       }
@@ -3250,9 +3257,11 @@ async function answerRequest(
     });
   }
 
-  // Online lookup off, and nothing offered yet: if the answer couldn't give the facts asked for
-  // ("I don't know"), the model says so in a short check and the browser link is offered. Not
-  // when the sorter said the answer is in the owner's memories: no web search knows their life.
+  // If the answer couldn't give the facts asked for ("I don't know", or the open sources a lookup
+  // read didn't hold them), the model says so in a short check: with Online off the browser link
+  // is offered, with it on the search window opens by itself (docs/decisions/0018). Not when the
+  // sorter said the answer is in the owner's memories: no web search knows their life.
+  const lookedUp = onlineAllowed() && webQuery !== undefined && !looked.offline;
   if (
     opts?.onWebOffer &&
     !aboutApp &&
@@ -3261,6 +3270,7 @@ async function answerRequest(
       lookupOn: onlineAllowed(),
       // The model asked for a lookup itself: looked up, or said Online is off (with the link).
       lookupWanted: lookupWanted || webQuery !== undefined || !!looked.offAsked,
+      lookedUp,
       memoryWanted,
       photo: !!image,
       queuedOffline: !!looked.offline,
@@ -3277,8 +3287,10 @@ async function answerRequest(
     })
       .then((r) => {
         const yes = wantsWebOffer(r.text);
-        console.log(`[lookup] offline answer: ${yes ? 'browser link offered' : 'answered'}`);
-        if (yes) offer();
+        console.log(
+          `[lookup] ${lookedUp ? 'looked-up' : 'offline'} answer: ${yes ? 'web search offered' : 'answered'}`,
+        );
+        if (yes) offer(lookedUp ? { query: webQuery } : undefined);
       })
       .catch(() => {});
   }
