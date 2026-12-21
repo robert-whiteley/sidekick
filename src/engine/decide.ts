@@ -68,6 +68,7 @@ import {
   troublePrompt,
 } from './care-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import { TOOL_RISK } from './approval-logic';
 
 /** One short side pass of the decision: its reply's text. */
 type SideAsk = (
@@ -236,6 +237,23 @@ export const STATE_READS: ReadonlySet<string> = new Set(['phone_info', 'health']
  */
 export const ACTING_TOOLS: ReadonlySet<string> = new Set(
   DECIDE_TOOLS.filter((t) => t.kind === 'action').map((t) => t.name),
+);
+
+/**
+ * Reads of another app's data that show a card before they run (approval-logic.ts TOOL_RISK: a read
+ * with an app), not of the phone's own state: like a tool that acts, such a card is no help for a
+ * problem told with nothing asked to be done ("where did I park" read for a person asking how to
+ * find their car: blind round 14 Dec, f-005, open after #598).
+ */
+export const CARD_READS: ReadonlySet<string> = new Set(
+  DECIDE_TOOLS.filter(
+    (t) =>
+      t.kind === 'info' &&
+      !STATE_READS.has(t.name) &&
+      TOOL_RISK[t.name]?.risk === 'read' &&
+      !!TOOL_RISK[t.name]?.app &&
+      !TOOL_RISK[t.name]?.by,
+  ).map((t) => t.name),
 );
 
 /** Tools that make one dated thing from their arguments: a list of many items is not one. */
@@ -822,7 +840,7 @@ export async function decideRequest(
     r.decision.kind === 'do' &&
     !r.decision.args &&
     !STATE_READS.has(r.decision.tool) &&
-    ACTING_TOOLS.has(r.decision.tool)
+    (ACTING_TOOLS.has(r.decision.tool) || CARD_READS.has(r.decision.tool))
   ) {
     const told = await toldOnly();
     // Not a private person's home (G): a route to someone the person knows is the navigate

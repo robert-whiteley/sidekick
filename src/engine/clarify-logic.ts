@@ -13,6 +13,7 @@ import {
   parseReminderRequest,
   parseWhen,
   readUntil,
+  splitWhen,
   TIME_WORDS,
 } from '@/memory/followup-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
@@ -193,6 +194,41 @@ const wordsOf = (s: string) =>
     .filter((w) => w.length >= 2);
 
 /**
+ * Whether a move's target [target] holds every word of its new time (`to` for an event, `when` for
+ * a reminder changed on the list; with none written, the request's own time words): the request
+ * copied as the target, not a thing it names. The whole request filled as the event left the new
+ * time empty, so the move asked when instead of which one (probe, 21 Dec).
+ */
+export function copiesNewTime(
+  tool: string,
+  args: Record<string, unknown>,
+  target: string,
+  question: string,
+): boolean {
+  const key = tool === 'move_event' ? 'to' : tool === 'todo_list' ? 'when' : null;
+  if (!key) return false;
+  const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string).trim() : '');
+  const written = str(key);
+  const own = wordsOf(target);
+  if (written) {
+    const to = wordsOf(written);
+    return to.length > 0 && own.length > to.length && to.every((w) => own.includes(w));
+  }
+  // No new time written: the target is the request copied when it holds the request's time words
+  // and nearly all its other words too, and nothing else changes (a rename keeps "my 3pm
+  // meeting" as the event's name).
+  if (tool !== 'move_event' || str('title') || str('place')) return false;
+  const to = wordsOf(splitWhen(question).whenText);
+  const all = wordsOf(question);
+  return (
+    to.length > 0 &&
+    own.length > to.length &&
+    to.every((w) => own.includes(w)) &&
+    all.filter((w) => own.includes(w)).length >= all.length * 0.8
+  );
+}
+
+/**
  * The thing an action works on, when it is a guess: only a pointing word ("move it to Friday"
  * filled as event "it"), or a name that neither the request nor the chat before it ([chat]: the
  * exchange before and the list of recent things; null when the chat holds nothing) says anywhere,
@@ -215,6 +251,11 @@ export function guessedTarget(
   // Only pointing words, with or without time words ("that one on Friday", "the thing"): no
   // thing is named.
   if (STAND_IN.test(v) || isStandInSubject(v)) return ASK_WHICH;
+  // The request itself written as the target: an event's name never holds the new time it moves
+  // to, so a target that holds the move's own time words ("move it to Friday at 3" filled whole
+  // as the event) names no event (blind round 14 Dec, f-002, open after #598: the request's words
+  // became the thing to move). Two arguments compared, in any language.
+  if (copiesNewTime(tool, args, v, question)) return ASK_WHICH;
   if (chat === undefined) return null;
   const said = [...wordsOf(question), ...wordsOf(chat ?? '')];
   // A word is said when the request or chat has it, or the same word with another ending
@@ -267,6 +308,71 @@ export function dayNotChosen(
   const at = when ? parseWhen(when, now) : null;
   if (at && days.some((d) => d.day === new Date(at.at).setHours(0, 0, 0, 0))) return null;
   return `${DAY_NOT_CHOSEN} (${days.map((d) => `"${d.words}"`).join(', ')}): write in when the one the reminder is for, in the request's words`;
+}
+
+/**
+ * A repeat the model wrote for a reminder whose request names more than one day and states no
+ * repeat the repeat reader reads: two days named are a choice between them (the reminder's and one
+ * told as background), not a rule, and "in September" beside "in December" came back "every month"
+ * (blind round 14 Dec, f-024, open after #598). Only where the time reader reads the days, so a
+ * repeat written for words it cannot read (another language) stands.
+ */
+export function withoutUnsaidRepeat(
+  args: Record<string, unknown>,
+  question: string,
+  now: Date,
+): Record<string, unknown> {
+  if (!args.repeat || parseRepeat(question) || !namesSeveralDays(question, now)) return args;
+  const out = { ...args };
+  delete out.repeat;
+  return out;
+}
+
+/**
+ * One question, asked when a reminder's request names more than one day and its arguments chose
+ * none of them (dayNotChosen): which of the days, each as the request words it, the reminder is
+ * for. A one-letter choice the 2B model keeps to better than writing the day into its arguments,
+ * which left the when empty twice and the person was asked when although the day was said (blind
+ * round 14 Dec, f-024, open after #598). The model chooses; code only lists the days the time
+ * reader found. Its worked cases are made up.
+ */
+export const DAY_CHOICE_SYSTEM =
+  'You read one reminder request that names more than one day. You do not answer it.\n' +
+  'Say which day the reminder itself is for, not a day told only as background (when something happened before, or a date it is about).\n' +
+  'One letter.\n\n' +
+  (
+    [
+      [
+        'Remind me in June to clear the gutters, they overflowed in February',
+        ['in June', 'in February'],
+        'A',
+      ],
+      [
+        'The car tax ran out in April last time, so remind me in March to pay it',
+        ['in April', 'in March'],
+        'B',
+      ],
+      [
+        'On Friday remind me to call the vet about the jab on Tuesday',
+        ['On Friday', 'on Tuesday'],
+        'A',
+      ],
+    ] as const
+  )
+    .map(([m, d, x]) => dayChoicePrompt(m, d) + ` ${x}`)
+    .join('\n\n');
+
+/** The day choice's prompt: the request, then each day as its words say it, lettered. */
+export function dayChoicePrompt(question: string, days: readonly string[]): string {
+  const lines = days.slice(0, 6).map((d, i) => `${String.fromCharCode(65 + i)}: "${d}"`);
+  return `Request: "${question.slice(0, 600)}"\n${lines.join('\n')}\nLetter:`;
+}
+
+/** The day the choice's letter names, as the request words it, or null (no clear letter). */
+export function parseDayChoice(text: string, days: readonly string[]): string | null {
+  const m = /^\W*([A-F])\b/.exec(text.trim());
+  const i = m ? m[1].charCodeAt(0) - 65 : -1;
+  return i >= 0 && i < Math.min(days.length, 6) ? days[i] : null;
 }
 
 export const ASK_MOVE_TO = 'When should it move to? Say a day and time.';

@@ -126,5 +126,15 @@ export function longInputLine(q: string): string {
   // out" (probe run 49604664615).
   const n = listItems(q);
   const count = n >= LIST_ITEMS ? ` It holds ${n} items.` : '';
-  return `The message is long.${count} Unless it asks for something else, do not repeat it: say in one sentence what it is, then list the ${SUMMARY_ITEMS} or fewer things that are easiest to forget or miss (appointments, deadlines, things to bring or book, one-off jobs; not daily routine), what and by when if it says, most urgent first, and say how many more were left out. It is a list to read: set nothing, and when it asks for reminders, end by saying they can ask for each one ("remind me to … on …").\n`;
+  // A message that names days or times: its items have a when, so a reminder is offered for them,
+  // decided here by the time reader, never left to the model ("when it asks for reminders"): a
+  // week of plans asking for help not to forget got the items and no offer (blind round 14 Dec,
+  // f-013, open after #598).
+  const offer =
+    momentsNamed(q) > 0
+      ? ' Last, ask in one line whether they want a reminder for any of them, and say they can ask for one ("remind me to … on …").'
+      : ' When it asks for reminders, end by saying they can ask for each one ("remind me to … on …").';
+  // Something done as usual or on a weekly pattern (training on set days, regular classes, work
+  // hours) is routine: one such item was picked as easy to forget (f-013, open after #598).
+  return `The message is long.${count} Unless it asks for something else, do not repeat it: say in one sentence what it is, then list the ${SUMMARY_ITEMS} or fewer one-off things that are easiest to forget or miss (an appointment, a deadline, something to bring, post or book), what and by when if it says, most urgent first, and say how many more were left out. Leave out what they do every week or as usual (work, regular classes, training): they will not forget those. It is a list to read: set nothing.${offer}\n`;
 }
