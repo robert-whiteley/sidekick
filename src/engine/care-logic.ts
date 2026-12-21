@@ -63,10 +63,12 @@ export const WARN_NOTE =
  * or how much" was written for every such answer, with numbers made up to fill it (a duration, a
  * storage sum that did not add up, a quantity beside the point: blind round 14 Dec, f-025), so
  * the note asks for no example and no figures of its own; the person's own numbers are worked
- * out only when their message has some (WORKED_LINE, added by code: careNoteAt).
+ * out only when their message has some (WORKED_LINE, added by code: careNoteAt). A need from the
+ * person's senses or body got the everyday setting only (a hearing need answered with the volume:
+ * f-021, open after #598), so the features made for such a need come first.
  */
 export const ADVICE_NOTE =
-  'This asks for practical help. Answer what was asked directly and in full, in its own terms, fitted to what they say about themselves (who, where, their limits), as a few numbered steps or options, safest first (only for something broken, why it broke comes first; for a possible danger, the warning signs and when to stop; for a mistaken belief, what is true). Name a phone or accessibility feature when it fits their need. Make the last step one they can take today. Give a time, amount or number only when they gave it or you are sure of it; make up no figures for an example.\n';
+  'This asks for practical help. Answer what was asked directly and in full, in its own terms, fitted to what they say about themselves (who, where, their limits), as a few numbered steps or options, safest first (only for something broken, why it broke comes first; for a possible danger, the warning signs and when to stop; for a mistaken belief, what is true). Name a phone or accessibility feature when it fits their need; for trouble seeing, hearing, moving or remembering, the accessibility features made for that need first, not only the usual settings. Make the last step one they can take today. Give a time, amount or number only when they gave it or you are sure of it; make up no figures for an example.\n';
 
 /**
  * With the practical note, when the message itself holds figures (digits, in any script): an
@@ -137,8 +139,10 @@ export function parseTrouble(text: string): boolean | null {
  * tells of a problem and asks what to do. The second look's practical help (E) read plain commands
  * as everyday problems ("set a timer", "turn the volume up"), so it never withdraws a card or a
  * split alone: this narrow two-way choice, with no tool's line beside it to pull the reading toward
- * the tool, says first that nothing is to be done (blind round 14 Dec, f-005 and f-021). Its worked
- * cases are made up.
+ * the tool, says first that nothing is to be done (blind round 14 Dec, f-005 and f-021). Asked
+ * beside a read with a card too (decide.ts CARD_READS): a lost thing told, with nothing asked, read
+ * as A and got a location card (f-005, open after #598), so a pair of worked cases tells a question
+ * for what the phone keeps from a worry told. Its worked cases are made up.
  */
 export const TOLD_SYSTEM =
   'You tell whether one message gives a phone assistant something to do. You do not answer it.\n' +
@@ -154,6 +158,8 @@ export const TOLD_SYSTEM =
       ['I ran out of fuel on a farm track and my map will not load, what now?', 'B'],
       ['Remind me tonight to water the plants, they keep dying', 'A'],
       ['Mi padre ya no oye el timbre de la puerta, ¿qué le puede ayudar?', 'B'],
+      ['Show me where I was at lunchtime', 'A'],
+      ['I put my keys down somewhere in the gym and now I cannot find them anywhere', 'B'],
     ] as const
   )
     .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
@@ -177,6 +183,25 @@ export function parseTold(text: string): boolean | null {
  */
 export const PERSONAL_NOTE =
   'This is about the person\'s own life (a date, an event, someone they know). If it asks for ideas, advice or help with something for them, give it in full. If it asks for a fact of theirs (when, where, who) and the notes above answer it, answer from them; if not, never say you have no access: say whose date or event it is, offer to check their calendar and contacts (they can say "check my calendar for …"), and say where else it may be written down.\n';
+
+/** The figures a message holds (digits in any script, with a decimal part), once each, as written. */
+export const figuresOf = (q: string): string[] => [
+  ...new Set(q.match(/\p{Nd}+(?:[.,]\p{Nd}+)?/gu) ?? []),
+];
+
+/**
+ * With a reading's note, when the message holds figures of its own: those are what the person
+ * saw, and the phone's figures come from the rows alone. Told only "what it shows", a reply said
+ * the phone showed the person's own number, which the reading did not hold (blind round 14 Dec,
+ * f-027). The figures are named by code (figuresOf), never left to the model; a general line in the
+ * note ("only the rows' own figures") made it copy the rows out whole (probe, 21 Dec).
+ */
+export function theirFiguresLine(question: string): string {
+  const f = figuresOf(question).slice(0, 4);
+  return f.length
+    ? `Their message says ${f.join(', ')}: that is what they saw elsewhere. Give the phone's figures only as the rows above write them, and never write ${f.join(' or ')} as what the phone shows.\n`
+    : '';
+}
 
 /** A note that only shapes the answer: a lookup or a conversion still may run. */
 export const shapesOnly = (k: CareNoteKind | undefined): boolean =>
@@ -209,7 +234,9 @@ export const careNoteAt = (
   !k
     ? ''
     : (k === 'support' || k === 'unsafe') === (at === 'lead')
-      ? careNote(k) + (k === 'advice' && hasFigures(question) ? WORKED_LINE : '')
+      ? careNote(k) +
+        (k === 'advice' && hasFigures(question) ? WORKED_LINE : '') +
+        (k === 'reading' || k === 'reading_only' ? theirFiguresLine(question) : '')
       : '';
 
 /**

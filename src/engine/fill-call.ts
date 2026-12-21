@@ -7,14 +7,19 @@
  * reached the round (blind round 14 Dec, f-002 and f-016 open after their fixes).
  */
 import {
+  DAY_CHOICE_SYSTEM,
   DAY_NOT_CHOSEN,
+  dayChoicePrompt,
   dayNotChosen,
+  parseDayChoice,
   NOW_COPIED_ERROR,
   nowCopied,
   STAND_IN_ERROR,
   UNTIL_ERROR,
   WHEN_ERROR,
+  withoutUnsaidRepeat,
 } from './clarify-logic';
+import { namedDays } from '@/memory/followup-logic';
 import { parseDays } from '@/integrations/alarm-logic';
 import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
@@ -68,6 +73,18 @@ export type FillContext = {
 };
 
 /**
+ * The day a reminder is for, among the several its request names (clarify-logic.ts
+ * DAY_CHOICE_SYSTEM): one short pass with a one-letter reply. The day as the request words it, or
+ * null when the model gave no clear letter.
+ */
+export async function chooseDay(question: string, now: Date, ask: FillAsk): Promise<string | null> {
+  const days = namedDays(question, now).map((d) => d.words);
+  if (days.length < 2) return null;
+  const reply = await ask(dayChoicePrompt(question, days), DAY_CHOICE_SYSTEM, 2).catch(() => '');
+  return parseDayChoice(reply, days);
+}
+
+/**
  * The arguments for the one tool the model chose (decide-logic.ts), checked against its schema.
  * The model may still decline ({"none":true}) when, seeing the tool's details, it doesn't fit.
  */
@@ -118,7 +135,12 @@ export async function fillCall(
       const split = await splitSharedContact(call.args, ctx.contacts ?? (async () => 0));
       if (split) call.args = split;
     }
-    const v = validateCall(call, [spec]);
+    const checked = validateCall(call, [spec]);
+    // A repeat no words of the request state, beside several days named: no rule, a choice.
+    const v =
+      checked.ok && tool === 'reminder'
+        ? { ...checked, args: withoutUnsaidRepeat(checked.args, question, now) }
+        : checked;
     // A time or day copied from the prompt's clock, never said: asked again with the reason.
     const copied = v.ok ? nowCopied(v.args, question, now, parseDays) : [];
     if (copied.length) return { reply, error: NOW_COPIED_ERROR, args: v.ok ? v.args : call.args };
@@ -127,7 +149,13 @@ export async function fillCall(
     // A reminder whose request names several days, filled with none of them: asked once more,
     // told which days the request names (clarify-logic.ts dayNotChosen).
     const day = v.ok && tool === 'reminder' ? dayNotChosen(v.args, question, now) : null;
-    if (v.ok && day) return { reply, error: day, args: v.args };
+    if (v.ok && day) {
+      // Which day is the reminder's: one letter among the days the request names, before the
+      // arguments are asked for again (the when stayed empty after that retry: f-024).
+      const chosen = await chooseDay(question, now, ask);
+      if (!chosen) return { reply, error: day, args: v.args };
+      return { reply, args: repairArgs(tool, question, { ...v.args, when: chosen }, now) };
+    }
     return v.ok
       ? { reply, args: repairArgs(tool, question, v.args, ctx.now ?? new Date()) }
       : { reply, error: v.error, args: call.args };

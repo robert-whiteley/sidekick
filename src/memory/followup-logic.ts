@@ -250,7 +250,13 @@ function monthAlone(phrase: string, ref: Date): Date | null {
     /\b(january|february|march|april|may|june|july|august|september|october|november|december)\b(?:,? (\d{4}))?/gi;
   for (const m of phrase.matchAll(re)) {
     const word = m[1];
-    if (word.toLowerCase() === 'may' && (word !== 'May' || !phrase.slice(0, m.index).trim()))
+    // A phrase that is the month alone ("May", "May 2027": a reminder's when as the model wrote
+    // it) is no verb (blind round 14 Dec, f-024: such a when had no date on the card).
+    const alone = phrase.trim().replace(/[.,!]+$/, '') === m[0];
+    if (
+      word.toLowerCase() === 'may' &&
+      (word !== 'May' || (!phrase.slice(0, m.index).trim() && !alone))
+    )
       continue;
     const month = MONTH_FULL.indexOf(word.toLowerCase());
     const year = m[2] ? +m[2] : null;

@@ -262,14 +262,16 @@ describe('a reminder that names several days is asked again for its own (f-024)'
     expect(dayNotChosen({ what: 'x' }, 'Remind me in October to book it', now)).toBeNull();
   });
   it('the retry’s when is kept and its words leave the reminder’s text', async () => {
+    // The day choice (blind8) gives no clear letter: the arguments are asked for again.
     const replies = [
       '{"tool":"reminder","args":{"what":"book the boiler service in October"}}',
+      '?',
       '{"tool":"reminder","args":{"what":"book the boiler service in October","when":"in October"}}',
     ];
     const ask = jest.fn(async () => replies.shift() ?? '');
     const g = await fillCall(q, 'reminder', { ask, now });
-    expect(ask).toHaveBeenCalledTimes(2);
-    expect(String(ask.mock.calls[1]).includes(DAY_NOT_CHOSEN)).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(String(ask.mock.calls[2]).includes(DAY_NOT_CHOSEN)).toBe(true);
     expect(g?.error).toBeUndefined();
     expect(g?.args.when).toBe('in October');
     expect(g?.args.what).toBe('book the boiler service');

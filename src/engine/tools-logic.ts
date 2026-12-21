@@ -20,9 +20,16 @@ import {
   UNTIL_ERROR,
   untilUnread,
   WHEN_ERROR,
+  withoutUnsaidRepeat,
 } from './clarify-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
-import { namesSeveralDays, parseWhen, splitWhen, timeRuns } from '@/memory/followup-logic';
+import {
+  namesSeveralDays,
+  parseReminderRequest,
+  parseWhen,
+  splitWhen,
+  timeRuns,
+} from '@/memory/followup-logic';
 import { parseTimeRangeRules } from '@/memory/time-range';
 import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
@@ -579,7 +586,12 @@ export const TOOLS: ToolSpec[] = [
     desc: 'change one of my calendar events: move it to a new time, rename it, or change its place',
     kind: 'action',
     args: {
-      event: req('the event’s name as said, without words like event or meeting'),
+      // Optional: a move that names no event ("move it to Friday") is filled with none and asked
+      // which one (clarify-logic.ts guessedTarget); required, the request's own words were written
+      // as the event (blind round 14 Dec, f-002, open after #598).
+      event: s(
+        'the event’s own name as said, without words like event or meeting; empty when it names none',
+      ),
       to: s('the new time words, if it moves'),
       title: s('its new name, only if renamed'),
       place: s('its new place, only if that changes'),
@@ -1906,6 +1918,7 @@ export function repairArgs(
   // reminder came back weekly, a one-off came back repeating): the readers' rule wins when the
   // request has one; with none stated in words they read, the model's stands.
   if (tool === 'reminder') {
+    args = withoutUnsaidRepeat(withoutAskWords(args, now), question, now ?? new Date());
     const said = parseRepeat(question)?.repeat;
     if (!said) return withSaidWhen(args, question, now);
     const [rule, day] = said.split(':');
@@ -1975,6 +1988,23 @@ function withSaidWhen(
     own && !said.allDay && own.at !== said.at ? { ...args, when: whenText } : args,
     at,
   );
+}
+
+/**
+ * A reminder's thing written as the request itself ("remind me to renew the licence"): the thing
+ * the reminder reader finds in it ("Renew the licence"), so the request's words do not stay in the
+ * reminder's text (blind round 14 Dec, f-024, open after #598). Left as written when the reader
+ * finds no request in it.
+ */
+function withoutAskWords(
+  args: Record<string, unknown>,
+  now: Date | undefined,
+): Record<string, unknown> {
+  const what = str(args.what).trim();
+  const own = what ? parseReminderRequest(what, now ?? new Date()) : null;
+  return own?.title && own.title.length >= 3 && own.title.length < what.length
+    ? { ...args, what: own.title }
+    : args;
 }
 
 /**
