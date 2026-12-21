@@ -2123,6 +2123,12 @@ live_start() {
 capture_answer() {
   local id=$1 q=$2 before=$3
   mkdir -p "$ANS"
+  # The keyboard stays up after Send. With Live camera on, its picture and the one-time "Seeing
+  # is on" note above the chat leave the chat a strip under 100 px high above the keyboard, the
+  # answer's words fall outside it and only its buttons are read (video_live, 15 to 21 Dec: every
+  # answer was logged but none was on the screen). Put away, as a person reading the answer
+  # would, the chat gets the screen and stays at its end.
+  keyboard_down
   # An answer with pictures can leave the chat short of its end (the jump button shows): go to
   # the latest message first, as a person would, or the words are below the screen (video_count
   # C3b/C3s/C3l, 8 Dec: only the picture labels were read).
@@ -2208,6 +2214,10 @@ video_ask() {
   # The video second the replay was at when the question was sent (for reading the log).
   grep -a '\[replay\] frame' "$VLOG" 2>/dev/null | tail -1 | sed -n 's/.*video=\([0-9.]*\).*/\1/p' >"$ANS/$id.video"
 }
+# rig_log <since ms> <tag>: the replay camera's own lines from that time on, to read a failed rig check by.
+rig_log() {
+  awk -v s="$1" '$1 * 1000 >= s - 2000' "$VLOG" | grep -aE '\[replay\]|camera source|lost|paused' | head -40 | cut -c1-220 | sed "s/^/  $2 log: /"
+}
 # rig_checks: the replay camera itself (feat-vid-rig G12, G15, G16, G17), from the replay's own log.
 rig_checks() {
   local fail=0 since
@@ -2216,13 +2226,13 @@ rig_checks() {
   # the frames of the one before (G17 "first frame video=8.9, wanted about 36", 13 and 14 Dec):
   # replay_wait waits for the new replay's own start line first.
   since=$(devms); replay SK-WALK-01 1.0 36; replay_wait "$since"; sleep 12
-  python3 "$EMU_SCORE" rig "$VLOG" start "$since" 36 | sed 's/^/G17 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  python3 "$EMU_SCORE" rig "$VLOG" start "$since" 36 | sed 's/^/G17 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { fail=1; rig_log "$since" G17; }
   since=$(devms); replay SK-WALK-01 2.0 0; replay_wait "$since"; sleep 25
-  python3 "$EMU_SCORE" rig "$VLOG" speed "$since" 2 | sed 's/^/G15 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  python3 "$EMU_SCORE" rig "$VLOG" speed "$since" 2 | sed 's/^/G15 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { fail=1; rig_log "$since" G15; }
   since=$(devms); replay SK-WALK-01 1.0 0; replay_wait "$since"; sleep 40
-  python3 "$EMU_SCORE" rig "$VLOG" lag "$since" | sed 's/^/G12 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  python3 "$EMU_SCORE" rig "$VLOG" lag "$since" | sed 's/^/G12 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { fail=1; rig_log "$since" G12; }
   since=$(devms); replay SK-WALK-01 1.0 80 noloop; replay_wait "$since"; sleep 16
-  python3 "$EMU_SCORE" rig "$VLOG" end "$since" 90 | sed 's/^/G16 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  python3 "$EMU_SCORE" rig "$VLOG" end "$since" 90 | sed 's/^/G16 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { fail=1; rig_log "$since" G16; }
   logged 'FATAL EXCEPTION' && fail=1
   grep -aq '\[replay\] failed' "$VLOG" && { note 'the replay camera failed'; fail=1; }
   return $fail
