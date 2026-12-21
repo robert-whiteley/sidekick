@@ -30,6 +30,8 @@ export type Followup = {
   personName?: string | null;
   /** Recurring reminder rule (repeat-logic.ts): 'daily', 'weekdays', 'weekly:1'. */
   repeat?: Repeat | null;
+  /** A recurring reminder's end (ms, inclusive): no time after it; null = never ends. */
+  until?: number | null;
 };
 
 export type ProposedFollowup = Pick<
@@ -554,6 +556,35 @@ export function formatDue(f: Pick<Followup, 'dueAt' | 'allDay'>, now: Date): str
           : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   if (f.allDay) return dayName;
   return `${dayName} ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+}
+
+/**
+ * The end of a repeat from the words the argument step wrote for it ("until June", "31 March"),
+ * read by the same time reader as a start: a day alone ends at the end of that day. Null when
+ * there are no words or the reader cannot read them.
+ */
+export function readUntil(words: string, now: Date): number | null {
+  if (!words.trim()) return null;
+  const w = parseWhen(words, now);
+  if (!w) return null;
+  return w.allDay ? atDay(new Date(w.at), 1).getTime() - 1 : w.at;
+}
+
+/** "Mon 1 Jun", the last day of a repeat (the year only when it is another year). */
+export function untilDay(until: number, now = new Date()): string {
+  const d = new Date(until);
+  const other = d.getFullYear() !== now.getFullYear();
+  return d.toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    ...(other ? { year: 'numeric' as const } : {}),
+  });
+}
+
+/** "until Mon 1 Jun", the end of a repeat for cards, lists and replies (the day, not the time). */
+export function untilText(until: number | null | undefined, now = new Date()): string {
+  return until == null ? '' : `until ${untilDay(until, now)}`;
 }
 
 /** When something is due, in the app's language and the phone's time format: for the screen (the prompt keeps formatDue). */

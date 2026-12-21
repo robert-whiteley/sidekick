@@ -145,6 +145,7 @@ import {
   followupContext,
   formatDue,
   parseReminderRequest,
+  untilText,
 } from '@/memory/followup-logic';
 import { addFollowup, listFollowups } from '@/memory/followups';
 import { repeatLabel } from '@/memory/repeat-logic';
@@ -1375,6 +1376,8 @@ async function answerRequest(
     routed?: boolean;
     /** With routed: the request as the user asked it (kept when a setting it needs is off). */
     asked?: string;
+    /** With routed: a repeat's end the argument step gave (ms), for a repeating reminder. */
+    until?: number;
     /**
      * With routed: the answer is the content of a file being made (save_as with new content).
      * The shape the file's kind needs is said after the request, to the model only; no rule
@@ -1679,6 +1682,7 @@ async function answerRequest(
           ...opts,
           routed: true,
           asked: opts?.asked ?? question,
+          ...(o.until != null ? { until: o.until } : {}),
         });
       case 'translate':
         // "Translate this" with a file attached: the file is translated by the caller.
@@ -1990,7 +1994,16 @@ async function answerRequest(
         waitingOnline: loc.waitingOnline,
       };
     }
-    const reminder = parseReminderRequest(question, new Date());
+    const parsedReminder = parseReminderRequest(question, new Date());
+    // A repeat's end ("until June") stays with a repeating reminder only; one that ends before
+    // its first time is asked about, never set to ring past what was asked or not at all.
+    const until = parsedReminder?.repeat && opts?.until != null ? opts.until : null;
+    if (until != null && parsedReminder?.dueAt != null && until < parsedReminder.dueAt) {
+      return done(
+        `The end you gave (${untilText(until)}) comes before the first time (${formatDue(parsedReminder, new Date())}). When should it stop?`,
+      );
+    }
+    const reminder = parsedReminder ? { ...parsedReminder, until } : null;
     if (reminder) {
       await addFollowup(reminder);
       record(
@@ -2010,7 +2023,7 @@ async function answerRequest(
       );
       // "tomorrow 09:00" → "tomorrow at 09:00"
       const due = reminder.repeat
-        ? `${repeatLabel(reminder.repeat)} at ${clockText(reminder.dueAt!)}`
+        ? `${repeatLabel(reminder.repeat)} at ${clockText(reminder.dueAt!)}${until != null ? ` ${untilText(until)}` : ''}`
         : formatDue(reminder, new Date()).replace(/ (\d{1,2}[:.]\d{2}\D*)$/, ' at $1');
       const what = reminder.title.charAt(0).toLowerCase() + reminder.title.slice(1);
       return {

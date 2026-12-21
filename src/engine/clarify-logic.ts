@@ -12,6 +12,7 @@ import {
   namesSeveralDays,
   parseReminderRequest,
   parseWhen,
+  readUntil,
   TIME_WORDS,
 } from '@/memory/followup-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
@@ -108,6 +109,15 @@ export function askWhat(own: string | null, what: string, chatEmpty: boolean): s
  */
 export const WHEN_ERROR =
   'when: write the time as English words (tomorrow at 9am, in 20 minutes, next Monday at 5pm, every weekday at 8)';
+
+/** The error for an end of a repeat the time reader cannot read (untilUnread). */
+export const UNTIL_ERROR =
+  'until: write the last day as English words (31 March, next Friday, in 3 months), or leave it empty';
+
+/** Whether an end of a repeat is given and the time reader cannot read it. */
+export function untilUnread(until: unknown, now: Date = new Date()): boolean {
+  return typeof until === 'string' && !!until.trim() && readUntil(until, now) == null;
+}
 
 /** Whether time words are given and neither the time reader nor the repeat reader understands them. */
 export function timeUnread(when: unknown, now: Date = new Date()): boolean {

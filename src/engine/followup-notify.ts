@@ -12,7 +12,7 @@ import { dayBriefing } from './hands-free-logic';
 import { eventsBetween } from '@/integrations/calendar';
 import { digestText, type Followup } from '@/memory/followup-logic';
 import { listFollowups, onFollowupsChange, rollRepeats } from '@/memory/followups';
-import { nextOccurrence, repeatTriggers } from '@/memory/repeat-logic';
+import { nextOccurrence, repeatDates, repeatTriggers } from '@/memory/repeat-logic';
 import { errorLabel } from './log';
 import { whileAsking } from './permission-guard';
 
@@ -25,6 +25,8 @@ const CHANNEL = 'followups';
 const TAG = 'sidekick-followup';
 /** iOS keeps at most 64 pending notifications per app. */
 const MAX_SCHEDULED = 50;
+/** Dated alerts set ahead for a repeating reminder with an end. */
+const ENDING_AHEAD = 12;
 
 async function ensureChannel() {
   if (Platform.OS !== 'android') return;
@@ -79,9 +81,18 @@ async function sync() {
   const approved = items.filter(
     (f) => f.status === 'approved' && f.kind === 'reminder' && f.dueAt != null,
   );
-  // Recurring reminders repeat by themselves (DAILY / WEEKLY triggers).
   let left = MAX_SCHEDULED;
-  for (const f of approved.filter((x) => x.repeat)) {
+  // A repeat with an end: its next few times as dated alerts, none after the end (a repeating
+  // trigger never stops); the next sync, at the latest when the app opens, adds the times after.
+  for (const f of approved.filter((x) => x.repeat && x.until != null)) {
+    const n = Math.min(ENDING_AHEAD, left);
+    for (const at of repeatDates(f.repeat!, f.dueAt!, Math.max(now, f.dueAt! - 1), f.until, n)) {
+      left--;
+      await schedule('Reminder', f.title, at, f.id);
+    }
+  }
+  // Recurring reminders repeat by themselves (DAILY / WEEKLY triggers).
+  for (const f of approved.filter((x) => x.repeat && x.until == null)) {
     for (const t of repeatTriggers(f.repeat!, f.dueAt!)) {
       if (left-- <= 0) break;
       await Notifications.scheduleNotificationAsync({

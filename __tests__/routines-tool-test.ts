@@ -176,3 +176,87 @@ describe('listing and deleting', () => {
     expect(notices.all.some((n) => n.text === 'Deleted 1 routine.')).toBe(true);
   });
 });
+
+describe('monthly routines and ends (plan audit 21 Dec, rm-monthly-recurrence)', () => {
+  it('a day of every month is set up as a monthly schedule, shown on the card', async () => {
+    const out = await routineTool(
+      { do: 'add', when: 'on the 1st of every month at 9am', instruction: 'tell me my budget' },
+      'On the first of every month at 9am, tell me my budget',
+      ask,
+      NOW,
+    );
+    expect((out as { text: string }).text).toMatch(
+      /^Every month on the 1st at 09:00, I’ll tell you your budget/,
+    );
+    expect(cards().at(-1)!.text).toBe(
+      'Set up this routine? Every month on the 1st at 09:00: tell me my budget.',
+    );
+    tap('Set up');
+    await flush();
+    expect(listRoutines().at(-1)).toMatchObject({
+      action: 'tell me my budget',
+      when: { type: 'monthly', day: 1, hour: 9, minute: 0 },
+    });
+  });
+
+  it('an end is kept with the schedule and shown; its words are not read as the start', async () => {
+    const out = await routineTool(
+      {
+        do: 'add',
+        when: 'every day at 7am until 31 January',
+        instruction: 'tell me the weather',
+        until: '31 January',
+      },
+      'Every day at 7am until 31 January, tell me the weather',
+      ask,
+      NOW,
+    );
+    expect((out as { text: string }).text).toMatch(/^Every day at 07:00 until .*Jan/);
+    tap('Set up');
+    await flush();
+    const r = listRoutines().at(-1)!;
+    expect(r.when).toMatchObject({ type: 'daily', hour: 7, minute: 0 });
+    expect(new Date(r.when.until!)).toEqual(new Date(2027, 0, 31, 23, 59, 59, 999));
+  });
+
+  it('a trigger routine can end too', async () => {
+    await routineTool(
+      {
+        do: 'add',
+        when: 'when the phone starts charging',
+        instruction: 'tell me my to-dos',
+        until: 'next Friday',
+      },
+      'When I plug in my phone tell me my to-dos, until next Friday',
+      ask,
+      NOW,
+    );
+    expect(cards().at(-1)!.text).toMatch(
+      /^Set up this routine\? When the phone starts charging until .*: tell me my to-dos\.$/,
+    );
+  });
+
+  it('an end it cannot read, or one before the first time, is asked about', async () => {
+    const unread = await routineTool(
+      { do: 'add', when: 'every day at 7am', instruction: 'tell me the weather', until: 'soonish' },
+      'Every day at 7am tell me the weather for a while',
+      ask,
+      NOW,
+    );
+    expect((unread as { text: string }).text).toBe(
+      'When should the routine stop? Say a day, e.g. 31 March.',
+    );
+    const early = await routineTool(
+      {
+        do: 'add',
+        when: 'on the 15th of every month at 9am',
+        instruction: 'remind me to pay the bill',
+        until: 'today',
+      },
+      'On the 15th of every month at 9am remind me to pay the bill, until today',
+      ask,
+      NOW,
+    );
+    expect((early as { text: string }).text).toMatch(/comes before the first time/);
+  });
+});

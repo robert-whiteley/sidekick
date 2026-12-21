@@ -31,6 +31,7 @@ import {
   sharedWords,
   onList,
   reminderLine,
+  reminderRequest,
   type ReminderItem,
   type RemindersIn,
   repeatWords,
@@ -38,7 +39,7 @@ import {
   withListMark,
 } from '@/integrations/reminders-logic';
 import type { ItemLink, PlannedAction } from '@/integrations/types';
-import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
+import { parseReminderRequest, parseWhen, untilText } from '@/memory/followup-logic';
 import { addFollowup, deleteFollowup, listFollowups, updateFollowup } from '@/memory/followups';
 
 import { needAccess } from './access';
@@ -78,7 +79,9 @@ const sidekickStore: Store = {
         dueAt: f.dueAt,
         allDay: f.allDay,
         done: false,
-        repeats: repeatWords(f.repeat),
+        repeats:
+          [repeatWords(f.repeat), f.repeat ? untilText(f.until) : ''].filter(Boolean).join(' ') ||
+          undefined,
       })),
   complete: async (ids) => {
     for (const id of ids) await updateFollowup(Number(id), { status: 'done' });
@@ -119,9 +122,12 @@ export async function addToAppleReminders(
   what: string,
   when: string,
   now: Date,
+  repeat = '',
+  until: number | null = null,
 ): Promise<PlannedAction | null> {
   if (!remindersInApple()) return null;
-  const parsed = parseReminderRequest(`remind me to ${what} ${when}`.trim(), now);
+  // The repeat goes in as its own field (reminderRequest), so it is not lost in the wording.
+  const parsed = parseReminderRequest(reminderRequest(what, when, repeat), now);
   // Time words the reader can't place: asked, rather than saved without a time.
   if (when.trim() && (!parsed || parsed.dueAt == null))
     return reply(`When should I remind you to ${what}? Say a day or a time.`);
@@ -134,9 +140,12 @@ export async function addToAppleReminders(
       dueAt: parsed?.dueAt ?? null,
       allDay: parsed?.allDay ?? false,
       repeat: parsed?.repeat,
+      until: parsed?.repeat ? until : null,
     });
     const due = parsed?.dueAt != null ? `, due ${dueText(parsed.dueAt, parsed.allDay)}` : '';
-    const again = repeatWords(parsed?.repeat);
+    const again = [repeatWords(parsed?.repeat), parsed?.repeat ? untilText(until) : '']
+      .filter(Boolean)
+      .join(' ');
     return reply(
       `Added “${title}” to Apple Reminders (${made.list})${due}${again ? `, ${again}` : ''}.`,
       [APPLE_LINK],

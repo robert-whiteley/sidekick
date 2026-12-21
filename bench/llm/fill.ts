@@ -694,6 +694,28 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
     'As soon as my bank alerts me to a declined payment, tell me',
     { do: 'add', when: /bank|payment|declin/i },
   ],
+  // Monthly recurrence and ends (21 Dec): the end in its own argument, never in the start.
+  [
+    'reminder',
+    'Remind me to pay rent on the 1st of every month until June',
+    { repeat: 'monthly', until: /june/i, when: (v: unknown) => !/june/i.test(String(v ?? '')) },
+  ],
+  [
+    'reminder',
+    'Remind me to take my pills every day at 8am until the 10th of January',
+    { repeat: 'daily', until: /10|jan/i },
+  ],
+  ['reminder', 'Remind me to water the plants every Sunday', { until: /^$/ }],
+  [
+    'routine',
+    'On the first of every month at 9am, tell me my budget',
+    { do: 'add', when: /month/i, until: /^$/ },
+  ],
+  [
+    'routine',
+    'Every morning at 7 until the end of March, tell me the weather',
+    { do: 'add', until: /march/i },
+  ],
   ['receipt_rows', 'Add this receipt to my expenses sheet', { sheet: /expenses/i }],
   ['receipt_rows', 'Put this till slip in the household budget spreadsheet', { sheet: /budget/i }],
   ['receipt_rows', 'Log this bill as a row', { sheet: /^$/ }],
