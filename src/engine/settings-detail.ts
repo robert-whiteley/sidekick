@@ -211,6 +211,12 @@ export const SETTING_DETAIL: Record<string, string> = {
     'Reads new messages out as they arrive; say "reply …" to answer. With headphones or in ' +
     'the car: only then. Always: also through the speaker, where people nearby can hear, so it ' +
     'asks for approval. Needs Notification access. Android only.',
+  say_who_is_calling:
+    'When the phone rings, the name the phone app shows for the caller (or the number, digit by ' +
+    'digit) is said once, in the app’s language, even when Sidekick is closed. Never while ' +
+    'another call is going on, when the phone is on silent or vibrate, or when Do Not Disturb ' +
+    'hides the call. Uses Notification access, not the phone app’s role; nothing is kept. ' +
+    'Android only.',
   notes_source:
     'Lets you type notes for Sidekick to remember and search, under Settings → Connections → ' +
     'Your data sources. Notes stay on the phone, encrypted, and are in the export. Off: the ' +

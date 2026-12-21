@@ -1725,6 +1725,11 @@ const table: Record<string, string> = {
   Reload: '再読み込み',
   Loading: '読み込み中',
   'Open in your browser': 'ブラウザで開く',
+  'Call from {name}': '{name}さんから着信',
+  'Someone is calling': '着信があります',
+  'Say who’s calling': '発信者を読み上げる',
+  'Says the caller’s name aloud when the phone rings, never during another call.':
+    '電話が鳴ったときに発信者の名前を読み上げます。別の通話中は読み上げません。',
 };
 
 export default table;

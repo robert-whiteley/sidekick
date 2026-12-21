@@ -188,6 +188,11 @@ export type Settings = {
   handsFree: HandsFreeMode | null;
   /** Read new messages aloud (null = 'off'). */
   readIncoming: ReadIncomingMode | null;
+  /**
+   * Say who's calling: the caller's name from the incoming-call notification is said aloud
+   * (Android, notification access; caller-name.ts, CallAnnounce.kt). Off by default.
+   */
+  sayCaller: boolean;
   /** Hands-free only: say who is calling and answer or decline by voice (null = off). */
   answerCallsByVoice: boolean | null;
   /** A light tick on send, cancel and when listening starts (null = on). */
@@ -299,6 +304,7 @@ export const DEFAULTS: Settings = {
   readBack: null,
   handsFree: null,
   readIncoming: null,
+  sayCaller: false,
   answerCallsByVoice: null,
   haptics: null,
   lastBriefingAt: null,

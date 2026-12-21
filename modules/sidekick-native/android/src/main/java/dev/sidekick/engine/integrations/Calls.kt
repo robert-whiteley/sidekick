@@ -135,6 +135,16 @@ object Calls {
 
   fun isRinging(): Boolean = ringing
 
+  /** When "answer calls by voice" last began saying a caller (JS calls [markVoiceHandling]). */
+  @Volatile private var voiceAt = 0L
+
+  /** JS is saying this call's caller itself: "Say who's calling" (CallAnnounce.kt) stays quiet. */
+  fun markVoiceHandling() {
+    voiceAt = System.currentTimeMillis()
+  }
+
+  fun voiceHandlingRecently(): Boolean = System.currentTimeMillis() - voiceAt < 30_000L
+
   /** Picks up the ringing call; false when nothing rings or it isn't allowed. */
   @SuppressLint("MissingPermission") // Checked in allowed().
   @Suppress("DEPRECATION") // The call for apps that are not the dialer.

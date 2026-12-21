@@ -3,6 +3,7 @@ import { View } from 'react-native';
 
 import { readDeviceProfile } from '@/engine/device-profile';
 import { onIphone } from '@/engine/platform-text';
+import { notificationAccessGranted, openNotificationAccess } from '@/memory/sources';
 import type { ReadIncomingMode } from '@/engine/hands-free-logic';
 import { healthOffered } from '@/integrations/health';
 import { installedNoteApps } from '@/integrations/note-apps';
@@ -63,6 +64,18 @@ export default function ConnectionsSettings() {
             value={settings.readIncoming}
             recommended="off"
             onChange={(v) => set({ readIncoming: v })}
+          />
+        )}
+        {/* Android: the incoming-call notification, through notification access (CallAnnounce.kt). */}
+        {onIphone() ? null : (
+          <Row
+            {...st('say_who_is_calling')}
+            value={settings.sayCaller}
+            onChange={(v) => {
+              // Told to the phone side by caller-name.ts, which follows the setting.
+              set({ sayCaller: v });
+              if (v && !notificationAccessGranted()) openNotificationAccess();
+            }}
           />
         )}
       </Section>

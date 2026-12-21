@@ -1760,6 +1760,11 @@ const table: Record<string, string> = {
   Reload: 'Opnieuw laden',
   Loading: 'Laden',
   'Open in your browser': 'Openen in je browser',
+  'Call from {name}': 'Oproep van {name}',
+  'Someone is calling': 'Er belt iemand',
+  'Say who’s calling': 'Zeggen wie er belt',
+  'Says the caller’s name aloud when the phone rings, never during another call.':
+    'Zegt de naam van de beller hardop als de telefoon gaat, nooit tijdens een ander gesprek.',
 };
 
 export default table;

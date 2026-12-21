@@ -1752,6 +1752,11 @@ const table: Record<string, string> = {
   Reload: 'Odśwież',
   Loading: 'Ładowanie',
   'Open in your browser': 'Otwórz w przeglądarce',
+  'Call from {name}': 'Połączenie od {name}',
+  'Someone is calling': 'Ktoś dzwoni',
+  'Say who’s calling': 'Mów, kto dzwoni',
+  'Says the caller’s name aloud when the phone rings, never during another call.':
+    'Mówi na głos imię dzwoniącego, gdy telefon dzwoni, nigdy podczas innej rozmowy.',
 };
 
 export default table;
