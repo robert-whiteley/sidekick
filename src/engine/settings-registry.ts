@@ -1742,13 +1742,16 @@ const words = (t: string) =>
 /**
  * The one setting the request names whole by its name of two words or more ("Turn on online
  * lookup"), the longest when names overlap; none when two as long are named or only a one-word
- * name ("Camera", "Calendar": as often the thing as the setting).
+ * name ("Camera", "Calendar": as often the thing as the setting). Never an action ("Delete
+ * everything" is in "delete everything from the last hour") or a setting whose change deletes.
  */
 export function settingNamedIn(text: string): string | undefined {
   const t = words(text);
   const hits = REGISTRY.filter((d) => {
     const n = words(d.name);
-    return n.trim().includes(' ') && t.includes(n);
+    return (
+      d.type !== 'action' && d.risk !== 'destructive' && n.trim().includes(' ') && t.includes(n)
+    );
   });
   const longest = Math.max(0, ...hits.map((d) => d.name.length));
   const top = hits.filter((d) => d.name.length === longest);

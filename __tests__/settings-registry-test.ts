@@ -23,7 +23,7 @@ import {
   switchSettingId,
 } from '@/engine/settings-registry';
 import { fillCall } from '@/engine/fill-call';
-import { TOOLS, validateCall } from '@/engine/tools-logic';
+import { settingArgsFromWords, TOOLS, validateCall } from '@/engine/tools-logic';
 import { firstSentence } from '@/ui/text-logic';
 
 jest.mock('../modules/sidekick-native', () => ({
@@ -545,6 +545,9 @@ describe('a setting named in the request', () => {
     expect(settingNamedIn('Turn on the camera')).toBeUndefined();
     expect(settingNamedIn('Look something up online')).toBeUndefined();
   });
+  it('is never an action or a change that deletes', () => {
+    expect(settingNamedIn('Delete everything from the last hour')).toBeUndefined();
+  });
   it('settles an app_setting fill that came back with no setting', async () => {
     const prompts: string[] = [];
     const g = await fillCall('Turn on online lookup', 'app_setting', {
@@ -565,5 +568,61 @@ describe('a setting named in the request', () => {
       ask: async () => '{"do":"on","setting":"searxng_server"}',
     });
     expect(g?.args).toMatchObject({ setting: 'searxng_server' });
+  });
+});
+
+describe('app_setting arguments the request settles', () => {
+  const fill = (q: string, args: Record<string, unknown>) => settingArgsFromWords(q, args);
+  it('a delete of everything that names a span deletes only the span', () => {
+    const q = 'Delete everything from the last hour';
+    expect(fill(q, { setting: 'delete_everything' })).toMatchObject({
+      setting: 'delete_last_hour',
+    });
+    expect(
+      fill('Delete everything from the last 10 minutes', { setting: 'delete_everything' }),
+    ).toEqual({
+      setting: 'delete_range',
+      minutes: 10,
+    });
+    expect(fill('wipe the past 2 hours', { setting: 'delete_everything' })).toMatchObject({
+      setting: 'delete_range',
+      minutes: 120,
+    });
+    expect(fill('Delete everything from today', { setting: 'delete_everything' })).toMatchObject({
+      setting: 'delete_today',
+    });
+    expect(fill('Delete everything', { setting: 'delete_everything', minutes: 30 })).toMatchObject({
+      setting: 'delete_range',
+    });
+  });
+  it('a delete of everything that names no span stays', () => {
+    expect(fill('Delete everything you know about me', { setting: 'delete_everything' })).toEqual({
+      setting: 'delete_everything',
+    });
+  });
+  it('a switch with no do takes it from the request', () => {
+    expect(fill('Turn on online lookup', { setting: 'online_lookup' })).toEqual({
+      setting: 'online_lookup',
+      do: 'on',
+    });
+    expect(fill('turn online lookup off', { setting: 'online_lookup' })).toMatchObject({
+      do: 'off',
+    });
+    expect(fill('disable online lookup', { setting: 'online_lookup' })).toMatchObject({
+      do: 'off',
+    });
+    expect(fill('Is online lookup on?', { setting: 'online_lookup' })).toEqual({
+      setting: 'online_lookup',
+    });
+    expect(fill('Turn online lookup off', { setting: 'online_lookup', do: 'get' })).toMatchObject({
+      do: 'get',
+    });
+  });
+  it('the fill gets both from a reply with no setting and no do', async () => {
+    const g = await fillCall('Turn on online lookup', 'app_setting', {
+      now: new Date(2026, 11, 21, 14, 0),
+      ask: async () => '{}',
+    });
+    expect(g?.args).toMatchObject({ setting: 'online_lookup', do: 'on' });
   });
 });

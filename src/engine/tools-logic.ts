@@ -1843,6 +1843,42 @@ export function requiredExample(tool: ToolSpec): string {
 }
 
 /**
+ * app_setting arguments the request's own words settle. A delete of everything when the request
+ * names a span ("Delete everything from the last hour") deletes that span: the fill wrote
+ * delete_everything on the emulator (21 Dec), and the DELETE sheet then wiped every memory,
+ * setting and model. A switch with no "do" when the request says "turn on" or "disable" (the fill
+ * left it out, 21 Dec, and "Turn on online lookup" only said the setting was off).
+ */
+export function settingArgsFromWords(
+  question: string,
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  const q = question.toLowerCase();
+  if (args.setting === 'delete_everything') {
+    if (args.minutes != null || args.from != null || args.to != null)
+      return { ...args, setting: 'delete_range' };
+    if (/\b(?:last|past|previous)\s+(?:hour|60\s+minutes)\b/.test(q))
+      return { ...args, setting: 'delete_last_hour' };
+    const span = q.match(/\b(?:last|past|previous)\s+(\d+)\s+(min(?:ute)?s?|hours?)\b/);
+    if (span)
+      return {
+        ...args,
+        setting: 'delete_range',
+        minutes: +span[1] * (span[2].startsWith('h') ? 60 : 1),
+      };
+    if (/\b(?:from|of)\s+today\b|\btoday['’]s\b/.test(q))
+      return { ...args, setting: 'delete_today' };
+  }
+  const d = typeof args.setting === 'string' ? settingById(args.setting) : undefined;
+  if (d?.type === 'boolean' && args.do === undefined && args.value === undefined) {
+    const on = /\b(?:turn|switch|put)\s+(?:\w+\s+){0,3}?on\b|\benable\b/.test(q);
+    const off = /\b(?:turn|switch)\s+(?:\w+\s+){0,3}?off\b|\bdisable\b/.test(q);
+    if (on !== off) return { ...args, do: on ? 'on' : 'off' };
+  }
+  return args;
+}
+
+/**
  * A checked call with what the model left out filled in by code, so a call is never refused (and
  * a whole second argument pass run) for an argument that code can settle: a look's `earlier`
  * (past or now) comes from its other arguments and the question's tense (recall-logic.ts). Used
@@ -1854,6 +1890,7 @@ export function repairArgs(
   args: Record<string, unknown>,
   now?: Date,
 ): Record<string, unknown> {
+  if (tool === 'app_setting') return settingArgsFromWords(question, args);
   if (tool === 'look' && args.earlier === undefined)
     return { ...args, earlier: defaultEarlier(args, question) };
   // The repeat the request's own words state is the rule, whatever the model wrote (a daily
