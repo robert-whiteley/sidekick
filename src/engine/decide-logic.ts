@@ -70,6 +70,14 @@ export function keptTools(smartHome = false): ToolSpec[] {
 export const CARD_STATE = 'with a card waiting for my OK';
 
 /**
+ * A draft (a message, email or event) waits in the chat for my OK: said with the request, as a
+ * card is, so a reply about it (to send it, or a new person or time for it) goes to the draft tool.
+ * With only the draft tool's line read with the request, the sorter sent such replies to message,
+ * event, move_event or translate (decide bench, 21 Dec: 2 of 7).
+ */
+export const DRAFT_STATE = 'with a draft waiting in the chat for my OK';
+
+/**
  * The card waiting, as the card pass reads it: its words, the request that made it, and its two
  * buttons as shown (the action's label, then Cancel; NoticeLines). Without the labels (an older
  * caller) the buttons read as Yes and No.
@@ -1232,19 +1240,21 @@ export function decidePrompt(
   // 7 Dec 2026), while the same line typed was told "with the camera on".
   const state = card
     ? CARD_STATE
-    : screen
-      ? SCREENSHOT_STATE
-      : photo
-        ? 'with a photo'
-        : file
-          ? FILE_STATE
-          : screenReadable
-            ? camera && cameraLive
-              ? SCREEN_CAMERA_STATE
-              : SCREEN_STATE
-            : camera
-              ? CAMERA_STATE
-              : '';
+    : extra.some((t) => t.name === 'draft')
+      ? DRAFT_STATE
+      : screen
+        ? SCREENSHOT_STATE
+        : photo
+          ? 'with a photo'
+          : file
+            ? FILE_STATE
+            : screenReadable
+              ? camera && cameraLive
+                ? SCREEN_CAMERA_STATE
+                : SCREEN_STATE
+              : camera
+                ? CAMERA_STATE
+                : '';
   const showView = camera && (!screenReadable || cameraLive);
   const line =
     also +
