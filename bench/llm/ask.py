@@ -157,14 +157,21 @@ def conv_once(it, fmt):
         m = c.send_message(it['prompt'], response_format=fmt) if fmt else c.send_message(it['prompt'])
         secs = time.time() - t0
         try:
-            b = c.get_benchmark_info()
-            first, written = b.time_to_first_token_in_second, b.last_decode_token_count
+            first = c.get_benchmark_info().time_to_first_token_in_second
         except Exception:  # pylint: disable=broad-exception-caught
-            first, written = 0.0, 0
+            first = 0.0
     finally:
         c.close()
     text = ''.join(p.get('text', '') for p in m['content']) if isinstance(m, dict) else str(m)
-    return text, secs, first, written
+    return text, secs, first, written_tokens(text)
+
+
+def written_tokens(text):
+    """How many tokens the reply is (the model's own tokenizer)."""
+    try:
+        return len(eng.tokenize(text)) if text else 0
+    except Exception:  # pylint: disable=broad-exception-caught
+        return 0
 
 
 # Per kind of constrained pass: the times and tokens written both ways, and refusals.
@@ -381,6 +388,34 @@ def let_go(key):
         kept[0].close()
 
 
+def probe():
+    """What a response format costs before any token: a conversation made with LLGuidance's
+    provider against one made without (nothing read), then one letter asked on each, constrained
+    and not, five times each, alternating. Printed once, for the bench's notes."""
+    it = {'system': 'Reply with one letter.', 'max_tokens': 2, 'prompt': 'A or B?'}
+    made = {True: [], False: []}
+    asked = {True: [], False: []}
+    for k in range(10):
+        on = k % 2 == 0
+        t0 = time.time()
+        c = conversation(it, constrained=on)
+        made[on].append(time.time() - t0)
+        c.close()
+        t0 = time.time()
+        conv_once(it, response_format({'type': 'regex', 'value': '[AB]'}) if on else None)
+        asked[on].append(time.time() - t0)
+    ms = lambda xs: round(1000 * statistics.median(xs))
+    print(f'probe: conversation made in {ms(made[True])} ms with the response format, {ms(made[False])} ms '
+          f'without; a one-letter pass {ms(asked[True])} ms constrained, {ms(asked[False])} ms not '
+          f'(medians of 5, {cpu_name})', flush=True)
+
+
+if any(it.get('constraint') for it in items):
+    try:
+        probe()
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        print(f'probe failed: {e}', flush=True)
+
 current = None
 for n, it in enumerate(items):
     key = (it['system'], it['max_tokens'])
@@ -414,8 +449,8 @@ for n, it in enumerate(items):
                 secs = time.time() - t0
                 k['c'].append(secs)
                 k['f'].append(f_secs)
-                k['cd'].append(written)
-                k['fd'].append(f_written)
+                k['cd'].append(written_tokens(reply))
+                k['fd'].append(written_tokens(f_reply))
                 k['same'] += reply.strip() == f_reply.strip()
             except RuntimeError as e:
                 reply, read, written, secs, f_secs = f'[error: {str(e)[-160:]}]', 0, 0, time.time() - t0, 0
