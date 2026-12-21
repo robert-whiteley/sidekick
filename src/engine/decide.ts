@@ -615,13 +615,19 @@ export async function decideRequest(
   // The model's own reading that a message asks the phone to do nothing (onlyTold: care-logic.ts
   // TOLD_SYSTEM), and only then the look's note for it: practical help, a danger, a person at risk
   // or a private person's home; null when anything is asked to be done, or the look finds none.
+  // The narrow question is asked at most once per request too: the blocks below share its answer.
+  let toldAsked: Promise<boolean | null> | undefined;
+  const toldOnce = () => (toldAsked ??= onlyTold(question, side).catch(() => null));
   const toldOnly = async () => {
-    if ((await onlyTold(question, side).catch(() => null)) !== true) return null;
+    if ((await toldOnce()) !== true) return null;
     const look = await lookOnce();
     return look === 'advice' || look === 'warn' || look === 'support' || look === 'unsafe'
       ? look
       : null;
   };
+  // The narrow question said something is asked to be done: the pick checks it would settle
+  // again are not asked (below).
+  let toldAsks = false;
   if (
     r.several &&
     !opts.part &&
@@ -647,8 +653,14 @@ export async function decideRequest(
       r.decision = { kind: 'answer', care: whole };
       r.reply = `${r.reply} > one: ${whole}`;
     }
+    // Something is asked to be done (A): the message is split with no check of each thing named
+    // (below). That check is there for a problem told with no request in it, which the narrow
+    // question has just ruled out; it was one more pass or several before every split (decide
+    // bench, 21 Dec: 2.7 passes a case against 2.35 before the narrow question).
+    toldAsks = whole === null && !follow && !isLongInput(question) && (await toldOnce()) === false;
   }
   if (
+    !toldAsks &&
     r.several &&
     !opts.part &&
     !opts.card &&
@@ -749,6 +761,45 @@ export async function decideRequest(
       settled = true;
     }
   }
+  // A tool that acts (a card: a setting changed, a route, a reminder made) is first read by the
+  // narrow question (TOLD_SYSTEM) whether the message gives the phone anything to do: the pick
+  // check below reads the message against the tool's one line, and "how do I cope with tiny text"
+  // against the settings line read as asked for it, so a worry got a settings card and no advice
+  // (blind round 14 Dec, f-021 and f-005, open after #569 and #582 with worked cases in the
+  // check). Nothing to do (B) and the look reads practical help, a danger or a person at risk:
+  // answered in words with the look's note, which names a phone feature when it fits, and the pick
+  // check is not asked (its answer could not bring the card back). Something to do (A): the card
+  // stands without the pick check, whose B is the same reading (a problem told, advice asked),
+  // unless the tool's line says what it cannot do (ToolSpec.limits), where the check's C is the
+  // only judge. The narrow question asked after the pick check cost a third pass on every command
+  // (decide bench, 21 Dec: first output 2.44 s against 1.69 s). The look alone took the cards of
+  // plain commands ("set a timer for 10 minutes" read as an everyday problem: decide bench, 21 Dec,
+  // 221/297 against 258/297), so it is asked only after the narrow question. Not while the check
+  // waits beside the card (opts.defer): it runs in confirm, with the check. A read keeps its route
+  // and gets its note (below). Not for a reply to the last exchange ("yes, do that" asks for what
+  // was offered; the pick check reads it with that exchange).
+  if (
+    !settled &&
+    !opts.defer &&
+    !follow &&
+    lookable &&
+    !opts.part &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    !STATE_READS.has(r.decision.tool) &&
+    ACTING_TOOLS.has(r.decision.tool)
+  ) {
+    const told = await toldOnly();
+    // Not a private person's home (G): a route to someone the person knows is the navigate
+    // tool's, with its own caution (care-logic.ts homeCard).
+    if (told && told !== 'unsafe') {
+      r.decision = { kind: 'answer', care: told };
+      r.reply = `${r.reply} > told: ${told}`;
+      settled = true;
+    } else if ((await toldOnce()) === false && !cannotLine(r.decision)) {
+      toldAsks = true;
+    }
+  }
   // A tool or a lookup runs only when the message asks the phone for it: a problem told, or advice
   // asked, with no request for that (an unasked reminder, a place lookup, directions) is answered
   // in words. The model judges it (askedForPick), never the words. Not for a card, nor with a
@@ -760,6 +811,7 @@ export async function decideRequest(
   // (blind round 14 Dec, f-014: requests in several parts took about 36 s on the runner).
   if (
     !settled &&
+    !toldAsks &&
     !r.several &&
     !opts.part &&
     !opts.card &&
@@ -818,19 +870,9 @@ export async function decideRequest(
       }
     }
   }
-  // A tool that acts (a card: a setting changed, a route, a reminder made) for a message that asks
-  // the phone to do nothing, by the model's own reading (TOLD_SYSTEM), and that the second look
-  // reads as practical help asked, a danger or scam, or a person at risk. The pick check above
-  // reads the message against the tool's one line, and "how do I cope with tiny text" against the
-  // settings line read as asked for it, so a worry got a settings card and no advice (blind round
-  // 14 Dec, f-021 and f-005, open after #569 and #582 with worked cases in the check). Answered in
-  // words with the look's note, which names a phone feature when it fits. The look alone took the
-  // cards of plain commands ("set a timer for 10 minutes" read as an everyday problem: decide
-  // bench, 21 Dec, 221/297 against 258/297), so it is asked only after the narrow question, which
-  // costs one short pass beside a card. Not while the check waits beside the card (opts.defer):
-  // it runs in confirm, with the check. A read keeps its route and gets its note (below). Not for
-  // a reply to the last exchange ("yes, do that" asks for what was offered; the pick check reads
-  // it with that exchange).
+  // A tool that acts picked by the check's sort again (its C, above) is read by the narrow
+  // question as the first pick is (above); its answer and the look's are kept, so a request asks
+  // each at most once.
   if (
     !settled &&
     !deferred &&
@@ -1000,6 +1042,11 @@ export async function decideRequest(
         }
       : {}),
   };
+}
+
+/** Whether a tool's line in the pick check says what it cannot do (ToolSpec.limits; its C). */
+function cannotLine(d: Decision): boolean {
+  return d.kind === 'do' && !!DECIDE_TOOLS.find((t) => t.name === d.tool)?.limits?.cannot;
 }
 
 /** The honest reply a tool's limits give when no tool can do what was asked (ToolSpec.limits). */

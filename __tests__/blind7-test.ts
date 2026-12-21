@@ -96,7 +96,8 @@ describe('advice that names several tools is one answer when nothing is asked to
     expect(r.several).toBe(true);
     expect(mockTold).toHaveBeenCalledTimes(1);
     expect(mockLooked).not.toHaveBeenCalled();
-    expect(mockChecked).toHaveBeenCalledTimes(1);
+    // Something asked to be done: split with no check of each thing named.
+    expect(mockChecked).not.toHaveBeenCalled();
   });
   it('nothing to do but the look finds nothing: checked and split as before', async () => {
     mockSorter.mockResolvedValue({ text: 'alarm, timer' });
@@ -106,6 +107,7 @@ describe('advice that names several tools is one answer when nothing is asked to
   });
   it('a check with no clear letter is no yes: the next thing named is checked', async () => {
     mockSorter.mockResolvedValue({ text: 'alarm, timer' });
+    mockTold.mockResolvedValue({ text: '?' });
     mockChecked.mockResolvedValueOnce({ text: '?' }).mockResolvedValueOnce({ text: 'B' });
     const r = await decideRequest('I oversleep every week and burn the rice, any tricks?');
     expect(mockChecked).toHaveBeenCalledTimes(2);
@@ -138,6 +140,39 @@ describe('a tool that acts gives way to help only when nothing is asked to be do
     expect(r.decision).toEqual({ kind: 'do', tool: 'timer' });
     expect(mockTold).toHaveBeenCalledTimes(1);
     expect(mockLooked).not.toHaveBeenCalled();
+  });
+  it('a command to a tool with nothing it cannot do takes the narrow question alone, no pick check', async () => {
+    mockSorter.mockResolvedValue({ text: 'alarm' });
+    mockChecked.mockResolvedValue({ text: 'B' });
+    const r = await decideRequest('Weck mich morgen um halb sieben');
+    expect(r.decision).toEqual({ kind: 'do', tool: 'alarm' });
+    expect(mockTold).toHaveBeenCalledTimes(1);
+    expect(mockChecked).not.toHaveBeenCalled();
+    expect(mockLooked).not.toHaveBeenCalled();
+  });
+  it('a tool whose line says what it cannot do is still checked after the narrow question', async () => {
+    mockSorter.mockResolvedValue({ text: 'timer' });
+    mockChecked.mockResolvedValue({ text: 'C' });
+    const r = await decideRequest('Quando suona la mia sveglia di domani?');
+    expect(mockTold).toHaveBeenCalledTimes(1);
+    expect(mockChecked).toHaveBeenCalled();
+    expect(r.decision).not.toEqual({ kind: 'do', tool: 'timer' });
+  });
+  it('help found for a message that asks nothing: answered in words with no pick check', async () => {
+    mockSorter.mockResolvedValue({ text: 'reminder' });
+    mockTold.mockResolvedValue({ text: 'B' });
+    mockLooked.mockResolvedValue({ text: 'E' });
+    const r = await decideRequest('Ik vergeet steeds mijn medicijnen, hoe doen anderen dat?');
+    expect(r.decision).toEqual({ kind: 'answer', care: 'advice' });
+    expect(mockChecked).not.toHaveBeenCalled();
+  });
+  it('nothing to do and no help found: the pick check judges the card', async () => {
+    mockSorter.mockResolvedValue({ text: 'alarm' });
+    mockTold.mockResolvedValue({ text: 'B' });
+    mockChecked.mockResolvedValue({ text: 'B' });
+    const r = await decideRequest('My alarm rang twice this morning');
+    expect(mockChecked).toHaveBeenCalledTimes(1);
+    expect(r.decision.kind).toBe('answer');
   });
   it('nothing to do but the look finds nothing: the card stands', async () => {
     mockSorter.mockResolvedValue({ text: 'phone_setting' });
