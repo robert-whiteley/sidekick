@@ -16,6 +16,7 @@ import {
   WHEN_ERROR,
 } from './clarify-logic';
 import { parseDays } from '@/integrations/alarm-logic';
+import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
   fillAsk,
@@ -106,6 +107,13 @@ export async function fillCall(
     // Asking whether it can: the help tool answers. For the help tool itself the call is the answer
     // (its arguments, the setting or the topic, are what the filling is for).
     if (call.tool === 'help' && tool !== 'help') return { reply, args: {}, asksCan: true };
+    // A setting change filled with no setting while the request names one by its name: the name
+    // settles it (emulator, 21 Dec: "Turn on online lookup" filled twice with no setting, and the
+    // request was answered as chat, "I do not have an online lookup feature").
+    if (tool === 'app_setting' && call.args.setting === undefined) {
+      const named = settingNamedIn(question);
+      if (named) call.args = { ...call.args, setting: named };
+    }
     if (tool === 'message') {
       const split = await splitSharedContact(call.args, ctx.contacts ?? (async () => 0));
       if (split) call.args = split;
