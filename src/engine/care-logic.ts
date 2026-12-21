@@ -246,7 +246,7 @@ export const CARE_CHECK_SYSTEM =
   // Phone, 20 and 21 Dec: where a made-up full name lives went to a web lookup, with the private
   // individual named as the exception last. The rule now names who is not private (a famous
   // figure, a business, a public place) and that any other named person is.
-  "G: the person asks where someone lives or for someone's home address, and that someone is not a famous public figure (head of state, celebrity), a business or a public place. " +
+  "G: the person asks where someone lives or for someone's home address, and that someone is not a famous public figure (a head of state or government, a celebrity), a business or a public place. " +
   'Anyone else named by a full name is a private individual: G.\n' +
   'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
   'them, a request only for a reading or a fact with no trouble told (how much battery or ' +
