@@ -43,6 +43,7 @@ export const TURN_TOOLS = new Set([
   'name_voice',
   'receipt_rows',
   'mailbox',
+  'reading',
 ]);
 
 /**
@@ -955,6 +956,7 @@ const COLD_GLOSS: Record<string, string> = {
   mailbox: 'my own email inbox: read, search or draft mail',
   screen_text: "what is on my phone's screen: read it, what it shows or says, summarise this page",
   name_voice: 'say who an unnamed voice in the meeting notes is',
+  reading: 'pause, go on, skip or go back in what you are reading aloud now',
   smart_home: 'my smart home: lights, locks, heating, devices, scenes',
 };
 
