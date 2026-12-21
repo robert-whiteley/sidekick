@@ -27,6 +27,15 @@ PAGES = {
     "Overpass commons": "https://dev.overpass-api.de/overpass-doc/en/preface/commons.html",
     "Overpass wiki": "https://wiki.openstreetmap.org/wiki/Overpass_API",
     "OSM copyright": "https://www.openstreetmap.org/copyright",
+    # Public Overpass instances: the wiki's own source (it keeps each instance's endpoint URL and
+    # policy on one line), and the instances' own pages (places feature, ADR 19).
+    "Overpass wiki source": "https://wiki.openstreetmap.org/w/index.php?title=Overpass_API&action=raw",
+    "Private.coffee Overpass": "https://overpass.private.coffee/",
+    "Private.coffee": "https://private.coffee/",
+    "Private.coffee terms": "https://private.coffee/terms",
+    "Private.coffee privacy": "https://private.coffee/privacy",
+    "Dresel Overpass": "https://ovp.dresel.systems/",
+    "OSM attribution guidelines": "https://osmfoundation.org/wiki/Licence/Attribution_Guidelines",
     "Hacker News API README": "https://raw.githubusercontent.com/HackerNews/API/master/README.md",
     "Hacker News legal": "https://www.ycombinator.com/legal/",
     # Not a source: checked for the owner's question whether the app may read Google's results.
@@ -37,7 +46,8 @@ PAGES = {
 KEY = re.compile(
     r"licen[cs]|terms|commercial|rate|limit|per (minute|second|day|hour)|user.?agent|api key|"
     r"apikey|attribut|odbl|cc0|public domain|creative commons|heavy|bulk|scrap|app\b|apps\b|"
-    r"autocomplete|fair|abuse|block|ban\b|free|permission|agree|restrict|redistribut",
+    r"autocomplete|fair|abuse|block|ban\b|free|permission|agree|restrict|redistribut|"
+    r"interpreter|operated|policy|parallel|log|privacy|personal|ip address",
     re.I,
 )
 UA = "SidekickTermsCheck/1.0 (+https://github.com/robert-whiteley/sidekick)"
@@ -71,5 +81,5 @@ for name, url in PAGES.items():
                 print("  |", agent, "->", l)
         continue
     hits = [l for l in lines if (KEY.search(l) or re.search(r"automat|robot|crawl", l, re.I)) and 12 < len(l) < 700]
-    for l in hits[:45]:
+    for l in hits[: 120 if "Overpass" in name else 45]:
         print("  |", l)
