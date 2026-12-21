@@ -116,7 +116,7 @@ Sidekick: typed, Online on (the pill), Ask-before-using-other-apps on, cards lef
 | T39 | Who won the most recent F1 race                          | failed ("sources do not specify the winner")                                                               |
 | T40 | Text Sam Okafor the meeting moved to 4pm                 | helped, acted (message card)                                                                               |
 
-Totals for Sidekick: helped 29 (of which 12 acted on the phone through a card or tool), partly 6, failed 5. Offline use (a gap in the set above: tasks T24-T26 and T10-T17 work with Wi-Fi off and every phone action works offline; not re-run with Wi-Fi off in this pass). Photos, camera and screen tasks were not part of the typed run.
+Totals for Sidekick: helped 28 (of which 11 acted on the phone through a card or tool), partly 7, failed 5. Offline use (a gap in the set above: tasks T24-T26 and T10-T17 work with Wi-Fi off and every phone action works offline; not re-run with Wi-Fi off in this pass). Photos, camera and screen tasks were not part of the typed run.
 
 ### Gemini and ChatGPT on the same tasks (subset)
 
