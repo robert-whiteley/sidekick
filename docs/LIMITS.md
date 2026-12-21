@@ -366,7 +366,8 @@ hold, not a bug left unfixed. The work that can be done is built and listed in t
 - **Wear OS** (`h2h-gap-car-watch`): the phone half is built (`WearRelay.kt`,
   `src/features/ask/wear-relay.ts`). The watch app is a second app with its own Play track and form
   factor, which only the owner can add in the Play Console, and nothing in CI can pair a watch to
-  test it (`docs/decisions/0012-wear-os.md`).
+  test it (`docs/decisions/0012-wear-os.md`). Owner, 21 Dec 2026: not now; the watch app is deferred
+  (`docs/decisions/0017-owner-decisions-1221.md`, ledger `app-wear-watch-app`).
 - **Video generation** (`h2h-gap-create`): no on-device video model fits a phone today (X03: 0/1 on
   the emulator; the open video models are far larger than the picture model and meant for a
   server GPU). Sidekick says so plainly and offers pictures, the video player and the editing it

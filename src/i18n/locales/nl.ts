@@ -69,8 +69,8 @@ const table: Record<string, string> = {
   Contacts: 'Contacten',
   'Contacts permission': 'Contactentoestemming',
   'Contacts: Answer about birthdays': 'Contacten: Vragen over verjaardagen beantwoorden',
-  'Contacts: Change and delete contacts (you confirm each one)':
-    'Contacten: Contacten wijzigen en verwijderen (je bevestigt elk)',
+  'Contacts: Save, change and delete contacts (you confirm each one)':
+    'Contacten: Contacten opslaan, wijzigen en verwijderen (je bevestigt elk)',
   'Contacts: Look up contacts': 'Contacten: Contacten opzoeken',
   'Conversation notes': 'Gespreksnotities',
   'Delete everything': 'Alles verwijderen',
@@ -1415,8 +1415,8 @@ const table: Record<string, string> = {
   'Camera, headphone or phone microphone.': 'Camera-, hoofdtelefoon- of telefoonmicrofoon.',
   'Captions need a newer version of the app.':
     'Ondertitels hebben een nieuwere versie van de app nodig.',
-  'Change and delete contacts (you confirm each one)':
-    'Contacten wijzigen en verwijderen (je bevestigt elk contact)',
+  'Save, change and delete contacts (you confirm each one)':
+    'Contacten opslaan, wijzigen en verwijderen (je bevestigt elk contact)',
   'Contacts permission (asked the first time)':
     'Contactentoestemming (wordt de eerste keer gevraagd)',
   'Control playback': 'Weergave bedienen',

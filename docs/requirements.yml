@@ -481,6 +481,25 @@ requirements:
       - 'PR #125'
       - 'PR #250'
       - 'test: __tests__/contact-edit-test.ts'
+  - id: app-contacts-save-direct
+    req: "Save new contacts directly: add_contact shows a card with every detail to be saved and the tap writes the contact into the phone's contacts (WRITE_CONTACTS on Android, Contacts on iPhone); without the permission, or with the switch off, the phone's own new-contact screen opens filled in"
+    source: '2026-12-21 (owner: "Save new contacts", docs/decisions/0017-owner-decisions-1221.md)'
+    kind: app
+    status: needs-device
+    device: 'docs/retest/feat-write-contacts.md: rows 1 to 7'
+    evidence:
+      - 'test: __tests__/contact-edit-test.ts'
+      - 'test: __tests__/honest-replies-test.ts'
+      - 'test: __tests__/play-policy-test.ts'
+      - 'file: src/integrations/contact-edit.ts'
+    note: 'WRITE_CONTACTS has no Play declaration form and has been declared in every store build since change and delete shipped (expo-contacts declares it; Data safety stays on-device only), so it is not held back in blockedPermissions; play-policy-test keeps it out of that list and the forms build list. A build without it still saves through the new-contact screen. Owner check: docs/OWNER-PLAY-FORMS.md Step 10.'
+  - id: app-wear-watch-app
+    req: 'A Wear OS watch app (tap the watch, speak, the answer from the phone)'
+    source: '2026-12-21 (plan audit item 21; docs/decisions/0012-wear-os.md)'
+    kind: app
+    status: declined-by-owner
+    quote: 'Save new contacts'
+    note: 'Deferred, not refused for good: asked on 21 Dec 2026 which extra store items to prepare (Wear OS needs a new device type set up in Play Console), the owner chose only "Save new contacts", so the watch app is not built now (docs/decisions/0017-owner-decisions-1221.md). The phone half (WearRelay.kt, wear-relay.ts) stays as it is, inert until a watch app exists; h2h-gap-car-watch keeps it as a documented limit.'
   - id: app-restricted-access-later
     req: 'Accessibility service, all-files access, whole-gallery, background location, more SMS and call-log access and Gmail reading are not requested now'
     source: '2026-11-29T18:11:05Z'
@@ -2688,7 +2707,7 @@ requirements:
     kind: device-test
     status: needs-hardware
     hardware: 'a newer test phone that runs E4B and int8 (the Pixel 5 runs only E2B on CPU)'
-    note: 'ROADMAP.md Future. No retest row until that phone exists.'
+    note: 'ROADMAP.md Future. No retest row until that phone exists. Owner, 21 Dec 2026: "No, skip it (Recommended)" to buying one (about £150-300 used), so this stays parked (docs/decisions/0017-owner-decisions-1221.md). Nothing waits on it: the app already recommends the larger model on phones reporting 12 GB or more (src/engine/model-catalog.ts recommendedModel, Recommended RAM 11,000 MB) and offers it from 8 GB.'
   - id: app-int-phone-routing-misses
     req: 'Everyday asks reach the right tool: calls made, phone numbers, steps, photo and file search, a changed contact number'
     source: '2026-12-07T21:00:00Z'
@@ -4557,8 +4576,9 @@ requirements:
     req: 'A curated, openly licensed "reference web" index (government health, docs, open textbooks) searchable offline and refreshed monthly'
     source: '2026-12-13T15:41 (owner: "top 100,000 websites indexed, sync once a day")'
     kind: app
-    status: open
-    note: 'offline-search.md phase 2. Needs the owner to approve the domain list and a takedown route (legal review) before any build; hourly or daily sync of a whole-web index was judged not feasible on a phone.'
+    status: declined-by-owner
+    quote: 'Drop it (Recommended)'
+    note: 'Owner, 21 Dec 2026, answering whether to build, park or drop it: dropped (docs/decisions/0017-owner-decisions-1221.md). Reasons: what fits on a phone holds too little of the web to answer everyday searches, a monthly pack goes stale, and every site would need a legal review of its terms and a takedown route. Kept: the in-app browser the person drives (decision 16) and the open sources already in the app. Was: offline-search.md phase 2; hourly or daily sync of a whole-web index was judged not feasible on a phone.'
   - id: app-imap-mail
     req: "Read, search, summarise and draft mail from the user's own mailbox over IMAP and SMTP (app password or the provider's OAuth); credentials and mail stay on the phone"
     source: '2026-12-13T15:49 (owner: implement every useful general feature)'

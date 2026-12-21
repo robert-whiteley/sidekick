@@ -186,7 +186,7 @@ export const INTEGRATIONS: Integration[] = [
       { id: 'birthdays', label: tx('Answer about birthdays'), default: true },
       {
         id: 'write',
-        label: tx('Change and delete contacts (you confirm each one)'),
+        label: tx('Save, change and delete contacts (you confirm each one)'),
         default: true,
       },
     ],

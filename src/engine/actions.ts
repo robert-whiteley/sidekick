@@ -45,7 +45,7 @@ import { daysText } from '@/integrations/alarm-logic';
 import { clockLink, conversationLink, eventLink } from '@/integrations/open-item';
 import { findContact } from '@/integrations/contacts';
 import { askWhichContact } from './clarify';
-import { birthdayText, parseBirthday } from '@/integrations/contact-edit-logic';
+import { newContactSummary, parseBirthday } from '@/integrations/contact-edit-logic';
 import { gmailConfigured, OfflineError, sendGmail } from '@/integrations/gmail';
 import {
   APP_LABEL,
@@ -825,14 +825,13 @@ export async function contactNumber(name: string): Promise<PlannedAction> {
   };
 }
 
-/** The phone's new-contact screen failed to open once: later contacts go to the save card. */
-let contactFormFails = false;
-
 /**
- * "Save Mia's number, 07700 900123": the phone's own new-contact screen opens with the details
- * filled in, and the user saves it there (that screen is the confirmation). When it can't open,
- * a card saves the contact directly after the tap (contact-edit.ts). The reply says only what
- * happened. Android and iPhone.
+ * "Save Mia's number, 07700 900123": a card states exactly what will be saved and the tap saves
+ * it straight into the phone's contacts (contact-edit.ts; the permission is asked on the tap the
+ * first time). When Sidekick can't write contacts (the permission refused or not in this build,
+ * or the switch off), the phone's own new-contact screen opens with the details filled in and the
+ * user saves it there (that screen is the confirmation). The reply says only what happened.
+ * Android and iPhone.
  */
 export async function addContact(
   name: string,
@@ -846,56 +845,44 @@ export async function addContact(
     return { kind: 'reply', text: 'Say the birthday as a day and month, like 12 March.' };
   if (!phone.trim() && !email.trim() && !address && !birth)
     return { kind: 'reply', text: `What is ${name}'s number or email?` };
-  const who = name.trim();
-  const what = [phone.trim(), email.trim(), address, birth ? birthdayText(birth) : '']
-    .filter(Boolean)
-    .join(', ');
+  const n = {
+    name: name.trim(),
+    phone: phone.trim(),
+    email: email.trim(),
+    address,
+    birthday: birth,
+  };
   // Loaded on use: native modules.
   /* eslint-disable @typescript-eslint/no-require-imports */
-  const { planSaveContact } =
+  const edit =
     require('@/integrations/contact-edit') as typeof import('@/integrations/contact-edit');
-  if (contactFormFails)
-    return planSaveContact(
-      who,
-      phone,
-      email,
-      "Your Contacts app's new-contact screen doesn't open on this phone",
-    );
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const card = await edit.planSaveContact(n);
+  if (card) return card;
+  const who = n.name;
+  const what = newContactSummary(n);
   let shown: Launch<boolean>;
   try {
-    const { Contact } = require('expo-contacts') as typeof import('expo-contacts');
-    const [first, ...rest] = who.split(/\s+/);
     // Settles only when the screen is closed: a failure to open shows within moments.
-    shown = await launchOutcome(
-      Contact.presentCreateForm({
-        givenName: first,
-        familyName: rest.join(' ') || undefined,
-        phones: phone.trim() ? [{ label: 'mobile', number: phone.trim() }] : undefined,
-        emails: email.trim() ? [{ label: 'home', address: email.trim() }] : undefined,
-        addresses: address ? [{ label: 'home', street: address }] : undefined,
-        ...(birth
-          ? Platform.OS === 'ios'
-            ? { birthday: birth }
-            : { dates: [{ label: 'birthday', date: birth }] }
-          : {}),
-      }),
-    );
+    shown = await launchOutcome(edit.presentNewContact(n));
   } catch (error) {
     shown = { state: 'failed', error };
   }
-  /* eslint-enable @typescript-eslint/no-require-imports */
   if (shown.state === 'open')
     return {
       kind: 'reply',
       done: true,
-      text: `Your Contacts app is open with ${who} (${what}) filled in, so tap Save there to keep it.`,
+      text: `Your Contacts app is open with ${what} filled in, so tap Save there to keep it.`,
     };
   if (shown.state === 'closed')
     return shown.value
-      ? { kind: 'reply', done: true, text: `Saved ${who} (${what}) in your contacts.` }
+      ? { kind: 'reply', done: true, text: `Saved ${what} in your contacts.` }
       : { kind: 'reply', done: false, text: `The Contacts screen closed without saving ${who}.` };
-  contactFormFails = true;
-  return planSaveContact(who, phone, email, "I couldn't open your Contacts app");
+  return {
+    kind: 'reply',
+    done: false,
+    text: `I couldn't open your Contacts app to save ${who}, and Sidekick isn't allowed to save contacts itself. You can allow changing contacts in Settings → Connections → Contacts.`,
+  };
 }
 
 /** How far ahead "when is my dentist?" looks when no day is said. */

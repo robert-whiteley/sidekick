@@ -1,6 +1,7 @@
 # 12. Wear OS: the phone's half is built, the watch app is designed and waits
 
-Date: 2026-12-05 · Status: phone relay built (untested with a watch); watch app not built
+Date: 2026-12-05 · Status: phone relay built (untested with a watch); watch app not built, deferred
+by the owner on 21 Dec 2026 (decision 17)
 
 ## The wish
 
