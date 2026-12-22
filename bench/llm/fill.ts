@@ -28,7 +28,7 @@ import { settingNamedIn } from '@/engine/settings-registry';
 
 import { CASES } from '../answers/cases';
 import { DECIDE_CASES } from '../answers/decide-cases';
-import { retimed } from '@/engine/fill-call';
+import { halfSaid, retimed } from '@/engine/fill-call';
 import { frac, Replay } from './replay';
 import { alarmAtOdds, CLOCK_AT_ODDS, settledClock, withoutClock } from '@/engine/clock-half-logic';
 
@@ -1135,6 +1135,8 @@ test('fill', async () => {
         if (named) call.args = { ...call.args, setting: named };
       }
       const v = validateCall(call, [it.spec]);
+      if (v.ok && it.spec.name === 'alarm')
+        v.args = await halfSaid(call.args.ampm, v.args, it.q, (p, s, x) => ask(p, s, x));
       // As fillTool does (fill-call.ts): an alarm's hour or minute that is none of the request's
       // numbers is asked once more.
       if (v.ok && it.spec.name === 'alarm' && alarmAtOdds(v.args, it.q))

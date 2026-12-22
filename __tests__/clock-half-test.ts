@@ -287,6 +287,18 @@ describe('the alarm argument step (fill-call.ts)', () => {
     expect(g?.args).toEqual({ do: 'set' });
   });
 
+  it('a half written in another word is read by the half pass, or the time is asked for', async () => {
+    const fill = '{"hour":9,"ampm":"tonight"}';
+    const g = await fillCall('Set an alarm at 9 tonight', 'alarm', asking([fill, 'B', 'en; 9; 0']));
+    expect(g?.args).toEqual({ time: '21:00' });
+    const none = await fillCall(
+      'Set an alarm at 9 tonight',
+      'alarm',
+      asking([fill, '?', 'en; 9; 0']),
+    );
+    expect(none?.args).toEqual({ do: 'set' });
+  });
+
   it('two readings at odds: the time is left out, so the alarm asks for it', async () => {
     const g = await fillCall('alarm 8 x', 'alarm', asking(['{"hour":18}', '{"hour":18}']));
     expect(g?.args).toEqual({ do: 'set' });
