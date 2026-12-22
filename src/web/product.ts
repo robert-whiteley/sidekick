@@ -7,8 +7,8 @@
  * points to the leaflet, a pharmacist or a doctor. Nothing here is answered from what the model
  * knows. What leaves the phone is the product's name. Tested in __tests__/product-source-test.ts.
  */
-import { detectLanguage, otherLanguageHinted } from '@/engine/language-logic';
-import { languageLine, namedLanguage } from '@/engine/written-language';
+import { detectLanguage, otherLanguageHinted } from '../engine/language-logic';
+import { languageLine, namedLanguage } from '../engine/written-language';
 
 import {
   ANSWER_SOURCE_CHARS,

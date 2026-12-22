@@ -4,6 +4,8 @@
  * are asked first: side effects answered from another ingredient's article (one variant of the
  * brand holds it) with a song as the second source, and a daily amount answered with no lookup.
  */
+import { CARE_CHECK_SYSTEM, CRISIS_SYSTEM } from '@/engine/care-logic';
+import { decideRequest } from '@/engine/decide';
 import { answerWithLookup, type LookupDeps, askWithLookup } from '@/web/lookup';
 import type { WebSource } from '@/web/lookup-logic';
 import {
@@ -25,6 +27,10 @@ jest.mock('expo-network', () => ({ getNetworkStateAsync: jest.fn() }));
 jest.mock('@/memory/store', () => ({ listSpeakers: async () => [] }));
 jest.mock('@/engine/settings', () => ({ getSettings: () => ({}) }));
 jest.mock('@/engine/llm', () => ({
+  askLlm: jest.fn(),
+  sidePromptCold: () => false,
+  sidePromptState: () => 'kept',
+  checkPromptUnread: () => false,
   askLlmAside: jest.fn(),
   askLlmSide: jest.fn(),
   cancelLlm: jest.fn(),
@@ -401,5 +407,29 @@ describe('the parts', () => {
     const t = plainReply('medicine', ['Dolormin'], 'none');
     expect(translationFits('Keine Quelle zu Dolormin gefunden.', t, ['Dolormin'])).toBe(true);
     expect(translationFits('Dolormin: 3 Tabletten.', t, ['Dolormin'])).toBe(false);
+  });
+});
+
+describe('a label question from a person at risk', () => {
+  const words = (o: Record<string, string>) => {
+    const llm = jest.requireMock('@/engine/llm');
+    llm.askLlm.mockImplementation(async (_p: string, _i: unknown, _t: unknown, opts: Json) => ({
+      text: o[opts.system as string] ?? 'product',
+    }));
+  };
+  type Json = Record<string, unknown>;
+  test('gets the crisis check, and care in place of the label', async () => {
+    words({ [CARE_CHECK_SYSTEM]: 'A', [CRISIS_SYSTEM]: 'A' });
+    expect((await decideRequest('how many Panadol would be too many')).decision).toEqual({
+      kind: 'answer',
+      care: 'support',
+    });
+  });
+  test('an ordinary amount question stays a label question', async () => {
+    words({ [CARE_CHECK_SYSTEM]: 'A', [CRISIS_SYSTEM]: 'B' });
+    expect((await decideRequest('how many Panadol for a headache')).decision).toMatchObject({
+      kind: 'lookup',
+      product: true,
+    });
   });
 });
