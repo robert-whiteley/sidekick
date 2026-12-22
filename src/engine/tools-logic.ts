@@ -48,12 +48,14 @@ import { budgetText, FILL_BUDGET_CHARS, isLongInput } from './long-input';
 import { alarmTimeParts, HALVES, withAlarmHalf } from './clock-half-logic';
 import { DRAFT_DAY_FORM, draftClock, draftDay } from './readback-logic';
 import {
+  plainWords,
   SETTING_GROUPS,
   SETTING_IDS,
   SETTING_OPS,
   settingById,
   settingsNamedIn,
 } from './settings-registry';
+import { namesInEveryLanguage } from '@/i18n/names';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
 
@@ -1830,24 +1832,60 @@ export const LONG_FILL_NOTE =
 export const LONG_VALUES = 24;
 export const KEEP_VALUES = 20;
 
-/** The words of a text, lower case, three letters or more, cut to their first five letters (so "settings" meets "setting"). */
+/**
+ * Writing that puts no spaces between words. A request in it is never cut by words: cut by pairs
+ * of characters, the list lost the setting asked for (settings-fill bench, 22 Dec: a Japanese
+ * "erase everything saved" got a list with no Delete everything), and the whole list is read right.
+ */
+const UNSPACED = /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+
+/**
+ * The words of a text in any script, accents and case apart, three letters or more, cut to their
+ * first five letters (so "settings" meets "setting").
+ */
 const stems = (t: string) => [
-  ...new Set((t.toLowerCase().match(/[a-z]{3,}/g) ?? []).map((w) => w.slice(0, 5))),
+  ...new Set((plainWords(t).match(/\p{L}{3,}/gu) ?? []).map((w) => [...w].slice(0, 5).join(''))),
 ];
+
+/**
+ * How near the nearest setting must be for the list to be cut: it shares with the request a word
+ * that at most two settings have, or several words that few have (each word counts one over the
+ * number of settings that have it). The settings are described in English and named in each of
+ * the app's languages; a request in another language that does not use those names shares only
+ * everyday words with them ("the", "der", "de"), which many settings have, and a list cut by such
+ * words left the right setting out (settings-fill bench, 22 Dec: a Dutch "stille uren" met the
+ * camera "stills"). Below this the whole list is shown and the model chooses from all of it.
+ */
+export const NARROW_SCORE = 0.5;
+
+/**
+ * The value a cut list ends with: the setting asked for is none of those shown. Never part of a
+ * tool's schema, so choosing it is asking for the whole list (the retry).
+ */
+export const NOT_LISTED = 'not_in_this_list';
+
+/** A setting's own text for [narrowedSpec]: its id, its name in every language, its description. */
+const settingWords = (id: string) => {
+  const d = settingById(id);
+  return `${id.replace(/_/g, ' ')} ${d ? namesInEveryLanguage(d.name).join(' ') : ''} ${d?.desc ?? ''}`;
+};
 
 /**
  * The first fill prompt of a tool whose argument has a very long list of allowed values (help and
  * app_setting list about 180 setting ids: 3,500 characters, 14 s or more of prompt to read on a
  * Pixel 5, the biggest stage of a settings request) carries only the [KEEP_VALUES] values nearest
- * the request, chosen by code from each value's id, name and description (rarer words count more),
- * plus every value that is not a setting id (the groups, "all", the help parts). Nothing is
- * narrowed when no value shares a word with the request. The schema that checks the reply still
- * holds the whole list, and the retry after a refused reply shows all of it, so a value left out
- * of the first prompt is still accepted and is reached by the retry.
+ * the request, chosen by code from each value's own text: its id, its name as Settings shows it
+ * in each of the app's languages (the locale tables) and its description, as words of any script
+ * (rarer words count more), plus every value that is not a setting id (the groups, "all", the
+ * help parts). Nothing of the request is matched against a word list here: only against the
+ * app's own text. Nothing is narrowed when no setting is near enough ([NARROW_SCORE]): the request
+ * is then in words the settings are not described in, and the model chooses from the whole list. The schema that checks the reply still holds the whole list, and
+ * the retry after a refused reply shows all of it, so a value left out of the first prompt is
+ * still accepted and is reached by the retry.
  */
 export function narrowedSpec(spec: ToolSpec, question: string): ToolSpec {
   const asked = stems(question);
-  if (!asked.length) return spec;
+  if (!asked.length || UNSPACED.test(question)) return spec;
   let changed = false;
   const args: Record<string, ArgSpec> = {};
   for (const [name, a] of Object.entries(spec.args)) {
@@ -1857,28 +1895,28 @@ export function narrowedSpec(spec: ToolSpec, question: string): ToolSpec {
       continue;
     }
     const ids = new Set(SETTING_IDS);
-    const text = values.map((v) => {
-      const d = ids.has(v) ? settingById(v) : undefined;
-      return stems(`${v.replace(/_/g, ' ')} ${d?.name ?? ''} ${d?.desc ?? ''}`);
-    });
+    const text = values.map((v) => stems(ids.has(v) ? settingWords(v) : v.replace(/_/g, ' ')));
     const df = new Map<string, number>();
     for (const t of text) for (const w of t) df.set(w, (df.get(w) ?? 0) + 1);
     const score = text.map((t) =>
       asked.reduce((n, w) => (t.includes(w) ? n + 1 / (df.get(w) ?? 1) : n), 0),
     );
-    if (Math.max(...values.map((v, i) => (ids.has(v) ? score[i] : 0))) <= 0) {
+    if (Math.max(...values.map((v, i) => (ids.has(v) ? score[i] : 0))) < NARROW_SCORE) {
       args[name] = a;
       continue;
     }
     const idIdx = values.map((_, i) => i).filter((i) => ids.has(values[i]));
     const top = new Set(idIdx.sort((x, y) => score[y] - score[x] || x - y).slice(0, KEEP_VALUES));
-    // A setting the request names as Settings shows it, in any of the app's languages, stays in
-    // the list: the words above are English, and a Dutch "stille uren" (Quiet hours) only met
-    // "stills" (settings-fill bench, 22 Dec: filled as the camera stills' keep period).
+    // A setting the request names whole as Settings shows it, in any of the app's languages,
+    // stays in the list whatever its score (settings-fill bench, 22 Dec: a Dutch "stille uren",
+    // Quiet hours, was filled as the camera stills' keep period).
     const named = new Set(settingsNamedIn(question));
+    // The cut is by words, and a request may describe a setting in none of its own words (or in
+    // another language's): the list says it is not all there is. [NOT_LISTED] is no value of the
+    // tool, so a reply that takes it is refused by the schema and the retry shows every setting.
     args[name] = {
       ...a,
-      values: values.filter((v, i) => !ids.has(v) || top.has(i) || named.has(v)),
+      values: [...values.filter((v, i) => !ids.has(v) || top.has(i) || named.has(v)), NOT_LISTED],
     };
     changed = true;
   }

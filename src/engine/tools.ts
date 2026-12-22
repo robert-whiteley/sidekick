@@ -105,7 +105,7 @@ import {
   readUntil,
   splitWhen,
 } from '@/memory/followup-logic';
-import { phoneSettingByCode, settingEnd } from '@/integrations/setting-end';
+import { phoneSettingByCode, settingEnd, settingEndRead } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
 import type { WebSource } from '@/web/lookup-logic';
 import {
@@ -1184,7 +1184,11 @@ async function toolOutcome(
     case 'open_app':
       return control({ type: 'openApp', name: str(a.name) });
     case 'phone_setting':
-      return control(settingControl(a, question, now));
+      return control(
+        ctx.routine
+          ? settingControl(a, question, now)
+          : await settingControlAsked(a, question, now, ctx.ask ?? defaultAsk),
+      );
     case 'phone_info': {
       const day = str(a.day);
       const what = str(a.what);
@@ -1703,7 +1707,11 @@ export function settingControl(
   // "… until noon", "… for two hours": where the change ends is read from the words (not a tool
   // argument: the sorter prompt is at its budget). Do Not Disturb and the ringer end by
   // themselves (phone-controls.ts); the other switches say they cannot, and offer a reminder.
-  const end = settingEnd(question, now);
+  return withSettingEnd(c, settingEnd(question, now), now);
+}
+
+/** [c] with its end, for the settings that can carry one and a change that is not back to normal. */
+function withSettingEnd(c: Control, end: number | null, now: Date): Control {
   if (!end || end <= now.getTime()) return c;
   if (c.type === 'dnd') return c.on ? { ...c, until: end } : c;
   if (c.type === 'ringer') return c.mode === 'ring' ? c : { ...c, until: end };
@@ -1716,6 +1724,41 @@ export function settingControl(
   )
     return { ...c, until: end };
   return c;
+}
+
+/** Whether [c] is a change that may carry an end and has none yet. */
+const mayEnd = (c: Control): boolean =>
+  !('until' in c && c.until) &&
+  ((c.type === 'dnd' && c.on) ||
+    (c.type === 'ringer' && c.mode !== 'ring') ||
+    c.type === 'torch' ||
+    c.type === 'rotation' ||
+    c.type === 'bluetooth' ||
+    c.type === 'panel' ||
+    c.type === 'brightness');
+
+/** The last request whose end the model was asked for: the card and the run read it once. */
+let askedEnd: { key: string; end: Promise<number | null> } | null = null;
+
+/**
+ * [settingControl], and for a request whose end the patterns did not read (they know English
+ * wording), the end the model reads in it, in any language (setting-end.ts settingEndAsked):
+ * "Nicht stören bis 8 Uhr" ends at 8 as "Do Not Disturb until 8" does. Asked nothing when the
+ * change carries no end, the end is already read, or the request has no digit and no word for a
+ * time; asked once a request, however often the control is built for it.
+ */
+export async function settingControlAsked(
+  a: Record<string, unknown>,
+  question: string,
+  now: Date,
+  ask: (prompt: string, system: string, maxTokens: number) => Promise<string>,
+): Promise<Control> {
+  const c = settingControl(a, question, now);
+  if (!mayEnd(c)) return c;
+  const key = `${question}\n${Math.floor(now.getTime() / 60_000)}`;
+  if (askedEnd?.key !== key)
+    askedEnd = { key, end: settingEndRead(question, now, ask).catch(() => null) };
+  return withSettingEnd(c, await askedEnd.end, now);
 }
 
 function settingControlNow(a: Record<string, unknown>, question = '', now = new Date()): Control {

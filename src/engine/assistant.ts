@@ -145,7 +145,7 @@ import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
 import { translatePrompt } from '@/integrations/translate';
 import { answerNotes, inQuestionLanguage, questionLineOf } from './answer-tail';
-import { isLongInput, listReminderTail, withoutRegular } from './long-input';
+import { isLongInput, listHalves, listReminderTail, withoutRegular } from './long-input';
 import {
   asksAboutFollowups,
   followupContext,
@@ -3342,14 +3342,17 @@ async function answerRequest(
   ) {
     // The things they do every week are taken out of its answer first, one question a line
     // (withoutRegular); a message that is no such list is asked nothing.
-    const oneOff = await withoutRegular(
-      text,
-      question,
-      async (p, system, maxTokens) =>
-        (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true, diskSystem: true }))
-          .text,
-    ).catch(() => text);
-    const tail = answerStopped() ? null : listReminderTail(oneOff, question, new Date());
+    const askLine = async (p: string, system: string, maxTokens: number) =>
+      (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true, diskSystem: true }))
+        .text;
+    const oneOff = await withoutRegular(text, question, askLine).catch(() => text);
+    // An hour written with no half of the day ("Thursday at 7"): the model says which half, a
+    // line at a time, for the lines the card will propose (long-input.ts listHalves); a list
+    // whose hours say their half is asked nothing.
+    const halves = answerStopped()
+      ? undefined
+      : await listHalves(oneOff, question, askLine).catch(() => undefined);
+    const tail = answerStopped() ? null : listReminderTail(oneOff, question, new Date(), halves);
     if (tail) {
       text = tail.text;
       onText(text);

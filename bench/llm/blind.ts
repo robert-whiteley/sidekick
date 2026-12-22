@@ -32,6 +32,7 @@ import { careNoteAt, underReading, withHelpline, type CareNoteKind } from '@/eng
 import {
   LIST_REMINDERS_ADD,
   LIST_REMINDERS_NO,
+  listHalves,
   listReminderTail,
   withoutRegular,
   listRemindersCard,
@@ -442,7 +443,11 @@ test('blind', async () => {
           !care && label === 'answer'
             ? await withoutRegular(text, q, (p, sys, max) => ask(p, sys, max), now)
             : text;
-        const tail = !care && label === 'answer' ? listReminderTail(oneOff, q, now) : null;
+        const halves =
+          !care && label === 'answer'
+            ? await listHalves(oneOff, q, (p, sys, max) => ask(p, sys, max), now)
+            : undefined;
+        const tail = !care && label === 'answer' ? listReminderTail(oneOff, q, now, halves) : null;
         if (tail) {
           text = tail.text;
           turn.reply = tail.reminders.length
