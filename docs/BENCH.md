@@ -61,7 +61,31 @@ before (main 9a171d4) and after.
   times puts two days' things on one line, or writes a line that says a day has nothing on, and
   the card then proposes that line.
 
-BENCHTABLE
+Model benches, CPU runners, after main (90673b7, perf/passes-round9 with it) was merged in: run
+51100914119 on 009b5a1 against main's run 51096725692 on 90673b7 (expect is not in that run:
+main's figure is run 51071387440 on 4ecc2b8).
+
+| Bench                 | main                     | this branch              |
+| --------------------- | ------------------------ | ------------------------ |
+| decide                | 262/297 (held out 49/59) | 260/297 (held out 50/59) |
+| decide: care words    | 50/56                    | 52/56                    |
+| decide: round 9 (own) | 25/31                    | 25/31                    |
+| decide passes a case  | 2.59 (4,389 on 1,695)    | 2.58 (4,371 on 1,695)    |
+| fill                  | 537/601                  | 539/601                  |
+| multi                 | 47/53                    | 47/53                    |
+| expect                | 155/183 (held out 27/31) | 155/183 (held out 27/31) |
+| sheet                 | 18/20                    | 18/20                    |
+
+Own cases, scored apart: decide "round 10" 15/18 (the forecast for 5 of 8 questions that name a
+day; the look gave three its plain E, and one of its W's the need check read as none; no plain
+question that names a day went to the weather tool; three routes keep their tool); fill "routes"
+12/14 (the mark for 4 of 6 requests that cannot name the place, and for none of 8 plain routes).
+With the 18 own cases the passes are 4,413 on 1,713 (2.58 a case). The decide misses that differ
+from main's run (18 new, 16 gone) are in cases whose passes this branch does not change, but for
+the three own ones; decide and care words are the figures perf/passes-round9 had on its own
+branch run (260/297, 52/56), so the runner, not the change, is the likelier cause. The decide
+latency gate failed as on main (EPYC 7763: median first output 2.43 s against a 1.69 s baseline,
+44 % over; main 2.41 s, 43 %).
 
 ## Decide passes after round 9, 22 Dec 2026 (branch perf/passes-round9)
 
