@@ -3,6 +3,36 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Places and opening hours (21 Dec 2026, branch feat/places-hours, `bench=decide,fill,multi,expect,sheet`)
+
+A `places` tool (ADR 19) joined the sorter's catalog, and "opening hours" left the lookup line (the
+tool covers it; a lookup stays right for an hour question). The counted cases that asked for opening
+hours (`t-lookup-explicit`, `w-hours`, expect `places/near`, `places/hours`, scenario `web/hours`)
+now also accept `do:places`. New cases of their own wording, scored on their own lines outside the
+counted sets: decide group `places` (14: ten asks in English, German, Spanish and French, four near
+misses that keep their tools) and fill `pl*` (9).
+
+| Run (full SHA benched)                    | decide (held out) | own places cases | fill (own)    | multi              | expect  | sheet |
+| ----------------------------------------- | ----------------- | ---------------- | ------------- | ------------------ | ------- | ----- |
+| main d3c8c31 (decide only, same day)      | 258/297 (48/59)   | –                | –             | –                  | –       | –     |
+| branch on its first base 5feedd2, 7ca6599 | 256/297 (49/59)   | 14/14            | 529/601 (7/9) | 42/53, again 44/53 | 152/183 | 18/20 |
+| branch rebased on d3c8c31, 3a278bd        | 258/297 (48/59)   | 14/14            | 531/601 (7/9) | 46/53              | 154/183 | 18/20 |
+
+The first-base decide misses that main did not have (six) and the ones it fixed (three) involve no
+places pick; on the rebased branch decide equals main exactly. Fill's two own misses: "on Sunday
+afternoon" filled as today (the rows now carry each place's whole week, so the answer can read
+Sunday either way) and a town filled as the place's name (`osm-places.ts` now takes a name that
+the phone's town list knows, with a kind, as where to look; the bench checks the raw arguments).
+
+Timing gates: decide on the first base was 46% over its baseline on an EPYC 7763 (2.46 s first
+output against 1.69 s; main measured 1.79 s on the same CPU type in its run); the rebased run got
+processors with no baseline yet (0.6 to 0.8 s first output). Fill on the rebased run: 30% over on
+an EPYC 9V74. A separate fix for the decide gate is running; reported, not acted on here.
+
+**Prompt budgets (21 Dec):** the sorter catalog with every tool 16,418 characters (budget 16,430),
+the kept prompt 15,110 (15,120), with Smart home 15,345 (15,360), without lookup 15,953 (15,970),
+the plan pass 4,312 (4,320), the app guide 8,064 and 5,137 (8,075 and 5,145).
+
 ## Blind fixes a, 14 Dec 2026 (branch fix/blind-a, PR 537)
 
 Classes fixed for blind findings f-002, f-007, f-009, f-010, f-011 (no word lists; the sorter gained two
