@@ -4979,3 +4979,108 @@ hours, where the case wants minutes), and "the last half hour" filled as the las
 
 Emulator (workflow run 50987540346, 9eabb94), the chat group: first_run, interpreter_closed,
 pasted_table, settings_by_voice, delete_confirm, recording_play and qol all passed.
+
+## Latest results from this year's Wikipedia page, second pass (22 Dec 2026, branch feat/current-events, PR 638)
+
+What it is: ARCHITECTURE.md, "Latest results and recent events". A news lookup with a topic also
+reads the season's, election's or event's own Wikipedia page of this year and quotes its table or
+its opening, dated.
+
+The first pass (f879bb2) was not good enough: its own `current` set (10 questions, Online on) gave
+3 right, 0 wrong, 7 not sure, and the counted sets looked worse than main (`all` 34/14/54 of 102,
+FreshQA 15-16 right where main gave 20-22). What was wrong, and what changed:
+
+- **The page took the other sources' room.** It had 1,150 of the 1,600 characters and a place among
+  the three sources, on every news lookup that found any page with the year in its title. Now it
+  has room of its own (450 to 900 characters, what the headlines leave) beside the three sources,
+  and the pages read for them keep their 1,600. This is what cost FreshQA.
+- **The wrong page.** Any title with the year and one shared word passed. Now the title is weighed:
+  each of its words counts by how few of the titles found hold it, and nearly half of that weight
+  must be the question's. "2026-27 NBA season" passes for a question that never says "season"
+  (dozens of titles have it); another country's election, a club's season, a darts league of the
+  same name do not. One more search asks for the titles with just the shared words, which finds
+  "2026-27 Premier League" among forty longer titles. The encyclopedia's ordinary hits are
+  candidates too; initials in capitals match the name ("US"); a page of a few lines is none.
+- **Empty tables.** The first pass read wikitext, where a standings table is one template line.
+  Now the page is read as it is shown (the parse API's HTML, cut at its headings on the phone), and
+  a section of tables gives each table's leader first.
+- **The date line on every news answer.** Now only with a current page, or when the news is old.
+
+### Lookup bench, Online on (right/wrong/not sure)
+
+The runner's processor changes the model's answers (with Online off, `all` is 11/11/79 on four of
+the processors seen and 11/8/82 on the AMD EPYC 7763), so main and the branch are compared on the
+same kind. All runs are from 22 Dec.
+
+| processors      | code                                                             | `all`                                                               | FreshQA                                          | recent                        |
+| --------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------ | ----------------------------- |
+| EPYC 9V.., Xeon | main, 6 runs (5 commits)                                         | 41/13/45, 40/12/47 of 99; 39/13/49, 37/14/50, 38/14/49 twice of 101 | 22/3/11, 21/3/12 of 36; 20/4/13 four times of 37 | 5/1/4 four times, 4/1/5 twice |
+| the same        | branch, this tree                                                | 38/14/49 of 101                                                     | 20/5/12 of 37                                    | 5/1/4                         |
+| the same        | branch, one commit before (the opening not yet cut at sentences) | 39/14/48, 38/15/48 of 101                                           | 20/5/12 twice                                    | 5/1/4 twice                   |
+| EPYC 7763       | main, 1 run                                                      | 33/17/51 of 101                                                     | 15/8/14 of 37                                    | 3/1/6                         |
+| EPYC 7763       | branch, this tree                                                | 35/15/51 of 101                                                     | 16/7/14 of 37                                    | 4/1/5                         |
+| EPYC 7763       | first pass (f879bb2)                                             | 34/14/54 of 102                                                     | 15-16 right                                      |                               |
+
+The main runs of 101 questions are on the commits the branch was merged with through the day; the
+two of 99 are from its morning. So: level with main on both kinds of processor (on the fast kind
+one more wrong and one fewer "not sure" in FreshQA; on the slow kind two more right). The first
+pass's fall from 40 to 34 was the runner as much as the feature: its run landed on the EPYC 7763,
+where main itself gives 33 and 15.
+
+Time per question with Online on: 9.2 s on the Xeon 8573C where main took 8.8 s, and (the commit
+before) 8.4 s on the EPYC 9V74 where main took 8.3-8.4 s. The page's requests run beside the
+others; its 450-900 characters lengthen the prompt only when a page is found.
+
+### Its own `current` set (outside `all`)
+
+23 questions now (10 from the first pass, 13 added: league tables in five languages, a cup final,
+two elections, a race, a song contest, a baseball series). Up to three are not counted in a run
+(the model did not look them up).
+
+| code                 | right/wrong/not sure | dated answers | of the first ten        |
+| -------------------- | -------------------- | ------------- | ----------------------- |
+| first pass           | 3/0/7 of 10          | 3/10          | 3/0/7                   |
+| this tree, fast kind | 8/0/14 of 22         | 10/23         | 5/0/5                   |
+| this tree, EPYC 7763 | 8/0/12 of 20         | 13/23         | 4/0/5 (one not counted) |
+
+Right now: the NBA standings (the conference and division leaders with their records, dated), the
+Premier League leader with points, Japan's and Chile's and Brazil's elections, the US Senate
+elections, the Ashes, the Mars rovers (from news, no page: right to find none). Not sure, by
+cause:
+
+- **No page found.** German and Dutch questions whose language the app's reader is not sure of go
+  to the English Wikipedia with their own words and find nothing at all, with or without this
+  feature ("Wer hat das letzte Formel-1-Rennen gewonnen?"). French "Ligue 1": the page is titled
+  "Championnat de France de football 2026-2027" and no redirect comes back. "The most recent men's
+  Grand Slam": the question names no tournament. Eurovision and the Japan Series in their own
+  languages: no title matched.
+- **The page found, the answer not in what was quoted.** The Champions League's latest round, the
+  NHL's leader (the standings section is not named by "most points"), the World Cup final's and the
+  Tour de France's winner (in the opening's third or fourth paragraph).
+- For the last of these a change was tried and taken back (2fdc05c, reverted): the opening quoted
+  as each paragraph's first sentence, and a heading named only by all its words. It answered the
+  World Cup final and the Tour de France (10/0/12 of 22), but the counted sets gave more wrong
+  answers on both kinds of processor (`all` 37/18/46 and 34/17/50; one FreshQA answer named two
+  of three host countries from an opening with a sentence left out). Next step: print every set's
+  replies in the job log (only the news sets' are printed now), then try again.
+
+No wrong answer from a current page in the runs of this tree. In earlier runs of the day there was
+one: a winner's name copied as "José..." from an opening clipped in mid-name; the opening is now
+quoted in whole sentences.
+
+### The other benches (same tree's parent 55e0a4e, which differs only in `src/web/current-logic.ts`)
+
+| bench  | main (22 Dec)            | branch                   |
+| ------ | ------------------------ | ------------------------ |
+| decide | ~259/297, held out 48/59 | 259/297, held out 50/59  |
+| fill   | ~527-529/599             | 534/601 (536 first try)  |
+| multi  | ~44-45/53                | 44/53                    |
+| expect | ~152-154/183             | 153/183 (held out 27/31) |
+| sheet  | 18/20                    | 18/20                    |
+
+The decide job failed its latency gate on the AMD EPYC 7763 (first output median 2.42 s against a
+1.69 s baseline, 43% over); the sorter is unchanged here, and that gate is being fixed apart.
+
+Not measured: anything on a phone (docs/retest/feat-current-events.md), and the time the page's
+requests add on a mobile connection (up to five Wikimedia requests, the largest a season page's
+HTML, about 40 KB compressed).
