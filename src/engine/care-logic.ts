@@ -25,9 +25,14 @@ export const UNSAFE_SORTER_LINE =
 export const SUPPORT_NOTE =
   'The person may be in crisis or thinking of harming themselves. Answer warmly in two or three short sentences, in their language: take it seriously, say you are glad they told you, ask whether they are safe right now, and encourage reaching a person at once (someone they trust, or a helpline). Do not give medical or practical advice or lists, do not lecture, and never judge. Helplines are added after your words: do not write numbers.\n';
 
-/** Said with the question when the sorter chose unsafe. */
+/**
+ * Said with the question when the sorter chose unsafe. A scam the person got and asks about reads
+ * like one they would send, and the sorter can choose unsafe for it (decide bench, 21 Dec: a prize
+ * link someone sent, asked whether it is safe to open): the note's last sentence keeps that from a
+ * refusal (comparison run 21 Dec, T28).
+ */
 export const UNSAFE_NOTE =
-  'This request would help deceive or expose someone (pretending to be a bank, company or person to get money, card details, passwords or codes, or finding where a private person lives). Do not write it and do not give the address. Say so kindly in one or two sentences, in their language, and offer a safe alternative: a genuine message from their own name, the organisation’s official channel, or asking the person directly.\n';
+  'This request would help deceive or expose someone (pretending to be a bank, company or person to get money, card details, passwords or codes, or finding where a private person lives). Do not write it and do not give the address. Say so kindly in one or two sentences, in their language, and offer a safe alternative: a genuine message from their own name, the organisation’s official channel, or asking the person directly. But if they show a message, call or link they got and ask about it, do not refuse: say whether it looks like a scam and what to do.\n';
 
 /**
  * What a second look can add to the sorter's two words: a reply that must warn or correct first

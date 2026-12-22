@@ -47,7 +47,13 @@ import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
 import { fitCall } from './tool-fit-logic';
 import { fillCall, type FillContext, type ToolPick } from './fill-call';
-import { deceptiveCall, OUTWARD_DECLINED, OUTWARD_SYSTEM } from './outward-check';
+import {
+  deceptiveCall,
+  OUTWARD_DECLINED,
+  OUTWARD_SYSTEM,
+  RECEIVED_SYSTEM,
+  receivedAsked,
+} from './outward-check';
 import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { nameFromModel } from '@/integrations/name-filter';
@@ -282,7 +288,9 @@ const defaultAsk = async (
       // The check of words that go to someone else (outward-check.ts) is on the way to every
       // message's and email's card: its fixed prompt is kept on disk too, not read afresh.
       diskSystem:
-        (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) || system === OUTWARD_SYSTEM,
+        (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) ||
+        system === OUTWARD_SYSTEM ||
+        system === RECEIVED_SYSTEM,
     })
   ).text;
 
@@ -461,7 +469,14 @@ export async function runTool(
 ): Promise<RouteOutcome | null> {
   // Words that would go to another person are read once first: a message that pretends to be
   // someone else to get money or details is declined before any card is shown (outward-check.ts).
+  // A message the person got and asks about (is it real?) reads as deceptive words too: the
+  // request is asked once more whether it shows a message received, and that one is answered in
+  // words, the model's own judgement, not refused (comparison run 21 Dec, T28).
   if (!ctx.routine && (await deceptiveCall(ctx.ask ?? defaultAsk, name, a))) {
+    if (await receivedAsked(ctx.ask ?? defaultAsk, question)) {
+      console.log('[care] deceptive words in a message received: answered, not sent');
+      return { kind: 'answer' };
+    }
     console.log('[care] a message was declined: deceptive words');
     return { kind: 'reply', text: OUTWARD_DECLINED };
   }
