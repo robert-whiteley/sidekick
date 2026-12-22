@@ -2,8 +2,8 @@
  * Whose notifications a clear or a snooze is for, settled after the argument pass (fill-call.ts),
  * in any language: the model reads the request, never a list of words here.
  *
- * The argument pass left the app out of most requests that named one (snooze bench, 22 Dec: 11 of
- * 16 in ten languages), and a call with no app is every notification waiting. Before such a call
+ * The argument pass left the app out of most requests that named one (snooze bench, 22 Dec: 16 of
+ * 23 in ten languages), and a call with no app is every notification waiting. Before such a call
  * may mean all of them the request is read twice more:
  * - the one argument is asked for again: the name of the app or person, among the apps that have
  *   notifications waiting and the installed apps the request could mean (app-name matching as for

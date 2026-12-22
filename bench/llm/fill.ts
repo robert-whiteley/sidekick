@@ -22,7 +22,7 @@ import {
 } from '@/engine/tools-logic';
 
 import { parseSandbox, wrapCode } from '@/engine/sandbox-logic';
-import { settledNotifications } from '@/engine/notification-scope-logic';
+import { type Notifying, settledNotifications } from '@/engine/notification-scope-logic';
 import { settledSetting } from '@/engine/setting-fill-logic';
 import { settingNamedIn } from '@/engine/settings-registry';
 
@@ -41,6 +41,26 @@ const BENCH_CONTACTS = (n: string) =>
   ['sam lee', 'sam park', 'priya shah', 'jo'].filter((c) =>
     c.split(' ').join(' ').includes(n.toLowerCase()),
   ).length;
+// A made-up phone: the apps with notifications waiting and the installed ones, as
+// tools.ts notifyingNow would say (notification-scope-logic.ts).
+const BENCH_PHONE: Notifying = {
+  waiting: ['WhatsApp', 'Gmail', 'Teams', 'Slack'],
+  people: ['Sam Lee', 'Priya Shah'],
+  installed: [
+    'WhatsApp',
+    'Gmail',
+    'Teams',
+    'Slack',
+    'Duolingo',
+    'Instagram',
+    'Discord',
+    'Signal',
+    'Maps',
+    'Photos',
+    'Clock',
+    'Calendar',
+  ],
+};
 const RENAMED: Record<string, string> = { contact: 'contact_number' };
 // Made up: one or more requests for each catalog tool, the on/off and settings ones twice.
 // (trip: `by` left out means every way, which is right, so it may be empty or the one way.)
@@ -1122,11 +1142,15 @@ test('fill', async () => {
     }
     // As fillTool does: a clear or snooze of notifications with no app is read twice more before
     // it is all of them, and an app the request names is asked for once more
-    // (notification-scope-logic.ts; no phone here, so the name is the request's own word).
+    // (notification-scope-logic.ts; the phone's apps here are made up).
     if (it.spec.name === 'missed' && !r.error && !it.help) {
       const args = (r as { args?: Record<string, unknown> }).args;
       if (args)
-        r = { reply: r.reply, error: '', args: await settledNotifications(it.q, args, ask) };
+        r = {
+          reply: r.reply,
+          error: '',
+          args: await settledNotifications(it.q, args, ask, () => BENCH_PHONE),
+        };
     }
     // As fillTool does: two readings at odds leave the time out, and the alarm asks for it.
     let askedTime = secondDiffers && !!r.args && !('time' in (r.args as object));
