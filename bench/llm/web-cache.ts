@@ -15,6 +15,8 @@ import { existsSync, readFileSync, writeFileSync } from 'fs';
 import type { Getters } from '@/web/lookup';
 import { LOOKUP_TIMEOUT_MS, USER_AGENT } from '@/web/lookup-logic';
 
+import { missingIsAnswer } from '@/web/reference-logic';
+
 import { benchDir } from './replay';
 
 /**
@@ -166,7 +168,8 @@ export class WebCache {
     return {
       json: async (url) => {
         const k = await this.get(url);
-        if (k.status < 200 || k.status >= 300) return null;
+        const missing = k.status === 404 && missingIsAnswer(url);
+        if ((k.status < 200 || k.status >= 300) && !missing) return null;
         try {
           return JSON.parse(k.body);
         } catch {

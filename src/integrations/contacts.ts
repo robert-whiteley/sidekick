@@ -4,6 +4,7 @@
  */
 import { whileAsking } from '@/engine/permission-guard';
 import { isOn } from './prefs';
+import { sameNumber } from './sms-logic';
 
 export type ContactMatch = {
   name: string;
@@ -100,13 +101,60 @@ export async function findContact(said: string): Promise<ContactMatch | null> {
   return top.length === 1 ? top[0] : null;
 }
 
-/** Every contact that matches [said] equally well (several: ask which); none: not found. */
-export async function findContacts(said: string): Promise<ContactMatch[]> {
-  if (/^\+?[\d ()-]{6,}$/.test(said.trim())) {
-    return [{ name: said.trim(), phones: [said.replace(/[^\d+]/g, '')], emails: [] }];
+/**
+ * The name of the one contact in [list] a number or an address [said] belongs to, else [said]: a
+ * card for a number says whose it is ("To: 07700 900789" had no name after that contact's number
+ * was read out; Pixel 5, 22 Dec, F2b). Nobody's, or shared by several people: as said.
+ */
+export function ownerName(said: string, list: ContactMatch[]): string {
+  const own = said.trim();
+  const mail = own.toLowerCase();
+  const names = new Set(
+    list
+      .filter(
+        (c) =>
+          c.phones.some((p) => sameNumber(p, own)) ||
+          c.emails.some((e) => e.trim().toLowerCase() === mail),
+      )
+      .map((c) => c.name.trim())
+      .filter(Boolean),
+  );
+  return names.size === 1 ? [...names][0] : own;
+}
+
+/** [ownerName] from the phone's contacts; never asks for the permission. */
+async function nameOfOwner(said: string): Promise<string> {
+  try {
+    if (!(await contactsAllowed(false))) return said;
+    const Contacts = await api();
+    const rows = await Contacts.Contact.getAllDetails([
+      Contacts.ContactField.FULL_NAME,
+      Contacts.ContactField.PHONES,
+      Contacts.ContactField.EMAILS,
+    ] as const);
+    return ownerName(
+      said,
+      rows.map((c) => ({
+        name: c.fullName ?? '',
+        phones: (c.phones ?? []).map((x) => String(x.number ?? '')),
+        emails: (c.emails ?? []).map((x) => String(x.address ?? '')),
+      })),
+    );
+  } catch {
+    return said;
   }
-  if (/^\S+@\S+\.\S+$/.test(said.trim()))
-    return [{ name: said.trim(), phones: [], emails: [said.trim()] }];
+}
+
+/**
+ * Every contact that matches [said] equally well (several: ask which); none: not found. A number
+ * or an address is itself, with the name of the contact it belongs to.
+ */
+export async function findContacts(said: string): Promise<ContactMatch[]> {
+  const own = said.trim();
+  if (/^\+?[\d ()-]{6,}$/.test(own))
+    return [{ name: await nameOfOwner(own), phones: [own.replace(/[^\d+]/g, '')], emails: [] }];
+  if (/^\S+@\S+\.\S+$/.test(own))
+    return [{ name: await nameOfOwner(own), phones: [], emails: [own] }];
   if (!(await contactsAllowed())) return [];
   const Contacts = await api();
   const fields = [

@@ -7,7 +7,7 @@ import { dateLocale, t, tx } from '@/i18n';
 import { captureForFollowups } from './capture-logic';
 import { askedPart } from './search-logic';
 import { nextOccurrence, onDayOf, parseRepeat, type Repeat } from './repeat-logic';
-import { dayOfMark, marksIn, plainText } from './moment-words';
+import { dayOfMark, marksIn, namesMonth, plainText } from './moment-words';
 
 export type FollowupKind = 'todo' | 'event' | 'reminder';
 export type FollowupStatus = 'suggested' | 'approved' | 'done' | 'dismissed';
@@ -383,6 +383,8 @@ export function dateWords(at: number, allDay: boolean): string {
  */
 export function relativeDay(phrase: string, ref: Date): { at: number; allDay: boolean } | null {
   if (/\b\d{4}\b/.test(phrase)) return null;
+  // A weekday of a month ("Monday in September", "Friday 14 May") is not the coming one.
+  if (namesMonth(phrase)) return null;
   if (/\b(mon|tues|wednes|thurs|fri|satur|sun)days\b/i.test(phrase)) return null;
   const when = parseWhen(phrase, ref);
   if (!when) return null;
@@ -418,6 +420,8 @@ export function titleWithoutDay(
   ref: Date,
 ): { title: string; whenText: string; when: { at: number; allDay: boolean } } | null {
   const { rest, whenText } = splitWhen(title);
+  // A weekday with a month beside it ("fair the third Friday of May") is not the coming one.
+  if (startsWithDay(whenText) && namesMonth(title)) return null;
   const when = whenText ? relativeDay(whenText, ref) : null;
   if (!when || rest.length < 3) return null;
   return { title: rest.charAt(0).toUpperCase() + rest.slice(1), whenText, when };
@@ -471,10 +475,26 @@ export function namedDays(text: string, ref: Date): { words: string; day: number
   return out;
 }
 
+const startsWithDay = (phrase: string) =>
+  DAY_NAMES.some((d) => phrase.trim().toLowerCase().startsWith(d.toLowerCase()));
+
+/** The sentence of [text] that holds the place [i]. */
+function sentenceAt(text: string, i: number): string {
+  const from = Math.max(...['.', '!', '?', '\n'].map((c) => text.lastIndexOf(c, i - 1))) + 1;
+  const len = text.slice(i).search(/[.!?\n]/);
+  return text.slice(from, len < 0 ? undefined : i + len);
+}
+
 /**
  * [text] with each relative day written as its real date, counted from [ref] (when it was said):
  * "My appointment is tomorrow at 9" → "My appointment is on Monday 30 November 2026 at 09:00".
  * Text with no relative day, or already dated, comes back unchanged.
+ *
+ * A weekday is dated only when its words say it is the coming one: with its lead ("on Friday",
+ * "by Friday", "next Friday") and no month named in its sentence. Any other word before or after
+ * it can say which one is meant, so it stays as said: a fact with "the third Friday of May" was
+ * kept as "the third on Friday 25 December 2026 of May", and the answer from it said the date was
+ * missing (Pixel 5, 22 Dec, Q7).
  */
 export function withRealDates(text: string, ref: Date): string {
   if (parseRepeat(text)) return text; // "every Monday": a habit
@@ -484,13 +504,16 @@ export function withRealDates(text: string, ref: Date): string {
     const phrase = text.slice(a, b);
     const when = relativeDay(phrase, ref);
     if (!when) continue;
+    const before = text.slice(0, a);
+    const led = /\b(by|on|before|until|from|since|for|of|in)\s+$/i.test(before);
+    const named = marksIn(phrase).some((m) => m.kind === 'weekday');
+    if (named && ((!led && startsWithDay(phrase)) || namesMonth(sentenceAt(text, a)))) continue;
     const date = /\bweekend\b/i.test(phrase)
       ? `the weekend of ${dateWords(when.at, true)}`
       : /\b(next|this) week\b/i.test(phrase)
         ? `the week of ${dateWords(when.at, true)}`
         : dateWords(when.at, when.allDay);
-    const before = text.slice(0, a);
-    const lead = /\b(by|on|before|until|from|since|for|of|in)\s+$/i.test(before)
+    const lead = led
       ? ''
       : /^by\b/i.test(phrase)
         ? 'by '

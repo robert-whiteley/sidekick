@@ -330,6 +330,12 @@ function found(text: string, word: string, bend = false): [number, number][] {
   return out;
 }
 
+/** Whether [text] names a month, in any language the platform's locale data knows. */
+export const namesMonth = (text: string): boolean => {
+  const t = plainText(text);
+  return vocabulary().months.some(([w]) => found(t, w).length > 0);
+};
+
 export type Clock = { h: number; m: number; half: Half | null };
 
 export type Mark = { a: number; b: number } & (
