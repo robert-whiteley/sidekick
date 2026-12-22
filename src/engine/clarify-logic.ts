@@ -476,6 +476,69 @@ export function withoutUnsaidRepeat(
   return out;
 }
 
+/** The repeat rules a reminder's `repeat` argument takes (tools-logic.ts). */
+const REPEAT_RULES = new Set(['daily', 'weekdays', 'weekly', 'monthly', 'yearly']);
+
+/**
+ * A reminder filled with its repeat as the time words and no `repeat` ("daily", "monthly",
+ * "every year" in `when`, written for "jeden Tag um 8 Uhr", "chaque mois", "todos os anos":
+ * neutral bench, 22 Dec: 5 of 16): the rule goes to `repeat`, where the card and the reader look
+ * for it, and the `when` is left empty, so the request's own clock time is read into it
+ * (when-neutral-logic.ts saidWhen) and not lost. Only when the time words are nothing but the
+ * repeat's own words, as the model writes them, in English.
+ */
+export function repeatOutOfWhen(args: Record<string, unknown>): Record<string, unknown> {
+  const when = typeof args.when === 'string' ? args.when.trim() : '';
+  if (!when || args.repeat) return args;
+  const said = parseRepeat(when);
+  if (!said || !REPEAT_RULES.has(said.repeat)) return args;
+  if (/[\p{L}\p{N}]/u.test(when.replace(said.words, ''))) return args;
+  const { when: _when, ...rest } = args;
+  return { ...rest, repeat: said.repeat };
+}
+
+/**
+ * Whether a reminder repeats, asked of the model with a yes or a no when the argument pass wrote
+ * a repeat and the request has no repeat words the English reader reads (repeat-logic.ts
+ * parseRepeat): a request in another language, or an English one with none. A reminder for one
+ * named day came back weekly, and one for tomorrow daily (neutral bench, 22 Dec: an English, a
+ * Japanese and a Polish request of five that do not repeat), and the English reader's rule, which
+ * wins where it reads one, read nothing there (docs/ENGLISH-ONLY-AUDIT.md M7).
+ * The question is whether the request has a word for "every": asked which of two it is by
+ * letter (one time, again and again), the model gave the first letter 16 times of 16 in either
+ * order; asked for the rule by its word it called a named weekday weekly; asked this, it was
+ * right 16 of 16 in nine languages (local model, 22 Dec). Only a clear "no" takes the repeat out.
+ */
+export const REPEAT_SYSTEM = 'You read requests for reminders. Reply with yes or no.';
+
+export const REPEAT_TOKENS = 3;
+
+export const repeatPrompt = (question: string) =>
+  `Request: ${JSON.stringify(question.slice(0, 300))}
+Does the request have a word that means "every" or "each" (every day, each week, daily, weekly, monthly, yearly)? yes or no:`;
+
+/** True for a repeat, false for none, null when the reply is neither a yes nor a no. */
+export function parseRepeats(reply: string): boolean | null {
+  const m = /^[\s"'`*([]*(yes|no)(?![a-z])/i.exec(reply.normalize('NFKC'));
+  return m ? m[1].toLowerCase() === 'yes' : null;
+}
+
+/**
+ * [args] without a repeat the request does not ask for ([repeatPrompt]); asked only when the
+ * arguments hold a repeat and the English reader reads none in the request.
+ */
+export async function withAskedRepeat(
+  args: Record<string, unknown>,
+  question: string,
+  ask: (prompt: string, system: string, maxTokens: number) => Promise<string>,
+): Promise<Record<string, unknown>> {
+  if (!args.repeat || parseRepeat(question)) return args;
+  const reply = await ask(repeatPrompt(question), REPEAT_SYSTEM, REPEAT_TOKENS).catch(() => '');
+  if (parseRepeats(reply) !== false) return args;
+  const { repeat: _repeat, ...rest } = args;
+  return rest;
+}
+
 /**
  * One question, asked when a reminder's request names more than one day and its arguments chose
  * none of them (dayNotChosen): which of the days, each as the request words it, the reminder is

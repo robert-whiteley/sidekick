@@ -6,6 +6,7 @@
  */
 import type { EventsCard } from '@/engine/cards';
 import { parseWhen } from '@/memory/followup-logic';
+import { marksIn, spanIn } from '@/memory/moment-words';
 
 import type { EventFields, EventRepeat } from './types';
 
@@ -355,21 +356,54 @@ const MAX_EVENT_MINUTES = 7 * 24 * 60;
 
 /**
  * How long a new event lasts, in minutes: the length the model filled, else one said in the time
- * words ("3pm for 30 minutes", "for an hour and a half", "for 2 hours"), else an hour.
+ * words ("3pm for 30 minutes", "for an hour and a half", "for 2 hours"), else the one length of
+ * time the request names in its own language beside the event's time ([saidLength]), else an hour.
  */
-export function eventMinutes(filled: unknown, when: string): number {
+export function eventMinutes(
+  filled: unknown,
+  when: string,
+  question = '',
+  start?: number,
+  now?: Date,
+  /** The minutes before it that the model filled for its reminder: a length said for that. */
+  lead?: unknown,
+): number {
   if (typeof filled === 'number' && filled >= 1 && filled <= MAX_EVENT_MINUTES)
     return Math.round(filled);
   const m =
     /\bfor\s+(\d+(?:[.,]\d+)?|an?|one|half\s+an?)\s*(?:(and\s+a\s+half)\s+)?(minutes?|mins?|hours?|hrs?|h)\b(\s+and\s+a\s+half)?/i.exec(
       when,
     );
-  if (!m) return DEFAULT_EVENT_MINUTES;
+  if (!m) {
+    const said = saidLength(question, start, now);
+    return said !== null && said !== lead ? said : DEFAULT_EVENT_MINUTES;
+  }
   const n = /^half/i.test(m[1]) ? 0.5 : /^\d/.test(m[1]) ? +m[1].replace(',', '.') : 1;
   const half = m[2] || m[4] ? 0.5 : 0;
   const per = /^h/i.test(m[3]) ? 60 : 1;
   const mins = Math.round((n + half) * per);
   return mins >= 1 && mins <= MAX_EVENT_MINUTES ? mins : DEFAULT_EVENT_MINUTES;
+}
+
+/**
+ * The length of an event from the request's own words, in any of the app's languages and the
+ * phone's own (moment-words.ts: a number in digits with the platform's word for minutes or
+ * hours after it: "für 90 Minuten", "pendant 2 heures", "2時間"), when the model filled none:
+ * the English pattern above read "for 2 hours" only (docs/ENGLISH-ONLY-AUDIT.md M15). Only when
+ * the request names exactly one such length and, apart from it, the clock time the event starts
+ * at: a length with no clock beside it is how the start itself is said ("in 2 Stunden"), and so
+ * is one that leads from [now] to the [start]. Null otherwise: the event then lasts an hour.
+ */
+export function saidLength(question: string, start?: number, now?: Date): number | null {
+  if (!question.trim()) return null;
+  const span = spanIn(question);
+  if (!span || span.minutes < 1 || span.minutes >= 1440) return null;
+  const clocks = marksIn(question).filter(
+    (k) => k.kind === 'clock' && !(k.a < span.b && span.a < k.b),
+  );
+  if (clocks.length !== 1) return null;
+  if (start !== undefined && now && Math.abs(start - now.getTime() - span.minutes * 60_000) < 120_000) return null; // prettier-ignore
+  return span.minutes;
 }
 
 /** The most events one confirmation card deletes. */
