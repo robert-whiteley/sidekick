@@ -48,8 +48,11 @@ export const MAX_SECTIONS = 2;
 export const CURRENT_CANDIDATES = 40;
 /** Search words sent at most. */
 const SEARCH_WORDS = 12;
-/** A heading names what the question asks when at least this share of its words are the question's. */
-const HEADING_MATCH = 0.5;
+/**
+ * A heading names what the question asks when all its words are the question's ("Standings",
+ * "League table"). "Route to the final" is not what a question about the final asks for.
+ */
+const HEADING_MATCH = 1;
 /**
  * How much of what a title's words say must be the question's for the page to be the current
  * one (currentCandidates). A little under half: the league's name beside one word as rare among
@@ -484,9 +487,9 @@ export function editedSections(edits: Edit[], now: Date): { heading: string; at:
 
 /**
  * The sections to quote, at most MAX_SECTIONS: first the one whose heading the question names
- * ("standings", "results": the largest share of the heading's words; of two alike the one
- * edited lately, then the later in the page, where a season's account has got to), then those
- * edited most lately. A section inside one already taken is left out (it is read
+ * ("standings", "league table": every word of the heading, short ones aside; of two alike the
+ * one with more words, then the one edited lately, then the later in the page, where a season's
+ * account has got to), then those edited most lately. A section inside one already taken is left out (it is read
  * with it). [at]: the time of the section's last edit, when the history names it; [named]: the
  * question names its heading.
  */
@@ -501,7 +504,7 @@ export function pickSections(
     edited.find((e) => headingKey(e.heading) === headingKey(s.heading));
   const words = nameWords(question);
   const named = sections
-    .map((s, order) => ({ s, order, ...nameMatch(s.heading, words) }))
+    .map((s, order) => ({ s, order, ...nameMatch(nameWords(s.heading).join(' '), words) }))
     .filter((m) => m.found > 0 && m.share >= HEADING_MATCH)
     .sort(
       (a, b) =>
@@ -847,17 +850,24 @@ export function sectionExcerpt(blocks: Block[], terms: string[], room: number): 
 }
 
 /**
- * The opening's sentences that fit in [room], in their order: the first (what the page is),
- * the one that best matches the question, then the others from the start. Whole sentences, so
- * no name is cut in two (an answer copied "José…" from a clipped one); only a first sentence
- * longer than the room is clipped. Sentences end at the marks most scripts share.
+ * The opening's sentences that fit in [room], in their order: the first of each paragraph (a
+ * paragraph opens with what it is about: "X won the general classification", "The party won a
+ * landslide"; the outcome is often in a later paragraph), the one that best matches the
+ * question, then the others from the start. Whole sentences, so no name is cut in two (an
+ * answer copied "José…" from a clipped one); only a first sentence longer than the room is
+ * clipped. Sentences end at the marks most scripts share.
  */
 export function openingExcerpt(lead: string, terms: string[], room: number): string {
-  const lines = lead
-    .split(/\n+/)
-    .flatMap((p) => p.split(/(?<=[.!?])\s+(?=\p{Lu}|\p{N})|(?<=[。！？])/u))
-    .map((l) => l.trim())
-    .filter(Boolean);
+  const lines: string[] = [];
+  const heads: number[] = [];
+  for (const p of lead.split(/\n+/)) {
+    const sentences = p
+      .split(/(?<=[.!?])\s+(?=\p{Lu}|\p{N})|(?<=[。！？])/u)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (sentences.length) heads.push(lines.length);
+    lines.push(...sentences);
+  }
   if (!lines.length || room < 40) return '';
   if (lines[0].length > room) return clipText(lines[0], room);
   const picked = new Set<number>([0]);
@@ -867,6 +877,7 @@ export function openingExcerpt(lead: string, terms: string[], room: number): str
     picked.add(i);
     used += lines[i].length + 1;
   };
+  heads.forEach(take);
   const best = terms.length
     ? lines
         .map((l, i) => ({ i, s: passageScore(l, terms) }))
@@ -888,7 +899,7 @@ export function openingExcerpt(lead: string, terms: string[], room: number): str
  *
  * The opening's share (openingExcerpt): with a section the question names (a league's table),
  * its first sentence or two, to say what the page is about. With sections that were merely
- * edited lately, up to half the room: the opening of an event's or an election's page says how
+ * edited lately, up to two thirds of the room: the opening of an event's or an election's page says how
  * it ended, and the section edited last may be about anything. With no section, all of it.
  */
 export function currentExcerpt(
@@ -903,7 +914,11 @@ export function currentExcerpt(
   const opening = openingExcerpt(
     lead,
     terms,
-    named ? Math.min(LEAD_CHARS, Math.floor(room / 4)) : parts.length ? Math.floor(room / 2) : room,
+    named
+      ? Math.min(LEAD_CHARS, Math.floor(room / 4))
+      : parts.length
+        ? Math.floor((room * 2) / 3)
+        : room,
   );
   const quoted: string[] = [];
   let used = opening.length;
