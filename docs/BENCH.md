@@ -3,6 +3,55 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## When am I free, 21 Dec 2026 (branch feat/free-slots)
+
+The calendar tool says when I am free: the gaps between events on a day or in a span, worked out in
+code (calendar-logic.ts freeSlots), inside working hours when they are set. The arguments (`free`,
+`minutes`, `after`, `before`) are read by the argument step only; the sorter's lines are main's. Seven
+decide and seven fill cases of our own wording in five languages are scored apart as "new features".
+
+| Bench  | main (0bdee5f), same night             | first try (5bcdbe7), two decide runs | this branch (2551c0a)                           |
+| ------ | -------------------------------------- | ------------------------------------ | ----------------------------------------------- |
+| decide | 257/297 (tune 209/238, held out 48/59) | 254/297 both (held out 48/59); 6/7   | 257/297 (tune 209/238, held out 48/59); new 5/7 |
+| fill   | 527–529/599 (runs on 21 Dec)           | 530/599; new 4/7                     | 527/599 (522 first try); new 4/7                |
+| multi  | 44/53                                  | 44/53                                | 42/53 (see below)                               |
+| expect | 152–154/183                            | 153/183 (held out 27/31)             | 153/183 (held out 27/31)                        |
+| sheet  | 18/20                                  | 18/20                                | 18/20                                           |
+
+The first try named free time in the sorter's calendar line and its gloss (+18 characters); two decide
+runs read 254 against main's 257, so the lines went back to main's, and the sorter still sends five of
+seven free-time questions to the calendar (an open hour went to lookup, a French one to an answer).
+
+Multi on runners with the AMD EPYC 7763 reads 42/53 with the same two extra misses (s-bins,
+translate-text-it) whatever the branch: this branch's sorter and plan prompts are main's, and the
+same two cases missed on another branch's first run on that runner; on the 9V45 and 9V74 runners
+every branch here reads 44/53. The fill misses of the new cases are `free` left out for a Spanish
+afternoon and a French morning and `minutes` left out for an hour. The decide latency gate failed on
+one runner type in the first try (55 % over its baseline) and the fill gate on another (28 %).
+
+## Say who's calling, 21 Dec 2026 (branch feat/caller-name)
+
+The caller's name is said from the incoming-call notification (CallAnnounce.kt), off by default
+(Settings > Connections), never while another call is on, in silent or do-not-disturb mode, or
+for a call Sidekick is itself answering. No prompt changes: the setting is one more name the
+app_setting argument step can fill. Five decide and four fill cases of our own wording in three
+languages are scored apart as "new features".
+
+| Bench  | main (0bdee5f), same night             | this branch (d300a01)                           |
+| ------ | -------------------------------------- | ----------------------------------------------- |
+| decide | 257/297 (tune 209/238, held out 48/59) | 257/297 (tune 208/238, held out 49/59); new 1/5 |
+| fill   | 527–529/599 (earlier runs on 21 Dec)   | 526/599 (509 first try); new 3/4                |
+| multi  | 44/53                                  | 44/53                                           |
+| expect | 152–154/183                            | 152/183 (held out 27/31)                        |
+| sheet  | 18/20                                  | 18/20                                           |
+
+A second try (45fcdba) named the announcement in the app_setting line and its gloss (+18
+characters): decide 257/297 again with the new cases still 1/5 (routine, phone_setting, care
+words), fill 524/599, expect 155/183 (held out 27/31), multi 44/53, sheet 18/20. It was reverted, so
+the branch is d300a01's tree. The sorter does not take a spoken request for the announcement as a
+Sidekick setting; the switch in Settings is the way to it for now. The decide latency gate failed
+on one runner type (45 % over its baseline); a separate fix for the gate is running.
+
 ## Blind fixes a, 14 Dec 2026 (branch fix/blind-a, PR 537)
 
 Classes fixed for blind findings f-002, f-007, f-009, f-010, f-011 (no word lists; the sorter gained two

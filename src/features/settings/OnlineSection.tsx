@@ -38,6 +38,11 @@ export function OnlineSection() {
       <Row {...st('online_lookup')} value={s.webLookup} onChange={(v) => setOnlineLookup(v)} />
       {s.webLookup ? (
         <>
+          <Row
+            {...st('answer_pictures')}
+            value={s.answerPictures}
+            onChange={(v) => updateSettings({ answerPictures: v })}
+          />
           <TextField
             label={st('searxng_server').label}
             value={url}

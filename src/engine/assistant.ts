@@ -9,6 +9,7 @@ import {
   beginApprovalRequest,
   endApprovalRequest,
   type DraftCard,
+  onApprovalWaiting,
   postDraftCard,
   withdrawApprovalSince,
   wouldAsk,
@@ -53,6 +54,7 @@ import {
   prepareKept,
   setChatStartSource,
   setKeptPromptsSource,
+  setWaitingOnTap,
 } from './llm';
 import {
   type ChatState,
@@ -109,6 +111,7 @@ import {
   FACT_LIMIT,
   factsSharingWords,
   MEMORY_LIMIT,
+  OFFLINE_NOTES,
   memoryContext,
   pickFacts,
 } from './prompt-budget';
@@ -572,6 +575,10 @@ export function conversation(): Conversation {
 }
 
 setChatStartSource(() => chatPrompt(conversation().state));
+// A request whose card waits for a tap uses the model for nothing more: the chat's start is read
+// in meanwhile (llm.ts readTurn), so the next answer does not read the history itself.
+// (Optional calls: tests replace these modules with only what they use.)
+onApprovalWaiting?.(setWaitingOnTap?.(approvalWaiting) ?? (() => {}));
 // Forgetting a fact takes it out of the chat too: the turns that carry it and the summary's
 // sentences (memory/forget-scope-logic.ts); the model's chat starts again from what is left.
 afterFactsForgotten?.push((needles) => {
@@ -632,6 +639,9 @@ export function compactChat(reason: CompactReason) {
         askLlmInBackground(prompt, null, {
           system: system ?? SUMMARY_SYSTEM,
           maxTokens: system ? EARLIER_MAX_TOKENS : SUMMARY_MAX_TOKENS,
+          // Its own label in the phone's log: unlabelled, the 19 s pass after an answer that came
+          // after ten idle minutes could not be told from any other (Pixel 5, 21 Dec).
+          pass: 'summary',
         }).then((r) => r.text),
       preemptions: backgroundPreemptions,
       save: saveChatState,
@@ -756,6 +766,7 @@ export async function forgetExchange(
   void askLlmInBackground(summaryPrompt('', turns), null, {
     system: SUMMARY_SYSTEM,
     maxTokens: SUMMARY_MAX_TOKENS,
+    pass: 'summary',
   })
     .then((r) => {
       const s = parseSummary(r.text);
@@ -2601,8 +2612,10 @@ async function answerRequest(
         // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
         // and whether the last exchange went with it (phone, vc18: "remember args remember" did
         // not show that a forget came back as a remember).
+        // Why the arguments were asked for twice: a fixed label (fill-call.ts retryLabel).
+        const again = fill?.retry ? ` (asked again: ${fill.retry})` : '';
         console.log(
-          `[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'} ${argsLabel(fill?.args, toolByName(decision.tool))}${decision.previous ? ' (after the last exchange)' : ''} in ${fill?.ms ?? 0} ms`,
+          `[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'} ${argsLabel(fill?.args, toolByName(decision.tool))}${decision.previous ? ' (after the last exchange)' : ''}${again} in ${fill?.ms ?? 0} ms`,
         );
         stages.mark('args');
         // The argument step may find the request only asks whether Sidekick can do this ("Can you
@@ -2855,27 +2868,45 @@ async function answerRequest(
   // this" answers however the question was sorted; none goes in with a photo asked about.
   const savedTold = () =>
     savedFacts().then((f) => f.filter((x) => x.status === 'saved').map((x) => x.text));
+  // A web question answered on the phone (Online off) is not about the owner's memories: only
+  // the notes and facts that really match it go in, and two at most. With the four nearest notes
+  // and five facts whatever they were about, its answer read 585 tokens for 6.3 s before the
+  // first word (Pixel 5, 21 Dec: `pass=answer prefill=585tok/6330ms`, 11.7 s to the answer).
+  const nearOnly =
+    lookupOnPhone && memoryWanted !== true && !opts?.routed && !wantsRecording && !lastPhotoWanted;
   try {
     if (useMemory)
       [sources, facts] = await Promise.all([
         // A few extra candidates so a remembered photo can still be found below.
-        searchMemory(question, photoNow ? MEMORY_LIMIT.photo : MEMORY_LIMIT.text + 2, new Date(), {
-          // On a small phone, by meaning only when the model said the answer is in memory: the
-          // memory-search model would unload the chat model (residency-logic.ts).
-          chat: memoryWanted === true,
-          onWiden: (w) => (widenedNotes = widenedNotesLine(w, Date.now())),
-          words: !searchByMeaning({
-            evictsChat: embedderEvictsChat(),
-            photo: !!photoNow,
-            memory: memoryWanted,
-          }),
-        }),
-        savedTold().then((f) => pickFacts(f, question)),
+        searchMemory(
+          question,
+          photoNow ? MEMORY_LIMIT.photo : nearOnly ? OFFLINE_NOTES : MEMORY_LIMIT.text + 2,
+          new Date(),
+          {
+            sure: nearOnly,
+            // On a small phone, by meaning only when the model said the answer is in memory: the
+            // memory-search model would unload the chat model (residency-logic.ts).
+            chat: memoryWanted === true,
+            onWiden: (w) => (widenedNotes = widenedNotesLine(w, Date.now())),
+            words: !searchByMeaning({
+              evictsChat: embedderEvictsChat(),
+              photo: !!photoNow,
+              memory: memoryWanted,
+            }),
+          },
+        ),
+        savedTold().then((f) =>
+          nearOnly ? factsSharingWords(f, question) : pickFacts(f, question),
+        ),
       ]);
     else if (!photoNow && !codeAsked) facts = factsSharingWords(await savedTold(), question);
   } catch (e) {
     console.log(`[assistant] memory unavailable: ${errorLabel(e)}`);
   }
+  if (nearOnly)
+    console.log(
+      `[lookup] on the phone: ${sources.length} matching note(s), ${facts.length} fact(s) go with it`,
+    );
 
   if (noPlace && !sources.length) return done(noPlace);
 

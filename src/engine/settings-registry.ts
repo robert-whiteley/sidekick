@@ -94,6 +94,7 @@ export type EffectId =
   | 'photos'
   | 'location'
   | 'phoneCalls'
+  | 'callerName'
   | 'wakeWord';
 
 /** The Recommended values for this phone that a setting can follow (device-profile.ts). */
@@ -698,6 +699,32 @@ const STATIC: SettingDef[] = [
     android: true,
     effect: 'pauseRules',
   }),
+  s('workHours', {
+    id: 'work_hours',
+    name: 'Working hours',
+    desc: 'free time in your calendar is looked for within these hours on weekdays',
+    section: 'assistant',
+    type: 'boolean',
+    risk: 'normal',
+  }),
+  s('workStart', {
+    id: 'work_hours_start',
+    name: 'Working hours start',
+    desc: 'when your working day starts (24-hour time)',
+    section: 'assistant',
+    type: 'time',
+    format: (v) => formatMinutes(Number(v)),
+    risk: 'normal',
+  }),
+  s('workEnd', {
+    id: 'work_hours_end',
+    name: 'Working hours end',
+    desc: 'when your working day ends (24-hour time)',
+    section: 'assistant',
+    type: 'time',
+    format: (v) => formatMinutes(Number(v)),
+    risk: 'normal',
+  }),
   {
     id: 'pause_places',
     name: 'Places where listening pauses',
@@ -731,6 +758,14 @@ const STATIC: SettingDef[] = [
     risk: 'critical',
     riskOf: whenOn('critical'),
     consequence: 'Your questions that need the internet are sent to Wikipedia and DuckDuckGo.',
+  }),
+  s('answerPictures', {
+    id: 'answer_pictures',
+    name: 'Pictures in answers',
+    desc: 'show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data)',
+    section: 'privacy',
+    type: 'boolean',
+    risk: 'normal',
   }),
   s('searxngUrl', {
     id: 'searxng_server',
@@ -844,6 +879,19 @@ const STATIC: SettingDef[] = [
     riskOf: (next) => (next === 'always' ? 'critical' : 'normal'),
     consequence: 'New messages are read out loud, where people nearby can hear them.',
     android: true,
+  }),
+  s('sayCaller', {
+    id: 'say_who_is_calling',
+    name: 'Say who’s calling',
+    desc: 'says the caller’s name aloud when the phone rings, never during another call',
+    section: 'connections',
+    type: 'boolean',
+    risk: 'critical',
+    riskOf: whenOn('critical'),
+    consequence:
+      'Callers’ names are said out loud when the phone rings, where people nearby can hear them.',
+    android: true,
+    effect: 'callerName',
   }),
   s('sourceNotes', {
     id: 'notes_source',
