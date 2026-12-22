@@ -332,6 +332,11 @@ describe('the first list of settings is cut by the app’s own text in every lan
     expect(v.ok).toBe(false);
   });
 
+  it('a request in a script without spaces is shown the whole list', () => {
+    expect(cut('保存しているデータを何もかも消去して')).toBe(whole);
+    expect(cut('Wi-Fi のときだけ写真を読み込んで')).toBe(whole);
+  });
+
   it.each(['żółć gęślą jaźń', 'the of and to in is'])(
     'everyday or unknown words alone cut nothing: %s',
     (q) => {

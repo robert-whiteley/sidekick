@@ -1793,23 +1793,20 @@ export const LONG_FILL_NOTE =
 export const LONG_VALUES = 24;
 export const KEEP_VALUES = 20;
 
-/** Writing that puts no spaces between words: its words are taken as pairs of characters. */
-const UNSPACED_RUN = /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+/g;
+/**
+ * Writing that puts no spaces between words. A request in it is never cut by words: cut by pairs
+ * of characters, the list lost the setting asked for (settings-fill bench, 22 Dec: a Japanese
+ * "erase everything saved" got a list with no Delete everything), and the whole list is read right.
+ */
+const UNSPACED = /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
 
 /**
  * The words of a text in any script, accents and case apart, three letters or more, cut to their
- * first five letters (so "settings" meets "setting"); writing without spaces gives its pairs of
- * characters instead.
+ * first five letters (so "settings" meets "setting").
  */
-const stems = (t: string) => {
-  const plain = plainWords(t);
-  const out = new Set<string>();
-  for (const run of plain.match(UNSPACED_RUN) ?? [])
-    for (let i = 0; i + 1 < run.length; i++) out.add(run.slice(i, i + 2));
-  for (const w of plain.replace(UNSPACED_RUN, ' ').match(/\p{L}{3,}/gu) ?? [])
-    out.add([...w].slice(0, 5).join(''));
-  return [...out];
-};
+const stems = (t: string) => [
+  ...new Set((plainWords(t).match(/\p{L}{3,}/gu) ?? []).map((w) => [...w].slice(0, 5).join(''))),
+];
 
 /**
  * How near the nearest setting must be for the list to be cut: it shares with the request a word
@@ -1849,7 +1846,7 @@ const settingWords = (id: string) => {
  */
 export function narrowedSpec(spec: ToolSpec, question: string): ToolSpec {
   const asked = stems(question);
-  if (!asked.length) return spec;
+  if (!asked.length || UNSPACED.test(question)) return spec;
   let changed = false;
   const args: Record<string, ArgSpec> = {};
   for (const [name, a] of Object.entries(spec.args)) {
