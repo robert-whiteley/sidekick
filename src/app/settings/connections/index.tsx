@@ -3,6 +3,7 @@ import { View } from 'react-native';
 
 import { readDeviceProfile } from '@/engine/device-profile';
 import { onIphone } from '@/engine/platform-text';
+import { notificationAccessGranted, openNotificationAccess } from '@/memory/sources';
 import type { ReadIncomingMode } from '@/engine/hands-free-logic';
 import { healthOffered } from '@/integrations/health';
 import { installedNoteApps } from '@/integrations/note-apps';
@@ -18,6 +19,7 @@ import { AccessRow } from '@/features/settings/AccessRow';
 import { grantLabel } from '@/engine/approval-logic';
 import { AppText, TextButton } from '@/ui';
 import { t } from '@/i18n';
+import { googleAvailable } from '@/integrations/google';
 
 export default function ConnectionsSettings() {
   const [profile] = useState(() => readDeviceProfile());
@@ -64,6 +66,18 @@ export default function ConnectionsSettings() {
             onChange={(v) => set({ readIncoming: v })}
           />
         )}
+        {/* Android: the incoming-call notification, through notification access (CallAnnounce.kt). */}
+        {onIphone() ? null : (
+          <Row
+            {...st('say_who_is_calling')}
+            value={settings.sayCaller}
+            onChange={(v) => {
+              // Told to the phone side by caller-name.ts, which follows the setting.
+              set({ sayCaller: v });
+              if (v && !notificationAccessGranted()) openNotificationAccess();
+            }}
+          />
+        )}
       </Section>
       {settings.alwaysAllowReads.length ? (
         <Section title="Always allowed">
@@ -91,7 +105,7 @@ export default function ConnectionsSettings() {
       <Section title="Apps Sidekick can use">
         {/* Health hides itself on Android while the build has no Health Connect permissions. */}
         {INTEGRATIONS.filter((i) => i.id !== 'health' || healthOffered()).map((i) => {
-          const a = integrationAvailability(i, profile);
+          const a = integrationAvailability(i, profile, googleAvailable());
           return (
             <NavRow
               key={i.id}

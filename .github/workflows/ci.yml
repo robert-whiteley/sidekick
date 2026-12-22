@@ -61,7 +61,7 @@ jobs:
           echo "$files"
           has() { echo "$files" | grep -qE "$1" && echo true || echo false; }
           echo "android=$(has "$shared|^modules/sidekick-native/android/")" >> "$GITHUB_OUTPUT"
-          echo "ios=$(has "$shared|^modules/sidekick-native/ios/|^app-intents/|^targets/")" >> "$GITHUB_OUTPUT"
+          echo "ios=$(has "$shared|^modules/sidekick-native/ios/|^app-intents/|^targets/|^scripts/use-xcode\.sh")" >> "$GITHUB_OUTPUT"
 
   # The native module's plain JVM unit tests (modules/sidekick-native/android/src/test, testDebug):
   # logic only, no emulator. Starts as soon as the change is known, in parallel with android-build
@@ -152,14 +152,16 @@ jobs:
   # Compile check for the iPhone app (Swift in modules/sidekick-native/ios, app-intents/ and the
   # widget extension in targets/, the pods, App Intents metadata), like android-build, when native files change. Simulator build, no signing, Debug (no JS
   # bundle). Free: standard GitHub-hosted runners cost nothing in public repositories
-  # (macos-26 is a standard arm64 runner; the -large / -xlarge labels would be billed).
+  # (xcode-27 is a standard arm64 runner, macOS 27; the -xlarge label would be billed). Xcode 27.2,
+  # iOS 27 SDK (scripts/use-xcode.sh): the same Xcode release.yml ships with.
   ios-build:
     timeout-minutes: 60
-    runs-on: macos-26
+    runs-on: xcode-27
     needs: changes
     if: needs.changes.outputs.ios == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/use-xcode.sh
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -185,7 +187,6 @@ jobs:
         working-directory: ios
         env:
           USE_CCACHE: '1'
-      - run: xcodebuild -version
       - run: >-
           xcodebuild build -quiet -workspace Sidekick.xcworkspace -scheme Sidekick
           -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'

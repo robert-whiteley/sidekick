@@ -4,6 +4,7 @@
  * throwaway chat on the loaded model (one small context, freed after), so a step over six photos
  * never holds six photos or six replies in one context (docs/BENCH.md, "Sub-tasks").
  */
+import { languageLine, languageSource } from './written-language';
 import { askLlm } from './llm';
 import {
   AGENT_MAX_TOKENS,
@@ -108,9 +109,12 @@ export async function askStep(
   request: string,
   photos: Item[],
   onText: (full: string) => void,
+  /** The whole request the step is part of: its language is the answer's (languageSource). */
+  whole?: string,
 ): Promise<string> {
   const paths = photos.flatMap((p) => (p.path ? [p.path] : []));
-  const { text } = await askLlm(request, paths[0] ?? null, onText, {
+  const lang = languageLine(languageSource(request, whole));
+  const { text } = await askLlm(`${lang}${request}`, paths[0] ?? null, onText, {
     system: SYSTEM_PROMPT,
     maxTokens: 160,
     scratch: true,

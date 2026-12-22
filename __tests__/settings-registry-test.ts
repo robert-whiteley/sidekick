@@ -15,13 +15,32 @@ import {
   PAGES,
   REGISTRY,
   type RegistryCtx,
+  plainWords,
   settingById,
+  settingNamedIn,
+  settingsNamedIn,
   settingOp,
   SETTING_GROUPS,
   SETTING_IDS,
   switchSettingId,
 } from '@/engine/settings-registry';
-import { TOOLS, validateCall } from '@/engine/tools-logic';
+import { fillCall } from '@/engine/fill-call';
+import { namesInEveryLanguage } from '@/i18n/names';
+import {
+  DELETE_KIND_SYSTEM,
+  DELETE_MINUTES_SYSTEM,
+  deleteKindPrompt,
+  deleteMinutesPrompt,
+  parseDeleteKind,
+  parseDeleteMinutes,
+  parseSwitchDo,
+  parseTimeWords,
+  SWITCH_SYSTEM,
+  switchPrompt,
+  TIME_WORDS_SYSTEM,
+  timeWordsPrompt,
+} from '@/engine/setting-fill-logic';
+import { narrowedSpec, settingSpanArgs, TOOLS, validateCall } from '@/engine/tools-logic';
 import { firstSentence } from '@/ui/text-logic';
 
 jest.mock('../modules/sidekick-native', () => ({
@@ -96,6 +115,7 @@ describe('every setting is in the registry', () => {
     setSwitch: 'prefs',
     connectGoogle: 'prefs',
     connectGoogleResult: 'prefs',
+    forgetGoogle: 'prefs',
     setChatChoice: 'ai_model',
     // Read the screen text (ADR 15): consent and its switches live on their own page, outside the
     // registry on purpose, so no voice command, routine or agent can give or widen the consent.
@@ -531,4 +551,294 @@ test('a setting named without what to do: an action is done, a switch is said', 
   expect(settingOp(web, undefined, true)).toBe('set');
   expect(settingOp(web, 'on', undefined)).toBe('on');
   expect(settingOp(web, 'enable', undefined)).toBe('get');
+});
+
+describe('a setting named in the request', () => {
+  it('is found by its whole name of two words or more', () => {
+    expect(settingNamedIn('Turn on online lookup')).toBe('online_lookup');
+    expect(settingNamedIn('turn ONLINE LOOKUP off, please')).toBe('online_lookup');
+  });
+  it('is found by its name as Settings shows it in the request’s language', () => {
+    expect(settingNamedIn('Bitte die Online-Suche einschalten')).toBe('online_lookup');
+    expect(settingNamedIn('pon la busqueda en linea, anda')).toBe('online_lookup');
+    expect(settingNamedIn('Włącz, proszę, wyszukiwanie online')).toBe('online_lookup');
+    expect(settingNamedIn('Zet de stille uren aan')).toBe('quiet_hours');
+    // Writing without spaces between words: the name is found inside the text.
+    expect(settingNamedIn('オンライン検索をオンにしてください')).toBe('online_lookup');
+  });
+  it('reads letters of any script, with accents and case left off', () => {
+    expect(plainWords('  ¡Búsqueda  EN línea! ')).toBe(' busqueda en linea ');
+    expect(plainWords('Wyszukiwanie-online')).toBe(' wyszukiwanie online ');
+    expect(plainWords('ｵﾝﾗｲﾝ検索')).toBe(plainWords('オンライン検索'));
+  });
+  it('is not found from a one-word name or a part of a name', () => {
+    expect(settingNamedIn('Turn on the camera')).toBeUndefined();
+    expect(settingNamedIn('Schalte die Kamera ein')).toBeUndefined();
+    expect(settingNamedIn('カメラをつけて')).toBeUndefined();
+    expect(settingNamedIn('Look something up online')).toBeUndefined();
+  });
+  it('is never an action or a change that deletes, in any language', () => {
+    expect(settingNamedIn('Delete everything from the last hour')).toBeUndefined();
+    for (const id of ['delete_everything', 'delete_today', 'search_photos', 'keep_memories'])
+      for (const name of namesInEveryLanguage(settingById(id)!.name))
+        expect(settingNamedIn(`${name} …`)).toBeUndefined();
+  });
+  it('stays in the list of settings the model chooses from, by its name in any language', () => {
+    const spec = TOOLS.find((t) => t.name === 'app_setting')!;
+    // The list is cut by English words: these Dutch ones only met the camera stills' keep period.
+    const cut = narrowedSpec(spec, 'Staan de stille uren aan?').args.setting.values ?? [];
+    expect(cut.length).toBeLessThan(spec.args.setting.values!.length);
+    expect(cut).toContain('quiet_hours');
+    expect(settingsNamedIn('Staan de stille uren aan?')).toContain('quiet_hours');
+    // A one-word name and an action count here: the model still chooses.
+    expect(settingsNamedIn('Schalte die Kamera ein')).toContain('camera_device');
+  });
+  it('is read from where the operation goes, when written there', () => {
+    const v = validateCall({ tool: 'app_setting', args: { do: 'delete_last_hour', minutes: 15 } });
+    expect(v).toMatchObject({ ok: true, args: { setting: 'delete_range', minutes: 15 } });
+    // An operation stays an operation: the setting is still missing.
+    expect(validateCall({ tool: 'app_setting', args: { do: 'on' } }).ok).toBe(false);
+    expect(validateCall({ tool: 'app_setting', args: { do: 'the lookup' } }).ok).toBe(false);
+  });
+  it('settles an app_setting fill that came back with no setting', async () => {
+    const prompts: string[] = [];
+    const g = await fillCall('Turn on online lookup', 'app_setting', {
+      now: new Date(2026, 11, 21, 14, 0),
+      ask: async (p) => {
+        prompts.push(p);
+        return '{"do":"on"}';
+      },
+    });
+    expect(g?.error).toBeUndefined();
+    expect(g?.args).toMatchObject({ do: 'on', setting: 'online_lookup' });
+    // Settled from the first reply: no second pass.
+    expect(prompts).toHaveLength(1);
+  });
+  it('leaves the model’s own setting alone', async () => {
+    const g = await fillCall('Turn on online lookup', 'app_setting', {
+      now: new Date(2026, 11, 21, 14, 0),
+      ask: async () => '{"do":"on","setting":"searxng_server"}',
+    });
+    expect(g?.args).toMatchObject({ setting: 'searxng_server' });
+  });
+});
+
+/**
+ * The model's replies by pass, so each case says what each reading of the request gave: the
+ * argument pass, the request's words for a day or a time, what is asked to be deleted, the
+ * minutes, and a switch's on or off. The code under test matches no words of the request.
+ */
+const NOW = new Date(2026, 11, 21, 14, 0);
+type Replies = { fill: string; time?: string; kind?: string; minutes?: string; turn?: string };
+const settle = async (q: string, r: Replies) => {
+  const asked: { system: string; prompt: string }[] = [];
+  const g = await fillCall(q, 'app_setting', {
+    now: NOW,
+    ask: async (prompt, system) => {
+      asked.push({ system, prompt });
+      if (system === TIME_WORDS_SYSTEM) return r.time ?? '';
+      if (system === DELETE_KIND_SYSTEM) return r.kind ?? '';
+      if (system === DELETE_MINUTES_SYSTEM) return r.minutes ?? '';
+      if (system === SWITCH_SYSTEM) return r.turn ?? '';
+      return r.fill;
+    },
+  });
+  return { args: g?.args, error: g?.error, asked };
+};
+const EVERYTHING = '{"setting":"delete_everything"}';
+// A request for the last hour in four languages, with its own words for that time: the outcome
+// must be the same in each, since only the model's replies are read.
+const HOUR: [string, string][] = [
+  ['Delete everything from the last hour', 'last hour'],
+  ['Alles aus der letzten Stunde weg damit', 'letzten Stunde'],
+  ['Quita todo lo de la última hora', 'última hora'],
+  ['この1時間のぶんを全部消しておいて', 'この1時間'],
+];
+
+describe('a delete of everything is proposed only when the readings of the request agree', () => {
+  it.each(HOUR)('words for a time make it the narrower delete: %s', async (q, time) => {
+    const hour = await settle(q, { fill: EVERYTHING, time, kind: 'B', minutes: '60' });
+    expect(hour.args).toEqual({ setting: 'delete_last_hour' });
+    // The argument pass, then the three readings.
+    expect(hour.asked.map((a) => a.system).slice(1)).toEqual([
+      TIME_WORDS_SYSTEM,
+      DELETE_KIND_SYSTEM,
+      DELETE_MINUTES_SYSTEM,
+    ]);
+    const today = await settle(q, { fill: EVERYTHING, time, kind: 'A' });
+    expect(today.args).toEqual({ setting: 'delete_today' });
+    expect(today.asked).toHaveLength(3);
+    // The setting written where the operation goes is the setting, and is checked the same.
+    const keyed = await settle(q, {
+      fill: '{"do":"delete_everything"}',
+      time,
+      kind: 'B',
+      minutes: '60',
+    });
+    expect(keyed.args).toEqual({ setting: 'delete_last_hour' });
+    expect(keyed.asked).toHaveLength(4);
+  });
+  it.each(HOUR)('readings at odds never give everything: %s', async (q, time) => {
+    const far = { setting: 'delete_range' };
+    const which = { setting: 'delete_everything', do: 'get' };
+    // Words for a time, and everything said to be asked: asked how far back.
+    expect((await settle(q, { fill: EVERYTHING, time, kind: 'D' })).args).toEqual(far);
+    expect((await settle(q, { fill: EVERYTHING, time, kind: 'C' })).args).toEqual(far);
+    expect((await settle(q, { fill: EVERYTHING, time, kind: '' })).args).toEqual(far);
+    // A length of time whose minutes cannot be read: asked how far back.
+    expect((await settle(q, { fill: EVERYTHING, time, kind: 'B', minutes: '' })).args).toEqual(far);
+    expect((await settle(q, { fill: EVERYTHING, time, kind: 'B', minutes: '0' })).args).toEqual(
+      far,
+    );
+    // No words for a time, but something other than everything said to be asked: asked which.
+    for (const kind of ['A', 'B', 'C', 'E', '', 'perhaps'])
+      expect((await settle(q, { fill: EVERYTHING, time: 'NONE', kind })).args).toEqual(which);
+    // Words the request does not have, or no reply: asked which, with no further pass.
+    for (const bad of ['', 'next spring', 'yesterday evening']) {
+      const r = await settle(q, { fill: EVERYTHING, time: bad, kind: 'D' });
+      expect(r.args).toEqual(which);
+      expect(r.asked).toHaveLength(2);
+    }
+    // "All" with a removal is the same delete (app-settings.ts).
+    expect(
+      (await settle(q, { fill: '{"do":"remove","setting":"all"}', time: 'NONE', kind: 'C' })).args,
+    ).toEqual(which);
+  });
+  it('no words for a time and everything asked: the delete of everything stands', async () => {
+    for (const q of ['Delete everything you know about me', 'Borra todo lo que sabes de mí']) {
+      const r = await settle(q, { fill: EVERYTHING, time: 'NONE', kind: 'D' });
+      expect(r.args).toEqual({ setting: 'delete_everything' });
+      expect(r.asked).toHaveLength(3);
+    }
+  });
+  it('the minutes are checked against the digits the request says', () => {
+    expect(parseDeleteMinutes('15', 'los últimos 15 minutos')).toBe(15);
+    expect(parseDeleteMinutes('150', 'los últimos 15 minutos')).toBeNull();
+    expect(parseDeleteMinutes('450', 'de afgelopen 45 minuten')).toBeNull();
+    expect(parseDeleteMinutes('120', 'z ostatnich 2 godzin')).toBe(120);
+    expect(parseDeleteMinutes('60', '直近１時間')).toBe(60);
+    expect(parseDeleteMinutes('2880', 'the last 2 days')).toBe(2880);
+    // A length said in words has no digits to check.
+    expect(parseDeleteMinutes('90', 'anderthalb Stunden')).toBe(90);
+    expect(parseDeleteMinutes('about an hour', 'the last hour')).toBeNull();
+    expect(parseDeleteMinutes('1.5', 'the last hour')).toBeNull();
+    expect(parseDeleteMinutes('9999999', 'the last hour')).toBeNull();
+  });
+  it('the time words must be the request’s own', () => {
+    const q = 'Alles aus der LETZTEN Stunde weg damit';
+    expect(parseTimeWords('letzten Stunde', q)).toEqual({ words: 'letzten Stunde' });
+    expect(parseTimeWords('"letzten Stunde".', q)).toEqual({ words: 'letzten Stunde' });
+    expect(parseTimeWords('NONE', q)).toBe('none');
+    expect(parseTimeWords('none', q)).toBe('none');
+    expect(parseTimeWords('letzte Woche', q)).toBeNull();
+    expect(parseTimeWords('', q)).toBeNull();
+    expect(parseTimeWords('「今日」', '今日のぶんを消して')).toEqual({ words: '今日' });
+    expect(parseTimeWords('ultima hora', 'Quita todo lo de la última hora')).toEqual({
+      words: 'ultima hora',
+    });
+  });
+  it('the readings see the request alone, not the first reading', () => {
+    const q = HOUR[1][0];
+    for (const p of [timeWordsPrompt(q), deleteKindPrompt(q), deleteMinutesPrompt(q)]) {
+      expect(p).toContain(JSON.stringify(q));
+      expect(p).not.toMatch(/delete_everything|app_setting/);
+    }
+  });
+  it('a stretch of time the argument pass wrote itself needs no second reading', async () => {
+    const r = await settle('Delete everything', {
+      fill: '{"setting":"delete_everything","minutes":30}',
+    });
+    expect(r.args).toEqual({ setting: 'delete_range', minutes: 30 });
+    expect(r.asked).toHaveLength(1);
+    expect(settingSpanArgs({ setting: 'delete_everything', from: 'yesterday' })).toMatchObject({
+      setting: 'delete_range',
+    });
+    expect(settingSpanArgs({ setting: 'all', do: 'remove', minutes: 5 })).toEqual({
+      setting: 'delete_range',
+      minutes: 5,
+    });
+    expect(settingSpanArgs({ setting: 'delete_everything' })).toEqual({
+      setting: 'delete_everything',
+    });
+  });
+  it('only a delete of all there is gets the readings: no other request is slower', async () => {
+    for (const fill of [
+      '{"setting":"delete_last_hour"}',
+      '{"setting":"delete_today"}',
+      '{"do":"delete_today"}',
+      '{"setting":"keep_memories","value":"30 days"}',
+      '{"do":"on","setting":"online_lookup"}',
+      '{"do":"get","setting":"delete_everything"}',
+    ])
+      expect((await settle('…', { fill })).asked).toHaveLength(1);
+    // Every setting that deletes all there is says so in the registry, and deletes.
+    const whole = REGISTRY.filter((d) => d.whole);
+    expect(whole.map((d) => d.id)).toEqual(['delete_everything']);
+    for (const d of whole) expect(d.risk).toBe('destructive');
+  });
+  it('reads the letter of what is asked', () => {
+    expect(parseDeleteKind('A')).toBe('today');
+    expect(parseDeleteKind(' b.')).toBe('length');
+    expect(parseDeleteKind('C')).toBe('stretch');
+    expect(parseDeleteKind('**D**')).toBe('all');
+    expect(parseDeleteKind('E')).toBe('other');
+    expect(parseDeleteKind('All of it')).toBeNull();
+    expect(parseDeleteKind('Everything')).toBeNull();
+    expect(parseDeleteKind('')).toBeNull();
+  });
+});
+
+describe('a switch named with nothing to do is asked once more: on, off or only asked about', () => {
+  const SWITCH = '{"setting":"online_lookup"}';
+  it.each([
+    'Turn on online lookup',
+    'Die Online-Suche bitte einschalten',
+    'Pon la búsqueda en línea',
+    'オンライン検索をつけて',
+  ])('takes what the second reading says: %s', async (q) => {
+    const on = await settle(q, { fill: SWITCH, turn: 'A' });
+    expect(on.args).toEqual({ setting: 'online_lookup', do: 'on' });
+    expect(on.asked.map((a) => a.system).slice(1)).toEqual([SWITCH_SYSTEM]);
+    expect((await settle(q, { fill: SWITCH, turn: 'b.' })).args).toMatchObject({ do: 'off' });
+    expect((await settle(q, { fill: SWITCH, turn: 'C' })).args).toMatchObject({ do: 'get' });
+    // Still none: the call goes on with no `do`, and the tool asks which (app-settings.ts).
+    expect((await settle(q, { fill: SWITCH, turn: 'perhaps' })).args).toEqual({
+      setting: 'online_lookup',
+    });
+    expect((await settle(q, { fill: SWITCH, turn: '' })).args).toEqual({
+      setting: 'online_lookup',
+    });
+  });
+  it('a value that is no on or off is the same as none', async () => {
+    const copied = '{"setting":"online_lookup","value":"Active la recherche en ligne"}';
+    expect((await settle('…', { fill: copied, turn: 'A' })).args).toEqual({
+      setting: 'online_lookup',
+      do: 'on',
+    });
+    expect((await settle('…', { fill: copied, turn: '' })).args).toEqual({
+      setting: 'online_lookup',
+    });
+  });
+  it('is not asked when the argument pass said what to do, or for a setting that is no switch', async () => {
+    for (const fill of [
+      '{"setting":"online_lookup","do":"get"}',
+      '{"setting":"online_lookup","do":"off"}',
+      '{"setting":"online_lookup","value":"on"}',
+      '{"setting":"consent_mode"}',
+    ])
+      expect((await settle('…', { fill })).asked).toHaveLength(1);
+  });
+  it('the second reading is asked about that one switch, by its name', () => {
+    const p = switchPrompt('…', settingById('online_lookup')!);
+    expect(p).toContain('Online lookup');
+    expect(parseSwitchDo('A')).toBe('on');
+    expect(parseSwitchDo('"B"')).toBe('off');
+    expect(parseSwitchDo('c')).toBe('get');
+    expect(parseSwitchDo('Activate it')).toBeNull();
+    expect(parseSwitchDo('D')).toBeNull();
+  });
+  it('the fill gets both from a reply with no setting and no do', async () => {
+    const r = await settle('Turn on online lookup', { fill: '{}', turn: 'A' });
+    expect(r.args).toMatchObject({ setting: 'online_lookup', do: 'on' });
+  });
 });

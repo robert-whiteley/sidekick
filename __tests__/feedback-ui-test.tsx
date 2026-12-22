@@ -254,7 +254,7 @@ describe('answer bubbles carry their words', () => {
       plainText(
         '**Steps**\n\n1. Open *Settings*\n2. Tap `Listen`\n\n| A | B |\n|---|---|\n| 1 | 2 |',
       ),
-    ).toBe('Steps\n1. Open Settings\n2. Tap Listen\nA, B\n1, 2');
+    ).toBe('Steps\n1. Open Settings\n2. Tap Listen\nA: 1, B: 2');
   });
 
   it('every answer bubble has its text as its accessible name, however it is drawn', async () => {

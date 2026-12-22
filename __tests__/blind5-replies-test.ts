@@ -116,7 +116,7 @@ describe('decide: the notes reach lookups and reads of the phone', () => {
     const r = await decideRequest('Mein Akku ist ständig leer, obwohl ich kaum telefoniere');
     expect(r.decision).toEqual({ kind: 'do', tool: 'phone_info', care: 'reading' });
     expect(r.reply).toMatch(/> reading$/);
-    expect(READING_NOTE).toMatch(/what it shows about what they asked/);
+    expect(READING_NOTE).toMatch(/the usual causes on a phone of the trouble they describe/);
   });
 });
 
@@ -154,9 +154,16 @@ describe('a pasted list sent to a tool that makes one thing is read (f-013)', ()
     const r = await decideRequest('Erinnere mich morgen um acht an den Zahnarzt');
     expect(r.decision.kind).toBe('do');
   });
-  it("the list's line says to set nothing and how to ask for each reminder", () => {
+  it("the list's line says to set nothing, and its reminders go on a card", () => {
+    // Its days and times are read in Spanish too (moment-words.ts), so the card proposes the
+    // reminders; a list with no day or time is told how to ask for each one.
     expect(longInputLine(list)).toMatch(/set nothing/);
-    expect(longInputLine(list)).toMatch(/remind me to/);
+    expect(longInputLine(list)).toMatch(/a card after your answer/);
+    expect(
+      longInputLine(
+        list.replace(/el jueves a las 9:15|antes del viernes|por la mañana|el martes/g, ''),
+      ),
+    ).toMatch(/remind me to/);
   });
 });
 
@@ -198,7 +205,7 @@ describe("the language's second ask repeats the whole prompt (f-023, f-022)", ()
   });
   it('the app and the runner pass the whole prompt', () => {
     expect(readFileSync('src/engine/assistant.ts', 'utf8')).toMatch(
-      /inQuestionLanguage\(\s*question,\s*text,\s*answerPrompt \|\| questionLine,/,
+      /inQuestionLanguage\(\s*languageSource\(question, opts\?\.whole\),\s*text,\s*answerPrompt \|\| questionLine,/,
     );
     const runner = readFileSync('bench/llm/blind.ts', 'utf8');
     expect(runner.match(/inQuestionLanguage\(\s*q,\s*text,\s*prompt,/g)).toHaveLength(2);

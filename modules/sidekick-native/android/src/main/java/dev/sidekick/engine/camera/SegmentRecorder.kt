@@ -24,6 +24,8 @@ class SegmentRecorder(
   private val bitrate: Int,
   private val segmentMs: Long,
   private val codecName: String,
+  /** Each encoded frame's size in bytes, for the pipeline meter (the encoder's real rate and load). */
+  private val onEncoded: (Int) -> Unit = {},
   private val onSegment: (Segment) -> Unit,
 ) : VideoSink {
   private var thread: HandlerThread? = null
@@ -140,6 +142,7 @@ class SegmentRecorder(
     val buf = codec.getOutputBuffer(index) ?: return
     val out = MediaCodec.BufferInfo().apply { set(info.offset, info.size, info.presentationTimeUs - segBasePts, info.flags) }
     muxer?.writeSampleData(track, buf, out)
+    onEncoded(info.size)
     lastWall = wall + 1000 / fps
   }
 

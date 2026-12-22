@@ -1,6 +1,7 @@
 import { drafts, flushOutbox, planIntent, runAction } from '../src/engine/actions';
 import { setIntegrationsNative } from '../src/integrations/native';
 import { setPrefsStore, setSwitch } from '../src/integrations/prefs';
+import { Platform } from 'react-native';
 
 const mockQueued = new Map<
   string,
@@ -149,6 +150,8 @@ it("what's playing", async () => {
 });
 
 it('queues an email offline and sends it when back online', async () => {
+  // Gmail through Android's Authorization API (the native module mocked here).
+  jest.replaceProperty(Platform, 'OS', 'android');
   const p = await planIntent(
     { type: 'email', name: 'Sam', subject: 'Friday', body: 'See you there' },
     now,
@@ -164,6 +167,7 @@ it('queues an email offline and sends it when back online', async () => {
   expect(mockQueued.size).toBe(0);
   expect(drafts.get(p.draft.id)?.status).toBe('sent');
   expect(fetchMock.mock.calls[1][0]).toMatch(/gmail\.googleapis\.com/);
+  jest.restoreAllMocks();
 });
 
 describe('stop the timer (phone check, 30 Nov: the Firing notification stayed)', () => {

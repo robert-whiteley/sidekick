@@ -68,8 +68,8 @@ const table: Record<string, string> = {
   Contacts: '連絡先',
   'Contacts permission': '連絡先の権限',
   'Contacts: Answer about birthdays': '連絡先: 誕生日について答える',
-  'Contacts: Change and delete contacts (you confirm each one)':
-    '連絡先: 連絡先の変更と削除（1 件ずつ確認します）',
+  'Contacts: Save, change and delete contacts (you confirm each one)':
+    '連絡先: 連絡先の保存・変更・削除（1 件ずつ確認します）',
   'Contacts: Look up contacts': '連絡先: 連絡先を調べる',
   'Conversation notes': '会話メモ',
   'Delete everything': 'すべて削除',
@@ -1392,7 +1392,8 @@ const table: Record<string, string> = {
   'Camera, headphone or phone microphone.': 'カメラ、ヘッドホン、またはスマホのマイク。',
   'Captions need a newer version of the app.':
     '字幕を使うには、アプリの新しいバージョンが必要です。',
-  'Change and delete contacts (you confirm each one)': '連絡先の変更と削除(1件ずつ確認します)',
+  'Save, change and delete contacts (you confirm each one)':
+    '連絡先の保存・変更・削除(1件ずつ確認します)',
   'Contacts permission (asked the first time)': '連絡先の許可(初回に確認します)',
   'Control playback': '再生を操作',
   'Copy all your data to a folder you choose.': 'すべてのデータを選んだフォルダにコピーします。',
@@ -1708,6 +1709,7 @@ const table: Record<string, string> = {
   'Search the web': 'ウェブを検索',
   'Ask Sidekick about this page': 'このページについてSidekickに聞く',
   'Tap a result and I will read it for you.': '結果をタップすると、私が読みます。',
+  'Reading this page for your question…': '質問のためにこのページを読んでいます…',
   'This page asks for a check. Go back and open another result.':
     'このページは確認を求めています。戻って別の結果を開いてください。',
   'Your question about this page': 'このページについての質問',
@@ -1723,6 +1725,23 @@ const table: Record<string, string> = {
   Reload: '再読み込み',
   Loading: '読み込み中',
   'Open in your browser': 'ブラウザで開く',
+  'Working hours': '勤務時間',
+  'Working hours start': '勤務時間の開始',
+  'Working hours end': '勤務時間の終了',
+  'Free time in your calendar is looked for within these hours on weekdays.':
+    '平日はこの時間内でカレンダーの空き時間を探します。',
+  'When your working day starts (24-hour time).': '勤務日の開始時刻（24時間表記）。',
+  'When your working day ends (24-hour time).': '勤務日の終了時刻（24時間表記）。',
+  'Call from {name}': '{name}さんから着信',
+  'Someone is calling': '着信があります',
+  'Say who’s calling': '発信者を読み上げる',
+  'Says the caller’s name aloud when the phone rings, never during another call.':
+    '電話が鳴ったときに発信者の名前を読み上げます。別の通話中は読み上げません。',
+  'Picture credit: {credit}. Opens its page': '画像のクレジット: {credit}。ページを開きます',
+  'Picture: {title}': '画像: {title}',
+  'Pictures in answers': '回答に画像を表示',
+  'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
+    '回答が使った Wikipedia 記事の画像を作者とライセンス付きで表示します（オンライン検索がオンのとき。オフでデータを節約）。',
 };
 
 export default table;

@@ -12,6 +12,8 @@
 export const ENTRY_PAUSE_MS = 1400;
 /** Nothing real heard for this long (from the start, or from the last stray word): it ends quietly. */
 export const ENTRY_GIVE_UP_MS = 6000;
+/** Speech-to-text not in memory after this long (never downloaded, or it failed): no more waiting for it. */
+export const ENTRY_READY_MAX_MS = 15000;
 /** Whatever happens, an entry's listening ends by itself after this long. */
 export const ENTRY_MAX_MS = 30000;
 /** Words that then sat unchanged this long are finished: what comes next is a new utterance. */
@@ -32,6 +34,16 @@ export type EntryHeard = {
   text: string;
   /** How many leading words were finished fragments (a stray "Yeah."); not part of the utterance. */
   leadWords?: number;
+  /**
+   * When the microphone last heard a voice (its level well above the room's, [voiceLevel]), words
+   * or not: the recognizer's words come a while after the sound.
+   */
+  lastVoiceAt?: number | null;
+  /**
+   * When speech-to-text was in memory for this listening; null while it still loads (it is let
+   * go after a quiet while). Not given: ready from the start.
+   */
+  readyAt?: number | null;
 };
 
 /** The words after the finished leading fragments: what the person is saying now. */
@@ -116,8 +128,34 @@ export function entryListenStep(o: {
   const utterance = { ...heard, text: entryUtterance(heard) };
   if (isRealUtterance(utterance) && quietFor >= ENTRY_PAUSE_MS) return 'send';
   if (now - heard.startedAt >= ENTRY_MAX_MS) return hasWords ? 'keep' : 'drop';
-  if (quietFor >= ENTRY_GIVE_UP_MS) return hasWords ? 'keep' : 'drop';
+  // Giving up waits for the voice too: a person who starts a few seconds after the key is still
+  // speaking when the recognizer's first words are due, and the listening ended under them, so the
+  // question was cut and only a mis-heard part of it reached the field (Pixel 5, 21 Dec: "entry
+  // listening end: drop").
+  // Nor before the recognizer can hear at all: let go after a quiet while, it took 5.8 s to load
+  // again, the 6 s ran out 0.2 s later, and the question said meanwhile (recorded, not yet read)
+  // was dropped (Pixel 5, 21 Dec, second run). The give-up time counts from when it is ready.
+  if (heard.readyAt === null && now - heard.startedAt < ENTRY_READY_MAX_MS) return 'wait';
+  const from = Math.max(heard.startedAt, heard.readyAt ?? 0);
+  const silentFor = Math.min(
+    now - (heard.lastWordAt ?? from),
+    now - Math.max(heard.lastVoiceAt ?? from, from),
+  );
+  if (silentFor >= ENTRY_GIVE_UP_MS) return hasWords ? 'keep' : 'drop';
   return 'wait';
+}
+
+/** A level at or above this is a voice near the microphone, whatever the room (onMicLevel, 0 to 1). */
+export const ENTRY_VOICE_LEVEL = 0.08;
+/** And it must be this many times the quietest level heard since the microphone opened. */
+export const ENTRY_VOICE_OVER_FLOOR = 3;
+
+/**
+ * Whether the microphone's [level] is a voice: well above the quietest level heard so far
+ * ([floor]) and above a level room noise does not reach. Levels only; nothing heard is read.
+ */
+export function voiceLevel(level: number, floor: number): boolean {
+  return level >= Math.max(ENTRY_VOICE_LEVEL, floor * ENTRY_VOICE_OVER_FLOOR);
 }
 
 /**

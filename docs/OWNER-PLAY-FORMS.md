@@ -259,6 +259,30 @@ or sends them." (wording of this one line is new, adapted from the Health declar
     Android, Sidekick reads Health Connect data the same way, after you allow each kind."
     (Screen text and notifications are already in the policy.) Update the "Last updated" date.
 
+## Step 10. Contacts: saving a new contact directly (check only, nothing to file)
+
+You chose "Save new contacts" on 21 Dec 2026 (`docs/decisions/0017-owner-decisions-1221.md`). It
+uses `WRITE_CONTACTS`, which every store build has declared since changing and deleting contacts
+shipped. Play has **no declaration form** for it (contacts are not one of Play's restricted
+permission groups), so there is no row to fill and no video. Two checks, five minutes:
+
+1. **Data safety.** Link: `BASE/app-content/data-privacy-security` (menu: Policy and programs → App
+   content → **Data safety** → Manage). Under **Contacts**, the answer stays **not collected, not
+   shared**: the contact is written into the phone's own contacts on the phone and Sidekick sends
+   nothing anywhere (`docs/store/data-safety.md`, "Calendar and contacts"). If the Contacts row says
+   anything else, set it to not collected and save. Nothing else changes.
+2. **App content overview.** Open `BASE/app-content/overview` after the next release is uploaded.
+   **Check on screen:** no new row asks about contacts. If Play does show a contacts row (Play
+   announced a READ_CONTACTS declaration for apps targeting Android 17, from 27 Jan 2027;
+   `docs/store/permissions-declaration.md`), pick **Default Assistant / core functionality** if
+   offered and paste:
+
+```
+Sidekick is an on-device assistant. It reads the user's contacts so that requests by name work ("text Sam", "what is Mia's number?"), which the Contact Picker cannot do because the person is named in speech, not picked from a list. It saves, changes or deletes a contact only after the user taps the button on a card that states exactly what will be written. Contacts are read and written on the phone and never sent anywhere by Sidekick; Sidekick has no servers.
+```
+
+The phone checks are `docs/retest/feat-write-contacts.md`.
+
 ## iOS: what Apple does not allow, and what Sidekick does instead
 
 Apple's rules (not something this repo can change): an app cannot read the user's SMS or call

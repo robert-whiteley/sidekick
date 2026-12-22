@@ -8,6 +8,7 @@
  * - destructive: the delete confirmation sheet (delete-confirm.ts), DELETE typed to enable it.
  * Every change runs the same work the Settings screen does (permissions, listening, retention).
  */
+import { pushCallerName } from './caller-name';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { Platform } from 'react-native';
 
@@ -47,6 +48,8 @@ import { DEFAULTS, getSettings, onSettingsChange, updateSettings } from './setti
 import {
   changeRisk,
   type Choice,
+  ASK_HOW_MUCH,
+  ASK_ON_OFF,
   describeLine,
   type RegistryCtx,
   SECTION_HREF,
@@ -76,7 +79,7 @@ import {
   smallPicturesKeepDays,
   stillsKeepDays,
 } from './storage-monitor';
-import { connectGoogleResult } from '@/integrations/google';
+import { connectGoogleResult, forgetGoogle } from '@/integrations/google';
 import {
   addPhotoFolder,
   chooseMorePhotos,
@@ -216,6 +219,7 @@ async function applyNow(d: SettingDef, next: SettingValue, item?: string): Promi
       return r.ok ? null : r.why;
     }
     setSwitch(w.integration, w.sw, next === true);
+    if (!next && w.google) await forgetGoogle(w.google as Parameters<typeof forgetGoogle>[0]);
     return null;
   }
   if (d.store === 'settings') return applySettings(d, next);
@@ -303,6 +307,10 @@ async function applySettings(d: SettingDef, next: SettingValue): Promise<string 
       break;
     case 'calendar':
       if (next) void syncNow('calendar').catch(() => {});
+      break;
+    case 'callerName':
+      pushCallerName();
+      if (next && !notificationAccessGranted()) openNotificationAccess();
       break;
     case 'notifications':
       setNotificationCapture(next === true);
@@ -1017,8 +1025,17 @@ async function runSettingTool(
     return plan.text;
   }
 
+  // A delete of all there is, asked about and not run (the argument pass's readings of how much
+  // is asked were unsure or at odds, setting-fill-logic.ts; or the request asked what it does):
+  // what it deletes is said and the person chooses. Nothing is deleted.
+  if (d.whole && op === 'get') return `${d.name}: ${d.desc}. ${ASK_HOW_MUCH}`;
   const plan = planSetting(d, op, a.value, currentValue(d), ctx(), choices);
-  if (plan.kind === 'say') return plan.text;
+  // A switch named with neither on, off nor a question of its state, also when asked once more
+  // (setting-fill-logic.ts): its state is said and the person is asked which.
+  if (plan.kind === 'say')
+    return d.type === 'boolean' && a.do === undefined && a.value === undefined
+      ? `${plan.text} ${ASK_ON_OFF}`
+      : plan.text;
   plan.consequence = withEstimate(d.id, plan.next, plan.consequence);
   switch (plan.risk) {
     case 'normal': {

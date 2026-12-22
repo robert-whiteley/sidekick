@@ -94,23 +94,30 @@ export const repeatWords = (r: Repeat | null | undefined): string | undefined =>
  * A Sidekick repeat as an EventKit recurrence (expo-calendar's RecurrenceRule; its days run
  * 1 = Sunday … 7 = Saturday).
  */
-export function appleRecurrence(r: Repeat | null | undefined): {
+export function appleRecurrence(
+  r: Repeat | null | undefined,
+  until?: number | null,
+): {
   frequency: 'daily' | 'weekly' | 'monthly' | 'yearly';
   interval: number;
   daysOfTheWeek?: { dayOfTheWeek: number }[];
   daysOfTheMonth?: number[];
+  endDate?: Date;
 } | null {
   if (!r) return null;
-  if (r === 'daily') return { frequency: 'daily', interval: 1 };
-  if (r === 'yearly') return { frequency: 'yearly', interval: 1 };
-  if (r === 'monthly') return { frequency: 'monthly', interval: 1 };
+  // The end of the repeat ("until June"): EventKit's recurrence end.
+  const end = until != null ? { endDate: new Date(until) } : {};
+  if (r === 'daily') return { frequency: 'daily', interval: 1, ...end };
+  if (r === 'yearly') return { frequency: 'yearly', interval: 1, ...end };
+  if (r === 'monthly') return { frequency: 'monthly', interval: 1, ...end };
   if (r.startsWith('monthly:'))
-    return { frequency: 'monthly', interval: 1, daysOfTheMonth: [Number(r.slice(8))] };
+    return { frequency: 'monthly', interval: 1, daysOfTheMonth: [Number(r.slice(8))], ...end };
   const days = r === 'weekdays' ? [1, 2, 3, 4, 5] : [Number(r.slice(7))];
   return {
     frequency: 'weekly',
     interval: 1,
     daysOfTheWeek: days.map((d) => ({ dayOfTheWeek: d + 1 })),
+    ...end,
   };
 }
 
@@ -154,6 +161,13 @@ export function doneLine(items: ReminderItem[], where: RemindersIn): string {
  * "fish and chips"), as the model gave it.
  */
 export function splitListItems(title: string): string[] {
+  // One thing a line, as the things pass names them (clarify-logic.ts THINGS_SYSTEM): each line is
+  // a thing as it stands, with no word read as a separator ("salt and vinegar crisps").
+  if (title.includes('\n'))
+    return title
+      .split(/\n+/)
+      .map((p) => p.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
   const t = title.replace(/\s+/g, ' ').trim();
   const parts = t.split(/\s*[,;]\s*/).filter(Boolean);
   if (parts.length < 2) return t ? [t] : [];
@@ -279,6 +293,26 @@ export function addedThings(thing: string, question: string, now: Date): string[
   const among = (g: string) => listed.some((l) => namesItem(g, l) === true);
   if (listed.length > given.length && given.every(among)) return listed;
   return given;
+}
+
+/**
+ * The things a list add adds, from the tool's title argument ([given]) and the request: the
+ * reminder reader takes the thing out of a title that is a request itself ("Put eggs on my to-do
+ * list"), or out of the whole request when the title is that thing with the request's own command
+ * in front ("Add water the test plants"; Pixel 5, 8 Dec), and several things are each their own
+ * (addedThings). One reading for the card and for what is added, so the card shows the items as
+ * they will be kept (blind round 14 Dec, f-029: one entry was shown holding them all).
+ */
+export function thingsToAdd(given: string, question: string, now: Date): string[] {
+  if (given.includes('\n')) return splitListItems(given);
+  const asked = parseReminderRequest(question, now)?.title;
+  const thing =
+    parseReminderRequest(given, now)?.title ??
+    (asked && given.length > asked.length && given.toLowerCase().endsWith(asked.toLowerCase())
+      ? asked
+      : given);
+  const things = addedThings(thing, question, now);
+  return things.length ? things : thing.trim() ? [thing.trim()] : [];
 }
 
 /** The values of a reminder's `repeat` argument and the words the reminder reader takes for them. */

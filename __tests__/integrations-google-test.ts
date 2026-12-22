@@ -27,8 +27,16 @@ const R = (id: string, title: string, extra: Partial<RemoteTask> = {}): RemoteTa
 
 describe('google config', () => {
   it('needs a client id', () => {
-    expect(googleConfigured({ google: { androidClientId: '' } })).toBe(false);
-    expect(googleConfigured({ google: { androidClientId: 'abc' } })).toBe(true);
+    expect(googleConfigured({ google: { androidClientId: '' } }, 'android')).toBe(false);
+    expect(googleConfigured({ google: { androidClientId: 'abc' } }, 'android')).toBe(true);
+    // iPhone: its own client id, in Google's format, or nothing.
+    expect(googleConfigured({ google: { androidClientId: 'abc', iosClientId: '' } }, 'ios')).toBe(
+      false,
+    );
+    expect(googleConfigured({ google: { iosClientId: 'not an id' } }, 'ios')).toBe(false);
+    expect(
+      googleConfigured({ google: { iosClientId: '12-abc.apps.googleusercontent.com' } }, 'ios'),
+    ).toBe(true);
   });
 });
 

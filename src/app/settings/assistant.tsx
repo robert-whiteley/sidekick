@@ -2,6 +2,7 @@ import { EntryPointsSection } from '@/features/settings/EntryPointsSection';
 import { FollowupsSection } from '@/features/settings/FollowupsSection';
 import { NotesRecapSection } from '@/features/settings/NotesRecapSection';
 import { ListeningSection } from '@/features/settings/ListeningSection';
+import { WorkHoursSection } from '@/features/settings/WorkHoursSection';
 import { phoneCanAnswerByVoice, requestCallVoice } from '@/engine/call-voice';
 import { applySpeechModel } from '@/engine/language';
 import { Page } from '@/features/settings/Page';
@@ -136,6 +137,7 @@ export default function AssistantSettings() {
       </Section>
       <ListeningSection part="assistant" />
       <FollowupsSection part="settings" />
+      <WorkHoursSection />
       {iphone ? null : <NotesRecapSection />}
       <EntryPointsSection />
     </Page>

@@ -110,6 +110,8 @@ Read this before proposing any of these again. Each line says why.
 - Rejected: Brave (account + card, $5/1,000), Mojeek (paid), Marginalia (paid keys), public SearXNG servers (JSON off, block bots), Firecrawl/Parallel (vendor AI services).
 - Rejected: publisher RSS bundled by default (terms vary; BBC's are personal, non-commercial only).
 - Rejected: automating Google or the browser, by scraping or an AccessibilityService (against Google's terms and Play policy).
+- Rejected (owner, 21 Dec 2026, do not revisit; ADR 0018): an on-device search engine. A phone-sized index (1–3 GB, e.g. from Common Crawl or Wikipedia) covers too little of what people search for and goes stale.
+- Rejected for now (owner, 21 Dec 2026; ADR 0018): user-supplied search API keys (e.g. Brave Search). Everything must be free, with no user setup.
 - Rejected: computing the link's words with Gemma after every answer (CPU contention with speech, wasted when not tapped).
 - The User-Agent names the app only ("SidekickApp/1.0 (on-device assistant app)"): no URL, email or username (owner, 26 Nov: nothing in the app names the developer; a test bans them in src/). Rejected: a project URL in the User-Agent, which would lift Wikimedia's limit from 10 to 200 requests a minute. Instead each phone stays under the unidentified limit: one per-minute window of 9 for all Wikimedia requests, research trims its searches (2 Wikimedia requests each) and reads fewer Wikipedia pages to fit, using the search snippet for the rest, and a 429 / Retry-After gets one wait-and-retry.
 - The hidden "LOOKUP" turn is undone (the chat is cloned before it and restored) so follow-ups only see the real question and answer.

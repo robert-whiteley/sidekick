@@ -170,7 +170,8 @@
         }
       },
       "google": {
-        "androidClientId": "589193178601-soll8g1g6m3krjvcidu3jnl57f69kjfp.apps.googleusercontent.com"
+        "androidClientId": "589193178601-soll8g1g6m3krjvcidu3jnl57f69kjfp.apps.googleusercontent.com",
+        "iosClientId": ""
       },
       "support": {
         "email": "info@sashy.ai"

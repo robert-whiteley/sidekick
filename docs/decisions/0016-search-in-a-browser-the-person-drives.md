@@ -98,3 +98,9 @@ code is looked up rather than sent to the camera. Timeouts the app imposes no lo
 network is unreachable", which had queued a recall question "for when you're back online" while Online
 was on. `__tests__/web-search-device-test.ts` and `__tests__/web-search-entry-test.ts` run each
 failed phone case through the real pipeline with a fake model.
+
+## Update, 21 Dec 2026: opened by itself
+
+With Online on, the window now opens by itself when the open sources could not answer, and a
+result the person opens is read with no button (the button stays for other pages). Choosing the
+result stays the person's tap, since the results page is never read. ADR 0018.

@@ -1033,6 +1033,16 @@ export async function rememberExchange(
 
 /** A saved reply's draft card changed (sent, cancelled, edited): its last state is kept. */
 export async function saveShownDraft(id: number, draft: object) {
+  await saveShownPart(id, { draft });
+}
+
+/** A saved reply's picture came after it was saved (web/lead-picture.ts): kept with it. */
+export async function saveShownPicture(id: number, leadPicture: object) {
+  await saveShownPart(id, { leadPicture });
+}
+
+/** Adds [part] to what saved reply [id] showed besides its words (moments.shown). */
+async function saveShownPart(id: number, part: Record<string, unknown>) {
   const db = await getDb();
   const r = await db.execute('SELECT shown FROM moments WHERE id = ?', [id]);
   const raw = r.rows[0]?.shown as string | null | undefined;
@@ -1044,7 +1054,7 @@ export async function saveShownDraft(id: number, draft: object) {
     shown = {};
   }
   await db.execute('UPDATE moments SET shown = ? WHERE id = ?', [
-    JSON.stringify({ ...shown, draft }),
+    JSON.stringify({ ...shown, ...part }),
     id,
   ]);
 }
@@ -1236,6 +1246,12 @@ export async function searchMemory(
   opts: {
     words?: boolean;
     chat?: boolean;
+    /**
+     * Only the notes that really match (a word of the question found in them, or a vector far
+     * above the crowd), never the merely nearest: for a question that is not about the owner's
+     * memories, where the nearest notes are about something else and only make the prompt long.
+     */
+    sure?: boolean;
     /** Told when nothing matched in the time asked and the match is from a wider look (widen-logic.ts). */
     onWiden?: (w: { asked: string | null; window: string; at: number }) => void;
   } = {},
@@ -1324,6 +1340,7 @@ export async function searchMemory(
     ids = ranked.length ? ranked : wider.length ? wider : [...inWin];
   }
   ids = await narrowByPlaceOrPerson(question, ids);
+  if (opts.sure) ids = ids.filter((id) => sure.has(id));
   ids = ids.slice(0, k * 3);
   if (!ids.length) return [];
   const r = await db.execute(

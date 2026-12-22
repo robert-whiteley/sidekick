@@ -7,7 +7,7 @@ import {
   newProposals,
   type ProposedFollowup,
 } from './followup-logic';
-import { isRepeat, nextOccurrence } from './repeat-logic';
+import { beforeEnd, isRepeat, nextOccurrence } from './repeat-logic';
 import { speakerLabelSql } from './people-logic';
 
 /** Only recent lines are read: "tomorrow" said a week ago is no use as a proposal. */
@@ -27,6 +27,7 @@ const toFollowup = (r: Row): Followup => ({
   personId: (r.person_id as number | null) ?? null,
   personName: (r.person_name as string | null) ?? null,
   repeat: isRepeat(r.repeat) ? r.repeat : null,
+  until: (r.until_at as number | null) ?? null,
 });
 
 const listeners = new Set<() => void>();
@@ -130,12 +131,22 @@ export async function suggestedSince(since: number): Promise<Followup[]> {
 export async function addFollowup(
   f: Pick<Followup, 'kind' | 'title' | 'dueAt' | 'allDay' | 'whenText'> & {
     repeat?: Followup['repeat'];
+    until?: Followup['until'];
   },
 ) {
   const db = await getDb();
   await db.execute(
-    "INSERT INTO followups (kind, title, due_at, all_day, when_text, status, created_at, repeat) VALUES (?, ?, ?, ?, ?, 'approved', ?, ?)",
-    [f.kind, f.title, f.dueAt, f.allDay ? 1 : 0, f.whenText, Date.now(), f.repeat ?? null],
+    "INSERT INTO followups (kind, title, due_at, all_day, when_text, status, created_at, repeat, until_at) VALUES (?, ?, ?, ?, ?, 'approved', ?, ?, ?)",
+    [
+      f.kind,
+      f.title,
+      f.dueAt,
+      f.allDay ? 1 : 0,
+      f.whenText,
+      Date.now(),
+      f.repeat ?? null,
+      f.repeat ? (f.until ?? null) : null,
+    ],
   );
   changed();
 }
@@ -148,17 +159,17 @@ export async function updateFollowup(
   now = Date.now(),
 ) {
   const db = await getDb();
-  // Done on a repeating reminder: it moves on to the next time instead of closing.
+  // Done on a repeating reminder: it moves on to the next time instead of closing, unless that
+  // time is past its end.
   if (patch.status === 'done' && patch.repeat === undefined) {
-    const row = (await db.execute('SELECT repeat, due_at FROM followups WHERE id = ?', [id]))
-      .rows[0];
+    const row = (
+      await db.execute('SELECT repeat, due_at, until_at FROM followups WHERE id = ?', [id])
+    ).rows[0];
     if (row && isRepeat(row.repeat)) {
       const due = (row.due_at as number | null) ?? now;
-      patch = {
-        ...patch,
-        status: undefined,
-        dueAt: nextOccurrence(row.repeat, due, Math.max(now, due)),
-      };
+      const next = nextOccurrence(row.repeat, due, Math.max(now, due));
+      if (beforeEnd(next, row.until_at as number | null))
+        patch = { ...patch, status: undefined, dueAt: next };
     }
   }
   const cols: Record<string, unknown> = {
@@ -179,19 +190,22 @@ export async function updateFollowup(
   changed();
 }
 
-/** Repeating reminders whose time has passed move on to their next time (at start-up). */
+/**
+ * Repeating reminders whose time has passed move on to their next time (at start-up); one whose
+ * next time is past its end is done.
+ */
 export async function rollRepeats(now = Date.now()) {
   const db = await getDb();
   const r = await db.execute(
-    "SELECT id, repeat, due_at FROM followups WHERE repeat IS NOT NULL AND status = 'approved' AND due_at <= ?",
+    "SELECT id, repeat, due_at, until_at FROM followups WHERE repeat IS NOT NULL AND status = 'approved' AND due_at <= ?",
     [now],
   );
   for (const row of r.rows) {
     if (!isRepeat(row.repeat)) continue;
-    await db.execute('UPDATE followups SET due_at = ? WHERE id = ?', [
-      nextOccurrence(row.repeat, row.due_at as number, now),
-      row.id as number,
-    ]);
+    const next = nextOccurrence(row.repeat, row.due_at as number, now);
+    if (beforeEnd(next, row.until_at as number | null))
+      await db.execute('UPDATE followups SET due_at = ? WHERE id = ?', [next, row.id as number]);
+    else await db.execute("UPDATE followups SET status = 'done' WHERE id = ?", [row.id as number]);
   }
   if (r.rows.length) changed();
 }

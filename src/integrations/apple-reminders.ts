@@ -6,6 +6,7 @@
  * Sidekick's own list stays, with Google Tasks sync).
  */
 import type { Repeat } from '@/memory/repeat-logic';
+import { untilText } from '@/memory/followup-logic';
 
 import { whileAsking } from '@/engine/permission-guard';
 import { appleRecurrence, type ReminderItem } from './reminders-logic';
@@ -50,7 +51,7 @@ type RawReminder = {
   dueDate?: string | Date;
   allDay?: boolean;
   completed?: boolean;
-  recurrenceRule?: { frequency?: string } | null;
+  recurrenceRule?: { frequency?: string; endDate?: string | Date } | null;
 };
 
 export function toItem(r: RawReminder): ReminderItem | null {
@@ -61,7 +62,11 @@ export function toItem(r: RawReminder): ReminderItem | null {
     dueAt: ms(r.dueDate),
     allDay: !!r.allDay,
     done: !!r.completed,
-    repeats: r.recurrenceRule?.frequency ? `repeats ${r.recurrenceRule.frequency}` : undefined,
+    repeats: r.recurrenceRule?.frequency
+      ? [`repeats ${r.recurrenceRule.frequency}`, untilText(ms(r.recurrenceRule.endDate))]
+          .filter(Boolean)
+          .join(' ')
+      : undefined,
   };
 }
 
@@ -85,6 +90,8 @@ export type NewReminder = {
   dueAt: number | null;
   allDay: boolean;
   repeat?: Repeat | null;
+  /** The repeat's end (ms): the recurrence's end date. */
+  until?: number | null;
 };
 
 function details(r: Partial<NewReminder>) {
@@ -98,7 +105,7 @@ function details(r: Partial<NewReminder>) {
     // A time of day: the Reminders app notifies at that time.
     if (!r.allDay) out.alarms = [{ absoluteDate: due.toISOString() }];
   }
-  const rule = appleRecurrence(r.repeat);
+  const rule = appleRecurrence(r.repeat, r.until);
   if (rule) out.recurrenceRule = rule;
   return out;
 }

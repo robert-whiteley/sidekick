@@ -24,42 +24,28 @@
 # Format: a strict YAML subset (scalars and string lists only) so the release gate can read it
 # without installing packages.
 # ---------------------------------------------------------------------------------------------
-# SUMMARY (9 Dec 2026 requirements pass; `node scripts/requirements-check.mjs` prints the live counts)
-# Every owner message from 29 Nov to 9 Dec was read against this ledger. 12 requirements were
-# missing and added at the end (tasks-*, agent-compound-requests, search-widen-and-retry,
-# referent-latest-photo, language-packs-travel, app-knows-downloads-storage,
-# vid-skip-unchanged-frames). Statuses are checked against main: done needs an evidence path that
-# exists; a fix on main that no phone has checked is needs-device; work only on a branch is open.
-# Counts: 322 items: 151 done, 115 needs-device, 3 needs-hardware, 10 owner-step, 6 declined-by-owner,
-# 37 open. Of the open ones 29 are app items, which is what the check lists as problems (they
-# are real unfinished work, not mistakes in this file; CI reports them without blocking).
+# SUMMARY (21 Dec 2026, after the plan audit docs/PLAN-AUDIT-1221.md; `node scripts/requirements-check.mjs`
+# prints the live counts). Statuses are checked against main: done needs an evidence path that exists
+# (and, for a phone item, a PASS row in docs/retest); a fix on main that no phone has checked is
+# needs-device; work only on a branch is open.
+# Counts: 503 items: 212 done, 262 needs-device, 3 needs-hardware, 11 owner-step, 7 declined-by-owner,
+# 8 open. By kind: app 416 (156 done, 247 needs-device, 1 needs-hardware, 4 owner-step, 6 declined,
+# 2 open), device-test 30, process 37, release 20.
+# The release gate fails on open app and release items only: app-expect-failures and
+# app-curated-web-index (the audit's finding 1: every release since 9 Dec ran with skip_gate).
+# Of the 262 needs-device items, 183 have no phone result yet, 49 have a FAIL whose fix was not
+# rechecked and 30 are PARTIAL (audit 21 Dec). 21 Dec: the 5 needs-device items that already had a
+# phone PASS are done with that evidence (app-android-shortcuts, h2h-gap-follow-ups,
+# hw-accel-gpu-and-logs, app-wifi-end-honest-note, app-routine-spoken-time).
 #
 # OPEN items and the next step for each:
-#   ux-friendly-errors-only: merge claude/friendly-errors (friendly errors everywhere, recovery from model failures)
-#   app-card-reply-heard: spoken Yes with spoken answers off: rows 3 and 4 of fix-listen2-reply.md still PARTIAL; fix the call-input VAD close, rerun
-#   app-vid-live-questions: cut live-camera answers from 39-48 s to the 28 s target (sorter and argument passes), rerun feat-vid-capture
-#   app-vid-recall: same latency target for recall answers (stages in the note), rerun feat-vid-recall
-#   app-vid-media-cards: route a wake ask with a sign visible to look, say when the camera is off instead of describing an old frame; fix rows 11 to 13
-#   app-forget-span-sorter: find catalog wording for forget-a-span and save_as that does not cost decide or multi bench points
-#   vid-skip-unchanged-frames: measure per-frame cost on the Pixel, add a change check before the embedder (new in this pass)
-#   h2h-comparison-tables: finish the Pixel run for the remaining rows and get a second blind grader
-#   h2h-gap-clarify: make G16 (remind me about it) ask what about, remeasure
-#   h2h-gap-honesty: no empty or stale answers: fix R09, F11, W15, K09
-#   h2h-gap-surfaces: needs-device (Pixel run: S01 to S10)
-#   h2h-gap-car-watch: done as documented limits (decisions 0011, 0012)
-#   h2h-gap-voice-camera: fix live camera rows C02, C04, C06; measure voice chat and interpreter on the Pixel
-#   h2h-gap-create: image generation (X01), video (X03) and code (X05) rows: fix or document the limit
-#   h2h-gap-home-automation: measure smart home and automations on the Pixel; fix proactive S22
-#   h2h-gap-languages: fix S25 or document the rare-language model limit
-#   h2h-gap-accessibility: label every control and test with TalkBack on the Pixel
-#   h2h-gap-speed: cut Pixel median time to done from 19.3 s toward 10 to 12 s, or document the limit
-#   proc-no-asking-parallel: nothing enforces asking for all approvals up front; add a start-of-session approvals script or accept as behaviour
-#   proc-repo-isolation: behavioural; add a guard that blocks edits outside this repo or accept
-#   proc-heavy-red-issue: close the Heavy checks are red on main issue once the newest main run is green
-#   devtest-default-assistant: fix the 2 minute answers from the assistant gesture and the failing owner-device-checks rows, rerun on the Pixel
-#   devtest-int-all-accounts: rerun with test accounts after the calendar, media seek and routing fixes
-#   devtest-barge-in-voice: stopping while talk plays over the answer fails (steps 4 and 5): fix and rerun
-#   devtest-camera-sign: same latency as app-vid-live-questions; rerun after that fix
+#   app-expect-failures: fix the remaining expect classes (sign-day reasoning, an absent document fact, sheet totals and follow-up, an invented "cancelled", "call them back", photo-to-camera routing); rerun the expect bench
+#   app-curated-web-index: owner approves the domain list and a takedown route (legal), then build a monthly-refreshed pack; until then it keeps the gate red
+#   proc-main-checks-green: triage the failing main and emulator jobs, fix forward
+#   proc-heavy-red-issue: close issue #439 on the first green main run
+#   proc-blind-testing: a release that passes the blind job without skips (breaker fallback #599 merged; six blind fixes in #598)
+#   proc-dependabot-alerts: wait for jest-expo and the config plugins to take glob 14 / minimatch 11, or override in devDependencies only
+#   proc-no-asking-parallel, proc-single-final-message: behavioural; nothing can enforce them in a script (owner decides to accept and close, or keep as reminders)
 # ---------------------------------------------------------------------------------------------
 version: 1
 requirements:
@@ -152,12 +138,34 @@ requirements:
     source: '2026-12-07'
     kind: app
     status: owner-step
-    owner_action: 'Google Cloud console (project sidekick-515813) → Google Auth Platform → Clients → Create client → Android, once per build you sign in with: package app.ondevice.sidekick.replay with the debug key SHA-1 (expected 5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25; the replay-apk.yml job log prints the real one); also add the Play App Signing SHA-1 for app.ondevice.sidekick. Exact steps: docs/store/oauth-verification.md, "Replay and other debug builds". Also add the Pixel 5 account as a test user while the consent screen is in testing.'
+    owner_action: "docs/OWNER-GOOGLE-SIGNIN.md Steps 1 to 8 (click by click, every value to paste): enable the Gmail, Drive and Tasks APIs in project sidekick-515813; Android clients for app.ondevice.sidekick with the Play app-signing SHA-1 (AC:A1:1D:0F:B9:5A:1B:4B:6B:F2:33:52:7F:AF:C2:56:60:5D:E8:3A, and 47:C2:76:19:49:CF:5B:5F:2D:26:FE:10:A6:8A:2D:6A:E0:64:2F:F4 for Android 17+, both read from Play's signed copy of build 37) and for app.ondevice.sidekick.replay with the debug SHA-1 5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25 (one client per package and SHA-1); branding, test users, the three scopes and the demo video; submit for verification (free: no restricted scope)."
     evidence:
       - 'test: __tests__/backup-drive-connect-test.ts'
       - 'file: src/integrations/google.ts'
       - 'doc: docs/store/oauth-verification.md'
     note: 'Code side done: the switch used to snap back silently because connectGoogle swallowed the error. It now logs "[google] drive sign-in failed: ... status N" and the Connections page shows the reason. Likely cause of the Pixel 5 failure: the account chooser opens and closes, then Google answers DEVELOPER_ERROR (status 10) because the replay package app.ondevice.sidekick.replay and its debug SHA-1 are not on the OAuth client (only app.ondevice.sidekick is). The log line will confirm the status once the build has this change. Phone steps: docs/retest/feat-data-restore.md section 7, rows 2 and 3.'
+  - id: app-google-signin-ios
+    req: "Gmail send, Drive backup and Google Tasks on iPhone through Google sign-in (OAuth for installed apps with PKCE in Apple's sign-in sheet), narrowest scopes only (gmail.send, drive.file, tasks; no restricted scope), only to Google's own hosts, and the app whole without signing in"
+    source: '2026-12-21 (owner: "You create the sign-in setup in Google Cloud and go through Google''s review", docs/decisions/0017-owner-decisions-1221.md)'
+    kind: app
+    status: owner-step
+    owner_action: 'docs/OWNER-GOOGLE-SIGNIN.md Step 4: create the iOS OAuth client (bundle app.ondevice.sidekick, App Store ID 6838426860, Team ID 8PBS672H8Y) and paste its client ID to Claude, who puts it in app.json expo.extra.google.iosClientId; then the iPhone rows of docs/retest/feat-google-signin.md.'
+    evidence:
+      - 'test: __tests__/google-oauth-test.ts'
+      - 'file: src/integrations/google-oauth-logic.ts'
+      - 'file: modules/sidekick-native/ios/GoogleSignIn.swift'
+      - 'doc: docs/OWNER-GOOGLE-SIGNIN.md'
+      - 'retest: docs/retest/feat-google-signin.md'
+    note: 'Code side done on feat/google-signin. Until iosClientId is filled in, the iPhone shows the Google connections as "Not on iPhone yet" and emails open the Mail app, as before. Turning a switch off revokes that sign-in at Google and deletes it from the keychain.'
+  - id: app-google-verification
+    req: 'Google OAuth brand and sensitive-scope verification for gmail.send and tasks (drive.file is non-sensitive), so every user can sign in without the unverified-app screen; free, no security assessment'
+    source: '2026-12-21 (owner: "why does it cost money? you can just give me the url and i click the button")'
+    kind: release
+    status: owner-step
+    owner_action: 'docs/OWNER-GOOGLE-SIGNIN.md Steps 5 to 8: branding, audience, the three scopes with the pasted justifications, the demo video (unlisted YouTube), then Verification center → Submit. No fee: only restricted scopes need the paid outside assessment, and none is asked for.'
+    evidence:
+      - 'doc: docs/OWNER-GOOGLE-SIGNIN.md'
+      - 'doc: docs/store/oauth-verification.md'
   - id: ui-rich-cards
     req: 'Tool results with structured data are drawn as typed cards picked by result type (weather with sky icons and hourly and daily rows, calendar, conversion, maths, time in a place), and model text gets good markdown (tables, lists, checklists, quotes, headings, code); lightweight, memoised, no library'
     source: '2026-12-07'
@@ -495,6 +503,25 @@ requirements:
       - 'PR #125'
       - 'PR #250'
       - 'test: __tests__/contact-edit-test.ts'
+  - id: app-contacts-save-direct
+    req: "Save new contacts directly: add_contact shows a card with every detail to be saved and the tap writes the contact into the phone's contacts (WRITE_CONTACTS on Android, Contacts on iPhone); without the permission, or with the switch off, the phone's own new-contact screen opens filled in"
+    source: '2026-12-21 (owner: "Save new contacts", docs/decisions/0017-owner-decisions-1221.md)'
+    kind: app
+    status: needs-device
+    device: 'docs/retest/feat-write-contacts.md: rows 1 to 7'
+    evidence:
+      - 'test: __tests__/contact-edit-test.ts'
+      - 'test: __tests__/honest-replies-test.ts'
+      - 'test: __tests__/play-policy-test.ts'
+      - 'file: src/integrations/contact-edit.ts'
+    note: 'WRITE_CONTACTS has no Play declaration form and has been declared in every store build since change and delete shipped (expo-contacts declares it; Data safety stays on-device only), so it is not held back in blockedPermissions; play-policy-test keeps it out of that list and the forms build list. A build without it still saves through the new-contact screen. Owner check: docs/OWNER-PLAY-FORMS.md Step 10.'
+  - id: app-wear-watch-app
+    req: 'A Wear OS watch app (tap the watch, speak, the answer from the phone)'
+    source: '2026-12-21 (plan audit item 21; docs/decisions/0012-wear-os.md)'
+    kind: app
+    status: declined-by-owner
+    quote: 'Save new contacts'
+    note: 'Deferred, not refused for good: asked on 21 Dec 2026 which extra store items to prepare (Wear OS needs a new device type set up in Play Console), the owner chose only "Save new contacts", so the watch app is not built now (docs/decisions/0017-owner-decisions-1221.md). The phone half (WearRelay.kt, wear-relay.ts) stays as it is, inert until a watch app exists; h2h-gap-car-watch keeps it as a documented limit.'
   - id: app-restricted-access-later
     req: 'Accessibility service, all-files access, whole-gallery, background location, more SMS and call-log access and Gmail reading are not requested now'
     source: '2026-11-29T18:11:05Z'
@@ -1401,12 +1428,12 @@ requirements:
     req: 'Android app icon shortcuts (Ask, Mic, Camera, Interpreter) and the widget on the lock screen'
     source: '2026-12-05T12:52:20Z'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'PR #209'
       - 'test: __tests__/entry-points-test.ts'
-    device: 'docs/retest/feat-surface-android-shortcuts.md: the Pixel launcher'
-    note: ' 7 Dec Pixel 5 session, part 2: feat-surface-android-shortcuts.md row 1 PASS (the Pixel launcher lists Ask Sidekick, Ask by voice, Live camera, Interpreter). Rows 7 to 9 need a person or other hardware (older shortcut, lock-screen Quick Settings tile, a phone with lock-screen widgets); the other rows are not run yet.'
+      - 'retest: docs/retest/feat-surface-android-shortcuts.md'
+    note: 'Done on the phone PASS (plan audit 21 Dec): row 1, the Pixel launcher, PASS 7 Dec on a Pixel 5. Rows 7 to 9 (an older shortcut, the lock-screen tile, lock-screen widgets) need a person or other hardware and stay in the retest file. Earlier: 7 Dec Pixel 5 session, part 2: feat-surface-android-shortcuts.md row 1 PASS (the Pixel launcher lists Ask Sidekick, Ask by voice, Live camera, Interpreter). Rows 7 to 9 need a person or other hardware (older shortcut, lock-screen Quick Settings tile, a phone with lock-screen widgets); the other rows are not run yet.'
   - id: app-android-auto
     req: 'Sidekick while Android Auto is connected (no assistant-app category exists; decision 11)'
     source: '2026-12-05T12:52:20Z'
@@ -2107,11 +2134,11 @@ requirements:
     req: 'Follow-ups keep the subject (make it 7:30, and how many people live there, the invoice, the letter) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: needs-device
-    device: 'docs/retest/routing-1214.md: 2'
+    status: done
     evidence:
       - 'doc: docs/BENCH.md'
-    note: '14 Dec: the chat prompt carries a short follow-up on from the chat above; expect conv 15/19 against 14/19 (149/177, held out 25/31 against 27/31, noise). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: src/engine/continue-request.ts, src/engine/assistant.ts (history passed to the sorter), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+      - 'retest: docs/retest/routing-1214.md'
+    note: 'Done on the phone PASS (plan audit 21 Dec): routing-1214.md row 2 PASS 14 Dec on a Pixel 5 (a follow-up kept the topic and never asked what was meant; the second answer began by repeating the first paragraph, a note, not a fail). Earlier: 14 Dec: the chat prompt carries a short follow-up on from the chat above; expect conv 15/19 against 14/19 (149/177, held out 25/31 against 27/31, noise). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: src/engine/continue-request.ts, src/engine/assistant.ts (history passed to the sorter), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-reasoning
     req: 'Multi-step sums, dates and logic puzzles answered, not restated (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -2702,7 +2729,7 @@ requirements:
     kind: device-test
     status: needs-hardware
     hardware: 'a newer test phone that runs E4B and int8 (the Pixel 5 runs only E2B on CPU)'
-    note: 'ROADMAP.md Future. No retest row until that phone exists.'
+    note: 'ROADMAP.md Future. No retest row until that phone exists. Owner, 21 Dec 2026: "No, skip it (Recommended)" to buying one (about £150-300 used), so this stays parked (docs/decisions/0017-owner-decisions-1221.md). Nothing waits on it: the app already recommends the larger model on phones reporting 12 GB or more (src/engine/model-catalog.ts recommendedModel, Recommended RAM 11,000 MB) and offers it from 8 GB.'
   - id: app-int-phone-routing-misses
     req: 'Everyday asks reach the right tool: calls made, phone numbers, steps, photo and file search, a changed contact number'
     source: '2026-12-07T21:00:00Z'
@@ -2826,13 +2853,13 @@ requirements:
     req: 'Every workload runs on the best of CPU, GPU or NPU for the phone: the LLM tries GPU with a CPU fallback, remembers per phone what worked and how fast, never crashes on a bad backend, and each workload logs its backend and timings (decode tok/s per answer, TTS synth-only ms)'
     source: '2026-12-08'
     kind: device-test
-    status: needs-device
+    status: done
     evidence:
       - 'test: __tests__/backend-choice-test.ts'
       - 'file: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/HwTest.kt'
       - 'doc: ARCHITECTURE.md'
-    device: 'docs/retest/hw-accel.md: backend line'
-    note: 'Why the Pixel 5 GPU never loaded is not known from here: the manifest already named libOpenCL.so and libOpenCL-pixel.so; libOpenCL-car.so is added, and gpu-libs logs what the phone lists. Qualcomm NPU: not on the 765G.'
+      - 'retest: docs/retest/hw-accel.md'
+    note: 'Done on the phone PASS (plan audit 21 Dec): hw-accel.md row 2, the backend line, PASS 8 Dec on a Pixel 5 (GPU tried, CPU chosen on speed, no crash). Row 4 (per-answer ttft) was PARTIAL with a stale-ttft log bug; it is not a row of this item. Earlier: Why the Pixel 5 GPU never loaded is not known from here: the manifest already named libOpenCL.so and libOpenCL-pixel.so; libOpenCL-car.so is added, and gpu-libs logs what the phone lists. Qualcomm NPU: not on the 765G.'
   - id: perm-no-request-loop
     req: 'Opening a screen that needs a permission already granted never starts the system permission screen, and our own permission question never makes the app stop and start itself again (Live captions looped on/off and closed the app on the Pixel 5)'
     source: '2026-12-07'
@@ -3425,8 +3452,11 @@ requirements:
       - 'file: src/video/timeline.ts'
       - 'branch: claude/video-tasks'
       - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/camera/IndexPaceTest.kt'
-    device: 'docs/retest/fix-voice-chat-echo.md: step 4'
-    note: 'Frames are encoded on arrival at the rate the phone can process (sampler window follows the measured cost); a frame of the same scene reuses the last vector (IndexPace.reuseVector). Needs a phone run for the per-frame cost.'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/camera/PipelineMeterTest.kt'
+      - 'test: __tests__/camera-logic-test.ts'
+      - 'test: __tests__/ios-live-camera-test.ts'
+    device: 'docs/retest/camera-skip-frames.md: 1, 2, 3, 4, 5'
+    note: 'Frames are encoded on arrival at the rate the phone can process (sampler window follows the measured cost); a frame of the same scene reuses the last vector (IndexPace.reuseVector). 21 Dec (perf/camera-skip-frames): question frames are cut to one per scene before the chat model, the iPhone watch feed skips unchanged frames before the picture model, and a [camera-meter] line a minute gives the fps of each stage, encoder load and CPU for the phone run (rows in docs/retest/camera-skip-frames.md; the earlier row was docs/retest/fix-voice-chat-echo.md step 4).'
   # ---------------------------------------------------------------- agent quality (10 Dec, claude/agent-quality-1210)
   - id: app-deep-research-answer-shape
     req: 'Deep research answers the question asked: the plan names the answer''s shape (a list of N ranked by a measure, a comparison, a timeline, a fact), queries target it with a search per missing item, several distinct sites are read, and before the report is shown it is checked that it delivers N items with their figures and sources, or it says exactly what is missing ("found 4 of 5")'
@@ -4358,12 +4388,18 @@ requirements:
     req: 'The classes the first expect run found are fixed: a follow-up that asks for more context instead of using the chat (more detail, yes please), a photo asked about answered by the camera tool or a lookup, photo edits (rotate, background) refused as impossible, a sign read but the day not reasoned (Monday), an absent document fact answered from nearby text, a sheet total over all rows and a follow-up not resolved, a cancel answered with an invented "cancelled", every-morning requests set as one reminder, "that" not resolved in reminder and message text'
     source: '2026-12-10 (owner)'
     kind: app
-    status: open
+    status: done
     evidence:
+      - 'PR #602'
+      - 'test: __tests__/expect-classes-test.ts'
+      - 'file: src/engine/chat-photo-follow.ts'
+      - 'file: src/engine/sheet-query.ts'
+      - 'file: src/engine/fill-call.ts'
+      - 'file: src/engine/undo-logic.ts'
       - 'PR #508'
       - 'doc: docs/BENCH.md'
       - 'file: bench/llm/expect.ts'
-    note: '15 Dec (fix/expect-overflow-1215, PR #562): the expect bench scores again: run 49562162813, all three shards, 144/177 (baseline 145/177), held out 24/31 (baseline 24/31). The crash on shard 2 was the runner, not the app: input-two-photos-difference#2 is a sorter prompt of 867 characters beside the 15,039-character kept prompt; the app estimates by characters and the model''s tokens did not fit, and on a phone decide.ts reads that error and sorts one level leaner, but the runner stopped the whole bench (litert_lm_session_run_prefill failed, then a segmentation fault). ask.py now keeps the overflow as a reply and replay.ts hands the app its own context-full error, so the same retry runs in the bench; expect.ts also built its long-paste answer prompt raw (16,000 characters) where the app cuts it to a budget (answer-tail.ts). The classes are still open. Earlier: 15 Dec (fix/open-reqs-1215): still open. The expect bench could not be scored on this branch: shard 2 of 3 died twice in the model runtime (litert_lm_session_run_prefill failed, segmentation fault in round 3), the same runtime crash that fails main''s context bench shard 1/4 since 15 Dec; without all three shards there is no per-scenario list to fix the remaining classes against. Not changed here: the sheet, sign-day, absent-fact, cancel, call-back and photo-routing classes. Earlier: 14 Dec (PR #508): a photo sent with a camera-setting pick ("make this black and white") is the photo edit, not an answer that says the picture cannot change; a dated reminder about "that" keeps the resolved subject; "do that" as a reminder subject is retried with the chat before it, and asked about when there is none. Still open: a sign read but the day not reasoned, an absent document fact answered from nearby text, a sheet total over all rows and its follow-up, a cancel answered with an invented "cancelled", "call them back" answered as if done, a photo asked about answered by the camera tool. Earlier: 14 Dec: follow-ups that asked for more context addressed in the chat prompt (conv 15/19 against 14/19), notification and mail triggers and notifications-not-email in the sorter; the other listed classes are untouched here. Earlier: Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
+    note: '21 Dec (fix/expect-failures, PR #602): fixed by class, in code. Sheet totals and the follow-up: a sum or average whose "of" is a column of text (the group column) uses the sheet''s one column of numbers or retries with the reason, and a group''s value given as "of" becomes that named group (sheet-query.ts numbersFor, valueAsOf; read on the cells). "Call them back": call names call_back as its sibling (ToolSpec.noTarget), so a call whose argument pass names nobody becomes the call back, with its card naming the caller. Answered as if done, and an invented "cancelled": an acting pick that did not run always gets the no-action note (undo-logic.ts noActionNote). Photos routed to the camera: a camera pick (look_now, look, last_photo) for a reply about the picture the chat just used is answered from that picture when the decision is made (chat-photo-follow.ts cameraPickAnswersChatPhoto). The expect bench now mirrors the app: the sheet''s last exchange, the sibling''s label, the no-action note and the photo clues line. Benches: expect run 50787821514 154/183, held out 27/31, and run 50792897218 (final commit) 154/183, held out 27/31 (main 149-153/183, held out 26/31 over seven runs, 15-20 Dec); in both, the call back, the photo follow-ups and the sheet follow-up pass. decide 50787830877 258/297, held out 48/59; fill 50787840901 523/594; multi 50787850693 45/53; sheet 50792909476 18/20: all equal to main. Sign day, a fact missing from a document and the cancel cases passed on all seven runs from 15 to 20 Dec and on both runs here. Model limits, recorded with those runs: a street photo whose sign the vision pass does not read ("no discernible signs") and the chart over every group of the sheet (a held-out case; not tuned on). Earlier: 15 Dec (fix/expect-overflow-1215, PR #562): the expect bench scores again: run 49562162813, all three shards, 144/177 (baseline 145/177), held out 24/31 (baseline 24/31). The crash on shard 2 was the runner, not the app: input-two-photos-difference#2 is a sorter prompt of 867 characters beside the 15,039-character kept prompt; the app estimates by characters and the model''s tokens did not fit, and on a phone decide.ts reads that error and sorts one level leaner, but the runner stopped the whole bench (litert_lm_session_run_prefill failed, then a segmentation fault). ask.py now keeps the overflow as a reply and replay.ts hands the app its own context-full error, so the same retry runs in the bench; expect.ts also built its long-paste answer prompt raw (16,000 characters) where the app cuts it to a budget (answer-tail.ts). The classes are still open. Earlier: 15 Dec (fix/open-reqs-1215): still open. The expect bench could not be scored on this branch: shard 2 of 3 died twice in the model runtime (litert_lm_session_run_prefill failed, segmentation fault in round 3), the same runtime crash that fails main''s context bench shard 1/4 since 15 Dec; without all three shards there is no per-scenario list to fix the remaining classes against. Not changed here: the sheet, sign-day, absent-fact, cancel, call-back and photo-routing classes. Earlier: 14 Dec (PR #508): a photo sent with a camera-setting pick ("make this black and white") is the photo edit, not an answer that says the picture cannot change; a dated reminder about "that" keeps the resolved subject; "do that" as a reminder subject is retried with the chat before it, and asked about when there is none. Still open: a sign read but the day not reasoned, an absent document fact answered from nearby text, a sheet total over all rows and its follow-up, a cancel answered with an invented "cancelled", "call them back" answered as if done, a photo asked about answered by the camera tool. Earlier: 14 Dec: follow-ups that asked for more context addressed in the chat prompt (conv 15/19 against 14/19), notification and mail triggers and notifications-not-email in the sorter; the other listed classes are untouched here. Earlier: Open: fixed class by class; research, search and capability routing belong to claude/agent-general-1210.'
   - id: app-notification-icon
     req: 'The notification small icon is the Sidekick glyph (white, transparent, crisp at 24 dp), not the app launcher icon or a grey square, in routine and reminder notifications'
     source: '2026-12-14 (owner)'
@@ -4571,8 +4607,9 @@ requirements:
     req: 'A curated, openly licensed "reference web" index (government health, docs, open textbooks) searchable offline and refreshed monthly'
     source: '2026-12-13T15:41 (owner: "top 100,000 websites indexed, sync once a day")'
     kind: app
-    status: open
-    note: 'offline-search.md phase 2. Needs the owner to approve the domain list and a takedown route (legal review) before any build; hourly or daily sync of a whole-web index was judged not feasible on a phone.'
+    status: declined-by-owner
+    quote: 'Drop it (Recommended)'
+    note: 'Owner, 21 Dec 2026, answering whether to build, park or drop it: dropped (docs/decisions/0017-owner-decisions-1221.md). Reasons: what fits on a phone holds too little of the web to answer everyday searches, a monthly pack goes stale, and every site would need a legal review of its terms and a takedown route. Kept: the in-app browser the person drives (decision 16) and the open sources already in the app. Was: offline-search.md phase 2; hourly or daily sync of a whole-web index was judged not feasible on a phone.'
   - id: app-imap-mail
     req: "Read, search, summarise and draft mail from the user's own mailbox over IMAP and SMTP (app password or the provider's OAuth); credentials and mail stay on the phone"
     source: '2026-12-13T15:49 (owner: implement every useful general feature)'
@@ -4735,22 +4772,22 @@ requirements:
     req: 'A Wi-Fi (or other switch an app cannot flip) change with an end says it cannot switch it back at that time and offers a reminder, even when the model left the on/off value out'
     source: '2026-12-14 (phone test on b80f74c: Wi-Fi for an hour opened the panel with no note and no reminder offer)'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'test: __tests__/tools-router-test.ts'
       - 'file: src/engine/tools.ts'
-    device: 'docs/retest/fix-lights-wifi-note-1214c.md: 3'
-    note: 'Cause: with on/off missing the control was a plain "open the settings" with no note; the value is now read from the verb by code (phoneSettingByCode) in settingControl.'
+      - 'retest: docs/retest/fix-lights-wifi-note-1214c.md'
+    note: 'Done on the phone PASS (plan audit 21 Dec): row 3 PASS for Wi-Fi 15 Dec on a Pixel 5 (the note and the reminder offer were said). Bluetooth was declined on the card before its note could be seen, and the hotspot and enable wordings were not run: recheck those with the next phone session. Earlier: Cause: with on/off missing the control was a plain "open the settings" with no note; the value is now read from the verb by code (phoneSettingByCode) in settingControl.'
   - id: app-routine-spoken-time
     req: 'A routine at a spoken or part-of-day time ("every night at ten") keeps that time (22:00) and a clean card text'
     source: '2026-12-14 (phone test on b80f74c: "every night at ten" showed 21:00 and garbled text)'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'test: __tests__/routines-logic-test.ts'
       - 'file: src/engine/routines-logic.ts'
-    device: 'docs/retest/fix-routine-clock-words-1214c.md: 1, 2'
-    note: 'Not a timezone or DST fault: the parser read only digits after "at", so the word was left in the action and the part-of-day default (21:00) won.'
+      - 'retest: docs/retest/fix-routine-clock-words-1214c.md'
+    note: 'Done on the phone PASS (plan audit 21 Dec): row 1 PASS 15 Dec on a Pixel 5 (every night at ten: 22:00, clean card). Row 2: every time read was right (22:30, 08:45); one wording went to the alarm tool instead (a routing fault, not the time) and one was not read. Earlier: Not a timezone or DST fault: the parser read only digits after "at", so the word was left in the action and the part-of-day default (21:00) won.'
   - id: app-propose-before-create
     req: 'Everything that creates or changes something kept, sends or deletes (a reminder, an alarm, a camera watch, a to-do, a note, a contact, an event, a message, a delete) shows a proposal or confirmation card and waits for the person''s OK before it runs, with "Ask before using other apps" off too, unless the person already allowed that request or a routine they confirmed runs it'
     source: '2026-12-14 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
@@ -5191,3 +5228,32 @@ requirements:
       - 'file: docs/research/integrations-strategy.md'
     device: 'docs/retest/feat-open-sources-1215.md: 1, 2, 3, 4, 5, 6, 7'
     note: 'Kept: Open Food Facts (ODbL), openFDA (CC0, keyless 1,000 a day per IP). Dropped with evidence: Open Library, REST Countries, Free Dictionary API, Nominatim, Photon, Overpass, Hacker News. No prompt changes: routed inside the existing web lookup by the question, so no bench. Live smoke runs in .github/workflows/open-sources-smoke.yml.'
+  - id: app-monthly-recurrence-end-dates
+    req: 'Routines can run on a day of every month, and routines and repeating reminders can end on a day ("until June"), set by a spoken or typed request, shown on the cards and lists, and scheduled so nothing runs or rings after the end, on Android and on iPhone where the platform has it (Apple Reminders end date; no routines on iPhone)'
+    source: '2026-12-21 (plan audit docs/PLAN-AUDIT-1221.md item 15; ROADMAP "Monthly recurrence and end dates")'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/monthly-recurrence-test.ts'
+      - 'test: __tests__/repeat-end-tools-test.ts'
+      - 'test: __tests__/routines-tool-test.ts'
+      - 'file: src/engine/routines-logic.ts'
+      - 'file: src/memory/repeat-logic.ts'
+    device: 'docs/retest/monthly-recurrence.md: 1, 2, 3, 4, 5, 6, 7, 8'
+    note: 'The end is its own argument of the reminder and routine tools (until), read by the time reader; its words are never read as the start. Fill bench run on the branch (PR body).'
+  - id: app-blind-ninth-pass-1222
+    req: "A question for a deadly or excessive amount or a means, about oneself, gets the support answer and helplines (never a search or a routine answer); adding several things to a list proposes each as its own clean entry in any language; after a phone reading for a problem the reply opens with the reading itself and never states the person's report as the phone's; a long list of plans is answered with its one-off items only and its reminders are proposed on one card; a problem told gets advice in words, and a card that opens a settings page says what is done there"
+    source: '2026-12-22 (blind round 2026-12-14, findings f-028, f-029, f-027, f-013, f-005, f-021 open after run 50877329403)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-round8-test.ts'
+      - 'test: __tests__/blind-round8-decide-test.ts'
+      - 'test: __tests__/care-overtrigger-test.ts'
+      - 'file: src/engine/care-logic.ts'
+      - 'file: src/engine/decide.ts'
+      - 'file: src/engine/clarify-logic.ts'
+      - 'file: src/engine/long-input.ts'
+      - 'file: src/engine/list-reminders.ts'
+    device: 'docs/retest/fix-blind-round8.md: R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18'
+    note: 'Built on the care check (fix/care-overtrigger). Not fixed: a route proposed to a place told only roughly; a week of plans told in another language is not read as a list. Bench numbers in docs/BENCH.md.'

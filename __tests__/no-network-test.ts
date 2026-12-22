@@ -88,6 +88,16 @@ describe('no network by default', () => {
         'api.gdeltproject.org',
         'en.wikipedia.org', // Wikipedia current events
       ],
+      // Places and opening hours (ADR 19), on request only
+      'src/web/places-logic.ts': [
+        'overpass.private.coffee', // OpenStreetMap data through Private.coffee's public Overpass server
+        'www.openstreetmap.org', // the ODbL credit and the places' map pages, opened only by a tap
+      ],
+      // Pictures in answers: the lead picture of the Wikipedia article an answer used (the
+      // metadata from that Wikipedia, already allowed), from Wikimedia's file server.
+      'src/web/lead-picture-logic.ts': [
+        'upload.wikimedia.org', // the picture itself, Online on and "Pictures in answers" on
+      ],
       // Open reference sources, asked by the web lookup for food, medicine and recall questions
       'src/web/reference-logic.ts': [
         'world.openfoodfacts.org', // Open Food Facts (ODbL): product search and barcode

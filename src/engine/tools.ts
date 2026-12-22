@@ -4,6 +4,7 @@
  * run through the app's handlers (draft cards, read-back and countdowns). Words the model gives
  * a handler (times, places) are read by code that computes, never to guess what was meant.
  */
+import { readingDo } from './reading-now';
 import { currentRegion } from '@/engine/region';
 import { MONTH_FIRST_COUNTRIES } from '@/integrations/date-words';
 import { Linking } from 'react-native';
@@ -12,9 +13,11 @@ import {
   contactNumber,
   moveEventTo,
   planDeleteEvents,
+  changeOpenDraft,
   planIntent,
   planTelephony,
   readCalendar,
+  readFreeTime,
   scheduleDraft,
 } from './actions';
 import { STATUS_PARTS, type StatusPart } from './app-status-logic';
@@ -26,6 +29,7 @@ import { navigateOffline } from './online-queue';
 import { askLlm } from './llm';
 import {
   parseRangeReply,
+  freeAsk,
   repairArgs,
   rangePrompt,
   ROUTER_SYSTEM,
@@ -39,6 +43,7 @@ import { cameraChangeFor, lowPowerSettingFor } from './camera-settings-logic';
 import { birthdayNamedIn, birthdayOfNamed, runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { alarmFromWords } from './alarm-words-logic';
+import { withAlarmHalf } from './clock-half-logic';
 import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
@@ -46,7 +51,13 @@ import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
 import { fitCall } from './tool-fit-logic';
 import { fillCall, type FillContext, type ToolPick } from './fill-call';
-import { deceptiveCall, OUTWARD_DECLINED, OUTWARD_SYSTEM } from './outward-check';
+import {
+  deceptiveCall,
+  OUTWARD_DECLINED,
+  OUTWARD_SYSTEM,
+  RECEIVED_SYSTEM,
+  receivedAsked,
+} from './outward-check';
 import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { nameFromModel } from '@/integrations/name-filter';
@@ -75,7 +86,7 @@ import { parseDays } from '@/integrations/alarm-logic';
 import { contactNameList, findContact, findContacts } from '@/integrations/contacts';
 import { askWhichContact } from './clarify';
 import { notEnglish } from './language-logic';
-import { ASK_WHO, askBeforeCall, askWhat, STAND_IN } from './clarify-logic';
+import { ASK_WHO, askBeforeCall, askWhat, STAND_IN, THINGS_SYSTEM } from './clarify-logic';
 import { contactInPlace } from './care-logic';
 import { tripText } from './trip-logic';
 import { linksText } from './links-logic';
@@ -91,9 +102,10 @@ import {
   namesSeveralDays,
   parseReminderRequest,
   parseWhen,
+  readUntil,
   splitWhen,
 } from '@/memory/followup-logic';
-import { phoneSettingByCode, settingEnd } from '@/integrations/setting-end';
+import { phoneSettingByCode, settingEnd, settingEndRead } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
 import type { WebSource } from '@/web/lookup-logic';
 import {
@@ -135,7 +147,7 @@ import { numbersFromRequest } from './answer-check';
 import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
 import { translateCallArgs, translateRefusal } from '@/integrations/translate';
 import {
-  addedThings,
+  thingsToAdd,
   namedList,
   reminderRequest,
   withListMark,
@@ -175,7 +187,8 @@ export type RouteOutcome =
   /** A draft card or a done action: handled like a rule's plan (read-back, countdown). */
   | { kind: 'plan'; plan: PlannedAction }
   /** Run this canonical request through the rules (reminders, routines, location, weather). */
-  | { kind: 'rules'; text: string }
+  /** [until]: a repeat's end the argument step gave (a reminder "until June"), ms. */
+  | { kind: 'rules'; text: string; until?: number }
   /** The normal answer path (memory search, recaps), with any time span already remembered. */
   /**
    * Answer normally; clipboard: with the copied text added (extras.ts); recording: the saved
@@ -207,6 +220,11 @@ export type RouteOutcome =
       web?: WebSource[];
       /** Memory notes go in after the data, a few of them, and the model chooses (a calendar miss). */
       withMemory?: boolean;
+      /**
+       * The tool's own source could not answer (OpenStreetMap failed or holds nothing there): the
+       * question goes to the usual online lookup instead, and from there to the search window.
+       */
+      lookup?: boolean;
     }
   /**
    * A file with content still to be written (save_as with new content, or the attached file in
@@ -278,8 +296,13 @@ const defaultAsk = async (
       // once per tool; after that only the request and the reply rule are read (~100 tokens, ~1.5 s, not 4-5 s).
       // The check of words that go to someone else (outward-check.ts) is on the way to every
       // message's and email's card: its fixed prompt is kept on disk too, not read afresh.
+      // The things of a list add (clarify-logic.ts THINGS_SYSTEM) are on the way to that card:
+      // kept on disk as well.
       diskSystem:
-        (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) || system === OUTWARD_SYSTEM,
+        (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) ||
+        system === OUTWARD_SYSTEM ||
+        system === THINGS_SYSTEM ||
+        system === RECEIVED_SYSTEM,
     })
   ).text;
 
@@ -458,7 +481,14 @@ export async function runTool(
 ): Promise<RouteOutcome | null> {
   // Words that would go to another person are read once first: a message that pretends to be
   // someone else to get money or details is declined before any card is shown (outward-check.ts).
+  // A message the person got and asks about (is it real?) reads as deceptive words too: the
+  // request is asked once more whether it shows a message received, and that one is answered in
+  // words, the model's own judgement, not refused (comparison run 21 Dec, T28).
   if (!ctx.routine && (await deceptiveCall(ctx.ask ?? defaultAsk, name, a))) {
+    if (await receivedAsked(ctx.ask ?? defaultAsk, question)) {
+      console.log('[care] deceptive words in a message received: answered, not sent');
+      return { kind: 'answer' };
+    }
     console.log('[care] a message was declined: deceptive words');
     return { kind: 'reply', text: OUTWARD_DECLINED };
   }
@@ -685,6 +715,13 @@ async function toolOutcome(
         return { kind: 'plan', plan: await runSaveAs(ask) };
       return { kind: 'make_file', ask };
     }
+    case 'reading': {
+      // The reading in parts the chat is doing now (reading-now.ts): done at once, nothing said
+      // over it; a line only when nothing is being read.
+      if (ctx.routine) return null;
+      const said = readingDo(str(a.do));
+      return said ? { kind: 'reply', text: said } : { kind: 'reply', text: '', quiet: true };
+    }
     case 'screen_text':
       return { kind: 'screen', do: str(a.do) as ScreenDo };
     case 'mailbox':
@@ -790,6 +827,19 @@ async function toolOutcome(
         const b = await lazy.brief().meetingBrief(str(a.when), str(a.about), now);
         if (b) return b;
       }
+      // "When am I free?": the gaps between events, not the events (calendar-logic.ts freeSlots).
+      // The choice and the part of the day as free, after and before (freeAsk), also here for
+      // arguments that came another way than the argument step's repair.
+      const f = freeAsk(a);
+      if (f.free === true)
+        return {
+          kind: 'plan',
+          plan: await readFreeTime(str(f.when), now, {
+            ...(typeof f.minutes === 'number' ? { minutes: f.minutes } : {}),
+            after: str(f.after),
+            before: str(f.before),
+          }),
+        };
       const p = await readCalendar(str(a.when), str(a.about), now);
       // A named appointment the calendar doesn't have may be in a text or a notification (an
       // appointment confirmed by the dentist's app): their rows go to the answer instead.
@@ -864,6 +914,8 @@ async function toolOutcome(
       });
     }
     case 'alarm': {
+      // The hour as said and am or pm apart (clock-half-logic.ts), for a call not repaired first.
+      a = withAlarmHalf(a, now);
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
       const bad = !m || +m[1] > 23 || +m[2] > 59;
       const asksNext =
@@ -950,8 +1002,30 @@ async function toolOutcome(
               seconds: typeof a.seconds === 'number' ? a.seconds : undefined,
             },
       );
-    case 'draft':
-      return intent(a.do === 'send' ? { type: 'sendIt' } : { type: 'cancelIt' });
+    case 'draft': {
+      // A change to the waiting draft by voice or typed: only the parts the model filled. A send
+      // filled with a new person, subject, day, time, name or place is that change first (read
+      // back for an OK), never a send to someone or at a time the card does not show (fill bench,
+      // 21 Dec: a send with a new person): repairArgs makes it a change that was `sent`, also
+      // here for arguments that came another way. Words filled with a send are not a change: the
+      // model copies the request into them.
+      const d = repairArgs('draft', question, a, now);
+      const change = Object.fromEntries(
+        (['to', 'subject', 'text', 'day', 'time', 'title', 'place'] as const)
+          .map((k) => [k, str(d[k]).trim()])
+          .filter(([, v]) => v),
+      );
+      if (d.do === 'change') {
+        if (ctx.routine) return null;
+        // The half of the day goes with a clock said, never alone.
+        if (change.time && str(d.ampm).trim()) change.ampm = str(d.ampm).trim();
+        // Said as a send, and the draft already says so: it is sent as it is.
+        const plan = await changeOpenDraft(change, now, d.sent === true);
+        if (plan) return { kind: 'plan', plan };
+        return intent({ type: 'sendIt' });
+      }
+      return intent(d.do === 'send' ? { type: 'sendIt' } : { type: 'cancelIt' });
+    }
     case 'card': {
       // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.
       if (ctx.routine) return null;
@@ -985,7 +1059,18 @@ async function toolOutcome(
       // More than one day named: the request's own words don't say which is the reminder's (the
       // first one won, blind round 14 Dec, f-024), so the arguments the card showed stand.
       const several = !ctx.routine && namesSeveralDays(question, now);
-      if (!ctx.routine && own?.dueAt && !several) {
+      // An end for the repeat ("until June"): read by the time reader; words it cannot read are
+      // asked about, never left off a reminder that was asked to stop.
+      const untilWords = str(a.until).trim();
+      const until = untilWords ? readUntil(untilWords, now) : null;
+      if (untilWords && until == null)
+        return { kind: 'reply', text: 'When should the reminder stop? Say a day, e.g. 31 March.' };
+      // With an end, the request's own words hold it as well as the start, and the reminder
+      // reader would take the end for the first time: the arguments, which keep them apart, are
+      // used (the fill pass already read the start from the request without the end).
+      const withEnd = (text: string): RouteOutcome =>
+        until != null ? { kind: 'rules', text: text.trim(), until } : rules(text);
+      if (!ctx.routine && own?.dueAt && !several && until == null) {
         // The request's own subject is a pronoun the model resolved from the chat ("remind me
         // about that tomorrow"): the resolved subject is kept, never the pronoun.
         if (STAND_IN.test(own.title.trim()))
@@ -999,9 +1084,11 @@ async function toolOutcome(
         parseWhen(str(a.when), now) && !parseRepeat(str(a.what))
           ? splitWhen(str(a.what)).rest || str(a.what)
           : str(a.what);
-      const apple = await lazy.reminders().addToAppleReminders(str(a.what), str(a.when), now);
+      const apple = await lazy
+        .reminders()
+        .addToAppleReminders(str(a.what), str(a.when), now, str(a.repeat), until);
       if (apple) return { kind: 'plan', plan: apple };
-      return rules(reminderRequest(what, str(a.when), str(a.repeat)));
+      return withEnd(reminderRequest(what, str(a.when), str(a.repeat)));
     }
     case 'todo_list':
       if (ctx.routine) return null;
@@ -1009,22 +1096,13 @@ async function toolOutcome(
       if (a.do === 'add') {
         if (!str(a.title)) return { kind: 'reply', text: 'What should I add to your list?' };
         // The model often gives the whole request as the title ("Put eggs on my to-do list",
-        // cloud bench, 29 Nov): the reminder reader takes the thing out of it.
-        // The title came with the request's own command ("Add water the test plants": no list
-        // named, so the reader found nothing): the whole request is read instead, and its thing
-        // is used when the title is that thing with something in front (Pixel 5, 8 Dec: the
-        // item was kept as "Add water the test plants").
-        const asked = parseReminderRequest(question, now)?.title;
-        const given = str(a.title);
-        const thing =
-          parseReminderRequest(given, now)?.title ??
-          (asked && given.length > asked.length && given.toLowerCase().endsWith(asked.toLowerCase())
-            ? asked
-            : given);
+        // cloud bench, 29 Nov), or the thing with the request's own command in front: the
+        // reminder reader takes the thing out (reminders-logic.ts thingsToAdd, as the card showed).
+        const things = thingsToAdd(str(a.title), question, now);
+        const thing = things.join(', ');
         // "Add eggs to my shopping list": kept in the to-do list with the list's mark, so asking
         // what is on the shopping list finds it.
         const list = namedList(question) ?? namedList(str(a.title));
-        const things = addedThings(thing, question, now);
         // Several things ("apples, bread and cheese"): each its own item (only the last was kept
         // before, phone vc13).
         if (things.length > 1)
@@ -1080,15 +1158,18 @@ async function toolOutcome(
       if (ctx.routine) return null;
       return {
         kind: 'plan',
-        plan: await lazy
-          .routines()
-          .routineTool(
-            { do: str(a.do) || 'add', when: str(a.when), instruction: str(a.instruction) },
-            question,
-            ctx.ask ?? defaultAsk,
-            now,
-            !!ctx.offRecord,
-          ),
+        plan: await lazy.routines().routineTool(
+          {
+            do: str(a.do) || 'add',
+            when: str(a.when),
+            instruction: str(a.instruction),
+            ...(str(a.until) ? { until: str(a.until) } : {}),
+          },
+          question,
+          ctx.ask ?? defaultAsk,
+          now,
+          !!ctx.offRecord,
+        ),
       };
     case 'ride':
       return extra({
@@ -1103,7 +1184,11 @@ async function toolOutcome(
     case 'open_app':
       return control({ type: 'openApp', name: str(a.name) });
     case 'phone_setting':
-      return control(settingControl(a, question, now));
+      return control(
+        ctx.routine
+          ? settingControl(a, question, now)
+          : await settingControlAsked(a, question, now, ctx.ask ?? defaultAsk),
+      );
     case 'phone_info': {
       const day = str(a.day);
       const what = str(a.what);
@@ -1457,6 +1542,13 @@ async function toolOutcome(
         question,
       );
     }
+    case 'places': {
+      // OpenStreetMap (osm-places.ts); when it can't answer, the usual online lookup does.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const op = require('./osm-places') as typeof import('./osm-places');
+      const r = await op.findPlaces(a, question, now);
+      return 'lookup' in r ? { kind: 'answer', lookup: true } : live(r, question);
+    }
     case 'remember':
       // Forgetting: only after a card that says what (forget-tool.ts), never just said.
       if (a.do === 'forget') {
@@ -1615,7 +1707,11 @@ export function settingControl(
   // "… until noon", "… for two hours": where the change ends is read from the words (not a tool
   // argument: the sorter prompt is at its budget). Do Not Disturb and the ringer end by
   // themselves (phone-controls.ts); the other switches say they cannot, and offer a reminder.
-  const end = settingEnd(question, now);
+  return withSettingEnd(c, settingEnd(question, now), now);
+}
+
+/** [c] with its end, for the settings that can carry one and a change that is not back to normal. */
+function withSettingEnd(c: Control, end: number | null, now: Date): Control {
   if (!end || end <= now.getTime()) return c;
   if (c.type === 'dnd') return c.on ? { ...c, until: end } : c;
   if (c.type === 'ringer') return c.mode === 'ring' ? c : { ...c, until: end };
@@ -1628,6 +1724,41 @@ export function settingControl(
   )
     return { ...c, until: end };
   return c;
+}
+
+/** Whether [c] is a change that may carry an end and has none yet. */
+const mayEnd = (c: Control): boolean =>
+  !('until' in c && c.until) &&
+  ((c.type === 'dnd' && c.on) ||
+    (c.type === 'ringer' && c.mode !== 'ring') ||
+    c.type === 'torch' ||
+    c.type === 'rotation' ||
+    c.type === 'bluetooth' ||
+    c.type === 'panel' ||
+    c.type === 'brightness');
+
+/** The last request whose end the model was asked for: the card and the run read it once. */
+let askedEnd: { key: string; end: Promise<number | null> } | null = null;
+
+/**
+ * [settingControl], and for a request whose end the patterns did not read (they know English
+ * wording), the end the model reads in it, in any language (setting-end.ts settingEndAsked):
+ * "Nicht stören bis 8 Uhr" ends at 8 as "Do Not Disturb until 8" does. Asked nothing when the
+ * change carries no end, the end is already read, or the request has no digit and no word for a
+ * time; asked once a request, however often the control is built for it.
+ */
+export async function settingControlAsked(
+  a: Record<string, unknown>,
+  question: string,
+  now: Date,
+  ask: (prompt: string, system: string, maxTokens: number) => Promise<string>,
+): Promise<Control> {
+  const c = settingControl(a, question, now);
+  if (!mayEnd(c)) return c;
+  const key = `${question}\n${Math.floor(now.getTime() / 60_000)}`;
+  if (askedEnd?.key !== key)
+    askedEnd = { key, end: settingEndRead(question, now, ask).catch(() => null) };
+  return withSettingEnd(c, await askedEnd.end, now);
 }
 
 function settingControlNow(a: Record<string, unknown>, question = '', now = new Date()): Control {
@@ -1726,6 +1857,10 @@ export function fillTool(
     contacts: async (n) => (await findContacts(n).catch(() => [])).length,
   });
 }
+
+/** Whether [name] is one of the phone's contacts (none when contacts cannot be read). */
+export const isContact = async (name: string): Promise<boolean> =>
+  (await findContacts(name).catch(() => [])).length > 0;
 
 /**
  * Time words the rules can't read ("over Christmas", "the fortnight before last"): the model

@@ -1,3 +1,5 @@
+import { AppState } from 'react-native';
+
 import SidekickNative from '../../modules/sidekick-native';
 
 /**
@@ -51,11 +53,13 @@ export type BackgroundKind =
 
 /**
  * Kinds of pass that only build memory nobody is waiting for (facts and their checks, follow-up
- * suggestions, saved photos' descriptions): they run only while the phone charges (llm.ts
- * askLlmInBackground), never on the battery. On a Pixel 5 a facts pass whose check was held back
- * read the same lines again every ~35 s while the app sat idle (336 tokens, 5.8 s each, phone
- * 15 Dec), and a request that came meanwhile waited for it. Their lines and photos keep their
- * "not yet read" markers, so nothing is lost: the work is done on the next charge.
+ * suggestions, saved photos' descriptions): they run only while the phone charges and Sidekick is
+ * not on the screen ([memoryWorkAllowed], llm.ts askLlmInBackground), never on the battery and
+ * never while the app sits open. On a Pixel 5 a facts pass whose check was held back read the
+ * same lines again every ~35 s while the app sat idle (336 tokens, 5.8 s each, phone 15 Dec), and
+ * a request that came meanwhile waited for it; on the charger with the app open, ten idle minutes
+ * still ran four such passes (phone, 21 Dec). Their lines and photos keep their "not yet read"
+ * markers, so nothing is lost: the work is done the next time the phone charges put away.
  */
 export const DEFERRABLE_KINDS: ReadonlySet<BackgroundKind> = new Set<BackgroundKind>([
   'facts',
@@ -63,6 +67,25 @@ export const DEFERRABLE_KINDS: ReadonlySet<BackgroundKind> = new Set<BackgroundK
   'followups',
   'photos',
 ]);
+
+/**
+ * Sidekick's screen is in front (the app is open on the phone's screen). False where it can't be
+ * told: work that waits for the app to be put away then waits for the charger alone.
+ */
+export function appInFront(): boolean {
+  try {
+    return AppState.currentState === 'active';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether memory work nobody waits for ([DEFERRABLE_KINDS], the chat's idle summary) may use the
+ * model now: on the charger, with the app not in front. With the app open and no request, no
+ * model pass runs at all.
+ */
+export const memoryWorkAllowed = (charging: boolean): boolean => charging && !appInFront();
 
 /**
  * Kinds that are a later step of a job already allowed to start (the checks after a facts pass):

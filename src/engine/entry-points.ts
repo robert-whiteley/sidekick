@@ -50,6 +50,12 @@ export type ScreenGrab = {
   cropped?: boolean;
   /** Read by the screen-text service on a spoken ask (not attached to the question yet). */
   fromService?: boolean;
+  /**
+   * The screen under the assist key was Sidekick's own (its chat): not attached to the question.
+   * A question said over the chat went out as "about your screen" with a picture of the chat
+   * (Pixel 5, 21 Dec).
+   */
+  own?: boolean;
 };
 
 /** Native key (SharedPreferences "sidekick") with the latest screen grab as JSON. */
@@ -121,7 +127,7 @@ export function parseScreenGrab(json: string | null, now = Date.now()): ScreenGr
   const shot = typeof o.shot === 'string' && isAssistShot(o.shot) ? o.shot : null;
   const text = typeof o.text === 'string' ? o.text : '';
   if (!shot && !text.trim()) return null;
-  return { shot, text, at };
+  return { shot, text, at, ...(o.own === true ? { own: true } : {}) };
 }
 
 /** Short note stored with a saved screenshot so it can be found by searching memory. */

@@ -69,8 +69,8 @@ const table: Record<string, string> = {
   Contacts: 'Contatti',
   'Contacts permission': 'Autorizzazione contatti',
   'Contacts: Answer about birthdays': 'Contatti: Rispondi sui compleanni',
-  'Contacts: Change and delete contacts (you confirm each one)':
-    'Contatti: Modifica ed elimina contatti (confermi ognuno)',
+  'Contacts: Save, change and delete contacts (you confirm each one)':
+    'Contatti: Salva, modifica ed elimina contatti (confermi ognuno)',
   'Contacts: Look up contacts': 'Contatti: Cerca contatti',
   'Conversation notes': 'Note di conversazione',
   'Delete everything': 'Elimina tutto',
@@ -1417,8 +1417,8 @@ const table: Record<string, string> = {
     'Microfono della fotocamera, delle cuffie o del telefono.',
   'Captions need a newer version of the app.':
     'I sottotitoli richiedono una versione più recente dell’app.',
-  'Change and delete contacts (you confirm each one)':
-    'Modifica ed elimina contatti (confermi ciascuno)',
+  'Save, change and delete contacts (you confirm each one)':
+    'Salva, modifica ed elimina contatti (confermi ciascuno)',
   'Contacts permission (asked the first time)':
     'Permesso per i contatti (richiesto la prima volta)',
   'Control playback': 'Controlla la riproduzione',
@@ -1744,6 +1744,7 @@ const table: Record<string, string> = {
   'Search the web': 'Cerca sul web',
   'Ask Sidekick about this page': 'Chiedi a Sidekick di questa pagina',
   'Tap a result and I will read it for you.': 'Tocca un risultato e lo leggerò per te.',
+  'Reading this page for your question…': 'Sto leggendo questa pagina per la tua domanda…',
   'This page asks for a check. Go back and open another result.':
     'Questa pagina chiede una verifica. Torna indietro e apri un altro risultato.',
   'Your question about this page': 'La tua domanda su questa pagina',
@@ -1759,6 +1760,25 @@ const table: Record<string, string> = {
   Reload: 'Ricarica',
   Loading: 'Caricamento',
   'Open in your browser': 'Apri nel tuo browser',
+  'Working hours': 'Orario di lavoro',
+  'Working hours start': 'Inizio orario di lavoro',
+  'Working hours end': 'Fine orario di lavoro',
+  'Free time in your calendar is looked for within these hours on weekdays.':
+    'Il tempo libero nel calendario viene cercato in questo orario nei giorni feriali.',
+  'When your working day starts (24-hour time).':
+    'Quando inizia la tua giornata di lavoro (formato 24 ore).',
+  'When your working day ends (24-hour time).':
+    'Quando finisce la tua giornata di lavoro (formato 24 ore).',
+  'Call from {name}': 'Chiamata da {name}',
+  'Someone is calling': 'Qualcuno sta chiamando',
+  'Say who’s calling': 'Dire chi chiama',
+  'Says the caller’s name aloud when the phone rings, never during another call.':
+    'Dice ad alta voce il nome di chi chiama quando il telefono squilla, mai durante un’altra chiamata.',
+  'Picture credit: {credit}. Opens its page': 'Crediti dell’immagine: {credit}. Apre la sua pagina',
+  'Picture: {title}': 'Immagine: {title}',
+  'Pictures in answers': 'Immagini nelle risposte',
+  'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
+    'Mostra l’immagine dell’articolo di Wikipedia usato da una risposta, con autore e licenza (ricerca online attiva; disattivato risparmia dati).',
 };
 
 export default table;

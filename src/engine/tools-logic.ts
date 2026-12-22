@@ -13,14 +13,30 @@
 
 import { ATTACH_CHOICES } from '@/integrations/share-logic';
 import { isWholeInstruction, WHOLE_TEXT_ERROR } from '@/integrations/translate';
-import { isStandInSubject, STAND_IN_ERROR, timeUnread, WHEN_ERROR } from './clarify-logic';
+import {
+  isStandInSubject,
+  STAND_IN_ERROR,
+  timeUnread,
+  UNTIL_ERROR,
+  untilUnread,
+  WHEN_ERROR,
+  withoutUnsaidRepeat,
+} from './clarify-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
-import { namesSeveralDays, parseWhen, splitWhen, timeRuns } from '@/memory/followup-logic';
+import { thingsToAdd } from '@/integrations/reminders-logic';
+import {
+  namesSeveralDays,
+  parseReminderRequest,
+  parseWhen,
+  splitWhen,
+  timeRuns,
+} from '@/memory/followup-logic';
 import { parseTimeRangeRules } from '@/memory/time-range';
 import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
 import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-logic';
 import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
+import { PLACE_KINDS } from '@/web/places-logic';
 
 import { MEASURES } from '@/memory/ambient-logic';
 import { defaultEarlier } from '@/memory/recall-logic';
@@ -29,7 +45,17 @@ import type { ToolRisk } from './approval-logic';
 import { STATUS_PARTS } from './app-status-logic';
 import { DEVICE_TOOLS } from './device-tools-logic';
 import { budgetText, FILL_BUDGET_CHARS, isLongInput } from './long-input';
-import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS, settingById } from './settings-registry';
+import { alarmTimeParts, HALVES, withAlarmHalf } from './clock-half-logic';
+import { DRAFT_DAY_FORM, draftClock, draftDay } from './readback-logic';
+import {
+  plainWords,
+  SETTING_GROUPS,
+  SETTING_IDS,
+  SETTING_OPS,
+  settingById,
+  settingsNamedIn,
+} from './settings-registry';
+import { namesInEveryLanguage } from '@/i18n/names';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
 
@@ -75,7 +101,34 @@ export type ToolSpec = {
    * more cases (496 against 504 of 580, 15 Dec); the other tools together gained.
    */
   requestFirst?: boolean;
+  /**
+   * The argument pass shows no Now line: every argument is as said, and a span from now is an
+   * argument of its own that code adds to the clock. With Now beside it, the alarm's pass wrote
+   * the hour it was ("ten past six" said at 16:20 came back 16:06), the minute it was ("for 6:30"
+   * at 10:00 came back 10:00) and today as a repeat day (fill bench, 22 Dec).
+   */
+  clockFree?: boolean;
+  /**
+   * The tool that acts when the request names no one for this tool (its argument pass declines,
+   * or leaves the required argument out): a call with nobody named is a call back to whoever
+   * called last. A request to ring back whoever rang was sorted to call, whose pass declined with
+   * no person, and fell to an answer that asked who, or said the call would be made (expect bench,
+   * every run from 15 to 20 Dec). The sibling's own card names who it acts on before it acts.
+   */
+  noTarget?: string;
 };
+
+/**
+ * What a send tool can't do: judge a message the person got. A pasted email asked about ("is this
+ * real?") was sorted to a send tool and declined as one the owner meant to send (comparison run
+ * 21 Dec, T28); the pick check reads this beside the tool's line and says C, and the request is
+ * answered in words, the model's own judgement. Writing to someone to ask them is still the tool's
+ * (an earlier wording took "email them and ask whether it was really them" for the judgement).
+ */
+const NOT_A_CHECK = {
+  cannot:
+    'judge a message, email, call or link I got (is it real, safe or a scam); writing to someone to ask them is what it does',
+} as const;
 
 const s = (desc?: string, required = false): ArgSpec => ({ type: 'string', desc, required });
 const req = (desc?: string): ArgSpec => s(desc, true);
@@ -99,6 +152,15 @@ const num = (min: number, max: number, required = false, desc?: string): ArgSpec
   desc,
 });
 const when = (desc: string): ArgSpec => ({ type: 'datetime', desc });
+
+/** The parts of a day a free-time question can name, and the hours each stands for. */
+export const DAY_PARTS = ['morning', 'afternoon', 'evening'] as const;
+export type DayPart = (typeof DAY_PARTS)[number];
+const DAY_PART_HOURS: Record<DayPart, { after?: string; before?: string }> = {
+  morning: { before: '12:00' },
+  afternoon: { after: '12:00', before: '18:00' },
+  evening: { after: '17:00' },
+};
 
 /** The note tool's choices (notes-tool.ts). */
 export const NOTE_DOS = ['new', 'find', 'append', 'change', 'delete', 'keep'] as const;
@@ -450,6 +512,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'message',
     desc: 'send someone a text/WhatsApp/Telegram/Signal message',
+    limits: NOT_A_CHECK,
     kind: 'action',
     args: {
       to: req('who gets it: one person, not the contact whose number is sent'),
@@ -463,6 +526,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'email',
     desc: 'send an email',
+    limits: NOT_A_CHECK,
     kind: 'action',
     args: {
       to: req('person or address'),
@@ -480,12 +544,40 @@ export const TOOLS: ToolSpec[] = [
     desc: 'ring someone on the phone (a phone call)',
     kind: 'action',
     args: { to: req('person or number') },
+    noTarget: 'call_back',
   },
   {
     name: 'draft',
-    desc: 'send or cancel the message/email draft waiting in the chat',
+    desc: 'send, cancel or change the draft waiting in the chat: its person, subject, words, day, time or place',
     kind: 'action',
-    args: { do: oneOf(['send', 'cancel'], true) },
+    // change (actions.ts changeOpenDraft): only the parts said; day and time apart, so "make it
+    // 4pm" keeps the day.
+    args: {
+      do: oneOf(
+        ['send', 'cancel', 'change'],
+        true,
+        'send only to send it as it is; change when the request gives the draft a new person, subject, words, day, time, name or place, also when it says to send it to someone else or at another time',
+      ),
+      to: s('with change: the new person, if said'),
+      subject: s('with change: the new email subject, if said'),
+      text: s('with change: the new words of the message, written as me, if said'),
+      // The day and the time as values the model fills from words of any language, read by code
+      // with no time words (readback-logic.ts draftDay, draftClock). As words ("morgen früh",
+      // "dix-huit heures") they went to the English time reader, which read none of them. The hour
+      // and minute asked apart, as the alarm's are, lost the minutes of "half past four" beside
+      // the draft's own time (fill bench, 22 Dec); one clock in digits keeps them.
+      day: s(`with change: the new day, if a day is said: ${DRAFT_DAY_FORM}`),
+      time: s(
+        'with change: the new time of day, if one is said, as a clock in digits, H:MM: half past four is 4:30',
+      ),
+      ampm: oneOf(
+        [...HALVES],
+        false,
+        'with a time: only when the request says or means a half of the day: am (morning) or pm (afternoon, evening, night)',
+      ),
+      title: s('with change: the event’s new name, if said'),
+      place: s('with change: the event’s new place, if said'),
+    },
   },
   {
     // Acts only while a confirmation card waits, said in the request (decide-logic.ts
@@ -506,6 +598,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'reply_message',
     desc: 'reply to a chat message I got (just read out, or from someone), not reading or rewriting',
+    limits: NOT_A_CHECK,
     kind: 'action',
     args: { text: req('reply, written as me'), to: s('person, if said') },
   },
@@ -544,6 +637,26 @@ export const TOOLS: ToolSpec[] = [
         type: 'boolean',
         desc: 'true to prepare me for a meeting: what it is and what I have saved about it; left out to just list events',
       },
+      // "When am I free?" (actions.ts readFreeTime): the gaps, worked out in code. Asked as a
+      // choice of two, and the part of the day as a choice of three: as a flag to switch on
+      // (`free`) with the part's hours to write (`after`, `before`), the flag was left out for
+      // half of the questions not in English and the hours for all of them (fill bench, 21 and
+      // 22 Dec). Code turns the choices into free, after and before (freeAsk), which the handler
+      // and the benches read.
+      want: oneOf(
+        ['events', 'free'],
+        true,
+        'free when I ask when I am free or have time, or for free or open time, a gap or a window; events to say what is on',
+      ),
+      minutes: num(
+        5,
+        720,
+        false,
+        'with free: the length of free time wanted, in minutes, whenever a length is said: an hour is 60, half an hour 30',
+      ),
+      part: oneOf([...DAY_PARTS], false, 'with free: the part of the day, only if one is said'),
+      after: s('with free: the earliest clock time, like 13:00, only if one is said'),
+      before: s('with free: the latest clock time, like 17:00, only if one is said'),
     },
   },
   {
@@ -563,7 +676,12 @@ export const TOOLS: ToolSpec[] = [
     desc: 'change one of my calendar events: move it to a new time, rename it, or change its place',
     kind: 'action',
     args: {
-      event: req('the event’s name as said, without words like event or meeting'),
+      // Optional: a move that names no event ("move it to Friday") is filled with none and asked
+      // which one (clarify-logic.ts guessedTarget); required, the request's own words were written
+      // as the event (blind round 14 Dec, f-002, open after #598).
+      event: s(
+        'the event’s own name as said, without words like event or meeting; empty when it names none',
+      ),
       to: s('the new time words, if it moves'),
       title: s('its new name, only if renamed'),
       place: s('its new place, only if that changes'),
@@ -630,6 +748,7 @@ export const TOOLS: ToolSpec[] = [
       what: req('what to do'),
       when: s('time words, or empty for a to-do'),
       repeat: oneOf(['daily', 'weekdays', 'weekly', 'monthly', 'yearly'], false, 'if it repeats'),
+      until: s('when it stops repeating, if said'),
     },
   },
   {
@@ -663,27 +782,59 @@ export const TOOLS: ToolSpec[] = [
     // delete them" after the line cost 3 of the 202 (30 Nov). Setting one up and deleting wait
     // for a card (routines-tool.ts).
     desc: 'my routines: you carry out an instruction for me later, again and again, or when something arrives or happens (e.g. tell me the weather every morning, a summary at 6, read out messages from someone, when a notification arrives, when I get somewhere), or show or delete them',
+    // Phone, 21 Dec: putting off notifications for an hour was sorted here, and the tool asked
+    // when and what. What is already there (an alarm, a reminder, notifications) is snoozed or
+    // cleared by its own tool: the check's C sorts the request again without this one.
+    limits: {
+      cannot:
+        'snooze, clear or stop an alarm, a reminder or notifications that are already there (it only sets up instructions for later)',
+    },
     kind: 'action',
     args: {
       do: oneOf(['add', 'show', 'delete'], true),
       when: s(
-        'to add: e.g. in 10 minutes, at 5pm, every day at 6pm, whenever Sam messages me, when a notification about my parcel arrives, when I get home',
+        'to add: e.g. in 10 minutes, at 5pm, every day at 6pm, on the 1st of every month at 9am, whenever Sam messages me, when a notification about my parcel arrives, when I get home (when it stops goes in until)',
       ),
       instruction: s('to add: what to do then; to delete: which routine'),
+      until: s('to add: when it stops repeating, if said'),
     },
   },
   {
     name: 'alarm',
+    clockFree: true,
     // Wake me up, ring at a time, once or repeating: reminders took these (h2h D06, G14, G15); "my next alarm" was looked up in the calendar (D10).
     desc: 'an alarm clock that rings at a time (wake me up); also turn one off, snooze it, show alarms or the next',
     kind: 'action',
     args: {
-      time: s('HH:MM, 24-hour'),
+      // The hour, the minute and the half of the day apart, put together by code
+      // (clock-half-logic.ts): asked for a 24-hour time, the model did the am/pm itself, and an
+      // early wake-up came back as 17:30 (phone comparison, 21 Dec, T01); asked for "H:MM" with
+      // the prompt's clock beside it, "ten past six" came back 16:06 (the hour of Now).
+      hour: num(
+        0,
+        23,
+        false,
+        'the hour as said: 1-12, or 0-23 when said as a 24-hour time; a time said as minutes before an hour is the hour before',
+      ),
+      minute: num(
+        0,
+        59,
+        false,
+        'minutes past that hour: twenty to nine is hour 8, minute 40; half nine, where it means half an hour before nine, is hour 8, minute 30',
+      ),
+      ampm: oneOf(
+        [...HALVES],
+        false,
+        'only when the request says or means a half of the day: am (morning, waking up) or pm (afternoon, evening, night)',
+      ),
+      in_minutes: num(1, 1440, false, 'only when said as a span from now: in 2 hours = 120'),
       label: s(),
-      days: s('to repeat on days: e.g. weekdays, every day, Mon and Wed'),
+      // Only for a repeat: a one-off said for tomorrow came back with the example's days ("Mon and
+      // Wed") or today's (fill bench, 22 Dec), and rang every week.
+      days: s('only for an alarm that repeats: the days it repeats on, e.g. weekdays or every day'),
       do: {
         ...oneOf(['set', 'cancel', 'snooze', 'show', 'next']),
-        desc: 'set needs a time the request says; cancel turns an alarm off; show opens my alarms; next says when the next one rings (a question about my alarms)',
+        desc: 'set needs a time the request says, also to move an alarm to a new time; cancel turns an alarm off; show opens my alarms; next says when the next one rings (a question about my alarms)',
       },
     },
   },
@@ -832,6 +983,14 @@ export const TOOLS: ToolSpec[] = [
       'do not disturb, brightness, auto-rotate, screen timeout, Bluetooth or Wi-Fi on or off; or a ' +
       'page of the phone’s own settings (airplane mode, hotspot, battery saver, location, ' +
       'display, text size, sound; not the camera or listening)',
+    // Phone, 21 Dec: putting one app's notifications off for half an hour was sorted here (the
+    // notifications page of the phone's settings) and an Allow card to open that page came up.
+    // The check's C sends it back to the sorter for its next word (decide.ts); on the runner the
+    // sorter still says routine for such requests (decide bench p1221b-quiet-*, open).
+    limits: {
+      cannot:
+        'snooze or clear notifications that came in, or quiet one app for a while (it only switches a setting or opens a settings page)',
+    },
     kind: 'action',
     args: {
       setting: oneOf(
@@ -1091,7 +1250,12 @@ export const TOOLS: ToolSpec[] = [
       about: s('what to find'),
       since: when('for a summary: from when, only if a time is said (this morning, since Monday)'),
       do: oneOf(['summary', 'clear', 'snooze']),
-      from: s('app or person; left out for all'),
+      // With "app or person; left out for all" the app named was left out and all were snoozed
+      // (fill bench, 22 Dec: three of three in English, Dutch and Italian; two of three so). A
+      // choice between all and one beside it lost two counted cases and was dropped.
+      from: s(
+        'the app or person whose notifications, whenever one is named in the request; left out only for all of them',
+      ),
       minutes: num(1, 1440),
     },
   },
@@ -1208,6 +1372,22 @@ export const TOOLS: ToolSpec[] = [
     args: {
       what: oneOf(['weather', 'earthquakes'], true),
       place: s('a town, only if one is named'),
+    },
+  },
+  {
+    // Online lookup only, and only when asked: OpenStreetMap through a public Overpass server
+    // (osm-places.ts, ADR 19). The kind is one of OpenStreetMap's own tag values, chosen by the
+    // model in any language; a place's own name is searched as written on the map.
+    name: 'places',
+    desc: 'a shop, pharmacy, museum or other place near me or in a town, and its opening hours',
+    kind: 'info',
+    args: {
+      kind: oneOf(Object.keys(PLACE_KINDS), false, 'the kind of place, if one fits'),
+      name: s("the place's own name, only if one is said"),
+      near: s('a town, only if one is named'),
+      when: when(
+        'the day and time asked about (a weekday: the next one), only if said; empty: now',
+      ),
     },
   },
   {
@@ -1440,6 +1620,8 @@ export const toolByName = (name: string) => TOOLS.find((t) => t.name === name);
  * message), so nothing that acts at once on the phone is allowed — only answers and draft cards.
  */
 export const NOT_IN_ROUTINES = new Set([
+  // The reading in parts the chat is doing now (reading-now.ts).
+  'reading',
   'edit_photo',
   'lens_search',
   'make_picture',
@@ -1571,6 +1753,10 @@ export const TO_USER = 'to is the user';
 
 export type ToolCall = { tool: string; args: Record<string, unknown> };
 
+/** The argument pass's clock line: none for a tool whose arguments are all as said ([ToolSpec.clockFree]). */
+const nowLine = (tool: ToolSpec, now: Date) =>
+  tool.clockFree ? '' : `Now: ${now.toDateString()} ${localIso(now).slice(11)}.\n`;
+
 /**
  * Arguments for the one tool the model already chose (decide-logic.ts): only the tool's own
  * line, so its argument values can't be mistaken for tool names. It may still decline.
@@ -1583,8 +1769,7 @@ export function fillPrompt(
   recent = '',
 ): string {
   const tool = narrowedSpec(fullTool, question);
-  return `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
-${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
+  return `${nowLine(fullTool, now)}${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
 Tool: ${catalogText([tool])}
 
 Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say.${previous ? ' When the request says "that" or "it", take what it means from the exchange said just before (its subject, or its wording as the message text) and write that out.' : ''} If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
@@ -1614,8 +1799,7 @@ export function fillAsk(
     };
   return {
     system: fillSystem(fullTool),
-    prompt: `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
-${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
+    prompt: `${nowLine(fullTool, now)}${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
 
 ${fillRule(fullTool, !!previous)}`,
     kept: true,
@@ -1648,24 +1832,60 @@ export const LONG_FILL_NOTE =
 export const LONG_VALUES = 24;
 export const KEEP_VALUES = 20;
 
-/** The words of a text, lower case, three letters or more, cut to their first five letters (so "settings" meets "setting"). */
+/**
+ * Writing that puts no spaces between words. A request in it is never cut by words: cut by pairs
+ * of characters, the list lost the setting asked for (settings-fill bench, 22 Dec: a Japanese
+ * "erase everything saved" got a list with no Delete everything), and the whole list is read right.
+ */
+const UNSPACED = /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+
+/**
+ * The words of a text in any script, accents and case apart, three letters or more, cut to their
+ * first five letters (so "settings" meets "setting").
+ */
 const stems = (t: string) => [
-  ...new Set((t.toLowerCase().match(/[a-z]{3,}/g) ?? []).map((w) => w.slice(0, 5))),
+  ...new Set((plainWords(t).match(/\p{L}{3,}/gu) ?? []).map((w) => [...w].slice(0, 5).join(''))),
 ];
+
+/**
+ * How near the nearest setting must be for the list to be cut: it shares with the request a word
+ * that at most two settings have, or several words that few have (each word counts one over the
+ * number of settings that have it). The settings are described in English and named in each of
+ * the app's languages; a request in another language that does not use those names shares only
+ * everyday words with them ("the", "der", "de"), which many settings have, and a list cut by such
+ * words left the right setting out (settings-fill bench, 22 Dec: a Dutch "stille uren" met the
+ * camera "stills"). Below this the whole list is shown and the model chooses from all of it.
+ */
+export const NARROW_SCORE = 0.5;
+
+/**
+ * The value a cut list ends with: the setting asked for is none of those shown. Never part of a
+ * tool's schema, so choosing it is asking for the whole list (the retry).
+ */
+export const NOT_LISTED = 'not_in_this_list';
+
+/** A setting's own text for [narrowedSpec]: its id, its name in every language, its description. */
+const settingWords = (id: string) => {
+  const d = settingById(id);
+  return `${id.replace(/_/g, ' ')} ${d ? namesInEveryLanguage(d.name).join(' ') : ''} ${d?.desc ?? ''}`;
+};
 
 /**
  * The first fill prompt of a tool whose argument has a very long list of allowed values (help and
  * app_setting list about 180 setting ids: 3,500 characters, 14 s or more of prompt to read on a
  * Pixel 5, the biggest stage of a settings request) carries only the [KEEP_VALUES] values nearest
- * the request, chosen by code from each value's id, name and description (rarer words count more),
- * plus every value that is not a setting id (the groups, "all", the help parts). Nothing is
- * narrowed when no value shares a word with the request. The schema that checks the reply still
- * holds the whole list, and the retry after a refused reply shows all of it, so a value left out
- * of the first prompt is still accepted and is reached by the retry.
+ * the request, chosen by code from each value's own text: its id, its name as Settings shows it
+ * in each of the app's languages (the locale tables) and its description, as words of any script
+ * (rarer words count more), plus every value that is not a setting id (the groups, "all", the
+ * help parts). Nothing of the request is matched against a word list here: only against the
+ * app's own text. Nothing is narrowed when no setting is near enough ([NARROW_SCORE]): the request
+ * is then in words the settings are not described in, and the model chooses from the whole list. The schema that checks the reply still holds the whole list, and
+ * the retry after a refused reply shows all of it, so a value left out of the first prompt is
+ * still accepted and is reached by the retry.
  */
 export function narrowedSpec(spec: ToolSpec, question: string): ToolSpec {
   const asked = stems(question);
-  if (!asked.length) return spec;
+  if (!asked.length || UNSPACED.test(question)) return spec;
   let changed = false;
   const args: Record<string, ArgSpec> = {};
   for (const [name, a] of Object.entries(spec.args)) {
@@ -1675,22 +1895,29 @@ export function narrowedSpec(spec: ToolSpec, question: string): ToolSpec {
       continue;
     }
     const ids = new Set(SETTING_IDS);
-    const text = values.map((v) => {
-      const d = ids.has(v) ? settingById(v) : undefined;
-      return stems(`${v.replace(/_/g, ' ')} ${d?.name ?? ''} ${d?.desc ?? ''}`);
-    });
+    const text = values.map((v) => stems(ids.has(v) ? settingWords(v) : v.replace(/_/g, ' ')));
     const df = new Map<string, number>();
     for (const t of text) for (const w of t) df.set(w, (df.get(w) ?? 0) + 1);
     const score = text.map((t) =>
       asked.reduce((n, w) => (t.includes(w) ? n + 1 / (df.get(w) ?? 1) : n), 0),
     );
-    if (Math.max(...values.map((v, i) => (ids.has(v) ? score[i] : 0))) <= 0) {
+    if (Math.max(...values.map((v, i) => (ids.has(v) ? score[i] : 0))) < NARROW_SCORE) {
       args[name] = a;
       continue;
     }
     const idIdx = values.map((_, i) => i).filter((i) => ids.has(values[i]));
     const top = new Set(idIdx.sort((x, y) => score[y] - score[x] || x - y).slice(0, KEEP_VALUES));
-    args[name] = { ...a, values: values.filter((v, i) => !ids.has(v) || top.has(i)) };
+    // A setting the request names whole as Settings shows it, in any of the app's languages,
+    // stays in the list whatever its score (settings-fill bench, 22 Dec: a Dutch "stille uren",
+    // Quiet hours, was filled as the camera stills' keep period).
+    const named = new Set(settingsNamedIn(question));
+    // The cut is by words, and a request may describe a setting in none of its own words (or in
+    // another language's): the list says it is not all there is. [NOT_LISTED] is no value of the
+    // tool, so a reply that takes it is refused by the schema and the retry shows every setting.
+    args[name] = {
+      ...a,
+      values: [...values.filter((v, i) => !ids.has(v) || top.has(i) || named.has(v)), NOT_LISTED],
+    };
     changed = true;
   }
   return changed ? { ...spec, args } : spec;
@@ -1730,8 +1957,7 @@ export function fillRetryPrompt(
     ([n, a]) =>
       `- ${argLine(n, a).replace(/^(\w+)\?/, '$1')}, ${a.required ? 'required' : 'optional'}`,
   );
-  return `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
-${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
+  return `${nowLine(tool, now)}${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
 Tool ${tool.name}, to ${tool.desc}.
 Arguments:
 ${args.join('\n') || '(none)'}
@@ -1792,12 +2018,19 @@ export function withFirstArgs(
   retry: Record<string, unknown> | undefined,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+  // A clock-free tool's time (the alarm's hour, minute, half or span) is one value: the retry's,
+  // already put together as `time`, is taken apart and wins whole, never mixed with the first
+  // reply's half ("7:00" again with the first reply's pm would ring at 19:00).
+  if (spec.clockFree && retry) retry = alarmTimeParts(retry, spec.args.do?.values ?? []);
+  const timeOfRetry = spec.clockFree && CLOCK_PARTS.some((k) => retry?.[k] !== undefined);
   for (const k of Object.keys(spec.args)) {
-    const v = retry?.[k] ?? first?.[k];
+    const v = timeOfRetry && CLOCK_PARTS.includes(k) ? retry?.[k] : (retry?.[k] ?? first?.[k]);
     if (v !== undefined) out[k] = v;
   }
   return out;
 }
+
+const CLOCK_PARTS = ['hour', 'minute', 'ampm', 'in_minutes'];
 
 /**
  * A one-key example of the reply's shape, from the tool's first argument. Without it the model
@@ -1834,6 +2067,23 @@ export function requiredExample(tool: ToolSpec): string {
 }
 
 /**
+ * An app_setting delete of everything that carries its own stretch of time (minutes, or from and
+ * to) is the stretch-of-time delete: the narrower of the two the call says. What the request
+ * itself asks is read by the model once more, in any language (setting-fill-logic.ts).
+ */
+export function settingSpanArgs(args: Record<string, unknown>): Record<string, unknown> {
+  const whole =
+    typeof args.setting === 'string' && settingById(args.setting)?.whole === true
+      ? true
+      : args.setting === 'all' && args.do === 'remove';
+  if (whole && (args.minutes != null || args.from != null || args.to != null)) {
+    const { do: _do, ...rest } = args;
+    return { ...rest, setting: 'delete_range' };
+  }
+  return args;
+}
+
+/**
  * A checked call with what the model left out filled in by code, so a call is never refused (and
  * a whole second argument pass run) for an argument that code can settle: a look's `earlier`
  * (past or now) comes from its other arguments and the question's tense (recall-logic.ts). Used
@@ -1845,12 +2095,38 @@ export function repairArgs(
   args: Record<string, unknown>,
   now?: Date,
 ): Record<string, unknown> {
+  if (tool === 'app_setting') return settingSpanArgs(args);
+  // The hour as said and am or pm apart: the 24-hour time the card and the handler read.
+  if (tool === 'alarm') return withAlarmHalf(args, now);
+  if (tool === 'calendar') return freeAsk(args);
+  if (tool === 'draft') {
+    let out = args;
+    // A half of the day goes with a clock said, never alone ("tomorrow morning" names no time).
+    if (out.ampm !== undefined && !out.time) {
+      const { ampm: _half, ...rest } = out;
+      out = rest;
+    }
+    // A send filled with a new person, subject, day, time, name or place is that change first
+    // (read back for an OK), never a send to someone or at a time the card does not show: "send
+    // it to … instead" comes back as a send with the new person (fill bench, 21 and 22 Dec).
+    // `sent` keeps that it was said as a send: a draft that already says so is sent as it is
+    // (tools.ts). Words filled with a send are no change: the model copies the request into them.
+    if (out.do === 'send') {
+      const { text: _text, ...rest } = out;
+      const parts = ['to', 'subject', 'day', 'time', 'title', 'place'];
+      out = parts.some((k) => typeof rest[k] === 'string' && rest[k])
+        ? { ...rest, do: 'change', sent: true }
+        : rest;
+    }
+    return out;
+  }
   if (tool === 'look' && args.earlier === undefined)
     return { ...args, earlier: defaultEarlier(args, question) };
   // The repeat the request's own words state is the rule, whatever the model wrote (a daily
   // reminder came back weekly, a one-off came back repeating): the readers' rule wins when the
   // request has one; with none stated in words they read, the model's stands.
   if (tool === 'reminder') {
+    args = withoutUnsaidRepeat(withoutAskWords(args, now), question, now ?? new Date());
     const said = parseRepeat(question)?.repeat;
     if (!said) return withSaidWhen(args, question, now);
     const [rule, day] = said.split(':');
@@ -1861,6 +2137,13 @@ export function repairArgs(
     // reminder started on the wrong day).
     if (rule === 'weekly' && day !== undefined) out.when = withWeekday(str(out.when), +day);
     return out;
+  }
+  // A list add: the title as the things it adds, a comma between every two, as the handler reads
+  // them (reminders-logic.ts thingsToAdd), so the card shows each one before the tap.
+  if (tool === 'todo_list' && args.do === 'add' && str(args.title).trim()) {
+    const things = thingsToAdd(str(args.title), question, now ?? new Date());
+    // More than one thing: a line each, so no word in a thing is read as a separator again.
+    return things.length ? { ...args, title: things.join(things.length > 1 ? '\n' : ', ') } : args;
   }
   // A read over a span: the span the request's own words name, when the time reader reads one,
   // is the span, whatever the model wrote ("this week" came back as today alone, so the recap
@@ -1876,6 +2159,24 @@ export function repairArgs(
     }
   }
   return args;
+}
+
+/**
+ * The calendar's free-time question as the handler reads it: `free` from the choice (`want`), and
+ * the hours of the part of the day chosen (`part`) as `after` and `before` where no clock time
+ * was said for that end. The choices themselves are left out. Pure, no words read.
+ */
+export function freeAsk(args: Record<string, unknown>): Record<string, unknown> {
+  const { want, part, ...rest } = args;
+  if (want !== 'free' && rest.free !== true) return rest;
+  const hours = typeof part === 'string' ? DAY_PART_HOURS[part as DayPart] : undefined;
+  const said = (v: unknown) => typeof v === 'string' && !!v.trim();
+  return {
+    ...rest,
+    free: true,
+    ...(hours?.after && !said(rest.after) ? { after: hours.after } : {}),
+    ...(hours?.before && !said(rest.before) ? { before: hours.before } : {}),
+  };
 }
 
 /**
@@ -1896,6 +2197,15 @@ function withSaidWhen(
 ): Record<string, unknown> {
   if (isLongInput(question)) return args;
   const at = now ?? new Date();
+  // An end was written for the repeat ("until June"): its words are the end, never the start, so
+  // the request's time words are read without them. Not found as written in the request, the
+  // model's own split of start and end stands.
+  const end = str(args.until).trim();
+  if (end) {
+    const i = question.toLowerCase().indexOf(end.toLowerCase());
+    if (i < 0) return withoutOwnWhen(args, at);
+    question = `${question.slice(0, i)} ${question.slice(i + end.length)}`;
+  }
   // More than one day named: the words do not say which is the reminder's, so the model's when
   // stands (none: the person is asked, clarify-logic.ts askBeforeCall), with its own time words
   // taken out of the thing (blind round 14 Dec, f-024: a month told as background became the
@@ -1911,6 +2221,23 @@ function withSaidWhen(
     own && !said.allDay && own.at !== said.at ? { ...args, when: whenText } : args,
     at,
   );
+}
+
+/**
+ * A reminder's thing written as the request itself ("remind me to renew the licence"): the thing
+ * the reminder reader finds in it ("Renew the licence"), so the request's words do not stay in the
+ * reminder's text (blind round 14 Dec, f-024, open after #598). Left as written when the reader
+ * finds no request in it.
+ */
+function withoutAskWords(
+  args: Record<string, unknown>,
+  now: Date | undefined,
+): Record<string, unknown> {
+  const what = str(args.what).trim();
+  const own = what ? parseReminderRequest(what, now ?? new Date()) : null;
+  return own?.title && own.title.length >= 3 && own.title.length < what.length
+    ? { ...args, what: own.title }
+    : args;
 }
 
 /**
@@ -1975,6 +2302,9 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 export function unreadWhen(tool: string, args: Record<string, unknown>, question: string) {
   if (isLongInput(question)) return null;
   if ((tool === 'reminder' || tool === 'todo_list') && timeUnread(args.when)) return WHEN_ERROR;
+  // An end the time reader cannot read: asked once more, as for a start, so a repeat is never set
+  // with an end shown on the card that nothing would keep to.
+  if ((tool === 'reminder' || tool === 'routine') && untilUnread(args.until)) return UNTIL_ERROR;
   // The whole instruction as the phrase to translate (translate.ts isWholeInstruction): asked
   // once more for only the phrase; still whole after that, the call goes on as given.
   if (tool === 'translate' && isWholeInstruction(question, args.text)) return WHOLE_TEXT_ERROR;
@@ -2230,6 +2560,21 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     if (typeof c === 'string' && /[\s,;:\d]/.test(c.trim()) && c.trim().length > 8)
       call = { tool: 'save_as', args: { ...call.args, content: 'new' } };
   }
+  // app_setting: the setting written where the operation goes ({"do": "delete_last_hour"}, with
+  // no setting: the first reply of most delete requests in any language, and again after the
+  // retry, so the request was answered as chat; settings-fill bench, 22 Dec). A `do` that is no
+  // operation but one of the settings is the setting.
+  if (call.tool === 'app_setting' && call.args.setting === undefined) {
+    const said = typeof call.args.do === 'string' ? call.args.do.trim().toLowerCase() : '';
+    if (
+      said &&
+      !spec.args.do?.values?.includes(said) &&
+      spec.args.setting?.values?.includes(said)
+    ) {
+      const { do: _do, ...rest } = call.args;
+      call = { tool, args: { ...rest, setting: said } };
+    }
+  }
   // app_setting: a last-hour delete that names its own span (minutes other than 60, or from and
   // to) is the stretch-of-time delete, so the span asked for goes, not the hour (fill bench, 14 Dec:
   // "the last ten minutes" came back as delete_last_hour).
@@ -2243,6 +2588,39 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     const c = call.args.command;
     if (c === 'skip') call = { tool, args: { ...call.args, command: 'forward' } };
     else if (c === 'previous') call = { tool, args: { ...call.args, command: 'back' } };
+  }
+  // alarm: a time written whole although the hour and minute are asked apart (clock-half-logic.ts).
+  if (call.tool === 'alarm')
+    call = { tool, args: alarmTimeParts(call.args, spec.args.do?.values ?? []) };
+  // calendar: the choice between events and free time is asked for as required, so the model
+  // writes it for a free-time question; left out, it is the events (the tool's first use), not a
+  // reason to ask again.
+  if (call.tool === 'calendar' && (call.args.want == null || call.args.want === ''))
+    call = { tool, args: { ...call.args, want: call.args.free === true ? 'free' : 'events' } };
+  // draft: a new time written whole in digits is its parts; one written in words, or a day that is
+  // none of the day's values, is asked for again as its form (no time words are read by code).
+  if (call.tool === 'draft') {
+    // The choice written as the key with its parts under it ({"change": {"time": "4:30"}}): the
+    // model's own JSON read in the shape it meant (as choiceKeyed reads a setting's).
+    const ops = spec.args.do?.values ?? [];
+    const keys = Object.keys(call.args).filter((k) => ops.includes(k.toLowerCase()));
+    const under = keys.length === 1 ? call.args[keys[0]] : null;
+    if (call.args.do == null && under && typeof under === 'object' && !Array.isArray(under)) {
+      const { [keys[0]]: _key, ...rest } = call.args;
+      call = { tool, args: { ...rest, ...(under as object), do: keys[0].toLowerCase() } };
+    }
+    // A new part with no choice beside it ({"time": "4:30"}, also on the retry) is a change.
+    const parts = ['to', 'subject', 'text', 'day', 'time', 'title', 'place'];
+    const filled = (v: unknown) => (typeof v === 'string' ? !!v.trim() : typeof v === 'number');
+    if (call.args.do == null && parts.some((k) => filled(call.args[k])))
+      call = { tool, args: { ...call.args, do: 'change' } };
+    const t = call.args.time;
+    if (typeof t === 'number') call = { tool, args: { ...call.args, time: String(t) } };
+    else if (typeof t === 'string' && t.trim() && !draftClock(t))
+      return { ok: false, error: 'time is not a clock in digits: write it as H:MM' };
+    const d = call.args.day;
+    if (typeof d === 'string' && d.trim() && draftDay(d, new Date()) === null)
+      return { ok: false, error: `day is not ${DRAFT_DAY_FORM}` };
   }
   call = { tool, args: choiceKeyed(spec, call.args) };
   const out: Record<string, unknown> = {};

@@ -3,6 +3,10 @@ import {
   deletedLine,
   deletePlan,
   describeEvents,
+  describeFree,
+  freeCard,
+  freeSlots,
+  lengthText,
   matchEvents,
   MAX_DELETE,
   parseSpan,
@@ -183,4 +187,103 @@ it('says what was added and where, and what was deleted', () => {
     /^Deleted 2 events from your calendar: .*Lunch.*\. 1 couldn’t be deleted/,
   );
   expect(deletedLine([], 2)).toMatch(/^Nothing was deleted\./);
+});
+
+describe('freeSlots', () => {
+  // Monday 30 November 2026.
+  const mon = { from: at(30), to: at(1, 0, 0, 11), label: 'tomorrow' };
+  const mins = (s: { start: number; end: number }[]) =>
+    s.map((f) => [
+      new Date(f.start).getHours() * 60 + new Date(f.start).getMinutes(),
+      (f.end - f.start) / 60_000,
+    ]);
+
+  it('finds the gaps between timed events within the default day', () => {
+    const events = [
+      ev({ start: at(30, 9), end: at(30, 10) }),
+      ev({ start: at(30, 12), end: at(30, 13, 30) }),
+    ];
+    expect(mins(freeSlots(events, mon, now))).toEqual([
+      [8 * 60, 60],
+      [10 * 60, 120],
+      [13 * 60 + 30, 390],
+    ]);
+  });
+
+  it('keeps overlapping events busy and drops gaps shorter than asked', () => {
+    const events = [
+      ev({ start: at(30, 8), end: at(30, 11) }),
+      ev({ start: at(30, 10), end: at(30, 12) }),
+      ev({ start: at(30, 12, 30), end: at(30, 19, 30) }),
+    ];
+    expect(mins(freeSlots(events, mon, now))).toEqual([
+      [12 * 60, 30],
+      [19 * 60 + 30, 30],
+    ]);
+    expect(freeSlots(events, mon, now, { minutes: 60 })).toEqual([]);
+  });
+
+  it('does not count an event marked free in the calendar as busy', () => {
+    const events = [
+      ev({ start: at(30, 9), end: at(30, 10), free: true }),
+      ev({ start: at(30, 12), end: at(30, 13) }),
+    ];
+    expect(mins(freeSlots(events, mon, now))).toEqual([
+      [8 * 60, 240],
+      [13 * 60, 420],
+    ]);
+  });
+
+  it('lets all-day events leave the day free', () => {
+    expect(
+      mins(freeSlots([ev({ allDay: true, start: at(30), end: at(1, 0, 0, 11) })], mon, now)),
+    ).toEqual([[8 * 60, 720]]);
+  });
+
+  it('uses working hours on weekdays only, and a part of the day asked for', () => {
+    const work = { from: 9 * 60, to: 17 * 60 + 30 };
+    expect(mins(freeSlots([], mon, now, { work }))).toEqual([[9 * 60, 510]]);
+    // Saturday 5 December keeps the default day.
+    const sat = { from: at(5, 0, 0, 11), to: at(6, 0, 0, 11), label: 'on Sat' };
+    expect(mins(freeSlots([], sat, now, { work }))).toEqual([[8 * 60, 720]]);
+    expect(mins(freeSlots([], mon, now, { work, after: 13 * 60 }))).toEqual([[13 * 60, 270]]);
+    expect(freeSlots([], mon, now, { after: 21 * 60 })).toEqual([]);
+  });
+
+  it('skips time already past today, from the next quarter hour', () => {
+    const today = { from: at(29), to: at(30), label: 'today' };
+    const late = new Date(2026, 10, 29, 10, 7);
+    expect(mins(freeSlots([], today, late))).toEqual([[10 * 60 + 15, 585]]);
+  });
+
+  it('spans several days', () => {
+    const week = { from: at(30), to: at(3, 0, 0, 11), label: 'this week' };
+    expect(
+      freeSlots([ev({ start: at(1, 8, 0, 11), end: at(1, 20, 0, 11) })], week, now),
+    ).toHaveLength(2);
+  });
+});
+
+describe('describeFree and freeCard', () => {
+  const mon = { from: at(30), to: at(1, 0, 0, 11), label: 'tomorrow' };
+  it('says each gap with its length and the hours searched', () => {
+    const slots = [{ start: at(30, 9), end: at(30, 10, 30) }];
+    const text = describeFree(slots, mon, { work: { from: 540, to: 1020 } });
+    expect(text).toMatch(
+      /^Free time in your calendar tomorrow \(within your working hours \(09:00 to 17:00\)/,
+    );
+    expect(text).toMatch(/\(1 h 30 min\)$/);
+    expect(describeFree([], mon, { minutes: 60 })).toBe(
+      'No free time of 1 h or more in your calendar tomorrow (between 08:00 and 20:00).',
+    );
+    const card = freeCard(slots, mon)!;
+    expect(card.type).toBe('events');
+    expect(card.rows[0].title).toMatch(/^Free until .* · 1 h 30 min$/);
+    expect(card.rows[0].day).toBeUndefined();
+    expect(freeCard([], mon)).toBeNull();
+  });
+  it('writes lengths', () => {
+    expect(lengthText(45 * 60_000)).toBe('45 min');
+    expect(lengthText(120 * 60_000)).toBe('2 h');
+  });
 });

@@ -26,6 +26,7 @@ import {
   columnValues,
   formatValue,
   fullestColumn,
+  isNumberColumn,
   onlyNumberColumn,
   type Scalar,
   type Sheet,
@@ -65,7 +66,7 @@ export type SheetAnswer =
   /** The model said the tool doesn't fit (a question about the sheet's words): read it instead. */
   | { kind: 'read' }
   /** No formula worked, after one retry: the reason, for the reply. */
-  | { kind: 'failed'; text: string; formula?: string };
+  | { kind: 'failed'; text: string; formula?: string; error?: string };
 
 /** Columns offered by name as choices up to this many (a wider sheet's are written freely). */
 const MAX_CHOICES = 40;
@@ -206,6 +207,7 @@ export function previousMeasure(
 export function resolveColumns(args: Record<string, unknown>, sheet: Sheet): string | null {
   const t = tableOf(sheet);
   const names = columnNames(sheet);
+  valueAsOf(args, sheet);
   for (const key of ['of', 'group_by']) {
     const raw = args[key];
     if (typeof raw !== 'string' || !raw.trim()) continue;
@@ -221,6 +223,56 @@ export function resolveColumns(args: Record<string, unknown>, sheet: Sheet): str
       return `${key} "${raw.trim()}" is not a column of the sheet: its columns are ${names.join(', ')}`;
   }
   return null;
+}
+
+/**
+ * "of" naming a value of a column, not a column ({"of": "<a team>"} for a follow-up about one
+ * more group): the rows with that value are meant, so it becomes a named group of the column that
+ * holds it, and "of" is left to the sheet's column of numbers. Read on the sheet's cells; a value
+ * that is also a column's name stays the column.
+ */
+function valueAsOf(args: Record<string, unknown>, sheet: Sheet): void {
+  const raw = typeof args.of === 'string' ? args.of.replace(/^\[|\]$/g, '').trim() : '';
+  if (!raw || findColumn(tableOf(sheet), raw) >= 0) return;
+  const holder = columnHolding(sheet, [raw]);
+  if (!holder) return;
+  const group = typeof args.group_by === 'string' ? args.group_by.trim() : '';
+  if (
+    group &&
+    findColumn(tableOf(sheet), group.replace(/^\[|\]$/g, '').trim()) !==
+      findColumn(tableOf(sheet), holder)
+  )
+    return;
+  args.group_by = holder;
+  args.show = 'named';
+  args.groups = raw;
+  delete args.of;
+}
+
+/**
+ * A sum or an average needs a column of numbers: "of" naming a column of text or dates (the group
+ * column itself, of = group_by with aggregate sum, for a follow-up about one more group: expect
+ * bench, 15 to 20 Dec) added up to 0 for every group. The sheet's one column
+ * of numbers is meant then; with several, the reason goes to the retry. Read on the sheet's
+ * cells, never the request's words. Call after resolveColumns.
+ */
+export function numbersFor(args: Record<string, unknown>, sheet: Sheet): string | null {
+  const aggregate = String(args.aggregate ?? '')
+    .trim()
+    .toLowerCase();
+  const of = typeof args.of === 'string' ? args.of.trim() : '';
+  // Left out, the aggregate is a sum when "of" is given (answerSheetQuestion). A formula or a new
+  // column of the model's own is read as written.
+  const own = (typeof args.formula === 'string' && args.formula.trim()) || args.new_column;
+  if (!of || own || !['', 'sum', 'average'].includes(aggregate)) return null;
+  const c = findColumn(tableOf(sheet), of.replace(/^\[|\]$/g, '').trim());
+  if (c < 0 || isNumberColumn(sheet, c)) return null;
+  const numbers = onlyNumberColumn(sheet);
+  if (numbers) {
+    args.of = numbers;
+    return null;
+  }
+  return `of "${of}" holds no numbers to ${aggregate || 'sum'}: say in "of" which column of numbers`;
 }
 
 /** "What columns does it have?": the sheets and their columns, from code. */
@@ -415,7 +467,9 @@ export async function answerSheetQuestion(
       !findColumnIn(sheets[sheet], g)
     )
       delete call!.args.group_by;
-    const notColumn = call ? resolveColumns(call.args, sheets[sheet]) : null;
+    const notColumn = call
+      ? (resolveColumns(call.args, sheets[sheet]) ?? numbersFor(call.args, sheets[sheet]))
+      : null;
     const v = call && !notColumn ? validateCall(call, [tool]) : null;
     if (notColumn) {
       last = { error: notColumn };
@@ -576,5 +630,5 @@ function failed(last: { formula?: string; error: string }): SheetAnswer {
   const text = last.formula
     ? `I couldn't work that out from the sheet: ${last.error}.\n\nFormula tried: ${asFormula(last.formula)}`
     : "I couldn't work that out from the sheet. Try asking with the column names.";
-  return { kind: 'failed', text, formula: last.formula };
+  return { kind: 'failed', text, formula: last.formula, error: last.error };
 }

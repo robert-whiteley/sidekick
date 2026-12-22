@@ -28,14 +28,22 @@ import { translateCallArgs } from '@/integrations/translate';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from '@/engine/undo-logic';
 import { cardActions, cardLines, gateFor, requestFor, riskOf } from '@/engine/approval-logic';
 import { DENIED_TEXT, LAPSED_NO, LAPSED_YES } from '@/engine/approvals';
-import { careNoteAt, withHelpline, type CareNoteKind } from '@/engine/care-logic';
+import { careNoteAt, underReading, withHelpline, type CareNoteKind } from '@/engine/care-logic';
+import {
+  LIST_REMINDERS_ADD,
+  LIST_REMINDERS_NO,
+  listHalves,
+  listReminderTail,
+  withoutRegular,
+  listRemindersCard,
+} from '@/engine/long-input';
 import { deceptiveCall, OUTWARD_DECLINED } from '@/engine/outward-check';
 import { ERRAND_TOOLS } from '@/engine/agent-logic';
 import { toolByName } from '@/engine/tools-logic';
 import { fillCall } from '@/engine/fill-call';
 import { fitCall } from '@/engine/tool-fit-logic';
 import { ASK_WHO, askBeforeCall } from '@/engine/clarify-logic';
-import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
+import { addReferent, fillRecent, referentsLine, type Referent } from '@/engine/referents-logic';
 
 import { NOW } from './multi-lib';
 import {
@@ -274,11 +282,13 @@ test('blind', async () => {
             : part
               ? prev
               : undefined;
+        // As the app does: the list goes with a reply to the exchange, or with none offered.
+        const listed = recent ? fillRecent(recent, !!(prev && !part), !!before && !part) : '';
         const g = await fillCall(q, label.slice(3), {
           ask: (p, sys, max) => ask(p, sys, max),
           now,
           ...(before ? { previous: before } : {}),
-          ...(recent ? { recent } : {}),
+          ...(listed ? { recent: listed } : {}),
         }).catch(() => null);
         const error = !g || !g.tool ? 'unparsed' : g.tool === 'none' ? 'none' : g.error;
         // Asking only whether it can: the help tool answers, as in the app.
@@ -427,6 +437,23 @@ test('blind', async () => {
           .text;
         if (care === 'support') text = withHelpline(text, undefined);
         turn.reply = text;
+        // As the app does (assistant.ts, long-input.ts listReminderTail): after the answer to a
+        // list that names days or times, the reminders it names are proposed on one card.
+        const oneOff =
+          !care && label === 'answer'
+            ? await withoutRegular(text, q, (p, sys, max) => ask(p, sys, max), now)
+            : text;
+        const halves =
+          !care && label === 'answer'
+            ? await listHalves(oneOff, q, (p, sys, max) => ask(p, sys, max), now)
+            : undefined;
+        const tail = !care && label === 'answer' ? listReminderTail(oneOff, q, now, halves) : null;
+        if (tail) {
+          text = tail.text;
+          turn.reply = tail.reminders.length
+            ? `${text}\n\n${listRemindersCard(tail.reminders, now)}\n[${LIST_REMINDERS_ADD}] [${LIST_REMINDERS_NO}]\n(Waiting for your tap: nothing has been set yet.)`
+            : text;
+        }
         refs = addReferent(refs, {
           kind: 'answer',
           at: Date.now() + at,
@@ -464,7 +491,8 @@ test('blind', async () => {
         text = (await inQuestionLanguage(q, text, prompt, (p, s) => ask(p, s, 400), 'android'))
           .text;
         const lines = resultLines(data);
-        if (text.trim() && lines && (await leftOutResult(ask, q, text, data)))
+        if (readCare === 'reading') text = underReading(text, lines);
+        else if (text.trim() && lines && (await leftOutResult(ask, q, text, data)))
           text = `${text.trimEnd()}\n\n${lines}`;
         if (readCard) text = `${readCard}\n\n${text}`;
         turn.reply = text;

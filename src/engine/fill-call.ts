@@ -6,8 +6,38 @@
  * run the same step: the runner once kept a copy without the repairs, and a fix to them never
  * reached the round (blind round 14 Dec, f-002 and f-016 open after their fixes).
  */
-import { NOW_COPIED_ERROR, nowCopied, STAND_IN_ERROR, WHEN_ERROR } from './clarify-logic';
+import {
+  DAY_CHOICE_SYSTEM,
+  DAY_NOT_CHOSEN,
+  dayChoicePrompt,
+  dayNotChosen,
+  parseDayChoice,
+  NOW_COPIED_ERROR,
+  nowCopied,
+  mayListThings,
+  parseThings,
+  STAND_IN_ERROR,
+  THINGS_SYSTEM,
+  thingsPrompt,
+  TITLE_ERROR,
+  titleNotThings,
+  unknownWhoReason,
+  UNTIL_ERROR,
+  WHEN_ERROR,
+  WHO_ARGS,
+  withoutUnsaidRepeat,
+} from './clarify-logic';
+import { namedDays } from '@/memory/followup-logic';
 import { parseDays } from '@/integrations/alarm-logic';
+import {
+  alarmAtOdds,
+  CLOCK_AT_ODDS,
+  secondReadingAgrees,
+  withAlarmHalf,
+  withoutClock,
+} from './clock-half-logic';
+import { settledSetting } from './setting-fill-logic';
+import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
   fillAsk,
@@ -39,8 +69,51 @@ export type ToolPick = {
   error?: string;
   /** The model's last reply, when it declined or the call was refused (for benches). */
   reply?: string;
+  /** Why the arguments were asked for a second time ([retryLabel]); absent when they were not. */
+  retry?: string;
   ms: number;
 };
+
+/**
+ * Why an argument pass was run a second time, for the log: the kind of refusal and the tool's
+ * own argument name, never a word of the request or of the reply. A second pass is 3.5 s or more
+ * on a Pixel 5, and the log did not say what it was for (21 Dec: "Wake me at 7" took 12.1 s with
+ * two `pass=arguments` lines and no reason).
+ */
+export function retryLabel(error: string, argNames: string[]): string {
+  if (error === 'unparsed') return 'unparsed';
+  if (error === NOW_COPIED_ERROR) return 'clock copied';
+  if (error === STAND_IN_ERROR) return 'stand-in';
+  if (error === WHEN_ERROR) return 'when unread';
+  if (error === UNTIL_ERROR) return 'until unread';
+  if (error === WHOLE_TEXT_ERROR) return 'whole text';
+  if (error === TITLE_ERROR) return 'title not things';
+  if (error.startsWith(DAY_NOT_CHOSEN)) return 'day not chosen';
+  const name = argNames.find((n) => error.startsWith(`${n} `));
+  if (!name) return 'refused';
+  // The reason's first words only: what follows a colon is help for the model.
+  const kind = error
+    .slice(name.length + 1)
+    .split(':')[0]
+    .slice(0, 30);
+  return `${name} ${kind.startsWith('not one of') ? 'not a choice' : kind}`;
+}
+
+/**
+ * [args] without a repeat day that is only the prompt's own clock, when the request names no day
+ * at all: nothing to ask again, the day is left out. Asking again could only get the same call
+ * without the day, for one more whole argument pass (3.5 s and more on a Pixel 5). A copied
+ * time, or a day when the request does name days, is still asked again: there the request has
+ * the right value to write. Null: nothing to drop this way.
+ */
+export function withoutCopiedDay(
+  args: Record<string, unknown>,
+  copied: string[],
+  question: string,
+): Record<string, unknown> | null {
+  if (copied.length !== 1 || copied[0] !== 'days' || parseDays(question).length) return null;
+  return Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'days'));
+}
 
 export type FillContext = {
   now?: Date;
@@ -56,7 +129,35 @@ export type FillContext = {
   previous?: { q: string; a: string };
   /** What the chat dealt with lately (referents-logic.ts), for "that" and "it". */
   recent?: string;
+  /**
+   * The contact the chat was just about (their number asked, a message to them), newest first:
+   * a recipient that is no contact is asked for once more with this name (unknownWhoReason).
+   */
+  people?: string[];
+  /** Told when the recipient was asked for once more ([people]), for the log. */
+  onWhoAsked?: () => void;
 };
+
+/**
+ * The day a reminder is for, among the several its request names (clarify-logic.ts
+ * DAY_CHOICE_SYSTEM): one short pass with a one-letter reply. The day as the request words it, or
+ * null when the model gave no clear letter.
+ */
+export async function chooseDay(question: string, now: Date, ask: FillAsk): Promise<string | null> {
+  const days = namedDays(question, now).map((d) => d.words);
+  if (days.length < 2) return null;
+  const reply = await ask(dayChoicePrompt(question, days), DAY_CHOICE_SYSTEM, 2).catch(() => '');
+  return parseDayChoice(reply, days);
+}
+
+/**
+ * The things a list add adds, named by the model one a line (clarify-logic.ts THINGS_SYSTEM), or
+ * null when its reply is no clean list of the request's own words.
+ */
+export async function thingsAsked(question: string, ask: FillAsk): Promise<string[] | null> {
+  const reply = await ask(thingsPrompt(question), THINGS_SYSTEM, 80).catch(() => '');
+  return parseThings(reply, question);
+}
 
 /**
  * The arguments for the one tool the model chose (decide-logic.ts), checked against its schema.
@@ -85,6 +186,8 @@ export async function fillCall(
     args?: Record<string, unknown>;
     error?: string;
   };
+  // The things pass is asked at most once for a request (the retry reads its answer again).
+  let thingsOnce: Promise<string[] | null> | undefined;
   const tryOnce = async (p: string, system = ROUTER_SYSTEM): Promise<Try> => {
     const reply = await ask(
       p,
@@ -98,19 +201,67 @@ export async function fillCall(
     // Asking whether it can: the help tool answers. For the help tool itself the call is the answer
     // (its arguments, the setting or the topic, are what the filling is for).
     if (call.tool === 'help' && tool !== 'help') return { reply, args: {}, asksCan: true };
+    // A setting change filled with no setting while the request names one by its name, as
+    // Settings shows it in any of the app's languages: the name settles it (emulator, 21 Dec:
+    // "Turn on online lookup" filled twice with no setting, and the request was answered as chat,
+    // "I do not have an online lookup feature"). No name in it: asked once more below, with the
+    // whole list of settings to choose from.
+    if (tool === 'app_setting' && call.args.setting === undefined) {
+      const named = settingNamedIn(question);
+      if (named) call.args = { ...call.args, setting: named };
+    }
     if (tool === 'message') {
       const split = await splitSharedContact(call.args, ctx.contacts ?? (async () => 0));
       if (split) call.args = split;
     }
-    const v = validateCall(call, [spec]);
+    const checked = validateCall(call, [spec]);
+    // A repeat no words of the request state, beside several days named: no rule, a choice.
+    const v =
+      checked.ok && tool === 'reminder'
+        ? { ...checked, args: withoutUnsaidRepeat(checked.args, question, now) }
+        : checked;
     // A time or day copied from the prompt's clock, never said: asked again with the reason.
-    const copied = v.ok ? nowCopied(v.args, question, now, parseDays) : [];
-    if (copied.length) return { reply, error: NOW_COPIED_ERROR, args: v.ok ? v.args : call.args };
+    // An alarm's hour and minute are read as the time they make (clock-half-logic.ts).
+    const copied = v.ok
+      ? nowCopied(tool === 'alarm' ? withAlarmHalf(v.args, now) : v.args, question, now, parseDays)
+      : [];
+    if (v.ok && copied.length) {
+      // Only today's day, with no day in the request: left out here, not asked again.
+      const kept = withoutCopiedDay(v.args, copied, question);
+      const again = kept ? validateCall({ tool, args: kept }, [spec]) : null;
+      if (again?.ok) return { reply, args: repairArgs(tool, question, again.args, now) };
+      return { reply, error: NOW_COPIED_ERROR, args: v.args };
+    }
     const unread = v.ok ? unreadWhen(tool, v.args, question) : null;
     if (unread) return { reply, error: unread, args: v.ok ? v.args : call.args };
-    return v.ok
-      ? { reply, args: repairArgs(tool, question, v.args, ctx.now ?? new Date()) }
-      : { reply, error: v.error, args: call.args };
+    // A list add that may hold several things, or more than the things: the model names them in
+    // a short pass of its own, one a line (clarify-logic.ts THINGS_SYSTEM), and they are the
+    // title, a line each. With no clean answer, a title that is the request copied, or ends in
+    // its closing words, is asked for once more (titleNotThings).
+    if (v.ok && tool === 'todo_list' && mayListThings(v.args, question)) {
+      const things = await (thingsOnce ??= thingsAsked(question, ask));
+      if (things) return { reply, args: { ...v.args, title: things.join('\n') } };
+      if (titleNotThings(v.args, question)) return { reply, error: TITLE_ERROR, args: v.args };
+    }
+    // An alarm's hour or minute that is none of the numbers the request says: asked once more.
+    if (v.ok && tool === 'alarm' && alarmAtOdds(v.args, question))
+      return { reply, error: CLOCK_AT_ODDS, args: v.args };
+    // A reminder whose request names several days, filled with none of them: asked once more,
+    // told which days the request names (clarify-logic.ts dayNotChosen).
+    const day = v.ok && tool === 'reminder' ? dayNotChosen(v.args, question, now) : null;
+    if (v.ok && day) {
+      // Which day is the reminder's: one letter among the days the request names, before the
+      // arguments are asked for again (the when stayed empty after that retry: f-024).
+      const chosen = await chooseDay(question, now, ask);
+      if (!chosen) return { reply, error: day, args: v.args };
+      return { reply, args: repairArgs(tool, question, { ...v.args, when: chosen }, now) };
+    }
+    if (!v.ok) return { reply, error: v.error, args: call.args };
+    const fixed = repairArgs(tool, question, v.args, ctx.now ?? new Date());
+    // An alarm set said in words only is read once more; two readings that differ ask the time.
+    if (tool === 'alarm' && !(await secondReadingAgrees(v.args, fixed.time, question, ask)))
+      return { reply, args: withoutClock(fixed) };
+    return { reply, args: fixed };
   };
   let r = await tryOnce(asked.prompt, asked.system);
   // A subject that is only "it" with no exchange before it to say what: not asked again, the
@@ -120,11 +271,15 @@ export async function fillCall(
     return { offered: [tool], tool, args: r.args, ms: Date.now() - t0 };
   // A call the schema refuses (a made-up argument name, a value outside the list) is asked once
   // more with the reason, so the model corrects it. A message to the user is refused on purpose.
+  let twoReadings = false;
+  let retry: string | undefined;
   if (r.error && r.error !== TO_USER) {
     const first = r.args;
+    retry = retryLabel(r.error, Object.keys(spec.args));
     r = await tryOnce(
       fillRetryPrompt(question, ctx.now ?? new Date(), spec, r.error, ctx.previous, ctx.recent),
     );
+    twoReadings = r.error === CLOCK_AT_ODDS;
     // The retry may answer only the argument it was asked about: the first reply's others stay.
     if (r.error === 'unparsed' || r.none) {
       // nothing to merge
@@ -134,6 +289,48 @@ export async function fillCall(
       r = v.ok
         ? { reply: r.reply, args: repairArgs(tool, question, v.args, ctx.now ?? new Date()) }
         : { ...r, args: merged };
+    }
+  }
+  // A recipient that is no contact, when the chat was just about one who is: asked once more,
+  // told who that was. The retry counts only when it names that person or another contact;
+  // otherwise the first reply stands and the tool asks who is meant, as before.
+  const whoKey = WHO_ARGS[tool];
+  const person = ctx.people?.[0];
+  if (whoKey && person && ctx.contacts && r.args && !r.error && !r.none && !r.asksCan) {
+    const first = r.args;
+    const written = typeof first[whoKey] === 'string' ? (first[whoKey] as string).trim() : '';
+    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+    if (
+      written &&
+      !/[\d@]/.test(written) &&
+      !ctx.people?.some((p) => same(p, written)) &&
+      (await ctx.contacts(written)) === 0
+    ) {
+      const again = await tryOnce(
+        fillRetryPrompt(
+          question,
+          now,
+          spec,
+          unknownWhoReason(whoKey, person),
+          ctx.previous,
+          ctx.recent,
+        ),
+      );
+      const named =
+        again.args && typeof again.args[whoKey] === 'string'
+          ? (again.args[whoKey] as string).trim()
+          : '';
+      if (
+        // The retry may give only the name (the other arguments then read as missing).
+        named &&
+        !same(named, written) &&
+        (ctx.people?.some((p) => same(p, named)) || (await ctx.contacts(named)) > 0)
+      ) {
+        const merged = withFirstArgs(spec, first, { [whoKey]: named });
+        const v = validateCall({ tool, args: merged }, [spec]);
+        if (v.ok) r = { reply: again.reply, args: v.args };
+      }
+      ctx.onWhoAsked?.();
     }
   }
   // Still the clock's time or day after the retry: left out, never guessed. An alarm with no
@@ -152,16 +349,42 @@ export async function fillCall(
       ? { reply: r.reply, args: repairArgs(tool, question, v.args, now) }
       : { ...r, args: keep };
   }
+  // An alarm's hour still at odds with the request's numbers after the retry: two readings that
+  // differ, so the time is asked for, never guessed (clock-half-logic.ts).
+  if (twoReadings && r.args) r = { reply: r.reply, args: withoutClock(r.args) };
+  // A settings call is asked once more for what a wrong reading would cost most: how much a
+  // delete of everything deletes, and what a switch named with nothing to do is to do
+  // (setting-fill-logic.ts). Any other settings call goes on as it is, with no pass.
+  if (tool === 'app_setting' && r.args && !r.error && !r.none && !r.asksCan)
+    r = { reply: r.reply, args: await settledSetting(question, r.args, ask) };
+  const again = retry ? { retry } : {};
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);
   // Still only a pointing word after the retry: the tool asks the user what is meant.
-  if (r.error === STAND_IN_ERROR && r.args) return { offered: [tool], tool, args: r.args, ms };
-  // Time words still unread after the retry: the call goes on, its card shows them as written.
-  if ((r.error === WHEN_ERROR || r.error === WHOLE_TEXT_ERROR) && r.args)
-    return { offered: [tool], tool, args: r.args, ms };
-  if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms };
-  if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms };
-  if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms };
+  if (r.error === STAND_IN_ERROR && r.args)
+    return { offered: [tool], tool, args: r.args, ms, ...again };
+  // Time words still unread after the retry: the call goes on, its card shows them as written (an
+  // end that cannot be read: the tool asks when it should stop).
+  // Still no day of the several named: the call goes on, and the person is asked which day
+  // (clarify-logic.ts askBeforeCall) when it has no when.
+  // A list add's title still not the things alone: the call goes on, and the card shows it.
+  if (
+    (r.error === WHEN_ERROR ||
+      r.error === UNTIL_ERROR ||
+      r.error === TITLE_ERROR ||
+      r.error === WHOLE_TEXT_ERROR ||
+      r.error?.startsWith(DAY_NOT_CHOSEN)) &&
+    r.args
+  )
+    return { offered: [tool], tool, args: r.args, ms, ...again };
+  // Nobody named for a tool that has a sibling for that (ToolSpec.noTarget): the sibling acts.
+  const missing = (e?: string) =>
+    !!e && Object.entries(spec.args).some(([k, a]) => a.required && e === `${k} missing`);
+  if (spec.noTarget && (r.none || missing(r.error)))
+    return { offered: [tool, spec.noTarget], tool: spec.noTarget, args: {}, reply, ms, ...again };
+  if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms, ...again };
+  if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms, ...again };
+  if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms, ...again };
   return {
     offered: [tool],
     tool: r.error === 'unparsed' ? null : tool,
@@ -169,5 +392,6 @@ export async function fillCall(
     error: r.error,
     reply,
     ms,
+    ...again,
   };
 }

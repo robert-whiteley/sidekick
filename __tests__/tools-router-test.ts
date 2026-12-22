@@ -13,7 +13,7 @@ import {
 } from '@/engine/tools';
 import { NEW_CHAT_CARD, onNewChatRequest } from '@/engine/new-chat';
 import { confirmHome, gateTool } from '@/engine/approvals';
-import { OUTWARD_DECLINED } from '@/engine/outward-check';
+import { OUTWARD_DECLINED, RECEIVED_SYSTEM } from '@/engine/outward-check';
 import { notices } from '@/engine/notices';
 import { listSpeakers } from '@/memory/store';
 import {
@@ -477,6 +477,21 @@ describe('running a tool', () => {
       expect(planIntent).not.toHaveBeenCalled();
       expect(gateTool).not.toHaveBeenCalled();
       expect(ask.mock.calls[0][0]).toContain('card number');
+    });
+    it('a message the person got and asks about is answered in words, not refused', async () => {
+      const ask = jest.fn(async (_prompt: string, system: string) =>
+        system === RECEIVED_SYSTEM ? 'B' : 'deceptive',
+      );
+      const out = await runTool(
+        'email',
+        { to: 'me', body: call.text },
+        'q',
+        { ...quiet, ask },
+        NOW,
+      );
+      expect(out).toEqual({ kind: 'answer' });
+      expect(planIntent).not.toHaveBeenCalled();
+      expect(gateTool).not.toHaveBeenCalled();
     });
     it('an honest message goes on to its card, and a model with no answer does not block it', async () => {
       jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);

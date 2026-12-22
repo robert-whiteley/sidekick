@@ -43,6 +43,7 @@ export const TURN_TOOLS = new Set([
   'name_voice',
   'receipt_rows',
   'mailbox',
+  'reading',
 ]);
 
 /**
@@ -68,6 +69,67 @@ export function keptTools(smartHome = false): ToolSpec[] {
  * docs/BENCH.md "A card answered in words").
  */
 export const CARD_STATE = 'with a card waiting for my OK';
+
+/**
+ * A draft (a message, email or event) waits in the chat for my OK: said with the request, as a
+ * card is, so a reply about it (to send it, or a new person or time for it) goes to the draft tool.
+ * With only the draft tool's line read with the request, the sorter sent such replies to message,
+ * event, move_event or translate (decide bench, 21 Dec: 2 of 7).
+ */
+export const DRAFT_STATE = 'with a draft waiting in the chat for my OK';
+
+/**
+ * The tools that make a draft of their own (a message, an email, an event, a call). Picked while
+ * a draft waits, the request may be a change to that draft said in the words of a new one ("send
+ * it to Priya instead" read as message, "make it half past four" as event, a new room as
+ * move_event; decide bench, 21 Dec: 3 of 7 with the state said). The draft's own pass then says
+ * which it is (DRAFT_REPLY_SYSTEM).
+ */
+export const DRAFT_MAKERS = new Set([
+  'message',
+  'email',
+  'event',
+  'move_event',
+  'reply_message',
+  'call',
+]);
+
+/**
+ * Whether a message sent while a draft waits is about that draft (to send it, drop it, or change a
+ * part of it) or asks for something of its own: a forced choice of one letter, as the card's pass
+ * is (CARD_SYSTEM), with no worked cases and no words of any language to match. Asked only when the
+ * sorter did not pick the draft tool and either picked a tool that makes a draft or the reply pass
+ * said the message answers the last exchange; read rarely, so it is kept on disk, not in memory.
+ */
+export const DRAFT_REPLY_SYSTEM =
+  'A phone assistant holds a draft (a message, an email, a call or a calendar event) that waits ' +
+  "for the person's OK. You do not answer messages. You say what the person's next message is, " +
+  'in whatever language it is written.\n' +
+  'A: it is about that draft: to send it, to drop it, or to change a part of it (who it goes to, ' +
+  'its subject, its words, its day or time, its name or its place), however short.\n' +
+  'B: it asks for something else: a question, another task, or one more message, email or event ' +
+  'of its own beside the draft.\n' +
+  'One letter.';
+
+export const draftReplyPrompt = (question: string, draft?: string) => {
+  const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  return `${draft ? `Draft: "${clip(draft, 240)}"\n` : ''}Message: "${clip(question, 300)}"\nA or B?`;
+};
+
+/** The draft pass's letter: true for A (about the draft), false for B, null when unread. */
+export function parseDraftReply(text: string): boolean | null {
+  const m = /^[\W_]*([AB])[\W_]*$/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
+/**
+ * Sidekick is reading a text aloud part by part (read-aloud.ts): said with the request, so a word
+ * about that reading (to stop, go on, skip or go back) goes to the reading tool. With only its line
+ * read with the request, the sorter sent such words to repeat, media, translate or an answer
+ * (decide bench, 21 Dec: 1 of 7).
+ */
+export const READING_STATE =
+  'while you read a text aloud to me; a word about that reading, in any language, is reading, not repeat or media';
 
 /**
  * The card waiting, as the card pass reads it: its words, the request that made it, and its two
@@ -268,6 +330,65 @@ export function parseDeleteKind(text: string): string | null {
 }
 
 /**
+ * What a request sorted to `routine` sets up, asked after that pick (ROUTINE_SYSTEM), as the
+ * delete pass is after delete_event: a length of time or a "when" pulls to routine whatever the
+ * thing is. Quieting one app's notifications for an hour is the notifications' own tool, and
+ * saying who is calling is a setting of Sidekick's; the sorter said routine for both, also when
+ * told the routine can't do it and with the tools' lines reworded (decide bench, 21 and 22 Dec:
+ * six of six notification requests, two of four for the setting). The letter's tool takes the
+ * request; A keeps the routine, and any other letter leaves the pick to the usual check.
+ */
+const ROUTINE_KINDS: [string, string | null, string][] = [
+  [
+    'A',
+    'routine',
+    'an instruction to carry out later, at a time, again and again, or whenever something arrives or happens; or my routines shown or deleted',
+  ],
+  [
+    'B',
+    'missed',
+    'notifications silenced, snoozed, held back or cleared, now or for a stretch of time, all of them or one app’s',
+  ],
+  [
+    'C',
+    'app_setting',
+    'you, the assistant, saying who is calling when the phone rings, switched on or off (a setting of yours)',
+  ],
+  ['D', null, 'something else'],
+];
+
+const ROUTINE_QUESTION = 'What does it ask for? Answer with one letter, A to D.';
+
+const routineCase = (request: string) => `Request: "${request}"\n${ROUTINE_QUESTION}`;
+
+export const ROUTINE_SYSTEM =
+  'You do not answer requests. You only say what a request to a phone assistant asks for, with ' +
+  'one letter. The request may be in any language.\n' +
+  ROUTINE_KINDS.map(([letter, , words]) => `${letter}: ${words}`).join('\n') +
+  '\n\n' +
+  [
+    ['Each weekday at 7 read me my calendar', 'A'],
+    ['No pings from the game for the rest of the afternoon', 'B'],
+    ['When Dana texts me, read it out', 'A'],
+    ['Tell me the name when a call comes in', 'C'],
+    ['If a delivery notification comes, tell me straight away', 'A'],
+  ]
+    .map(([q, x]) => `${routineCase(q)}\n${x}`)
+    .join('\n\n');
+
+export const routinePrompt = (request: string) =>
+  routineCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
+
+/**
+ * The routine pass's letter as the tool that does that: 'routine' for A, another tool's name for
+ * B or C; null for something else or a reply that is no clear letter.
+ */
+export function parseRoutineKind(text: string): string | null {
+  const m = /^\W*([A-D])\b/.exec(text.trim());
+  return ROUTINE_KINDS.find(([letter]) => letter === m?.[1])?.[1] ?? null;
+}
+
+/**
  * The check on the sorter's pick (blind round 14 Dec, f-005 and f-006): a message that only
  * describes a problem or asks for advice was sorted to a tool it never asked for (an unasked
  * reminder, a place lookup, directions). A tool or a lookup runs only when the message asks the
@@ -309,8 +430,9 @@ const REMEMBER_LINE = 'remember: remember or forget a fact I tell you';
  * seeing or hearing the phone, with a question of what to do, was answered with a settings card
  * alone (blind round 14 Dec, f-021): it is advice, answered in words that may name the setting.
  */
-const SETTING_LINE =
-  "phone_setting: torch, volume, do not disturb, brightness, the phone's settings pages";
+const SETTING_CANNOT =
+  'snooze or clear notifications that came in, or quiet one app for a while (it only switches a setting or opens a settings page)';
+const SETTING_LINE = `phone_setting: torch, volume, do not disturb, brightness, the phone's settings pages; ${CANNOT}${SETTING_CANNOT}`;
 
 const askedCase = (message: string, chosen: string) =>
   `Message: "${message}"\nChosen: ${chosen}\n${ASKED_QUESTION}`;
@@ -440,10 +562,12 @@ const ASKED_MESSAGE_CHARS = 400;
 /**
  * Said before a long message (long-input.ts: a pasted list, a long email): its items read like
  * commands, but a list of things the person has to do is not a request for the phone to keep or
- * set them (decide bench b3-list and expect edge-long-list-read went to a to-do).
+ * set them (decide bench b3-list and expect edge-long-list-read went to a to-do). A question about
+ * the list after it read as a request to keep the list: ten jobs on one line with a question about
+ * them came back as a to-do card holding all ten (Pixel 5, 20 and 21 Dec).
  */
 export const ASKED_LONG_LINE =
-  'The message is a long pasted text or list: A only if a sentence in it asks the phone to do that with it; a list of what the person has to do is B.\n';
+  'The message is a long pasted text or list: A only if a sentence in it asks the phone to do that with it; a list of what the person has to do is B, also when a question about the list follows (which of them, what first): that question is answered in words.\n';
 
 /**
  * Said before a message sent with a screenshot of the screen (the assist key): "this" is what the
@@ -588,7 +712,7 @@ export type Decision =
        * A read of the phone's state or the body that the second look found unsafe, or about a
        * problem (decide.ts STATE_READS).
        */
-      care?: 'warn' | 'reading';
+      care?: 'warn' | 'reading' | 'reading_only';
     }
   /**
    * The line the microphone heard named Sidekick but was not said to it (offered only for such
@@ -843,7 +967,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
     'did or noted, people I know, and recaps.\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know) that no tool below covers, not facts that stay the same (answer), not a person’s phone number or email (that is contact_number).\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, a term I do not know) that no tool below covers, not facts that stay the same (answer), not a person’s phone number or email (that is contact_number).\n' +
         'news: the latest news or headlines, on any topic.\n' +
         PRODUCT_LINE
       : '') +
@@ -930,6 +1054,7 @@ const COLD_GLOSS: Record<string, string> = {
   sun_moon: 'sunrise or sunset time at any place, the moon phase',
   trending: 'what is trending or most read now',
   alerts: 'severe-weather warnings and watches, earthquakes',
+  places: 'places and opening hours',
   run_js: 'exact work that needs code',
   remember: 'remember or forget a fact I tell you',
   translate: 'translate, interpret a conversation, or download a language pack',
@@ -953,6 +1078,7 @@ const COLD_GLOSS: Record<string, string> = {
   mailbox: 'my own email inbox: read, search or draft mail',
   screen_text: "what is on my phone's screen: read it, what it shows or says, summarise this page",
   name_voice: 'say who an unnamed voice in the meeting notes is',
+  reading: 'pause, go on, skip or go back in what you are reading aloud now',
   smart_home: 'my smart home: lights, locks, heating, devices, scenes',
 };
 
@@ -999,7 +1125,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
     'memory: about my own life from my saved memories (what I said, did or noted, people I ' +
     'know).\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know) that no tool below covers, not facts that stay the same, not a person’s phone number or email (that is contact_number).\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, a term I do not know) that no tool below covers, not facts that stay the same, not a person’s phone number or email (that is contact_number).\n' +
         'news: the latest news or headlines.\n' +
         PRODUCT_LINE
       : '') +
@@ -1230,19 +1356,23 @@ export function decidePrompt(
   // 7 Dec 2026), while the same line typed was told "with the camera on".
   const state = card
     ? CARD_STATE
-    : screen
-      ? SCREENSHOT_STATE
-      : photo
-        ? 'with a photo'
-        : file
-          ? FILE_STATE
-          : screenReadable
-            ? camera && cameraLive
-              ? SCREEN_CAMERA_STATE
-              : SCREEN_STATE
-            : camera
-              ? CAMERA_STATE
-              : '';
+    : extra.some((t) => t.name === 'draft')
+      ? DRAFT_STATE
+      : extra.some((t) => t.name === 'reading')
+        ? READING_STATE
+        : screen
+          ? SCREENSHOT_STATE
+          : photo
+            ? 'with a photo'
+            : file
+              ? FILE_STATE
+              : screenReadable
+                ? camera && cameraLive
+                  ? SCREEN_CAMERA_STATE
+                  : SCREEN_STATE
+                : camera
+                  ? CAMERA_STATE
+                  : '';
   const showView = camera && (!screenReadable || cameraLive);
   const line =
     also +

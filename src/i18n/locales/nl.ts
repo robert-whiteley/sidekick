@@ -69,8 +69,8 @@ const table: Record<string, string> = {
   Contacts: 'Contacten',
   'Contacts permission': 'Contactentoestemming',
   'Contacts: Answer about birthdays': 'Contacten: Vragen over verjaardagen beantwoorden',
-  'Contacts: Change and delete contacts (you confirm each one)':
-    'Contacten: Contacten wijzigen en verwijderen (je bevestigt elk)',
+  'Contacts: Save, change and delete contacts (you confirm each one)':
+    'Contacten: Contacten opslaan, wijzigen en verwijderen (je bevestigt elk)',
   'Contacts: Look up contacts': 'Contacten: Contacten opzoeken',
   'Conversation notes': 'Gespreksnotities',
   'Delete everything': 'Alles verwijderen',
@@ -1415,8 +1415,8 @@ const table: Record<string, string> = {
   'Camera, headphone or phone microphone.': 'Camera-, hoofdtelefoon- of telefoonmicrofoon.',
   'Captions need a newer version of the app.':
     'Ondertitels hebben een nieuwere versie van de app nodig.',
-  'Change and delete contacts (you confirm each one)':
-    'Contacten wijzigen en verwijderen (je bevestigt elk contact)',
+  'Save, change and delete contacts (you confirm each one)':
+    'Contacten opslaan, wijzigen en verwijderen (je bevestigt elk contact)',
   'Contacts permission (asked the first time)':
     'Contactentoestemming (wordt de eerste keer gevraagd)',
   'Control playback': 'Weergave bedienen',
@@ -1744,6 +1744,7 @@ const table: Record<string, string> = {
   'Search the web': 'Zoeken op het web',
   'Ask Sidekick about this page': 'Vraag Sidekick over deze pagina',
   'Tap a result and I will read it for you.': 'Tik op een resultaat en ik lees het voor je.',
+  'Reading this page for your question…': 'Ik lees deze pagina voor je vraag…',
   'This page asks for a check. Go back and open another result.':
     'Deze pagina vraagt om een controle. Ga terug en open een ander resultaat.',
   'Your question about this page': 'Je vraag over deze pagina',
@@ -1759,6 +1760,23 @@ const table: Record<string, string> = {
   Reload: 'Opnieuw laden',
   Loading: 'Laden',
   'Open in your browser': 'Openen in je browser',
+  'Working hours': 'Werktijden',
+  'Working hours start': 'Begin van werktijden',
+  'Working hours end': 'Einde van werktijden',
+  'Free time in your calendar is looked for within these hours on weekdays.':
+    'Vrije tijd in je agenda wordt op werkdagen binnen deze tijden gezocht.',
+  'When your working day starts (24-hour time).': 'Wanneer je werkdag begint (24-uursnotatie).',
+  'When your working day ends (24-hour time).': 'Wanneer je werkdag eindigt (24-uursnotatie).',
+  'Call from {name}': 'Oproep van {name}',
+  'Someone is calling': 'Er belt iemand',
+  'Say who’s calling': 'Zeggen wie er belt',
+  'Says the caller’s name aloud when the phone rings, never during another call.':
+    'Zegt de naam van de beller hardop als de telefoon gaat, nooit tijdens een ander gesprek.',
+  'Picture credit: {credit}. Opens its page': 'Afbeeldingsbron: {credit}. Opent de pagina',
+  'Picture: {title}': 'Afbeelding: {title}',
+  'Pictures in answers': 'Afbeeldingen bij antwoorden',
+  'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
+    'Toont de afbeelding van het Wikipedia-artikel dat een antwoord gebruikte, met maker en licentie (online zoeken aan; uit bespaart data).',
 };
 
 export default table;

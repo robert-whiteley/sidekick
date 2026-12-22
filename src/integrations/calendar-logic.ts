@@ -20,6 +20,11 @@ export type CalEvent = {
   calendar: string;
   /** A repeating event: never deleted from the chat (see deletePlan). */
   repeats: boolean;
+  /**
+   * Marked "free" in the calendar (shown as free, a transparent event: a reminder to self, a
+   * colleague's day off): it is listed like any event, but its time is not taken.
+   */
+  free?: boolean;
 };
 
 export type Span = { from: number; to: number; label: string };
@@ -213,6 +218,135 @@ export function matchEvents<T extends { title: string }>(events: T[], said: stri
   const top = scored.filter((x) => x.hits === best);
   const most = Math.max(...top.map((x) => x.covered));
   return top.filter((x) => x.covered === most).map((x) => x.e);
+}
+
+/** Minutes since midnight: a part of a day. */
+export type DayHours = { from: number; to: number };
+
+/** The day free time is looked in when working hours are not known: 8:00 to 20:00. */
+export const FREE_DAY: DayHours = { from: 8 * 60, to: 20 * 60 };
+/** The shortest gap called free when no length is asked for. */
+export const MIN_FREE_MINUTES = 30;
+/** At most this many days are searched (a month asked for is cut there). */
+const MAX_FREE_DAYS = 62;
+/** Free time starts on the next quarter hour after now, not at an odd minute. */
+const QUARTER = 15 * 60_000;
+
+export type FreeSlot = { start: number; end: number };
+
+export type FreeOptions = {
+  /** Working hours, if known: used on Monday to Friday instead of FREE_DAY. */
+  work?: DayHours | null;
+  /** The length asked for ("a free hour"): shorter gaps are left out. */
+  minutes?: number;
+  /** A part of the day asked for ("in the afternoon"): only free time inside it. */
+  after?: number | null;
+  before?: number | null;
+};
+
+/** Monday to Friday (working hours apply), in the phone's time. */
+const weekday = (d: Date) => d.getDay() >= 1 && d.getDay() <= 5;
+
+/**
+ * The free gaps in [span]: on each day, the day's hours (working hours on weekdays when known,
+ * else FREE_DAY), narrowed to the part of the day asked for, minus every timed event. All-day
+ * events (birthdays, holidays, "working from home") do not make a day busy, as in most calendar
+ * apps, and neither does an event the calendar marks as free (CalEvent.free). Time already past today is left out. Gaps shorter than the length asked (or
+ * MIN_FREE_MINUTES) are dropped. In time order.
+ */
+export function freeSlots(
+  events: Pick<CalEvent, 'start' | 'end' | 'allDay' | 'free'>[],
+  span: Span,
+  now: Date,
+  o: FreeOptions = {},
+): FreeSlot[] {
+  const need = Math.max(5, o.minutes && o.minutes > 0 ? o.minutes : MIN_FREE_MINUTES) * 60_000;
+  const busy = events
+    .filter((e) => !e.allDay && !e.free && e.end > e.start)
+    .map((e) => ({ start: e.start, end: e.end }))
+    .sort((a, b) => a.start - b.start);
+  const earliest = Math.ceil(now.getTime() / QUARTER) * QUARTER;
+  const out: FreeSlot[] = [];
+  const first = new Date(span.from);
+  for (let i = 0; i < MAX_FREE_DAYS; i++) {
+    const d = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
+    if (d.getTime() >= span.to) break;
+    const hours = o.work && weekday(d) ? o.work : FREE_DAY;
+    const lo = Math.max(hours.from, o.after ?? 0);
+    const hi = Math.min(hours.to, o.before ?? 24 * 60);
+    if (hi <= lo) continue;
+    const at = (min: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, min);
+    let from = Math.max(at(lo).getTime(), span.from, earliest);
+    const to = Math.min(at(hi).getTime(), span.to);
+    for (const b of busy) {
+      if (b.end <= from) continue;
+      if (b.start >= to) break;
+      if (b.start - from >= need) out.push({ start: from, end: b.start });
+      from = Math.max(from, b.end);
+    }
+    if (to - from >= need) out.push({ start: from, end: to });
+  }
+  return out;
+}
+
+/** "45 min", "1 h", "2 h 30 min". */
+export function lengthText(ms: number): string {
+  const m = Math.round(ms / 60_000);
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return h ? `${h} h${r ? ` ${r} min` : ''}` : `${r} min`;
+}
+
+/** Which hours were searched, said with the answer so a wrong guess is seen. */
+function hoursNote(o: FreeOptions): string {
+  const hhmm = (m: number) =>
+    `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const day = o.work
+    ? `within your working hours (${hhmm(o.work.from)} to ${hhmm(o.work.to)}) on weekdays and ${hhmm(FREE_DAY.from)} to ${hhmm(FREE_DAY.to)} at weekends`
+    : `between ${hhmm(FREE_DAY.from)} and ${hhmm(FREE_DAY.to)}`;
+  const part =
+    o.after != null || o.before != null
+      ? `, from ${hhmm(o.after ?? 0)} to ${hhmm(o.before ?? 24 * 60)}`
+      : '';
+  return `${day}${part}`;
+}
+
+/**
+ * The free time in [span], said exactly: one line per gap with its length, in time order, and the
+ * hours that were searched. [slots] from freeSlots with the same options.
+ */
+export function describeFree(slots: FreeSlot[], span: Span, o: FreeOptions = {}): string {
+  const at = hoursNote(o);
+  const long = o.minutes && o.minutes > 0 ? ` of ${lengthText(o.minutes * 60_000)} or more` : '';
+  if (!slots.length) return `No free time${long} in your calendar ${span.label} (${at}).`;
+  const oneDay = span.to - span.from <= DAY;
+  const shown = slots.slice(0, MAX_LISTED);
+  const more = slots.length - shown.length;
+  return [
+    `Free time${long} in your calendar ${span.label} (${at}):`,
+    ...shown.map(
+      (f) =>
+        `• ${oneDay ? '' : `${dayLabel(f.start)}, `}${timeLabel(f.start)} to ${timeLabel(f.end)} (${lengthText(f.end - f.start)})`,
+    ),
+    ...(more ? [`…and ${more} more.`] : []),
+  ].join('\n');
+}
+
+/** The same gaps as a calendar card: day, start, and "Free until 10:30 AM · 1 h 30 min". */
+export function freeCard(slots: FreeSlot[], span: Span): EventsCard | null {
+  if (!slots.length) return null;
+  const oneDay = span.to - span.from <= DAY;
+  const more = slots.length - MAX_LISTED;
+  return {
+    type: 'events',
+    heading: `Free time in your calendar ${span.label}`,
+    rows: slots.slice(0, MAX_LISTED).map((f) => ({
+      ...(oneDay ? {} : { day: dayLabel(f.start) }),
+      time: timeLabel(f.start),
+      title: `Free until ${timeLabel(f.end)} · ${lengthText(f.end - f.start)}`,
+    })),
+    ...(more > 0 ? { more } : {}),
+  };
 }
 
 /** A new event lasts an hour unless a length is said. */

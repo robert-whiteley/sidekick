@@ -94,7 +94,7 @@ describe('a place’s own Wikipedia, and nothing found', () => {
     expect(t).toContain(
       '[Search Google in your browser](https://www.google.com/search?q=Christkindlesmarkt%20Besucher)',
     );
-    expect(t).toMatch(/can't read those results back/);
+    expect(t).toMatch(/I don't read Google's results page\. In Search the web, open a result/);
   });
 });
 

@@ -8,6 +8,7 @@ import { ANSWER_FAILED_TEXT } from '@/engine/friendly-error';
 import { CARD_TYPES, type ResultCard } from '@/engine/cards';
 import type { Draft } from '@/integrations/types';
 import type { ChatMedia } from '@/features/media/answer-media';
+import type { LeadPicture } from '@/web/lead-picture-logic';
 import type { WebSource } from '@/web/lookup';
 
 import type { SentFile } from './composer-attachments';
@@ -24,6 +25,11 @@ export type ChatMessage = {
   /** Asked by voice (so the answer is spoken). */
   spoken?: boolean;
   web?: WebSource[];
+  /**
+   * The lead picture of the Wikipedia article the answer used, with its credit (web/
+   * lead-picture.ts): shown under the answer, fetched after it with Online and the setting on.
+   */
+  leadPicture?: LeadPicture;
   /** The question behind the browser link ('' = no link) and the search words used. */
   webAsk?: { question: string; query?: string };
   media?: ChatMedia[];
@@ -476,8 +482,19 @@ export function exchangeToMessages(row: {
       ...(shown?.link ? { link: shown.link } : {}),
       ...(shown?.links?.length ? { links: shown.links } : {}),
       ...(shown?.media?.length ? { media: shown.media } : {}),
+      ...(keptPicture(shown?.leadPicture) ? { leadPicture: shown!.leadPicture } : {}),
     },
   ];
+}
+
+/** A saved lead picture, when every part the chat draws is there (a picture never lacks its credit). */
+function keptPicture(p: LeadPicture | undefined): p is LeadPicture {
+  return (
+    !!p &&
+    (['path', 'title', 'author', 'licence', 'page'] as const).every(
+      (k) => typeof p[k] === 'string' && p[k].length > 0,
+    )
+  );
 }
 
 /** What a tool's reply showed besides its words, kept with the saved reply (memory/store.ts). */
@@ -490,6 +507,8 @@ export type Shown = {
   links?: ChatMessage['links'];
   /** Files it made (a picture, an edited photo), not stored moments. */
   media?: ChatMedia[];
+  /** The Wikipedia article's picture with its credit, kept once it came (web/lead-picture.ts). */
+  leadPicture?: LeadPicture;
 };
 
 export function parseShown(raw: string | null | undefined): Shown | undefined {

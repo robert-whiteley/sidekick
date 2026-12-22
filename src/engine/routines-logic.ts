@@ -6,11 +6,15 @@
  */
 import type { NetEdge } from './online-queue-logic';
 import { clockTime } from '@/integrations/parse';
+import { untilText } from '@/memory/followup-logic';
+import type { Repeat } from '@/memory/repeat-logic';
 
 export type Schedule =
   | { type: 'daily'; hour: number; minute: number }
   /** days: 0 = Sunday … 6 = Saturday. */
   | { type: 'weekly'; days: number[]; hour: number; minute: number }
+  /** day: 1 to 31; a shorter month runs on its last day. */
+  | { type: 'monthly'; day: number; hour: number; minute: number }
   | { type: 'once'; at: number }
   | { type: 'interval'; everyMin: number };
 
@@ -26,7 +30,11 @@ export type Trigger =
   | { type: 'place'; place: string; edge: 'enter' | 'leave' }
   | { type: 'network'; edge: NetEdge };
 
-export type When = Schedule | Trigger;
+/**
+ * When a routine runs. [until]: its end (ms, inclusive), for any kind ("every month until June",
+ * "whenever Sam messages me, until Friday"): nothing runs after it.
+ */
+export type When = (Schedule | Trigger) & { until?: number };
 
 export type Routine = {
   id: string;
@@ -56,7 +64,37 @@ export const MESSAGE_GAP_MS = 60_000;
 export const NOTIFICATION_GAP_MS = 2 * 60_000;
 
 export function isSchedule(w: When): w is Schedule {
-  return w.type === 'daily' || w.type === 'weekly' || w.type === 'once' || w.type === 'interval';
+  return (
+    w.type === 'daily' ||
+    w.type === 'weekly' ||
+    w.type === 'monthly' ||
+    w.type === 'once' ||
+    w.type === 'interval'
+  );
+}
+
+/** Has the routine's end passed at [now] (an ended routine never runs again)? */
+export function ended(w: When, now: number): boolean {
+  return w.until != null && now > w.until;
+}
+
+/**
+ * A routine schedule from a repeat rule as the reminder reader reads it (repeat-logic.ts) and the
+ * first time: the rules a routine's own reader does not read ("on the 1st of every month") are
+ * read the way a reminder's are. Null for a rule routines do not run on (yearly).
+ */
+export function scheduleOf(repeat: Repeat, first: number): Schedule | null {
+  const d = new Date(first);
+  const hour = d.getHours();
+  const minute = d.getMinutes();
+  if (repeat === 'daily') return { type: 'daily', hour, minute };
+  if (repeat === 'weekdays') return { type: 'weekly', days: [1, 2, 3, 4, 5], hour, minute };
+  if (repeat.startsWith('weekly:'))
+    return { type: 'weekly', days: [+repeat.slice(7)], hour, minute };
+  if (repeat === 'monthly') return { type: 'monthly', day: d.getDate(), hour, minute };
+  if (repeat.startsWith('monthly:'))
+    return { type: 'monthly', day: +repeat.slice(8), hour, minute };
+  return null;
 }
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -401,6 +439,14 @@ export function nextTime(
   r: Pick<Routine, 'when' | 'lastRunAt' | 'anchor' | 'createdAt'>,
   after: number,
 ): number | null {
+  const t = nextTimeAny(r, after);
+  return t != null && !ended(r.when, t) ? t : null;
+}
+
+function nextTimeAny(
+  r: Pick<Routine, 'when' | 'lastRunAt' | 'anchor' | 'createdAt'>,
+  after: number,
+): number | null {
   const w = r.when;
   switch (w.type) {
     case 'once':
@@ -417,6 +463,17 @@ export function nextTime(
       for (let i = 0; i <= 7; i++) {
         const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
         if (w.type === 'weekly' && !w.days.includes(d.getDay())) continue;
+        const t = at(d, w.hour, w.minute);
+        if (t > after) return t;
+      }
+      return null;
+    }
+    case 'monthly': {
+      // Day 29 to 31 in a shorter month: its last day.
+      const start = new Date(after);
+      for (let i = 0; i <= 2; i++) {
+        const last = new Date(start.getFullYear(), start.getMonth() + i + 1, 0).getDate();
+        const d = new Date(start.getFullYear(), start.getMonth() + i, Math.min(w.day, last));
         const t = at(d, w.hour, w.minute);
         if (t > after) return t;
       }
@@ -467,7 +524,7 @@ export function upcoming(list: Routine[], now: number): { id: string; at: number
 
 /** May a trigger routine run again now (not too soon after its last run; unlock once a day)? */
 export function triggerAllowed(r: Routine, now: number): boolean {
-  if (r.paused || isSchedule(r.when)) return false;
+  if (r.paused || isSchedule(r.when) || ended(r.when, now)) return false;
   if (r.lastRunAt == null) return true;
   if (r.when.type === 'unlock') {
     const d = new Date(now);
@@ -558,8 +615,19 @@ function clock(h: number, m: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-/** "Every day at 18:00", "Weekdays at 08:00", "When Sam messages you". */
+/** "Every day at 18:00", "Weekdays at 08:00", "When Sam messages you", with its end if any. */
 export function describeWhen(w: When, now = new Date()): string {
+  const said = describeStart(w, now);
+  return w.until != null ? `${said} ${untilText(w.until, now)}` : said;
+}
+
+function ordinal(n: number): string {
+  const tens = n % 100;
+  const end = tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${end}`;
+}
+
+function describeStart(w: When, now: Date): string {
   switch (w.type) {
     case 'daily':
       return `Every day at ${clock(w.hour, w.minute)}`;
@@ -575,6 +643,8 @@ export function describeWhen(w: When, now = new Date()): string {
               : d.map((x) => DAY_SHORT[x]).join(', ');
       return `${days} at ${clock(w.hour, w.minute)}`;
     }
+    case 'monthly':
+      return `Every month on the ${ordinal(w.day)}${w.day > 28 ? ' (or its last day)' : ''} at ${clock(w.hour, w.minute)}`;
     case 'once': {
       const d = new Date(w.at);
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();

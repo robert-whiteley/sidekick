@@ -5,6 +5,9 @@ import {
   cameraStartTook,
   iphoneCameraConfig,
   nextWatchFrame,
+  REFEED_MS,
+  sceneMotion,
+  unchangedSinceFed,
 } from '@/engine/camera-logic';
 
 test('settings become the camera config', () => {
@@ -90,6 +93,23 @@ test('a watch gets each frame once, and none when the camera saw nothing new', (
   expect(nextWatchFrame(frames, 0)).toEqual({ at: 1500, path: 'b' });
   expect(nextWatchFrame(frames, 1500)).toBeNull();
   expect(nextWatchFrame([], 0)).toBeNull(); // Live off, or the app was in the background
+});
+
+test('a frame that did not change is not handed to the watches again (skip before the model)', () => {
+  const a = [0.1, 0.2, 0.3, 0.4];
+  expect(sceneMotion(a, a)).toBe(0);
+  expect(sceneMotion(a, [0.1, 0.2, 0.3, 0.6])).toBeCloseTo(0.25);
+  expect(sceneMotion(a, undefined)).toBeNull();
+  expect(sceneMotion(a, [0.1])).toBeNull();
+  const last = { at: 1000, sig: a };
+  expect(unchangedSinceFed({ at: 3000, sig: a }, last)).toBe(true);
+  // One cell of four moved a little: a new scene.
+  expect(unchangedSinceFed({ at: 3000, sig: [0.1, 0.2, 0.3, 0.45] }, last)).toBe(false);
+  // Unchanged but long enough ago: handed over again.
+  expect(unchangedSinceFed({ at: 1000 + REFEED_MS, sig: a }, last)).toBe(false);
+  // No grid to compare, or nothing handed over yet: never left out.
+  expect(unchangedSinceFed({ at: 3000 }, last)).toBe(false);
+  expect(unchangedSinceFed({ at: 3000, sig: a }, null)).toBe(false);
 });
 
 test('the low-power profile: 480p at 600 kbit/s, at most a frame a second', () => {

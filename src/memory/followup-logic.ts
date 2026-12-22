@@ -30,6 +30,8 @@ export type Followup = {
   personName?: string | null;
   /** Recurring reminder rule (repeat-logic.ts): 'daily', 'weekdays', 'weekly:1'. */
   repeat?: Repeat | null;
+  /** A recurring reminder's end (ms, inclusive): no time after it; null = never ends. */
+  until?: number | null;
 };
 
 export type ProposedFollowup = Pick<
@@ -179,6 +181,15 @@ function atDay(ref: Date, addDays: number): Date {
  * at DEFAULT_HOUR. Only a time already past today → tomorrow. Returns null if no time is found.
  */
 export function parseWhen(phrase: string, ref: Date): { at: number; allDay: boolean } | null {
+  const w = readWhen(phrase, ref);
+  return w && { at: w.at, allDay: w.allDay };
+}
+
+/** [parseWhen], and whether the day is a month named alone ("March": its first day stands in). */
+function readWhen(
+  phrase: string,
+  ref: Date,
+): { at: number; allDay: boolean; wholeMonth: boolean } | null {
   const s = ` ${phrase.toLowerCase().replace(/[,.]/g, ' ').replace(/\s+/g, ' ')} `;
 
   // "in 20 minutes", "in an hour", "in half an hour", "in 3 days", "in two weeks"
@@ -187,14 +198,17 @@ export function parseWhen(phrase: string, ref: Date): { at: number; allDay: bool
     const n = rel[1] === 'half an' ? 0.5 : num(rel[1]);
     if (!Number.isNaN(n)) {
       const unit = rel[2];
-      if (unit.startsWith('min')) return { at: ref.getTime() + n * 60_000, allDay: false };
-      if (unit.startsWith('h')) return { at: ref.getTime() + n * 3_600_000, allDay: false };
+      if (unit.startsWith('min'))
+        return { at: ref.getTime() + n * 60_000, allDay: false, wholeMonth: false };
+      if (unit.startsWith('h'))
+        return { at: ref.getTime() + n * 3_600_000, allDay: false, wholeMonth: false };
       const days = unit === 'day' ? n : unit === 'week' ? n * 7 : 0;
       const d =
         unit === 'month'
           ? new Date(ref.getFullYear(), ref.getMonth() + n, ref.getDate())
           : atDay(ref, days);
-      return withTime(d, s, ref, true);
+      const r = withTime(d, s, ref, true);
+      return r && { ...r, wholeMonth: false };
     }
   }
 
@@ -213,8 +227,10 @@ export function parseWhen(phrase: string, ref: Date): { at: number; allDay: bool
     if (wd >= 0) day = atDay(ref, (wd - ref.getDay() + 7) % 7 || 7);
   }
   if (!day) day = calendarDate(s, ref);
+  const wholeMonth = !day;
   if (!day) day = monthAlone(phrase, ref);
-  return withTime(day, s, ref, false);
+  const r = withTime(day, s, ref, false);
+  return r && { ...r, wholeMonth: wholeMonth && r.allDay };
 }
 
 const MONTH_FULL = [
@@ -234,7 +250,13 @@ function monthAlone(phrase: string, ref: Date): Date | null {
     /\b(january|february|march|april|may|june|july|august|september|october|november|december)\b(?:,? (\d{4}))?/gi;
   for (const m of phrase.matchAll(re)) {
     const word = m[1];
-    if (word.toLowerCase() === 'may' && (word !== 'May' || !phrase.slice(0, m.index).trim()))
+    // A phrase that is the month alone ("May", "May 2027": a reminder's when as the model wrote
+    // it) is no verb (blind round 14 Dec, f-024: such a when had no date on the card).
+    const alone = phrase.trim().replace(/[.,!]+$/, '') === m[0];
+    if (
+      word.toLowerCase() === 'may' &&
+      (word !== 'May' || (!phrase.slice(0, m.index).trim() && !alone))
+    )
       continue;
     const month = MONTH_FULL.indexOf(word.toLowerCase());
     const year = m[2] ? +m[2] : null;
@@ -430,12 +452,22 @@ export function timeRuns(text: string): [number, number][] {
  * clock time, or a clock time alone, is no second day ("tomorrow ... at 9").
  */
 export function namesSeveralDays(text: string, ref: Date): boolean {
-  const days = new Set<number>();
+  return namedDays(text, ref).length > 1;
+}
+
+/**
+ * The days [text] names on their own (each with no clock time), as its words say them, once per
+ * day, and the start of each day: "in March" and "in October" for a reminder that names both.
+ */
+export function namedDays(text: string, ref: Date): { words: string; day: number }[] {
+  const out: { words: string; day: number }[] = [];
   for (const [a, b] of timeRuns(text)) {
     const when = parseWhen(text.slice(a, b), ref);
-    if (when?.allDay) days.add(new Date(when.at).setHours(0, 0, 0, 0));
+    if (!when?.allDay) continue;
+    const day = new Date(when.at).setHours(0, 0, 0, 0);
+    if (!out.some((d) => d.day === day)) out.push({ words: text.slice(a, b).trim(), day });
   }
-  return days.size > 1;
+  return out;
 }
 
 /**
@@ -544,6 +576,38 @@ export function formatDue(f: Pick<Followup, 'dueAt' | 'allDay'>, now: Date): str
           : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   if (f.allDay) return dayName;
   return `${dayName} ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+}
+
+/**
+ * The end of a repeat from the words the argument step wrote for it ("until June", "31 March"),
+ * read by the same time reader as a start: a day alone ends at the end of that day, a month alone
+ * at the end of its last day. Null when there are no words or the reader cannot read them.
+ */
+export function readUntil(words: string, now: Date): number | null {
+  if (!words.trim()) return null;
+  const w = readWhen(words, now);
+  if (!w) return null;
+  // A month alone ends with its last day: "until the end of March" is not 1 March.
+  const d = new Date(w.at);
+  if (w.wholeMonth) return new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime() - 1;
+  return w.allDay ? atDay(d, 1).getTime() - 1 : w.at;
+}
+
+/** "Mon 1 Jun", the last day of a repeat (the year only when it is another year). */
+export function untilDay(until: number, now = new Date()): string {
+  const d = new Date(until);
+  const other = d.getFullYear() !== now.getFullYear();
+  return d.toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    ...(other ? { year: 'numeric' as const } : {}),
+  });
+}
+
+/** "until Mon 1 Jun", the end of a repeat for cards, lists and replies (the day, not the time). */
+export function untilText(until: number | null | undefined, now = new Date()): string {
+  return until == null ? '' : `until ${untilDay(until, now)}`;
 }
 
 /** When something is due, in the app's language and the phone's time format: for the screen (the prompt keeps formatDue). */

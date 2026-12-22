@@ -66,6 +66,8 @@ export type TaskHost = {
   cards: () => number;
   /** Approval cards shown so far (approvals.ts): a step that waited on one is not timed. */
   approvals?: () => number;
+  /** An approval card waits for the person's tap now (approvals.ts approvalWaiting). */
+  waitingOnTap?: () => boolean;
   /** The draft with this id still waits for the user's tap. */
   draftOpen: (id: string) => boolean;
   /** Called when any draft changes (sent, cancelled); returns how to stop listening. */
@@ -194,6 +196,8 @@ const MAX_ABORTS = 3;
 /** A step this far through its usual time is let finish: stopping it would waste more than it saves. */
 const NEARLY_DONE = 0.7;
 const MIN_USUAL_MS = 2000;
+/** How often a running step is looked at for a card that now waits on the person (exec). */
+const PARK_POLL_MS = 250;
 
 /** Tests and the bench: the chat stops a running step (on), or waits for it to end (off). */
 export function setPreempt(on: boolean) {
@@ -569,9 +573,26 @@ async function runTask(id: string): Promise<void> {
         await stepAcquire();
         const s0 = clock();
         const tapsThen = h.cards() + (h.approvals?.() ?? 0);
+        const approvalsThen = h.approvals?.() ?? 0;
         const run: Running = { tool: step.tool, s0, aborts, aborted: false };
         active.add(run);
         setTaskContext({ id, name: cur().name });
+        // Its own approval card came up and waits for the person: the step gives up its place on
+        // the model (it only waits), and the run goes on with the steps that don't need it
+        // (agent-run.ts StepInput.parked). Not while a chat answer could still stop and rerun it.
+        let released = false;
+        const watch =
+          input.parked && h.waitingOnTap
+            ? setInterval(() => {
+                if (released || run.aborted) return;
+                if ((h.approvals?.() ?? 0) <= approvalsThen || !h.waitingOnTap?.()) return;
+                released = true;
+                active.delete(run);
+                stepEnd();
+                console.log(`[task] step ${input.n} waits for a tap: the next steps go on`);
+                input.parked?.();
+              }, PARK_POLL_MS)
+            : null;
         try {
           const r = await h.runStep(step, request, input, h.model);
           if (run.aborted) {
@@ -587,9 +608,12 @@ async function runTask(id: string): Promise<void> {
           if (!run.aborted) throw e;
           aborts++;
         } finally {
-          active.delete(run);
-          setTaskContext(null);
-          stepEnd();
+          if (watch) clearInterval(watch);
+          if (!released) {
+            active.delete(run);
+            setTaskContext(null);
+            stepEnd();
+          }
         }
       }
     },

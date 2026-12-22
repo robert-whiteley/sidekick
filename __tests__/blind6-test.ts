@@ -61,7 +61,7 @@ describe('the practical note asks for no made-up figures (f-025)', () => {
   });
   it('the other notes never get the figures line', () => {
     expect(careNoteAt('warn', 'last', 'Pay 3 pounds by link?')).toBe(careNote('warn'));
-    expect(careNoteAt('reading', 'last', 'battery at 15 percent')).toBe(careNote('reading'));
+    expect(careNoteAt('reading', 'last', 'battery at 15 percent')).not.toContain(WORKED_LINE);
   });
 });
 

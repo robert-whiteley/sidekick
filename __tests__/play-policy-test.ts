@@ -94,4 +94,20 @@ describe('Play policy guards for texts, calls and notifications', () => {
     expect(declaration).toContain('Declarations the owner submits');
     expect(declaration).toContain('Permissions Declaration Form');
   });
+
+  it('declares WRITE_CONTACTS in every store build: Play has no declaration form to hold it for', () => {
+    // expo-contacts declares READ_ and WRITE_CONTACTS; saving, changing and deleting a contact
+    // after a card use it. It is not a Play-form permission, so it is neither held back in
+    // blockedPermissions nor part of the forms build's list (app.config.js). A build without it
+    // still works: a new contact goes to the phone's own new-contact screen (contact-edit.ts).
+    const plugins = JSON.parse(read('app.json')).expo.plugins as unknown[];
+    expect(plugins.some((p) => (Array.isArray(p) ? p[0] : p) === 'expo-contacts')).toBe(true);
+    for (const p of ['READ_CONTACTS', 'WRITE_CONTACTS']) {
+      expect(app.blockedPermissions).not.toContain(`android.permission.${p}`);
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      expect(require('../app.config.js').FORMS_PERMISSIONS).not.toContain(
+        `android.permission.${p}`,
+      );
+    }
+  });
 });

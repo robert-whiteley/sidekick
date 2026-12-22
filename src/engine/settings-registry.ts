@@ -15,6 +15,7 @@
  * Pure (no app state): values are read and written through a context. Tested.
  */
 import { LANGUAGES } from '@/i18n/language-logic';
+import { namesInEveryLanguage } from '@/i18n/names';
 import { INTEGRATIONS } from '@/integrations/registry';
 import { captionMode } from '@/memory/photo-text';
 import { daysLabel, hoursLabel } from '@/ui/choice-logic';
@@ -94,6 +95,7 @@ export type EffectId =
   | 'photos'
   | 'location'
   | 'phoneCalls'
+  | 'callerName'
   | 'wakeWord';
 
 /** The Recommended values for this phone that a setting can follow (device-profile.ts). */
@@ -151,6 +153,12 @@ export type SettingDef = {
   read?: (s: Settings) => SettingValue;
   /** The most risky a change to it can be. */
   risk: Risk;
+  /**
+   * A delete of all there is, beside narrower ones (an hour, a day, a stretch of time): the
+   * argument pass confirms how much the request asks to delete before this one is proposed
+   * (setting-fill-logic.ts), and asked about only, it asks back which is meant.
+   */
+  whole?: boolean;
   /** The risk of this particular change (default: [risk] for every change). */
   riskOf?: (next: SettingValue, cur: SettingValue) => Risk;
   /** What happens, said on the approval card or the delete sheet. */
@@ -698,6 +706,32 @@ const STATIC: SettingDef[] = [
     android: true,
     effect: 'pauseRules',
   }),
+  s('workHours', {
+    id: 'work_hours',
+    name: 'Working hours',
+    desc: 'free time in your calendar is looked for within these hours on weekdays',
+    section: 'assistant',
+    type: 'boolean',
+    risk: 'normal',
+  }),
+  s('workStart', {
+    id: 'work_hours_start',
+    name: 'Working hours start',
+    desc: 'when your working day starts (24-hour time)',
+    section: 'assistant',
+    type: 'time',
+    format: (v) => formatMinutes(Number(v)),
+    risk: 'normal',
+  }),
+  s('workEnd', {
+    id: 'work_hours_end',
+    name: 'Working hours end',
+    desc: 'when your working day ends (24-hour time)',
+    section: 'assistant',
+    type: 'time',
+    format: (v) => formatMinutes(Number(v)),
+    risk: 'normal',
+  }),
   {
     id: 'pause_places',
     name: 'Places where listening pauses',
@@ -731,6 +765,14 @@ const STATIC: SettingDef[] = [
     risk: 'critical',
     riskOf: whenOn('critical'),
     consequence: 'Your questions that need the internet are sent to Wikipedia and DuckDuckGo.',
+  }),
+  s('answerPictures', {
+    id: 'answer_pictures',
+    name: 'Pictures in answers',
+    desc: 'show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data)',
+    section: 'privacy',
+    type: 'boolean',
+    risk: 'normal',
   }),
   s('searxngUrl', {
     id: 'searxng_server',
@@ -844,6 +886,19 @@ const STATIC: SettingDef[] = [
     riskOf: (next) => (next === 'always' ? 'critical' : 'normal'),
     consequence: 'New messages are read out loud, where people nearby can hear them.',
     android: true,
+  }),
+  s('sayCaller', {
+    id: 'say_who_is_calling',
+    name: 'Say who’s calling',
+    desc: 'says the caller’s name aloud when the phone rings, never during another call',
+    section: 'connections',
+    type: 'boolean',
+    risk: 'critical',
+    riskOf: whenOn('critical'),
+    consequence:
+      'Callers’ names are said out loud when the phone rings, where people nearby can hear them.',
+    android: true,
+    effect: 'callerName',
   }),
   s('sourceNotes', {
     id: 'notes_source',
@@ -1547,6 +1602,7 @@ const STATIC: SettingDef[] = [
     type: 'action',
     store: 'runtime',
     risk: 'destructive',
+    whole: true,
     verb: 'delete everything',
   },
   // Phone search (Settings → Phone search)
@@ -1703,7 +1759,9 @@ const SWITCHES: SettingDef[] = INTEGRATIONS.flatMap((i) =>
     consequence: i.google
       ? `Sidekick signs in to Google for ${i.name} and can use it.`
       : `Sidekick can use ${i.name}: ${sw.label.toLowerCase()}.`,
-    android: !!i.androidOnly && !sw.iphone,
+    // Google connections run on iPhone too once its sign-in is set up (google.ts); until then
+    // turning one on says so (googleProblem).
+    android: !!i.androidOnly && !sw.iphone && !i.google,
   })),
 );
 
@@ -1730,6 +1788,74 @@ export { PAGES };
 export type { PageId } from './settings-detail';
 
 export const settingById = (id: string) => REGISTRY.find((d) => d.id === id);
+
+/**
+ * A text as its letters and digits of any script, lower case, accents left off, one space between
+ * words and around the whole (so a whole word is found by its spaces).
+ */
+export const plainWords = (t: string) =>
+  ` ${t
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()} `;
+
+/** Writing that puts no spaces between words (Japanese, Chinese, Thai): a name is found inside the text. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+
+/** The names a setting goes by: as Settings shows it in each of the app's languages. */
+const namesOf = (d: SettingDef) =>
+  [...new Set(namesInEveryLanguage(d.name).map((n) => plainWords(n)))].filter((n) => n.trim());
+
+/** Whether [text] (as [plainWords], and with its spaces left out) holds the name [n] whole. */
+function holdsName(t: string, packed: string, n: string, oneWord: boolean): boolean {
+  const word = n.trim();
+  if (UNSPACED.test(word)) {
+    const w = word.replace(/ /g, '');
+    return (oneWord || [...w].length >= 4) && packed.includes(w);
+  }
+  return (oneWord || word.includes(' ')) && t.includes(n);
+}
+
+/**
+ * The one setting the request names whole, by its name as Settings shows it in any of the app's
+ * languages ("Turn on online lookup", "Activa la búsqueda en línea"), the longest when names
+ * overlap; none when two as long are named. A name counts when it is two words or more, or four
+ * characters or more in writing without spaces: a one-word name ("Camera", "Calendar") is as
+ * often the thing as the setting. Never an action ("Delete everything" is in "delete everything
+ * from the last hour") or a setting whose change deletes: those are only ever the model's reading.
+ */
+export function settingNamedIn(text: string): string | undefined {
+  const t = plainWords(text);
+  const packed = t.replace(/ /g, '');
+  let longest = 0;
+  let top: string[] = [];
+  for (const d of REGISTRY) {
+    if (d.type === 'action' || d.risk === 'destructive') continue;
+    for (const n of namesOf(d)) {
+      const length = n.trim().length;
+      if (length < longest || !holdsName(t, packed, n, false)) continue;
+      if (length > longest) top = [];
+      longest = length;
+      if (!top.includes(d.id)) top.push(d.id);
+    }
+  }
+  return top.length === 1 ? top[0] : undefined;
+}
+
+/**
+ * Every setting whose name, in any of the app's languages, the request holds whole (one-word
+ * names too, and actions): only for the list of settings the model chooses from
+ * (tools-logic.ts narrowedSpec), never a choice made here.
+ */
+export function settingsNamedIn(text: string): string[] {
+  const t = plainWords(text);
+  const packed = t.replace(/ /g, '');
+  return REGISTRY.filter((d) => namesOf(d).some((n) => holdsName(t, packed, n, true))).map(
+    (d) => d.id,
+  );
+}
 
 /** The ids, for the app_setting tool's schema. */
 export const SETTING_IDS: string[] = REGISTRY.map((d) => d.id);
@@ -1936,6 +2062,12 @@ export function describeLine(d: SettingDef, v: SettingValue, choices = d.choices
 }
 
 // --- What a request does to one setting ---
+
+/** Asked after a switch's state when the request said neither on nor off (app-settings.ts). */
+export const ASK_ON_OFF = 'Say on or off to change it.';
+/** Asked for a delete of all there is that was not confirmed as that (app-settings.ts). */
+export const ASK_HOW_MUCH =
+  'Do you want all of that deleted, or only a stretch of time, such as the last hour or today? Say which.';
 
 export const SETTING_OPS = [
   'get',

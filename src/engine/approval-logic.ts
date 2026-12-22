@@ -17,11 +17,19 @@
  * __tests__/approval-test.ts.
  */
 
+import { withAlarmHalf } from './clock-half-logic';
 import { Platform } from 'react-native';
 
 import { extraLines } from '@/integrations/calendar-logic';
-import { formatDue, parseReminderRequest, parseWhen } from '@/memory/followup-logic';
-import { reminderRequest, repeatWords } from '@/integrations/reminders-logic';
+import {
+  formatDue,
+  parseReminderRequest,
+  parseWhen,
+  readUntil,
+  untilDay,
+} from '@/memory/followup-logic';
+import { reminderRequest, repeatWords, splitListItems } from '@/integrations/reminders-logic';
+import { PANEL_NAMES, type PanelKind, panelCardText } from '@/integrations/phone-controls-logic';
 import type { Draft } from '@/integrations/types';
 
 export const RISKS = ['read', 'device', 'app', 'send', 'delete'] as const;
@@ -84,6 +92,7 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   sun_moon: rk('read', null),
   trending: rk('read', null),
   alerts: rk('read', null),
+  places: rk('read', null),
   weather: rk('read', null),
   play_recording: rk('read', null),
   // Reading the screen is a read; a reply draft is put on the clipboard (a device change); the
@@ -156,6 +165,8 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   translate: rk('device', null),
   interpreter: rk('device', null),
   repeat: rk('device', null),
+  // Pause, next or stop the chat's own reading aloud (reading-now.ts).
+  reading: rk('device', null),
   new_chat: rk('device', null),
   scan: rk('device', null),
   // Other apps' data, read for the user's own answer
@@ -410,6 +421,11 @@ function shownValue(
   repeatOn: { what: string; repeat: string } | null = null,
 ): string {
   const raw = String(v);
+  // The end of a repeat: the last day it reads as, so a wrong end is seen before the tap.
+  if (key === 'until' && typeof v === 'string') {
+    const end = readUntil(v, now);
+    return end == null ? raw : `${raw} (${untilDay(end, now)})`;
+  }
   if (key !== 'when' || typeof v !== 'string') return raw;
   // A repeating reminder: the first time the reminder reader will set and the rule in words, as
   // the reminder is made (reminders-logic reminderRequest), so a weekday rule on a weekly request,
@@ -443,14 +459,28 @@ export function requestFor(
   declared?: ToolRisk | Risk,
   now: Date = new Date(),
 ): ApprovalRequest {
+  // An alarm's card while its arguments are still being written: the time as the handler reads
+  // it, never "ampm" as a line of its own (clock-half-logic.ts).
+  if (tool === 'alarm') args = withAlarmHalf(args, now);
   const r = riskOf(tool, args, declared);
   const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string).trim() : '');
   const repeatOn =
     tool === 'reminder' && str('repeat') ? { what: str('what'), repeat: str('repeat') } : null;
+  const doing = str('do');
+  const thingsOf = (v: unknown) => (typeof v === 'string' ? splitListItems(v) : []);
   const to = str('to') || str('name');
   const recipients = extra.recipients ?? (r.risk === 'send' && to ? [to] : []);
+  // A page of the phone's settings opened with nothing else set: what opening it does and what
+  // is done there, in place of the bare argument ("setting: text_size").
+  const page =
+    tool === 'phone_setting' &&
+    str('setting') in PANEL_NAMES &&
+    Object.keys(args).every((k) => k === 'setting' || args[k] === undefined || args[k] === '')
+      ? panelCardText(str('setting') as PanelKind)
+      : undefined;
   const text =
     extra.content ??
+    page ??
     ([str('subject') && `Subject: ${str('subject')}`, str('text') || str('body')]
       .filter(Boolean)
       .join('\n') ||
@@ -463,9 +493,15 @@ export function requestFor(
             v !== undefined &&
             v !== null,
         )
-        .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${shownValue(k, v, now, repeatOn)}`)
+        .map(([k, v]) =>
+          // Several things added to a list: each on a line of its own, as each is kept.
+          tool === 'todo_list' && doing === 'add' && k === 'title' && thingsOf(v).length > 1
+            ? `${thingsOf(v).length} items:\n${thingsOf(v)
+                .map((t) => `• ${t}`)
+                .join('\n')}`
+            : `${k.replace(/_/g, ' ')}: ${shownValue(k, v, now, repeatOn)}`,
+        )
         .join('\n'));
-  const doing = str('do');
   return {
     tool,
     risk: r.risk,
@@ -521,6 +557,20 @@ export const PENDING = '…';
  * not known yet as `name: …`. The same lines the final card (requestFor) has, so it fills in
  * place and the final card replaces it.
  */
+/**
+ * The fields a tool's draft card shows pending ("time: …") until the argument pass writes them:
+ * its required arguments, or, for a tool with none required, its first argument (the one the
+ * argument pass's example names, tools-logic.ts argExample). With no field pending, an alarm's
+ * draft was only its title, the same as its card without the buttons.
+ */
+export function draftFields(spec: { args: Record<string, { required?: boolean }> }): string[] {
+  const all = Object.entries(spec.args);
+  const required = all.filter(([, a]) => a.required).map(([k]) => k);
+  const fields = required.length ? required : all.slice(0, 1).map(([k]) => k);
+  // An alarm's hour is written apart from its minute and half: the card shows the time they make.
+  return fields.map((k) => (k === 'hour' ? 'time' : k));
+}
+
 export function draftRequest(
   tool: string,
   required: string[],
@@ -529,8 +579,9 @@ export function draftRequest(
   now: Date = new Date(),
 ): ApprovalRequest {
   const base = requestFor(tool, known, {}, declared, now);
+  const shown = tool === 'alarm' ? withAlarmHalf(known, now) : known;
   const pending = required
-    .filter((k) => !SKIP_ARGS.has(k) && (known[k] === undefined || known[k] === ''))
+    .filter((k) => !SKIP_ARGS.has(k) && (shown[k] === undefined || shown[k] === ''))
     .map((k) => `${k.replace(/_/g, ' ')}: ${PENDING}`);
   return { ...base, content: [base.content, ...pending].filter(Boolean).join('\n') };
 }
