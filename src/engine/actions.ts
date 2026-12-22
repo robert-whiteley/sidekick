@@ -1104,9 +1104,13 @@ export function readBackDone(id: string, now = Date.now()) {
   autoSend(id, 'countdown', now, READ_BACK_REPLY_MS + (mode === 'instant' ? 0 : AUTO_SEND_MS));
 }
 
-async function confirmFromLlm(text: string, heard: string): Promise<ConfirmReply | null> {
+async function confirmFromLlm(
+  text: string,
+  heard: string,
+  now?: Date,
+): Promise<ConfirmReply | null> {
   try {
-    const r = await askLlm(confirmPrompt(text, heard), null, () => {}, {
+    const r = await askLlm(confirmPrompt(text, heard, now), null, () => {}, {
       system: 'You read a yes/no answer for a phone assistant. Reply with JSON only.',
       maxTokens: 120,
       scratch: true,
@@ -1128,7 +1132,7 @@ export async function answerReadBack(
 ): Promise<PlannedAction | null> {
   const id = awaitingReadBack(now);
   if (!id || !awaiting) return null;
-  const r = await confirmFromLlm(awaiting.text, heard);
+  const r = await confirmFromLlm(awaiting.text, heard, new Date(now));
   if (!r) return null;
   if (r.kind === 'yes') {
     awaiting = null;
@@ -1202,7 +1206,8 @@ export async function changeDraft(id: string, c: DraftChange, now: Date): Promis
     if (d.kind === 'call') return CANT_BY_VOICE;
     // Files can't wait in the outbox (they would be gone), so such a draft is never scheduled.
     if (d.kind !== 'event' && hasFiles(d)) return 'A message with files can only be sent now.';
-    const t = retimed(d, c.day ?? '', c.time ?? '', now);
+    // A half of the day with no clock beside it ("tomorrow morning") names no time.
+    const t = retimed(d, c.day ?? '', c.time ?? '', now, c.ampm ?? '');
     if (!t)
       return 'I couldn’t read that time, or it has passed. Say a day and time, e.g. Friday at 4pm.';
     if ('scheduledAt' in t) scheduledAt = t.scheduledAt;

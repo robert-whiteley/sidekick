@@ -34,14 +34,12 @@ import {
 } from '@/engine/outward-check';
 import {
   LIST_REMINDER_ITEMS,
-  listedReminders,
   listReminderTail,
   longInputLine,
   repeatedThings,
   withoutRegular,
 } from '@/engine/long-input';
 import { parkedRows, parkedUnknownRows } from '@/engine/parked-rows';
-import { namesDay } from '@/memory/followup-logic';
 import { ANDROID_ONLY_WORDS } from '@/engine/platform-text';
 
 import { standInForecast } from '../bench/llm/blind-lib';
@@ -411,58 +409,6 @@ describe('a week’s list (f-013)', () => {
       'Return the drill to Omar',
       'Collect the cake',
       'Send the rent form',
-    ]);
-  });
-
-  it('a clock time the message never says is not kept: the day alone', () => {
-    // The end of the shift ("8 to 4") written as the time of what came after it.
-    const got = listedReminders(
-      '1. Thursday 4pm: boiler service\n2. Saturday 10am: return the drill\n3. Saturday 3:00: collect the cake',
-      week,
-      NOW,
-    );
-    expect(got.map((r) => [r.title, r.allDay, new Date(r.dueAt).getHours()])).toEqual([
-      ['Boiler service', true, 9],
-      ['Return the drill', false, 10],
-      // Twelve hours from a time the message says: the message's.
-      ['Collect the cake', false, 15],
-    ]);
-    expect(new Date(got[0].dueAt).getDay()).toBe(4);
-  });
-
-  it('a day written in words the reader does not read gets no reminder, never today’s date', () => {
-    const semana =
-      'Esta semana: martes a las 6pm la reunión, jueves a las 7pm el técnico, sábado antes de las 2pm las gafas.';
-    const got = listedReminders(
-      [
-        '1. Martes 15 de diciembre de 2026, 18:00: reunión del colegio',
-        '2. Jueves, 19:00: técnico de la caldera',
-        '3. Sábado 19 de diciembre de 2026, antes de las 14:00: recoger las gafas',
-        '4. 6pm: call back',
-      ].join('\n'),
-      semana,
-      NOW,
-    );
-    // Only the line that is a clock time and nothing else is read on today's date.
-    expect(got.map((r) => r.title)).toEqual(['Call back']);
-    expect(namesDay('Thursday 6pm', NOW)).toBe(true);
-    expect(namesDay('in 3 days', NOW)).toBe(true);
-    expect(namesDay('18:00', NOW)).toBe(false);
-    expect(namesDay('Jueves, 19:00', NOW)).toBe(false);
-    expect(namesDay('nothing here', NOW)).toBe(false);
-  });
-
-  it('a day the message writes short is kept when the line’s clock time is the message’s', () => {
-    const short =
-      'Tue 6am to 2pm depot, then at 4pm the optician. Thu 6am to 2pm depot and at 5:30pm sign the lease.';
-    const got = listedReminders(
-      '1. Tuesday 4pm: optician\n2. Thursday 5:30pm: sign the lease\n3. Friday 3pm: something else',
-      short,
-      NOW,
-    );
-    expect(got.map((r) => [r.title, new Date(r.dueAt).getDay(), r.allDay])).toEqual([
-      ['Optician', 2, false],
-      ['Sign the lease', 4, false],
     ]);
   });
 

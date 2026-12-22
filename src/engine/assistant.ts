@@ -25,6 +25,7 @@ import {
   planLens,
 } from '@/engine/actions';
 import { readBackOn } from './hands-free';
+import { readBackText } from './readback-logic';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
 import { codePromptLine } from './codes-logic';
@@ -144,7 +145,7 @@ import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
 import { translatePrompt } from '@/integrations/translate';
 import { answerNotes, inQuestionLanguage, questionLineOf } from './answer-tail';
-import { isLongInput, listReminderTail, withoutRegular } from './long-input';
+import { isLongInput, listHalves, listReminderTail, withoutRegular } from './long-input';
 import {
   asksAboutFollowups,
   followupContext,
@@ -2225,7 +2226,10 @@ async function answerRequest(
       const r = outcome ? await routed(outcome) : null;
       if (r) return r;
     }
-    const draftOpen = !!drafts.latestOpen();
+    // The draft waiting in the chat, as it is read back: the sorter is told one waits, and the
+    // draft's own pass reads a reply against these words (decide.ts draftReply).
+    const openDraft = drafts.latestOpen();
+    const draftOpen = !!openDraft;
     // A confirmation card waiting for the user's OK ("Delete 1 reminder…?"): the sorter reads its
     // words with the `card` tool, so "yes" or "no, keep it" answers it. Not for a routine's text,
     // nor a part of a longer request (the card the part before it made is not its reply).
@@ -2306,6 +2310,7 @@ async function answerRequest(
           // goes to its argument step (recentTurn below).
           previous: offeredPrevious,
           draftOpen,
+          ...(openDraft ? { draft: readBackText(openDraft) } : {}),
           recent: recentSorted,
           ...(card
             ? {
@@ -3341,14 +3346,17 @@ async function answerRequest(
   ) {
     // The things they do every week are taken out of its answer first, one question a line
     // (withoutRegular); a message that is no such list is asked nothing.
-    const oneOff = await withoutRegular(
-      text,
-      question,
-      async (p, system, maxTokens) =>
-        (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true, diskSystem: true }))
-          .text,
-    ).catch(() => text);
-    const tail = answerStopped() ? null : listReminderTail(oneOff, question, new Date());
+    const askLine = async (p: string, system: string, maxTokens: number) =>
+      (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true, diskSystem: true }))
+        .text;
+    const oneOff = await withoutRegular(text, question, askLine).catch(() => text);
+    // An hour written with no half of the day ("Thursday at 7"): the model says which half, a
+    // line at a time, for the lines the card will propose (long-input.ts listHalves); a list
+    // whose hours say their half is asked nothing.
+    const halves = answerStopped()
+      ? undefined
+      : await listHalves(oneOff, question, askLine).catch(() => undefined);
+    const tail = answerStopped() ? null : listReminderTail(oneOff, question, new Date(), halves);
     if (tail) {
       text = tail.text;
       onText(text);

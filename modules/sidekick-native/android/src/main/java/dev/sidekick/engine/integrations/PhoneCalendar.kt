@@ -151,6 +151,7 @@ object PhoneCalendar {
       CalendarContract.Instances.CALENDAR_ID,
       CalendarContract.Instances.RRULE,
       CalendarContract.Instances.ORIGINAL_ID,
+      CalendarContract.Instances.AVAILABILITY,
     )
     val selection = "${CalendarContract.Instances.CALENDAR_ID} IN (${wanted.joinToString(",")})"
     val c = ctx.contentResolver.query(uri, columns, selection, null, "${CalendarContract.Instances.BEGIN} ASC")
@@ -173,6 +174,12 @@ object PhoneCalendar {
                 "repeats",
                 !it.str(CalendarContract.Instances.RRULE).isNullOrBlank() ||
                   it.num(CalendarContract.Instances.ORIGINAL_ID) != null,
+              )
+              // Shown as free (a transparent event): listed, but its time is not taken.
+              .put(
+                "free",
+                it.num(CalendarContract.Instances.AVAILABILITY) ==
+                  CalendarContract.Events.AVAILABILITY_FREE.toLong(),
               ),
           )
         } catch (_: Exception) {

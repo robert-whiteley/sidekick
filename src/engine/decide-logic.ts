@@ -80,12 +80,57 @@ export const CARD_STATE = 'with a card waiting for my OK';
 export const DRAFT_STATE = 'with a draft waiting in the chat for my OK';
 
 /**
+ * The tools that make a draft of their own (a message, an email, an event, a call). Picked while
+ * a draft waits, the request may be a change to that draft said in the words of a new one ("send
+ * it to Priya instead" read as message, "make it half past four" as event, a new room as
+ * move_event; decide bench, 21 Dec: 3 of 7 with the state said). The draft's own pass then says
+ * which it is (DRAFT_REPLY_SYSTEM).
+ */
+export const DRAFT_MAKERS = new Set([
+  'message',
+  'email',
+  'event',
+  'move_event',
+  'reply_message',
+  'call',
+]);
+
+/**
+ * Whether a message sent while a draft waits is about that draft (to send it, drop it, or change a
+ * part of it) or asks for something of its own: a forced choice of one letter, as the card's pass
+ * is (CARD_SYSTEM), with no worked cases and no words of any language to match. Asked only when the
+ * sorter did not pick the draft tool and either picked a tool that makes a draft or the reply pass
+ * said the message answers the last exchange; read rarely, so it is kept on disk, not in memory.
+ */
+export const DRAFT_REPLY_SYSTEM =
+  'A phone assistant holds a draft (a message, an email, a call or a calendar event) that waits ' +
+  "for the person's OK. You do not answer messages. You say what the person's next message is, " +
+  'in whatever language it is written.\n' +
+  'A: it is about that draft: to send it, to drop it, or to change a part of it (who it goes to, ' +
+  'its subject, its words, its day or time, its name or its place), however short.\n' +
+  'B: it asks for something else: a question, another task, or one more message, email or event ' +
+  'of its own beside the draft.\n' +
+  'One letter.';
+
+export const draftReplyPrompt = (question: string, draft?: string) => {
+  const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  return `${draft ? `Draft: "${clip(draft, 240)}"\n` : ''}Message: "${clip(question, 300)}"\nA or B?`;
+};
+
+/** The draft pass's letter: true for A (about the draft), false for B, null when unread. */
+export function parseDraftReply(text: string): boolean | null {
+  const m = /^[\W_]*([AB])[\W_]*$/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
+/**
  * Sidekick is reading a text aloud part by part (read-aloud.ts): said with the request, so a word
  * about that reading (to stop, go on, skip or go back) goes to the reading tool. With only its line
  * read with the request, the sorter sent such words to repeat, media, translate or an answer
  * (decide bench, 21 Dec: 1 of 7).
  */
-export const READING_STATE = 'while you read a text aloud to me';
+export const READING_STATE =
+  'while you read a text aloud to me; a word about that reading, in any language, is reading, not repeat or media';
 
 /**
  * The card waiting, as the card pass reads it: its words, the request that made it, and its two
@@ -283,6 +328,65 @@ export const deletePrompt = (request: string) =>
 export function parseDeleteKind(text: string): string | null {
   const m = /^\W*([A-I])\b/.exec(text.trim());
   return DELETE_KINDS.find(([letter]) => letter === m?.[1])?.[1] ?? null;
+}
+
+/**
+ * What a request sorted to `routine` sets up, asked after that pick (ROUTINE_SYSTEM), as the
+ * delete pass is after delete_event: a length of time or a "when" pulls to routine whatever the
+ * thing is. Quieting one app's notifications for an hour is the notifications' own tool, and
+ * saying who is calling is a setting of Sidekick's; the sorter said routine for both, also when
+ * told the routine can't do it and with the tools' lines reworded (decide bench, 21 and 22 Dec:
+ * six of six notification requests, two of four for the setting). The letter's tool takes the
+ * request; A keeps the routine, and any other letter leaves the pick to the usual check.
+ */
+const ROUTINE_KINDS: [string, string | null, string][] = [
+  [
+    'A',
+    'routine',
+    'an instruction to carry out later, at a time, again and again, or whenever something arrives or happens; or my routines shown or deleted',
+  ],
+  [
+    'B',
+    'missed',
+    'notifications silenced, snoozed, held back or cleared, now or for a stretch of time, all of them or one app’s',
+  ],
+  [
+    'C',
+    'app_setting',
+    'you, the assistant, saying who is calling when the phone rings, switched on or off (a setting of yours)',
+  ],
+  ['D', null, 'something else'],
+];
+
+const ROUTINE_QUESTION = 'What does it ask for? Answer with one letter, A to D.';
+
+const routineCase = (request: string) => `Request: "${request}"\n${ROUTINE_QUESTION}`;
+
+export const ROUTINE_SYSTEM =
+  'You do not answer requests. You only say what a request to a phone assistant asks for, with ' +
+  'one letter. The request may be in any language.\n' +
+  ROUTINE_KINDS.map(([letter, , words]) => `${letter}: ${words}`).join('\n') +
+  '\n\n' +
+  [
+    ['Each weekday at 7 read me my calendar', 'A'],
+    ['No pings from the game for the rest of the afternoon', 'B'],
+    ['When Dana texts me, read it out', 'A'],
+    ['Tell me the name when a call comes in', 'C'],
+    ['If a delivery notification comes, tell me straight away', 'A'],
+  ]
+    .map(([q, x]) => `${routineCase(q)}\n${x}`)
+    .join('\n\n');
+
+export const routinePrompt = (request: string) =>
+  routineCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
+
+/**
+ * The routine pass's letter as the tool that does that: 'routine' for A, another tool's name for
+ * B or C; null for something else or a reply that is no clear letter.
+ */
+export function parseRoutineKind(text: string): string | null {
+  const m = /^\W*([A-D])\b/.exec(text.trim());
+  return ROUTINE_KINDS.find(([letter]) => letter === m?.[1])?.[1] ?? null;
 }
 
 /**

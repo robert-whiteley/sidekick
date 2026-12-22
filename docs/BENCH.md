@@ -172,6 +172,10 @@ filled with a new person, subject, day, time, name or place now changes the draf
 The decide latency gate failed on one runner type in the first run (57 % over its baseline) and
 passed in the second.
 
+After main took Read the screen in parts (#631), the merged branch (0ebd845, the draft and reading
+states side by side) read decide 258/297 (held out 48/59), fill 527/599, multi 46/53, expect
+152/183, sheet 18/20; new features (all four features' cases, apart) decide 14/26, fill 18/24.
+
 ## Read the screen in parts, 21 Dec 2026 (branch feat/read-aloud-parts)
 
 A text read aloud (the screen's text, a shared text, an answer) goes part by part, and a new rare-state
@@ -4911,3 +4915,235 @@ The decide job failed its latency gate on one runner processor (AMD EPYC 7763: f
 median 2.43 s against a 1.69 s baseline); the sorter's prompt is unchanged here, and that gate is
 being fixed apart. The alarm's counted miss left on the workflow is the same declined question as
 locally.
+
+## Settings requests in any language: readings by the model, no English patterns (22 Dec 2026, branch fix/settings-fill-neutral)
+
+PR 617 read a settings request with English patterns (a span named beside "delete everything",
+"turn on", the settings' English names). They are gone; what they did is asked of the model
+(`src/engine/setting-fill-logic.ts`). `bench/llm/setfill.ts` (by name: `bench=setfill`) asks 44
+requests in nine languages through the app's own argument step, in groups: a stretch of time to
+delete (14), everything to delete (6), a switch to go on or off said without the tool's words (12),
+a setting asked about by its name in the request's language (12).
+
+What the model does with each kind of question, measured on the way (the phone's chat model on a
+laptop CPU, 20 to 43 requests in up to nine languages each):
+
+| Reading asked for                                            | Right                                                              |
+| ------------------------------------------------------------ | ------------------------------------------------------------------ |
+| One letter: a stretch of time, or everything                 | "everything I saved today" called everything in 3 of 4 languages   |
+| The stretch as one JSON object (minutes, today, from and to) | the prompt's own keys came back in the 3 replies read              |
+| The stretch as one line (MINUTES n, TODAY, BETWEEN, NONE)    | no length of time read in 11 (the prompt's own line copied for 8)  |
+| Copy the request's words for a day or a time, or NONE        | 43/43, twice over (shipped)                                        |
+| One letter of five: today, a length, another stretch, all    | lengths 14/14, everything 16/16, today 15/18 (shipped, the second) |
+| The length in minutes, digits only                           | 15/18; "(hours times 60)" in the prompt made minutes into seconds  |
+| A switch: one word of on, off, get                           | 21/26 (get for 5 that wanted it on)                                |
+| A switch: one letter, what the request "wants"               | 32/34 (on for 2 questions about its state)                         |
+| A switch: one letter, an instruction (on, off) or a question | 34/34 (shipped)                                                    |
+
+So a delete of everything stands only when the copied time words are NONE and the letter says
+everything; time words with "today" or a length of time give that narrower delete; anything else
+asks. The first reply of most delete requests, in every language, was the setting under `do`
+(`{"do": "delete_last_hour"}`) and "setting missing" after the retry as well: a `do` that is no
+operation but a setting is now the setting (`validateCall`).
+
+The settings-fill bench, main (90ee14d, with the bench file copied in; laptop) against this branch
+(workflow run 50987535884, 9eabb94; the laptop run of the same code gave the same counts):
+
+| Group                         | main  | this branch | By language, this branch                                               |
+| ----------------------------- | ----- | ----------- | ---------------------------------------------------------------------- |
+| a stretch of time to delete   | 6/14  | 13/14       | en 2/2, de 2/2, es 2/2, fr 2/2, ja 2/2, pl 1/1, it 0/1, nl 1/1, pt 1/1 |
+| ... came out as everything    | 0/14  | 0/14        |                                                                        |
+| everything to delete          | 3/6   | 6/6         | en, de, es, fr, ja, pl 1/1 each                                        |
+| a switch, on or off           | 7/12  | 9/12        | en 2/2, de 1/2, es 2/2, fr 1/2, ja 1/2, it 1/1, pl 1/1                 |
+| a setting asked about by name | 10/12 | 12/12       | en 2/2, de 2/2, es 2/2, fr 2/2, ja 2/2, nl 1/1, pt 1/1                 |
+
+On main no stretch of time came out as everything only because those calls had no setting at all
+(the setting sat under `do`), and the request fell to a chat answer; with the setting read from
+there, two of the fourteen (Japanese "everything saved today", Portuguese "the last hour") were
+first filled as Delete everything, and the readings made them today and the last hour. The miss
+left (Italian, "everything you saved today") was filled as Delete everything, its time word was
+copied, and the letter did not say today: Sidekick asks how far back. The three switch misses are
+the wrong setting chosen by the argument pass (Read back before sending for Speak answers, in
+German, French and Japanese), not the on or off.
+
+Counted benches (workflow run 50987535884, 9eabb94):
+
+| Bench  | main baseline             | this branch (9eabb94)                          |
+| ------ | ------------------------- | ---------------------------------------------- |
+| decide | ~259/297 (held out 48/59) | 259/297 (tune 210/238, held out 49/59)         |
+| fill   | ~527-529/599              | 532/599 (534 first try); clock 35/35 (5 asked) |
+| multi  | ~44-45/53                 | 46/53                                          |
+| expect | ~152-154/183              | 152/183 (held out 27/31)                       |
+| sheet  | 18/20                     | 18/20                                          |
+
+The decide job failed its latency gate on one runner processor (AMD EPYC 7763: first output median
+2.4 s against a 1.69 s baseline); the sorter is unchanged here, and that gate is being fixed apart.
+The fill bench's settings misses left: "the last two hours" written as from and to (the right two
+hours, where the case wants minutes), and "the last half hour" filled as the last hour.
+
+Emulator (workflow run 50987540346, 9eabb94), the chat group: first_run, interpreter_closed,
+pasted_table, settings_by_voice, delete_confirm, recording_play and qol all passed.
+
+## English-only audit: requests read with English words (22 Dec 2026, branch fix/english-only-audit)
+
+`docs/ENGLISH-ONLY-AUDIT.md` lists where code read the request with English words. The four that
+gave a wrong action outside English are fixed, and `bench/llm/neutral.ts` (by name: `bench=neutral`,
+not counted) runs each as the app does on requests of its own wording in nine languages. "Before"
+is the bench on the commit that adds it (e5ade23, main's code); "after" is b86fccf.
+
+| Group                                                     | Before | After | By language, after                                                     |
+| --------------------------------------------------------- | ------ | ----- | ---------------------------------------------------------------------- |
+| A week of plans: every proposed reminder on its day, hour | 0/9    | 9/9   | en, de, fr, es, it, ja, nl, pt, pl                                     |
+| ... seen as a list                                        | 1/9    | 9/9   | (before: English only)                                                 |
+| ... the evening thing said with a bare hour, at its hour  | 0/9    | 9/9   | (before: English put it at 07:00)                                      |
+| A phone setting's end: an end said                        | 2/16   | 16/16 | de 3/3, es 3/3, fr 2/2, ja 3/3, it 2/2, pt 2/2, nl 1/1, pl 1/1, en 3/3 |
+| ... no end said, none set                                 | 4/4    | 4/4   |                                                                        |
+| An app setting described without its name                 | 7/14   | 7/14  | en 1/2, de 0/2, fr 1/2, es 1/2, ja 1/2, it 1/1, nl 1/1, pt 1/1, pl 0/1 |
+
+Before, by language: an end was read for the two English requests only (the other fourteen
+switched the setting with no end); the week was a list in English only, and there its evening
+thing was set for the morning.
+
+Steps on the way, each a full run of the bench:
+
+- First version: week 7/9, end 17/20. The half-of-day pass put a Saturday errand "at 11" at 23:00
+  in Spanish and Portuguese: ten and eleven with nothing said are now the morning's and not asked
+  about (week 9/9).
+- The kind-of-end letter said "a part of a day" for a 24-hour time in Portuguese and Dutch: beside
+  a number the clock is now asked for all the same and must be the request's own number (end 18 →
+  19 or 20 of 20; one German run read "bis 20 Uhr" as a length of 120 minutes, which the digit
+  check refused, so no end was set).
+- Cutting the settings list by pairs of characters for Japanese lost the right setting ("erase
+  everything saved" got a list with no Delete everything, `setfill` delete-all 5/6): a request in
+  a script without spaces is shown the whole list, as before this change (6/6).
+
+The described-setting group does not move: the list is no longer cut by chance English
+look-alikes and holds every setting the request names in its language, but a setting described
+in another language's own words is still chosen by the model from English descriptions (audit
+M2: translate the descriptions). The misses are a wrong neighbour chosen (the app lock's "ask
+again" for the lock itself, read-back for speaking answers), not a missing list entry.
+
+Passes: a week's card costs one two-token pass per line with a bare hour under ten (0 to 2 of 6
+or 7 passes a case here), after the answer is shown. A setting's end read by the English patterns
+asks nothing (3/3 English cases, 0 passes); in another language it is 2 passes (a letter, then
+the clock or the minutes), and one letter when the request has a number and no end. Nothing was
+added to the sorter or to a request with no setting and no list.
+
+Counted benches on 1708d3c (first version; the later commits change only the list card's
+half-of-day rule, the end's part-of-day case and the settings list for scripts without spaces; fill run again on b86fccf: 537/601):
+decide 258/297 (held out 48/59; main about 259, 48/59), fill 539/601 after the retry and 529 on
+the first try, multi 46/53, expect 152/183 (held out 27/31), sheet 18/20, setfill 41/44 (main
+40/44: a stretch of time 12/14, everything 6/6, a switch 11/12, by name 12/12; no stretch of time
+came out as everything). The decide latency gate failed on one of its two processors (median
+first output 1.46 s against a 1.02 s baseline on the Xeon 8573C; 1.11 s on the other), as on main
+while the separate latency fix runs; nothing here is on the sorter's path.
+
+## Spoken requests for the new features, 22 Dec 2026 (branch fix/feature-routing)
+
+The four features merged on 21 Dec (free slots, caller name, reading aloud in parts, spoken draft
+edits) were weak when asked by voice: their own cases, scored apart, stood at 14/26 in the decide
+bench and 18/24 in the fill bench, and three requests to quiet one app's notifications for a while
+(PR 637) and one of main's went to `routine`. All cases are made up; nothing is matched by words.
+
+- **A word about the text being read aloud.** Three of seven went to `repeat` (stop, go on, the
+  part again, in French, German and Spanish). The state phrase that comes with the request now
+  says that a word about the reading is the reading's, and a pick of `repeat` while a text is read
+  aloud is the reading tool's (it has its own "again"). No pass added.
+- **A word about the waiting draft.** After the read-back window three of seven went to message,
+  event and move_event. While a draft waits, a pick of a tool that makes a draft of its own, or
+  any other pick for a reply to the last exchange, is followed by one short pass (the draft as it
+  was read back, the message, A or B: about the draft or something else). Seven passes in the
+  whole decide bench.
+- **What a routine pick sets up.** A length of time or a "when" pulls the sorter to `routine`
+  whatever the thing is. Rewording the `missed` and `routine` lines, worked examples, and the
+  check's "Not possible: routine" sort again were each tried on the six notification requests:
+  none moved more than two. One short pass after a pick of `routine` now says what the request
+  sets up: an instruction for later (routine), notifications quieted or cleared (`missed`), saying
+  who is calling (`app_setting`), or something else. The pick check is not asked after a clear
+  letter, so a routine takes as many passes as before; it had also read "What routines do I
+  have?" as not asked.
+- **The kept sorter prompt is main's, to the letter.** Two worked examples (the caller's name
+  said aloud is app_setting, free time is calendar) and three words in the app_setting line, +137
+  characters, were tried and taken out: they moved one caller request and one free-time request,
+  and on the runner about as many counted cases the other way as this way (decide 258 against 259
+  on main, held out 48 against 50, the expectations bench 149 against 152). The lines without the
+  example did nothing. The routine pass takes the caller requests the sorter gives `routine`.
+- **Free time as a choice.** The calendar's `free` yes/no was left out in three of seven; it is now
+  `want` (events or free) with `part` (morning, afternoon, evening) for the hours, read by code.
+  An event the calendar shows as free no longer takes time in the search (Android: the instance's
+  availability; iPhone: the event's).
+- **A draft's new day and time as values.** The English time reader is gone from the draft's
+  change: `day` is today, tomorrow, a weekday or a date; `time` a clock in digits; `ampm` a choice.
+  With no half said the time is the reading nearest the draft's own time. A choice written as the
+  key, or left out beside a part, is read as a change; a "send" with a new person or time is a
+  change that was said as a send.
+
+- **One app's notifications.** Sent to the notifications tool, the app named was left out of the
+  arguments (three of three own cases), which snoozes all of them. The `from` line now says the
+  app or person is written whenever one is named: two of three. A choice between all and one
+  beside it lost two counted cases and was dropped.
+
+Workflow runs on the runner, main at 21617d0 against the branch (the sorter's kept prompt the
+same, so the decide cases that differ are the routine pick's alone: 14 the branch's way, none
+main's):
+
+| Bench                      | main            | this branch     |
+| -------------------------- | --------------- | --------------- |
+| decide (held out)          | 258/297 (48/59) | 261/297 (48/59) |
+| decide: own life and bugs  | 378/466         | 384/466         |
+| decide: expectations       | 215/230         | 215/230         |
+| decide: misfit (held out)  | 16/24           | 18/24           |
+| fill                       | 534/601         | 534/601         |
+| multi                      | 44/53           | 46/53           |
+| expect                     | 154/183         | 152/183         |
+| sheet                      | 18/20           | 18/20           |
+| decide passes a case       | 2.60            | 2.59            |
+| new features, decide (own) | 13/26           | 22/26           |
+| new features, fill (own)   | 18/24           | 24/27           |
+
+A second run of the branch, after main's merge of the English-only audit, on other runners:
+decide 261/297 again, fill 537/601 with the own fill cases at 22/27, multi 46, expect 152, sheet 18.
+
+The decide latency gate failed on main's run (median first output 46% over the baseline on its
+processor) and did not on the branch's (other processors, 1.14 s and 1.24 s; one has no baseline).
+
+By group, cases tuned on (the runner; quiet an app is three of PR 637 and one of main's):
+
+| Group                 | main | this branch |
+| --------------------- | ---- | ----------- |
+| decide: draft edits   | 3/7  | 7/7         |
+| decide: reading aloud | 4/7  | 7/7         |
+| decide: free time     | 5/7  | 5/7         |
+| decide: caller name   | 1/5  | 3/5         |
+| decide: quiet an app  | 0/4  | 3/4         |
+| fill: draft edits     | 5/7  | 7/7         |
+| fill: reading aloud   | 6/6  | 6/6         |
+| fill: free time       | 4/7  | 6/7         |
+| fill: caller name     | 3/4  | 3/4         |
+| fill: quiet an app    | 0/3  | 2/3         |
+
+Held-back cases (27 decide, 23 fill; written before the tuning in other wording and languages,
+first read after it; main's column is main's code on the same cases, local CPU):
+
+| Group                 | main | this branch |
+| --------------------- | ---- | ----------- |
+| decide: draft edits   | 3/6  | 5/6         |
+| decide: reading aloud | 3/6  | 6/6         |
+| decide: free time     | 3/5  | 3/5         |
+| decide: caller name   | 0/5  | 1/5         |
+| decide: quiet an app  | 1/5  | 5/5         |
+| fill: draft edits     | 3/5  | 3/5         |
+| fill: reading aloud   | 4/5  | 4/5         |
+| fill: free time       | 3/5  | 3/5         |
+| fill: caller name     | 3/4  | 3/4         |
+| fill: quiet an app    | 1/4  | 2/4         |
+
+The held-back fill showed the app left out of a snooze; the `from` line was changed after that
+reading, so its last row is no longer blind.
+
+Not fixed, with the numbers: free time is sorted as before (5/7 and 3/5: "an open hour" goes to
+places, a French and a German question to the date or a plain answer) and the caller's name
+reaches the setting only when the sorter says routine (3/5 and 1/5). Both need the kept prompt,
+and the two examples tried there cost as much as they gave. In the held-back fill a new time said
+in French words and a new title in Spanish came back with no call, and a morning or afternoon
+was twice left in the day's words with no part written.

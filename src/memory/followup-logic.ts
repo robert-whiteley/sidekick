@@ -185,19 +185,11 @@ export function parseWhen(phrase: string, ref: Date): { at: number; allDay: bool
   return w && { at: w.at, allDay: w.allDay };
 }
 
-/**
- * Whether [phrase]'s time words name a day (a weekday, a date, "tomorrow", "in 3 days"), not a
- * clock time alone, which is read on today's or tomorrow's date. False when nothing is read.
- */
-export function namesDay(phrase: string, ref: Date): boolean {
-  return readWhen(phrase, ref)?.dayNamed ?? false;
-}
-
 /** [parseWhen], and whether the day is a month named alone ("March": its first day stands in). */
 function readWhen(
   phrase: string,
   ref: Date,
-): { at: number; allDay: boolean; wholeMonth: boolean; dayNamed: boolean } | null {
+): { at: number; allDay: boolean; wholeMonth: boolean } | null {
   const s = ` ${phrase.toLowerCase().replace(/[,.]/g, ' ').replace(/\s+/g, ' ')} `;
 
   // "in 20 minutes", "in an hour", "in half an hour", "in 3 days", "in two weeks"
@@ -207,21 +199,16 @@ function readWhen(
     if (!Number.isNaN(n)) {
       const unit = rel[2];
       if (unit.startsWith('min'))
-        return { at: ref.getTime() + n * 60_000, allDay: false, wholeMonth: false, dayNamed: true };
+        return { at: ref.getTime() + n * 60_000, allDay: false, wholeMonth: false };
       if (unit.startsWith('h'))
-        return {
-          at: ref.getTime() + n * 3_600_000,
-          allDay: false,
-          wholeMonth: false,
-          dayNamed: true,
-        };
+        return { at: ref.getTime() + n * 3_600_000, allDay: false, wholeMonth: false };
       const days = unit === 'day' ? n : unit === 'week' ? n * 7 : 0;
       const d =
         unit === 'month'
           ? new Date(ref.getFullYear(), ref.getMonth() + n, ref.getDate())
           : atDay(ref, days);
       const r = withTime(d, s, ref, true);
-      return r && { ...r, wholeMonth: false, dayNamed: true };
+      return r && { ...r, wholeMonth: false };
     }
   }
 
@@ -243,7 +230,7 @@ function readWhen(
   const wholeMonth = !day;
   if (!day) day = monthAlone(phrase, ref);
   const r = withTime(day, s, ref, false);
-  return r && { ...r, wholeMonth: wholeMonth && r.allDay, dayNamed: !!day };
+  return r && { ...r, wholeMonth: wholeMonth && r.allDay };
 }
 
 const MONTH_FULL = [

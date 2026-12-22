@@ -29,6 +29,7 @@ import { navigateOffline } from './online-queue';
 import { askLlm } from './llm';
 import {
   parseRangeReply,
+  freeAsk,
   repairArgs,
   rangePrompt,
   ROUTER_SYSTEM,
@@ -105,7 +106,7 @@ import {
   readUntil,
   splitWhen,
 } from '@/memory/followup-logic';
-import { phoneSettingByCode, settingEnd } from '@/integrations/setting-end';
+import { phoneSettingByCode, settingEnd, settingEndRead } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
 import type { WebSource } from '@/web/lookup-logic';
 import {
@@ -828,13 +829,16 @@ async function toolOutcome(
         if (b) return b;
       }
       // "When am I free?": the gaps between events, not the events (calendar-logic.ts freeSlots).
-      if (a.free === true)
+      // The choice and the part of the day as free, after and before (freeAsk), also here for
+      // arguments that came another way than the argument step's repair.
+      const f = freeAsk(a);
+      if (f.free === true)
         return {
           kind: 'plan',
-          plan: await readFreeTime(str(a.when), now, {
-            ...(typeof a.minutes === 'number' ? { minutes: a.minutes } : {}),
-            after: str(a.after),
-            before: str(a.before),
+          plan: await readFreeTime(str(f.when), now, {
+            ...(typeof f.minutes === 'number' ? { minutes: f.minutes } : {}),
+            after: str(f.after),
+            before: str(f.before),
           }),
         };
       const p = await readCalendar(str(a.when), str(a.about), now);
@@ -1003,19 +1007,25 @@ async function toolOutcome(
       // A change to the waiting draft by voice or typed: only the parts the model filled. A send
       // filled with a new person, subject, day, time, name or place is that change first (read
       // back for an OK), never a send to someone or at a time the card does not show (fill bench,
-      // 21 Dec: a send with a new person). Words filled with a send are not a change: the model
-      // copies the request into them.
+      // 21 Dec: a send with a new person): repairArgs makes it a change that was `sent`, also
+      // here for arguments that came another way. Words filled with a send are not a change: the
+      // model copies the request into them.
+      const d = repairArgs('draft', question, a, now);
       const change = Object.fromEntries(
         (['to', 'subject', 'text', 'day', 'time', 'title', 'place'] as const)
-          .map((k) => [k, str(a[k]).trim()])
-          .filter(([k, v]) => v && (a.do === 'change' || k !== 'text')),
+          .map((k) => [k, str(d[k]).trim()])
+          .filter(([, v]) => v),
       );
-      if (a.do === 'change' || (a.do === 'send' && Object.keys(change).length)) {
+      if (d.do === 'change') {
         if (ctx.routine) return null;
-        const plan = await changeOpenDraft(change, now, a.do === 'send');
+        // The half of the day goes with a clock said, never alone.
+        if (change.time && str(d.ampm).trim()) change.ampm = str(d.ampm).trim();
+        // Said as a send, and the draft already says so: it is sent as it is.
+        const plan = await changeOpenDraft(change, now, d.sent === true);
         if (plan) return { kind: 'plan', plan };
+        return intent({ type: 'sendIt' });
       }
-      return intent(a.do === 'send' ? { type: 'sendIt' } : { type: 'cancelIt' });
+      return intent(d.do === 'send' ? { type: 'sendIt' } : { type: 'cancelIt' });
     }
     case 'card': {
       // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.
@@ -1175,7 +1185,11 @@ async function toolOutcome(
     case 'open_app':
       return control({ type: 'openApp', name: str(a.name) });
     case 'phone_setting':
-      return control(settingControl(a, question, now));
+      return control(
+        ctx.routine
+          ? settingControl(a, question, now)
+          : await settingControlAsked(a, question, now, ctx.ask ?? defaultAsk),
+      );
     case 'phone_info': {
       const day = str(a.day);
       const what = str(a.what);
@@ -1708,7 +1722,11 @@ export function settingControl(
   // "… until noon", "… for two hours": where the change ends is read from the words (not a tool
   // argument: the sorter prompt is at its budget). Do Not Disturb and the ringer end by
   // themselves (phone-controls.ts); the other switches say they cannot, and offer a reminder.
-  const end = settingEnd(question, now);
+  return withSettingEnd(c, settingEnd(question, now), now);
+}
+
+/** [c] with its end, for the settings that can carry one and a change that is not back to normal. */
+function withSettingEnd(c: Control, end: number | null, now: Date): Control {
   if (!end || end <= now.getTime()) return c;
   if (c.type === 'dnd') return c.on ? { ...c, until: end } : c;
   if (c.type === 'ringer') return c.mode === 'ring' ? c : { ...c, until: end };
@@ -1721,6 +1739,41 @@ export function settingControl(
   )
     return { ...c, until: end };
   return c;
+}
+
+/** Whether [c] is a change that may carry an end and has none yet. */
+const mayEnd = (c: Control): boolean =>
+  !('until' in c && c.until) &&
+  ((c.type === 'dnd' && c.on) ||
+    (c.type === 'ringer' && c.mode !== 'ring') ||
+    c.type === 'torch' ||
+    c.type === 'rotation' ||
+    c.type === 'bluetooth' ||
+    c.type === 'panel' ||
+    c.type === 'brightness');
+
+/** The last request whose end the model was asked for: the card and the run read it once. */
+let askedEnd: { key: string; end: Promise<number | null> } | null = null;
+
+/**
+ * [settingControl], and for a request whose end the patterns did not read (they know English
+ * wording), the end the model reads in it, in any language (setting-end.ts settingEndAsked):
+ * "Nicht stören bis 8 Uhr" ends at 8 as "Do Not Disturb until 8" does. Asked nothing when the
+ * change carries no end, the end is already read, or the request has no digit and no word for a
+ * time; asked once a request, however often the control is built for it.
+ */
+export async function settingControlAsked(
+  a: Record<string, unknown>,
+  question: string,
+  now: Date,
+  ask: (prompt: string, system: string, maxTokens: number) => Promise<string>,
+): Promise<Control> {
+  const c = settingControl(a, question, now);
+  if (!mayEnd(c)) return c;
+  const key = `${question}\n${Math.floor(now.getTime() / 60_000)}`;
+  if (askedEnd?.key !== key)
+    askedEnd = { key, end: settingEndRead(question, now, ask).catch(() => null) };
+  return withSettingEnd(c, await askedEnd.end, now);
 }
 
 function settingControlNow(a: Record<string, unknown>, question = '', now = new Date()): Control {
