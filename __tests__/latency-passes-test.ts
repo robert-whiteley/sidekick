@@ -207,6 +207,7 @@ function label(c: Call): string {
   if (c.system === care.CARE_CHECK_SYSTEM) return 'care';
   if (c.system === dl.ASKED_SYSTEM) return 'asked';
   if (c.system === care.TOLD_SYSTEM) return 'told';
+  if (c.system === care.NEED_SYSTEM) return 'need';
   if (c.system.startsWith(tl.ROUTER_SYSTEM)) return 'fill';
   if (c.system === premiseLogic.PREMISE_SYSTEM) return 'premise';
   if (c.system === clockHalf.CLOCK_READ_SYSTEM) return 'clock read';
@@ -442,6 +443,9 @@ describe('what stands between the request and its first visible output (Pixel 5 
       'told',
       'care',
       'asked',
+      // The practical note's answer: what it needs (the forecast, a need of the senses) is asked
+      // once before it (round 9).
+      'need',
       'answer',
     ]);
   });

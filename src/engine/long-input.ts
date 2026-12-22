@@ -16,6 +16,15 @@ export const ANSWER_BUDGET_CHARS = 3200;
 export const FILL_BUDGET_CHARS = 1600;
 /** Items a summary of a long message names at most. */
 export const SUMMARY_ITEMS = 5;
+/**
+ * The one-off things of a list of commitments its answer keeps, and its card proposes reminders
+ * for, at most: a week's worth. At five, the first five in order filled the card and the second
+ * half of the week, with the errands easiest to forget, was dropped (blind round 14 Dec, f-013,
+ * open after #639).
+ */
+export const LIST_REMINDER_ITEMS = 8;
+/** A thing on this many lines of a list's answer or more is a standing one: it repeats. */
+export const REPEATED_LINES = 3;
 
 /** A list of this many items or more is read as a long message too, below LONG_INPUT_CHARS. */
 export const LIST_ITEMS = 8;
@@ -152,7 +161,9 @@ export function longInputLine(q: string): string {
     // every item of a week of seven came back numbered, as it did when given a line of its own
     // for the usual ones (probes, 22 Dec). So the model lists the things, and which of them are
     // regular is asked of it one thing at a time afterwards (withoutRegular), where it is right.
-    return `The message is long. Unless it asks for something else, do not repeat it: say in one sentence what it is, then a numbered list of the things in it, each line as "day and time: the thing" with the day and time in the message’s own words, the soonest first. Do not count the items or say how many there are. It is a list to read: set nothing. Do not offer reminders: a card after your answer does.\n`;
+    // "One thing a line": a day's shift and what came after it were written as one line, and the
+    // reminder made of it had both in its title and neither's time (probe, 22 Dec; f-013).
+    return `The message is long. Unless it asks for something else, do not repeat it: say in one sentence what it is, then a numbered list of the things in it, one thing a line (two things on one day are two lines), each line as "day and time: the thing" with the day and time in the message’s own words, the soonest first. Do not count the items or say how many there are. It is a list to read: set nothing. Do not offer reminders: a card after your answer does.\n`;
   return `The message is long. Unless it asks for something else, do not repeat it: say in one sentence what it is, then list the ${SUMMARY_ITEMS} or fewer one-off things that are easiest to forget or miss (an appointment, a deadline, something to bring, post or book), what and by when if it says, most urgent first. Leave out what they do every week or as usual (work, regular classes, training): they will not forget those. Do not count the items or say how many there are. It is a list to read: set nothing. When it asks for reminders, end by saying they can ask for each one ("remind me to … on …").\n`;
 }
 
@@ -200,14 +211,41 @@ export const regularPrompt = (question: string, thing: string) =>
   `Message: ${JSON.stringify(question.slice(0, 2000))}\nThing: ${JSON.stringify(thing.slice(0, 200))}\nLetter:`;
 
 /** The most lines of a list's answer asked about: the first ones, which the answer put soonest. */
-export const REGULAR_ASKED = 12;
+export const REGULAR_ASKED = 14;
 
 const ITEM_LINE = /^(\s*)(\p{Nd}{1,2}[.)]|[-*•])\s+(.+)$/u;
+/** "Thursday at 9: the roofer comes": the when before a colon or a dash, then the thing. */
+const WHEN_THING = /^(.{2,48}?)\s*(?:[:：](?!\p{Nd})|\s[–—-])\s+(.{3,})$/u;
+
+/** The words of a thing (three letters or more, any script), for telling it on several lines. */
+const thingWords = (line: string): Set<string> => {
+  const plain = line.replace(/[*_`]+/g, '').trim();
+  const thing = WHEN_THING.exec(plain)?.[2] ?? plain;
+  return new Set(thing.toLowerCase().match(/\p{L}{3,}/gu) ?? []);
+};
 
 /**
- * A list's answer without the things the person does regularly, and with at most SUMMARY_ITEMS
- * things: each numbered or bulleted line is asked about once (REGULAR_SYSTEM), a clear A takes
- * it out, anything else keeps it, and the lines kept are numbered again. An answer with fewer
+ * Which of [things] are on REPEATED_LINES or more lines: every word of the shorter is in the
+ * longer ("shift", "shift at the depot"). A thing the list itself holds day after day is a
+ * standing one whether or not the message calls it usual: work shifts told with no "as usual"
+ * were asked about one at a time, kept, and filled the card (f-013). Two visits of a kind in one
+ * week are still two one-offs.
+ */
+export function repeatedThings(things: string[]): boolean[] {
+  const words = things.map(thingWords);
+  const same = (a: Set<string>, b: Set<string>) => {
+    const [few, many] = a.size <= b.size ? [a, b] : [b, a];
+    return few.size > 0 && [...few].every((w) => many.has(w));
+  };
+  return words.map((w) => words.filter((o) => same(w, o)).length >= REPEATED_LINES);
+}
+
+/**
+ * A list's answer without the things the person does regularly, and with at most
+ * LIST_REMINDER_ITEMS things: a thing the answer holds on REPEATED_LINES lines or more goes out
+ * unasked (repeatedThings), each other numbered or bulleted line is asked about once
+ * (REGULAR_SYSTEM), a clear A takes it out, anything else keeps it, and the lines kept are
+ * numbered again. An answer with fewer
  * than two such lines, or with every line regular, stays as it is. Only for a list that names
  * days or times (listHasMoments).
  */
@@ -222,9 +260,10 @@ export async function withoutRegular(
   const at = lines.flatMap((l, i) => (ITEM_LINE.test(l) ? [i] : []));
   if (at.length < 2) return answer;
   const drop = new Set<number>();
+  const repeated = repeatedThings(at.map((i) => ITEM_LINE.exec(lines[i])![3]));
   let kept = 0;
   for (const [n, i] of at.entries()) {
-    if (kept === SUMMARY_ITEMS || n >= REGULAR_ASKED) {
+    if (repeated[n] || kept === LIST_REMINDER_ITEMS || n >= REGULAR_ASKED) {
       drop.add(i);
       continue;
     }
@@ -337,7 +376,7 @@ function listedLines(answer: string, question: string, now: Date): ListedLine[] 
     if (!item) continue;
     // The answer's own marks (bold) are no part of the thing.
     const plain = item.replace(/[*_`]+/g, '').trim();
-    const split = /^(.{2,48}?)\s*(?:[:：](?!\p{Nd})|\s[–—-])\s+(.{3,})$/u.exec(plain);
+    const split = WHEN_THING.exec(plain);
     const head = split ? momentOf(split[1], now) : null;
     const when = head ?? momentOf(plain, now);
     if (!when) continue;
@@ -379,7 +418,7 @@ const dayHalf = (h: number): Half => (h % 12 >= 7 ? 'am' : 'pm');
  * days and digits, in any language, and never proposes an item it cannot date. An hour with no
  * half of the day takes the one the model gave for that line ([halves], listHalves); asked and
  * not clear, the reminder is for the day with no time, never a guessed half. At most
- * SUMMARY_ITEMS, each thing once.
+ * LIST_REMINDER_ITEMS, each thing once.
  */
 export function listedReminders(
   answer: string,
@@ -410,14 +449,14 @@ export function listedReminders(
       allDay,
       whenText: l.whenText,
     });
-    if (out.length === SUMMARY_ITEMS) break;
+    if (out.length === LIST_REMINDER_ITEMS) break;
   }
   return out;
 }
 
 /**
  * The half of the day of each line of a list's answer whose hour does not say it (HALF_SYSTEM),
- * asked of the model one line at a time: at most SUMMARY_ITEMS lines, only those the card would
+ * asked of the model one line at a time: at most LIST_REMINDER_ITEMS lines, only those the card would
  * propose. A list whose hours all say their half is asked nothing.
  */
 export async function listHalves(
@@ -431,7 +470,7 @@ export async function listHalves(
   const days = new Set<number>();
   for (const m of momentsIn(question, now)) days.add(m.day ?? dayOf(now.getTime()));
   for (const l of listedLines(answer, question, now)) {
-    if (out.size === SUMMARY_ITEMS) break;
+    if (out.size === LIST_REMINDER_ITEMS) break;
     if (!l.clock || l.half || !days.has(l.day) || out.has(l.plain)) continue;
     // Ten and eleven with nothing said are the morning's: asked, the model put a Saturday errand
     // "at 11" at night (neutral bench, 22 Dec), and a plan that late is said with its half.
