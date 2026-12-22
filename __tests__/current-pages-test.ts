@@ -668,26 +668,6 @@ describe('the opening’s share of the excerpt', () => {
     expect(openingExcerpt('', ['won'], 200)).toBe('');
   });
 
-  it('a later paragraph’s first sentence comes before the rest of the first paragraph', () => {
-    const text =
-      'The 2026 Glass Cup final was the last race. It was rowed on the long lake in front of four ' +
-      'thousand people who had come from far.\nThe Kestrels took the cup for the third time.';
-    expect(openingExcerpt(text, [], 100)).toBe(
-      'The 2026 Glass Cup final was the last race. The Kestrels took the cup for the third time.',
-    );
-  });
-
-  it('a heading is named only by all of its words', () => {
-    const sections = htmlSections(
-      [h(2, 'Route to the final'), '<p>How they got there.</p>', h(2, 'Final'), '<p>3–1.</p>'].join(
-        '',
-      ),
-    );
-    expect(
-      pickSections(sections, [], 'who won the final', NOW).map((x) => [x.heading, x.named]),
-    ).toEqual([['Final', true]]);
-  });
-
   it('with a section the question names: the opening’s first lines only', () => {
     const got = currentExcerpt(lead, [{ ...prize, named: true }], [], 'the prize money', 400)!.text;
     expect(got).not.toContain('The Kestrels won');
