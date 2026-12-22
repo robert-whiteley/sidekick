@@ -161,6 +161,7 @@ import {
   forgetUnagreedVoices,
   ingestJournal,
   learnOwnerVoice,
+  saveShownPicture,
   syncOwnerVoice,
 } from '@/memory/store';
 import { loadChatHistory } from './chat-history';
@@ -2960,8 +2961,12 @@ export function AskScreen({
       // credit, under the answer once it is there (web/lead-picture.ts; Online and the setting on).
       if (!stopped && !r.quiet && !r.picture && r.web?.length) {
         const web = r.web;
+        const momentId = r.momentId;
         void leadPictureFor(web).then((leadPicture) => {
-          if (leadPicture) setMessages((m) => patchMessage(m, replyId, { leadPicture }));
+          if (!leadPicture) return;
+          setMessages((m) => patchMessage(m, replyId, { leadPicture }));
+          // Kept with the saved reply, so the chat draws it again after a restart.
+          if (momentId != null) void saveShownPicture(momentId, leadPicture).catch(() => {});
         });
       }
       // iPhone: the model chose the camera (look) and there is no live camera to look through

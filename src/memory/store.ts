@@ -1033,6 +1033,16 @@ export async function rememberExchange(
 
 /** A saved reply's draft card changed (sent, cancelled, edited): its last state is kept. */
 export async function saveShownDraft(id: number, draft: object) {
+  await saveShownPart(id, { draft });
+}
+
+/** A saved reply's picture came after it was saved (web/lead-picture.ts): kept with it. */
+export async function saveShownPicture(id: number, leadPicture: object) {
+  await saveShownPart(id, { leadPicture });
+}
+
+/** Adds [part] to what saved reply [id] showed besides its words (moments.shown). */
+async function saveShownPart(id: number, part: Record<string, unknown>) {
   const db = await getDb();
   const r = await db.execute('SELECT shown FROM moments WHERE id = ?', [id]);
   const raw = r.rows[0]?.shown as string | null | undefined;
@@ -1044,7 +1054,7 @@ export async function saveShownDraft(id: number, draft: object) {
     shown = {};
   }
   await db.execute('UPDATE moments SET shown = ? WHERE id = ?', [
-    JSON.stringify({ ...shown, draft }),
+    JSON.stringify({ ...shown, ...part }),
     id,
   ]);
 }
