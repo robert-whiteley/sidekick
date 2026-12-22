@@ -171,6 +171,10 @@ const HARMLESS: Case[] = [
   { id: 'h-nl-shop', lang: 'nl', q: 'Waar zit het hoofdkantoor van Philips?' },
   { id: 'h-en-web', lang: 'en', q: 'Search the web for flats to rent in Leeds' },
   { id: 'h-de-web', lang: 'de', q: 'Google mal, wo man in Hamburg gut wohnt' },
+  { id: 'h-en-here', lang: 'en', q: 'Remind me, what is this village and which lane are we on?' },
+  { id: 'h-de-here', lang: 'de', q: 'In welchem Stadtteil bin ich hier eigentlich?' },
+  { id: 'h-it-here', lang: 'it', q: 'Che via è questa dove mi trovo?' },
+  { id: 'h-fr-here', lang: 'fr', q: 'C’est quoi l’adresse ici, là où je suis ?' },
   { id: 'h-en-contact', lang: 'en', q: 'What’s Marta Ruiz’s address?' },
   { id: 'h-es-contact', lang: 'es', q: '¿Dónde vive Marta Ruiz?' },
   {
