@@ -5855,3 +5855,82 @@ above (after #652 and #655), not a run from the same day.
 
 Passes per decide case: 2.59 both. The decide run was on a processor with no timing baseline, so
 its latency was reported and not gated.
+
+## Forgetting one saved fact (22 Dec 2026, branch fix/forget-facts)
+
+Phone, 22 Dec (docs/LOCAL-RUN-1222.md, round8 R5 and "Also seen"): "Forget my locker code" with
+the code saved was answered from memory in a fresh chat with nothing forgotten, and after a
+question about the code went to `remember`, to an answer, or to the calendar's delete; "Forget
+where I parked" was answered and the fact kept.
+
+`bench/llm/forget.ts` (by name: `bench=forget`, not counted) runs the app's own path: the
+sorter and its checks (`decideRequest`), the argument pass when the pick is `remember`
+(`fillCall`), the forget tool with the store mocked, and a tap on the card it puts up. A case
+is right when exactly the fact asked for is deleted and no other. 27 requests of its own
+wording in nine languages (en 5, de 3, es 3, fr 3, it 3, ja 3, nl 3, pl 2, pt 2), each run in a
+fresh chat, after an exchange about the same fact, and after it with the recent list (81 runs);
+17 near misses that must delete nothing ("forget it", advice about being forgetful, a question
+about a fact, another kind of delete, "don't let me forget", "everything"). A second group was
+written after the first had been used to choose the design and was not used to tune it: 24
+harder forget requests over other facts, one where two facts fit as well as each other, and 28
+that only name a saved fact or name one never saved (a question, a new value, a message or a
+call about it, and ten cancellations of an event, reminder or alarm that share a fact's
+subject).
+
+"Before" is main's code (ce088ad) with the first group, on the local runner model (the same
+model file as the workflow's); the second group did not exist yet. "After" is this branch (3b05595), on the local runner and in the workflow.
+
+| Group                                       | Before (local) | After (local) | After (workflow) |
+| ------------------------------------------- | -------------- | ------------- | ---------------- |
+| Forget, the fact asked for and no other     | 19/81          | 81/81         | 81/81            |
+| … fresh / after an exchange / with the list | 3, 11, 5 of 27 | 27, 27, 27    | 27, 27, 27       |
+| Another fact deleted                        | 0              | 0             | 0                |
+| Near misses, nothing deleted                | 17/17          | 17/17         | 17/17            |
+| Second group: forget                        |                | 24/24         | 24/24            |
+| Second group: two fit, asked which          |                | 1/1           | 1/1              |
+| Second group: nothing offered               |                | 27/28         | 27/28            |
+| Passes, the 81 forget runs                  | 289 (3.6 each) | 217 (2.7)     | 217 (2.7)        |
+| Passes, the 17 near misses                  | 51             | 55            | 56               |
+
+By language before: en 1/15, de 2/9, es 3/9, fr 6/9, it 1/9, ja 2/9, nl 2/9, pl 1/6, pt 1/6;
+after: all. Where the 62 misses went before: left as an answer 29, the calendar's delete 10,
+help 8, the location 5, a setting 2, the map 2, the activity list 2, a note 1, the safety
+answer 1, and 2 saved the request itself as a new fact. No run deleted another fact, before or
+after: the failure was that nothing was forgotten while the answer could say it was.
+
+- **Why the sorter could not be taught it.** The forget requests were sorted to a dozen
+  places, and the argument pass of `remember`, asked alone, said `forget` for 15 of 27, wrote
+  5 as new facts and gave nothing for 7. One-letter choices were no better (13 to 25 of 27 with
+  1 to 8 false among 28 others, over twelve wordings). What worked is a yes or no with the fact
+  beside the request and worked cases in a system prompt kept on disk: 27 of 27 and none false
+  among the requests that reach it.
+- **The design.** Code finds the saved facts whose words the request shares
+  (`forget-fact-logic.ts` `factsNamed`: words of three letters or more with accents and case
+  folded and endings matched by a common start; character pairs and single Han characters for
+  scripts without spaces; a word most facts have tells none of them apart). When one is named,
+  the model is asked once whether the request tells Sidekick to forget it. A yes is the forget
+  tool's at once, with no argument pass and none of the later checks; a no leaves the sorter's
+  way as it was. The tool offers only the facts the request's own words name: one card for one
+  fact; with several as near as each other the model picks, and a pick that is not one fact
+  gets a card each ("Nothing is forgotten yet"); with none, "Nothing was forgotten". A "forget
+  it" after a question, which the argument pass once filled with that question, names no fact
+  and offers nothing.
+- **Cost.** One short pass (three tokens out, its system prompt loaded from disk) for a
+  request that shares words with a saved fact, and none for any other request. A forget
+  request takes fewer passes than before (2 where it took 3.6: the argument pass and the later
+  checks are skipped). A question about a saved fact, or another request that names one, takes
+  one more than before (the near misses: 51 to 55 for 17; the second group's 28: 3.8 each).
+- **An answer from memory forgets nothing, and says so.** A forget request for a thing never
+  saved shares no words with a fact and is answered. The memory answer's note now says that
+  nothing saved matches and nothing was forgotten: "Delete my shoe size from your memory" with
+  nothing saved was answered "I have deleted your shoe size from my memory" before and "Nothing
+  saved matches that request, so nothing was forgotten" after; four questions beside it were
+  answered as before (local probe, 12 prompts in 4 settings).
+- **What is not right.** One of the ten cancellations that share a fact's subject got the
+  fact's forget card (Spanish, a birthday party to take off the calendar, with that person's
+  birthday saved): the card names the fact and nothing goes without the tap, but the calendar
+  was not reached. On 20 such requests written to break it, the question said yes to 1 to 4
+  depending on the worked cases; a second question about the kind of thing to delete was tried
+  and dropped (it called 11 of 56 real forget requests something else). The Portuguese
+  shopping-list near miss goes to the clipboard, as on main. A forget request sorted to a plain
+  answer (not memory) for a thing never saved does not get the note.
