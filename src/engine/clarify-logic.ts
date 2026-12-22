@@ -282,6 +282,129 @@ export function guessedTarget(
   return own.length > 0 && guessed ? ASK_WHICH : null;
 }
 
+/** How the refusal of a list add whose title is not only the things begins (titleNotThings). */
+export const TITLE_ERROR =
+  'title: it holds words of the request that are not things to add; write only the things themselves, a comma between every two, without the words that ask, thank, say why or name the list';
+
+/** Every word of [s] with where it starts and ends, in any script, lower-cased. */
+const wordsAt = (s: string) =>
+  [...s.toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)].map((m) => ({
+    w: m[0],
+    from: m.index,
+    to: m.index + m[0].length,
+  }));
+
+/**
+ * Whether the title of a list add holds more of the request than the things to add, read from
+ * where its words sit in the request, never from what they mean:
+ * - the request copied: the title starts with the request's first word and holds nearly all of
+ *   its words ("put … on my packing list before I forget" written whole as the one thing);
+ * - closing words taken along: the title follows the request word for word, skips two or more
+ *   of its words (the list's name) and then goes on to the request's end with no comma before
+ *   that part, so the last thing ends in words said after the list was named.
+ * The argument step is then asked once more (fill-call.ts), and the model says what the things
+ * are: code only finds that the title joins parts of the request that stood apart. Several things
+ * came back as one entry holding them all and the request's closing words (blind round 14 Dec,
+ * f-029). A title in other words than the request's is left alone.
+ */
+export function titleNotThings(args: Record<string, unknown>, question: string): boolean {
+  if (args.do !== 'add' || typeof args.title !== 'string') return false;
+  const title = args.title;
+  const t = wordsAt(title);
+  const q = wordsAt(question).map((x) => x.w);
+  if (!t.length || q.length < 5) return false;
+  const at: number[] = [];
+  let from = 0;
+  for (const { w } of t) {
+    const i = q.indexOf(w, from);
+    if (i < 0) return false;
+    at.push(i);
+    from = i + 1;
+  }
+  if (at[0] === 0 && t.length >= q.length * 0.8) return true;
+  for (let k = t.length - 1; k > 0; k--) {
+    if (at[k] - at[k - 1] <= 2) continue;
+    const between = title.slice(t[k - 1].to, t[k].from);
+    return at[t.length - 1] >= q.length - 2 && !/[,;，、；]/u.test(between);
+  }
+  return false;
+}
+
+/**
+ * The things a list add adds, asked of the model in a short pass of its own (fill-call.ts
+ * thingsAsked): one thing a line, in the request's words. The argument step writes the tool's
+ * arguments as JSON, and its title came back as the request copied, with the request's closing
+ * words on the last thing, or with the things of another language's "and" left as one (blind
+ * round 14 Dec, f-029; probes, 22 Dec: 2 of 7 list adds clean). Asked only this, with worked cases
+ * in several languages, the 2B model named the things alone in 11 of 12 made-up adds (22 Dec).
+ * Code only checks that every word it wrote is the request's own. The worked cases are made up.
+ */
+export const THINGS_SYSTEM =
+  'You name the things a request asks to add to a list. You do not answer it.\n' +
+  'Write only the things themselves, one on each line, in the request\'s own words: never the words that ask, thank, say why or when, and never the list\'s name. A thing with "and" in its name (fish and chips) stays on one line.\n\n' +
+  (
+    [
+      [
+        "Could you put gaffer tape, two paintbrushes and white spirit on the DIY list, I'm going on Sunday",
+        ['gaffer tape', 'two paintbrushes', 'white spirit'],
+      ],
+      ['Schreib Batterien und Klebeband auf die Liste, danke dir', ['Batterien', 'Klebeband']],
+      ['añade pan a la lista de la compra por favor', ['pan']],
+      [
+        'To-do list: add call the bank and renew the passport, cheers',
+        ['call the bank', 'renew the passport'],
+      ],
+    ] as const
+  )
+    .map(([q, things]) => `Request: ${JSON.stringify(q)}\n${things.join('\n')}`)
+    .join('\n\n');
+
+export const thingsPrompt = (question: string) =>
+  `Request: ${JSON.stringify(question.slice(0, 600))}`;
+
+/** The most things one add holds: a longer reply is no list of things. */
+export const THINGS_MAX = 20;
+
+/**
+ * The things pass's lines as the things, or null when it is no clean answer: no line, too many,
+ * or a word that the request does not hold (the model made something up, or answered instead).
+ */
+export function parseThings(reply: string, question: string): string[] | null {
+  const said = new Set(wordsAt(question).map((x) => x.w));
+  const lines = reply
+    .split('\n')
+    .map((l) =>
+      l
+        .replace(/^\s*(?:[-*•]|\p{Nd}{1,2}[.)])\s*/u, '')
+        .replace(/[,;，、；]+/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter(Boolean);
+  if (!lines.length || lines.length > THINGS_MAX) return null;
+  const own = (l: string) => {
+    const w = wordsAt(l);
+    return w.length > 0 && w.every((x) => said.has(x.w));
+  };
+  return lines.every(own) ? [...new Set(lines)] : null;
+}
+
+/**
+ * Whether a list add's title may hold more than one thing, or more than the thing: a separator in
+ * it or in the request, three words or more, or words of the request that are no thing
+ * (titleNotThings). Then the things pass is asked; "add stamps" is not.
+ */
+export function mayListThings(args: Record<string, unknown>, question: string): boolean {
+  if (args.do !== 'add' || typeof args.title !== 'string' || !args.title.trim()) return false;
+  const sep = /[,;，、；\n]/u;
+  return (
+    sep.test(args.title) ||
+    sep.test(question) ||
+    wordsAt(args.title).length >= 3 ||
+    titleNotThings(args, question)
+  );
+}
+
 export const ASK_REMIND_WHEN = 'When should I remind you? Say a day or a time.';
 
 /** How the error for a reminder's day left unchosen among several begins (dayNotChosen). */

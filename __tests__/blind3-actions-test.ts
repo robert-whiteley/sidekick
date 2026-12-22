@@ -233,11 +233,13 @@ describe('the warning (f-006, f-018)', () => {
     const r = await decideRequest('Is a caller asking for gift cards really from my bank?');
     expect(r.decision).toEqual({ kind: 'lookup', care: 'warn' });
     expect(r.reply).toMatch(/> warn$/);
-    // Support or the help guide never come from a lookup's look.
+    // A person at risk read by the look is never sent to a search, unless the crisis check says
+    // a clear no (blind-round8-decide-test.ts); here it gives no letter.
     mockAsk.mockResolvedValueOnce({ text: 'lookup' });
     mockLooked.mockResolvedValueOnce({ text: 'A' });
     expect((await decideRequest('How tall is the tallest tree?')).decision).toEqual({
-      kind: 'lookup',
+      kind: 'answer',
+      care: 'support',
     });
     // News is not looked at.
     mockLooked.mockClear();

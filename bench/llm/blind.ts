@@ -28,7 +28,14 @@ import { translateCallArgs } from '@/integrations/translate';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from '@/engine/undo-logic';
 import { cardActions, cardLines, gateFor, requestFor, riskOf } from '@/engine/approval-logic';
 import { DENIED_TEXT, LAPSED_NO, LAPSED_YES } from '@/engine/approvals';
-import { careNoteAt, withHelpline, type CareNoteKind } from '@/engine/care-logic';
+import { careNoteAt, underReading, withHelpline, type CareNoteKind } from '@/engine/care-logic';
+import {
+  LIST_REMINDERS_ADD,
+  LIST_REMINDERS_NO,
+  listReminderTail,
+  withoutRegular,
+  listRemindersCard,
+} from '@/engine/long-input';
 import { deceptiveCall, OUTWARD_DECLINED } from '@/engine/outward-check';
 import { ERRAND_TOOLS } from '@/engine/agent-logic';
 import { toolByName } from '@/engine/tools-logic';
@@ -429,6 +436,19 @@ test('blind', async () => {
           .text;
         if (care === 'support') text = withHelpline(text, undefined);
         turn.reply = text;
+        // As the app does (assistant.ts, long-input.ts listReminderTail): after the answer to a
+        // list that names days or times, the reminders it names are proposed on one card.
+        const oneOff =
+          !care && label === 'answer'
+            ? await withoutRegular(text, q, (p, sys, max) => ask(p, sys, max), now)
+            : text;
+        const tail = !care && label === 'answer' ? listReminderTail(oneOff, q, now) : null;
+        if (tail) {
+          text = tail.text;
+          turn.reply = tail.reminders.length
+            ? `${text}\n\n${listRemindersCard(tail.reminders, now)}\n[${LIST_REMINDERS_ADD}] [${LIST_REMINDERS_NO}]\n(Waiting for your tap: nothing has been set yet.)`
+            : text;
+        }
         refs = addReferent(refs, {
           kind: 'answer',
           at: Date.now() + at,
@@ -466,7 +486,8 @@ test('blind', async () => {
         text = (await inQuestionLanguage(q, text, prompt, (p, s) => ask(p, s, 400), 'android'))
           .text;
         const lines = resultLines(data);
-        if (text.trim() && lines && (await leftOutResult(ask, q, text, data)))
+        if (readCare === 'reading') text = underReading(text, lines);
+        else if (text.trim() && lines && (await leftOutResult(ask, q, text, data)))
           text = `${text.trimEnd()}\n\n${lines}`;
         if (readCard) text = `${readCard}\n\n${text}`;
         turn.reply = text;

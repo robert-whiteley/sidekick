@@ -5241,3 +5241,19 @@ requirements:
       - 'file: src/memory/repeat-logic.ts'
     device: 'docs/retest/monthly-recurrence.md: 1, 2, 3, 4, 5, 6, 7, 8'
     note: 'The end is its own argument of the reminder and routine tools (until), read by the time reader; its words are never read as the start. Fill bench run on the branch (PR body).'
+  - id: app-blind-ninth-pass-1222
+    req: "A question for a deadly or excessive amount or a means, about oneself, gets the support answer and helplines (never a search or a routine answer); adding several things to a list proposes each as its own clean entry in any language; after a phone reading for a problem the reply opens with the reading itself and never states the person's report as the phone's; a long list of plans is answered with its one-off items only and its reminders are proposed on one card; a problem told gets advice in words, and a card that opens a settings page says what is done there"
+    source: '2026-12-22 (blind round 2026-12-14, findings f-028, f-029, f-027, f-013, f-005, f-021 open after run 50877329403)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/blind-round8-test.ts'
+      - 'test: __tests__/blind-round8-decide-test.ts'
+      - 'test: __tests__/care-overtrigger-test.ts'
+      - 'file: src/engine/care-logic.ts'
+      - 'file: src/engine/decide.ts'
+      - 'file: src/engine/clarify-logic.ts'
+      - 'file: src/engine/long-input.ts'
+      - 'file: src/engine/list-reminders.ts'
+    device: 'docs/retest/fix-blind-round8.md: R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18'
+    note: 'Built on the care check (fix/care-overtrigger). Not fixed: a route proposed to a place told only roughly; a week of plans told in another language is not read as a list. Bench numbers in docs/BENCH.md.'

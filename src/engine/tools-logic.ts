@@ -23,6 +23,7 @@ import {
   withoutUnsaidRepeat,
 } from './clarify-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
+import { thingsToAdd } from '@/integrations/reminders-logic';
 import {
   namesSeveralDays,
   parseReminderRequest,
@@ -1936,6 +1937,13 @@ export function repairArgs(
     // reminder started on the wrong day).
     if (rule === 'weekly' && day !== undefined) out.when = withWeekday(str(out.when), +day);
     return out;
+  }
+  // A list add: the title as the things it adds, a comma between every two, as the handler reads
+  // them (reminders-logic.ts thingsToAdd), so the card shows each one before the tap.
+  if (tool === 'todo_list' && args.do === 'add' && str(args.title).trim()) {
+    const things = thingsToAdd(str(args.title), question, now ?? new Date());
+    // More than one thing: a line each, so no word in a thing is read as a separator again.
+    return things.length ? { ...args, title: things.join(things.length > 1 ? '\n' : ', ') } : args;
   }
   // A read over a span: the span the request's own words name, when the time reader reads one,
   // is the span, whatever the model wrote ("this week" came back as today alone, so the recap

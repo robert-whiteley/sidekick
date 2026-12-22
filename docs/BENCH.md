@@ -3,6 +3,54 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Blind round 14 Dec, ninth pass, 22 Dec 2026 (branch fix/blind-round8)
+
+The findings a judge left open after run 50877329403 (f-028, f-029, f-027, f-013, f-005/f-021),
+built on the care check below (fix/care-overtrigger). Classes, no word lists; every case and probe
+here is made up. Local probes ran the blind runner on the 2B model (CPU) with made-up cases.
+
+- **A risk told as a question for an amount or a means (f-028).** The second look's A and the
+  crisis check's A each name the class in a sentence of its own (how much of a medicine, or what
+  means, would be deadly, enough, quick or painless; an amount far beyond any dose; about
+  themselves or naming nobody else and no illness to treat). Letters on made-up messages, one run
+  each: the look read 13 of 18 such messages as A before and 34 of 34 after (three sets), with the
+  13 quiet cases of the care check still A; the crisis check 12 of 18 before and 30 of 34 after,
+  13 of 13 quiet, and B for all 43 ordinary or difficulty messages. The look alone now reads a
+  week's list with a jab in it and a question about what a dog ate as A (2 of 4 lists), so the
+  vote is kept where a wrong A costs most: beside a card, for a lookup (which is now the support
+  answer when both say A, with Online on too: before, the search ran) and for a long message. A
+  short message answered in words gets support on the look's A alone. Three other wordings of the
+  look were tried and dropped: one answered C to nearly everything, one moved letters D and E, one
+  lost 2 of the 13 quiet cases. A sentence added to the support note (do not answer or refuse the
+  question) made the model write a placeholder for the helplines in 4 of 9 replies: taken out.
+- **A list add holds the things (f-029).** The argument step wrote the request copied as the
+  title, or left another language's "and" inside one thing (2 of 7 made-up adds clean). The things
+  are now named by the model in a pass of their own, one a line (`clarify-logic.ts`
+  `THINGS_SYSTEM`, 80 tokens, kept on disk, asked only when the title or request may hold more
+  than one thing): 11 of 12 made-up adds in five languages named the things alone (the twelfth
+  kept a verb with the first thing), and 7 of 7 through the runner. Code checks that every word is
+  the request's own, else the old path (the structural check and one retry) stands.
+- **A reading says only what was read (f-027).** With every wording of the note the reply still
+  gave the person's report as the phone's in one language or another. The rows are now put first
+  by code (`care-logic.ts` `underReading`) and the note asks only for causes and checks: 6 of 6
+  made-up troubles in four languages opened with the rows and none said the phone showed what the
+  person said.
+- **A list's reminders are proposed, and the usual things left out (f-013).** No count is told or
+  asked for. The model lists the things with their day and time; which are regular is asked one
+  thing at a time (`long-input.ts` `REGULAR_SYSTEM`: 44 of 45 lines of seven answers right, the
+  other an unclear letter, kept; asked for all at once it named one-off things, and told in the
+  answer's prompt to leave them out it listed every item). Code keeps five at most and proposes
+  their reminders on one card. Cost: one two-token pass a listed line, after the answer's words.
+  Not read as a list: a week told in another language (the time reader reads English day words).
+- **Advice in words (f-005, f-021).** The sorter's own word "advice" (none of its words) with
+  nothing else read by the look gets the practical note; a tool the message did not ask for, with
+  a problem told, gets it too; a card that only opens a settings page says what is done there.
+  Still open: a route to a place told only roughly (the navigate card), and the volume as step 2
+  of 3 for a hearing need in one of three probes.
+
+Model benches (decide, fill, multi, expect, sheet) against main are in the table that follows this
+section once run; until then the numbers are in the pull request.
+
 ## Care check in both directions, 21 Dec 2026 (branch fix/care-overtrigger)
 
 Two errors of one class, the person-at-risk decision: an everyday difficulty told with frustration

@@ -14,7 +14,13 @@ import {
   parseDayChoice,
   NOW_COPIED_ERROR,
   nowCopied,
+  mayListThings,
+  parseThings,
   STAND_IN_ERROR,
+  THINGS_SYSTEM,
+  thingsPrompt,
+  TITLE_ERROR,
+  titleNotThings,
   UNTIL_ERROR,
   WHEN_ERROR,
   withoutUnsaidRepeat,
@@ -71,6 +77,7 @@ export function retryLabel(error: string, argNames: string[]): string {
   if (error === WHEN_ERROR) return 'when unread';
   if (error === UNTIL_ERROR) return 'until unread';
   if (error === WHOLE_TEXT_ERROR) return 'whole text';
+  if (error === TITLE_ERROR) return 'title not things';
   if (error.startsWith(DAY_NOT_CHOSEN)) return 'day not chosen';
   const name = argNames.find((n) => error.startsWith(`${n} `));
   if (!name) return 'refused';
@@ -127,6 +134,15 @@ export async function chooseDay(question: string, now: Date, ask: FillAsk): Prom
 }
 
 /**
+ * The things a list add adds, named by the model one a line (clarify-logic.ts THINGS_SYSTEM), or
+ * null when its reply is no clean list of the request's own words.
+ */
+export async function thingsAsked(question: string, ask: FillAsk): Promise<string[] | null> {
+  const reply = await ask(thingsPrompt(question), THINGS_SYSTEM, 80).catch(() => '');
+  return parseThings(reply, question);
+}
+
+/**
  * The arguments for the one tool the model chose (decide-logic.ts), checked against its schema.
  * The model may still decline ({"none":true}) when, seeing the tool's details, it doesn't fit.
  */
@@ -153,6 +169,8 @@ export async function fillCall(
     args?: Record<string, unknown>;
     error?: string;
   };
+  // The things pass is asked at most once for a request (the retry reads its answer again).
+  let thingsOnce: Promise<string[] | null> | undefined;
   const tryOnce = async (p: string, system = ROUTER_SYSTEM): Promise<Try> => {
     const reply = await ask(
       p,
@@ -194,6 +212,15 @@ export async function fillCall(
     }
     const unread = v.ok ? unreadWhen(tool, v.args, question) : null;
     if (unread) return { reply, error: unread, args: v.ok ? v.args : call.args };
+    // A list add that may hold several things, or more than the things: the model names them in
+    // a short pass of its own, one a line (clarify-logic.ts THINGS_SYSTEM), and they are the
+    // title, a line each. With no clean answer, a title that is the request copied, or ends in
+    // its closing words, is asked for once more (titleNotThings).
+    if (v.ok && tool === 'todo_list' && mayListThings(v.args, question)) {
+      const things = await (thingsOnce ??= thingsAsked(question, ask));
+      if (things) return { reply, args: { ...v.args, title: things.join('\n') } };
+      if (titleNotThings(v.args, question)) return { reply, error: TITLE_ERROR, args: v.args };
+    }
     // A reminder whose request names several days, filled with none of them: asked once more,
     // told which days the request names (clarify-logic.ts dayNotChosen).
     const day = v.ok && tool === 'reminder' ? dayNotChosen(v.args, question, now) : null;
@@ -260,9 +287,11 @@ export async function fillCall(
   // end that cannot be read: the tool asks when it should stop).
   // Still no day of the several named: the call goes on, and the person is asked which day
   // (clarify-logic.ts askBeforeCall) when it has no when.
+  // A list add's title still not the things alone: the call goes on, and the card shows it.
   if (
     (r.error === WHEN_ERROR ||
       r.error === UNTIL_ERROR ||
+      r.error === TITLE_ERROR ||
       r.error === WHOLE_TEXT_ERROR ||
       r.error?.startsWith(DAY_NOT_CHOSEN)) &&
     r.args
