@@ -63,6 +63,9 @@ def load_rows(paths):
     return rows
 
 
+START = time.time()  # the time budget counts model load and the first validation too
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--data', required=True, help='comma list of jsonl files, each optionally file:weight')
@@ -264,6 +267,19 @@ def main():
         v = evaluate()
         log['val'].append({'step': 0, 'loss': v[0], 'exact': v[1]})
         print(f'step 0 val loss {v[0]:.4f} exact {v[1]:.3f}; {total} steps', flush=True)
+
+    def save():
+        os.makedirs(o.out, exist_ok=True)
+        tensors = {}
+        for name, m in adapted.items():
+            tensors[f'{name}.lora_A'] = m.lora_A.detach().float().cpu().contiguous()
+            tensors[f'{name}.lora_B'] = m.lora_B.detach().float().cpu().contiguous()
+            tensors[f'{name}.scaling'] = torch.tensor([m.scaling])
+        tmp = os.path.join(o.out, 'adapter.tmp')
+        save_file(tensors, tmp, metadata={'base': o.base, 'rank': str(o.rank)})
+        os.replace(tmp, os.path.join(o.out, 'adapter.safetensors'))
+        json.dump(log, open(os.path.join(o.out, 'train-log.json'), 'w'), indent=1)
+
     t0, step, epoch = time.time(), 0, 0
     model.train()
     done = False
@@ -301,7 +317,12 @@ def main():
                 v = evaluate()
                 log['val'].append({'step': step, 'loss': v[0], 'exact': v[1]})
                 print(f'step {step} val loss {v[0]:.4f} exact {v[1]:.3f}', flush=True)
-            if step >= total or time.time() - t0 > o.max_hours * 3600:
+                save()  # a killed session still leaves the latest adapter
+            # Every rank must agree on stopping, or one leaves and the rest hang in all_reduce.
+            stop = torch.tensor([float(step >= total or time.time() - START > o.max_hours * 3600)], device=dev)
+            if world > 1:
+                torch.distributed.all_reduce(stop, op=torch.distributed.ReduceOp.MAX)
+            if float(stop) > 0:
                 done = True
                 break
         epoch += 1
@@ -309,14 +330,7 @@ def main():
         v = evaluate()
         log['val'].append({'step': step, 'loss': v[0], 'exact': v[1]})
         print(f'final val loss {v[0]:.4f} exact {v[1]:.3f}; {(time.time()-t0)/3600:.2f} h', flush=True)
-        os.makedirs(o.out, exist_ok=True)
-        tensors = {}
-        for name, m in adapted.items():
-            tensors[f'{name}.lora_A'] = m.lora_A.detach().float().cpu().contiguous()
-            tensors[f'{name}.lora_B'] = m.lora_B.detach().float().cpu().contiguous()
-            tensors[f'{name}.scaling'] = torch.tensor([m.scaling])
-        save_file(tensors, os.path.join(o.out, 'adapter.safetensors'), metadata={'base': o.base, 'rank': str(o.rank)})
-        json.dump(log, open(os.path.join(o.out, 'train-log.json'), 'w'), indent=1)
+        save()
         print(f'adapter in {o.out}; next: patch_litertlm.py', flush=True)
     if world > 1:
         torch.distributed.destroy_process_group()
