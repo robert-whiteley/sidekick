@@ -4648,8 +4648,10 @@ Local CPU, the alarm cases only (16 counted, 35 clock):
 | + second reading in the request's own language (shipped) | 15/16         | 35/35 (30 right, 5 asked) |
 
 The counted miss left is "Is there an alarm coming up this morning?" (declined, as on main). The
-asks are all times in words with the minutes before the hour or a half said for the next hour; in
-four of the five the second reading was the right one.
+five clock cases asked about are times said in words (a quarter or twenty before the hour, half
+the next hour in German, Dutch and Polish); the fill's reading was wrong in all five and the
+second reading right in three, so none would have been set right without the question. The
+counted "half six tomorrow" is asked about too (the fill wrote 06:00).
 
 Workflow run 50940079574 (95075d9):
 
