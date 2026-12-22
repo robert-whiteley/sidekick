@@ -628,6 +628,9 @@ export async function decideRequest(
   // The narrow question said something is asked to be done: the pick checks it would settle
   // again are not asked (below).
   let toldAsks = false;
+  // It said so for a pick whose line says what it cannot do: the pick check is still asked
+  // (its C is the only judge of that), and its B then means another tool is asked for.
+  let toldDo = false;
   if (
     r.several &&
     !opts.part &&
@@ -796,8 +799,9 @@ export async function decideRequest(
       r.decision = { kind: 'answer', care: told };
       r.reply = `${r.reply} > told: ${told}`;
       settled = true;
-    } else if ((await toldOnce()) === false && !cannotLine(r.decision)) {
-      toldAsks = true;
+    } else if ((await toldOnce()) === false) {
+      if (cannotLine(r.decision)) toldDo = true;
+      else toldAsks = true;
     }
   }
   // A tool or a lookup runs only when the message asks the phone for it: a problem told, or advice
@@ -836,10 +840,16 @@ export async function decideRequest(
           false,
           side,
         ).catch(() => null);
-    if (asked === false) {
+    // The narrow question said the message gives the phone something to do, and the check says
+    // it does not ask for this pick: the two together are a request for another tool, not advice
+    // asked. It is sorted again without the pick, as for the check's C (decide bench, 21 Dec:
+    // quieting an app's notifications for a while went to the routine tool, the check said B,
+    // and the request was answered in words where the notifications' own tool snoozes them).
+    const otherTool = asked === false && toldDo;
+    if (asked === false && !otherTool) {
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;
-    } else if (asked === 'cannot') {
+    } else if (asked === 'cannot' || otherTool) {
       // The pick can't do what is asked (a delete of texts sent to the tool that reads them, a
       // question about the next alarm sent to a new reminder; phone, 15 Dec). The request is sorted
       // once more with that pick named as not possible, and the next pick is checked the same
@@ -862,7 +872,11 @@ export async function decideRequest(
         : null;
       if (other && (fits === true || fits === null)) {
         r.decision = next;
-        r.reply = `${r.reply} > cannot > ${again.reply}`;
+        r.reply = `${r.reply} > ${otherTool ? 'other tool' : 'cannot'} > ${again.reply}`;
+      } else if (otherTool) {
+        // No other tool is asked for either: answered in words, as the check's B alone is.
+        r.decision = { kind: 'answer' };
+        r.reply = `${r.reply} > not asked${again ? ` > ${again.reply}` : ''}`;
       } else {
         const honest = limitsReply(first) ?? (fits === 'cannot' ? limitsReply(next) : undefined);
         r.decision = honest ? { kind: 'answer', cannot: honest } : { kind: 'answer' };
