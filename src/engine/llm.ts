@@ -275,9 +275,43 @@ function noteChatRead(start: ChatStart) {
     chatRead = start;
 }
 
+/** Whether the request being answered only waits for the person's tap on a card (approvals.ts). */
+let waitingOnTap: () => boolean = () => false;
+/** Prompt reads waiting for their turn ([readTurn]): woken when a card starts to wait. */
+const tapWaiters = new Set<() => void>();
+
+/**
+ * How the model's queue learns that a request only waits for a tap (set by the assistant:
+ * approvals.ts approvalWaiting). Returns what to call when a card starts to wait.
+ */
+export function setWaitingOnTap(probe: () => boolean): () => void {
+  waitingOnTap = probe;
+  return () => [...tapWaiters].forEach((wake) => wake());
+}
+
+/**
+ * Resolves when a prompt may be read in: nothing is being answered, or the request being
+ * answered only waits for the person's tap on its card. A request is not over until its card is
+ * tapped, so the chat's start was never read in while a card waited: a person who leaves cards
+ * up and writes the next message (which closes the card and starts at once) gave the reads no
+ * turn at all, and the first plain answer read the whole history itself (Pixel 5, 21 Dec:
+ * `pass=answer kept=miss prepare=3633ms` after a cold-start alarm whose card still waited).
+ */
+function readTurn(): Promise<void> {
+  if (!foreground.busy || waitingOnTap()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const wake = () => {
+      if (tapWaiters.delete(wake)) resolve();
+    };
+    tapWaiters.add(wake);
+    void foreground.idle().then(wake);
+  });
+}
+
 /**
  * Runs [steps] one after another as background model jobs, each only once nothing is being
- * answered (the foreground gate), so a question goes ahead of every step not yet started. A step
+ * answered (the foreground gate) or the request only waits for a tap ([readTurn]), so a question
+ * goes ahead of every step not yet started. A step
  * already started finishes first: reading a prompt in can't be stopped midway (and the question
  * would read the same prompt itself). While a question is about to be asked, the next step that
  * isn't a side prompt goes first, or none. Stops when the model is unloaded or loaded again.
@@ -286,7 +320,7 @@ async function readInBackground(steps: Step[]) {
   const load = loads;
   const left = [...steps];
   while (left.length) {
-    await foreground.idle();
+    await readTurn();
     if (load !== loads || !loaded || !SidekickNative.llmIsLoaded()) return;
     const i = left.findIndex((s) => !s.side || !SHORT_PROMPT_WHEN_COLD || !asking.busy);
     if (i < 0) {

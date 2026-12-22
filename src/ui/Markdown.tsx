@@ -3,7 +3,7 @@ import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-nat
 
 import { useCopied } from './copy';
 import { Icon } from './Icon';
-import { parseMarkdown, type Span } from './markdown-logic';
+import { type Align, parseMarkdown, type Span } from './markdown-logic';
 import { Tappable } from './Tappable';
 import { AppText } from './Text';
 import { makeStyles, useColors } from './theme';
@@ -134,15 +134,27 @@ export const Markdown = memo(function Markdown({
               </AppText>
             );
           case 'heading':
+            // # and ## a step larger than the text; ### and below the text's size, bold. Marked
+            // as a heading, so a screen reader that moves by headings stops here.
             return (
               <AppText
                 key={i}
-                variant={variant}
-                style={[tone, styles.bold]}
+                variant={b.level <= 2 && variant === 'chat' ? 'titleSmall' : variant}
+                style={[tone, styles.bold, i > 0 && styles.headingGap]}
                 selectable={selectable}
+                accessibilityRole="header"
               >
                 {spans(b.spans)}
               </AppText>
+            );
+          case 'rule':
+            return (
+              <View
+                key={i}
+                style={[styles.rule, { backgroundColor: border ?? c.border }]}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              />
             );
           case 'quote':
             return (
@@ -155,7 +167,11 @@ export const Markdown = memo(function Markdown({
           case 'item':
             return (
               <View key={i} style={[styles.item, { marginStart: b.indent * space.lg }]}>
-                <AppText variant={variant} style={[tone, styles.marker]}>
+                {/* Step numbers right-aligned in figures of one width, so 9. and 10. line up. */}
+                <AppText
+                  variant={variant}
+                  style={[tone, styles.marker, /\d/.test(b.marker) && styles.number]}
+                >
                   {b.marker}
                 </AppText>
                 <AppText variant={variant} style={[tone, styles.itemText]} selectable={selectable}>
@@ -177,16 +193,24 @@ export const Markdown = memo(function Markdown({
                 onCopy={onCopy}
               />
             );
-          case 'table':
-            return (
-              <View key={i} style={s.table} accessibilityRole="summary">
+          case 'table': {
+            // A table of more than three columns keeps each column readable and scrolls
+            // sideways in the bubble, as a code block does, instead of squeezing every cell.
+            const wide = b.header.length > WIDE_COLUMNS;
+            const grid = (
+              <View style={[s.table, wide && { minWidth: b.header.length * WIDE_CELL }]}>
                 {[b.header, ...b.rows].map((row, r) => (
                   <View key={r} style={[styles.tr, r > 0 && s.rowLine, r === 0 && s.head]}>
                     {b.header.map((_, col) => (
                       <AppText
                         key={col}
                         variant="bodySmall"
-                        style={[tone, styles.td, r === 0 && styles.bold]}
+                        style={[
+                          tone,
+                          styles.td,
+                          { textAlign: TEXT_ALIGN[b.align[col] ?? 'left'] },
+                          r === 0 && styles.bold,
+                        ]}
                         selectable={selectable}
                       >
                         {spans(row[col] ?? [])}
@@ -196,14 +220,35 @@ export const Markdown = memo(function Markdown({
                 ))}
               </View>
             );
+            return wide ? (
+              <ScrollView key={i} horizontal showsHorizontalScrollIndicator>
+                {grid}
+              </ScrollView>
+            ) : (
+              <View key={i}>{grid}</View>
+            );
+          }
         }
       })}
     </View>
   );
 });
 
+/** Up to this many columns a table fits the bubble's width; more scroll sideways. */
+const WIDE_COLUMNS = 3;
+/** The narrowest a column of a wide table is drawn. */
+const WIDE_CELL = 112;
+const TEXT_ALIGN: Record<Align, 'left' | 'center' | 'right'> = {
+  left: 'left',
+  center: 'center',
+  right: 'right',
+};
+
 const styles = StyleSheet.create({
   col: { gap: space.sm, alignSelf: 'stretch' },
+  headingGap: { marginTop: space.xs },
+  rule: { height: StyleSheet.hairlineWidth, alignSelf: 'stretch', marginVertical: space.xs },
+  number: { minWidth: space.xl, textAlign: 'right', fontVariant: ['tabular-nums'] },
   bold: { fontWeight: '700' },
   italic: { fontStyle: 'italic' },
   mono: { fontFamily: MONO },

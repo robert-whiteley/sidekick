@@ -133,6 +133,7 @@ jest.mock('@/memory/people', () => ({ personPromptContext: async () => '' }));
 jest.mock('@/memory/recall', () => ({
   recallContext: async () => ({ promptPart: '', images: [], refs: [], intent: 'none' }),
 }));
+const mockSearch = jest.fn(async (..._a: unknown[]) => [] as unknown[]);
 jest.mock('@/memory/store', () => ({
   deleteMoment: jest.fn(),
   latestPhoto: async () => null,
@@ -141,7 +142,7 @@ jest.mock('@/memory/store', () => ({
   rememberPicture: jest.fn(),
   rewriteExchange: jest.fn(),
   savedFacts: async () => [],
-  searchMemory: async () => [],
+  searchMemory: (...a: unknown[]) => mockSearch(...a),
   listSpeakers: async () => [],
 }));
 jest.mock('expo-network', () => ({
@@ -330,9 +331,10 @@ beforeEach(() => {
  * The model passes allowed in a row before the first visible output, per kind of request (the
  * critical path): a pass added in front of any of these fails here before it reaches a phone.
  */
-// toolCard: sorter, arguments, then beside the card the pick check and the narrow question
-// whether anything is asked to be done (f-021).
-const PASS_BUDGET = { plain: 3, followUp: 4, toolDraft: 1, toolCard: 4, web: 5 };
+// toolCard: sorter, arguments, then beside the card the narrow question whether anything is asked
+// to be done (f-021), which for a command stands in for the pick check (a tool whose line says what
+// it cannot do is checked too).
+const PASS_BUDGET = { plain: 3, followUp: 4, toolDraft: 1, toolCard: 3, web: 5 };
 
 describe('what stands between the request and its first visible output (Pixel 5 estimate)', () => {
   test('the pass budget per kind of request', async () => {
@@ -367,10 +369,11 @@ describe('what stands between the request and its first visible output (Pixel 5 
     const r = await run('Wake me at 7', m);
     // The check whether the message asks for an alarm runs while the card waits for a tap: it no
     // longer stands between the pick and the card (latency round 3).
-    // Beside the card too: the narrow question whether anything is asked to be done, which with
+    // Beside the card it is the narrow question whether anything is asked to be done, which with
     // the look takes back a card for a message that only asks for practical help (blind round
-    // 14 Dec, f-021). A command (A) needs no look.
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked', 'told']);
+    // 14 Dec, f-021). A command (A) needs no look, and no pick check: the alarm's line says
+    // nothing it cannot do, so the check's C could not change it.
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'told']);
     // The fixed prompts of the passes before the card are kept read in: only the request's
     // own words (and the arguments prompt) are read.
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
@@ -388,7 +391,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
 
   test('a card the check says was not asked for is taken back and answered in words', async () => {
     const m = (system: string, prompt: string) =>
-      system === dl.ASKED_SYSTEM
+      system === dl.ASKED_SYSTEM || system === care.TOLD_SYSTEM
         ? 'B'
         : model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}')(system);
     await run(
@@ -405,9 +408,17 @@ describe('what stands between the request and its first visible output (Pixel 5 
     off();
     mockTap = true;
     expect(cardSeen).toBe(true);
-    // Taken back: no card waits, nothing was set, and the answer is in words after the look.
+    // Taken back: no card waits, nothing was set, and the answer is in words. Nothing to do (the
+    // narrow question's B) with no help found by the look: the pick check judges the card.
     expect(notices.all.some((n) => n.approval)).toBe(false);
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked', 'care', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual([
+      'sorter',
+      'fill',
+      'told',
+      'care',
+      'asked',
+      'answer',
+    ]);
   });
 
   test('an alarm after an answer: its argument pass reads no exchange it does not reply to', async () => {
@@ -416,7 +427,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     startNewChat(0);
     await run('Who wrote Hamlet?', model('answer'));
     const r = await run('Wake me at 7', m);
-    expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'fill', 'asked', 'told']);
+    expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'fill', 'told']);
     const fill = mockCalls.find((c) => c.system.startsWith(tl.ROUTER_SYSTEM))!;
     expect(fill.prompt).not.toContain('Said just before');
     // A request that replies to the exchange (the reply pass says A) gets it.
@@ -444,7 +455,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     restart();
     startNewChat(0);
     const alarm = await run('Wake me at 7', m);
-    expect(alarm.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked', 'told']);
+    expect(alarm.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'told']);
     expect(alarm.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
     // Each fixed prompt loaded back (~0.3 s), not read (the sorter's alone was 48.6 s).
     expect(alarm.cardMs).toBeLessThanOrEqual(6500);
@@ -514,6 +525,23 @@ describe('phone round 21 Dec: nothing in front of the answer or the card that it
     expect(answers).toHaveLength(1);
     expect(answers[0].prompt).toContain(lookupLogic.LOOKUP_OFF_HINT);
     expect(answers[0].prompt).not.toContain(lookupLogic.LOOKUP_HINT);
+  });
+
+  test('Online off: a web question takes only the notes that really match it, two at most', async () => {
+    // Phone, 21 Dec (second run): `pass=answer prefill=585tok/6330ms`, the first word at 11.7 s.
+    // The four nearest notes and five saved facts went in whatever they were about.
+    mockSearch.mockClear();
+    await run('Which river runs through Glasgow?', model('lookup'));
+    expect(mockSearch).toHaveBeenCalledTimes(1);
+    const [, k, , o] = mockSearch.mock.calls[0] as [string, number, Date, { sure?: boolean }];
+    expect(k).toBe(2);
+    expect(o.sure).toBe(true);
+    // A question the sorter says is about the owner's memories is searched as before.
+    mockSearch.mockClear();
+    await run('What did I note about the boiler?', model('memory'));
+    const [, k2, , o2] = mockSearch.mock.calls[0] as [string, number, Date, { sure?: boolean }];
+    expect(k2).toBeGreaterThan(2);
+    expect(o2.sure).toBe(false);
   });
 
   test('the check whether to offer the web waits for the answer to be over, as a background pass', async () => {

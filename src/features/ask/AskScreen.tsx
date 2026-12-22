@@ -28,6 +28,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { leadPictureFor } from '@/web/lead-picture';
+
 import {
   AppText,
   DARK_COLORS,
@@ -2954,6 +2956,14 @@ export function AskScreen({
         );
       }
       shownFinal = true;
+      // Pictures in answers: the lead picture of the Wikipedia article the answer used, with its
+      // credit, under the answer once it is there (web/lead-picture.ts; Online and the setting on).
+      if (!stopped && !r.quiet && !r.picture && r.web?.length) {
+        const web = r.web;
+        void leadPictureFor(web).then((leadPicture) => {
+          if (leadPicture) setMessages((m) => patchMessage(m, replyId, { leadPicture }));
+        });
+      }
       // iPhone: the model chose the camera (look) and there is no live camera to look through
       // (ADR 0006): the chat opens its camera; the shutter puts the photo in the composer with the
       // question, and Send asks.
