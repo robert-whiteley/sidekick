@@ -88,7 +88,11 @@ jest.mock('@/integrations/prefs', () => ({ isOn: jest.fn(() => true) }));
 const mockPhoneRows = jest.fn();
 jest.mock('@/engine/phone-rows', () => ({ phoneRows: (n: number) => mockPhoneRows(n) }));
 const mockParkedMark = jest.fn();
-jest.mock('@/engine/location', () => ({ parkedMark: (n: Date) => mockParkedMark(n) }));
+const mockAnswerLocation = jest.fn();
+jest.mock('@/engine/location', () => ({
+  parkedMark: (n: Date) => mockParkedMark(n),
+  answerLocation: (q: string, o: unknown) => mockAnswerLocation(q, o),
+}));
 jest.mock('@/memory/store', () => ({
   searchMemory: jest.fn(async () => []),
   listSpeakers: jest.fn(async () => []),
@@ -1112,6 +1116,26 @@ describe('answers from the phone (h2h R10, R11, R13, R01, R06)', () => {
     const data = (out as { data: string }).data;
     expect(data.indexOf('level 5')).toBeLessThan(data.indexOf('level 3'));
     expect(data.indexOf('level 3')).toBeLessThan(data.indexOf('High St'));
+  });
+  it('where I parked, nothing told and no mark: why, and how a car is found, go to the answer', async () => {
+    mockParkedMark.mockResolvedValue(null);
+    const store = jest.requireMock('@/memory/store');
+    store.savedFacts.mockResolvedValueOnce([]);
+    mockAnswerLocation.mockResolvedValueOnce({
+      text: 'I don’t know where you parked.',
+      empty: true,
+      parked: true,
+    });
+    const out = await runTool('location', { question: 'parked' }, 'ou est ma voiture', quiet, NOW);
+    expect(out?.kind).toBe('answer');
+    const data = (out as { data: string }).data;
+    expect(data).toMatch(/^Where my car is: nothing on this phone says\. I don’t know where/);
+    expect(data).toMatch(/parking ticket/);
+    // A permission still to give keeps its own reply.
+    store.savedFacts.mockResolvedValueOnce([]);
+    mockAnswerLocation.mockResolvedValueOnce({ text: 'Allow location first.', empty: true });
+    const ask = await runTool('location', { question: 'parked' }, 'where is my car', quiet, NOW);
+    expect((ask as { data?: string })?.data ?? '').not.toMatch(/nothing on this phone says/);
   });
   it('texts and notifications take a question to find in them', () => {
     for (const n of ['texts', 'missed'])

@@ -204,6 +204,7 @@ import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
 import {
+  type AccessNeed,
   CARE_CHECK_SYSTEM,
   type CareNoteKind,
   careNoteAt,
@@ -2188,6 +2189,8 @@ async function answerRequest(
   let memoryWanted: boolean | undefined;
   /** The sorter's care word (care-logic.ts): a person in crisis, or a request to deceive or expose. */
   let careKind: CareNoteKind | undefined;
+  /** With the practical note: the need the need check named (decide.ts needOf). */
+  let careNeed: AccessNeed | undefined;
   // The model said the request is a reply to the chat's last exchange.
   let continuesChat = false;
   // The sorter chose a plain answer (not memory, a tool or a lookup): the model may still ask
@@ -2781,6 +2784,7 @@ async function answerRequest(
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
     // A read of the phone's state may carry the warning too (decide.ts STATE_READS).
     careKind = decision.care;
+    careNeed = decision.kind === 'do' ? undefined : decision.need;
     plainAnswer = (decision.kind === 'answer' && !decision.memory) || offlineFirst;
     continuesChat = follow;
   }
@@ -3160,7 +3164,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question, opts?.whole)}${careNoteAt(careKind, 'last', question)}${questionLine}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question, opts?.whole)}${careNoteAt(careKind, 'last', question, { need: careNeed, os: currentOs() })}${questionLine}`,
     // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
     // another turn of the same chat.
     async (prompt, t, o) =>
