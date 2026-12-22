@@ -1762,6 +1762,11 @@ const table: Record<string, string> = {
   Reload: 'Neu laden',
   Loading: 'Lädt',
   'Open in your browser': 'In deinem Browser öffnen',
+  'Call from {name}': 'Anruf von {name}',
+  'Someone is calling': 'Jemand ruft an',
+  'Say who’s calling': 'Sagen, wer anruft',
+  'Says the caller’s name aloud when the phone rings, never during another call.':
+    'Sagt den Namen des Anrufers laut, wenn das Telefon klingelt, nie während eines anderen Anrufs.',
   'Picture credit: {credit}. Opens its page': 'Bildnachweis: {credit}. Öffnet seine Seite',
   'Picture: {title}': 'Bild: {title}',
   'Pictures in answers': 'Bilder in Antworten',

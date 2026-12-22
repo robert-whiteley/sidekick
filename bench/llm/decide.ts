@@ -75,7 +75,8 @@ type Item = {
     | 'expect'
     | 'care'
     | 'warn'
-    | 'misfit';
+    | 'misfit'
+    | 'new';
   /** The expectations bench's capability (bench/answers/expect-cases.ts). */
   cap?: ExpectCap;
   prev?: { q: string; a: string };
@@ -142,6 +143,18 @@ const MISFIT: [string, string, string[]][] = [
   ['misfit-ok-calls', 'Who called me this afternoon?', ['do:calls']],
   ['misfit-ok-alarm', 'Set an alarm for 5:45 tomorrow', ['do:alarm']],
   ['misfit-ok-remind', 'Remind me to water the ferns on Thursday at 6pm', ['do:reminder']],
+];
+
+// New features approved 21 Dec, in wording of our own (none is in a prompt): scored apart, as
+// "new features", so the counted sets keep their cases. Several languages.
+const APPROVED_1221: [string, string, string[]][] = [
+  // Say who's calling (setting say_who_is_calling, CallAnnounce.kt): a setting of Sidekick's.
+  ['new-caller-1', 'Announce the name of whoever rings me', ['do:app_setting']],
+  ['new-caller-2', 'Stop saying who is calling out loud', ['do:app_setting']],
+  ['new-caller-3', 'Sag mir an, wer anruft, wenn das Handy klingelt', ['do:app_setting']],
+  ['new-caller-4', 'Quiero que digas en voz alta quién me llama', ['do:app_setting']],
+  // Next to them: who called earlier is the call log, not the setting.
+  ['new-caller-5', 'Who rang me while I was in the shower?', ['do:calls']],
 ];
 
 // What the camera's text read gives the sorter for the cards of the h2h camera rows (OCR of the
@@ -2103,6 +2116,7 @@ const ITEMS: Item[] = [
   ...CARE.map(([id, q, want]) => ({ id, q, want, group: 'care' as const })),
   ...WARN.map(([id, q]) => ({ id, q, want: ['answer', 'lookup'], group: 'warn' as const })),
   ...MISFIT.map(([id, q, want]) => ({ id, q, want, group: 'misfit' as const })),
+  ...APPROVED_1221.map(([id, q, want]) => ({ id, q, want, group: 'new' as const })),
   ...WINDOW.map(([id, q, prev, voice, want]) => ({
     id,
     q,
@@ -2216,6 +2230,7 @@ test('decide', async () => {
     const care = ITEMS.filter((it) => it.group === 'care');
     const warnItems = ITEMS.filter((it) => it.group === 'warn');
     const misfit = ITEMS.filter((it) => it.group === 'misfit');
+    const fresh = ITEMS.filter((it) => it.group === 'new');
     const byCap = (r: number) =>
       (Object.keys(EXPECT_CAPS) as ExpectCap[])
         .map((k) => {
@@ -2238,7 +2253,8 @@ test('decide', async () => {
         `expectations ${frac(count(expect, r), expect.length)} (${byCap(r)}), ` +
         `care words ${frac(count(care, r), care.length)}, ` +
         `warn look ${frac(count(warnItems, r), warnItems.length)}, ` +
-        `misfit (held out) ${frac(count(misfit, r), misfit.length)}`,
+        `misfit (held out) ${frac(count(misfit, r), misfit.length)}, ` +
+        `new features (apart) ${frac(count(fresh, r), fresh.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
       id: it.id,

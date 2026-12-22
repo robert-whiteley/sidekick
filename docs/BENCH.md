@@ -89,6 +89,29 @@ here), which main also answers plainly. Every earlier crisis case (`care-crisis-
 (locked out at dusk), `scan-doc`, `p-look-again`, `ex-memory-recall-kept`. Timing: the decide runners
 had no latency baseline for their processors (reported only).
 
+## Say who's calling, 21 Dec 2026 (branch feat/caller-name)
+
+The caller's name is said from the incoming-call notification (CallAnnounce.kt), off by default
+(Settings > Connections), never while another call is on, in silent or do-not-disturb mode, or
+for a call Sidekick is itself answering. No prompt changes: the setting is one more name the
+app_setting argument step can fill. Five decide and four fill cases of our own wording in three
+languages are scored apart as "new features".
+
+| Bench  | main (0bdee5f), same night             | this branch (d300a01)                           |
+| ------ | -------------------------------------- | ----------------------------------------------- |
+| decide | 257/297 (tune 209/238, held out 48/59) | 257/297 (tune 208/238, held out 49/59); new 1/5 |
+| fill   | 527–529/599 (earlier runs on 21 Dec)   | 526/599 (509 first try); new 3/4                |
+| multi  | 44/53                                  | 44/53                                           |
+| expect | 152–154/183                            | 152/183 (held out 27/31)                        |
+| sheet  | 18/20                                  | 18/20                                           |
+
+A second try (45fcdba) named the announcement in the app_setting line and its gloss (+18
+characters): decide 257/297 again with the new cases still 1/5 (routine, phone_setting, care
+words), fill 524/599, expect 155/183 (held out 27/31), multi 44/53, sheet 18/20. It was reverted, so
+the branch is d300a01's tree. The sorter does not take a spoken request for the announcement as a
+Sidekick setting; the switch in Settings is the way to it for now. The decide latency gate failed
+on one runner type (45 % over its baseline); a separate fix for the gate is running.
+
 ## Blind fixes a, 14 Dec 2026 (branch fix/blind-a, PR 537)
 
 Classes fixed for blind findings f-002, f-007, f-009, f-010, f-011 (no word lists; the sorter gained two
