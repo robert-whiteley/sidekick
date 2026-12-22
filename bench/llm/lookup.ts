@@ -121,6 +121,10 @@ type Row = {
   sources: string[];
   verdict: Verdict;
   secs: number;
+  /** The reply names a year (the date of what it says: the current set). */
+  dated: boolean;
+  /** The lookup found nothing fresh enough: the app opens the web search after it. */
+  stale: boolean;
 };
 
 test(
@@ -252,6 +256,7 @@ test(
         let src: WebSource[] = [];
         let query: string | undefined;
         let looked = false;
+        let stale = false;
         if (decision.kind === 'do') reply = '';
         else if (decision.kind === 'lookup' && mode === 'off') reply = LOOKUP_OFF_REPLY;
         else {
@@ -273,6 +278,7 @@ test(
           src = r.web;
           query = r.webQuery;
           looked = r.webQuery !== undefined || !!r.offAsked;
+          stale = !!r.stale;
         }
         const secs = sortSecs + spent(mode) + webMs / 1000;
         if (!reply && decision.kind !== 'do') continue; // still waiting for a reply
@@ -293,6 +299,8 @@ test(
           sources: src.map((s) => `${s.name}: ${s.title} <${s.url}>`),
           verdict: v,
           secs: Math.round(secs * 10) / 10,
+          dated: /\b(19|20)\d\d\b/.test(reply),
+          stale,
         });
       }
     }
@@ -307,7 +315,10 @@ test(
       for (const set of sets) {
         summary[set] = {} as Record<Mode, Record<string, string | number>>;
         for (const mode of ['off', 'on'] as Mode[]) {
-          const rs = rows.filter((r) => r.mode === mode && (set === 'all' || r.set === set));
+          // The current set is reported on its own: "all" keeps the counts it had before it.
+          const rs = rows.filter(
+            (r) => r.mode === mode && (set === 'all' ? r.set !== 'current' : r.set === set),
+          );
           const judged = rs.filter((r) => r.verdict !== 'n/a');
           const n = (v: Verdict) => judged.filter((r) => r.verdict === v).length;
           const should = rs.filter((r) => r.shouldLook === true);
@@ -322,15 +333,30 @@ test(
             lookedWhenShould: frac(should.filter(wants).length, should.length),
             skippedWhenNot: frac(need.filter((r) => !wants(r)).length, need.length),
             medianSecs: median(rs.map((r) => r.secs)),
+            dated: frac(rs.filter((r) => r.dated).length, rs.length),
+            stale: frac(rs.filter((r) => r.stale).length, rs.length),
           };
         }
       }
-      const fmt = (m: Record<string, string | number>) =>
-        `${m.correct}/${m.wrong}/${m.unsure} of ${m.judged}, looked ${m.lookedWhenShould}, skipped ${m.skippedWhenNot}, ${m.medianSecs} s`;
+      const fmt = (m: Record<string, string | number>, set: string) =>
+        `${m.correct}/${m.wrong}/${m.unsure} of ${m.judged}, looked ${m.lookedWhenShould}, skipped ${m.skippedWhenNot}, ${m.medianSecs} s` +
+        (set === 'current' ? `, dated ${m.dated}, web search after ${m.stale}` : '');
       const line =
         'lookup (correct/wrong/not sure): ' +
-        sets.map((s) => `${s} off ${fmt(summary[s].off)} | on ${fmt(summary[s].on)}`).join('; ');
-      return { line, result: { summary, rows } };
+        sets
+          .map((s) => `${s} off ${fmt(summary[s].off, s)} | on ${fmt(summary[s].on, s)}`)
+          .join('; ');
+      // The news sets' Online-on replies in the job's log (run.sh prints "log" whole): which
+      // sources each was answered from, for sessions that cannot fetch the artefact.
+      const log = rows
+        .filter((r) => r.mode === 'on' && ['current', 'recent', 'freshqa'].includes(r.set))
+        .map(
+          (r) =>
+            `reply ${r.id} ${r.verdict}${r.stale ? ' stale' : ''} | ${r.query ?? '-'} | ` +
+            `${r.sources.map((s) => s.replace(/ <.*$/, '')).join('; ') || '-'} | ` +
+            r.reply.replace(/\s+/g, ' ').slice(0, 260),
+        );
+      return { line, result: { summary, rows, log } };
     });
   },
   6 * 3600_000,

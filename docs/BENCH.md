@@ -5240,6 +5240,190 @@ output 2.37 s, 40% over its 1.69 s baseline; no baseline for the other), with th
 same as the run before it, which passed on other processors: the runner's speed, as on main's
 own run (46% over).
 
+## Latest results from this year's Wikipedia page, second pass (22 Dec 2026, branch feat/current-events, PR 638)
+
+What it is: ARCHITECTURE.md, "Latest results and recent events". A news lookup with a topic also
+reads the season's, election's or event's own Wikipedia page of this year and quotes its table or
+its opening, dated.
+
+The first pass (f879bb2) was not good enough: its own `current` set (10 questions, Online on) gave
+3 right, 0 wrong, 7 not sure, and the counted sets looked worse than main (`all` 34/14/54 of 102,
+FreshQA 15-16 right where main gave 20-22). What was wrong, and what changed:
+
+- **The page took the other sources' room.** It had 1,150 of the 1,600 characters and a place among
+  the three sources, on every news lookup that found any page with the year in its title. Now it
+  has room of its own (450 to 900 characters, what the headlines leave) beside the three sources,
+  and the pages read for them keep their 1,600. This is what cost FreshQA.
+- **The wrong page.** Any title with the year and one shared word passed. Now the title is weighed:
+  each of its words counts by how few of the titles found hold it, and nearly half of that weight
+  must be the question's. "2026-27 NBA season" passes for a question that never says "season"
+  (dozens of titles have it); another country's election, a club's season, a darts league of the
+  same name do not. One more search asks for the titles with just the shared words, which finds
+  "2026-27 Premier League" among forty longer titles. The encyclopedia's ordinary hits are
+  candidates too; initials in capitals match the name ("US"); a page of a few lines is none.
+- **Empty tables.** The first pass read wikitext, where a standings table is one template line.
+  Now the page is read as it is shown (the parse API's HTML, cut at its headings on the phone), and
+  a section of tables gives each table's leader first.
+- **The date line on every news answer.** Now only with a current page, or when the news is old.
+
+### Lookup bench, Online on (right/wrong/not sure)
+
+The runner's processor changes the model's answers (with Online off, `all` is 11/11/79 on four of
+the processors seen and 11/8/82 on the AMD EPYC 7763), so main and the branch are compared on the
+same kind. All runs are from 22 Dec.
+
+| processors      | code                                         | `all`                                            | FreshQA                     | recent            |
+| --------------- | -------------------------------------------- | ------------------------------------------------ | --------------------------- | ----------------- |
+| EPYC 9V.., Xeon | main, 5 runs of 101 questions (5 commits)    | 39/13/49, 37/14/50, 38/14/49, 38/14/49, 40/12/49 | 20/4/13 four times, 21/4/12 | 5/1/4 four, 4/1/5 |
+| the same        | branch, final (232570f)                      | 38/15/48                                         | 21/5/11                     | 4/1/5             |
+| the same        | branch, before its last merge with main      | 38/14/49                                         | 20/5/12                     | 5/1/4             |
+| the same        | branch, one commit earlier (55e0a4e), 2 runs | 39/14/48, 38/15/48                               | 20/5/12 twice               | 5/1/4 twice       |
+| EPYC 7763       | main, 1 run                                  | 33/17/51                                         | 15/8/14                     | 3/1/6             |
+| EPYC 7763       | branch, final (232570f)                      | 34/16/51                                         | 16/7/14                     | 4/1/5             |
+| EPYC 7763       | branch, before its last merge with main      | 35/15/51                                         | 16/7/14                     | 4/1/5             |
+| EPYC 7763       | first pass (f879bb2), of 102                 | 34/14/54                                         | 15-16 right                 |                   |
+
+Two more main runs from the morning, of 99 questions: 41/13/45 and 40/12/47 (FreshQA 22/3/11 and
+21/3/12 of 36).
+
+So: as many right answers as main on both kinds of processor (38-39 against 37-40 on the fast
+kind, 34-35 against 33 on the slow one), and about one more wrong on the fast kind (14-15 against
+12-14). One of those is known: FreshQA has 5 wrong where main has 4 in every pairing. Four
+of the five have no current page among their sources; the fifth asks whether a 1927 novel is in
+the public domain in the United States. The page found is "2026 in public domain", which does not
+list the book (it entered in 2023), and the answer says no. A year's overview page ("2026 in ...")
+passes the title match with all its words; nothing in the title says it is the wrong year's list.
+Not fixed. The first
+pass's fall from 40 to 34 was the runner as much as the feature: its run landed on the EPYC 7763,
+where main itself gives 33 and 15.
+
+Time per question with Online on: 9.2 s on the Xeon 8573C where main took 8.8 s, and (the commit
+before) 8.4 s on the EPYC 9V74 where main took 8.3-8.4 s. The page's requests run beside the
+others; its 450-900 characters lengthen the prompt only when a page is found.
+
+### Its own `current` set (outside `all`)
+
+23 questions now (10 from the first pass, 13 added: league tables in five languages, a cup final,
+two elections, a race, a song contest, a baseball series). Up to three are not counted in a run
+(the model did not look them up).
+
+| code                     | right/wrong/not sure | dated answers | of the first ten                  |
+| ------------------------ | -------------------- | ------------- | --------------------------------- |
+| first pass               | 3/0/7 of 10          | 3/10          | 3/0/7                             |
+| final, fast kind, 2 runs | 8/0/14 of 22, twice  | 10/23         | 5/0/5                             |
+| final, EPYC 7763, 2 runs | 8/0/12, 9/1/10 of 20 | 13/23         | 4/0/5 and 4/1/4 (one not counted) |
+
+The aim for the first ten was 6 right and none wrong; it is 5 and none on the fast kind. The one
+wrong answer on the EPYC 7763 (French, "Ligue 1") had no current page: it came from the ordinary
+sources.
+
+Right now: the NBA standings (the conference and division leaders with their records, dated), the
+Premier League leader with points, Japan's and Chile's and Brazil's elections, the US Senate
+elections, the Ashes, the Mars rovers (from news, no page: right to find none). Not sure, by
+cause:
+
+- **No page found.** German and Dutch questions whose language the app's reader is not sure of go
+  to the English Wikipedia with their own words and find nothing at all, with or without this
+  feature ("Wer hat das letzte Formel-1-Rennen gewonnen?"). French "Ligue 1": the page is titled
+  "Championnat de France de football 2026-2027" and no redirect comes back. "The most recent men's
+  Grand Slam": the question names no tournament. Eurovision and the Japan Series in their own
+  languages: no title matched.
+- **The page found, the answer not in what was quoted.** The Champions League's latest round, the
+  NHL's leader (the standings section is not named by "most points"), the World Cup final's and the
+  Tour de France's winner (in the opening's third or fourth paragraph).
+- For the last of these a change was tried and taken back (2fdc05c, reverted): the opening quoted
+  as each paragraph's first sentence, and a heading named only by all its words. It answered the
+  World Cup final and the Tour de France (10/0/12 of 22), but the counted sets gave more wrong
+  answers on both kinds of processor (`all` 37/18/46 and 34/17/50; one FreshQA answer named two
+  of three host countries from an opening with a sentence left out). Next step: print every set's
+  replies in the job log (only the news sets' are printed now), then try again.
+
+No wrong answer from a current page in its own set in the final runs. In earlier runs of the day
+there was one: a winner's name copied as "José..." from an opening clipped in mid-name; the opening
+is now quoted in whole sentences.
+
+### The other benches (final commit 232570f)
+
+| bench  | main (22 Dec)            | branch                  |
+| ------ | ------------------------ | ----------------------- |
+| decide | ~259/297, held out 48/59 | 258/297, held out 48/59 |
+| fill   | ~527-529/599             | 537/601 (540 first try) |
+| multi  | ~44-45/53                | 46/53                   |
+| expect | ~152-154/183             | 154/183                 |
+| sheet  | 18/20                    | 18/20                   |
+
+The decide latency gate passed on this run. On three earlier runs of the day it failed on the AMD
+EPYC 7763 (first output median 2.41-2.44 s against a 1.69 s baseline); the sorter is unchanged
+here, and that gate is being fixed apart.
+
+Not measured: anything on a phone (docs/retest/feat-current-events.md), and the time the page's
+requests add on a mobile connection (up to five Wikimedia requests, the largest a season page's
+HTML, about 40 KB compressed).
+
+## Latest results from this year's Wikipedia page, third pass (22 Dec 2026, branch feat/current-events, PR 638)
+
+The bar for this pass: no wrong answer that main does not give.
+
+What changed (`src/web/current-logic.ts`, `lookup.ts currentPage`):
+
+- **The page must mention what is asked** (`pageMentions`, `askedNames`). Of the names the question
+  writes (its capitalised words, a sentence's first aside) that the title does not hold, two thirds
+  must be in the page's text; else the page is dropped. In the second pass a year's list ("2026 in
+  public domain") was quoted for a question about one author's novel, and the answer read its
+  silence as "no" (the one FreshQA answer wrong on the branch and not on main).
+- **The prompt** says, with a current page among the sources, that a source not mentioning what is
+  asked is not a no.
+- **A section is named by its whole heading** (every word of it that is not the title's), no longer
+  by half of it: one shared word of a longer heading had cut the opening to its first lines. With
+  no section named the opening has its full share again, which answered the Tour de France.
+
+Tried in this pass and taken out (commit 0dbd5a1, then 823c42c):
+
+- A section named by two or more words of its tables' header cells and captions. It quoted the
+  right table for a season's race results in the unit fixtures, but in the bench it quoted a table
+  of cities for a FreshQA question about countries and the answer named a city (one new wrong
+  answer; FreshQA 19/5/13).
+- A figure beside a shared word added to the one more title search ("Formula 1"): the search then
+  found nothing, and the Formula One page found before was lost.
+
+### Lookup, Online on (correct / wrong / not sure), runs of the same hour
+
+The runners come in two kinds, told apart by the Online-off row (11/11/79 or 11/8/82); main and
+branch are compared within a kind.
+
+| runner kind  | build          | all (101)                   | FreshQA (37)              | recent (10) | current (own, outside all) |
+| ------------ | -------------- | --------------------------- | ------------------------- | ----------- | -------------------------- |
+| off 11/11/79 | main           | 38/15/48, 39/14/48          | 20/4/13, 20/4/13          | 5/1/4 twice |                            |
+| off 11/11/79 | branch 823c42c | 41/14/46, 40/15/46          | 21/4/12, 20/4/13          | 5/1/4 twice | 9/0/13 of 22, twice        |
+| off 11/8/82  | main           | 33/15/53 (earlier 33/17/51) | 16/6/15 (earlier 15/8/14) | 3/1/6       |                            |
+| off 11/8/82  | branch 823c42c | 36/15/50                    | 17/6/14                   | 4/1/5       | 9/0/11 of 20               |
+
+- FreshQA's wrong answers on the branch are now the same four questions as on main in both fast
+  runs; the public-domain question is "not sure" again, with no current page among its sources.
+- The current set: right in every run are the Japanese election, the Mars rovers, the NBA, Chile's
+  election, the Ashes (five of the first ten, none wrong), and of the cases added in the second
+  pass the Premier League, the US Senate, Brazil's election and the Tour de France. Still "not
+  sure": the closing Grand Prix and its German twin (the title spells "One"), the Champions League
+  round and the World Cup final (right page, the outcome not in the part quoted), the men's Grand
+  Slam, Ligue 1 and the other leagues asked in their own language.
+- The acceptance set for this pass was: wrong answers no more than main's and right answers no
+  fewer, in `all` and FreshQA on runners of one kind (met in every run above), and six of the
+  first ten current cases right with none wrong (five right, none wrong: not met).
+
+### The other benches (commit 0dbd5a1; the later commit only takes code out of the current page)
+
+| bench  | main (22 Dec)            | branch                  |
+| ------ | ------------------------ | ----------------------- |
+| decide | ~259/297, held out 48/59 | 261/297, held out 48/59 |
+| fill   | ~527-529/599             | 537/601 (540 first try) |
+| multi  | ~44-45/53                | 46/53                   |
+| expect | ~152-154/183             | 152/183                 |
+| sheet  | 18/20                    | 18/20                   |
+
+The decide score job failed on its latency gate (median first output 1.32 s on a Xeon 8573C, 29%
+over the 1.02 s baseline, limit 25%); the sorter is unchanged here and the gate is being fixed
+apart.
+
 ## One app's notifications, never all of them unasked (22 Dec 2026, branch fix/snooze-one-app)
 
 A request to quiet one app's notifications for a while reaches the notifications tool (`missed`),

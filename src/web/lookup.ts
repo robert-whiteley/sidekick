@@ -93,6 +93,26 @@ import {
   referenceUrls,
 } from './reference-logic';
 import { netCounts, onServerReachedAgain } from './reachability';
+import {
+  type CurrentHit,
+  currentCandidates,
+  currentExcerpt,
+  currentRoom,
+  currentSearchUrls,
+  currentSource,
+  freshnessNote,
+  historyUrl,
+  htmlSections,
+  pageHtmlUrl,
+  pageMentions,
+  parseCurrentSearch,
+  parseHistory,
+  parseLead,
+  parsePageHtml,
+  pickSections,
+  refineSearchUrl,
+  staleNews,
+} from './current-logic';
 
 export type { WebSource };
 
@@ -309,7 +329,11 @@ export async function searchWeb(
       .catch(() => [] as WebSource[]);
   /** Wikidata's figures for the item DuckDuckGo named (quick lookup: asked as soon as it is known). */
   let quickFigures: Promise<WebSource[]> = Promise.resolve([]);
-  const [reference, wiki, ddg, sx, gd, events, feedItems] = await Promise.all([
+  // A news question with a topic: its current page's own searches (current-logic.ts), in the
+  // Wikipedia of the question's own language where it has one (the search words are in it).
+  const currentUrls =
+    opts.news && general ? currentSearchUrls(query, ownLang ?? lang, opts.now) : [];
+  const [reference, wiki, ddg, sx, gd, events, feedItems, currentHits] = await Promise.all([
     ref
       ? Promise.all(
           referenceUrls(ref).map((u) => get.json(u, REFERENCE_TIMEOUT_MS).catch(() => null)),
@@ -368,6 +392,14 @@ export async function searchWeb(
           .catch(() => []),
       ),
     ).then((lists) => feedSources(lists.flat(), words)),
+    Promise.all(
+      currentUrls.map((url) =>
+        get
+          .json(url)
+          .then((j) => parseCurrentSearch(j, ownLang ?? lang))
+          .catch(() => [] as CurrentHit[]),
+      ),
+    ).then((lists) => lists.flat()),
   ]);
   // Wikidata's figures (attendance, population, visitors) for the pages the search found.
   const figures: WebSource[] =
@@ -395,14 +427,76 @@ export async function searchWeb(
       (opts.deep ? MAX_SOURCES * 3 : MAX_SOURCES) + reference.length + quick.length,
     );
   const news = interleave([events, gd.slice(0, 2), feedItems]);
+  // The season's, election's or event's page of this year: first, before the news, in the room
+  // the headlines shown leave it.
+  const current = currentHits.length
+    ? await currentPage(
+        currentHits,
+        opts.question ?? '',
+        query,
+        wiki,
+        currentRoom(news.slice(0, MAX_SOURCES).reduce((n, s) => n + s.text.length, 0)),
+        opts.now,
+        get,
+      ).catch(() => null)
+    : null;
   // A news question is answered from the news. The encyclopedia and web hits for its words are
   // only a fallback when no news source has anything: beside the headlines they were read instead
   // ("what's in the news" was answered from the articles on two TV news programmes: Pixel 5,
-  // 14 Dec).
+  // 14 Dec). The current page is news of its own: it never takes the fallback's place.
   return mergeSources(
-    news.length ? [reference, news] : [reference, wiki, ddg, sx],
+    news.length ? [reference, current, news] : [reference, current, wiki, ddg, sx],
     MAX_SOURCES + 2 + reference.length,
   );
+}
+
+/**
+ * A news question's current Wikipedia page (current-logic.ts): the hit of its searches whose
+ * title is made of the search words ([found]: the titles the encyclopedia's own search gave).
+ * When that title holds other words too, one more search asks for the titles with just the
+ * shared ones. Then the page's recent edits with its opening, and the page as it is shown, are
+ * read at once, and the sections picked are a dated source. At most five Wikimedia requests with
+ * the two searches, each only when the minute has room for it and for a question after this one.
+ * Null when no title matches or nothing could be read.
+ */
+async function currentPage(
+  hits: CurrentHit[],
+  question: string,
+  query: string,
+  wiki: WebSource[],
+  room: number,
+  now: Date,
+  get: Getters,
+): Promise<WebSource | null> {
+  const found = wiki.map((w) => w.title);
+  // The encyclopedia's own hits for the words are candidates too ("2026–27 La Liga" is found by
+  // its name, and can be missing among forty pages ranked by any of the words).
+  const own = wiki.flatMap((w): CurrentHit[] => {
+    const t = wikipediaTitle(w.url);
+    return t ? [{ title: t.title, lang: t.lang, url: w.url }] : [];
+  });
+  const all = [...hits, ...own.filter((o) => hits.some((h) => h.lang === o.lang))];
+  // The nearest title, good enough or not: the one more search starts from its words.
+  const near = currentCandidates(all, query, now, found, 0)[0];
+  if (!near) return null;
+  const refine = wikimedia.left() > MIN_WIKI_READS + 1 ? refineSearchUrl(near, query, now) : null;
+  const more = refine
+    ? parseCurrentSearch(await get.json(refine).catch(() => null), near.lang)
+    : [];
+  const hit = currentCandidates([...more, ...all], query, now, found)[0];
+  if (!hit || wikimedia.left() < MIN_WIKI_READS) return null;
+  const [history, page] = await Promise.all([
+    get.json(historyUrl(hit.lang, hit.title)).catch(() => null),
+    get.json(pageHtmlUrl(hit.lang, hit.title)).catch(() => null),
+  ]);
+  const html = parsePageHtml(page);
+  // A page that never mentions the names the question writes is not about what is asked.
+  if (!pageMentions(question, `${hit.title} ${hit.alias ?? ''}`, html)) return null;
+  const edits = parseHistory(history);
+  const asked = `${question} ${query}`;
+  const parts = pickSections(htmlSections(html), edits, asked, now, hit.title);
+  const excerpt = currentExcerpt(parseLead(history), parts, edits, asked, room);
+  return excerpt ? currentSource(hit, excerpt) : null;
 }
 
 /**
@@ -620,7 +714,9 @@ export async function readPages(
     found.filter((s) => s.record),
     ANSWER_SOURCE_CHARS - 400,
   );
-  const room = ANSWER_SOURCE_CHARS - records.reduce((n, s) => n + s.text.length, 0);
+  // A current page has room of its own: the pages read keep theirs.
+  const room =
+    ANSWER_SOURCE_CHARS - records.reduce((n, s) => n + (s.current ? 0 : s.text.length), 0);
   const rest = found.filter((s) => !s.record);
   let reads = 0;
   const pages: ReadPage[] = await Promise.all(
@@ -701,7 +797,19 @@ export async function askWithLookup<T extends Asked>(
      */
     premise?: () => Promise<Premise | null>;
   } = {},
-): Promise<T & { web: WebSource[]; webQuery?: string; offline?: boolean; offAsked?: boolean }> {
+): Promise<
+  T & {
+    web: WebSource[];
+    webQuery?: string;
+    offline?: boolean;
+    offAsked?: boolean;
+    /**
+     * A news lookup whose newest source is older than STALE_DAYS, or not dated at all
+     * (current-logic.ts): the web search opens after the answer.
+     */
+    stale?: boolean;
+  }
+> {
   const mayLookup = !!opts.mayLookup && !opts.force && !photo;
   /** An answer with no lookup: never a request word for the app in it (CONTROL_WORDS). */
   const clean = (r: T) => ({ ...r, text: withoutControlWords(r.text), web: [] as WebSource[] });
@@ -832,7 +940,11 @@ export async function askWithLookup<T extends Asked>(
       offline = true;
     }
     // The web first; the packs fill in (or are all there is without the internet).
-    const found = mergeSources([entryFound ? fromPacks : web, entryFound ? [] : fromPacks]);
+    // A news question's current page is shown beside the three sources, not in the place of one.
+    const found = mergeSources(
+      [entryFound ? fromPacks : web, entryFound ? [] : fromPacks],
+      MAX_SOURCES + web.filter((s) => s.current).length,
+    );
     const searchMs = Date.now() - t0 - tWords;
     const read = found.length && deps.read ? await readPages(found, question, q, deps.read) : found;
     onStatus?.(
@@ -869,9 +981,10 @@ export async function askWithLookup<T extends Asked>(
   // What the question takes for granted, to check against the sources (premise-logic.ts).
   const checked = premise ? await premise : null;
   if (premise) console.log(`[lookup] premise ${checked?.verdict ?? 'none'}`);
+  // A current page, or only old news: the answer says when its information is from.
   const part = (sources: WebSource[], again: boolean) =>
     sources.length
-      ? `${webContext(sources, deps.now(), again)}${premiseNote(checked, true)}`
+      ? `${webContext(sources, deps.now(), again)}${freshnessNote(sources, deps.now())}${premiseNote(checked, true)}`
       : offline
         ? LOOKUP_OFFLINE_NOTE
         : lookupFailedNote(webQuery);
@@ -926,12 +1039,16 @@ export async function askWithLookup<T extends Asked>(
   }
   if (shown.length) keepSources(shown, deps.now());
   const refs = shown.map((s, i) => ({ ...s, ref: i + 1 }));
+  // A news answer with nothing fresh enough behind it: the web search opens after it (assistant.ts).
+  const stale = newsLookup && !offline && staleNews(shown, deps.now());
+  if (stale) console.log('[lookup] news not fresh enough: the web search follows');
   return {
     ...asked,
     text,
     web: refs,
     webQuery,
     offline,
+    ...(stale ? { stale } : {}),
   };
 }
 
