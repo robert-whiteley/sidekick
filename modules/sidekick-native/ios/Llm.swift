@@ -227,6 +227,9 @@ actor Llm {
   /// chat it asks for.
   private var seed: [ChatSeed.Turn] = []
   private var offRecordSystem: String?
+  /// False once a side conversation could not be made with the response format on (constrained
+  /// decoding, LLGuidance): side passes are unconstrained from then on.
+  private var responseFormatWorks = true
   /// Answers and prepares running now; an unload stops the answer and waits for them.
   private var inUse = InUse()
   /// An unload is waiting: nothing new starts on the engine being freed.
@@ -308,6 +311,37 @@ actor Llm {
       ])
   }
 
+  /// A side pass's conversation, able to take its [format] (constrained decoding): the format
+  /// back with it, or nil when the runtime could not make one (then made without, and side passes
+  /// stay unconstrained from then on).
+  private func freshSide(_ e: Engine, _ system: String?, format: ResponseFormat?) async throws
+    -> (Conversation, ResponseFormat?)
+  {
+    guard let format, responseFormatWorks else { return (try await fresh(e, system), nil) }
+    ExperimentalFlags.visualTokenBudget = Int32(tuning.visualTokenBudget)
+    let sys = system.flatMap { $0.isEmpty ? nil : Message($0, role: .system) }
+    do {
+      let c = try await e.createConversation(
+        with: ConversationConfig(systemMessage: sys, enableResponseFormat: true))
+      return (c, format)
+    } catch {
+      responseFormatWorks = false
+      NSLog("[llm] a conversation with the response format could not be made (%@); side passes are unconstrained from now on", error.localizedDescription)
+      return (try await fresh(e, system), nil)
+    }
+  }
+
+  /// A side pass's constraint (GenerateOptions.constraintType and .constraint, from
+  /// src/engine/constrain-logic.ts) as the library takes it, or nil.
+  private static func responseFormat(_ opts: [String: Any]) -> ResponseFormat? {
+    guard let c = opts["constraint"] as? String, !c.isEmpty else { return nil }
+    switch opts["constraintType"] as? String {
+    case "json": return try? ResponseFormat.json(schema: c)
+    case "regex": return ResponseFormat.regex(pattern: c)
+    default: return nil
+    }
+  }
+
   /// A new conversation with [system] and, for a chat that starts again, its earlier [turns] as
   /// real messages after it.
   private func fresh(_ e: Engine, _ system: String?, turns: [ChatSeed.Turn] = []) async throws
@@ -368,8 +402,13 @@ actor Llm {
     let maxTokens = (opts["maxTokens"] as? NSNumber)?.intValue
 
     let conv: Conversation
+    // Constrained decoding for a side pass (the sorter's word, a check's letter, a tool's
+    // arguments): only in its own throwaway conversation, made able to take it.
+    var format: ResponseFormat? = nil
     if scratch {
-      conv = try await fresh(e, sys)
+      let made = try await freshSide(e, sys, format: Llm.responseFormat(opts))
+      conv = made.0
+      format = made.1
     } else if offRec {
       if let o = offRecord, keepHistory {
         conv = o
@@ -409,7 +448,7 @@ actor Llm {
     LlmState.shared.setRunning(conv)
     defer { LlmState.shared.setRunning(nil) }
     do {
-      let stream = conv.sendMessageStream(message, maxOutputTokens: maxTokens)
+      let stream = conv.sendMessageStream(message, maxOutputTokens: maxTokens, responseFormat: format)
       LlmState.shared.started()
       for try await chunk in stream {
         let text = chunk.toString

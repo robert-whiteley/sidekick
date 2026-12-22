@@ -84,6 +84,14 @@ export type GenerateOptions = {
    * read-in state is kept on disk only, loaded for each pass, never kept in memory (Android).
    */
   diskSystem?: boolean;
+  /**
+   * Constrained decoding (LiteRT-LM's response format, LLGuidance): the reply can only match
+   * [constraint], a regular expression ('regex') or a JSON schema ('json'). Side passes only
+   * (with scratch); set by llm.ts from constrain-logic.ts. A phone whose runtime can't do it
+   * answers unconstrained.
+   */
+  constraintType?: 'regex' | 'json';
+  constraint?: string;
 };
 
 /** The one voice this phone uses (see Voice.kt). */

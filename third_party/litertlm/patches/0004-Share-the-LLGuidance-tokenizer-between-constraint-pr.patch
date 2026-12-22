@@ -1,0 +1,160 @@
+From 033782fe772bdd1895bb032e886674037215cb08 Mon Sep 17 00:00:00 2001
+From: robert-whiteley <152287704+robert-whiteley@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 14:00:35 +0000
+Subject: [PATCH] Share the LLGuidance tokenizer between constraint providers
+
+LlgConstraintProvider::Create built LLGuidance's tokenizer (its token trie
+and parser factory over the whole vocabulary) for every provider, and
+Conversation::Create and Conversation::Clone each make a provider when the
+conversation takes response formats. For a 262k-token vocabulary that is
+most of a second before the first token of every constrained pass.
+
+Providers made for the same tokenizer, EOS ids and special tokens now share
+one LLGuidance tokenizer while any of them is alive (a process-wide map of
+weak references, guarded by a mutex); it is freed with the last provider
+that uses it. Constraints are still made per request from the shared one.
+---
+ .../llg_constraint_provider.cc                | 55 ++++++++++++++++---
+ .../llg_constraint_provider.h                 | 21 ++++---
+ 2 files changed, 61 insertions(+), 15 deletions(-)
+
+diff --git a/runtime/components/constrained_decoding/llg_constraint_provider.cc b/runtime/components/constrained_decoding/llg_constraint_provider.cc
+index b707669e..d0702563 100644
+--- a/runtime/components/constrained_decoding/llg_constraint_provider.cc
++++ b/runtime/components/constrained_decoding/llg_constraint_provider.cc
+@@ -18,8 +18,12 @@
+ #include <cstddef>
+ #include <cstdint>
+ #include <cstring>
++#include <iterator>
++#include <map>
+ #include <memory>
++#include <mutex>  // NOLINT
+ #include <string>
++#include <tuple>
+ #include <utility>
+ #include <variant>
+ #include <vector>
+@@ -123,6 +127,27 @@ LlgConstraintProvider::Create(const Tokenizer& tokenizer,
+         "LlGuidanceConfig::eos_ids must not be empty.");
+   }
+ 
++  // The LLGuidance tokenizer depends only on `tokenizer` (whose address the
++  // tokenize function keeps) and on the EOS and special tokens, so providers
++  // for the same ones share it. Entries hold no reference: the tokenizer is
++  // freed with the last provider that uses it, and a later one builds it again.
++  using SharedKey = std::tuple<const Tokenizer*, std::vector<uint32_t>,
++                               std::vector<std::string>>;
++  static std::mutex* shared_mutex = new std::mutex();
++  static auto* shared =
++      new std::map<SharedKey, std::pair<int, std::weak_ptr<LlgTokenizer>>>();
++  SharedKey key(&tokenizer, llg_config.eos_ids, llg_config.special_tokens);
++  std::lock_guard<std::mutex> lock(*shared_mutex);
++  for (auto it = shared->begin(); it != shared->end();) {
++    it = it->second.second.expired() ? shared->erase(it) : std::next(it);
++  }
++  if (auto it = shared->find(key); it != shared->end()) {
++    if (std::shared_ptr<LlgTokenizer> llg_tokenizer = it->second.second.lock()) {
++      return std::make_unique<LlgConstraintProvider>(
++          it->second.first, std::move(llg_tokenizer), std::move(llg_config));
++    }
++  }
++
+   std::vector<std::string> tokens = tokenizer.GetTokens();
+ 
+   absl::flat_hash_set<absl::string_view> special_tokens_set(
+@@ -227,13 +252,29 @@ LlgConstraintProvider::Create(const Tokenizer& tokenizer,
+     return absl::InternalError(error_buf);
+   }
+ 
+-  return std::make_unique<LlgConstraintProvider>(
+-      std::move(token_lens), std::move(token_bytes), llg_tokenizer, llg_config);
++  std::shared_ptr<LlgTokenizer> owned(llg_tokenizer, llg_free_tokenizer);
++  const int vocab_size = static_cast<int>(token_lens.size());
++  (*shared)[key] = std::make_pair(vocab_size, std::weak_ptr<LlgTokenizer>(owned));
++  return std::make_unique<LlgConstraintProvider>(vocab_size, std::move(owned),
++                                                 std::move(llg_config));
+ }
+ 
+-LlgConstraintProvider::~LlgConstraintProvider() {
+-  llg_free_tokenizer(llg_tokenizer_);
+-}
++LlgConstraintProvider::LlgConstraintProvider(
++    std::vector<uint32_t>&& token_lens, std::vector<uint8_t>&& token_bytes,
++    LlgTokenizer* llg_tokenizer, LlGuidanceConfig llg_config)
++    : LlgConstraintProvider(
++          static_cast<int>(token_lens.size()),
++          std::shared_ptr<LlgTokenizer>(llg_tokenizer, llg_free_tokenizer),
++          std::move(llg_config)) {}
++
++LlgConstraintProvider::LlgConstraintProvider(
++    int vocab_size, std::shared_ptr<LlgTokenizer> llg_tokenizer,
++    LlGuidanceConfig llg_config)
++    : vocab_size_(vocab_size),
++      llg_tokenizer_(std::move(llg_tokenizer)),
++      llg_config_(std::move(llg_config)) {}
++
++LlgConstraintProvider::~LlgConstraintProvider() = default;
+ 
+ absl::StatusOr<std::unique_ptr<Constraint>>
+ LlgConstraintProvider::CreateConstraint(ConstraintArg constraint_arg) const {
+@@ -244,7 +285,7 @@ LlgConstraintProvider::CreateConstraint(ConstraintArg constraint_arg) const {
+   const auto& llg_arg = std::get<LlGuidanceConstraintArg>(constraint_arg);
+ 
+   LlgConstraintInit llg_constraint_init;
+-  llg_constraint_init_set_defaults(&llg_constraint_init, llg_tokenizer_);
++  llg_constraint_init_set_defaults(&llg_constraint_init, llg_tokenizer_.get());
+   ::LlgConstraint* llg_constraint = CreateLlgConstraint(
+       &llg_constraint_init, llg_arg.constraint_string, llg_arg.constraint_type);
+ 
+@@ -256,7 +297,7 @@ LlgConstraintProvider::CreateConstraint(ConstraintArg constraint_arg) const {
+   }
+ 
+   return std::make_unique<LlgConstraint>(
+-      llg_constraint, static_cast<int>(token_lens_.size()),
++      llg_constraint, vocab_size_,
+       std::vector<int>(llg_config_.eos_ids.begin(), llg_config_.eos_ids.end()));
+ }
+ 
+diff --git a/runtime/components/constrained_decoding/llg_constraint_provider.h b/runtime/components/constrained_decoding/llg_constraint_provider.h
+index abb2b539..5283c8dc 100644
+--- a/runtime/components/constrained_decoding/llg_constraint_provider.h
++++ b/runtime/components/constrained_decoding/llg_constraint_provider.h
+@@ -47,11 +47,13 @@ class LlgConstraintProvider : public ConstraintProvider {
+   explicit LlgConstraintProvider(std::vector<uint32_t>&& token_lens,
+                                  std::vector<uint8_t>&& token_bytes,
+                                  LlgTokenizer* llg_tokenizer,
+-                                 LlGuidanceConfig llg_config)
+-      : token_lens_(std::move(token_lens)),
+-        token_bytes_(std::move(token_bytes)),
+-        llg_tokenizer_(std::move(llg_tokenizer)),
+-        llg_config_(std::move(llg_config)) {}
++                                 LlGuidanceConfig llg_config);
++
++  // Shares `llg_tokenizer` (which must be valid) with the other providers made
++  // for the same tokenizer and config. `vocab_size` is its number of tokens.
++  LlgConstraintProvider(int vocab_size,
++                        std::shared_ptr<LlgTokenizer> llg_tokenizer,
++                        LlGuidanceConfig llg_config);
+ 
+   ~LlgConstraintProvider() override;
+ 
+@@ -59,9 +61,12 @@ class LlgConstraintProvider : public ConstraintProvider {
+       ConstraintArg constraint_arg) const override;
+ 
+  private:
+-  const std::vector<uint32_t> token_lens_;
+-  const std::vector<uint8_t> token_bytes_;
+-  LlgTokenizer* llg_tokenizer_;  // Owned.
++  int vocab_size_;
++  // Building it reads the whole vocabulary (LLGuidance's token trie and parser
++  // factory), which takes most of a second for a 262k-token vocabulary, so
++  // `Create` makes it once per tokenizer and config while any provider for
++  // them is alive, rather than once per conversation and clone.
++  std::shared_ptr<LlgTokenizer> llg_tokenizer_;
+   LlGuidanceConfig llg_config_;
+ };
+ 
+-- 
+2.43.0
+

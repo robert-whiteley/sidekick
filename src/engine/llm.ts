@@ -674,19 +674,63 @@ export async function askLlm(
   });
 }
 
+/**
+ * Constrained decoding is off after this many failed constrained passes in a row (a runtime that
+ * can't build or apply a constraint): each failed one is asked again unconstrained, and after
+ * that every pass is, until the app starts again.
+ */
+const CONSTRAINT_FAILS = 2;
+let constraintFails = 0;
+
+/**
+ * A side pass's options with its constraint (constrain-logic.ts): a one-letter check's letters.
+ * Never the chat's answer, and none once constraints failed.
+ */
+function constrained(opts?: GenerateOptions): GenerateOptions | undefined {
+  if (!opts?.scratch || !opts.system || opts.constraint || constraintFails >= CONSTRAINT_FAILS)
+    return opts;
+  // Android only. Stock LiteRT-LM builds LLGuidance's tokenizer for every conversation made with
+  // a response format (about 0.75 s on a desktop CPU, more on a phone) before the first token;
+  // our patched Android library shares one (third_party/litertlm, patch 0004). iOS runs Google's
+  // prebuilt library, so a constraint there would slow every side pass: it stays unconstrained
+  // (docs/retest/constrained-decoding.md).
+  if (Platform.OS !== 'android') return opts;
+  // Loaded on use: the prompts' modules are not needed to start the model.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { constraintFor } = require('./constrain-logic') as typeof import('./constrain-logic');
+  const c = constraintFor(opts.system);
+  return c ? { ...opts, constraintType: c.type, constraint: c.value } : opts;
+}
+
 async function generateOrReload(
   prompt: string,
   imagePath: string | null,
   onText: (full: string) => void,
-  opts?: GenerateOptions,
+  plain?: GenerateOptions,
+  constrain = true,
 ): Promise<{ text: string; stats: LlmStats }> {
+  const opts = constrain ? constrained(plain) : plain;
   try {
-    return await generate(prompt, imagePath, onText, opts);
+    const r = await generate(prompt, imagePath, onText, opts);
+    if (opts?.constraint) constraintFails = 0;
+    return r;
   } catch (e) {
     // Freed for low memory between loading and asking (MemoryWatch): load again, ask once more.
-    if (!/not loaded/i.test(String(e)) || SidekickNative.llmIsLoaded()) throw e;
-    await ensureLlm();
-    return generate(prompt, imagePath, onText, opts);
+    if (/not loaded/i.test(String(e)) && !SidekickNative.llmIsLoaded()) {
+      await ensureLlm();
+      return generate(prompt, imagePath, onText, opts);
+    }
+    // A constrained pass that failed for another reason than a stop or a full context (those
+    // fail the same way unconstrained, and their callers handle them) is asked again without its
+    // constraint: a constraint must never cost a request.
+    if (opts?.constraint && !stopping && !/cancel|context window|state entries/i.test(String(e))) {
+      constraintFails++;
+      console.log(
+        `[llm] constrained pass failed (${errorLabel(e)}); asked again unconstrained${constraintFails >= CONSTRAINT_FAILS ? ', constraints now off' : ''}`,
+      );
+      return generateOrReload(prompt, imagePath, onText, plain, false);
+    }
+    throw e;
   }
 }
 

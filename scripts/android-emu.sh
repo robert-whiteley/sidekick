@@ -1609,6 +1609,17 @@ flow_decide() {
   grep -ao '\[decide\] summary .*' "$LOGS/app.log" | tail -1 | sed 's/^\[decide\] summary //' |
     python3 -c 'import json, sys; s = json.load(sys.stdin); print("decide %s: %d/%d right, %d ms each" % (sys.argv[1] or "all", s["ok"], s["scored"], s["avgMs"]))' "${DECIDE_PART:-}" |
     tee -a "$LOGS/results.txt"
+  # The model's passes still in the log, by constraint (docs/retest/constrained-decoding.md): how
+  # many, their median first token, and any constrained pass asked again without its constraint.
+  A logcat -d -v time SidekickHw:I '*:S' 2>/dev/null | grep -a '\[hw\] llm-answer' |
+    python3 -c 'import re, statistics, sys
+by = {}
+for l in sys.stdin:
+    c, t = re.search(r"constrained=(\w+)", l), re.search(r"ttft=(\d+)ms", l)
+    if c and t: by.setdefault(c.group(1), []).append(int(t.group(1)))
+print("passes by constraint: " + (", ".join("%s %d (first token median %d ms)" % (k, len(v), statistics.median(v)) for k, v in sorted(by.items())) or "none logged"))' |
+    tee -a "$LOGS/results.txt"
+  note "constrained passes asked again without: $(grep -ac 'constrained pass failed' "$LOGS/app.log")"
 }
 
 # kv_cold: the first question after a cold open, without and with the saved prompt memory

@@ -41,6 +41,21 @@ the reply. The chat-context bench's long free answers were the same in 72 of 94 
 differently in the rest (the same tokens read in two steps is not the same arithmetic to the
 last bit, and one changed word changes the rest of a story), so run.sh asks that bench with
 --no-prefill.
+
+Constrained decoding: an item with "constraint" (replay.ts, from the app's constrain-logic.ts:
+a one-letter check's letters) is the phone's constrained pass.
+The package's Session has no response format, so such an item is asked through a Conversation
+made with LLGuidance (the provider alone, as the phone's ConversationConfig.enableResponseFormat:
+not the tool-call constraints), which reads its system prompt again each time. To keep the times
+like the phone's, it is asked three ways: constrained (its reply), unconstrained the same way,
+and the usual fast way; its time is the fast one plus what the constraint added (constrained
+minus unconstrained, measured side by side, the response format's provider made for each
+conversation as stock LiteRT-LM does). The app's Android library builds LLGuidance's tokenizer
+once and shares it (third_party/litertlm, patch 0004), so the provider's making, measured once
+here (probe), is taken off what the constraint added (SHARED_TOKENIZER=0 keeps it, as stock
+LiteRT-LM and iOS would pay it). times.json keeps all three; the last line printed sums them per
+kind of pass. A constrained pass the runtime refuses is answered
+unconstrained, as the app does (llm.ts), and counted.
 """
 import collections, ctypes, json, os, re, statistics, sys, time
 
@@ -88,6 +103,7 @@ def cpu_model():
 
 
 cpu_name = cpu_model()
+LLG = litert_lm.LiteRtLmConstraintProviderType.LL_GUIDANCE
 sampler = litert_lm.SamplerConfig(top_k=1, top_p=1.0, temperature=1.0) if greedy else None
 bases = {}
 times = []
@@ -107,17 +123,121 @@ for it in items:
 items.sort(key=lambda it: order[(it['system'], it['max_tokens'])])
 
 
-def conversation(it, history=True):
+def conversation(it, history=True, constrained=False):
     """The item's chat, nothing read yet: the system prompt and, for a chat that already holds
-    the item's earlier turns, those turns."""
+    the item's earlier turns, those turns. [constrained]: able to take a response format, as the
+    phone's side conversations are (LLGuidance only; enable=False keeps the tool-call constraints
+    off, as on the phone, and is then set on the Python object, whose own check wants it)."""
     limit = it['max_tokens'] or 256
+    extra = {'constrained_decoding_config': litert_lm.ConstrainedDecodingConfig(enable=False, provider=LLG)} if constrained else {}
     if not (history and it.get('history')):
-        return eng.create_conversation(system_message=it['system'] or None, max_output_tokens=limit,
-                                       sampler_config=sampler)
-    msgs = [{'role': 'system', 'content': it['system']}] if it['system'] else []
-    for user, said in it['history']:
-        msgs += [{'role': 'user', 'content': user}, {'role': 'assistant', 'content': said}]
-    return eng.create_conversation(messages=msgs, max_output_tokens=limit, sampler_config=sampler)
+        c = eng.create_conversation(system_message=it['system'] or None, max_output_tokens=limit,
+                                    sampler_config=sampler, **extra)
+    else:
+        msgs = [{'role': 'system', 'content': it['system']}] if it['system'] else []
+        for user, said in it['history']:
+            msgs += [{'role': 'user', 'content': user}, {'role': 'assistant', 'content': said}]
+        c = eng.create_conversation(messages=msgs, max_output_tokens=limit, sampler_config=sampler, **extra)
+    if constrained:
+        c.constrained_decoding_config = litert_lm.ConstrainedDecodingConfig(enable=True, provider=LLG)
+    return c
+
+
+def response_format(c):
+    """The item's constraint as the package takes it."""
+    return (litert_lm.ResponseFormat.json(c['value']) if c['type'] == 'json'
+            else litert_lm.ResponseFormat.regex(c['value']))
+
+
+def conv_once(it, fmt):
+    """The item asked once on a conversation of its own, constrained by [fmt] or not:
+    (reply, seconds, seconds to the first token, tokens written). The conversation's making is
+    timed too: with a response format it makes LLGuidance's provider (the phone makes one per
+    side conversation)."""
+    t0 = time.time()
+    c = conversation(it, constrained=fmt is not None)
+    try:
+        m = c.send_message(it['prompt'], response_format=fmt) if fmt else c.send_message(it['prompt'])
+        secs = time.time() - t0
+        try:
+            first = c.get_benchmark_info().time_to_first_token_in_second
+        except Exception:  # pylint: disable=broad-exception-caught
+            first = 0.0
+    finally:
+        c.close()
+    text = ''.join(p.get('text', '') for p in m['content']) if isinstance(m, dict) else str(m)
+    return text, secs, first, written_tokens(text)
+
+
+def written_tokens(text):
+    """How many tokens the reply is (the model's own tokenizer)."""
+    try:
+        return len(eng.tokenize(text)) if text else 0
+    except Exception:  # pylint: disable=broad-exception-caught
+        return 0
+
+
+# Per kind of constrained pass: the times and tokens written both ways, and refusals.
+held = collections.defaultdict(lambda: {'n': 0, 'c': [], 'f': [], 'cd': [], 'fd': [], 'same': 0, 'refused': 0})
+
+
+# Each constrained item is asked through a Conversation, which reads the whole system prompt
+# again (the sorter's 2,500 tokens: 10-14 s on a runner): asking every one unconstrained too made
+# the decide bench outrun its 3 hours. The unconstrained comparison is asked for the first item of
+# each kind and then every COMPARE_EVERY-th; the others take the kind's median difference so far.
+COMPARE_EVERY = int(os.environ.get('COMPARE_EVERY', '4'))
+
+
+def ask_constrained(it, n):
+    """A constrained item (see the module's note): (reply, seconds as on the phone, ttft, timing
+    extras), or raises RuntimeError when it does not fit at all (the context is full)."""
+    c = it['constraint']
+    k = held[c['kind']]
+    k['n'] += 1
+    compare = (k['n'] - 1) % COMPARE_EVERY == 0
+    # Asked in turn both ways, which first alternating, so neither is always the warm one.
+    order = ([True, False] if n % 2 == 0 else [False, True]) if compare else [True]
+    got = {}
+    for on in order:
+        try:
+            got[on] = conv_once(it, response_format(c) if on else None)
+        except RuntimeError as e:
+            got[on] = e
+    con = got[True]
+    if isinstance(con, Exception) and not compare:
+        got[False] = conv_once(it, None)  # raises when it does not fit even unconstrained
+    free = got.get(False)
+    if isinstance(free, Exception):
+        raise free  # does not fit even unconstrained: the context is full (handled as before)
+    if isinstance(con, Exception):
+        # The runtime refused the constraint: answered unconstrained, as the app does.
+        k['refused'] += 1
+        print(f"constraint refused for {it['id']} ({c['kind']}): {str(con)[-200:]}", flush=True)
+        con = free
+    if free is not None:
+        k['c'].append(con[1])
+        k['f'].append(free[1])
+        k['cd'].append(con[3])
+        k['fd'].append(free[3])
+        k['same'] += con[0].strip() == free[0].strip()
+    diffs = [a - b for a, b in zip(k['c'], k['f'])]
+    added = (con[1] - free[1]) if free is not None else (statistics.median(diffs) if diffs else 0.0)
+    added -= provider_made[0]
+    t0 = time.time()
+    ttft[0] = 0.0
+    fast = ask_fast(it) if prefill else None
+    fast_secs, fast_ttft = time.time() - t0, ttft[0]
+    if fast is None:
+        # Asked through the Conversation before constraints too: the constrained time as it is.
+        secs, first = con[1], con[2]
+    else:
+        secs = max(0.01, fast_secs + added)
+        first = max(0.0, fast_ttft + added)
+    extras = {'constrained': c['kind'], 'c_secs': round(con[1], 3),
+              'f_secs': round(free[1], 3) if free is not None else None,
+              'fast_secs': round(fast_secs, 3) if fast is not None else None,
+              'c_decode': con[3], 'f_decode': free[3] if free is not None else None}
+    return con[0], secs, first, extras
 
 
 def preface(conv):
@@ -248,17 +368,22 @@ def with_photos(text, image, edge, tag):
         {'type': 'text', 'text': text}]
 
 
-def ask_photo(it, n):
-    """An item with photos, through the Conversation: (reply, tokens read, tokens written)."""
+def ask_photo(it, n, fmt=None):
+    """An item with photos, through the Conversation: (reply, tokens read, tokens written).
+    [fmt]: the item's constraint (made able to take it, as conversation() does)."""
     edge = it.get('edge') or 768
     msgs = [{'role': 'system', 'content': it['system']}] if it['system'] else []
     for k, turn in enumerate(it.get('history') or []):
         msgs += [{'role': 'user', 'content': with_photos(turn[0], turn[2] if len(turn) > 2 else None, edge, f'{n}-h{k}')},
                  {'role': 'assistant', 'content': turn[1]}]
+    extra = {'constrained_decoding_config': litert_lm.ConstrainedDecodingConfig(enable=False, provider=LLG)} if fmt else {}
     c = eng.create_conversation(messages=msgs or None, max_output_tokens=it['max_tokens'] or 256,
-                                sampler_config=sampler, visual_token_budget=it.get('visual_tokens'))
+                                sampler_config=sampler, visual_token_budget=it.get('visual_tokens'), **extra)
+    if fmt:
+        c.constrained_decoding_config = litert_lm.ConstrainedDecodingConfig(enable=True, provider=LLG)
     try:
-        m = c.send_message({'role': 'user', 'content': with_photos(it['prompt'], it.get('image'), edge, f'{n}-q')})
+        message = {'role': 'user', 'content': with_photos(it['prompt'], it.get('image'), edge, f'{n}-q')}
+        m = c.send_message(message, response_format=fmt) if fmt else c.send_message(message)
         try:
             b = c.get_benchmark_info()
             read, written = b.last_prefill_token_count, b.last_decode_token_count
@@ -281,6 +406,43 @@ def let_go(key):
         kept[0].close()
 
 
+# What making the response format's provider costs (probe), taken off each constrained pass's added
+# time when the phone shares the tokenizer (patch 0004).
+provider_made = [0.0]
+SHARED_TOKENIZER = os.environ.get('SHARED_TOKENIZER', '1') != '0'
+
+
+def probe():
+    """What a response format costs before any token: a conversation made with LLGuidance's
+    provider against one made without (nothing read), then one letter asked on each, constrained
+    and not, five times each, alternating. Printed once, for the bench's notes."""
+    it = {'system': 'Reply with one letter.', 'max_tokens': 2, 'prompt': 'A or B?'}
+    made = {True: [], False: []}
+    asked = {True: [], False: []}
+    for k in range(10):
+        on = k % 2 == 0
+        t0 = time.time()
+        c = conversation(it, constrained=on)
+        made[on].append(time.time() - t0)
+        c.close()
+        t0 = time.time()
+        conv_once(it, response_format({'type': 'regex', 'value': '[AB]'}) if on else None)
+        asked[on].append(time.time() - t0)
+    ms = lambda xs: round(1000 * statistics.median(xs))
+    print(f'probe: conversation made in {ms(made[True])} ms with the response format, {ms(made[False])} ms '
+          f'without; a one-letter pass {ms(asked[True])} ms constrained, {ms(asked[False])} ms not '
+          f'(medians of 5, {cpu_name})', flush=True)
+    if SHARED_TOKENIZER:
+        provider_made[0] = max(0.0, statistics.median(made[True]) - statistics.median(made[False]))
+        print(f'probe: {ms([provider_made[0]])} ms taken off each constrained pass (the phone shares the tokenizer)', flush=True)
+
+
+if any(it.get('constraint') for it in items):
+    try:
+        probe()
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        print(f'probe failed: {e}', flush=True)
+
 current = None
 for n, it in enumerate(items):
     key = (it['system'], it['max_tokens'])
@@ -293,13 +455,52 @@ for n, it in enumerate(items):
         t0 = time.time()
         ttft[0] = 0.0
         untimed[0] = 0.0
-        if photos:
+        if photos and it.get('constraint'):
+            # Constrained, through the Conversation as every item of a bench with photos is: its
+            # time is the constrained one; the unconstrained one is kept beside it.
+            c = it['constraint']
+            k = held[c['kind']]
+            k['n'] += 1
+            try:
+                t_f = time.time()
+                f_reply, _, f_written = ask_photo(it, n)
+                f_secs = time.time() - t_f
+                t0 = time.time()
+                ttft[0] = 0.0
+                try:
+                    reply, read, written = ask_photo(it, n, response_format(c))
+                except RuntimeError as e:
+                    k['refused'] += 1
+                    print(f"constraint refused for {it['id']} ({c['kind']}): {str(e)[-200:]}", flush=True)
+                    reply, read, written = f_reply, 0, f_written
+                secs = time.time() - t0
+                k['c'].append(secs)
+                k['f'].append(f_secs)
+                k['cd'].append(written_tokens(reply))
+                k['fd'].append(written_tokens(f_reply))
+                k['same'] += reply.strip() == f_reply.strip()
+            except RuntimeError as e:
+                reply, read, written, secs, f_secs = f'[error: {str(e)[-160:]}]', 0, 0, time.time() - t0, 0
+            timings[it['id']] = {'secs': round(secs, 2), 'prefill': read, 'decode': written, 'ttft': round(ttft[0], 2), 'cpu': cpu_name,
+                                 'constrained': c['kind'], 'c_secs': round(secs, 3), 'f_secs': round(f_secs, 3)}
+            out.append(reply)
+        elif photos:
             try:
                 reply, read, written = ask_photo(it, n)
             except RuntimeError as e:  # a size the model file cannot do: kept as the reply, the bench goes on
                 reply, read, written = f'[error: {str(e)[-160:]}]', 0, 0
             timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': read, 'decode': written, 'ttft': round(ttft[0], 2), 'cpu': cpu_name}
             out.append(reply)
+        elif it.get('constraint'):
+            try:
+                reply, secs, first, extras = ask_constrained(it, n)
+            except RuntimeError:
+                # Does not fit beside the system prompt even unconstrained: as below.
+                print(f"prefill failed for {it['id']}: system {len(it['system'] or '')} chars, "
+                      f"prompt {len(it['prompt'])} chars, {len(it.get('history') or [])} turns", flush=True)
+                reply, secs, first, extras = CONTEXT_FULL, time.time() - t0, 0.0, {}
+            out.append(reply)
+            timings[it['id']] = {'secs': round(secs, 2), 'prefill': 0, 'decode': 0, 'ttft': round(first, 2), 'cpu': cpu_name, **extras}
         else:
             try:
                 reply = ask_fast(it) if prefill else None
@@ -325,6 +526,16 @@ for n, it in enumerate(items):
         print(f'  {n + 1}/{len(items)} after {time.time() - t_start:.0f} s', flush=True)
 print(f'asked {len(items)} x {runs}, median {statistics.median(times) if times else 0:.2f} s'
       f' ({fast} with the system prompt already read)', flush=True)
+# Constrained passes, per kind: the same pass asked both ways side by side on this runner.
+med = lambda xs: statistics.median(xs) if xs else 0
+for kind, k in sorted(held.items()):
+    deltas = [a - b for a, b in zip(k['c'], k['f'])]
+    print(f"constrained {kind}: {k['n']} passes ({len(k['c'])} compared), median {med(k['c']):.3f} s constrained against "
+          f"{med(k['f']):.3f} s unconstrained (median difference {med(deltas):+.3f} s, "
+          f"{med(deltas) - provider_made[0]:+.3f} s with the tokenizer shared), "
+          f"tokens written {med(k['cd'])} against {med(k['fd'])} (mean {statistics.fmean(k['cd']) if k['cd'] else 0:.2f} "
+          f"against {statistics.fmean(k['fd']) if k['fd'] else 0:.2f}), same reply {k['same']} of {len(k['c'])}, refused {k['refused']}, {cpu_name}",
+          flush=True)
 # The kept chats are closed before the engine goes: left open, the engine's own clean-up crashed
 # at exit (a segmentation fault after the replies were written), which failed the bench.
 for b in bases.values():

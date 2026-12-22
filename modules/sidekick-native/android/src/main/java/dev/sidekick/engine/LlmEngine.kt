@@ -13,6 +13,7 @@ import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.MessageCallback
+import com.google.ai.edge.litertlm.ResponseFormat
 import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
 import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import com.google.ai.edge.litertlm.ThinkingConfig
@@ -64,6 +65,14 @@ data class GenerateOptions(
    * kept in memory, so it never pushes the sorter's or the chat's kept prompt out.
    */
   val diskSystem: Boolean = false,
+  /**
+   * Constrained decoding (LiteRT-LM's response format, LLGuidance): "regex" or "json", and
+   * [constraint] the pattern or schema the reply must match. Applied only in a side conversation
+   * made with the response format on ([LlmEngine.conversationConfig] `constrained`); anywhere else,
+   * or where the runtime could not make one, the pass is asked unconstrained.
+   */
+  val constraintType: String? = null,
+  val constraint: String? = null,
 )
 
 /**
@@ -141,6 +150,11 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
    * grows from its newest kept start, reading only the turns after it (see [KeptChats]).
    */
   private val starts = HashMap<String, KeptStart>()
+  /**
+   * False once a conversation could not be made with the response format on (no LLGuidance in this
+   * runtime): side conversations are made without it from then on, and every pass is unconstrained.
+   */
+  @Volatile private var responseFormatWorks = true
   /** False once this build's library could not append turns (no patch 0003): read them all as before. */
   @Volatile private var appendWorks = true
   /**
@@ -305,6 +319,9 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     var firstTokenMs = 0L
     var thoughtChars = 0
     val passLabel = opts.pass ?: if (opts.scratch) "side" else "answer"
+    // The pass's constraint, where its conversation can take one (a side conversation made with
+    // the response format on). A pattern the library refuses here goes unconstrained.
+    val format = responseFormat(opts, conv)
     try {
       val parts = buildList {
         // Each photo gets its own shrunk copy: they are read after this list is built.
@@ -350,6 +367,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
                   "ttft" to "${firstTokenMs}ms",
                   "prefill" to "${b.lastPrefillTokenCount}tok@${Hw.rate(b.lastPrefillTokensPerSecond)}/s",
                   "decode" to "${b.lastDecodeTokenCount}tok@${Hw.rate(b.lastDecodeTokensPerSecond)}/s",
+                  "constrained" to (format?.type?.name?.lowercase() ?: "no"),
                 )
               }
               if (b == null) return onFinish(LlmStats(0.0, 0, 0.0, 0, 0.0, totalMs, firstTextMs, thoughtChars, held))
@@ -384,6 +402,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
         },
         maxOutputToken = opts.maxTokens,
         thinkingConfig = opts.thinkingBudget?.let { ThinkingConfig(enableThinking = it != 0, thinkingTokenBudget = if (it == 0) 0 else it) },
+        responseFormat = format,
       )
       // The library has the message: a cancel can reach it now (one asked for meanwhile is sent).
       turn.started()
@@ -391,6 +410,14 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
       finish()
       onFail(t)
     }
+  }
+
+  /** [opts]' constraint as the library takes it, or null: none asked, [conv] can't take one, or a bad pattern. */
+  private fun responseFormat(opts: GenerateOptions, conv: Conversation): ResponseFormat? {
+    val c = Constraint.of(opts.constraintType, opts.constraint, conv.enableResponseFormat) ?: return null
+    return runCatching { if (c.json) ResponseFormat.json(c.value) else ResponseFormat.regex(c.value) }
+      .onFailure { Log.w(TAG, "constraint not taken (${opts.pass ?: "side"}); unconstrained", it) }
+      .getOrNull()
   }
 
   /**
@@ -489,11 +516,11 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     try {
       if (keepBase || bases[ChatSeed.key(system, turns)]?.isAlive == true) return baseFor(e, system, turns, side).clone()
       ExperimentalFlags.visualTokenBudget = tuning.visualTokenBudget
-      return e.createConversation(conversationConfig(system, prefill = false, turns = turns))
+      return create(e, conversationConfig(system, prefill = false, turns = turns, constrained = side))
     } catch (t: Throwable) {
       Log.w(TAG, "conversation clone failed; starting fresh", t)
     }
-    return e.createConversation(conversationConfig(system, prefill = false, turns = turns))
+    return create(e, conversationConfig(system, prefill = false, turns = turns, constrained = side))
   }
 
   /**
@@ -545,14 +572,14 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     try {
       val made =
         try {
-          e.createConversation(conversationConfig(system, prefill = true, turns = turns, kvFile = kv))
+          create(e, conversationConfig(system, prefill = true, turns = turns, kvFile = kv, constrained = side))
         } catch (t: Throwable) {
           val failed = kv ?: throw t
           // A saved memory that could not be used must not cost the prompt: read it in as before.
           Log.w(TAG, "saved prompt memory failed; reading the prompt in: $what", t)
           KvPersist.discard(failed)
           kv = null
-          e.createConversation(conversationConfig(system, prefill = true, turns = turns))
+          create(e, conversationConfig(system, prefill = true, turns = turns, constrained = side))
         }
       return made.also {
         bases[key] = it
@@ -666,7 +693,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     val start = System.nanoTime()
     return try {
       ExperimentalFlags.visualTokenBudget = tuning.visualTokenBudget
-      e.createConversation(conversationConfig(system, prefill = true, kvFile = kv)).also {
+      create(e, conversationConfig(system, prefill = true, kvFile = kv, constrained = true)).also {
         val ms = (System.nanoTime() - start) / 1_000_000
         val saved = KvPersist.outcome(before, modified, kv)
         Perf.log(Perf.baseRead(system.length, 0, ms, saved))
@@ -766,6 +793,8 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     thinking: ThinkingConfig? = null,
     turns: List<ChatTurn> = emptyList(),
     kvFile: File? = null,
+    /** A side pass's conversation: made able to take a constraint (constrained decoding). */
+    constrained: Boolean = false,
   ) =
     ConversationConfig(
       systemInstruction = system?.let { Contents.of(listOf(Content.Text(it))) },
@@ -775,7 +804,23 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
       prefillPrefaceOnInit = prefill,
       thinkingConfig = thinking,
       prefillCachePath = kvFile?.absolutePath,
+      enableResponseFormat = constrained && responseFormatWorks,
     )
+
+  /**
+   * [config] made into a conversation; one that asked for the response format and could not be
+   * made is made again without it, and side conversations go without it from then on.
+   */
+  private fun create(e: Engine, config: ConversationConfig): Conversation {
+    try {
+      return e.createConversation(config)
+    } catch (t: Throwable) {
+      if (!config.enableResponseFormat) throw t
+      responseFormatWorks = false
+      Log.w(TAG, "a conversation with the response format could not be made; side passes are unconstrained from now on", t)
+      return e.createConversation(config.copy(enableResponseFormat = false))
+    }
+  }
 
   /** Drops the prefilled base so the next question rebuilds it with the current [tuning]. */
   @Synchronized
