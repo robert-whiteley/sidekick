@@ -28,7 +28,8 @@ import {
   readUntil,
   untilDay,
 } from '@/memory/followup-logic';
-import { reminderRequest, repeatWords } from '@/integrations/reminders-logic';
+import { reminderRequest, repeatWords, splitListItems } from '@/integrations/reminders-logic';
+import { PANEL_NAMES, type PanelKind, panelCardText } from '@/integrations/phone-controls-logic';
 import type { Draft } from '@/integrations/types';
 
 export const RISKS = ['read', 'device', 'app', 'send', 'delete'] as const;
@@ -465,10 +466,21 @@ export function requestFor(
   const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string).trim() : '');
   const repeatOn =
     tool === 'reminder' && str('repeat') ? { what: str('what'), repeat: str('repeat') } : null;
+  const doing = str('do');
+  const thingsOf = (v: unknown) => (typeof v === 'string' ? splitListItems(v) : []);
   const to = str('to') || str('name');
   const recipients = extra.recipients ?? (r.risk === 'send' && to ? [to] : []);
+  // A page of the phone's settings opened with nothing else set: what opening it does and what
+  // is done there, in place of the bare argument ("setting: text_size").
+  const page =
+    tool === 'phone_setting' &&
+    str('setting') in PANEL_NAMES &&
+    Object.keys(args).every((k) => k === 'setting' || args[k] === undefined || args[k] === '')
+      ? panelCardText(str('setting') as PanelKind)
+      : undefined;
   const text =
     extra.content ??
+    page ??
     ([str('subject') && `Subject: ${str('subject')}`, str('text') || str('body')]
       .filter(Boolean)
       .join('\n') ||
@@ -481,9 +493,15 @@ export function requestFor(
             v !== undefined &&
             v !== null,
         )
-        .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${shownValue(k, v, now, repeatOn)}`)
+        .map(([k, v]) =>
+          // Several things added to a list: each on a line of its own, as each is kept.
+          tool === 'todo_list' && doing === 'add' && k === 'title' && thingsOf(v).length > 1
+            ? `${thingsOf(v).length} items:\n${thingsOf(v)
+                .map((t) => `• ${t}`)
+                .join('\n')}`
+            : `${k.replace(/_/g, ' ')}: ${shownValue(k, v, now, repeatOn)}`,
+        )
         .join('\n'));
-  const doing = str('do');
   return {
     tool,
     risk: r.risk,

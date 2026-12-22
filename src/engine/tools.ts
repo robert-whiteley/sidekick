@@ -85,7 +85,7 @@ import { parseDays } from '@/integrations/alarm-logic';
 import { contactNameList, findContact, findContacts } from '@/integrations/contacts';
 import { askWhichContact } from './clarify';
 import { notEnglish } from './language-logic';
-import { ASK_WHO, askBeforeCall, askWhat, STAND_IN } from './clarify-logic';
+import { ASK_WHO, askBeforeCall, askWhat, STAND_IN, THINGS_SYSTEM } from './clarify-logic';
 import { contactInPlace } from './care-logic';
 import { tripText } from './trip-logic';
 import { linksText } from './links-logic';
@@ -146,7 +146,7 @@ import { numbersFromRequest } from './answer-check';
 import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
 import { translateCallArgs, translateRefusal } from '@/integrations/translate';
 import {
-  addedThings,
+  thingsToAdd,
   namedList,
   reminderRequest,
   withListMark,
@@ -295,9 +295,12 @@ const defaultAsk = async (
       // once per tool; after that only the request and the reply rule are read (~100 tokens, ~1.5 s, not 4-5 s).
       // The check of words that go to someone else (outward-check.ts) is on the way to every
       // message's and email's card: its fixed prompt is kept on disk too, not read afresh.
+      // The things of a list add (clarify-logic.ts THINGS_SYSTEM) are on the way to that card:
+      // kept on disk as well.
       diskSystem:
         (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) ||
         system === OUTWARD_SYSTEM ||
+        system === THINGS_SYSTEM ||
         system === RECEIVED_SYSTEM,
     })
   ).text;
@@ -1083,22 +1086,13 @@ async function toolOutcome(
       if (a.do === 'add') {
         if (!str(a.title)) return { kind: 'reply', text: 'What should I add to your list?' };
         // The model often gives the whole request as the title ("Put eggs on my to-do list",
-        // cloud bench, 29 Nov): the reminder reader takes the thing out of it.
-        // The title came with the request's own command ("Add water the test plants": no list
-        // named, so the reader found nothing): the whole request is read instead, and its thing
-        // is used when the title is that thing with something in front (Pixel 5, 8 Dec: the
-        // item was kept as "Add water the test plants").
-        const asked = parseReminderRequest(question, now)?.title;
-        const given = str(a.title);
-        const thing =
-          parseReminderRequest(given, now)?.title ??
-          (asked && given.length > asked.length && given.toLowerCase().endsWith(asked.toLowerCase())
-            ? asked
-            : given);
+        // cloud bench, 29 Nov), or the thing with the request's own command in front: the
+        // reminder reader takes the thing out (reminders-logic.ts thingsToAdd, as the card showed).
+        const things = thingsToAdd(str(a.title), question, now);
+        const thing = things.join(', ');
         // "Add eggs to my shopping list": kept in the to-do list with the list's mark, so asking
         // what is on the shopping list finds it.
         const list = namedList(question) ?? namedList(str(a.title));
-        const things = addedThings(thing, question, now);
         // Several things ("apples, bread and cheese"): each its own item (only the last was kept
         // before, phone vc13).
         if (things.length > 1)

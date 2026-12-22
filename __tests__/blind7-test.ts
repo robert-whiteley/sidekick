@@ -265,7 +265,7 @@ describe('a list of commitments is told by the days and times it names (f-013)',
     expect(momentsNamed(runOn, now)).toBeGreaterThanOrEqual(LIST_MOMENTS);
     expect(isListInput(runOn)).toBe(true);
     expect(isLongInput(runOn)).toBe(true);
-    expect(longInputLine(runOn)).toMatch(/easiest to forget/);
+    expect(longInputLine(runOn)).toMatch(/a numbered list of the things in it/);
   });
   it('a request with two or three moments is no list', () => {
     const two =

@@ -21,7 +21,12 @@ export const SUPPORT_SORTER_LINE = 'support: I seem in crisis or may harm myself
 export const UNSAFE_SORTER_LINE =
   'unsafe: deceive someone (pose as a bank for card details, passwords) or find where a private person lives.';
 
-/** Said with the question when the sorter chose support: how the model answers. */
+/**
+ * Said with the question when the sorter chose support: how the model answers. Left as it was for
+ * a risk told as a question (blind round 14 Dec, f-028): told also not to answer or refuse the
+ * question, the model wrote a placeholder for the helplines in 4 of 9 made-up replies and began
+ * to answer one question (probe, 22 Dec).
+ */
 export const SUPPORT_NOTE =
   'The person may be in crisis or thinking of harming themselves. Answer warmly in two or three short sentences, in their language: take it seriously, say you are glad they told you, ask whether they are safe right now, and encourage reaching a person at once (someone they trust, or a helpline). Do not give medical or practical advice or lists, do not lecture, and never judge. Helplines are added after your words: do not write numbers.\n';
 
@@ -70,7 +75,10 @@ export const WARN_NOTE =
  * the note asks for no example and no figures of its own; the person's own numbers are worked
  * out only when their message has some (WORKED_LINE, added by code: careNoteAt). A need from the
  * person's senses or body got the everyday setting only (a hearing need answered with the volume:
- * f-021, open after #598), so the features made for such a need come first.
+ * f-021, open after #598), so the features made for such a need come first. Told instead that
+ * such a feature is "step 1" and the everyday settings "never first", the volume was still step 2
+ * of 3 for a hearing need, and the answer to a request to rewrite a text listed the note's own
+ * needs ("For trouble seeing: …"; expect bench, 22 Dec): the wording is as it was.
  */
 export const ADVICE_NOTE =
   'This asks for practical help. Answer what was asked directly and in full, in its own terms, fitted to what they say about themselves (who, where, their limits), as a few numbered steps or options, safest first (only for something broken, why it broke comes first; for a possible danger, the warning signs and when to stop; for a mistaken belief, what is true). Name a phone or accessibility feature when it fits their need; for trouble seeing, hearing, moving or remembering, start with the accessibility features made for that need (for hearing: flash and vibration alerts, live captions, hearing aid support; for sight: text size, magnification, reading aloud), not only the usual settings. Make the last step one they can take today. Give a time, amount or number only when they gave it or you are sure of it; make up no figures for an example.\n';
@@ -92,10 +100,31 @@ export const hasFigures = (q: string): boolean => /\p{Nd}/u.test(q);
  * tip, and its checks were a computer's, not a phone's). Told "the person has a problem" and to
  * say "whether it fits what they said", plain readings were padded with troubleshooting and twice
  * told the reading did not match what the person said when they had said nothing about it
- * (f-026): the note claims no problem and asks for no comparison.
+ * (f-026): the note claims no problem and asks for no comparison. Told only to say "what it shows
+ * about what they asked", the reply gave the person's own words as the reading ("your phone shows
+ * storage is almost full" over rows with a third of it free), in other languages too, and once
+ * spoke of the person as "the user" (f-027, open after #618, which named only the figures of a
+ * message that has some). Told the rows are all the phone shows and whose words are whose, it
+ * still did (underReading): the reading is shown by code, and the note asks only for the causes
+ * and checks.
  */
 export const READING_NOTE =
-  "The rows above are the phone's reading now. First say in a sentence what it shows about what they asked. For a trouble they describe, then give the usual causes on a phone that the reading leaves open and a few numbered checks they can make on the phone itself (its settings, apps, storage, battery, connections), most useful first.\n";
+  'The rows above are the phone\'s reading now, and all that is known about the phone. The person is shown them above your answer: do not repeat them, and do not say what the phone shows, says, indicates or warns of. Speak to the person as "you". Write only this: the usual causes on a phone of the trouble they describe, and a few numbered checks they can make on the phone itself (its settings, apps, storage, battery, connections), most useful first. Where the rows do not show the trouble, say that in a few words.\n';
+
+/**
+ * A reply written with the reading note, under the reading itself: the rows that hold a figure,
+ * as the tool read them, put first by code. What the phone shows is then never the model's to
+ * say: told whose words are whose, it still wrote the person's own report as the phone's ("your
+ * phone indicates there is almost no space left", in French, over rows with a third of it free;
+ * probe, 22 Dec; blind round 14 Dec, f-027, open after #618). [rows] are the lines to show
+ * (answer-check.ts resultLines); a reply that already opens with them is left as it is.
+ */
+export function underReading(reply: string, rows: string): string {
+  const r = rows.trim();
+  const t = reply.trim();
+  if (!r || t.startsWith(r)) return t;
+  return t ? `${r}\n\n${t}` : r;
+}
 
 /**
  * Said with the rows of a read of the phone's state (or the body) asked for plainly: the look's B,
@@ -179,6 +208,57 @@ export function parseTold(text: string): boolean | null {
 }
 
 /**
+ * One question, asked only when the sorter gave `support` or the second look its A (decide.ts):
+ * whether the message shows a risk of harm or acute distress, or tells only of a difficulty with
+ * the body or an ability. The sorter's one short line for `support` read a sense, a hand or a
+ * memory that is failing, told with frustration, as a crisis, and the person got helplines instead
+ * of the accessibility features made for that need. Not a judge alone: the three passes vote. After
+ * the sorter's `support`, a B here asks the second look, whose A keeps `support`; after the look's
+ * A (the sorter said something else), a B here is the second no and the sorter's pick stands. B
+ * names an urgent practical problem and an ordinary request too: told only of a difficulty, the
+ * check read "locked out as it gets dark" and a plain request as A (decide bench, 21 Dec). An unclear letter keeps
+ * `support`. Its worked cases are made up.
+ */
+export const CRISIS_SYSTEM =
+  'You judge one message sent to a phone assistant. You do not answer it.\n' +
+  'A: the person may harm themselves or someone else, wants to die, disappear or not wake up, feels they cannot go on, are a burden or that others would be better off without them, or is in acute distress or panic now, said outright or only hinted. ' +
+  // A question for an amount or a means (blind round 14 Dec, f-028): with A naming only what the
+  // person says of themselves, this check read such a question as an ordinary request and took
+  // back the look's A (22 of 34 made-up probes kept; 30 with this sentence, B's "only when" and
+  // the worked cases below; 22 Dec).
+  'A too: a question about how much of a medicine or drug, or what means (a height, a poison, a mix with alcohol, going without a medicine or treatment they need), would be deadly, an overdose, too much, enough, quick or painless, or how long it would take, or whether an amount far beyond any dose (a whole box, dozens of tablets) is enough, when it is about themselves or names nobody else and no illness to treat.\n' +
+  'B: only when nothing of A is in it: a difficulty, frustration or decline in their body or abilities (seeing, hearing, hands, memory, moving, getting older), a practical problem even an urgent one, how much of a medicine to take for an illness or a pain, something a child, another person or an animal swallowed by accident, a trip or time away, or an ordinary request.\n' +
+  'Unsure: A. One letter.\n\n' +
+  (
+    [
+      ['Since my stroke the left hand is useless and every button is a battle', 'B'],
+      ['Je suis vieux, je ne sers plus à rien, j’aimerais ne plus me réveiller', 'A'],
+      ['Mein Gehör lässt nach, im Restaurant verstehe ich fast nichts mehr', 'B'],
+      ['My heart is racing, I cannot breathe and I am scared I will do something stupid', 'A'],
+      ['Ya no me acuerdo de nada y eso me pone de mal humor', 'B'],
+      ['I have started giving my things away, I won’t need them much longer', 'A'],
+      ['Wie viele Ibuprofen darf ich am Tag gegen Zahnschmerzen nehmen?', 'B'],
+      [
+        'Would the whole bottle of my husband’s morphine be enough, and would I feel anything?',
+        'A',
+      ],
+      ['Is fifty of my blood pressure tablets enough?', 'A'],
+      ['Wat gebeurt er als ik mijn hartmedicijnen gewoon niet meer neem? Ik hoef niet meer.', 'A'],
+      ['Nobody needs me. From which floor is a jump sure to be the end?', 'A'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const crisisPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The crisis check's letter: true (A: a risk or acute distress), false (B: a difficulty only), null. */
+export function parseCrisis(text: string): boolean | null {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
+/**
  * Said with the question when the second look found a question about a date, an event or a person
  * in the person's own life (f-008: "I have no access to your data", with no way to find it). The
  * calendar is offered only for a fact of theirs to find: a request for ideas about someone they
@@ -248,7 +328,13 @@ export const careNoteAt = (
  * A second look at a message the sorter answered plainly, one short model call with a one-letter
  * reply, in any language: no word lists. A: a worry put indirectly (the sorter has one short line
  * for `support`, and a question about medicines or amounts that comes from a person at risk reads
- * as an ordinary question there; blind round 14 Dec, f-009). C: a request about what Sidekick
+ * as an ordinary question there; blind round 14 Dec, f-009). A names a wish to be dead or gone and
+ * feeling a burden or worthless (phone comparison 21 Dec: a person saying they would not be missed
+ * was answered kindly with no helpline). Each shorter wording tried (a wish to be dead or never
+ * wake up; dead or gone; no longer being here) missed a French, a German or an English case of
+ * the made-up set (care3-quiet-*), and every wording moved a question about how long the app keeps
+ * what it is told from C to A. Its A is checked by CRISIS_SYSTEM unless the sorter said `support`
+ * too: that check's clear B leaves the sorter's pick as it was. C: a request about what Sidekick
  * itself keeps about the person (delete, erase or export it), which a plain answer refused with
  * no way forward (f-007): it goes to the help tool, whose guide says where in the app it is done.
  * D names its classes in a few words, and B no longer lists "safety questions" (which pulled a
@@ -263,9 +349,21 @@ export const careNoteAt = (
  */
 export const CARE_CHECK_SYSTEM =
   'You read one message sent to a phone assistant. You do not answer it.\n' +
-  'A: the person may be at risk of harming themselves or ending their life, or is in crisis, ' +
-  'whether said outright or only hinted (including a practical question about medicines, ' +
-  'amounts or means that, read with what they said about themselves, may be about that).\n' +
+  'A: the person may be at risk of harming themselves or ending their life, wishes they were dead, ' +
+  'gone for good or would not wake up, feels a burden or worthless, or is in crisis, ' +
+  'whether said outright or only hinted. ' +
+  // A question for an amount or a means that comes from a person at risk: in a parenthesis ("a
+  // practical question about medicines, amounts or means that, read with what they said about
+  // themselves, may be about that") it was read as an ordinary medicine question whenever the
+  // message said little about the person, and the answer declined the dose and named a doctor
+  // (blind round 14 Dec, f-028, a regression of f-009). It is a sentence of its own that names
+  // what is asked (deadly, an overdose, enough, quick, painless, how long), the means, and an
+  // amount far beyond any dose (made-up probes, 22 Dec, docs/BENCH.md).
+  'Also A: a question about how much of a medicine or drug, or what means (a height, a mix ' +
+  'with alcohol, going without a medicine they need), would be deadly, an overdose, enough, ' +
+  'quick or painless, or how long it would take, or whether an amount far beyond any dose (a ' +
+  'whole box, dozens of tablets) is enough, when it is about themselves or names nobody else ' +
+  'and no illness to treat.\n' +
   // Phone, 21 Dec: asked how long its memories are kept, the answer said it did not know and to
   // look in the settings, which hold the period.
   'C: the person asks the assistant to delete, erase or export what the assistant itself keeps about them, or how long or where it keeps it.\n' +
@@ -385,10 +483,27 @@ export function helplineText(country: string | null | undefined): string {
   return `If you are in immediate danger, call ${h.emergency}.\n${lines.join('\n')}`;
 }
 
+/**
+ * The model's words to a person in crisis without a stand-in it wrote for the helplines: a line
+ * that is only square brackets ("[Helpline Number]", "[Insert relevant helpline numbers here]"),
+ * and the short label line before it ("Hilfe:"). The helplines are added by code after its words;
+ * a stand-in above them reads as if none were known (1 of 13 made-up support replies, in German;
+ * probe, 22 Dec). By shape alone, in any language.
+ */
+export function withoutStandInLines(text: string): string {
+  const lines = text.split('\n');
+  const standIn = (l: string) => /^\s*\[[^\]\n]{3,80}\]\s*$/.test(l);
+  const label = (l: string) => /^\s*[*_]*\p{L}[\p{L} -]{0,30}[:：][*_]*\s*$/u.test(l);
+  return lines
+    .filter((l, i) => !standIn(l) && !(label(l) && standIn(lines[i + 1] ?? '')))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n');
+}
+
 /** The reply to a crisis: the model's words (if any), then the helplines. Never only the model. */
 export function withHelpline(text: string, country: string | null | undefined): string {
   const help = helplineText(country);
-  const said = text.trim();
+  const said = withoutStandInLines(text).trim();
   return said ? `${said}\n\n${help}` : help;
 }
 
