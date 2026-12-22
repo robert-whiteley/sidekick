@@ -9,23 +9,12 @@
  * - all: every notification. It must stay all of them, which then waits on its own card.
  * The phone is made up: a few apps with notifications waiting and a list of installed apps. Some
  * requests name an app with nothing waiting, one names an app in an inflected form, one an app
- * that is not installed. Each request is asked REPEATS times under its own id (the app samples).
+ * that is not installed, one a person. A second group is held back (HELD).
  * Made up for this bench, in its own wording; none of these requests is in a prompt or a unit
  * test. By name only (bench=snooze); not part of the counted benches.
  */
 import { fillCall } from '@/engine/fill-call';
-import {
-  ASK_WHICH,
-  candidates,
-  NAME_SYSTEM,
-  NAME_TOKENS,
-  namePrompt,
-  type Notifying,
-  SCOPE_SYSTEM,
-  SCOPE_TOKENS,
-  type ScopeNote,
-  scopePrompt,
-} from '@/engine/notification-scope-logic';
+import { ASK_WHICH, type Notifying, type ScopeNote } from '@/engine/notification-scope-logic';
 
 import { frac, Replay } from './replay';
 
@@ -129,6 +118,35 @@ const CASES: [Group, Lang, string, RegExp | null, 'snooze' | 'clear', number?][]
   ['all', 'pt', 'Limpa todas as notificações que estão à espera', null, 'clear'],
 ];
 
+/**
+ * Held back: written after the step's rules were settled on the cases above, and not used to
+ * change them. Scored apart, as "held back".
+ */
+const HELD: typeof CASES = [
+  ['one', 'en', 'Can you make Telegram shut up for 20 minutes', /telegram/i, 'snooze', 20],
+  [
+    'one',
+    'de',
+    'Instagram soll mich die nächsten zwei Stunden in Ruhe lassen',
+    /instagram/i,
+    'snooze',
+    120,
+  ],
+  ['one', 'es', 'Borra los avisos que me ha mandado LinkedIn', /linkedin/i, 'clear'],
+  ['one', 'fr', "Repousse d'une heure ce qui vient de WhatsApp", /whatsapp/i, 'snooze', 60],
+  ['one', 'it', 'Niente notifiche da Slack per 25 minuti', /slack/i, 'snooze', 25],
+  ['one', 'pt', 'Segura as notificações do Telegram por meia hora', /telegram/i, 'snooze', 30],
+  ['one', 'pl', 'Odłóż powiadomienia ze Slacka na 20 minut', /slack/i, 'snooze', 20],
+  ['one', 'ja', 'Instagramの通知を1時間ミュートして', /instagram/i, 'snooze', 60],
+  ['one', 'tr', 'WhatsApp bildirimlerini 45 dakika sustur', /whatsapp/i, 'snooze', 45],
+  ['one', 'nl', 'Even geen meldingen van Gmail, een uur lang', /gmail/i, 'snooze', 60],
+  ['all', 'en', 'Push all of my notifications back by 90 minutes', null, 'snooze', 90],
+  ['all', 'fr', 'Efface toutes les notifications en attente', null, 'clear'],
+  ['all', 'es', 'No quiero ninguna notificación durante 30 minutos', null, 'snooze', 30],
+  ['all', 'de', 'Verschieb alle Benachrichtigungen um zwei Stunden', null, 'snooze', 120],
+  ['all', 'it', 'Cancella tutte le notifiche', null, 'clear'],
+];
+
 /** What a call is for: one app or person, all of them, the question which, or no such call. */
 type Whose = 'one' | 'all' | 'asked' | 'none';
 const whose = (a: Args): Whose => {
@@ -137,48 +155,81 @@ const whose = (a: Args): Whose => {
   return from === ASK_WHICH ? 'asked' : from ? 'one' : 'all';
 };
 
-const TRIALS: Record<string, (q: string) => string> = {
-  v1: scopePrompt,
-  v2: (q) => `Request: ${JSON.stringify(q)}
-Does the request name one app, one person or one chat whose notifications it is about?
-A: yes, it names one
-B: no, it names none: it is about notifications in general
-C: it is not clear
-The letter:`,
-  v3: (q) => `Request: ${JSON.stringify(q)}
-Which notifications is it about?
-A: notifications in general, whatever app they come from
-B: only the notifications of an app, a person or a chat that the request names
-C: neither
-The letter:`,
+type Row = {
+  id: string;
+  held: boolean;
+  group: Group;
+  lang: Lang;
+  q: string;
+  /** As the argument pass wrote the call, and as it went on. */
+  before: Whose;
+  after: Whose;
+  /** The app named is the call's app (before, after). */
+  keptBefore: boolean;
+  kept: boolean;
+  /** Clear or snooze, as asked. */
+  op: boolean;
+  minutes: boolean;
+  how: string;
+  passes: number;
+  first: Args;
+  args: Args;
+  error?: string;
 };
-const trials: string[] = [];
+
+const count = (rs: Row[], f: (r: Row) => boolean) => rs.filter(f).length;
+
+/** One group's numbers, as the score line says them. */
+function part(rows: Row[]): string {
+  const one = rows.filter((r) => r.group === 'one');
+  const all = rows.filter((r) => r.group === 'all');
+  const passes = (rs: Row[]) =>
+    rs.length ? (rs.reduce((s, r) => s + r.passes, 0) / rs.length).toFixed(2) : '0';
+  return (
+    `one app came out as all ${count(one, (r) => r.before === 'all')} of ${one.length} before, ` +
+    `${count(one, (r) => r.after === 'all')} of ${one.length} after; ` +
+    `app kept ${frac(
+      count(one, (r) => r.keptBefore),
+      one.length,
+    )} before, ` +
+    `${frac(
+      count(one, (r) => r.kept),
+      one.length,
+    )} after ` +
+    `(asked which ${count(one, (r) => r.after === 'asked')}, ` +
+    `another name ${count(one, (r) => r.after === 'one' && !r.kept)}, ` +
+    `no clear or snooze ${count(one, (r) => r.after === 'none')}); ` +
+    `all stayed all ${frac(
+      count(all, (r) => r.after === 'all'),
+      all.length,
+    )} ` +
+    `(asked which ${count(all, (r) => r.after === 'asked')}, ` +
+    `narrowed to a name ${count(all, (r) => r.after === 'one')}, ` +
+    `no clear or snooze ${count(all, (r) => r.after === 'none')}); ` +
+    `clear or snooze as asked ${frac(
+      count(rows, (r) => r.op),
+      rows.length,
+    )}; ` +
+    `minutes right ${frac(
+      count(rows, (r) => r.minutes),
+      rows.length,
+    )}; ` +
+    `passes a case: one ${passes(one)}, all ${passes(all)}`
+  );
+}
 
 test('snooze', async () => {
   const rp = new Replay();
   const now = new Date(2026, 10, 28, 10, 0);
-  const rows: {
-    id: string;
-    group: Group;
-    lang: Lang;
-    q: string;
-    /** As the argument pass wrote the call, and as it went on. */
-    before: Whose;
-    after: Whose;
-    keptBefore: boolean;
-    kept: boolean;
-    minutes: boolean;
-    how: string;
-    passes: number;
-    first: Args;
-    args: Args;
-    error?: string;
-  }[] = [];
-  let i = 0;
-  for (const [group, lang, q, app, act, minutes] of CASES) {
-    const n = i++;
+  const rows: Row[] = [];
+  const cases = [
+    ...CASES.map((c, n) => ({ c, id: `${c[0]}-${c[1]}-${n}`, held: false })),
+    ...HELD.map((c, n) => ({ c, id: `held-${c[0]}-${c[1]}-${n}`, held: true })),
+  ];
+  for (const { c, id: base, held } of cases) {
+    const [group, lang, q, app, act, minutes] = c;
     for (let rep = 0; rep < REPEATS; rep++) {
-      const id = `${group}-${lang}-${n}-r${rep}`;
+      const id = REPEATS > 1 ? `${base}-r${rep}` : base;
       const model = rp.ask(id);
       let how: ScopeNote | '' = '';
       let first: Args | undefined;
@@ -191,22 +242,12 @@ test('snooze', async () => {
           first = before;
         },
       }).catch(() => null);
-      const passes = rp.calls(id);
-      // TRIAL (to be removed): the readings asked of every case, whatever the step did.
-      const tr: string[] = [];
-      for (const [k, p] of Object.entries(TRIALS))
-        tr.push(`${k}=${(await model(p(q), SCOPE_SYSTEM, SCOPE_TOKENS)).trim().slice(0, 4)}`);
-      tr.push(
-        `name=${(await model(namePrompt(q, candidates(q, PHONE)), NAME_SYSTEM, NAME_TOKENS)).trim().slice(0, 30)}`,
-        `bare=${(await model(namePrompt(q, []), NAME_SYSTEM, NAME_TOKENS)).trim().slice(0, 30)}`,
-      );
-      trials.push(`trial ${id}: ${tr.join(' ')}`);
       const args = g?.tool === 'missed' && !g.error ? g.args : {};
       const was = first ?? args;
-      const named = (a: Args) =>
-        !!app && whose(a) === 'one' && a.do === act && app.test(String(a.from));
+      const named = (a: Args) => !!app && whose(a) === 'one' && app.test(String(a.from));
       rows.push({
         id,
+        held,
         group,
         lang,
         q,
@@ -214,57 +255,36 @@ test('snooze', async () => {
         after: whose(args),
         keptBefore: named(was),
         kept: named(args),
+        op: args.do === act,
         minutes: minutes === undefined || args.minutes === minutes,
         how,
-        passes,
+        passes: rp.calls(id),
         first: was,
         args: g?.args ?? {},
         ...(g?.error || g?.tool !== 'missed' ? { error: g?.error ?? `tool ${g?.tool}` } : {}),
       });
     }
   }
-  const one = rows.filter((r) => r.group === 'one');
-  const all = rows.filter((r) => r.group === 'all');
-  const count = (rs: typeof rows, f: (r: (typeof rows)[number]) => boolean) => rs.filter(f).length;
-  const byLang = (rs: typeof rows, f: (r: (typeof rows)[number]) => boolean) =>
+  const own = rows.filter((r) => !r.held);
+  const heldBack = rows.filter((r) => r.held);
+  const byLang = (rs: Row[], f: (r: Row) => boolean) =>
     [...new Set(rs.map((r) => r.lang))]
       .map(
         (l) => `${l} ${count(rs, (r) => r.lang === l && f(r))}/${count(rs, (r) => r.lang === l)}`,
       )
       .join(', ');
-  const passes = (rs: typeof rows) =>
-    rs.length ? (rs.reduce((s, r) => s + r.passes, 0) / rs.length).toFixed(2) : '0';
+  const ones = rows.filter((r) => r.group === 'one');
+  const alls = rows.filter((r) => r.group === 'all');
   rp.finish(() => ({
-    line:
-      `snooze: one app came out as all ${count(one, (r) => r.before === 'all')} of ${one.length} before, ` +
-      `${count(one, (r) => r.after === 'all')} of ${one.length} after; ` +
-      `app kept ${frac(
-        count(one, (r) => r.keptBefore),
-        one.length,
-      )} before, ` +
-      `${frac(
-        count(one, (r) => r.kept),
-        one.length,
-      )} after ` +
-      `(asked which ${count(one, (r) => r.after === 'asked')}, another name ${count(one, (r) => r.after === 'one' && !r.kept)}, ` +
-      `no call ${count(one, (r) => r.after === 'none')}); ` +
-      `all stayed all ${frac(
-        count(all, (r) => r.after === 'all'),
-        all.length,
-      )} ` +
-      `(asked which ${count(all, (r) => r.after === 'asked')}, narrowed to a name ${count(all, (r) => r.after === 'one')}, ` +
-      `no call ${count(all, (r) => r.after === 'none')}); ` +
-      `minutes right ${frac(
-        count(rows, (r) => r.minutes),
-        rows.length,
-      )}; ` +
-      `passes a case: one ${passes(one)}, all ${passes(all)}`,
+    line: `snooze: ${part(own)}. Held back: ${part(heldBack)}`,
     result: {
       wrong: rows.filter((r) => (r.group === 'one' ? !r.kept : r.after !== 'all')),
       log: [
-        ...trials,
-        `by language, app kept: ${byLang(one, (r) => r.kept)}`,
-        `by language, all stayed all: ${byLang(all, (r) => r.after === 'all')}`,
+        `by language, app kept: ${byLang(ones, (r) => r.kept)}`,
+        `by language, all stayed all: ${byLang(alls, (r) => r.after === 'all')}`,
+        `how the app was settled: ${[...new Set(rows.map((r) => r.how))]
+          .map((h) => `${h || 'not a clear or snooze'} ${count(rows, (r) => r.how === h)}`)
+          .join('; ')}`,
         ...rows.map(
           (r) =>
             `case ${r.id}: ${r.before} > ${r.after}${r.how ? ` (${r.how})` : ''} ` +

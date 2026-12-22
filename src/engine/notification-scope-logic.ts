@@ -10,10 +10,15 @@
  *   opening an app, phone-controls-logic.ts matchApp), or as the request writes it, or NONE;
  * - one letter, from the request alone (nothing of the other readings is shown): one app's or
  *   person's, all of them, or something else.
- * A name that is one of the phone's stands. A name the request writes that is none of them stands
- * when the letter says one. All of them stands only when the first says NONE and the letter says
- * all; it then waits on its own card (approval-logic.ts `everything`). Anything else (unsure, at
- * odds, a name from nowhere) asks which app: never the wider call.
+ * A name the request writes stands: one of the phone's, or an app that is not on it (the reply
+ * then says none is waiting from it). One of the phone's that the request does not write stands
+ * when the letter says one. All of them stands only when no name is read, the letter says all and
+ * code finds none of the phone's names in the request either; it then waits on its own card
+ * (approval-logic.ts `everything`). Anything else (unsure, at odds, a name from nowhere) asks
+ * which app: never the wider call.
+ * Tried (snooze bench, 22 Dec, 35 requests in ten languages): the letter alone said "all" for 15
+ * of 23 requests that named an app, in three wordings, so it never decides for all by itself; the
+ * name with the list was right for 22 of 23, and NONE for 11 of 12 that named none.
  *
  * Settled by code, with no pass: the app written where "what to find" goes (a clear or snooze
  * finds nothing) is the app; a clear for a length of time is a snooze (a clear has no length).
@@ -121,11 +126,26 @@ const MAX_WAITING = 10;
 const MAX_MEANT = 6;
 /** A word of the request this short is not tried as the start of an app's name. */
 const MIN_PART = 4;
+/** An ending a language puts on a name is at most this long. */
+const MAX_ENDING = 3;
+
+/** A name with an ending the language puts on it ("z Messengera"): a word starts with the label. */
+const withEnding = (words: string[], label: string) => {
+  const l = plainName(label);
+  return (
+    l.length >= MIN_PART &&
+    words.some((w) => w.startsWith(l) && w.length > l.length && w.length - l.length <= MAX_ENDING)
+  );
+};
+
+/** The request writes [name] whole, or as a word with a short ending. */
+export const evident = (question: string, name: string) =>
+  writtenIn(question, name) || withEnding(spaced(question).trim().split(' '), name);
 
 /**
  * The installed apps the request could mean: each run of up to three of its words is looked up
  * as an app's name the way a request to open an app is (exact, then the start of a label, then
- * inside one), and a label is also taken when the request writes it whole.
+ * inside one); a label is also taken when the request writes it whole, or with a short ending.
  */
 export function appsMeant(question: string, installed: string[]): string[] {
   const apps: LaunchableApp[] = installed.map((label) => ({ label, pkg: label }));
@@ -139,6 +159,7 @@ export function appsMeant(question: string, installed: string[]): string[] {
       const hit = matchApp(part, apps);
       if (hit) out.add(hit.label);
     }
+  for (const label of installed) if (withEnding(words, label)) out.add(label);
   return [...out].slice(0, MAX_MEANT);
 }
 
@@ -241,10 +262,12 @@ export async function settledNotifications(
   // A clear has no length of time: with one, the request is to put them off for that long.
   const args: Record<string, unknown> =
     call.do === 'clear' && typeof call.minutes === 'number' ? { ...call, do: 'snooze' } : call;
+  const about = text(args.about);
   const done = (how: ScopeNote, from?: string) => {
     note?.(how, call);
-    const { from: _from, ...rest } = args;
-    return from ? { ...rest, from } : rest;
+    const { from: _from, about: _about, ...rest } = args;
+    // What to find means nothing to a clear or snooze: it goes when the app is known.
+    return from ? { ...rest, from } : { ...rest, ...(about ? { about } : {}) };
   };
   const read = (prompt: string, system: string, tokens: number) =>
     ask(prompt, system, tokens).catch(() => '');
@@ -265,19 +288,34 @@ export async function settledNotifications(
       : done('named by the fill', given);
   }
   // The app written as what to find: the one name of the phone's it holds.
-  const about = text(args.about);
   const inAbout = about ? names.filter((n) => writtenIn(about, n) || listed(about, [n])) : [];
   if (inAbout.length === 1) return done('name found where "what to find" goes', inAbout[0]);
+  // The names of the phone's that code finds in the request's own words: any of them, and those
+  // that have notifications waiting (written whole, or with a short ending).
+  const seen = unique([
+    ...names.filter((n) => evident(question, n)),
+    ...appsMeant(question, [...phone.waiting, ...phone.installed]),
+  ]);
+  const waitingSeen = [...phone.waiting, ...phone.people].some((n) => evident(question, n));
   const name = await readName();
   if (!name) return done('asked which: no usable name', ASK_WHICH);
-  if (name !== 'none' && name.listed) return done('name asked again', name.name);
+  // A name the request writes: one of the phone's, or an app that is not on it (never all).
+  if (name !== 'none' && (!name.listed || seen.includes(name.name)))
+    return done('name asked again', name.name);
   const scope = parseScope(await read(scopePrompt(question), SCOPE_SYSTEM, SCOPE_TOKENS));
   if (!scope || scope === 'other') return done('asked which: unsure', ASK_WHICH);
-  if (name === 'none')
-    return scope === 'all'
-      ? done('all, read twice')
+  // One of the phone's that the request does not write (another word for it, or a guess from the
+  // list): it stands only when the letter says the request is about one.
+  if (name !== 'none')
+    return scope === 'one'
+      ? done('name asked again', name.name)
       : done('asked which: readings at odds', ASK_WHICH);
-  return scope === 'one'
-    ? done('name asked again', name.name)
+  // No name read. All of them stands when the letter says so and the request writes the name of
+  // nothing that has notifications waiting.
+  if (scope === 'all')
+    return waitingSeen ? done('asked which: readings at odds', ASK_WHICH) : done('all, read twice');
+  // The letter says one: the one name of the phone's that code finds, or the person is asked.
+  return seen.length === 1
+    ? done('name asked again', seen[0])
     : done('asked which: readings at odds', ASK_WHICH);
 }

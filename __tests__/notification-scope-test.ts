@@ -233,11 +233,42 @@ describe('whose notifications, settled', () => {
     const r = await settle('微信的先别响', { do: 'snooze' }, { name: '微信' });
     expect(r.out).toEqual({ do: 'snooze', from: '微信' });
   });
-  it('an app that is not on the phone is the app when the letter says one, never all', async () => {
-    const one = await settle('no zebra pings', { do: 'clear' }, { name: 'Zebra', scope: 'A' });
-    expect(one.out).toEqual({ do: 'clear', from: 'Zebra' });
-    const odds = await settle('no zebra pings', { do: 'clear' }, { name: 'Zebra', scope: 'B' });
-    expect(odds).toMatchObject({ out: { from: ASK_WHICH }, how: 'asked which: readings at odds' });
+  it('an app that is not on the phone stays the app, with no letter asked: never all', async () => {
+    const one = await settle('no zebra pings', { do: 'clear' }, { name: 'Zebra', scope: 'B' });
+    expect(one).toMatchObject({ out: { do: 'clear', from: 'Zebra' }, asked: ['name'] });
+  });
+  it("one of the phone's that the request does not write needs the letter to say one", async () => {
+    // Another word for the app, or a guess from the list.
+    const q = 'no letters from the mail thing for a while';
+    const one = await settle(q, { do: 'snooze' }, { name: 'Postbox', scope: 'A' });
+    expect(one).toMatchObject({ out: { from: 'Postbox' }, asked: ['name', 'scope'] });
+    for (const scope of ['B', 'C', '']) {
+      const r = await settle(q, { do: 'snooze' }, { name: 'Postbox', scope });
+      expect([scope, r.out.from]).toEqual([scope, ASK_WHICH]);
+    }
+  });
+  it('no name read beside "all" is all only when nothing waiting is written in the request', async () => {
+    const o = { name: 'NONE', scope: 'B' };
+    expect((await settle('no chatter pings', { do: 'snooze' }, o)).out.from).toBe(ASK_WHICH);
+    expect((await settle('nothing Ines sends', { do: 'snooze' }, o)).out.from).toBe(ASK_WHICH);
+    // With an ending a language puts on a name.
+    expect((await settle('bez powiadomień z Chattera', { do: 'snooze' }, o)).out.from).toBe(
+      ASK_WHICH,
+    );
+    // An installed app with nothing waiting does not stand in the way.
+    const all = await settle('quiet on my kartenwelt phone', { do: 'snooze' }, o);
+    expect(all.how).toBe('all, read twice');
+    expect('from' in all.out).toBe(false);
+  });
+  it('no name read beside "one": the one name code finds, else asked', async () => {
+    const o = { name: 'NONE', scope: 'A' };
+    expect((await settle('wycisz Kartenweltu na chwilę', { do: 'snooze' }, o)).out.from).toBe(
+      'Kartenwelt',
+    );
+    expect((await settle('no zebra pings', { do: 'snooze' }, o)).out.from).toBe(ASK_WHICH);
+    expect((await settle('chatter and postbox both', { do: 'snooze' }, o)).out.from).toBe(
+      ASK_WHICH,
+    );
   });
   it('unsure asks which app', async () => {
     for (const o of [
@@ -247,7 +278,6 @@ describe('whose notifications, settled', () => {
       { name: 'NONE', scope: 'C' },
       { name: 'NONE', scope: 'A' },
       { name: 'NONE', scope: 'maybe' },
-      { name: 'Zebra', scope: 'C' },
     ]) {
       const r = await settle('no zebra pings', { do: 'snooze' }, o);
       expect([o, r.out.from]).toEqual([o, ASK_WHICH]);
