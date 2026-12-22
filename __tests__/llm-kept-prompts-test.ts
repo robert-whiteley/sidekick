@@ -3,7 +3,7 @@
  * each load, after the chat's, so the first question doesn't wait ~30 s for them on a phone
  * (Pixel 5, 1.0.3: 30.8–34.7 s in [decide] for the first one or two questions).
  */
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 const mockNative = {
   llmIsLoaded: jest.fn(() => true),
@@ -547,6 +547,13 @@ describe('after an app update: the sorter prompt of the version before sorts unt
     expect(native.llmKeepAtStart).not.toHaveBeenCalled();
     await jest.advanceTimersByTimeAsync(llm.QUIET_MS - 5000);
     expect(prepared()).not.toContain('SORTER v2');
+    // Nor with the app put away (Android may freeze it midway through the read).
+    const state = Object.getOwnPropertyDescriptor(AppState, 'currentState');
+    Object.defineProperty(AppState, 'currentState', { value: 'background', configurable: true });
+    await jest.advanceTimersByTimeAsync(20_000);
+    expect(prepared()).not.toContain('SORTER v2');
+    if (state) Object.defineProperty(AppState, 'currentState', state);
+    else Object.defineProperty(AppState, 'currentState', { value: 'active', configurable: true });
     await jest.advanceTimersByTimeAsync(10_000);
     await settle();
     expect(prepared().slice(3)).toEqual(['SORTER v2', 'SORTER v2', 'LOOK']);

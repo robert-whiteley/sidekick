@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
 import {
@@ -200,7 +200,10 @@ function chooseStandIn(sorter: string): string | null {
   }
 }
 
-/** Resolves once no question has reached the model for [QUIET_MS] and none is being answered. */
+/**
+ * Resolves once no question has reached the model for [QUIET_MS], none is being answered and
+ * the app is open (false: the model was unloaded or loaded again meanwhile).
+ */
 async function quiet(load: number): Promise<boolean> {
   // From now at the earliest: an app just opened has asked nothing yet, and is opened to ask.
   const from = Date.now();
@@ -208,7 +211,10 @@ async function quiet(load: number): Promise<boolean> {
     await readTurn();
     if (load !== loads || !loaded) return false;
     const left = Math.max(lastAskedAt, from) + QUIET_MS - Date.now();
-    if (left <= 0 && !foreground.busy && !asking.busy) return true;
+    // Not with the app put away: Android may freeze it there, and a read frozen midway holds
+    // the model until the person is back, in front of their next question.
+    const away = AppState.currentState === 'background';
+    if (left <= 0 && !away && !foreground.busy && !asking.busy) return true;
     await new Promise((r) => setTimeout(r, Math.max(1000, left)));
   }
 }
