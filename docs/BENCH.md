@@ -67,7 +67,11 @@ Looked at and left as they are:
 The decide bench reads the same prompts and takes the same passes as on main (local, same
 replies: 262/297, 4,386 passes, with a card waiting 27/31 before and after).
 
-FIRST_ASK_RESULTS
+Workflow runs on the runner: main `ce088ad` (run 51133904254, decide) against the branch merged
+with it at `e3e2ef2` (run 51140375154). No prompt and no pass of the benches changes, and the
+decide run is the same case for case: 262/297 (held out 48/59), care words 52/56, warn look 5/9,
+round 9 25/31, with a card waiting 27/31, 4,432 passes on 1,713 cases (2.59 a case) on both.
+Fill 539/601, multi 45/53, expect 155/183 (held out 27/31), sheet 18/20.
 
 ## Blind round 14 Dec, eleventh pass, 22 Dec 2026 (branch fix/blind-round10)
 
