@@ -5359,3 +5359,67 @@ here, and that gate is being fixed apart.
 Not measured: anything on a phone (docs/retest/feat-current-events.md), and the time the page's
 requests add on a mobile connection (up to five Wikimedia requests, the largest a season page's
 HTML, about 40 KB compressed).
+
+## Latest results from this year's Wikipedia page, third pass (22 Dec 2026, branch feat/current-events, PR 638)
+
+The bar for this pass: no wrong answer that main does not give.
+
+What changed (`src/web/current-logic.ts`, `lookup.ts currentPage`):
+
+- **The page must mention what is asked** (`pageMentions`, `askedNames`). Of the names the question
+  writes (its capitalised words, a sentence's first aside) that the title does not hold, two thirds
+  must be in the page's text; else the page is dropped. In the second pass a year's list ("2026 in
+  public domain") was quoted for a question about one author's novel, and the answer read its
+  silence as "no" (the one FreshQA answer wrong on the branch and not on main).
+- **The prompt** says, with a current page among the sources, that a source not mentioning what is
+  asked is not a no.
+- **A section is named by its whole heading** (every word of it that is not the title's), no longer
+  by half of it: one shared word of a longer heading had cut the opening to its first lines. With
+  no section named the opening has its full share again, which answered the Tour de France.
+
+Tried in this pass and taken out (commit 0dbd5a1, then 823c42c):
+
+- A section named by two or more words of its tables' header cells and captions. It quoted the
+  right table for a season's race results in the unit fixtures, but in the bench it quoted a table
+  of cities for a FreshQA question about countries and the answer named a city (one new wrong
+  answer; FreshQA 19/5/13).
+- A figure beside a shared word added to the one more title search ("Formula 1"): the search then
+  found nothing, and the Formula One page found before was lost.
+
+### Lookup, Online on (correct / wrong / not sure), runs of the same hour
+
+The runners come in two kinds, told apart by the Online-off row (11/11/79 or 11/8/82); main and
+branch are compared within a kind.
+
+| runner kind  | build          | all (101)                   | FreshQA (37)              | recent (10) | current (own, outside all) |
+| ------------ | -------------- | --------------------------- | ------------------------- | ----------- | -------------------------- |
+| off 11/11/79 | main           | 38/15/48, 39/14/48          | 20/4/13, 20/4/13          | 5/1/4 twice |                            |
+| off 11/11/79 | branch 823c42c | 41/14/46, 40/15/46          | 21/4/12, 20/4/13          | 5/1/4 twice | 9/0/13 of 22, twice        |
+| off 11/8/82  | main           | 33/15/53 (earlier 33/17/51) | 16/6/15 (earlier 15/8/14) | 3/1/6       |                            |
+| off 11/8/82  | branch 823c42c | 36/15/50                    | 17/6/14                   | 4/1/5       | 9/0/11 of 20               |
+
+- FreshQA's wrong answers on the branch are now the same four questions as on main in both fast
+  runs; the public-domain question is "not sure" again, with no current page among its sources.
+- The current set: right in every run are the Japanese election, the Mars rovers, the NBA, Chile's
+  election, the Ashes (five of the first ten, none wrong), and of the cases added in the second
+  pass the Premier League, the US Senate, Brazil's election and the Tour de France. Still "not
+  sure": the closing Grand Prix and its German twin (the title spells "One"), the Champions League
+  round and the World Cup final (right page, the outcome not in the part quoted), the men's Grand
+  Slam, Ligue 1 and the other leagues asked in their own language.
+- The acceptance set for this pass was: wrong answers no more than main's and right answers no
+  fewer, in `all` and FreshQA on runners of one kind (met in every run above), and six of the
+  first ten current cases right with none wrong (five right, none wrong: not met).
+
+### The other benches (commit 0dbd5a1; the later commit only takes code out of the current page)
+
+| bench  | main (22 Dec)            | branch                  |
+| ------ | ------------------------ | ----------------------- |
+| decide | ~259/297, held out 48/59 | 261/297, held out 48/59 |
+| fill   | ~527-529/599             | 537/601 (540 first try) |
+| multi  | ~44-45/53                | 46/53                   |
+| expect | ~152-154/183             | 152/183                 |
+| sheet  | 18/20                    | 18/20                   |
+
+The decide score job failed on its latency gate (median first output 1.32 s on a Xeon 8573C, 29%
+over the 1.02 s baseline, limit 25%); the sorter is unchanged here and the gate is being fixed
+apart.

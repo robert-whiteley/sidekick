@@ -56,3 +56,10 @@ and the lookup bench's `current` set cover it.
     English Wikipedia's page is titled "Formula One World Championship", so the season page may not
     be found; pass if the answer comes from dated news instead and says its date, or says the
     search did not find it. Note which.
+13. **[DEVICE: a Pixel, Online on]** Ask about one named book, person or band and a thing that
+    happened to it this year, where a year's list page exists but would not name it (for example
+    whether a named older novel is out of copyright). Pass: the answer does not say "no" on the
+    strength of a list that leaves it out; it says the sources do not say, or answers from a page
+    that names it.
+14. **[DEVICE: a Pixel, Online on]** "Who won this year's Tour de France?". Pass: the winner, with
+    Wikipedia among the sources and the date of the source said.
