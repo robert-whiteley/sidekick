@@ -60,6 +60,36 @@ before (main 9a171d4) and after.
   times puts two days' things on one line, or writes a line that says a day has nothing on, and
   the card then proposes that line.
 
+Model benches, CPU runners (run 51083261508 on eeafd59, main 9ff5018 merged in; main's column is
+run 51071387440 on 4ecc2b8, one merge earlier, which did not touch these prompts):
+
+| Bench  | main (4ecc2b8)                         | this branch (eeafd59)                  |
+| ------ | -------------------------------------- | -------------------------------------- |
+| decide | 262/297 (tune 213/238, held out 49/59) | 259/297 (tune 210/238, held out 49/59) |
+| fill   | 537/601 (532 first try)                | 539/601 (537 first try)                |
+| multi  | 45/53                                  | 47/53                                  |
+| expect | 155/183 (held out 27/31)               | 155/183 (held out 27/31)               |
+| sheet  | 18/20                                  | 18/20                                  |
+
+Care words 54/56 (main 50/56 in that run). Own cases, scored apart: decide "round 10" 14/18 (the
+forecast for 5 of 8 questions that name a day, the others one the need check read as none, one
+whose "cette nuit" the day reader lacks and the pick check refused, one sorted as a lookup; no
+plain question that names a day went to the weather tool, one went to translate by the sorter;
+three routes keep their tool), "round 9" 25/31 (main 24/31); fill "routes" 12/14 (the mark for 4
+of 6 requests that cannot name the place, and for none of 8 plain routes). Decide misses differ
+from main's by more than these changes reach (36 new, 33 gone, most in cases that take no changed
+pass: the sampler's draws follow the order of the prompts, which the new cases shift). Of the
+changed passes: the need check said "forecast" for six cases outside the own ones, none of them
+with a day named, so each went to the pick check as on main; one ("how many days has February
+2028", after an unrelated exchange) got its yes there and went to the weather tool.
+
+Passes on the decide bench, the same 1,695 cases: 4,642 on main (2.74 a case) and 4,648 here
+(2.74); with the 18 new cases 4,708 on 1,713 (2.75). A question answered with the forecast takes
+one pass fewer than before (no pick check after the need check); a plain answer that names a day
+takes one more (the need check). The decide latency gate failed as on main (EPYC 7763: median
+first output 2.43 s against a 1.69 s baseline, 44 % over; main 2.49 s, 47 %); the other
+processor type has no baseline.
+
 ## Blind round 14 Dec, ninth pass, 22 Dec 2026 (branch fix/blind-round8)
 
 The findings a judge left open after run 50877329403 (f-028, f-029, f-027, f-013, f-005/f-021),
