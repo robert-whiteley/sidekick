@@ -43,6 +43,7 @@ export const TURN_TOOLS = new Set([
   'name_voice',
   'receipt_rows',
   'mailbox',
+  'reading',
 ]);
 
 /**
@@ -68,6 +69,22 @@ export function keptTools(smartHome = false): ToolSpec[] {
  * docs/BENCH.md "A card answered in words").
  */
 export const CARD_STATE = 'with a card waiting for my OK';
+
+/**
+ * A draft (a message, email or event) waits in the chat for my OK: said with the request, as a
+ * card is, so a reply about it (to send it, or a new person or time for it) goes to the draft tool.
+ * With only the draft tool's line read with the request, the sorter sent such replies to message,
+ * event, move_event or translate (decide bench, 21 Dec: 2 of 7).
+ */
+export const DRAFT_STATE = 'with a draft waiting in the chat for my OK';
+
+/**
+ * Sidekick is reading a text aloud part by part (read-aloud.ts): said with the request, so a word
+ * about that reading (to stop, go on, skip or go back) goes to the reading tool. With only its line
+ * read with the request, the sorter sent such words to repeat, media, translate or an answer
+ * (decide bench, 21 Dec: 1 of 7).
+ */
+export const READING_STATE = 'while you read a text aloud to me';
 
 /**
  * The card waiting, as the card pass reads it: its words, the request that made it, and its two
@@ -309,8 +326,9 @@ const REMEMBER_LINE = 'remember: remember or forget a fact I tell you';
  * seeing or hearing the phone, with a question of what to do, was answered with a settings card
  * alone (blind round 14 Dec, f-021): it is advice, answered in words that may name the setting.
  */
-const SETTING_LINE =
-  "phone_setting: torch, volume, do not disturb, brightness, the phone's settings pages";
+const SETTING_CANNOT =
+  'snooze or clear notifications that came in, or quiet one app for a while (it only switches a setting or opens a settings page)';
+const SETTING_LINE = `phone_setting: torch, volume, do not disturb, brightness, the phone's settings pages; ${CANNOT}${SETTING_CANNOT}`;
 
 const askedCase = (message: string, chosen: string) =>
   `Message: "${message}"\nChosen: ${chosen}\n${ASKED_QUESTION}`;
@@ -845,7 +863,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
     'did or noted, people I know, and recaps.\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know) that no tool below covers, not facts that stay the same (answer), not a person’s phone number or email (that is contact_number).\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, a term I do not know) that no tool below covers, not facts that stay the same (answer), not a person’s phone number or email (that is contact_number).\n' +
         'news: the latest news or headlines, on any topic.\n' +
         PRODUCT_LINE
       : '') +
@@ -932,6 +950,7 @@ const COLD_GLOSS: Record<string, string> = {
   sun_moon: 'sunrise or sunset time at any place, the moon phase',
   trending: 'what is trending or most read now',
   alerts: 'severe-weather warnings and watches, earthquakes',
+  places: 'places and opening hours',
   run_js: 'exact work that needs code',
   remember: 'remember or forget a fact I tell you',
   translate: 'translate, interpret a conversation, or download a language pack',
@@ -955,6 +974,7 @@ const COLD_GLOSS: Record<string, string> = {
   mailbox: 'my own email inbox: read, search or draft mail',
   screen_text: "what is on my phone's screen: read it, what it shows or says, summarise this page",
   name_voice: 'say who an unnamed voice in the meeting notes is',
+  reading: 'pause, go on, skip or go back in what you are reading aloud now',
   smart_home: 'my smart home: lights, locks, heating, devices, scenes',
 };
 
@@ -1001,7 +1021,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
     'memory: about my own life from my saved memories (what I said, did or noted, people I ' +
     'know).\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know) that no tool below covers, not facts that stay the same, not a person’s phone number or email (that is contact_number).\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, a term I do not know) that no tool below covers, not facts that stay the same, not a person’s phone number or email (that is contact_number).\n' +
         'news: the latest news or headlines.\n' +
         PRODUCT_LINE
       : '') +
@@ -1232,19 +1252,23 @@ export function decidePrompt(
   // 7 Dec 2026), while the same line typed was told "with the camera on".
   const state = card
     ? CARD_STATE
-    : screen
-      ? SCREENSHOT_STATE
-      : photo
-        ? 'with a photo'
-        : file
-          ? FILE_STATE
-          : screenReadable
-            ? camera && cameraLive
-              ? SCREEN_CAMERA_STATE
-              : SCREEN_STATE
-            : camera
-              ? CAMERA_STATE
-              : '';
+    : extra.some((t) => t.name === 'draft')
+      ? DRAFT_STATE
+      : extra.some((t) => t.name === 'reading')
+        ? READING_STATE
+        : screen
+          ? SCREENSHOT_STATE
+          : photo
+            ? 'with a photo'
+            : file
+              ? FILE_STATE
+              : screenReadable
+                ? camera && cameraLive
+                  ? SCREEN_CAMERA_STATE
+                  : SCREEN_STATE
+                : camera
+                  ? CAMERA_STATE
+                  : '';
   const showView = camera && (!screenReadable || cameraLive);
   const line =
     also +

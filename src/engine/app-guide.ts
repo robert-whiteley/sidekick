@@ -400,9 +400,9 @@ export const CAN_DO: GuideAbility[] = [
   {
     says:
       'as the phone’s assistant: answer about the screen that was open or a part picked on ' +
-      'it, and read it out loud; answer or decline a call by voice when driving or walking; ' +
+      'it, and read it out loud, part by part; answer or decline a call by voice when driving or walking; ' +
       'a Sidekick keyboard that types by voice in any app; any app’s text',
-    tools: ['screen_text'],
+    tools: ['screen_text', 'reading'],
     ios: false,
   },
   {
@@ -562,8 +562,8 @@ export const CAN_DO: GuideAbility[] = [
     },
   },
   {
-    says: 'look things up online and research a topic into a report with sources, in the background (the same on Wi-Fi and mobile data; the Tasks button shows progress); trending, US weather alerts, earthquakes',
-    tools: ['research', 'trending', 'alerts'],
+    says: 'look things up online and research a topic into a report with sources, in the background (the same on Wi-Fi and mobile data; the Tasks button shows progress); trending, US weather alerts, earthquakes; places and their opening hours',
+    tools: ['research', 'trending', 'alerts', 'places'],
     needs: (s) =>
       s.online ? null : need('setting', 'Online lookup is off; it can be switched on by asking'),
   },

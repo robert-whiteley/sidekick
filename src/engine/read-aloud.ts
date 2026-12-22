@@ -76,7 +76,10 @@ export class ReadAloud {
 
   private apply(a: ReadAction) {
     const next = readStep(this.s, a, this.at());
-    if (next.status === 'playing' && (a === 'next' || a === 'back' || a === 'resume'))
+    if (
+      next.status === 'playing' &&
+      (a === 'next' || a === 'back' || a === 'again' || a === 'resume')
+    )
       return this.play(next.index);
     if (next.status !== 'playing') this.cut();
     this.s = next;
@@ -87,6 +90,7 @@ export class ReadAloud {
   resume = () => this.apply('resume');
   next = () => this.apply('next');
   back = () => this.apply('back');
+  again = () => this.apply('again');
   stop = () => this.apply('stop');
 
   private emit() {

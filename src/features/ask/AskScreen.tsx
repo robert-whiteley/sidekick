@@ -161,6 +161,7 @@ import {
   forgetUnagreedVoices,
   ingestJournal,
   learnOwnerVoice,
+  saveShownPicture,
   syncOwnerVoice,
 } from '@/memory/store';
 import { loadChatHistory } from './chat-history';
@@ -286,6 +287,7 @@ import { watchCalls } from '@/engine/call-voice';
 import type { Box } from './screen-crop-logic';
 import { NO_WORDS, screenWords, setScreenNow } from '@/engine/screen-read';
 import { ReadAloud } from '@/engine/read-aloud';
+import { pauseReading, setReading as setReadingControl } from '@/engine/reading-now';
 import type { ReadState } from '@/engine/read-aloud-logic';
 import { ReadAloudBar } from './ReadAloudBar';
 import { DARK, LIGHT, OFF_RECORD } from './theme';
@@ -594,9 +596,17 @@ export function AskScreen({
     );
     reader.current = r;
     r.subscribe(setReading);
+    // Spoken or typed "pause", "next part", "go back" reach it through the reading tool.
+    setReadingControl(r);
     r.start();
   };
-  useEffect(() => () => reader.current?.stop(), []);
+  useEffect(
+    () => () => {
+      reader.current?.stop();
+      setReadingControl(null);
+    },
+    [],
+  );
   /** A spoken answer is still being said: background passes are held until the voice is idle. */
   const awaitingVoiceRef = useRef(false);
   const busyRef = useRef(true);
@@ -821,6 +831,7 @@ export function AskScreen({
     text: string;
     leadWords?: number;
     lastVoiceAt?: number | null;
+    readyAt?: number | null;
   }>({
     startedAt: 0,
     firstWordAt: null,
@@ -850,6 +861,7 @@ export function AskScreen({
                 firstWordAt: null,
                 lastWordAt: null,
                 text: '',
+                readyAt: heardRef.current.readyAt ?? null,
               };
               SidekickNative.pttStart();
               pttOnRef.current = true;
@@ -859,6 +871,10 @@ export function AskScreen({
         // Real sound came in the watched stretch: the microphone is trusted from now on.
         if (openedMs >= ENTRY_SILENT_CHECK_MS && watch.levels.length >= ENTRY_SILENT_READINGS)
           watch.checked = true;
+        // Speech-to-text is let go after a quiet while and loads again with the listening: the
+        // give-up time counts from when it can hear (entry-listen-logic.ts).
+        if (heardRef.current.readyAt === null && SidekickNative.speechAsrReady?.() !== false)
+          heardRef.current = { ...heardRef.current, readyAt: Date.now() };
         const step = entryListenStep({ heard: heardRef.current, now: Date.now(), engaged: false });
         if (step === 'wait') return;
         console.log(`[listen] entry listening end: ${step}`);
@@ -1482,7 +1498,14 @@ export function AskScreen({
     entryListenRef.current = trigger === 'assist-entry';
     dictationRef.current = dictate ? startDictation(questionRef.current) : null;
     const seq = ++holdSeqRef.current;
-    heardRef.current = { startedAt: Date.now(), firstWordAt: null, lastWordAt: null, text: '' };
+    heardRef.current = {
+      startedAt: Date.now(),
+      firstWordAt: null,
+      lastWordAt: null,
+      text: '',
+      // An entry's listening: not ready until speech-to-text says it is in memory.
+      ...(trigger === 'assist-entry' ? { readyAt: null } : {}),
+    };
     setHolding(true);
     const hint = dictate
       ? free
@@ -1521,6 +1544,8 @@ export function AskScreen({
     };
     haptic('listen');
     listenCue('start');
+    // A reading in parts pauses (it can go on, or be told "next" by voice), not ends.
+    pauseReading();
     speaker.current?.stop();
     setSpeakingId(null);
     markAsk();
@@ -2437,6 +2462,8 @@ export function AskScreen({
       },
     ]);
     setPhase('thinking');
+    // A question while a screen is read in parts pauses it where it was (reading-now.ts).
+    pauseReading();
     speaker.current?.stop();
     const hf = handsFreeOn();
     const speak = shouldSpeak({
@@ -2947,8 +2974,12 @@ export function AskScreen({
       // credit, under the answer once it is there (web/lead-picture.ts; Online and the setting on).
       if (!stopped && !r.quiet && !r.picture && r.web?.length) {
         const web = r.web;
+        const momentId = r.momentId;
         void leadPictureFor(web).then((leadPicture) => {
-          if (leadPicture) setMessages((m) => patchMessage(m, replyId, { leadPicture }));
+          if (!leadPicture) return;
+          setMessages((m) => patchMessage(m, replyId, { leadPicture }));
+          // Kept with the saved reply, so the chat draws it again after a restart.
+          if (momentId != null) void saveShownPicture(momentId, leadPicture).catch(() => {});
         });
       }
       // iPhone: the model chose the camera (look) and there is no live camera to look through
@@ -3426,7 +3457,9 @@ export function AskScreen({
           );
           return;
         }
-        setScreen(grab);
+        // Sidekick's own screen was under the key: the question is asked alone.
+        if (grab.own) console.log('[entry] the screen is the app itself: not attached');
+        else setScreen(grab);
       }
       // Opened from outside, nobody pressed the mic: a tentative listening (see entryListenRef).
       // The microphone opens once the app is in front: opened while it was still coming forward,

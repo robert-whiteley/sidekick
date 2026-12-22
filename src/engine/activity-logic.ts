@@ -123,6 +123,7 @@ export const RECORDED_ELSEWHERE: Record<string, string> = {
 /** Action tools that are not recorded, and why (they change nothing outside the chat screen). */
 export const NOT_RECORDED: Record<string, string> = {
   repeat: 'says the last answer again',
+  reading: 'moves the reading aloud the chat is doing, shown in its bar',
   new_chat: 'clears the chat on screen',
   translate: 'an answer',
   interpreter: 'the interpreter screen’s own control',

@@ -3,6 +3,7 @@ import { getNetworkStateAsync } from 'expo-network';
 import { askLlmAside, askLlmSide, cancelLlm, ensureLlm, undoLastTurn } from '@/engine/llm';
 import { isDictionarySource } from '@/engine/knowledge-packs-logic';
 import { onlineAllowed } from '@/engine/online-access';
+import { premiseNote, type Premise } from '@/engine/premise-logic';
 import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
 import {
@@ -774,6 +775,12 @@ export async function askWithLookup<T extends Asked>(
     mayLookup?: boolean;
     product?: boolean;
     sorted?: boolean;
+    /**
+     * What the question takes for granted, checked by the model (decide.ts premiseOf): asked
+     * while the search and the page reads wait on the network, and named in the answer's prompt
+     * for the answer to check against the sources (premise-logic.ts premiseNote).
+     */
+    premise?: () => Promise<Premise | null>;
   } = {},
 ): Promise<
   T & {
@@ -857,6 +864,8 @@ export async function askWithLookup<T extends Asked>(
   let newsLookup = false;
   /** That search was for the news with no topic: the headlines are what was asked for. */
   let headlinesOnly = false;
+  /** The premise check, started once the search words are written (the model is free then). */
+  let premise: Promise<Premise | null> | undefined;
   const lookup = async (words?: string): Promise<WebSource[]> => {
     const reachable = deps.enabled() && (await deps.online());
     if (!reachable && !local) {
@@ -877,6 +886,9 @@ export async function askWithLookup<T extends Asked>(
           .writeQuery(question, names, previous, ...(deps.packs?.hasDictionary() ? [true] : []))
           .catch(() => null);
     if (!words) wordsByModel = !!fromModel;
+    // The model is free while the search and the page reads wait on the network: the premise
+    // check runs then, not in front of the answer.
+    premise ??= opts.premise?.().catch(() => null);
     const q =
       fromModel?.query ??
       (follows && previous
@@ -951,10 +963,13 @@ export async function askWithLookup<T extends Asked>(
   let shown = withEarlier(web);
   // Three different things to tell the model: what was found, that the search found nothing, or
   // that no search could run. Only the last may be answered as "could not get online".
+  // What the question takes for granted, to check against the sources (premise-logic.ts).
+  const checked = premise ? await premise : null;
+  if (premise) console.log(`[lookup] premise ${checked?.verdict ?? 'none'}`);
   // A current page, or only old news: the answer says when its information is from.
   const part = (sources: WebSource[], again: boolean) =>
     sources.length
-      ? `${webContext(sources, deps.now(), again)}${freshnessNote(sources, deps.now())}`
+      ? `${webContext(sources, deps.now(), again)}${freshnessNote(sources, deps.now())}${premiseNote(checked, true)}`
       : offline
         ? LOOKUP_OFFLINE_NOTE
         : lookupFailedNote(webQuery);

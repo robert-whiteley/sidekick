@@ -4,6 +4,7 @@
  * run through the app's handlers (draft cards, read-back and countdowns). Words the model gives
  * a handler (times, places) are read by code that computes, never to guess what was meant.
  */
+import { readingDo } from './reading-now';
 import { currentRegion } from '@/engine/region';
 import { MONTH_FIRST_COUNTRIES } from '@/integrations/date-words';
 import { Linking } from 'react-native';
@@ -12,6 +13,7 @@ import {
   contactNumber,
   moveEventTo,
   planDeleteEvents,
+  changeOpenDraft,
   planIntent,
   planTelephony,
   readCalendar,
@@ -40,6 +42,7 @@ import { cameraChangeFor, lowPowerSettingFor } from './camera-settings-logic';
 import { birthdayNamedIn, birthdayOfNamed, runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { alarmFromWords } from './alarm-words-logic';
+import { withAlarmHalf } from './clock-half-logic';
 import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
@@ -216,6 +219,11 @@ export type RouteOutcome =
       web?: WebSource[];
       /** Memory notes go in after the data, a few of them, and the model chooses (a calendar miss). */
       withMemory?: boolean;
+      /**
+       * The tool's own source could not answer (OpenStreetMap failed or holds nothing there): the
+       * question goes to the usual online lookup instead, and from there to the search window.
+       */
+      lookup?: boolean;
     }
   /**
    * A file with content still to be written (save_as with new content, or the attached file in
@@ -703,6 +711,13 @@ async function toolOutcome(
         return { kind: 'plan', plan: await runSaveAs(ask) };
       return { kind: 'make_file', ask };
     }
+    case 'reading': {
+      // The reading in parts the chat is doing now (reading-now.ts): done at once, nothing said
+      // over it; a line only when nothing is being read.
+      if (ctx.routine) return null;
+      const said = readingDo(str(a.do));
+      return said ? { kind: 'reply', text: said } : { kind: 'reply', text: '', quiet: true };
+    }
     case 'screen_text':
       return { kind: 'screen', do: str(a.do) as ScreenDo };
     case 'mailbox':
@@ -892,6 +907,8 @@ async function toolOutcome(
       });
     }
     case 'alarm': {
+      // The hour as said and am or pm apart (clock-half-logic.ts), for a call not repaired first.
+      a = withAlarmHalf(a, now);
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
       const bad = !m || +m[1] > 23 || +m[2] > 59;
       const asksNext =
@@ -978,8 +995,24 @@ async function toolOutcome(
               seconds: typeof a.seconds === 'number' ? a.seconds : undefined,
             },
       );
-    case 'draft':
+    case 'draft': {
+      // A change to the waiting draft by voice or typed: only the parts the model filled. A send
+      // filled with a new person, subject, day, time, name or place is that change first (read
+      // back for an OK), never a send to someone or at a time the card does not show (fill bench,
+      // 21 Dec: a send with a new person). Words filled with a send are not a change: the model
+      // copies the request into them.
+      const change = Object.fromEntries(
+        (['to', 'subject', 'text', 'day', 'time', 'title', 'place'] as const)
+          .map((k) => [k, str(a[k]).trim()])
+          .filter(([k, v]) => v && (a.do === 'change' || k !== 'text')),
+      );
+      if (a.do === 'change' || (a.do === 'send' && Object.keys(change).length)) {
+        if (ctx.routine) return null;
+        const plan = await changeOpenDraft(change, now, a.do === 'send');
+        if (plan) return { kind: 'plan', plan };
+      }
       return intent(a.do === 'send' ? { type: 'sendIt' } : { type: 'cancelIt' });
+    }
     case 'card': {
       // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.
       if (ctx.routine) return null;
@@ -1501,6 +1534,13 @@ async function toolOutcome(
         question,
       );
     }
+    case 'places': {
+      // OpenStreetMap (osm-places.ts); when it can't answer, the usual online lookup does.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const op = require('./osm-places') as typeof import('./osm-places');
+      const r = await op.findPlaces(a, question, now);
+      return 'lookup' in r ? { kind: 'answer', lookup: true } : live(r, question);
+    }
     case 'remember':
       // Forgetting: only after a card that says what (forget-tool.ts), never just said.
       if (a.do === 'forget') {
@@ -1770,6 +1810,10 @@ export function fillTool(
     contacts: async (n) => (await findContacts(n).catch(() => [])).length,
   });
 }
+
+/** Whether [name] is one of the phone's contacts (none when contacts cannot be read). */
+export const isContact = async (name: string): Promise<boolean> =>
+  (await findContacts(name).catch(() => [])).length > 0;
 
 /**
  * Time words the rules can't read ("over Christmas", "the fortnight before last"): the model

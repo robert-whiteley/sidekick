@@ -3,6 +3,7 @@ import {
   editedFields,
   readBackText,
   readBackWanted,
+  retimed,
 } from '@/engine/readback-logic';
 import type { Draft } from '@/integrations/types';
 
@@ -86,4 +87,56 @@ test('the model reply is read safely', () => {
   expect(confirmFromModel('{"answer":"other"}')).toBeNull();
   expect(confirmFromModel('{"answer":"append"}')).toBeNull();
   expect(confirmFromModel('nope')).toBeNull();
+});
+
+describe('retimed and a change read from the model', () => {
+  const now = new Date(2026, 11, 21, 10, 0);
+  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
+  const ev = {
+    id: 'e',
+    kind: 'event',
+    title: 'Add Test',
+    fields: { title: 'Test', start: at(25, 14), end: at(25, 15), allDay: false, location: '' },
+    integration: 'calendar',
+    status: 'draft',
+    at: 0,
+  } as Draft;
+  const text = {
+    id: 'm',
+    kind: 'message',
+    title: 'Text',
+    fields: { name: 'Sam', to: '+1', text: 'Hi', app: 'sms' },
+    integration: 'messages',
+    status: 'draft',
+    at: 0,
+  } as Draft;
+
+  it('a time alone keeps the day; a day alone keeps the time', () => {
+    expect(retimed(ev, '', '4pm', now)).toEqual({
+      start: at(25, 16),
+      end: at(25, 17),
+      allDay: false,
+    });
+    expect(retimed(ev, 'tomorrow', '', now)).toEqual({
+      start: at(22, 14),
+      end: at(22, 15),
+      allDay: false,
+    });
+    expect(retimed(ev, 'tomorrow', '9:30', now)).toMatchObject({ start: at(22, 9, 30) });
+  });
+
+  it('a message is sent at the time said; a past or unread time is null', () => {
+    expect(retimed(text, '', '6pm', now)).toEqual({ scheduledAt: at(21, 18) });
+    expect(retimed(text, 'tomorrow', '', now)).toMatchObject({ scheduledAt: expect.any(Number) });
+    expect(retimed(text, '', 'whenever', now)).toBeNull();
+    expect(retimed(text, '', '', now)).toBeNull();
+  });
+
+  it('reads a change with only the parts said', () => {
+    expect(confirmFromModel('{"answer":"change","subject":"Invoice","time":""}')).toEqual({
+      kind: 'change',
+      change: { subject: 'Invoice' },
+    });
+    expect(confirmFromModel('{"answer":"change"}')).toBeNull();
+  });
 });

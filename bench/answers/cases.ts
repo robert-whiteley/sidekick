@@ -722,7 +722,8 @@ export const CASES: BenchCase[] = [
     id: 't-lookup-explicit',
     cat: 'tool',
     q: 'Look up the opening hours of the British Museum',
-    route: 'none',
+    // A tool reads opening hours from OpenStreetMap now (ADR 19); a lookup is still right.
+    route: 'none|places',
     lookup: 'lookup',
   },
   {

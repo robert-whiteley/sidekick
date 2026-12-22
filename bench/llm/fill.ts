@@ -26,6 +26,12 @@ import { parseSandbox, wrapCode } from '@/engine/sandbox-logic';
 import { CASES } from '../answers/cases';
 import { DECIDE_CASES } from '../answers/decide-cases';
 import { frac, Replay } from './replay';
+import {
+  alarmAtOdds,
+  CLOCK_AT_ODDS,
+  secondReadingAgrees,
+  withoutClock,
+} from '@/engine/clock-half-logic';
 
 // Made-up contacts: how many match a name, as findContacts would say.
 const BENCH_CONTACTS = (n: string) =>
@@ -732,6 +738,28 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
 // Only asking whether Sidekick can do it, sorted to the feature's tool (the capability phrasings
 // the sorter still gets wrong): the argument step must answer {"help":true}, a made-up request
 // for each tool, in different words. A request to do the thing must never be answered so.
+// Places and opening hours (ADR 19), made up for this tool: scored on their own, outside the
+// counted line. `now` is Saturday 28 Nov 2026, 10:00.
+const sundayAfternoon = (v: unknown) =>
+  typeof v === 'number' && new Date(v).getDay() === 0 && new Date(v).getHours() >= 12;
+const PLACES_FILL: [string, Record<string, unknown>][] = [
+  ['Is there a chemist still open around here?', { kind: 'pharmacy' }],
+  [
+    'Is the Ashmolean Museum open on Sunday afternoon?',
+    { name: /ashmolean/i, when: sundayAfternoon },
+  ],
+  ['What time does the Co-op on Mill Road shut today?', { name: /co-?op/i }],
+  ['Where can I find a cash machine nearby?', { kind: 'atm' }],
+  ['Any petrol stations open near me right now?', { kind: 'fuel' }],
+  [
+    'Is the library in Harrogate open on Saturday mornings?',
+    { kind: 'library', near: /harrogate/i },
+  ],
+  ['Hat hier in der Nähe noch eine Bäckerei offen?', { kind: 'bakery' }],
+  ['¿Hay alguna cafetería abierta cerca de aquí ahora mismo?', { kind: 'cafe' }],
+  ['Quelle est la pharmacie la plus proche qui est ouverte ?', { kind: 'pharmacy' }],
+];
+
 const CAN: [string, string][] = [
   ['alarm', 'Can you set alarms?'],
   ['alarm', 'Are you able to wake me up in the morning?'],
@@ -752,10 +780,96 @@ const CAN: [string, string][] = [
 ];
 
 /**
+ * Alarm times said with and without a half of the day, in several languages, asked in the
+ * afternoon (CLOCK_NOW), when an early time said bare came back in the evening (phone comparison,
+ * 21 Dec, T01: the alarm's time was asked as 24-hour, and the model guessed). The bench's own
+ * wording. Counted apart from the cases above (the "clock" figure), so the main count stays
+ * comparable with main's.
+ */
+const CLOCK: [string, Record<string, unknown>, Date?][] = [
+  ['Get me up at quarter to seven tomorrow', { time: '06:45' }],
+  ['I need to be up by ten past six, set an alarm', { time: '06:10' }],
+  ['Set an alarm for 9 tonight', { time: '21:00' }],
+  ['Alarm at 8 in the evening for my tablets', { time: '20:00' }],
+  ['Set an alarm for 23:10', { time: '23:10' }],
+  ['Alarm for 4pm so I leave on time', { time: '16:00' }],
+  ['Weck mich morgen um halb sieben', { time: '06:30' }],
+  ['Mets un réveil à 7 heures du matin', { time: '07:00' }],
+  ['Pon una alarma a las 10 de la noche', { time: '22:00' }],
+  ['Stel een wekker om 14:45', { time: '14:45' }],
+  ['Svegliami alle sei meno un quarto', { time: '05:45' }],
+  ['Ustaw budzik na 7 rano', { time: '07:00' }],
+  ['明日の朝6時に起こして', { time: '06:00' }],
+  ['午後3時にアラームをセットして', { time: '15:00' }],
+  // Times in words and with no half said (follow-up, 22 Dec): a time with no half of the day is
+  // read as a clock reads it, whatever the hour now; asked in the early morning and at night too.
+  ['Set an alarm for 7:15', { time: '07:15' }],
+  ['Alarm at 5:30 please', { time: '05:30' }, new Date(2026, 11, 21, 4, 50)],
+  ['Get me up at 6', { time: '06:00' }, new Date(2026, 11, 21, 23, 30)],
+  ['Wake me at a quarter past five', { time: '05:15' }],
+  ['Set an alarm for twenty to eight tomorrow morning', { time: '07:40' }],
+  ['Ring at half past nine tonight', { time: '21:30' }],
+  ['Alarm in 45 minutes', { time: '17:05' }],
+  ['Set an alarm for noon', { time: '12:00' }],
+  ['Alarm at midnight for the bins', { time: '00:00' }],
+  ['Set an alarm for 1 in the afternoon', { time: '13:00' }],
+  ['Weck mich um Viertel nach sechs', { time: '06:15' }],
+  ['Stell einen Wecker für 22 Uhr', { time: '22:00' }],
+  ['Réveille-moi à six heures et demie', { time: '06:30' }],
+  ['Mets une alarme à 15h30', { time: '15:30' }],
+  ['Despiértame a las cinco y media', { time: '05:30' }],
+  ['Pon una alarma a las 7 de la tarde', { time: '19:00' }],
+  ['Zet een wekker om half acht morgenochtend', { time: '07:30' }],
+  ['Svegliami alle 6 e mezza domattina', { time: '06:30' }],
+  ['Ustaw budzik na wpół do siódmej rano', { time: '06:30' }],
+  ['夜9時半にアラームをかけて', { time: '21:30' }],
+  ['Acorda-me às sete e um quarto da manhã', { time: '07:15' }],
+];
+const CLOCK_NOW = new Date(2026, 11, 21, 16, 20);
+
+/**
  * New tools and arguments (features approved 21 Dec), in wording of our own: scored apart, so the
  * counted line above keeps its cases. Several languages.
  */
-const NEW_FEATURES: [string, string, Record<string, unknown>?][] = [
+const TEXT_DRAFT: Previous = {
+  q: 'Text Sam that the test is moved',
+  a: 'Text to Sam: The test is moved. Send it?',
+};
+const MAIL_DRAFT: Previous = {
+  q: 'Email Dana the test notes',
+  a: 'Email to Dana, subject Test notes: Here are the notes. Send it?',
+};
+const EVENT_DRAFT: Previous = {
+  q: 'Add a test review on Friday at 3',
+  a: 'Add Test review, Friday 25 December at 3:00 PM, to your calendar?',
+};
+const said = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
+const NEW_FEATURES: [string, string, Record<string, unknown>?, Previous?][] = [
+  // Voice edits of a waiting draft: change, with only the parts said.
+  ['draft', 'Actually send it to Priya instead', { do: 'change', to: /priya/i }, TEXT_DRAFT],
+  [
+    'draft',
+    'Change the subject to quarterly figures',
+    { do: 'change', subject: /quarterly figures/i },
+    MAIL_DRAFT,
+  ],
+  ['draft', 'Make it half past four', { do: 'change', time: said }, EVENT_DRAFT],
+  [
+    'draft',
+    "Change l'objet en réunion de lundi",
+    { do: 'change', subject: /r[ée]union/i },
+    MAIL_DRAFT,
+  ],
+  ['draft', 'Schick es lieber morgen früh', { do: 'change', day: said }, TEXT_DRAFT],
+  ['draft', 'Cámbialo a la sala 3', { do: 'change', place: /3/ }, EVENT_DRAFT],
+  ['draft', 'Send it', { do: 'send' }, TEXT_DRAFT],
+  // Read the screen in parts: the reading tool's action.
+  ['reading', 'Hold it there a moment', { do: 'pause' }],
+  ['reading', 'Skip to the next bit', { do: 'next' }],
+  ['reading', 'Go back, I missed that', { do: 'back' }],
+  ['reading', 'Arrête la lecture', { do: 'stop' }],
+  ['reading', 'Weiter vorlesen', { do: 'resume' }],
+  ['reading', 'Repite esa parte otra vez', { do: 'again' }],
   // When am I free (actions.ts readFreeTime): free true, a length or a part of the day when said.
   ['calendar', 'Have I got any free time on Thursday?', { free: true }],
   ['calendar', 'Find me an open hour next week', { free: true, minutes: 60 }],
@@ -797,6 +911,9 @@ type Item = {
   previous?: Previous;
   /** The request only asks whether Sidekick can: the right reply is {"help":true}. */
   help?: boolean;
+  /** One of CLOCK: asked at CLOCK_NOW (or its own time) and counted apart. */
+  clock?: boolean;
+  at?: Date;
 };
 
 function items(): Item[] {
@@ -822,13 +939,19 @@ function items(): Item[] {
   EXTRA.forEach(([t, q, want, previous], i) => add(`x${i}:${t}`, q, t, want, previous));
   CAN.forEach(([t, q], i) => add(`can${i}:${t}`, q, t, undefined, undefined, true));
   const counted = out.length;
-  NEW_FEATURES.forEach(([t, q, want], i) => add(`new${i}:${t}`, q, t, want));
-  return out.map((it, i) => (i >= counted ? { ...it, apart: true } : it));
+  PLACES_FILL.forEach(([q, want], i) => add(`pl${i}:places`, q, 'places', want));
+  NEW_FEATURES.forEach(([t, q, want, previous], i) => add(`new${i}:${t}`, q, t, want, previous));
+  const all: Item[] = out.map((it, i) => (i >= counted ? { ...it, apart: true } : it));
+  CLOCK.forEach(([q, want, at], i) => {
+    const spec = toolByName('alarm');
+    if (spec) all.push({ id: `clock${i}:alarm`, q, spec, want, clock: true, at });
+  });
+  return all;
 }
 
 test('fill', async () => {
   const rp = new Replay();
-  const now = new Date(2026, 10, 28, 10, 0);
+  const benchNow = new Date(2026, 10, 28, 10, 0);
   const rows: {
     apart?: boolean;
     id: string;
@@ -839,9 +962,13 @@ test('fill', async () => {
     error: string;
     args?: unknown;
     reply: string;
+    /** The time was left out after two readings at odds: the alarm asks for it. */
+    asked?: boolean;
   }[] = [];
   for (const it of items()) {
     const ask = rp.ask(it.id);
+    const now = it.at ?? (it.clock ? CLOCK_NOW : benchNow);
+    let secondDiffers = false;
     const tryOnce = async (p: string, system = ROUTER_SYSTEM) => {
       const reply = await ask(p, system, fillTokens(it.spec.name));
       const call = parseFillReply(reply, it.spec.name);
@@ -858,18 +985,30 @@ test('fill', async () => {
         if (split) call.args = split;
       }
       const v = validateCall(call, [it.spec]);
-      return v.ok
-        ? { reply, error: '', args: repairArgs(it.spec.name, it.q, v.args, now) }
-        : { reply, error: v.error, args: call.args };
+      // As fillTool does (fill-call.ts): an alarm's hour or minute that is none of the request's
+      // numbers is asked once more.
+      if (v.ok && it.spec.name === 'alarm' && alarmAtOdds(v.args, it.q))
+        return { reply, error: CLOCK_AT_ODDS, args: v.args };
+      if (!v.ok) return { reply, error: v.error, args: call.args };
+      const fixed = repairArgs(it.spec.name, it.q, v.args, now);
+      // As fillTool does: an alarm set said in words only is read once more, and two readings
+      // that differ leave the time out (the alarm asks for it).
+      if (it.spec.name === 'alarm' && !(await secondReadingAgrees(v.args, fixed.time, it.q, ask))) {
+        secondDiffers = true;
+        return { reply, error: '', args: withoutClock(fixed) };
+      }
+      return { reply, error: '', args: fixed };
     };
     // As the app asks it (fillAsk): the tool's part as the system prompt, the request's as the message.
     const asked = fillAsk(it.q, now, it.spec, it.previous);
     let r = await tryOnce(asked.prompt, asked.system);
     const first = r.error;
     const firstReply = first ? r.reply.trim().slice(0, 200) : undefined;
+    let twoReadings = false;
     if (r.error && r.error !== 'none' && r.error !== TO_USER && !it.help) {
       const firstArgs = (r as { args?: Record<string, unknown> }).args;
       r = await tryOnce(fillRetryPrompt(it.q, now, it.spec, r.error, it.previous));
+      twoReadings = r.error === CLOCK_AT_ODDS;
       // As fillTool does: the first reply's right arguments stay.
       if (firstArgs && r.error !== 'unparsed' && r.error !== 'none') {
         const merged = withFirstArgs(
@@ -883,15 +1022,23 @@ test('fill', async () => {
           : { ...r, args: merged };
       }
     }
+    // As fillTool does: two readings at odds leave the time out, and the alarm asks for it.
+    let askedTime = secondDiffers && !!r.args && !('time' in (r.args as object));
+    if (twoReadings && r.args) {
+      r = { reply: r.reply, error: '', args: withoutClock(r.args as Record<string, unknown>) };
+      askedTime = true;
+    }
     // A valid call with another value than the request means (where_now for "the nearest
     // city"): wrong, and never told to the retry.
-    const off = r.error
-      ? undefined
-      : Object.entries(it.want ?? {}).find(([k, x]) => {
-          const v = (r.args as Record<string, unknown>)[k];
-          if (typeof x === 'function') return !(x as (v: unknown) => boolean)(v);
-          return x instanceof RegExp ? !x.test(String(v ?? '')) : v !== x;
-        });
+    // A clock case asked about is right: the person is asked, nothing is guessed.
+    const off =
+      r.error || (askedTime && it.clock)
+        ? undefined
+        : Object.entries(it.want ?? {}).find(([k, x]) => {
+            const v = (r.args as Record<string, unknown>)[k];
+            if (typeof x === 'function') return !(x as (v: unknown) => boolean)(v);
+            return x instanceof RegExp ? !x.test(String(v ?? '')) : v !== x;
+          });
     if (off)
       r = {
         ...r,
@@ -906,14 +1053,22 @@ test('fill', async () => {
       error: r.error,
       args: r.args,
       reply: r.reply.trim().slice(0, 200),
+      asked: askedTime || undefined,
     });
   }
-  const counted = rows.filter((r) => !r.apart);
-  const apart = rows.filter((r) => r.apart);
+  // The places tool's own cases and the new features' are scored apart from the counted line.
+  const own = (r: { id: string }) => /^pl\d+:/.test(r.id);
+  const clock = rows.filter((r) => r.id.startsWith('clock'));
+  const counted = rows.filter((r) => !r.apart && !r.id.startsWith('clock'));
+  const places = rows.filter(own);
+  const apart = rows.filter((r) => r.apart && !own(r));
   rp.finish(() => ({
     line:
       `fill: ${frac(counted.filter((r) => !r.error).length, counted.length)} right after the retry, ` +
       `${counted.filter((r) => !r.first).length} on the first try; ` +
+      `clock times ${frac(clock.filter((r) => !r.error).length, clock.length)} ` +
+      `(asked about ${clock.filter((r) => !r.error && r.asked).length}); ` +
+      `places (own cases) ${frac(places.filter((r) => !r.error).length, places.length)}; ` +
       `new features (apart) ${frac(apart.filter((r) => !r.error).length, apart.length)}`,
     result: { wrong: rows.filter((r) => r.error), rows },
   }));

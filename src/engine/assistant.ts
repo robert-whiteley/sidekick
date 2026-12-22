@@ -1,3 +1,4 @@
+import { readingNow } from './reading-now';
 import { AppState, Platform } from 'react-native';
 
 import { AnswerStages } from './answer-stages';
@@ -192,9 +193,9 @@ import {
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
-import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
+import { fillTool, isContact, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
-import { decideRequest, type Decided } from './decide';
+import { decideRequest, premiseOf, type Decided } from './decide';
 import { codeLookup, typedProductCode } from './typed-code';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
@@ -209,10 +210,13 @@ import {
   withHelpline,
 } from './care-logic';
 import { currentRegion } from './region';
+import { languageSource } from './written-language';
+import { personOf } from './clarify-logic';
 import {
   addReferent,
   dropReferentsIn,
   fillRecent,
+  REFERENT_LIFE_MS,
   referentsLine,
   type Referent,
 } from './referents-logic';
@@ -489,6 +493,26 @@ const chatPicture = (offRecord = false) => (lastUsedPicture ? recentViewImage(of
  */
 let lastAction: { q: string; a: string; at: number } | undefined;
 
+/**
+ * The contact the chat was last about: the person whose number was asked, or a message, call or
+ * contact change was for (clarify-logic.ts personOf), once the phone's contacts have them. A
+ * message filled next with a recipient that is no contact ("text him") is asked once more with
+ * this name (fill-call.ts). Gone with the chat, and after as long as a recent thing lasts.
+ */
+let lastPerson: { name: string; at: number } | undefined;
+const notePerson = (tool: string, args: Record<string, unknown>, offRecord: boolean) => {
+  const name = offRecord ? null : personOf(tool, args);
+  if (!name) return;
+  const at = Date.now();
+  void isContact(name)
+    .then((known) => {
+      if (known && (!lastPerson || lastPerson.at <= at)) lastPerson = { name, at };
+    })
+    .catch(() => {});
+};
+const personNow = (): string[] | undefined =>
+  lastPerson && Date.now() - lastPerson.at <= REFERENT_LIFE_MS ? [lastPerson.name] : undefined;
+
 /** The newest of the chat's last turn and the last tool reply, for the follow-up passes. */
 function lastTurnForFollowUp(
   last: { q: string; a: string; at: number } | undefined,
@@ -579,6 +603,7 @@ afterRangeDeleted?.push((from, to) => {
   lastExchange = c.state.turns.at(-1);
   if (lastAction && lastAction.at >= from && lastAction.at < to) lastAction = undefined;
   referents = dropReferentsIn(referents, from, to);
+  if (lastPerson && lastPerson.at >= from && lastPerson.at < to) lastPerson = undefined;
 });
 // The sorter's prompt reads the same in every state of the chat (decide-logic.ts keptTools), so
 // it, the second look's (asked before every plain answer) and the reply pass's are read in once
@@ -662,6 +687,7 @@ export function forgetConversation() {
   lastLookThing = '';
   referents = [];
   lastAction = undefined;
+  lastPerson = undefined;
 }
 
 /**
@@ -682,6 +708,7 @@ export function startNewChat(now = Date.now()) {
   lastLookThing = '';
   referents = [];
   lastAction = undefined;
+  lastPerson = undefined;
   offRecordStarted = false;
   offTurns = [];
   rememberFound(null);
@@ -1077,7 +1104,7 @@ setTaskHost({
       step,
       request,
       input,
-      { offTheRecord: off, spoken: false },
+      { offTheRecord: off, spoken: false, whole: ctx ? taskById(ctx.id)?.request : undefined },
       () => {},
       input.previous,
     );
@@ -1192,7 +1219,7 @@ async function execAgentStep(
     // confirmed as any), given what the part before it said.
     r = await answer(step.do, null, onText, { ...opts, part: { previous }, inTask: true });
   } else if (step.tool === ASK_TOOL) {
-    const text = await askStep(request, input.items, onText);
+    const text = await askStep(request, input.items, onText, opts?.whole);
     // The picture it looked at rides on the result: the step's end keeps it (recordStepEnd).
     const seen = input.items.find((i) => i.kind === 'photo' && i.path)?.path ?? null;
     r = {
@@ -1267,6 +1294,8 @@ async function answerAgent(
   more?: (done: Done[]) => Promise<PlanStep | null>,
   /** How many things the request asks for (agent-run.ts). */
   errandParts?: number,
+  /** The request as the person wrote it (its language is the answers'). */
+  whole?: string,
 ): Promise<AnswerResult> {
   const t0 = Date.now();
   const sent: Item | null = photoNow
@@ -1327,7 +1356,14 @@ async function answerAgent(
       void recordStepOutcome(x, requests[x.n] ?? x.step.do, opts?.offTheRecord);
     },
     exec: (step, request, input) =>
-      execAgentStep(step, request, input, opts, onText, input.previous ?? before),
+      execAgentStep(
+        step,
+        request,
+        input,
+        whole ? { ...opts, whole } : opts,
+        onText,
+        input.previous ?? before,
+      ),
   });
   console.log(`[agent] ${outcomes.map((o) => o.state).join(', ')}`);
   const parts = outcomes.map((x) => partOutcome(x, requests[x.n] ?? x.step.do, blank));
@@ -1471,6 +1507,11 @@ async function answerRequest(
     agentStep?: { tool: string; items: Item[] };
     /** Run by a task as one of its steps (not a chat answer): the chat gate does not apply. */
     inTask?: boolean;
+    /**
+     * The whole request this is a part or a step of, as the person wrote it: the answer is in its
+     * language when the part's own words (the planner's) give none (written-language.ts).
+     */
+    whole?: string;
     /** A request that held several things: a part starts (the chat opens its own bubble). */
     onPart?: (index: number, of: number, question: string) => void;
     /** That part has ended, with its result. */
@@ -1639,6 +1680,8 @@ async function answerRequest(
   let toolData = '';
   let toolWeb: WebSource[] = [];
   let toolWithMemory = false;
+  // The tool's own source could not answer: the usual online lookup answers it (RouteOutcome lookup).
+  let toolLookup = false;
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
@@ -1774,6 +1817,7 @@ async function answerRequest(
         toolData = o.data ?? '';
         toolWeb = o.web ?? [];
         toolWithMemory = !!o.withMemory;
+        toolLookup = !!o.lookup;
         return null;
       case 'research': {
         // The model chose depth (the tool's `deep`): rounds of searches and notes, in the
@@ -2279,6 +2323,7 @@ async function answerRequest(
             answer: !opts?.routine && hasAnswerToSave(),
             screen: !opts?.routine && (!!screenNow() || screenServiceReady()),
             voices: !opts?.routine && voicesToName().length > 0,
+            reading: !opts?.routine && readingNow(),
             cameraOn:
               !opts?.routine && (liveCameraOn() || previewOpen() || !!recentViewImage(offRecord)),
             cameraLive: !opts?.routine && (liveCameraOn() || previewOpen()),
@@ -2465,6 +2510,7 @@ async function answerRequest(
               }
             : undefined,
           Math.max(guess.length, requestParts(question)),
+          question,
         );
       // The sorter gave a word for each of several things: said "1" by the planner, they are still
       // asked for as parts, so none is left behind (a calculation with a text after it ran only the sum).
@@ -2483,12 +2529,22 @@ async function answerRequest(
             true,
           );
         if (split && split.parts.length > 1)
-          return answerParts(split.parts, onText, opts, follow ? last : undefined);
+          return answerParts(
+            split.parts,
+            onText,
+            { ...opts, whole: question },
+            follow ? last : undefined,
+          );
         // Something taken back in the same message ("…no, never mind, do this instead"): only
         // what is left is asked, never the part given up (blind round 14 Dec: a proposal was made
         // from the part the person dropped, and their take-back was sorted as a delete).
         if (split?.parts.length === 1 && split.parts[0] !== question)
-          return answerParts(split.parts, onText, opts, follow ? last : undefined);
+          return answerParts(
+            split.parts,
+            onText,
+            { ...opts, whole: question },
+            follow ? last : undefined,
+          );
       }
     }
     // Phone locked (screen off, hands-free): nothing personal until it is unlocked. Routine and
@@ -2553,6 +2609,9 @@ async function answerRequest(
               // every card's argument pass after a few requests (Pixel 5, 21 Dec: a reminder after
               // two alarms read 275 tokens, the alarm after a start 195).
               recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
+              people: personNow(),
+              onWhoAsked: () =>
+                console.log('[decide] the recipient is no contact: asked once more'),
               ...(draft.card ? { onArgs: draft.card.update } : {}),
             }).catch(() => null);
         // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
@@ -2616,6 +2675,8 @@ async function answerRequest(
             wouldAsk(fill.tool, fill.args, false, toolByName(fill.tool)?.risk)
           )
             noteReferent(fill.tool, question, CARD_WAITS, offRecord);
+          // Who the call is about, for a message that points at them next ("text him").
+          if (!opts?.routine) notePerson(fill.tool, fill.args, offRecord);
           const ranAt = Date.now();
           const cardsThen = tapsAsked();
           // The check beside the card: when it says the message did not ask for this, the card is
@@ -2684,7 +2745,7 @@ async function answerRequest(
         `[decide] about my own life: answered with the file's matches, the file stays attached`,
       );
     }
-    lookupWanted = decision.kind === 'lookup';
+    lookupWanted = decision.kind === 'lookup' || toolLookup;
     newsWanted = decision.kind === 'lookup' && !!decision.news;
     productWanted = decision.kind === 'lookup' && !!decision.product;
     codeAsked = codeLookup(decision, question, !!photoNow);
@@ -3058,12 +3119,34 @@ async function answerRequest(
     !!opts?.voiceAnswer,
     opts?.fileShape ? `\n${opts.fileShape}` : '',
   );
+  // What the question takes for granted, checked by the model as plain yes-or-no questions while
+  // a lookup waits on the network, and named in the answer's prompt for the answer to check
+  // against the sources found (premise-logic.ts; "…, the capital of …" naming the wrong city was
+  // answered from the false part: phone comparison, 21 Dec, T35). Not in front of a plain answer
+  // (the pass budget: latency-passes-test.ts), nor for a question about the app, the owner's
+  // memory, day or people, a photo, a file, a reply to the last exchange, a part of a longer
+  // request, a routine, a long message, or one given a care note other than a warning.
+  const premiseWanted =
+    !image &&
+    !chosenImage &&
+    !aboutApp &&
+    !toolData &&
+    !agenda &&
+    !person &&
+    !recall?.refs.length &&
+    !opts?.attachedFile &&
+    !opts?.fileShape &&
+    !opts?.routine &&
+    !opts?.part &&
+    !continuesChat &&
+    !isLongInput(question) &&
+    (!careKind || careKind === 'warn');
   // Online lookup (when on) sends only the question text; the prompt itself stays on the phone.
   const looked = await askWithLookup(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question)}${careNoteAt(careKind, 'last', question)}${questionLine}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question, opts?.whole)}${careNoteAt(careKind, 'last', question)}${questionLine}`,
     // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
     // another turn of the same chat.
     async (prompt, t, o) =>
@@ -3095,6 +3178,7 @@ async function answerRequest(
       follows: continuesChat,
       // The sorter chose a lookup, answered on the phone with Online off (offlineFirst).
       sorted: lookupOnPhone,
+      premise: premiseWanted ? () => premiseOf(question) : undefined,
       // Only a question answered from what the model knows: not one about the app, a tool's
       // data, the owner's memory or day, a file or a photo, nor a reply to the chat's last
       // exchange (the chat holds what it needs, a lookup's sources included).
@@ -3214,7 +3298,7 @@ async function answerRequest(
   // (answer-tail.ts inQuestionLanguage). Not with a photo (its closer looks are their own turns).
   if (text.trim() && !image && !answerStopped()) {
     const lang = await inQuestionLanguage(
-      question,
+      languageSource(question, opts?.whole),
       text,
       answerPrompt || questionLine,
       (p, system) =>

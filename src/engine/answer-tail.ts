@@ -9,11 +9,16 @@ import { fitQuestion } from './conversation';
 import { budgetQuestion, longInputLine } from './long-input';
 import type { Os } from './platform-text';
 import { lengthPart, questionPart, systemPrompt } from './prompts';
-import { languageLine, namedLanguage, replyMissesLanguage } from './written-language';
+import {
+  languageLine,
+  languageSource,
+  namedLanguage,
+  replyMissesLanguage,
+} from './written-language';
 
 /** The notes that go before the question: length, language, long message. */
-export const answerNotes = (question: string): string =>
-  `${lengthPart(question)}${languageLine(question)}${longInputLine(question)}`;
+export const answerNotes = (question: string, whole?: string): string =>
+  `${lengthPart(question)}${languageLine(languageSource(question, whole))}${longInputLine(question)}`;
 
 /**
  * The question line itself: [asked] (the question, or what recall made of it) fitted to the

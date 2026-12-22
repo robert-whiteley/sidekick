@@ -482,8 +482,19 @@ export function exchangeToMessages(row: {
       ...(shown?.link ? { link: shown.link } : {}),
       ...(shown?.links?.length ? { links: shown.links } : {}),
       ...(shown?.media?.length ? { media: shown.media } : {}),
+      ...(keptPicture(shown?.leadPicture) ? { leadPicture: shown!.leadPicture } : {}),
     },
   ];
+}
+
+/** A saved lead picture, when every part the chat draws is there (a picture never lacks its credit). */
+function keptPicture(p: LeadPicture | undefined): p is LeadPicture {
+  return (
+    !!p &&
+    (['path', 'title', 'author', 'licence', 'page'] as const).every(
+      (k) => typeof p[k] === 'string' && p[k].length > 0,
+    )
+  );
 }
 
 /** What a tool's reply showed besides its words, kept with the saved reply (memory/store.ts). */
@@ -496,6 +507,8 @@ export type Shown = {
   links?: ChatMessage['links'];
   /** Files it made (a picture, an edited photo), not stored moments. */
   media?: ChatMedia[];
+  /** The Wikipedia article's picture with its credit, kept once it came (web/lead-picture.ts). */
+  leadPicture?: LeadPicture;
 };
 
 export function parseShown(raw: string | null | undefined): Shown | undefined {

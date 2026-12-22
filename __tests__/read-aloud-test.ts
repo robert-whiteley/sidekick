@@ -133,3 +133,21 @@ describe('the reader', () => {
     expect(r2.state.status).toBe('done');
   });
 });
+
+describe('parts follow the screen', () => {
+  it('keeps the screen lines as lines inside a part, and a new block starts a part', () => {
+    const screen = 'Inbox\nSettings\nWelcome back. You have 3 new messages.\n\nTerms of use';
+    const c = toChunks(screen, 240);
+    expect(c).toEqual(['Inbox\nSettings\nWelcome back. You have 3 new messages.', 'Terms of use']);
+  });
+
+  it('again starts the same part over', () => {
+    const s = startReading(TEXT);
+    expect(readStep(s, 'again', 1)).toMatchObject({ status: 'playing', index: 1 });
+    expect(readStep({ ...s, status: 'paused', index: 0 }, 'again')).toMatchObject({
+      status: 'playing',
+      index: 0,
+    });
+    expect(readStep({ ...s, status: 'done' }, 'again').status).toBe('done');
+  });
+});
