@@ -48,8 +48,29 @@ export const MAX_SECTIONS = 2;
 export const CURRENT_CANDIDATES = 40;
 /** Search words sent at most. */
 const SEARCH_WORDS = 12;
-/** A heading names what the question asks when at least this share of its words are the question's. */
-const HEADING_MATCH = 0.5;
+/** Words of a section's table headers the question must hold for the tables to be what it asks. */
+const HEADER_WORDS = 2;
+/** Header cells read per section: its first tables say what it is of. */
+const HEADER_CELLS = 40;
+
+/**
+ * The words of a section's own table headers and captions (not those of the sections under it):
+ * what its tables list ("Grand Prix", "Winning driver"; "Team", "Points").
+ */
+function headerWords(html: string): Set<string> {
+  const under = html.search(/<h[2-6][\s>]/);
+  const own = under < 0 ? html : html.slice(0, under);
+  const out = new Set<string>();
+  let cells = 0;
+  // Data tables only (MediaWiki's own class): a box of links at the page's foot has headers too.
+  for (const t of own.matchAll(/<table\b[^>]*\bwikitable\b[^>]*>([\s\S]*?)<\/table>/g))
+    for (const m of t[1].matchAll(/<(th|caption)\b[^>]*>([\s\S]*?)<\/\1>/g)) {
+      if (++cells > HEADER_CELLS) return out;
+      for (const w of nameWords(m[2].replace(/<[^>]*>/g, ' '))) out.add(w);
+    }
+  return out;
+}
+
 /**
  * How much of what a title's words say must be the question's for the page to be the current
  * one (currentCandidates). A little under half: the league's name beside one word as rare among
@@ -241,11 +262,57 @@ export function refineSearchUrl(best: Candidate, query: string, now: Date): stri
   if (best.share >= 1 && !behind) return null;
   const year = behind ? years[0] : years.find((y) => names.includes(y));
   if (!year) return null;
+  // A number beside one of those words in the question is part of the name ("Formula 1",
+  // "Ligue 1"): a title that spells it out ("Formula One") is then found by its redirect.
+  const asked = allWords(query);
+  const beside = asked.filter(
+    (w, i) =>
+      /^\p{N}+$/u.test(w) &&
+      [asked[i - 1], asked[i + 1]].some((n) => n && best.matched.some((m) => sameWord(m, n))),
+  );
   return searchUrl(
     best.lang,
-    [`intitle:${year}`, ...[...new Set(best.matched)].map((w) => `intitle:${w}`)].join(' '),
+    [
+      `intitle:${year}`,
+      ...[...new Set([...best.matched, ...beside])].map((w) => `intitle:${w}`),
+    ].join(' '),
     REFINE_CANDIDATES,
   );
+}
+
+/**
+ * The names a question writes: its capitalised words, the first of a sentence aside (in the
+ * scripts that have capitals; none elsewhere), folded. A page that is to answer the question
+ * has to mention them.
+ */
+export function askedNames(question: string): string[] {
+  const out: string[] = [];
+  for (const m of question.matchAll(/[\p{L}\p{M}]+/gu)) {
+    const w = m[0];
+    if (w.length < 3 || w[0] === w[0].toLowerCase()) continue;
+    const before = question.slice(0, m.index).trimEnd();
+    if (!before || /[.!?¿¡:;"“«(]$/u.test(before)) continue;
+    out.push(fold(w));
+  }
+  return [...new Set(out)];
+}
+
+/** At least this share of the question's names (the title's own aside) must be on the page. */
+export const NAMES_ON_PAGE = 2 / 3;
+
+/**
+ * Whether the page ([title], [html] as shown) mentions what the question is about: of the names
+ * the question writes that the title does not hold, NAMES_ON_PAGE are in its text. A year's
+ * list that shares the question's common words ("2026 in public domain" for a question about
+ * one book) says nothing of the thing asked, and an answer read its silence as a "no".
+ */
+export function pageMentions(question: string, title: string, html: string): boolean {
+  const own = allWords(title);
+  const names = askedNames(question).filter((n) => !own.some((w) => sameWord(w, n)));
+  if (!names.length) return true;
+  const text = fold(html.replace(/<[^>]*>/g, ' '));
+  const found = names.filter((n) => text.includes(n.length > 5 ? n.slice(0, -1) : n)).length;
+  return found / names.length >= NAMES_ON_PAGE;
 }
 
 /** A hit of the current page's search. */
@@ -483,32 +550,47 @@ export function editedSections(edits: Edit[], now: Date): { heading: string; at:
 }
 
 /**
- * The sections to quote, at most MAX_SECTIONS: first the one whose heading the question names
- * ("standings", "results": the largest share of the heading's words; of two alike the one
- * edited lately, then the later in the page, where a season's account has got to), then those
- * edited most lately. A section inside one already taken is left out (it is read
- * with it). [at]: the time of the section's last edit, when the history names it; [named]: the
- * question names its heading.
+ * The sections to quote, at most MAX_SECTIONS: first the one the question names, by every word
+ * of its heading ("Standings", "League table"; not "Route to the final" for a question about
+ * the final) or by two or more words of its tables' headers ("Grand Prix", "Winning driver"),
+ * the heading first, then the rarer header words among the page's sections; of two alike the
+ * one edited lately, then the later in the page, where a season's account has got to. Then
+ * those edited most lately. A section inside one already taken is left out (it is read with
+ * it). [title]: the page's, whose words do not count among the header words. [at]: the time of the section's last edit, when the history names it; [named]: the
+ * question names it.
  */
 export function pickSections(
   sections: Section[],
   edits: Edit[],
   question: string,
   now: Date,
+  title = '',
 ): (Section & { at?: string; named?: boolean })[] {
   const edited = editedSections(edits, now);
   const editOf = (s: Section) =>
     edited.find((e) => headingKey(e.heading) === headingKey(s.heading));
-  const words = nameWords(question);
+  const words = [...new Set(nameWords(question))];
+  const asks = (w: string) => words.some((q) => sameWord(w, q));
+  // The title's own words are in every table of the page: they name none of them.
+  const titleWords = nameWords(title);
+  const ofTitle = (w: string) => titleWords.some((t) => sameWord(w, t));
+  // What each section's own tables are of: the words of their header cells and captions.
+  const headers = sections.map((s) => headerWords(s.html));
+  const weight = (w: string) =>
+    Math.log(1 + sections.length / (headers.filter((h) => h.has(w)).length || 1));
   const named = sections
-    .map((s, order) => ({ s, order, ...nameMatch(s.heading, words) }))
-    .filter((m) => m.found > 0 && m.share >= HEADING_MATCH)
+    .map((s, order) => {
+      const heading = nameWords(s.heading).filter((w) => !ofTitle(w));
+      // Named by its heading (every word of it), or by two or more words of its tables' headers.
+      const full = heading.length > 0 && heading.every(asks);
+      const cols = [...headers[order]].filter((w) => asks(w) && !ofTitle(w));
+      const score = (full ? 100 + heading.length : 0) + cols.reduce((n, w) => n + weight(w), 0);
+      return { s, order, score, ok: full || cols.length >= HEADER_WORDS };
+    })
+    .filter((m) => m.ok)
     .sort(
       (a, b) =>
-        b.share - a.share ||
-        b.found - a.found ||
-        Number(!!editOf(b.s)) - Number(!!editOf(a.s)) ||
-        b.order - a.order,
+        b.score - a.score || Number(!!editOf(b.s)) - Number(!!editOf(a.s)) || b.order - a.order,
     )
     .map((m) => m.s);
   const lately = edited.flatMap((e) => {
@@ -977,6 +1059,9 @@ export function freshnessNote(sources: WebSource[], now: Date): string {
   return (
     "A source's date is when it was published or last updated. Say how recent the " +
     'information is: give the date of the source you answer from. ' +
+    (sources.some((x) => x.current)
+      ? 'If a source does not mention what is asked, that is not a no: say the sources do not say. '
+      : '') +
     (old
       ? `The newest source is from ${n.day}, ${n.age} days ago: say it may be out of date. `
       : '')

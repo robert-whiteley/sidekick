@@ -5,6 +5,7 @@
  * search when nothing is fresh enough. Pages here are made up for the tests.
  */
 import {
+  askedNames,
   ageDays,
   type CurrentHit,
   CURRENT_CHARS,
@@ -29,6 +30,7 @@ import {
   pageHtmlUrl,
   parseLead,
   parsePageHtml,
+  pageMentions,
   pickSections,
   refineSearchUrl,
   sectionExcerpt,
@@ -347,6 +349,11 @@ describe('the current page', () => {
     expect(
       new URL(refineSearchUrl(last, 'who leads the glass cup', next)!).searchParams.get('srsearch'),
     ).toBe('intitle:2027 intitle:glass intitle:cup');
+    // A number beside a shared word is part of the name.
+    const [two] = currentCandidates([hit('2026 Glass Cup Two')], 'who leads glass cup 2', NOW);
+    expect(
+      new URL(refineSearchUrl(two, 'who leads glass cup 2', NOW)!).searchParams.get('srsearch'),
+    ).toBe('intitle:2026 intitle:glass intitle:cup intitle:2');
   });
 
   it('reads the section of each edit from MediaWiki’s own mark, in any language', () => {
@@ -417,6 +424,48 @@ describe('the current page', () => {
       'References',
     ]);
     expect(pickSections(sections, [], 'who took it', NOW)).toEqual([]);
+  });
+
+  it('names a section by its whole heading or by its tables’ headers, not by one shared word', () => {
+    const table = (heads: string[]) =>
+      `<table class="wikitable"><tr>${heads.map((h) => `<th>${h}</th>`).join('')}</tr><tr><td>x</td></tr></table>`;
+    const html =
+      `<h2>Road to the regatta</h2><p>How they got there.</p>` +
+      `<h2>Calendar</h2>${table(['Round', 'Regatta', 'Winning crew', 'Fastest crew'])}` +
+      `<h2>Boats</h2>${table(['Crew', 'Boat', 'Cox'])}` +
+      `<h2>Glass standings</h2>${table(['Pos', 'Crew'])}` +
+      `<div class="navbox"><table><tr><th>Winning regatta crew lists</th></tr></table></div>`;
+    const sections = htmlSections(html);
+    const picked = (q: string, title = '') =>
+      pickSections(sections, [], q, NOW, title).map((x) => x.heading);
+    // One word of a longer heading is not its name.
+    expect(picked('who won the regatta')).toEqual([]);
+    // Two words of its tables' headers are; a box of links is no table of the section's.
+    expect(picked('which crew was the winning one at the last regatta')).toEqual(['Calendar']);
+    // The page's own words name none of its sections, and are no part of a heading's name.
+    expect(picked('which crew was at the regatta', '2026 Regatta of crews')).toEqual([]);
+    expect(picked('the standings', '2026 Glass Cup')).toEqual(['Glass standings']);
+  });
+
+  it('a page has to mention the names the question writes', () => {
+    expect(askedNames('Has the Marrow Quartet played in Lisbon? Yes or no')).toEqual([
+      'marrow',
+      'quartet',
+      'lisbon',
+    ]);
+    // Nothing capitalised (or a script without capitals): nothing to ask of the page.
+    expect(askedNames('who leads the table')).toEqual([]);
+    expect(askedNames('誰が首位ですか')).toEqual([]);
+    const q = 'Is the Marrow Quartet on the bill in Lisbon?';
+    expect(
+      pageMentions(q, '2026 in music', '<p>Bands of the year: the <b>Heron Trio</b>.</p>'),
+    ).toBe(false);
+    expect(
+      pageMentions(q, '2026 in music', '<p>The Marrow Quartet toured; Lisbon was first.</p>'),
+    ).toBe(true);
+    // The title's own names are not asked of the text again.
+    expect(pageMentions(q, '2026 Marrow Quartet tour of Lisbon', '<p>Dates.</p>')).toBe(true);
+    expect(pageMentions('who leads the table', '2026 Glass Cup', '')).toBe(true);
   });
 });
 
@@ -630,6 +679,8 @@ describe('freshness', () => {
     // Fresh headlines alone: the prompt is as it was.
     expect(freshnessNote([dated('2026-12-20')], NOW)).toBe('');
     const fresh = freshnessNote([{ ...dated('2026-12-20'), current: true }, dated()], NOW);
+    expect(fresh).toContain('that is not a no');
+    expect(freshnessNote([dated('2026-12-01')], NOW)).not.toContain('that is not a no');
     expect(fresh).toContain('give the date of the source');
     expect(fresh).not.toContain('out of date');
     expect(freshnessNote([dated('2026-12-01')], NOW)).toContain(`2026-12-01, ${20} days ago`);

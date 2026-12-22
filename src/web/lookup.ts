@@ -104,6 +104,7 @@ import {
   historyUrl,
   htmlSections,
   pageHtmlUrl,
+  pageMentions,
   parseCurrentSearch,
   parseHistory,
   parseLead,
@@ -488,9 +489,12 @@ async function currentPage(
     get.json(historyUrl(hit.lang, hit.title)).catch(() => null),
     get.json(pageHtmlUrl(hit.lang, hit.title)).catch(() => null),
   ]);
+  const html = parsePageHtml(page);
+  // A page that never mentions the names the question writes is not about what is asked.
+  if (!pageMentions(question, `${hit.title} ${hit.alias ?? ''}`, html)) return null;
   const edits = parseHistory(history);
   const asked = `${question} ${query}`;
-  const parts = pickSections(htmlSections(parsePageHtml(page)), edits, asked, now);
+  const parts = pickSections(htmlSections(html), edits, asked, now, hit.title);
   const excerpt = currentExcerpt(parseLead(history), parts, edits, asked, room);
   return excerpt ? currentSource(hit, excerpt) : null;
 }
