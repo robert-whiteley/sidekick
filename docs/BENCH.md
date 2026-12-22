@@ -5101,6 +5101,9 @@ main's):
 | new features, decide (own) | 13/26           | 22/26           |
 | new features, fill (own)   | 18/24           | 24/27           |
 
+A second run of the branch, after main's merge of the English-only audit, on other runners:
+decide 261/297 again, fill 537/601 with the own fill cases at 22/27, multi 46, expect 152, sheet 18.
+
 The decide latency gate failed on main's run (median first output 46% over the baseline on its
 processor) and did not on the branch's (other processors, 1.14 s and 1.24 s; one has no baseline).
 
