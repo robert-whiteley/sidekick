@@ -23,6 +23,7 @@ import { ReplyError, ReplyProgress } from './ReplyState';
 import { shareAsPdf } from './share-chat';
 import type { ChatTheme } from './theme';
 import { ResultCardView } from './ResultCard';
+import { LeadPictureView } from './LeadPictureView';
 import { LookupOffer } from './SourceLine';
 import { SourcesChip } from './SourcesChip';
 import { TaskChip } from './TaskChip';
@@ -389,6 +390,9 @@ const Bubble = memo(function Bubble({
             </Tappable>
           ))}
         </View>
+      ) : null}
+      {!user && !m.pending && m.leadPicture ? (
+        <LeadPictureView picture={m.leadPicture} theme={theme} />
       ) : null}
       {!user && !m.pending && (m.source || m.web?.length) ? (
         <SourcesChip web={m.web} memory={m.source} theme={theme} />

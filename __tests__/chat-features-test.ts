@@ -8,7 +8,7 @@ import {
   sensitiveCheckPrompt,
   unmarked,
 } from '@/memory/fact-extraction';
-import { parseInline, parseMarkdown } from '@/ui/markdown-logic';
+import { parseInline, parseMarkdown, plainText } from '@/ui/markdown-logic';
 
 // --- Edit and Try again: the last exchange only ---
 
@@ -114,8 +114,68 @@ test('a small table', () => {
       [[{ text: 'Basic' }], [{ text: '£5' }]],
       [[{ text: 'Pro' }], [{ text: '£9' }]],
     ],
+    align: ['left', 'right'],
   });
   expect(b[1]).toEqual({ kind: 'para', spans: [{ text: 'Done.' }] });
+});
+
+test('steps: a lazily numbered list is drawn in order, and its lines that go on stay in it', () => {
+  const b = parseMarkdown(
+    '1. Unplug it.\n1. Wait ten\n   seconds.\n1. Plug it in.\n   - check the light\n1. Try again.\n\nThen:\n\n1. Ring support.',
+  );
+  expect(b.filter((x) => x.kind === 'item').map((x) => x.kind === 'item' && x.marker)).toEqual([
+    '1.',
+    '2.',
+    '3.',
+    '•',
+    '4.',
+    '1.',
+  ]);
+  expect(b[1]).toMatchObject({ spans: [{ text: 'Wait ten seconds.' }] });
+  // A list that says where it starts keeps its numbers.
+  const later = parseMarkdown('3. Three\n4. Four');
+  expect(later.map((x) => x.kind === 'item' && x.marker)).toEqual(['3.', '4.']);
+  // Words after a step with no indent are a paragraph of their own.
+  expect(parseMarkdown('1. Step\nAfter.').map((x) => x.kind)).toEqual(['item', 'para']);
+});
+
+test('headings keep their level; an underlined line is a heading; a line across is a rule', () => {
+  expect(parseMarkdown('# A\n### C')).toMatchObject([
+    { kind: 'heading', level: 1 },
+    { kind: 'heading', level: 3 },
+  ]);
+  expect(parseMarkdown('Packing list\n===\n- socks')).toMatchObject([
+    { kind: 'heading', level: 1, spans: [{ text: 'Packing list' }] },
+    { kind: 'item' },
+  ]);
+  expect(parseMarkdown('Before\n\n---\n\nAfter').map((x) => x.kind)).toEqual([
+    'para',
+    'rule',
+    'para',
+  ]);
+  expect(parseMarkdown('Title\n---').map((x) => x.kind)).toEqual(['heading']);
+  expect(parseMarkdown('***').map((x) => x.kind)).toEqual(['rule']);
+  expect(plainText('One\n\n---\n\nTwo')).toBe('One\nTwo');
+});
+
+test('tables: alignment from the rule, figures to the right, rows fitted to the header', () => {
+  const [t] = parseMarkdown(
+    '| Item | Qty | Note |\n|:--|---|:--:|\n| Rice | 2 kg | dry |\n| Eggs | 12 |\n| Milk | 1 | x | extra |',
+  );
+  expect(t).toMatchObject({ kind: 'table', align: ['left', 'right', 'center'] });
+  if (t.kind !== 'table') throw new Error('not a table');
+  expect(t.rows.map((r) => r.length)).toEqual([3, 3, 3]);
+  expect(parseMarkdown('| Day | Plan |\n|---|---|\n| Mon | gym |')[0]).toMatchObject({
+    align: ['left', 'left'],
+  });
+});
+
+test('a table is read row by row with its column names', () => {
+  expect(plainText('| Plan | Price |\n|---|---|\n| Basic | £5 |\n| Pro | |')).toBe(
+    'Plan: Basic, Price: £5\nPlan: Pro',
+  );
+  // Still streaming, no rows yet: the column names.
+  expect(plainText('| Plan | Price |\n|---|---|')).toBe('Plan, Price');
 });
 
 test('plain answers stay one paragraph; pipes without a rule line are text', () => {
@@ -142,6 +202,7 @@ test('read aloud: list bullets and table pipes are not spoken', () => {
   expect(forSpeech('1. Heat the oven.')).toBe('1. Heat the oven.');
   expect(forSpeech('| Basic | £5 |')).toBe('Basic, £5');
   expect(forSpeech('|---|---:|')).toBe('');
+  expect(forSpeech('Rice\n---\n***\nEggs\n===')).toBe('Rice Eggs');
 });
 
 // --- Private facts are not suggested ---
