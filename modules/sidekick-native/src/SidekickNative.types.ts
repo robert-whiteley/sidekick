@@ -51,11 +51,11 @@ export type GenerateOptions = {
   /**
    * Which step of a request this pass is: only labels its log line (Android). The short checks
    * before a route: reply (does it reply to the last exchange), look (the second look before a
-   * plain answer), asked (was the tool asked for), told, card, delete, trouble, premise (what a
-   * question takes for granted, checked before its answer); after an answer:
-   * offer (the web offer's check), source (which note the answer drew from), summary (the chat's
-   * older turns folded into its running summary). A pass with none is "side" (a scratch pass) or
-   * "answer".
+   * plain answer), asked (was the tool asked for), told, card, delete, trouble, crisis (after the
+   * sorter's support), premise (what a question takes for granted, checked before its answer);
+   * after an answer: offer (the web offer's check), source (which note the answer drew from),
+   * summary (the chat's older turns folded into its running summary). A pass with none is "side"
+   * (a scratch pass) or "answer".
    */
   pass?:
     | 'sorter'
@@ -68,6 +68,7 @@ export type GenerateOptions = {
     | 'card'
     | 'delete'
     | 'trouble'
+    | 'crisis'
     | 'premise'
     | 'offer'
     | 'source'

@@ -205,6 +205,32 @@ export const PANEL_NAMES: Record<PanelKind, string> = {
   home_screen: 'the home screen app',
 };
 
+/**
+ * What is done on a page once it is open, for the pages a need sends a person to (text too small,
+ * a phone too quiet): said on the card that offers to open the page, so the card is a step
+ * forward even before the tap. A request that told of such a need got a card with the page's
+ * name alone (blind round 14 Dec, f-021: "a bare settings card and no steps"). The words are
+ * general on purpose: every phone maker lays these pages out its own way.
+ */
+export const PANEL_STEPS: Partial<Record<PanelKind, string>> = {
+  text_size:
+    'There, drag the font size slider to the right for bigger letters; “Display size” makes everything on the screen bigger.',
+  display: 'Brightness, text size, dark mode and the screen timeout are on that page.',
+  accessibility:
+    'Bigger text, magnification, reading aloud, captions and hearing options are on that page.',
+  sound:
+    'Each volume has its own slider there (ring, media, alarm); vibration and the ringtone are below them.',
+  notifications:
+    'There, choose which apps may notify you; flash or vibration alerts are under accessibility.',
+  storage: 'The page shows what takes the space; tap a row to clear it.',
+  battery: 'The page shows which apps use the battery; battery saver is a switch on it.',
+};
+
+/** The words of the card that offers to open a settings page: the page, then what is done there. */
+export function panelCardText(kind: PanelKind): string {
+  return `Opens the phone’s settings for ${PANEL_NAMES[kind]}. ${PANEL_STEPS[kind] ?? 'You make the change on that page.'}`;
+}
+
 /** The phone_setting pages that are a switch, and where phone-status reads each one's state. */
 export const PANEL_STATE: Partial<
   Record<PanelKind, { part: 'connections' | 'display'; key: string }>

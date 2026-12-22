@@ -172,13 +172,16 @@ describe('a list of commitments with days and times offers reminders (f-013)', (
     'Monday choir at 7 like always, Tuesday the plumber between 8 and 12, Wednesday yoga at 6, ' +
     'Thursday the car tax is due, Friday dinner at Ana’s at 7:30 and I said I would bring a salad';
   it('the offer is decided by the time reader, not left to the model', () => {
-    expect(longInputLine(week)).toMatch(/whether they want a reminder for any of them/);
-    expect(longInputLine(week)).toMatch(/Leave out what they do every week or as usual/);
+    // The offer is now a card put after the answer by code (blind-round8-test.ts): the model is
+    // told not to offer.
+    expect(longInputLine(week)).toMatch(/Do not offer reminders: a card after your answer does/);
+    // What they do every week is taken out after the answer, a line at a time (withoutRegular).
+    expect(longInputLine(week)).toMatch(/a numbered list of the things in it/);
   });
   it('a long text with no day or time keeps the offer only when asked', () => {
     const essay = `${'A paragraph about the history of the village and its old mill. '.repeat(30)}`;
     expect(longInputLine(essay)).toMatch(/When it asks for reminders/);
-    expect(longInputLine(essay)).not.toMatch(/whether they want a reminder/);
+    expect(longInputLine(essay)).not.toMatch(/a card after your answer/);
   });
 });
 

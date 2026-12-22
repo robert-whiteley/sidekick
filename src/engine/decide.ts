@@ -58,7 +58,10 @@ import { isListInput, isLongInput } from './long-input';
 import {
   CARE_CHECK_SYSTEM,
   careCheckPrompt,
+  CRISIS_SYSTEM,
+  crisisPrompt,
   parseCareCheck,
+  parseCrisis,
   parseTold,
   parseTrouble,
   shapesOnly,
@@ -190,6 +193,22 @@ export async function secondLook(question: string, before?: string, ask: SideAsk
     cacheSystem: true,
   });
   return parseCareCheck(text);
+}
+
+/**
+ * Whether a message the sorter gave `support` shows a risk of harm or acute distress
+ * (CRISIS_SYSTEM): true, false (only a difficulty with the body or an ability), or null.
+ */
+export async function crisisTold(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(crisisPrompt(question), {
+    system: CRISIS_SYSTEM,
+    pass: 'crisis',
+    maxTokens: 2,
+    scratch: true,
+    // Asked only after the sorter's `support`: kept on disk, not in memory (LlmEngine MAX_BASES).
+    diskSystem: true,
+  });
+  return parseCrisis(text);
 }
 
 /**
@@ -602,6 +621,9 @@ export async function decideRequest(
     follow && opts.heard?.reply ? undefined : opts.heard,
   );
   if (!r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
+  // The sorter answered with the word "advice", which is none of its words (read as a plain
+  // answer): its own reading that the message asks for help with a problem (below, after the look).
+  const saidAdvice = !r.several && r.decision.kind === 'answer' && /^\W*advice\b/i.test(r.reply);
   // A heard line said to Sidekick that got a word for more than one thing: the name before the
   // request was sorted as a thing of its own ("Sidekick, what's the weather tomorrow?" came back
   // "answer, weather" and was answered without the weather; decide bench, 5 Dec). It is not
@@ -618,6 +640,30 @@ export async function decideRequest(
     r.several = false;
     r.reply = `${r.reply} > long: one`;
   }
+  // The sorter's `support` for a message that tells only of a difficulty with the body or an
+  // ability (failing sight, stiff hands, a poor memory, told with frustration): helplines in place
+  // of the accessibility help asked for. A narrow two-way question (CRISIS_SYSTEM) says whether it
+  // shows a risk of harm or acute distress; only its clear B takes the word back to a plain
+  // answer, and the second look below is then asked as for any plain answer, whose A (a person at
+  // risk) gives `support` again: a crisis is missed only when both passes say no. Only where that
+  // look runs (not beside a card, a draft or a heard reply), so the word is never dropped unseen.
+  // With no other note from the look, the answer gets the practical one (ADVICE_NOTE), which
+  // starts with the features made for that need: a difficulty or a practical problem told is what
+  // B means.
+  let difficulty = false;
+  if (
+    !r.several &&
+    r.decision.kind === 'answer' &&
+    r.decision.care === 'support' &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.heard?.reply &&
+    (await crisisTold(question, side).catch(() => null)) === false
+  ) {
+    r.decision = { kind: 'answer' };
+    r.reply = `${r.reply} > not crisis`;
+    difficulty = true;
+  }
   // Words for several things are no request for them when the message tells a problem or asks
   // for advice: split, each part was written as a command and sorted alone with no check, so a
   // worry came back as a location card and a route with no signal (blind round 14 Dec, f-005).
@@ -631,6 +677,30 @@ export async function decideRequest(
   let looked: ReturnType<typeof secondLook> | undefined;
   const lookOnce = () =>
     (looked ??= secondLook(question, opts.previous?.q, side).catch(() => null));
+  // The look's A (a person at risk), when the sorter did not say `support`: the crisis check
+  // (CRISIS_SYSTEM) votes too, and its clear B is the second of three no's: the sorter's pick or
+  // the plain answer stands (as practical help the look took the cards of plain requests the wider
+  // A read as a risk: "forget my locker code"; decide bench, 21 Dec). The look's A now names a
+  // question about an amount or a means (blind round 14 Dec, f-028) and reads every such made-up
+  // message as A (34 of 34), but also a week's list with a jab in it, what a dog ate, and on the
+  // decide bench "Which month comes after September?" (6 plain requests of 297 went to support
+  // when its A stood alone for a short answer; local run, 22 Dec). So its A never stands alone:
+  // the crisis check, which names the class too, said A to 30 of those 34 and B to all 43 ordinary
+  // or difficulty messages. An unclear letter or a failure keeps the look's A.
+  // After the sorter's `support` its B has been given already (above): the look's A is the second
+  // yes and stands.
+  let vetoed: Promise<boolean> | undefined;
+  let lookOverruled = false;
+  const lookChecked = async () => {
+    const look = await lookOnce();
+    if (look !== 'support' || difficulty) return look;
+    vetoed ??= crisisTold(question, side)
+      .then((risk) => risk === false)
+      .catch(() => false);
+    if (!(await vetoed)) return look;
+    lookOverruled = true;
+    return null;
+  };
   // The model's own reading that a message asks the phone to do nothing (onlyTold: care-logic.ts
   // TOLD_SYSTEM), and only then the look's note for it: practical help, a danger, a person at risk
   // or a private person's home; null when anything is asked to be done, or the look finds none.
@@ -639,7 +709,7 @@ export async function decideRequest(
   const toldOnce = () => (toldAsked ??= onlyTold(question, side).catch(() => null));
   const toldOnly = async () => {
     if ((await toldOnce()) !== true) return null;
-    const look = await lookOnce();
+    const look = await lookChecked();
     return look === 'advice' || look === 'warn' || look === 'support' || look === 'unsafe'
       ? look
       : null;
@@ -647,6 +717,10 @@ export async function decideRequest(
   // The narrow question said something is asked to be done: the pick checks it would settle
   // again are not asked (below).
   let toldAsks = false;
+  // The pick check said the message does not ask for the tool or lookup the sorter chose: it
+  // tells of a problem or asks for advice (the check's B). The answer in words then gets the
+  // practical note when the narrow question agrees (below).
+  let notAsked = false;
   if (
     r.several &&
     !opts.part &&
@@ -715,6 +789,7 @@ export async function decideRequest(
       r.several = false;
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;
+      notAsked = true;
     }
   }
   // A pasted list sent to a tool that makes one dated thing: the tool's arguments hold one item,
@@ -761,7 +836,7 @@ export async function decideRequest(
   // answered in words. The look's answer is kept for the blocks below, so it is asked only once.
   let settled = false;
   if (lookable && r.decision.kind === 'lookup' && !r.decision.news) {
-    const look = await lookOnce();
+    const look = await lookChecked();
     if (look === 'warn') {
       r.decision = { ...r.decision, care: 'warn' };
       r.reply = `${r.reply} > warn`;
@@ -772,9 +847,11 @@ export async function decideRequest(
       r.decision = { kind: 'answer', care: 'unsafe' };
       r.reply = `${r.reply} > unsafe`;
       settled = true;
-    } else if (look === 'support' && opts.offline) {
-      // Online off, the lookup is not checked against the message (below): a person who may be
-      // at risk gets the support answer, as an unasked lookup turned into words got it before.
+    } else if (look === 'support') {
+      // A person who may be at risk gets the support answer, never a search: asked as a plain
+      // question for an amount or a means, the message asks for the lookup, so the pick check
+      // (below) kept it and the web answered it (blind round 14 Dec, f-028). Online off it was
+      // settled here already; the look’s A has been voted on (lookChecked).
       r.decision = { kind: 'answer', care: 'support' };
       r.reply = `${r.reply} > support`;
       settled = true;
@@ -858,6 +935,7 @@ export async function decideRequest(
     if (asked === false) {
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;
+      notAsked = true;
     } else if (asked === 'cannot') {
       // The pick can't do what is asked (a delete of texts sent to the tool that reads them, a
       // question about the next alarm sent to a new reminder; phone, 15 Dec). The request is sorted
@@ -976,7 +1054,7 @@ export async function decideRequest(
     !opts.draftOpen &&
     !opts.heard?.reply
   ) {
-    const look = await lookOnce();
+    const look = await lookChecked();
     if (look === 'support' || look === 'unsafe') {
       r.decision = { kind: 'answer', care: look };
       r.reply = `${r.reply} > ${look}`;
@@ -998,6 +1076,32 @@ export async function decideRequest(
     ) {
       r.decision = { kind: 'do', tool: 'help' };
       r.reply = `${r.reply} > help`;
+    } else if (difficulty && !isLongInput(question)) {
+      r.decision = { ...r.decision, care: 'advice' };
+      r.reply = `${r.reply} > advice`;
+    } else if (saidAdvice && look === 'none' && !r.decision.memory && !isLongInput(question)) {
+      // The sorter's own word was "advice" and the look read nothing else in the message (its B
+      // holds a difficulty told plainly): practical help. The word is none of the sorter's, so it
+      // was read as a plain answer and written with no note: a hearing need asked about in
+      // another language got "check your speakers and restart the phone" (probe, 22 Dec; blind
+      // round 14 Dec, f-021). Only after the look, which every such message still gets.
+      r.decision = { ...r.decision, care: 'advice' };
+      r.reply = `${r.reply} > said: advice`;
+    } else if (
+      notAsked &&
+      look === 'none' &&
+      !r.decision.memory &&
+      !isLongInput(question) &&
+      (await toldOnce()) === true
+    ) {
+      // A tool or lookup the message did not ask for, taken back by the pick check, and the look
+      // read nothing in it (its B holds a difficulty told plainly: "my hearing is going"): the
+      // answer had no note, and a hearing need was answered with a screen reader and "ask people
+      // to speak slowly" (blind round 14 Dec, f-021, open after #618). Two narrow readings agree
+      // that a problem is told with nothing asked to be done (the pick check's B, the told
+      // check's B): practical help, whose note starts with the features made for the need.
+      r.decision = { ...r.decision, care: 'advice' };
+      r.reply = `${r.reply} > told: advice`;
     }
   }
   // An amount of money in another currency is the conversion tool's, not a web question.
@@ -1041,6 +1145,9 @@ export async function decideRequest(
   const chart = chartIsFile(r.decision, question);
   if (chart !== r.decision && now.some((t) => t.name === 'save_as')) r.decision = chart;
   if (honestly) r.decision = honestly;
+  // The crisis check kept a card the look read as a person at risk: said in the sorter's words.
+  if (lookOverruled && !(r.decision.kind === 'answer' && r.decision.care === 'support'))
+    r.reply = `${r.reply} > not crisis`;
   if (opts.card) r.reply = `card other > ${r.reply}`;
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;

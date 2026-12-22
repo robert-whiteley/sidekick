@@ -58,7 +58,7 @@ describe('long input budget', () => {
     expect(isLongInput('x'.repeat(LONG_INPUT_CHARS))).toBe(false);
     expect(isLongInput('x'.repeat(LONG_INPUT_CHARS + 1))).toBe(true);
     expect(longInputLine('hi')).toBe('');
-    expect(longInputLine(long)).toContain('5 or fewer');
+    expect(longInputLine(long)).toContain('do not repeat it: say in one sentence what it is');
   });
   it('budgets the arguments prompt and tells the model to keep values short', () => {
     const spec = toolByName('note')!;
