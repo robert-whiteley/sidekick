@@ -3,6 +3,53 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## The first ask after an update, 22 Dec 2026 (branch perf/first-ask)
+
+On a Pixel 5 (22 Dec) the first ask after an install over an older build waited 51 s for the
+sorter's prompt to be read in (`base read chars=15110`), the card at 58 s. The prompt's read-in
+state is saved per prompt text and model file, so every update that rewords it reads it once
+more, and a read can't be cut short: started at the app's open, the first question waited behind
+it.
+
+- **The prompt of the version before sorts meanwhile.** Its text is still kept on the phone and
+  its state still saved, so it loads in a second or two (natively at the app's start, then by the
+  JS). Requests are sorted with it until this version's has been read in; every pick is checked
+  as always, and a word this version does not know is answered, not acted on.
+- **This version's prompt is read when nobody waits**: by a job after the update that runs with
+  the phone idle and the battery not low (it loads the model, reads every prompt, unloads), or in
+  the open app once no question has been asked for two minutes. Only then is it kept for the
+  next start.
+- **What still waits says how long**: "Getting ready, about 40 s…", from the prompt's size, this
+  phone's own reading speed and the time the read has run. A fresh install has no older prompt:
+  its prompts are read after the model's first load during setup, as before.
+- **A card's yes or no** is read by the card's pass before the reply pass, which it has no use
+  for (the reply pass ran first, 1.3 s in front of the card's 2.9 s).
+
+Looked at and left as they are:
+
+- **The reply pass in front of the sorter.** The sorter needs its answer (whether the last
+  exchange goes into the sorter's prompt), so it cannot run after; under the sorter's own prompt
+  its examples moved the sorter's picks (the note at the reply pass in `decide.ts`). No sign in
+  the message that code could read in every language says a message is no reply.
+- **The line for a received message on every practical answer** (229 characters, about 57
+  tokens). Two shorter wordings on twelve made-up messages in four languages: the one 30
+  characters shorter lost the warning on one of five scam-like messages; the one 53 characters
+  shorter kept all five but told a person with a parking ticket not to pay anyone. At most 13
+  tokens (about 0.2 s) for a warning less sure. It cannot move into the kept part: the chat's
+  kept prompt is every answer's, and at the head of the prompt the 2B model reads a note and
+  answers past it (`careNoteAt`).
+- **One short prompt shared by the letter checks.** Each check's instructions are its prompt;
+  shared, they would be read with every pass (170 to 560 tokens, 2 to 6 s) where a saved state
+  now loads in a second or two, and the same instructions in another place give other letters.
+  Keeping `told` or the card's prompt in memory (a copy in 150 ms where the file takes about
+  1.5 s) is the gain to look for, on a phone: the six places in memory are shared with the
+  chat's own start.
+
+The decide bench reads the same prompts and takes the same passes as on main (local, same
+replies: 262/297, 4,386 passes, with a card waiting 27/31 before and after).
+
+FIRST_ASK_RESULTS
+
 ## Decide passes after round 9, 22 Dec 2026 (branch perf/passes-round9)
 
 PR 643 (blind round 14 Dec, tenth pass) raised the decide passes a case from 2.60 to 2.75: the

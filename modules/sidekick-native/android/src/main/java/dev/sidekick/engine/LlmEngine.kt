@@ -719,6 +719,15 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     }.onFailure { Log.w(TAG, "saved prompt memory unavailable", it) }.getOrNull()
   }
 
+  /**
+   * Whether [system] (a side pass's prompt, no earlier turns) has its read-in state saved in a
+   * file for the model as loaded: a pass with it loads the file and does not read the prompt.
+   * False with no model loaded or on another backend than the CPU. Never waits for the engine's
+   * lock, never throws.
+   */
+  fun hasSavedState(system: String): Boolean =
+    runCatching { kvFile(system, emptyList(), KvPersist.Kind.SIDE)?.isFile == true }.getOrDefault(false)
+
   /** Marks the saved state of a kept prompt used now (no file: nothing to do). Never throws. */
   private fun touchSaved(system: String?, turns: List<ChatTurn>, side: Boolean) {
     runCatching { kvFile(system, turns, if (side) KvPersist.Kind.SIDE else KvPersist.Kind.CHAT)?.let { KvPersist.touch(it) } }

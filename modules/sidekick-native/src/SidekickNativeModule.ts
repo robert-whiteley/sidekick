@@ -61,6 +61,17 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    */
   llmKeepAtStart?(system: string): boolean;
   /**
+   * The prompt last kept with llmKeepAtStart, by this version of the app or the one before
+   * (after an update: the old version's sorter prompt); null when none. Android only.
+   */
+  llmStartPromptBefore?(): string | null;
+  /**
+   * Whether a side prompt's read-in state is saved in a file on this phone, for the model as
+   * loaded: a pass with it loads that file (a second or two) and does not read the prompt.
+   * False before the model has loaded and on other backends than the CPU. Android only.
+   */
+  llmHasSavedState?(system: string): boolean;
+  /**
    * How hot the phone is, from the thermal service (not the battery): "warm" from moderate,
    * "hot" from severe. Android builds after vc18 only; absent before, and on iPhone.
    */

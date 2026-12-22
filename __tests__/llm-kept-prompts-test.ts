@@ -500,3 +500,107 @@ describe('the checks’ prompts, asked from their saved state on disk (Pixel 5, 
     Platform.OS = 'android';
   });
 });
+
+describe('after an app update: the sorter prompt of the version before sorts until the new one is read (22 Dec)', () => {
+  const native = mockNative as unknown as {
+    llmStartPromptBefore?: () => string | null;
+    llmHasSavedState?: (s: string) => boolean;
+    llmKeepAtStart?: jest.Mock;
+  };
+  const saved = new Set<string>();
+  beforeEach(() => {
+    Platform.OS = 'android';
+    saved.clear();
+    saved.add('SORTER v1');
+    native.llmStartPromptBefore = () => 'SORTER v1';
+    native.llmHasSavedState = (s) => saved.has(s);
+    native.llmKeepAtStart = jest.fn(() => true);
+    asideMock.mockImplementation(async () => true);
+    llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
+  });
+  afterEach(async () => {
+    jest.useRealTimers();
+    mockNative.llmIsLoaded.mockReturnValue(false);
+    await llm.unloadLlm();
+    mockNative.llmIsLoaded.mockReturnValue(true);
+    delete native.llmStartPromptBefore;
+    delete native.llmHasSavedState;
+    delete native.llmKeepAtStart;
+  });
+  const settle = async () => {
+    for (let i = 0; i < 12; i++) await jest.advanceTimersByTimeAsync(0);
+  };
+
+  test('the old prompt is loaded and sorts; the new one is read after a quiet while, then kept for the start', async () => {
+    jest.useFakeTimers();
+    llm.setKeptPromptsSource(
+      () => ['SORTER v2', 'LOOK'],
+      () => [],
+    );
+    await llm.ensureLlm();
+    await settle();
+    // Nothing of the new sorter prompt is read in front of a first question.
+    expect(prepared()).toEqual(['SORTER v1', 'LOOK', 'CHAT']);
+    expect(llm.sorterStandIn('SORTER v2')).toBe('SORTER v1');
+    // The new one is not kept for the next start before it is read: that start would read all
+    // of it at once, with the question behind it.
+    expect(native.llmKeepAtStart).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(llm.QUIET_MS - 5000);
+    expect(prepared()).not.toContain('SORTER v2');
+    await jest.advanceTimersByTimeAsync(10_000);
+    await settle();
+    expect(prepared().slice(3)).toEqual(['SORTER v2', 'SORTER v2', 'LOOK']);
+    expect(prepared().filter((p) => p === 'SORTER v1')).toHaveLength(1);
+    expect(llm.sorterStandIn('SORTER v2')).toBeNull();
+    expect(native.llmKeepAtStart).toHaveBeenCalledWith('SORTER v2');
+  });
+
+  test('the task after an update reads the new prompt at once', async () => {
+    llm.setKeptPromptsSource(
+      () => ['SORTER v3', 'LOOK'],
+      () => [],
+    );
+    await llm.warmAfterUpdate();
+    expect(prepared()).toContain('SORTER v3');
+    expect(llm.sorterStandIn('SORTER v3')).toBeNull();
+    expect(native.llmKeepAtStart).toHaveBeenCalledWith('SORTER v3');
+  });
+
+  test('no stand-in: the same prompt, the new one saved already, or the old one not saved', async () => {
+    for (const setup of [
+      () => (native.llmStartPromptBefore = () => 'SORTER v2'),
+      () => saved.add('SORTER v2'),
+      () => saved.clear(),
+      () => (native.llmStartPromptBefore = () => null),
+    ]) {
+      mockNative.llmIsLoaded.mockReturnValue(false);
+      await llm.unloadLlm();
+      mockNative.llmIsLoaded.mockReturnValue(true);
+      asideMock.mockClear();
+      mockNative.llmPrepare.mockClear();
+      saved.clear();
+      saved.add('SORTER v1');
+      native.llmStartPromptBefore = () => 'SORTER v1';
+      setup();
+      llm.setKeptPromptsSource(
+        () => ['SORTER v2', 'LOOK'],
+        () => [],
+      );
+      await llm.ensureLlm();
+      for (let i = 0; i < 6; i++) await flush();
+      expect(prepared().slice(0, 3)).toEqual(['SORTER v2', 'LOOK', 'CHAT']);
+      expect(llm.sorterStandIn('SORTER v2')).toBeNull();
+    }
+  });
+
+  test('about how long a read still takes, for the line the chat shows', async () => {
+    native.llmStartPromptBefore = () => null;
+    llm.setKeptPromptsSource(() => ['S'.repeat(12_000)]);
+    // Kept: nothing to wait for.
+    await llm.ensureLlm();
+    for (let i = 0; i < 6; i++) await flush();
+    expect(llm.sideReadLeftMs('S'.repeat(12_000))).toBeNull();
+    // Not read: its size at a Pixel 5's reading speed (3,000 tokens at 75 a second).
+    expect(llm.sideReadLeftMs('T'.repeat(12_000))).toBe(40_000);
+  });
+});

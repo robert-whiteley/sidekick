@@ -96,11 +96,39 @@ const keepsSidePrompts = () =>
  * is ~2,540 tokens, ~30 s on a Pixel 5), which waits while a question is about to be asked
  * ([holdSideReads]); the chat's start doesn't.
  */
-type Step = { run: () => Promise<unknown>; side: boolean };
+type Step = {
+  run: () => Promise<unknown>;
+  side: boolean;
+  /**
+   * Waited for before the step is queued (false: the step is dropped): a wait inside [run] would
+   * hold the model's queue, and with it every question, for as long as it lasts.
+   */
+  when?: () => Promise<boolean>;
+};
 
 /** Side prompts read in since the load, and the one being read (where the phone can't say). */
 const keptHere = new Set<string>();
 let readingHere: string | null = null;
+/** When the read of [readingHere] started here. */
+let readingSince = 0;
+/** Tokens a second this phone last read a prompt at (an answer's own measure); 0: not known. */
+let readTps = 0;
+/** A Pixel 5 reads about 75 tokens a second (22 Dec: 15,110 characters in 51 s). */
+const READ_TPS_GUESS = 75;
+
+/**
+ * About how long a question asked with the side prompt [system] now still waits for it to be
+ * read in, in ms: its size at this phone's reading speed, less the time the read has run. Null
+ * when it is kept (nothing to wait for) or the phone keeps no side prompts. An estimate, for the
+ * line the chat shows while it waits (progress.ts gettingReady), never a promise.
+ */
+export function sideReadLeftMs(system: string): number | null {
+  const state = sidePromptState(system);
+  if (state !== 'reading' && state !== 'none') return null;
+  const total = (system.length / 4 / (readTps || READ_TPS_GUESS)) * 1000;
+  const run = state === 'reading' && readingHere === system ? Date.now() - readingSince : 0;
+  return Math.max(0, Math.round(total - run));
+}
 
 /** The sorter's prompt last kept for the next start (llmKeepAtStart), so it is written once. */
 let keptAtStart: string | null = null;
@@ -121,20 +149,73 @@ function keepAtStart(system: string) {
   }
 }
 
-/** The kept side prompts as background reads, in their order (none where they aren't kept). */
-function keptSteps(): Step[] {
-  const aside = SidekickNative.llmPrepareAside;
-  if (!keepsSidePrompts() || !aside || !keptSource) return [];
-  let prompts: string[];
+/**
+ * The sorter prompt of the version before, sorting requests until this version's has been read
+ * in (null: none, the usual state). After an app update the sorter's prompt has new words and
+ * the phone has no saved state for it: reading it in takes about 50 s on a Pixel 5 and can't be
+ * cut short, and the first question after the update waited for all of it (22 Dec: `base read
+ * chars=15110`, the card at 58 s). The old version's prompt is still saved on this phone (its
+ * text kept for the start, StartPrompt; its state in a file, KvPersist) and loads in a second or
+ * two, so requests are sorted with it meanwhile: the same tools but for what the update changed,
+ * and every pick is still checked as always. This version's prompt is read in when no question
+ * has been asked for a while ([QUIET_MS]), or by the task that runs after an update while the
+ * phone lies idle (warm-task.ts); from then on it sorts, and it is kept for the next start.
+ */
+let standIn: string | null = null;
+/** The prompt [standIn] stands in for. */
+let standsFor: string | null = null;
+
+/** No question for this long: a read that can't be cut short may start (the new sorter prompt). */
+export const QUIET_MS = 120_000;
+
+/** When a question last reached the model (not a background pass). */
+let lastAskedAt = 0;
+
+/**
+ * The prompt to sort with in place of [system] (the sorter's kept prompt), or null: [system]
+ * itself. Only while the stand-in is read in and [system] is not (see [standIn]).
+ */
+export function sorterStandIn(system: string): string | null {
+  if (!standIn || standsFor !== system) return null;
+  if (sidePromptState(system) !== 'none') return null;
+  return sidePromptState(standIn) === 'kept' ? standIn : null;
+}
+
+/**
+ * Chooses the stand-in for [sorter] (this version's sorter prompt), where the phone can tell
+ * that an older version's prompt is saved and this one's is not. Null on builds that can't say,
+ * on a first install (nothing is saved: the prompt is read in after setup), and at every start
+ * after this version's prompt has been read once.
+ */
+function chooseStandIn(sorter: string): string | null {
   try {
-    prompts = keptSource();
-  } catch (e) {
-    console.log(`[llm] kept prompts unavailable: ${errorLabel(e)}`);
-    return [];
+    const before = SidekickNative.llmStartPromptBefore?.();
+    if (!SidekickNative.llmHasSavedState || !before || before === sorter) return null;
+    if (sidePromptState(sorter) !== 'none') return null;
+    if (SidekickNative.llmHasSavedState(sorter) || !SidekickNative.llmHasSavedState(before))
+      return null;
+    return before;
+  } catch {
+    return null;
   }
-  if (prompts[0]) keepAtStart(prompts[0]);
-  const load = loads;
-  return prompts.map((system, i) => ({
+}
+
+/** Resolves once no question has reached the model for [QUIET_MS] and none is being answered. */
+async function quiet(load: number): Promise<boolean> {
+  // From now at the earliest: an app just opened has asked nothing yet, and is opened to ask.
+  const from = Date.now();
+  for (;;) {
+    await readTurn();
+    if (load !== loads || !loaded) return false;
+    const left = Math.max(lastAskedAt, from) + QUIET_MS - Date.now();
+    if (left <= 0 && !foreground.busy && !asking.busy) return true;
+    await new Promise((r) => setTimeout(r, Math.max(1000, left)));
+  }
+}
+
+/** Reading one kept side prompt in, as a background step ([i]: its place, for the log). */
+function keptStep(system: string, i: number, load: number): Step {
+  return {
     side: true,
     run: async () => {
       // Logged with what the phone says before: "kept" costs nothing, "reading" waits for the read
@@ -144,8 +225,9 @@ function keptSteps(): Step[] {
       if (before !== 'kept')
         console.log(`[llm] prefill side prompt ${i + 1} start (${system.length} chars, ${before})`);
       readingHere = system;
+      readingSince = t0;
       try {
-        const ok = await aside.call(SidekickNative, system);
+        const ok = await SidekickNative.llmPrepareAside!.call(SidekickNative, system);
         if (ok && load === loads) keptHere.add(system);
         if (ok && i === 0) startTimes.mark('sorter prompt ready');
         if (before !== 'kept')
@@ -157,7 +239,69 @@ function keptSteps(): Step[] {
         if (readingHere === system) readingHere = null;
       }
     },
-  }));
+  };
+}
+
+/**
+ * The kept side prompts as background reads, in their order (none where they aren't kept).
+ * [now]: this version's sorter prompt is read at once even where an older one could stand in
+ * (the task after an update, with nobody waiting).
+ */
+function keptSteps(now = false): Step[] {
+  if (!keepsSidePrompts() || !SidekickNative.llmPrepareAside || !keptSource) return [];
+  let prompts: string[];
+  try {
+    prompts = keptSource();
+  } catch (e) {
+    console.log(`[llm] kept prompts unavailable: ${errorLabel(e)}`);
+    return [];
+  }
+  const load = loads;
+  const sorter = prompts[0];
+  const old = sorter && !now ? chooseStandIn(sorter) : null;
+  if (!old) {
+    if (standsFor !== sorter || now) standIn = standsFor = null;
+    if (sorter && !standIn) keepAtStart(sorter);
+    if (!standIn) return prompts.map((system, i) => keptStep(system, i, load));
+  } else {
+    standIn = old;
+    standsFor = sorter;
+    console.log(
+      `[llm] sorter prompt changed with the update (${sorter.length} chars, not saved yet): ` +
+        `sorting with the one before (${old.length} chars, saved) until it is read in`,
+    );
+  }
+  // The stand-in first (loaded from its saved state), then the others; this version's sorter
+  // prompt is read by [laterSteps], once nothing has been asked for a while.
+  return [standIn!, ...prompts.slice(1)].map((system, i) => keptStep(system, i, load));
+}
+
+/**
+ * This version's sorter prompt, read in after the stand-in has served ([standIn]): a step that
+ * first waits until no question has been asked for [QUIET_MS], so the one read that can't be cut
+ * short starts when a question is least likely. A question asked during it waits for the rest
+ * and is told so with the time left ([sideReadLeftMs]). Then it is kept for the next start.
+ */
+function laterSteps(): Step[] {
+  const sorter = standsFor;
+  if (!standIn || !sorter) return [];
+  const load = loads;
+  const read = keptStep(sorter, 0, load);
+  return [
+    {
+      side: true,
+      when: async () => (await quiet(load)) && standsFor === sorter,
+      run: async () => {
+        const ok = await read.run();
+        if (ok && load === loads && standsFor === sorter) {
+          standIn = standsFor = null;
+          keepAtStart(sorter);
+          console.log('[llm] sorter prompt of this version read in: it sorts from now on');
+        }
+        return ok;
+      },
+    },
+  ];
 }
 
 /**
@@ -308,7 +452,7 @@ function checkSteps(): Step[] {
 /** Reads the kept side prompts in, in the background (a prompt already kept costs nothing). */
 export function prepareKept() {
   if (!loaded || !SidekickNative.llmIsLoaded()) return;
-  void readInBackground(keptSteps());
+  void readInBackground(keptSteps()).then(readLater);
 }
 
 /**
@@ -324,9 +468,35 @@ export function prepareKept() {
  * start goes first: that question is sorted with a short prompt (decide.ts, sidePromptCold).
  */
 function warmUp() {
-  void readInBackground([...keptSteps(), ...chatSteps(chatStartNow)]).then(() =>
-    readInBackground(checkSteps()),
-  );
+  void warmed();
+}
+
+/** [warmUp]'s reads, resolved when the last is done ([now]: see [keptSteps]). */
+async function warmed(now = false) {
+  await readInBackground([...keptSteps(now), ...chatSteps(chatStartNow)]);
+  await readInBackground(checkSteps());
+  // Last, and only after a quiet while: this version's sorter prompt where an older one stands
+  // in; then the others once more from their saved states (the long read may have pushed them
+  // out of the few the phone keeps in memory).
+  await readLater();
+}
+
+/** [laterSteps], then the kept prompts and the chat's start again. */
+async function readLater() {
+  const later = laterSteps();
+  if (!later.length) return;
+  await readInBackground(later);
+  await readInBackground([...keptSteps(), ...chatSteps(chatStartNow)]);
+}
+
+/**
+ * Loads the model and reads every prompt in with nobody waiting, this version's sorter prompt at
+ * once: the task that runs after an app update while the phone lies idle (warm-task.ts). The
+ * first question after the update then finds every prompt saved. Resolves when all are read.
+ */
+export async function warmAfterUpdate(): Promise<void> {
+  await ensureLlm();
+  await warmed(true);
 }
 
 /** How much of the chat's start is read in now (since this load), as far as this side knows. */
@@ -434,6 +604,8 @@ async function readInBackground(steps: Step[]) {
       continue;
     }
     const [step] = left.splice(i, 1);
+    if (step.when && !(await step.when())) continue;
+    if (load !== loads || !loaded || !SidekickNative.llmIsLoaded()) return;
     await queue
       .run(true, step.run)
       .catch((e) => console.log(`[llm] prepare failed: ${errorLabel(e)}`));
@@ -638,7 +810,9 @@ export async function askLlm(
   await ensureLlm();
   const loadMs = Date.now() - loadAt;
   const queuedAt = Date.now();
+  if (!background) lastAskedAt = Date.now();
   return queue.run(background, async () => {
+    if (!background) lastAskedAt = Date.now();
     const queuedMs = Date.now() - queuedAt;
     // Waits the phone's own per-pass line (SidekickPerf) cannot see: the model loading for this
     // pass, and the queue behind another pass. Numbers only.
@@ -788,6 +962,9 @@ async function generate(
   try {
     const load = loads;
     const stats = await SidekickNative.llmGenerate(id, prompt, imagePath, opts);
+    // This phone's reading speed, from a pass that read enough to tell (for [sideReadLeftMs]).
+    if (stats?.prefillTokens >= 100 && stats.prefillTokensPerSec > 0)
+      readTps = stats.prefillTokensPerSec;
     // A side prompt asked to be kept is kept read in now (where the phone can't say so itself).
     if (opts?.scratch && opts.cacheSystem && opts.system && load === loads)
       keptHere.add(opts.system);

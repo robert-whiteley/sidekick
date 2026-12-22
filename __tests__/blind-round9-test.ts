@@ -40,6 +40,7 @@ import {
   withoutRegular,
 } from '@/engine/long-input';
 import { parkedRows, parkedUnknownRows } from '@/engine/parked-rows';
+import { gettingReady } from '@/engine/progress';
 import { ANDROID_ONLY_WORDS } from '@/engine/platform-text';
 
 import { standInForecast } from '../bench/llm/blind-lib';
@@ -48,6 +49,8 @@ let mockWords: Record<string, string> = {};
 let mockSystems: string[] = [];
 /** Check prompts this phone has not read in yet (after an install or an update). */
 const mockUnread = new Set<string>();
+/** The sorter prompt of the version before, while this version's is not read in (llm.ts). */
+let mockStandIn: string | null = null;
 jest.mock('@/engine/llm', () => ({
   askLlm: async (_p: string, _i: unknown, _o: unknown, opts?: { system?: string }) => {
     const s = opts?.system ?? '';
@@ -58,6 +61,8 @@ jest.mock('@/engine/llm', () => ({
   sidePromptCold: () => false,
   sidePromptState: () => 'kept',
   checkPromptUnread: (system: string) => mockUnread.has(system),
+  sorterStandIn: () => mockStandIn,
+  sideReadLeftMs: () => 30_000,
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -306,6 +311,28 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     expect(mood.decision).toEqual({ kind: 'answer', care: 'advice' });
   });
 
+  it('after an update the request is sorted with the prompt of the version before, and checked as always', async () => {
+    mockStandIn = 'THE SORTER PROMPT OF THE VERSION BEFORE';
+    try {
+      mockWords = { sorter: 'timer', [ASKED_SYSTEM]: 'A' };
+      let ready = 0;
+      const r = await decideRequest('Stell einen Timer auf zehn Minuten', {
+        onGettingReady: () => ready++,
+      });
+      expect(r.decision).toEqual({ kind: 'do', tool: 'timer' });
+      // One sorter pass, with the old prompt; nothing waits, so the chat says nothing of it.
+      expect(mockSystems[0]).toBe(mockStandIn);
+      expect(ready).toBe(0);
+      // A word the new version no longer has is no tool: answered, never acted on.
+      mockSystems = [];
+      mockWords = { sorter: 'zzgone' };
+      const gone = await decideRequest('Stell einen Timer auf zehn Minuten', {});
+      expect(gone.decision).toEqual({ kind: 'answer' });
+    } finally {
+      mockStandIn = null;
+    }
+  });
+
   it('a check whose prompt the phone has not read in: left out, unless it is a safety check', async () => {
     mockUnread.add(NEED_SYSTEM).add(CRISIS_SYSTEM);
     try {
@@ -324,6 +351,9 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
       expect(risk.decision).toEqual({ kind: 'answer', care: 'support' });
       expect(asked(CRISIS_SYSTEM)).toBe(1);
       expect(ready).toBe(1);
+      expect(gettingReady(30_000)).toBe('Getting ready, about 30 s…');
+      expect(gettingReady(4000)).toBe('Getting ready…');
+      expect(gettingReady()).toBe('Getting ready…');
     } finally {
       mockUnread.clear();
     }

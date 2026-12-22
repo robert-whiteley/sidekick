@@ -137,7 +137,7 @@ import { withDistances } from '@/memory/photo-dates';
 import { photoTextOrNull } from './photo-ocr';
 import { cutOffAnswer } from './cut-off';
 import { cameraPickAnswersChatPhoto, followsChatPhoto } from './chat-photo-follow';
-import { GETTING_READY, memoryStatus } from './progress';
+import { gettingReady as gettingReadyLine, memoryStatus } from './progress';
 import { parkedAnswerData } from './parked-data';
 import { parseLocationQuestion } from './location-logic';
 import { forgottenNote } from '@/integrations/forget-logic';
@@ -2346,9 +2346,9 @@ async function answerRequest(
           // the card waits for a tap (below).
           defer: !opts?.routine && !opts?.dryActions,
           onPick: startDraft,
-          onGettingReady: () => {
+          onGettingReady: (leftMs) => {
             gettingReady = true;
-            status(GETTING_READY);
+            status(gettingReadyLine(leftMs));
           },
         }).catch((e: unknown) => {
           // Answered plainly instead; the cause is logged (phone, 14 Dec: "delete my to-do" got

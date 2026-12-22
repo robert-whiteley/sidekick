@@ -18,8 +18,10 @@ import {
   askLlm,
   checkPromptUnread,
   SHORT_PROMPT_WHEN_COLD,
+  sideReadLeftMs,
   sidePromptCold,
   sidePromptState,
+  sorterStandIn,
 } from './llm';
 import {
   ASKED_SYSTEM,
@@ -572,7 +574,8 @@ export async function decideRequest(
      */
     onPick?: (tool: string) => void;
     /** Called when the request first waits for the sorter's prompt to be read in (after a start). */
-    onGettingReady?: () => void;
+    /** [leftMs]: about how long the read still takes, where known (llm.ts sideReadLeftMs). */
+    onGettingReady?: (leftMs?: number) => void;
     /**
      * One part of a request that held several things (multi.ts): the split pass wrote it as a
      * thing asked for, so whether it asks for its pick is not asked again (askedForPick).
@@ -601,7 +604,10 @@ export async function decideRequest(
   // A check whose prompt this phone has not read in yet reads it now, before it answers: the
   // chat says it is getting ready, not a bare "Thinking…" (Pixel 5, 22 Dec: 17 s before a sum).
   const side: SideAsk = (prompt, o) => {
-    if (o.system && unread(o.system)) opts.onGettingReady?.();
+    if (o.system && unread(o.system))
+      opts.onGettingReady?.(
+        typeof sideReadLeftMs === 'function' ? (sideReadLeftMs(o.system) ?? undefined) : undefined,
+      );
     return asks(prompt, o);
   };
   /** A picked tool's check left to confirm (opts.defer). */
@@ -642,12 +648,22 @@ export async function decideRequest(
   // Right after a start the kept prompt may not be read in yet: reading it in first held the
   // request up for ~30 s on a Pixel 5 (vc17). Then this request is sorted with the short prompt,
   // read with it alone, and the kept one is read after the answer (llm.ts warmUp).
-  const keptSystem = catalogSystem(kept);
+  // After an app update, until this version's prompt has been read in, the prompt of the version
+  // before sorts (llm.ts sorterStandIn: saved on the phone, loaded in a second or two; reading
+  // the new one first held the first request up for about 50 s on a Pixel 5, 22 Dec). Its word
+  // is read and checked as any sorter's word is.
+  const ownSystem = catalogSystem(kept);
+  const keptSystem =
+    (typeof sorterStandIn === 'function' ? sorterStandIn(ownSystem) : null) ?? ownSystem;
   const cold = !!SHORT_PROMPT_WHEN_COLD && sidePromptCold(keptSystem);
   const sorter = sidePromptState(keptSystem);
   // Soon after a start: this request waits for the sorter's prompt to be read in (~30 s on a
-  // Pixel 5, once per start), and the chat says so instead of a bare "Thinking…".
-  if (!cold && (sorter === 'reading' || sorter === 'none')) opts.onGettingReady?.();
+  // Pixel 5, once per start), and the chat says so instead of a bare "Thinking…", with about how
+  // long is left of the read.
+  if (!cold && (sorter === 'reading' || sorter === 'none'))
+    opts.onGettingReady?.(
+      typeof sideReadLeftMs === 'function' ? (sideReadLeftMs(keptSystem) ?? undefined) : undefined,
+    );
   // Sorted as if no card waited: the card's pass said the request is about something else.
   // [heard]: the heard line, when ignore is offered for this sort.
   // [not]: a pick the check said can't do what is asked (askedForPick 'cannot'), named to the
@@ -786,9 +802,33 @@ export async function decideRequest(
       several: saysSeveral(text),
     };
   };
-  // With a recent exchange, the model first says whether the request replies to it (REPLY_SYSTEM).
   let follow = false;
   let first = '';
+  // A card waiting: its own pass reads the request against the card's words and the request that
+  // made it first, and its yes or no answers the card. A request about something else is sorted
+  // as if no card waited, so it never confirms the card. Asked only after the sorter picked card,
+  // "Ja, lösch es" never got there (the sorter said delete_event, decide bench, 2 Dec).
+  // Asked before the reply pass, which a yes or no to the card has no use for: that pass ran
+  // first and held the card's answer back by its length (Pixel 5, 22 Dec: `pass=reply` 1.3 s in
+  // front of `pass=card`).
+  if (opts.card && cardReplyFits(question)) {
+    const read = await cardAnswer(question, opts.card, side).catch(() => null);
+    // A yes in words never allows a tap-only card: a longer reply read as its yes is sorted as
+    // the new request it is (tapYesFits), and the card lapses as for any other request.
+    const said = read === 'yes' && opts.card.tapOnly && !tapYesFits(question) ? null : read;
+    if (said) {
+      return {
+        decision: { kind: 'do', tool: 'card', args: { do: said } },
+        ms: Date.now() - t0,
+        reply: `card ${said}`,
+        follow: false,
+        several: false,
+        cold,
+        sorter,
+      };
+    }
+  }
+  // With a recent exchange, the model first says whether the request replies to it (REPLY_SYSTEM).
   if (opts.previous) {
     const { text } = await side(replyPrompt(question, opts.previous), {
       system: REPLY_SYSTEM,
@@ -803,27 +843,6 @@ export async function decideRequest(
     });
     follow = parseReply(text);
     first = `${text.trim().slice(0, 10)} > `;
-  }
-  // A card waiting: its own pass reads the request against the card's words and the request that
-  // made it first, and its yes or no answers the card. A request about something else is sorted
-  // as if no card waited, so it never confirms the card. Asked only after the sorter picked card,
-  // "Ja, lösch es" never got there (the sorter said delete_event, decide bench, 2 Dec).
-  if (opts.card && cardReplyFits(question)) {
-    const read = await cardAnswer(question, opts.card, side).catch(() => null);
-    // A yes in words never allows a tap-only card: a longer reply read as its yes is sorted as
-    // the new request it is (tapYesFits), and the card lapses as for any other request.
-    const said = read === 'yes' && opts.card.tapOnly && !tapYesFits(question) ? null : read;
-    if (said) {
-      return {
-        decision: { kind: 'do', tool: 'card', args: { do: said } },
-        ms: Date.now() - t0,
-        reply: `${first}card ${said}`,
-        follow,
-        several: false,
-        cold,
-        sorter,
-      };
-    }
   }
   // A line heard with no name in the reply window: the model has just said whether it replies to
   // the last exchange. A reply is said to Sidekick, so it is sorted as any reply; only a line of

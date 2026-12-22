@@ -814,6 +814,12 @@ class SidekickNativeModule : Module() {
       StartPrompt.save(StartPrompt.store(context), system, StartPrompt.stamp(context))
     }
 
+    // After an app update: the sorter prompt the version before kept, and whether a prompt's
+    // read-in state is saved on this phone (llm.ts sorterStandIn).
+    Function("llmStartPromptBefore") { StartPrompt.before(StartPrompt.store(context)) }
+
+    Function("llmHasSavedState") { system: String -> llm.hasSavedState(system) }
+
     // The same for a side pass's kept prompt (the request sorter's: ~2,500 tokens, ~30 s on a
     // Pixel 5), on a thread of its own: on the shared AsyncFunction thread it held up every other
     // module's async call (a shared file's reading, emulator flow file_types) until it was read.
