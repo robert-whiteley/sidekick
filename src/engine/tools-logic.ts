@@ -509,6 +509,11 @@ export const TOOLS: ToolSpec[] = [
     name: 'recap',
     desc: 'summary of what I saw, said or did over a time span or on a topic, from memory, or notes of a meeting heard; never the notifications that came in',
     kind: 'answer',
+    // Phone, 22 Dec: asked what they had missed, the person got a recap of the chat.
+    limits: {
+      cannot: 'say what came in on the phone or what I missed (notifications, messages, calls)',
+      instead: 'missed',
+    },
     args: {
       from: when('start'),
       to: when('end'),
@@ -1294,9 +1299,15 @@ export const TOOLS: ToolSpec[] = [
     },
     kind: 'info',
     args: {
-      about: s('what to find'),
+      // First and required: left out, a request to quiet one app came back as {"about": the app},
+      // a summary of its notifications (snooze bench, 22 Dec: 7 of 50).
+      do: oneOf(
+        ['summary', 'clear', 'snooze'],
+        true,
+        'snooze: mute, hold back or put off for a while; clear: take away what is there; summary: tell me what came in',
+      ),
+      about: s('for a summary: what to find'),
       since: when('for a summary: from when, only if a time is said (this morning, since Monday)'),
-      do: oneOf(['summary', 'clear', 'snooze']),
       // With "app or person; left out for all" the app named was left out and all were snoozed
       // (fill bench, 22 Dec: three of three in English, Dutch and Italian; two of three so). A
       // choice between all and one beside it lost two counted cases and was dropped.
