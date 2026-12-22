@@ -26,6 +26,8 @@ import {
   formatDue,
   parseReminderRequest,
   parseWhen,
+  dateWords,
+  dayDisagrees,
   readUntil,
   untilDay,
 } from '@/memory/followup-logic';
@@ -454,7 +456,14 @@ function shownValue(
     const end = readUntil(v, now);
     return end == null ? raw : `${raw} (${untilDay(end, now)})`;
   }
-  if (key !== 'when' || typeof v !== 'string') return raw;
+  if (typeof v !== 'string') return raw;
+  // A date said with another day's weekday: the date is kept, and shown in full with its own
+  // weekday and year, so the person sees which day it is before the tap.
+  if ((key === 'when' || key === 'to') && !repeatOn && dayDisagrees(v, now)) {
+    const w = parseWhen(v, now);
+    if (w) return `${raw} (${dateWords(w.at, w.allDay)})`;
+  }
+  if (key !== 'when') return raw;
   // A repeating reminder: the first time the reminder reader will set and the rule in words, as
   // the reminder is made (reminders-logic reminderRequest), so a weekday rule on a weekly request,
   // or a first time on another day, is seen before the tap (blind round 14 Dec).
