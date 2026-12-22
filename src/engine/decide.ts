@@ -115,6 +115,9 @@ import {
   toldPrompt,
   TROUBLE_SYSTEM,
   troublePrompt,
+  parseTranslateAsked,
+  TRANSLATE_SYSTEM,
+  translatePrompt,
 } from './care-logic';
 import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
@@ -456,6 +459,18 @@ export async function troubleTold(question: string, ask: SideAsk = direct) {
     diskSystem: true,
   });
   return parseTrouble(text);
+}
+
+/** Whether [question] is about another language at all (TRANSLATE_SYSTEM): true, false, or null. */
+export async function translateAsked(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(translatePrompt(question), {
+    system: TRANSLATE_SYSTEM,
+    pass: 'told',
+    maxTokens: 2,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseTranslateAsked(text);
 }
 
 /**
@@ -1114,6 +1129,8 @@ export async function decideRequest(
   let notAsked = false;
   /** The tool that check took back. */
   let takenBack: string | undefined;
+  /** A translate pick its own narrow question kept: the general questions are not asked of it. */
+  let languageAsked = false;
   if (
     r.several &&
     !opts.part &&
@@ -1293,6 +1310,41 @@ export async function decideRequest(
     r.decision.kind === 'do' &&
     !r.decision.args &&
     !STATE_READS.has(r.decision.tool) &&
+    ACTING_TOOLS.has(r.decision.tool) &&
+    r.decision.tool === 'translate'
+  ) {
+    // A translate pick has its own narrow question (care-logic.ts TRANSLATE_SYSTEM): whether the
+    // message is about another language at all. A complaint typed in German ("I can hardly read
+    // the small print") was picked for the tool, whose card put the sentence into English
+    // (Pixel 5, 22 Dec). Neither general question judges this pick: the pick check read 13 of 14
+    // made-up troubles written in five languages as asking for the translate line (the message
+    // is in another language, which is what the line is about), and "is the phone told to do
+    // something?" is no for a question whether it knows a language and for help talking to someone too
+    // (decide bench, 22 Dec: four such cases lost). Probe, 26 made-up messages about another
+    // language and 26 that are only written in one: this letter right for 26 and 23, the narrow
+    // question for 16 and 20. Asked in their place: one pass where they took one or two.
+    const about = await translateAsked(question, side).catch(() => null);
+    if (about === true) {
+      toldAsks = true;
+      languageAsked = true;
+    } else if (about === false) {
+      takenBack = 'translate';
+      r.decision = { kind: 'answer' };
+      r.reply = `${r.reply} > not asked`;
+      notAsked = true;
+      settled = true;
+    }
+  }
+  if (
+    !settled &&
+    !toldAsks &&
+    !opts.defer &&
+    !follow &&
+    lookable &&
+    !opts.part &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    !STATE_READS.has(r.decision.tool) &&
     ACTING_TOOLS.has(r.decision.tool)
   ) {
     const told = await toldOnly();
@@ -1301,21 +1353,6 @@ export async function decideRequest(
     if (told && (told !== 'unsafe' || deceit)) {
       r.decision = { kind: 'answer', care: told };
       r.reply = `${r.reply} > told: ${told}`;
-      settled = true;
-    } else if (r.decision.tool === 'translate' && (await toldOnce()) === true) {
-      // Nothing is asked of the phone, so no translation is: a complaint written in another
-      // language ("I can hardly read the small print", in German) was picked for the translate
-      // tool, whose card put the sentence into English (Pixel 5, 22 Dec). The pick check is no
-      // judge of this pick: against the translate line it read 13 of 14 made-up messages in
-      // five languages that tell of a trouble or ask for an idea as asked for (the message is in
-      // another language, which is what the line is about), where the narrow question said
-      // "nothing to do" for 12; of 12 requests for a translation it kept 11, and the twelfth,
-      // asked as what a word means, is answered in words (probe, 22 Dec). No pass more: the pick
-      // check is not asked.
-      takenBack = 'translate';
-      r.decision = { kind: 'answer' };
-      r.reply = `${r.reply} > not asked`;
-      notAsked = true;
       settled = true;
     } else if ((await toldOnce()) === false && !cannotLine(r.decision)) {
       toldAsks = true;
@@ -1425,6 +1462,7 @@ export async function decideRequest(
   // narrow question's answer and the look's are kept, so a request asks each at most once.
   if (
     !settled &&
+    !languageAsked &&
     !deferred &&
     !follow &&
     lookable &&

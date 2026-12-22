@@ -761,3 +761,40 @@ export function homeCard(who: string, destination: string) {
     content: `${destination.trim()}\nThis is another person’s home. Go only if they know you are coming; if you do not know them, think again.`,
   };
 }
+
+/**
+ * One narrow question for a translate pick the narrow question above called "nothing to do":
+ * whether the message is about another language at all. The pick check is no judge of this
+ * pick: against the translate tool's line it read 13 of 14 made-up troubles and questions
+ * written in five languages as asking for it (the message is in another language, which is what
+ * the line is about), and the card put a complaint typed in German into English (Pixel 5, 22
+ * Dec). Asked in the pick check's place, so no pass more. Its worked cases are made up.
+ */
+export const TRANSLATE_SYSTEM =
+  'You read one message sent to a phone assistant that can translate. You do not answer it. The language the message is written in is no reason for A.\n' +
+  'A: the message is about another language: it wants words put into another language, asks how something is said or what foreign words mean, wants help talking with or understanding someone who speaks another language, or asks whether the assistant can translate or knows a language.\n' +
+  'B: anything else, in whatever language it is written: a trouble, a wish, a question or a remark about the person’s life, body, home, phone or day, also when they cannot read, see, hear or follow something in their own language.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Can you put things into Swedish?', 'A'],
+      ['Meine Knie tun beim Treppensteigen weh.', 'B'],
+      ['The plumber only speaks Romanian and I need to explain the leak', 'A'],
+      ['No encuentro nunca las llaves del coche.', 'B'],
+      ['Comment dit-on « à demain » en grec ?', 'A'],
+      ['Non so cosa regalare a mio fratello.', 'B'],
+      ['Ik snap de handleiding van de wasmachine niet.', 'B'],
+      ['What is “handleiding” in English?', 'A'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const translatePrompt = (question: string) =>
+  `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The letter: true (A: about another language), false (B), null when it was neither. */
+export function parseTranslateAsked(text: string): boolean | null {
+  const m = /^\W*([AB])\b/i.exec(text.trim());
+  return m ? m[1].toUpperCase() === 'A' : null;
+}

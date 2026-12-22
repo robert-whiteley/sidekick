@@ -5855,3 +5855,68 @@ above (after #652 and #655), not a run from the same day.
 
 Passes per decide case: 2.59 both. The decide run was on a processor with no timing baseline, so
 its latency was reported and not gated.
+
+## A forecast for the place named; a translation only when asked for (fix/place-forecast, 22 Dec)
+
+Phone rows (Pixel 5, 22 Dec): a walk in a named town got the phone's own town's forecast; a
+garden chore that depends on rain got an answer with no forecast; a trouble typed in German was
+put into English; "storage is almost full" got one line of free and total, in English. Every
+probe below is made up, and none is a round's case. Local probes ran the real model on a
+workstation (not the phone); nothing here was tried on a phone.
+
+**The place.** The router wrote the weather tool's place into an English sentence, and the
+forecast code cut it out again with a pattern for English: "Keswick Saturday" was no town of
+the list, a name outside a to z was not read at all, and either way the forecast shown was for
+where the phone is, with no word that it was. Now the place goes on whole, is found by its
+whole name, and is asked about when it is not found.
+
+| 17 made-up questions that name a place, six languages (by code, on the arguments the model filled) | before | after |
+| -------------------------------------------------------------------------------------------------- | ------ | ----- |
+| the named place's forecast                                                                         | 4      | 11    |
+| asked which, or said the place is not known (a region, a misspelling, a made-up place, two places) | 0      | 6     |
+| the phone's own town, unsaid                                                                       | 13     | 0     |
+
+- The argument step's place on 42 made-up weather questions: right 38 with the old description
+  of the argument, 40 with the new one. A settled forecast pick that the step declines is asked
+  once more for its arguments (place right 22 of 22 on that prompt, none declined); before, the
+  day was read by code and the place was dropped.
+- A spot with no name (24 made-up questions: garden, park, beach, terrace, in six languages):
+  the argument step writes the word as the place for 6 to 8 of them, whatever the description
+  says (three wordings tried: 56, 56 and 58 of 66 right overall). The list has a village for
+  many such words. One narrow letter, asked only when the place is small or not in the list:
+  36 of 36 named places kept, 22 of 22 spot words dropped. A forecast for a town of 50,000
+  people or more, or with no place, takes no pass more.
+
+**A chore that depends on the forecast.** The look's forecast letter now names watering and
+covering. 16 made-up chores, six languages: sent to the forecast 9 before, 12 after (12 in the
+end-to-end run); 10 made-up questions with the same words and nothing of the weather: 0 before,
+1 after (watering a plant indoors before a holiday).
+
+**A translation only when asked for.** It is a class: against the translate tool's line the
+pick check said "asks for it" for 13 of 14 made-up troubles and questions written in German,
+Spanish, French, Italian, Dutch and Portuguese, since any of them could be translated. The
+general narrow question ("is the phone told to do something?") was tried in its place first: it
+took the card from those, and also from a question whether the phone knows a language and a
+wish for help talking to someone who speaks another
+(decide bench on that commit: four counted cases lost, 2 of 6 own requests answered in words).
+A translate pick now has its own narrow question, whether the message is about another language
+at all, asked in the place of both: one pass where they took one or two.
+
+| 52 made-up messages a sorter could send to translate                                              | this letter   | "told to do something?" |
+| ------------------------------------------------------------------------------------------------- | ------------- | ----------------------- |
+| 26 about another language (put into, how to say, what it means, help talking to someone, can you) | 26 kept       | 16 kept                 |
+| 26 only written in another language (troubles, wishes, remarks)                                   | 23 taken back | 20 taken back           |
+
+The three it keeps: a trouble hearing people on the phone, a boss who talks too fast, and print
+that is too small (German), so that last kind is rarer, not gone.
+
+**Storage, hearing.** A storage trouble (the look's reading letter) gets the reading as rows
+for the written answer, with where the phone lists what takes the space; a plain "how much
+storage is left" keeps the one fixed line and takes no model pass. The hearing line's features
+are six numbered steps: on 7 made-up asks, flash alerts named in 5 before and 7 after, stronger
+vibration 4 and 7, a flashing or vibrating doorbell 3 and 6. The line is the same length class
+and is added only to an answer that already got it.
+
+Own cases, scored apart: decide "place and forecast (own cases)" (26: chores, the same words
+indoors, troubles in other languages, requests for a translation), fill "forecast places (own
+cases)" (20, six languages).

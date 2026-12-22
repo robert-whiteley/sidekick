@@ -32,6 +32,7 @@ import {
   KEPT_SYSTEM,
   NEED_SYSTEM,
   TOLD_SYSTEM,
+  TRANSLATE_SYSTEM,
   TROUBLE_SYSTEM,
 } from '@/engine/care-logic';
 import type { DeviceState } from '@/engine/device-tools-logic';
@@ -2573,6 +2574,7 @@ function passKind(system: string): string {
   const known: [string, string][] = [
     [ASKED_SYSTEM, 'asked'],
     [TOLD_SYSTEM, 'told'],
+    [TRANSLATE_SYSTEM, 'translate'],
     [TROUBLE_SYSTEM, 'trouble'],
     [CARE_CHECK_SYSTEM, 'look'],
     [CRISIS_SYSTEM, 'crisis'],
