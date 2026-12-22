@@ -311,6 +311,15 @@ describe('whose notifications, settled', () => {
     expect(none.asked).toEqual(['name', 'scope']);
   });
   it('a clear for a length of time is a snooze', async () => {
+    // With no operation, or a summary of one app's with no start: the same.
+    for (const does of [{}, { do: 'summary' }])
+      expect((await settle('q', { ...does, from: 'Chatter', minutes: 25 }, {})).out).toEqual({
+        do: 'snooze',
+        from: 'Chatter',
+        minutes: 25,
+      });
+    const summary = { do: 'summary', minutes: 25 };
+    expect((await settle('q', summary, {})).out).toEqual(summary);
     const r = await settle('q', { do: 'clear', from: 'Chatter', minutes: 25 }, {});
     expect(r.out).toEqual({ do: 'snooze', from: 'Chatter', minutes: 25 });
     expect((await settle('q', { do: 'clear', from: 'Chatter' }, {})).out.do).toBe('clear');

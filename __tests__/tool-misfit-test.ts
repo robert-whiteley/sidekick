@@ -34,6 +34,9 @@ jest.mock('@/engine/llm', () => ({
     if (system.startsWith('You tell whether')) return Promise.resolve({ text: 'A' });
     // Whose doing a timed request is (REMINDER_KIND_SYSTEM): something else, so the check judges.
     if (system.startsWith('You read one request')) return Promise.resolve({ text: 'D' });
+    // Whether it is about the notifications, asked once their tool is picked (NOTIFIED_SYSTEM): no,
+    // so the pick check judges.
+    if (system.includes('is about, with one letter')) return Promise.resolve({ text: 'B' });
     return mockSorter(...a);
   },
   sidePromptCold: () => false,
