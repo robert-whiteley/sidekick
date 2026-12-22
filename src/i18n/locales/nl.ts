@@ -1760,6 +1760,13 @@ const table: Record<string, string> = {
   Reload: 'Opnieuw laden',
   Loading: 'Laden',
   'Open in your browser': 'Openen in je browser',
+  'Working hours': 'Werktijden',
+  'Working hours start': 'Begin van werktijden',
+  'Working hours end': 'Einde van werktijden',
+  'Free time in your calendar is looked for within these hours on weekdays.':
+    'Vrije tijd in je agenda wordt op werkdagen binnen deze tijden gezocht.',
+  'When your working day starts (24-hour time).': 'Wanneer je werkdag begint (24-uursnotatie).',
+  'When your working day ends (24-hour time).': 'Wanneer je werkdag eindigt (24-uursnotatie).',
   'Call from {name}': 'Oproep van {name}',
   'Someone is calling': 'Er belt iemand',
   'Say who’s calling': 'Zeggen wie er belt',

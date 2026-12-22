@@ -16,6 +16,7 @@ import {
   planIntent,
   planTelephony,
   readCalendar,
+  readFreeTime,
   scheduleDraft,
 } from './actions';
 import { STATUS_PARTS, type StatusPart } from './app-status-logic';
@@ -815,6 +816,16 @@ async function toolOutcome(
         const b = await lazy.brief().meetingBrief(str(a.when), str(a.about), now);
         if (b) return b;
       }
+      // "When am I free?": the gaps between events, not the events (calendar-logic.ts freeSlots).
+      if (a.free === true)
+        return {
+          kind: 'plan',
+          plan: await readFreeTime(str(a.when), now, {
+            ...(typeof a.minutes === 'number' ? { minutes: a.minutes } : {}),
+            after: str(a.after),
+            before: str(a.before),
+          }),
+        };
       const p = await readCalendar(str(a.when), str(a.about), now);
       // A named appointment the calendar doesn't have may be in a text or a notification (an
       // appointment confirmed by the dentist's app): their rows go to the answer instead.
