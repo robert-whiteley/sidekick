@@ -871,7 +871,8 @@ export const TOOLS: ToolSpec[] = [
       'display, text size, sound; not the camera or listening)',
     // Phone, 21 Dec: putting one app's notifications off for half an hour was sorted here (the
     // notifications page of the phone's settings) and an Allow card to open that page came up.
-    // The check's C sends it back to the sorter for its next word (decide.ts).
+    // The check's C sends it back to the sorter for its next word (decide.ts); on the runner the
+    // sorter still says routine for such requests (decide bench p1221b-quiet-*, open).
     limits: {
       cannot:
         'snooze or clear notifications that came in, or quiet one app for a while (it only switches a setting or opens a settings page)',

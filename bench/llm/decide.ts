@@ -1833,6 +1833,8 @@ const PHONE_1221: [string, string, string[]][] = [
 ];
 // Made up (Pixel 5 run 1221b, as classes): quieting what one app sends for a while is the
 // notifications' own tool, not a page of the phone's settings; the near cases keep that tool.
+// Open on the runner (22 Dec): the sorter says routine for the first three, also when told the
+// routine is not possible; the three near cases pass.
 const PHONE_1221B: [string, string, string[]][] = [
   ['p1221b-quiet-app', 'Mute the WhatsApp notifications for the next hour', ['do:missed']],
   ['p1221b-quiet-mail', 'Keep my mail notifications away from me for 20 minutes', ['do:missed']],
