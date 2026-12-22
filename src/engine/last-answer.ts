@@ -8,4 +8,9 @@ export function setLastAnswer(text: string) {
   if (text.trim()) last = text;
 }
 
+/** A new chat: "save that" and "repeat that" are not about the old one's answer. */
+export function forgetLastAnswer() {
+  last = '';
+}
+
 export const lastAnswerText = () => last;
