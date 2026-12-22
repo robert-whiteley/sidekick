@@ -88,12 +88,24 @@ export function referentsLine(list: Referent[], now = Date.now(), style?: Refere
   );
 }
 
+/** Things at most in the list a tool's argument pass reads (the sorter reads REFERENTS_MAX). */
+export const FILL_REFERENTS_MAX = 2;
+
 /**
  * The list of recent things ([list], referentsLine) as a tool's argument pass gets it: as the
  * sorter gets it (decide.ts), with a request that replies to the chat's last exchange
  * ([replies]: the reply pass said so), or when no exchange was offered to reply to
  * ([offered] false: the chat idle, a new chat). A request of its own after an exchange is filled
  * from its own words; the list was up to ~100 tokens read before every card.
+ *
+ * Only its newest FILL_REFERENTS_MAX things: the sorter chose the tool with the whole list, and
+ * what the arguments point at ("send that", "text him") is the newest thing or the one before
+ * it. With four things after a few requests, a reminder's argument pass read 253 tokens where a
+ * new chat's reads about 195 (Pixel 5, 21 Dec: `pass=arguments prefill=253tok/2569ms`).
  */
-export const fillRecent = (list: string, offered: boolean, replies: boolean): string =>
-  !offered || replies ? list : '';
+export const fillRecent = (list: string, offered: boolean, replies: boolean): string => {
+  if (!list || (offered && !replies)) return '';
+  const lines = list.split('\n');
+  let kept = 0;
+  return lines.filter((l) => !/^\d+\. /.test(l) || ++kept <= FILL_REFERENTS_MAX).join('\n');
+};

@@ -100,6 +100,11 @@ class IntegrationsModule : Module() {
     Function("callsWatch") { on: Boolean -> Calls.watch(context, on) { sendEvent("onCall", it) } }
     Function("callAnswer") { Calls.answer(context) }
     Function("callDecline") { Calls.decline(context) }
+    Function("callVoiceHandling") { Calls.markVoiceHandling() }
+    // "Say who's calling" (CallAnnounce.kt): on or off and its words in the app's language.
+    Function("callerNameConfigure") { on: Boolean, line: String, unknown: String, lang: String ->
+      CallAnnounce.configure(context, on, line, unknown, lang)
+    }
     Function("chargeTimeRemaining") { PhoneExtras.chargeTimeRemaining(context) }
     Function("bootAt") { PhoneExtras.bootAt().toDouble() }
     Function("hasStepCounter") { PhoneExtras.hasStepCounter(context) }

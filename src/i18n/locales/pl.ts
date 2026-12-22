@@ -1761,6 +1761,16 @@ const table: Record<string, string> = {
     'Kiedy zaczyna się twój dzień pracy (format 24-godzinny).',
   'When your working day ends (24-hour time).':
     'Kiedy kończy się twój dzień pracy (format 24-godzinny).',
+  'Call from {name}': 'Połączenie od {name}',
+  'Someone is calling': 'Ktoś dzwoni',
+  'Say who’s calling': 'Mów, kto dzwoni',
+  'Says the caller’s name aloud when the phone rings, never during another call.':
+    'Mówi na głos imię dzwoniącego, gdy telefon dzwoni, nigdy podczas innej rozmowy.',
+  'Picture credit: {credit}. Opens its page': 'Autor obrazu: {credit}. Otwiera jego stronę',
+  'Picture: {title}': 'Obraz: {title}',
+  'Pictures in answers': 'Obrazy w odpowiedziach',
+  'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
+    'Pokazuje obraz z artykułu w Wikipedii użytego w odpowiedzi, z autorem i licencją (wyszukiwanie online włączone; wyłączone oszczędza dane).',
 };
 
 export default table;

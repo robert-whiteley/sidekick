@@ -1732,6 +1732,16 @@ const table: Record<string, string> = {
     '平日はこの時間内でカレンダーの空き時間を探します。',
   'When your working day starts (24-hour time).': '勤務日の開始時刻（24時間表記）。',
   'When your working day ends (24-hour time).': '勤務日の終了時刻（24時間表記）。',
+  'Call from {name}': '{name}さんから着信',
+  'Someone is calling': '着信があります',
+  'Say who’s calling': '発信者を読み上げる',
+  'Says the caller’s name aloud when the phone rings, never during another call.':
+    '電話が鳴ったときに発信者の名前を読み上げます。別の通話中は読み上げません。',
+  'Picture credit: {credit}. Opens its page': '画像のクレジット: {credit}。ページを開きます',
+  'Picture: {title}': '画像: {title}',
+  'Pictures in answers': '回答に画像を表示',
+  'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
+    '回答が使った Wikipedia 記事の画像を作者とライセンス付きで表示します（オンライン検索がオンのとき。オフでデータを節約）。',
 };
 
 export default table;

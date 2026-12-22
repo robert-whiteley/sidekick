@@ -8,6 +8,8 @@ import { SOURCE_LABEL } from '@/memory/sources-logic';
 
 /** Ranked memories asked for: a photo answers most of a photo question itself. */
 export const MEMORY_LIMIT = { photo: 2, text: 4 } as const;
+/** Notes at most for a web question answered on the phone with Online off (assistant.ts). */
+export const OFFLINE_NOTES = 2;
 /** Saved facts included at most (see [pickFacts]). */
 export const FACT_LIMIT = 5;
 /** Characters kept per memory / fact. ~180 chars is ~40 tokens. */

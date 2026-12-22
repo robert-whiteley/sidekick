@@ -134,6 +134,11 @@ export type Settings = {
   mail: boolean;
   /** Online lookup (Wikipedia, DuckDuckGo): off by default; sends only the question text. */
   webLookup: boolean;
+  /**
+   * With Online lookup on: an answer drawn from a Wikipedia article shows the article's own lead
+   * picture, with its author and licence (web/lead-picture.ts). On by default; off saves data.
+   */
+  answerPictures: boolean;
   /** Optional user-chosen SearXNG instance (https, JSON format enabled); empty = not used. */
   searxngUrl: string;
   /** User-added RSS/Atom feeds (https) read for news questions; none by default. */
@@ -196,6 +201,11 @@ export type Settings = {
   handsFree: HandsFreeMode | null;
   /** Read new messages aloud (null = 'off'). */
   readIncoming: ReadIncomingMode | null;
+  /**
+   * Say who's calling: the caller's name from the incoming-call notification is said aloud
+   * (Android, notification access; caller-name.ts, CallAnnounce.kt). Off by default.
+   */
+  sayCaller: boolean;
   /** Hands-free only: say who is calling and answer or decline by voice (null = off). */
   answerCallsByVoice: boolean | null;
   /** A light tick on send, cancel and when listening starts (null = on). */
@@ -285,6 +295,7 @@ export const DEFAULTS: Settings = {
   smartHome: false,
   mail: false,
   webLookup: false,
+  answerPictures: true,
   searxngUrl: '',
   newsFeeds: [],
   voiceChoice: 'auto',
@@ -310,6 +321,7 @@ export const DEFAULTS: Settings = {
   readBack: null,
   handsFree: null,
   readIncoming: null,
+  sayCaller: false,
   answerCallsByVoice: null,
   haptics: null,
   lastBriefingAt: null,

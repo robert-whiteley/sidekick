@@ -349,6 +349,8 @@ describe('every source of user-visible words reaches the model', () => {
       at: 'layout',
       spoken: 'layout',
       web: 'tool',
+      // The article's picture under an answer: its words (title, credit) are the source's, a tool.
+      leadPicture: 'tool',
       webAsk: 'recent',
       media: 'tool',
       // A card draws the answer's own words.

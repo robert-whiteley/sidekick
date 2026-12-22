@@ -1767,6 +1767,16 @@ const table: Record<string, string> = {
     'Vrije tijd in je agenda wordt op werkdagen binnen deze tijden gezocht.',
   'When your working day starts (24-hour time).': 'Wanneer je werkdag begint (24-uursnotatie).',
   'When your working day ends (24-hour time).': 'Wanneer je werkdag eindigt (24-uursnotatie).',
+  'Call from {name}': 'Oproep van {name}',
+  'Someone is calling': 'Er belt iemand',
+  'Say who’s calling': 'Zeggen wie er belt',
+  'Says the caller’s name aloud when the phone rings, never during another call.':
+    'Zegt de naam van de beller hardop als de telefoon gaat, nooit tijdens een ander gesprek.',
+  'Picture credit: {credit}. Opens its page': 'Afbeeldingsbron: {credit}. Opent de pagina',
+  'Picture: {title}': 'Afbeelding: {title}',
+  'Pictures in answers': 'Afbeeldingen bij antwoorden',
+  'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
+    'Toont de afbeelding van het Wikipedia-artikel dat een antwoord gebruikte, met maker en licentie (online zoeken aan; uit bespaart data).',
 };
 
 export default table;
