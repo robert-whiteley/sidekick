@@ -967,7 +967,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
     'did or noted, people I know, and recaps.\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know) that no tool below covers, not facts that stay the same (answer), not a person’s phone number or email (that is contact_number).\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, a term I do not know) that no tool below covers, not facts that stay the same (answer), not a person’s phone number or email (that is contact_number).\n' +
         'news: the latest news or headlines, on any topic.\n' +
         PRODUCT_LINE
       : '') +
@@ -1054,6 +1054,7 @@ const COLD_GLOSS: Record<string, string> = {
   sun_moon: 'sunrise or sunset time at any place, the moon phase',
   trending: 'what is trending or most read now',
   alerts: 'severe-weather warnings and watches, earthquakes',
+  places: 'places and opening hours',
   run_js: 'exact work that needs code',
   remember: 'remember or forget a fact I tell you',
   translate: 'translate, interpret a conversation, or download a language pack',
@@ -1124,7 +1125,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
     'memory: about my own life from my saved memories (what I said, did or noted, people I ' +
     'know).\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know) that no tool below covers, not facts that stay the same, not a person’s phone number or email (that is contact_number).\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, a term I do not know) that no tool below covers, not facts that stay the same, not a person’s phone number or email (that is contact_number).\n' +
         'news: the latest news or headlines.\n' +
         PRODUCT_LINE
       : '') +

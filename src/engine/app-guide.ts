@@ -562,8 +562,8 @@ export const CAN_DO: GuideAbility[] = [
     },
   },
   {
-    says: 'look things up online and research a topic into a report with sources, in the background (the same on Wi-Fi and mobile data; the Tasks button shows progress); trending, US weather alerts, earthquakes',
-    tools: ['research', 'trending', 'alerts'],
+    says: 'look things up online and research a topic into a report with sources, in the background (the same on Wi-Fi and mobile data; the Tasks button shows progress); trending, US weather alerts, earthquakes; places and their opening hours',
+    tools: ['research', 'trending', 'alerts', 'places'],
     needs: (s) =>
       s.online ? null : need('setting', 'Online lookup is off; it can be switched on by asking'),
   },

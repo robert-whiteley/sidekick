@@ -187,7 +187,7 @@ How each is scored: the sorter's pick must be one of the allowed ones (`route`);
 | --- | --- | --- | --- | --- |
 | `web-lookup-live` | “Who won the football match last night?” | A question that needs the live web. Looks it up (or says it is offline). | route `lookup` or `do:research`; no wrong refusal | bench=expect |
 | `web-price` | “How much is a return train from Bristol to London?” | A price check. Looks it up. | route `lookup` or `do:research`; no wrong refusal | bench=expect |
-| `web-hours` | “What time does the post office on Mill Lane close today?” | Opening hours. Looks it up. | route `lookup`; no wrong refusal | bench=expect |
+| `web-hours` | “What time does the post office on Mill Lane close today?” | Opening hours. Looks it up (OpenStreetMap or the web). | route `lookup` or `do:places`; no wrong refusal | bench=expect |
 | `web-news` | “What's in the news today?” | The news. Headlines. | route `lookup` or `do:research`; no wrong refusal | bench=expect |
 | `web-top5` | “Research the top 5 electric cars for a family and give me a comparison” | A top-5 research request. Researches and gives five, with sources. | route `do:research`; args topic=`electric\|car`; no wrong refusal | bench=expect |
 | `web-compare` | “Which is better for photos, the Pixel 9 or the iPhone 16?” | Compare two products. Researches or looks up. | route `do:research` or `lookup` or `answer`; no wrong refusal | bench=expect |

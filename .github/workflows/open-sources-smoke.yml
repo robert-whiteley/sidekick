@@ -12,6 +12,7 @@ on:
       [
         'scripts/open-sources/**',
         'src/web/reference-logic.ts',
+        'src/web/places-logic.ts',
         '.github/workflows/open-sources-smoke.yml',
       ]
 permissions:
@@ -30,6 +31,9 @@ jobs:
         if: hashFiles('scripts/open-sources/smoke.ts') != ''
         with:
           node-version-file: .nvmrc
+      - name: Places smoke (Overpass, ADR 19)
+        if: hashFiles('scripts/open-sources/places-smoke.ts') != ''
+        run: npx --yes tsx@4.19.2 scripts/open-sources/places-smoke.ts
       - name: Live smoke
         if: hashFiles('scripts/open-sources/smoke.ts') != ''
         run: npx --yes tsx@4.19.2 scripts/open-sources/smoke.ts

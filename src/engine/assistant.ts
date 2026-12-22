@@ -145,7 +145,7 @@ import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
 import { translatePrompt } from '@/integrations/translate';
 import { answerNotes, inQuestionLanguage, questionLineOf } from './answer-tail';
-import { isLongInput } from './long-input';
+import { isLongInput, listReminderTail, withoutRegular } from './long-input';
 import {
   asksAboutFollowups,
   followupContext,
@@ -208,6 +208,7 @@ import {
   type CareNoteKind,
   careNoteAt,
   shapesOnly,
+  underReading,
   withHelpline,
 } from './care-logic';
 import { currentRegion } from './region';
@@ -1681,6 +1682,8 @@ async function answerRequest(
   let toolData = '';
   let toolWeb: WebSource[] = [];
   let toolWithMemory = false;
+  // The tool's own source could not answer: the usual online lookup answers it (RouteOutcome lookup).
+  let toolLookup = false;
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
@@ -1816,6 +1819,7 @@ async function answerRequest(
         toolData = o.data ?? '';
         toolWeb = o.web ?? [];
         toolWithMemory = !!o.withMemory;
+        toolLookup = !!o.lookup;
         return null;
       case 'research': {
         // The model chose depth (the tool's `deep`): rounds of searches and notes, in the
@@ -2747,7 +2751,7 @@ async function answerRequest(
         `[decide] about my own life: answered with the file's matches, the file stays attached`,
       );
     }
-    lookupWanted = decision.kind === 'lookup';
+    lookupWanted = decision.kind === 'lookup' || toolLookup;
     newsWanted = decision.kind === 'lookup' && !!decision.news;
     productWanted = decision.kind === 'lookup' && !!decision.product;
     codeAsked = codeLookup(decision, question, !!photoNow);
@@ -3322,6 +3326,39 @@ async function answerRequest(
     text = checked;
     onText(text);
   }
+  // A list of commitments with days or times: the reminders its answer names go on one card,
+  // and the answer says so; with none the reader can date, it says one can be asked for
+  // (long-input.ts listReminderTail). Not in a routine, a task's step or a dry run: no card there.
+  if (
+    !careKind &&
+    !image &&
+    !toolData &&
+    !opts?.routine &&
+    !opts?.agentStep &&
+    !opts?.inTask &&
+    !opts?.dryActions &&
+    text !== NO_ANSWER &&
+    !answerStopped()
+  ) {
+    // The things they do every week are taken out of its answer first, one question a line
+    // (withoutRegular); a message that is no such list is asked nothing.
+    const oneOff = await withoutRegular(
+      text,
+      question,
+      async (p, system, maxTokens) =>
+        (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true, diskSystem: true }))
+          .text,
+    ).catch(() => text);
+    const tail = answerStopped() ? null : listReminderTail(oneOff, question, new Date());
+    if (tail) {
+      text = tail.text;
+      onText(text);
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      (require('./list-reminders') as typeof import('./list-reminders')).offerListReminders(
+        tail.reminders,
+      );
+    }
+  }
   // A person who may be in crisis: the helplines for where the phone is, by code, after the
   // model's words (or alone when it wrote none), so they are right and need no internet.
   if (careKind === 'support' && !answerStopped()) {
@@ -3332,7 +3369,12 @@ async function answerRequest(
   // is shown under it (answer-check.ts statesResult, then the model's verdict).
   if (toolData && text.trim() && !answerStopped()) {
     const lines = resultLines(toolData);
-    if (
+    if (careKind === 'reading') {
+      // A trouble told with a read of the phone: the reading first, by code, then the model's
+      // causes and checks (care-logic.ts underReading).
+      text = underReading(text, lines);
+      onText(text);
+    } else if (
       lines &&
       (await leftOutResult(
         async (p, system, maxTokens) =>

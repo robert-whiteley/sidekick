@@ -23,6 +23,7 @@ import {
   withoutUnsaidRepeat,
 } from './clarify-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
+import { thingsToAdd } from '@/integrations/reminders-logic';
 import {
   namesSeveralDays,
   parseReminderRequest,
@@ -35,6 +36,7 @@ import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
 import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-logic';
 import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
+import { PLACE_KINDS } from '@/web/places-logic';
 
 import { MEASURES } from '@/memory/ambient-logic';
 import { defaultEarlier } from '@/memory/recall-logic';
@@ -1360,6 +1362,22 @@ export const TOOLS: ToolSpec[] = [
     },
   },
   {
+    // Online lookup only, and only when asked: OpenStreetMap through a public Overpass server
+    // (osm-places.ts, ADR 19). The kind is one of OpenStreetMap's own tag values, chosen by the
+    // model in any language; a place's own name is searched as written on the map.
+    name: 'places',
+    desc: 'a shop, pharmacy, museum or other place near me or in a town, and its opening hours',
+    kind: 'info',
+    args: {
+      kind: oneOf(Object.keys(PLACE_KINDS), false, 'the kind of place, if one fits'),
+      name: s("the place's own name, only if one is said"),
+      near: s('a town, only if one is named'),
+      when: when(
+        'the day and time asked about (a weekday: the next one), only if said; empty: now',
+      ),
+    },
+  },
+  {
     name: 'remember',
     // "Forget my test locker code" went to a plain answer that said it had forgotten (vc13):
     // forgetting is this tool's too, with a confirmation card (forget-tool.ts).
@@ -2082,6 +2100,13 @@ export function repairArgs(
     // reminder started on the wrong day).
     if (rule === 'weekly' && day !== undefined) out.when = withWeekday(str(out.when), +day);
     return out;
+  }
+  // A list add: the title as the things it adds, a comma between every two, as the handler reads
+  // them (reminders-logic.ts thingsToAdd), so the card shows each one before the tap.
+  if (tool === 'todo_list' && args.do === 'add' && str(args.title).trim()) {
+    const things = thingsToAdd(str(args.title), question, now ?? new Date());
+    // More than one thing: a line each, so no word in a thing is read as a separator again.
+    return things.length ? { ...args, title: things.join(things.length > 1 ? '\n' : ', ') } : args;
   }
   // A read over a span: the span the request's own words name, when the time reader reads one,
   // is the span, whatever the model wrote ("this week" came back as today alone, so the recap

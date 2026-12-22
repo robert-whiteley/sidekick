@@ -8,6 +8,8 @@
  * __tests__/rate-limit-test.ts.
  */
 
+import { OVERPASS_HOST } from './places-logic';
+
 /** One under Wikimedia's 10 a minute, to leave room for clock drift between phone and server. */
 export const WIKIMEDIA_PER_MIN = 9;
 export const RATE_WINDOW_MS = 60_000;
@@ -25,6 +27,21 @@ export const DDG_API_PER_MIN = 20;
 export function isDuckDuckGoApi(url: string): boolean {
   try {
     return new URL(url).hostname.toLowerCase() === 'api.duckduckgo.com';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The public Overpass server (places and opening hours, ADR 19): at most 6 requests a minute from
+ * this phone, far inside its fair-use guidance, and the hour's cache (osm-places.ts) answers
+ * repeats with no request at all.
+ */
+export const OVERPASS_PER_MIN = 6;
+
+export function isOverpass(url: string): boolean {
+  try {
+    return new URL(url).hostname.toLowerCase() === OVERPASS_HOST;
   } catch {
     return false;
   }
@@ -83,6 +100,8 @@ export class RateWindow {
 export const wikimedia = new RateWindow(WIKIMEDIA_PER_MIN, RATE_WINDOW_MS);
 /** DuckDuckGo's Instant Answer API. */
 export const duckduckgoApi = new RateWindow(DDG_API_PER_MIN, RATE_WINDOW_MS);
+/** The public Overpass server. */
+export const overpass = new RateWindow(OVERPASS_PER_MIN, RATE_WINDOW_MS);
 
 /** Retry-After as milliseconds: seconds ("5") or an HTTP date. Null when missing or unreadable. */
 export function retryAfterMs(header: string | null | undefined, now = Date.now()): number | null {
@@ -119,7 +138,9 @@ export async function politeFetch<I>(
     ? (opts.window ?? wikimedia)
     : isDuckDuckGoApi(url)
       ? (opts.window ?? duckduckgoApi)
-      : null;
+      : isOverpass(url)
+        ? (opts.window ?? overpass)
+        : null;
   const turn = async () => {
     if (!win) return true;
     const w = win.waitMs();

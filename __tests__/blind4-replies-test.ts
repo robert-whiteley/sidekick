@@ -105,10 +105,12 @@ describe('a list typed on one line (f-013)', () => {
     'parents evening Tuesday 7pm, buy stamps, the dog to the vet Thursday, pay the window ' +
     'cleaner, pick up the prescription, book the MOT, send the gas reading, Sam’s party on Saturday afternoon. ' +
     'Which of these will I forget?';
-  it('counts the parts between commas when they are short, and the answer is told the count', () => {
+  it('counts the parts between commas when they are short, and the answer is told no count', () => {
     expect(listItems(list)).toBe(11);
     expect(isLongInput(list)).toBe(true);
-    expect(longInputLine(list)).toMatch(/It holds 11 items\./);
+    // No count is told any more: the answer ended in a wrong one (blind-round8-test.ts).
+    expect(longInputLine(list)).not.toMatch(/It holds|how many more/);
+    expect(longInputLine(list)).toMatch(/Do not count the items/);
   });
   it('leaves a sentence with a few long clauses alone', () => {
     const prose =
