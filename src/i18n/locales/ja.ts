@@ -1725,6 +1725,11 @@ const table: Record<string, string> = {
   Reload: '再読み込み',
   Loading: '読み込み中',
   'Open in your browser': 'ブラウザで開く',
+  'Picture credit: {credit}. Opens its page': '画像のクレジット: {credit}。ページを開きます',
+  'Picture: {title}': '画像: {title}',
+  'Pictures in answers': '回答に画像を表示',
+  'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
+    '回答が使った Wikipedia 記事の画像を作者とライセンス付きで表示します（オンライン検索がオンのとき。オフでデータを節約）。',
 };
 
 export default table;

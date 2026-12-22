@@ -1760,6 +1760,11 @@ const table: Record<string, string> = {
   Reload: 'Ricarica',
   Loading: 'Caricamento',
   'Open in your browser': 'Apri nel tuo browser',
+  'Picture credit: {credit}. Opens its page': 'Crediti dell’immagine: {credit}. Apre la sua pagina',
+  'Picture: {title}': 'Immagine: {title}',
+  'Pictures in answers': 'Immagini nelle risposte',
+  'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
+    'Mostra l’immagine dell’articolo di Wikipedia usato da una risposta, con autore e licenza (ricerca online attiva; disattivato risparmia dati).',
 };
 
 export default table;
