@@ -6,6 +6,12 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
+import {
+  parsePhotoPick,
+  PHOTO_PICK_SYSTEM,
+  PHOTO_PICK_TOKENS,
+  photoPickPrompt,
+} from './photo-pick-logic';
 import { isContextFull, tokensOf } from './conversation';
 import { isMoneyConversion } from '@/web/currency-logic';
 import { askLlm, SHORT_PROMPT_WHEN_COLD, sidePromptCold, sidePromptState } from './llm';
@@ -1163,19 +1169,42 @@ export async function decideRequest(
       // (what Sidekick can't do, and where it is done), never a card for something else.
       const first = r.decision;
       const firstName = first.kind === 'do' ? first.tool : 'lookup';
-      const again = await sortWith(follow ? opts.previous : undefined, undefined, firstName).catch(
-        () => null,
-      );
+      // One tool does what this one cannot (ToolSpec.limits.instead), or the request's English
+      // words already say which tool it is (a setting switched until a time, sent to a reminder
+      // or a routine: the repairs below, which cost nothing): that tool is the pick, with no
+      // second sort and no second check. The English request then takes as many passes as it
+      // did before the reminder's and the routine's lines named the switch (neutral bench,
+      // 22 Dec: "Turn on Do Not Disturb until 3pm" took six passes, three before).
+      const named = DECIDE_TOOLS.find((t) => t.name === firstName)?.limits?.instead;
+      const byWords = now.some((t) => t.name === 'phone_setting')
+        ? oneOffStateIsSetting(switchNotReminder(first, question), question)
+        : switchNotReminder(first, question);
+      const instead: Decision | null =
+        named && now.some((t) => t.name === named)
+          ? { kind: 'do', tool: named }
+          : byWords !== first
+            ? byWords
+            : null;
+      const again = await (instead
+        ? Promise.resolve({ decision: instead, reply: instead.kind === 'do' ? instead.tool : decisionLabel(instead), several: false }) // prettier-ignore
+        : sortWith(follow ? opts.previous : undefined, undefined, firstName).catch(() => null));
       const next = again?.decision;
       const other =
         !!next &&
         !again.several &&
         (next.kind === 'lookup' || (next.kind === 'do' && next.tool !== firstName));
-      const fits = other
-        ? await askedForPick(question, next, follow ? opts.previous : undefined, false, side).catch(
-            () => null,
-          )
-        : null;
+      const fits =
+        instead && other
+          ? true
+          : other
+            ? await askedForPick(
+                question,
+                next,
+                follow ? opts.previous : undefined,
+                false,
+                side,
+              ).catch(() => null)
+            : null;
       if (other && (fits === true || fits === null)) {
         r.decision = next;
         r.reply = `${r.reply} > cannot > ${again.reply}`;
@@ -1388,6 +1417,28 @@ export async function decideRequest(
     r.reply = `${r.reply} > convert`;
   }
   r.decision = photoEditNotPicture(r.decision, question, !!opts.photo);
+  // The same in any language: with a photo sent, the model says whether the request changes that
+  // photo or asks for a new picture (photo-pick-logic.ts). One letter, on this pick only.
+  if (
+    opts.photo &&
+    !follow &&
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'make_picture' &&
+    now.some((t) => t.name === 'edit_photo')
+  ) {
+    const changes = await side(photoPickPrompt(question), {
+      system: PHOTO_PICK_SYSTEM,
+      pass: 'asked',
+      maxTokens: PHOTO_PICK_TOKENS,
+      scratch: true,
+    })
+      .then((x) => parsePhotoPick(x.text))
+      .catch(() => null);
+    if (changes) {
+      r.decision = { kind: 'do', tool: 'edit_photo' };
+      r.reply = `${r.reply} > edit_photo`;
+    }
+  }
   // A screenshot from the assist key is the screen the question was asked over: a pick of any
   // tool but the screen's own and a picture's (FOR_SCREENSHOT) stands only when the message asks
   // for it with that screen (the model judges, told "this" is the screen), else the question is

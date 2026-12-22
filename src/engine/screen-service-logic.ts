@@ -8,6 +8,7 @@
  * tap, no typing, no screenshot, no network, never flagged as an accessibility tool, and the AI
  * agent has no path to it that acts on another app.
  */
+import { withoutCode } from '@/memory/code-shape';
 
 /** Bump when the disclosure text changes: an older yes no longer counts, the user is asked again. */
 export const DISCLOSURE_VERSION = 1;
@@ -218,6 +219,10 @@ const OTP_WORDS =
 const CARD_NUMBER = /\b(?:\d[ -]?){13,19}\b/;
 const IBAN = /\b[A-Z]{2}\d{2}[ ]?(?:[A-Z0-9]{4}[ ]?){2,7}[A-Z0-9]{1,4}\b/;
 
+/** A screen line this short with one code-shaped group of this many digits loses the group. */
+const SCREEN_CODE_LINE_CHARS = 80;
+const SCREEN_CODE_DIGITS = 6;
+
 /** Luhn check for card-like digit runs. */
 export function luhn(digits: string): boolean {
   const d = digits.replace(/\D/g, '');
@@ -251,8 +256,12 @@ export function screenForMemory(text: string, max = SCREEN_CHARS_MAX): string {
   const out: string[] = [];
   let n = 0;
   for (const raw of text.split('\n')) {
-    const line = raw.replace(/\s+/g, ' ').trim();
-    if (!line || out.at(-1) === line || isSecretLine(line)) continue;
+    const said = raw.replace(/\s+/g, ' ').trim();
+    if (!said || isSecretLine(said)) continue;
+    // In any language: a short line with one group of six digits or more shaped like a code is
+    // kept without that group (code-shape.ts); the English words above drop such a line whole.
+    const line = withoutCode(said, SCREEN_CODE_DIGITS, SCREEN_CODE_LINE_CHARS);
+    if (out.at(-1) === line) continue;
     if (n + line.length + 1 > max) break;
     out.push(line);
     n += line.length + 1;

@@ -35,6 +35,7 @@ import {
   ROUTER_SYSTEM,
   toolByName,
   wantsModelRange,
+  pastDayRange,
 } from './tools-logic';
 import { runParsedCommand } from './quick-commands';
 import { editCall, type EditCall } from './photo-edit-logic';
@@ -1884,11 +1885,21 @@ export const isContact = async (name: string): Promise<boolean> =>
  */
 export async function resolveTimeWithModel(
   questions: string[],
-  ctx: Pick<RouteContext, 'ask' | 'now'> = {},
+  ctx: Pick<RouteContext, 'ask' | 'now'> & {
+    /** The request was sorted to memory: a day named in any language is asked about too. */
+    memory?: boolean;
+  } = {},
 ): Promise<TimeRange | null> {
   const now = ctx.now ?? new Date();
   const q = questions[0];
-  if (!wantsModelRange(q, parseTimeRangeRules(q, now))) return null;
+  const rules = parseTimeRangeRules(q, now);
+  const day = pastDayRange(q, rules, !!ctx.memory, now);
+  if (day) {
+    rememberRange(questions, day);
+    return day;
+  }
+  // After the sorter only the day is read: the question itself was asked about before it.
+  if (ctx.memory || !wantsModelRange(q, rules)) return null;
   const ask = ctx.ask ?? defaultAsk;
   const reply = await ask(
     rangePrompt(q, now),
