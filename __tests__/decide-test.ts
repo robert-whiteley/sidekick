@@ -283,7 +283,7 @@ describe('the sorter examples', () => {
       expect(decisionLabel(d)).toBe(
         a === 'memory'
           ? 'answer'
-          : a === 'news'
+          : a === 'news' || a === 'product'
             ? 'lookup'
             : a === 'answer' || a === 'lookup'
               ? a

@@ -15,7 +15,7 @@
  * The code reads sources by their titles, so every reply is in the log to be read by hand.
  * BRANDS_ONLY=id,id… asks only the cases whose id starts with one of them.
  */
-import { shapesOnly } from '@/engine/care-logic';
+import { careNoteAt, shapesOnly } from '@/engine/care-logic';
 import { decideRequest } from '@/engine/decide';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
@@ -152,7 +152,8 @@ test(
         const plain = decision.kind === 'answer' && !decision.memory;
         const r = await answerWithLookup({
           question: c.q,
-          build: (part) => `${part}${lengthPart(c.q)}${questionPart(c.q, NOW)}`,
+          build: (part) =>
+            `${part}${lengthPart(c.q)}${careNoteAt(care, 'last', c.q)}${questionPart(c.q, NOW)}`,
           ask: async (prompt, onText) => {
             const text = await step(`${current}:answer`, prompt, system, 0);
             onText(text);

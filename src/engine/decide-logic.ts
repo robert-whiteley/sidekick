@@ -963,7 +963,8 @@ export const REFERENTS_NOTE =
  * answered from memory as a plain question and "calories in Nutella" from a generic page (Pixel
  * 5, 15 Dec).
  */
-export const PRODUCT_LINE = 'product: what a food or medicine label says, or a recall\n';
+export const PRODUCT_LINE =
+  'product: anything about a medicine or packaged food by name: what is in it, side effects, how much or how often, who may take or eat it, mixing it, a recall. Never advice or answer.\n';
 
 export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): string {
   return (
@@ -1229,6 +1230,11 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Make a 10 second dragon video', 'make_picture'],
   ['What is the price of gold right now?', 'lookup'],
   ["What's in the news about AI today?", 'news'],
+  // Made-up names: with no worked case the word was never picked, so a medicine's or a food's label
+  // was answered from what the model knows (43 made-up brand questions, 0 product; 22 Dec).
+  ['Can my dad have Tamvorel with a beer?', 'product'],
+  ['Does Tamvorel make your mouth dry?', 'product'],
+  ['Wie viel Zucker ist in Knusperli?', 'product'],
   ['When does my insurance renew?', 'memory'],
   // Files read earlier or on the phone are not the web (emulator h2h F08, F13: both went to lookup).
   ['Which of my two Acme invoices is bigger?', 'find_on_phone'],

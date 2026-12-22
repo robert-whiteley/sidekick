@@ -1,0 +1,389 @@
+/**
+ * A question about a medicine or a packaged food by its name states only facts from a source
+ * really about that product (product-logic.ts, product.ts). Two failures seen on a phone (22 Dec)
+ * are asked first: side effects answered from another ingredient's article (one variant of the
+ * brand holds it) with a song as the second source, and a daily amount answered with no lookup.
+ */
+import { answerWithLookup, type LookupDeps, askWithLookup } from '@/web/lookup';
+import type { WebSource } from '@/web/lookup-logic';
+import {
+  foodNamed,
+  itemsInLead,
+  labelFor,
+  parseItemSearch,
+  parseProductAsk,
+  plainReply,
+  sameName,
+  shownSoFar,
+  standsOnSources,
+  translationFits,
+  writesName,
+} from '@/web/product-logic';
+import { matchProduct } from '@/web/product';
+
+jest.mock('expo-network', () => ({ getNetworkStateAsync: jest.fn() }));
+jest.mock('@/memory/store', () => ({ listSpeakers: async () => [] }));
+jest.mock('@/engine/settings', () => ({ getSettings: () => ({}) }));
+jest.mock('@/engine/llm', () => ({
+  askLlmAside: jest.fn(),
+  askLlmSide: jest.fn(),
+  cancelLlm: jest.fn(),
+  ensureLlm: jest.fn(),
+  undoLastTurn: jest.fn(),
+}));
+
+type Page = { lead: string; body?: string; item?: string; links?: string[]; disambiguation?: true };
+type Entity = { names: string[]; atc?: string[]; holds?: string[]; page?: string; food?: true };
+
+/** A small encyclopedia: pages, redirects and items, asked as the app asks for them. */
+const PAGES: Record<string, Page> = {
+  Nurofen: {
+    lead: 'Nurofen is a brand of pain relief medication containing ibuprofen.',
+    body: '== Varieties ==\nNurofen Plus is a tablet that contains ibuprofen and codeine, and can lead to dependence.\nNurofen Cold and Flu contains ibuprofen and pseudoephedrine hydrochloride.',
+    item: 'Q1',
+    links: ['Ibuprofen', 'Codeine', 'Reckitt'],
+  },
+  Ibuprofen: {
+    lead: 'Ibuprofen is a nonsteroidal anti-inflammatory drug used to relieve pain and fever.',
+    body: '== Adverse effects ==\nSide effects of ibuprofen include nausea, heartburn, and stomach bleeding in some people who take it.',
+    item: 'Q2',
+  },
+  Pseudoephedrine: {
+    lead: 'Pseudoephedrine is a decongestant. It is sold in combination, as in Nurofen Cold and Flu.',
+    item: 'Q3',
+  },
+  'The Great Gig in the Sky': {
+    lead: 'The Great Gig in the Sky is a song. It was re-recorded for a Nurofen advert.',
+    item: 'Q4',
+  },
+  Paracetamol: {
+    lead: 'Paracetamol, or acetaminophen, is a medication for fever and pain. Brand names include Panadol and Tylenol.',
+    body: '== Dosage ==\nThe recommended maximum daily dose for an adult is 4 grams in 24 hours in most countries.\n== Brands ==\nFrenadol holds paracetamol with dextromethorphan and chlorphenamine in one sachet.',
+    item: 'Q5',
+  },
+  Antacid: { lead: 'An antacid neutralises stomach acidity. Brands include Gaviscon.', item: 'Q6' },
+  Rennie: { lead: 'Rennie is a surname.', item: 'Q7' },
+  Codeine: { lead: 'Codeine is an opiate.', item: 'Q8' },
+};
+const REDIRECTS: Record<string, string> = {
+  Panadol: 'Paracetamol',
+  Frenadol: 'Paracetamol',
+  'Nurofen Plus': 'Nurofen',
+  Gaviscon: 'Antacid',
+};
+const ITEMS: Record<string, Entity> = {
+  Q1: { names: ['Nurofen'] },
+  Q2: { names: ['ibuprofen'], atc: ['M01AE01'], page: 'Ibuprofen' },
+  Q3: { names: ['pseudoephedrine'], atc: ['R01BA02'], page: 'Pseudoephedrine' },
+  Q4: { names: ['The Great Gig in the Sky'] },
+  Q5: { names: ['paracetamol', 'acetaminophen'], atc: ['N02BE01'], page: 'Paracetamol' },
+  Q6: { names: ['antacid'], atc: ['A02A'], page: 'Antacid' },
+  Q7: { names: ['Rennie'] },
+  Q8: { names: ['codeine'], atc: ['R05DA04'], page: 'Codeine' },
+  Q9: { names: ['Zorvil'], holds: ['Q2'] },
+};
+
+let asked: string[] = [];
+const web = async (url: string): Promise<unknown> => {
+  asked.push(url);
+  const u = new URL(url);
+  const q = u.searchParams;
+  if (u.hostname.endsWith('wikidata.org')) {
+    if (q.get('action') === 'wbsearchentities')
+      return {
+        search: Object.entries(ITEMS).flatMap(([id, e]) =>
+          e.names
+            .filter((n) => sameName(n, q.get('search')!))
+            .map((text) => ({ id, match: { text } })),
+        ),
+      };
+    return {
+      entities: Object.fromEntries(
+        q
+          .get('ids')!
+          .split('|')
+          .filter((id) => ITEMS[id])
+          .map((id) => {
+            const e = ITEMS[id];
+            const claim = (value: unknown) => ({ mainsnak: { datavalue: { value } } });
+            return [
+              id,
+              {
+                id,
+                labels: { en: { value: e.names[0] } },
+                aliases: { en: e.names.slice(1).map((value) => ({ value })) },
+                claims: {
+                  ...(e.atc ? { P267: e.atc.map(claim) } : {}),
+                  ...(e.holds ? { P3781: e.holds.map((h) => claim({ id: h })) } : {}),
+                },
+                sitelinks: e.page ? { enwiki: { title: e.page } } : {},
+              },
+            ];
+          }),
+      ),
+    };
+  }
+  if (!u.hostname.endsWith('wikipedia.org')) return { products: [], results: [] };
+  if (q.get('list') === 'search')
+    // The full-text search finds every page that mentions a word asked for.
+    return {
+      query: {
+        search: ['Pseudoephedrine', 'The Great Gig in the Sky'].map((title) => ({
+          title,
+          snippet: PAGES[title].lead,
+        })),
+      },
+    };
+  const titles = q.get('titles')!.split('|');
+  const at = titles.map((t) => REDIRECTS[t] ?? t).find((t) => PAGES[t]);
+  if (q.get('generator') === 'links')
+    return {
+      query: {
+        pages: (PAGES[at!]?.links ?? []).map((title) => ({
+          title,
+          pageprops: { wikibase_item: PAGES[title]?.item },
+        })),
+      },
+    };
+  if (!at) return { query: { pages: titles.map((title) => ({ title, missing: true })) } };
+  const p = PAGES[at];
+  return {
+    query: {
+      pages: [
+        {
+          title: at,
+          extract: q.get('exintro') ? p.lead : `${p.lead}\n${p.body ?? ''}`,
+          pageprops: { wikibase_item: p.item },
+        },
+      ],
+    },
+  };
+};
+
+const deps = (line: string, on = true): LookupDeps => ({
+  enabled: () => on,
+  searxUrl: () => '',
+  feeds: () => [],
+  knownNames: async () => [],
+  online: async () => on,
+  search: async () =>
+    ['Pseudoephedrine', 'The Great Gig in the Sky'].map((title): WebSource => ({
+      name: 'Wikipedia',
+      title,
+      url: `https://en.wikipedia.org/wiki/${title}`,
+      text: PAGES[title].lead,
+    })),
+  writeQuery: async () => ({ query: line }),
+  now: () => new Date('2026-12-22T10:00:00'),
+  read: web,
+  side: async (_p, system) => (system.startsWith('You translate') ? null : line),
+  usLabels: () => false,
+});
+
+const stats = { totalMs: 1, ttftMs: 1 };
+const run = async (
+  question: string,
+  line: string,
+  answer: string | ((prompt: string) => string),
+  o: { on?: boolean; product?: boolean; mayLookup?: boolean; onText?: (t: string) => void } = {},
+) => {
+  asked = [];
+  const prompts: string[] = [];
+  const r = await answerWithLookup({
+    question,
+    build: (w) => `${w}${question}`,
+    ask: async (p) => {
+      prompts.push(p);
+      const text = typeof answer === 'string' ? answer : answer(p);
+      o.onText?.(text);
+      return { text, stats };
+    },
+    deps: deps(line, o.on ?? true),
+    lookup: (o.product ?? true) && (o.on ?? true),
+    product: o.product ?? true,
+    mayLookup: o.mayLookup,
+  });
+  return { r, prompts };
+};
+
+describe('the two failures seen on a phone', () => {
+  test('side effects of a brand come from its own page and its one ingredient, not a variant’s or a song', async () => {
+    const { r, prompts } = await run(
+      'side effects of Nurofen',
+      'MEDICINE Nurofen',
+      'It can cause nausea and heartburn [2].',
+    );
+    expect(r.web.map((s) => s.title).sort()).toEqual(['Ibuprofen', 'Nurofen']);
+    expect(prompts.join()).not.toMatch(/Great Gig/);
+    expect(r.text).toMatch(/ibuprofen/i);
+  });
+
+  test('a daily amount the sorter took for a plain answer is looked up by the brand', async () => {
+    const { r, prompts } = await run(
+      'whats the most Panadol in a day',
+      'MEDICINE Panadol',
+      (p) =>
+        p.includes('reply with only LOOKUP')
+          ? 'LOOKUP'
+          : 'An adult may take at most 4 grams in 24 hours [1].',
+      { product: false, mayLookup: true },
+    );
+    expect(prompts).toHaveLength(2);
+    expect(r.web.map((s) => s.title)).toEqual(['Paracetamol']);
+    expect(r.text).toBe(
+      'Panadol: Paracetamol\n\nAn adult may take at most 4 grams in 24 hours [1].',
+    );
+  });
+});
+
+describe('which pages are about the product', () => {
+  const match = (name: string) => matchProduct(name, 'medicine', 'en', web);
+  test('a brand whose own page and one substance agree', async () => {
+    const m = await match('Panadol');
+    expect(m).toMatchObject({ holds: ['Paracetamol'], pages: [{ title: 'Paracetamol' }] });
+    expect(await match('Zorvil')).toMatchObject({ holds: ['Ibuprofen'] });
+  });
+  test('a combination sent to one ingredient’s page, or to a class, gets only what names it', async () => {
+    expect(await match('Frenadol')).toMatchObject({
+      holds: [],
+      pages: [{ title: 'Paracetamol', only: 'Frenadol' }],
+    });
+    expect(await match('Gaviscon')).toMatchObject({ holds: [], pages: [{ only: 'Gaviscon' }] });
+  });
+  test('a variant does not take its brand’s ingredient', async () => {
+    const m = await match('Nurofen Plus');
+    expect(m).toMatchObject({ holds: [], pages: [{ title: 'Nurofen', only: 'Nurofen Plus' }] });
+    const { prompts } = await run(
+      'Nurofen Plus risks?',
+      'MEDICINE Nurofen Plus',
+      'Dependence [1].',
+    );
+    expect(prompts[0]).toMatch(/codeine/);
+    expect(prompts[0]).not.toMatch(/pseudoephedrine/);
+  });
+  test('a namesake and a made-up name have no page', async () => {
+    expect((await match('Rennie')).pages).toEqual([]);
+    expect((await match('Quolvex')).pages).toEqual([]);
+  });
+});
+
+describe('with no source, nothing is stated', () => {
+  const never = () => {
+    throw new Error('the model must not be asked');
+  };
+  test('no page of the name', async () => {
+    const { r } = await run('dose of Quolvex?', 'MEDICINE Quolvex', never);
+    expect(r.text).toBe(plainReply('medicine', ['Quolvex'], 'none'));
+    expect(r.web).toEqual([]);
+  });
+  test('Online off: said so, with the leaflet, and the card is offered', async () => {
+    const { r } = await run('dose of Panadol?', 'MEDICINE Panadol', never, { on: false });
+    expect(r).toMatchObject({ offAsked: true, product: true, web: [] });
+    expect(r.text).toMatch(/leaflet.*pharmacist.*doctor/);
+    expect(asked).toEqual([]);
+  });
+  test('the name could not be read', async () => {
+    const { r } = await run('dose of Panadol?', '', never);
+    expect(r.text).toMatch(/no source/);
+  });
+  test('a number no source gives, or no citation, is never shown', async () => {
+    const seen: string[] = [];
+    for (const bad of ['Take 8 grams a day [1].', 'Take 4 grams a day.']) {
+      const { r } = await run('dose of Panadol?', 'MEDICINE Panadol', bad, {
+        onText: (t) => seen.push(t),
+      });
+      expect(r.text).toBe(plainReply('medicine', ['Panadol'], 'unsaid'));
+      expect(r.web).toEqual([]);
+    }
+  });
+});
+
+test('a person at risk is never answered by the product rule', async () => {
+  const seen: string[] = [];
+  await askWithLookup(
+    'dose of Panadol?',
+    false,
+    (w) => `SUPPORT ${w}`,
+    async (p) => {
+      seen.push(p);
+      return { text: 'I am here with you.', stats };
+    },
+    () => {},
+    deps('MEDICINE Panadol'),
+    undefined,
+    undefined,
+    { force: true, product: true, careful: true },
+  );
+  expect(seen[0]).toMatch(/^SUPPORT/);
+});
+
+describe('the parts', () => {
+  test('the name pass: only names the question writes', () => {
+    const p = (l: string, q: string) => parseProductAsk(l, q);
+    expect(p('MEDICINE Panadol 500 mg', 'two Panadol 500 mg ok?')?.names).toEqual(['Panadol']);
+    expect(p('MEDICINE: Paracetamol', 'two Panadol ok?')?.names).toEqual([]);
+    expect(p('MEDICINE Panadol + Zyrtec', 'Panadol with Zyrtec?')?.names).toHaveLength(2);
+    expect(p('OTHER', 'hello')).toEqual({ kind: 'other', names: [] });
+    expect(p('I think so', 'hello')).toBeNull();
+  });
+  test('names in any script', () => {
+    expect(writesName('Spasfon® est un médicament', 'SPASFON')).toBe(true);
+    expect(writesName('Panadolol', 'Panadol')).toBe(false);
+    expect(writesName('布洛芬是一种药', '布洛芬')).toBe(true);
+    expect(sameName('Excedrin (brand)', 'excedrin')).toBe(true);
+    expect(sameName('Nurofen Plus', 'Nurofen')).toBe(false);
+  });
+  test('Wikidata: the alias itself, not a longer one', () => {
+    const hit = (text: string) => ({ search: [{ id: 'Q1', match: { text } }] });
+    expect(parseItemSearch(hit('Motrin'), 'motrin')).toEqual(['Q1']);
+    expect(parseItemSearch(hit('Motrin PM'), 'motrin')).toEqual([]);
+  });
+  test('the opening’s own ingredients, by their redirect names too', () => {
+    const json = {
+      query: {
+        redirects: [{ from: 'Acetaminophen', to: 'Paracetamol' }],
+        pages: [
+          { title: 'Paracetamol', pageprops: { wikibase_item: 'Q5' } },
+          { title: 'Codeine', pageprops: { wikibase_item: 'Q8' } },
+        ],
+      },
+    };
+    expect(itemsInLead(json, 'X is a brand of acetaminophen.')).toEqual(['Q5']);
+  });
+  test('US labels: the name itself, or one of the brand’s with the one ingredient', () => {
+    const l = (brand: string, generic: string, ...subs: string[]) => ({
+      openfda: { brand_name: [brand], generic_name: [generic], substance_name: subs },
+    });
+    const all = {
+      results: [
+        l('Tylenol Cold', 'ACETAMINOPHEN, PHENYLEPHRINE', 'ACETAMINOPHEN', 'PHENYLEPHRINE'),
+        l('Tylenol Pain Cream', 'LIDOCAINE', 'LIDOCAINE'),
+        l('TYLENOL Extra Strength', 'ACETAMINOPHEN', 'ACETAMINOPHEN'),
+      ],
+    };
+    expect(labelFor(all, 'Tylenol')).toBeNull();
+    expect(labelFor(all, 'Tylenol', ['paracetamol', 'acetaminophen'])).toBe(all.results[2]);
+    const two = { results: [l('Zed', 'A', 'A'), l('Zed', 'B', 'B')] };
+    expect(labelFor(two, 'Zed')).toBeNull();
+  });
+  test('a food is the one named, not one that shares a word', () => {
+    const list = [
+      { product_name: 'Milk Chocolate Digestives', brands: 'Acme' },
+      { product_name: 'Digestives', brands: 'Acme' },
+    ];
+    expect(foodNamed(list, 'Acme Digestives')).toBe(list[1]);
+    expect(foodNamed(list, 'Acme Crackers')).toBeNull();
+  });
+  test('numbers: from the sources or the question, as written in any style', () => {
+    const s = [{ name: 'W', title: 'T', url: '', text: 'At most 4,000 mg, or 1 000 mg a time.' }];
+    expect(standsOnSources('4000 mg a day, 1000 mg a time [1].', s, '')).toBe(true);
+    expect(standsOnSources('1. 4000 mg [1]\n2. for 3 days [1]', s, '')).toBe(false);
+    expect(shownSoFar('At most 4000 mg [1]. Then 9 g', s, '')).toBe('At most 4000 mg [1]');
+    expect(shownSoFar('At most 9 g [1].', s, '')).toBe('');
+  });
+  test('a translation keeps the name and adds no number', () => {
+    const t = plainReply('medicine', ['Dolormin'], 'none');
+    expect(translationFits('Keine Quelle zu Dolormin gefunden.', t, ['Dolormin'])).toBe(true);
+    expect(translationFits('Dolormin: 3 Tabletten.', t, ['Dolormin'])).toBe(false);
+  });
+});
