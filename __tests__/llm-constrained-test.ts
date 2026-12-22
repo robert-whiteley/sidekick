@@ -36,6 +36,8 @@ const llm = require('@/engine/llm') as typeof import('@/engine/llm');
 const care = require('@/engine/care-logic') as typeof import('@/engine/care-logic');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const tools = require('@/engine/tools-logic') as typeof import('@/engine/tools-logic');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const decide = require('@/engine/decide-logic') as typeof import('@/engine/decide-logic');
 
 type Opts = { constraintType?: string; constraint?: string; system?: string };
 const sent = () => mockNative.llmGenerate.mock.calls.map((c) => c[3] as Opts | undefined);
@@ -52,8 +54,13 @@ const careAsk = () =>
     scratch: true,
   });
 
-test("a check carries its pattern; the argument pass and the chat's answer carry none", async () => {
+test("a check carries its pattern; the sorter, the argument pass and the chat's answer carry none", async () => {
   await careAsk();
+  await llm.askLlm(decide.decidePrompt('Wake me at 7'), null, () => {}, {
+    system: decide.catalogSystem(),
+    maxTokens: 8,
+    scratch: true,
+  });
   const alarm = tools.toolByName('alarm')!;
   await llm.askLlm('Request: "wake me at 7"', null, () => {}, {
     system: tools.fillSystem(alarm),
@@ -62,8 +69,9 @@ test("a check carries its pattern; the argument pass and the chat's answer carry
   });
   await llm.askLlm('Hello', null, () => {}, { system: care.CARE_CHECK_SYSTEM, maxTokens: 50 });
   await llm.askLlm('Hello', null, () => {}, { system: 'You are Sidekick.', scratch: true });
-  const [letter, fill, chat, other] = sent();
+  const [letter, sorter, fill, chat, other] = sent();
   expect(letter).toMatchObject({ constraintType: 'regex', constraint: '[A-G]' });
+  expect(sorter?.constraint).toBeUndefined();
   expect(fill?.constraint).toBeUndefined();
   expect(chat?.constraint).toBeUndefined();
   expect(other?.constraint).toBeUndefined();

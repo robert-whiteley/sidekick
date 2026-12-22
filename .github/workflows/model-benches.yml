@@ -40,7 +40,7 @@ on:
         description: 'Parts per long bench (empty: decide 2, context 4, fill 2; 1: every bench in one job)'
         default: ''
       constrain:
-        description: 'Constrained decoding of the side passes (sorter, letter checks, arguments) as the app does it; off: none, as before (src/engine/constrain-logic.ts)'
+        description: 'Constrained decoding of the one-letter checks as the app does it; off: none, as before (src/engine/constrain-logic.ts)'
         default: ''
 permissions:
   contents: read

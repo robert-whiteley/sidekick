@@ -493,10 +493,10 @@ const CONSTRAINT_FAILS = 2;
 let constraintFails = 0;
 
 /**
- * A side pass's options with its constraint (constrain-logic.ts): the sorter's words, a check's
- * letters, a tool's arguments. Never the chat's answer, and none once constraints failed.
+ * A side pass's options with its constraint (constrain-logic.ts): a one-letter check's letters.
+ * Never the chat's answer, and none once constraints failed.
  */
-function constrained(prompt: string, opts?: GenerateOptions): GenerateOptions | undefined {
+function constrained(opts?: GenerateOptions): GenerateOptions | undefined {
   if (!opts?.scratch || !opts.system || opts.constraint || constraintFails >= CONSTRAINT_FAILS)
     return opts;
   // Android only. Stock LiteRT-LM builds LLGuidance's tokenizer for every conversation made with
@@ -508,7 +508,7 @@ function constrained(prompt: string, opts?: GenerateOptions): GenerateOptions | 
   // Loaded on use: the prompts' modules are not needed to start the model.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { constraintFor } = require('./constrain-logic') as typeof import('./constrain-logic');
-  const c = constraintFor(opts.system, prompt);
+  const c = constraintFor(opts.system);
   return c ? { ...opts, constraintType: c.type, constraint: c.value } : opts;
 }
 
@@ -519,7 +519,7 @@ async function generateOrReload(
   plain?: GenerateOptions,
   constrain = true,
 ): Promise<{ text: string; stats: LlmStats }> {
-  const opts = constrain ? constrained(prompt, plain) : plain;
+  const opts = constrain ? constrained(plain) : plain;
   try {
     const r = await generate(prompt, imagePath, onText, opts);
     if (opts?.constraint) constraintFails = 0;

@@ -122,7 +122,7 @@ export class Replay {
       if (!inPart(item, this.part)) return '';
       if (!this.waiting.has(item)) {
         this.waiting.add(item);
-        const constraint = process.env.CONSTRAIN === 'off' ? null : constraintFor(system, prompt);
+        const constraint = process.env.CONSTRAIN === 'off' ? null : constraintFor(system);
         this.pending.push({
           id: key,
           prompt,

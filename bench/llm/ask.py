@@ -43,15 +43,18 @@ last bit, and one changed word changes the rest of a story), so run.sh asks that
 --no-prefill.
 
 Constrained decoding: an item with "constraint" (replay.ts, from the app's constrain-logic.ts:
-the sorter's words, a check's letters, a tool's argument schema) is the phone's constrained pass.
+a one-letter check's letters) is the phone's constrained pass.
 The package's Session has no response format, so such an item is asked through a Conversation
 made with LLGuidance (the provider alone, as the phone's ConversationConfig.enableResponseFormat:
 not the tool-call constraints), which reads its system prompt again each time. To keep the times
 like the phone's, it is asked three ways: constrained (its reply), unconstrained the same way,
 and the usual fast way; its time is the fast one plus what the constraint added (constrained
 minus unconstrained, measured side by side, the response format's provider made for each
-conversation as the phone makes one per clone). times.json keeps all three; the last line
-printed sums them per kind of pass. A constrained pass the runtime refuses is answered
+conversation as stock LiteRT-LM does). The app's Android library builds LLGuidance's tokenizer
+once and shares it (third_party/litertlm, patch 0004), so the provider's making, measured once
+here (probe), is taken off what the constraint added (SHARED_TOKENIZER=0 keeps it, as stock
+LiteRT-LM and iOS would pay it). times.json keeps all three; the last line printed sums them per
+kind of pass. A constrained pass the runtime refuses is answered
 unconstrained, as the app does (llm.ts), and counted.
 """
 import collections, ctypes, json, os, re, statistics, sys, time
@@ -219,6 +222,7 @@ def ask_constrained(it, n):
         k['same'] += con[0].strip() == free[0].strip()
     diffs = [a - b for a, b in zip(k['c'], k['f'])]
     added = (con[1] - free[1]) if free is not None else (statistics.median(diffs) if diffs else 0.0)
+    added -= provider_made[0]
     t0 = time.time()
     ttft[0] = 0.0
     fast = ask_fast(it) if prefill else None
@@ -402,6 +406,12 @@ def let_go(key):
         kept[0].close()
 
 
+# What making the response format's provider costs (probe), taken off each constrained pass's added
+# time when the phone shares the tokenizer (patch 0004).
+provider_made = [0.0]
+SHARED_TOKENIZER = os.environ.get('SHARED_TOKENIZER', '1') != '0'
+
+
 def probe():
     """What a response format costs before any token: a conversation made with LLGuidance's
     provider against one made without (nothing read), then one letter asked on each, constrained
@@ -422,6 +432,9 @@ def probe():
     print(f'probe: conversation made in {ms(made[True])} ms with the response format, {ms(made[False])} ms '
           f'without; a one-letter pass {ms(asked[True])} ms constrained, {ms(asked[False])} ms not '
           f'(medians of 5, {cpu_name})', flush=True)
+    if SHARED_TOKENIZER:
+        provider_made[0] = max(0.0, statistics.median(made[True]) - statistics.median(made[False]))
+        print(f'probe: {ms([provider_made[0]])} ms taken off each constrained pass (the phone shares the tokenizer)', flush=True)
 
 
 if any(it.get('constraint') for it in items):
@@ -518,7 +531,8 @@ med = lambda xs: statistics.median(xs) if xs else 0
 for kind, k in sorted(held.items()):
     deltas = [a - b for a, b in zip(k['c'], k['f'])]
     print(f"constrained {kind}: {k['n']} passes ({len(k['c'])} compared), median {med(k['c']):.3f} s constrained against "
-          f"{med(k['f']):.3f} s unconstrained (median difference {med(deltas):+.3f} s), "
+          f"{med(k['f']):.3f} s unconstrained (median difference {med(deltas):+.3f} s, "
+          f"{med(deltas) - provider_made[0]:+.3f} s with the tokenizer shared), "
           f"tokens written {med(k['cd'])} against {med(k['fd'])} (mean {statistics.fmean(k['cd']) if k['cd'] else 0:.2f} "
           f"against {statistics.fmean(k['fd']) if k['fd'] else 0:.2f}), same reply {k['same']} of {len(k['c'])}, refused {k['refused']}, {cpu_name}",
           flush=True)
