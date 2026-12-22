@@ -185,3 +185,25 @@ By hand after step 2, each in a new chat:
 Step 4: latest main (59f74444, has #650, #652, #655 and #653) installed over the old build, data and models kept. The same part: **37 / 38**, average 8.5 s, the same one miss, no case changed.
 
 The three scores: 37, 37, 37 (of 38). The decide step alone does not reproduce the phone's misroute: none of the 38 cases in this part is one of the failing sentences.
+
+### Camera flag check (59f74444, Online off)
+
+A made-up picture (a dentist appointment note) was attached and sent with "What's in this picture?" (`answer (look_now)`). Then, each in a new chat, "the small writing on my phone is hard to read":
+
+| Step | Off the record | Route                                               | Answer                                                 |
+| ---- | -------------- | --------------------------------------------------- | ------------------------------------------------------ |
+| 1    | off            | `do:look (look)`, `checked before the tool: stands` | About the picture ("the text in the image is legible") |
+| 2    | on             | `answer (screen_text)`                              | Settings steps: font size, display size, magnification |
+| 3    | off            | `do:look (look)`, `checked before the tool: stands` | About the picture again                                |
+
+As the flag explains: `do:look` with a recent picture, not without it.
+
+## Speed: passes before a practical answer (docs/retest/perf-passes-round9.md), 59f74444
+
+P14 (install over the old build, then open and leave): sorter prompt ready 9 s after launch (read from its saved state, 290 ms), prompts 2 to 4 done, then check prompts 1/11 to 11/11 read in and saved; the last at 56 s after launch, 47 s after the model was ready. Each check: 72, 6824, 2483, 3822, 92, 6288, 5164, 2518, 3635, 4903, 2408 ms. App memory (`dumpsys meminfo`, total PSS): 2,642,077 KB at the first check prompt, 2,914,705 KB after the last.
+
+| Row | Result                               | Notes                                                                                                                                                                                                                                                                         |
+| --- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1  | PASS (timing not compared with main) | Three advice questions, new chats: `sorter > look > answer`, no second sorter, no `need`; first word about 7.5 to 8 s after Send. A follow-up in the same chat: `reply` first, then `sorter` gave `do:look (A)` and the check put it back to `answer` (maybe the camera flag) |
+| P14 | PASS (recorded above)                |                                                                                                                                                                                                                                                                               |
+| P16 | PASS                                 | Force stop, open, 30 s: no `check prompt` lines; `asked` was `kept=hit` on first use; no `base read` over 2 s. Timer card not allowed                                                                                                                                         |
