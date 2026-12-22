@@ -3,6 +3,7 @@ import {
   AUTO_SEND_MS,
   awaitingReadBack,
   beginReadBack,
+  changeOpenDraft,
   drafts,
   flushOutbox,
   readBackDone,
@@ -175,4 +176,89 @@ test('a spoken name changes who a call, text or email goes to', async () => {
     text: "I can't find Nobody in your contacts.",
   });
   expect(drafts.get('k')?.fields).toMatchObject({ name: 'Sam Lee' });
+});
+
+const mail = (id: string): Draft =>
+  ({
+    id,
+    kind: 'email',
+    title: 'Email to Sam',
+    fields: { name: 'Sam', to: 'sam@example.org', subject: 'Notes', body: 'Here they are.' },
+    integration: 'email',
+    status: 'draft',
+    at: 0,
+  }) as Draft;
+
+const event = (id: string, start: number): Draft =>
+  ({
+    id,
+    kind: 'event',
+    title: 'Add Test review',
+    fields: { title: 'Test review', start, end: start + 30 * 60_000, allDay: false, location: '' },
+    integration: 'calendar',
+    status: 'draft',
+    at: 0,
+  }) as Draft;
+
+test('a read-back answer changes the subject, the time and the place', async () => {
+  jest.setSystemTime(new Date(2026, 11, 21, 10, 0));
+  drafts.put(mail('m'));
+  beginReadBack('m');
+  modelSays({ answer: 'change', subject: 'Test invoice' });
+  const r = await answerReadBack('make the subject test invoice');
+  expect(r).toMatchObject({ kind: 'reply', readBackId: 'm' });
+  expect(r && 'text' in r ? r.text : '').toContain('subject Test invoice');
+  expect(drafts.get('m')?.fields).toMatchObject({
+    subject: 'Test invoice',
+    body: 'Here they are.',
+  });
+
+  // Friday 25 Dec, 14:00 for 30 minutes: "4pm" keeps the day and the length.
+  drafts.put(event('e', new Date(2026, 11, 25, 14, 0).getTime()));
+  beginReadBack('e');
+  modelSays({ answer: 'change', time: '4pm', place: 'Room 2' });
+  await answerReadBack('make it 4pm in room 2');
+  expect(drafts.get('e')?.fields).toMatchObject({
+    start: new Date(2026, 11, 25, 16, 0).getTime(),
+    end: new Date(2026, 11, 25, 16, 30).getTime(),
+    location: 'Room 2',
+  });
+});
+
+test('the draft tool changes the waiting draft: person, time; never what it cannot have', async () => {
+  const now = new Date(2026, 11, 21, 10, 0);
+  (findContact as jest.Mock).mockResolvedValueOnce({
+    name: 'Test Person',
+    phones: ['+440001'],
+    emails: ['test@example.org'],
+  });
+  drafts.put(msg('t'));
+  const r = await changeOpenDraft({ to: 'Test Person', time: '6pm' }, now);
+  expect(r).toMatchObject({ kind: 'reply' });
+  expect(drafts.get('t')).toMatchObject({
+    status: 'draft',
+    scheduledAt: new Date(2026, 11, 21, 18, 0).getTime(),
+    fields: { name: 'Test Person', to: '+440001' },
+  });
+  expect(await changeOpenDraft({ subject: 'Hello' }, now)).toEqual({
+    kind: 'reply',
+    text: 'Only an email has a subject.',
+  });
+  expect(await changeOpenDraft({ time: 'whenever' }, now)).toMatchObject({
+    text: expect.stringMatching(/^I couldn’t read that time/),
+  });
+  // Its own person named again is no change: a send goes ahead as it is, a change says so.
+  const same = { name: 'Test Person', phones: ['+440001'], emails: [] };
+  (findContact as jest.Mock).mockResolvedValueOnce(same).mockResolvedValueOnce(same);
+  expect(await changeOpenDraft({ to: 'Test Person' }, now, true)).toBeNull();
+  expect(await changeOpenDraft({ to: 'Test Person' }, now)).toEqual({
+    kind: 'reply',
+    text: 'The draft already says that.',
+  });
+  drafts.cancel('t');
+  expect(await changeOpenDraft({ time: '6pm' }, now)).toEqual({
+    kind: 'reply',
+    text: 'There is no draft waiting to change.',
+  });
+  expect(sendMessage).not.toHaveBeenCalled();
 });
