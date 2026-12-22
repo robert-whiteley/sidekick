@@ -335,14 +335,17 @@ export async function settledClock(
   );
   let at = clockFromParts(time, parts);
   if (!at || !parts || !(saysHalf(question, at) || parts.hour > 12)) return null;
-  // The parts change what the argument pass wrote, or both have a bare hour said in words (its minutes may have
-  // been dropped twice): a third reading names the language and the kind of time, or it is asked.
-  if (at !== time || (parts.at % 60 === 0 && !numbersSaid(question).length)) {
+  // Two readings that agree can share a mistake ("las seis y cuarto" was a half in both, and rang
+  // at 06:30): a change, a half, or a time with no digits said needs a third reading that names
+  // the language and the kind of time, or the person is asked.
+  const bareHalf = parts.half && !parts.beside;
+  if (at !== time || bareHalf || !numbersSaid(question).length) {
     const kind = parseClockKind(
       await get(CLOCK_CHECK_SYSTEM, clockCheckPrompt(question), CLOCK_CHECK_TOKENS),
     );
     if (!kind || kind.whole !== (parts.at % 60 === 0)) return null;
-    if (at !== time && parts.half && !parts.beside && kind.kind !== 'half') return null;
+    if (bareHalf && kind.kind !== 'half') return null;
+    if (parts.at % 30 !== 0 && !parts.half && kind.kind === 'half') return null;
     // A half on the other side by that reading's language: right only as first written.
     if (parts.half && kind.before !== parts.before) {
       const other = parts.at + (kind.before ? -60 : 60);

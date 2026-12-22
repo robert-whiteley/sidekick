@@ -234,7 +234,14 @@ describe('readings checked against the request', () => {
 
   it('an evening hour the words never say is asked about', async () => {
     expect(await settled('20:30', 'Alarmi sekiz bucuga kur', 'tr; 8; half')).toBeNull();
-    expect(await settled('20:30', 'Alarm at half eight in the evening', 'en; 8; half')).toBe('20:30'); // prettier-ignore
+    expect(await settled('20:30', 'Alarm at half eight in the evening', 'en; 8; half', 'English; half')).toBe('20:30'); // prettier-ignore
+  });
+
+  it('two readings that share a mistake are not enough: a quarter read twice as a half', async () => {
+    const q = 'Pon la alarma a las seis y cuarto';
+    expect(await settled('06:30', q, 'es; 6; half', 'Spanish; minutes')).toBeNull();
+    expect(await settled('06:15', q, 'es; 6; 15 after', 'Spanish; half')).toBeNull();
+    expect(await settled('06:15', q, 'es; 6; 15 after', 'Spanish; minutes')).toBe('06:15');
   });
 
   it('parts that change the time written need a third reading that agrees', async () => {
@@ -313,7 +320,7 @@ describe('the alarm argument step (fill-call.ts)', () => {
     const same = await fillCall(
       'words only',
       'alarm',
-      asking(['{"hour":7,"minute":40}', 'en; 8; 20 before']),
+      asking(['{"hour":7,"minute":40}', 'en; 8; 20 before', 'English; minutes']),
     );
     expect(same?.args).toEqual({ time: '07:40' });
   });
