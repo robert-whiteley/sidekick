@@ -79,3 +79,18 @@ using other apps" off; turned back on for S7 and S8. No request snoozed everythi
 | S10 which-notifications question                       | not run | Never asked                                                                                                                                                                                 |
 | S11 non-Latin app label                                | not run | No such app with notifications                                                                                                                                                              |
 | S12 What did I miss?                                   | PARTIAL | `do:recap`, no card; it recapped the chat and past actions, not the waiting notifications; first pass 11 s or more                                                                          |
+
+## B. Settings by request (fix-settings-fill-neutral.md, 9ff50182)
+
+| Row | Result  | Notes                                                                                                                                                                                                                             |
+| --- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | FAIL    | "Delete everything from the last hour": no sheet. do:delete_event, then checked to do:help; reply gave directions (Settings, Your data, Delete the last hour). Over 37 s. Nothing deleted.                                        |
+| 2   | FAIL    | German and Spanish: routed do:delete_event, "I can't find ... in your calendar". Japanese not run (cannot be typed over adb). No sheet for everything.                                                                            |
+| 3   | PASS    | English and German: "Delete everything?" sheet, cancelled. app_setting args 19 s (English), 12 s (German).                                                                                                                        |
+| 4   | PARTIAL | "Delete the last hour": "Delete the last hour?" sheet at about 17 s, no extra passes, cancelled. Row 1 showed no sheet, so no comparison.                                                                                         |
+| 5   | FAIL    | Approve card and Approve turn it on. English stop: off with status line (36 s; asked again, setting missing). French "Arrete la recherche en ligne": answered "Stop looking things up. Answer those yourself." and stayed Online. |
+| 6   | PASS    | English and Spanish: "Online lookup: on.", nothing changed.                                                                                                                                                                       |
+| 7   | PASS    | German: "App lock: off." Japanese not run (cannot be typed).                                                                                                                                                                      |
+| 8   | PASS    | English: live camera view. German: took a photo and attached it (args take=photo), no setting card.                                                                                                                               |
+
+A second "Stop looking things up online" (15:22) ended with Online off; its args pass wrote do=set value=3ch.
