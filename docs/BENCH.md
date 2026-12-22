@@ -4683,3 +4683,123 @@ to time_in instead of a yes after the card pass learnt that a change is C); "war
 fires on the three scams and stays quiet on the three ordinary questions, but says B for a hot charger, a gas heater
 in a closed room and a false premise, before and after naming those classes in its D line. The card pass prompt grew
 from 1,145 to 1,465 characters (read only while a card waits or just lapsed); the sorter prompt is unchanged.
+
+## Alarm times and false premises, 21 Dec 2026 (branch fix/comparison-bugs)
+
+Tasks T01 and T35 from the phone comparison (`docs/LOCAL-RUN-1221.md`). Classes, no word lists; all new cases made up.
+
+### Alarm clock times
+
+An early-morning alarm was set for 17:30 instead of 05:30. The fill now gives the time as said plus an optional
+`ampm` value (am or pm, only when the request says or means a half of the day, in any language), and
+`withAlarmHalf` (`src/engine/clock-half-logic.ts`) combines the two in code: pm adds 12 to hours under 12, am turns 12
+into 0, and a 24-hour time stays as it is. The same step runs in `repairArgs`, in the alarm tool and in the draft
+card, so all three agree. New `fill` set "clock times" (14 own-wording cases in English, German, French, Spanish,
+Dutch, Italian, Polish and Japanese, asked at 16:20 and counted apart): 11/14 on the workflow; on a local CPU 12/14
+against 11/14 for main. Misses on the workflow: "ten past six" as 16:06, "8 in the evening" as 18:00, and an Italian
+"quarter to six" with no half said as 15:45 (the model gave pm where nothing said so).
+
+### False premises: a check put as a plain question
+
+A question that takes something false for true ("why did X do Y", when Z did) was answered on its own terms. Inside
+a lookup, while the search and the reads are waiting on the network, a premise pass (`premiseOf`, system
+`PREMISE_SYSTEM` in `src/engine/premise-logic.ts`, 36 tokens) turns what the question takes as given into one plain
+yes-or-no question and answers it from memory. A check not answered Yes goes into the sources part as a note: check it
+against the sources and, where they show it is not so, say so first. There is no extra pass in front of plain
+answers (latency budget); the pass is not run for photos, files, phone readings or follow-ups.
+
+Designs tried on the new `premise` bench (15 false premises, 16 true, each with a written source):
+
+| Design                                     | false found | true left alone |
+| ------------------------------------------ | ----------- | --------------- |
+| one line "statement \| verdict"            | 7/15        | -               |
+| "statement \| put right \| verdict"        | 4/15        | -               |
+| check question in a 4-part line            | 8/15        | -               |
+| several yes/no checks per reply            | -           | 10/16           |
+| one check question, answer on its own line | 14/15       | 12/16           |
+
+The model agrees with a statement it wrote itself, and copies the claim when asked to put it right; asked as a
+question, it answers from what it knows. Workflow run 50912354816 (d244a59):
+
+`premise: false found 14/15, true left alone 12/16; correction named, known 12/15 (main 7/15), with sources 14/15
+(main 13/15); true premises rejected after a wrong note 1`. The judge line (premise rejected) reads 14/15 for both,
+but the judge is noisy; the gold-word line is the one to watch. The "known" column is the note without sources,
+which is not shipped.
+
+| Bench   | main baseline             | this branch (d244a59)                    |
+| ------- | ------------------------- | ---------------------------------------- |
+| decide  | ~259/297 (held out 48/59) | 257/297 (tune 208/238, held out 49/59)   |
+| fill    | ~527-529/599              | 527/599 (513 first try); clock 11/14     |
+| multi   | ~44-45/53                 | 43/53                                    |
+| expect  | ~152-154/183              | 153/183 (held out 27/31)                 |
+| sheet   | 18/20                     | 18/20                                    |
+| premise | new                       | as above; pass median 0.85 s, p90 2.16 s |
+
+Decide timing was reported only (no baseline for the runners' processors).
+
+## Alarm times 2: no clock beside the alarm's arguments, and two readings (22 Dec 2026, branch fix/alarm-times-2)
+
+Follow-up to "Alarm times and false premises" above: the workflow's fill run of PR 627 still set
+"ten past six" as 16:06, "8 in the evening" as 18:00 and an Italian quarter before six with no
+half said as 15:45. All new cases are made up; nothing is matched by words.
+
+- **The prompt's clock was the source.** The alarm's argument pass read a `Now:` line, and wrote
+  its hour (16:06 at 16:20), its minute ("for 6:30" asked at 10:00 came back 10:00 in the counted
+  set, unchecked there because that case has no wanted time) and today as a repeat day. The alarm
+  now has `clockFree`: no Now line in its fill, first or retry, and a span from now is an argument
+  of its own (`in_minutes`) that code adds to the clock.
+- **Hour, minute and half apart.** `hour` (0-23), `minute` (0-59), `ampm` (am, pm, or left out)
+  are numbers and a choice; code puts them together. With no half said the time is as a clock
+  reads it. Taking the next of the two on the clock instead was tried and dropped: the pass leaves
+  the half out of most wake-ups, so "wake me at 6:45 on weekdays" asked at 10:00 rang at 18:45 (a
+  counted case lost) and "cancel my 6:30 alarm" looked for 18:30.
+- **Checked against the request's digits.** An hour that is none of the numbers said (on either
+  half of the day, or the hour before one, for half or a quarter before it) or a minute that is
+  none of them, their rest of the hour or a quarter, is asked once more; still at odds, the time is
+  left out and the alarm asks "What time should the alarm ring?".
+- **A time in words is read twice.** With no digits in the request, a short pass with only the
+  request ("as a speaker of the request's language reads it, as H:MM") reads the time again; when
+  the two differ (by the clock face, or by the 24-hour clock when the reading writes two digits
+  for the hour), the alarm asks. With worked English examples in that prompt the Dutch and Polish
+  "half the next hour" came back as that next hour; asked as its own language reads it, it came
+  back right, and the readings differed from the fill's. One more short pass before such an
+  alarm's card (about 60 tokens read, 5 written), none for a time said in digits.
+- Repeat days are asked for only when the alarm repeats ("Mon and Wed", the example, came back for
+  a one-off said for tomorrow).
+
+New fill cases: the 14 clock cases of PR 627 plus 21 more (English, German, French, Spanish,
+Dutch, Italian, Polish, Japanese, Portuguese; asked at 16:20, one at 04:50 and one at 23:30;
+times in words, halves of the day said and not, noon, midnight, a span from now). Counted apart:
+"clock times right or asked about".
+
+Local CPU, the alarm cases only (16 counted, 35 clock):
+
+| Version                                                  | counted alarm | clock (right + asked)     |
+| -------------------------------------------------------- | ------------- | ------------------------- |
+| main (time "HH:MM", Now shown)                           | 13/16         | 11/14 of the first 14     |
+| PR 627 (time as said + ampm, Now shown)                  | 12/16         | 12/14 of the first 14     |
+| no Now, parts apart, next of the two on the clock        | 14/16         | 28/35                     |
+| no Now, parts apart, as said                             | 14/16         | 31/35                     |
+| + second reading with worked examples                    | 15/16         | 33/35 (4 asked)           |
+| + second reading in the request's own language (shipped) | 15/16         | 35/35 (30 right, 5 asked) |
+
+The counted miss left is "Is there an alarm coming up this morning?" (declined, as on main). The
+five clock cases asked about are times said in words (a quarter or twenty before the hour, half
+the next hour in German, Dutch and Polish); the fill's reading was wrong in all five and the
+second reading right in three, so none would have been set right without the question. The
+counted "half six tomorrow" is asked about too (the fill wrote 06:00).
+
+Workflow run 50940079574 (95075d9):
+
+| Bench  | main baseline             | PR 627 (d244a59)         | this branch (95075d9)                                         |
+| ------ | ------------------------- | ------------------------ | ------------------------------------------------------------- |
+| decide | ~259/297 (held out 48/59) | 257/297 (held out 49/59) | 257/297 (tune 209/238, held out 48/59)                        |
+| fill   | ~527-529/599              | 527/599 (513 first try)  | 529/599 (525 first try); clock 35/35 right or asked (5 asked) |
+| multi  | ~44-45/53                 | 43/53                    | 44/53                                                         |
+| expect | ~152-154/183              | 153/183                  | 152/183 (held out 27/31)                                      |
+| sheet  | 18/20                     | 18/20                    | 18/20                                                         |
+
+The decide job failed its latency gate on one runner processor (AMD EPYC 7763: first output
+median 2.43 s against a 1.69 s baseline); the sorter's prompt is unchanged here, and that gate is
+being fixed apart. The alarm's counted miss left on the workflow is the same declined question as
+locally.

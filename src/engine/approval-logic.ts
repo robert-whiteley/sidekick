@@ -17,6 +17,7 @@
  * __tests__/approval-test.ts.
  */
 
+import { withAlarmHalf } from './clock-half-logic';
 import { Platform } from 'react-native';
 
 import { extraLines } from '@/integrations/calendar-logic';
@@ -457,6 +458,9 @@ export function requestFor(
   declared?: ToolRisk | Risk,
   now: Date = new Date(),
 ): ApprovalRequest {
+  // An alarm's card while its arguments are still being written: the time as the handler reads
+  // it, never "ampm" as a line of its own (clock-half-logic.ts).
+  if (tool === 'alarm') args = withAlarmHalf(args, now);
   const r = riskOf(tool, args, declared);
   const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string).trim() : '');
   const repeatOn =
@@ -544,7 +548,9 @@ export const PENDING = '…';
 export function draftFields(spec: { args: Record<string, { required?: boolean }> }): string[] {
   const all = Object.entries(spec.args);
   const required = all.filter(([, a]) => a.required).map(([k]) => k);
-  return required.length ? required : all.slice(0, 1).map(([k]) => k);
+  const fields = required.length ? required : all.slice(0, 1).map(([k]) => k);
+  // An alarm's hour is written apart from its minute and half: the card shows the time they make.
+  return fields.map((k) => (k === 'hour' ? 'time' : k));
 }
 
 export function draftRequest(
@@ -555,8 +561,9 @@ export function draftRequest(
   now: Date = new Date(),
 ): ApprovalRequest {
   const base = requestFor(tool, known, {}, declared, now);
+  const shown = tool === 'alarm' ? withAlarmHalf(known, now) : known;
   const pending = required
-    .filter((k) => !SKIP_ARGS.has(k) && (known[k] === undefined || known[k] === ''))
+    .filter((k) => !SKIP_ARGS.has(k) && (shown[k] === undefined || shown[k] === ''))
     .map((k) => `${k.replace(/_/g, ' ')}: ${PENDING}`);
   return { ...base, content: [base.content, ...pending].filter(Boolean).join('\n') };
 }

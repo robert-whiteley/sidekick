@@ -69,7 +69,9 @@ describe('which tools are recorded', () => {
   it('a recorded tool names its item with its own arguments', () => {
     for (const [tool, rec] of Object.entries(RECORDED_TOOLS)) {
       const spec = TOOLS.find((t) => t.name === tool)!;
-      expect(rec.item.filter((k) => !(k in spec.args))).toEqual([]);
+      // The alarm's time is put together from its hour, minute and half (clock-half-logic.ts).
+      const own = (k: string) => k in spec.args || (tool === 'alarm' && k === 'time');
+      expect(rec.item.filter((k) => !own(k))).toEqual([]);
     }
     expect(itemOf('alarm', { time: '07:00', label: 'gym' })).toBe('07:00, gym');
     expect(itemOf('phone_setting', { setting: 'torch', on: true })).toBe('torch, on yes');

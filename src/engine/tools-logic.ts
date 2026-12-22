@@ -44,6 +44,7 @@ import type { ToolRisk } from './approval-logic';
 import { STATUS_PARTS } from './app-status-logic';
 import { DEVICE_TOOLS } from './device-tools-logic';
 import { budgetText, FILL_BUDGET_CHARS, isLongInput } from './long-input';
+import { alarmTimeParts, HALVES, withAlarmHalf } from './clock-half-logic';
 import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS, settingById } from './settings-registry';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
@@ -90,6 +91,13 @@ export type ToolSpec = {
    * more cases (496 against 504 of 580, 15 Dec); the other tools together gained.
    */
   requestFirst?: boolean;
+  /**
+   * The argument pass shows no Now line: every argument is as said, and a span from now is an
+   * argument of its own that code adds to the clock. With Now beside it, the alarm's pass wrote
+   * the hour it was ("ten past six" said at 16:20 came back 16:06), the minute it was ("for 6:30"
+   * at 10:00 came back 10:00) and today as a repeat day (fill bench, 22 Dec).
+   */
+  clockFree?: boolean;
   /**
    * The tool that acts when the request names no one for this tool (its argument pass declines,
    * or leaves the required argument out): a call with nobody named is a call back to whoever
@@ -750,16 +758,40 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'alarm',
+    clockFree: true,
     // Wake me up, ring at a time, once or repeating: reminders took these (h2h D06, G14, G15); "my next alarm" was looked up in the calendar (D10).
     desc: 'an alarm clock that rings at a time (wake me up); also turn one off, snooze it, show alarms or the next',
     kind: 'action',
     args: {
-      time: s('HH:MM, 24-hour'),
+      // The hour, the minute and the half of the day apart, put together by code
+      // (clock-half-logic.ts): asked for a 24-hour time, the model did the am/pm itself, and an
+      // early wake-up came back as 17:30 (phone comparison, 21 Dec, T01); asked for "H:MM" with
+      // the prompt's clock beside it, "ten past six" came back 16:06 (the hour of Now).
+      hour: num(
+        0,
+        23,
+        false,
+        'the hour as said: 1-12, or 0-23 when said as a 24-hour time; a time said as minutes before an hour is the hour before',
+      ),
+      minute: num(
+        0,
+        59,
+        false,
+        'minutes past that hour: twenty to nine is hour 8, minute 40; half nine, where it means half an hour before nine, is hour 8, minute 30',
+      ),
+      ampm: oneOf(
+        [...HALVES],
+        false,
+        'only when the request says or means a half of the day: am (morning, waking up) or pm (afternoon, evening, night)',
+      ),
+      in_minutes: num(1, 1440, false, 'only when said as a span from now: in 2 hours = 120'),
       label: s(),
-      days: s('to repeat on days: e.g. weekdays, every day, Mon and Wed'),
+      // Only for a repeat: a one-off said for tomorrow came back with the example's days ("Mon and
+      // Wed") or today's (fill bench, 22 Dec), and rang every week.
+      days: s('only for an alarm that repeats: the days it repeats on, e.g. weekdays or every day'),
       do: {
         ...oneOf(['set', 'cancel', 'snooze', 'show', 'next']),
-        desc: 'set needs a time the request says; cancel turns an alarm off; show opens my alarms; next says when the next one rings (a question about my alarms)',
+        desc: 'set needs a time the request says, also to move an alarm to a new time; cancel turns an alarm off; show opens my alarms; next says when the next one rings (a question about my alarms)',
       },
     },
   },
@@ -1673,6 +1705,10 @@ export const TO_USER = 'to is the user';
 
 export type ToolCall = { tool: string; args: Record<string, unknown> };
 
+/** The argument pass's clock line: none for a tool whose arguments are all as said ([ToolSpec.clockFree]). */
+const nowLine = (tool: ToolSpec, now: Date) =>
+  tool.clockFree ? '' : `Now: ${now.toDateString()} ${localIso(now).slice(11)}.\n`;
+
 /**
  * Arguments for the one tool the model already chose (decide-logic.ts): only the tool's own
  * line, so its argument values can't be mistaken for tool names. It may still decline.
@@ -1685,8 +1721,7 @@ export function fillPrompt(
   recent = '',
 ): string {
   const tool = narrowedSpec(fullTool, question);
-  return `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
-${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
+  return `${nowLine(fullTool, now)}${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
 Tool: ${catalogText([tool])}
 
 Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say.${previous ? ' When the request says "that" or "it", take what it means from the exchange said just before (its subject, or its wording as the message text) and write that out.' : ''} If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
@@ -1716,8 +1751,7 @@ export function fillAsk(
     };
   return {
     system: fillSystem(fullTool),
-    prompt: `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
-${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
+    prompt: `${nowLine(fullTool, now)}${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
 
 ${fillRule(fullTool, !!previous)}`,
     kept: true,
@@ -1832,8 +1866,7 @@ export function fillRetryPrompt(
     ([n, a]) =>
       `- ${argLine(n, a).replace(/^(\w+)\?/, '$1')}, ${a.required ? 'required' : 'optional'}`,
   );
-  return `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
-${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
+  return `${nowLine(tool, now)}${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
 Tool ${tool.name}, to ${tool.desc}.
 Arguments:
 ${args.join('\n') || '(none)'}
@@ -1894,12 +1927,19 @@ export function withFirstArgs(
   retry: Record<string, unknown> | undefined,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+  // A clock-free tool's time (the alarm's hour, minute, half or span) is one value: the retry's,
+  // already put together as `time`, is taken apart and wins whole, never mixed with the first
+  // reply's half ("7:00" again with the first reply's pm would ring at 19:00).
+  if (spec.clockFree && retry) retry = alarmTimeParts(retry, spec.args.do?.values ?? []);
+  const timeOfRetry = spec.clockFree && CLOCK_PARTS.some((k) => retry?.[k] !== undefined);
   for (const k of Object.keys(spec.args)) {
-    const v = retry?.[k] ?? first?.[k];
+    const v = timeOfRetry && CLOCK_PARTS.includes(k) ? retry?.[k] : (retry?.[k] ?? first?.[k]);
     if (v !== undefined) out[k] = v;
   }
   return out;
 }
+
+const CLOCK_PARTS = ['hour', 'minute', 'ampm', 'in_minutes'];
 
 /**
  * A one-key example of the reply's shape, from the tool's first argument. Without it the model
@@ -1984,6 +2024,8 @@ export function repairArgs(
   now?: Date,
 ): Record<string, unknown> {
   if (tool === 'app_setting') return settingArgsFromWords(question, args);
+  // The hour as said and am or pm apart: the 24-hour time the card and the handler read.
+  if (tool === 'alarm') return withAlarmHalf(args, now);
   if (tool === 'look' && args.earlier === undefined)
     return { ...args, earlier: defaultEarlier(args, question) };
   // The repeat the request's own words state is the rule, whatever the model wrote (a daily
@@ -2413,6 +2455,9 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     if (c === 'skip') call = { tool, args: { ...call.args, command: 'forward' } };
     else if (c === 'previous') call = { tool, args: { ...call.args, command: 'back' } };
   }
+  // alarm: a time written whole although the hour and minute are asked apart (clock-half-logic.ts).
+  if (call.tool === 'alarm')
+    call = { tool, args: alarmTimeParts(call.args, spec.args.do?.values ?? []) };
   call = { tool, args: choiceKeyed(spec, call.args) };
   const out: Record<string, unknown> = {};
   for (const [name, a] of Object.entries(spec.args)) {
