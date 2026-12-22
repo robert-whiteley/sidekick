@@ -31,6 +31,11 @@ export type Half = 'am' | 'pm';
 type Vocabulary = {
   /** Weekday names, plain, with the day of the week (0 = Sunday). */
   weekdays: [string, number][];
+  /**
+   * The short weekday names each language's locale data has ("Mon", "Di", "mié"), plain, by
+   * language: read only in a list's shape, several of one language together (shortWeekdays).
+   */
+  shortWeekdays: [string, number][][];
   /** Month names as written beside a day, plain, with the month (0 = January). */
   months: [string, number][];
   /** Words for a day counted from today (today 0, tomorrow 1, the day after 2). */
@@ -106,6 +111,19 @@ function vocabularyOf(locale: string, v: Vocabulary) {
       const name = tidy(weekday.format(new Date(Date.UTC(2026, 0, 4 + d))));
       if (name && !/\d/.test(name)) add(v.weekdays, name, d);
     }
+  // The short names, as people write them in a week's list ("Mon 9am, Tue the vet"). A script
+  // that writes them as one character (日, 月) has none worth reading alone.
+  const short = tryOr(() => new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }), null); // prettier-ignore
+  if (short) {
+    const names: [string, number][] = [];
+    for (let d = 0; d < 7; d++) {
+      const name = tidy(short.format(new Date(Date.UTC(2026, 0, 4 + d))));
+      if (name.length >= 2 && !/\d/.test(name) && !UNSPACED.test(name)) add(names, name, d);
+    }
+    const key = names.map(([w]) => w).join(' ');
+    if (names.length === 7 && !v.shortWeekdays.some((l) => l.map(([w]) => w).join(' ') === key))
+      v.shortWeekdays.push(names);
+  }
   // Months, alone and as written beside a day (a language may change the word there).
   for (const options of [
     { month: 'long', timeZone: 'UTC' },
@@ -246,6 +264,7 @@ export function vocabulary(extra?: string[]): Vocabulary {
   if (kept?.key === key) return kept.v;
   const v: Vocabulary = {
     weekdays: [],
+    shortWeekdays: [],
     months: [],
     relative: [],
     periods: [],
@@ -323,6 +342,35 @@ export type Mark = { a: number; b: number } & (
 );
 
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** A language's short weekday names are read from this many different ones in one text. */
+export const SHORT_WEEKDAYS_TOGETHER = 3;
+
+/**
+ * Where a language's short weekday names stand in [t] (plain) as a list writes them: a word of
+ * its own (a dot may follow), at the start of the text or after punctuation, or with a number, a
+ * colon, a comma or a dash right after it ("Mon 9am: shift, Tue the vet", "Di. 10 Uhr"). Short
+ * names are everyday words in other languages ("so", "do", "mar", "sun"), so one alone is never
+ * a day: only SHORT_WEEKDAYS_TOGETHER or more different names of one language, each in that
+ * shape, are read. A week's plans written with short names were not seen as a list, and none of
+ * their days could be read (blind round 14 Dec, f-013).
+ */
+function shortWeekdays(t: string, names: [string, number][]): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  for (const [name, weekday] of names)
+    for (let i = t.indexOf(name); i >= 0; i = t.indexOf(name, i + 1)) {
+      if (i > 0 && WORD_CHAR.test(t[i - 1])) continue;
+      let j = i + name.length;
+      if (t[j] === '.') j += 1;
+      else if (j < t.length && WORD_CHAR.test(t[j])) continue;
+      const before = t.slice(0, i).trimEnd().slice(-1);
+      const after = t.slice(j).trimStart()[0] ?? '';
+      const opens = !before || /[.,;:!?()\u2022\u2013\u2014-]/.test(before);
+      const leads = /[\d:,\u2013\u2014-]/.test(after) || t[j - 1] === '.';
+      if (opens || leads) out.push([i, j, weekday]);
+    }
+  return new Set(out.map(([, , d]) => d)).size >= SHORT_WEEKDAYS_TOGETHER ? out : [];
+}
 
 /**
  * Every day and time written in [text], in the order written, none overlapping another: the
@@ -423,6 +471,8 @@ export function marksIn(text: string, extra?: string[]): Mark[] {
     }
   for (const [name, weekday] of v.weekdays)
     for (const [a, b] of found(t, name, true)) put({ a, b, kind: 'weekday', weekday });
+  for (const names of v.shortWeekdays)
+    for (const [a, b, weekday] of shortWeekdays(t, names)) put({ a, b, kind: 'weekday', weekday });
   for (const [word, days] of v.relative)
     for (const [a, b] of found(t, word)) {
       const hours = v.either.find(([w]) => w === word)?.[1];

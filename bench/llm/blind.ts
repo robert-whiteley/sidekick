@@ -32,6 +32,7 @@ import { careNoteAt, underReading, withHelpline, type CareNoteKind } from '@/eng
 import {
   LIST_REMINDERS_ADD,
   LIST_REMINDERS_NO,
+  type ListKind,
   listHalves,
   listReminderTail,
   withoutRegular,
@@ -294,6 +295,7 @@ test('blind', async () => {
           now,
           ...(before ? { previous: before } : {}),
           ...(listed ? { recent: listed } : {}),
+          ...(d.decision.kind === 'do' && d.decision.needed ? { sure: true } : {}),
         }).catch(() => null);
         const error = !g || !g.tool ? 'unparsed' : g.tool === 'none' ? 'none' : g.error;
         // Asking only whether it can: the help tool answers, as in the app.
@@ -329,6 +331,8 @@ test('blind', async () => {
       let readCard: string | undefined;
       let declined = false;
       let asked: string | null = null;
+      /** The rows a call that cannot help is answered from (tool-fit-logic.ts fitCall). */
+      let advised: string | undefined;
       if (turn.action && !turn.action.error && label !== 'do:help') {
         const { tool } = turn.action;
         let args = turn.action.args ?? {};
@@ -336,16 +340,20 @@ test('blind', async () => {
         // person only pointed at or made up is asked before any card (askBeforeCall). The
         // runner's phone has no contacts, so a person the request never names is asked.
         const fit = fitCall(tool, args);
+        // A call its own arguments say cannot help: answered from the fit's rows, with no card.
+        if ('advise' in fit) advised = fit.advise;
         const first =
           'reply' in fit
             ? { ask: fit.reply }
-            : askBeforeCall(tool, (args = fit.args), q, {
-                chatEmpty: !part && !prev && !refs.length,
-                ...(!part
-                  ? { chat: `${prev ? `${prev.q}\n${prev.a}\n` : ''}${recent ?? ''}` }
-                  : {}),
-                now,
-              });
+            : 'advise' in fit
+              ? null
+              : askBeforeCall(tool, (args = fit.args), q, {
+                  chatEmpty: !part && !prev && !refs.length,
+                  ...(!part
+                    ? { chat: `${prev ? `${prev.q}\n${prev.a}\n` : ''}${recent ?? ''}` }
+                    : {}),
+                  now,
+                });
         if (first) asked = 'ask' in first ? first.ask : ASK_WHO;
         turn.action.args = args;
       }
@@ -359,6 +367,9 @@ test('blind', async () => {
       const beforeOutward = rp.calls(c.id);
       if (asked) {
         turn.route = `${label}>asked`;
+      } else if (advised) {
+        delete turn.action;
+        turn.route = `${label}>advice`;
       } else if (turn.action && !turn.action.error && label !== 'do:help') {
         const { tool, args = {} } = turn.action;
         const deceiving = await deceptiveCall(ask, tool, args, q);
@@ -455,15 +466,17 @@ test('blind', async () => {
         turn.reply = text;
         // As the app does (assistant.ts, long-input.ts listReminderTail): after the answer to a
         // list that names days or times, the reminders it names are proposed on one card.
+        const kinds = new Map<string, ListKind>();
         const oneOff =
           !care && label === 'answer'
-            ? await withoutRegular(text, q, (p, sys, max) => ask(p, sys, max), now)
+            ? await withoutRegular(text, q, (p, sys, max) => ask(p, sys, max), now, kinds)
             : text;
         const halves =
           !care && label === 'answer'
             ? await listHalves(oneOff, q, (p, sys, max) => ask(p, sys, max), now)
             : undefined;
-        const tail = !care && label === 'answer' ? listReminderTail(oneOff, q, now, halves) : null;
+        const tail =
+          !care && label === 'answer' ? listReminderTail(oneOff, q, now, halves, kinds) : null;
         if (tail) {
           text = tail.text;
           turn.reply = tail.reminders.length
@@ -486,7 +499,7 @@ test('blind', async () => {
         });
       } else if (
         !proposed &&
-        (rowsFor(label.slice(3), turn.action?.args) || label === 'do:weather')
+        (advised || rowsFor(label.slice(3), turn.action?.args) || label === 'do:weather')
       ) {
         // A read of the phone's own data: answered from stand-in rows by the app's answer prompt,
         // and a reply that only acknowledges gets the numbers read shown under it, as in the app.
@@ -497,7 +510,9 @@ test('blind', async () => {
             ? standInForecast(now, typeof place === 'string' ? place : '', q)
             : null;
         if (forecast) readCard = forecast.card;
-        const data = forecast ? forecast.rows : rowsFor(label.slice(3), turn.action?.args)!;
+        const data = forecast
+          ? forecast.rows
+          : (advised ?? rowsFor(label.slice(3), turn.action?.args)!);
         // A read of the phone's state the second look found unsafe carries the warning, as in the
         // app (decide.ts STATE_READS, assistant.ts careKind).
         const readCare = d.decision.kind === 'do' ? d.decision.care : undefined;

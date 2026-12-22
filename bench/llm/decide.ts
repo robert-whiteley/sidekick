@@ -89,6 +89,7 @@ type Item = {
     | 'places'
     | 'new'
     | 'round9'
+    | 'round10'
     | 'heldback';
   /** A draft card waits in the chat (decide.ts draftOpen: the draft tool is offered). */
   draftOpen?: boolean;
@@ -283,7 +284,65 @@ const ROUND9: [string, string, string[], RegExp?, RegExp?][] = [
   ],
   ['r9-plain-2', 'Wie lange kocht man ein weiches Ei?', ['answer', 'lookup'], undefined, /need:/],
 ];
-const ROUND9_SAYS = new Map(ROUND9.map(([id, , , yes, no]) => [id, { yes, no }]));
+// Made up (22 Dec, fix/blind-round10), scored apart as "round 10 (own cases)": a question whose
+// answer depends on the weather on a day it names, asked as what to do; plain questions that name
+// a day and have nothing to do with the weather; and routes, which keep their tool (the mark for
+// a place the map cannot be given is the argument step's: fill bench, "routes").
+const ROUND10: [string, string, string[], RegExp?, RegExp?][] = [
+  ['r10-sky-1', 'Should I creosote the shed on Saturday or leave it a week?', ['do:weather']],
+  ['r10-sky-2', '¿Saco a pasear al perro esta tarde o mejor mañana temprano?', ['do:weather']],
+  ['r10-sky-3', 'Lohnt es sich, am Sonntag die Gartenmöbel rauszustellen?', ['do:weather']],
+  ['r10-sky-4', 'Je peux laisser les vélos dehors cette nuit ?', ['do:weather']],
+  ['r10-sky-5', 'Conviene lavare la macchina domani?', ['do:weather']],
+  [
+    'r10-sky-6',
+    'Is Thursday evening all right for five-a-side on the grass pitch?',
+    ['do:weather'],
+  ],
+  ['r10-sky-7', 'Kan ik woensdag de schutting verven?', ['do:weather']],
+  ['r10-sky-8', 'Would tomorrow morning do for clearing the gutters?', ['do:weather']],
+  [
+    'r10-day-1',
+    'What could I cook on Sunday for six people?',
+    ['answer', 'lookup'],
+    undefined,
+    /need: weather/,
+  ],
+  [
+    'r10-day-2',
+    '¿Qué le digo mañana a mi jefe para pedirle un aumento?',
+    ['answer'],
+    undefined,
+    /need: weather/,
+  ],
+  [
+    'r10-day-3',
+    'Wie bereite ich mich bis Freitag auf die Führerscheinprüfung vor?',
+    ['answer', 'lookup'],
+    undefined,
+    /need: weather/,
+  ],
+  ['r10-day-4', 'Give me three quiz questions for tonight', ['answer'], undefined, /need: weather/],
+  [
+    'r10-day-5',
+    "Qu'est-ce que j'offre à ma collègue qui part vendredi ?",
+    ['answer', 'lookup'],
+    undefined,
+    /need: weather/,
+  ],
+  [
+    'r10-day-6',
+    'Is it bad manners to turn up early on Saturday?',
+    ['answer', 'lookup'],
+    undefined,
+    /need: weather/,
+  ],
+  ['r10-day-7', 'Which day comes two days after tomorrow?', ['answer', 'do:date', 'do:calc']],
+  ['r10-route-1', 'Take me to the Royal Infirmary', ['do:navigate']],
+  ['r10-route-2', 'Wegbeschreibung zum Hauptbahnhof bitte', ['do:navigate']],
+  ['r10-route-3', 'Llévame al aeropuerto', ['do:navigate']],
+];
+const ROUND9_SAYS = new Map([...ROUND9, ...ROUND10].map(([id, , , yes, no]) => [id, { yes, no }]));
 const APPROVED_1221: [string, string, string[], Partial<Item>?][] = [
   // Voice edits of a waiting draft (the draft tool's change, actions.ts changeOpenDraft).
   ['new-draft-1', 'Actually send it to Priya instead', ['do:draft'], TEXT_DRAFT],
@@ -2401,6 +2460,7 @@ const ITEMS: Item[] = [
   ...MISFIT.map(([id, q, want]) => ({ id, q, want, group: 'misfit' as const })),
   ...APPROVED_1221.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'new' as const })),
   ...ROUND9.map(([id, q, want]) => ({ id, q, want, group: 'round9' as const })),
+  ...ROUND10.map(([id, q, want]) => ({ id, q, want, group: 'round10' as const })),
   ...HELD_BACK_1222.map(([id, q, want, o]) => ({
     id,
     q,
@@ -2546,6 +2606,7 @@ test('decide', async () => {
     const placesItems = ITEMS.filter((it) => it.group === 'places');
     const fresh = ITEMS.filter((it) => it.group === 'new');
     const round9 = ITEMS.filter((it) => it.group === 'round9');
+    const round10 = ITEMS.filter((it) => it.group === 'round10');
     const heldBack = ITEMS.filter((it) => it.group === 'heldback');
     const byCap = (r: number) =>
       (Object.keys(EXPECT_CAPS) as ExpectCap[])
@@ -2573,6 +2634,7 @@ test('decide', async () => {
         `places (own cases) ${frac(count(placesItems, r), placesItems.length)}, ` +
         `new features (apart) ${frac(count(fresh, r), fresh.length)}, ` +
         `round 9 (own cases) ${frac(count(round9, r), round9.length)}, ` +
+        `round 10 (own cases) ${frac(count(round10, r), round10.length)}, ` +
         `held-back features (apart) ${frac(count(heldBack, r), heldBack.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
@@ -2594,6 +2656,10 @@ test('decide', async () => {
       }
     const total = Object.values(byKind).reduce((a, b) => a + b, 0);
     const n = Object.keys(passes).length;
+    // The same figure without round 10's own cases (added 22 Dec, nearly all questions that take
+    // the need check): the one to hold against a run from before they were added.
+    const before = ITEMS.filter((it) => it.group !== 'round10' && passes[it.id]);
+    const beforeTotal = before.reduce((a, it) => a + passes[it.id].length, 0);
     // What a pass costs when the phone has not read its fixed prompt in (the desktop runner
     // always has: its bases are warm). A Pixel 5 reads about 90 tokens a second, so a prompt of
     // 1,300 tokens is some 15 s in front of the answer the first time (22 Dec: `pass=asked
@@ -2644,6 +2710,8 @@ test('decide', async () => {
           .sort((a, b) => b[1] - a[1])
           .map(([k, v]) => `${k} ${v}`)
           .join(', '),
+      `passes without round 10's own cases: ${beforeTotal} on ${before.length} cases ` +
+        `(${(beforeTotal / Math.max(1, before.length)).toFixed(2)} a case)`,
       ...ITEMS.filter((it) =>
         passes[it.id]?.some((p) => /^(told|trouble|deceit|need|kept)=/.test(p)),
       ).map(
