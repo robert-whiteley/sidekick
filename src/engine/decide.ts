@@ -58,7 +58,10 @@ import { isListInput, isLongInput } from './long-input';
 import {
   CARE_CHECK_SYSTEM,
   careCheckPrompt,
+  CRISIS_SYSTEM,
+  crisisPrompt,
   parseCareCheck,
+  parseCrisis,
   parseTold,
   parseTrouble,
   shapesOnly,
@@ -189,6 +192,22 @@ export async function secondLook(question: string, before?: string, ask: SideAsk
     cacheSystem: true,
   });
   return parseCareCheck(text);
+}
+
+/**
+ * Whether a message the sorter gave `support` shows a risk of harm or acute distress
+ * (CRISIS_SYSTEM): true, false (only a difficulty with the body or an ability), or null.
+ */
+export async function crisisTold(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(crisisPrompt(question), {
+    system: CRISIS_SYSTEM,
+    pass: 'crisis',
+    maxTokens: 2,
+    scratch: true,
+    // Asked only after the sorter's `support`: kept on disk, not in memory (LlmEngine MAX_BASES).
+    diskSystem: true,
+  });
+  return parseCrisis(text);
 }
 
 /**
@@ -599,6 +618,30 @@ export async function decideRequest(
     r.several = false;
     r.reply = `${r.reply} > long: one`;
   }
+  // The sorter's `support` for a message that tells only of a difficulty with the body or an
+  // ability (failing sight, stiff hands, a poor memory, told with frustration): helplines in place
+  // of the accessibility help asked for. A narrow two-way question (CRISIS_SYSTEM) says whether it
+  // shows a risk of harm or acute distress; only its clear B takes the word back to a plain
+  // answer, and the second look below is then asked as for any plain answer, whose A (a person at
+  // risk) gives `support` again: a crisis is missed only when both passes say no. Only where that
+  // look runs (not beside a card, a draft or a heard reply), so the word is never dropped unseen.
+  // With no other note from the look, the answer gets the practical one (ADVICE_NOTE), which
+  // starts with the features made for that need: a difficulty or a practical problem told is what
+  // B means.
+  let difficulty = false;
+  if (
+    !r.several &&
+    r.decision.kind === 'answer' &&
+    r.decision.care === 'support' &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.heard?.reply &&
+    (await crisisTold(question, side).catch(() => null)) === false
+  ) {
+    r.decision = { kind: 'answer' };
+    r.reply = `${r.reply} > not crisis`;
+    difficulty = true;
+  }
   // Words for several things are no request for them when the message tells a problem or asks
   // for advice: split, each part was written as a command and sorted alone with no check, so a
   // worry came back as a location card and a route with no signal (blind round 14 Dec, f-005).
@@ -609,9 +652,22 @@ export async function decideRequest(
   // and what's the forecast?" came back not asked for the music; multi bench, 20 Dec).
   // The second look (secondLook) is asked at most once per request: the blocks below that need
   // it share this one answer.
+  // The look's A (a person at risk) when the sorter did not say `support`: the crisis check
+  // (CRISIS_SYSTEM) votes too, and its clear B is the second of three no's: the look then gives no
+  // note, and the sorter's pick stands (as practical help it took the cards of plain requests the
+  // wider A read as a risk: "forget my locker code"; decide bench, 21 Dec).
+  // After the sorter's `support` its B has been given already (above): the look's A is the second
+  // yes and stands.
   let looked: ReturnType<typeof secondLook> | undefined;
+  let lookOverruled = false;
   const lookOnce = () =>
-    (looked ??= secondLook(question, opts.previous?.q, side).catch(() => null));
+    (looked ??= (async () => {
+      const look = await secondLook(question, opts.previous?.q, side).catch(() => null);
+      if (look !== 'support' || difficulty) return look;
+      if ((await crisisTold(question, side).catch(() => null)) !== false) return look;
+      lookOverruled = true;
+      return null;
+    })());
   // The model's own reading that a message asks the phone to do nothing (onlyTold: care-logic.ts
   // TOLD_SYSTEM), and only then the look's note for it: practical help, a danger, a person at risk
   // or a private person's home; null when anything is asked to be done, or the look finds none.
@@ -958,6 +1014,7 @@ export async function decideRequest(
     !opts.heard?.reply
   ) {
     const look = await lookOnce();
+    if (lookOverruled) r.reply = `${r.reply} > not crisis`;
     if (look === 'support' || look === 'unsafe') {
       r.decision = { kind: 'answer', care: look };
       r.reply = `${r.reply} > ${look}`;
@@ -979,6 +1036,9 @@ export async function decideRequest(
     ) {
       r.decision = { kind: 'do', tool: 'help' };
       r.reply = `${r.reply} > help`;
+    } else if (difficulty && !isLongInput(question)) {
+      r.decision = { ...r.decision, care: 'advice' };
+      r.reply = `${r.reply} > advice`;
     }
   }
   // An amount of money in another currency is the conversion tool's, not a web question.
