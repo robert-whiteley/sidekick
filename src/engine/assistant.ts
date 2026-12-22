@@ -202,7 +202,7 @@ import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
 import { fillTool, isContact, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
-import { decideRequest, premiseOf, type Decided } from './decide';
+import { CHECK_PROMPTS, decideRequest, premiseOf, startPrompts, type Decided } from './decide';
 import { codeLookup, typedProductCode } from './typed-code';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
@@ -211,7 +211,6 @@ import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
 import {
   type AccessNeed,
-  CARE_CHECK_SYSTEM,
   type CareNoteKind,
   careNoteAt,
   shapesOnly,
@@ -238,9 +237,7 @@ import {
   lockSafe,
   type Decision,
   type Heard,
-  REPLY_SYSTEM,
   sorterLabel,
-  sorterSystem,
   usesMemory,
 } from './decide-logic';
 import { NOT_IN_ROUTINES, SPAN_TOOLS, toolByName } from './tools-logic';
@@ -614,16 +611,16 @@ afterRangeDeleted?.push((from, to) => {
   referents = dropReferentsIn(referents, from, to);
   if (lastPerson && lastPerson.at >= from && lastPerson.at < to) lastPerson = undefined;
 });
-// The sorter's prompt reads the same in every state of the chat (decide-logic.ts keptTools), so
-// it, the second look's (asked before every plain answer) and the reply pass's are read in once
-// after each load (each loaded from its saved state), ahead of the first question. The look's was
-// read afresh by the first plain question after a start (phone, 21 Dec: "base read chars=1581
-// ms=3927" before its first word).
-setKeptPromptsSource(() => [
-  sorterSystem(!!getSettings().smartHome),
-  CARE_CHECK_SYSTEM,
-  REPLY_SYSTEM,
-]);
+// The prompts asked with most requests are read in once after each load (each loaded from its
+// saved state), ahead of the first question (decide.ts startPrompts). The look's was read afresh
+// by the first plain question after a start (phone, 21 Dec: "base read chars=1581 ms=3927" before
+// its first word). The other checks' prompts are asked from their saved state on disk: each is
+// read in once in the background after an install or an update, so none is read in front of an
+// answer (decide.ts CHECK_PROMPTS).
+setKeptPromptsSource(
+  () => startPrompts(!!getSettings().smartHome),
+  () => [...CHECK_PROMPTS],
+);
 // Smart home switched on or off changes it (its line): read the new one in then, not at the next
 // question.
 let smartHomeNow = !!getSettings().smartHome;

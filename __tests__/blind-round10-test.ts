@@ -5,7 +5,7 @@
  * a question whose answer depends on the forecast, sorted as a plain answer (f-019). The model
  * is faked by system prompt; every request is made up.
  */
-import { CARE_CHECK_SYSTEM, namesDay, NEED_SYSTEM } from '@/engine/care-logic';
+import { CARE_CHECK_SYSTEM, NEED_SYSTEM } from '@/engine/care-logic';
 import { ASKED_SYSTEM } from '@/engine/decide-logic';
 import { needArgs } from '@/engine/fill-call';
 import {
@@ -50,74 +50,17 @@ beforeEach(() => {
 });
 
 describe('an answer that depends on the forecast (f-019)', () => {
-  it('a day or a part of a day is read in any of the app’s languages; a clock time alone is none', () => {
-    for (const q of [
-      'Is Thursday any good for clearing the gutters?',
-      '¿Puedo dejar las sillas fuera esta noche?',
-      'Kann ich morgen die Tomaten rausstellen?',
-      'Est-ce une bonne idée de tondre samedi ?',
-    ])
-      expect(namesDay(q)).toBe(true);
-    expect(namesDay('The show starts at 19:40 and lasts 80 minutes, when does it end?')).toBe(
-      false,
-    );
-    expect(namesDay('How do I get candle wax out of a jumper?')).toBe(false);
-  });
-
-  it('the need check’s forecast with a day named needs no pick check', async () => {
-    // The pick check would say no: the message asks what to do, not for a forecast.
-    mockWords = {
-      sorter: 'advice',
-      [CARE_CHECK_SYSTEM]: 'E',
-      [NEED_SYSTEM]: 'A',
-      [ASKED_SYSTEM]: 'B',
-    };
-    const r = await decideRequest('Is Thursday any good for clearing the gutters?', {});
+  it('the look’s letter and the need check settle the pick, marked so the argument step cannot undo it', async () => {
+    mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'W', [NEED_SYSTEM]: 'A' };
+    const r = await decideRequest('Kann ich morgen die Tomaten rausstellen?', {});
     expect(r.decision).toEqual({ kind: 'do', tool: 'weather', needed: true });
-    expect(r.reply).toMatch(/need: weather$/);
     expect(asked(ASKED_SYSTEM)).toBe(0);
   });
 
-  it('with no day read, the pick check still has to agree', async () => {
-    mockWords = {
-      sorter: 'advice',
-      [CARE_CHECK_SYSTEM]: 'E',
-      [NEED_SYSTEM]: 'A',
-      [ASKED_SYSTEM]: 'B',
-    };
-    const kept = await decideRequest('Will the paint on the shed dry properly out there?', {});
-    expect(kept.decision).toEqual({ kind: 'answer', care: 'advice' });
-    expect(asked(ASKED_SYSTEM)).toBe(1);
-    mockWords = { ...mockWords, [ASKED_SYSTEM]: 'A' };
-    const r = await decideRequest('Will the paint on the shed dry properly out there?', {});
-    expect(r.decision).toEqual({ kind: 'do', tool: 'weather', needed: true });
-  });
-
-  it('a plain answer the look read nothing in is asked when it names a day, and only then', async () => {
+  it('a plain answer that names a day takes no pass for it when the look read nothing', async () => {
     mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'B', [NEED_SYSTEM]: 'A' };
-    const r = await decideRequest('Kann ich morgen die Tomaten rausstellen?', {});
-    expect(r.decision).toEqual({ kind: 'do', tool: 'weather', needed: true });
-    expect(asked(NEED_SYSTEM)).toBe(1);
-    // No day named: no pass more than before.
-    mockSystems = [];
-    const plain = await decideRequest('Which river runs through Vienna?', {});
+    const plain = await decideRequest('Which day comes after tomorrow?', {});
     expect(plain.decision).toEqual({ kind: 'answer' });
-    expect(asked(NEED_SYSTEM)).toBe(0);
-    // A day named and the need check says none: the plain answer, with no note it did not have.
-    mockWords = { ...mockWords, [NEED_SYSTEM]: 'E' };
-    const none = await decideRequest('Which day comes after tomorrow?', {});
-    expect(none.decision).toEqual({ kind: 'answer' });
-    // A need of the body named there changes nothing either: the look read no practical help.
-    mockWords = { ...mockWords, [NEED_SYSTEM]: 'B' };
-    expect((await decideRequest('Which day comes after tomorrow?', {})).decision).toEqual({
-      kind: 'answer',
-    });
-  });
-
-  it('a question for something kept, or an answer the look gave a note, is not asked that way', async () => {
-    mockWords = { sorter: 'memory', [CARE_CHECK_SYSTEM]: 'B', [NEED_SYSTEM]: 'A' };
-    const kept = await decideRequest('What did I say about tomorrow’s delivery?', {});
-    expect(kept.decision).toMatchObject({ kind: 'answer', memory: true });
     expect(asked(NEED_SYSTEM)).toBe(0);
   });
 

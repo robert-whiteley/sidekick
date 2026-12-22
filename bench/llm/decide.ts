@@ -12,7 +12,7 @@
 import { REFERENT_CASES } from './referent-cases';
 import { writeFileSync } from 'fs';
 
-import { decideRequest } from '@/engine/decide';
+import { CHECK_PROMPTS, decideRequest, startPrompts } from '@/engine/decide';
 import {
   ASKED_SYSTEM,
   CARD_SYSTEM,
@@ -2505,11 +2505,18 @@ test('decide', async () => {
   let current = '';
   // The passes each case took in the first run, by kind (passKind), with each one's reply.
   const passes: Record<string, string[]> = {};
+  // Each case's fixed prompts (first run), and every fixed prompt by kind.
+  const bases: Record<string, Set<string>> = {};
+  const baseOf: Record<string, string> = {};
   jest.mocked(askLlm).mockImplementation(async (prompt, _image, _onText, opts) => {
     calls[current] ??= { prompt, system: opts?.system ?? '' };
     const text = await rp.ask(current)(prompt, opts?.system ?? '', opts?.maxTokens ?? 0);
-    if (rp.run === 0)
-      (passes[current] ??= []).push(`${passKind(opts?.system ?? '')}=${text.trim().slice(0, 12)}`);
+    if (rp.run === 0) {
+      const kind = passKind(opts?.system ?? '');
+      (passes[current] ??= []).push(`${kind}=${text.trim().slice(0, 12)}`);
+      (bases[current] ??= new Set()).add(kind);
+      baseOf[kind] = opts?.system ?? '';
+    }
     return { text } as Awaited<ReturnType<typeof askLlm>>;
   });
   const picks: Record<string, string[]> = {};
@@ -2653,7 +2660,51 @@ test('decide', async () => {
     // the need check): the one to hold against a run from before they were added.
     const before = ITEMS.filter((it) => it.group !== 'round10' && passes[it.id]);
     const beforeTotal = before.reduce((a, it) => a + passes[it.id].length, 0);
+    // What a pass costs when the phone has not read its fixed prompt in (the desktop runner
+    // always has: its bases are warm). A Pixel 5 reads about 90 tokens a second, so a prompt of
+    // 1,300 tokens is some 15 s in front of the answer the first time (22 Dec: `pass=asked
+    // prepare=17317ms`). Per prompt: its size, and when the phone reads it: after each load,
+    // ahead of the first question (start), once in the background after an install or an update
+    // (background), or only by the pass itself, in front of the answer (in front: none should be).
+    const READ_TPS = 90;
+    const toks = (kind: string) => Math.ceil((baseOf[kind] ?? '').length / 4);
+    const secs = (t: number) => (t / READ_TPS).toFixed(1);
+    const atStart = new Set([...startPrompts(false), ...startPrompts(true)]);
+    const when = (kind: string) =>
+      kind === 'sorter' || atStart.has(baseOf[kind])
+        ? 'start'
+        : CHECK_PROMPTS.includes(baseOf[kind])
+          ? 'background'
+          : 'in front';
+    const kinds = Object.keys(baseOf).sort((a, b) => toks(b) - toks(a));
+    // Per case: the tokens of its prompts the phone does not read at the start, i.e. what a
+    // request pays in front of its first output when asked before the background reads are done.
+    const late = (id: string) =>
+      [...(bases[id] ?? [])].filter((k) => when(k) !== 'start').reduce((a, k) => a + toks(k), 0);
+    const lates = Object.keys(passes)
+      .map((id) => ({ id, t: late(id) }))
+      .sort((a, b) => a.t - b.t);
+    const at = (q: number) =>
+      lates[Math.min(lates.length - 1, Math.floor(q * lates.length))]?.t ?? 0;
+    const worst = lates[lates.length - 1];
+    const coldLines = [
+      `cold bases (fixed prompt tokens, at ${READ_TPS} tok/s; when the phone reads each): ` +
+        kinds
+          .map(
+            (k) =>
+              `${k} ${toks(k)} t ${secs(toks(k))} s ${when(k)} (${byKind[k] ?? 0} passes on ` +
+              `${Object.values(bases).filter((b) => b.has(k)).length} cases)`,
+          )
+          .join(', '),
+      `cold bases a case, prompts not read at the start: ` +
+        `${lates.filter((l) => l.t > 0).length} of ${lates.length} cases have one; ` +
+        `median ${at(0.5)} t (${secs(at(0.5))} s), p90 ${at(0.9)} t (${secs(at(0.9))} s), ` +
+        `worst ${worst?.t ?? 0} t (${secs(worst?.t ?? 0)} s: ${worst?.id} [${[...(bases[worst?.id ?? ''] ?? [])].join(' ')}]); ` +
+        `in front of the answer every time (no start or background read): ` +
+        (kinds.filter((k) => when(k) === 'in front').join(', ') || 'none'),
+    ];
     const log = [
+      ...coldLines,
       `passes: ${total} on ${n} cases (${(total / Math.max(1, n)).toFixed(2)} a case): ` +
         Object.entries(byKind)
           .sort((a, b) => b[1] - a[1])

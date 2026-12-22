@@ -443,9 +443,8 @@ describe('what stands between the request and its first visible output (Pixel 5 
       'told',
       'care',
       'asked',
-      // The practical note's answer: what it needs (the forecast, a need of the senses) is asked
-      // once before it (round 9).
-      'need',
+      // The practical note's answer is not asked what it needs: the look has its own letters for
+      // the forecast and a need of the senses, and read neither here.
       'answer',
     ]);
   });
@@ -523,6 +522,49 @@ describe('what stands between the request and its first visible output (Pixel 5 
     // 9 s before the premise check; it adds about 1 s beyond the network wait here (a check that
     // the answer is told to make against the sources: phone comparison, 21 Dec, T35).
     expect(r.firstMs).toBeLessThanOrEqual(10000);
+  });
+});
+
+describe('practical help: the need check only where the look gives its hint (22 Dec)', () => {
+  // The sorter's word, the look's letter and the need check's letter for one request.
+  const help =
+    (sorter: string, look: string, need = 'E') =>
+    (system: string): string =>
+      system === care.CARE_CHECK_SYSTEM
+        ? look
+        : system === care.NEED_SYSTEM
+          ? need
+          : model(sorter)(system);
+  beforeEach(async () => {
+    // The app has answered before: the short checks are kept read in after their first use.
+    await run('Who wrote Hamlet?', model('answer'));
+    startNewChat(0);
+  });
+
+  test('practical help: sorter, look, then words, whichever word the sorter gave', async () => {
+    // "advice" is the sorter's own reading, not a word to ask again; the look's E is practical
+    // help with nothing more to ask. Before: sorter, sorter, look, need, answer.
+    for (const word of ['advice', 'answer']) {
+      startNewChat(0);
+      const r = await run('How do I get limescale off a shower screen?', help(word, 'E'));
+      expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
+      expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.plain);
+    }
+  });
+
+  test('a need of the senses told: one more short pass names it for the note', async () => {
+    await run('My uncle hardly hears the phone ring now', help('advice', 'H', 'B'));
+    startNewChat(0);
+    const r = await run('My uncle hardly hears the phone ring now', help('advice', 'H', 'B'));
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'need', 'answer']);
+    // Its prompt comes from disk after its first use (diskSystem): not read again.
+    expect(r.passes.find((p) => p.name === 'need')!.uncachedSystem).toBe(0);
+  });
+
+  test('an answer that depends on the forecast: look and need check agree, no pick check', async () => {
+    const r = await run('Is Sunday dry enough to paint the shed?', help('advice', 'W', 'A'));
+    expect(r.passes.slice(0, 3).map((p) => p.name)).toEqual(['sorter', 'care', 'need']);
+    expect(r.passes.some((p) => p.name === 'asked')).toBe(false);
   });
 });
 
