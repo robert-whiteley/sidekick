@@ -14,7 +14,18 @@
  * test. By name only (bench=snooze); not part of the counted benches.
  */
 import { fillCall } from '@/engine/fill-call';
-import { ASK_WHICH, type Notifying, type ScopeNote } from '@/engine/notification-scope-logic';
+import {
+  ASK_WHICH,
+  candidates,
+  NAME_SYSTEM,
+  NAME_TOKENS,
+  namePrompt,
+  type Notifying,
+  SCOPE_SYSTEM,
+  SCOPE_TOKENS,
+  type ScopeNote,
+  scopePrompt,
+} from '@/engine/notification-scope-logic';
 
 import { frac, Replay } from './replay';
 
@@ -22,7 +33,7 @@ type Lang = 'en' | 'de' | 'es' | 'fr' | 'it' | 'ja' | 'nl' | 'pl' | 'pt' | 'tr';
 type Group = 'one' | 'all';
 type Args = Record<string, unknown>;
 
-const REPEATS = 3;
+const REPEATS = 1;
 
 const PHONE: Notifying = {
   waiting: ['WhatsApp', 'Gmail', 'Slack', 'Instagram', 'Telegram', 'LINE'],
@@ -96,7 +107,19 @@ const CASES: [Group, Lang, string, RegExp | null, 'snooze' | 'clear', number?][]
     'snooze',
     10,
   ],
+  ['one', 'en', 'Nothing from Gmail until half an hour from now, please', /gmail/i, 'snooze', 30],
+  ['one', 'de', 'Räum alles weg, was von Telegram gekommen ist', /telegram/i, 'clear'],
+  ['one', 'it', 'Non voglio vedere niente da Instagram per 40 minuti', /instagram/i, 'snooze', 40],
+  ['one', 'nl', 'Zet Slack even 10 minuten stil', /slack/i, 'snooze', 10],
+  ['one', 'pt', 'Silencia o WhatsApp durante 15 minutos', /whatsapp/i, 'snooze', 15],
+  ['one', 'ja', 'Gmailの通知を2時間あとにして', /gmail/i, 'snooze', 120],
+  // A person, not an app.
+  ['one', 'en', 'Hold whatever Tomasz sends for the next 30 minutes', /tomasz/i, 'snooze', 30],
   ['all', 'en', 'Hold every notification back for the next 20 minutes', null, 'snooze', 20],
+  ['all', 'nl', 'Stel al mijn meldingen een kwartier uit', null, 'snooze', 15],
+  ['all', 'pl', 'Odłóż wszystkie powiadomienia na godzinę', null, 'snooze', 60],
+  ['all', 'tr', 'Bütün bildirimleri 30 dakika ertele', null, 'snooze', 30],
+  ['all', 'de', 'Ich will jetzt 40 Minuten lang gar keine Benachrichtigungen', null, 'snooze', 40],
   ['all', 'en', 'Give me an hour with no notifications at all', null, 'snooze', 60],
   ['all', 'de', 'Sämtliche Mitteilungen eine Stunde lang zurückhalten', null, 'snooze', 60],
   ['all', 'es', 'Pospón todas las notificaciones 45 minutos', null, 'snooze', 45],
@@ -113,6 +136,23 @@ const whose = (a: Args): Whose => {
   const from = typeof a.from === 'string' ? a.from.trim() : '';
   return from === ASK_WHICH ? 'asked' : from ? 'one' : 'all';
 };
+
+const TRIALS: Record<string, (q: string) => string> = {
+  v1: scopePrompt,
+  v2: (q) => `Request: ${JSON.stringify(q)}
+Does the request name one app, one person or one chat whose notifications it is about?
+A: yes, it names one
+B: no, it names none: it is about notifications in general
+C: it is not clear
+The letter:`,
+  v3: (q) => `Request: ${JSON.stringify(q)}
+Which notifications is it about?
+A: notifications in general, whatever app they come from
+B: only the notifications of an app, a person or a chat that the request names
+C: neither
+The letter:`,
+};
+const trials: string[] = [];
 
 test('snooze', async () => {
   const rp = new Replay();
@@ -151,6 +191,16 @@ test('snooze', async () => {
           first = before;
         },
       }).catch(() => null);
+      const passes = rp.calls(id);
+      // TRIAL (to be removed): the readings asked of every case, whatever the step did.
+      const tr: string[] = [];
+      for (const [k, p] of Object.entries(TRIALS))
+        tr.push(`${k}=${(await model(p(q), SCOPE_SYSTEM, SCOPE_TOKENS)).trim().slice(0, 4)}`);
+      tr.push(
+        `name=${(await model(namePrompt(q, candidates(q, PHONE)), NAME_SYSTEM, NAME_TOKENS)).trim().slice(0, 30)}`,
+        `bare=${(await model(namePrompt(q, []), NAME_SYSTEM, NAME_TOKENS)).trim().slice(0, 30)}`,
+      );
+      trials.push(`trial ${id}: ${tr.join(' ')}`);
       const args = g?.tool === 'missed' && !g.error ? g.args : {};
       const was = first ?? args;
       const named = (a: Args) =>
@@ -166,7 +216,7 @@ test('snooze', async () => {
         kept: named(args),
         minutes: minutes === undefined || args.minutes === minutes,
         how,
-        passes: rp.calls(id),
+        passes,
         first: was,
         args: g?.args ?? {},
         ...(g?.error || g?.tool !== 'missed' ? { error: g?.error ?? `tool ${g?.tool}` } : {}),
@@ -212,6 +262,7 @@ test('snooze', async () => {
     result: {
       wrong: rows.filter((r) => (r.group === 'one' ? !r.kept : r.after !== 'all')),
       log: [
+        ...trials,
         `by language, app kept: ${byLang(one, (r) => r.kept)}`,
         `by language, all stayed all: ${byLang(all, (r) => r.after === 'all')}`,
         ...rows.map(

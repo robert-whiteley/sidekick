@@ -142,9 +142,15 @@ describe('the readings', () => {
   it('takes a listed name, or one the request writes; nothing from nowhere', () => {
     const names = ['Chatter', 'Postbox'];
     expect(parseName('NONE', 'q', names)).toBe('none');
-    expect(parseName('chatter', 'the chatter ones', names)).toEqual({ name: 'Chatter' });
-    expect(parseName('"Post"', 'the post ones', names)).toEqual({ name: 'Postbox' });
-    expect(parseName('Zebra', 'hold the zebra pings', names)).toEqual({ name: 'Zebra' });
+    expect(parseName('chatter', 'the chatter ones', names)).toEqual({
+      name: 'Chatter',
+      listed: true,
+    });
+    expect(parseName('"Post"', 'the post ones', names)).toEqual({ name: 'Postbox', listed: true });
+    expect(parseName('Zebra', 'hold the zebra pings', names)).toEqual({
+      name: 'Zebra',
+      listed: false,
+    });
     expect(parseName('Zebra', 'hold the pings', names)).toBeNull();
     expect(parseName('Hold the pings for me, please.', 'Hold the pings for me, please.', [])).toBe(
       null,
@@ -158,7 +164,7 @@ describe('whose notifications, settled', () => {
     q: string,
     args: Record<string, unknown>,
     o: { scope?: string; name?: string },
-    phone: Notifying | undefined = PHONE,
+    phone: Notifying | null = PHONE,
   ) => {
     const m = model(o);
     let how: ScopeNote | undefined;
@@ -171,21 +177,42 @@ describe('whose notifications, settled', () => {
     );
     return { out, how, asked: m.asked };
   };
-  it('a call that names an app, and a summary, go on with no pass', async () => {
-    const one = await settle('q', { do: 'snooze', from: 'Chatter' }, {});
+  it("a call that names one of the phone's apps, and a summary, go on with no pass", async () => {
+    const one = await settle('q', { do: 'snooze', from: 'chatter' }, {});
     expect(one).toMatchObject({ out: { do: 'snooze', from: 'Chatter' }, asked: [] });
     expect((await settle('q', { since: 'x' }, {})).asked).toEqual([]);
+    // Nothing known of the phone: the name stands as written.
+    const bare = await settle('q', { do: 'snooze', from: 'Zebra' }, {}, null);
+    expect(bare).toMatchObject({ out: { from: 'Zebra' }, asked: [] });
   });
-  it('all of them stands when the one-or-all reading says all and no app is written', async () => {
+  it("a name the pass gave that is none of the phone's is asked for once more", async () => {
+    // The pass wrote another word of the request where the app goes.
+    const fixed = await settle(
+      'Hush postbox a while',
+      { do: 'snooze', from: 'Hush' },
+      { name: 'Postbox' },
+    );
+    expect(fixed).toMatchObject({
+      out: { from: 'Postbox' },
+      how: 'named by the fill, asked again',
+      asked: ['name'],
+    });
+    // An app that is not on the phone stays the app: never all, never another one.
+    for (const name of ['Zebra', 'NONE', '', 'Giraffe']) {
+      const kept = await settle('no zebra pings', { do: 'clear', from: 'Zebra' }, { name });
+      expect(kept.out).toEqual({ do: 'clear', from: 'Zebra' });
+    }
+  });
+  it('all of them stands only when no name is found and the one-or-all reading says all', async () => {
     const r = await settle(
       'hold the lot for a while',
       { do: 'snooze', minutes: 20 },
-      { scope: 'B' },
+      { name: 'NONE', scope: 'B' },
     );
     expect(r).toMatchObject({
       out: { do: 'snooze', minutes: 20 },
       how: 'all, read twice',
-      asked: ['scope'],
+      asked: ['name', 'scope'],
     });
     expect('from' in r.out).toBe(false);
   });
@@ -193,49 +220,61 @@ describe('whose notifications, settled', () => {
     const r = await settle(
       'no chatter pings for a while',
       { do: 'snooze', minutes: 20 },
-      { scope: 'A', name: 'Chatter' },
+      { name: 'Chatter', scope: 'B' },
     );
     expect(r).toMatchObject({
       out: { do: 'snooze', minutes: 20, from: 'Chatter' },
       how: 'name asked again',
-      asked: ['scope', 'name'],
+      // One of the phone's apps: the letter is not asked.
+      asked: ['name'],
     });
   });
   it('an app written in another script is put back as the phone names it', async () => {
-    const r = await settle('微信的先别响', { do: 'snooze' }, { scope: 'A', name: '微信' });
+    const r = await settle('微信的先别响', { do: 'snooze' }, { name: '微信' });
     expect(r.out).toEqual({ do: 'snooze', from: '微信' });
   });
-  it('an app that is not on the phone stays the app, never all', async () => {
-    const r = await settle('no zebra pings', { do: 'clear' }, { scope: 'A', name: 'Zebra' });
-    expect(r.out).toEqual({ do: 'clear', from: 'Zebra' });
+  it('an app that is not on the phone is the app when the letter says one, never all', async () => {
+    const one = await settle('no zebra pings', { do: 'clear' }, { name: 'Zebra', scope: 'A' });
+    expect(one.out).toEqual({ do: 'clear', from: 'Zebra' });
+    const odds = await settle('no zebra pings', { do: 'clear' }, { name: 'Zebra', scope: 'B' });
+    expect(odds).toMatchObject({ out: { from: ASK_WHICH }, how: 'asked which: readings at odds' });
   });
   it('unsure asks which app', async () => {
     for (const o of [
-      { scope: '' },
-      { scope: 'C' },
-      { scope: 'maybe' },
-      { scope: 'A', name: '' },
-      { scope: 'A', name: 'NONE' },
-      { scope: 'A', name: 'Giraffe' },
+      { name: '' },
+      { name: 'Giraffe' },
+      { name: 'NONE', scope: '' },
+      { name: 'NONE', scope: 'C' },
+      { name: 'NONE', scope: 'A' },
+      { name: 'NONE', scope: 'maybe' },
+      { name: 'Zebra', scope: 'C' },
     ]) {
-      const r = await settle('no chatter pings', { do: 'snooze' }, o);
+      const r = await settle('no zebra pings', { do: 'snooze' }, o);
       expect([o, r.out.from]).toEqual([o, ASK_WHICH]);
     }
   });
-  it('"all" beside an app the request writes is checked, and at odds asks which', async () => {
-    const at = await settle('no chatter pings', { do: 'snooze' }, { scope: 'B', name: 'Chatter' });
-    expect(at).toMatchObject({ out: { from: ASK_WHICH }, how: 'asked which: readings at odds' });
-    const agreed = await settle('no chatter pings', { do: 'snooze' }, { scope: 'B', name: 'NONE' });
-    expect(agreed).toMatchObject({ how: 'all, read twice', asked: ['scope', 'name'] });
-    expect('from' in agreed.out).toBe(false);
+  it('the app written as what to find is the app, with no pass', async () => {
+    const r = await settle(
+      'postbox bildirimlerini ertele',
+      { do: 'snooze', about: 'Postbox bildirimleri' },
+      {},
+    );
+    expect(r).toMatchObject({
+      out: { do: 'snooze', from: 'Postbox' },
+      how: 'name found where "what to find" goes',
+      asked: [],
+    });
+    // Words that are no app of the phone's: read like any call with no app.
+    const none = await settle('q', { do: 'snooze', about: 'parcel' }, { name: 'NONE', scope: 'B' });
+    expect(none.asked).toEqual(['name', 'scope']);
+  });
+  it('a clear for a length of time is a snooze', async () => {
+    const r = await settle('q', { do: 'clear', from: 'Chatter', minutes: 25 }, {});
+    expect(r.out).toEqual({ do: 'snooze', from: 'Chatter', minutes: 25 });
+    expect((await settle('q', { do: 'clear', from: 'Chatter' }, {})).out.do).toBe('clear');
   });
   it('with nothing known of the phone the name is the request’s own word', async () => {
-    const r = await settle(
-      'no zebra pings',
-      { do: 'snooze' },
-      { scope: 'A', name: 'zebra' },
-      undefined,
-    );
+    const r = await settle('no zebra pings', { do: 'snooze' }, { name: 'zebra', scope: 'A' }, null);
     expect(r.out).toEqual({ do: 'snooze', from: 'zebra' });
   });
   it('a model that fails is unsure, never all', async () => {
@@ -261,7 +300,7 @@ describe('the argument step', () => {
       tool: 'missed',
       args: { do: 'snooze', minutes: 15, from: 'Postbox' },
     });
-    expect(m.asked).toEqual(['fill', 'scope', 'name']);
+    expect(m.asked).toEqual(['fill', 'name']);
     expect(notes).toEqual(['name asked again {"do":"snooze","minutes":15}']);
   });
   it('a pass that names the app costs nothing more', async () => {

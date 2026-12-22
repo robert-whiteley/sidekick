@@ -2,18 +2,23 @@
  * Whose notifications a clear or a snooze is for, settled after the argument pass (fill-call.ts),
  * in any language: the model reads the request, never a list of words here.
  *
- * The argument pass left the app out of about one request in three that named one (fill bench,
- * 22 Dec), and a call with no app is every notification waiting. A call that comes back with no
- * app or person is now read twice more before it may mean all of them:
- * - one letter, from the request alone (nothing of the first reading is shown): one app's or
- *   person's, all of them, or something else;
- * - when that says one, or says all while the request holds the name of an app that is on the
- *   phone, the one argument is asked for once more: the name, among the apps that have
+ * The argument pass left the app out of most requests that named one (snooze bench, 22 Dec: 11 of
+ * 16 in ten languages), and a call with no app is every notification waiting. Before such a call
+ * may mean all of them the request is read twice more:
+ * - the one argument is asked for again: the name of the app or person, among the apps that have
  *   notifications waiting and the installed apps the request could mean (app-name matching as for
- *   opening an app, phone-controls-logic.ts matchApp), or as the request says it.
- * All of them stands only when both readings say so; it then waits on its own card (approval-logic.ts
- * `everything`). A name stands when it is one of those apps or is written in the request. Anything
- * else (unsure, at odds, a name from nowhere) asks which app: never the wider call.
+ *   opening an app, phone-controls-logic.ts matchApp), or as the request writes it, or NONE;
+ * - one letter, from the request alone (nothing of the other readings is shown): one app's or
+ *   person's, all of them, or something else.
+ * A name that is one of the phone's stands. A name the request writes that is none of them stands
+ * when the letter says one. All of them stands only when the first says NONE and the letter says
+ * all; it then waits on its own card (approval-logic.ts `everything`). Anything else (unsure, at
+ * odds, a name from nowhere) asks which app: never the wider call.
+ *
+ * Settled by code, with no pass: the app written where "what to find" goes (a clear or snooze
+ * finds nothing) is the app; a clear for a length of time is a snooze (a clear has no length).
+ * A name the pass gave that is no app or person of this phone is asked for once more with the
+ * list, and replaced only by one that is.
  *
  * Pure but for the model call it is given, so the app (fill-call.ts) and the benches run the same
  * step; tested in __tests__/notification-scope-test.ts.
@@ -174,16 +179,27 @@ The one app or person whose notifications the request is about: ${
       : 'the name as the request writes it'
   }. Reply NONE when the request names no app and no person.`;
 
+/** The name of the list that [said] is, found the way an app is found by name; else undefined. */
+export function listed(said: string, names: string[]): string | undefined {
+  return (
+    names.find((n) => plainName(n) === plainName(said)) ??
+    matchApp(
+      said,
+      names.map((label) => ({ label, pkg: label })),
+    )?.label
+  );
+}
+
 /**
  * The reply read against the list and the request: 'none' when it says no app or person is named;
- * the listed name it gives (found the way an app is found by name); the name as written when the
- * request holds it; null when it is neither (a name from nowhere: unsure).
+ * the listed name it gives; the name as written when the request holds it (`listed` false); null
+ * when it is neither (a name from nowhere: unsure).
  */
 export function parseName(
   reply: string,
   question: string,
   names: string[],
-): 'none' | { name: string } | null {
+): 'none' | { name: string; listed: boolean } | null {
   const said = reply
     .trim()
     .split('\n')[0]
@@ -192,14 +208,9 @@ export function parseName(
   if (!said) return null;
   if (/^none$/i.test(said)) return 'none';
   if (!looksLikeName(said)) return null;
-  const listed =
-    names.find((n) => plainName(n) === plainName(said)) ??
-    matchApp(
-      said,
-      names.map((label) => ({ label, pkg: label })),
-    )?.label;
-  if (listed) return { name: listed };
-  return writtenIn(question, said) ? { name: said } : null;
+  const one = listed(said, names);
+  if (one) return { name: one, listed: true };
+  return writtenIn(question, said) ? { name: said, listed: false } : null;
 }
 
 // --- The step ---
@@ -207,6 +218,8 @@ export function parseName(
 /** What the step did, for the log and the benches: never a word of the request. */
 export type ScopeNote =
   | 'named by the fill'
+  | 'named by the fill, asked again'
+  | 'name found where "what to find" goes'
   | 'all, read twice'
   | 'name asked again'
   | 'asked which: unsure'
@@ -214,46 +227,57 @@ export type ScopeNote =
   | 'asked which: no usable name';
 
 /**
- * A checked `missed` call with whose notifications settled. A summary, and a clear or snooze the
- * argument pass gave an app or person, come back as they are with no model call.
+ * A checked `missed` call with whose notifications settled. A summary comes back as it is, and so
+ * does a clear or snooze whose app or person is one of the phone's, with no model call.
  */
 export async function settledNotifications(
   question: string,
-  args: Record<string, unknown>,
+  call: Record<string, unknown>,
   ask: ScopeAsk,
   notifying?: () => Promise<Notifying> | Notifying,
   note?: (how: ScopeNote, before: Record<string, unknown>) => void,
 ): Promise<Record<string, unknown>> {
-  if (!actsOn(args)) return args;
-  if (text(args.from)) {
-    note?.('named by the fill', args);
-    return args;
-  }
+  if (!actsOn(call)) return call;
+  // A clear has no length of time: with one, the request is to put them off for that long.
+  const args: Record<string, unknown> =
+    call.do === 'clear' && typeof call.minutes === 'number' ? { ...call, do: 'snooze' } : call;
   const done = (how: ScopeNote, from?: string) => {
-    note?.(how, args);
+    note?.(how, call);
     const { from: _from, ...rest } = args;
     return from ? { ...rest, from } : rest;
   };
   const read = (prompt: string, system: string, tokens: number) =>
     ask(prompt, system, tokens).catch(() => '');
-  const scope = parseScope(await read(scopePrompt(question), SCOPE_SYSTEM, SCOPE_TOKENS));
-  if (!scope || scope === 'other') return done('asked which: unsure', ASK_WHICH);
   const phone = await Promise.resolve()
     .then(() => notifying?.() ?? NOTHING)
     .catch(() => NOTHING);
   const names = candidates(question, phone);
-  // All of them, and the request holds no name of an app or person this phone has: it stands.
-  if (scope === 'all' && !names.some((n) => writtenIn(question, n))) return done('all, read twice');
-  const name = parseName(
-    await read(namePrompt(question, names), NAME_SYSTEM, NAME_TOKENS),
-    question,
-    names,
-  );
+  const readName = async () =>
+    parseName(await read(namePrompt(question, names), NAME_SYSTEM, NAME_TOKENS), question, names);
+  const given = text(args.from);
+  if (given) {
+    // One of the phone's, or nothing known of the phone to hold it against: it stands.
+    const known = listed(given, names);
+    if (known || !names.length) return done('named by the fill', known ?? given);
+    const again = await readName();
+    return again && again !== 'none' && again.listed
+      ? done('named by the fill, asked again', again.name)
+      : done('named by the fill', given);
+  }
+  // The app written as what to find: the one name of the phone's it holds.
+  const about = text(args.about);
+  const inAbout = about ? names.filter((n) => writtenIn(about, n) || listed(about, [n])) : [];
+  if (inAbout.length === 1) return done('name found where "what to find" goes', inAbout[0]);
+  const name = await readName();
   if (!name) return done('asked which: no usable name', ASK_WHICH);
+  if (name !== 'none' && name.listed) return done('name asked again', name.name);
+  const scope = parseScope(await read(scopePrompt(question), SCOPE_SYSTEM, SCOPE_TOKENS));
+  if (!scope || scope === 'other') return done('asked which: unsure', ASK_WHICH);
   if (name === 'none')
     return scope === 'all'
       ? done('all, read twice')
       : done('asked which: readings at odds', ASK_WHICH);
-  if (scope === 'all') return done('asked which: readings at odds', ASK_WHICH);
-  return done('name asked again', name.name);
+  return scope === 'one'
+    ? done('name asked again', name.name)
+    : done('asked which: readings at odds', ASK_WHICH);
 }
