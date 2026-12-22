@@ -5239,3 +5239,85 @@ decide latency gate failed on one of the final run's two processors (EPYC 7763: 
 output 2.37 s, 40% over its 1.69 s baseline; no baseline for the other), with the pass count the
 same as the run before it, which passed on other processors: the runner's speed, as on main's
 own run (46% over).
+
+## One app's notifications, never all of them unasked (22 Dec 2026, branch fix/snooze-one-app)
+
+A request to quiet one app's notifications for a while reaches the notifications tool (`missed`),
+whose argument pass left the app out, and a clear or snooze with no app is every notification
+waiting; with "Ask before using other apps" off it ran with no card. PR 645 measured the app left
+out of one request in three. On requests of our own wording it is more: 16 of 23 in ten languages
+(`bench/llm/snooze.ts`), and 5 of the fill bench's 6 one-app cases on main. All cases are made
+up; nothing is matched by words.
+
+- **All of them at once is a card of its own.** A clear or snooze with no app or person is
+  proposed on a card that says every waiting notification, from every app, and for how long, with
+  OK and Cancel, every time: with the setting off, and after "Allow for this request" on an
+  earlier card (`approval-logic.ts` `allWithout`, `everything`). One app's is asked as before.
+- **The app, read again** (`notification-scope-logic.ts`, after the argument pass of `missed`). A
+  call that names one of the phone's apps goes on with no pass. A call with no app is read twice
+  more: the one argument asked for again (the name, among the apps with notifications waiting and
+  the installed apps the request could mean, or as the request writes it, or NONE), and one
+  letter from the request alone (one app's, all, something else). A name the request writes
+  stands. All of them stands only when no name is read, the letter says all and code finds no
+  name of anything waiting in the request. Unsure or at odds asks which app, before any card.
+- **Settled by code.** The app written where "what to find" goes is the app (4 of 33). A clear for
+  a length of time is a snooze (a clear has no length: 8 of 50 calls). A name the pass gave that
+  is nothing on the phone is asked for once more with the list (a Portuguese verb written as the
+  app came back as the app).
+- **App names in any script.** The name matching used to open an app kept a to z and 0 to 9 only;
+  it now keeps the letters and digits of any script, accents apart, and the same matching finds
+  the app whose notifications are meant ("insta", a name with an ending).
+- **What was tried.** The letter first, deciding one or all: it said "all" for 16 of 23 requests
+  that named an app (and 12 of 12 that named none), in three wordings (whose notifications; does
+  it name one; all listed first: that one said "one" for 9 of 12 that named none). It now only
+  has a say beside the name. The name asked with no list copied the request back for 8 of 12
+  requests that named no app; with the list it said NONE for 11 of 12 and the app for 22 of 23,
+  so a short list is filled up with installed apps.
+
+The snooze bench (by name, `bench=snooze`; 23 one-app and 12 all-notifications requests in
+English, German, Spanish, French, Italian, Portuguese, Dutch, Polish, Japanese and Turkish, and 15
+more held back, written after the rules were settled and not used to change them). "Before" is
+the call as the argument pass wrote it, "after" as it goes on, in the same run:
+
+| Snooze bench                           | own cases, before | after | held back, before | after |
+| -------------------------------------- | ----------------- | ----- | ----------------- | ----- |
+| one app came out as all                | 16/23             | 0/23  | 5/10              | 0/10  |
+| the app named is the call's app        | 4/23              | 21/23 | 4/10              | 9/10  |
+| one app: the person is asked which     |                   | 0/23  |                   | 0/10  |
+| one app: no clear or snooze was filled | 2/23              | 2/23  | 1/10              | 1/10  |
+| all stayed all (then its card)         | 12/12             | 11/12 | 5/5               | 5/5   |
+| passes a case, one app                 | 1                 | 1.61  | 1                 | 1.40  |
+| passes a case, all                     | 1                 | 3.00  | 1                 | 3.00  |
+
+The app kept, by language (own and held back): en 6/7, de 4/4, es 2/3, fr 2/3, it 3/3, pt 3/3,
+nl 3/3, pl 2/2, ja 3/3, tr 2/2. The three not kept were filled as a summary or with no operation
+(a request with no word for notifications, one about a person, one French), so nothing is
+snoozed. The one all-request not kept (Japanese) is asked which app: the name reading gave an app
+from the list that the request does not write, and the letter said all. In the fill bench the six
+one-app cases of PR 645 went from 1 of 6 on main to 6 of 6 (new features apart 22 to 25 of 27,
+held back 16 to 18 or 19 of 23).
+
+Counted benches, main after #645 (e793dd0, the run of its final code) against this branch before
+main was merged (b1ac666) and with main merged (e882f24: #643 and #646 are in it):
+
+| Bench             | main after #645      | b1ac666              | e882f24 (main merged) |
+| ----------------- | -------------------- | -------------------- | --------------------- |
+| decide (held out) | 261/297 (48/59)      | 261/297 (48/59)      | 261/297 (48/59)       |
+| decide passes     | 4304 for 1660 (2.59) | 4304 for 1660 (2.59) | 4653 for 1691 (2.75)  |
+| fill              | 537/601              | 539/601              | 537/601               |
+| fill passes       | 784 for 695 (1.13)   | 789 for 695 (1.14)   | 786 for 695 (1.13)    |
+| multi             | 46/53                | 46/53                | 47/53                 |
+| multi passes      | 295 for 114          | 295 for 114          | 300 for 114           |
+| expect (held out) | 152/183 (27/31)      | 153/183 (27/31)      | 155/183 (27/31)       |
+| expect passes     | 670 for 183          | 668 for 183          | 718 for 183           |
+| sheet             | 18/20                | 18/20                | 18/20                 |
+
+The readings run only for a `missed` call that clears or snoozes: before main was merged the
+decide and multi benches took the same passes as main to the pass, the expect bench two fewer,
+and the fill bench five more in 695 cases (its one-app and all-notifications requests). The
+passes added in the merged run are main's: #643's own final run (bb0502a) took 4664 passes for
+the same 1691 decide cases and 717 for the expect bench. The counted fill cases that differ between the runs are other
+tools' (the model samples); no `missed` case is wrong in either branch run. The fill latency gate
+failed on one of the two processors of the b1ac666 run (EPYC 9V74: median case 2.31 s, 32% over
+its 1.75 s baseline, with a pass median of 1.99 s against 0.74 s on the other part's processor)
+and passed on the merged run with the same code for these passes: the runner's speed.

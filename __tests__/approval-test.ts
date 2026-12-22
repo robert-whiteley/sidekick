@@ -347,6 +347,35 @@ describe('the gate in use', () => {
     expect(rows.map((r) => r.tool)).toContain('approval');
     expect(rows.find((r) => r.tool === 'approval')).toMatchObject({ status: 'done' });
   });
+  it('a snooze of every notification waits for a tap, with the setting off and after "Allow for this request"', async () => {
+    mockAsk = false;
+    // One app's: no card with the setting off.
+    expect(
+      await approvals().gateTool('missed', { do: 'snooze', from: 'Chatter', minutes: 30 }, {}),
+    ).toMatchObject({ ok: true, request: null });
+    expect(card()).toBeUndefined();
+    mockAsk = true;
+    // An earlier card of this request allowed "for this request".
+    const read = approvals().gateTool('calls', {}, {});
+    await flush();
+    await tap('request');
+    await read;
+    const p = approvals().gateTool('missed', { do: 'snooze', minutes: 30 }, {});
+    await flush();
+    const c = card()!;
+    expect(c.text).toContain('Snooze all notifications in Notifications');
+    expect(c.text).toContain('from every app');
+    expect(c.text).toContain('for 30 minutes');
+    expect(c.actions!.map((a) => a.label)).toEqual(['OK', 'Cancel']);
+    await tap('deny');
+    expect(await p).toMatchObject({ ok: false });
+    // And allowed only by the tap.
+    const again = approvals().gateTool('missed', { do: 'clear' }, {});
+    await flush();
+    expect(card()!.text).toContain('Clear all notifications');
+    await tap('allow');
+    expect(await again).toMatchObject({ ok: true });
+  });
   it('names Apple Home or the Home Assistant box on the smart home card', async () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const hk = require('@/integrations/homekit') as typeof import('@/integrations/homekit');
