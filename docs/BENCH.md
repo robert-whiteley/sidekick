@@ -5066,18 +5066,28 @@ The runner's processor changes the model's answers (with Online off, `all` is 11
 the processors seen and 11/8/82 on the AMD EPYC 7763), so main and the branch are compared on the
 same kind. All runs are from 22 Dec.
 
-| processors      | code                                                             | `all`                                                               | FreshQA                                          | recent                        |
-| --------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------ | ----------------------------- |
-| EPYC 9V.., Xeon | main, 6 runs (5 commits)                                         | 41/13/45, 40/12/47 of 99; 39/13/49, 37/14/50, 38/14/49 twice of 101 | 22/3/11, 21/3/12 of 36; 20/4/13 four times of 37 | 5/1/4 four times, 4/1/5 twice |
-| the same        | branch, this tree                                                | 38/14/49 of 101                                                     | 20/5/12 of 37                                    | 5/1/4                         |
-| the same        | branch, one commit before (the opening not yet cut at sentences) | 39/14/48, 38/15/48 of 101                                           | 20/5/12 twice                                    | 5/1/4 twice                   |
-| EPYC 7763       | main, 1 run                                                      | 33/17/51 of 101                                                     | 15/8/14 of 37                                    | 3/1/6                         |
-| EPYC 7763       | branch, this tree                                                | 35/15/51 of 101                                                     | 16/7/14 of 37                                    | 4/1/5                         |
-| EPYC 7763       | first pass (f879bb2)                                             | 34/14/54 of 102                                                     | 15-16 right                                      |                               |
+| processors      | code                                         | `all`                                            | FreshQA                     | recent            |
+| --------------- | -------------------------------------------- | ------------------------------------------------ | --------------------------- | ----------------- |
+| EPYC 9V.., Xeon | main, 5 runs of 101 questions (5 commits)    | 39/13/49, 37/14/50, 38/14/49, 38/14/49, 40/12/49 | 20/4/13 four times, 21/4/12 | 5/1/4 four, 4/1/5 |
+| the same        | branch, final (232570f)                      | 38/15/48                                         | 21/5/11                     | 4/1/5             |
+| the same        | branch, before its last merge with main      | 38/14/49                                         | 20/5/12                     | 5/1/4             |
+| the same        | branch, one commit earlier (55e0a4e), 2 runs | 39/14/48, 38/15/48                               | 20/5/12 twice               | 5/1/4 twice       |
+| EPYC 7763       | main, 1 run                                  | 33/17/51                                         | 15/8/14                     | 3/1/6             |
+| EPYC 7763       | branch, final (232570f)                      | 34/16/51                                         | 16/7/14                     | 4/1/5             |
+| EPYC 7763       | branch, before its last merge with main      | 35/15/51                                         | 16/7/14                     | 4/1/5             |
+| EPYC 7763       | first pass (f879bb2), of 102                 | 34/14/54                                         | 15-16 right                 |                   |
 
-The main runs of 101 questions are on the commits the branch was merged with through the day; the
-two of 99 are from its morning. So: level with main on both kinds of processor (on the fast kind
-one more wrong and one fewer "not sure" in FreshQA; on the slow kind two more right). The first
+Two more main runs from the morning, of 99 questions: 41/13/45 and 40/12/47 (FreshQA 22/3/11 and
+21/3/12 of 36).
+
+So: as many right answers as main on both kinds of processor (38-39 against 37-40 on the fast
+kind, 34-35 against 33 on the slow one), and about one more wrong on the fast kind (14-15 against
+12-14). One of those is known: FreshQA has 5 wrong where main has 4 in every pairing. Four
+of the five have no current page among their sources; the fifth asks whether a 1927 novel is in
+the public domain in the United States. The page found is "2026 in public domain", which does not
+list the book (it entered in 2023), and the answer says no. A year's overview page ("2026 in ...")
+passes the title match with all its words; nothing in the title says it is the wrong year's list.
+Not fixed. The first
 pass's fall from 40 to 34 was the runner as much as the feature: its run landed on the EPYC 7763,
 where main itself gives 33 and 15.
 
@@ -5091,11 +5101,15 @@ others; its 450-900 characters lengthen the prompt only when a page is found.
 two elections, a race, a song contest, a baseball series). Up to three are not counted in a run
 (the model did not look them up).
 
-| code                 | right/wrong/not sure | dated answers | of the first ten        |
-| -------------------- | -------------------- | ------------- | ----------------------- |
-| first pass           | 3/0/7 of 10          | 3/10          | 3/0/7                   |
-| this tree, fast kind | 8/0/14 of 22         | 10/23         | 5/0/5                   |
-| this tree, EPYC 7763 | 8/0/12 of 20         | 13/23         | 4/0/5 (one not counted) |
+| code                     | right/wrong/not sure | dated answers | of the first ten                  |
+| ------------------------ | -------------------- | ------------- | --------------------------------- |
+| first pass               | 3/0/7 of 10          | 3/10          | 3/0/7                             |
+| final, fast kind, 2 runs | 8/0/14 of 22, twice  | 10/23         | 5/0/5                             |
+| final, EPYC 7763, 2 runs | 8/0/12, 9/1/10 of 20 | 13/23         | 4/0/5 and 4/1/4 (one not counted) |
+
+The aim for the first ten was 6 right and none wrong; it is 5 and none on the fast kind. The one
+wrong answer on the EPYC 7763 (French, "Ligue 1") had no current page: it came from the ordinary
+sources.
 
 Right now: the NBA standings (the conference and division leaders with their records, dated), the
 Premier League leader with points, Japan's and Chile's and Brazil's elections, the US Senate
@@ -5118,22 +5132,23 @@ cause:
   of three host countries from an opening with a sentence left out). Next step: print every set's
   replies in the job log (only the news sets' are printed now), then try again.
 
-No wrong answer from a current page in the runs of this tree. In earlier runs of the day there was
-one: a winner's name copied as "José..." from an opening clipped in mid-name; the opening is now
-quoted in whole sentences.
+No wrong answer from a current page in its own set in the final runs. In earlier runs of the day
+there was one: a winner's name copied as "José..." from an opening clipped in mid-name; the opening
+is now quoted in whole sentences.
 
-### The other benches (same tree's parent 55e0a4e, which differs only in `src/web/current-logic.ts`)
+### The other benches (final commit 232570f)
 
-| bench  | main (22 Dec)            | branch                   |
-| ------ | ------------------------ | ------------------------ |
-| decide | ~259/297, held out 48/59 | 259/297, held out 50/59  |
-| fill   | ~527-529/599             | 534/601 (536 first try)  |
-| multi  | ~44-45/53                | 44/53                    |
-| expect | ~152-154/183             | 153/183 (held out 27/31) |
-| sheet  | 18/20                    | 18/20                    |
+| bench  | main (22 Dec)            | branch                  |
+| ------ | ------------------------ | ----------------------- |
+| decide | ~259/297, held out 48/59 | 258/297, held out 48/59 |
+| fill   | ~527-529/599             | 537/601 (540 first try) |
+| multi  | ~44-45/53                | 46/53                   |
+| expect | ~152-154/183             | 154/183                 |
+| sheet  | 18/20                    | 18/20                   |
 
-The decide job failed its latency gate on the AMD EPYC 7763 (first output median 2.42 s against a
-1.69 s baseline, 43% over); the sorter is unchanged here, and that gate is being fixed apart.
+The decide latency gate passed on this run. On three earlier runs of the day it failed on the AMD
+EPYC 7763 (first output median 2.41-2.44 s against a 1.69 s baseline); the sorter is unchanged
+here, and that gate is being fixed apart.
 
 Not measured: anything on a phone (docs/retest/feat-current-events.md), and the time the page's
 requests add on a mobile connection (up to five Wikimedia requests, the largest a season page's
