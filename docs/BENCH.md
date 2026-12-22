@@ -36,7 +36,7 @@ From the phone's rows for the round before (build 59f7444, 22 Dec):
 - **A timer asked at once after a start sat on a bare "Thinking…" for about 50 s**: the line was
   only said once the request was sorted, and a pass before that waited behind the same read. It
   is now said at the start of the request.
-- **The crisis check's prompt is the first check prompt read in the background.**
+- **The crisis check's prompt is read in right behind the sorter's**, before the look's, the reply pass's and the chat's start: a message from a person at risk asks the sorter and then that check (29 of 42 made-up risk messages in nine languages; the other 13 the look between them, fix/care-tone).
 - **Arguments** (a sum 12.4 s, an alarm 6 to 8 s): each tool's argument prompt is loaded from its
   file (about 1.5 s), the request is read (about 100 tokens) and the arguments are written at
   some 7 tokens a second. With room for the files none is read afresh after its first use; kept

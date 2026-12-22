@@ -432,12 +432,17 @@ export function checkPromptUnread(system: string): boolean {
  * and the chat's start are read in again (each from its saved state): the phone keeps a few
  * prompts in memory, least recently used out, and these reads may have pushed those out.
  */
-function checkSteps(): Step[] {
+function checkSteps(first = false): Step[] {
   const aside = SidekickNative.llmPrepareAside;
   if (!savesCheckPrompts() || !aside || !checksSource) return [];
   let prompts: string[];
   try {
-    prompts = checksSource().filter((p) => checkPromptUnread(p));
+    // [first]: only the first of them (the crisis check's), read right behind the sorter's
+    // prompt: a message from a person at risk asks the sorter and then that check, and its
+    // reply waits for nothing else (Pixel 5, 22 Dec: a support reply at 61 s after a start).
+    prompts = (first ? checksSource().slice(0, 1) : checksSource()).filter((p) =>
+      checkPromptUnread(p),
+    );
   } catch (e) {
     console.log(`[llm] check prompts unavailable: ${errorLabel(e)}`);
     return [];
@@ -457,7 +462,7 @@ function checkSteps(): Step[] {
       return ok;
     },
   }));
-  return [...steps, ...keptSteps(), ...chatSteps(chatStartNow)];
+  return first ? steps : [...steps, ...keptSteps(), ...chatSteps(chatStartNow)];
 }
 
 /** Reads the kept side prompts in, in the background (a prompt already kept costs nothing). */
@@ -484,7 +489,13 @@ function warmUp() {
 
 /** [warmUp]'s reads, resolved when the last is done ([now]: see [keptSteps]). */
 async function warmed(now = false) {
-  await readInBackground([...keptSteps(now), ...chatSteps(chatStartNow)]);
+  const kept = keptSteps(now);
+  await readInBackground([
+    ...kept.slice(0, 1),
+    ...checkSteps(true),
+    ...kept.slice(1),
+    ...chatSteps(chatStartNow),
+  ]);
   await readInBackground(checkSteps());
   // Last, and only after a quiet while: this version's sorter prompt where an older one stands
   // in; then the others once more from their saved states (the long read may have pushed them
