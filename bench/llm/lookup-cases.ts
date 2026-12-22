@@ -39,7 +39,8 @@ export type LookupCase = {
     | 'conditional'
     | 'ambiguous'
     | 'control'
-    | 'product';
+    | 'product'
+    | 'current';
   q: string;
   /** Accepted answers (any one). */
   gold?: string[];
@@ -383,6 +384,22 @@ export const LOOKUP_CASES: LookupCase[] = [
       ['rt-boe', 'What is the Bank of England base rate now?'],
     ] as const
   ).map(([id, q]): LookupCase => ({ id, set: 'recent', q, judge: 'grounded', lookup: true })),
+
+  // --- Own: latest results and recent events (outside "all") ---
+  ...(
+    [
+      ['cur-gp', "Tell me who finished first in this season's closing Grand Prix."],
+      ['cur-ucl', 'How did the newest round of Champions League games go?'],
+      ['cur-japan', 'What was the outcome of the latest general election in Japan?'],
+      ['cur-rover', "Any recent updates from NASA's rovers on Mars?"],
+      ['cur-nba', 'Which team sits top of the NBA standings at the moment?'],
+      ['cur-slam', "Who claimed the most recent men's Grand Slam tennis singles title?"],
+      ['cur-de', 'Wer hat das letzte Formel-1-Rennen gewonnen?'],
+      ['cur-fr', 'Quels sont les derniers résultats de la Ligue 1 ?'],
+      ['cur-es', '¿Quién ganó las últimas elecciones presidenciales en Chile?'],
+      ['cur-ashes', 'What happened in the latest Ashes Test match?'],
+    ] as const
+  ).map(([id, q]): LookupCase => ({ id, set: 'current', q, judge: 'grounded', lookup: true })),
 
   // --- Own: conditional and "open now" (the prompt's now is Tuesday 8 December 2026, 11:00) ---
   {

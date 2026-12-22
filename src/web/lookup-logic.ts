@@ -13,9 +13,14 @@ export type WebSource = {
   text: string;
   /** Licence note shown with the link (Wikipedia text is CC BY-SA 4.0). */
   licence?: string;
-  /** News items: the publisher's site and the day (YYYY-MM-DD). */
+  /**
+   * News items: the publisher's site and the day (YYYY-MM-DD). A current Wikipedia page
+   * (current-logic.ts): the day its newest part was last edited.
+   */
   domain?: string;
   date?: string;
+  /** A Wikipedia search hit for a news question: when its page was last changed (ISO time). */
+  edited?: string;
   /** A research report's source number ("[2]" in the text). */
   ref?: number;
   /**

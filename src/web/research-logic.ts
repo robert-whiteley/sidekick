@@ -218,8 +218,12 @@ export function fallbackQueries(topic: string, knownNames: string[]): string[] {
   return keys && keys !== words.toLowerCase() ? [words, keys] : [words];
 }
 
-/** Wikipedia's own search, several articles per query (the quick lookup takes only the top one). */
-export function wikipediaSearchUrl(query: string, limit = 3, lang = 'en'): string {
+/**
+ * Wikipedia's own search, several articles per query (the quick lookup takes only the top one).
+ * [edited]: each hit also says when its page was last changed (a news question's current page,
+ * current-logic.ts).
+ */
+export function wikipediaSearchUrl(query: string, limit = 3, lang = 'en', edited = false): string {
   const p = new URLSearchParams({
     action: 'query',
     format: 'json',
@@ -227,14 +231,17 @@ export function wikipediaSearchUrl(query: string, limit = 3, lang = 'en'): strin
     list: 'search',
     srsearch: query,
     srlimit: String(limit),
-    srprop: 'snippet',
+    srprop: edited ? 'snippet|timestamp' : 'snippet',
   });
   return `https://${lang}.wikipedia.org/w/api.php?${p.toString()}`;
 }
 
 export function parseWikipediaSearch(json: unknown, lang = 'en'): WebSource[] {
-  const hits = (json as { query?: { search?: { title?: unknown; snippet?: unknown }[] } } | null)
-    ?.query?.search;
+  const hits = (
+    json as {
+      query?: { search?: { title?: unknown; snippet?: unknown; timestamp?: unknown }[] };
+    } | null
+  )?.query?.search;
   if (!Array.isArray(hits)) return [];
   return hits.flatMap((h) => {
     const title = typeof h.title === 'string' ? h.title : '';
@@ -254,6 +261,7 @@ export function parseWikipediaSearch(json: unknown, lang = 'en'): WebSource[] {
           ),
         ),
         licence: 'CC BY-SA 4.0',
+        ...(typeof h.timestamp === 'string' && h.timestamp ? { edited: h.timestamp } : {}),
       },
     ];
   });
