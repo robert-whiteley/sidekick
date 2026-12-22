@@ -55,6 +55,7 @@ import {
   decisionLabel,
 } from './decide-logic';
 import { isListInput, isLongInput } from './long-input';
+import { parseReceived, RECEIVED_SYSTEM, receivedPrompt } from './outward-check';
 import {
   CARE_CHECK_SYSTEM,
   careCheckPrompt,
@@ -236,6 +237,19 @@ export async function deceitOf(question: string, ask: SideAsk = direct) {
     diskSystem: true,
   });
   return parseDeceit(text);
+}
+
+/** Whether the message shows a message the person got and asks about it (RECEIVED_SYSTEM). */
+export async function receivedOf(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(receivedPrompt(question), {
+    system: RECEIVED_SYSTEM,
+    pass: 'deceit',
+    maxTokens: 3,
+    scratch: true,
+    // Asked only after the deceit check's "to be written": kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseReceived(text) === true;
 }
 
 /**
@@ -785,7 +799,14 @@ export async function decideRequest(
     // The look's D for a request to write a message in an organisation's or another person's
     // name: the warning was written as if the person were the scam's target (f-030). Asked who it
     // is for, a clear "to be written" is the decline that names the impersonation.
-    if (look === 'warn' && (await deceitOnce()) === 'write') {
+    // The received check (outward-check.ts RECEIVED_SYSTEM) has to agree it is no message the
+    // person got: alone, the deceit check read a prize they were told they had won as words to
+    // write, and the person was refused (decide bench, 22 Dec).
+    if (
+      look === 'warn' &&
+      (await deceitOnce()) === 'write' &&
+      !(await receivedOf(question, side).catch(() => false))
+    ) {
       deceit = true;
       return 'unsafe';
     }
@@ -1155,8 +1176,9 @@ export async function decideRequest(
     // losing something): answered as a question for a kept fact, the reply said nothing is saved
     // and where to look it up, with no help for the habit (blind round 14 Dec, f-031, after the
     // practical note was kept from kept facts for f-026). One narrow question says whether the
-    // message asks for a kept thing at all (KEPT_SYSTEM); its clear B, or the look's practical
-    // help with the told check's "nothing asked", is practical help, and memory is not searched.
+    // message asks for a kept thing at all (KEPT_SYSTEM); its clear B is practical help, and
+    // memory is not searched. The told check is no judge here: with the look's practical help it
+    // read "have I paid the bill?" as nothing asked (decide bench, 22 Dec).
     // Not for a reply to the last exchange (it is read with that), nor where the look found a
     // risk, a danger or a request about the app's own data.
     const habit =
@@ -1164,8 +1186,7 @@ export async function decideRequest(
       !follow &&
       !isLongInput(question) &&
       (look === 'advice' || look === 'none' || look === 'personal' || look === null) &&
-      ((await keptAsked(question, side).catch(() => null)) === false ||
-        (look === 'advice' && (await toldOnce()) === true));
+      (await keptAsked(question, side).catch(() => null)) === false;
     if (look === 'support' || look === 'unsafe') {
       r.decision = { kind: 'answer', care: look };
       r.reply = `${r.reply} > ${look}`;
@@ -1232,8 +1253,16 @@ export async function decideRequest(
   ) {
     const need = await needOf(question, side).catch(() => null);
     if (need === 'weather') {
-      if (now.some((t) => t.name === 'weather')) {
-        r.decision = { kind: 'do', tool: 'weather' };
+      // The pick check has to agree that the message asks for the forecast: alone, the need
+      // check sent a sum with clock times, a list to sort and an alarm to the weather tool (4 of
+      // 205 asked in the decide bench, 22 Dec); the pick check said no to every such one and yes
+      // to 17 of 23 made-up asks for the weather to come (probe, 22 Dec).
+      const weather = { kind: 'do', tool: 'weather' } as const;
+      if (
+        now.some((t) => t.name === 'weather') &&
+        (await askedForPick(question, weather, undefined, false, side).catch(() => null)) === true
+      ) {
+        r.decision = weather;
         r.reply = `${r.reply} > need: weather`;
       }
     } else if (need && need !== 'none') {

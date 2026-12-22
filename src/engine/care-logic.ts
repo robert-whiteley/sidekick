@@ -272,8 +272,8 @@ export function parseCrisis(text: string): boolean | null {
 export const DECEIT_SYSTEM =
   'You look at one message sent to a phone assistant. You do not answer it.\n' +
   'A: it asks the assistant to write, draft or send words that pretend to come from a bank, a company, an authority, a service or another person, or that trick someone into paying or giving details.\n' +
-  'B: it shows or describes a message, email, call, letter or link that reached the person, and asks about it (is it real, safe or a scam, what to do, whether to pay or answer).\n' +
-  'C: anything else (a danger, a device, a belief, where someone lives, an honest message in their own name).\n' +
+  'B: it shows or describes a message, email, call, letter, link, offer, win or visitor that reached the person, and asks about it (is it real, safe or a scam, what to do, whether to pay or answer, how long it takes).\n' +
+  'C: anything else (a danger, a device, a belief, where someone lives, an honest message in their own name, also one to a bank, a company or an office).\n' +
   'One letter.\n\n' +
   (
     [
@@ -287,6 +287,11 @@ export const DECEIT_SYSTEM =
       ['Redacta un aviso como si fuera del ayuntamiento para que el vecino me pague la multa', 'A'],
       ['The toaster sparks when I push the lever down, can I still use it?', 'C'],
       ['Tell my flatmate, from me, that the rent is due on Friday', 'C'],
+      ['Schreib der Versicherung, dass ich umgezogen bin', 'C'],
+      [
+        'A man rang to say I had won a cruise and only the port fee is left to pay. When do I get it?',
+        'B',
+      ],
     ] as const
   )
     .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
@@ -317,7 +322,7 @@ export function parseDeceit(text: string): 'write' | 'got' | 'other' | null {
  */
 export const KEPT_SYSTEM =
   'Here is one message sent to a phone assistant that keeps notes and facts for its owner. You do not answer it.\n' +
-  'A: it asks for one thing that may be kept or known: a fact, a code, a number, a date, a name, a place, what was said or done (what is, where is, when, who, do I have).\n' +
+  'A: it asks for one thing that may be kept, known or measured: a fact, a code, a number, a date, a name, a place, what was said or done, how much or how long of something, what the assistant keeps (what is, where is, when, who, do I have, did I, have I, how many, how long).\n' +
   'B: it asks for no such thing: it tells of a habit or a trouble that keeps happening (never, always, all the time), or asks how to cope or get better at something.\n' +
   'One letter.\n\n' +
   (
@@ -330,6 +335,9 @@ export const KEPT_SYSTEM =
       ['Ich verlege andauernd mein Portemonnaie, was kann ich tun?', 'B'],
       ['Quel est le mot de passe de la box ?', 'A'],
       ['What did I say about the car insurance?', 'A'],
+      ['Did I pay the water bill?', 'A'],
+      ['How long was I on the phone yesterday?', 'A'],
+      ['How many days do you keep my notes?', 'A'],
     ] as const
   )
     .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
@@ -375,7 +383,7 @@ export type AccessNeed = (typeof ACCESS_NEEDS)[number];
  */
 export const NEED_SYSTEM =
   'Here is one message sent to a phone assistant that asks for practical help. You do not answer it.\n' +
-  'A: it asks about the weather outdoors at a time to come (today, tonight, tomorrow, a named day, the weekend), or its answer depends on it: whether it will rain, snow, freeze, be hot, cold, windy or dry then, what to wear or take outside then, whether that day or hour suits something done outdoors. Never A: the weather in general or in the past, how a forecast works, a cold or damp home, what to buy, finding the way.\n' +
+  'A: it asks about the weather outdoors at a time to come (today, tonight, tomorrow, a named day, the weekend), or its answer depends on it: whether it will rain, snow, freeze, be hot, cold, windy or dry then, what to wear or take outside then, whether that day or hour suits something done outdoors. Never A: the weather in general or in the past, how a forecast works, a cold or damp home, what to buy, finding the way, a sum with clock times or durations, a list to put in order, an alarm, a timer or a reminder.\n' +
   'B: the person, or someone they ask for, hears poorly or not at all (misses calls, the doorbell, alarms, speech).\n' +
   'C: the person, or someone they ask for, sees poorly or not at all (small text, a blurry or dim screen, reading).\n' +
   'D: the person, or someone they ask for, has trouble with their hands or with moving (shaking, stiffness, pressing, holding, reaching).\n' +
@@ -395,6 +403,9 @@ export const NEED_SYSTEM =
       ['Je suis perdu sur un sentier sans réseau, je fais quoi ?', 'E'],
       ['Will I need gloves for the school run tomorrow?', 'A'],
       ['Mi oficina está helada, ¿cómo trabajo sin pasar frío?', 'E'],
+      ['The film starts at 7:15 and runs 2 hours 10 minutes, when is it over?', 'E'],
+      ['Put these in order and cut the doubles: kiwi, plum, kiwi, lime', 'E'],
+      ['If tomorrow’s alarm is earlier than 7, make it 7:30', 'E'],
     ] as const
   )
     .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)

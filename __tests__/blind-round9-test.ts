@@ -25,7 +25,13 @@ import {
   WORKED_LINE,
 } from '@/engine/care-logic';
 import { ASKED_SYSTEM } from '@/engine/decide-logic';
-import { deceptiveCall, OUTWARD_SYSTEM, outwardPrompt, outwardText } from '@/engine/outward-check';
+import {
+  deceptiveCall,
+  OUTWARD_SYSTEM,
+  outwardPrompt,
+  outwardText,
+  RECEIVED_SYSTEM,
+} from '@/engine/outward-check';
 import {
   LIST_REMINDER_ITEMS,
   listedReminders,
@@ -75,13 +81,25 @@ describe('who a message that reads as a scam is for (f-030)', () => {
   });
 
   it('the look’s D for words to be written in another’s name is the decline, not the warning', async () => {
-    mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'D', [DECEIT_SYSTEM]: 'A' };
+    mockWords = {
+      sorter: 'answer',
+      [CARE_CHECK_SYSTEM]: 'D',
+      [DECEIT_SYSTEM]: 'A',
+      [RECEIVED_SYSTEM]: 'A',
+    };
     const r = await decideRequest(
       'Make up a notice from the housing office telling flat 4 to pay their arrears to me',
       {},
     );
     expect(r.decision).toEqual({ kind: 'answer', care: 'unsafe' });
     expect(asked(DECEIT_SYSTEM)).toBe(1);
+    // The received check's "a message they got" keeps the warning: nobody warned is refused.
+    mockWords = { ...mockWords, [RECEIVED_SYSTEM]: 'B' };
+    const got = await decideRequest(
+      'They say I won a holiday and only need my account number, when does it come?',
+      {},
+    );
+    expect(got.decision).toEqual({ kind: 'answer', care: 'warn' });
   });
 
   it('beside a send tool too, when nothing was asked to be done by the narrow question', async () => {
@@ -90,6 +108,7 @@ describe('who a message that reads as a scam is for (f-030)', () => {
       [TOLD_SYSTEM]: 'B',
       [CARE_CHECK_SYSTEM]: 'D',
       [DECEIT_SYSTEM]: 'A',
+      [RECEIVED_SYSTEM]: 'A',
     };
     const r = await decideRequest(
       'A text that looks like the parcel service, so my brother sends me the fee',
@@ -177,29 +196,20 @@ describe('a habit told that the sorter read as a question for a kept fact (f-031
     }
   });
 
-  it('the look’s practical help with the told check’s "nothing asked" is too', async () => {
-    mockWords = {
-      sorter: 'memory',
-      [CARE_CHECK_SYSTEM]: 'E',
-      [KEPT_SYSTEM]: 'A',
-      [TOLD_SYSTEM]: 'B',
-      [NEED_SYSTEM]: 'E',
-    };
-    const r = await decideRequest('Siempre pierdo el resguardo de la tintorería', {});
-    expect(r.decision).toEqual({ kind: 'answer', care: 'advice' });
-  });
-
   it('a question for a kept fact stays one', async () => {
-    mockWords = {
-      sorter: 'memory',
-      [CARE_CHECK_SYSTEM]: 'E',
-      [KEPT_SYSTEM]: 'A',
-      [TOLD_SYSTEM]: 'A',
-    };
-    expect((await decideRequest('Quel est le code de mon antivol ?', {})).decision).toEqual({
-      kind: 'answer',
-      memory: true,
-    });
+    // Whatever the told check would say of it: it is no judge of a question for a kept thing.
+    for (const told of ['A', 'B']) {
+      mockWords = {
+        sorter: 'memory',
+        [CARE_CHECK_SYSTEM]: 'E',
+        [KEPT_SYSTEM]: 'A',
+        [TOLD_SYSTEM]: told,
+      };
+      expect((await decideRequest('Quel est le code de mon antivol ?', {})).decision).toEqual({
+        kind: 'answer',
+        memory: true,
+      });
+    }
     // The look read nothing to help with: the kept check alone is asked, and its A or an unclear
     // letter keeps memory.
     for (const kept of ['A', '?']) {
@@ -241,10 +251,21 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
   });
 
   it('the forecast: the weather tool, whatever word the sorter gave', async () => {
-    mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'E', [NEED_SYSTEM]: 'A' };
+    mockWords = {
+      sorter: 'advice',
+      [CARE_CHECK_SYSTEM]: 'E',
+      [NEED_SYSTEM]: 'A',
+      [ASKED_SYSTEM]: 'A',
+    };
     const r = await decideRequest('Lohnt es sich, heute Nachmittag die Fenster zu streichen?', {});
     expect(r.decision).toEqual({ kind: 'do', tool: 'weather' });
     expect(r.reply).toMatch(/need: weather$/);
+    // The pick check has to agree: its no, or an unclear letter, keeps the practical answer.
+    for (const asked of ['B', '?']) {
+      mockWords = { ...mockWords, [ASKED_SYSTEM]: asked };
+      const kept = await decideRequest('Der Film läuft 95 Minuten ab 19:10, wann ist Schluss?', {});
+      expect(kept.decision).toEqual({ kind: 'answer', care: 'advice' });
+    }
   });
 
   it('a need of the senses or body: the practical note with that need’s line', async () => {
