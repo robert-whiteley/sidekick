@@ -10,6 +10,7 @@
 # stock model's replies are kept in OUT/rp under each scenario's own content, so a rerun asks
 # only for prompts that are new or changed (calls whose prompt changed are asked again).
 #   PER_TEMPLATE  synth.py rows per template (40)      PER_TOOL  sorter rows per tool (18)
+#   WEAK          synth.py rows an area and language where the stock model is weakest (5)
 #   BUDGET_TOKENS an epoch trimmed to this many tokens, in OUT/trim/ (trim_rows.py); unset: no trim
 #   MIN_PER_TOOL  sorter rows kept for each tool before argument rows are cut (6)
 #   TOKENIZER     a Hugging Face tokenizer folder: exact token counts for the length report
@@ -25,7 +26,7 @@ jest() { FT_OUT="$OUT" BENCH_DIR="$OUT/rp" npx jest --ci --silent --testMatch "<
 echo "== schemas and bench cases from the app"
 jest export.ts
 echo "== template rows"
-python3 -I "$HERE/synth.py" "$OUT/schemas.json" "$OUT/synth.jsonl" --per-template "${PER_TEMPLATE:-40}"
+python3 -I "$HERE/synth.py" "$OUT/schemas.json" "$OUT/synth.jsonl" --per-template "${PER_TEMPLATE:-40}" --weak "${WEAK:-5}"
 python3 -I "$HERE/leak_guard.py" . "$OUT/synth.jsonl" "$OUT/clean.jsonl" --eval "$OUT/eval.json" | tee "$OUT/leak-synth.txt" | head -1
 echo "== the app's prompts for them"
 jest render.ts

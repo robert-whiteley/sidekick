@@ -5,7 +5,8 @@
 Reads OUT/sorter.jsonl, fill.jsonl and replay.jsonl; writes OUT/trim/ with the same three names.
 Always kept: every replay row but the sorter's on a plain request or on one part of a split
 request (so all the rows on requests that ask several things, on a state of the app, on care, and
-every other pass), and every sorter row whose target is not one tool's name. Taken out, in this
+every other pass), every sorter row whose target is not one tool's name, and every sorter row of the areas
+the stock model is weak in (synth.py marks them with a group that starts with "weak"). Taken out, in this
 order, until the budget fits:
   1. replay sorter rows on plain requests and parts (the sorter file has the same kind);
   2. sorter rows of a tool, evenly, down to --min-per-tool (6);
@@ -52,10 +53,11 @@ def main():
     tools = {t['name'] for t in json.load(open(os.path.join(o.out, 'schemas.json')))['tools']}
     loose = [r for r in replay if r['pass'] == 'sorter' and r.get('group') in ('plain', 'part')]
     replay_kept = [r for r in replay if not (r['pass'] == 'sorter' and r.get('group') in ('plain', 'part'))]
-    words = [r for r in sorter if r['target'] not in tools]
+    weak = lambda r: str(r.get('group', '')).startswith('weak')  # noqa: E731
+    words = [r for r in sorter if r['target'] not in tools or weak(r)]
     by_tool = {}
     for r in sorter:
-        if r['target'] in tools:
+        if r['target'] in tools and not weak(r):
             by_tool.setdefault(r['target'], []).append(r)
     total = lambda *xs: sum(size(r) for x in xs for r in x)  # noqa: E731
     fixed = total(replay_kept, words)

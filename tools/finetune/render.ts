@@ -35,6 +35,8 @@ type Row = {
   kind: 'route' | 'fill' | 'none' | 'can';
   /** The state of the app the request comes in (synth.py: a photo or a file sent with it). */
   ctx?: Ctx;
+  group?: string;
+  lang?: string;
 };
 type Ctx = {
   photo?: boolean;
@@ -100,7 +102,15 @@ export function sortAsk(q: string, ctx: Ctx = {}): { system: string; prompt: str
     ),
   };
 }
-type Example = { id: string; system: string; prompt: string; target: string };
+type Example = {
+  id: string;
+  system: string;
+  prompt: string;
+  target: string;
+  /** synth.py's mark on a row of an area the stock model is weak in (trim_rows.py keeps those). */
+  group?: string;
+  lang?: string;
+};
 
 /** The one-pass system prompt: the sorter's words, then each tool with its argument names. */
 export function mergedSystem(): string {
@@ -128,7 +138,12 @@ test('render training rows', () => {
     if (r.label) {
       const word = r.label.replace(/^do:/, '');
       const ask = sortAsk(r.q, { ...STATE_OF[word], ...r.ctx });
-      sorter.push({ id: r.id, ...ask, target: word });
+      sorter.push({
+        id: r.id,
+        ...ask,
+        target: word,
+        ...(r.group ? { group: r.group, lang: r.lang } : {}),
+      });
     }
     if (r.tool && r.args) {
       const spec = toolByName(r.tool);

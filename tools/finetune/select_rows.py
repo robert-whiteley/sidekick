@@ -29,7 +29,8 @@ def main():
         t = r['target']
         if t in drop:
             continue
-        if t in tools:
+        # Rows of the areas the stock model is weak in (synth.py's group) are all kept.
+        if t in tools and not str(r.get('group', '')).startswith('weak'):
             if per.get(t, 0) >= o.per_tool:
                 continue
             per[t] = per.get(t, 0) + 1

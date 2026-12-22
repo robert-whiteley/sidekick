@@ -2611,6 +2611,293 @@ def restyle(r, q, args, spec):
     return q, args
 
 
+# --- Where the stock model is weakest end to end: more sorter rows, in nine languages ---
+# Each area has a few sentence patterns per language with slots (an app, a length of time, a day, a
+# name), so a language's rows come from its own grammar, not from a list of fixed phrases. Beside
+# each area are the requests it is mistaken for, labelled as the sorter prompt's own lines say.
+# (area, the sorter's word); a "near:" area is a neighbour that must keep its own word.
+WEAK_AREAS = {
+    'snooze_app': 'missed', 'snooze_all': 'missed', 'catch_up': 'missed',
+    'set_value': 'app_setting', 'described': 'app_setting', 'who_calls': 'app_setting', 'switch_app': 'app_setting',
+    'free_time': 'calendar', 'switch_phone': 'phone_setting',
+    'near:alarm_snooze': 'alarm', 'near:wake_in': 'alarm', 'near:remind_in': 'reminder', 'near:routine_later': 'routine',
+    'near:delete_event': 'delete_event', 'near:delete_history': 'app_setting', 'near:captions': 'listening',
+    'near:parked': 'location', 'near:quiet_phone_for': 'phone_setting', 'near:whats_on': 'calendar',
+}
+WEAK_APPS = ['Slack', 'WhatsApp', 'Teams', 'Instagram', 'Telegram', 'Gmail', 'Signal', 'Outlook', 'Duolingo', 'LinkedIn', 'Strava']
+WEAK_SLOTS = {
+    'en': {'dur': ['20 minutes', 'an hour', 'two hours', 'half an hour', '45 minutes', 'three hours'],
+           'day': ['tomorrow', 'on Friday', 'on Monday', 'today', 'on Thursday'], 'do': ['water the plants', 'call the garage', 'take the bread out']},
+    'de': {'dur': ['20 Minuten', 'eine Stunde', 'zwei Stunden', 'eine halbe Stunde', '45 Minuten', 'drei Stunden'],
+           'day': ['morgen', 'am Freitag', 'am Montag', 'heute', 'am Donnerstag'], 'do': ['die Blumen zu gießen', 'die Werkstatt anzurufen', 'das Brot herauszunehmen']},
+    'es': {'dur': ['20 minutos', 'una hora', 'dos horas', 'media hora', '45 minutos', 'tres horas'],
+           'day': ['mañana', 'el viernes', 'el lunes', 'hoy', 'el jueves'], 'do': ['regar las plantas', 'llamar al taller', 'sacar el pan']},
+    'fr': {'dur': ['20 minutes', 'une heure', 'deux heures', 'une demi-heure', '45 minutes', 'trois heures'],
+           'day': ['demain', 'vendredi', 'lundi', 'aujourd\'hui', 'jeudi'], 'do': ['arroser les plantes', 'appeler le garage', 'sortir le pain']},
+    'it': {'dur': ['20 minuti', 'un\'ora', 'due ore', 'mezz\'ora', '45 minuti', 'tre ore'],
+           'day': ['domani', 'venerdì', 'lunedì', 'oggi', 'giovedì'], 'do': ['annaffiare le piante', 'chiamare l\'officina', 'togliere il pane']},
+    'pt': {'dur': ['20 minutos', 'uma hora', 'duas horas', 'meia hora', '45 minutos', 'três horas'],
+           'day': ['amanhã', 'na sexta', 'na segunda', 'hoje', 'na quinta'], 'do': ['regar as plantas', 'ligar à oficina', 'tirar o pão']},
+    'nl': {'dur': ['20 minuten', 'een uur', 'twee uur', 'een half uur', '45 minuten', 'drie uur'],
+           'day': ['morgen', 'vrijdag', 'maandag', 'vandaag', 'donderdag'], 'do': ['de planten water te geven', 'de garage te bellen', 'het brood eruit te halen']},
+    'pl': {'dur': ['20 minut', 'godzinę', 'dwie godziny', 'pół godziny', '45 minut', 'trzy godziny'],
+           'day': ['jutro', 'w piątek', 'w poniedziałek', 'dzisiaj', 'w czwartek'], 'do': ['podlać kwiaty', 'zadzwonić do warsztatu', 'wyjąć chleb']},
+    'ja': {'dur': ['20分', '1時間', '2時間', '30分', '45分', '3時間'],
+           'day': ['明日', '金曜日', '月曜日', '今日', '木曜日'], 'do': ['植物に水をやる', '修理工場に電話する', 'パンを取り出す']},
+}
+WEAK = {
+    'en': {
+        'snooze_app': ['Snooze {app} notifications for {dur}', 'Mute {app} for {dur}', 'No {app} alerts for the next {dur}', 'Keep {app} quiet for {dur}',
+                       'Hold back anything from {app} for {dur}', '{app} can wait, silence its notifications for {dur}'],
+        'snooze_all': ['Snooze all my notifications for {dur}', 'No notifications for the next {dur}', 'Hold every notification for {dur}',
+                       'Quiet all notifications for {dur}', 'Pause my notifications, {dur} should do'],
+        'catch_up': ['What did I miss while I was out?', 'Catch me up on my notifications', 'What came in from {app} while I was busy?',
+                     'Anything from {n} while I was in the meeting?', 'Run me through what came in during lunch', 'What have I missed on {app}?'],
+        'set_value': ['Keep audio recordings for {keep}', 'Set your wake word to {wake}', 'Change your language to {lang}', 'Make quiet hours start at {clock}',
+                      'Keep videos for {keep} only', 'What is your wake word set to?', 'How long do you keep recordings at the moment?'],
+        'described': ['Stop keeping what I say to you', 'Don\'t go online to answer me', 'Ask for my fingerprint whenever I open you',
+                      'Don\'t say your answers out loud', 'Stop listening out for your name', 'Don\'t offer me follow-up questions any more',
+                      'Don\'t remember the places I go'],
+        'who_calls': ['Announce who is calling', 'Say the caller\'s name when the phone rings', 'Tell me who is ringing before I answer',
+                      'Stop announcing callers', 'Read out who is calling from now on'],
+        'switch_app': ['Turn app lock on', 'Switch off the wake word', 'Turn on quiet hours', 'Switch consent mode on', 'Turn off conversation notes',
+                       'Switch on work hours'],
+        'free_time': ['When am I free {day}?', 'Do I have a gap {day}?', 'Have I got {dur} free {day}?', 'Is there an open slot {day}?',
+                      'Can I fit in {dur} {day}?', 'Am I free {day} or is it packed?'],
+        'switch_phone': ['Turn the torch on', 'Switch wifi off', 'Turn Bluetooth on', 'Put the phone on silent', 'Turn do not disturb on'],
+        'near:alarm_snooze': ['Snooze the alarm', 'Snooze my alarm for ten minutes', 'Let the alarm ring again in a bit, snooze it'],
+        'near:wake_in': ['Wake me in {dur}', 'Set an alarm for {dur} from now', 'Ring an alarm in {dur}'],
+        'near:remind_in': ['Remind me in {dur} to {do}', 'In {dur}, remind me to {do}', 'Give me a reminder in {dur} to check my notifications'],
+        'near:routine_later': ['In {dur} tell me the weather', 'In {dur} read me my notifications', 'Every evening at ten, read out what I missed',
+                               'Whenever {n} messages me, read it out'],
+        'near:delete_event': ['Delete my meeting {day}', 'Cancel the dentist appointment {day}', 'Take the team lunch out of my calendar'],
+        'near:delete_history': ['Delete the last hour', 'Forget everything you saved in the last {dur}', 'Erase what you kept from today'],
+        'near:captions': ['Show live captions', 'Put what people are saying on screen as captions', 'Start listening to the conversation around me',
+                          'Stop listening to the room'],
+        'near:parked': ['Where did I park?', 'Where is my car?', 'Remind me where I left the car'],
+        'near:quiet_phone_for': ['Do not disturb for {dur}', 'Put the phone on silent for {dur}', 'Keep the ringer off for {dur}'],
+        'near:whats_on': ['What is on my calendar {day}?', 'Which meetings do I have {day}?', 'What have I got on {day}?'],
+    },
+    'de': {
+        'snooze_app': ['Stelle die Benachrichtigungen von {app} für {dur} stumm', 'Keine Meldungen von {app} für {dur}', '{app} soll {dur} lang ruhig sein'],
+        'snooze_all': ['Stelle alle Benachrichtigungen für {dur} stumm', 'Keine Benachrichtigungen in den nächsten {dur}', 'Halte alle Meldungen {dur} lang zurück'],
+        'catch_up': ['Was habe ich verpasst?', 'Was kam von {app}, während ich weg war?', 'Fass mir zusammen, was während der Besprechung reinkam'],
+        'set_value': ['Bewahre Tonaufnahmen {keep} auf', 'Ändere dein Aktivierungswort in {wake}', 'Stelle deine Sprache auf {lang}', 'Die Ruhezeiten sollen um {clock} Uhr beginnen'],
+        'described': ['Merk dir nicht mehr, was ich sage', 'Geh für Antworten nicht mehr ins Internet', 'Frag nach meinem Fingerabdruck, wenn ich dich öffne',
+                      'Lies deine Antworten nicht mehr laut vor'],
+        'who_calls': ['Sag an, wer anruft', 'Nenne den Namen des Anrufers, wenn das Telefon klingelt', 'Sag nicht mehr an, wer anruft'],
+        'switch_app': ['Schalte die App-Sperre ein', 'Schalte das Aktivierungswort aus', 'Schalte die Ruhezeiten ein', 'Schalte die Arbeitszeiten aus'],
+        'free_time': ['Wann habe ich {day} Zeit?', 'Habe ich {day} eine Lücke?', 'Habe ich {day} {dur} frei?', 'Bin ich {day} frei?'],
+        'switch_phone': ['Schalte die Taschenlampe ein', 'Schalte das WLAN aus', 'Mach Bluetooth an', 'Stell das Handy auf lautlos'],
+        'near:alarm_snooze': ['Schlummern', 'Lass den Wecker in zehn Minuten noch einmal klingeln'],
+        'near:wake_in': ['Weck mich in {dur}', 'Stell einen Wecker in {dur}'],
+        'near:remind_in': ['Erinnere mich in {dur} daran, {do}'],
+        'near:routine_later': ['Sag mir in {dur} das Wetter', 'Lies mir jeden Abend um zehn vor, was ich verpasst habe'],
+        'near:delete_event': ['Lösche meinen Termin {day}', 'Sag den Zahnarzttermin {day} ab'],
+        'near:delete_history': ['Lösche die letzte Stunde', 'Vergiss alles, was du in den letzten {dur} gespeichert hast'],
+        'near:captions': ['Zeig Live-Untertitel an', 'Hör auf, dem Gespräch im Raum zuzuhören'],
+        'near:parked': ['Wo habe ich geparkt?', 'Wo steht mein Auto?'],
+        'near:quiet_phone_for': ['Nicht stören für {dur}', 'Stell das Handy für {dur} auf lautlos'],
+        'near:whats_on': ['Was steht {day} in meinem Kalender?', 'Welche Termine habe ich {day}?'],
+    },
+    'es': {
+        'snooze_app': ['Silencia las notificaciones de {app} durante {dur}', 'Nada de avisos de {app} durante {dur}', 'Que {app} no me avise en {dur}'],
+        'snooze_all': ['Silencia todas las notificaciones durante {dur}', 'Sin notificaciones durante {dur}', 'Pospón todos los avisos {dur}'],
+        'catch_up': ['¿Qué me he perdido?', '¿Qué llegó de {app} mientras estaba fuera?', 'Ponme al día con lo que entró durante la reunión'],
+        'set_value': ['Guarda las grabaciones de audio durante {keep}', 'Cambia tu palabra de activación a {wake}', 'Pon tu idioma en {lang}', 'Que las horas de silencio empiecen a las {clock}'],
+        'described': ['Deja de guardar lo que te digo', 'No busques en internet para responderme', 'Pídeme la huella cuando te abra', 'No digas tus respuestas en voz alta'],
+        'who_calls': ['Di quién llama', 'Di el nombre de quien llama cuando suene el teléfono', 'Deja de anunciar quién llama'],
+        'switch_app': ['Activa el bloqueo de la aplicación', 'Desactiva la palabra de activación', 'Activa las horas de silencio', 'Desactiva las horas de trabajo'],
+        'free_time': ['¿Cuándo estoy libre {day}?', '¿Tengo un hueco {day}?', '¿Tengo {dur} libre {day}?', '¿Estoy libre {day}?'],
+        'switch_phone': ['Enciende la linterna', 'Apaga el wifi', 'Activa el Bluetooth', 'Pon el teléfono en silencio'],
+        'near:alarm_snooze': ['Pospón la alarma', 'Que la alarma vuelva a sonar en diez minutos'],
+        'near:wake_in': ['Despiértame en {dur}', 'Pon una alarma dentro de {dur}'],
+        'near:remind_in': ['Recuérdame en {dur} {do}'],
+        'near:routine_later': ['Dentro de {dur} dime el tiempo', 'Cada noche a las diez léeme lo que me he perdido'],
+        'near:delete_event': ['Borra mi reunión de {day}', 'Cancela la cita del dentista de {day}'],
+        'near:delete_history': ['Borra la última hora', 'Olvida todo lo que guardaste en {dur}'],
+        'near:captions': ['Muestra subtítulos en directo', 'Deja de escuchar la conversación de la sala'],
+        'near:parked': ['¿Dónde he aparcado?', '¿Dónde está mi coche?'],
+        'near:quiet_phone_for': ['No molestar durante {dur}', 'Pon el teléfono en silencio durante {dur}'],
+        'near:whats_on': ['¿Qué tengo en el calendario {day}?', '¿Qué reuniones tengo {day}?'],
+    },
+    'fr': {
+        'snooze_app': ['Mets les notifications de {app} en pause pendant {dur}', 'Pas d\'alertes de {app} pendant {dur}', 'Que {app} se taise pendant {dur}'],
+        'snooze_all': ['Mets toutes les notifications en pause pendant {dur}', 'Aucune notification pendant {dur}', 'Retiens toutes les alertes pendant {dur}'],
+        'catch_up': ['Qu\'est-ce que j\'ai manqué ?', 'Qu\'est-ce qui est arrivé de {app} pendant mon absence ?', 'Résume-moi ce qui est arrivé pendant la réunion'],
+        'set_value': ['Garde les enregistrements audio pendant {keep}', 'Change ton mot d\'activation en {wake}', 'Mets ta langue en {lang}', 'Les heures calmes doivent commencer à {clock} h'],
+        'described': ['Arrête de garder ce que je te dis', 'Ne va plus sur internet pour me répondre', 'Demande mon empreinte quand je t\'ouvre', 'Ne dis plus tes réponses à voix haute'],
+        'who_calls': ['Annonce qui appelle', 'Dis le nom de la personne qui appelle quand le téléphone sonne', 'N\'annonce plus qui appelle'],
+        'switch_app': ['Active le verrouillage de l\'application', 'Désactive le mot d\'activation', 'Active les heures calmes', 'Désactive les heures de travail'],
+        'free_time': ['Quand est-ce que je suis libre {day} ?', 'Est-ce que j\'ai un créneau {day} ?', 'Ai-je {dur} de libre {day} ?', 'Je suis libre {day} ?'],
+        'switch_phone': ['Allume la lampe torche', 'Coupe le wifi', 'Active le Bluetooth', 'Mets le téléphone en silencieux'],
+        'near:alarm_snooze': ['Répète l\'alarme', 'Fais resonner le réveil dans dix minutes'],
+        'near:wake_in': ['Réveille-moi dans {dur}', 'Mets une alarme dans {dur}'],
+        'near:remind_in': ['Rappelle-moi dans {dur} d\'{do}'],
+        'near:routine_later': ['Dans {dur}, dis-moi la météo', 'Chaque soir à dix heures, lis-moi ce que j\'ai manqué'],
+        'near:delete_event': ['Supprime ma réunion de {day}', 'Annule le rendez-vous chez le dentiste de {day}'],
+        'near:delete_history': ['Supprime la dernière heure', 'Oublie tout ce que tu as gardé depuis {dur}'],
+        'near:captions': ['Affiche les sous-titres en direct', 'Arrête d\'écouter la conversation dans la pièce'],
+        'near:parked': ['Où est-ce que je me suis garé ?', 'Où est ma voiture ?'],
+        'near:quiet_phone_for': ['Ne pas déranger pendant {dur}', 'Mets le téléphone en silencieux pendant {dur}'],
+        'near:whats_on': ['Qu\'est-ce que j\'ai dans mon agenda {day} ?', 'Quelles réunions ai-je {day} ?'],
+    },
+    'it': {
+        'snooze_app': ['Silenzia le notifiche di {app} per {dur}', 'Niente avvisi da {app} per {dur}', 'Tieni {app} in silenzio per {dur}'],
+        'snooze_all': ['Silenzia tutte le notifiche per {dur}', 'Nessuna notifica per {dur}', 'Trattieni tutti gli avvisi per {dur}'],
+        'catch_up': ['Che cosa mi sono perso?', 'Che cosa è arrivato da {app} mentre ero via?', 'Riassumimi quello che è arrivato durante la riunione'],
+        'set_value': ['Conserva le registrazioni audio per {keep}', 'Cambia la tua parola di attivazione in {wake}', 'Imposta la tua lingua su {lang}', 'Le ore di silenzio devono iniziare alle {clock}'],
+        'described': ['Smetti di conservare quello che ti dico', 'Non andare su internet per rispondermi', 'Chiedimi l\'impronta quando ti apro', 'Non dire le risposte ad alta voce'],
+        'who_calls': ['Annuncia chi chiama', 'Di\' il nome di chi chiama quando squilla il telefono', 'Smetti di annunciare chi chiama'],
+        'switch_app': ['Attiva il blocco dell\'app', 'Disattiva la parola di attivazione', 'Attiva le ore di silenzio', 'Disattiva le ore di lavoro'],
+        'free_time': ['Quando sono libero {day}?', 'Ho un buco {day}?', 'Ho {dur} libera {day}?', 'Sono libero {day}?'],
+        'switch_phone': ['Accendi la torcia', 'Spegni il wifi', 'Attiva il Bluetooth', 'Metti il telefono in silenzioso'],
+        'near:alarm_snooze': ['Posticipa la sveglia', 'Fai suonare di nuovo la sveglia tra dieci minuti'],
+        'near:wake_in': ['Svegliami tra {dur}', 'Metti una sveglia tra {dur}'],
+        'near:remind_in': ['Ricordami tra {dur} di {do}'],
+        'near:routine_later': ['Tra {dur} dimmi che tempo fa', 'Ogni sera alle dieci leggimi quello che mi sono perso'],
+        'near:delete_event': ['Elimina la mia riunione di {day}', 'Annulla l\'appuntamento dal dentista di {day}'],
+        'near:delete_history': ['Elimina l\'ultima ora', 'Dimentica tutto quello che hai salvato in {dur}'],
+        'near:captions': ['Mostra i sottotitoli in tempo reale', 'Smetti di ascoltare la conversazione nella stanza'],
+        'near:parked': ['Dove ho parcheggiato?', 'Dov\'è la mia macchina?'],
+        'near:quiet_phone_for': ['Non disturbare per {dur}', 'Metti il telefono in silenzioso per {dur}'],
+        'near:whats_on': ['Che cosa ho in calendario {day}?', 'Quali riunioni ho {day}?'],
+    },
+    'pt': {
+        'snooze_app': ['Silencia as notificações do {app} durante {dur}', 'Nada de avisos do {app} durante {dur}', 'Mantém o {app} calado durante {dur}'],
+        'snooze_all': ['Silencia todas as notificações durante {dur}', 'Sem notificações durante {dur}', 'Segura todos os avisos durante {dur}'],
+        'catch_up': ['O que é que eu perdi?', 'O que chegou do {app} enquanto estive fora?', 'Resume-me o que chegou durante a reunião'],
+        'set_value': ['Guarda as gravações de áudio durante {keep}', 'Muda a tua palavra de ativação para {wake}', 'Põe o teu idioma em {lang}', 'As horas de silêncio devem começar às {clock}'],
+        'described': ['Deixa de guardar o que eu te digo', 'Não vás à internet para me responder', 'Pede a minha impressão digital quando te abro', 'Não digas as respostas em voz alta'],
+        'who_calls': ['Anuncia quem está a ligar', 'Diz o nome de quem liga quando o telefone tocar', 'Deixa de anunciar quem liga'],
+        'switch_app': ['Ativa o bloqueio da aplicação', 'Desativa a palavra de ativação', 'Ativa as horas de silêncio', 'Desativa as horas de trabalho'],
+        'free_time': ['Quando é que estou livre {day}?', 'Tenho uma folga {day}?', 'Tenho {dur} livre {day}?', 'Estou livre {day}?'],
+        'switch_phone': ['Liga a lanterna', 'Desliga o wifi', 'Liga o Bluetooth', 'Põe o telemóvel em silêncio'],
+        'near:alarm_snooze': ['Adia o alarme', 'Faz o alarme tocar outra vez daqui a dez minutos'],
+        'near:wake_in': ['Acorda-me daqui a {dur}', 'Põe um alarme para daqui a {dur}'],
+        'near:remind_in': ['Lembra-me daqui a {dur} de {do}'],
+        'near:routine_later': ['Daqui a {dur} diz-me o tempo', 'Todas as noites às dez lê-me o que perdi'],
+        'near:delete_event': ['Apaga a minha reunião de {day}', 'Cancela a consulta no dentista de {day}'],
+        'near:delete_history': ['Apaga a última hora', 'Esquece tudo o que guardaste em {dur}'],
+        'near:captions': ['Mostra legendas em direto', 'Deixa de ouvir a conversa na sala'],
+        'near:parked': ['Onde é que estacionei?', 'Onde está o meu carro?'],
+        'near:quiet_phone_for': ['Não incomodar durante {dur}', 'Põe o telemóvel em silêncio durante {dur}'],
+        'near:whats_on': ['O que tenho no calendário {day}?', 'Que reuniões tenho {day}?'],
+    },
+    'nl': {
+        'snooze_app': ['Zet de meldingen van {app} {dur} op stil', 'Geen meldingen van {app} gedurende {dur}', 'Houd {app} {dur} stil'],
+        'snooze_all': ['Zet alle meldingen {dur} op stil', 'Geen meldingen gedurende {dur}', 'Houd alle meldingen {dur} tegen'],
+        'catch_up': ['Wat heb ik gemist?', 'Wat kwam er binnen van {app} terwijl ik weg was?', 'Vat samen wat er tijdens de vergadering binnenkwam'],
+        'set_value': ['Bewaar geluidsopnamen {keep}', 'Verander je activeringswoord in {wake}', 'Zet je taal op {lang}', 'Laat de stille uren om {clock} uur beginnen'],
+        'described': ['Bewaar niet langer wat ik tegen je zeg', 'Ga niet meer online om te antwoorden', 'Vraag om mijn vingerafdruk als ik je open', 'Zeg je antwoorden niet meer hardop'],
+        'who_calls': ['Zeg wie er belt', 'Noem de naam van de beller als de telefoon gaat', 'Zeg niet meer wie er belt'],
+        'switch_app': ['Zet de app-vergrendeling aan', 'Zet het activeringswoord uit', 'Zet de stille uren aan', 'Zet de werkuren uit'],
+        'free_time': ['Wanneer ben ik {day} vrij?', 'Heb ik {day} een gaatje?', 'Heb ik {day} {dur} vrij?', 'Ben ik {day} vrij?'],
+        'switch_phone': ['Zet de zaklamp aan', 'Zet de wifi uit', 'Zet bluetooth aan', 'Zet de telefoon op stil'],
+        'near:alarm_snooze': ['Sluimer de wekker', 'Laat de wekker over tien minuten opnieuw afgaan'],
+        'near:wake_in': ['Maak me over {dur} wakker', 'Zet een wekker over {dur}'],
+        'near:remind_in': ['Herinner me er over {dur} aan {do}'],
+        'near:routine_later': ['Vertel me over {dur} het weer', 'Lees me elke avond om tien uur voor wat ik heb gemist'],
+        'near:delete_event': ['Verwijder mijn afspraak van {day}', 'Zeg de tandartsafspraak van {day} af'],
+        'near:delete_history': ['Verwijder het laatste uur', 'Vergeet alles wat je in {dur} hebt opgeslagen'],
+        'near:captions': ['Toon live ondertiteling', 'Stop met luisteren naar het gesprek in de kamer'],
+        'near:parked': ['Waar heb ik geparkeerd?', 'Waar staat mijn auto?'],
+        'near:quiet_phone_for': ['Niet storen gedurende {dur}', 'Zet de telefoon {dur} op stil'],
+        'near:whats_on': ['Wat staat er {day} in mijn agenda?', 'Welke afspraken heb ik {day}?'],
+    },
+    'pl': {
+        'snooze_app': ['Wycisz powiadomienia z {app} na {dur}', 'Żadnych powiadomień z {app} przez {dur}', 'Niech {app} milczy przez {dur}'],
+        'snooze_all': ['Wycisz wszystkie powiadomienia na {dur}', 'Żadnych powiadomień przez {dur}', 'Wstrzymaj wszystkie powiadomienia na {dur}'],
+        'catch_up': ['Co mnie ominęło?', 'Co przyszło z {app}, kiedy mnie nie było?', 'Streść mi, co przyszło podczas spotkania'],
+        'set_value': ['Przechowuj nagrania dźwiękowe przez {keep}', 'Zmień swoje słowo wybudzające na {wake}', 'Ustaw swój język na {lang}', 'Godziny ciszy mają zaczynać się o {clock}'],
+        'described': ['Przestań zachowywać to, co do ciebie mówię', 'Nie szukaj odpowiedzi w internecie', 'Proś o odcisk palca, kiedy cię otwieram', 'Nie mów odpowiedzi na głos'],
+        'who_calls': ['Mów, kto dzwoni', 'Podawaj imię dzwoniącego, gdy dzwoni telefon', 'Przestań mówić, kto dzwoni'],
+        'switch_app': ['Włącz blokadę aplikacji', 'Wyłącz słowo wybudzające', 'Włącz godziny ciszy', 'Wyłącz godziny pracy'],
+        'free_time': ['Kiedy mam czas {day}?', 'Czy mam wolną chwilę {day}?', 'Czy mam {day} wolne {dur}?', 'Czy jestem {day} wolny?'],
+        'switch_phone': ['Włącz latarkę', 'Wyłącz wifi', 'Włącz Bluetooth', 'Wycisz telefon'],
+        'near:alarm_snooze': ['Włącz drzemkę', 'Niech budzik zadzwoni jeszcze raz za dziesięć minut'],
+        'near:wake_in': ['Obudź mnie za {dur}', 'Ustaw budzik za {dur}'],
+        'near:remind_in': ['Przypomnij mi za {dur}, żeby {do}'],
+        'near:routine_later': ['Za {dur} powiedz mi, jaka jest pogoda', 'Co wieczór o dziesiątej czytaj mi, co mnie ominęło'],
+        'near:delete_event': ['Usuń moje spotkanie {day}', 'Odwołaj wizytę u dentysty {day}'],
+        'near:delete_history': ['Usuń ostatnią godzinę', 'Zapomnij wszystko, co zapisałeś przez {dur}'],
+        'near:captions': ['Pokaż napisy na żywo', 'Przestań słuchać rozmowy w pokoju'],
+        'near:parked': ['Gdzie zaparkowałem?', 'Gdzie jest mój samochód?'],
+        'near:quiet_phone_for': ['Nie przeszkadzać przez {dur}', 'Wycisz telefon na {dur}'],
+        'near:whats_on': ['Co mam w kalendarzu {day}?', 'Jakie mam spotkania {day}?'],
+    },
+    'ja': {
+        'snooze_app': ['{app}の通知を{dur}止めて', '{dur}のあいだ{app}の通知を出さないで', '{app}を{dur}ミュートして'],
+        'snooze_all': ['すべての通知を{dur}止めて', '{dur}のあいだ通知を出さないで', '通知を全部{dur}保留にして'],
+        'catch_up': ['見逃した通知を教えて', '留守のあいだに{app}から何が来た？', '会議中に届いたものをまとめて'],
+        'set_value': ['音声の録音を{keep}保存して', 'ウェイクワードを{wake}に変えて', 'あなたの言語を{lang}にして', 'おやすみ時間を{clock}時に始めて'],
+        'described': ['私が言ったことを保存するのをやめて', '答えるためにネットを使わないで', '開くときに指紋を求めて', '答えを声に出さないで'],
+        'who_calls': ['誰からの電話か読み上げて', '電話が鳴ったら相手の名前を言って', '誰からの電話か読み上げるのをやめて'],
+        'switch_app': ['アプリのロックをオンにして', 'ウェイクワードをオフにして', 'おやすみ時間をオンにして', '勤務時間をオフにして'],
+        'free_time': ['{day}はいつ空いている？', '{day}に空き時間はある？', '{day}に{dur}の空きはある？', '{day}は空いている？'],
+        'switch_phone': ['ライトをつけて', 'Wi-Fiを切って', 'Bluetoothをオンにして', 'マナーモードにして'],
+        'near:alarm_snooze': ['アラームをスヌーズして', 'アラームを10分後にもう一度鳴らして'],
+        'near:wake_in': ['{dur}後に起こして', '{dur}後にアラームをセットして'],
+        'near:remind_in': ['{dur}後に{do}ようリマインドして'],
+        'near:routine_later': ['{dur}後に天気を教えて', '毎晩10時に見逃した通知を読み上げて'],
+        'near:delete_event': ['{day}の会議を削除して', '{day}の歯医者の予約をキャンセルして'],
+        'near:delete_history': ['直近の1時間を削除して', 'この{dur}に保存したものを全部忘れて'],
+        'near:captions': ['ライブ字幕を表示して', '部屋の会話を聞くのをやめて'],
+        'near:parked': ['どこに駐車した？', '私の車はどこ？'],
+        'near:quiet_phone_for': ['{dur}のあいだおやすみモードにして', '{dur}マナーモードにして'],
+        'near:whats_on': ['{day}の予定は何がある？', '{day}の会議はどれ？'],
+    },
+}
+# Slots that are the same in every language: how long things are kept, a wake word, a language, a clock hour.
+WEAK_VALUES = {'keep': {'en': ['30 days', 'a week', 'two weeks'], 'de': ['30 Tage', 'eine Woche', 'zwei Wochen'],
+                        'es': ['30 días', 'una semana', 'dos semanas'], 'fr': ['30 jours', 'une semaine', 'deux semaines'],
+                        'it': ['30 giorni', 'una settimana', 'due settimane'], 'pt': ['30 dias', 'uma semana', 'duas semanas'],
+                        'nl': ['30 dagen', 'een week', 'twee weken'], 'pl': ['30 dni', 'tydzień', 'dwa tygodnie'],
+                        'ja': ['30日間', '1週間', '2週間']},
+               'wake': ['Hey Pip', 'Computer', 'Okay Buddy', 'Juno'], 'clock': ['21', '22', '23'],
+               'lang': {'en': ['German', 'Spanish', 'Dutch'], 'de': ['Englisch', 'Spanisch', 'Polnisch'], 'es': ['inglés', 'alemán', 'francés'],
+                        'fr': ['anglais', 'allemand', 'italien'], 'it': ['inglese', 'tedesco', 'spagnolo'], 'pt': ['inglês', 'alemão', 'francês'],
+                        'nl': ['Engels', 'Duits', 'Frans'], 'pl': ['angielski', 'niemiecki', 'hiszpański'], 'ja': ['英語', 'ドイツ語', 'スペイン語']}}
+# Two requests in one message, from two areas: the joining word of each language.
+WEAK_AND = {'en': ['{a} and {b}', '{a}, then {b}', '{a}. Also, {b}'], 'de': ['{a} und {b}', '{a}, danach {b}'], 'es': ['{a} y {b}', '{a}, luego {b}'],
+            'fr': ['{a} et {b}', '{a}, puis {b}'], 'it': ['{a} e {b}', '{a}, poi {b}'], 'pt': ['{a} e {b}', '{a}, depois {b}'],
+            'nl': ['{a} en {b}', '{a}, daarna {b}'], 'pl': ['{a} i {b}', '{a}, a potem {b}'], 'ja': ['{a}。それから、{b}', '{a}。あと、{b}']}
+# The pairs that are asked together: both parts are things to do now (not a question about what was missed twice).
+WEAK_PAIRS = [('snooze_app', 'switch_phone'), ('snooze_all', 'near:wake_in'), ('switch_phone', 'snooze_app'), ('who_calls', 'switch_phone'),
+              ('free_time', 'snooze_all'), ('switch_app', 'near:quiet_phone_for'), ('catch_up', 'switch_phone'),
+              ('near:whats_on', 'snooze_app'), ('switch_phone', 'near:remind_in'), ('near:delete_history', 'switch_phone')]
+
+
+def weak_one(r, lang, area):
+    """One request of an area in a language: (request, the sorter's word)."""
+    s = WEAK_SLOTS[lang]
+    t = r.choice(WEAK[lang][area])
+    q = t.format(app=r.choice(WEAK_APPS), dur=r.choice(s['dur']), day=r.choice(s['day']), n=r.choice(NAMES), do=r.choice(s['do']),
+                 keep=r.choice(WEAK_VALUES['keep'][lang]), wake=r.choice(WEAK_VALUES['wake']), clock=r.choice(WEAK_VALUES['clock']),
+                 lang=r.choice(WEAK_VALUES['lang'][lang]))
+    return q, WEAK_AREAS[area]
+
+
+def weak_two(r, lang):
+    """Two requests of two areas in one message: (request, "word, word")."""
+    a, b = r.choice(WEAK_PAIRS)
+    (qa, la), (qb, lb) = weak_one(r, lang, a), weak_one(r, lang, b)
+    # The second part starts in lower case, unless it starts with a name (an app, Bluetooth) or is Japanese.
+    names = tuple(WEAK_APPS) + ('Bluetooth', 'Wi-Fi', 'WLAN')
+    low = (lambda x: x) if lang == 'ja' else (lambda x: x if x.startswith(names) else x[:1].lower() + x[1:])
+    qa = qa.rstrip('?.？。 ').lstrip('¿')
+    return r.choice(WEAK_AND[lang]).format(a=qa, b=low(qb.lstrip('¿'))), f'{la}, {lb}'
+
+
+# Smart home is its own tool only when it is switched on (render.ts reads the state): its rows, and the
+# phone's and Sidekick's switches asked in that state, which keep their own words.
+WEAK_SMART = [('Turn off the living room lights', 'smart_home'), ('Switch the hallway lamp on', 'smart_home'),
+              ('Set the bedroom heating to 19 degrees', 'smart_home'), ('Schalte das Licht im Wohnzimmer aus', 'smart_home'),
+              ('Apaga las luces del salón', 'smart_home'), ('Éteins les lumières du salon', 'smart_home'),
+              ('Spegni le luci del soggiorno', 'smart_home'), ('Desliga as luzes da sala', 'smart_home'),
+              ('Doe de lampen in de woonkamer uit', 'smart_home'), ('Wyłącz światła w salonie', 'smart_home'), ('リビングの電気を消して', 'smart_home')]
+
+
 # Tools whose pick depends on the camera, a photo or the screen: their rows keep their own state.
 STATE_DECIDES = {'look', 'look_now', 'camera', 'camera_setting', 'camera_app', 'scan', 'watch', 'stop_watching', 'list_watches',
                  'screen_text', 'last_photo', 'lens_search', 'edit_photo', 'receipt_rows', 'draft', 'reading', 'mailbox',
@@ -2638,13 +2925,14 @@ def main():
     ap.add_argument('out')
     ap.add_argument('--per-template', type=int, default=40)
     ap.add_argument('--seed', type=int, default=7)
+    ap.add_argument('--weak', type=int, default=5, help='rows an area and language where the stock model is weakest (twice that in English)')
     o = ap.parse_args()
     r = random.Random(o.seed)
     tools = {t['name']: t for t in json.load(open(o.schemas))['tools'] if t['sorter']}
     rows, seen, skipped, styled = [], {}, {}, {}
     clashes = 0
 
-    def add(q, label, tool, args, kind, base=None, ctx=None):
+    def add(q, label, tool, args, kind, base=None, ctx=None, group=None, lang=None):
         """One row per request: the same words twice (in any case or punctuation) are kept once, and a
         sentence at most three times with a different filler or tail, so a tool with few templates
         is not padded out with near copies."""
@@ -2659,7 +2947,7 @@ def main():
         styled[b] = styled.get(b, 0) + 1
         seen[key] = (label, tool)
         rows.append({'id': f'syn-{len(rows):05d}', 'q': q, 'label': label, 'tool': tool, 'args': args, 'kind': kind,
-                     **({'ctx': ctx} if ctx else {})})
+                     **({'ctx': ctx} if ctx else {}), **({'group': group, 'lang': lang} if group else {})})
         return True
 
     def fill_rows(name, gens):
@@ -2713,6 +3001,32 @@ def main():
             # The English fillers and tails go on English requests only.
             q0, (q, _) = q, (q, None) if not_english(q) else restyle(r, q, None, None)
             got += add(q, label, None, None, 'route', q0)
+    # The weak areas and their neighbours, in every language: so many rows an area and language
+    # (--weak, 0 for none), then two requests in one message, then the smart home state.
+    for lang in WEAK:
+        for area in WEAK_AREAS:
+            got, want = 0, o.weak if lang != 'en' else o.weak * 2
+            if area.startswith('near:'):
+                want = max(1, want // 2)
+            for _ in range(want * 20):
+                if got >= want:
+                    break
+                q, word = weak_one(r, lang, area)
+                if word in tools:
+                    got += add(q, f'do:{word}', None, None, 'route', group=f'weak:{area}', lang=lang)
+        got = 0
+        for _ in range(o.weak * 60):
+            if got >= o.weak * 3:
+                break
+            q, label = weak_two(r, lang)
+            got += add(q, label, None, None, 'route', group='weak:two', lang=lang)
+    if o.weak and 'smart_home' in tools:
+        for q, word in WEAK_SMART:
+            add(q, f'do:{word}', None, None, 'route', group='weak:near:smart_home')
+        for lang in WEAK:
+            for area in ('switch_phone', 'snooze_app', 'switch_app'):
+                q, word = weak_one(r, lang, area)
+                add(q, f'do:{word}', None, None, 'route', ctx={'smartHome': True}, group=f'weak:{area}', lang=lang)
     # A photo or a file sent with a question about it: the state goes with the row.
     for _ in range(o.per_template * 3):
         q, label, ctx = ctx_rows(r)

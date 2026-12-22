@@ -446,3 +446,12 @@ merge are on main, or on Thursday if they are not, and that is said in the repor
 
 The bar for run 3: better than or equal to stock on every bench on the same commit, and no worse on
 any single care or crisis case.
+
+**Weak-area rows (added 22 Dec).** 730 more sorter rows where the stock model is weakest end to
+end: one app's or all notifications snoozed, a catch-up on what was missed, a setting set to a
+value, a setting described rather than named, who is calling, free time in the calendar, switches,
+and two requests in one message; with the neighbours they are mistaken for (the alarm's snooze,
+a reminder or a routine "in two hours", a calendar delete, captions, where the car is, smart
+home), each labelled from main's sorter prompt. Nine languages (en, de, es, fr, it, pt, nl, pl,
+ja), each from its own sentence patterns with slots. They are exempt from thinning, so with them
+the 16 M budget leaves 7 sorter rows a tool, not 14: raise the budget or lower `WEAK` to trade.
