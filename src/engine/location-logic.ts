@@ -585,3 +585,58 @@ export function placeFor(
       : `${unknown} Say a town there or near it.`,
   };
 }
+
+// --- A place the argument step wrote: a name, or an ordinary word ---
+
+/**
+ * One narrow question about the place a forecast call was filled with: whether, in the message,
+ * it is the name of a place on a map or an ordinary word for a kind of spot. The argument step
+ * writes "garden", "Park", "terraza" or "spiaggia" as the place for about a quarter of made-up
+ * questions that name a spot and no town (6 of 24, in six languages; probe, 22 Dec), and the
+ * offline list has a village for many such words (Jardin, Tuin, Strand, Wald, Berg, Home): a
+ * forecast for one of those is another place's, and "I don't know a place called garden" is no
+ * answer. Code cannot tell them apart in any language (German writes every noun with a capital),
+ * so the model reads it: one letter. Asked only where it can change the answer (placeInDoubt).
+ * The worked cases are made up.
+ */
+export const PLACE_NAME_SYSTEM =
+  'You read one message sent to a phone assistant and one word or phrase taken from it. You do not answer the message.\n' +
+  'A: in the message it is the name of a place on a map: a town, city, village, island, region or country, also one you have never heard of or one that is misspelt.\n' +
+  'B: it is an ordinary word for a kind of spot or for where the person is (a garden, a balcony, a park, the beach, the woods, the office, home, outside, here), or no place at all.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Is it dry enough to cut the grass in Thirsk on Friday?', 'Thirsk', 'A'],
+      ['Can we eat in the yard this evening?', 'yard', 'B'],
+      ['Wird es morgen am See windig?', 'See', 'B'],
+      ['¿Lloverá el domingo en Ribadeo?', 'Ribadeo', 'A'],
+      ['Fera-t-il beau demain à la campagne ?', 'campagne', 'B'],
+      ['Che tempo fa domani a Zambrotta di Sopra?', 'Zambrotta di Sopra', 'A'],
+    ] as const
+  )
+    .map(([m, w, x]) => `Message: "${m}"\nWords: "${w}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const placeNamePrompt = (question: string, place: string) =>
+  `Message: "${question.slice(0, 400)}"\nWords: "${place.slice(0, 80)}"\nLetter:`;
+
+/** The letter: true (A: a name), false (B: an ordinary word), null when it was neither. */
+export function parsePlaceName(text: string): boolean | null {
+  const m = /^\W*([AB])\b/i.exec(text.trim());
+  return m ? m[1].toUpperCase() === 'A' : null;
+}
+
+/** A place of this many people or more is taken as named without asking (placeInDoubt). */
+export const SURE_PLACE_PEOPLE = 50_000;
+
+/**
+ * Whether the narrow question (PLACE_NAME_SYSTEM) is worth asking about a filled place: its words
+ * are the request's own (a word the argument step made up for "here" is settled by code), and it
+ * is either no place of the list or a small one (a big town's name is seldom an everyday word,
+ * and asking about every named city would be a pass on the common path).
+ */
+export function placeInDoubt(place: string, question: string, people: number | null): boolean {
+  return (
+    !!place.trim() && wordsIn(place, question) && (people === null || people < SURE_PLACE_PEOPLE)
+  );
+}

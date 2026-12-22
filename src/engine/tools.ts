@@ -93,7 +93,13 @@ import { contactInPlace } from './care-logic';
 import { tripText } from './trip-logic';
 import { linksText } from './links-logic';
 import { isOn } from '@/integrations/prefs';
-import { parseLocationQuestion } from './location-logic';
+import {
+  parseLocationQuestion,
+  parsePlaceName,
+  PLACE_NAME_SYSTEM,
+  placeInDoubt,
+  placeNamePrompt,
+} from './location-logic';
 import { phoneRows } from './phone-rows';
 import { NO_PHONE_ROWS } from './phone-rows-logic';
 import { parkedAnswerData } from './parked-data';
@@ -111,6 +117,8 @@ import {
 import { phoneSettingByCode, settingEnd, settingEndRead } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
 import { weatherPhrase } from '@/web/weather-logic';
+import { geoPack } from './geo';
+import { packFindAll, popPeople } from './geo-pack';
 import type { WebSource } from '@/web/lookup-logic';
 import {
   convertClock,
@@ -312,7 +320,8 @@ const defaultAsk = async (
         (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) ||
         system === OUTWARD_SYSTEM ||
         system === THINGS_SYSTEM ||
-        system === RECEIVED_SYSTEM,
+        system === RECEIVED_SYSTEM ||
+        system === PLACE_NAME_SYSTEM,
     })
   ).text;
 
@@ -1308,9 +1317,31 @@ async function toolOutcome(
             offRecord: !!ctx.offRecord,
           });
     case 'weather': {
+      // A place that may be an ordinary word of the request ("garden", "Park", "spiaggia": the
+      // argument step writes one for about a quarter of questions that name a spot and no
+      // town) is asked about in one letter (location-logic.ts PLACE_NAME_SYSTEM): no name, no
+      // place, and the forecast is for where the phone is. Not asked for a big town's name or
+      // with no place, so the common forecast takes no pass more.
+      let place = str(a.place);
+      if (place.trim()) {
+        const pack = geoPack();
+        const biggest = pack ? packFindAll(pack, place)[0] : undefined;
+        const people = biggest ? popPeople(biggest.pop) : null;
+        if (placeInDoubt(place, question, people)) {
+          const letter = await (ctx.ask ?? defaultAsk)(
+            placeNamePrompt(question, place),
+            PLACE_NAME_SYSTEM,
+            2,
+          ).catch(() => '');
+          if (parsePlaceName(letter) === false) {
+            (ctx.log ?? console.log)(`[weather] place=${place.length}ch read as no name: here`);
+            place = '';
+          }
+        }
+      }
       // The place goes on whole, between marks (weather-logic.ts weatherPhrase): cut out of a
       // sentence again it was read as another name, and the phone's own town was shown.
-      return rules(weatherPhrase(str(a.place), str(a.day)));
+      return rules(weatherPhrase(place, str(a.day)));
     }
     case 'location': {
       if (a.question === 'nearest_places') {
