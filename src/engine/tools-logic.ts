@@ -56,7 +56,7 @@ import {
 } from './settings-registry';
 import { LANGUAGES, type Lang } from '@/i18n/language-logic';
 import { namedLanguage } from './written-language';
-import { namesPastDay } from '@/memory/moment-words';
+import { namesPastDay, pastDaysNamed } from '@/memory/moment-words';
 import { inLanguage, namesInEveryLanguage } from '@/i18n/names';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
@@ -95,7 +95,17 @@ export type ToolSpec = {
    * `reply`, only where nothing else in Sidekick does it either: the honest answer then, what
    * Sidekick can't do and where it is done (decide.ts).
    */
-  limits?: { cannot: string; reply?: string };
+  limits?: {
+    cannot: string;
+    reply?: string;
+    /**
+     * The one tool that does what this one cannot, when [cannot] names a single thing: the
+     * check's C then goes to it, with no second sort (a chart of numbers asked of the picture
+     * maker is the file tool's; sorted again it went to the calculator or to an answer in words,
+     * neutral bench, 22 Dec).
+     */
+    instead?: string;
+  };
   /**
    * The argument pass reads the request before the tool's line ([fillPrompt] as one message), so
    * nothing of it is kept ([fillAsk]). Set where the fill bench lost cases with the tool's line
@@ -232,7 +242,10 @@ export const PICTURE_TOOL: ToolSpec = {
   desc: 'draw a picture or invent a video or animation (not a chart or real footage)',
   // A chart of numbers is the file tool's: the repair by the English word (decide-logic.ts
   // chartIsFile) read English only. The check's C sorts the request again without this tool.
-  limits: { cannot: 'draw a chart or graph of numbers (it invents a picture from a description)' },
+  limits: {
+    cannot: 'draw a chart or graph of numbers (it invents a picture from a description)',
+    instead: 'save_as',
+  },
   kind: 'info',
   args: {
     kind: oneOf(['picture', 'video'], false, 'video for a video or animation'),
@@ -477,14 +490,6 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'recap',
     desc: 'summary of what I saw, said or did over a time span or on a topic, from memory, or notes of a meeting heard; never the notifications that came in',
-    // A catch-up on what came in while away, and a stretch of time to forget, were sent here and
-    // repaired by English words only (decide-logic.ts catchUpIsNotifications,
-    // forgetSpanIsSetting): the check's C sorts such a request again without this tool, in any
-    // language.
-    limits: {
-      cannot:
-        'say what came in while I was away or busy (calls, messages, notifications), or erase or forget what is kept (it only reads the memory)',
-    },
     kind: 'answer',
     args: {
       from: when('start'),
@@ -1753,7 +1758,7 @@ export function fillPrompt(
 ): string {
   const tool = narrowedSpec(fullTool, question);
   return `${nowLine(fullTool, now)}${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
-Tool: ${catalogText([tool])}
+Tool: ${catalogText([tool])}${tool === fullTool ? '' : settingNamesLine(tool, question)}
 
 Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say.${previous ? ' When the request says "that" or "it", take what it means from the exchange said just before (its subject, or its wording as the message text) and write that out.' : ''} If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
 }
@@ -1924,6 +1929,23 @@ export function settingHints(question: string): { lang: Lang; ids: string[] } | 
     .sort((x, y) => y.score - x.score);
   if ((scored[0]?.score ?? 0) < NARROW_SCORE) return null;
   return { lang, ids: scored.slice(0, HINT_SETTINGS).map((r) => r.id) };
+}
+
+/**
+ * For a request in another of the app's languages: the settings the first prompt lists
+ * ([narrowedSpec]), each with its name as Settings shows it in that language. The ids are English
+ * words, and a request that describes a setting in German or Polish was matched to a neighbour's
+ * id (docs/ENGLISH-ONLY-AUDIT.md M2). Names only: the descriptions do not fit (the prompt's size
+ * is the wait of a settings request). Nothing for English, whose prompt is as it was.
+ */
+export function settingNamesLine(tool: ToolSpec, question: string): string {
+  const named = namedLanguage(question);
+  const lang = LANGUAGES.find((l) => l.english === named)?.code;
+  const ids = (tool.args.setting?.values ?? []).filter((v) => !!settingById(v));
+  if (!lang || lang === 'en' || !ids.length) return '';
+  return `\nAs Settings shows them in ${named}: ${ids
+    .map((id) => `${id} = ${inLanguage(settingById(id)!.name, lang)}`)
+    .join('; ')}`;
 }
 
 /** A setting as Settings shows it in [lang]: its name, and what it does in one line. */
@@ -2813,9 +2835,28 @@ export function wantsModelRangeSorted(q: string, ruleRange: unknown, memory: boo
   return memory && !ruleRange && !wantsModelRange(q, ruleRange) && namesPastDay(q);
 }
 
-export function rangePrompt(question: string, now: Date): string {
+/**
+ * For a question sorted to memory ([wantsModelRangeSorted]): the days its words name, as dates
+ * counted back from now by code, beside the question. The model reads which span is meant; the
+ * calendar is not left to it (asked for last Saturday's span on a Tuesday it wrote Monday's date
+ * five times of eight and no span three times: neutral bench, 22 Dec).
+ */
+function pastDaysLine(question: string, now: Date): string {
+  const days = pastDaysNamed(question, now);
+  if (!days.length) return '';
+  const iso = (t: number) => localIso(new Date(t)).slice(0, 10);
+  const week = 7 * 86_400_000;
+  return `\nIn the past, counted back from now: ${days
+    .map(
+      (d) =>
+        `${JSON.stringify(d.words)} is ${iso(d.day)} (a week before that: ${iso(d.day - week)})`,
+    )
+    .join('; ')}.`;
+}
+
+export function rangePrompt(question: string, now: Date, sorted = false): string {
   return `Now: ${now.toDateString()}, ${localIso(now)}.
-Question: ${JSON.stringify(question)}
+Question: ${JSON.stringify(question)}${sorted ? pastDaysLine(question, now) : ''}
 
 Which past time span does the question mean? Reply with one JSON object only:
 {"from":"YYYY-MM-DDTHH:MM","to":"YYYY-MM-DDTHH:MM","label":"<the span in 2-5 words>"}

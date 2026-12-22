@@ -302,6 +302,9 @@ const se = settingEnd as unknown as {
 const tl = toolsLogic as unknown as {
   wantsModelRangeSorted?: (q: string, rules: unknown, memory: boolean) => boolean;
 };
+/** The span's prompt for a request sorted to memory (the days it names beside it, when there). */
+const sortedRangePrompt = (q: string) =>
+  (toolsLogic.rangePrompt as (q: string, now: Date, sorted?: boolean) => string)(q, NOW, true);
 const cs = consent as unknown as {
   isConsentQuestion: (t: string) => boolean;
   isAgreement: (t: string) => boolean;
@@ -487,7 +490,7 @@ test('neutral', async () => {
       toolsLogic.wantsModelRange(q, rules) || !!tl.wantsModelRangeSorted?.(q, rules, true);
     const r = asked
       ? toolsLogic.parseRangeReply(
-          await rp.ask(id)(toolsLogic.rangePrompt(q, NOW), 'You read time spans. Reply with JSON only.', 60), // prettier-ignore
+          await rp.ask(id)(sortedRangePrompt(q), 'You read time spans. Reply with JSON only.', 60), // prettier-ignore
           NOW,
         )
       : rules;

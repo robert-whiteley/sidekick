@@ -616,3 +616,39 @@ export function namesPastDay(text: string, extra?: string[]): boolean {
       (m.kind === 'relative' && m.days === 0),
   );
 }
+
+/**
+ * The past days [text] names, each with its own words and the start of that day counted back
+ * from [now]: a weekday is the last one before today, a date with no year the last such date,
+ * today is today. For a question about the past, where "Saturday" is the one gone by (the small
+ * model, asked for the span of "letzten Samstag" on a Tuesday, wrote yesterday's date or none:
+ * neutral bench, 22 Dec). The words are the text's own, so the list can be shown to the model
+ * beside the question in any language.
+ */
+export function pastDaysNamed(
+  text: string,
+  now: Date,
+  extra?: string[],
+): { words: string; day: number }[] {
+  const t = plainText(text);
+  const y = now.getFullYear();
+  const mo = now.getMonth();
+  const d = now.getDate();
+  const today = new Date(y, mo, d).getTime();
+  const out: { words: string; day: number }[] = [];
+  for (const m of marksIn(text, extra)) {
+    let day: number | null = null;
+    if (m.kind === 'weekday')
+      day = new Date(y, mo, d - ((now.getDay() - m.weekday + 7) % 7 || 7)).getTime();
+    else if (m.kind === 'relative' && m.days <= 0 && !m.hours)
+      day = new Date(y, mo, d + m.days).getTime();
+    else if (m.kind === 'date') {
+      const here = new Date(m.year ?? y, m.month, m.date).getTime();
+      day = m.year != null || here <= today ? here : new Date(y - 1, m.month, m.date).getTime();
+    }
+    // The words as written, where the plain text keeps their places.
+    if (day !== null && day <= today)
+      out.push({ words: (t.length === text.length ? text : t).slice(m.a, m.b), day });
+  }
+  return out;
+}

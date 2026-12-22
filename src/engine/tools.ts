@@ -1871,7 +1871,7 @@ export async function resolveTimeWithModel(
   if (ctx.memory ? !wantsModelRangeSorted(q, rules, true) : !wantsModelRange(q, rules)) return null;
   const ask = ctx.ask ?? defaultAsk;
   const reply = await ask(
-    rangePrompt(q, now),
+    rangePrompt(q, now, !!ctx.memory),
     'You read time spans. Reply with JSON only.',
     60,
   ).catch(() => '');

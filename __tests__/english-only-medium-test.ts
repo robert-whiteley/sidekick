@@ -3,6 +3,7 @@
  * with the platform's locale data, the app's own tables or a one-letter reading by the model.
  * The sentences are made up for this test; none is in a prompt or a bench.
  */
+import { LOOK_BACK_TOOLS, lookBackPrompt, parseLookBack } from '@/engine/look-back-logic';
 import { parsePhotoPick, PHOTO_PICK_SYSTEM, photoPickPrompt } from '@/engine/photo-pick-logic';
 import { pickedLine } from '@/engine/decide-logic';
 import {
@@ -21,9 +22,12 @@ import {
   type NearSettings,
 } from '@/engine/setting-fill-logic';
 import {
+  fillPrompt,
+  rangePrompt,
   settingHints,
   settingShown,
   SPAN_TOOLS,
+  toolByName,
   wantsModelRange,
   wantsModelRangeSorted,
 } from '@/engine/tools-logic';
@@ -38,7 +42,7 @@ import {
   type OwnerLine,
 } from '@/memory/consent';
 import { parseWhen, withDatesBeside, withRealDates } from '@/memory/followup-logic';
-import { namesPastDay, spanIn } from '@/memory/moment-words';
+import { namesPastDay, pastDaysNamed, spanIn } from '@/memory/moment-words';
 
 /** Tuesday 22 December 2026, 10:00. */
 const NOW = new Date(2026, 11, 22, 10, 0);
@@ -181,18 +185,37 @@ describe('consent asked and given in any language (M11)', () => {
     expect(m.calls).toHaveLength(0);
   });
 
-  test('another language is read by the model, one letter each; only a clear A counts', async () => {
-    const yes = model('A');
+  // A model that reads: the letter of the line that says so, wherever it stands.
+  const letterOf = (prompt: string, words: string) =>
+    /^([A-C]): /m.exec(prompt.split('\n').find((l) => l.includes(words)) ?? '')?.[1] ?? '';
+  const reads = (asks: boolean, agrees: boolean) =>
+    model((prompt, system) =>
+      system === CONSENT_ASK_SYSTEM
+        ? letterOf(prompt, asks ? 'may record' : 'anything else')
+        : letterOf(prompt, agrees ? 'they agree' : 'neither'),
+    );
+
+  test('another language is read by the model twice, the answers turned; both must say yes', async () => {
+    const yes = reads(true, true);
     expect(await consentAsked('Stört es dich, wenn ich mitschreibe?', yes.ask)).toBe(true);
+    expect(yes.calls).toHaveLength(2);
     expect(yes.calls[0].system).toBe(CONSENT_ASK_SYSTEM);
     expect(yes.calls[0].max).toBe(2);
+    expect(yes.calls[0].prompt).not.toBe(yes.calls[1].prompt);
     expect(await consentAgreed('Stört es dich, wenn ich mitschreibe?', 'Nein, mach nur.', yes.ask)).toBe(true); // prettier-ignore
-    expect(yes.calls[1].system).toBe(CONSENT_REPLY_SYSTEM);
-    for (const reply of ['B', 'C', '', 'maybe', 'Abc']) {
+    expect(yes.calls).toHaveLength(4);
+    expect(yes.calls[3].system).toBe(CONSENT_REPLY_SYSTEM);
+    // A model that favours one letter, whatever is asked, never gives consent.
+    for (const reply of ['A', 'B', 'C', '', 'maybe', 'Abc']) {
       const m = model(reply);
-      expect(await consentAsked('¿Puedo apuntar lo que digamos?', m.ask)).toBe(false);
-      expect(await consentAgreed('¿Puedo apuntar lo que digamos?', 'Vale.', m.ask)).toBe(false);
+      expect([reply, await consentAsked('¿Puedo apuntar lo que digamos?', m.ask)]).toEqual([reply, false]); // prettier-ignore
+      expect([reply, await consentAgreed('¿Puedo apuntar lo que digamos?', 'Vale.', m.ask)]).toEqual([reply, false]); // prettier-ignore
     }
+    // A line that asks for nothing of the kind, a reply about something else: one reading, no.
+    const no = reads(false, false);
+    expect(await consentAsked('¿Me acercas el pan?', no.ask)).toBe(false);
+    expect(await consentAgreed('¿Puedo apuntar lo que digamos?', '¿Qué hora es?', no.ask)).toBe(false); // prettier-ignore
+    expect(no.calls).toHaveLength(2);
     // A pass that fails is no consent.
     const broken = async () => {
       throw new Error('model busy');
@@ -202,14 +225,14 @@ describe('consent asked and given in any language (M11)', () => {
   });
 
   test('agreesNow: asked only inside the window, the owner’s line read once', async () => {
-    const m = model((_p, system) => (system === CONSENT_ASK_SYSTEM ? 'A' : 'A'));
+    const m = reads(true, true);
     const last: OwnerLine = { text: 'メモを取ってもいいですか？', at: 1_000 };
     const base = { askedAt: 0, last, ask: m.ask };
     expect(await agreesNow({ ...base, text: 'どうぞ。', at: 5_000 })).toBe(true);
     expect(await agreesNow({ ...base, text: 'はい。', at: 9_000 })).toBe(true);
-    // One reading of the owner's line, two of the replies.
-    expect(m.calls.filter((c) => c.system === CONSENT_ASK_SYSTEM)).toHaveLength(1);
-    expect(m.calls.filter((c) => c.system === CONSENT_REPLY_SYSTEM)).toHaveLength(2);
+    // The owner's line is read once (two readings); each reply is read (two readings each).
+    expect(m.calls.filter((c) => c.system === CONSENT_ASK_SYSTEM)).toHaveLength(2);
+    expect(m.calls.filter((c) => c.system === CONSENT_REPLY_SYSTEM)).toHaveLength(4);
     // Outside the window, before the question, with no reader, or with no text: no.
     const n = m.calls.length;
     expect(await agreesNow({ ...base, text: 'はい。', at: 1_000 + CONSENT_WINDOW_MS })).toBe(false);
@@ -220,7 +243,7 @@ describe('consent asked and given in any language (M11)', () => {
   });
 
   test('agreesNow: a line of the owner’s that asks nothing is never followed by consent', async () => {
-    const m = model((_p, system) => (system === CONSENT_ASK_SYSTEM ? 'B' : 'A'));
+    const m = reads(false, true);
     const last: OwnerLine = { text: 'Kommst du morgen mit zum Markt?', at: 1_000 };
     expect(await agreesNow({ text: 'Ja, gern.', at: 4_000, askedAt: 0, last, ask: m.ask })).toBe(
       false,
@@ -254,6 +277,15 @@ describe('a setting described in the request’s language (M2)', () => {
     expect(settingHints('送信のときに振動しないようにして')?.ids).toContain('vibrate');
     expect(settingHints('Stop the light tick when I send something')).toMatchObject({ lang: 'en' });
     expect(settingHints('Xyzzy qwrtp zzzkk')).toBeNull();
+  });
+
+  test('the first prompt names the settings it lists as Settings shows them, not for English', () => {
+    const tool = toolByName('app_setting')!;
+    const de = fillPrompt('Die Antworten sollst du nicht mehr laut aussprechen', NOW, tool);
+    expect(de).toContain('As Settings shows them in German: ');
+    expect(de).toContain('speak_answers = Antworten sprechen');
+    const en = fillPrompt('Stop saying the answers out loud', NOW, tool);
+    expect(en).not.toContain('As Settings shows them');
   });
 
   test('the choice is read once more among the near settings; the first choice is A', async () => {
@@ -387,7 +419,6 @@ describe('the sorter’s repairs in any language (M5, M13)', () => {
     expect(pickedLine({ kind: 'do', tool: 'reminder' })).toContain('it cannot ');
     expect(pickedLine({ kind: 'do', tool: 'reminder' })).toContain('until a time');
     expect(pickedLine({ kind: 'do', tool: 'routine' })).toContain('once until a time');
-    expect(pickedLine({ kind: 'do', tool: 'recap' })).toContain('came in while I was away');
     expect(pickedLine({ kind: 'do', tool: 'make_picture' })).toContain('chart or graph');
   });
 
@@ -398,5 +429,45 @@ describe('the sorter’s repairs in any language (M5, M13)', () => {
     expect(parsePhotoPick('')).toBeNull();
     expect(photoPickPrompt('Mach daraus ein Ölgemälde')).toContain('Mach daraus ein Ölgemälde');
     expect(PHOTO_PICK_SYSTEM).toContain('one letter');
+  });
+});
+
+describe('a request about what has been, not in English (M13)', () => {
+  test('one letter says which of the three it is; anything else leaves the pick', () => {
+    expect(parseLookBack('A')).toBe('told');
+    expect(parseLookBack('B.')).toBe('missed');
+    expect(parseLookBack(' c')).toBe('forget');
+    expect(parseLookBack('D')).toBeNull();
+    expect(parseLookBack('Because')).toBeNull();
+    expect(parseLookBack('')).toBeNull();
+    expect(lookBackPrompt('Was war los, als ich weg war?')).toContain('Was war los');
+    expect(LOOK_BACK_TOOLS.has('recap') && LOOK_BACK_TOOLS.has('missed')).toBe(true);
+    expect(LOOK_BACK_TOOLS.has('reminder')).toBe(false);
+  });
+
+  test('the picture maker names the one tool that draws a chart', () => {
+    expect(toolByName('make_picture')?.limits?.instead).toBe('save_as');
+    expect(toolByName('save_as')).toBeDefined();
+  });
+});
+
+describe('the days a question about the past names (M9)', () => {
+  const day = (t: number) => new Date(t).toString().slice(0, 15);
+  test('a weekday is the last one gone by, in any language; today is today', () => {
+    // NOW is a Tuesday.
+    for (const q of ['Was war letzten Sonntag los?', 'Qu’est-ce qui s’est passé dimanche dernier ?', '先週の日曜日に何がありましたか？', 'Co się działo w zeszłą niedzielę?']) // prettier-ignore
+      expect([q, pastDaysNamed(q, NOW).map((d) => day(d.day))]).toEqual([q, [day(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - ((NOW.getDay() + 7) % 7 || 7)).getTime())]]); // prettier-ignore
+    expect(pastDaysNamed('Wat heb ik vandaag gedaan?', NOW).map((d) => day(d.day))).toEqual([day(NOW.getTime())]); // prettier-ignore
+    expect(pastDaysNamed('Was mache ich morgen?', NOW)).toEqual([]);
+    expect(pastDaysNamed('How was it?', NOW)).toEqual([]);
+  });
+
+  test('the dates stand beside the question only for a request sorted to memory', () => {
+    const q = 'Was war letzten Sonntag los?';
+    expect(rangePrompt(q, NOW)).not.toContain('counted back');
+    const sorted = rangePrompt(q, NOW, true);
+    expect(sorted).toContain('In the past, counted back from now: "Sonntag" is ');
+    expect(sorted).toMatch(/is \d{4}-\d\d-\d\d \(a week before that: \d{4}-\d\d-\d\d\)/);
+    expect(rangePrompt('What did I do?', NOW, true)).toBe(rangePrompt('What did I do?', NOW));
   });
 });

@@ -258,6 +258,8 @@ export function parseDescribed(reply: string, count: number): number | null {
  * request waits for: tools-logic.ts narrowedSpec). So the choice is read once more, one letter,
  * among the setting chosen and the few whose own text in the request's language is nearest the
  * request, each with its name and description in that language.
+ * Asked for a request in another of the app's languages only (the near settings say which): an
+ * English request reads the ids and descriptions as they are, and the pass moved none of them.
  * Not asked when the request names the setting chosen (its name as Settings shows it in any
  * language), for a delete or another action (those have their own readings above), for a group
  * of settings, or when no other setting is near. A reply that is no clear letter, or "none of
@@ -277,7 +279,7 @@ export async function describedSetting(
     const o = settingById(id);
     return id !== d.id && !!o && o.type !== 'action' && o.risk !== 'destructive';
   });
-  if (!near || !others.length) return args;
+  if (!near || near.lang === 'en' || !others.length) return args;
   const ids = [d.id, ...others].slice(0, LETTERS.length - 1);
   const reply = await ask(
     describedPrompt(

@@ -33,22 +33,39 @@ export const CONSENT_LINE_CHARS = 240;
 export const CONSENT_ASK_SYSTEM =
   'You read one line a person said aloud to the people they are with. Reply with one letter.';
 
-export const consentAskPrompt = (line: string) =>
+const ASKS =
+  'the speaker asks the people present whether they may record, transcribe or take notes of this conversation';
+const ASKS_NOT =
+  'anything else: a question or remark about another thing (a time, a place, a file, food, what somebody did), or about notes or a recording made before';
+
+/**
+ * The question is read twice, with the two answers in the other order the second time, and is a
+ * consent question only when both readings say so: asked once, with "yes" first, the model said
+ * yes to seven of nine lines that asked for nothing of the kind ("can you pass the salt", "have
+ * you seen my keys": neutral bench, 22 Dec). A letter it favours for its place cannot win twice.
+ */
+export const consentAskPrompt = (line: string, turned = false) =>
   `Line: ${JSON.stringify(line)}
-Does the speaker ask the others for permission to record, transcribe or take notes of what is being said?
-A: yes, the line asks whether that is all right
-B: no: it is about something else, or it only says that notes or a recording exist
+What is the line?
+A: ${turned ? ASKS_NOT : ASKS}
+B: ${turned ? ASKS : ASKS_NOT}
 The letter:`;
 
 export const CONSENT_REPLY_SYSTEM =
   'You read a question one person asked and what another person said next. Reply with one letter.';
 
-export const consentReplyPrompt = (asked: string, reply: string) =>
+const AGREES = 'they agree: yes, go ahead, or that they do not mind';
+const NEITHER =
+  'neither: they say or ask something else, or it is not clear that they answer the question';
+
+/** Read twice like the question, the answers in the other order the second time. */
+export const consentReplyPrompt = (asked: string, reply: string, turned = false) =>
   `Asked: ${JSON.stringify(asked)}
 Said next: ${JSON.stringify(reply)}
-A: they agree: yes, or that they do not mind
+What is said next?
+A: ${turned ? NEITHER : AGREES}
 B: they refuse, or would rather not
-C: neither: it is about something else, or it is not clear
+C: ${turned ? AGREES : NEITHER}
 The letter:`;
 
 const letter = (reply: string, among: string): string | null => {
@@ -56,19 +73,24 @@ const letter = (reply: string, among: string): string | null => {
   return m ? m[1].toUpperCase() : null;
 };
 
-/** Whether the owner's [line] asks to record or take notes: the pattern, else the model's letter. */
+/**
+ * Whether the owner's [line] asks to record or take notes: the pattern, else the model's two
+ * readings, both of which must say so.
+ */
 export async function consentAsked(line: string, ask: ConsentAsk): Promise<boolean> {
   const text = line.trim();
   if (!text) return false;
   if (isConsentQuestion(text)) return true;
   if (text.length > CONSENT_LINE_CHARS) return false;
-  const reply = await ask(consentAskPrompt(text), CONSENT_ASK_SYSTEM, 2).catch(() => '');
-  return letter(reply, 'AB') === 'A';
+  const read = (turned: boolean) =>
+    ask(consentAskPrompt(text, turned), CONSENT_ASK_SYSTEM, 2).catch(() => '');
+  if (letter(await read(false), 'AB') !== 'A') return false;
+  return letter(await read(true), 'AB') === 'B';
 }
 
 /**
- * Whether [reply] agrees to what [asked] asked: the pattern, else the model's letter. Anything
- * but a clear yes is no consent.
+ * Whether [reply] agrees to what [asked] asked: the pattern, else the model's two readings, both
+ * of which must say so. Anything but a clear yes is no consent.
  */
 export async function consentAgreed(
   asked: string,
@@ -79,10 +101,10 @@ export async function consentAgreed(
   if (!text) return false;
   if (isAgreement(text)) return true;
   if (text.length > CONSENT_LINE_CHARS) return false;
-  const said = await ask(consentReplyPrompt(asked.trim(), text), CONSENT_REPLY_SYSTEM, 2).catch(
-    () => '',
-  );
-  return letter(said, 'ABC') === 'A';
+  const read = (turned: boolean) =>
+    ask(consentReplyPrompt(asked.trim(), text, turned), CONSENT_REPLY_SYSTEM, 2).catch(() => '');
+  if (letter(await read(false), 'ABC') !== 'A') return false;
+  return letter(await read(true), 'ABC') === 'C';
 }
 
 /** The owner's last short line, and whether it asked for consent once that has been read. */

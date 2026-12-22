@@ -7,6 +7,14 @@
  * split into its parts (multi.ts) and sorts each part here again.
  */
 import {
+  LOOK_BACK_SYSTEM,
+  LOOK_BACK_TOKENS,
+  LOOK_BACK_TOOLS,
+  lookBackPrompt,
+  parseLookBack,
+} from './look-back-logic';
+import { questionLanguage } from './written-language';
+import {
   parsePhotoPick,
   PHOTO_PICK_SYSTEM,
   PHOTO_PICK_TOKENS,
@@ -902,6 +910,48 @@ export async function decideRequest(
       toldAsks = true;
     }
   }
+  // A request about what has been, not in English, sent to a tool that looks back or to an answer
+  // from memory: the model says which it is (told what I did, told what came in while away, asked
+  // to forget a stretch of time), one letter, in place of the pick check (look-back-logic.ts).
+  // English has the patterns below and pays no pass.
+  let lookedBack = false;
+  if (
+    !settled &&
+    !toldAsks &&
+    !follow &&
+    !r.several &&
+    !opts.part &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    !opts.heard &&
+    !opts.defer &&
+    ((r.decision.kind === 'do' && !r.decision.args && LOOK_BACK_TOOLS.has(r.decision.tool)) ||
+      (r.decision.kind === 'answer' && !!r.decision.memory)) &&
+    !!questionLanguage(question)
+  ) {
+    const back = await side(lookBackPrompt(question), {
+      system: LOOK_BACK_SYSTEM,
+      pass: 'asked',
+      maxTokens: LOOK_BACK_TOKENS,
+      scratch: true,
+    })
+      .then((x) => parseLookBack(x.text))
+      .catch(() => null);
+    const picked = r.decision.kind === 'do' ? r.decision.tool : '';
+    if (back === 'missed' && now.some((t) => t.name === 'missed')) {
+      if (picked !== 'missed') r.reply = `${r.reply} > missed`;
+      r.decision = { kind: 'do', tool: 'missed' };
+      lookedBack = true;
+    } else if (back === 'forget' && now.some((t) => t.name === 'app_setting')) {
+      r.decision = { kind: 'do', tool: 'app_setting' };
+      r.reply = `${r.reply} > app_setting`;
+      lookedBack = true;
+    } else if (back === 'told' && picked && picked !== 'missed') {
+      lookedBack = true;
+    }
+  }
   // A tool or a lookup runs only when the message asks the phone for it: a problem told, or advice
   // asked, with no request for that (an unasked reminder, a place lookup, directions) is answered
   // in words. The model judges it (askedForPick), never the words. Not for a card, nor with a
@@ -913,6 +963,7 @@ export async function decideRequest(
   // (blind round 14 Dec, f-014: requests in several parts took about 36 s on the runner).
   if (
     !settled &&
+    !lookedBack &&
     !toldAsks &&
     !r.several &&
     !opts.part &&
@@ -950,19 +1001,29 @@ export async function decideRequest(
       // (what Sidekick can't do, and where it is done), never a card for something else.
       const first = r.decision;
       const firstName = first.kind === 'do' ? first.tool : 'lookup';
-      const again = await sortWith(follow ? opts.previous : undefined, undefined, firstName).catch(
-        () => null,
-      );
+      // One tool does what this one cannot (ToolSpec.limits.instead): it is the pick, with no
+      // second sort.
+      const instead = DECIDE_TOOLS.find((t) => t.name === firstName)?.limits?.instead;
+      const again = await (instead && now.some((t) => t.name === instead)
+        ? Promise.resolve({ decision: { kind: 'do', tool: instead } as Decision, reply: instead, several: false }) // prettier-ignore
+        : sortWith(follow ? opts.previous : undefined, undefined, firstName).catch(() => null));
       const next = again?.decision;
       const other =
         !!next &&
         !again.several &&
         (next.kind === 'lookup' || (next.kind === 'do' && next.tool !== firstName));
-      const fits = other
-        ? await askedForPick(question, next, follow ? opts.previous : undefined, false, side).catch(
-            () => null,
-          )
-        : null;
+      const fits =
+        instead && other
+          ? true
+          : other
+            ? await askedForPick(
+                question,
+                next,
+                follow ? opts.previous : undefined,
+                false,
+                side,
+              ).catch(() => null)
+            : null;
       if (other && (fits === true || fits === null)) {
         r.decision = next;
         r.reply = `${r.reply} > cannot > ${again.reply}`;
