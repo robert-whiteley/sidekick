@@ -1170,7 +1170,12 @@ export async function decideRequest(
     // (multi bench, 21 Dec: 26/53 against 45/53). Two judges agree here, the look only after the
     // narrow question said nothing is to be done, so a message of commands costs one short pass.
     const whole = !follow && !isLongInput(question) ? await toldOnly() : null;
-    if (whole) {
+    // One of several things asked for may be a private person's home: answered as one, a sum asked
+    // with it took the look's eye off it (read as practical help), and the answer looked the home
+    // up (homes bench, 22 Dec). Then the message is split, and each part is read alone.
+    const homeIn = whole === 'advice' && (await privateOnce()) === true;
+    if (homeIn) toldAsks = true;
+    else if (whole) {
       r.several = false;
       r.decision = { kind: 'answer', care: whole };
       r.reply = `${r.reply} > one: ${whole}`;
@@ -1179,7 +1184,8 @@ export async function decideRequest(
     // (below). That check is there for a problem told with no request in it, which the narrow
     // question has just ruled out; it was one more pass or several before every split (decide
     // bench, 21 Dec: 2.7 passes a case against 2.35 before the narrow question).
-    toldAsks = whole === null && !follow && !isLongInput(question) && (await toldOnce()) === false;
+    toldAsks ||=
+      whole === null && !follow && !isLongInput(question) && (await toldOnce()) === false;
   }
   if (
     !toldAsks &&
@@ -1214,9 +1220,7 @@ export async function decideRequest(
       if (said === true || said === 'cannot') break;
     }
     if (named.length && unread === named.length) asked = null;
-    // One of several things asked for may be a private person's home: answered as one, a sum asked
-    // with it took the look's eye off it, and the answer looked it up (homes bench, 22 Dec). Then
-    // the message is split as before, and each part is read alone.
+    // Not when a private person's home is one of them (above).
     if (asked === false && (await privateOnce()) !== true) {
       r.several = false;
       r.decision = { kind: 'answer' };

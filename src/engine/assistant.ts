@@ -2630,7 +2630,7 @@ async function answerRequest(
       }
       // Several things that could not be taken apart: no part of it was read alone, so the whole is
       // read for a private person's home before anything runs for it.
-      if (several && !wasRead) {
+      if (several) {
         wasRead = true;
         if ((await privateHome(question, declinedLately()).catch(() => null)) === true)
           return declineHome(follow);
