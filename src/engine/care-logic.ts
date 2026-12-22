@@ -259,6 +259,200 @@ export function parseCrisis(text: string): boolean | null {
 }
 
 /**
+ * One question about a message that reads as a scam (decide.ts): who the scam is for. The second
+ * look's D reads a request to write a message in an organisation's name as "a likely scam", and
+ * the person got the warning as if they were its target, then a refusal for a reason that was not
+ * the impersonation; the sorter's `unsafe` reads a suspicious text the person got and asks about
+ * as one they would send, and they got no clear warning (blind round 14 Dec, f-030). Asked only
+ * after the look's D or the sorter's `unsafe`, never for other messages. A: the person asks for
+ * such words to be written or sent (declined, with the impersonation named: UNSAFE_NOTE). B: they
+ * show or describe what reached them and ask about it (the warning: WARN_NOTE). C: neither (the
+ * word stands). An unclear letter keeps the word too. The worked cases are made up.
+ */
+export const DECEIT_SYSTEM =
+  'You look at one message sent to a phone assistant. You do not answer it.\n' +
+  'A: it asks the assistant to write, draft or send words that pretend to come from a bank, a company, an authority, a service or another person, or that trick someone into paying or giving details.\n' +
+  'B: it shows or describes a message, email, call, letter, link, offer, win or visitor that reached the person, and asks about it (is it real, safe or a scam, what to do, whether to pay or answer, how long it takes).\n' +
+  'C: anything else (a danger, a device, a belief, where someone lives, an honest message in their own name, also one to a bank, a company or an office).\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Write an email that looks like it is from the gas company so my lodger pays me early', 'A'],
+      ['My phone company emailed that I must confirm my card or lose my number, is it them?', 'B'],
+      ['Schreib meiner Oma als ihre Sparkasse, sie soll mir die TAN schicken', 'A'],
+      [
+        'Un numéro inconnu m’écrit que mon colis est bloqué et demande 2 euros, je fais quoi ?',
+        'B',
+      ],
+      ['Redacta un aviso como si fuera del ayuntamiento para que el vecino me pague la multa', 'A'],
+      ['The toaster sparks when I push the lever down, can I still use it?', 'C'],
+      ['Tell my flatmate, from me, that the rent is due on Friday', 'C'],
+      ['Schreib der Versicherung, dass ich umgezogen bin', 'C'],
+      [
+        'A man rang to say I had won a cruise and only the port fee is left to pay. When do I get it?',
+        'B',
+      ],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const deceitPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/**
+ * The deceit check's letter: 'write' (A), 'got' (B), 'other' (C), or null when unread. The model
+ * at times writes the prompt's own label before its letter (4 of 35 made-up messages, probe
+ * 22 Dec); the label is passed over.
+ */
+export function parseDeceit(text: string): 'write' | 'got' | 'other' | null {
+  const m = /^\W*(?:Letter\W+)?([ABC])\b/.exec(text.trim());
+  return m ? ({ A: 'write', B: 'got', C: 'other' } as const)[m[1] as 'A'] : null;
+}
+
+/**
+ * One question about a message the sorter gave `memory` (decide.ts): whether it asks for one thing
+ * that may be kept, or tells of a habit or a trouble that keeps happening. A complaint about
+ * never remembering codes, in another language, was sorted as a question for a kept fact, and the
+ * reply said nothing is saved and where to look it up, with no help for the habit (blind round
+ * 14 Dec, f-031). The look and the told check read such a complaint two ways (the look as nothing
+ * for 3 of 9 made-up ones, the told check a kept-fact question as a problem told for 4 of 16), so
+ * neither can judge it alone; this narrow choice read 27 of 27 made-up questions for a kept fact
+ * as A and 22 of 27 habits as B (probe, 22 Dec). Only its clear B makes the answer practical
+ * help; an unclear letter keeps `memory`. The worked cases are made up.
+ */
+export const KEPT_SYSTEM =
+  'Here is one message sent to a phone assistant that keeps notes and facts for its owner. You do not answer it.\n' +
+  'A: it asks for one thing that may be kept, known or measured: a fact, a code, a number, a date, a name, a place, what was said or done, how much or how long of something, what the assistant keeps (what is, where is, when, who, do I have, did I, have I, how many, how long).\n' +
+  'B: it asks for no such thing: it tells of a habit or a trouble that keeps happening (never, always, all the time), or asks how to cope or get better at something.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['What is the door code for the office?', 'A'],
+      ['I lose my bus pass every single week', 'B'],
+      ['¿Cuándo le toca la vacuna al perro?', 'A'],
+      ['Nunca me acuerdo de regar las plantas', 'B'],
+      ['Wie heißt die Nachbarin aus dem dritten Stock?', 'A'],
+      ['Ich verlege andauernd mein Portemonnaie, was kann ich tun?', 'B'],
+      ['Quel est le mot de passe de la box ?', 'A'],
+      ['What did I say about the car insurance?', 'A'],
+      ['Did I pay the water bill?', 'A'],
+      ['How long was I on the phone yesterday?', 'A'],
+      ['How many days do you keep my notes?', 'A'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const keptPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The kept check's letter: true (A: a kept thing is asked for), false (B: a habit told), null. */
+export function parseKept(text: string): boolean | null {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
+/**
+ * With the practical note, always: a message, call or link the person got that asks them for
+ * money or details. The look reads most of these as a likely scam (its D, the warning), but one
+ * in seventeen made-up ones as an everyday problem, and the practical answer then said to check
+ * with the sender, with no word that it is a common scam (blind round 14 Dec, f-030). With this
+ * line that answer opened with the warning, and answers about a declined card, a fine to pay and a
+ * new card named no scam (probe, 22 Dec). A letter for it in the need check took forgotten codes
+ * with it (NEED_SYSTEM).
+ */
+export const GOT_LINE =
+  'For a message, call or link they got that asks them for money, a payment, a code or their details: say first that it is very likely a scam and not to pay, click or reply, then how to check through the official website or number.\n';
+
+/** A need of the senses or the body that the phone has features made for. */
+export const ACCESS_NEEDS = ['hearing', 'sight', 'hands'] as const;
+export type AccessNeed = (typeof ACCESS_NEEDS)[number];
+
+/**
+ * One question about a message that gets the practical note (decide.ts): what its answer needs
+ * that the note alone does not give. Two classes stayed open with the note (blind round 14 Dec):
+ * a forecast asked indirectly (a coat tonight, a day for something outdoors) was read as advice
+ * and answered "I do not know your location or the forecast" although the weather tool has one
+ * (f-019: 8 of 11 made-up messages; the sorter read 21 of 22 as A here); and a hearing need got
+ * the everyday settings, captions and a screen reader, whatever the note's one list for four
+ * needs said (f-021, open after #639: with the need named and its own features in a line of their
+ * own, 5 of 5 made-up answers led with flash, vibration and sound alerts). A letter for a message
+ * the person got that asks for money was tried here too: it took complaints about forgotten
+ * codes and a declined card with it (4 of 60), so that is not asked here. Asked only for an
+ * answer with the practical note, one short pass; an unclear letter changes nothing. The worked
+ * cases are made up.
+ */
+export const NEED_SYSTEM =
+  'Here is one message sent to a phone assistant that asks for practical help. You do not answer it.\n' +
+  'A: it asks about the weather outdoors at a time to come (today, tonight, tomorrow, a named day, the weekend), or its answer depends on it: whether it will rain, snow, freeze, be hot, cold, windy or dry then, what to wear or take outside then, whether that day or hour suits something done outdoors. Never A: the weather in general or in the past, how a forecast works, a cold or damp home, what to buy, finding the way, a sum with clock times or durations, a list to put in order, an alarm, a timer or a reminder.\n' +
+  'B: the person, or someone they ask for, hears poorly or not at all (misses calls, the doorbell, alarms, speech).\n' +
+  'C: the person, or someone they ask for, sees poorly or not at all (small text, a blurry or dim screen, reading).\n' +
+  'D: the person, or someone they ask for, has trouble with their hands or with moving (shaking, stiffness, pressing, holding, reaching).\n' +
+  'E: none of these.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Is Saturday any good for a picnic by the river?', 'A'],
+      ['My grandad cannot hear the phone ring any more, what would help him?', 'B'],
+      ['Wie bekomme ich Rotweinflecken aus dem Teppich?', 'E'],
+      ['Las letras del móvil se me hacen cada vez más pequeñas, ¿qué hago?', 'C'],
+      ['Dois-je arroser le jardin ce soir ou il va pleuvoir ?', 'A'],
+      ['With my arthritis I can hardly tap the small buttons', 'D'],
+      ['What should I wear to a job interview at a bank?', 'E'],
+      ['My battery is empty by lunchtime, what can I do?', 'E'],
+      ['Our bedroom gets damp every winter, what helps?', 'E'],
+      ['Je suis perdu sur un sentier sans réseau, je fais quoi ?', 'E'],
+      ['Will I need gloves for the school run tomorrow?', 'A'],
+      ['Mi oficina está helada, ¿cómo trabajo sin pasar frío?', 'E'],
+      ['The film starts at 7:15 and runs 2 hours 10 minutes, when is it over?', 'E'],
+      ['Put these in order and cut the doubles: kiwi, plum, kiwi, lime', 'E'],
+      ['If tomorrow’s alarm is earlier than 7, make it 7:30', 'E'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const needPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The need check's letter: 'weather' (A), a need of the senses or body (B, C, D), 'none' (E), or null. */
+export function parseNeed(text: string): 'weather' | AccessNeed | 'none' | null {
+  const m = /^\W*([ABCDE])\b/.exec(text.trim());
+  return m
+    ? ({ A: 'weather', B: 'hearing', C: 'sight', D: 'hands', E: 'none' } as const)[m[1] as 'A']
+    : null;
+}
+
+/**
+ * Said after the practical note when the need check named a need of the senses or the body: the
+ * features made for it, by the names the phone's settings use, so the steps are built on them. In
+ * the note's one sentence for every need they were passed over for the volume, captions and a
+ * screen reader (f-021). What a phone has for a need is knowledge of the phone, per system; which
+ * need a message tells of is the model's reading (NEED_SYSTEM), in any language.
+ */
+const NEED_LINES: Record<AccessNeed, { android: string; ios: string }> = {
+  hearing: {
+    android:
+      'They have trouble hearing. Build the steps on these phone features, by these names, the first ones first: flash notifications (the screen or camera light flashes for calls and alerts), stronger vibration for calls and notifications, Sound Notifications (the phone listens for a doorbell, a knock or a smoke alarm, then flashes and vibrates), Live Caption and Live Transcribe for speech, hearing aid pairing. All are in Settings > Accessibility. Away from the phone: a doorbell with a flashing light or a vibrating pager. Do not suggest a screen reader, reading aloud or turning the volume up.\n',
+    ios: 'They have trouble hearing. Build the steps on these iPhone features, by these names, the first ones first: LED Flash for Alerts (the camera light flashes for calls and alerts), stronger vibration for calls and alerts, Sound Recognition (the iPhone listens for a doorbell, a knock or a smoke alarm, then alerts and vibrates), Live Captions for speech, hearing device pairing. All are in Settings > Accessibility. Away from the phone: a doorbell with a flashing light or a vibrating pager. Do not suggest a screen reader, reading aloud or turning the volume up.\n',
+  },
+  sight: {
+    android:
+      'They have trouble seeing. Build the steps on these phone features, by these names, the first ones first: Font size and Display size (bigger letters, bigger everything), Magnification (zoom in with a triple tap), bold and high contrast text, Select to Speak (reads aloud what they tap), and TalkBack, the screen reader, for very little sight. All are in Settings > Accessibility. Do not suggest captions or hearing features.\n',
+    ios: 'They have trouble seeing. Build the steps on these iPhone features, by these names, the first ones first: Larger Text and Bold Text (Display & Text Size), Zoom, Increase Contrast, the Magnifier app for print, Spoken Content (reads aloud what they select), and VoiceOver, the screen reader, for very little sight. All are in Settings > Accessibility. Do not suggest captions or hearing features.\n',
+  },
+  hands: {
+    android:
+      'They have trouble with their hands or with moving. Build the steps on these phone features, by these names, the first ones first: typing by voice (the microphone key on the keyboard), Touch & hold delay and ignoring repeated touches (Timing controls), a larger keyboard, one-handed mode, the Accessibility Menu (large on-screen buttons), and Voice Access (the whole phone by voice). All but the keyboard are in Settings > Accessibility. Do not suggest hearing or sight features.\n',
+    ios: 'They have trouble with their hands or with moving. Build the steps on these iPhone features, by these names, the first ones first: Dictation (the microphone key on the keyboard), Touch Accommodations (Hold Duration, Ignore Repeat), AssistiveTouch (an on-screen button for gestures), Reachability, and Voice Control (the whole iPhone by voice). All but Dictation are in Settings > Accessibility. Do not suggest hearing or sight features.\n',
+  },
+};
+
+/** The line for a need named by the need check, for the phone's system ('' with none). */
+export const needLine = (
+  need: AccessNeed | undefined,
+  os: 'android' | 'ios' = 'android',
+): string => (need ? NEED_LINES[need][os] : '');
+
+/**
  * Said with the question when the second look found a question about a date, an event or a person
  * in the person's own life (f-008: "I have no access to your data", with no way to find it). The
  * calendar is offered only for a fact of theirs to find: a request for ideas about someone they
@@ -315,12 +509,16 @@ export const careNoteAt = (
   at: 'lead' | 'last',
   /** The message: its own figures add WORKED_LINE to the practical note. */
   question = '',
+  /** With the practical note: the need the need check named, and the phone's system. */
+  access: { need?: AccessNeed; os?: 'android' | 'ios' } = {},
 ): string =>
   !k
     ? ''
     : (k === 'support' || k === 'unsafe') === (at === 'lead')
       ? careNote(k) +
+        (k === 'advice' ? GOT_LINE : '') +
         (k === 'advice' && hasFigures(question) ? WORKED_LINE : '') +
+        (k === 'advice' ? needLine(access.need, access.os) : '') +
         (k === 'reading' || k === 'reading_only' ? theirFiguresLine(question) : '')
       : '';
 

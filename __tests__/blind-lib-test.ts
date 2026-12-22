@@ -1,4 +1,4 @@
-import { joinParts, roundClock, simulatedReply } from '../bench/llm/blind-lib';
+import { joinParts, roundClock, simulatedReply, standInParked } from '../bench/llm/blind-lib';
 
 const FALLBACK = new Date(2026, 10, 28, 10, 0);
 
@@ -17,6 +17,17 @@ describe('the blind runner (bench/llm/blind.ts)', () => {
     const said = simulatedReply('alarm');
     expect(said).toMatch(/^\(simulated: alarm /);
     expect(said).not.toMatch(/^Done\.?$/);
+  });
+});
+
+describe('where the car is, on the runner’s fresh phone', () => {
+  test('nothing was told or marked: the rows the app answers from, for that question only', () => {
+    expect(standInParked('location', { question: 'parked' })).toMatch(
+      /^Where my car is: nothing on this phone says\./,
+    );
+    expect(standInParked('location', { question: 'now' })).toBeNull();
+    expect(standInParked('navigate', { question: 'parked' })).toBeNull();
+    expect(standInParked('location', undefined)).toBeNull();
   });
 });
 

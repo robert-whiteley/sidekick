@@ -26,6 +26,7 @@ import {
   longInputLine,
   REGULAR_SYSTEM,
   regularPrompt,
+  LIST_REMINDER_ITEMS,
   SUMMARY_ITEMS,
   withoutRegular,
 } from '@/engine/long-input';
@@ -319,14 +320,16 @@ describe('the reminders of a list are proposed, not only offered (f-013)', () =>
       expect(await withoutRegular(full, list, async () => 'A', NOW)).toBe(full);
     });
 
-    it('holds five things at most, and asks about no line after the fifth kept', async () => {
+    it('holds a week’s worth of things at most, and asks about no line after the last kept', async () => {
+      const things = ['roofer', 'dentist', 'parcel', 'haircut', 'recital', 'tyres', 'vet'];
+      const more = [...things, 'optician', 'notary', 'florist'];
       const long =
-        'Busy.\n' +
-        [1, 2, 3, 4, 5, 6, 7].map((n) => `${n}. Thursday at ${n}: visit ${n}`).join('\n');
+        'Busy.\n' + more.map((t, n) => `${n + 1}. Thursday at ${n + 1}: ${t}`).join('\n');
       const m = says([]);
       const out = await withoutRegular(long, list, m.ask, NOW);
-      expect(out.split('\n')).toHaveLength(1 + SUMMARY_ITEMS);
-      expect(m.asked).toHaveLength(SUMMARY_ITEMS);
+      expect(LIST_REMINDER_ITEMS).toBeGreaterThan(SUMMARY_ITEMS);
+      expect(out.split('\n')).toHaveLength(1 + LIST_REMINDER_ITEMS);
+      expect(m.asked).toHaveLength(LIST_REMINDER_ITEMS);
     });
 
     it('asks nothing for a message that is no list with days, or an answer with no list', async () => {

@@ -3,6 +3,7 @@
  * don't touch the phone. Pure functions; tested.
  */
 
+import { withoutCode } from './code-shape';
 import { type FileType, fileType } from '@/files/kinds';
 
 /** Moment kinds made by data sources; "delete by source" deletes one kind. */
@@ -322,7 +323,7 @@ const SKIP_CATEGORIES = new Set([
   'location_sharing',
 ]);
 
-/** Looks like a one-time code: never keep those. */
+/** Looks like a one-time code: never keep those. English words; any language by shape below. */
 const ONE_TIME_CODE = /\b(code|otp|passcode|verification|verify|2fa|one[- ]time)\b/i;
 
 /** The memory text for a notification, or null to skip it. */
@@ -335,7 +336,9 @@ export function notificationText(e: NotificationEntry, ownPackage?: string): str
   if (ONE_TIME_CODE.test(`${title} ${body}`) && /\d{4,}/.test(`${title} ${body}`)) return null;
   const app = (e.app ?? '').trim() || e.pkg;
   const content = title && body && !body.startsWith(title) ? `${title}: ${body}` : body || title;
-  return `Notification from ${app}: ${content.slice(0, 1000)}`;
+  // In any language: a short text with one group of digits shaped like a code is kept without
+  // that group (code-shape.ts). The English words above still drop such a notification whole.
+  return `Notification from ${app}: ${withoutCode(content).slice(0, 1000)}`;
 }
 
 /** The same notification re-posted (updates, re-alerts) is kept once. */
