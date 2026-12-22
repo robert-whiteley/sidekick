@@ -12,7 +12,7 @@ import {
   type Situation,
 } from '@/engine/situation-logic';
 
-const mock = { sorter: 'timer', letter: 'Z', full: 0 };
+const mock = { sorter: 'timer', letter: 'other', full: 0 };
 const mockSeen: { system: string; prompt: string }[] = [];
 jest.mock('@/engine/llm', () => ({
   askLlm: async (prompt: string, _i: unknown, _t: unknown, o?: { system?: string }) => {
@@ -44,19 +44,19 @@ const ALL: Opts = {
   smartHome: true,
   device: { reading: true, voices: true, captions: 'Context: live captions.\n' },
 };
-const LETTERS: Record<keyof typeof STATES, string> = {
-  mailbox: 'M',
-  reading: 'R',
-  name_voice: 'V',
-  draft: 'D',
-  captions: 'H',
+const WORDS: Record<keyof typeof STATES, string> = {
+  mailbox: 'email',
+  reading: 'reading',
+  name_voice: 'voice',
+  draft: 'draft',
+  captions: 'captions',
 };
 const checks = () => mockSeen.filter((s) => s.system === SITUATION_SYSTEM);
 const sorts = () => mockSeen.filter((s) => s.system.startsWith('You sort requests'));
 
 beforeEach(() => {
   mockSeen.length = 0;
-  Object.assign(mock, { sorter: 'answer', letter: 'Z' });
+  Object.assign(mock, { sorter: 'answer', letter: 'other' });
 });
 
 test('the sorter reads the bare request whatever is going on', async () => {
@@ -72,16 +72,16 @@ test('the sorter reads the bare request whatever is going on', async () => {
 test.each(Object.keys(STATES) as (keyof typeof STATES)[])(
   'a message about %s goes there, and any other keeps its pick',
   async (s) => {
-    mock.letter = LETTERS[s];
+    mock.letter = WORDS[s];
     const yes = await decideRequest('x', STATES[s]);
     expect(yes.decision).toMatchObject(
       s === 'captions' ? { kind: 'answer', memory: true } : { kind: 'do', tool: s },
     );
-    for (const letter of ['Z', '', 'Maybe', s === 'draft' ? 'M' : 'D']) {
+    for (const letter of ['other', '', 'Maybe', s === 'draft' ? 'email' : 'draft']) {
       mock.letter = letter;
-      mock.sorter = 'missed';
+      mock.sorter = s === 'captions' ? 'recap' : 'missed';
       const no = await decideRequest('x', STATES[s]);
-      expect(no.decision).toMatchObject({ kind: 'do', tool: 'missed' });
+      expect(no.decision).toMatchObject({ kind: 'do', tool: mock.sorter });
     }
   },
 );
@@ -93,7 +93,7 @@ test('the things from a while ago are told to the sorter only for a message that
   expect(sorts()[0].prompt).not.toContain('photo found');
   expect(checks()[0].prompt).toContain('photo found');
   mockSeen.length = 0;
-  mock.letter = 'T';
+  mock.letter = 'earlier';
   await decideRequest('x', { recent });
   expect(sorts()).toHaveLength(2);
   expect(sorts()[1].prompt).toContain('photo found');
@@ -123,7 +123,7 @@ test('a mailbox, connected for good, costs nothing after a pick that has no part
 
 test('its yes is the check of the pick: no other one is asked', async () => {
   mock.sorter = 'missed';
-  mock.letter = 'M';
+  mock.letter = 'email';
   await decideRequest('x', STATES.mailbox);
   expect(mockSeen).toHaveLength(2);
 });
@@ -137,11 +137,11 @@ test('a request that is not about the waiting draft is checked as if none waited
   expect(mockSeen).toHaveLength(without + 1);
 });
 
-test('only a letter that was offered counts', () => {
-  expect(parseSituation(' M.', ['mailbox', 'draft'])).toBe('mailbox');
-  expect(parseSituation('D', ['mailbox'])).toBeNull();
-  expect(parseSituation('Delete', ['draft'])).toBeNull();
-  expect(situationPrompt('q', ['reading'])).not.toContain('email');
+test('only a word that was offered counts', () => {
+  expect(parseSituation(' Email.', ['mailbox', 'draft'])).toBe('mailbox');
+  expect(parseSituation('draft', ['mailbox'])).toBeNull();
+  expect(parseSituation('drafting', ['draft'])).toBeNull();
+  expect(situationPrompt('q', ['reading'])).not.toContain('email:');
   // Its prompt is read in ahead, never in front of an answer (llm.ts setKeptPromptsSource).
   expect(CHECK_PROMPTS).toContain(SITUATION_SYSTEM);
 });

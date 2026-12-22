@@ -341,6 +341,10 @@ describe('the owner’s sequence: ask, stop the feed, correct with a hint', () =
     mockRunTool.mockResolvedValue({ kind: 'answer', look: true });
     await answer(hint, null, () => {});
     expect(lastImage()).toMatch(/recent-view\/feed-/);
+    // Said to be what was there: "What was in front of me?" got "No. I cannot determine what was in
+    // front of you based on the image alone" from the right picture (Pixel 5, 22 Dec).
+    expect(lastPrompt()).toContain('It is what was in front of me then');
+    expect(lastPrompt()).not.toContain('begin with Yes or No');
   });
 
   it('a feed older than its last seconds is not what it looks at', async () => {

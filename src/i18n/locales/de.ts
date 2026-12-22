@@ -1780,6 +1780,16 @@ const table: Record<string, string> = {
   'Pictures in answers': 'Bilder in Antworten',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     'Zeigt das Bild des Wikipedia-Artikels, den eine Antwort genutzt hat, mit Urheber und Lizenz (Online-Suche an; aus spart Daten).',
+  'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.':
+    'Die Live-Kamera ist aus, daher kann ich gerade nichts sehen. Tippe auf die Kamerataste, um ein Foto zu machen, oder schalte oben rechts unter „Kontext“ die Option „Sehen“ ein und frag dann noch einmal.',
+  'Switch Seeing on in Context (top right) to turn the camera on.':
+    'Schalte oben rechts unter „Kontext“ die Option „Sehen“ ein, um die Kamera einzuschalten.',
+  'Switch Seeing on in Context (top right) so I can see.':
+    'Schalte oben rechts unter „Kontext“ die Option „Sehen“ ein, damit ich etwas sehen kann.',
+  'On iPhone the live camera works while Sidekick is open: switch Seeing on in Context (top right), then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded while it is closed and there is no video; what the camera saw while open is kept as pictures in your memory (not while Off the record). A photo you take is kept if Remember photos is on.':
+    'Auf dem iPhone funktioniert die Live-Kamera, solange Sidekick geöffnet ist: Schalte oben rechts unter „Kontext“ die Option „Sehen“ ein und frag dann, was sie sieht, oder lass sie auf etwas achten. iPhone-Apps können nicht im Hintergrund filmen, daher wird nichts aufgenommen, solange die App geschlossen ist, und es gibt kein Video; was die Kamera bei geöffneter App gesehen hat, bleibt als Bilder in deinem Gedächtnis (nicht bei „Vertraulich“). Ein Foto, das du machst, wird behalten, wenn „Fotos merken“ eingeschaltet ist.',
+  'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
+    'Dieses iPhone hat zu wenig Speicher, um mit der Kamera auf etwas zu achten, während ich antworte. Frag stattdessen, was ich sehe, mit eingeschaltetem „Sehen“ unter „Kontext“.',
 };
 
 export default table;

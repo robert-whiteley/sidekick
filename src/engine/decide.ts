@@ -518,6 +518,7 @@ export const CARD_READS: ReadonlySet<string> = new Set(
  * the message is in.
  */
 const SAID_ADVICE = 'advice';
+const saysAdvice = (reply: string) => new RegExp(`^\\W*${SAID_ADVICE}\\b`, 'i').test(reply);
 
 /**
  * Tools that make one dated thing from their arguments: a list of many items is not one. A routine
@@ -893,7 +894,8 @@ export async function decideRequest(
   /** The model's own yes to what the pick is about: it is not checked again below. */
   let about: Situation | null = null;
   const own = r.decision.kind === 'do' && there.some((s) => s === (r.decision as { tool: string }).tool); // prettier-ignore
-  if (!r.several && !own) {
+  // The sorter's own word that help with a problem is asked for (SAID_ADVICE) is about none of them.
+  if (!r.several && !own && !saysAdvice(r.reply)) {
     const ask = worthAsking(there, r.decision, follow);
     if (ask.length) {
       const with_ = {
@@ -949,10 +951,7 @@ export async function decideRequest(
   if (!r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
   // The sorter answered with the word "advice", which is none of its words (read as a plain
   // answer): its own reading that the message asks for help with a problem (below, after the look).
-  const saidAdvice =
-    !r.several &&
-    r.decision.kind === 'answer' &&
-    new RegExp(`^\\W*${SAID_ADVICE}\\b`, 'i').test(r.reply);
+  const saidAdvice = !r.several && r.decision.kind === 'answer' && saysAdvice(r.reply);
   // A heard line said to Sidekick that got a word for more than one thing: the name before the
   // request was sorted as a thing of its own ("Sidekick, what's the weather tomorrow?" came back
   // "answer, weather" and was answered without the weather; decide bench, 5 Dec). It is not

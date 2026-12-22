@@ -1778,6 +1778,16 @@ const table: Record<string, string> = {
   'Pictures in answers': 'Imágenes en las respuestas',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     'Muestra la imagen del artículo de Wikipedia que usó una respuesta, con su autor y licencia (búsqueda en línea activada; desactivado ahorra datos).',
+  'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.':
+    'La cámara en directo está apagada, así que ahora mismo no puedo ver nada. Toca el botón de la cámara para hacer una foto, o activa «Vista» en «Contexto» (arriba a la derecha), y vuelve a preguntar.',
+  'Switch Seeing on in Context (top right) to turn the camera on.':
+    'Activa «Vista» en «Contexto» (arriba a la derecha) para encender la cámara.',
+  'Switch Seeing on in Context (top right) so I can see.':
+    'Activa «Vista» en «Contexto» (arriba a la derecha) para que pueda ver.',
+  'On iPhone the live camera works while Sidekick is open: switch Seeing on in Context (top right), then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded while it is closed and there is no video; what the camera saw while open is kept as pictures in your memory (not while Off the record). A photo you take is kept if Remember photos is on.':
+    'En el iPhone, la cámara en directo funciona mientras Sidekick está abierto: activa «Vista» en «Contexto» (arriba a la derecha) y luego pregunta qué ve o pídele que esté atenta a algo. Las apps de iPhone no pueden grabar en segundo plano, así que no se graba nada mientras está cerrada y no hay vídeo; lo que la cámara vio con la app abierta se guarda como imágenes en tu memoria (no con «Confidencial»). Una foto que hagas se guarda si «Recordar fotos» está activado.',
+  'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
+    'Este iPhone tiene muy poca memoria para vigilar con la cámara mientras respondo. Pregunta qué veo, con «Vista» activado en «Contexto».',
 };
 
 export default table;

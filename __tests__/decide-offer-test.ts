@@ -324,11 +324,11 @@ test('the list of recent things goes with a reply to the last exchange, not a re
   await decideRequest('and Chile?', { previous, recent });
   expect(mockAsk.mock.calls[1][0]).toContain('Recent in this chat');
   // No exchange before it, so no reply pass: the check after the pick says whether the message
-  // points back to the list (T), and only then is it sorted with it.
+  // points back to the list, and only then is it sorted with it.
   mockAsk.mockClear();
   mockAsk
     .mockResolvedValueOnce({ text: 'answer' })
-    .mockResolvedValueOnce({ text: 'T' })
+    .mockResolvedValueOnce({ text: 'earlier' })
     .mockResolvedValueOnce({ text: 'translate' });
   await decideRequest('translate that', { recent });
   expect(mockAsk.mock.calls[0][0]).not.toContain('Recent in this chat');

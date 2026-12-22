@@ -107,10 +107,10 @@ export function noteAnswerPicture(
 /** The picture a follow-up looks at again and its prompt line; null when none is kept or off the record. */
 export function recentViewImage(
   offRecord = offTheRecord(),
-): { path: string; line: string; at: number } | null {
+): { path: string; line: string; at: number; feed: boolean } | null {
   if (offRecord) return null;
   const f = pickViewImage(current());
-  return f ? { path: f.path, line: viewLine(f), at: f.at } : null;
+  return f ? { path: f.path, line: viewLine(f), at: f.at, feed: f.role === 'feed' } : null;
 }
 
 /** Whether a follow-up has a picture to look at again (the sorter is told the camera's view is there). */

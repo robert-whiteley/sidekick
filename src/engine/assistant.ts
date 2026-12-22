@@ -3006,7 +3006,9 @@ async function answerRequest(
           ? IPHONE.takePhotoFirst
           : liveNow()
             ? 'The live camera has no picture yet. Try again in a moment.'
-            : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
+            : t(
+                'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.',
+              ),
       ),
       // iPhone: no live camera (ADR 0006): the chat opens its camera, the shutter sends the question.
       openCamera: (onIphone() && !liveNow()) || undefined,
@@ -3102,7 +3104,9 @@ async function answerRequest(
               ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
               : '')) +
     (other?.line ?? '') +
-    ((lookNow || photoNow) && image ? VIEW_ANSWER_LINE : '') +
+    // Not with the feed's last picture: its open questions ("what was in front of me?") got a "No."
+    // in front of a right answer (recent-view-logic.ts viewLine).
+    ((lookNow || photoNow) && image && !kept?.feed ? VIEW_ANSWER_LINE : '') +
     (image ? PHOTO_CLUES_LINE : '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.

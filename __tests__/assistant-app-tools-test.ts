@@ -408,7 +408,9 @@ describe('the live camera now (look)', () => {
     mockLive = false;
     mockFrames = ['/frames/old.jpg'].slice(1);
     const r = await answer('What am I looking at right now?', null, () => {});
-    expect(r.text).toMatch(/live camera is off.*Tap the camera button/);
+    expect(r.text).toMatch(
+      /live camera is off.*Tap the camera button.*switch Seeing on in Context/,
+    );
     expect(mockAskLlm).not.toHaveBeenCalled();
   });
 

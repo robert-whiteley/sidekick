@@ -75,9 +75,15 @@ const hhmm = (at: number) => {
   return `${two(d.getHours())}:${two(d.getMinutes())}`;
 };
 
-/** The prompt line for the picture a follow-up looks at again. */
+/**
+ * The prompt line for the picture a follow-up looks at again. The feed's last picture is said to be
+ * what was in front of the person: called only "the camera's last view", it was read as no evidence
+ * of that, and "What was in front of me?" just after the camera was off got "I cannot determine what
+ * was in front of you based on the image alone" (Pixel 5, 22 Dec; the same here with a made-up
+ * room, in three languages).
+ */
 export function viewLine(f: ViewFrame): string {
-  return `The attached image is the camera's last view, from ${hhmm(f.at)}${
-    f.role === 'answer' ? ', the one you answered about before' : ''
-  }. Look at it again with what I say now.\n`;
+  return f.role === 'answer'
+    ? `The attached image is the camera's last view, from ${hhmm(f.at)}, the one you answered about before. Look at it again with what I say now.\n`
+    : `The attached image is what the live camera saw at ${hhmm(f.at)}, just before it was switched off. It is what was in front of me then: answer from it, whether I ask what is or what was there.\n`;
 }

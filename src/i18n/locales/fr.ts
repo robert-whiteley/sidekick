@@ -1794,6 +1794,16 @@ const table: Record<string, string> = {
   'Pictures in answers': 'Images dans les réponses',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     'Affiche l’image de l’article Wikipédia utilisé par une réponse, avec son auteur et sa licence (recherche en ligne activée ; désactivé, économise les données).',
+  'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.':
+    'La caméra en direct est désactivée, donc je ne vois rien pour l’instant. Touchez le bouton de l’appareil photo pour prendre une photo, ou activez « Vue » dans « Contexte » (en haut à droite), puis reposez votre question.',
+  'Switch Seeing on in Context (top right) to turn the camera on.':
+    'Activez « Vue » dans « Contexte » (en haut à droite) pour allumer la caméra.',
+  'Switch Seeing on in Context (top right) so I can see.':
+    'Activez « Vue » dans « Contexte » (en haut à droite) pour que je puisse voir.',
+  'On iPhone the live camera works while Sidekick is open: switch Seeing on in Context (top right), then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded while it is closed and there is no video; what the camera saw while open is kept as pictures in your memory (not while Off the record). A photo you take is kept if Remember photos is on.':
+    'Sur iPhone, la caméra en direct fonctionne tant que Sidekick est ouvert : activez « Vue » dans « Contexte » (en haut à droite), puis demandez ce qu’elle voit ou demandez-lui de guetter quelque chose. Les apps iPhone ne peuvent pas filmer en arrière-plan : rien n’est enregistré quand l’app est fermée et il n’y a pas de vidéo ; ce que la caméra a vu pendant que l’app était ouverte est conservé sous forme d’images dans votre mémoire (pas avec « Confidentiel »). Une photo que vous prenez est conservée si « Mémoriser les photos » est activé.',
+  'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
+    'Cet iPhone a trop peu de mémoire pour guetter avec la caméra pendant que je réponds. Demandez plutôt ce que je vois, avec « Vue » activé dans « Contexte ».',
 };
 
 export default table;
