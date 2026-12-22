@@ -13,7 +13,7 @@
 ROWS_PY="$HERE/emu-rows/rows.py"
 CLOCK_PKGS='com.google.android.deskclock com.android.deskclock'
 # The lines of the app's log that say what was decided and done.
-ROWS_LOG='\[(decide|ask|card|care|gate|lookup|web|research|places|picture|calendar|task|agent|multi|routines|reminder|save-as|look|view|memory|long|recap|entry|call|source|packs)\]|SidekickCall|not said'
+ROWS_LOG='\[(hw|latency|receipts|outbox|net|erase|export|decide|ask|card|care|gate|lookup|web|research|places|picture|calendar|task|agent|multi|routines|reminder|save-as|look|view|memory|long|recap|entry|call|source|packs)\]|SidekickCall|not said'
 
 rows_fresh() { # a new chat, asked for as a person does and confirmed on its card
   local n end
@@ -93,6 +93,25 @@ rows_step() {
     link:*) A shell "am start -a android.intent.action.VIEW -d '${s#link:}'" >/dev/null; sleep 5 ;;
     tap:*) wait_for "${s#tap:}" 30 && sleep 1 && tap "${s#tap:}" ;;
     home) home >/dev/null ;;
+    key:*) A shell input keyevent "KEYCODE_${s#key:}"; sleep 2 ;;
+    type:*) type_text "${s#type:}"; sleep 1; keyboard_down ;;
+    pick_folder) # the system folder picker, as flow_backup goes through it
+      wait_for '(?-i:USE THIS FOLDER|Use this folder)' 60 || return 1
+      tap '^Documents$'
+      sleep 3
+      tap '(?-i:USE THIS FOLDER|Use this folder)'
+      sleep 2
+      has '^(Allow|ALLOW)$' && tap '^(Allow|ALLOW)$'
+      sleep 10
+      ;;
+    pin_on) A shell locksettings set-pin 4321; sleep 2 ;;
+    pin_off) A shell locksettings clear --old 4321; sleep 2 ;;
+    pin) # the phone's own PIN prompt, which no app can read
+      sleep 3
+      A shell input text 4321
+      A shell input keyevent KEYCODE_ENTER
+      sleep 4
+      ;;
     sleep:*) sleep "${s#sleep:}" ;;
     calls:*) # calls:<number>: rings the phone for eight seconds
       A emu gsm call "${s#calls:}" >/dev/null
@@ -158,7 +177,7 @@ for block in re.split(r"\n\s+NotificationRecord\(", head)[1:]:
       home >/dev/null
       ;;
     ringer) A shell dumpsys audio | tr -d '\r' | grep -m1 -i 'ringer mode' ;;
-    files) A shell ls /sdcard/Download | tr -d '\r' ;;
+    files) A shell ls /sdcard/Download /sdcard/Documents | tr -d '\r' ;;
     *) h2h_read "$1" ;;
   esac
 }
@@ -179,22 +198,29 @@ rows_capture() {
   return 0
 }
 rows_case() {
-  local dir=$1 id=$2 fresh=$3 pre=$4 taps=$5 wait=$6 readers=$7 q=$8 ok=1 s n l0 end r t
+  local dir=$1 id=$2 fresh=$3 pre=$4 taps=$5 wait=$6 readers=$7 q=$8 ok=1 s n l0 m0 end r t
   local -a st=() rs=()
   note "row $id: $q"
   : >"$dir/$id.meta"
+  # <+N> in a question is the clock time N minutes from now, on the phone.
+  while [[ $q =~ \<\+([0-9]+)\> ]]; do
+    s=$(A shell "date -d @\$((\$(date +%s) + ${BASH_REMATCH[1]} * 60)) +%H:%M" | tr -d '\r')
+    q=${q/"${BASH_REMATCH[0]}"/$s}
+  done
+  echo "asked=$q" >>"$dir/$id.meta"
   rows_dismiss
   [ "$pre" = - ] || IFS=';' read -r -a st <<<"$pre"
   [ "$fresh" = 1 ] && { rows_fresh || ok=0; }
   # With nothing to ask, the steps themselves are what is watched.
   l0=$(wc -l <"$LOGS/app.log")
+  m0=$(wc -l <"$ROWS_NATIVE")
   for s in "${st[@]}"; do
     rows_step "$s" >"$dir/$id.step" 2>&1 || { ok=0; echo "step=$s" >>"$dir/$id.meta"; note "row $id: step $s failed: $(tail -1 "$dir/$id.step")"; }
   done
   echo "setup=$ok" >>"$dir/$id.meta"
   # Back to the chat, unless a step put something in front of the box on purpose.
-  case $pre in *share:* | *assist* | *link:*) ;; *) home >/dev/null 2>&1 || true ;; esac
-  [ "$q" = - ] || l0=$(wc -l <"$LOGS/app.log")
+  case $pre in *share:* | *assist* | *link:* | *key:* | *restart) ;; *) home >/dev/null 2>&1 || true ;; esac
+  [ "$q" = - ] || { l0=$(wc -l <"$LOGS/app.log"); m0=$(wc -l <"$ROWS_NATIVE"); }
   n=$(($(answers) + 1))
   if [ "$q" = - ]; then
     sleep "$wait"
@@ -243,13 +269,14 @@ rows_case() {
     shot "row-$id-after"
   fi
   tail -n +"$((l0 + 1))" "$LOGS/app.log" | grep -aE "$ROWS_LOG" | cut -c1-320 >"$dir/$id.log"
+  tail -n +"$((m0 + 1))" "$ROWS_NATIVE" | grep -aE 'pass=|CallName' | cut -c1-320 >>"$dir/$id.log"
   if [ "$readers" != - ]; then
     IFS=',' read -r -a rs <<<"$readers"
     for r in "${rs[@]}"; do rows_read "$r" >"$dir/$id.state.$r" 2>&1; done
   fi
 }
 rows_group() {
-  local g=$1 dir="$LOGS/rows/$1" stuck=0 rc id fresh pre taps wait readers q
+  local native g=$1 dir="$LOGS/rows/$1" stuck=0 rc id fresh pre taps wait readers q
   # shellcheck source=bench/h2h/emu-run.sh
   . "$HERE/../bench/h2h/emu-run.sh"
   mkdir -p "$dir"
@@ -267,11 +294,17 @@ rows_group() {
   ROWS_TODAY=$(A shell date +%Y-%m-%d | tr -d '\r')
   export ROWS_TODAY
   home >/dev/null 2>&1 || true
+  # The app log holds the JavaScript side only: which model passes ran and what was said of a caller are
+  # native lines.
+  ROWS_NATIVE="$LOGS/rows/$g-native.log"
+  A logcat -T 1 -v time SidekickLlm:I SidekickHw:I SidekickPerf:I SidekickCallName:I '*:S' >"$ROWS_NATIVE" 2>&1 &
+  native=$!
   while IFS=$'\t' read -r id fresh pre taps wait readers q <&5; do
     rows_case "$dir" "$id" "$fresh" "$pre" "$taps" "$wait" "$readers" "$q"
     if grep -qE '^came=(none|notsent)' "$dir/$id.meta"; then stuck=$((stuck + 1)); else stuck=0; fi
     [ $stuck -ge 3 ] && { note "rows: stopping $g, three rows in a row got nothing"; break; }
   done 5< <(python3 "$ROWS_PY" plan "$g")
+  kill "$native" 2>/dev/null
   rows_dismiss
   python3 "$ROWS_PY" score "$g" "$dir" | tee -a "$LOGS/results.txt"
   rc=${PIPESTATUS[0]}
