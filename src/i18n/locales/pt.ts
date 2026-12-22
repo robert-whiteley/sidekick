@@ -1749,6 +1749,20 @@ const table: Record<string, string> = {
   Reload: 'Recarregar',
   Loading: 'A carregar',
   'Open in your browser': 'Abrir no teu navegador',
+  'Working hours': 'Horário de trabalho',
+  'Working hours start': 'Início do horário de trabalho',
+  'Working hours end': 'Fim do horário de trabalho',
+  'Free time in your calendar is looked for within these hours on weekdays.':
+    'O tempo livre no calendário é procurado dentro deste horário nos dias úteis.',
+  'When your working day starts (24-hour time).':
+    'Quando começa o seu dia de trabalho (formato de 24 horas).',
+  'When your working day ends (24-hour time).':
+    'Quando termina o seu dia de trabalho (formato de 24 horas).',
+  'Call from {name}': 'Chamada de {name}',
+  'Someone is calling': 'Alguém está a ligar',
+  'Say who’s calling': 'Dizer quem está a ligar',
+  'Says the caller’s name aloud when the phone rings, never during another call.':
+    'Diz em voz alta o nome de quem liga quando o telefone toca, nunca durante outra chamada.',
   'Picture credit: {credit}. Opens its page': 'Crédito da imagem: {credit}. Abre a sua página',
   'Picture: {title}': 'Imagem: {title}',
   'Pictures in answers': 'Imagens nas respostas',

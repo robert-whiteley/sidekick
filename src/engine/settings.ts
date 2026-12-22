@@ -56,6 +56,14 @@ export type Settings = {
   quietHours: boolean;
   quietStart: number;
   quietEnd: number;
+  /**
+   * Working hours, for "when am I free?" (calendar-logic.ts freeSlots): on working days (Monday to
+   * Friday) free time is looked for between workStart and workEnd (minutes since midnight). Off:
+   * the hours are not known and the default day (8:00 to 20:00) is used.
+   */
+  workHours: boolean;
+  workStart: number;
+  workEnd: number;
   /** Places where listening auto-pauses. */
   pausePlaces: PausePlace[];
   /**
@@ -193,6 +201,11 @@ export type Settings = {
   handsFree: HandsFreeMode | null;
   /** Read new messages aloud (null = 'off'). */
   readIncoming: ReadIncomingMode | null;
+  /**
+   * Say who's calling: the caller's name from the incoming-call notification is said aloud
+   * (Android, notification access; caller-name.ts, CallAnnounce.kt). Off by default.
+   */
+  sayCaller: boolean;
   /** Hands-free only: say who is calling and answer or decline by voice (null = off). */
   answerCallsByVoice: boolean | null;
   /** A light tick on send, cancel and when listening starts (null = on). */
@@ -251,6 +264,9 @@ export const DEFAULTS: Settings = {
   quietHours: false,
   quietStart: 22 * 60,
   quietEnd: 7 * 60,
+  workHours: false,
+  workStart: 9 * 60,
+  workEnd: 17 * 60,
   pausePlaces: [],
   locationMemory: true,
   sourceNotes: false,
@@ -305,6 +321,7 @@ export const DEFAULTS: Settings = {
   readBack: null,
   handsFree: null,
   readIncoming: null,
+  sayCaller: false,
   answerCallsByVoice: null,
   haptics: null,
   lastBriefingAt: null,
