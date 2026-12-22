@@ -43,6 +43,7 @@ export const TURN_TOOLS = new Set([
   'name_voice',
   'receipt_rows',
   'mailbox',
+  'reading',
 ]);
 
 /**
@@ -76,6 +77,14 @@ export const CARD_STATE = 'with a card waiting for my OK';
  * event, move_event or translate (decide bench, 21 Dec: 2 of 7).
  */
 export const DRAFT_STATE = 'with a draft waiting in the chat for my OK';
+
+/**
+ * Sidekick is reading a text aloud part by part (read-aloud.ts): said with the request, so a word
+ * about that reading (to stop, go on, skip or go back) goes to the reading tool. With only its line
+ * read with the request, the sorter sent such words to repeat, media, translate or an answer
+ * (decide bench, 21 Dec: 1 of 7).
+ */
+export const READING_STATE = 'while you read a text aloud to me';
 
 /**
  * The card waiting, as the card pass reads it: its words, the request that made it, and its two
@@ -963,6 +972,7 @@ const COLD_GLOSS: Record<string, string> = {
   mailbox: 'my own email inbox: read, search or draft mail',
   screen_text: "what is on my phone's screen: read it, what it shows or says, summarise this page",
   name_voice: 'say who an unnamed voice in the meeting notes is',
+  reading: 'pause, go on, skip or go back in what you are reading aloud now',
   smart_home: 'my smart home: lights, locks, heating, devices, scenes',
 };
 
@@ -1242,19 +1252,21 @@ export function decidePrompt(
     ? CARD_STATE
     : extra.some((t) => t.name === 'draft')
       ? DRAFT_STATE
-      : screen
-        ? SCREENSHOT_STATE
-        : photo
-          ? 'with a photo'
-          : file
-            ? FILE_STATE
-            : screenReadable
-              ? camera && cameraLive
-                ? SCREEN_CAMERA_STATE
-                : SCREEN_STATE
-              : camera
-                ? CAMERA_STATE
-                : '';
+      : extra.some((t) => t.name === 'reading')
+        ? READING_STATE
+        : screen
+          ? SCREENSHOT_STATE
+          : photo
+            ? 'with a photo'
+            : file
+              ? FILE_STATE
+              : screenReadable
+                ? camera && cameraLive
+                  ? SCREEN_CAMERA_STATE
+                  : SCREEN_STATE
+                : camera
+                  ? CAMERA_STATE
+                  : '';
   const showView = camera && (!screenReadable || cameraLive);
   const line =
     also +

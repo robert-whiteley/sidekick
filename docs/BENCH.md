@@ -29,6 +29,32 @@ filled with a new person, subject, day, time, name or place now changes the draf
 The decide latency gate failed on one runner type in the first run (57 % over its baseline) and
 passed in the second.
 
+## Read the screen in parts, 21 Dec 2026 (branch feat/read-aloud-parts)
+
+A text read aloud (the screen's text, a shared text, an answer) goes part by part, and a new rare-state
+tool, `reading`, pauses, goes on, skips, goes back, repeats a part or stops, by voice or by the
+buttons. Its line is read with the request only while Sidekick reads aloud (TURN_TOOLS), so the kept
+sorter prompt is main's; the catalog with every tool grows by about 100 characters, and the lines read
+with a request in every rare state at once by about 120 (budgets raised to match). Seven decide and
+six fill cases of our own wording in four languages are scored apart as "new features".
+
+| Bench  | main (0bdee5f), same night             | first try (8f1df66)  | this branch (5a1b140)                           |
+| ------ | -------------------------------------- | -------------------- | ----------------------------------------------- |
+| decide | 257/297 (tune 209/238, held out 48/59) | 257/297; new 1/7     | 257/297 (tune 209/238, held out 48/59); new 4/7 |
+| fill   | 527–529/599 (runs on 21 Dec)           | 527/599; new 6/6     | 527/599 (523 first try); new 6/6                |
+| multi  | 44–45/53                               | 42/53                | 44/53                                           |
+| expect | 152–154/183                            | 151/183 (held 27/31) | 152/183 (held out 27/31)                        |
+| sheet  | 18/20                                  | 18/20                | 18/20                                           |
+
+The first try also put the reading line in the plan pass's tool list (+35 characters); reading is now
+left out of plans (NOT_PLANNED), and the plan budget is main's. Its multi 42/53 was the runner, not
+that line: on the AMD EPYC 7763 runners multi reads 42/53 with the same two extra misses (s-bins,
+translate-text-it) on a branch whose sorter and plan prompts are main's (When am I free, 21 Dec);
+on the 9V45 and 9V74 runners every branch here reads 44/53. With only the tool's line read with the
+request, the sorter sent six of seven words about the reading to repeat, media, translate or an
+answer; the request now says a text is being read aloud (READING_STATE), as it says a card waits. Three of the new cases
+still go to repeat.
+
 ## When am I free, 21 Dec 2026 (branch feat/free-slots)
 
 The calendar tool says when I am free: the gaps between events on a day or in a span, worked out in

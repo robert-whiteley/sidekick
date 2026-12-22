@@ -286,6 +286,7 @@ import { watchCalls } from '@/engine/call-voice';
 import type { Box } from './screen-crop-logic';
 import { NO_WORDS, screenWords, setScreenNow } from '@/engine/screen-read';
 import { ReadAloud } from '@/engine/read-aloud';
+import { pauseReading, setReading as setReadingControl } from '@/engine/reading-now';
 import type { ReadState } from '@/engine/read-aloud-logic';
 import { ReadAloudBar } from './ReadAloudBar';
 import { DARK, LIGHT, OFF_RECORD } from './theme';
@@ -594,9 +595,17 @@ export function AskScreen({
     );
     reader.current = r;
     r.subscribe(setReading);
+    // Spoken or typed "pause", "next part", "go back" reach it through the reading tool.
+    setReadingControl(r);
     r.start();
   };
-  useEffect(() => () => reader.current?.stop(), []);
+  useEffect(
+    () => () => {
+      reader.current?.stop();
+      setReadingControl(null);
+    },
+    [],
+  );
   /** A spoken answer is still being said: background passes are held until the voice is idle. */
   const awaitingVoiceRef = useRef(false);
   const busyRef = useRef(true);
@@ -1521,6 +1530,8 @@ export function AskScreen({
     };
     haptic('listen');
     listenCue('start');
+    // A reading in parts pauses (it can go on, or be told "next" by voice), not ends.
+    pauseReading();
     speaker.current?.stop();
     setSpeakingId(null);
     markAsk();
@@ -2437,6 +2448,8 @@ export function AskScreen({
       },
     ]);
     setPhase('thinking');
+    // A question while a screen is read in parts pauses it where it was (reading-now.ts).
+    pauseReading();
     speaker.current?.stop();
     const hf = handsFreeOn();
     const speak = shouldSpeak({

@@ -6,6 +6,7 @@ import {
   decideHint,
   decisionLabel,
   DRAFT_STATE,
+  READING_STATE,
   heardLine,
   lockSafe,
   parseClassify,
@@ -437,4 +438,13 @@ test('the request says a draft waits only while the draft tool is offered', () =
     `(${DRAFT_STATE})`,
   );
   expect(decidePrompt('Make it later')).not.toContain(DRAFT_STATE);
+});
+
+// Reading a text aloud is said with the request, as a card waiting is.
+test('the request says a text is read aloud only while the reading tool is offered', () => {
+  const reading = DECIDE_TOOLS.find((t) => t.name === 'reading')!;
+  expect(decidePrompt('Wait a bit', undefined, false, false, false, [reading])).toContain(
+    `(${READING_STATE})`,
+  );
+  expect(decidePrompt('Wait a bit')).not.toContain(READING_STATE);
 });

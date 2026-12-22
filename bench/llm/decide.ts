@@ -167,6 +167,7 @@ const EVENT_DRAFT = {
     a: 'Add Test review, Friday 25 December at 3:00 PM, to your calendar?',
   },
 };
+const READING = { device: { reading: true } };
 const APPROVED_1221: [string, string, string[], Partial<Item>?][] = [
   // Voice edits of a waiting draft (the draft tool's change, actions.ts changeOpenDraft).
   ['new-draft-1', 'Actually send it to Priya instead', ['do:draft'], TEXT_DRAFT],
@@ -176,6 +177,15 @@ const APPROVED_1221: [string, string, string[], Partial<Item>?][] = [
   ['new-draft-5', 'Schick es lieber morgen früh', ['do:draft'], TEXT_DRAFT],
   ['new-draft-6', 'Cámbialo a la sala 3', ['do:draft'], EVENT_DRAFT],
   ['new-draft-7', 'Send it', ['do:draft'], TEXT_DRAFT],
+  // Read the screen in parts (the reading tool, offered while a text is read aloud or paused).
+  ['new-read-1', 'Hold it there a moment', ['do:reading'], READING],
+  ['new-read-2', 'Skip to the next bit', ['do:reading'], READING],
+  ['new-read-3', 'Go back, I missed that', ['do:reading'], READING],
+  ['new-read-4', 'Arrête la lecture', ['do:reading'], READING],
+  ['new-read-5', 'Weiter vorlesen', ['do:reading'], READING],
+  ['new-read-6', 'Repite esa parte otra vez', ['do:reading'], READING],
+  // Next to them: another request while reading keeps its own tool.
+  ['new-read-7', 'Will it rain in Leeds tomorrow?', ['do:weather'], READING],
   // When am I free (calendar, free: actions.ts readFreeTime).
   ['new-free-1', 'Have I got any free time on Thursday?', ['do:calendar']],
   ['new-free-2', 'Find me an open hour next week', ['do:calendar']],
