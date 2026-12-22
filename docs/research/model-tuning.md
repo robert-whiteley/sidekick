@@ -414,3 +414,35 @@ target for every pass, with the crisis and deceit passes kept as stock replies o
 **GPU hours.** About 18 of Kaggle's 30 this week: 10.3 lost to a trainer hang (each GPU process
 timed the stop itself; fixed), 7.25 for run 2, 0.4 for smoke runs. About 12 left. The quota
 resets weekly; the day is not confirmed.
+
+**Quota, as far as it can be checked.** Kaggle's API (`www.kaggle.com/api/v1`) has no call that
+returns the hours left; the number is only on the account's settings page, which this pipeline
+cannot open. The 12 hours left is this page's own sum of session times. Kaggle's notebook
+documentation says the GPU quota resets weekly, at midnight UTC between Friday and Saturday; that
+is from memory of the docs and not re-read here. So run 3 must start by Thursday 24 Dec to be sure
+of using this week's hours.
+
+## Run 3: the plan and the token budget
+
+Run 2 trained at about 690 tokens a second on two T4s (18 M tokens in 7.25 h). With about 12 hours
+left, one run capped at 7 hours leaves 5 as a margin for one restart: the trainer now saves the
+adapter at every validation, but Kaggle keeps no output from a session that dies, so a restart
+starts again and can only be shorter. Seven hours less the model load and validations is about
+6.4 hours of steps, so **one epoch of 16 M tokens**.
+
+The full build is 20.3 M tokens (sorter 10.5 M, arguments 2.0 M, replay 7.8 M). To reach 16 M,
+in this order:
+
+1. take out the replay rows that are the sorter on a plain request (about 2.5 M): the sorter file
+   has the same kind with a known answer;
+2. halve the argument rows (about 1 M): they are short, run 2 already gained most there on the
+   first try (540 to 585 of 601), and sorting is what the tune should gain;
+3. only then thin the sorter rows, evenly, to about 14 a tool from 18.
+
+Every row on a request that asks several things, on a state of the app, on care and crisis, and on
+every other pass is kept. The command is
+`BUDGET_TOKENS=16000000 MIN_PER_TOOL=14 bash tools/finetune/build_data.sh OUT STOCK.litertlm`. The rows are rendered only after the prompt changes waiting to
+merge are on main, or on Thursday if they are not, and that is said in the report.
+
+The bar for run 3: better than or equal to stock on every bench on the same commit, and no worse on
+any single care or crisis case.
