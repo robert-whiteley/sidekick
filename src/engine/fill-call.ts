@@ -15,8 +15,10 @@ import {
   NOW_COPIED_ERROR,
   nowCopied,
   STAND_IN_ERROR,
+  unknownWhoReason,
   UNTIL_ERROR,
   WHEN_ERROR,
+  WHO_ARGS,
   withoutUnsaidRepeat,
 } from './clarify-logic';
 import { namedDays } from '@/memory/followup-logic';
@@ -112,6 +114,13 @@ export type FillContext = {
   previous?: { q: string; a: string };
   /** What the chat dealt with lately (referents-logic.ts), for "that" and "it". */
   recent?: string;
+  /**
+   * The contact the chat was just about (their number asked, a message to them), newest first:
+   * a recipient that is no contact is asked for once more with this name (unknownWhoReason).
+   */
+  people?: string[];
+  /** Told when the recipient was asked for once more ([people]), for the log. */
+  onWhoAsked?: () => void;
 };
 
 /**
@@ -232,6 +241,48 @@ export async function fillCall(
       r = v.ok
         ? { reply: r.reply, args: repairArgs(tool, question, v.args, ctx.now ?? new Date()) }
         : { ...r, args: merged };
+    }
+  }
+  // A recipient that is no contact, when the chat was just about one who is: asked once more,
+  // told who that was. The retry counts only when it names that person or another contact;
+  // otherwise the first reply stands and the tool asks who is meant, as before.
+  const whoKey = WHO_ARGS[tool];
+  const person = ctx.people?.[0];
+  if (whoKey && person && ctx.contacts && r.args && !r.error && !r.none && !r.asksCan) {
+    const first = r.args;
+    const written = typeof first[whoKey] === 'string' ? (first[whoKey] as string).trim() : '';
+    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+    if (
+      written &&
+      !/[\d@]/.test(written) &&
+      !ctx.people?.some((p) => same(p, written)) &&
+      (await ctx.contacts(written)) === 0
+    ) {
+      const again = await tryOnce(
+        fillRetryPrompt(
+          question,
+          now,
+          spec,
+          unknownWhoReason(whoKey, person),
+          ctx.previous,
+          ctx.recent,
+        ),
+      );
+      const named =
+        again.args && typeof again.args[whoKey] === 'string'
+          ? (again.args[whoKey] as string).trim()
+          : '';
+      if (
+        // The retry may give only the name (the other arguments then read as missing).
+        named &&
+        !same(named, written) &&
+        (ctx.people?.some((p) => same(p, named)) || (await ctx.contacts(named)) > 0)
+      ) {
+        const merged = withFirstArgs(spec, first, { [whoKey]: named });
+        const v = validateCall({ tool, args: merged }, [spec]);
+        if (v.ok) r = { reply: again.reply, args: v.args };
+      }
+      ctx.onWhoAsked?.();
     }
   }
   // Still the clock's time or day after the retry: left out, never guessed. An alarm with no

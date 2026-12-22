@@ -1796,6 +1796,10 @@ export function fillTool(
   });
 }
 
+/** Whether [name] is one of the phone's contacts (none when contacts cannot be read). */
+export const isContact = async (name: string): Promise<boolean> =>
+  (await findContacts(name).catch(() => [])).length > 0;
+
 /**
  * Time words the rules can't read ("over Christmas", "the fortnight before last"): the model
  * gives from/to once, which is checked and remembered for this question (time-range.ts), so

@@ -130,6 +130,30 @@ export function timeUnread(when: unknown, now: Date = new Date()): boolean {
 export const WHO_ARGS: Record<string, string> = { message: 'to', email: 'to', call: 'to' };
 export const ASK_WHO = 'Who do you mean?';
 
+/** Tools about one person, and the argument that names them: [WHO_ARGS]' and the contact tools. */
+export const PERSON_ARGS: Record<string, string> = {
+  ...WHO_ARGS,
+  contact_number: 'name',
+  change_contact: 'name',
+};
+
+/** The person a call of [tool] is about, as its arguments name them; null for a number or none. */
+export function personOf(tool: string, args: Record<string, unknown>): string | null {
+  const key = PERSON_ARGS[tool];
+  const v = key && typeof args[key] === 'string' ? (args[key] as string).trim() : '';
+  return v && !STAND_IN.test(v) && !/[\d@]/.test(v) ? v : null;
+}
+
+/**
+ * The reason a message's recipient is asked for once more: the name written is no contact, and
+ * the chat was just about a person who is ([person]). The model chooses: that person, when the
+ * request points at them ("text him", in any language), else the name as the request says it.
+ * Phone, 21 Dec: "Text him I will be late" while the card for Sam Okafor's number waited was
+ * filled with the pointing word itself, and the reply was that no such contact was found.
+ */
+export const unknownWhoReason = (key: string, person: string): string =>
+  `${key}: that is no one in my contacts. The chat was just about ${JSON.stringify(person)}: if the request points at that person without naming them, write ${JSON.stringify(person)}; else write the name just as the request says it`;
+
 /** Whether two words are one name written a little differently ("Jon", "Jonathan"; "Mum", "Mom"). */
 function sameName(said: string, written: string): boolean {
   if (said.length < 3 || written.length < 3) return false;

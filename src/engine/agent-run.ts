@@ -110,6 +110,12 @@ export type AgentRun<R> = {
 
 const kept = (items: Item[]) => items.filter((i) => i.kind !== 'text');
 
+/** What the planner reads for a step whose card still waits for the person's tap. */
+export const PARKED_SAID =
+  'its card is on the screen, waiting for my tap: nothing more to do for this step';
+const sameStep = (a: PlanStep, b: PlanStep | null) =>
+  !!b && a.tool === b.tool && a.do.trim().toLowerCase() === b.do.trim().toLowerCase();
+
 export async function runPlan<R>(first: PlanStep[], o: AgentRun<R>): Promise<StepOutcome<R>[]> {
   const plan = [...first];
   const now = o.now ?? Date.now;
@@ -146,11 +152,32 @@ export async function runPlan<R>(first: PlanStep[], o: AgentRun<R>): Promise<Ste
   for (let k = 0; ; k++) {
     if (k >= plan.length) {
       // The steps given ran out: one at a time, the model says the next, or that it is done.
-      // The planner reads what every step gave: the ones waiting on a tap end first.
-      if (o.next) await settleParked();
       if (!o.next || halted || o.stopped() || now() - t0 > MAX_MS || calls >= MAX_CALLS) break;
       if (plan.length >= MAX_STEPS) break;
-      const more = await o.next(outcomes, plan).catch(() => null);
+      // A step waiting on its tap is told to the planner as that, and the next step is asked
+      // for now. Waiting for the tap first, a request planned one step at a time showed its
+      // first card and nothing else until it was tapped (Pixel 5, 21 Dec: "1 step(s) planned",
+      // the timer's card, then no message card and no answer for 105 s).
+      const waitingNow = [...parked.keys()].filter((p) => !outcomes.some((x) => x.n === p));
+      const seen = (): StepOutcome<R>[] =>
+        [
+          ...outcomes,
+          ...waitingNow
+            .filter((p) => !outcomes.some((x) => x.n === p))
+            .map((p) => ({
+              n: p,
+              step: plan[p - 1],
+              state: 'waiting' as const,
+              result: { text: PARKED_SAID, items: [] },
+            })),
+        ].sort((x, y) => x.n - y.n);
+      let more = await o.next(seen(), plan).catch(() => null);
+      // The same step again for one that only waits: asked again once the taps are in.
+      if (more && waitingNow.some((p) => sameStep(plan[p - 1], more))) {
+        await settleParked();
+        if (halted || o.stopped()) break;
+        more = await o.next(seen(), plan).catch(() => null);
+      }
       if (!more) break;
       plan.push(more);
     }

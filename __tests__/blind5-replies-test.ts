@@ -198,7 +198,7 @@ describe("the language's second ask repeats the whole prompt (f-023, f-022)", ()
   });
   it('the app and the runner pass the whole prompt', () => {
     expect(readFileSync('src/engine/assistant.ts', 'utf8')).toMatch(
-      /inQuestionLanguage\(\s*question,\s*text,\s*answerPrompt \|\| questionLine,/,
+      /inQuestionLanguage\(\s*languageSource\(question, opts\?\.whole\),\s*text,\s*answerPrompt \|\| questionLine,/,
     );
     const runner = readFileSync('bench/llm/blind.ts', 'utf8');
     expect(runner.match(/inQuestionLanguage\(\s*q,\s*text,\s*prompt,/g)).toHaveLength(2);
