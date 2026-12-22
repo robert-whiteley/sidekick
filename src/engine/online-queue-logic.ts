@@ -155,6 +155,7 @@ export const TOOL_NET: Record<string, NetNeed> = {
   play_recording: 'offline',
   file_action: 'offline',
   name_voice: 'offline',
+  reading: 'offline',
   save_as: 'offline',
   screen_text: 'offline',
 };

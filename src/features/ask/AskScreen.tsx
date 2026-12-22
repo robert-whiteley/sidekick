@@ -28,6 +28,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { leadPictureFor } from '@/web/lead-picture';
+
 import {
   AppText,
   DARK_COLORS,
@@ -284,6 +286,7 @@ import { watchCalls } from '@/engine/call-voice';
 import type { Box } from './screen-crop-logic';
 import { NO_WORDS, screenWords, setScreenNow } from '@/engine/screen-read';
 import { ReadAloud } from '@/engine/read-aloud';
+import { pauseReading, setReading as setReadingControl } from '@/engine/reading-now';
 import type { ReadState } from '@/engine/read-aloud-logic';
 import { ReadAloudBar } from './ReadAloudBar';
 import { DARK, LIGHT, OFF_RECORD } from './theme';
@@ -592,9 +595,17 @@ export function AskScreen({
     );
     reader.current = r;
     r.subscribe(setReading);
+    // Spoken or typed "pause", "next part", "go back" reach it through the reading tool.
+    setReadingControl(r);
     r.start();
   };
-  useEffect(() => () => reader.current?.stop(), []);
+  useEffect(
+    () => () => {
+      reader.current?.stop();
+      setReadingControl(null);
+    },
+    [],
+  );
   /** A spoken answer is still being said: background passes are held until the voice is idle. */
   const awaitingVoiceRef = useRef(false);
   const busyRef = useRef(true);
@@ -1519,6 +1530,8 @@ export function AskScreen({
     };
     haptic('listen');
     listenCue('start');
+    // A reading in parts pauses (it can go on, or be told "next" by voice), not ends.
+    pauseReading();
     speaker.current?.stop();
     setSpeakingId(null);
     markAsk();
@@ -2435,6 +2448,8 @@ export function AskScreen({
       },
     ]);
     setPhase('thinking');
+    // A question while a screen is read in parts pauses it where it was (reading-now.ts).
+    pauseReading();
     speaker.current?.stop();
     const hf = handsFreeOn();
     const speak = shouldSpeak({
@@ -2941,6 +2956,14 @@ export function AskScreen({
         );
       }
       shownFinal = true;
+      // Pictures in answers: the lead picture of the Wikipedia article the answer used, with its
+      // credit, under the answer once it is there (web/lead-picture.ts; Online and the setting on).
+      if (!stopped && !r.quiet && !r.picture && r.web?.length) {
+        const web = r.web;
+        void leadPictureFor(web).then((leadPicture) => {
+          if (leadPicture) setMessages((m) => patchMessage(m, replyId, { leadPicture }));
+        });
+      }
       // iPhone: the model chose the camera (look) and there is no live camera to look through
       // (ADR 0006): the chat opens its camera; the shutter puts the photo in the composer with the
       // question, and Send asks.

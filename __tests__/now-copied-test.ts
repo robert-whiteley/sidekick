@@ -3,7 +3,7 @@
  * bench, 15 Dec: an alarm "for 7" in a split request came back as the minute it was, on today's
  * day). Made-up requests.
  */
-import { fillCall } from '@/engine/fill-call';
+import { fillCall, retryLabel, withoutCopiedDay } from '@/engine/fill-call';
 import { NOW_COPIED_ERROR, nowCopied } from '@/engine/clarify-logic';
 import { parseDays } from '@/integrations/alarm-logic';
 
@@ -66,6 +66,65 @@ describe('fillCall with a copied time', () => {
     });
     expect(g?.args).toEqual({ do: 'set' });
     expect(g?.error).toBeUndefined();
+  });
+});
+
+describe('only the day copied, with no day in the request', () => {
+  // Phone, 21 Dec: "Wake me at 7" after an answer ran the argument pass twice and its card came
+  // at 14.5 s; the log gave no reason for the second pass.
+  it('is left out with no second pass', async () => {
+    let asks = 0;
+    const g = await fillCall('Ring me at 6:45 please', 'alarm', {
+      now,
+      ask: async () => {
+        asks++;
+        return '{"do":"set","time":"06:45","days":"Sat"}';
+      },
+    });
+    expect(asks).toBe(1);
+    expect(g?.args).toEqual({ do: 'set', time: '06:45' });
+    expect(g?.retry).toBeUndefined();
+  });
+  it('a request that names days is still asked again', async () => {
+    const replies = [
+      '{"do":"set","time":"06:45","days":"Sat"}',
+      '{"do":"set","time":"06:45","days":"Mon and Thu"}',
+    ];
+    const g = await fillCall('Ring me at 6:45 on Mondays and Thursdays', 'alarm', {
+      now,
+      ask: async () => replies.shift() ?? '',
+    });
+    expect(replies).toHaveLength(0);
+    expect(g?.args).toMatchObject({ days: 'Mon and Thu' });
+    expect(g?.retry).toBe('clock copied');
+  });
+  it('withoutCopiedDay: only for a lone copied day', () => {
+    const args = { do: 'set', time: '06:45', days: 'Sat' };
+    expect(withoutCopiedDay(args, ['days'], 'Ring me at 6:45')).toEqual({
+      do: 'set',
+      time: '06:45',
+    });
+    expect(withoutCopiedDay(args, ['time', 'days'], 'Ring me at 6:45')).toBeNull();
+    expect(withoutCopiedDay(args, ['days'], 'Ring me at 6:45 on Monday')).toBeNull();
+  });
+});
+
+describe('why the arguments were asked for again, for the log', () => {
+  const names = ['time', 'label', 'days', 'do'];
+  it('names the kind and the argument, never the words', () => {
+    expect(retryLabel('unparsed', names)).toBe('unparsed');
+    expect(retryLabel(NOW_COPIED_ERROR, names)).toBe('clock copied');
+    expect(retryLabel('time missing', names)).toBe('time missing');
+    expect(retryLabel('do not one of set|cancel', names)).toBe('do not a choice');
+    expect(retryLabel('unknown tool call the dentist', names)).toBe('refused');
+  });
+  it('is on the result of a call that was asked twice', async () => {
+    const replies = ['{"setting":"volume"}', '{"setting":"volume","level":50}'];
+    const g = await fillCall('Set the volume to 50 percent', 'phone_setting', {
+      now,
+      ask: async () => replies.shift() ?? '',
+    });
+    expect(g?.retry).toBe('level missing');
   });
 });
 

@@ -8,6 +8,7 @@ import { ANSWER_FAILED_TEXT } from '@/engine/friendly-error';
 import { CARD_TYPES, type ResultCard } from '@/engine/cards';
 import type { Draft } from '@/integrations/types';
 import type { ChatMedia } from '@/features/media/answer-media';
+import type { LeadPicture } from '@/web/lead-picture-logic';
 import type { WebSource } from '@/web/lookup';
 
 import type { SentFile } from './composer-attachments';
@@ -24,6 +25,11 @@ export type ChatMessage = {
   /** Asked by voice (so the answer is spoken). */
   spoken?: boolean;
   web?: WebSource[];
+  /**
+   * The lead picture of the Wikipedia article the answer used, with its credit (web/
+   * lead-picture.ts): shown under the answer, fetched after it with Online and the setting on.
+   */
+  leadPicture?: LeadPicture;
   /** The question behind the browser link ('' = no link) and the search words used. */
   webAsk?: { question: string; query?: string };
   media?: ChatMedia[];

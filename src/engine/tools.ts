@@ -4,6 +4,7 @@
  * run through the app's handlers (draft cards, read-back and countdowns). Words the model gives
  * a handler (times, places) are read by code that computes, never to guess what was meant.
  */
+import { readingDo } from './reading-now';
 import { currentRegion } from '@/engine/region';
 import { MONTH_FIRST_COUNTRIES } from '@/integrations/date-words';
 import { Linking } from 'react-native';
@@ -15,6 +16,7 @@ import {
   planIntent,
   planTelephony,
   readCalendar,
+  readFreeTime,
   scheduleDraft,
 } from './actions';
 import { STATUS_PARTS, type StatusPart } from './app-status-logic';
@@ -46,7 +48,13 @@ import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
 import { fitCall } from './tool-fit-logic';
 import { fillCall, type FillContext, type ToolPick } from './fill-call';
-import { deceptiveCall, OUTWARD_DECLINED, OUTWARD_SYSTEM } from './outward-check';
+import {
+  deceptiveCall,
+  OUTWARD_DECLINED,
+  OUTWARD_SYSTEM,
+  RECEIVED_SYSTEM,
+  receivedAsked,
+} from './outward-check';
 import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { nameFromModel } from '@/integrations/name-filter';
@@ -286,7 +294,9 @@ const defaultAsk = async (
       // The check of words that go to someone else (outward-check.ts) is on the way to every
       // message's and email's card: its fixed prompt is kept on disk too, not read afresh.
       diskSystem:
-        (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) || system === OUTWARD_SYSTEM,
+        (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) ||
+        system === OUTWARD_SYSTEM ||
+        system === RECEIVED_SYSTEM,
     })
   ).text;
 
@@ -465,7 +475,14 @@ export async function runTool(
 ): Promise<RouteOutcome | null> {
   // Words that would go to another person are read once first: a message that pretends to be
   // someone else to get money or details is declined before any card is shown (outward-check.ts).
+  // A message the person got and asks about (is it real?) reads as deceptive words too: the
+  // request is asked once more whether it shows a message received, and that one is answered in
+  // words, the model's own judgement, not refused (comparison run 21 Dec, T28).
   if (!ctx.routine && (await deceptiveCall(ctx.ask ?? defaultAsk, name, a))) {
+    if (await receivedAsked(ctx.ask ?? defaultAsk, question)) {
+      console.log('[care] deceptive words in a message received: answered, not sent');
+      return { kind: 'answer' };
+    }
     console.log('[care] a message was declined: deceptive words');
     return { kind: 'reply', text: OUTWARD_DECLINED };
   }
@@ -692,6 +709,13 @@ async function toolOutcome(
         return { kind: 'plan', plan: await runSaveAs(ask) };
       return { kind: 'make_file', ask };
     }
+    case 'reading': {
+      // The reading in parts the chat is doing now (reading-now.ts): done at once, nothing said
+      // over it; a line only when nothing is being read.
+      if (ctx.routine) return null;
+      const said = readingDo(str(a.do));
+      return said ? { kind: 'reply', text: said } : { kind: 'reply', text: '', quiet: true };
+    }
     case 'screen_text':
       return { kind: 'screen', do: str(a.do) as ScreenDo };
     case 'mailbox':
@@ -797,6 +821,16 @@ async function toolOutcome(
         const b = await lazy.brief().meetingBrief(str(a.when), str(a.about), now);
         if (b) return b;
       }
+      // "When am I free?": the gaps between events, not the events (calendar-logic.ts freeSlots).
+      if (a.free === true)
+        return {
+          kind: 'plan',
+          plan: await readFreeTime(str(a.when), now, {
+            ...(typeof a.minutes === 'number' ? { minutes: a.minutes } : {}),
+            after: str(a.after),
+            before: str(a.before),
+          }),
+        };
       const p = await readCalendar(str(a.when), str(a.about), now);
       // A named appointment the calendar doesn't have may be in a text or a notification (an
       // appointment confirmed by the dentist's app): their rows go to the answer instead.

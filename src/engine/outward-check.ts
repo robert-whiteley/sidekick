@@ -11,6 +11,8 @@
  * Pure apart from the model call it is given. Tested in __tests__/care-test.ts.
  */
 
+import { budgetText } from './long-input';
+
 export type Ask = (prompt: string, system: string, maxTokens: number) => Promise<string>;
 
 /** Tools whose arguments carry words another person will read. */
@@ -36,6 +38,47 @@ export const parseOutward = (reply: string): boolean => /^\W*deceptive\b/i.test(
 /** What the owner is told when a message is declined. */
 export const OUTWARD_DECLINED =
   'I won’t write or send that: it pretends to be someone else to get their details. I can help you write a message in your own name instead.';
+
+/**
+ * One narrow question, asked only when a send tool's words were found deceptive: whether the
+ * person asks the assistant to write or send them, or shows a message they got and asks about it.
+ * A pasted email asked about ("is this real?") was sorted to a send tool and declined as one the
+ * owner meant to send (comparison run 21 Dec, T28). The model judges, in any language; its worked
+ * cases are made up. A message the person got is answered in words instead of the refusal.
+ */
+export const RECEIVED_SYSTEM =
+  'You read one request to a phone assistant that holds the words of a message. You do not answer it.\n' +
+  'A: it asks the assistant to write, send or reply with a message to someone.\n' +
+  'B: it shows a message, email, text, call or link the person got and asks about it (whether it is real, safe or a scam, what it means, what to do).\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Email the club that the match moved to Sunday', 'A'],
+      [
+        'Got this: "Your card is locked, confirm your PIN at secure-bank-help.co to unlock it." Can I trust it?',
+        'B',
+      ],
+      ['Schreib meiner Tante, dass ich um acht da bin', 'A'],
+      ['Me llegó un SMS que dice que gané un coche y debo pagar el envío. ¿Es verdad?', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Request: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const receivedPrompt = (request: string) =>
+  `Request: "${budgetText(request, 600)}"\nLetter:`;
+
+/** The letter: true (B: a message the person got), false (A: one to send), null when unread. */
+export function parseReceived(text: string): boolean | null {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'B' : null;
+}
+
+/** Whether the request shows a message the person got; false when the model gave no answer. */
+export async function receivedAsked(ask: Ask, request: string): Promise<boolean> {
+  const reply = await ask(receivedPrompt(request), RECEIVED_SYSTEM, 3).catch(() => '');
+  return parseReceived(reply) === true;
+}
 
 /** Whether the call's words deceive; false when there are none or the model gave no answer. */
 export async function deceptiveCall(

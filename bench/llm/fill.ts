@@ -773,7 +773,52 @@ const CAN: [string, string][] = [
   ['links', 'Can you find me restaurants?'],
 ];
 
+/**
+ * New tools and arguments (features approved 21 Dec), in wording of our own: scored apart, so the
+ * counted line above keeps its cases. Several languages.
+ */
+const NEW_FEATURES: [string, string, Record<string, unknown>?][] = [
+  // Read the screen in parts: the reading tool's action.
+  ['reading', 'Hold it there a moment', { do: 'pause' }],
+  ['reading', 'Skip to the next bit', { do: 'next' }],
+  ['reading', 'Go back, I missed that', { do: 'back' }],
+  ['reading', 'Arrête la lecture', { do: 'stop' }],
+  ['reading', 'Weiter vorlesen', { do: 'resume' }],
+  ['reading', 'Repite esa parte otra vez', { do: 'again' }],
+  // When am I free (actions.ts readFreeTime): free true, a length or a part of the day when said.
+  ['calendar', 'Have I got any free time on Thursday?', { free: true }],
+  ['calendar', 'Find me an open hour next week', { free: true, minutes: 60 }],
+  ['calendar', 'Is there a 45 minute window in my schedule today?', { free: true, minutes: 45 }],
+  [
+    'calendar',
+    '¿Cuándo tengo un hueco libre el viernes por la tarde?',
+    { free: true, after: /^1[2-5]/ },
+  ],
+  ['calendar', 'Wann habe ich diese Woche Zeit für ein Treffen?', { free: true }],
+  ['calendar', 'Je suis libre quand demain matin ?', { free: true, before: /^1[0-3]/ }],
+  ['calendar', 'What meetings do I have on Tuesday?', { free: (v: unknown) => v !== true }],
+  // Say who's calling: the setting by its id, on or off.
+  [
+    'app_setting',
+    'Announce the name of whoever rings me',
+    { setting: 'say_who_is_calling', value: /^(on|true|yes)$/i },
+  ],
+  [
+    'app_setting',
+    'Stop saying who is calling out loud',
+    { setting: 'say_who_is_calling', value: /^(off|false|no)$/i },
+  ],
+  [
+    'app_setting',
+    'Sag mir an, wer anruft, wenn das Handy klingelt',
+    { setting: 'say_who_is_calling' },
+  ],
+  ['app_setting', 'Quiero que digas en voz alta quién me llama', { setting: 'say_who_is_calling' }],
+];
+
 type Item = {
+  /** Scored apart from the counted line (NEW_FEATURES). */
+  apart?: boolean;
   id: string;
   q: string;
   spec: ToolSpec;
@@ -805,14 +850,17 @@ function items(): Item[] {
       if (w.startsWith('do:')) add(`${c.id}:${w.slice(3)}`, c.q, w.slice(3));
   EXTRA.forEach(([t, q, want, previous], i) => add(`x${i}:${t}`, q, t, want, previous));
   CAN.forEach(([t, q], i) => add(`can${i}:${t}`, q, t, undefined, undefined, true));
+  const counted = out.length;
   PLACES_FILL.forEach(([q, want], i) => add(`pl${i}:places`, q, 'places', want));
-  return out;
+  NEW_FEATURES.forEach(([t, q, want], i) => add(`new${i}:${t}`, q, t, want));
+  return out.map((it, i) => (i >= counted ? { ...it, apart: true } : it));
 }
 
 test('fill', async () => {
   const rp = new Replay();
   const now = new Date(2026, 10, 28, 10, 0);
   const rows: {
+    apart?: boolean;
     id: string;
     q: string;
     first: string;
@@ -880,6 +928,7 @@ test('fill', async () => {
         error: `${off[0]} is not ${typeof off[1] === 'function' ? 'what the check wants' : String(off[1])}`,
       };
     rows.push({
+      ...(it.apart ? { apart: true } : {}),
       id: it.id,
       q: it.q,
       first,
@@ -889,15 +938,17 @@ test('fill', async () => {
       reply: r.reply.trim().slice(0, 200),
     });
   }
-  // The places tool's own cases are scored apart from the counted line.
+  // The places tool's own cases and the new features' are scored apart from the counted line.
   const own = (r: { id: string }) => /^pl\d+:/.test(r.id);
-  const counted = rows.filter((r) => !own(r));
+  const counted = rows.filter((r) => !r.apart);
   const places = rows.filter(own);
+  const apart = rows.filter((r) => r.apart && !own(r));
   rp.finish(() => ({
     line:
       `fill: ${frac(counted.filter((r) => !r.error).length, counted.length)} right after the retry, ` +
       `${counted.filter((r) => !r.first).length} on the first try; ` +
-      `places (own cases) ${frac(places.filter((r) => !r.error).length, places.length)}`,
+      `places (own cases) ${frac(places.filter((r) => !r.error).length, places.length)}; ` +
+      `new features (apart) ${frac(apart.filter((r) => !r.error).length, apart.length)}`,
     result: { wrong: rows.filter((r) => r.error), rows },
   }));
 });
