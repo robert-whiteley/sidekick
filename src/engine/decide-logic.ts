@@ -1218,7 +1218,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Get me a taxi to the station', 'ride'],
   ['Text me a short poem', 'answer'],
   ['How does a timer app work?', 'answer'],
-  ['Give me a fun fact about otters', 'answer'],
   ["What's 15% of 80?", 'calculate'],
   // The weekday of a date is the phone's sum: the sorter wrote "Thursday" for "What day of the
   // week was 29 February 2025?" (a date that doesn't exist) and the answer was a day off for 25
@@ -1231,10 +1230,10 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What is the price of gold right now?', 'lookup'],
   ["What's in the news about AI today?", 'news'],
   // Made-up names: with no worked case the word was never picked, so a medicine's or a food's label
-  // was answered from what the model knows (43 made-up brand questions, 0 product; 22 Dec). Two short
-  // ones: with a third and a longer line the kept prompt was 3,858 tokens, and a request with a
-  // screenshot or a waiting card no longer fitted beside it (the runtime reads a request in
-  // blocks of 128 and 256: past 3,840 any request over 128 tokens fails; docs/BENCH.md).
+  // was answered from what the model knows (43 made-up brand questions, 0 product; 22 Dec). They
+  // took the place of three that repeated their neighbours (a fact about an animal, a second wake
+  // time, a tradesman): with 38 to 70 tokens more in the kept prompt, a request with a screenshot,
+  // a card or a photo's last answer no longer fitted beside it (docs/BENCH.md).
   ['Can my dad have Tamvorel with a beer?', 'product'],
   ['Does Tamvorel dry your mouth?', 'product'],
   ['When does my insurance renew?', 'memory'],
@@ -1245,7 +1244,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Close the interpreter', 'interpreter'],
   ['Delete everything from today', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
-  ['Wake me at quarter past six', 'alarm'],
   ['Get Italian ready to use offline', 'translate'],
   ['Have I got anything on this Thursday?', 'calendar'],
   // Near pairs the first bench of the tool lines left wrong (14 Dec): a catch-up on what came in is
@@ -1265,7 +1263,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What should I see in Lisbon in two days?', 'answer'],
   ['Book me a table for two near Rugby tonight', 'links'],
   ['I need a hotel in Porto for Friday', 'links'],
-  ['Find an electrician in Warwick', 'links'],
   ['Any tickets for the Bath Christmas concert?', 'links'],
   ['List the people you have saved', 'show_saved'],
   ['What was in the picture I sent a minute ago?', 'last_photo'],
