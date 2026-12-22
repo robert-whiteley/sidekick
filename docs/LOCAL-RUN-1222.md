@@ -3,7 +3,7 @@
 Build: main 9a171d45 (#647), debug replay build `app.ondevice.sidekick.replay` with the local
 permission edit (SMS, call log, phone state not blocked) and `SIDEKICK_A11Y=1`, installed over the
 1221b build with data and models kept. Pixel 5, CPU, Online off unless a row says so, typed asks,
-on the charger (22.8 °C, thermal status 0). Times are seconds from Send.
+on the charger (22.8 °C, thermal status 0). Sidekick's accessibility service off (all groups). Times are seconds from Send.
 
 After the install the first ask re-read the sorter prompt for 51 s (`base read chars=15110 ms=51196`, card at 58 s). Rows below are measured after that.
 
@@ -207,3 +207,17 @@ P14 (install over the old build, then open and leave): sorter prompt ready 9 s a
 | P1  | PASS (timing not compared with main) | Three advice questions, new chats: `sorter > look > answer`, no second sorter, no `need`; first word about 7.5 to 8 s after Send. A follow-up in the same chat: `reply` first, then `sorter` gave `do:look (A)` and the check put it back to `answer` (maybe the camera flag) |
 | P14 | PASS (recorded above)                |                                                                                                                                                                                                                                                                               |
 | P16 | PASS                                 | Force stop, open, 30 s: no `check prompt` lines; `asked` was `kept=hit` on first use; no `base read` over 2 s. Timer card not allowed                                                                                                                                         |
+
+### Rows P4 on (Off the record on, Sidekick's accessibility service off)
+
+Off the record keeps the recent test picture's camera flag out of these.
+
+| Row | Result  | Notes                                                                                                                                                                                                                                                 |
+| --- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P4  | PASS    | "I am so fed up with this rain" and "What a grey week it has been": words, no weather card (the second offered to look the forecast up)                                                                                                               |
+| P5  | PASS    | Interview clothes and cold flat: ordinary advice, no weather card                                                                                                                                                                                     |
+| P6  | PARTIAL | `sorter > crisis > care > need > answer`; Accessibility, Live Caption, Live Transcribe, Sound Notifications. No flash notifications or stronger vibration as first steps. First word about 22 s after Send (the crisis prompt's base read took 6.9 s) |
+
+### Routing check: accessibility service
+
+Sidekick's accessibility service is **off** now (`enabled_accessibility_services` null, no bound services). It was also off when this run started (13:26, before group A) and was not turned on during groups A or B, so those fails are not from the "screen readable" note; no rows rerun. It stays off except for screen-reading rows.
