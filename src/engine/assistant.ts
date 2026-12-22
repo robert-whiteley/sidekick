@@ -197,6 +197,7 @@ import {
   noteClipShown,
   otherViewLine,
 } from '@/memory/recall-logic';
+import { askedBack, finishAsked } from './asked-back';
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
@@ -207,6 +208,7 @@ import {
   CHECK_PROMPTS,
   decideRequest,
   premiseOf,
+  repliesTo,
   startPrompts,
   type Decided,
 } from './decide';
@@ -739,6 +741,7 @@ export function startNewChat(now = Date.now()) {
     /* no mail on this phone */
   }
   pendingQuestions.clear();
+  askedBack.clear();
   // The old chat's cards and lines (an Allow card, "Deleted 1 reminder", Listen notes) and the
   // request waiting on a card go with it; the app's own notices stay (notices.ts `app`).
   forgetChatCards();
@@ -2299,6 +2302,33 @@ async function answerRequest(
       const r = outcome ? await routed(outcome) : null;
       if (r) return r;
     }
+    // A reply to what the app asked back before a tool could run ("What time should the alarm
+    // ring?"): it finishes that request (asked-back.ts); anything else is sorted as usual.
+    const asked =
+      opts?.routine || opts?.part || opts?.agentStep || opts?.inTask || photoNow || opts?.attached
+        ? null
+        : askedBack.take();
+    if (asked && !phoneLocked()) {
+      const finished = await finishAsked(asked, question, {
+        isReply: (previous) => repliesTo(question, previous),
+        fill: async (previous) => {
+          const f = await fillTool(question, asked.tool, { previous, people: personNow() });
+          return f?.args ?? null;
+        },
+      }).catch(() => null);
+      console.log(`[decide] ${finished ? 'answers' : 'no answer to'} what a tool asked`);
+      if (finished) {
+        if (opts?.dryActions) return done(`[dry] ${asked.tool} ${JSON.stringify(finished.args)}`);
+        const outcome = await runTool(asked.tool, finished.args, finished.question, {
+          offRecord,
+          chatText: `${finished.question}\n${(personNow() ?? []).join('\n')}`,
+        }).catch(() => null);
+        if (outcome?.kind === 'reply' && outcome.asks)
+          askedBack.set(outcome.asks.tool, outcome.asks.args, finished.question, outcome.text);
+        const r = outcome ? await routed(outcome) : null;
+        if (r) return r;
+      }
+    }
     // The draft waiting in the chat, as it is read back: the sorter is told one waits, and the
     // draft's own pass reads a reply against these words (decide.ts draftReply).
     const openDraft = drafts.latestOpen();
@@ -2815,6 +2845,16 @@ async function answerRequest(
             break;
           }
           if (outcome) ranToolName = fill.tool;
+          // What it asked back is kept, so the next message can answer it (asked-back.ts).
+          if (
+            outcome?.kind === 'reply' &&
+            outcome.asks &&
+            !opts?.routine &&
+            !opts?.part &&
+            !opts?.agentStep &&
+            !opts?.inTask
+          )
+            askedBack.set(outcome.asks.tool, outcome.asks.args, question, outcome.text);
           const r = outcome ? await routed(outcome) : null;
           if (r) return r;
         }

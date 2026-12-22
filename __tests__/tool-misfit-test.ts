@@ -32,6 +32,9 @@ jest.mock('@/engine/llm', () => ({
     if (system.startsWith('You read one message')) return mockLooked(...a);
     // The narrow question whether anything is asked to be done (care-logic.ts TOLD_SYSTEM).
     if (system.startsWith('You tell whether')) return Promise.resolve({ text: 'A' });
+    // Whether it is about the notifications, asked once their tool is picked (NOTIFIED_SYSTEM): no,
+    // so the pick check judges.
+    if (system.includes('is about, with one letter')) return Promise.resolve({ text: 'B' });
     return mockSorter(...a);
   },
   sidePromptCold: () => false,

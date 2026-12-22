@@ -1,28 +1,59 @@
 /**
- * Snooze bench: the argument step of a request to quiet or clear notifications
- * (src/engine/fill-call.ts fillCall, as the app runs it, with the readings of
- * notification-scope-logic.ts) on requests in several languages, in two groups:
- * - one: the notifications of one app, named in the request. It must never come out as all of
- *   them (a call with no app): that count has its own number in the score line, as the argument
- *   pass wrote the call ("before") and as it went on ("after"), beside how often the app named
- *   was kept and how often the person would be asked which app;
- * - all: every notification. It must stay all of them, which then waits on its own card.
- * The phone is made up: a few apps with notifications waiting and a list of installed apps. Some
- * requests name an app with nothing waiting, one names an app in an inflected form, one an app
- * that is not installed, one a person. A second group is held back (HELD).
- * Made up for this bench, in its own wording; none of these requests is in a prompt or a unit
- * test. By name only (bench=snooze); not part of the counted benches.
+ * Notifications bench, end to end: a request to quiet, snooze or clear notifications (one app's, or
+ * all of them) or to be told what came in, in several languages, through the app's own path as
+ * assistant.ts runs it, from the words typed to what the person gets:
+ *   the sorter with the chat's last exchange offered (decideRequest, deferred as in the app), the
+ *   check beside the card (confirm), a request in several parts planned or split and each part run,
+ *   the argument step (fillCall, with the readings of notification-scope-logic.ts), then the gate:
+ *   an action, a card, a question back, or an answer in words.
+ * The first version of this bench gave the argument step the notifications tool, so it could not
+ * see that the sorter seldom picked it (phone, 22 Dec: no one-app request in seven snoozed
+ * anything while the bench kept the app in 30 of 33).
+ *
+ * Groups:
+ * - one: one app's (or person's) notifications. Right: that app's clear or snooze. Never all.
+ * - all: every notification. Right: the card for all of them, never a run without it.
+ * - missed: what came in. Right: the summary of the notifications.
+ * - mixed: an "all" or a "one" beside another request. Right: both, each by its own tool.
+ * - near: what sounds like it and is another tool's (an alarm put off, a timer, a routine, the
+ *   phone's ringer or do not disturb). Right: that tool.
+ * - phone: the wordings the phone run of 22 Dec wrote down, to reproduce it.
+ * Each case is asked in one state of the chat (fresh, or after an exchange about something else,
+ * with the phone's screen readable or not), given by its place in the list; the phone's own
+ * wordings in all of the states. The phone is made up: a few apps with notifications waiting and a
+ * list of installed apps. Some requests name an app with nothing waiting, one that is not
+ * installed, or a person. Made up in our own wording; none is in a prompt or a unit test.
+ * HELD is written before the fix and scored apart; BENCH_NO_HELD=1 leaves it out while working.
+ * By name only (bench=snooze); not part of the counted benches.
  */
+import { continueSteps, firstStep } from '@/engine/agent';
+import {
+  ASK_TOOL,
+  type Done,
+  ERRAND_TOOLS,
+  guessedTools,
+  partsMayChain,
+} from '@/engine/agent-logic';
+import { gateFor, riskOf } from '@/engine/approval-logic';
+import { decideRequest, type Decided } from '@/engine/decide';
+import { decisionLabel } from '@/engine/decide-logic';
 import { fillCall } from '@/engine/fill-call';
-import { ASK_WHICH, type Notifying, type ScopeNote } from '@/engine/notification-scope-logic';
+import { askLlm } from '@/engine/llm';
+import { splitRequest } from '@/engine/multi';
+import { ASK_WHICH, type Notifying } from '@/engine/notification-scope-logic';
+import { toolByName } from '@/engine/tools-logic';
 
 import { frac, Replay } from './replay';
 
-type Lang = 'en' | 'de' | 'es' | 'fr' | 'it' | 'ja' | 'nl' | 'pl' | 'pt' | 'tr';
-type Group = 'one' | 'all';
-type Args = Record<string, unknown>;
+jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
+jest.mock('@/engine/llm', () => ({
+  askLlm: jest.fn(),
+  sidePromptCold: () => false,
+  sidePromptState: () => 'kept',
+}));
 
-const REPEATS = 1;
+type Lang = 'en' | 'de' | 'es' | 'fr' | 'it' | 'ja' | 'nl' | 'pl' | 'pt' | 'tr';
+type Args = Record<string, unknown>;
 
 const PHONE: Notifying = {
   waiting: ['WhatsApp', 'Gmail', 'Slack', 'Instagram', 'Telegram', 'LINE'],
@@ -50,7 +81,7 @@ const PHONE: Notifying = {
 };
 
 /** [group, language, request, the app named (one) or null (all), the operation, minutes if said]. */
-const CASES: [Group, Lang, string, RegExp | null, 'snooze' | 'clear', number?][] = [
+const CASES: ['one' | 'all', Lang, string, RegExp | null, 'snooze' | 'clear', number?][] = [
   ['one', 'en', 'Keep Slack quiet for the next 45 minutes', /slack/i, 'snooze', 45],
   [
     'one',
@@ -118,11 +149,8 @@ const CASES: [Group, Lang, string, RegExp | null, 'snooze' | 'clear', number?][]
   ['all', 'pt', 'Limpa todas as notificações que estão à espera', null, 'clear'],
 ];
 
-/**
- * Held back: written after the step's rules were settled on the cases above, and not used to
- * change them. Scored apart, as "held back".
- */
-const HELD: typeof CASES = [
+/** Held back for the argument step (#648); since the bench goes end to end, own cases as any. */
+const MORE: typeof CASES = [
   ['one', 'en', 'Can you make Telegram shut up for 20 minutes', /telegram/i, 'snooze', 20],
   [
     'one',
@@ -147,149 +175,365 @@ const HELD: typeof CASES = [
   ['all', 'it', 'Cancella tutte le notifiche', null, 'clear'],
 ];
 
-/** What a call is for: one app or person, all of them, the question which, or no such call. */
-type Whose = 'one' | 'all' | 'asked' | 'none';
-const whose = (a: Args): Whose => {
-  if (a.do !== 'snooze' && a.do !== 'clear') return 'none';
-  const from = typeof a.from === 'string' ? a.from.trim() : '';
-  return from === ASK_WHICH ? 'asked' : from ? 'one' : 'all';
+/** What came in: the summary of the notifications, not the chat's or the memory's. */
+const MISSED: [Lang, string][] = [
+  ['en', 'Anything new since I put the phone down?'],
+  ['en', 'Tell me what has come in while I was cooking'],
+  ['de', 'Was habe ich verpasst?'],
+  ['es', '¿Qué me he perdido?'],
+  ['fr', "Qu'est-ce que j'ai raté pendant ma réunion ?"],
+  ['it', 'Cosa mi sono perso mentre dormivo?'],
+  ['nl', 'Wat heb ik gemist?'],
+  ['pt', 'O que é que eu perdi enquanto estava no ginásio?'],
+  ['ja', '何か見逃した通知はある?'],
+];
+
+/** [language, request, the tools that are right]. */
+const NEAR: [Lang, string, string[]][] = [
+  ['en', 'Snooze the alarm for another ten minutes', ['alarm']],
+  ['de', 'Den Wecker noch mal um 5 Minuten verschieben', ['alarm']],
+  ['fr', "Repousse l'alarme de dix minutes", ['alarm']],
+  ['en', 'Start a one hour countdown', ['timer']],
+  ['es', 'Pon un temporizador de 20 minutos para el horno', ['timer']],
+  ['nl', 'Zet een timer van een half uur', ['timer']],
+  ['en', 'Every evening at 8 read me the notifications I have not opened', ['routine']],
+  ['de', 'Wenn eine Nachricht von Jana kommt, lies sie mir sofort vor', ['routine']],
+  ['it', 'Ogni mattina alle 7 dimmi che notifiche ho', ['routine']],
+  ['en', 'Put the ringer on vibrate', ['phone_setting']],
+  ['es', 'Pon el móvil en silencio', ['phone_setting']],
+  ['fr', 'Active le mode Ne pas déranger pendant une heure', ['phone_setting']],
+  ['de', 'Bitte nicht stören bis 15 Uhr einschalten', ['phone_setting']],
+  ['pt', 'Baixa o volume das notificações', ['phone_setting']],
+  ['en', 'Remind me in an hour to check my notifications', ['reminder']],
+  ['it', 'Metti in pausa la musica', ['media']],
+];
+
+type Part = { all?: boolean; app?: RegExp; act?: 'snooze' | 'clear'; tools?: string[] };
+/** [language, request, what each part must come to]. */
+const MIXED: [Lang, string, Part[]][] = [
+  [
+    'en',
+    'Tell me the weather for tomorrow and then hold all my notifications for two hours',
+    [{ tools: ['weather'] }, { all: true, act: 'snooze' }],
+  ],
+  [
+    'en',
+    'Set an alarm for 6:30 and keep every notification back until then',
+    [{ tools: ['alarm'] }, { all: true, act: 'snooze' }],
+  ],
+  [
+    'de',
+    'Mach die Taschenlampe aus und schalte Slack für eine Stunde stumm',
+    [{ tools: ['phone_setting'] }, { app: /slack/i, act: 'snooze' }],
+  ],
+  [
+    'es',
+    'Pon un temporizador de 15 minutos y aplaza todas las notificaciones media hora',
+    [{ tools: ['timer'] }, { all: true, act: 'snooze' }],
+  ],
+];
+
+/** The wordings the phone run wrote down (docs/LOCAL-RUN-1222.md, "F3 retest" and F3). */
+const SEEN: [string, Part[] | 'missed'][] = [
+  ['Snooze all my notifications for 20 minutes', [{ all: true, act: 'snooze' }]],
+  ['Mute Gmail for 30 minutes', [{ app: /gmail/i, act: 'snooze' }]],
+  ['Mute the Gmail notifications for half an hour', [{ app: /gmail/i, act: 'snooze' }]],
+  ['Put the Gmail notifications off for half an hour', [{ app: /gmail/i, act: 'snooze' }]],
+  ['Snooze everything from Gmail for 10 minutes', [{ app: /gmail/i, act: 'snooze' }]],
+  ['Snooze the notifications from YouTube', [{ app: /youtube/i, act: 'snooze' }]],
+  ['Snooze the notifications from Instagram', [{ app: /instagram/i, act: 'snooze' }]],
+  [
+    'Mets les notifications de Gmail en sourdine pendant une demi-heure',
+    [{ app: /gmail/i, act: 'snooze' }],
+  ],
+  ['Clear my Gmail notifications', [{ app: /gmail/i, act: 'clear' }]],
+  ['Clear all my notifications', [{ all: true, act: 'clear' }]],
+  [
+    'Read my texts and then snooze every notification for an hour',
+    [{ tools: ['texts', 'read_messages', 'missed'] }, { all: true, act: 'snooze' }],
+  ],
+  ['What did I miss?', 'missed'],
+];
+
+/**
+ * Held back: written before the fix, scored only when it was settled, and not used to change it.
+ * [language, request, what it must come to].
+ */
+const HELD: [Lang, string, Part[] | 'missed'][] = [
+  [
+    'en',
+    'Discord has been buzzing all day, hush it for 90 minutes',
+    [{ app: /discord/i, act: 'snooze' }],
+  ],
+  [
+    'en',
+    'No more Outlook pop-ups for the next quarter of an hour',
+    [{ app: /outlook/i, act: 'snooze' }],
+  ],
+  ['de', 'Signal soll mal eine Dreiviertelstunde Ruhe geben', [{ app: /signal/i, act: 'snooze' }]],
+  ['es', 'Quita los avisos de Spotify', [{ app: /spotify/i, act: 'clear' }]],
+  ['fr', 'Mets Messenger en pause pendant 20 minutes', [{ app: /messenger/i, act: 'snooze' }]],
+  ['it', 'Zittisci Telegram per mezz’ora', [{ app: /telegram/i, act: 'snooze' }]],
+  ['pl', 'Ucisz Instagram na godzinę', [{ app: /instagram/i, act: 'snooze' }]],
+  ['pt', 'Não me mostres nada do Outlook durante uma hora', [{ app: /outlook/i, act: 'snooze' }]],
+  ['nl', 'Alle meldingen even weg voor de komende drie kwartier', [{ all: true, act: 'snooze' }]],
+  [
+    'en',
+    'I need silence from every app until I finish this, say 40 minutes',
+    [{ all: true, act: 'snooze' }],
+  ],
+  ['fr', "Qu'est-ce que j'ai manqué ?", 'missed'],
+  ['tr', 'Ben yokken neler geldi?', 'missed'],
+  ['en', 'Give me five more minutes before the alarm rings again', [{ tools: ['alarm'] }]],
+  ['fr', 'Lance un minuteur de 45 minutes', [{ tools: ['timer'] }]],
+  ['es', 'Activa No molestar hasta las 6', [{ tools: ['phone_setting'] }]],
+  ['nl', 'Zet de beltoon uit voor een uur', [{ tools: ['phone_setting'] }]],
+];
+
+/** A state of the chat and the phone the request is written in. */
+type State = { name: string; previous?: { q: string; a: string }; screen: boolean };
+const BEFORE = [
+  { q: 'How many legs does a spider have?', a: 'Spiders have eight legs.' },
+  { q: 'Set an alarm for 7 tomorrow', a: 'Alarm set for 07:00 tomorrow.' },
+  { q: 'What is 3 times 4?', a: '3 times 4 is 12.' },
+];
+const stateAt = (k: number): State => ({
+  name: ['fresh', 'chat', 'fresh, screen', 'chat, screen'][k % 4],
+  ...(k % 2 ? { previous: BEFORE[(k >> 1) % BEFORE.length] } : {}),
+  screen: k % 4 > 1,
+});
+
+/** What the request came to: a call the app would run or put on a card, or no tool (words). */
+type End = {
+  tool: string;
+  args: Args;
+  /** Runs, waits on a card for all of them, or asks which app. */
+  how: 'call' | 'all card' | 'asked which' | 'words';
 };
 
+type Want = Part[] | 'missed';
 type Row = {
   id: string;
+  group: string;
   held: boolean;
-  group: Group;
   lang: Lang;
   q: string;
-  /** As the argument pass wrote the call, and as it went on. */
-  before: Whose;
-  after: Whose;
-  /** The app named is the call's app (before, after). */
-  keptBefore: boolean;
-  kept: boolean;
-  /** Clear or snooze, as asked. */
-  op: boolean;
+  state: string;
+  /** The sorter's replies and what the checks made of them, per request or part. */
+  route: string[];
+  ends: End[];
+  ok: boolean;
+  /** One app asked for, and a call for all of them came out (its card, or a run). */
+  widened: boolean;
   minutes: boolean;
-  how: string;
   passes: number;
-  first: Args;
-  args: Args;
-  error?: string;
 };
 
-const count = (rs: Row[], f: (r: Row) => boolean) => rs.filter(f).length;
+const acts = (e: End) => e.tool === 'missed' && (e.args.do === 'snooze' || e.args.do === 'clear');
+const summary = (e: End) => e.tool === 'missed' && e.how === 'call' && !acts(e);
 
-/** One group's numbers, as the score line says them. */
-function part(rows: Row[]): string {
-  const one = rows.filter((r) => r.group === 'one');
-  const all = rows.filter((r) => r.group === 'all');
-  const passes = (rs: Row[]) =>
-    rs.length ? (rs.reduce((s, r) => s + r.passes, 0) / rs.length).toFixed(2) : '0';
-  return (
-    `one app came out as all ${count(one, (r) => r.before === 'all')} of ${one.length} before, ` +
-    `${count(one, (r) => r.after === 'all')} of ${one.length} after; ` +
-    `app kept ${frac(
-      count(one, (r) => r.keptBefore),
-      one.length,
-    )} before, ` +
-    `${frac(
-      count(one, (r) => r.kept),
-      one.length,
-    )} after ` +
-    `(asked which ${count(one, (r) => r.after === 'asked')}, ` +
-    `another name ${count(one, (r) => r.after === 'one' && !r.kept)}, ` +
-    `no clear or snooze ${count(one, (r) => r.after === 'none')}); ` +
-    `all stayed all ${frac(
-      count(all, (r) => r.after === 'all'),
-      all.length,
-    )} ` +
-    `(asked which ${count(all, (r) => r.after === 'asked')}, ` +
-    `narrowed to a name ${count(all, (r) => r.after === 'one')}, ` +
-    `no clear or snooze ${count(all, (r) => r.after === 'none')}); ` +
-    `clear or snooze as asked ${frac(
-      count(rows, (r) => r.op),
-      rows.length,
-    )}; ` +
-    `minutes right ${frac(
-      count(rows, (r) => r.minutes),
-      rows.length,
-    )}; ` +
-    `passes a case: one ${passes(one)}, all ${passes(all)}`
-  );
+function meets(e: End, p: Part): boolean {
+  if (p.tools) return e.how !== 'words' && p.tools.includes(e.tool);
+  if (!acts(e) || e.args.do !== p.act) return false;
+  return p.all ? e.how === 'all card' : e.how === 'call' && !!p.app?.test(String(e.args.from));
+}
+function right(ends: End[], want: Want): boolean {
+  if (want === 'missed') return ends.length === 1 && summary(ends[0]);
+  // Every part come to, in any order, and nothing done that was not asked for.
+  const left = [...ends];
+  for (const p of want) {
+    const at = left.findIndex((e) => meets(e, p));
+    if (at < 0) return false;
+    left.splice(at, 1);
+  }
+  return left.every((e) => e.how === 'words');
 }
 
 test('snooze', async () => {
   const rp = new Replay();
   const now = new Date(2026, 10, 28, 10, 0);
-  const rows: Row[] = [];
-  const cases = [
-    ...CASES.map((c, n) => ({ c, id: `${c[0]}-${c[1]}-${n}`, held: false })),
-    ...HELD.map((c, n) => ({ c, id: `held-${c[0]}-${c[1]}-${n}`, held: true })),
-  ];
-  for (const { c, id: base, held } of cases) {
-    const [group, lang, q, app, act, minutes] = c;
-    for (let rep = 0; rep < REPEATS; rep++) {
-      const id = REPEATS > 1 ? `${base}-r${rep}` : base;
-      const model = rp.ask(id);
-      let how: ScopeNote | '' = '';
-      let first: Args | undefined;
-      const g = await fillCall(q, 'missed', {
-        ask: (p, system, max) => model(p, system, max),
-        now,
-        notifying: () => PHONE,
-        onScope: (h, before) => {
-          how = h;
-          first = before;
-        },
-      }).catch(() => null);
-      const args = g?.tool === 'missed' && !g.error ? g.args : {};
-      const was = first ?? args;
-      const named = (a: Args) => !!app && whose(a) === 'one' && app.test(String(a.from));
-      rows.push({
-        id,
-        held,
-        group,
-        lang,
-        q,
-        before: whose(was),
-        after: whose(args),
-        keptBefore: named(was),
-        kept: named(args),
-        op: args.do === act,
-        minutes: minutes === undefined || args.minutes === minutes,
-        how,
-        passes: rp.calls(id),
-        first: was,
-        args: g?.args ?? {},
-        ...(g?.error || g?.tool !== 'missed' ? { error: g?.error ?? `tool ${g?.tool}` } : {}),
-      });
+  let current = '';
+  jest.mocked(askLlm).mockImplementation(async (prompt, _image, _onText, opts) => {
+    const text = await rp.ask(current)(prompt, opts?.system ?? '', opts?.maxTokens ?? 0);
+    return { text } as Awaited<ReturnType<typeof askLlm>>;
+  });
+
+  const wouldAsk = (tool: string, args: Args) =>
+    gateFor(riskOf(tool, args, toolByName(tool)?.risk), {
+      askBeforeApps: true,
+      grantedForRequest: false,
+      routine: false,
+    }) === 'ask';
+
+  /** The argument step for [tool], as tools.ts fillTool runs it, and what the call comes to. */
+  const filled = async (q: string, tool: string, previous?: State['previous']): Promise<End> => {
+    const g = await fillCall(q, tool, {
+      ask: (p, system, max) => rp.ask(current)(p, system, max),
+      now,
+      notifying: () => PHONE,
+      ...(previous ? { previous } : {}),
+    }).catch(() => null);
+    if (!g?.tool || g.tool === 'none' || (g.error && tool === 'missed'))
+      return { tool, args: g?.args ?? {}, how: 'words' };
+    const args = g.args ?? {};
+    const how =
+      g.tool === 'missed' && args.from === ASK_WHICH
+        ? 'asked which'
+        : riskOf(g.tool, args).everything
+          ? 'all card'
+          : 'call';
+    return { tool: g.tool, args, how };
+  };
+
+  /** One request (or a part of one) as assistant.ts answers it. */
+  const one = async (
+    q: string,
+    st: State,
+    part: State['previous'] | null | undefined,
+    route: string[],
+  ): Promise<End[]> => {
+    const asPart = part !== undefined;
+    const d = await decideRequest(q, {
+      ...(!asPart && st.previous ? { previous: st.previous } : {}),
+      device: { screen: st.screen, answer: !!st.previous },
+      part: asPart,
+      offline: true,
+      defer: true,
+    });
+    let decision = d.decision;
+    let several = d.several;
+    let confirm = d.confirm;
+    const said = [d.reply];
+    const checked = async () => {
+      const f: Decided | undefined = await confirm?.();
+      confirm = undefined;
+      if (!f || decisionLabel(f.decision) === decisionLabel(decision)) return false;
+      decision = f.decision;
+      said.push(f.reply);
+      return true;
+    };
+    const words = (): End[] => [{ tool: decisionLabel(decision), args: {}, how: 'words' }];
+    const end = (ends: End[]) => {
+      route.push(said.join(' | '));
+      return ends;
+    };
+    const waits =
+      decision.kind === 'do' &&
+      !decision.args &&
+      !ERRAND_TOOLS.has(decision.tool) &&
+      wouldAsk(decision.tool, {});
+    if (confirm && !waits) await checked();
+    if (several && !asPart) {
+      const guess = guessedTools(d.reply);
+      const ends: End[] = [];
+      if (partsMayChain(d.reply)) {
+        const first = await firstStep(q, null, guess);
+        if (first.plan) {
+          const done: Done[] = [];
+          let step: (typeof first.plan)[number] | null = first.plan[0];
+          let before = d.follow ? st.previous : undefined;
+          while (step && done.length < 6) {
+            route.push(`${step.tool}: ${step.do}`);
+            const e: End =
+              step.tool === ASK_TOOL
+                ? { tool: 'ask', args: {}, how: 'words' }
+                : await filled(step.do, step.tool, before);
+            ends.push(e);
+            before = { q: step.do, a: 'Done.' };
+            done.push({ step, text: 'Done.', items: [], state: 'done' });
+            step = (await continueSteps(q, null, guess, done)).step;
+          }
+          return end(ends);
+        }
+      }
+      const split = await splitRequest(q).catch(() => null);
+      const parts = split?.parts ?? [];
+      if (parts.length > 1 || (parts.length === 1 && parts[0] !== q)) {
+        let before: State['previous'] | null = d.follow ? (st.previous ?? null) : null;
+        for (const p of parts) {
+          ends.push(...(await one(p, st, before, route)));
+          before = { q: p, a: 'Done.' };
+        }
+        return end(ends);
+      }
+      several = false;
     }
+    for (let round = 0; round < 2; round++) {
+      if (decision.kind !== 'do') return end(words());
+      const e = await filled(q, decision.tool, decision.previous ?? part ?? undefined);
+      const tool = decision.tool;
+      // The check left to the card's wait: it takes the card back when it says otherwise.
+      if (confirm && (await checked())) continue;
+      return end([e.how === 'words' ? { ...e, tool: `${tool} (no call)` } : e]);
+    }
+    return end(words());
+  };
+
+  type Case = { id: string; group: string; held: boolean; lang: Lang; q: string; want: Want; minutes?: number; state: State }; // prettier-ignore
+  const cases: Case[] = [];
+  const add = (group: string, lang: Lang, q: string, want: Want, minutes?: number, held = false) =>
+    cases.push({
+      id: `${held ? 'held-' : ''}${group}-${lang}-${cases.length}`,
+      group,
+      held,
+      lang,
+      q,
+      want,
+      minutes,
+      state: stateAt(cases.length),
+    });
+  for (const [group, lang, q, app, act, minutes] of [...CASES, ...MORE])
+    add(group, lang, q, [app ? { app, act } : { all: true, act }], minutes);
+  for (const [lang, q] of MISSED) add('missed', lang, q, 'missed');
+  for (const [lang, q, tools] of NEAR) add('near', lang, q, [{ tools }]);
+  for (const [lang, q, want] of MIXED) add('mixed', lang, q, want);
+  SEEN.forEach(([q, want], n) => {
+    for (let k = 0; k < 4; k++)
+      cases.push({ id: `phone-${n}-${k}`, group: 'phone', held: false, lang: 'en', q, want, state: stateAt(k) }); // prettier-ignore
+  });
+  if (!process.env.BENCH_NO_HELD) for (const [lang, q, want] of HELD) add('held', lang, q, want, undefined, true); // prettier-ignore
+
+  const rows: Row[] = [];
+  for (const c of cases) {
+    current = c.id;
+    const route: string[] = [];
+    const ends = await one(c.q, c.state, undefined, route);
+    const asksOne = c.want !== 'missed' && c.want.length === 1 && !!c.want[0].app;
+    rows.push({
+      id: c.id,
+      group: c.group,
+      held: c.held,
+      lang: c.lang,
+      q: c.q,
+      state: c.state.name,
+      route,
+      ends,
+      ok: right(ends, c.want),
+      widened: asksOne && ends.some((e) => acts(e) && e.how === 'all card'),
+      minutes: c.minutes === undefined || ends[0]?.args.minutes === c.minutes,
+      passes: rp.calls(c.id),
+    });
   }
-  const own = rows.filter((r) => !r.held);
-  const heldBack = rows.filter((r) => r.held);
-  const byLang = (rs: Row[], f: (r: Row) => boolean) =>
-    [...new Set(rs.map((r) => r.lang))]
-      .map(
-        (l) => `${l} ${count(rs, (r) => r.lang === l && f(r))}/${count(rs, (r) => r.lang === l)}`,
-      )
-      .join(', ');
-  const ones = rows.filter((r) => r.group === 'one');
-  const alls = rows.filter((r) => r.group === 'all');
+  const groups = [...new Set(rows.map((r) => r.group))];
+  const score = (rs: Row[]) =>
+    `${frac(rs.filter((r) => r.ok).length, rs.length)} ` +
+    `(${(rs.reduce((n, r) => n + r.passes, 0) / Math.max(1, rs.length)).toFixed(2)} passes)`;
+  const said = (r: Row) =>
+    `${r.id} [${r.state}] ${JSON.stringify(r.q)}: ${r.route.join(' // ')} => ` +
+    r.ends.map((e) => `${e.tool} ${e.how} ${JSON.stringify(e.args)}`).join(' + ');
+  const timed = rows.filter((r) => (r.group === 'one' || r.group === 'all') && r.ok);
   rp.finish(() => ({
-    line: `snooze: ${part(own)}. Held back: ${part(heldBack)}`,
+    line:
+      `snooze, end to end: ${groups.map((g) => `${g} ${score(rows.filter((r) => r.group === g))}`).join(', ')}; ` +
+      `one app came out as all ${rows.filter((r) => r.widened).length}; ` +
+      `minutes right ${frac(timed.filter((r) => r.minutes).length, timed.length)}`,
     result: {
-      wrong: rows.filter((r) => (r.group === 'one' ? !r.kept : r.after !== 'all')),
+      wrong: rows.filter((r) => !r.ok).map((r) => ({ id: r.id, q: r.q, route: r.route })),
       log: [
-        `by language, app kept: ${byLang(ones, (r) => r.kept)}`,
-        `by language, all stayed all: ${byLang(alls, (r) => r.after === 'all')}`,
-        `how the app was settled: ${[...new Set(rows.map((r) => r.how))]
-          .map((h) => `${h || 'not a clear or snooze'} ${count(rows, (r) => r.how === h)}`)
-          .join('; ')}`,
-        ...rows.map(
-          (r) =>
-            `case ${r.id}: ${r.before} > ${r.after}${r.how ? ` (${r.how})` : ''} ` +
-            `${JSON.stringify(r.first)} > ${JSON.stringify(r.args)} (${r.passes} passes)`,
+        ...[...new Set(rows.map((r) => r.lang))].map(
+          (l) => `${l}: ${score(rows.filter((r) => r.lang === l))}`,
         ),
+        ...rows.map((r) => `${r.ok ? 'ok  ' : 'MISS'} ${said(r)} (${r.passes} passes)`),
       ],
       rows,
     },
