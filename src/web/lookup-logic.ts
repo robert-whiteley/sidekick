@@ -13,9 +13,17 @@ export type WebSource = {
   text: string;
   /** Licence note shown with the link (Wikipedia text is CC BY-SA 4.0). */
   licence?: string;
-  /** News items: the publisher's site and the day (YYYY-MM-DD). */
+  /**
+   * News items: the publisher's site and the day (YYYY-MM-DD). A current Wikipedia page
+   * (current-logic.ts): the day its newest part was last edited.
+   */
   domain?: string;
   date?: string;
+  /**
+   * A news question's current Wikipedia page (current-logic.ts): shown beside the other sources,
+   * not in the place of one.
+   */
+  current?: boolean;
   /** A research report's source number ("[2]" in the text). */
   ref?: number;
   /**
@@ -519,12 +527,17 @@ export function cleanCitations(text: string, sourceCount: number): string {
 
 /**
  * The sources within [budget] characters of text, in order: each is clipped to the room left,
- * and none is added once less than 120 characters are left.
+ * and none is added once less than 120 characters are left. A news question's current page has
+ * room of its own (current-logic.ts currentRoom) and takes none of the others'.
  */
 export function fitSources(sources: WebSource[], budget = ANSWER_SOURCE_CHARS): WebSource[] {
   const out: WebSource[] = [];
   let used = 0;
   for (const s of sources) {
+    if (s.current) {
+      out.push(s);
+      continue;
+    }
     const room = budget - used;
     if (room < 120) break;
     const text = clipText(s.text, room);

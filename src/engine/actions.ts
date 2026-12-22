@@ -61,7 +61,7 @@ import {
 } from '@/integrations/messages';
 import { iosCall, iosNavigate } from '@/integrations/ios-links';
 import { integrationsNative, messageThreads, nowPlaying } from '@/integrations/native';
-import { doneText, matchNotifications } from './missed-logic';
+import { doneText, notificationsOf } from './missed-logic';
 import { iphoneMedia, iphoneNowPlaying } from '@/integrations/media-apps';
 import { seekSeconds } from '@/integrations/media-apps-logic';
 import {
@@ -595,7 +595,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       if (!native.dismissNotifications || !native.snoozeNotifications) return notOnPhone();
       // Only what Sidekick may read (the user's list of apps) can be cleared: the same
       // notifications it would have read out, matched to the app or person named.
-      const hit = matchNotifications(messageThreads(false), intent.who);
+      const hit = notificationsOf(messageThreads(false), intent.who);
       const keys = hit.map((t) => t.key);
       const done =
         intent.do === 'clear'

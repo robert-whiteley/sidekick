@@ -39,7 +39,8 @@ export type LookupCase = {
     | 'conditional'
     | 'ambiguous'
     | 'control'
-    | 'product';
+    | 'product'
+    | 'current';
   q: string;
   /** Accepted answers (any one). */
   gold?: string[];
@@ -383,6 +384,36 @@ export const LOOKUP_CASES: LookupCase[] = [
       ['rt-boe', 'What is the Bank of England base rate now?'],
     ] as const
   ).map(([id, q]): LookupCase => ({ id, set: 'recent', q, judge: 'grounded', lookup: true })),
+
+  // --- Own: latest results and recent events (outside "all") ---
+  ...(
+    [
+      ['cur-gp', "Tell me who finished first in this season's closing Grand Prix."],
+      ['cur-ucl', 'How did the newest round of Champions League games go?'],
+      ['cur-japan', 'What was the outcome of the latest general election in Japan?'],
+      ['cur-rover', "Any recent updates from NASA's rovers on Mars?"],
+      ['cur-nba', 'Which team sits top of the NBA standings at the moment?'],
+      ['cur-slam', "Who claimed the most recent men's Grand Slam tennis singles title?"],
+      ['cur-de', 'Wer hat das letzte Formel-1-Rennen gewonnen?'],
+      ['cur-fr', 'Quels sont les derniers résultats de la Ligue 1 ?'],
+      ['cur-es', '¿Quién ganó las últimas elecciones presidenciales en Chile?'],
+      ['cur-ashes', 'What happened in the latest Ashes Test match?'],
+      // Added with the second pass (title match, sections as the page shows them).
+      ['cur-pl', 'Which club is leading the Premier League table right now?'],
+      ['cur-bl', 'Wer steht im Moment ganz oben in der Bundesliga-Tabelle?'],
+      ['cur-liga', '¿Cómo va la clasificación de La Liga esta temporada?'],
+      ['cur-seriea', 'Chi è in testa alla classifica di Serie A in questo momento?'],
+      ['cur-ere', 'Welke club staat er nu bovenaan in de Eredivisie?'],
+      ['cur-nfl', 'Which NFL teams have the best records so far this season?'],
+      ['cur-nhl', 'Which NHL team has collected the most points this season?'],
+      ['cur-wc', "Who won the final of this summer's football World Cup?"],
+      ['cur-senate', 'How did the latest United States Senate elections turn out?'],
+      ['cur-br', 'Quem ganhou as últimas eleições presidenciais no Brasil?'],
+      ['cur-tdf', 'Qui a remporté le Tour de France cette année ?'],
+      ['cur-esc', 'Wer hat dieses Jahr den Eurovision Song Contest gewonnen?'],
+      ['cur-jp', '今年の日本シリーズで優勝したのはどのチームですか？'],
+    ] as const
+  ).map(([id, q]): LookupCase => ({ id, set: 'current', q, judge: 'grounded', lookup: true })),
 
   // --- Own: conditional and "open now" (the prompt's now is Tuesday 8 December 2026, 11:00) ---
   {
