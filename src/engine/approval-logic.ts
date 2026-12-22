@@ -517,6 +517,8 @@ export function requestFor(
         .filter(
           ([k, v]) =>
             !SKIP_ARGS.has(k) &&
+            // A route's mark for the fit check (tool-fit-logic.ts), never a field of its card.
+            !(tool === 'navigate' && k === 'known') &&
             !(RECIPIENT_ARGS.has(k) && (r.risk === 'send' || recipients.includes(String(v)))) &&
             v !== '' &&
             v !== undefined &&

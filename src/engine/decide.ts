@@ -12,6 +12,15 @@ import {
   PHOTO_PICK_TOKENS,
   photoPickPrompt,
 } from './photo-pick-logic';
+import {
+  catchUpPrompt,
+  forgetPrompt,
+  LOOK_BACK_SYSTEM,
+  LOOK_BACK_TOKENS,
+  mayBeCatchUp,
+  mayBeForget,
+  parseYesNo,
+} from './look-back-logic';
 import { isContextFull, tokensOf } from './conversation';
 import { isMoneyConversion } from '@/web/currency-logic';
 import {
@@ -1530,7 +1539,10 @@ export async function decideRequest(
         takenBack !== 'weather' &&
         now.some((t) => t.name === 'weather')
       ) {
-        r.decision = { kind: 'do', tool: 'weather' };
+        // Marked as settled here: the weather tool's argument step declines some such questions
+        // (they name no weather), and its decline is no veto after these two readings
+        // (fill-call.ts needArgs; blind round 14 Dec, f-019).
+        r.decision = { kind: 'do', tool: 'weather', needed: true };
         r.reply = `${r.reply} > need: weather`;
       }
     } else if (need && need !== 'none') {
@@ -1598,9 +1610,40 @@ export async function decideRequest(
   if (!follow && now.some((t) => t.name === 'missed'))
     r.decision = catchUpIsNotifications(r.decision, question, !!opts.previous);
   if (!follow) r.decision = forgetSpanIsSetting(r.decision, question, new Date());
+  // The same two in any language: a yes or no from the model, asked only of a request that is
+  // not English and whose pick is one these requests stray to (look-back-logic.ts). A yes stands
+  // over the honest "cannot" too (below): that reply came from the notifications tool's limits
+  // (it cannot delete), and the yes says the request is for a tool that can do it.
+  let lookedBack: Decision | null = null;
+  if (!follow && !r.several && !opts.part && !opts.card && !opts.photo && !opts.file) {
+    const yes = (prompt: string) =>
+      side(prompt, {
+        system: LOOK_BACK_SYSTEM,
+        pass: 'asked',
+        maxTokens: LOOK_BACK_TOKENS,
+        scratch: true,
+      })
+        .then((x) => parseYesNo(x.text) === true)
+        .catch(() => false);
+    if (
+      now.some((t) => t.name === 'app_setting') &&
+      mayBeForget(r.decision, question, new Date()) &&
+      (await yes(forgetPrompt(question)))
+    ) {
+      lookedBack = r.decision = { kind: 'do', tool: 'app_setting' };
+      r.reply = `${r.reply} > forget: app_setting`;
+    } else if (
+      now.some((t) => t.name === 'missed') &&
+      mayBeCatchUp(r.decision, question, !!opts.previous) &&
+      (await yes(catchUpPrompt(question)))
+    ) {
+      lookedBack = r.decision = { kind: 'do', tool: 'missed' };
+      r.reply = `${r.reply} > catch-up: missed`;
+    }
+  }
   const chart = chartIsFile(r.decision, question);
   if (chart !== r.decision && now.some((t) => t.name === 'save_as')) r.decision = chart;
-  if (honestly) r.decision = honestly;
+  if (honestly) r.decision = lookedBack ?? honestly;
   // The crisis check kept a card the look read as a person at risk: said in the sorter's words.
   if (lookOverruled && !(r.decision.kind === 'answer' && r.decision.care === 'support'))
     r.reply = `${r.reply} > not crisis`;

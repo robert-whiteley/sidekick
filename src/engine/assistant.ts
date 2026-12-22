@@ -145,7 +145,13 @@ import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
 import { translatePrompt } from '@/integrations/translate';
 import { answerNotes, inQuestionLanguage, questionLineOf } from './answer-tail';
-import { isLongInput, listHalves, listReminderTail, withoutRegular } from './long-input';
+import {
+  isLongInput,
+  type ListKind,
+  listHalves,
+  listReminderTail,
+  withoutRegular,
+} from './long-input';
 import {
   asksAboutFollowups,
   followupContext,
@@ -2595,6 +2601,7 @@ async function answerRequest(
               // two alarms read 275 tokens, the alarm after a start 195).
               recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
               people,
+              ...(decision.needed ? { sure: true } : {}),
               onWhoAsked: () =>
                 console.log('[decide] the recipient is no contact: asked once more'),
               ...(draft.card ? { onArgs: draft.card.update } : {}),
@@ -3330,14 +3337,20 @@ async function answerRequest(
     const askLine = async (p: string, system: string, maxTokens: number) =>
       (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true, diskSystem: true }))
         .text;
-    const oneOff = await withoutRegular(text, question, askLine).catch(() => text);
+    // What kind of thing each line kept is goes to the card: the things to do first.
+    const kinds = new Map<string, ListKind>();
+    const oneOff = await withoutRegular(text, question, askLine, new Date(), kinds).catch(
+      () => text,
+    );
     // An hour written with no half of the day ("Thursday at 7"): the model says which half, a
     // line at a time, for the lines the card will propose (long-input.ts listHalves); a list
     // whose hours say their half is asked nothing.
     const halves = answerStopped()
       ? undefined
       : await listHalves(oneOff, question, askLine).catch(() => undefined);
-    const tail = answerStopped() ? null : listReminderTail(oneOff, question, new Date(), halves);
+    const tail = answerStopped()
+      ? null
+      : listReminderTail(oneOff, question, new Date(), halves, kinds);
     if (tail) {
       text = tail.text;
       onText(text);

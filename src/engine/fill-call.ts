@@ -26,11 +26,21 @@ import {
   UNTIL_ERROR,
   WHEN_ERROR,
   WHO_ARGS,
+  repeatOutOfWhen,
+  withAskedRepeat,
   withoutUnsaidRepeat,
 } from './clarify-logic';
 import { HALF_SYSTEM, halfPrompt, isLongInput, parseHalf } from './long-input';
-import { englishMisses, neutralWhen, saidWhen, type HalfPass } from './when-neutral-logic';
+import {
+  englishMisses,
+  hourSaidAsLength,
+  neutralWhen,
+  saidDayFor,
+  saidWhen,
+  type HalfPass,
+} from './when-neutral-logic';
 import { namedDays, parseReminderRequest, parseWhen } from '@/memory/followup-logic';
+import { momentsIn } from '@/memory/moment-words';
 import { parseDays } from '@/integrations/alarm-logic';
 import {
   alarmAtOdds,
@@ -147,6 +157,12 @@ export type FillContext = {
   /** Told when the recipient was asked for once more ([people]), for the log. */
   onWhoAsked?: () => void;
   /**
+   * The pick was settled by readings of the message beyond the sorter's (decide.ts: the need
+   * check's forecast): for a tool that needs no argument, the argument step's decline is no veto,
+   * and the call goes on with what code reads of the request (needArgs).
+   */
+  sure?: boolean;
+  /**
    * The apps and people with notifications waiting and the installed apps, read when a clear or
    * snooze came back with no app (notification-scope-logic.ts); nothing known by default.
    */
@@ -154,6 +170,36 @@ export type FillContext = {
   /** Told how whose notifications were settled, with the arguments as the pass wrote them. */
   onScope?: (how: ScopeNote, before: Record<string, unknown>) => void;
 };
+
+/**
+ * The arguments of a call the argument step declined although the pick is settled
+ * (FillContext.sure): none but the day, when the tool takes one and the request names one (the
+ * first, in the request's own words). A question whose answer depends on the forecast ("is
+ * Saturday good for painting the fence?") names no weather, so the weather tool's argument step
+ * declined it for 2 of 4 made-up ones and the answer was written with no forecast (probe,
+ * 22 Dec; blind round 14 Dec, f-019). Null for a tool with a required argument.
+ */
+export function needArgs(
+  spec: NonNullable<ReturnType<typeof toolByName>>,
+  question: string,
+  now: Date,
+): Record<string, unknown> | null {
+  if (Object.values(spec.args).some((a) => a.required)) return null;
+  if (!spec.args.day) return {};
+  // The first day the request names, in any language (moment-words.ts), written as the argument
+  // step writes a day: today, tomorrow, or the weekday's name.
+  const at = momentsIn(question, now).find((m) => m.day !== null)?.day ?? null;
+  if (at === null) return {};
+  const ahead = Math.round((at - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (ahead < 0 || ahead > 6) return {};
+  const day =
+    ahead === 0
+      ? 'today'
+      : ahead === 1
+        ? 'tomorrow'
+        : new Intl.DateTimeFormat('en', { weekday: 'long' }).format(new Date(at));
+  return { day };
+}
 
 /**
  * The day a reminder is for, among the several its request names (clarify-logic.ts
@@ -233,9 +279,18 @@ export async function fillCall(
     }
     const checked = validateCall(call, [spec]);
     // A repeat no words of the request state, beside several days named: no rule, a choice.
+    // A repeat written as the time words is the repeat; one the request's words may not ask for
+    // (none the English reader reads) is asked about with one letter (clarify-logic.ts).
     const v =
       checked.ok && tool === 'reminder'
-        ? { ...checked, args: withoutUnsaidRepeat(checked.args, question, now) }
+        ? {
+            ...checked,
+            args: await withAskedRepeat(
+              withoutUnsaidRepeat(repeatOutOfWhen(checked.args), question, now),
+              question,
+              ask,
+            ),
+          }
         : checked;
     // A time or day copied from the prompt's clock, never said: asked again with the reason.
     // An alarm's hour and minute are read as the time they make (clock-half-logic.ts).
@@ -268,7 +323,18 @@ export async function fillCall(
       // person's language beside English words (when-neutral-logic.ts englishMisses).
       const when = typeof v.args.when === 'string' ? v.args.when.trim() : '';
       const english = when ? parseWhen(when, now) : null;
-      if (english && englishMisses(when, english, now, (w) => parseWhen(w, now))) {
+      const reads = (w: string) => parseWhen(w, now);
+      // The clock on a day the request does not name, or an hour written as that many hours
+      // from now: the request's own day, or the model's letter (when-neutral-logic.ts).
+      const day =
+        english && tool !== 'todo_list' ? saidDayFor(english, question, now, reads) : null;
+      const hour =
+        english && !day && tool !== 'todo_list'
+          ? await hourSaidAsLength(english, question, now, ask)
+          : null;
+      if (day || hour) {
+        v.args = { ...v.args, when: day ?? hour };
+      } else if (english && englishMisses(when, english, now, reads)) {
         const read = await neutralWhen(v.args, question, now, ask, HALF_PASS, false);
         if (read) v.args = { ...v.args, when: read };
       } else if (
@@ -449,6 +515,8 @@ export async function fillCall(
     !!e && Object.entries(spec.args).some(([k, a]) => a.required && e === `${k} missing`);
   if (spec.noTarget && (r.none || missing(r.error)))
     return { offered: [tool, spec.noTarget], tool: spec.noTarget, args: {}, reply, ms, ...again };
+  const needed = r.none && ctx.sure ? needArgs(spec, question, now) : null;
+  if (needed) return { offered: [tool], tool, args: needed, ms, ...again };
   if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms, ...again };
   if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms, ...again };
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms, ...again };

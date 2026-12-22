@@ -513,7 +513,12 @@ export async function runTool(
   // before any card is shown (tool-fit-logic.ts).
   const fit = fitCall(name, a);
   if ('reply' in fit) return { kind: 'reply', text: fit.reply };
-  a = fit.args;
+  // A call its own arguments say cannot help (a route to a place only described, or with no
+  // signal): answered in words from the fit's rows, with no card (blind round 14 Dec, f-005).
+  if ('advise' in fit) {
+    if (!ctx.routine) return { kind: 'answer', data: fit.advise };
+    a = Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'known'));
+  } else a = fit.args;
   // A clear or snooze whose app or person is no name (left open by the readings of the request,
   // or the request copied there): asked which, before any card and never widened to all.
   const which = whichNotifications(name, a, question);
@@ -911,7 +916,9 @@ async function toolOutcome(
         type: 'event',
         title: str(a.title),
         start: w.at,
-        end: w.allDay ? w.at : w.at + eventMinutes(a.minutes, str(a.when)) * 60_000,
+        end: w.allDay
+          ? w.at
+          : w.at + eventMinutes(a.minutes, str(a.when), question, w.at, now, a.remind) * 60_000,
         allDay: w.allDay,
         location: str(a.place),
         repeat: eventRepeat(a.repeat),
