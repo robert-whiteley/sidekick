@@ -4768,3 +4768,71 @@ The decide job failed its latency gate on one runner processor (AMD EPYC 7763: f
 median 2.43 s against a 1.69 s baseline); the sorter's prompt is unchanged here, and that gate is
 being fixed apart. The alarm's counted miss left on the workflow is the same declined question as
 locally.
+
+## Settings requests in any language: readings by the model, no English patterns (22 Dec 2026, branch fix/settings-fill-neutral)
+
+PR 617 read a settings request with English patterns (a span named beside "delete everything",
+"turn on", the settings' English names). They are gone; what they did is asked of the model
+(`src/engine/setting-fill-logic.ts`). `bench/llm/setfill.ts` (by name: `bench=setfill`) asks 44
+requests in nine languages through the app's own argument step, in groups: a stretch of time to
+delete (14), everything to delete (6), a switch to go on or off said without the tool's words (12),
+a setting asked about by its name in the request's language (12).
+
+What the model does with each kind of question, measured on the way (the phone's chat model on a
+laptop CPU, 20 to 43 requests in up to nine languages each):
+
+| Reading asked for                                            | Right                                                             |
+| ------------------------------------------------------------ | ----------------------------------------------------------------- |
+| One letter: a stretch of time, or everything                 | "everything I saved today" called everything in 3 of 4 languages  |
+| The stretch as one JSON object (minutes, today, from and to) | the prompt's own lines came back; 5 of 27 read right              |
+| The stretch as one line (MINUTES n, TODAY, BETWEEN, NONE)    | the prompt's line copied for most lengths of time                 |
+| Copy the request's words for a day or a time, or NONE        | 43/43, twice over (shipped)                                       |
+| One letter of five: today, a length, another stretch, all    | lengths 13/13, everything 16/16, today 9/12 (shipped, as second)  |
+| The length in minutes, digits only                           | 15/18; "(hours times 60)" in the prompt made minutes into seconds |
+| A switch: one word of on, off, get                           | 19/26 (get for 7 that wanted it on)                               |
+| A switch: one letter, what the request "wants"               | 32/34 (on for 2 questions about its state)                        |
+| A switch: one letter, an instruction (on, off) or a question | 34/34 (shipped)                                                   |
+
+So a delete of everything stands only when the copied time words are NONE and the letter says
+everything; time words with "today" or a length of time give that narrower delete; anything else
+asks. The first reply of most delete requests, in every language, was the setting under `do`
+(`{"do": "delete_last_hour"}`) and "setting missing" after the retry as well: a `do` that is no
+operation but a setting is now the setting (`validateCall`).
+
+The settings-fill bench, main (90ee14d, with the bench file copied in; laptop) against this branch
+(workflow run 50987535884, 9eabb94; the laptop run of the same code gave the same counts):
+
+| Group                         | main  | this branch | By language, this branch                                               |
+| ----------------------------- | ----- | ----------- | ---------------------------------------------------------------------- |
+| a stretch of time to delete   | 6/14  | 13/14       | en 2/2, de 2/2, es 2/2, fr 2/2, ja 2/2, pl 1/1, it 0/1, nl 1/1, pt 1/1 |
+| ... came out as everything    | 0/14  | 0/14        |                                                                        |
+| everything to delete          | 3/6   | 6/6         | en, de, es, fr, ja, pl 1/1 each                                        |
+| a switch, on or off           | 7/12  | 9/12        | en 2/2, de 1/2, es 2/2, fr 1/2, ja 1/2, it 1/1, pl 1/1                 |
+| a setting asked about by name | 10/12 | 12/12       | en 2/2, de 2/2, es 2/2, fr 2/2, ja 2/2, nl 1/1, pt 1/1                 |
+
+On main no stretch of time came out as everything only because those calls had no setting at all
+(the setting sat under `do`), and the request fell to a chat answer; with the setting read from
+there, two of the fourteen (Japanese "everything saved today", Portuguese "the last hour") were
+first filled as Delete everything, and the readings made them today and the last hour. The miss
+left (Italian, "everything you saved today") was filled as Delete everything, its time word was
+copied, and the letter did not say today: Sidekick asks how far back. The three switch misses are
+the wrong setting chosen by the argument pass (Read back before sending for Speak answers, in
+German, French and Japanese), not the on or off.
+
+Counted benches (workflow run 50987535884, 9eabb94):
+
+| Bench  | main baseline             | this branch (9eabb94)                          |
+| ------ | ------------------------- | ---------------------------------------------- |
+| decide | ~259/297 (held out 48/59) | 259/297 (tune 210/238, held out 49/59)         |
+| fill   | ~527-529/599              | 532/599 (534 first try); clock 35/35 (5 asked) |
+| multi  | ~44-45/53                 | 46/53                                          |
+| expect | ~152-154/183              | 152/183 (held out 27/31)                       |
+| sheet  | 18/20                     | 18/20                                          |
+
+The decide job failed its latency gate on one runner processor (AMD EPYC 7763: first output median
+2.4 s against a 1.69 s baseline); the sorter is unchanged here, and that gate is being fixed apart.
+The fill bench's settings misses left: "the last two hours" written as from and to (the right two
+hours, where the case wants minutes), and "the last half hour" filled as the last hour.
+
+Emulator (workflow run 50987540346, 9eabb94), the chat group: first_run, interpreter_closed,
+pasted_table, settings_by_voice, delete_confirm, recording_play and qol all passed.
