@@ -30,6 +30,7 @@ import {
   withAlarmHalf,
   withoutClock,
 } from './clock-half-logic';
+import { settledSetting } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
@@ -182,9 +183,11 @@ export async function fillCall(
     // Asking whether it can: the help tool answers. For the help tool itself the call is the answer
     // (its arguments, the setting or the topic, are what the filling is for).
     if (call.tool === 'help' && tool !== 'help') return { reply, args: {}, asksCan: true };
-    // A setting change filled with no setting while the request names one by its name: the name
-    // settles it (emulator, 21 Dec: "Turn on online lookup" filled twice with no setting, and the
-    // request was answered as chat, "I do not have an online lookup feature").
+    // A setting change filled with no setting while the request names one by its name, as
+    // Settings shows it in any of the app's languages: the name settles it (emulator, 21 Dec:
+    // "Turn on online lookup" filled twice with no setting, and the request was answered as chat,
+    // "I do not have an online lookup feature"). No name in it: asked once more below, with the
+    // whole list of settings to choose from.
     if (tool === 'app_setting' && call.args.setting === undefined) {
       const named = settingNamedIn(question);
       if (named) call.args = { ...call.args, setting: named };
@@ -322,6 +325,11 @@ export async function fillCall(
   // An alarm's hour still at odds with the request's numbers after the retry: two readings that
   // differ, so the time is asked for, never guessed (clock-half-logic.ts).
   if (twoReadings && r.args) r = { reply: r.reply, args: withoutClock(r.args) };
+  // A settings call is asked once more for what a wrong reading would cost most: how much a
+  // delete of everything deletes, and what a switch named with nothing to do is to do
+  // (setting-fill-logic.ts). Any other settings call goes on as it is, with no pass.
+  if (tool === 'app_setting' && r.args && !r.error && !r.none && !r.asksCan)
+    r = { reply: r.reply, args: await settledSetting(question, r.args, ask) };
   const again = retry ? { retry } : {};
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);
