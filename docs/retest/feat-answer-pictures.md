@@ -21,3 +21,6 @@ Nothing here was tried on a real phone yet. Online lookup on for rows 1 to 4.
 7. **[DEVICE: large text, dark mode]** Repeat row 1 at the largest font and in dark mode.
    Pass: the picture fits the bubble's width, the credit wraps to at most two lines and stays
    readable.
+8. **[DEVICE: after a restart]** After row 1, close Sidekick fully (swipe it away) and open it again.
+   Pass: the answer comes back with the same picture and credit under it, and the credit still
+   opens its page. No new `[picture]` line and no request to `upload.wikimedia.org`.

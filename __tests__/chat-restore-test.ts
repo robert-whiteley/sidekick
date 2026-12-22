@@ -6,7 +6,7 @@
 import { keepDraftAt, keptDraftChanged } from '@/engine/draft-keep';
 import { loadChatHistory } from '@/features/ask/chat-history';
 import { exchangeToMessages, restoredDraft } from '@/features/ask/chat-logic';
-import { rememberExchange } from '@/memory/store';
+import { rememberExchange, saveShownPicture } from '@/memory/store';
 import { MIGRATIONS } from '@/memory/db';
 import type { Draft } from '@/integrations/types';
 
@@ -139,6 +139,20 @@ describe('after a restart', () => {
     expect(mockDrafts.get('d2')).toMatchObject({ status: 'cancelled', note: 'not sent' });
   });
 
+  it('the article’s picture that came after the answer was saved comes back with its credit', async () => {
+    const id = await rememberExchange('tell me about lighthouses', 'A lighthouse is…', 1000);
+    const picture = {
+      path: '/cache/pictures/lead-1.jpg',
+      title: 'Lighthouse',
+      author: 'Ana',
+      licence: 'CC BY 2.0',
+      page: 'https://commons.wikimedia.org/wiki/File:Lighthouse.jpg',
+    };
+    await saveShownPicture(id!, picture);
+    const chat = await loadChatHistory();
+    expect(chat.find((m) => m.role === 'assistant')?.leadPicture).toEqual(picture);
+  });
+
   it('a cancelled card stays cancelled, and a live draft in this run is not overwritten', async () => {
     await rememberExchange('x', 'y', 1000, undefined, { draft: event('d3', 'cancelled') });
     mockDrafts.set('d3', event('d3', 'queued'));
@@ -168,6 +182,10 @@ describe('a saved exchange as chat messages', () => {
       exchangeToMessages({ id: 1, at: 1, text: 'Q: hi\nA: ', shown: '{"quiet":true}' }),
     ).toHaveLength(1);
     expect(exchangeToMessages({ ...row, shown: '{nope' })[1].text).toBe('Opened.');
+  });
+  it('a saved picture missing its credit is not drawn', () => {
+    const shown = JSON.stringify({ leadPicture: { path: '/p.jpg', title: 'T', author: '' } });
+    expect(exchangeToMessages({ ...row, shown })[1].leadPicture).toBeUndefined();
   });
   it('restoredDraft only changes a draft still waiting', () => {
     expect(restoredDraft(event('a', 'sent')).status).toBe('sent');
