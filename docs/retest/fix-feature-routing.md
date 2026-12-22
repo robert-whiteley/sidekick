@@ -29,10 +29,14 @@ card at the end. Every row is made up.
 
 ## Cannot do
 
-- A request in Spanish to say who is calling still goes elsewhere on the runner (to listening or
-  repeat); the switch in Settings > Connections is the way to it.
-- "Find me an open hour next week" still goes to a web lookup on the runner; "free" or "time" in
-  the request sorts right.
+- A request to say who is calling reaches the setting when the sorter takes it for a routine (as
+  it does "announce who rings me"); "stop saying who is calling" and a Spanish request still went
+  elsewhere on the runner (stop_watching, repeat). The switch in Settings > Connections is the way
+  to it. Two worked examples in the sorter's kept prompt fixed one more and were taken out: they
+  moved as many counted bench cases the wrong way (docs/BENCH.md).
+- "Find me an open hour next week" and a French "Je suis libre quand demain matin ?" still went
+  elsewhere on the runner (a places search, the date); "free time", "a window" or "availability"
+  in the request sorted right.
 - A draft's new day is today, tomorrow, a weekday or a date; "the day after tomorrow" or "next
   month" reach the card only when the model writes the date. A time with no morning or evening
   said is taken as the one nearest the draft's own time.

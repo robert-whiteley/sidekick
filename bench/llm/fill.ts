@@ -901,6 +901,23 @@ const NEW_FEATURES: [string, string, Record<string, unknown>?, Previous?][] = [
     { setting: 'say_who_is_calling' },
   ],
   ['app_setting', 'Quiero que digas en voz alta quién me llama', { setting: 'say_who_is_calling' }],
+  // One app's notifications put off for a while: the app is an argument, never left out (left
+  // out, all of them are snoozed). Added 22 Dec after the routing was fixed.
+  [
+    'missed',
+    'Hush the Duolingo notifications for 40 minutes',
+    { do: 'snooze', from: /duolingo/i, minutes: 40 },
+  ],
+  [
+    'missed',
+    'Zet de meldingen van Teams een uur op pauze',
+    { do: 'snooze', from: /teams/i, minutes: 60 },
+  ],
+  [
+    'missed',
+    'Metti in pausa le notifiche di Instagram per venti minuti',
+    { do: 'snooze', from: /instagram/i, minutes: 20 },
+  ],
 ];
 
 /**

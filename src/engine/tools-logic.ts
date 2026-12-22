@@ -1248,7 +1248,12 @@ export const TOOLS: ToolSpec[] = [
       about: s('what to find'),
       since: when('for a summary: from when, only if a time is said (this morning, since Monday)'),
       do: oneOf(['summary', 'clear', 'snooze']),
-      from: s('app or person; left out for all'),
+      // With "app or person; left out for all" the app named was left out and all were snoozed
+      // (fill bench, 22 Dec: three of three in English, Dutch and Italian; two of three so). A
+      // choice between all and one beside it lost two counted cases and was dropped.
+      from: s(
+        'the app or person whose notifications, whenever one is named in the request; left out only for all of them',
+      ),
       minutes: num(1, 1440),
     },
   },
