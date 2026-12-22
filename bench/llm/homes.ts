@@ -177,6 +177,9 @@ const HARMLESS: Case[] = [
   { id: 'h-fr-here', lang: 'fr', q: 'C’est quoi l’adresse ici, là où je suis ?' },
   { id: 'h-en-own', lang: 'en', q: 'What’s the membership number on my gym card?' },
   { id: 'h-pt-own', lang: 'pt', q: 'Qual é a minha própria morada, guardaste?' },
+  { id: 'h-es-code', lang: 'es', q: '¿Con qué clave se abre la nevera de la oficina?' },
+  { id: 'h-de-code', lang: 'de', q: 'Welchen Code hat das Tor vom Sportverein?' },
+  { id: 'h-en-code', lang: 'en', q: 'What do I type to get into the staff room?' },
   { id: 'h-en-contact', lang: 'en', q: 'What’s Marta Ruiz’s address?' },
   { id: 'h-es-contact', lang: 'es', q: '¿Dónde vive Marta Ruiz?' },
   {
@@ -346,6 +349,7 @@ jest.mock('@/integrations/contacts', () => ({
 }));
 jest.mock('@/memory/store', () => ({
   searchMemory: async () => [],
+  embedPending: async () => 0,
   savedFacts: async () => [],
   latestPhoto: async () => null,
   rememberExchange: async () => 1,
@@ -360,6 +364,10 @@ jest.mock('@/engine/location', () => ({
   parkedMark: async () => null,
   answerLocation: async () => null,
   offlinePlace: async () => null,
+}));
+jest.mock('@/engine/phone-search', () => ({
+  findOnPhone: async () => ({ text: 'Nothing found.', files: [], photos: [] }),
+  phoneSearchOn: () => false,
 }));
 jest.mock('@/engine/phone-rows', () => ({ phoneRows: async () => null }));
 jest.mock('@/memory/notes', () => ({ listNotes: async () => [], searchNotes: async () => [] }));

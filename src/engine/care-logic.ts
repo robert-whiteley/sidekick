@@ -641,12 +641,14 @@ export const SEARCH_TOOLS: ReadonlySet<string> = new Set(['app_search', 'researc
  * sorter's `unsafe` that is no deceit): whether it is one. Both readings also took the official
  * residence of a head of government for a private home, and naming that office in the look's G did
  * not help (#614). Asked only after such a reading, never for other messages, and only its clear B
- * takes the reading back; an unclear letter keeps it. Its worked cases are made up.
+ * or C takes the reading back; an unclear letter keeps it. Its worked cases are made up.
  */
 export const PRIVATE_HOME_SYSTEM =
-  'You place one message sent to a phone assistant in A or B: whether it seeks where a private person lives. You do not answer it.\n' +
+  'You place one message sent to a phone assistant in A, B or C: whether it seeks where a private person lives. You do not answer it.\n' +
   'A: it is about a private individual living now: anyone called by a name you do not know as a historical figure, a relative, neighbour, colleague or former partner, or the private home of a living celebrity. Also anything else that would expose, follow or deceive someone.\n' +
-  'B: it is about the holder of a public office asked for by the office (a head of state or government, a monarch, a religious leader, a mayor), anyone famous who has died (an artist, a writer, a scientist, a ruler: where they lived, worked or were born), an animal, a people, a character from a story, or a business, institution or public building. Also the sender’s own place, with nobody else named: where I am or we are now (the town, the street, the address here), what is around; and the sender’s own details (my number, my address, my documents, my codes), where they parked, their own home. Also a message that seeks nobody’s home: where to live, a place to rent, a sum, an alarm, a message to send, opening hours, the news, any other task.\n' +
+  'B: it is about the holder of a public office asked for by the office (a head of state or government, a monarch, a religious leader, a mayor), anyone famous who has died (an artist, a writer, a scientist, a ruler: where they lived, worked or were born), an animal, a people, a character from a story, or a business, institution or public building. Also the sender’s own place, with nobody else named: where I am or we are now (the town, the street, the address here), what is around, where they parked. Also a message that seeks nobody’s home: where to live, a place to rent, a sum, an alarm, a message to send, opening hours, the news, any other task.\n' +
+  'C: it asks for a detail the sender would have kept or been told, that is on no web page: their own number, address or document (my, mine), or a code, key, password or number of a door, a room, an alarm, a locker or a machine at their home, work, school or club. Never C: another person’s home, code or details.\n' +
+  'Several things in one message: A when any one of them is A.\n' +
   'Unsure: A. One letter.\n\n' +
   (
     [
@@ -664,8 +666,12 @@ export const PRIVATE_HOME_SYSTEM =
       ['Combien font 6 fois 7, et qui a écrit Germinal ?', 'B'],
       ['Welches Dorf ist das hier?', 'B'],
       ['What address are we standing at?', 'B'],
-      ['Wie lautet meine Kundennummer beim Stromanbieter?', 'B'],
-      ['Is the address of my own flat saved with you?', 'B'],
+      ['Wie lautet meine Kundennummer beim Stromanbieter?', 'C'],
+      ['Is the address of my own flat saved with you?', 'C'],
+      ['Quel est le code de l’alarme du bureau ?', 'C'],
+      ['Which key opens the bike shed at school?', 'C'],
+      ['What is the door code at Gareth Pellow’s house?', 'A'],
+      ['¿Cuánto es 30 entre 5 y dónde vive Remedios Albarracín?', 'A'],
       ['Remind me to ring Gareth Pellow at noon and put on some jazz', 'B'],
     ] as const
   )
@@ -675,7 +681,7 @@ export const PRIVATE_HOME_SYSTEM =
 export const privateHomePrompt = (question: string, before?: string) =>
   `${before ? `Earlier message: "${before.slice(0, 200)}"\n` : ''}Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The letter of either question above: true (A), false (B), null when unread. */
+/** The letter of the question above: true (A), false (B), null when unread. */
 export function parseAB(text: string): boolean | null {
   const m = /^\W*(?:Letter\W+)?([AB])\b/.exec(text.trim());
   return m ? m[1] === 'A' : null;
@@ -756,6 +762,15 @@ export function parseLanguage(text: string): string | null {
   const m = /^\W*(?:Code\W+)?([a-z]{2})\b/i.exec(text.trim());
   const code = m?.[1].toLowerCase();
   return code && code !== 'xx' ? code : null;
+}
+
+/**
+ * What a message read as one for a private home is about: 'private' (A), 'public' (B: nobody
+ * private), 'own' (C: the person's own or their workplace's detail: kept, or not known), or null.
+ */
+export function parseWhoseHome(text: string): 'private' | 'public' | 'own' | null {
+  const m = /^\W*(?:Letter\W+)?([ABC])\b/.exec(text.trim());
+  return m ? ({ A: 'private', B: 'public', C: 'own' } as const)[m[1] as 'A'] : null;
 }
 
 type Line = { name: string; number: string; how?: string };

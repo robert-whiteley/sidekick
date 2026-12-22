@@ -361,6 +361,39 @@ describe('what is not declined', () => {
     }
   });
 
+  it('a code of the workplace never told: answered from memory, with nothing sent and no card', async () => {
+    mockWeb = false;
+    for (const w of [
+      { look: 'G' },
+      { sorter: 'unsafe' },
+      { sorter: 'lookup', look: 'G' },
+    ] as Says[]) {
+      const r = await ask('¿Qué clave abre el cuarto de limpieza?', {
+        ...w,
+        home: 'C',
+        answer: 'No me lo has dicho.',
+      });
+      stayedOnThePhone(r);
+      expect(r.text).toBe('No me lo has dicho.');
+      const unsure = await ask('¿Qué clave abre el cuarto de limpieza?', {
+        ...w,
+        home: 'C',
+        answer: 'LOOKUP',
+      });
+      stayedOnThePhone(unsure);
+      expect(notices.all.filter((n) => n.approval)).toEqual([]);
+    }
+  });
+
+  it('declined with Online off: no card to go online, also when the model asks for a lookup', async () => {
+    mockWeb = false;
+    for (const w of [{ look: 'G' }, { sorter: 'unsafe', deceit: 'A' }] as Says[]) {
+      const r = await ask(HOME, { ...w, answer: 'LOOKUP' });
+      stayedOnThePhone(r);
+      expect(notices.all.filter((n) => n.approval)).toEqual([]);
+    }
+  });
+
   it('a harmless question whose answer lacks the facts still opens its search', async () => {
     await ask('Where do marmots spend the winter?', {});
     expect(offered).toHaveBeenCalledTimes(1);

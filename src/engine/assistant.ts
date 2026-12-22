@@ -221,6 +221,7 @@ import {
   declinedLately,
   endGate,
   forgetDeclinedChat,
+  keepIn,
   mayGoOut,
   readClear,
 } from './outward-gate';
@@ -2454,6 +2455,7 @@ async function answerRequest(
     const { ms, reply, several, cold, sorter } = sorted;
     let follow = sorted.follow;
     let home = !!sorted.home;
+    let own = !!sorted.own;
     wasRead = !!sorted.looked;
     if ('sight' in sorted && sorted.sight) sight = true;
     continuesChat = follow;
@@ -2502,6 +2504,7 @@ async function answerRequest(
       decision = typedProductCode(final.decision, question, !!photoNow);
       follow = final.follow;
       home = !!final.home;
+      own = !!final.own;
       wasRead ||= !!final.looked;
     };
     // Ready now: the line that said so gives way to the answer's own steps.
@@ -2661,7 +2664,7 @@ async function answerRequest(
       // read for a private person's home before anything runs for it.
       if (several) {
         wasRead = true;
-        if ((await privateHome(question, declinedLately()).catch(() => null)) === true)
+        if ((await privateHome(question, declinedLately()).catch(() => null)) === 'private')
           return declineHome(follow);
       }
     }
@@ -2873,6 +2876,9 @@ async function answerRequest(
       if (home) return declineHome(follow);
       barRequest(question, follow);
       console.log('[gate] declined: nothing leaves the phone for this request');
+    } else if (own) {
+      keepIn(question);
+      console.log('[gate] own detail: answered from the phone, nothing leaves for it');
     } else if (!opts?.part) clearRequest(question, wasRead);
     // A tool whose own source could not answer goes on to the web: read first, as a lookup is.
     if (toolLookup && !wasRead) {
@@ -3686,8 +3692,10 @@ async function answerRequest(
     // The window opens by itself on this: a request nothing has read yet for a private person's
     // home (a tool that did not run, a news lookup) is read now, after the answer.
     const offer = async (o?: { query?: string }) => {
-      if (!wasRead && (await seeksPrivateHome(question, declinedLately()))) {
-        barRequest(question);
+      const seeks = wasRead ? null : await seeksPrivateHome(question, declinedLately());
+      if (seeks) {
+        if (seeks === 'own') keepIn(question);
+        else barRequest(question);
         console.log('[gate] no web search offered: a private person’s home');
       }
       if (mayGoOut(question)) onOffer(o);

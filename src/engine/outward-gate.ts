@@ -71,6 +71,17 @@ export function barRequest(question: string, reply = false, now = Date.now()) {
 }
 
 /**
+ * [question] asks for the person's own or their workplace's detail (a door's code): not declined,
+ * and answered from the phone, but nothing leaves for it: no web page has it, and the same reading
+ * may be of someone else's. What the chat points back at stays as it was.
+ */
+export function keepIn(question: string) {
+  const before = last;
+  barRequest(question);
+  last = before;
+}
+
+/**
  * Whether anything may leave the phone now, for [words] when given (a request, its search words, a
  * topic). False while the request being answered is a declined one, and for the words of any
  * declined request, alone or inside longer ones.
