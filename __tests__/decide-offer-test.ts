@@ -84,7 +84,8 @@ test('edit_photo only with a photo, draft only with a draft, research always', a
   expect(plain).not.toMatch(/^draft: /m);
   expect(plain).toMatch(/^research: /m);
   expect(await offerFor({ photo: true })).toMatch(/^edit_photo: /m);
-  expect(await offerFor({ draftOpen: true })).toMatch(/^draft: /m);
+  // Never told to the sorter: the message is read against the draft after the pick.
+  expect(await offerFor({ draftOpen: true })).not.toMatch(/^draft: /m);
   expect(await pickFor('edit_photo', {})).toEqual({ kind: 'answer' });
   expect(await pickFor('edit_photo', { photo: true })).toMatchObject({ tool: 'edit_photo' });
 });
@@ -458,11 +459,11 @@ describe('before the kept prompt is read in after a start (vc17: the first sort 
     }
   });
 
-  test('a rare state still comes with the request (a draft waiting)', async () => {
+  test('the tools for a photo still come with the request', async () => {
     mockCold.on = true;
     mockAsk.mockClear();
-    await decideRequest('send it', { draftOpen: true });
-    expect(mockAsk.mock.calls[0][0] as string).toMatch(/^draft: /m);
+    await decideRequest('crop it', { photo: true });
+    expect(mockAsk.mock.calls[0][0] as string).toMatch(/^edit_photo: /m);
   });
 });
 
@@ -672,11 +673,11 @@ describe('a pick runs only when the message asks the phone for it (ASKED_SYSTEM)
     expect((await decideRequest(advice)).decision).toEqual({ kind: 'do', tool: 'navigate' });
   });
 
-  test('not asked for an answer already, nor with a photo, a file, a draft or a card', async () => {
+  test('not asked for an answer already, nor with a photo, a file or a card', async () => {
     picks('answer');
     await decideRequest(advice);
     expect(mockChecked).not.toHaveBeenCalled();
-    for (const opts of [{ photo: true }, { file: true }, { draftOpen: true }] as Opts[]) {
+    for (const opts of [{ photo: true }, { file: true }] as Opts[]) {
       picks('reminder');
       await decideRequest(advice, opts);
     }

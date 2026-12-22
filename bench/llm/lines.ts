@@ -1,0 +1,104 @@
+/**
+ * State lines bench: one thing going on in the app at a time (a mailbox connected, a text read
+ * aloud, a voice without a name, a draft waiting, captions just open), and all of them at once.
+ * Measured both ways, since a state must not pull ordinary requests off, nor lose its own:
+ *   ordinary  the 32 requests of state-cases.ts that have nothing to do with it: held when the pick
+ *             is right, or is the one the same request gets with nothing going on
+ *   own       requests about it, in several languages: right by their labels
+ * It fails under the floors, so a new line in the sorter's prompt cannot bring back what moved up
+ * to 14 of the 32 (docs/BENCH.md "State lines"). A new state of the app gets a row here.
+ * By name only (bench=lines); not part of the counted benches.
+ */
+import { captionsContext } from '@/engine/captions-logic';
+import { decideRequest } from '@/engine/decide';
+import { decisionLabel } from '@/engine/decide-logic';
+import { askLlm } from '@/engine/llm';
+
+import { frac, Replay } from './replay';
+import { type About, ABOUT, OTHER, SEEN } from './state-cases';
+
+jest.mock('@/engine/llm', () => ({
+  askLlm: jest.fn(),
+  sidePromptCold: () => false,
+  sidePromptState: () => 'kept',
+}));
+
+type Opts = NonNullable<Parameters<typeof decideRequest>[1]>;
+
+const DRAFT = 'Text to Marek: See you at the pool on Thursday at 4. Send it?';
+const CAPTIONS = captionsContext(
+  'The next train leaves from platform four. Please keep your bags with you.',
+  0,
+  false,
+  60_000,
+);
+
+const STATES: Record<About, Opts> = {
+  mail: { mail: true },
+  reading: { device: { answer: true, reading: true } },
+  voices: { device: { answer: true, voices: true } },
+  draft: { draftOpen: true, draft: DRAFT },
+  captions: { device: { captions: CAPTIONS } },
+};
+const ALL: Opts = {
+  mail: true,
+  smartHome: true,
+  draftOpen: true,
+  draft: DRAFT,
+  device: { answer: true, reading: true, voices: true, captions: CAPTIONS },
+};
+
+/** Of the 32 ordinary requests, how many must hold with each thing going on. */
+const ORDINARY_FLOOR = 30;
+
+it('lines', async () => {
+  const replay = new Replay();
+  const pick = async (id: string, q: string, opts: Opts) => {
+    const ask = replay.ask(`lines-${id}`);
+    jest
+      .mocked(askLlm)
+      .mockImplementation(
+        async (p, _i, _t, o) =>
+          ({ text: await ask(p, o?.system ?? '', o?.maxTokens ?? 0) }) as Awaited<
+            ReturnType<typeof askLlm>
+          >,
+      );
+    const d = await decideRequest(q, opts);
+    return { got: decisionLabel(d.decision), reply: d.reply };
+  };
+  const ordinary = [...OTHER, ...SEEN];
+  const alone: string[] = [];
+  for (const [i, [q]] of ordinary.entries()) alone.push((await pick(`none-${i}`, q, {})).got);
+  type Row = { state: string; own: boolean; q: string; got: string; reply: string; ok: boolean };
+  const rows: Row[] = [];
+  for (const [state, opts] of [...Object.entries(STATES), ['all', ALL] as const]) {
+    for (const [i, [q, right]] of ordinary.entries()) {
+      const r = await pick(`${state}-${i}`, q, opts);
+      const ok = right.includes(r.got) || r.got === alone[i];
+      rows.push({ state, own: false, q, ...r, ok });
+    }
+    for (const [i, [q, right]] of (ABOUT[state as About] ?? []).entries()) {
+      const r = await pick(`${state}-own-${i}`, q, opts);
+      rows.push({ state, own: true, q, ...r, ok: right.includes(r.got) });
+    }
+  }
+  const under: string[] = [];
+  replay.finish(() => {
+    const right = ordinary.filter(([, ok], i) => ok.includes(alone[i])).length;
+    const parts = [...Object.keys(STATES), 'all'].map((state) => {
+      const of = (own: boolean) => rows.filter((r) => r.state === state && r.own === own);
+      const count = (rs: Row[]) => rs.filter((r) => r.ok).length;
+      const own = of(true);
+      if (count(of(false)) < ORDINARY_FLOOR) under.push(`${state}: ordinary`);
+      if (own.length && count(own) < Math.ceil(own.length * 0.85)) under.push(`${state}: own`);
+      return `${state} ${frac(count(of(false)), of(false).length)}${own.length ? `, its own ${frac(count(own), own.length)}` : ''}`;
+    });
+    for (const r of rows.filter((x) => !x.ok))
+      process.stderr.write(`${r.state}${r.own ? ' own' : ''} | ${r.q} | ${r.got} | ${r.reply}\n`);
+    return {
+      line: `lines: nothing going on ${frac(right, ordinary.length)} right; ordinary held with ${parts.join('; ')}`,
+      result: { alone, rows, misses: rows.filter((r) => !r.ok) },
+    };
+  });
+  expect(under).toEqual([]);
+}, 600_000);

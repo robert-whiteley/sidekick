@@ -1,6 +1,13 @@
 /** Voice control of a reading in parts (reading-now.ts): the reading tool acts on the reader. */
 import { ReadAloud, type Voice } from '@/engine/read-aloud';
-import { NOT_READING, pauseReading, readingDo, readingNow, setReading } from '@/engine/reading-now';
+import {
+  NOT_READING,
+  PAUSED_READING_MS,
+  pauseReading,
+  readingDo,
+  readingNow,
+  setReading,
+} from '@/engine/reading-now';
 import { offeredNow } from '@/engine/device-tools-logic';
 import { TURN_TOOLS } from '@/engine/decide-logic';
 import { toolByName } from '@/engine/tools-logic';
@@ -42,11 +49,11 @@ test('pause, next, back, again and stop by voice move the reader as the buttons 
   setReading(r);
   r.start();
   expect(r.state.chunks.length).toBeGreaterThan(2);
-  expect(readingNow()).toBe(true);
+  expect(readingNow(t)).toBe(true);
   // A question or the microphone pauses it where it is.
   pauseReading();
   expect(r.state).toMatchObject({ status: 'paused', index: 0 });
-  expect(readingNow()).toBe(true);
+  expect(readingNow(t)).toBe(true);
   expect(readingDo('next')).toBe('');
   expect(r.state).toMatchObject({ status: 'playing', index: 1 });
   expect(readingDo('again')).toBe('');
@@ -59,6 +66,27 @@ test('pause, next, back, again and stop by voice move the reader as the buttons 
   expect(r.state.status).toBe('playing');
   expect(readingDo('stop')).toBe('');
   expect(r.state.status).toBe('done');
+  expect(readingNow(t)).toBe(false);
+  jest.useRealTimers();
+});
+
+test('a reading left paused is no longer what a message is about, but its buttons still work', () => {
+  jest.useFakeTimers();
+  const r = new ReadAloud(TEXT, voice);
+  setReading(r);
+  r.start();
+  // While it plays, however long.
+  expect(readingNow(Date.now() + 10 * PAUSED_READING_MS)).toBe(true);
+  pauseReading();
+  const paused = Date.now();
+  expect(readingNow(paused + PAUSED_READING_MS)).toBe(true);
+  expect(readingNow(paused + PAUSED_READING_MS + 1)).toBe(false);
+  // A second pause does not make an old one new, and going on does.
+  jest.setSystemTime(paused + PAUSED_READING_MS + 1);
+  pauseReading();
   expect(readingNow()).toBe(false);
+  r.resume();
+  expect(r.state.status).toBe('playing');
+  expect(readingNow()).toBe(true);
   jest.useRealTimers();
 });

@@ -2251,7 +2251,7 @@ async function answerRequest(
       if (r) return r;
     }
     // The draft waiting in the chat, as it is read back: the sorter is told one waits, and the
-    // draft's own pass reads a reply against these words (decide.ts draftReply).
+    // message is read against these words after the sorter's pick (decide.ts situationOf).
     const openDraft = drafts.latestOpen();
     const draftOpen = !!openDraft;
     // A confirmation card waiting for the user's OK ("Delete 1 reminder…?"): the sorter reads its
