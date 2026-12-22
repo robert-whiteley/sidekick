@@ -1,5 +1,6 @@
 import { getNetworkStateAsync } from 'expo-network';
 
+import { detectLanguage } from '@/engine/language-logic';
 import { askLlmAside, askLlmSide, cancelLlm, ensureLlm, undoLastTurn } from '@/engine/llm';
 import { isDictionarySource } from '@/engine/knowledge-packs-logic';
 import { onlineAllowed } from '@/engine/online-access';
@@ -97,7 +98,7 @@ import {
   referenceUrls,
 } from './reference-logic';
 import { netCounts, onServerReachedAgain } from './reachability';
-import { PRODUCT_BUDGET_MS } from './product-logic';
+import { mayName, PRODUCT_BUDGET_MS } from './product-logic';
 import {
   type CurrentHit,
   currentCandidates,
@@ -827,6 +828,12 @@ export async function askWithLookup<T extends Asked>(
      * such, with the helpline, never by the product rule.
      */
     careful?: boolean;
+    /**
+     * A plain answer to a question for practical help. One that names something is first asked
+     * whether that is a medicine: such a question was answered with a medicine's ingredients from
+     * memory, and wrong, when neither the sorter nor the model asked for the lookup.
+     */
+    helps?: boolean;
     /** A question kept until back online: not sorted again, so it may be about no product. */
     requeued?: boolean;
     /**
@@ -852,7 +859,7 @@ export async function askWithLookup<T extends Asked>(
   }
 > {
   /** The product rule; null when the question is about no one product. */
-  const byProduct = async (sorted = false) => {
+  const byProduct = async (by: 'sorted' | 'unsure' | 'medicine' = 'unsure') => {
     const names = await deps.knownNames().catch(() => [] as string[]);
     const read = deps.read;
     const r = await answerProduct(
@@ -880,7 +887,7 @@ export async function askWithLookup<T extends Asked>(
       },
       previous,
       onStatus,
-      sorted,
+      by,
     );
     lastProduct = r ? deps.now().getTime() : lastProduct;
     return r;
@@ -891,9 +898,18 @@ export async function askWithLookup<T extends Asked>(
   const afterProduct =
     !!opts.follows && deps.now().getTime() - lastProduct < EARLIER_MS && previous !== undefined;
   if (byName && (opts.product || (afterProduct && opts.force))) {
-    const r = await byProduct(!!opts.product && !opts.requeued);
+    const r = await byProduct(opts.product && !opts.requeued ? 'sorted' : 'unsure');
     if (r) return r;
     opts = { ...opts, product: false };
+  }
+  if (
+    byName &&
+    opts.helps &&
+    !opts.force &&
+    mayName(question, questionWikiLang(question) ?? detectLanguage(question).code)
+  ) {
+    const r = await byProduct('medicine');
+    if (r) return r;
   }
   const mayLookup = !!opts.mayLookup && !opts.force && !photo;
   /** An answer with no lookup: never a request word for the app in it (CONTROL_WORDS). */
@@ -1191,6 +1207,8 @@ export function answerWithLookup<T extends Asked>(a: {
   product?: boolean;
   /** The sorter chose a plain answer: the model may still ask for a lookup (LOOKUP_HINT). */
   mayLookup?: boolean;
+  /** A plain answer with the practical note. */
+  helps?: boolean;
   previous?: Earlier | string;
   follows?: boolean;
   onText?: (full: string) => void;
@@ -1210,6 +1228,7 @@ export function answerWithLookup<T extends Asked>(a: {
       news: a.news,
       follows: a.follows,
       mayLookup: a.mayLookup,
+      helps: a.helps,
       product: a.product,
     },
   );

@@ -3230,6 +3230,13 @@ async function answerRequest(
       product: productWanted || !!opts?.forceLookup,
       requeued: !!opts?.forceLookup,
       careful: careKind === 'support' || careKind === 'unsafe',
+      helps:
+        careKind === 'advice' &&
+        plainAnswer &&
+        !aboutApp &&
+        !toolData &&
+        !opts?.attachedFile &&
+        !opts?.fileShape,
       follows: continuesChat,
       // The sorter chose a lookup, answered on the phone with Online off (offlineFirst).
       sorted: lookupOnPhone,

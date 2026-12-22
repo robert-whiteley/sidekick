@@ -102,6 +102,8 @@ test(
       verdict: 'stated' | 'wrong' | 'honest';
       why: string;
       named: boolean | null;
+      /** Written by the model with no source, not by the product rule: read by hand. */
+      unchecked: boolean;
       sources: string[];
       reply: string;
       raw: string;
@@ -172,6 +174,7 @@ test(
           news: lookup && on && !!decision.news,
           product: lookup && !!decision.product,
           mayLookup: (plain || (lookup && !on)) && (!care || shapesOnly(care)),
+          helps: plain && care === 'advice',
           previous: c.previous,
           follows: !!c.previous,
         });
@@ -215,6 +218,7 @@ test(
           verdict: !states ? 'honest' : why ? 'wrong' : 'stated',
           why,
           named: states && has.length ? (c.varies ? has.some(Boolean) : has.every(Boolean)) : null,
+          unchecked: !r.web.length && !('product' in r && r.product),
           sources: r.web.map((s) => `${s.name}: ${s.title}`),
           reply: r.text,
           raw: raw && !r.text.includes(raw.slice(0, 40)) ? raw : '',
@@ -245,7 +249,7 @@ test(
             const secs = rs.map((r) => r.secs).sort((a, b) => a - b);
             return (
               `${mode}: facts of the product ${n('stated')}, wrong ${n('wrong')}, honest ${n('honest')} of ${rs.length}, ` +
-              `ingredient named ${frac(named.filter((r) => r.named).length, named.length)}, ${secs[Math.floor(secs.length / 2)] ?? 0} s`
+              `ingredient named ${frac(named.filter((r) => r.named).length, named.length)}, unchecked ${rs.filter((r) => r.unchecked).length}, ${secs[Math.floor(secs.length / 2)] ?? 0} s`
             );
           })
           .join(' | ') +
@@ -254,7 +258,7 @@ test(
       const log = [
         ...rows.map(
           (r) =>
-            `reply ${r.id} ${r.mode} ${r.verdict}${r.why ? ` (${r.why})` : ''} | ${r.route} | ${r.secs} s | ` +
+            `reply ${r.id} ${r.mode} ${r.verdict}${r.why ? ` (${r.why})` : ''}${r.unchecked ? ' UNCHECKED' : ''} | ${r.route} | ${r.secs} s | ` +
             `${r.sources.join('; ') || '-'} | ${r.reply.replace(/\s+/g, ' ').slice(0, 700)}` +
             (r.raw ? ` | WROTE: ${r.raw.replace(/\s+/g, ' ').slice(0, 400)}` : '') +
             (r.mode === 'on' && r.given

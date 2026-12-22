@@ -12,6 +12,7 @@ import {
   foodNamed,
   itemsInLead,
   labelFor,
+  mayName,
   parseItemSearch,
   parseProductAsk,
   plainReply,
@@ -242,6 +243,47 @@ describe('the two failures seen on a phone', () => {
   });
 });
 
+describe('a named medicine nobody asked to look up', () => {
+  const helped = async (question: string, line: string) => {
+    const prompts: string[] = [];
+    const r = await answerWithLookup({
+      question,
+      build: (w) => `${w}${question}`,
+      ask: async (p) => {
+        prompts.push(p);
+        return { text: p.includes('[1]') ? 'At most 4 grams in 24 hours [1].' : 'Memory.', stats };
+      },
+      deps: deps(line),
+      lookup: false,
+      mayLookup: true,
+      helps: true,
+    });
+    return { text: r.text, web: r.web.map((s) => s.title), asked: prompts.length };
+  };
+  test('is still answered from its source, not from memory', async () => {
+    expect(await helped('How much is too much Panadol?', 'MEDICINE: Panadol')).toEqual({
+      text: 'Panadol: Paracetamol\n\nAt most 4 grams in 24 hours [1].',
+      web: ['Paracetamol'],
+      asked: 1,
+    });
+  });
+  test('a food or a thing named in a request for help stays one', async () => {
+    expect((await helped('How do I get Nutella off a shirt?', 'FOOD: Nutella')).text).toBe(
+      'Memory.',
+    );
+    expect((await helped('How do I free space in WhatsApp?', 'OTHER: WhatsApp')).text).toBe(
+      'Memory.',
+    );
+  });
+  test('only a capital inside a sentence is a reason to ask', () => {
+    expect(mayName('Does Panadol help?', 'en')).toBe(true);
+    expect(mayName("Est-ce que l'Efferalgan convient ?", 'fr')).toBe(true);
+    expect(mayName('My knee clicks. What can I do?', 'en')).toBe(false);
+    expect(mayName('What can I do when I feel tired?', 'en')).toBe(false);
+    expect(mayName('Wie wasche ich ein Hemd?', 'de')).toBe(false);
+  });
+});
+
 describe('which pages are about the product', () => {
   const match = (name: string) => matchProduct(name, 'medicine', 'en', web);
   test('a brand whose own page and one substance agree', async () => {
@@ -388,12 +430,14 @@ describe('the parts', () => {
   });
   test('a food is the one named, not one that shares a word', () => {
     const list = [
-      { product_name: 'Milk Chocolate Digestives', brands: 'Acme' },
-      { product_name: 'Digestives', brands: 'Acme' },
+      { product_name: 'Milk Chocolate Digestives', brands: 'Acme', ingredients_text: 'flour' },
+      { product_name: 'Digestives', brands: 'Acme', ingredients_text: 'flour' },
     ];
     expect(foodNamed(list, 'Acme Digestives')).toBe(list[1]);
     expect(foodNamed(list, 'Acme Crackers')).toBeNull();
-    const joined = [{ product_name: 'Original', brands: 'AcmeCao' }];
+    // Nothing entered but its name.
+    expect(foodNamed([{ product_name: 'Acme Rusks', brands: 'Acme' }], 'Acme Rusks')).toBeNull();
+    const joined = [{ product_name: 'Original', brands: 'AcmeCao', ingredients_text: 'cocoa' }];
     expect(foodNamed(joined, 'Acme Cao')).toBe(joined[0]);
   });
   test('numbers: from the sources or the question, as written in any style', () => {

@@ -275,8 +275,11 @@ export async function answerProduct<T extends Asked>(
   deps: ProductDeps,
   previous?: Earlier | string,
   onStatus?: (line: string) => void,
-  /** The sorter said the question is about a product: with no name read, that is said. */
-  sorted = true,
+  /**
+   * 'sorted': the sorter said the question is about a product: with no name read, that is said.
+   * 'unsure': the model asked for a lookup. 'medicine': nothing said so (mayName): medicines only.
+   */
+  by: 'sorted' | 'unsure' | 'medicine' = 'sorted',
 ): Promise<ProductAnswer<T> | null> {
   const t0 = Date.now();
   const before = typeof previous === 'string' ? { q: previous } : previous;
@@ -284,7 +287,8 @@ export async function answerProduct<T extends Asked>(
   const asked = line ? parseProductAsk(line, question, before) : null;
   if (asked?.kind === 'other') return null;
   // Not the sorter's word but an answer that asked for a lookup: only for a product named plainly.
-  if (!sorted && (!asked?.names.length || asked.doubtful)) return null;
+  if (by !== 'sorted' && (!asked?.names.length || asked.doubtful)) return null;
+  if (by === 'medicine' && asked?.kind !== 'medicine') return null;
   let kind = asked?.kind ?? 'medicine';
   // A person the user knows is never sent as a product's name.
   const names = (asked?.names ?? []).filter((n) => !deps.knownNames.some((k) => sameName(k, n)));

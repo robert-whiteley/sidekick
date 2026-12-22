@@ -142,6 +142,15 @@ export function parseProductAsk(
   };
 }
 
+/**
+ * Whether [question] writes a word with a capital inside a sentence: it may name something. Only
+ * a reason to ask the product pass, never a reading by itself; false in a language that writes
+ * every noun so ([lang] "de": it would say nothing there).
+ */
+export const mayName = (question: string, lang: string): boolean =>
+  lang !== 'de' &&
+  /[\p{L}\p{N}][,;:'’"“)]*\s+["“(]*(?:\p{Ll}['’])?\p{Lu}[\p{L}\p{N}]/u.test(question);
+
 /** The titles a name may be kept under: as written, and with each word capitalised. */
 export function titlesFor(name: string): string[] {
   const capital = name.toLowerCase().replace(/(^|\s)(\p{L})/gu, (_m, s, c) => s + c.toUpperCase());
@@ -459,7 +468,13 @@ export const labelHolds = (l: Json): string[] =>
 export function foodNamed(list: Json[], name: string): Json | null {
   const want = nameWords(name);
   const nameOf = (p: Json) => str(p.product_name_en) || str(p.product_name);
-  const fits = list.flatMap((p) => {
+  // A record with nothing entered but its name says nothing of the product.
+  const filled = (p: Json) =>
+    !!str(p.ingredients_text) ||
+    !!str(p.ingredients_text_en) ||
+    (Array.isArray(p.allergens_tags) && p.allergens_tags.length > 0) ||
+    Object.keys((p.nutriments as Json | undefined) ?? {}).length > 0;
+  const fits = list.filter(filled).flatMap((p) => {
     const own = nameWords(nameOf(p));
     const brands = str(p.brands).split(',');
     if (!own.length) return [];
