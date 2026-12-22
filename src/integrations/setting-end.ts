@@ -251,11 +251,12 @@ export async function settingEndAsked(
   const days = [...new Set(momentsIn(q, now).flatMap((m) => (m.day !== null ? [m.day] : [])))];
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const day = days.length === 1 && days[0] > today ? days[0] : null;
-  if (kind === 'part') {
-    // A part of a day with no clock time: the morning of the day named ("until tomorrow"), as
-    // the patterns have it. With no day named it is not read here.
-    return day === null ? null : new Date(day).setHours(9, 0, 0, 0);
-  }
+  // A part of a day with no clock time: the morning of the day named ("until tomorrow"), as the
+  // patterns have it. With no day named and a number in the request, the letter may be wrong (it
+  // was for a 24-hour time, "até às 21h": neutral bench, 22 Dec), so the clock is asked for and
+  // must be the request's own number; with no number it is not read here.
+  if (kind === 'part' && day !== null) return new Date(day).setHours(9, 0, 0, 0);
+  if (kind === 'part' && !numbersSaid(q).length) return null;
   const c = parseEndClock(
     await ask(endClockPrompt(q), END_CLOCK_SYSTEM, END_CLOCK_TOKENS).catch(() => ''),
     q,

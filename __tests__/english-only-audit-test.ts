@@ -271,9 +271,16 @@ describe('where a phone setting’s change ends, in any language', () => {
     expect(at((await settingEndAsked('Niet storen tot morgen', NOW, model('C').ask))!)).toEqual([
       23, 9, 0,
     ]);
-    expect(await settingEndAsked('Stumm bis zum Abend, 1 Abend lang', NOW, model('C').ask)).toBe(
-      null,
-    );
+    expect(await settingEndAsked('Stumm bis zum Abend', NOW, model('C').ask)).toBe(null);
+    // The letter for a part of a day, beside a number: the clock is asked for, and must be it.
+    const m = model('C', '{"hour": 21, "minute": 0}');
+    expect(at((await settingEndAsked('Não incomodar até às 21h', NOW, m.ask))!)).toEqual([
+      22, 21, 0,
+    ]);
+    expect(m.calls).toEqual(['kind', 'value']);
+    expect(
+      await settingEndAsked('Stumm für den Abend, ich habe 3 Gäste', NOW, model('C', '{"hour": 9}').ask), // prettier-ignore
+    ).toBeNull();
   });
 
   it('wording the patterns read is not asked about', async () => {
