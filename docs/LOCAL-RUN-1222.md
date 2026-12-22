@@ -252,3 +252,15 @@ Sidekick's accessibility service is **off** now (`enabled_accessibility_services
 | 5   | FAIL    | Dutch "half negen" → 09:30; Polish (typed without accents) "wpol do osmej" → 08:00; Italian → asked the time (ok), but the reply "8:30" got "8:30 is a time. Is there something specific…" and no card |
 | 6   | PARTIAL | with no alarm set: "You have no alarm set, so I changed nothing." With a 05:00 test alarm: moved to 06:15 (one alarm left), but at once with no card. Test alarm deleted                               |
 | 7   | PASS    | "seven" and "7" both 07:00; alarm args 8.3 s (words) against 6.3 s (digits) after send                                                                                                                 |
+
+## C: fix-comparison-bugs (59f74444; Off the record on, accessibility service off, about 19:15, cards declined)
+
+| row        | result  | notes                                                                                                                                                             |
+| ---------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1          | FAIL    | "quarter to six tomorrow" → "What time should the alarm ring?", no 05:45 card                                                                                     |
+| 2          | PASS    | 19:00, 06:20, 18:40                                                                                                                                               |
+| 3          | PARTIAL | Spanish → 21:00. German not run validly: the keyboard autocorrected it to "Weck much um half sieben" (card 07:30)                                                 |
+| 4          | PASS    | no "ampm" line on any card seen                                                                                                                                   |
+| 5 (Online) | FAIL    | "population of Sydney, the capital of Australia?" → figure for Sydney, premise not corrected; no `[lookup] premise` line (lookup came from "model was not sure")  |
+| 6 (Online) | PARTIAL | Tokyo answered normally, but the log says `[lookup] premise false` for a right premise                                                                            |
+| 7          | note    | Tokyo: `words by rules in 2425 ms; 2 sources in 3495 ms; read in 521 ms`; `pass=premise` total 4269 ms (prepare 4031 ms) after that; answered 20 s after the read |
