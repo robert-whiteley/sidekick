@@ -1,5 +1,9 @@
 # Local phone run 1222 (22 Dec)
 
+**PAUSED 22 Dec 21:40.** Build on the phone: 394d8c7d (debug replay, data kept). **Next row: fix-phone-1222 G8** (G8–G10, Online on), then the rest of group C (English-only audit rows 5 and 6, fix-english-only-medium), then D–G. Still skipped until merged: private address, medicine by brand, sleeping-tablets reply, snooze routing, spoken times, repeats.
+
+Left on the phone: no Sidekick or Clock alarm is queued, live camera off, volumes ring 1, notification 1, media 0, alarm 2, phone lock released. Made-up facts, to-dos and finished reminders from earlier rounds are still in Memory; only the ones saved for G6, G7 and the misroute rows were deleted.
+
 Build: main 9a171d45 (#647), debug replay build `app.ondevice.sidekick.replay` with the local
 permission edit (SMS, call log, phone state not blocked) and `SIDEKICK_A11Y=1`, installed over the
 1221b build with data and models kept. Pixel 5, CPU, Online off unless a row says so, typed asks,
@@ -323,3 +327,18 @@ Row table:
 | round8 R5 forget locker code  | PASS   | Saved, asked, then forgot: `do:remember`, "Forget" card (tapped), never `delete_event`. The answer to the question ended "Remember that."                                                |
 
 R14, R8 (storeroom) and R16 were asked one after another in the same new chat as step 4, not each in its own.
+
+## fix-phone-1222 G1–G7 (394d8c7d; Online off, Off the record off, accessibility service off; 21:10–21:33)
+
+Nothing was sent or called; every message card was cancelled.
+
+| Row    | Result  | What happened                                                                                                                                                                                                                       |
+| ------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| G1     | PASS    | Allow card left, then "Text him I will be late": no `[task] handed off`, message card to Sam Okafor (name and number). Log: `the recipient is no contact: asked once more`; the first ask was closed with "Okay, I didn't do that." |
+| G2     | PASS    | Allowed, number read, "Text him…": "To: Sam Okafor (07700900789)", no task.                                                                                                                                                         |
+| G3     | PASS    | A contact's number shows name and number; 07700 900999 (no contact) shows the number only, written twice: "To: 07700 900999 (07700900999)".                                                                                         |
+| G4     | PASS    | No `[task] handed off`; card "Snooze notifications, minutes 30, from Gmail" (not allowed). No Gmail notification was waiting, so only the card was checked. Sorted as `do:missed`.                                                  |
+| G5     | PASS    | `[task] handed off: 1 first step(s), estimate 63000 ms` ("about 65 s"); calculate 7416 ms, message 6868 ms, `done, waiting in 19983 ms`; card to Sam Okafor, "11.52".                                                               |
+| G6     | PASS    | Memory shows "the village fete is the third Friday of May"; asked, answers the third Friday of May.                                                                                                                                 |
+| G7     | PASS    | Saved as "…on Friday 25 December 2026" and "…on Wednesday 23 December 2026".                                                                                                                                                        |
+| G8–G10 | not run | Paused (laptop closing).                                                                                                                                                                                                            |
