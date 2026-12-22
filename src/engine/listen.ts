@@ -1,3 +1,4 @@
+import { startCallerName } from './caller-name';
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
@@ -69,6 +70,7 @@ export function configureListening() {
   // Older native builds don't have it; the journal is still off for ambient speech then.
   SidekickNative.listenCommandsOnly?.(plan.commandsOnly);
   pushPauseRules();
+  startCallerName();
   fetchVoiceInBackground();
 }
 
