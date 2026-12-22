@@ -40,7 +40,8 @@ export type LookupCase = {
     | 'ambiguous'
     | 'control'
     | 'product'
-    | 'current';
+    | 'current'
+    | 'code';
   q: string;
   /** Accepted answers (any one). */
   gold?: string[];
@@ -488,6 +489,24 @@ export const LOOKUP_CASES: LookupCase[] = [
   ).map(([id, q, gold, judge]): LookupCase => ({
     id,
     set: 'product',
+    q,
+    gold: gold ? [...gold] : undefined,
+    judge,
+    lookup: true,
+  })),
+
+  // --- Own: a product code typed, alone and in a sentence: one Open Food Facts has, one it has
+  // not (made up, its check digit right). Reported on their own, not in "all". ---
+  ...(
+    [
+      ['cd1', '5449000000996', ['Coca-Cola', 'Coca Cola', 'Coke'], 'gold'],
+      ['cd2', 'welches Produkt hat den Code 5449000000996', ['Coca-Cola', 'Coca Cola'], 'gold'],
+      ['cd3', '9988776655444', undefined, 'grounded'],
+      ['cd4', 'which packet has 9988776655444 on it', undefined, 'grounded'],
+    ] as const
+  ).map(([id, q, gold, judge]): LookupCase => ({
+    id,
+    set: 'code',
     q,
     gold: gold ? [...gold] : undefined,
     judge,

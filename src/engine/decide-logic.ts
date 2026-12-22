@@ -765,6 +765,11 @@ export type Decision =
       /** Already filled (the card's yes or no, decide.ts cardAnswer): no arguments' step. */
       args?: Record<string, unknown>;
       /**
+       * Picked by the need check with a second reading (decide.ts: the forecast an answer
+       * depends on): the argument step's decline does not undo it (fill-call.ts needArgs).
+       */
+      needed?: boolean;
+      /**
        * A read of the phone's state or the body that the second look found unsafe, or about a
        * problem (decide.ts STATE_READS).
        */

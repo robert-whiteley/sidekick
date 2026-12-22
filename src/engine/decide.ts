@@ -1607,7 +1607,10 @@ export async function decideRequest(
         takenBack !== 'weather' &&
         now.some((t) => t.name === 'weather')
       ) {
-        r.decision = { kind: 'do', tool: 'weather' };
+        // Marked as settled here: the weather tool's argument step declines some such questions
+        // (they name no weather), and its decline is no veto after these two readings
+        // (fill-call.ts needArgs; blind round 14 Dec, f-019).
+        r.decision = { kind: 'do', tool: 'weather', needed: true };
         r.reply = `${r.reply} > need: weather`;
       }
     } else if (need && need !== 'none') {

@@ -245,7 +245,14 @@ export function parseReference(ask: ReferenceAsk, replies: unknown[]): WebSource
     switch (ask.kind) {
       case 'barcode': {
         const r = obj(replies[0]);
-        return [r.status === 1 ? foodSource(obj(r.product)) : null];
+        const found = r.status === 1 ? foodSource(obj(r.product)) : null;
+        // Tied to the number asked about: the record never said it, so the answer had a product
+        // and nothing that it was that number's, and said it knew nothing of the number (Pixel 5,
+        // 22 Dec).
+        if (found)
+          return [{ ...found, text: `Barcode ${ask.code} is ${found.title}. ${found.text}` }];
+        // Only when the database itself said it has none; no reply at all says nothing.
+        return [r.status === 0 ? noProduct(ask.code) : null];
       }
       case 'food':
         return [pickProduct(arr(obj(replies[0]).products).map(obj), ask.words)];
@@ -264,6 +271,24 @@ export function parseReference(ask: ReferenceAsk, replies: unknown[]): WebSource
   })();
   return found.filter((x): x is WebSource => !!x).map((x) => ({ ...x, record: true }));
 }
+
+/** Said by Open Food Facts itself: it has no product with this code. */
+const noProduct = (code: string): WebSource => ({
+  name: 'Open Food Facts',
+  title: `Barcode ${code}: not in the database`,
+  url: `https://world.openfoodfacts.org/product/${code}`,
+  text:
+    `Barcode ${code} is not in the Open Food Facts database, which was just asked for it, so ` +
+    'what product it is on is not known. The database holds mostly food and drink and is filled ' +
+    'in by volunteers.',
+});
+
+/**
+ * Whether a "not found" (404) from [url] is an answer to read: Open Food Facts says that it has no
+ * product with a code that way, with a body that says so ("status": 0).
+ */
+export const missingIsAnswer = (url: string): boolean =>
+  url.startsWith(`https://${FOOD_HOST}/api/v2/product/`);
 
 const recallRows = (replies: unknown[]) => replies.flatMap((r) => arr(obj(r).results).map(obj));
 

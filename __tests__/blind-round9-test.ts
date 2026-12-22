@@ -256,7 +256,7 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     // the pick check is not asked.
     mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'W', [NEED_SYSTEM]: 'A' };
     const r = await decideRequest('Lohnt es sich, heute Nachmittag die Fenster zu streichen?', {});
-    expect(r.decision).toEqual({ kind: 'do', tool: 'weather' });
+    expect(r.decision).toEqual({ kind: 'do', tool: 'weather', needed: true });
     expect(r.reply).toMatch(/need: weather$/);
     expect(asked(ASKED_SYSTEM)).toBe(0);
     // The sorter's "advice" is its reading, not a word to ask again: one sorter pass.
