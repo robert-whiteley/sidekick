@@ -40,6 +40,7 @@ import {
   type HalfPass,
 } from './when-neutral-logic';
 import { namedDays, parseReminderRequest, parseWhen } from '@/memory/followup-logic';
+import { momentsIn } from '@/memory/moment-words';
 import { parseDays } from '@/integrations/alarm-logic';
 import {
   alarmAtOdds,
@@ -156,6 +157,12 @@ export type FillContext = {
   /** Told when the recipient was asked for once more ([people]), for the log. */
   onWhoAsked?: () => void;
   /**
+   * The pick was settled by readings of the message beyond the sorter's (decide.ts: the need
+   * check's forecast): for a tool that needs no argument, the argument step's decline is no veto,
+   * and the call goes on with what code reads of the request (needArgs).
+   */
+  sure?: boolean;
+  /**
    * The apps and people with notifications waiting and the installed apps, read when a clear or
    * snooze came back with no app (notification-scope-logic.ts); nothing known by default.
    */
@@ -163,6 +170,36 @@ export type FillContext = {
   /** Told how whose notifications were settled, with the arguments as the pass wrote them. */
   onScope?: (how: ScopeNote, before: Record<string, unknown>) => void;
 };
+
+/**
+ * The arguments of a call the argument step declined although the pick is settled
+ * (FillContext.sure): none but the day, when the tool takes one and the request names one (the
+ * first, in the request's own words). A question whose answer depends on the forecast ("is
+ * Saturday good for painting the fence?") names no weather, so the weather tool's argument step
+ * declined it for 2 of 4 made-up ones and the answer was written with no forecast (probe,
+ * 22 Dec; blind round 14 Dec, f-019). Null for a tool with a required argument.
+ */
+export function needArgs(
+  spec: NonNullable<ReturnType<typeof toolByName>>,
+  question: string,
+  now: Date,
+): Record<string, unknown> | null {
+  if (Object.values(spec.args).some((a) => a.required)) return null;
+  if (!spec.args.day) return {};
+  // The first day the request names, in any language (moment-words.ts), written as the argument
+  // step writes a day: today, tomorrow, or the weekday's name.
+  const at = momentsIn(question, now).find((m) => m.day !== null)?.day ?? null;
+  if (at === null) return {};
+  const ahead = Math.round((at - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (ahead < 0 || ahead > 6) return {};
+  const day =
+    ahead === 0
+      ? 'today'
+      : ahead === 1
+        ? 'tomorrow'
+        : new Intl.DateTimeFormat('en', { weekday: 'long' }).format(new Date(at));
+  return { day };
+}
 
 /**
  * The day a reminder is for, among the several its request names (clarify-logic.ts
@@ -478,6 +515,8 @@ export async function fillCall(
     !!e && Object.entries(spec.args).some(([k, a]) => a.required && e === `${k} missing`);
   if (spec.noTarget && (r.none || missing(r.error)))
     return { offered: [tool, spec.noTarget], tool: spec.noTarget, args: {}, reply, ms, ...again };
+  const needed = r.none && ctx.sure ? needArgs(spec, question, now) : null;
+  if (needed) return { offered: [tool], tool, args: needed, ms, ...again };
   if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms, ...again };
   if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms, ...again };
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms, ...again };
