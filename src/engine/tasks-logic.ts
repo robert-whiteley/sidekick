@@ -1,8 +1,12 @@
 /**
  * Background tasks, the pure part: what a task is, how long one will take (from this phone's own
  * measured step times), what its checklist and status line say, and what a restart does to one
- * that was running. The model decides what becomes a task (the plan it writes has several steps,
- * or the tool is one that measured slow here); no word or phrase picks one. Run by tasks.ts,
+ * that was running. The model decides what becomes a task: the plan it writes has several steps.
+ * A request for one thing runs in the chat, however slow this phone is: a single tool measured
+ * over 10 s used to go to a task too, and on a slow phone that was a contact's number and a snooze
+ * (Pixel 5, 22 Dec, F2, F3): that time was the model's own passes, which a task runs as well. The
+ * long single jobs (a deep research, a scan of the camera's frames) hand themselves over
+ * (deep-handoff.ts, ambient-handoff.ts). Run by tasks.ts,
  * stored by tasks-store.ts; tested in __tests__/tasks-test.ts.
  *
  * A task is the compound request of agent.ts handed to the background: the main chat stays free
@@ -74,7 +78,7 @@ export type Task = {
   needs?: string;
   /** A step stopped at a card that is no draft (a permission): run the task again after the tap. */
   blocked?: boolean;
-  /** One tool, no planner passes after it (a single step that measured slow). */
+  /** One tool, no planner passes after it (a job that is long by itself). */
   single?: boolean;
   /** A notification when it ends or needs the user, whatever the setting (the model set it). */
   notify?: boolean;
@@ -101,29 +105,6 @@ export const STEPS_KIND = '_steps';
 export const DEFAULT_STEP_MS = 14_000;
 export const DEFAULT_PLAN_MS = 7_000;
 export const DEFAULT_STEPS = 3;
-/** A request whose estimate is over this goes to the background. */
-export const HANDOFF_MS = 10_000;
-/** Phone actions that only start something on the phone (an intent, a setting, a draft). */
-const QUICK_ACTIONS = new Set([
-  'alarm',
-  'timer',
-  'reminder',
-  'phone_setting',
-  'open_app',
-  'call',
-  'message',
-  'email',
-  'draft',
-  'navigate',
-  'play',
-  'media',
-  'todo_list',
-  'note',
-  'remember',
-  'add_contact',
-  'change_contact',
-  'find_phone',
-]);
 /** A kind needs this many samples before it counts as measured. */
 export const MIN_SAMPLES = 3;
 /** Photos or files an each-step is expected to go through, before one is known. */
@@ -146,21 +127,39 @@ export function median(xs: number[]): number | null {
 export const measured = (t: Timings, kind: string): number | null =>
   (t[kind]?.length ?? 0) >= MIN_SAMPLES ? median(t[kind]) : null;
 
-/** The mean of the kinds measured so far: the guess for a kind not seen yet. */
+/**
+ * The timing kind of a task's step. The step of a task that is one long job (a deep research, a
+ * scan of the camera's frames: minutes) is a kind of its own, so it never stands for that tool's
+ * usual step in a plan.
+ */
+export const stepKind = (tool: string, task: { single?: boolean; plan: PlanStep[] }) =>
+  task.single && task.plan.length === 1 ? `_one:${tool}` : tool;
+
+/**
+ * The middle of the kinds measured so far: the guess for a kind not seen yet. Their mean let one
+ * slow kind (a research) stand in every step not written yet: 42 s each, "about 3 min" for a
+ * request that took 18 s (Pixel 5, 22 Dec, F2b).
+ */
 function anyStep(t: Timings): number {
   const ms = Object.keys(t)
     .filter((k) => !k.startsWith('_'))
     .map((k) => measured(t, k))
     .filter((x): x is number => x !== null);
-  return ms.length ? Math.round(ms.reduce((a, b) => a + b, 0) / ms.length) : DEFAULT_STEP_MS;
+  return median(ms) ?? DEFAULT_STEP_MS;
 }
 
 /**
  * How long the task will take: the steps already planned, each at its tool's measured median
  * (an each-step for a few items), and for the steps the model has not written yet, the typical
  * number of steps a task has had on this phone, each at the average step plus a planner pass.
+ * [single]: every step is in [plan], with no planner pass and nothing more to come.
  */
-export function estimateMs(plan: PlanStep[], t: Timings): number {
+export function estimateMs(plan: PlanStep[], t: Timings, single = false): number {
+  if (single)
+    return plan.reduce(
+      (n, s) => n + (measured(t, stepKind(s.tool, { single, plan })) ?? anyStep(t)),
+      0,
+    );
   const plannerMs = measured(t, PLAN_KIND) ?? DEFAULT_PLAN_MS;
   const typical = Math.round(measured(t, STEPS_KIND) ?? DEFAULT_STEPS);
   let total = 0;
@@ -170,27 +169,6 @@ export function estimateMs(plan: PlanStep[], t: Timings): number {
   }
   for (let i = plan.length; i < typical; i++) total += anyStep(t) + plannerMs;
   return total;
-}
-
-/**
- * Whether a request is handed to the background. [compound]: the model began a plan (said the
- * request is a first step of several, agent.ts): that is more than one model call and one tool.
- * A single tool is, only once this phone has
- * measured it to take longer than [HANDOFF_MS] (the model made that choice by picking the tool;
- * the phone knows what it costs). Quick single actions stay in the chat: the handoff would cost
- * more than it saves.
- */
-export function handOff(compound: boolean, tool: string | null, t: Timings): boolean {
-  // A question about the app or the chat itself (help) is answered in the chat, never a task.
-  if (tool === 'help') return false;
-  if (compound) return true;
-  if (!tool) return false;
-  // Quick phone actions end when the other app is in front: that wait is not work to hand over,
-  // and on a slow phone it measured over the line, so every later alarm became a 65 s task with
-  // its own approval card (emulator h2h D09, "make it 7:30").
-  if (QUICK_ACTIONS.has(tool)) return false;
-  const ms = measured(t, tool);
-  return ms !== null && ms > HANDOFF_MS;
 }
 
 /** "40 s", "2 min": about, rounded to what a person reads off. */

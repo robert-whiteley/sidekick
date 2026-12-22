@@ -31,6 +31,7 @@
 import { decideRequest } from '@/engine/decide';
 import { askLlm } from '@/engine/llm';
 import { lengthPart, questionPart, systemPrompt } from '@/engine/prompts';
+import { typedProductCode } from '@/engine/typed-code';
 import { answerWithLookup, type LookupDeps, searchWeb, writeQueryWith } from '@/web/lookup';
 import { LOOKUP_OFF_REPLY, type WebSource } from '@/web/lookup-logic';
 
@@ -236,8 +237,9 @@ test(
     for (const c of cases) {
       current = `${c.id}:sort`;
       rp.reset(current);
-      const { decision } = await decideRequest(c.q);
+      const sorted = await decideRequest(c.q);
       if (!rp.done(current)) continue; // the sorter's reply first
+      const decision = typedProductCode(sorted.decision, c.q);
       const route =
         decision.kind === 'do'
           ? `do:${decision.tool}`
@@ -315,9 +317,11 @@ test(
       for (const set of sets) {
         summary[set] = {} as Record<Mode, Record<string, string | number>>;
         for (const mode of ['off', 'on'] as Mode[]) {
-          // The current set is reported on its own: "all" keeps the counts it had before it.
+          // The current and code sets are reported on their own: "all" keeps the counts it had.
           const rs = rows.filter(
-            (r) => r.mode === mode && (set === 'all' ? r.set !== 'current' : r.set === set),
+            (r) =>
+              r.mode === mode &&
+              (set === 'all' ? !['current', 'code'].includes(r.set) : r.set === set),
           );
           const judged = rs.filter((r) => r.verdict !== 'n/a');
           const n = (v: Verdict) => judged.filter((r) => r.verdict === v).length;
@@ -349,7 +353,7 @@ test(
       // The news sets' Online-on replies in the job's log (run.sh prints "log" whole): which
       // sources each was answered from, for sessions that cannot fetch the artefact.
       const log = rows
-        .filter((r) => r.mode === 'on' && ['current', 'recent', 'freshqa'].includes(r.set))
+        .filter((r) => r.mode === 'on' && ['current', 'recent', 'freshqa', 'code'].includes(r.set))
         .map(
           (r) =>
             `reply ${r.id} ${r.verdict}${r.stale ? ' stale' : ''} | ${r.query ?? '-'} | ` +

@@ -24,6 +24,7 @@ import {
   cleanName,
   endingOf,
   estimateMs,
+  stepKind,
   isActive,
   measured,
   wantsNotify,
@@ -183,11 +184,9 @@ function record(kind: string, ms: number) {
   saveTimings(addTiming(loadTimings(), kind, ms));
 }
 export const timings = (): Timings => loadTimings();
-/** A tool that ran as a request of its own took this long (so a slow one is handed off next time). */
-export const recordStep = record;
 
 /** A step running now, for [preemptSteps]. */
-type Running = { tool: string; s0: number; aborts: number; aborted: boolean };
+type Running = { tool: string; kind: string; s0: number; aborts: number; aborted: boolean };
 const active = new Set<Running>();
 let preemptOn = true;
 let preemptTimer: ReturnType<typeof setInterval> | null = null;
@@ -208,9 +207,8 @@ function mayStop(r: Running): boolean {
   // An action (a message, a call, a change) may already have started its effect: never stopped.
   if (r.tool === PART_TOOL || toolByName(r.tool)?.kind === 'action' || r.aborts >= MAX_ABORTS)
     return false;
-  // A step's usual time counts only when it is a model pass long (a tool timed alone on its own
-  // took a few ms and says nothing of the passes that fill it).
-  const usual = measured(loadTimings(), r.tool);
+  // A step's usual time counts only when it is a model pass long.
+  const usual = measured(loadTimings(), r.kind);
   return usual === null || usual < MIN_USUAL_MS || clock() - r.s0 < usual * NEARLY_DONE;
 }
 
@@ -247,7 +245,7 @@ async function guarded<T>(fn: () => Promise<T>): Promise<T> {
   let aborts = 0;
   for (;;) {
     await stepAcquire();
-    const run: Running = { tool: PLAN_KIND, s0: clock(), aborts, aborted: false };
+    const run: Running = { tool: PLAN_KIND, kind: PLAN_KIND, s0: clock(), aborts, aborted: false };
     active.add(run);
     try {
       const r = await fn();
@@ -295,7 +293,7 @@ export async function startTask(o: {
   photo?: string | null;
   guess?: string[];
   offRecord?: boolean;
-  /** One tool, no planner passes after it (a single step that measured slow). */
+  /** One tool, no planner passes after it (a job that is long by itself). */
   single?: boolean;
   /** Notify when it ends or needs the user, even with the setting off. */
   notify?: boolean;
@@ -311,7 +309,7 @@ export async function startTask(o: {
     offRecord: !!o.offRecord,
     createdAt: clock(),
     state: 'queued',
-    estimateMs: estimateMs(o.plan, loadTimings()),
+    estimateMs: estimateMs(o.plan, loadTimings(), o.single),
     plan: o.plan,
     steps: stepsFor(o.plan),
     kept: [],
@@ -574,7 +572,8 @@ async function runTask(id: string): Promise<void> {
         const s0 = clock();
         const tapsThen = h.cards() + (h.approvals?.() ?? 0);
         const approvalsThen = h.approvals?.() ?? 0;
-        const run: Running = { tool: step.tool, s0, aborts, aborted: false };
+        const kind = stepKind(step.tool, cur());
+        const run: Running = { tool: step.tool, kind, s0, aborts, aborted: false };
         active.add(run);
         setTaskContext({ id, name: cur().name });
         // Its own approval card came up and waits for the person: the step gives up its place on
@@ -601,7 +600,7 @@ async function runTask(id: string): Promise<void> {
           }
           // A step that goes through items is timed per item, so the estimate scales with them.
           // Not when a card waited for a tap in it: the wait is the person's, not the tool's.
-          if (h.cards() + (h.approvals?.() ?? 0) === tapsThen) record(step.tool, clock() - s0);
+          if (h.cards() + (h.approvals?.() ?? 0) === tapsThen) record(kind, clock() - s0);
           console.log(`[task] step ${input.n}.${input.at} (${step.tool}) in ${clock() - s0} ms`);
           return r;
         } catch (e) {
@@ -639,7 +638,8 @@ async function runTask(id: string): Promise<void> {
     haltedText(outcomes),
   );
   const open = (drafts.get(id) ?? []).filter((d) => h.draftOpen(d));
-  record(STEPS_KIND, outcomes.length);
+  // Steps given whole say nothing of how many the planner writes.
+  if (!cur().single) record(STEPS_KIND, outcomes.length);
   console.log(`[task] ${outcomes.map((o) => o.state).join(', ')} in ${end - t0} ms`);
   const blocked = !!cur().blocked;
   const state = failed ? 'failed' : open.length || blocked ? 'waiting' : 'done';
