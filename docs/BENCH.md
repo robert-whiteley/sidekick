@@ -76,9 +76,10 @@ forecast for 5 of 8 questions that name a day, the others one the need check rea
 whose "cette nuit" the day reader lacks and the pick check refused, one sorted as a lookup; no
 plain question that names a day went to the weather tool, one went to translate by the sorter;
 three routes keep their tool), "round 9" 25/31 (main 24/31); fill "routes" 12/14 (the mark for 4
-of 6 requests that cannot name the place, and for none of 8 plain routes). Decide misses differ
-from main's by more than these changes reach (36 new, 33 gone, most in cases that take no changed
-pass: the sampler's draws follow the order of the prompts, which the new cases shift). Of the
+of 6 requests that cannot name the place, and for none of 8 plain routes). Decide misses differ from main's by more than these changes reach (36 new, 33 gone, most in
+cases that take no changed pass and whose prompts are the same; most likely the sampler's draws
+follow the order of the prompts in a job, which the new cases shift: main's two runs of the day,
+on two commits, agree to the case). Of the
 changed passes: the need check said "forecast" for six cases outside the own ones, none of them
 with a day named, so each went to the pick check as on main; one ("how many days has February
 2028", after an unrelated exchange) got its yes there and went to the weather tool.
