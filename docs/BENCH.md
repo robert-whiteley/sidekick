@@ -4547,3 +4547,56 @@ to time_in instead of a yes after the card pass learnt that a change is C); "war
 fires on the three scams and stays quiet on the three ordinary questions, but says B for a hot charger, a gas heater
 in a closed room and a false premise, before and after naming those classes in its D line. The card pass prompt grew
 from 1,145 to 1,465 characters (read only while a card waits or just lapsed); the sorter prompt is unchanged.
+
+## Alarm times and false premises, 21 Dec 2026 (branch fix/comparison-bugs)
+
+Tasks T01 and T35 from the phone comparison (`docs/LOCAL-RUN-1221.md`). Classes, no word lists; all new cases made up.
+
+### Alarm clock times
+
+An early-morning alarm was set for 17:30 instead of 05:30. The fill now gives the time as said plus an optional
+`ampm` value (am or pm, only when the request says or means a half of the day, in any language), and
+`withAlarmHalf` (`src/engine/clock-half-logic.ts`) combines the two in code: pm adds 12 to hours under 12, am turns 12
+into 0, and a 24-hour time stays as it is. The same step runs in `repairArgs`, in the alarm tool and in the draft
+card, so all three agree. New `fill` set "clock times" (14 own-wording cases in English, German, French, Spanish,
+Dutch, Italian, Polish and Japanese, asked at 16:20 and counted apart): 11/14 on the workflow; on a local CPU 12/14
+against 11/14 for main. Misses on the workflow: "ten past six" as 16:06, "8 in the evening" as 18:00, and an Italian
+"quarter to six" with no half said as 15:45 (the model gave pm where nothing said so).
+
+### False premises: a check put as a plain question
+
+A question that takes something false for true ("why did X do Y", when Z did) was answered on its own terms. Inside
+a lookup, while the search and the reads are waiting on the network, a premise pass (`premiseOf`, system
+`PREMISE_SYSTEM` in `src/engine/premise-logic.ts`, 36 tokens) turns what the question takes as given into one plain
+yes-or-no question and answers it from memory. A check not answered Yes goes into the sources part as a note: check it
+against the sources and, where they show it is not so, say so first. There is no extra pass in front of plain
+answers (latency budget); the pass is not run for photos, files, phone readings or follow-ups.
+
+Designs tried on the new `premise` bench (15 false premises, 16 true, each with a written source):
+
+| Design                                     | false found | true left alone |
+| ------------------------------------------ | ----------- | --------------- |
+| one line "statement \| verdict"            | 7/15        | -               |
+| "statement \| put right \| verdict"        | 4/15        | -               |
+| check question in a 4-part line            | 8/15        | -               |
+| several yes/no checks per reply            | -           | 10/16           |
+| one check question, answer on its own line | 14/15       | 12/16           |
+
+The model agrees with a statement it wrote itself, and copies the claim when asked to put it right; asked as a
+question, it answers from what it knows. Workflow run 50912354816 (d244a59):
+
+`premise: false found 14/15, true left alone 12/16; correction named, known 12/15 (main 7/15), with sources 14/15
+(main 13/15); true premises rejected after a wrong note 1`. The judge line (premise rejected) reads 14/15 for both,
+but the judge is noisy; the gold-word line is the one to watch. The "known" column is the note without sources,
+which is not shipped.
+
+| Bench   | main baseline             | this branch (d244a59)                    |
+| ------- | ------------------------- | ---------------------------------------- |
+| decide  | ~259/297 (held out 48/59) | 257/297 (tune 208/238, held out 49/59)   |
+| fill    | ~527-529/599              | 527/599 (513 first try); clock 11/14     |
+| multi   | ~44-45/53                 | 43/53                                    |
+| expect  | ~152-154/183              | 153/183 (held out 27/31)                 |
+| sheet   | 18/20                     | 18/20                                    |
+| premise | new                       | as above; pass median 0.85 s, p90 2.16 s |
+
+Decide timing was reported only (no baseline for the runners' processors).
