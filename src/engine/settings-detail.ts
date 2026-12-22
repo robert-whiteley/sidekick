@@ -178,6 +178,14 @@ export const SETTING_DETAIL: Record<string, string> = {
     'On: listening pauses every day between the start and end times. While paused Sidekick ' +
     'does not listen for the wake word or keep anything; holding the mic still works. Answers ' +
     'are still spoken. Saves battery at night.',
+  work_hours:
+    'On: when you ask when you are free, Monday to Friday is searched only between the start and ' +
+    'end times. Off: free time is looked for between 8:00 and 20:00 every day. Weekends always ' +
+    'use 8:00 to 20:00. Nothing leaves the phone.',
+  work_hours_start:
+    'The time your working day starts, in 24-hour time such as 09:00. Used by Working hours.',
+  work_hours_end:
+    'The time your working day ends, in 24-hour time such as 17:30. Used by Working hours.',
   quiet_hours_start:
     'The time of day quiet hours begin, in 24-hour time such as 22:00. Used by Quiet hours ' +
     '(listening pauses).',

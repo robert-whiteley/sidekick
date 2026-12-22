@@ -1725,6 +1725,13 @@ const table: Record<string, string> = {
   Reload: '再読み込み',
   Loading: '読み込み中',
   'Open in your browser': 'ブラウザで開く',
+  'Working hours': '勤務時間',
+  'Working hours start': '勤務時間の開始',
+  'Working hours end': '勤務時間の終了',
+  'Free time in your calendar is looked for within these hours on weekdays.':
+    '平日はこの時間内でカレンダーの空き時間を探します。',
+  'When your working day starts (24-hour time).': '勤務日の開始時刻（24時間表記）。',
+  'When your working day ends (24-hour time).': '勤務日の終了時刻（24時間表記）。',
   'Call from {name}': '{name}さんから着信',
   'Someone is calling': '着信があります',
   'Say who’s calling': '発信者を読み上げる',

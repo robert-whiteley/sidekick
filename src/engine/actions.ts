@@ -33,7 +33,11 @@ import {
   deletedLine,
   deletePlan,
   describeEvents,
+  describeFree,
   eventsCard,
+  freeCard,
+  freeSlots,
+  type FreeOptions,
   matchEvents,
   MAX_LISTED,
   parseSpan,
@@ -104,6 +108,7 @@ import {
 import { askLlm } from './llm';
 import { checkThenRequest } from './permission-guard';
 import { getSettings } from './settings';
+import { parseTime } from './place-logic';
 import { noteDraft, record } from './activity';
 import { errorLabel } from './log';
 
@@ -933,6 +938,41 @@ export async function readCalendar(
     links: events.slice(0, MAX_LISTED).map((e) => eventLink(e.id, e.title)),
     ...(card ? { card } : {}),
   };
+}
+
+/**
+ * "When am I free on Thursday?", "Find me a free hour this week": the gaps between the phone's
+ * calendar events, worked out in code (calendar-logic.ts freeSlots) and said exactly, with the
+ * hours that were searched. Working hours from Settings (work_hours) when the user set them.
+ * [when]: the day or span as said (none: the next 7 days); [minutes]: the length wanted;
+ * [after]/[before]: a part of the day, as 24-hour times.
+ */
+export async function readFreeTime(
+  when: string,
+  now: Date,
+  ask: { minutes?: number; after?: string; before?: string } = {},
+): Promise<PlannedAction> {
+  if (!isOn('calendar', 'read')) return off('Reading your calendar');
+  if (!(await calendarAllowed(false))) return needAccess('calendar', 'read your calendar');
+  const t = now.getTime();
+  const span: Span = parseSpan(when, now) ?? {
+    from: t,
+    to: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7).getTime(),
+    label: 'in the next 7 days',
+  };
+  const st = getSettings();
+  const time = (v?: string) => (v ? parseTime(v) : null);
+  const o: FreeOptions = {
+    work: st.workHours && st.workEnd > st.workStart ? { from: st.workStart, to: st.workEnd } : null,
+    ...(ask.minutes ? { minutes: ask.minutes } : {}),
+    after: time(ask.after),
+    before: time(ask.before),
+  };
+  const events = await listEvents(span.from, span.to);
+  const slots = freeSlots(events, span, now, o);
+  console.log(`[calendar] free: ${events.length} events, ${slots.length} gaps`);
+  const card = freeCard(slots, span);
+  return { kind: 'reply', text: describeFree(slots, span, o), ...(card ? { card } : {}) };
 }
 
 /**

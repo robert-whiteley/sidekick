@@ -593,6 +593,18 @@ export const TOOLS: ToolSpec[] = [
         type: 'boolean',
         desc: 'true to prepare me for a meeting: what it is and what I have saved about it; left out to just list events',
       },
+      // "When am I free?" (actions.ts readFreeTime): the gaps, worked out in code.
+      free: bool(
+        false,
+        'true when I ask when I am free or for open, free time or a gap; left out to list events',
+      ),
+      minutes: num(5, 720, false, 'with free: how long the free time must be, in minutes, if said'),
+      after: s(
+        'with free: the earliest time of day, 24-hour like 13:00, only if a part of the day is said',
+      ),
+      before: s(
+        'with free: the latest time of day, 24-hour like 17:00, only if a part of the day is said',
+      ),
     },
   },
   {

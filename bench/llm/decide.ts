@@ -176,6 +176,14 @@ const APPROVED_1221: [string, string, string[], Partial<Item>?][] = [
   ['new-draft-5', 'Schick es lieber morgen früh', ['do:draft'], TEXT_DRAFT],
   ['new-draft-6', 'Cámbialo a la sala 3', ['do:draft'], EVENT_DRAFT],
   ['new-draft-7', 'Send it', ['do:draft'], TEXT_DRAFT],
+  // When am I free (calendar, free: actions.ts readFreeTime).
+  ['new-free-1', 'Have I got any free time on Thursday?', ['do:calendar']],
+  ['new-free-2', 'Find me an open hour next week', ['do:calendar']],
+  ['new-free-3', 'Is there a 45 minute window in my schedule today?', ['do:calendar']],
+  ['new-free-4', '¿Cuándo tengo un hueco libre el viernes por la tarde?', ['do:calendar']],
+  ['new-free-5', 'Wann habe ich diese Woche Zeit für ein Treffen?', ['do:calendar']],
+  ['new-free-6', 'Je suis libre quand demain matin ?', ['do:calendar']],
+  ['new-free-7', "What's my availability on Monday afternoon?", ['do:calendar']],
   // Say who's calling (setting say_who_is_calling, CallAnnounce.kt): a setting of Sidekick's.
   ['new-caller-1', 'Announce the name of whoever rings me', ['do:app_setting']],
   ['new-caller-2', 'Stop saying who is calling out loud', ['do:app_setting']],
