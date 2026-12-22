@@ -4944,7 +4944,7 @@ bench and 18/24 in the fill bench, and three requests to quiet one app's notific
   calling" in the app_setting line: +137 characters (15,110 to 15,247 with main of 22 Dec). The lines without the
   example did nothing (routine); the example without the line left the stop request on
   phone_setting.
-- **Free time as a choice.** The calendar's `free` yes/no was left out in two of seven; it is now
+- **Free time as a choice.** The calendar's `free` yes/no was left out in three of seven; it is now
   `want` (events or free) with `part` (morning, afternoon, evening) for the hours, read by code.
   An event the calendar shows as free no longer takes time in the search (Android: the instance's
   availability; iPhone: the event's).
@@ -4963,9 +4963,9 @@ Local CPU (the runner's model; the decide scores of main are the same as the wor
 | decide: free time                            | 5/7  | 6/7         |
 | decide: caller name                          | 1/5  | 4/5         |
 | decide: quiet an app (3 of PR 637, 1 main's) | 0/4  | 4/4         |
-| fill: draft edits                            | 4/7  | 7/7         |
+| fill: draft edits                            | 5/7  | 7/7         |
 | fill: reading aloud                          | 6/6  | 6/6         |
-| fill: free time                              | 5/7  | 6/7         |
+| fill: free time                              | 4/7  | 6/7         |
 | fill: caller name                            | 3/4  | 3/4         |
 
 Left: "Find me an open hour next week" (to lookup; the fill leaves the 60 minutes out), a Spanish

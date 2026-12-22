@@ -1204,7 +1204,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'app_setting',
     desc:
       "say or change one of Sidekick's own settings (privacy, listening, online lookup, " +
-      'consent, app lock, keep periods, voices, saying who is calling, connections, models, routines, being ' +
+      'consent, app lock, keep periods, voices, connections, models, routines, being ' +
       'the phone’s assistant app), list a part of Settings, or delete what Sidekick has saved ' +
       'in memory (the last hour, today, everything). Not the phone’s own settings, not clearing the chat',
     kind: 'action',

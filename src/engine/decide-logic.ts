@@ -1254,10 +1254,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   // Its own settings for a goal, and itself as the phone's assistant (sorter misses, wave 1).
   ['Which of your settings should I change so you answer faster?', 'help'],
   ['Be this phone’s assistant app from now on', 'app_setting'],
-  // A setting of Sidekick's said as something to do when a thing happens read as a routine, and
-  // time I have free as a web question or an answer (decide bench, 21 and 22 Dec). Made up.
-  ['Say the caller’s name whenever the phone rings', 'app_setting'],
-  ['When am I free on the 12th?', 'calendar'],
   // Not kept: an example of the "Ask about this" form ('About the “Speak answers” setting
   // (speak_answers): is it worth turning on?') set "…: should I change it?" right and cost four
   // others (190 of 202; cloud bench, 29 Nov; docs/BENCH.md).
