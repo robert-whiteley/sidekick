@@ -223,6 +223,17 @@ describe('freeSlots', () => {
     expect(freeSlots(events, mon, now, { minutes: 60 })).toEqual([]);
   });
 
+  it('does not count an event marked free in the calendar as busy', () => {
+    const events = [
+      ev({ start: at(30, 9), end: at(30, 10), free: true }),
+      ev({ start: at(30, 12), end: at(30, 13) }),
+    ];
+    expect(mins(freeSlots(events, mon, now))).toEqual([
+      [8 * 60, 240],
+      [13 * 60, 420],
+    ]);
+  });
+
   it('lets all-day events leave the day free', () => {
     expect(
       mins(freeSlots([ev({ allDay: true, start: at(30), end: at(1, 0, 0, 11) })], mon, now)),
