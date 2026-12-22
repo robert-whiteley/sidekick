@@ -3,6 +3,30 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Read the screen in parts, 21 Dec 2026 (branch feat/read-aloud-parts)
+
+A text read aloud (the screen's text, a shared text, an answer) goes part by part, and a new rare-state
+tool, `reading`, pauses, goes on, skips, goes back, repeats a part or stops, by voice or by the
+buttons. Its line is read with the request only while Sidekick reads aloud (TURN_TOOLS), so the kept
+sorter prompt is main's; the catalog with every tool grows by about 100 characters, and the lines read
+with a request in every rare state at once by about 120 (budgets raised to match). Seven decide and
+six fill cases of our own wording in four languages are scored apart as "new features".
+
+| Bench  | main (0bdee5f), same night             | first try (8f1df66)  | this branch (5a1b140)                           |
+| ------ | -------------------------------------- | -------------------- | ----------------------------------------------- |
+| decide | 257/297 (tune 209/238, held out 48/59) | 257/297; new 1/7     | 257/297 (tune 209/238, held out 48/59); new 4/7 |
+| fill   | 527–529/599 (runs on 21 Dec)           | 527/599; new 6/6     | 527/599 (523 first try); new 6/6                |
+| multi  | 44–45/53                               | 42/53                | 44/53                                           |
+| expect | 152–154/183                            | 151/183 (held 27/31) | 152/183 (held out 27/31)                        |
+| sheet  | 18/20                                  | 18/20                | 18/20                                           |
+
+The first try put the reading line in the plan pass's tool list (+35 characters) and two compound
+requests in the multi bench were then planned as one step; reading is now left out of plans
+(NOT_PLANNED), and the plan budget is main's. With only the tool's line read with the request, the
+sorter sent six of seven words about the reading to repeat, media, translate or an answer; the request
+now says a text is being read aloud (READING_STATE), as it says a card waits. Three of the new cases
+still go to repeat.
+
 ## Blind fixes a, 14 Dec 2026 (branch fix/blind-a, PR 537)
 
 Classes fixed for blind findings f-002, f-007, f-009, f-010, f-011 (no word lists; the sorter gained two
