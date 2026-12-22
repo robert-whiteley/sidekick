@@ -134,7 +134,19 @@ describe('the readings', () => {
       '微信',
       'Ines',
       'Kartenwelt',
+      // Filled up to six with another installed app.
+      'Яндекс Карты',
     ]);
+    // A short list is filled up with other installed apps.
+    expect(candidates('hold all of it', { ...PHONE, waiting: ['Chatter'] })).toEqual([
+      'Chatter',
+      'Postbox',
+      'Kartenwelt',
+      'Яндекс Карты',
+      '微信',
+      'Fotoğraflar',
+    ]);
+    expect(candidates('hold all of it', { waiting: [], people: [], installed: [] })).toEqual([]);
     // The start of a label, as for opening an app.
     expect(appsMeant('nothing from karten for now', PHONE.installed)).toEqual(['Kartenwelt']);
     expect(appsMeant('hold all of it', PHONE.installed)).toEqual([]);

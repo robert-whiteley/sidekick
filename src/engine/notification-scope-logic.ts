@@ -173,16 +173,24 @@ const unique = (names: string[]) => {
   });
 };
 
+/** The list shown is at least this long where the phone has that many apps. */
+const MIN_NAMES = 6;
+
 /**
  * The names the argument may be: the apps with notifications waiting, the people and chats among
- * them that the request writes, and the installed apps the request could mean.
+ * them that the request writes, and the installed apps the request could mean. A short list is
+ * filled up with other installed apps: with no list at all the reading copied the request back
+ * for 8 of 12 requests that named no app, and with one it said NONE for 11 of 12 (snooze bench,
+ * 22 Dec). A name taken from the list that the request does not write never stands by itself
+ * (settledNotifications).
  */
 export function candidates(question: string, phone: Notifying): string[] {
-  return unique([
+  const own = unique([
     ...phone.waiting.slice(0, MAX_WAITING),
     ...phone.people.filter((p) => writtenIn(question, p)),
     ...appsMeant(question, phone.installed),
   ]);
+  return own.length >= MIN_NAMES ? own : unique([...own, ...phone.installed]).slice(0, MIN_NAMES);
 }
 
 export const NAME_SYSTEM =
