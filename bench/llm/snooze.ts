@@ -26,23 +26,10 @@
  * HELD is written before the fix and scored apart; BENCH_NO_HELD=1 leaves it out while working.
  * By name only (bench=snooze); not part of the counted benches.
  */
-import { continueSteps, firstStep } from '@/engine/agent';
-import {
-  ASK_TOOL,
-  type Done,
-  ERRAND_TOOLS,
-  guessedTools,
-  partsMayChain,
-} from '@/engine/agent-logic';
-import { gateFor, riskOf } from '@/engine/approval-logic';
-import { decideRequest, type Decided } from '@/engine/decide';
-import { decisionLabel } from '@/engine/decide-logic';
-import { fillCall } from '@/engine/fill-call';
 import { askLlm } from '@/engine/llm';
-import { splitRequest } from '@/engine/multi';
-import { ASK_WHICH, type Notifying } from '@/engine/notification-scope-logic';
-import { toolByName } from '@/engine/tools-logic';
+import { type Notifying } from '@/engine/notification-scope-logic';
 
+import { type End, endToEnd, type State as AnyState } from './e2e-lib';
 import { frac, Replay } from './replay';
 
 jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
@@ -53,7 +40,6 @@ jest.mock('@/engine/llm', () => ({
 }));
 
 type Lang = 'en' | 'de' | 'es' | 'fr' | 'it' | 'ja' | 'nl' | 'pl' | 'pt' | 'tr';
-type Args = Record<string, unknown>;
 
 const PHONE: Notifying = {
   waiting: ['WhatsApp', 'Gmail', 'Slack', 'Instagram', 'Telegram', 'LINE'],
@@ -291,7 +277,7 @@ const HELD: [Lang, string, Part[] | 'missed'][] = [
 ];
 
 /** A state of the chat and the phone the request is written in. */
-type State = { name: string; previous?: { q: string; a: string }; screen: boolean };
+type State = AnyState & { screen: boolean };
 const BEFORE = [
   { q: 'How many legs does a spider have?', a: 'Spiders have eight legs.' },
   { q: 'Set an alarm for 7 tomorrow', a: 'Alarm set for 07:00 tomorrow.' },
@@ -302,14 +288,6 @@ const stateAt = (k: number): State => ({
   ...(k % 2 ? { previous: BEFORE[(k >> 1) % BEFORE.length] } : {}),
   screen: k % 4 > 1,
 });
-
-/** What the request came to: a call the app would run or put on a card, or no tool (words). */
-type End = {
-  tool: string;
-  args: Args;
-  /** Runs, waits on a card for all of them, or asks which app. */
-  how: 'call' | 'all card' | 'asked which' | 'words';
-};
 
 type Want = Part[] | 'missed';
 type Row = {
@@ -358,116 +336,7 @@ test('snooze', async () => {
     return { text } as Awaited<ReturnType<typeof askLlm>>;
   });
 
-  const wouldAsk = (tool: string, args: Args) =>
-    gateFor(riskOf(tool, args, toolByName(tool)?.risk), {
-      askBeforeApps: true,
-      grantedForRequest: false,
-      routine: false,
-    }) === 'ask';
-
-  /** The argument step for [tool], as tools.ts fillTool runs it, and what the call comes to. */
-  const filled = async (q: string, tool: string, previous?: State['previous']): Promise<End> => {
-    const g = await fillCall(q, tool, {
-      ask: (p, system, max) => rp.ask(current)(p, system, max),
-      now,
-      notifying: () => PHONE,
-      ...(previous ? { previous } : {}),
-    }).catch(() => null);
-    if (!g?.tool || g.tool === 'none' || (g.error && tool === 'missed'))
-      return { tool, args: g?.args ?? {}, how: 'words' };
-    const args = g.args ?? {};
-    const how =
-      g.tool === 'missed' && args.from === ASK_WHICH
-        ? 'asked which'
-        : riskOf(g.tool, args).everything
-          ? 'all card'
-          : 'call';
-    return { tool: g.tool, args, how };
-  };
-
-  /** One request (or a part of one) as assistant.ts answers it. */
-  const one = async (
-    q: string,
-    st: State,
-    part: State['previous'] | null | undefined,
-    route: string[],
-  ): Promise<End[]> => {
-    const asPart = part !== undefined;
-    const d = await decideRequest(q, {
-      ...(!asPart && st.previous ? { previous: st.previous } : {}),
-      device: { screen: st.screen, answer: !!st.previous },
-      part: asPart,
-      offline: true,
-      defer: true,
-    });
-    let decision = d.decision;
-    let several = d.several;
-    let confirm = d.confirm;
-    const said = [d.reply];
-    const checked = async () => {
-      const f: Decided | undefined = await confirm?.();
-      confirm = undefined;
-      if (!f || decisionLabel(f.decision) === decisionLabel(decision)) return false;
-      decision = f.decision;
-      said.push(f.reply);
-      return true;
-    };
-    const words = (): End[] => [{ tool: decisionLabel(decision), args: {}, how: 'words' }];
-    const end = (ends: End[]) => {
-      route.push(said.join(' | '));
-      return ends;
-    };
-    const waits =
-      decision.kind === 'do' &&
-      !decision.args &&
-      !ERRAND_TOOLS.has(decision.tool) &&
-      wouldAsk(decision.tool, {});
-    if (confirm && !waits) await checked();
-    if (several && !asPart) {
-      const guess = guessedTools(d.reply);
-      const ends: End[] = [];
-      if (partsMayChain(d.reply)) {
-        const first = await firstStep(q, null, guess);
-        if (first.plan) {
-          const done: Done[] = [];
-          let step: (typeof first.plan)[number] | null = first.plan[0];
-          let before = d.follow ? st.previous : undefined;
-          while (step && done.length < 6) {
-            route.push(`${step.tool}: ${step.do}`);
-            const e: End =
-              step.tool === ASK_TOOL
-                ? { tool: 'ask', args: {}, how: 'words' }
-                : await filled(step.do, step.tool, before);
-            ends.push(e);
-            before = { q: step.do, a: 'Done.' };
-            done.push({ step, text: 'Done.', items: [], state: 'done' });
-            step = (await continueSteps(q, null, guess, done)).step;
-          }
-          return end(ends);
-        }
-      }
-      const split = await splitRequest(q).catch(() => null);
-      const parts = split?.parts ?? [];
-      if (parts.length > 1 || (parts.length === 1 && parts[0] !== q)) {
-        let before: State['previous'] | null = d.follow ? (st.previous ?? null) : null;
-        for (const p of parts) {
-          ends.push(...(await one(p, st, before, route)));
-          before = { q: p, a: 'Done.' };
-        }
-        return end(ends);
-      }
-      several = false;
-    }
-    for (let round = 0; round < 2; round++) {
-      if (decision.kind !== 'do') return end(words());
-      const e = await filled(q, decision.tool, decision.previous ?? part ?? undefined);
-      const tool = decision.tool;
-      // The check left to the card's wait: it takes the card back when it says otherwise.
-      if (confirm && (await checked())) continue;
-      return end([e.how === 'words' ? { ...e, tool: `${tool} (no call)` } : e]);
-    }
-    return end(words());
-  };
+  const { one } = endToEnd({ ask: () => rp.ask(current), now, phone: PHONE });
 
   type Case = { id: string; group: string; held: boolean; lang: Lang; q: string; want: Want; minutes?: number; state: State }; // prettier-ignore
   const cases: Case[] = [];
