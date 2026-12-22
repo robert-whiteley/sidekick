@@ -48,28 +48,6 @@ export const MAX_SECTIONS = 2;
 export const CURRENT_CANDIDATES = 40;
 /** Search words sent at most. */
 const SEARCH_WORDS = 12;
-/** Words of a section's table headers the question must hold for the tables to be what it asks. */
-const HEADER_WORDS = 2;
-/** Header cells read per section: its first tables say what it is of. */
-const HEADER_CELLS = 40;
-
-/**
- * The words of a section's own table headers and captions (not those of the sections under it):
- * what its tables list ("Grand Prix", "Winning driver"; "Team", "Points").
- */
-function headerWords(html: string): Set<string> {
-  const under = html.search(/<h[2-6][\s>]/);
-  const own = under < 0 ? html : html.slice(0, under);
-  const out = new Set<string>();
-  let cells = 0;
-  // Data tables only (MediaWiki's own class): a box of links at the page's foot has headers too.
-  for (const t of own.matchAll(/<table\b[^>]*\bwikitable\b[^>]*>([\s\S]*?)<\/table>/g))
-    for (const m of t[1].matchAll(/<(th|caption)\b[^>]*>([\s\S]*?)<\/\1>/g)) {
-      if (++cells > HEADER_CELLS) return out;
-      for (const w of nameWords(m[2].replace(/<[^>]*>/g, ' '))) out.add(w);
-    }
-  return out;
-}
 
 /**
  * How much of what a title's words say must be the question's for the page to be the current
@@ -262,20 +240,9 @@ export function refineSearchUrl(best: Candidate, query: string, now: Date): stri
   if (best.share >= 1 && !behind) return null;
   const year = behind ? years[0] : years.find((y) => names.includes(y));
   if (!year) return null;
-  // A number beside one of those words in the question is part of the name ("Formula 1",
-  // "Ligue 1"): a title that spells it out ("Formula One") is then found by its redirect.
-  const asked = allWords(query);
-  const beside = asked.filter(
-    (w, i) =>
-      /^\p{N}+$/u.test(w) &&
-      [asked[i - 1], asked[i + 1]].some((n) => n && best.matched.some((m) => sameWord(m, n))),
-  );
   return searchUrl(
     best.lang,
-    [
-      `intitle:${year}`,
-      ...[...new Set([...best.matched, ...beside])].map((w) => `intitle:${w}`),
-    ].join(' '),
+    [`intitle:${year}`, ...[...new Set(best.matched)].map((w) => `intitle:${w}`)].join(' '),
     REFINE_CANDIDATES,
   );
 }
@@ -551,13 +518,13 @@ export function editedSections(edits: Edit[], now: Date): { heading: string; at:
 
 /**
  * The sections to quote, at most MAX_SECTIONS: first the one the question names, by every word
- * of its heading ("Standings", "League table"; not "Route to the final" for a question about
- * the final) or by two or more words of its tables' headers ("Grand Prix", "Winning driver"),
- * the heading first, then the rarer header words among the page's sections; of two alike the
- * one edited lately, then the later in the page, where a season's account has got to. Then
- * those edited most lately. A section inside one already taken is left out (it is read with
- * it). [title]: the page's, whose words do not count among the header words. [at]: the time of the section's last edit, when the history names it; [named]: the
- * question names it.
+ * of its heading that is not the title's ("Standings", "League table"; not "Route to the final"
+ * for a question about the final: one shared word of a longer heading had cut the opening, which
+ * says how a final ended, to its first lines); of two alike the longer name, the one edited
+ * lately, then the later in the page, where a season's account has got to. Then those edited
+ * most lately. A section inside one already taken is left out (it is read with it). [title]:
+ * the page's. [at]: the time of the section's last edit, when the history names it; [named]:
+ * the question names it.
  */
 export function pickSections(
   sections: Section[],
@@ -574,23 +541,15 @@ export function pickSections(
   // The title's own words are in every table of the page: they name none of them.
   const titleWords = nameWords(title);
   const ofTitle = (w: string) => titleWords.some((t) => sameWord(w, t));
-  // What each section's own tables are of: the words of their header cells and captions.
-  const headers = sections.map((s) => headerWords(s.html));
-  const weight = (w: string) =>
-    Math.log(1 + sections.length / (headers.filter((h) => h.has(w)).length || 1));
   const named = sections
     .map((s, order) => {
       const heading = nameWords(s.heading).filter((w) => !ofTitle(w));
-      // Named by its heading (every word of it), or by two or more words of its tables' headers.
-      const full = heading.length > 0 && heading.every(asks);
-      const cols = [...headers[order]].filter((w) => asks(w) && !ofTitle(w));
-      const score = (full ? 100 + heading.length : 0) + cols.reduce((n, w) => n + weight(w), 0);
-      return { s, order, score, ok: full || cols.length >= HEADER_WORDS };
+      return { s, order, found: heading.length, ok: heading.length > 0 && heading.every(asks) };
     })
     .filter((m) => m.ok)
     .sort(
       (a, b) =>
-        b.score - a.score || Number(!!editOf(b.s)) - Number(!!editOf(a.s)) || b.order - a.order,
+        b.found - a.found || Number(!!editOf(b.s)) - Number(!!editOf(a.s)) || b.order - a.order,
     )
     .map((m) => m.s);
   const lately = edited.flatMap((e) => {
