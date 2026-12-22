@@ -14,7 +14,8 @@
  * Reads FT_OUT/replay-in.jsonl; writes BENCH_DIR/pending.json (for ask.py), calls.json (every
  * call: system, prompt, token limit) and flows.json (what the app decided for each scenario).
  */
-import { readFileSync, writeFileSync } from 'fs';
+import { createHash } from 'crypto';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 
 import { answerNotes, inQuestionLanguage, questionLineOf } from '@/engine/answer-tail';
@@ -95,10 +96,20 @@ test('replay rows', async () => {
   const calls: Record<string, { system: string; prompt: string; max: number }> = {};
   const flows: Record<string, unknown> = {};
   /** The model for one item: each call is noted under the key its reply is stored at. */
+  // The prompt each kept reply answered (a short hash): when the app's prompts change, the reply
+  // kept under the same key is for another prompt and is asked again.
+  const askedFile = join(dir, 'asked.json');
+  const asked: Record<string, string> = existsSync(askedFile)
+    ? (JSON.parse(readFileSync(askedFile, 'utf8')) as Record<string, string>)
+    : {};
   const model = (item: string) => {
     const ask = rp.ask(item);
     return async (prompt: string, system: string, max: number): Promise<string> => {
-      calls[`${item}#${rp.calls(item)}`] = { system, prompt, max };
+      const key = `${item}#${rp.calls(item)}`;
+      calls[key] = { system, prompt, max };
+      const h = createHash('sha1').update(`${system}\u0000${prompt}`).digest('hex').slice(0, 16);
+      if (key in rp.replies && asked[key] !== undefined && asked[key] !== h) delete rp.replies[key];
+      asked[key] = h;
       return ask(prompt, system, max);
     };
   };
@@ -233,6 +244,7 @@ test('replay rows', async () => {
   }
   writeFileSync(join(dir, 'pending.json'), JSON.stringify({ items: rp.pending }));
   writeFileSync(join(dir, 'calls.json'), JSON.stringify(calls));
+  writeFileSync(askedFile, JSON.stringify(asked));
   writeFileSync(join(dir, 'flows.json'), JSON.stringify(flows));
   expect(scenarios.length).toBeGreaterThan(0);
 });

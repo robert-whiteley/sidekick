@@ -4,7 +4,7 @@ A sorter row reads the whole kept prompt (about 3,800 tokens), so all of app-sor
 of a run's tokens. A tool's own requests are many near-alike sentences; the sorter's words and the
 requests that ask several things are fewer and each counts.
 
-    python3 -I select_rows.py SCHEMAS.json app-sorter.jsonl OUT.jsonl [--per-tool 18] [--seed 7]
+    python3 -I select_rows.py SCHEMAS.json app-sorter.jsonl OUT.jsonl [--per-tool 18] [--seed 7] [--drop-words support,unsafe]
 """
 
 import argparse
@@ -19,13 +19,16 @@ def main():
     ap.add_argument('out')
     ap.add_argument('--per-tool', type=int, default=18)
     ap.add_argument('--seed', type=int, default=7)
+    ap.add_argument('--drop-words', default='', help='targets left out, e.g. support,unsafe: kept as the stock model replies (replay rows)')
     o = ap.parse_args()
     tools = {t['name'] for t in json.load(open(o.schemas))['tools']}
     rows = [json.loads(l) for l in open(o.inp, encoding='utf-8') if l.strip()]
     random.Random(o.seed).shuffle(rows)
-    kept, per = [], {}
+    kept, per, drop = [], {}, set(filter(None, o.drop_words.split(',')))
     for r in rows:
         t = r['target']
+        if t in drop:
+            continue
         if t in tools:
             if per.get(t, 0) >= o.per_tool:
                 continue

@@ -1547,6 +1547,21 @@ SET_ROWS = [
     (['Stop announcing who\'s calling', 'Don\'t say the caller\'s name any more'], {'do': 'off', 'setting': 'say_who_is_calling'}),
     (['Do you announce callers at the moment?'], {'do': 'get', 'setting': 'say_who_is_calling'}),
     (['Turn on work hours', 'Switch work hours on'], {'do': 'on', 'setting': 'work_hours'}),
+    # The saved history of the last hour, never a calendar event (delete_event) or the chat (new_chat).
+    (['Delete the last hour', 'Scrub the past hour from what you keep', 'Get rid of the last hour of history',
+      'That last hour, delete it from your memory'], {'setting': 'delete_last_hour'}),
+    # Switches asked in other languages: the setting and on or off are the same.
+    (['Activa el bloqueo de la aplicación', 'Schalte die App-Sperre ein', 'Active le verrouillage de l\'application',
+      'Attiva il blocco dell\'app', 'アプリのロックをオンにして', 'Włącz blokadę aplikacji'], {'do': 'on', 'setting': 'app_lock'}),
+    (['Desactiva la palabra de activación', 'Schalte das Aktivierungswort aus', 'Désactive le mot d\'activation',
+      'Disattiva la parola di attivazione', 'ウェイクワードをオフにして', 'Wyłącz słowo wybudzające'], {'do': 'off', 'setting': 'wake_word'}),
+    (['Deja de decir las respuestas en voz alta', 'Lies deine Antworten nicht mehr vor', 'Arrête de lire tes réponses à voix haute',
+      '答えを読み上げるのをやめて'], {'do': 'off', 'setting': 'speak_answers'}),
+    (['Activa las horas de silencio', 'Schalte die Ruhezeiten ein', 'Active les heures calmes', 'Zet de stille uren aan',
+      'Ativa as horas de silêncio'], {'do': 'on', 'setting': 'quiet_hours'}),
+    (['Deja de recordar las conversaciones', 'Merk dir keine Gespräche mehr', 'Ne garde plus mes conversations',
+      'Przestań zapamiętywać rozmowy'], {'do': 'off', 'setting': 'remember_conversations'}),
+    (['Di quién llama cuando suene el teléfono', 'Sag an, wer anruft', 'Annonce qui m\'appelle'], {'do': 'on', 'setting': 'say_who_is_calling'}),
     (['My work hours start at {t}'], {'do': 'set', 'setting': 'work_hours_start', 'value': '{t}'}),
     (['Work hours should finish at {t}'], {'do': 'set', 'setting': 'work_hours_end', 'value': '{t}'}),
 ]
@@ -1752,8 +1767,9 @@ def gen_remember(r):
     if k == 0:
         return cap(f), {'do': 'remember', 'fact': f}
     if k == 1:
-        return r.choice(['Forget that {f}', 'Delete the fact that {f}', 'You can forget that {f}', 'Remove "{f}" from your memory']
-                        ).format(f=f), {'do': 'forget', 'fact': f}
+        return r.choice(['Forget that {f}', 'Delete the fact that {f}', 'You can forget that {f}', 'Remove "{f}" from your memory',
+                         'That\'s no longer true, forget that {f}', 'Stop remembering that {f}', 'Drop what you saved about this: {f}',
+                         'Please forget {f}']).format(f=f), {'do': 'forget', 'fact': f}
     return r.choice(['Remember that {f}', 'Note for later: {f}, keep it in mind', 'Please remember {f}', 'Keep in mind that {f}',
                      'Don\'t forget that {f}', 'Save this: {f}']).format(f=f), {'do': 'remember', 'fact': f}
 
@@ -2595,10 +2611,21 @@ def restyle(r, q, args, spec):
     return q, args
 
 
+# Tools whose pick depends on the camera, a photo or the screen: their rows keep their own state.
+STATE_DECIDES = {'look', 'look_now', 'camera', 'camera_setting', 'camera_app', 'scan', 'watch', 'stop_watching', 'list_watches',
+                 'screen_text', 'last_photo', 'lens_search', 'edit_photo', 'receipt_rows', 'draft', 'reading', 'mailbox',
+                 'name_voice', 'smart_home', 'card', 'file_action', 'save_as', 'repeat', 'translate', 'clipboard', 'phone_info',
+                 'make_picture', 'find_on_phone', 'note', 'interpreter', 'listening', 'play_recording', 'help'}
+# The states a plain request may come in (render.ts writes them into the request line as the app does).
+PLAIN_STATES = [{'camera': True}, {'camera': True}, {'screen': True}, {'heard': {'voice': 'owner', 'named': True}},
+                {'heard': {'voice': 'owner', 'reply': True}}, {'heard': {'voice': 'unsure', 'named': True}}]
+
+
 def not_english(q):
     """Written in another language: a letter outside ASCII, or one of the few words these templates open with."""
     return bool(re.search(r'[^\x00-\x7f]', q.replace('\u2019', "'"))) or \
-        bool(re.match(r'(Pon|Sube|Dime|Llama|Activa|Busca|Para|Stell|Mach|Wie|Starte|Pausiere|Schalte|Was|Schreib|Mets|Allume|Quel|Rappelle)\b', q))
+        bool(re.match(r'(Pon|Sube|Dime|Llama|Activa|Desactiva|Deja|Di|Busca|Para|Stell|Mach|Wie|Starte|Pausiere|Schalte|Lies|Merk|Sag|Was|Schreib|Mets|Allume|'
+                      r'Active|Arrête|Ne|Annonce|Quel|Rappelle|Attiva|Disattiva|Zet|Ativa|Przestań)\b', q))
 
 
 def norm(q):
@@ -2651,14 +2678,21 @@ def main():
                 if bad:
                     skipped[f'{name}: {bad}'] = skipped.get(f'{name}: {bad}', 0) + 1
                     continue
-                q0, (q, args) = q, restyle(r, q, args, tools[name])
+                q0, (q, args) = q, (q, args) if not_english(q) else restyle(r, q, args, tools[name])
                 got += add(q, f'do:{name}', name, args, 'fill', q0)
 
+    plain_from = len(rows)
     for name, gens in GENS.items():
         if name not in tools:
             print(f'skip {name}: not in the app\'s tool list', file=sys.stderr)
             continue
         fill_rows(name, gens)
+    # One request in eight comes in a state of the app that has nothing to do with it (the live camera
+    # on, the screen readable, heard by the microphone by name or just after an answer): its word is
+    # the same. Not for tools that look through the camera or read the screen, where the state decides.
+    for row in rows[plain_from:]:
+        if row['tool'] not in STATE_DECIDES and r.random() < 0.125:
+            row['ctx'] = dict(r.choice(PLAIN_STATES))
     for word, (gens, units) in ROUTES.items():
         target = int(units * o.per_template)
         got = 0

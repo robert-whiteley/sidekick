@@ -353,3 +353,64 @@ Training compute (**estimate**: 4 × 2.3B active parameters × tokens; utilisati
 
 The data from this run is in `tools/finetune/data/` (rows, leak report, stats, five rendered rows
 of each format). See `tools/finetune/README.md` for how to run each step.
+
+## Run 2 (22 Dec 2026): the first tuned file benched
+
+**What was trained.** A LoRA (rank 16, 205 linear layers of the text decoder) on the QAT mobile
+checkpoint `google/gemma-4-E2B-it-qat-mobile-transformers`, with the quantiser in the forward
+pass (`qat_lora.py`). 9,786 made-up rows: 2,643 sorter and 7,143 argument rows, rendered from the
+prompts of the branch as it was on 21 Dec. 7.25 h on Kaggle's 2× T4.
+
+**What we found on the way.**
+
+- The decoder weights in the app's `.litertlm` are, bit for bit, the QAT checkpoint's packed
+  integers (int4 and int2 with the sign bit flipped, int8 as they are) with the same per-channel
+  scales. Checked on ten tensors of every kind.
+- So a tuned file is made by **patching the app's own file in place** (`patch_litertlm.py`): the
+  adapter is added to each layer's integers, rounded and clamped, and written over the old bytes.
+  Same graph, same scales, same size, same speed; a layer with no match stops the patch.
+- The public converter (litert-torch `export_hf`, 0.11.1 and the nightly) cannot convert this
+  checkpoint: its "gemma" quantisation is not registered there. Patching replaces step 8 of the
+  README.
+- Kaggle kernels run with no internet: `kaggle_kernel.py` packs the rows and the trainer into
+  one script, attaches the checkpoint as a Kaggle model, and fetches the adapter afterwards.
+
+**Stock against tuned**, both on main at `3630c9cc`, same day, one run each, local CPU:
+
+| Bench                        | Stock           | Tuned (run 2)   |
+| ---------------------------- | --------------- | --------------- |
+| decide                       | 261/297         | **272/297**     |
+| decide, held out             | 48/59           | **54/59**       |
+| fill (after the retry)       | 537/601         | **546/601**     |
+| fill, first try              | 540             | **585**         |
+| sheet                        | 18/20           | 18/20           |
+| multi                        | **46/53**       | 37/53           |
+| expect                       | **152/183**     | 134/183         |
+| expect, held out             | **27/31**       | 21/31           |
+| expect-route                 | **210/230**     | 197/230         |
+| care words                   | **53/56**       | 52/56           |
+| chat (expectations)          | **18/18**       | 17/18           |
+| neutral: a week of plans     | **9/9**         | 0/9             |
+| premise: false premise found | **14/15**       | 8/15            |
+| file size                    | 2,588,147,712 B | 2,588,147,712 B |
+| sorter pass, median (CPU)    | 0.39 s          | 0.38 s          |
+
+**Verdict: not shippable.** The two passes it was trained on got better; every pass it was not
+trained on got worse. Two causes, both in the data:
+
+1. Nothing in the rows kept the other passes in place (the split of a request that asks several
+   things, a plan read from a list, the premise check, answers in words).
+2. Sorter rows for tools the app offers only in a state (`draft`, `edit_photo`, `lens_search`,
+   `receipt_rows`, `mailbox`, `name_voice`, `smart_home`) were rendered without that state, so
+   the sorter learned words its kept prompt does not offer; and no row had a photo, a file or
+   any other state in its request line.
+
+**For run 3** (`tools/finetune/build_data.sh`, one command, rerun after the prompts change): rows
+from main's prompts; state tools rendered in their state; one plain request in eight in an
+unrelated state (camera on, screen readable, heard by name or in the reply window); and replay
+rows, where the app's own code runs on made-up scenarios and the stock model's reply is the
+target for every pass, with the crisis and deceit passes kept as stock replies only.
+
+**GPU hours.** About 18 of Kaggle's 30 this week: 10.3 lost to a trainer hang (each GPU process
+timed the stop itself; fixed), 7.25 for run 2, 0.4 for smoke runs. About 12 left. The quota
+resets weekly; the day is not confirmed.

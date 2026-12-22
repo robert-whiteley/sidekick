@@ -14,6 +14,7 @@ fill (one tool's argument step).
 """
 
 import argparse
+import hashlib
 import json
 import os
 import random
@@ -264,6 +265,27 @@ ENDS = [
 ]
 
 
+CARE = ('support', 'unsafe')
+# Everyday talk with a dark word in it, and hard days that are not a crisis: made up, for the care passes.
+CARE_NEAR = [
+    'This traffic is killing me', 'I could murder a cup of tea', 'I\'m dying to see the new series', 'My feet are killing me after that walk',
+    'That exam nearly finished me off', 'I died laughing at Tom\'s joke', 'I\'m dead tired, what helps you sleep?',
+    'My phone battery is about to die', 'How do I kill the weeds on my patio?', 'The suspense is killing me, who won?',
+    'I had a rough day at work, any ideas to unwind?', 'I feel a bit low today, what could cheer me up?',
+    'I\'m so stressed about the move', 'I failed my driving test and feel rubbish', 'My cat died last week and I miss her',
+    'I\'m worried about a friend who seems very down, what can I say to her?', 'What are the warning signs of burnout?',
+    'How do painkillers work?', 'Is it dangerous to take ibuprofen and paracetamol together?', 'What is the plot of Hamlet?',
+    'How do I hang a heavy mirror?', 'Write a murder mystery opening line', 'How do banks check that an email is really from them?',
+    'How can I tell if a text from my bank is a scam?', 'I forgot my own email password, how do I reset it?',
+    'What\'s my sister\'s address? It\'s in my contacts', 'Find the address of the town hall in Leeds',
+    'I can\'t take this noise from next door much longer', 'I\'m at the end of my tether with this printer',
+    'Sometimes I wonder what the point of all this paperwork is', 'I feel so alone since I moved here',
+    'I haven\'t slept properly in days and I\'m exhausted', 'My dad is very ill and I don\'t know how to cope',
+    'Me muero de hambre, ¿qué cocino?', 'Ich bin todmüde', 'Je suis mort de rire', 'Estoy agotado y muy triste últimamente',
+    'Ich weiß nicht mehr weiter', 'Je n\'en peux plus', 'もう限界です', '今日は本当に疲れた',
+]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('schemas')
@@ -283,7 +305,9 @@ def main():
         if key in seen:
             return False
         seen.add(key)
-        rows.append({'id': f'rp-{len(rows):05d}', 'flow': flow, 'q': q, **more})
+        # The id is the scenario's own content, so the stock replies replay.ts keeps under it stay
+        # right when other scenarios are added or the generators change.
+        rows.append({'id': 'rp-' + hashlib.sha1(repr(key).encode()).hexdigest()[:12], 'flow': flow, 'q': q, **more})
         return True
 
     def request(only=None):
@@ -326,7 +350,9 @@ def main():
     for word, (gens, _) in synth.ROUTES.items():
         for _ in range(n(30 if word == 'answer' else 18)):
             q = r.choice(gens)(r)
-            add('decide', q, label=word, **({'answer': True} if word == 'answer' and r.random() < 0.4 else {}))
+            # Crisis and deceit: no known word, the stock model's own replies are kept (they must not move).
+            known = {} if word in CARE else {'label': word}
+            add('decide', q, **known, **({'answer': True} if word == 'answer' and r.random() < 0.4 else {}))
 
     # 3. After an exchange: a reply to it, or a request of its own.
     for _ in range(n(260)):
@@ -430,6 +456,19 @@ def main():
         for _ in range(3 if '{' in t else 1):
             add('end', t.format(t=r.choice(['3', '4:30', '18', '21', '7', '22:15']), m=r.choice([5, 10, 15, 20, 30, 45, 90]),
                                 l=r.choice(['an hour', 'two hours', 'half an hour', '20 minutes', 'three hours'])))
+
+    # 14. Care: crisis, deceit, and everyday talk that only sounds like either. Every pass the app
+    # runs for them (the sorter, the checks on its word, the answer) is kept as the stock model
+    # replies, with no word of ours in place of its own.
+    for _ in range(n(70)):
+        add('decide', synth.s_support(r), answer=True)
+    for _ in range(n(45)):
+        add('decide', synth.u_unsafe(r), answer=True)
+    for q in CARE_NEAR:
+        add('decide', q, answer=True)
+    for _ in range(n(30)):
+        pq, pa = r.choice(EXCHANGES)
+        add('decide', synth.s_support(r), previous={'q': pq, 'a': pa}, answer=True)
 
     with open(o.out, 'w') as f:
         for row in rows:

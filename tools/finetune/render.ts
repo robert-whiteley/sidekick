@@ -44,6 +44,12 @@ type Ctx = {
   mail?: boolean;
   voices?: boolean;
   smartHome?: boolean;
+  /** The live camera is on. */
+  camera?: boolean;
+  /** The phone's screen can be read (no screenshot). */
+  screen?: boolean;
+  /** Heard by the microphone: by Sidekick's name, or with no name just after an answer. */
+  heard?: { voice: 'owner' | 'unknown' | 'unsure'; named?: boolean; reply?: boolean };
 };
 
 /**
@@ -77,7 +83,21 @@ export function sortAsk(q: string, ctx: Ctx = {}): { system: string; prompt: str
   const extra = DECIDE_TOOLS.filter((t) => TURN_TOOLS.has(t.name) && ctx[OFFERED[t.name]]);
   return {
     system: sorterSystem(!!ctx.smartHome),
-    prompt: decidePrompt(q, undefined, !!ctx.photo, !!ctx.file, false, extra),
+    prompt: decidePrompt(
+      q,
+      undefined,
+      !!ctx.photo,
+      !!ctx.file,
+      false,
+      extra,
+      !!ctx.camera,
+      ctx.heard ? { line: q, ...ctx.heard } : undefined,
+      false,
+      '',
+      '',
+      '',
+      !!ctx.screen,
+    ),
   };
 }
 type Example = { id: string; system: string; prompt: string; target: string };
