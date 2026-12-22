@@ -2336,6 +2336,16 @@ async function answerRequest(
           draftOpen,
           ...(openDraft ? { draft: readBackText(openDraft) } : {}),
           recent: recentSorted,
+          // The facts the owner told Sidekick to keep: a request that shares the words of one is
+          // asked whether it tells Sidekick to forget it (decide.ts, forget-fact-logic.ts). Not
+          // in a routine, which never forgets.
+          ...(opts?.routine
+            ? {}
+            : {
+                facts: await savedFacts()
+                  .then((f) => f.filter((x) => x.status === 'saved').map((x) => x.text))
+                  .catch(() => []),
+              }),
           ...(card
             ? {
                 card: {

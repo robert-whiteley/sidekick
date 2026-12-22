@@ -21,6 +21,13 @@ import {
   mayBeForget,
   parseYesNo,
 } from './look-back-logic';
+import {
+  factsNamed,
+  FORGET_FACT_SYSTEM,
+  FORGET_FACT_TOKENS,
+  forgetFactPrompt,
+  parseForgetFact,
+} from './forget-fact-logic';
 import { isContextFull, tokensOf } from './conversation';
 import { isMoneyConversion } from '@/web/currency-logic';
 import {
@@ -146,6 +153,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   CARD_SYSTEM,
   DRAFT_REPLY_SYSTEM,
   SIGHT_SYSTEM,
+  FORGET_FACT_SYSTEM,
 ];
 
 /**
@@ -592,6 +600,12 @@ export async function decideRequest(
     /** The things the chat dealt with lately, one line each (referents-logic.ts). */
     recent?: string;
     /**
+     * The facts the owner told Sidekick to remember, as saved (newest first). A request that
+     * shares the words of one is asked once whether it tells Sidekick to forget it
+     * (forget-fact-logic.ts); with none given, or none named, nothing is asked.
+     */
+    facts?: string[];
+    /**
      * A file was just found on the phone, the chat has an answer, a screenshot of the screen is
      * attached: file_action, save_as and screen_text are offered only then.
      */
@@ -936,7 +950,10 @@ export async function decideRequest(
       r.reply = `${r.reply} > draft`;
     }
   }
-  if (!r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
+  // The pick's draft card: put up now, unless the request names a saved fact, when it waits
+  // for the one question below (a forget request sorted to the calendar must not draw its card).
+  const mayForget = !!opts.facts?.length && factsNamed(question, opts.facts).length > 0;
+  if (!mayForget && !r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
   // The sorter answered with the word "advice", which is none of its words (read as a plain
   // answer): its own reading that the message asks for help with a problem (below, after the look).
   const saidAdvice =
@@ -959,6 +976,56 @@ export async function decideRequest(
     r.several = false;
     r.reply = `${r.reply} > long: one`;
   }
+  // A request that shares the words of a saved fact, whatever the sorter made of it: the model
+  // says once, with that fact beside it, whether it tells Sidekick to forget the fact. Its yes is
+  // the forget tool's (the card that says exactly what would go), with no argument pass and none
+  // of the checks below: they read a pick the sorter did not make. Asked for every pick but a
+  // crisis or talk not meant for Sidekick, since such requests were sorted to an answer from
+  // memory, the calendar, the map, advice and a dozen other places (forget bench, 22 Dec). Not
+  // beside a card, a draft, a photo or a file, where the request is about those, and not for a
+  // request in several parts: each part comes here alone.
+  if (
+    opts.facts?.length &&
+    !r.several &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    r.decision.kind !== 'ignore' &&
+    !(r.decision.kind === 'answer' && r.decision.care === 'support') &&
+    now.some((t) => t.name === 'remember')
+  ) {
+    const named = factsNamed(question, opts.facts);
+    if (named.length) {
+      const said = await side(forgetFactPrompt(question, opts.facts[named[0].index]), {
+        system: FORGET_FACT_SYSTEM,
+        pass: 'asked',
+        maxTokens: FORGET_FACT_TOKENS,
+        scratch: true,
+        // Rarely asked: kept on disk, not in memory (LlmEngine MAX_BASES).
+        diskSystem: true,
+      })
+        .then((x) => parseForgetFact(x.text))
+        .catch(() => null);
+      if (said === true) {
+        return {
+          decision: {
+            kind: 'do',
+            tool: 'remember',
+            args: { do: 'forget', fact: question, judged: true },
+          },
+          ms: Date.now() - t0,
+          reply: `${first}${r.reply} > forget fact`,
+          follow,
+          several: false,
+          cold,
+          sorter,
+        };
+      }
+      r.reply = `${r.reply} > fact kept`;
+    }
+  }
+  if (mayForget && !r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
   // The sorter's `support` for a message that tells only of a difficulty with the body or an
   // ability (failing sight, stiff hands, a poor memory, told with frustration): helplines in place
   // of the accessibility help asked for. A narrow two-way question (CRISIS_SYSTEM) says whether it
