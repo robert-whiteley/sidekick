@@ -5,6 +5,7 @@ import {
   DECIDE_TOOLS,
   decideHint,
   decisionLabel,
+  DRAFT_STATE,
   READING_STATE,
   heardLine,
   lockSafe,
@@ -428,6 +429,15 @@ describe("a line the microphone heard with Sidekick's name", () => {
     expect(barePrompt).not.toContain('said to you by name');
     expect(barePrompt).toContain('ignore:');
   });
+});
+
+// A draft waiting is said with the request, as a card is, so a reply about it is read as one.
+test('the request says a draft waits only while the draft tool is offered', () => {
+  const draft = DECIDE_TOOLS.find((t) => t.name === 'draft')!;
+  expect(decidePrompt('Make it later', undefined, false, false, false, [draft])).toContain(
+    `(${DRAFT_STATE})`,
+  );
+  expect(decidePrompt('Make it later')).not.toContain(DRAFT_STATE);
 });
 
 // Reading a text aloud is said with the request, as a card waiting is.

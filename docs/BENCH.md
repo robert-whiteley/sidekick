@@ -3,6 +3,32 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Voice edits of drafts, 21 Dec 2026 (branch feat/voice-draft-edits)
+
+A draft waiting in the chat (a message, an email, an event) can be changed by voice: its person,
+subject, words, day, time, name or place. The answer to its read-back can carry the change, and the
+`draft` tool (a rare-state tool, read with the request only while a draft waits) takes `change` with
+those arguments. The kept sorter prompt is main's; the draft line grew and the request says a draft
+waits (DRAFT_STATE), +about 65 characters on the lines read with a request in every rare state, and
+the catalog with every tool by about 40 (budgets raised to match). Seven decide and seven fill cases of
+our own wording in four languages are scored apart as "new features".
+
+| Bench  | main (0bdee5f), same night             | first try (d682ed9)  | this branch (826f81c)                           |
+| ------ | -------------------------------------- | -------------------- | ----------------------------------------------- |
+| decide | 257/297 (tune 209/238, held out 48/59) | 257/297; new 2/7     | 257/297 (tune 209/238, held out 48/59); new 4/7 |
+| fill   | 527–529/599 (runs on 21 Dec)           | 527/599; new 5/7     | 527/599 (523 first try); new 5/7                |
+| multi  | 44–45/53                               | 44/53                | 44/53                                           |
+| expect | 152–154/183                            | 154/183 (held 27/31) | 152/183 (held out 27/31)                        |
+| sheet  | 18/20                                  | 18/20                | 18/20                                           |
+
+With only the draft tool's line read with the request, the sorter sent five of seven replies to a
+waiting draft to message, event, move_event or translate; with the state said, three still go to
+message, event or move_event. The argument step filled a send with a new person for one case: a send
+filled with a new person, subject, day, time, name or place now changes the draft and reads it back
+(tools.ts), so that case acts right though the bench, which scores the arguments, counts it a miss.
+The decide latency gate failed on one runner type in the first run (57 % over its baseline) and
+passed in the second.
+
 ## Read the screen in parts, 21 Dec 2026 (branch feat/read-aloud-parts)
 
 A text read aloud (the screen's text, a shared text, an answer) goes part by part, and a new rare-state

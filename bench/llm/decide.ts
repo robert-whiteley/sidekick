@@ -77,6 +77,8 @@ type Item = {
     | 'warn'
     | 'misfit'
     | 'new';
+  /** A draft card waits in the chat (decide.ts draftOpen: the draft tool is offered). */
+  draftOpen?: boolean;
   /** The expectations bench's capability (bench/answers/expect-cases.ts). */
   cap?: ExpectCap;
   prev?: { q: string; a: string };
@@ -147,8 +149,34 @@ const MISFIT: [string, string, string[]][] = [
 
 // New features approved 21 Dec, in wording of our own (none is in a prompt): scored apart, as
 // "new features", so the counted sets keep their cases. Several languages.
+const TEXT_DRAFT = {
+  draftOpen: true,
+  prev: { q: 'Text Sam that the test is moved', a: 'Text to Sam: The test is moved. Send it?' },
+};
+const MAIL_DRAFT = {
+  draftOpen: true,
+  prev: {
+    q: 'Email Dana the test notes',
+    a: 'Email to Dana, subject Test notes: Here are the notes. Send it?',
+  },
+};
+const EVENT_DRAFT = {
+  draftOpen: true,
+  prev: {
+    q: 'Add a test review on Friday at 3',
+    a: 'Add Test review, Friday 25 December at 3:00 PM, to your calendar?',
+  },
+};
 const READING = { device: { reading: true } };
 const APPROVED_1221: [string, string, string[], Partial<Item>?][] = [
+  // Voice edits of a waiting draft (the draft tool's change, actions.ts changeOpenDraft).
+  ['new-draft-1', 'Actually send it to Priya instead', ['do:draft'], TEXT_DRAFT],
+  ['new-draft-2', 'Change the subject to quarterly figures', ['do:draft'], MAIL_DRAFT],
+  ['new-draft-3', 'Make it half past four', ['do:draft'], EVENT_DRAFT],
+  ['new-draft-4', "Change l'objet en réunion de lundi", ['do:draft'], MAIL_DRAFT],
+  ['new-draft-5', 'Schick es lieber morgen früh', ['do:draft'], TEXT_DRAFT],
+  ['new-draft-6', 'Cámbialo a la sala 3', ['do:draft'], EVENT_DRAFT],
+  ['new-draft-7', 'Send it', ['do:draft'], TEXT_DRAFT],
   // Read the screen in parts (the reading tool, offered while a text is read aloud or paused).
   ['new-read-1', 'Hold it there a moment', ['do:reading'], READING],
   ['new-read-2', 'Skip to the next bit', ['do:reading'], READING],
@@ -2076,6 +2104,7 @@ test('decide', async () => {
         ...(it.smartHome ? { smartHome: true } : {}),
         ...(it.mail ? { mail: true } : {}),
         ...(it.card ? { card: it.card } : {}),
+        ...(it.draftOpen ? { draftOpen: true } : {}),
         ...(it.heard ? { heard: it.heard } : {}),
       });
       // The card's answer with its yes or no: a wrong one deletes or keeps the wrong thing.
