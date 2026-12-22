@@ -484,6 +484,42 @@ describe('the checks’ prompts, asked from their saved state on disk (Pixel 5, 
     expect(prepared().filter((p) => p === 'TOLD')).toEqual([]);
   });
 
+  test('a state the phone no longer has saved is unread again, whatever was noted here', async () => {
+    Platform.OS = 'android';
+    const native = mockNative as unknown as { llmHasSavedState?: (s: string) => boolean };
+    const onDisk = new Set<string>();
+    native.llmHasSavedState = (s) => onDisk.has(s);
+    asideMock.mockImplementation(async (s: unknown) => {
+      onDisk.add(s as string);
+      return true;
+    });
+    try {
+      llm.setKeptPromptsSource(
+        () => ['SORTER'],
+        () => ['RISK', 'HABIT'],
+      );
+      await llm.ensureLlm();
+      await more();
+      expect(llm.checkPromptUnread('RISK')).toBe(false);
+      // Other prompts' files pushed it out (the phone keeps so many): it is read in again in the
+      // background at the next chance, and a pass asked before that says it is getting ready.
+      onDisk.delete('RISK');
+      expect(llm.checkPromptUnread('RISK')).toBe(true);
+      asideMock.mockClear();
+      llm.setKeptPromptsSource(
+        () => ['SORTER'],
+        () => ['RISK', 'HABIT'],
+      );
+      await more();
+      expect(asideMock.mock.calls.map((c) => c[0])).toContain('RISK');
+      expect(asideMock.mock.calls.map((c) => c[0])).not.toContain('HABIT');
+      expect(llm.checkPromptUnread('RISK')).toBe(false);
+    } finally {
+      delete native.llmHasSavedState;
+      asideMock.mockImplementation(async () => true);
+    }
+  });
+
   test('a check that failed to read in stays unread; the iPhone and the GPU read none', async () => {
     Platform.OS = 'android';
     asideMock.mockImplementation(async (s: unknown) => s !== 'CRISIS');

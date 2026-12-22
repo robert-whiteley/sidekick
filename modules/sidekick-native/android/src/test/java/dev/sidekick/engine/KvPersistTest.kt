@@ -67,6 +67,26 @@ class KvPersistTest {
   }
 
   @Test
+  fun pruneKeepsTheSidePromptsUnderTheirSizeTogether() {
+    val dir = java.nio.file.Files.createTempDirectory("kv").toFile()
+    try {
+      // Five states of 10 bytes each, oldest first; 25 bytes may stay.
+      val side = (1..5).map { KvPersist.file(dir, "s$it").apply { writeText("0123456789"); setLastModified(1_000L * it) } }
+      val chat = KvPersist.file(dir, "c", KvPersist.Kind.CHAT).apply { writeText("0123456789012345678901234567890") }
+      // The oldest is the one just used: it stays; the next oldest go until the rest fit.
+      val gone = KvPersist.prune(dir, keep = side[0], maxSideBytes = 25)
+      assertEquals(setOf("kv-s2.bin", "kv-s3.bin", "kv-s4.bin"), gone.toSet())
+      assertTrue(side[0].exists() && side[4].exists())
+      // The chat's state never counts against the side prompts'.
+      assertTrue(chat.exists())
+      // Under the size nothing goes.
+      assertTrue(KvPersist.prune(dir, keep = null, maxSideBytes = 25).isEmpty())
+    } finally {
+      dir.deleteRecursively()
+    }
+  }
+
+  @Test
   fun aFileThereBeforeAndNotWrittenAgainWasRestored() {
     val dir = java.nio.file.Files.createTempDirectory("kv").toFile()
     try {

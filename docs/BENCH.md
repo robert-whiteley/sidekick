@@ -25,6 +25,25 @@ it.
 - **A card's yes or no** is read by the card's pass before the reply pass, which it has no use
   for (the reply pass ran first, 1.3 s in front of the card's 2.9 s).
 
+From the phone's rows for the round before (build 59f7444, 22 Dec):
+
+- **The saved states had no room.** The phone kept 16 side prompts' files, and the fixed prompts
+  alone are 16 (about 360 MB), so each tool's argument prompt saved after them pushed one out:
+  the crisis check's was read again for 6.9 s in front of a first word, an argument prompt for
+  10 s, while the note kept here still said "read". Now 40 files and 768 MB at most, least
+  recently used out; whether a check's prompt is saved is asked of the phone, so one pushed out
+  is read again in the background and a pass asked before that says it is getting ready.
+- **A timer asked at once after a start sat on a bare "Thinking…" for about 50 s**: the line was
+  only said once the request was sorted, and a pass before that waited behind the same read. It
+  is now said at the start of the request.
+- **The crisis check's prompt is the first check prompt read in the background.**
+- **Arguments** (a sum 12.4 s, an alarm 6 to 8 s): each tool's argument prompt is loaded from its
+  file (about 1.5 s), the request is read (about 100 tokens) and the arguments are written at
+  some 7 tokens a second. With room for the files none is read afresh after its first use; kept
+  in memory instead, a tool's prompt would push the sorter's or the chat's out of the six
+  places, and as part of the request it would be read every time (about 800 tokens, 10 s). The
+  writing is what is left.
+
 Looked at and left as they are:
 
 - **The reply pass in front of the sorter.** The sorter needs its answer (whether the last

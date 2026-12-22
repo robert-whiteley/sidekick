@@ -415,7 +415,13 @@ const savesCheckPrompts = () => keepsSidePrompts() && loaded?.backend === 'cpu';
 export function checkPromptUnread(system: string): boolean {
   if (!savesCheckPrompts() || !checksSource) return false;
   try {
-    return checksSource().includes(system) && !checksRead().has(promptId(system));
+    if (!checksSource().includes(system)) return false;
+    // The phone says whether the state is saved, where it can: a file noted here as read may
+    // have been pushed out since by other prompts' files (KvPersist's limits; Pixel 5, 22 Dec:
+    // the crisis check's prompt read again for 6.9 s in front of a first word, unannounced).
+    const saved = SidekickNative.llmHasSavedState?.(system);
+    if (saved != null) return !saved;
+    return !checksRead().has(promptId(system));
   } catch {
     return false;
   }
@@ -431,8 +437,7 @@ function checkSteps(): Step[] {
   if (!savesCheckPrompts() || !aside || !checksSource) return [];
   let prompts: string[];
   try {
-    const read = checksRead();
-    prompts = checksSource().filter((p) => !read.has(promptId(p)));
+    prompts = checksSource().filter((p) => checkPromptUnread(p));
   } catch (e) {
     console.log(`[llm] check prompts unavailable: ${errorLabel(e)}`);
     return [];

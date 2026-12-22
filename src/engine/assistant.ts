@@ -202,7 +202,14 @@ import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
 import { fillTool, isContact, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
-import { CHECK_PROMPTS, decideRequest, premiseOf, startPrompts, type Decided } from './decide';
+import {
+  CHECK_PROMPTS,
+  decideRequest,
+  premiseOf,
+  sorterWaitMs,
+  startPrompts,
+  type Decided,
+} from './decide';
 import { codeLookup, typedProductCode } from './typed-code';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
@@ -1546,6 +1553,15 @@ async function answerRequest(
   const stages = new AnswerStages();
   onText = trackAnswer(onText); // "repeat that"
   const status = opts?.onStatus ?? (() => {});
+  // The sorter's prompt is being read in (once after an install or an update, or soon after a
+  // start): every pass of this request waits behind that read, the ones before it is sorted too
+  // (the time words' pass), and the chat showed a bare "Thinking…" for all of it (Pixel 5,
+  // 22 Dec: a timer asked at once after a start, about 50 s). Said first, with about how long.
+  const waitAtStart =
+    opts?.routed || opts?.part || typeof sorterWaitMs !== 'function'
+      ? null
+      : sorterWaitMs(!!getSettings().smartHome);
+  if (waitAtStart != null) status(gettingReadyLine(waitAtStart));
   // The tool that ran for this request: its own name is what the recent list keeps for the
   // action, with the way back (undo-logic.ts), instead of a bare "result".
   let ranToolName: string | undefined;
@@ -2419,7 +2435,7 @@ async function answerRequest(
       follow = final.follow;
     };
     // Ready now: the line that said so gives way to the answer's own steps.
-    if (gettingReady) status('Thinking…');
+    if (gettingReady || waitAtStart != null) status('Thinking…');
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
     console.log(
       `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms${sorterLabel(sorter)}`,

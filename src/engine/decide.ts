@@ -124,13 +124,15 @@ const direct: SideAsk = (prompt, o) => askLlm(prompt, null, () => {}, o);
 
 /**
  * The fixed prompts of the checks asked from their saved state on disk (`diskSystem`), most used
- * first: the phone reads each in once in the background after an install or an update
+ * first after the crisis check's: the phone reads each in once in the background after an install or an update
  * (llm.ts setKeptPromptsSource), so none is read in front of an answer. The pick check's, kept
  * in memory once used, is read in with the kept prompts (assistant.ts).
  */
 export const CHECK_PROMPTS: readonly string[] = [
-  TOLD_SYSTEM,
+  // First: a message that shows a risk is never answered without it, so its prompt is the one
+  // that must not be read in front of an answer (Pixel 5, 22 Dec: a support reply at 61 s).
   CRISIS_SYSTEM,
+  TOLD_SYSTEM,
   TROUBLE_SYSTEM,
   ROUTINE_SYSTEM,
   KEPT_SYSTEM,
@@ -166,6 +168,18 @@ export const startPrompts = (smartHome: boolean): string[] => [
  */
 const unread = (system: string): boolean =>
   typeof checkPromptUnread === 'function' && checkPromptUnread(system);
+
+/**
+ * About how long a request asked now waits for the sorter's prompt to be read in, in ms; null
+ * when it is read in (or its stand-in is). For a pass asked before the request is sorted (the
+ * time words' pass, assistant.ts): it waits behind the same read, and the chat showed a bare
+ * "Thinking…" for all of it (Pixel 5, 22 Dec: a timer asked at once after a start, about 50 s).
+ */
+export function sorterWaitMs(smartHome: boolean): number | null {
+  if (typeof sideReadLeftMs !== 'function') return null;
+  const own = sorterSystem(smartHome);
+  return sideReadLeftMs((typeof sorterStandIn === 'function' ? sorterStandIn(own) : null) ?? own);
+}
 
 /**
  * The side passes one request has asked, by what was asked: the check the card waits for
