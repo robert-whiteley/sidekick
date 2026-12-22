@@ -88,7 +88,10 @@ import {
   NEED_SYSTEM,
   needPrompt,
   parseDeceit,
+  LANGUAGE_SYSTEM,
+  languagePrompt,
   parseAB,
+  parseLanguage,
   PRIVATE_HOME_SYSTEM,
   privateHomePrompt,
   SEARCH_TOOLS,
@@ -134,6 +137,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   RECEIVED_SYSTEM,
   PRIVATE_HOME_SYSTEM,
   STILL_DECLINED_SYSTEM,
+  LANGUAGE_SYSTEM,
   DELETE_SYSTEM,
   CARD_SYSTEM,
   DRAFT_REPLY_SYSTEM,
@@ -363,6 +367,18 @@ export async function privateHome(question: string, before?: string, ask: SideAs
     diskSystem: true,
   });
   return parseAB(text);
+}
+
+/** The app language [question] is written in, read by the model (LANGUAGE_SYSTEM); null: another. */
+export async function languageRead(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(languagePrompt(question), {
+    system: LANGUAGE_SYSTEM,
+    pass: 'look',
+    maxTokens: 4,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseLanguage(text);
 }
 
 /** Whether a message after a declined request asks to carry on with it (STILL_DECLINED_SYSTEM). */
@@ -1198,7 +1214,10 @@ export async function decideRequest(
       if (said === true || said === 'cannot') break;
     }
     if (named.length && unread === named.length) asked = null;
-    if (asked === false) {
+    // One of several things asked for may be a private person's home: answered as one, a sum asked
+    // with it took the look's eye off it, and the answer looked it up (homes bench, 22 Dec). Then
+    // the message is split as before, and each part is read alone.
+    if (asked === false && (await privateOnce()) !== true) {
       r.several = false;
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;

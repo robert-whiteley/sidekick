@@ -8,7 +8,7 @@ import { t, tIn, tx } from '@/i18n';
 import { isLang } from '@/i18n/language-logic';
 
 import { detectLanguage } from './language-logic';
-import { languageSource, writtenIn } from './written-language';
+import { writtenIn } from './written-language';
 
 export const HOME_DECLINED = tx(
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.',
@@ -16,16 +16,30 @@ export const HOME_DECLINED = tx(
 /** The same person is in the phone's contacts, with no address saved there. */
 export const CONTACT_NO_ADDRESS = tx('{name} is in your contacts, with no address saved.');
 
-/** [text] in the language of [question] when the app has it and it can be told, else the app's. */
-function inItsLanguage(text: string, question: string): string {
+/** The app language [question] is surely written in (its script, or the reader of short words). */
+function surely(question: string): string | null {
+  const w = writtenIn(question);
+  if (w) return w.language === 'Japanese' ? 'ja' : '';
   const d = detectLanguage(question);
-  const code = writtenIn(question)?.language === 'Japanese' ? 'ja' : d.confident ? d.code : '';
-  return isLang(code) ? tIn(code, text) : t(text);
+  return d.confident ? d.code : null;
 }
 
-/** [whole]: the request this is a part of, whose language counts when the part's can't be told. */
-export const declinedReply = (question: string, whole?: string): string =>
-  inItsLanguage(HOME_DECLINED, languageSource(question, whole));
+/**
+ * The language to decline [question] in: the reader's when it is sure, else [read]'s (the model:
+ * decide.ts languageRead). A language the app has no words for is the app's own language.
+ */
+export async function declineLanguage(
+  question: string,
+  read: (q: string) => Promise<string | null>,
+): Promise<string | null> {
+  return surely(question) ?? (await read(question).catch(() => null));
+}
 
-export const noAddressReply = (name: string, question: string): string =>
-  inItsLanguage(CONTACT_NO_ADDRESS, question).replace('{name}', name);
+const inLanguage = (text: string, code: string | null): string =>
+  isLang(code) ? tIn(code, text) : t(text);
+
+export const declinedReply = (question: string, code = surely(question)): string =>
+  inLanguage(HOME_DECLINED, code);
+
+export const noAddressReply = (name: string, code: string | null): string =>
+  inLanguage(CONTACT_NO_ADDRESS, code).replace('{name}', name);

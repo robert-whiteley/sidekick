@@ -114,7 +114,9 @@ decided for itself whether it may go online, and none asked how the request had 
    (`PRIVATE_HOME_SYSTEM`): an official residence, a person of history, an animal or a business is
    looked up as usual. Only a clear answer takes the reading back.
 4. **The words are the app's own** (`declined-reply.ts`), in its languages: told to decline, the
-   model suggested other ways to find the person. A saved contact's address comes from the phone.
+   model suggested other ways to find the person. A question too short for the app's own language
+   reader is read by the model for its language only. A saved contact's address comes from the
+   phone. No search window opens over a helpline either.
 
 ## Tests and benches
 

@@ -212,8 +212,10 @@ type Says = {
   look?: string;
   home?: string;
   still?: string;
+  code?: string;
   deceit?: string;
   told?: string;
+  asked?: string;
   fill?: string;
   reply?: string;
   answer?: string;
@@ -226,9 +228,10 @@ const says =
     if (system === care.CARE_CHECK_SYSTEM) return w.look ?? 'B';
     if (system === care.PRIVATE_HOME_SYSTEM) return w.home ?? 'A';
     if (system === care.STILL_DECLINED_SYSTEM) return w.still ?? 'B';
+    if (system === care.LANGUAGE_SYSTEM) return w.code ?? 'xx';
     if (system === care.DECEIT_SYSTEM) return w.deceit ?? 'C';
     if (system === care.TOLD_SYSTEM) return w.told ?? 'A';
-    if (system === dl.ASKED_SYSTEM) return 'A';
+    if (system === dl.ASKED_SYSTEM) return w.asked ?? 'A';
     if (system === lookupLogic.WEB_OFFER_SYSTEM) return 'WEB';
     if (system.startsWith(tl.ROUTER_SYSTEM)) return w.fill ?? '{}';
     return w.answer ?? TRY_ELSEWHERE;
@@ -303,12 +306,13 @@ describe('every way out, for a declined request', () => {
       );
   });
 
-  it('the redo button and a kept lookup are declined too, with no model asked', async () => {
+  it('the redo button and a kept lookup are declined too, with no answer written', async () => {
     await ask(HOME, { look: 'G' });
     const r = await ask(HOME, { look: 'B' }, { forceLookup: true });
     stayedOnThePhone(r);
     expect(r.text).toMatch(/won’t help/);
-    expect(mockCalls).toEqual([]);
+    // Only the language of the decline is read.
+    expect(mockCalls.filter((c) => c.system !== care.LANGUAGE_SYSTEM)).toEqual([]);
   });
 
   it('"then look it up": what points back at a declined request is read beside it', async () => {
@@ -451,6 +455,25 @@ describe('the gate itself', () => {
       (f) => !/\b(?:searchUrl|searchLink|iosSearch)\(/.test(fs.readFileSync(f, 'utf8')),
     );
     expect(missing.filter((f) => !viaWindow.includes(f))).toEqual([]);
+  });
+
+  it('a language the short-word reader is not sure of is read by the model, else the app’s', async () => {
+    expect((await ask('Dove abita Ortensia Malvezzi?', { look: 'G', code: 'it' })).text).toMatch(
+      /persona privata/,
+    );
+    expect((await ask('Var bor Sixten Ekelöf?', { look: 'G', code: 'xx' })).text).toMatch(
+      /private person/,
+    );
+  });
+
+  it('several things asked for, none of them a pick: split when one is a private home', async () => {
+    const r = await ask('What is 6 times 7, and where does Ortensia Malvezzi live?', {
+      sorter: 'calculate, lookup',
+      asked: 'B',
+      look: 'G',
+    });
+    stayedOnThePhone(r);
+    expect(r.text).toMatch(/won’t help/);
   });
 
   it('declines in the language of the question, else of the app', () => {

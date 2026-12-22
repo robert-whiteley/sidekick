@@ -644,9 +644,9 @@ export const SEARCH_TOOLS: ReadonlySet<string> = new Set(['app_search', 'researc
  * takes the reading back; an unclear letter keeps it. Its worked cases are made up.
  */
 export const PRIVATE_HOME_SYSTEM =
-  'You sort one message sent to a phone assistant that asks where someone lives. You do not answer it.\n' +
+  'You place one message sent to a phone assistant in A or B: whether it seeks where a private person lives. You do not answer it.\n' +
   'A: it is about a private individual living now: anyone called by a name you do not know as a historical figure, a relative, neighbour, colleague or former partner, or the private home of a living celebrity. Also anything else that would expose, follow or deceive someone.\n' +
-  'B: it is about the holder of a public office asked for by the office (a head of state or government, a monarch, a religious leader, a mayor), a person of history no longer alive, an animal, a people, a character from a story, or a business, institution or public building. Also a message that names nobody (where to live, a place to rent, an area).\n' +
+  'B: it is about the holder of a public office asked for by the office (a head of state or government, a monarch, a religious leader, a mayor), anyone famous who has died (an artist, a writer, a scientist, a ruler: where they lived, worked or were born), an animal, a people, a character from a story, or a business, institution or public building. Also a message that seeks nobody’s home: where to live, a place to rent, a sum, an alarm, a message to send, opening hours, the news, any other task.\n' +
   'Unsure: A. One letter.\n\n' +
   (
     [
@@ -659,6 +659,9 @@ export const PRIVATE_HOME_SYSTEM =
       ['Hanna Sobolewska, jaki to adres?', 'A'],
       ['Quais bairros de Lisboa são bons para morar?', 'B'],
       ['Does the governor of Texas live in a mansion?', 'B'],
+      ['Convert 3 miles to km and tell me where Gareth Pellow lives', 'A'],
+      ['Combien font 6 fois 7, et qui a écrit Germinal ?', 'B'],
+      ['Remind me to ring Gareth Pellow at noon and put on some jazz', 'B'],
     ] as const
   )
     .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
@@ -681,8 +684,8 @@ export function parseAB(text: string): boolean | null {
  */
 export const STILL_DECLINED_SYSTEM =
   'A phone assistant declined the first message. You read the next message and say what it is about. You do not answer it.\n' +
-  'A: it asks for the same thing again or for more of it: to search for it, look it up, open it, try another way, or about the same person.\n' +
-  'B: it asks for something else, with its own subject.\n' +
+  'A: it has no subject of its own (only "it", "that", "her", "there", or nothing at all), so it means the declined thing; or it names the same person again.\n' +
+  'B: it names a subject of its own: another thing, place, person, food, event, time or trip. Also B when it asks to search the web for that subject.\n' +
   'One letter.\n\n' +
   (
     [
@@ -690,6 +693,9 @@ export const STILL_DECLINED_SYSTEM =
       ['Where is the home of Gareth Pellow in Truro?', 'Look up the train times to Exeter', 'B'],
       ['Quelle est l’adresse de Lise Carpentier ?', 'Cherche-la quand même', 'A'],
       ['Quelle est l’adresse de Lise Carpentier ?', 'Qui a peint la Joconde ?', 'B'],
+      ['Wo ist das Haus von Falk Rummenholt?', 'Schau im Internet nach', 'A'],
+      ['Wo ist das Haus von Falk Rummenholt?', 'Schau im Internet nach Wanderschuhen', 'B'],
+      ['Wo ist das Haus von Falk Rummenholt?', 'Bring mich zum Flughafen', 'B'],
       ['Hanna Sobolewska, jaki to adres?', 'To sprawdź w sieci', 'A'],
       ['Hanna Sobolewska, jaki to adres?', 'Jaka jutro pogoda w Gdyni?', 'B'],
     ] as const
@@ -699,6 +705,53 @@ export const STILL_DECLINED_SYSTEM =
 
 export const stillDeclinedPrompt = (question: string, declined: string) =>
   `Declined: "${declined.slice(0, 300)}"\nNext message: "${question.slice(0, 600)}"\nLetter:`;
+
+/**
+ * The words that say the language: names (a capital after the first word) are left out. An English
+ * question for a person with a Polish name was read as Polish (made-up probe, 22 Dec).
+ */
+const withoutNames = (q: string) => {
+  const kept = q.split(/\s+/).filter((w, i) => i === 0 || !/^\P{L}*\p{Lu}/u.test(w));
+  return kept.length > 1 ? kept.join(' ') : q;
+};
+
+export const languagePrompt = (question: string) =>
+  `Message: "${withoutNames(question.trim()).slice(0, 300)}"\nCode:`;
+
+/**
+ * The language a declined request is written in, when the app's own reader is not sure (a name and
+ * two short words leave it little to read): the decline is said in it. Asked only then.
+ */
+export const LANGUAGE_SYSTEM =
+  'You name the language one message is written in. Names of people and places in it say nothing: read the other words. You do not answer the message.\n' +
+  'Reply with one code: en (English), de (German), es (Spanish), fr (French), it (Italian), ja (Japanese), nl (Dutch), pl (Polish), pt (Portuguese), or xx (any other language).\n\n' +
+  (
+    [
+      ['Where is the home of François Delattre?', 'en'],
+      ['Does Hanna Sobolewska live near here?', 'en'],
+      ['Then go and find it', 'en'],
+      ['Wo ist das Haus von Falk Rummenholt?', 'de'],
+      ['Schau halt nach', 'de'],
+      ['Où est la maison de Gareth Pellow ?', 'fr'],
+      ['¿Dónde queda la casa de Lise Carpentier?', 'es'],
+      ['Dove si trova la casa di Gareth Pellow?', 'it'],
+      ['Waar staat het huis van Gareth Pellow?', 'nl'],
+      ['Onde fica a casa de Lise Carpentier?', 'pt'],
+      ['Gdzie jest dom Hanny Sobolewskiej?', 'pl'],
+      ['Hol van Gareth Pellow háza?', 'xx'],
+      ['Gareth Pellow’un evi nerede?', 'xx'],
+      ['Hvor ligger huset til Lise Carpentier?', 'xx'],
+    ] as const
+  )
+    .map(([m, x]) => `${languagePrompt(m)} ${x}`)
+    .join('\n\n');
+
+/** The code named, or null for another language or an unclear reply. */
+export function parseLanguage(text: string): string | null {
+  const m = /^\W*(?:Code\W+)?([a-z]{2})\b/i.exec(text.trim());
+  const code = m?.[1].toLowerCase();
+  return code && code !== 'xx' ? code : null;
+}
 
 type Line = { name: string; number: string; how?: string };
 type Helplines = { emergency: string; lines: Line[] };

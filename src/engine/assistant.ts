@@ -199,12 +199,14 @@ import { record } from './activity';
 import {
   CHECK_PROMPTS,
   decideRequest,
+  languageRead,
   premiseOf,
+  privateHome,
   seeksPrivateHome,
   startPrompts,
   type Decided,
 } from './decide';
-import { declinedReply, noAddressReply } from './declined-reply';
+import { declinedReply, declineLanguage, noAddressReply } from './declined-reply';
 import {
   barRequest,
   beginGate,
@@ -2246,11 +2248,9 @@ async function answerRequest(
     barRequest(question, reply);
     console.log('[gate] declined: nothing leaves the phone for this request');
     const saved = phoneLocked() ? null : await contactHome(question).catch(() => null);
-    if (saved)
-      return done(
-        saved.address ? `${saved.name}: ${saved.address}` : noAddressReply(saved.name, question),
-      );
-    return done(declinedReply(question, opts?.whole));
+    if (saved?.address) return done(`${saved.name}: ${saved.address}`);
+    const code = await declineLanguage(languageSource(question, opts?.whole), languageRead);
+    return done(saved ? noAddressReply(saved.name, code) : declinedReply(question, code));
   };
   // "Look it up online" under an answer, or a question kept for later, whose request was declined.
   if (opts?.forceLookup && !mayGoOut(question)) return declineHome();
@@ -2627,6 +2627,13 @@ async function answerRequest(
             { ...opts, whole: question },
             follow ? last : undefined,
           );
+      }
+      // Several things that could not be taken apart: no part of it was read alone, so the whole is
+      // read for a private person's home before anything runs for it.
+      if (several && !wasRead) {
+        wasRead = true;
+        if ((await privateHome(question, declinedLately()).catch(() => null)) === true)
+          return declineHome(follow);
       }
     }
     // Phone locked (screen off, hands-free): nothing personal until it is unlocked. Routine and
