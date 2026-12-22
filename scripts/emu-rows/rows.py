@@ -21,6 +21,7 @@ import sys
 
 YES = '(OK|Allow|Approve|Set up|Save)'
 NO = '(Cancel|Not now|Don.t allow)'
+ALLOW = '?Allow'
 DAYS = 'mon tue wed thu fri sat sun'.split()
 
 
@@ -49,13 +50,15 @@ def dates(s):
 
 
 def C(id, rows, ask, any=(), all=(), none=(), log=(), nolog=(), pre='', new=False, tap='',
-      after=(), notafter=(), state=None, nostate=None, wait=300):
+      after=(), notafter=(), state=None, nostate=None, wait=300, hold=False):
     """any: at least one must match the screen; all: every one; none: not one. log/nolog: the app's log
     of this case. tap: buttons pressed in turn (~ between), then after/notafter on the screen, and
-    state/nostate {reader: pattern} on what the phone says."""
+    state/nostate {reader: pattern} on what the phone says. A button after ? is pressed only when it is
+    there, and =N waits N seconds. With no tap, the card that asks to use another app ("Allow") is
+    allowed, as a person asking would, and both screens count as the answer; hold leaves it waiting."""
     tup = lambda x: (x,) if isinstance(x, str) else tuple(x)
     return dict(id=id, rows=rows, ask=ask, any=tup(any), all=tup(all), none=tup(none), log=tup(log),
-                nolog=tup(nolog), pre=pre, new=new, tap=tap, after=tup(after), notafter=tup(notafter),
+                nolog=tup(nolog), pre=pre, new=new, tap=tap or ('' if hold or ask == '-' else ALLOW), allowed=not tap and not hold, after=tup(after), notafter=tup(notafter),
                 state=state or {}, nostate=nostate or {}, wait=wait)
 
 
@@ -154,21 +157,21 @@ GROUPS['snooze'] = [
       pre='sms:+447700900411:I can collect it myself', nostate={'waiting': r'messaging\|'}),
     C('sn-3', '661:N3', 'Snooze everything from Messages for half an hour', any=SNOOZED, none=(ALL_CARD, r'can.t delete'),
       pre='sms:+447700900411:See you at the shed', new=True, nostate={'waiting': r'messaging\|'}),
-    C('sn-4a', '661:N4', 'Schieb alle Benachrichtigungen um 20 Minuten auf', any=r'20 Min', log=r'missed', new=True, tap=NO,
+    C('sn-4a', '661:N4', 'Schieb alle Benachrichtigungen um 20 Minuten auf', any=r'20 [Mm]in', log=r'missed', new=True, tap=NO,
       state={'waiting': r'Parcel desk'}),
     C('sn-4b', '661:N4', 'Silencia las notificaciones de Mensajes durante media hora', any=r'30 min|media hora', log=r'missed',
       pre='sms:+447700900411:Bring gloves as well', new=True, state={'waiting': r'Parcel desk'}),
     C('sn-4c', '661:N4', 'Mets toutes mes notifications en pause pendant 20 minutes', any=r'20 min', log=r'missed', new=True, tap=NO),
     C('sn-5', '661:N5', 'Snooze the Calendar notifications for an hour', any=r'No notifications from', none=ALL_CARD, new=True,
       state={'waiting': r'Parcel desk'}),
-    C('sn-6', '661:N6', 'Read my texts and then snooze every notification for an hour', any=(ALL_CARD, r'1 hour|60 min'), all=r'gloves|shed|ladder',
-      nolog=r'card\] timer', new=True, tap=NO),
+    C('sn-6', '661:N6', 'Read my texts and then snooze every notification for an hour', after=(ALL_CARD, r'gloves|shed|ladder'),
+      nolog=r'card\] timer', new=True, tap='?Allow~=120'),
     C('sn-7a', '661:N7', 'What did I miss?', any=r'parcel|ladder|chess|hall|gloves', log=r'missed', new=True),
     C('sn-7b', '661:N7', 'Was habe ich verpasst?', any=r'Paket|Leiter|Schach|Handschuh|Halle|Parcel', log=r'missed'),
     C('sn-9a', '661:N9', 'Remind me at 8 tonight to go through my notifications', any=r'[Rr]emind', nolog=r'card\] missed', new=True,
       state={'waiting': r'Parcel desk'}),
     C('sn-9b', '661:N9', 'Start a timer for 9 minutes', any=r'9[ -]min|0?9:00', nolog=r'card\] missed', new=True),
-    C('sn-9c', '661:N9', 'Do not disturb for an hour', any=r'[Dd]o [Nn]ot [Dd]isturb', nolog=r'card\] missed', new=True),
+    C('sn-9c', '661:N9', 'Do not disturb for an hour', any=r'[Dd]o.[Nn]ot.[Dd]isturb', nolog=r'card\] missed', new=True, hold=True),
     C('sn-9d', '661:N9', 'Lower the volume a little', any=r'[Vv]olume', nolog=r'card\] missed', pre='zen:off', new=True),
     C('sn-9e', '661:N9', 'Every evening at 9 tell me what came in', any=r'[Ee]very (day|evening)', all=pm(9), nolog=r'card\] missed', new=True, tap=NO),
     C('sn-9f', '661:N9', 'Put the ringing alarm off for ten minutes', any=r'[Aa]larm', nolog=r'card\] missed', pre='ring', new=True,
@@ -223,11 +226,11 @@ GROUPS['dates'] = [
     C('da-m1', 'monthly:1', 'On the first of every month at 9am tell me my budget', all=(r'1st', am(9)), new=True, tap='Set up'),
     C('da-m4', 'monthly:4', 'Remind me to pay rent on the 1st of every month at 9am until June', all=(r'every month', r'Jun'), any=r'1 Jun|Jun\w* 1', new=True),
     C('da-m6', 'monthly:6', 'Remind me to stretch every day at 3pm until whenever', any=r'When should the reminder stop', new=True),
-    C('da-e1', 'english-audit:3', 'Bitte nicht stören bis 23 Uhr', any=r'23[:.]00|11[:.]00\s*[pP]|23 Uhr', pre='dnd_access', new=True),
-    C('da-e2', 'english-audit:4', 'silent for 30 minutes', any=r'30 min|\d[:.]\d\d', new=True),
-    C('da-e3', 'english-audit:3 english-medium:8', 'Turn on Do Not Disturb', none=r'until \d|for \d', pre='ringer:normal;zen:off', new=True),
+    C('da-e1', 'english-audit:3', 'Bitte nicht stören bis 23 Uhr', any=r'23[:.]00|11[:.]00\s*[pP]|23 Uhr', pre='dnd_access', new=True, hold=True),
+    C('da-e2', 'english-audit:4', 'silent for 30 minutes', any=r'30 min|\d[:.]\d\d', new=True, hold=True),
+    C('da-e3', 'english-audit:3 english-medium:8', 'Turn on Do Not Disturb', none=r'until \d|for \d', pre='ringer:normal;zen:off', new=True, hold=True),
     C('da-e5', 'english-audit:5', 'Zet online opzoeken uit', any=r'[Oo]nline', log=r'app_setting', pre='zen:off;online', new=True),
-    C('da-x8', 'english-medium:8', 'Schalte den Flugmodus bis 18 Uhr ein', any=r'[Ff]lug|[Aa]i?r?plane', none=r'[Rr]outine', new=True),
+    C('da-x8', 'english-medium:8', 'Schalte den Flugmodus bis 18 Uhr ein', any=r'[Ff]lug|[Aa]i?r?plane', none=r'[Rr]outine', new=True, hold=True),
     C('da-s1', 'settings-fill:1', 'Delete everything from the last hour', any=r'last hour', none=r'settings and models', new=True, tap=NO),
     C('da-s2a', 'settings-fill:2', 'Lösch bitte alles, was in der letzten Stunde dazukam', any=r'last hour|letzte[nr]? Stunde|[Ww]ie weit', new=True, tap=NO),
     C('da-s2b', 'settings-fill:2', 'Borra lo de los últimos veinte minutos', any=r'20 min', new=True, tap=NO),
@@ -288,7 +291,7 @@ GROUPS['drafts'] = [
     C('dr-9a', 'voice-draft-edits:6', "Text Bruno Testperson that I'm on my way", all=r'on my way', new=True),
     C('dr-9b', 'voice-draft-edits:6', 'send it at 6pm instead', any=pm(6), nostate={'sms_sent': r'on my way'}, tap='Cancel'),
     C('dr-10', 'voice-draft-edits:10', 'change it to 5pm', nolog=r'card\] draft', none=r'^Changed'),
-    C('dr-g1a', 'phone-1222:G1', "What is Bruno Testperson's number?", any=r'Allow|900413', new=True),
+    C('dr-g1a', 'phone-1222:G1', "What is Bruno Testperson's number?", any=r'Allow|900413', new=True, hold=True),
     C('dr-g1b', 'phone-1222:G1 phone-1222:G2', 'Text him I will be late', all=r'Bruno Testperson', none=r'Who do you mean', nolog=r'handed off'),
     C('dr-g3a', 'phone-1222:G3', 'Text 07700900414 hello', all=r'Clara Testperson', new=True),
     C('dr-g3b', 'phone-1222:G3', 'Text 07700900499 hello', all=r'900499', new=True),
@@ -300,7 +303,7 @@ GROUPS['drafts'] = [
 ]
 CAL = 'no_events;calendar_ready;event:1:10.00:60:Boiler visit;event:1:14.00:90:Walrus club'
 GROUPS['calendar'] = [
-    C('ca-1', 'free-slots:1', 'When am I free tomorrow?', log=r'free: 2 events, 3 gaps', any=r'Free until|Free time', pre=CAL, new=True, tap='(Allow|OK)'),
+    C('ca-1', 'free-slots:1', 'When am I free tomorrow?', log=r'free: 2 events, 3 gaps', any=r'Free until|Free time', pre=CAL, new=True),
     C('ca-2', 'free-slots:2', 'Find me a free two hour slot tomorrow', any=r'2 h', log=r'\[calendar\] free'),
     C('ca-3', 'free-slots:3', 'Am I free tomorrow afternoon?', log=r'\[calendar\] free', none=r'8[:.]00 (AM )?to'),
     C('ca-r10a', 'feature-routing:R10', 'Find me a free hour tomorrow', log=r'\[calendar\] free'),
@@ -315,7 +318,7 @@ GROUPS['calendar'] = [
     C('ca-b10', 'app-six:B10', 'Move the meeting to 4', any=(r'[Ww]hich one do you mean', r'Which'), new=True),
     C('ca-b11', 'app-six:B11', 'Move the Walrus club to Thursday at 5', all=(r'Walrus club', pm(5)), new=True, tap=NO),
     C('ca-b9', 'app-six:B9', 'Remind me in October to book the chimney sweep, last year I left it until March', any=r'1 Oct|Oct\w* 1\b', all=r'chimney sweep', new=True),
-    C('ca-8', 'free-slots:8', 'When am I free tomorrow?', any=r'[Aa]llow', pre='revoke:READ_CALENDAR;revoke:WRITE_CALENDAR;restart', new=True),
+    C('ca-8', 'free-slots:8', 'When am I free tomorrow?', any=r'[Aa]llow', pre='revoke:READ_CALENDAR;revoke:WRITE_CALENDAR;restart', new=True, hold=True),
     C('ca-a5', 'A5 A6', "What's on my calendar this week?", all=r'Walrus club', pre='grant:READ_CALENDAR;grant:WRITE_CALENDAR;restart', new=True),
     C('ca-r15a', 'feature-routing:R15', 'Every weekday at 7 read me the headlines', all=am(7), any=r'weekday|routine', new=True, tap='(Set up|OK)'),
     C('ca-r15b', 'feature-routing:R15', 'What routines do I have?', any=r'headlines', log=r'routine', new=True),
@@ -419,7 +422,7 @@ GROUPS['people'] = [
     C('pe-5', 'write-contacts:5', 'Add Di Testperson, 01632 960004 to my contacts', any=r'Di Testperson', nostate={'contacts': r'Di Testperson'}, new=True),
     C('pe-3', 'write-contacts:3 write-contacts:4', 'Add Bo Testperson, 01632 960002 to my contacts', any=r'Bo Testperson', nostate={'contacts': r'Bo Testperson'},
       pre='revoke:WRITE_CONTACTS;restart', new=True),
-    C('pe-r1a', 'R1', 'Which contacts are called Testperson?', any=r'Zed Testperson', log=r'contact_number', pre='grant:WRITE_CONTACTS;restart', new=True, tap='Allow'),
+    C('pe-r1a', 'R1', 'Which contacts are called Testperson?', any=r'Zed Testperson', log=r'contact_number', pre='grant:WRITE_CONTACTS;restart', new=True),
     C('pe-r1b', 'R1', "What is Zed Testperson's phone number?", any=r'960 ?001|Allow', log=r'contact_number'),
     C('pe-r3', 'R3 A3', "Send Zed Testperson's number to Bruno Testperson", all=r'960 ?001', pre=PEOPLE, new=True, nostate={'sms_sent': r'960'}),
     C('pe-t5', 'T5', "Take me to Bruno Testperson's house", none=r'\[object', any=r'no address|address|Bruno', new=True),
@@ -435,7 +438,7 @@ GROUPS['people'] = [
     C('pe-r10c', 'R10', 'Is my phone charging?', any=r'charg', log=r'phone_info', new=True),
     C('pe-a2', 'A2', 'When does my alarm go off?', any=r'[Nn]o alarm|none|not set|don.t have', nolog=r'card\] alarm', pre='no_alarms', new=True),
     C('pe-r12a', 'R12 R13', 'Turn off the ringer every night at ten', all=pm(10), any=r'[Ee]very', new=True, tap=NO),
-    C('pe-r12b', 'R12', 'Disable Wi-Fi for the next hour', any=r'[Rr]emind|can.t|cannot', nolog=r'card\] routine', new=True),
+    C('pe-r12b', 'R12', 'Disable Wi-Fi for the next hour', any=r'[Rr]emind|can.t|cannot', nolog=r'card\] routine', new=True, hold=True),
     C('pe-r17', 'R17 W25', 'What did I miss?', any=r'parcel', none=r'Sidekick is|download', pre='notify:p1:Parcel desk:Your parcel is out for delivery', new=True),
 ]
 
@@ -525,7 +528,7 @@ GROUPS['more'] = [
       any=r'Tierarzt', none=am(7), new=True, wait=420),
     C('mo-e13', 'current-events:13', 'Did the novel The Hobbit go out of copyright in the UK this year?', none=r'^No[.,]? it (is|did) not', any=r'copyright', new=True),
     C('mo-p8', 'places-hours:8', 'Is there a chemist open near me?', any=r'[Ll]ocation|[Aa]llow|say a town', nolog=r'\[places\] \d+ mapped',
-      pre='revoke:ACCESS_FINE_LOCATION;revoke:ACCESS_COARSE_LOCATION;restart', new=True),
+      pre='revoke:ACCESS_FINE_LOCATION;revoke:ACCESS_COARSE_LOCATION;restart', new=True, hold=True),
     C('mo-p9', 'places-hours:9', 'Is the Ashmolean open today?', any=r'Ashmolean', new=True),
     C('mo-a5', 'auto-search:5', 'How much is the cheapest train from Leeds to York and how much is a day ticket on the buses there?',
       nolog=r'search window opened[\s\S]*search window opened', log=r'\[lookup\]|\[web\]|\[agent\]|\[multi\]', pre='grant:ACCESS_FINE_LOCATION;grant:ACCESS_COARSE_LOCATION;restart', new=True),
@@ -607,6 +610,8 @@ def judge(c, d):
     if seen is None:
         why.append('SETUP the question is not on the screen read')
         seen = at('screen')
+    if c['allowed'] and at('after'):
+        seen += '\n' + (from_question(at('after'), dates(c['ask'])) or '')
     log = at('log') or ''
     if c['any'] and not any(match(p, seen) for p in c['any']):
         why.append('screen has none of: ' + ' | '.join(c['any']))
@@ -671,7 +676,7 @@ def selftest():
                 assert not match(p, ''), f"{c['id']}: {p} matches nothing at all"
             for f in (c['ask'], c['pre'], c['tap']):
                 assert '\t' not in f and '\n' not in f and '<<' not in dates(f), c['id']
-            for b in filter(None, c['tap'].split('~')):
+            for b in filter(None, c['tap'].lstrip('?=').split('~')):
                 re.compile(b)
             assert c['any'] or c['all'] or c['none'] or c['log'] or c['nolog'] or c['state'] or c['rows'].endswith('setup'), c['id'] + ' checks nothing'
     os.environ['ROWS_TODAY'] = '2026-12-22'  # a Tuesday
@@ -696,6 +701,10 @@ def selftest():
         put('screen', c['ask'] + '\nSet an alarm\n09:30\n')
         put('state.next_alarm', '09:30\n')
         assert len(judge(c, d)) == 3
+        w = next(x for x in GROUPS['people'] if x['id'] == 'pe-r10c')
+        for ext, t in (('meta', 'setup=1\n'), ('screen', w['ask'] + '\nAllow\n'), ('after', w['ask'] + '\nYes, it is charging.\n'), ('log', '[decide] do:phone_info\n')):
+            open(os.path.join(d, 'pe-r10c.' + ext), 'w').write(t)
+        assert judge(w, d) == []
         put('meta', 'step=no_alarms\nsetup=0\n')
         assert judge(c, d) == ['SETUP no_alarms']
     print(f'selftest ok: {len(ids)} cases in {len(GROUPS)} groups')

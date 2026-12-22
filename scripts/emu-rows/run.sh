@@ -223,6 +223,13 @@ rows_case() {
   if [ "$taps" != - ]; then
     IFS='~' read -r -a st <<<"$taps"
     for t in "${st[@]}"; do
+      case $t in
+        =*) sleep "${t#=}"; continue ;;
+        \?*) # pressed only when it is there
+          t=${t#\?}
+          has "^$t\$" || continue
+          ;;
+      esac
       sleep 2 # a card's buttons work only after a short wait
       if ! { wait_for "^$t\$" 20 && tap "^$t\$"; } >/dev/null 2>&1; then
         echo "notap=$t" >>"$dir/$id.meta"
