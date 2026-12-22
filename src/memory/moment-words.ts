@@ -603,6 +603,19 @@ export function mayNameTime(text: string, extra?: string[]): boolean {
 }
 
 /**
+ * Whether [text] has a word for a length of time (minutes, hours, days, weeks) as the platform
+ * writes it after a number, with or without a number before it ("die letzten zehn Minuten",
+ * "la última hora", "30分").
+ */
+export function namesLengthOfTime(text: string, extra?: string[]): boolean {
+  const t = plainText(text);
+  const v = vocabulary(extra);
+  return [...v.minutes, ...v.hours, ...v.days, ...v.weeks].some(
+    (w) => found(t, w, true).length > 0,
+  );
+}
+
+/**
  * The one moment a short piece of text is the when of ("Thursday at 9", "jeudi 18h", "木曜日の朝9時"):
  * its day, and its clock time when it has one in digits. A number of 0 to 24 standing alone beside
  * the day is the hour ("Thursday at 9", "jueves a las 9"): in such a piece there is nothing else

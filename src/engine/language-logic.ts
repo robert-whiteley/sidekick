@@ -232,6 +232,21 @@ export function notEnglish(text: string): boolean {
   return words.length >= 3 && !words.some((w) => WORDS.en.has(w));
 }
 
+/**
+ * Whether a typed request reads as English: plain Latin letters only (no accent, no other
+ * script), and no other language's short words in it outnumber English's. A request with no
+ * short word of any language ("Recap today") reads as English, and so does a tie ("a" is
+ * Portuguese's word too; an Italian question whose one short word is "in"). For passes asked
+ * only of requests in other languages: wrongly "English" leaves another language's request as
+ * it was, wrongly "not English" costs an English request one short pass, so a tie is English.
+ */
+export function plainlyEnglish(text: string): boolean {
+  const t = text.toLowerCase();
+  if (/[^\p{ASCII}‘’“”…–—]/u.test(t)) return false;
+  const { score } = latinScores(t.replace(/[‘’]/g, "'"));
+  return Object.entries(score).every(([code, n]) => code === 'en' || n <= score.en);
+}
+
 // --- The English translation stored with a line ---
 // Kept in the moment's own text (after a marker) so search, recall, notes, recaps and answers
 // all see the English without any change; the original stays first, exactly as heard.

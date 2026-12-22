@@ -11,14 +11,33 @@ import {
   LONG_INPUT_CHARS,
   parseHalf,
 } from '@/engine/long-input';
+import {
+  parseRepeats,
+  REPEAT_SYSTEM,
+  repeatOutOfWhen,
+  repeatPrompt,
+  withAskedRepeat,
+} from '@/engine/clarify-logic';
+import { pickedLine, type Decision } from '@/engine/decide-logic';
+import { fillCall } from '@/engine/fill-call';
+import { plainlyEnglish } from '@/engine/language-logic';
+import {
+  catchUpPrompt,
+  forgetPrompt,
+  mayBeCatchUp,
+  mayBeForget,
+  parseYesNo,
+} from '@/engine/look-back-logic';
 import { datesInLine } from '@/engine/screen-extract-logic';
 import { pastDayRange } from '@/engine/tools-logic';
 import {
   HOUR_OR_LENGTH_SYSTEM,
   hourOrLengthPrompt,
+  hourSaidAsLength,
   neutralWhen,
   parseHourOrLength,
   readWhenWords,
+  saidDayFor,
   saidWhen,
   type HalfPass,
 } from '@/engine/when-neutral-logic';
@@ -302,5 +321,222 @@ describe('lengths counted as letters (L30)', () => {
     expect(listItems(story)).toBe(1);
     expect(listItems('牛乳、卵、パン、バター、りんご、米、味噌、豆腐')).toBe(8);
     expect(listItems('milk, eggs, bread, butter, apples, rice, miso, tofu')).toBe(8);
+  });
+});
+
+describe('an hour the model wrote as a length, a clock on the wrong day', () => {
+  const reads = (w: string) => parseWhen(w, NOW);
+
+  test('"in 18 hours" for a request that says 18 with the word for hours: asked, then the clock', async () => {
+    const q = 'Herinner me om 18 uur aan de vuilnisbak';
+    const english = parseWhen('in 18 hours', NOW)!;
+    const m = model('B');
+    const w = await hourSaidAsLength(english, q, NOW, m.ask);
+    expect(parseWhen(w ?? '', NOW)?.at).toBe(at(22, 18));
+    expect(m.calls).toHaveLength(1);
+    // A length, by the model's letter: left as written.
+    expect(await hourSaidAsLength(english, q, NOW, model('A').ask)).toBeNull();
+    // Not asked: another number of hours, a request with a day or in another language.
+    for (const [when, request] of [
+      ['in 5 hours', q],
+      ['in 18 hours', 'Herinner me donderdag om 18 uur aan de vuilnisbak'],
+      ['in 3 hours', 'Erinnere mich in 3 Stunden an den Kuchen'],
+      ['in 3 hours', 'Remind me in 3 hours to check the oven'],
+    ]) {
+      const none = model('B');
+      expect(await hourSaidAsLength(parseWhen(when, NOW)!, request, NOW, none.ask)).toBeNull();
+      expect([when, request, none.calls.length]).toEqual([when, request, 0]);
+    }
+  });
+
+  test('the right clock on a day the request does not name takes the request’s day', () => {
+    const q = 'Zet zondag om 10 uur brunch met Lotte in mijn agenda';
+    // The model wrote today's date with the request's hour.
+    const filled = { at: at(22, 10), allDay: false };
+    expect(parseWhen(saidDayFor(filled, q, NOW, reads) ?? '', NOW)?.at).toBe(at(27, 10));
+    // An afternoon hour written as such keeps its half of the day.
+    const pm = 'Trag am Sonntag um 4 Uhr Kaffee bei Oma ein';
+    expect(parseWhen(saidDayFor({ at: at(22, 16), allDay: false }, pm, NOW, reads) ?? '', NOW)?.at).toBe(at(27, 16)); // prettier-ignore
+    // The same day, another clock, two moments, or English words: nothing to repair.
+    expect(saidDayFor({ at: at(27, 10), allDay: false }, q, NOW, reads)).toBeNull();
+    expect(saidDayFor({ at: at(22, 11), allDay: false }, q, NOW, reads)).toBeNull();
+    expect(saidDayFor(filled, 'Zet zondag om 10 uur en maandag om 12 uur iets in mijn agenda', NOW, reads)).toBeNull(); // prettier-ignore
+    expect(saidDayFor(filled, 'Put brunch with Lotte in my calendar for Sunday at 10am', NOW, reads)).toBeNull(); // prettier-ignore
+  });
+});
+
+describe('a reminder’s repeat in any language (M7)', () => {
+  test('a repeat written as the time words is the repeat, the when left to be read', () => {
+    expect(repeatOutOfWhen({ what: 'Tabletten', when: 'daily' })).toEqual({ what: 'Tabletten', repeat: 'daily' }); // prettier-ignore
+    expect(repeatOutOfWhen({ what: 'Miete', when: 'every month' })).toEqual({ what: 'Miete', repeat: 'monthly' }); // prettier-ignore
+    expect(repeatOutOfWhen({ what: 'Geburtstag', when: 'yearly' })).toEqual({ what: 'Geburtstag', repeat: 'yearly' }); // prettier-ignore
+    // Words with a time, a day's own rule, or a repeat already there: as they are.
+    for (const args of [
+      { what: 'x', when: 'daily at 8am' },
+      { what: 'x', when: 'every Monday' },
+      { what: 'x', when: 'daily', repeat: 'weekly' },
+      { what: 'x', when: 'tomorrow at 9' },
+      { what: 'x' },
+    ])
+      expect(repeatOutOfWhen(args)).toBe(args);
+  });
+
+  test('a repeat the English reader does not read in the request is asked about, yes or no', async () => {
+    const q = 'Erinnere mich am Mittwoch um 11 Uhr an die Werkstatt';
+    const once = model('no');
+    expect(await withAskedRepeat({ what: 'Werkstatt', repeat: 'weekly' }, q, once.ask)).toEqual({ what: 'Werkstatt' }); // prettier-ignore
+    expect(once.calls).toEqual([{ prompt: repeatPrompt(q), system: REPEAT_SYSTEM, max: 3 }]);
+    // A repeat, or no clear answer: what the argument pass wrote stands.
+    for (const reply of ['yes', '', 'Maybe']) {
+      const args = { what: 'Chor', repeat: 'weekly' };
+      expect(await withAskedRepeat(args, 'Erinnere mich jeden Mittwoch an den Chor', model(reply).ask)).toBe(args); // prettier-ignore
+    }
+    expect(parseRepeats('Yes')).toBe(true);
+    expect(parseRepeats(' no.')).toBe(false);
+    expect(parseRepeats('not sure')).toBeNull();
+    expect(parseRepeats('once')).toBeNull();
+  });
+
+  test('nothing is asked with no repeat filled, or where the English reader reads one', async () => {
+    for (const [args, q] of [
+      [{ what: 'bins' }, 'Remind me on Wednesday at 11 about the bins'],
+      [{ what: 'bins', repeat: 'weekly' }, 'Remind me every Wednesday at 11 about the bins'],
+      [{ what: 'pills', repeat: 'daily' }, 'Remind me daily at 8 to take my pills'],
+    ] as const) {
+      const m = model('no');
+      expect(await withAskedRepeat(args, q, m.ask)).toBe(args);
+      expect([q, m.calls.length]).toEqual([q, 0]);
+    }
+  });
+
+  test('through the argument step: the rule kept, the request’s clock read, a one-off left alone', async () => {
+    // The model writes the repeat as the time words; the request's own clock is its time.
+    const daily = 'Erinnere mich jeden Tag um 19:30 Uhr an die Blumen';
+    const replies = (first: string) => async (_p: string, system: string) =>
+      system === REPEAT_SYSTEM ? 'yes' : first;
+    const g = await fillCall(daily, 'reminder', {
+      ask: replies('{"tool":"reminder","args":{"what":"Blumen gießen","when":"daily"}}'),
+      now: NOW,
+    });
+    expect(g?.args.repeat).toBe('daily');
+    expect(parseWhen(String(g?.args.when), NOW)?.at).toBe(at(22, 19, 30));
+    // A reminder for one day that came back weekly: the model says it has no word for every.
+    const one = 'Erinnere mich am Mittwoch um 11:15 Uhr an die Werkstatt';
+    const asked: string[] = [];
+    const h = await fillCall(one, 'reminder', {
+      ask: async (_p, system) => {
+        asked.push(system);
+        return system === REPEAT_SYSTEM
+          ? 'no'
+          : '{"tool":"reminder","args":{"what":"Werkstatt","when":"Wednesday at 11:15am","repeat":"weekly"}}';
+      },
+      now: NOW,
+    });
+    expect(h?.args.repeat).toBeUndefined();
+    expect(parseWhen(String(h?.args.when), NOW)?.at).toBe(at(23, 11, 15));
+    expect(asked.filter((x) => x === REPEAT_SYSTEM)).toHaveLength(1);
+  });
+});
+
+describe('a catch-up and a forget in any language (M13)', () => {
+  const recap: Decision = { kind: 'do', tool: 'recap' };
+  const tool = (name: string): Decision => ({ kind: 'do', tool: name });
+
+  test('the forget question: a short request with a length of time or today, not English', () => {
+    for (const q of [
+      'Lösch die letzten fünf Minuten',
+      'Efface la dernière heure',
+      'Borra los últimos veinte minutos',
+      'Cancella l’ultima ora',
+      '直前の15分を消して',
+      'Wis de laatste tien minuten',
+      'Usuń ostatnie pół godziny',
+      'Vergiss das von heute',
+    ])
+      expect([q, mayBeForget(recap, q, NOW)]).toEqual([q, true]);
+    // The picks such a request strays to, and the honest answer; never a timer or a reminder.
+    const q = 'Lösch die letzten fünf Minuten';
+    for (const name of ['missed', 'activity', 'memory_search', 'todo_list', 'delete_event'])
+      expect([name, mayBeForget(tool(name), q, NOW)]).toEqual([name, true]);
+    expect(mayBeForget({ kind: 'answer', cannot: 'I cannot do that.' }, q, NOW)).toBe(true);
+    expect(mayBeForget({ kind: 'answer', memory: true }, q, NOW)).toBe(true);
+    for (const d of [
+      tool('timer'),
+      tool('reminder'),
+      tool('app_setting'),
+      { kind: 'answer' },
+      { kind: 'answer', care: 'support', memory: true },
+      { kind: 'lookup' },
+      { kind: 'do', tool: 'recap', args: { topic: 'x' } },
+    ] as Decision[])
+      expect([d, mayBeForget(d, q, NOW)]).toEqual([d, false]);
+  });
+
+  test('not asked of English, of a span the English reader reads, a clock, or a long request', () => {
+    for (const q of [
+      'Wipe what you kept from the last ten minutes',
+      'Sum up the last hour',
+      'What did I do for 20 minutes after lunch?',
+      'Was war um 14:30 Uhr los?',
+      'Fasse zusammen, was ich gesagt habe',
+      'Was habe ich in den letzten zehn Minuten gesagt, als wir über die Reise nach Lissabon und das Hotel gesprochen haben?',
+    ])
+      expect([q, mayBeForget(recap, q, NOW)]).toEqual([q, false]);
+  });
+
+  test('the catch-up question: a recap or the honest "cannot", not English, no chat before', () => {
+    for (const q of [
+      'Was ist passiert, während ich geschlafen habe?',
+      'Quoi de neuf depuis que je suis parti ?',
+      '¿Me he perdido algo mientras conducía?',
+      '寝ている間に何かありましたか？',
+    ]) {
+      expect([q, mayBeCatchUp(recap, q, false)]).toEqual([q, true]);
+      expect([q, mayBeCatchUp({ kind: 'answer', cannot: 'x' }, q, false)]).toEqual([q, true]);
+      // A chat a recap could be about: left with the recap.
+      expect([q, mayBeCatchUp(recap, q, true)]).toEqual([q, false]);
+      // Any other pick is not asked about.
+      for (const d of [tool('missed'), tool('memory_search'), { kind: 'answer' }] as Decision[])
+        expect([q, d, mayBeCatchUp(d, q, false)]).toEqual([q, d, false]);
+    }
+    for (const q of ['Sum up what I did this morning', 'What did I miss while I was out?'])
+      expect([q, mayBeCatchUp(recap, q, false)]).toEqual([q, false]);
+  });
+
+  test('what reads as English: plain letters, and no other language’s short words ahead', () => {
+    for (const q of [
+      'Sum up my day',
+      'Recap today',
+      'Give me a summary of yesterday',
+      'What did I say about the budget?',
+    ])
+      expect([q, plainlyEnglish(q)]).toEqual([q, true]);
+    for (const q of [
+      'Che cosa è successo mentre dormivo?',
+      'Wat heb ik gemist?',
+      'Podsumuj mój dzień',
+      'Resume o meu dia',
+      '今日のまとめ',
+    ])
+      expect([q, plainlyEnglish(q)]).toEqual([q, false]);
+  });
+
+  test('the prompts carry the request, and only a yes is a yes', () => {
+    const q = 'Lösch die letzten fünf Minuten';
+    expect(forgetPrompt(q)).toContain(JSON.stringify(q));
+    expect(catchUpPrompt(q)).toContain(JSON.stringify(q));
+    expect(forgetPrompt(q)).toMatch(/yes or no:$/);
+    expect(parseYesNo('yes')).toBe(true);
+    expect(parseYesNo('"No."')).toBe(false);
+    expect(parseYesNo('Yesterday')).toBeNull();
+    expect(parseYesNo('')).toBeNull();
+  });
+});
+
+describe('a setting switched until a clock time, sent to the world clock (M5)', () => {
+  test('the world clock’s line in the pick check says what it cannot do', () => {
+    expect(pickedLine({ kind: 'do', tool: 'time_in' })).toMatch(
+      /^time_in: .*; it cannot switch a setting of the phone on or off until a time/,
+    );
   });
 });

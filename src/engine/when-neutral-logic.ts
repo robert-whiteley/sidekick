@@ -308,3 +308,51 @@ export async function saidWhen(
   const words = plainText(question).slice(said[0].a, said[0].b);
   return neutralWhen({ ...args, when: words }, question, now, ask, half, false);
 }
+
+/**
+ * The clock time for a `when` the English reader read as a length of time from now ("in 17
+ * hours") when the request says that number with a word that is both the hour of the clock and
+ * a length of time, and no day beside it ("om 17 uur": the model wrote the length in English,
+ * and the reminder was set seventeen hours on: neutral bench, 22 Dec). The model says which it
+ * is with one letter ([hourOrLengthPrompt]); the clock only on a clear answer. Null when the
+ * request has no such number, the `when` is not that many hours from now, or it is a length.
+ */
+export async function hourSaidAsLength(
+  english: { at: number; allDay: boolean },
+  question: string,
+  now: Date,
+  ask: WhenAsk,
+): Promise<string | null> {
+  const h = hourOrLength(question);
+  if (h === null || h < 1 || english.allDay) return null;
+  if (Math.abs(english.at - now.getTime() - h * 3_600_000) > 90_000) return null;
+  const reply = await ask(hourOrLengthPrompt(question, h), HOUR_OR_LENGTH_SYSTEM, HOUR_OR_LENGTH_TOKENS).catch(() => ''); // prettier-ignore
+  if (!parseHourOrLength(reply)) return null;
+  return whenWords({ kind: 'moment', day: null, clock: { h: h === 24 ? 0 : h, m: 0 }, half: null, whole: true }, now, null) || null; // prettier-ignore
+}
+
+/**
+ * The request's own day for a `when` filled with the right clock on another day: the request
+ * names exactly one moment, a day with a clock time, in words the English reader does not read
+ * ("zaterdag om 11 uur"), and the `when` has that clock on a day the request does not name
+ * (today's date written out: neutral bench, 22 Dec). The half of the day is the `when`'s own.
+ * Null when the days agree, the clocks differ, or the request's words are English.
+ */
+export function saidDayFor(
+  english: { at: number; allDay: boolean },
+  question: string,
+  now: Date,
+  /** The English reader, for the request's own words ([parseWhen]). */
+  reads: (words: string) => unknown,
+): string | null {
+  if (english.allDay) return null;
+  const said = momentsIn(question, now);
+  if (said.length !== 1 || said[0].day === null || !said[0].clock) return null;
+  if (reads(plainText(question).slice(said[0].a, said[0].b))) return null;
+  const at = new Date(english.at);
+  const c = said[0].clock;
+  if (at.getMinutes() !== c.m || at.getHours() % 12 !== c.h % 12) return null;
+  if (new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime() === said[0].day)
+    return null;
+  return whenWords({ kind: 'moment', day: said[0].day, clock: { h: c.h, m: c.m }, half: said[0].half ?? (at.getHours() < 12 ? 'am' : 'pm'), whole: true }, now, null) || null; // prettier-ignore
+}

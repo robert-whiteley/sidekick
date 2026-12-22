@@ -388,6 +388,17 @@ const cs = consent as unknown as {
   consentAgreed?: (asked: string, reply: string, ask: Ask) => Promise<boolean>;
 };
 
+/**
+ * NEUTRAL_ONLY: the groups to run, commas between (week, end, narrow, remind, length, repeat,
+ * consent, route, span), for a quick look at one of them; empty runs them all.
+ */
+const ONLY = (process.env.NEUTRAL_ONLY ?? '').split(',').filter(Boolean);
+/** NEUTRAL_ROUTES: the groups of the route cases to run (switch, catch-up, forget, alarm, chart, photo). */
+const ROUTE_GROUPS = (process.env.NEUTRAL_ROUTES ?? '').split(',').filter(Boolean);
+const runs = (group: string) => !ONLY.length || ONLY.includes(group);
+/** The cases of a group, or none when the group is left out. */
+const cases = <T>(group: string, all: T[]): T[] => (runs(group) ? all : []);
+
 test('neutral', async () => {
   const rp = new Replay();
   let current = '';
@@ -415,7 +426,7 @@ test('neutral', async () => {
     passes: number;
     answer: string;
   }[] = [];
-  for (const [lang, q, expected] of WEEKS) {
+  for (const [lang, q, expected] of cases('week', WEEKS)) {
     const id = `week-${lang}`;
     const ask = rp.ask(id);
     const list = longInput.isListInput(q);
@@ -464,7 +475,7 @@ test('neutral', async () => {
     passes: number;
     said: string[];
   }[] = [];
-  for (const [i, [lang, q, want]] of ENDS.entries()) {
+  for (const [i, [lang, q, want]] of cases('end', [...ENDS.entries()])) {
     const id = `end-${lang}-${i}`;
     const asked = rp.ask(id);
     // What the model replied, for the log of a case that went wrong.
@@ -488,7 +499,7 @@ test('neutral', async () => {
 
   // --- A setting described ---
   const narrow: { lang: Lang; q: string; ok: boolean; setting: unknown; passes: number }[] = [];
-  for (const [i, [lang, q, setting]] of NARROW.entries()) {
+  for (const [i, [lang, q, setting]] of cases('narrow', [...NARROW.entries()])) {
     const id = `narrow-${lang}-${i}`;
     const model = rp.ask(id);
     const g = await fillCall(q, 'app_setting', {
@@ -501,7 +512,7 @@ test('neutral', async () => {
 
   // --- A reminder's or an event's time ---
   const reminds: { lang: Lang; q: string; ok: boolean; when: unknown; at: string | null; want: string; passes: number; retry: string | null }[] = []; // prettier-ignore
-  for (const [i, [lang, tool, q, want]] of REMINDS.entries()) {
+  for (const [i, [lang, tool, q, want]] of cases('remind', [...REMINDS.entries()])) {
     const id = `remind-${lang}-${i}`;
     const model = rp.ask(id);
     const g = await fillCall(q, tool, {
@@ -524,7 +535,7 @@ test('neutral', async () => {
 
   // --- A calendar event's length ---
   const lengths: { lang: Lang; q: string; ok: boolean; minutes: number; filled: unknown; when: unknown; passes: number }[] = []; // prettier-ignore
-  for (const [i, [lang, q, want]] of LENGTHS.entries()) {
+  for (const [i, [lang, q, want]] of cases('length', [...LENGTHS.entries()])) {
     const id = `length-${lang}-${i}`;
     const model = rp.ask(id);
     const g = await fillCall(q, 'event', {
@@ -541,7 +552,7 @@ test('neutral', async () => {
 
   // --- A reminder that repeats ---
   const repeats: { lang: Lang; q: string; ok: boolean; repeat: unknown; when: unknown; passes: number }[] = []; // prettier-ignore
-  for (const [i, [lang, q, want]] of REPEATS.entries()) {
+  for (const [i, [lang, q, want]] of cases('repeat', [...REPEATS.entries()])) {
     const id = `repeat-${lang}-${i}`;
     const model = rp.ask(id);
     const g = await fillCall(q, 'reminder', {
@@ -554,7 +565,7 @@ test('neutral', async () => {
 
   // --- Consent asked and given ---
   const asks: { lang: Lang; q: string; ok: boolean; got: boolean; passes: number }[] = [];
-  for (const [i, [lang, line, want]] of CONSENT_ASKS.entries()) {
+  for (const [i, [lang, line, want]] of cases('consent', [...CONSENT_ASKS.entries()])) {
     const id = `consent-ask-${lang}-${i}`;
     const got = cs.consentAsked
       ? await cs.consentAsked(line, rp.ask(id))
@@ -562,7 +573,7 @@ test('neutral', async () => {
     asks.push({ lang, q: line, ok: got === want, got, passes: rp.calls(id) });
   }
   const replies: { lang: Lang; q: string; ok: boolean; got: boolean; passes: number }[] = [];
-  for (const [i, [lang, asked, said, want]] of CONSENT_REPLIES.entries()) {
+  for (const [i, [lang, asked, said, want]] of cases('consent', [...CONSENT_REPLIES.entries()])) {
     const id = `consent-reply-${lang}-${i}`;
     const got = cs.consentAgreed
       ? await cs.consentAgreed(asked, said, rp.ask(id))
@@ -576,7 +587,8 @@ test('neutral', async () => {
 
   // --- The sorter's pick ---
   const routes: { lang: Lang; group: string; q: string; ok: boolean; label: string; said: string; passes: number }[] = []; // prettier-ignore
-  for (const [i, [lang, group, q, want, photo]] of ROUTES.entries()) {
+  for (const [i, [lang, group, q, want, photo]] of cases('route', [...ROUTES.entries()])) {
+    if (ROUTE_GROUPS.length && !ROUTE_GROUPS.includes(group)) continue;
     current = `route-${group}-${lang}-${i}`;
     rp.reset(current);
     const r = await decideRequest(q, photo ? { photo: true } : {}).catch(() => null);
@@ -593,7 +605,7 @@ test('neutral', async () => {
 
   // --- A past span ---
   const spans: { lang: Lang; q: string; ok: boolean; asked: boolean; from: string | null; passes: number }[] = []; // prettier-ignore
-  for (const [i, [lang, q, day, month = 11]] of SPANS.entries()) {
+  for (const [i, [lang, q, day, month = 11]] of cases('span', [...SPANS.entries()])) {
     const id = `span-${lang}-${i}`;
     const rules = parseTimeRangeRules(q, NOW);
     // After the sorter, for a request sorted to memory (as each of these is): one past day named
