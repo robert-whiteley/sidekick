@@ -5321,3 +5321,86 @@ tools' (the model samples); no `missed` case is wrong in either branch run. The 
 failed on one of the two processors of the b1ac666 run (EPYC 9V74: median case 2.31 s, 32% over
 its 1.75 s baseline, with a pass median of 1.99 s against 0.74 s on the other part's processor)
 and passed on the merged run with the same code for these passes: the runner's speed.
+
+## English-only audit, the rest (22 Dec 2026, branch fix/english-only-rest)
+
+What was left of `docs/ENGLISH-ONLY-AUDIT.md` after the high and medium branches.
+`bench/llm/neutral.ts` (by name: `bench=neutral`, not counted) gained cases of its own wording:
+a stretch of the past with no day's name (12), Dutch clock times written with the hour word and
+lengths from now beside them (7), an event's length (11), a reminder's repeat (16: 11 that
+repeat, 5 that do not), an alarm asked as being woken (9). "Before" is the bench on the commit
+that adds the cases (04c2971, main's code); "after" is ad6307e (the final code, main merged).
+
+| Group                                    | Before                                                 | After | By language, before                                                    | By language, after                                                     |
+| ---------------------------------------- | ------------------------------------------------------ | ----- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| A reminder's or an event's time (M1, M6) | 26/31                                                  | 30/31 | en 3/3, de 5/5, fr 4/4, es 3/3, it 2/2, ja 3/4, nl 2/6, pt 2/2, pl 2/2 | en 3/3, de 5/5, fr 4/4, es 3/3, it 2/2, ja 4/4, nl 5/6, pt 2/2, pl 2/2 |
+| A reminder's repeat (M7)                 | 8/16                                                   | 16/16 | en 1/2, de 2/3, fr 1/2, es 2/2, it 1/1, ja 1/2, nl 0/1, pt 0/1, pl 0/2 | all                                                                    |
+| A stretch of the past (M9)               | 8/21                                                   | 19/21 | en 0/1, de 1/3, fr 1/3, es 1/3, it 1/2, ja 1/3, nl 1/2, pt 1/2, pl 1/2 | en 0/1, de 3/3, fr 3/3, es 3/3, it 1/2, ja 3/3, nl 2/2, pt 2/2, pl 2/2 |
+| A catch-up (M13)                         | 1/6                                                    | 4/6   | en 1/1, de 0/1, fr 0/1, es 0/1, it 0/1, ja 0/1                         | en 1/1, de 1/1, fr 1/1, es 1/1, it 0/1, ja 0/1                         |
+| A forget of a stretch of time (M13)      | 1/6                                                    | 4/6   | en 1/1, de 0/1, fr 0/1, es 0/1, ja 0/1, nl 0/1                         | en 1/1, de 1/1, fr 1/1, es 1/1, ja 0/1, nl 0/1                         |
+| An event's length (M15)                  | 11/11                                                  | 11/11 | all                                                                    | all                                                                    |
+| An alarm asked as being woken (M8)       | 9/9                                                    | 9/9   | all                                                                    | all                                                                    |
+| A setting until a time, the route (M5)   | 8/9                                                    | 8/9   | nl 0/1                                                                 | nl 0/1                                                                 |
+| Week, end, narrow, consent, chart, photo | as before: 9/9, 20/20, 7/14, 19/20 and 20/20, 6/6, 6/6 |
+
+The whole bench took 332 passes for its 180 cases before and 360 after (1.84 and 2.00 a case).
+The 28 more: 15 in the repeat cases (the yes or no, asked where a repeat was written that the English reader does not read), 5 each in the catch-up and forget cases (the
+question, and the passes the new pick then takes), 3 in the Dutch clock cases.
+
+- **Repeat (M7).** Before, five requests that repeat came back with the rule written into
+  `when` as an English word ("daily", "monthly", "yearly") and no repeat, the clock lost (de,
+  fr, nl, pt, pl), and three of five that do not repeat came back repeating (an English Monday
+  weekly, a Japanese tomorrow daily, a Polish Friday weekly). The word in `when` is moved with no
+  pass. The check is a yes or no about a word for "every" in the request: asked for a letter
+  between "one time" and "again and again" the model gave the first letter 16 times of 16 in
+  either order, asked for the rule by name it called a named weekday weekly; the yes or no was
+  right 16 of 16 on the local model and in both runs here. It is asked only when a repeat was
+  written and the English reader reads none in the request: the fill bench, whose repeats are
+  English, took no more passes (795 on main, 795 and 786 here).
+- **A stretch of the past (M9).** With no pass: the words are the platform's
+  (`Intl.RelativeTimeFormat`). The two misses are an English "the weekend before last" (it was
+  wrong before; the English reader's) and Italian "ieri" in a question with no other short
+  Italian word the detector knows: words of four letters or fewer count only when the detector
+  is sure of the language, because "hier" is German for "here" and French for yesterday.
+- **Dutch hours.** "Morgen om 14 uur" was a day with no time, "om 17 uur" was "in 17 hours",
+  an event on "zaterdag om 11 uur" was today at 11. Left: "over 30 minuten" (no `when` written
+  at all; the request has no clock or day to take). Japanese "2時間後" was 14:00 by the hour
+  mark and is two hours from now.
+- **Catch-up and forget (M13).** A yes or no each, asked after the pick and only of a request
+  that does not read as English and whose pick is one these stray to. On the local model the
+  forget question said yes to 8 of 9 forget requests in nine languages and to none of 26 others
+  (catch-ups, recaps, deletes of one thing, timers); the catch-up question to 6 of 9 and to none
+  of 26 others, but also to 3 of 6 catch-ups on a named topic, which the English repair leaves
+  with the recap: a second question about the topic did not tell them apart (it said "a topic"
+  for 4 of 9 plain catch-ups). Tried and dropped on the way: a wider catch-up question ("what
+  came in while busy or away": no to all 9), one naming a meeting, sleep and being away (yes to
+  all 9, and to 6 of 11 recaps). The misses left: Italian (the request ties with English on
+  short words, so it is not asked), Japanese (the model says no to both), Dutch forget (the
+  sorter's pick is a habit's advice, which is not asked about).
+- **A setting until a time in Dutch (M5).** A line saying the world clock cannot switch a
+  setting did not change the pick check's answer (52dc93c); taken out again (ad6307e).
+- **M3, M12, M14, M16 to M23, counts in words:** not changed; the audit says why for each.
+
+Counted benches, main today (4ecc2b8, run 13:37) against the branch with main merged: 52dc93c
+(with the world clock's line) and ad6307e (final code, without it):
+
+| Bench             | main 4ecc2b8                       | 52dc93c              | ad6307e (final code) |
+| ----------------- | ---------------------------------- | -------------------- | -------------------- |
+| decide (held out) | 262/297 (49/59)                    | 259/297 (49/59)      | 261/297 (48/59)      |
+| decide passes     | 4642 for 1691 cases (2.745 a case) | 4653 (2.752)         | 4657 (2.754)         |
+| fill              | 537/601 (532 on the first try)     | 537/601 (532)        | 537/601 (540)        |
+| fill passes       | 795 for 695 cases                  | 795                  | 786                  |
+| multi             | 45/53, 298 passes for 112 cases    | 45/53, 298 for 112   | 47/53, 300 for 114   |
+| expect (held out) | 155/183 (27/31), 718 passes        | 151/183 (27/31), 706 | EXPECT_FINAL         |
+| sheet             | 18/20, 21 passes                   | 18/20, 21            | 18/20, 21            |
+
+The decide bench takes 11 to 15 more passes over its 1691 cases (under one in a hundred): the
+catch-up and forget questions for its requests in other languages, and for English ones whose
+short words tie with another language's when the pick is a recap or the honest "cannot". The
+decide latency gate failed on all three runs, main's too, each on one of its two processors
+(main: EPYC 7763, median first output 2.42 s, 43% over its 1.69 s baseline; 52dc93c: the same
+processor, 2.49 s, 47% over; ad6307e: Xeon 8573C, 1.40 s, 37% over its 1.02 s): the runner's
+speed, with pass counts within one in a hundred of each other. The expect cases that differ between main and
+52dc93c are answers' wording (an opinion with no "because", a photo described without the
+sofa, a pasted note rewritten as advice) and one route to the web, with the same sorts: none is
+a reminder, a recap or a setting, and the bench took 12 fewer passes.
