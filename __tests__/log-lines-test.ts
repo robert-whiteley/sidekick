@@ -202,6 +202,8 @@ const REVIEWED: Record<string, string[]> = {
   // How whose notifications were settled: a fixed label (notification-scope-logic.ts ScopeNote).
   'src/engine/tools.ts': ['how'],
   'src/engine/assistant.ts': [
+    // Fixed labels of the app's state (camera open, picture kept…), never words of the request.
+    "told.join(', ') || 'none'",
     'waited', // a time
     'task.estimateMs', // a time, from the phone's own measured step times
     'n', // a width: 1 or 2
