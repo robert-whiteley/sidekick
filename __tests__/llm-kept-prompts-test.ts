@@ -370,4 +370,56 @@ describe("the chat's history read in a few exchanges at a time", () => {
     mockNative.llmPrepare.mockImplementation(async () => true);
     mockNative.llmGenerate.mockReset();
   });
+  test('a request that only waits for a tap on its card lets the history be read', async () => {
+    // Phone, 21 Dec: an alarm after a cold start left its card up; the next question closed the
+    // card and started at once, so the history never had a turn and the answer read all of it
+    // (`pass=answer kept=miss prepare=3633ms`).
+    Platform.OS = 'android';
+    const reads: number[] = [];
+    mockNative.llmPrepare.mockImplementation(async (_s: unknown, t: unknown) => {
+      reads.push((t as unknown[]).length);
+      return true;
+    });
+    let waiting = false;
+    const cardUp = llm.setWaitingOnTap(() => waiting);
+    llm.setChatStartSource(() => ({ system: 'CHAT', turns }));
+    llm.setKeptPromptsSource(() => []);
+    llm.holdBackground();
+    await llm.ensureLlm();
+    for (let i = 0; i < 20; i++) await flush();
+    // The request is being worked on: nothing is read in front of it.
+    expect(reads).toEqual([]);
+    waiting = true;
+    cardUp();
+    for (let i = 0; i < 40; i++) await flush();
+    expect(reads.at(-1)).toBe(24);
+    llm.releaseBackground();
+    llm.setWaitingOnTap(() => false);
+    mockNative.llmPrepare.mockImplementation(async () => true);
+  });
+
+  test('the tap comes and the request works again: the next step waits for it to end', async () => {
+    Platform.OS = 'android';
+    const reads: number[] = [];
+    let waiting = true;
+    const cardUp = llm.setWaitingOnTap(() => waiting);
+    mockNative.llmPrepare.mockImplementation(async (_s: unknown, t: unknown) => {
+      reads.push((t as unknown[]).length);
+      // Tapped while the first step is read.
+      waiting = false;
+      return true;
+    });
+    llm.setChatStartSource(() => ({ system: 'CHAT', turns }));
+    llm.setKeptPromptsSource(() => []);
+    llm.holdBackground();
+    await llm.ensureLlm();
+    cardUp();
+    for (let i = 0; i < 40; i++) await flush();
+    expect(reads).toEqual([0]);
+    llm.releaseBackground();
+    for (let i = 0; i < 40; i++) await flush();
+    expect(reads.at(-1)).toBe(24);
+    llm.setWaitingOnTap(() => false);
+    mockNative.llmPrepare.mockImplementation(async () => true);
+  });
 });

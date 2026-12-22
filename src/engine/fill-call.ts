@@ -60,8 +60,50 @@ export type ToolPick = {
   error?: string;
   /** The model's last reply, when it declined or the call was refused (for benches). */
   reply?: string;
+  /** Why the arguments were asked for a second time ([retryLabel]); absent when they were not. */
+  retry?: string;
   ms: number;
 };
+
+/**
+ * Why an argument pass was run a second time, for the log: the kind of refusal and the tool's
+ * own argument name, never a word of the request or of the reply. A second pass is 3.5 s or more
+ * on a Pixel 5, and the log did not say what it was for (21 Dec: "Wake me at 7" took 12.1 s with
+ * two `pass=arguments` lines and no reason).
+ */
+export function retryLabel(error: string, argNames: string[]): string {
+  if (error === 'unparsed') return 'unparsed';
+  if (error === NOW_COPIED_ERROR) return 'clock copied';
+  if (error === STAND_IN_ERROR) return 'stand-in';
+  if (error === WHEN_ERROR) return 'when unread';
+  if (error === UNTIL_ERROR) return 'until unread';
+  if (error === WHOLE_TEXT_ERROR) return 'whole text';
+  if (error.startsWith(DAY_NOT_CHOSEN)) return 'day not chosen';
+  const name = argNames.find((n) => error.startsWith(`${n} `));
+  if (!name) return 'refused';
+  // The reason's first words only: what follows a colon is help for the model.
+  const kind = error
+    .slice(name.length + 1)
+    .split(':')[0]
+    .slice(0, 30);
+  return `${name} ${kind.startsWith('not one of') ? 'not a choice' : kind}`;
+}
+
+/**
+ * [args] without a repeat day that is only the prompt's own clock, when the request names no day
+ * at all: nothing to ask again, the day is left out. Asking again could only get the same call
+ * without the day, for one more whole argument pass (3.5 s and more on a Pixel 5). A copied
+ * time, or a day when the request does name days, is still asked again: there the request has
+ * the right value to write. Null: nothing to drop this way.
+ */
+export function withoutCopiedDay(
+  args: Record<string, unknown>,
+  copied: string[],
+  question: string,
+): Record<string, unknown> | null {
+  if (copied.length !== 1 || copied[0] !== 'days' || parseDays(question).length) return null;
+  return Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'days'));
+}
 
 export type FillContext = {
   now?: Date;
@@ -153,7 +195,13 @@ export async function fillCall(
     const copied = v.ok
       ? nowCopied(tool === 'alarm' ? withAlarmHalf(v.args, now) : v.args, question, now, parseDays)
       : [];
-    if (copied.length) return { reply, error: NOW_COPIED_ERROR, args: v.ok ? v.args : call.args };
+    if (v.ok && copied.length) {
+      // Only today's day, with no day in the request: left out here, not asked again.
+      const kept = withoutCopiedDay(v.args, copied, question);
+      const again = kept ? validateCall({ tool, args: kept }, [spec]) : null;
+      if (again?.ok) return { reply, args: repairArgs(tool, question, again.args, now) };
+      return { reply, error: NOW_COPIED_ERROR, args: v.args };
+    }
     const unread = v.ok ? unreadWhen(tool, v.args, question) : null;
     if (unread) return { reply, error: unread, args: v.ok ? v.args : call.args };
     // An alarm's hour or minute that is none of the numbers the request says: asked once more.
@@ -185,8 +233,10 @@ export async function fillCall(
   // A call the schema refuses (a made-up argument name, a value outside the list) is asked once
   // more with the reason, so the model corrects it. A message to the user is refused on purpose.
   let twoReadings = false;
+  let retry: string | undefined;
   if (r.error && r.error !== TO_USER) {
     const first = r.args;
+    retry = retryLabel(r.error, Object.keys(spec.args));
     r = await tryOnce(
       fillRetryPrompt(question, ctx.now ?? new Date(), spec, r.error, ctx.previous, ctx.recent),
     );
@@ -221,10 +271,12 @@ export async function fillCall(
   // An alarm's hour still at odds with the request's numbers after the retry: two readings that
   // differ, so the time is asked for, never guessed (clock-half-logic.ts).
   if (twoReadings && r.args) r = { reply: r.reply, args: withoutClock(r.args) };
+  const again = retry ? { retry } : {};
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);
   // Still only a pointing word after the retry: the tool asks the user what is meant.
-  if (r.error === STAND_IN_ERROR && r.args) return { offered: [tool], tool, args: r.args, ms };
+  if (r.error === STAND_IN_ERROR && r.args)
+    return { offered: [tool], tool, args: r.args, ms, ...again };
   // Time words still unread after the retry: the call goes on, its card shows them as written (an
   // end that cannot be read: the tool asks when it should stop).
   // Still no day of the several named: the call goes on, and the person is asked which day
@@ -236,15 +288,15 @@ export async function fillCall(
       r.error?.startsWith(DAY_NOT_CHOSEN)) &&
     r.args
   )
-    return { offered: [tool], tool, args: r.args, ms };
+    return { offered: [tool], tool, args: r.args, ms, ...again };
   // Nobody named for a tool that has a sibling for that (ToolSpec.noTarget): the sibling acts.
   const missing = (e?: string) =>
     !!e && Object.entries(spec.args).some(([k, a]) => a.required && e === `${k} missing`);
   if (spec.noTarget && (r.none || missing(r.error)))
-    return { offered: [tool, spec.noTarget], tool: spec.noTarget, args: {}, reply, ms };
-  if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms };
-  if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms };
-  if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms };
+    return { offered: [tool, spec.noTarget], tool: spec.noTarget, args: {}, reply, ms, ...again };
+  if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms, ...again };
+  if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms, ...again };
+  if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms, ...again };
   return {
     offered: [tool],
     tool: r.error === 'unparsed' ? null : tool,
@@ -252,5 +304,6 @@ export async function fillCall(
     error: r.error,
     reply,
     ms,
+    ...again,
   };
 }

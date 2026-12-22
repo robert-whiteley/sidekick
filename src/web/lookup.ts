@@ -83,7 +83,7 @@ import {
   parseGdelt,
   topicWords,
 } from './news-logic';
-import { type Fetch, type PrivateInit, privateFetch } from './net';
+import { type Fetch, type PrivateInit, privateFetch, readCapped } from './net';
 import { politeFetch, wikimedia } from './rate-limit';
 import {
   fdaRelevant,
@@ -184,6 +184,37 @@ export async function fetchText(
     if (Number(res.headers?.get?.('content-length') ?? 0) > MAX_FEED_BYTES) return null;
     const text = await res.text();
     return text.length > MAX_FEED_BYTES ? null : text;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * GET a file's bytes (a picture for an answer, lead-picture.ts) with a timeout; null on any
+ * failure, a final address off https, or a body over [maxBytes] (never downloaded past it).
+ */
+export async function fetchBytes(
+  url: string,
+  maxBytes: number,
+  accept: string,
+  timeoutMs = LOOKUP_TIMEOUT_MS,
+  doFetch?: Fetch,
+): Promise<Uint8Array | null> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await politeFetch(
+      (u, init: PrivateInit) => privateFetch(u, init, doFetch),
+      url,
+      { signal: ctl.signal, headers: { Accept: accept } },
+      { deadline: Date.now() + timeoutMs - REQUEST_ROOM_MS },
+    );
+    if (!res || !res.ok || (res.url && !res.url.startsWith('https://'))) return null;
+    if (Number(res.headers?.get?.('content-length') ?? 0) > maxBytes) return null;
+    const body = await readCapped(res, maxBytes);
+    return body.truncated ? null : body.bytes;
   } catch {
     return null;
   } finally {

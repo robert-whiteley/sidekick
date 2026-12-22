@@ -131,6 +131,8 @@ export function watchCalls(busy: () => boolean): () => void {
     });
     if (!active || busy()) return;
     handling = true;
+    // This call's caller is said here: "Say who's calling" (CallAnnounce.kt) stays quiet.
+    native.callVoiceHandling?.();
     const call: Ringing = { name: e.name ?? null, number: e.number ?? null };
     void handleRinging(call, {
       say,

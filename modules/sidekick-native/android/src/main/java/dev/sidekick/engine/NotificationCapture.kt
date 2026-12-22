@@ -85,11 +85,18 @@ class SidekickNotificationListener : NotificationListenerService() {
     }
   }
 
+  override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+    sbn ?: return
+    runCatching { dev.sidekick.engine.integrations.CallAnnounce.onRemoved(sbn) }
+  }
+
   override fun onNotificationPosted(sbn: StatusBarNotification?) {
     sbn ?: return
     val ctx = applicationContext
     // Routines ("whenever Sam messages me, …"): checked even when memory capture is off.
     dev.sidekick.engine.routines.Routines.onNotification(ctx, sbn)
+    // "Say who's calling": an incoming call's name, said once (off by default).
+    runCatching { dev.sidekick.engine.integrations.CallAnnounce.onPosted(this, sbn) }
     if (sbn.packageName != ctx.packageName) NotificationRules.noteSeen(ctx, sbn.packageName)
     if (!NotificationCapture.capturing(ctx)) return
     val n = sbn.notification ?: return

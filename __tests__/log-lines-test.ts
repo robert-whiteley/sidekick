@@ -223,6 +223,7 @@ const REVIEWED: Record<string, string[]> = {
     'pending.tool', // a tool name (pending-question.ts)
     "fill?.error ?? fill?.tool ?? 'none'", // "<argument name> missing", a tool name
     'fill?.ms ?? 0', // the argument step's time
+    'again', // '' or why the arguments were asked twice: a fixed label (fill-call.ts retryLabel)
     "other ? (recall.mode === 'recall' ? 'now' : 'earlier') : 'none'", // which other view went with a look
     'stages.text(stats.ttftMs)', // fixed stage names and times (answer-stages.ts)
     // A long message's reply: lengths and times, no text (long-input.ts).
