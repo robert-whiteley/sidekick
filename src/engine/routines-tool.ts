@@ -28,6 +28,7 @@ import {
   type When,
 } from './routines-logic';
 import { reminderRequest } from '@/integrations/reminders-logic';
+import { ASK_ROUTINE_STOP } from './clarify-logic';
 import { parseReminderRequest, readUntil, untilText } from '@/memory/followup-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
 import {
@@ -210,8 +211,7 @@ export async function routineTool(
   // start is read without them.
   const untilWords = (a.until ?? '').trim();
   const until = untilWords ? readUntil(untilWords, now) : null;
-  if (untilWords && until == null)
-    return reply('When should the routine stop? Say a day, e.g. 31 March.');
+  if (untilWords && until == null) return reply(ASK_ROUTINE_STOP);
   const p = readRoutine(
     withoutWords(a.when, untilWords),
     a.instruction,

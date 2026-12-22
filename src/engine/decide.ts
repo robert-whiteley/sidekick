@@ -685,6 +685,24 @@ export type Decided = {
   confirm?: () => Promise<Decided>;
 };
 
+/** How the reply pass is asked: a few tokens, its system prompt kept read in. */
+const REPLY_PASS = {
+  system: REPLY_SYSTEM,
+  pass: 'reply',
+  maxTokens: 3,
+  scratch: true,
+  cacheSystem: true,
+} as const;
+
+/** The reply pass alone: whether [question] replies to [previous] (asked-back.ts). */
+export async function repliesTo(
+  question: string,
+  previous: { q: string; a: string },
+  ask: SideAsk = direct,
+): Promise<boolean> {
+  return parseReply((await ask(replyPrompt(question, previous), REPLY_PASS)).text);
+}
+
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
  * (send or cancel) only while a draft waits, "card" (yes or no) only while a confirmation card
@@ -954,15 +972,11 @@ export async function decideRequest(
   let first = '';
   if (opts.previous) {
     const { text } = await side(replyPrompt(question, opts.previous), {
-      system: REPLY_SYSTEM,
-      pass: 'reply',
-      maxTokens: 3,
-      scratch: true,
+      ...REPLY_PASS,
       // Kept read in like the sorter's prompt (the phone keeps five: LlmEngine MAX_BASES). Read
       // fresh each time it cost about 6 s a request on a Pixel 5; kept as a third prompt while
       // the phone kept two, it pushed the others out. Under the sorter's own prompt its examples
       // moved the sorter's picks.
-      cacheSystem: true,
     });
     follow = parseReply(text);
     first = `${text.trim().slice(0, 10)} > `;
