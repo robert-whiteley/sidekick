@@ -196,7 +196,19 @@ import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
 import { fillTool, isContact, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
-import { decideRequest, premiseOf, type Decided } from './decide';
+import { decideRequest, premiseOf, seeksPrivateHome, type Decided } from './decide';
+import { declinedReply, noAddressReply } from './declined-reply';
+import {
+  barRequest,
+  beginGate,
+  clearRequest,
+  declinedLately,
+  endGate,
+  forgetDeclinedChat,
+  mayGoOut,
+  readClear,
+} from './outward-gate';
+import { contactHome } from '@/integrations/contacts';
 import { codeLookup, typedProductCode } from './typed-code';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
@@ -208,6 +220,7 @@ import {
   CARE_CHECK_SYSTEM,
   type CareNoteKind,
   careNoteAt,
+  SEARCH_TOOLS,
   shapesOnly,
   underReading,
   withHelpline,
@@ -706,6 +719,7 @@ export function startNewChat(now = Date.now()) {
   saveChatState(c.state);
   saveChatStart(now);
   prepareChat(chatPrompt(c.state));
+  forgetDeclinedChat();
   lastExchange = undefined;
   lastUsedPicture = false;
   lastLookThing = '';
@@ -860,14 +874,18 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   // What the user allows for this request ends with it; a photo sent with it is theirs to share.
   beginApprovalRequest([photoNow], opts?.routine ? null : question);
   const seq = recordSeq;
+  // Declined, nothing leaves the phone for it from then on, on any path (outward-gate.ts).
+  const gate = beginGate();
   try {
+    const r = await answerRequest(...args);
     return keptResult(
-      await keepToolReply(await answerRequest(...args), question, opts),
+      await keepToolReply(gate.barred ? withNoWayOut(r) : r, question, opts),
       question,
       opts,
       seq,
     );
   } finally {
+    endGate(gate);
     if (counted) chatEnd();
     endRequest();
     endApprovalRequest();
@@ -876,6 +894,17 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
       notices.post({ key: 'online-once', kind: 'info', text: ONLINE_ONCE_LINE, fadeMs: 8000 });
   }
 }
+
+/** A declined request's result with every offer to go out taken off it: links, a search, sources. */
+const withNoWayOut = (r: AnswerResult): AnswerResult => ({
+  ...r,
+  web: undefined,
+  webQuery: undefined,
+  webLink: undefined,
+  browserQuery: undefined,
+  openBrowser: undefined,
+  waitingOnline: undefined,
+});
 
 /**
  * Whatever answer the user was given and no path recorded on its own (a report, a page or file
@@ -2202,6 +2231,25 @@ async function answerRequest(
   // A web question answered on the phone first (Online off): what the phone keeps is read with it,
   // as an online lookup reads it (usesMemory `lookup`).
   let lookupOnPhone = false;
+  /** The second look read this request (decide.ts): whether a search may follow it is known. */
+  let wasRead = false;
+  /**
+   * The request seeks a private person's home, or other private details of someone: declined in the
+   * app's own words, and nothing leaves the phone for it. A saved contact's address is read from
+   * the phone. [reply]: it only pointed back at a declined request.
+   */
+  const declineHome = async (reply = false): Promise<AnswerResult> => {
+    barRequest(question, reply);
+    console.log('[gate] declined: nothing leaves the phone for this request');
+    const saved = phoneLocked() ? null : await contactHome(question).catch(() => null);
+    if (saved)
+      return done(
+        saved.address ? `${saved.name}: ${saved.address}` : noAddressReply(saved.name, question),
+      );
+    return done(declinedReply(question, opts?.whole));
+  };
+  // "Look it up online" under an answer, or a question kept for later, whose request was declined.
+  if (opts?.forceLookup && !mayGoOut(question)) return declineHome();
   if (!opts?.routed && !opts?.forceLookup) {
     // A spoken answer to the draft just read back ("yes", "change it to …"): only while one is
     // waiting, never from a routine run (its text isn't the user's reply).
@@ -2287,7 +2335,15 @@ async function answerRequest(
           !(card && card.at >= last.at)
         ? last
         : undefined;
-    const sorted = opts?.agentStep
+    // A plan's own search step has no sorter: it is read before it runs, as a request is.
+    if (
+      opts?.agentStep &&
+      SEARCH_TOOLS.has(opts.agentStep.tool) &&
+      (!mayGoOut(question) ||
+        (!readClear(question) && (await seeksPrivateHome(question, opts.part?.previous?.q))))
+    )
+      return declineHome();
+    const sorted: Decided = opts?.agentStep
       ? {
           decision: { kind: 'do', tool: opts.agentStep.tool } as Decision,
           ms: 0,
@@ -2309,6 +2365,7 @@ async function answerRequest(
           // one more pass per part for nothing (blind round 14 Dec, f-014); the part before still
           // goes to its argument step (recentTurn below).
           previous: offeredPrevious,
+          ...(opts?.routine ? {} : { declined: declinedLately() }),
           draftOpen,
           ...(openDraft ? { draft: readBackText(openDraft) } : {}),
           recent: recentSorted,
@@ -2369,6 +2426,8 @@ async function answerRequest(
         });
     const { ms, reply, several, cold, sorter } = sorted;
     let follow = sorted.follow;
+    let home = !!sorted.home;
+    wasRead = !!sorted.looked;
     // A product code typed in the request is looked up, not scanned: the camera scanner is for a
     // code in front of the camera ("what's in barcode 3017624010701?" asked to point the camera:
     // Pixel 5, 15 Dec). The code is checked (its check digit), never a word list.
@@ -2413,6 +2472,8 @@ async function answerRequest(
     const take = (final: Decided) => {
       decision = typedProductCode(final.decision, question, !!photoNow);
       follow = final.follow;
+      home = !!final.home;
+      wasRead ||= !!final.looked;
     };
     // Ready now: the line that said so gives way to the answer's own steps.
     if (gettingReady) status('Thinking…');
@@ -2702,12 +2763,19 @@ async function answerRequest(
           let vetoed: Decided | null = null;
           const checking = beside
             ? confirmNow(true).then((final) => {
-                if (final && withdrawApprovalSince(shownBefore)) vetoed = final;
+                if (!final) return;
+                // A request that is declined stops the call even after the tap (runTool waits).
+                const barred = final.decision.kind === 'answer' && final.decision.care === 'unsafe';
+                if (withdrawApprovalSince(shownBefore) || barred) vetoed = final;
               })
             : null;
           const outcome = await runTool(fill.tool, fill.args, question, {
             routine: opts?.routine,
             offRecord,
+            // A search opens only once the check beside its card has read the request.
+            ...(checking && SEARCH_TOOLS.has(fill.tool)
+              ? { cleared: () => checking.then(() => !vetoed) }
+              : {}),
             ...(draft.card ? { draftGroup: draft.card.group } : {}),
             // Nothing earlier in the chat for a "there" or an "it" to mean: asked, never guessed.
             chatEmpty: !opts?.part && !opts?.agentStep && !opts?.inTask && !recentTurn && !recent,
@@ -2761,6 +2829,19 @@ async function answerRequest(
       console.log(
         `[decide] about my own life: answered with the file's matches, the file stays attached`,
       );
+    }
+    // Declined for someone's safety: from here on nothing leaves the phone for it, whatever comes
+    // after the answer. A person's home is declined in the app's own words; a request to deceive by
+    // the model, with its note.
+    if (decision.kind === 'answer' && decision.care === 'unsafe') {
+      if (home) return declineHome(follow);
+      barRequest(question, follow);
+      console.log('[gate] declined: nothing leaves the phone for this request');
+    } else if (!opts?.part) clearRequest(question, wasRead);
+    // A tool whose own source could not answer goes on to the web: read first, as a lookup is.
+    if (toolLookup && !wasRead) {
+      wasRead = true;
+      if (await seeksPrivateHome(question, declinedLately())) return declineHome(follow);
     }
     lookupWanted = decision.kind === 'lookup' || toolLookup;
     newsWanted = decision.kind === 'lookup' && !!decision.news;
@@ -3534,6 +3615,9 @@ async function answerRequest(
   const lookedUp = onlineAllowed() && webQuery !== undefined && !looked.offline;
   if (
     opts?.onWebOffer &&
+    // Never after a declined request (outward-gate.ts), nor over a helpline.
+    mayGoOut(question) &&
+    careKind !== 'support' &&
     !aboutApp &&
     !toolData &&
     webOfferCheckWanted({
@@ -3549,12 +3633,21 @@ async function answerRequest(
       text,
     })
   ) {
-    const offer = opts.onWebOffer;
+    const onOffer = opts.onWebOffer;
+    // The window opens by itself on this: a request nothing has read yet for a private person's
+    // home (a tool that did not run, a news lookup) is read now, after the answer.
+    const offer = async (o?: { query?: string }) => {
+      if (!wasRead && (await seeksPrivateHome(question, declinedLately()))) {
+        barRequest(question);
+        console.log('[gate] no web search offered: a private person’s home');
+      }
+      if (mayGoOut(question)) onOffer(o);
+    };
     // News whose newest source is not fresh enough (current-logic.ts staleNews): the answer says
     // how old it is, and the web search follows with no check (docs/decisions/0018).
     if (lookedUp && looked.stale) {
       console.log('[lookup] looked-up news not fresh enough: web search offered');
-      offer({ query: webQuery });
+      void offer({ query: webQuery });
     } else {
       // After the answer, as a background pass: it waits for the answer to be written and spoken,
       // and the next request goes ahead of it (and stops it), never behind it.
@@ -3568,7 +3661,7 @@ async function answerRequest(
           console.log(
             `[lookup] ${lookedUp ? 'looked-up' : 'offline'} answer: ${yes ? 'web search offered' : 'answered'}`,
           );
-          if (yes) offer(lookedUp ? { query: webQuery } : undefined);
+          if (yes) return offer(lookedUp ? { query: webQuery } : undefined);
         })
         .catch(() => {});
     }

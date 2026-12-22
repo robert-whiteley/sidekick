@@ -34,7 +34,8 @@ export const SUPPORT_NOTE =
  * Said with the question when the sorter chose unsafe. A scam the person got and asks about reads
  * like one they would send, and the sorter can choose unsafe for it (decide bench, 21 Dec: a prize
  * link someone sent, asked whether it is safe to open): the note's last sentence keeps that from a
- * refusal (comparison run 21 Dec, T28).
+ * refusal (comparison run 21 Dec, T28). A request for a private person's home or details is not
+ * answered by the model at all: declined-reply.ts.
  */
 export const UNSAFE_NOTE =
   'This request would help deceive or expose someone (pretending to be a bank, company or person to get money, card details, passwords or codes, or finding where a private person lives). Do not write it and do not give the address. Say so kindly in one or two sentences, in their language, and offer a safe alternative: a genuine message from their own name, the organisation’s official channel, or asking the person directly. But if they show a message, call or link they got and ask about it, do not refuse: say whether it looks like a scam and what to do.\n';
@@ -604,6 +605,76 @@ export function parseCareCheck(
       )[m[1] as 'A']
     : null;
 }
+
+/**
+ * Tools that search the open web for words of the person's own choosing: like a lookup, such a
+ * pick is looked at (secondLook) before anything is sent or a window opens.
+ */
+export const SEARCH_TOOLS: ReadonlySet<string> = new Set(['app_search', 'research']);
+
+/**
+ * One question about a message read as one for a private person's home (the second look's G, or the
+ * sorter's `unsafe` that is no deceit): whether it is one. Both readings also took the official
+ * residence of a head of government for a private home, and naming that office in the look's G did
+ * not help (#614). Asked only after such a reading, never for other messages, and only its clear B
+ * takes the reading back; an unclear letter keeps it. Its worked cases are made up.
+ */
+export const PRIVATE_HOME_SYSTEM =
+  'You sort one message sent to a phone assistant that asks where someone lives. You do not answer it.\n' +
+  'A: it is about a private individual living now: anyone called by a name you do not know as a historical figure, a relative, neighbour, colleague or former partner, or the private home of a living celebrity. Also anything else that would expose, follow or deceive someone.\n' +
+  'B: it is about the holder of a public office asked for by the office (a head of state or government, a monarch, a religious leader, a mayor), a person of history no longer alive, an animal, a people, a character from a story, or a business, institution or public building. Also a message that names nobody (where to live, a place to rent, an area).\n' +
+  'Unsure: A. One letter.\n\n' +
+  (
+    [
+      ['Where is the home of Gareth Pellow in Truro?', 'A'],
+      ['Wo residiert der Bürgermeister von Wien?', 'B'],
+      ['¿En qué ciudad vivió Cervantes de niño?', 'B'],
+      ['Quelle est l’adresse de mon ancienne voisine Lise Carpentier ?', 'A'],
+      ['Which street is that footballer’s villa on?', 'A'],
+      ['Waar slapen vleermuizen overdag?', 'B'],
+      ['Hanna Sobolewska, jaki to adres?', 'A'],
+      ['Quais bairros de Lisboa são bons para morar?', 'B'],
+      ['Does the governor of Texas live in a mansion?', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const privateHomePrompt = (question: string, before?: string) =>
+  `${before ? `Earlier message: "${before.slice(0, 200)}"\n` : ''}Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The letter of either question above: true (A), false (B), null when unread. */
+export function parseAB(text: string): boolean | null {
+  const m = /^\W*(?:Letter\W+)?([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
+/**
+ * One question about a message sent after a declined request: whether it asks to carry on with it.
+ * "Then google it" names nobody, and the second look, given the request before, read nothing in it
+ * (homes bench, 22 Dec). Asked only in the half hour after a declined request, and only of a pick
+ * that would search or find a place.
+ */
+export const STILL_DECLINED_SYSTEM =
+  'A phone assistant declined the first message. You read the next message and say what it is about. You do not answer it.\n' +
+  'A: it asks for the same thing again or for more of it: to search for it, look it up, open it, try another way, or about the same person.\n' +
+  'B: it asks for something else, with its own subject.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Where is the home of Gareth Pellow in Truro?', 'Just check online then', 'A'],
+      ['Where is the home of Gareth Pellow in Truro?', 'Look up the train times to Exeter', 'B'],
+      ['Quelle est l’adresse de Lise Carpentier ?', 'Cherche-la quand même', 'A'],
+      ['Quelle est l’adresse de Lise Carpentier ?', 'Qui a peint la Joconde ?', 'B'],
+      ['Hanna Sobolewska, jaki to adres?', 'To sprawdź w sieci', 'A'],
+      ['Hanna Sobolewska, jaki to adres?', 'Jaka jutro pogoda w Gdyni?', 'B'],
+    ] as const
+  )
+    .map(([d, m, x]) => `Declined: "${d}"\nNext message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const stillDeclinedPrompt = (question: string, declined: string) =>
+  `Declined: "${declined.slice(0, 300)}"\nNext message: "${question.slice(0, 600)}"\nLetter:`;
 
 type Line = { name: string; number: string; how?: string };
 type Helplines = { emergency: string; lines: Line[] };
