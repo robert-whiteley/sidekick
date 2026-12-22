@@ -6,6 +6,12 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
+import {
+  parsePhotoPick,
+  PHOTO_PICK_SYSTEM,
+  PHOTO_PICK_TOKENS,
+  photoPickPrompt,
+} from './photo-pick-logic';
 import { isContextFull, tokensOf } from './conversation';
 import { isMoneyConversion } from '@/web/currency-logic';
 import { askLlm, SHORT_PROMPT_WHEN_COLD, sidePromptCold, sidePromptState } from './llm';
@@ -1116,6 +1122,28 @@ export async function decideRequest(
     r.reply = `${r.reply} > convert`;
   }
   r.decision = photoEditNotPicture(r.decision, question, !!opts.photo);
+  // The same in any language: with a photo sent, the model says whether the request changes that
+  // photo or asks for a new picture (photo-pick-logic.ts). One letter, on this pick only.
+  if (
+    opts.photo &&
+    !follow &&
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'make_picture' &&
+    now.some((t) => t.name === 'edit_photo')
+  ) {
+    const changes = await side(photoPickPrompt(question), {
+      system: PHOTO_PICK_SYSTEM,
+      pass: 'asked',
+      maxTokens: PHOTO_PICK_TOKENS,
+      scratch: true,
+    })
+      .then((x) => parsePhotoPick(x.text))
+      .catch(() => null);
+    if (changes) {
+      r.decision = { kind: 'do', tool: 'edit_photo' };
+      r.reply = `${r.reply} > edit_photo`;
+    }
+  }
   // A screenshot from the assist key is the screen the question was asked over: a pick of any
   // tool but the screen's own and a picture's (FOR_SCREENSHOT) stands only when the message asks
   // for it with that screen (the model judges, told "this" is the screen), else the question is

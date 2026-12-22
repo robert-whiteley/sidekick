@@ -37,6 +37,9 @@ type Vocabulary = {
   /** The words for hours and for minutes, as written after a number. */
   hours: string[];
   minutes: string[];
+  /** The words for days and for weeks, as written after a number. */
+  days: string[];
+  weeks: string[];
 };
 
 /** Scripts written without spaces between words: a word is found anywhere in the text. */
@@ -161,6 +164,8 @@ function vocabularyOf(locale: string, v: Vocabulary) {
   for (const [unit, into] of [
     ['hour', v.hours],
     ['minute', v.minutes],
+    ['day', v.days],
+    ['week', v.weeks],
   ] as const) {
     const f = tryOr(
       () => new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }),
@@ -206,6 +211,8 @@ export function vocabulary(extra?: string[]): Vocabulary {
     hourMarks: [],
     hours: [],
     minutes: [],
+    days: [],
+    weeks: [],
   };
   for (const l of locales) vocabularyOf(l, v);
   // A word that is a day in one language and a part of the day in another ("mañana") is read as
@@ -557,4 +564,55 @@ export function momentOf(
     ? (ownHalf(clock) ?? (hours.size ? halfFromPeriod(clock, hours) : null))
     : null;
   return { day: days[0] ?? null, clock, half };
+}
+
+/**
+ * A length of time written as one number with its unit ("20 minutes", "2 Stunden", "3 jours",
+ * "30分"), in minutes: the number in digits right before the unit's word, as the platform writes
+ * it for that language (one more or one changed last letter allowed, for a case). Null when the
+ * text has no such number, or more than one. It does not say from when the length runs: only a
+ * text that is nothing but a when (a tool's argument) may be read as "from now".
+ */
+export function spanIn(
+  text: string,
+  extra?: string[],
+): { minutes: number; a: number; b: number } | null {
+  const t = plainText(text);
+  const v = vocabulary(extra);
+  const spans: { minutes: number; a: number; b: number }[] = [];
+  for (const [words, each] of [
+    [v.minutes, 1],
+    [v.hours, 60],
+    [v.days, 1440],
+    [v.weeks, 10080],
+  ] as const)
+    for (const w of words) {
+      // A day's unit in writing without spaces is also how a day of the month is written ("3日").
+      if (each === 1440 && UNSPACED.test(w)) continue;
+      for (const [a, b] of found(t, w, true)) {
+        const n = /(?<![\d.:,/])(\d{1,3})\s?$/.exec(t.slice(Math.max(0, a - 5), a));
+        if (!n || +n[1] < 1) continue;
+        const at = a - n[0].length;
+        if (!spans.some((s) => at < s.b && s.a < b))
+          spans.push({ minutes: +n[1] * each, a: at, b });
+      }
+    }
+  return spans.length === 1 ? spans[0] : null;
+}
+
+/**
+ * Whether [text] names a day or a part of a day that a question about the past may be about: a
+ * weekday, a date, today, or a part of the day, in any of the languages read here. Tomorrow and
+ * the day after are not: nothing has been kept of them yet. A clock time alone is no day.
+ */
+export function namesPastDay(text: string, extra?: string[]): boolean {
+  const marks = marksIn(text, extra);
+  if (marks.some((m) => m.kind === 'relative' && m.days > 0 && !m.hours)) return false;
+  return marks.some(
+    (m) =>
+      m.kind === 'weekday' ||
+      m.kind === 'date' ||
+      m.kind === 'period' ||
+      (m.kind === 'relative' && m.days === 0),
+  );
 }

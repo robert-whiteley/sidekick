@@ -34,6 +34,7 @@ import {
   ROUTER_SYSTEM,
   toolByName,
   wantsModelRange,
+  wantsModelRangeSorted,
 } from './tools-logic';
 import { runParsedCommand } from './quick-commands';
 import { editCall, type EditCall } from './photo-edit-logic';
@@ -1859,11 +1860,15 @@ export const isContact = async (name: string): Promise<boolean> =>
  */
 export async function resolveTimeWithModel(
   questions: string[],
-  ctx: Pick<RouteContext, 'ask' | 'now'> = {},
+  ctx: Pick<RouteContext, 'ask' | 'now'> & {
+    /** The request was sorted to memory: a day named in any language is asked about too. */
+    memory?: boolean;
+  } = {},
 ): Promise<TimeRange | null> {
   const now = ctx.now ?? new Date();
   const q = questions[0];
-  if (!wantsModelRange(q, parseTimeRangeRules(q, now))) return null;
+  const rules = parseTimeRangeRules(q, now);
+  if (ctx.memory ? !wantsModelRangeSorted(q, rules, true) : !wantsModelRange(q, rules)) return null;
   const ask = ctx.ask ?? defaultAsk;
   const reply = await ask(
     rangePrompt(q, now),

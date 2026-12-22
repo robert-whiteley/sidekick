@@ -226,8 +226,12 @@ describe('running a tool', () => {
   it('asks app_setting again when the model names a setting that does not exist', async () => {
     const ask = replies('{"setting":"internet search"}', '{"do":"get","setting":"online_lookup"}');
     const pick = await fillTool('is internet search on?', 'app_setting', { ask, now: NOW });
-    expect(ask).toHaveBeenCalledTimes(2);
+    // The two argument passes, then the short choice among the settings near the request (the
+    // setting is described, not named: setting-fill-logic.ts describedSetting). No clear letter
+    // here, so the argument pass's choice stands.
+    expect(ask).toHaveBeenCalledTimes(3);
     expect(ask.mock.calls[1][0]).toMatch(/was refused \(setting not one of/);
+    expect(ask.mock.calls[2][1]).toMatch(/Reply with one letter/);
     expect(pick?.args).toEqual({ do: 'get', setting: 'online_lookup' });
   });
   it('asks again with the arguments one per line when the reply is keyed wrongly', async () => {

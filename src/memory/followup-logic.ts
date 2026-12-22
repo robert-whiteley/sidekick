@@ -7,6 +7,7 @@ import { dateLocale, t, tx } from '@/i18n';
 import { captureForFollowups } from './capture-logic';
 import { askedPart } from './search-logic';
 import { nextOccurrence, onDayOf, parseRepeat, type Repeat } from './repeat-logic';
+import { dayOfMark, marksIn, plainText } from './moment-words';
 
 export type FollowupKind = 'todo' | 'event' | 'reminder';
 export type FollowupStatus = 'suggested' | 'approved' | 'done' | 'dismissed';
@@ -501,6 +502,37 @@ export function withRealDates(text: string, ref: Date): string {
       out.slice(0, a) +
       (before.trim() ? words : words.charAt(0).toUpperCase() + words.slice(1)) +
       out.slice(b);
+  }
+  return out === text ? withDatesBeside(text, ref) : out;
+}
+
+const isoDay = (at: number) => {
+  const d = new Date(at);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/**
+ * [text] with the real date written beside each word for today, tomorrow or the day after, in
+ * any language the platform's locale data knows (moment-words.ts): "Mein Termin ist morgen" →
+ * "Mein Termin ist morgen (2026-12-23)". The words stay as said, and the date is in digits, the
+ * same in every language: before this such a fact was stored as said and read as "tomorrow" for
+ * ever (docs/ENGLISH-ONLY-AUDIT.md M10). A word that is also one for a part of the day ("mañana")
+ * is dated only when no other day is named beside it; a weekday is left as said (the words
+ * around it say which one, and those are not read here). Text already dated is not dated twice.
+ */
+export function withDatesBeside(text: string, ref: Date): string {
+  const plain = plainText(text);
+  // Positions are in the plain text: only when it lines up with the text as written.
+  if (plain.length !== text.length) return text;
+  const marks = marksIn(text);
+  const days = marks.filter((m) => m.kind === 'relative');
+  const sure = days.filter((m) => m.kind === 'relative' && !m.hours);
+  const dated = sure.length ? sure : days.length === 1 ? days : [];
+  let out = text;
+  for (const m of [...dated].reverse()) {
+    if (m.kind !== 'relative') continue;
+    if (/^\s?\(\d{4}-\d{2}-\d{2}\)/.test(text.slice(m.b))) continue;
+    out = `${out.slice(0, m.b)} (${isoDay(dayOfMark(m, ref))})${out.slice(m.b)}`;
   }
   return out;
 }

@@ -54,7 +54,10 @@ import {
   settingById,
   settingsNamedIn,
 } from './settings-registry';
-import { namesInEveryLanguage } from '@/i18n/names';
+import { LANGUAGES, type Lang } from '@/i18n/language-logic';
+import { namedLanguage } from './written-language';
+import { namesPastDay } from '@/memory/moment-words';
+import { inLanguage, namesInEveryLanguage } from '@/i18n/names';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
 
@@ -227,6 +230,9 @@ export const LENS_TOOL: ToolSpec = {
 export const PICTURE_TOOL: ToolSpec = {
   name: 'make_picture',
   desc: 'draw a picture or invent a video or animation (not a chart or real footage)',
+  // A chart of numbers is the file tool's: the repair by the English word (decide-logic.ts
+  // chartIsFile) read English only. The check's C sorts the request again without this tool.
+  limits: { cannot: 'draw a chart or graph of numbers (it invents a picture from a description)' },
   kind: 'info',
   args: {
     kind: oneOf(['picture', 'video'], false, 'video for a video or animation'),
@@ -471,6 +477,14 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'recap',
     desc: 'summary of what I saw, said or did over a time span or on a topic, from memory, or notes of a meeting heard; never the notifications that came in',
+    // A catch-up on what came in while away, and a stretch of time to forget, were sent here and
+    // repaired by English words only (decide-logic.ts catchUpIsNotifications,
+    // forgetSpanIsSetting): the check's C sorts such a request again without this tool, in any
+    // language.
+    limits: {
+      cannot:
+        'say what came in while I was away or busy (calls, messages, notifications), or erase or forget what is kept (it only reads the memory)',
+    },
     kind: 'answer',
     args: {
       from: when('start'),
@@ -708,7 +722,13 @@ export const TOOLS: ToolSpec[] = [
     // Not for waking me or ringing at a clock time (that is alarm): a weekday "wake me up" became a PM reminder (h2h D06).
     desc: 'remind me of something with a notification at a time, or a to-do (if you are to do or tell me something then, that is routine)',
     // A question about when an alarm already set rings is not a new reminder (phone, 15 Dec).
-    limits: { cannot: 'say what is already set or when (my alarms, reminders, plans)' },
+    // A setting of the phone switched until a time is the phone's setting, in any language: the
+    // time words pull the sorter here, and the repair by English words (decide-logic.ts
+    // switchNotReminder) reads English only. The check's C sorts the request again without it.
+    limits: {
+      cannot:
+        'say what is already set or when (my alarms, reminders, plans), or switch a setting of the phone on or off until a time (it only reminds)',
+    },
     kind: 'action',
     args: {
       what: req('what to do'),
@@ -752,8 +772,10 @@ export const TOOLS: ToolSpec[] = [
     // when and what. What is already there (an alarm, a reminder, notifications) is snoozed or
     // cleared by its own tool: the check's C sorts the request again without this one.
     limits: {
+      // A setting of the phone switched once until a time, in any language, is the phone's
+      // setting (decide-logic.ts oneOffStateIsSetting reads English words only).
       cannot:
-        'snooze, clear or stop an alarm, a reminder or notifications that are already there (it only sets up instructions for later)',
+        'snooze, clear or stop an alarm, a reminder or notifications that are already there, or switch a setting of the phone once until a time or for a while (it only sets up instructions for later)',
     },
     kind: 'action',
     args: {
@@ -1825,11 +1847,90 @@ export const NARROW_SCORE = 0.5;
  */
 export const NOT_LISTED = 'not_in_this_list';
 
+/** A setting's one-line description as the locale tables key it (a capital first). */
+const descKey = (desc: string) => desc.charAt(0).toUpperCase() + desc.slice(1);
+
+/** A setting's one-line description in [lang] (the tables key some with a full stop). */
+const descIn = (desc: string, lang: Lang) => {
+  const key = descKey(desc);
+  const said = inLanguage(key, lang);
+  return said === key ? inLanguage(`${key}.`, lang).replace(/^(.*)\.$/, '$1') : said;
+};
+
 /** A setting's own text for [narrowedSpec]: its id, its name in every language, its description. */
 const settingWords = (id: string) => {
   const d = settingById(id);
   return `${id.replace(/_/g, ' ')} ${d ? namesInEveryLanguage(d.name).join(' ') : ''} ${d?.desc ?? ''}`;
 };
+
+/** How many settings near the request are put beside the one chosen ([settingHints]). */
+export const HINT_SETTINGS = 3;
+
+/**
+ * The parts of a text that can be matched against another: its words ([stems]) and, for writing
+ * without spaces between words, each pair of characters that stand together.
+ */
+const matchParts = (t: string): string[] => {
+  const out = new Set(stems(t));
+  for (const run of plainWords(t).match(
+    /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+/g,
+  ) ?? []) {
+    const chars = [...run];
+    for (let i = 0; i + 1 < chars.length; i++) out.add(chars[i] + chars[i + 1]);
+  }
+  return [...out];
+};
+
+let hintTexts: Map<Lang, { id: string; parts: string[]; df: Map<string, number> }[]> | null = null;
+
+/** Each setting's name and description in each language of the app, as parts to match, built once. */
+function settingTexts() {
+  if (hintTexts) return hintTexts;
+  hintTexts = new Map();
+  for (const { code } of LANGUAGES) {
+    const df = new Map<string, number>();
+    const rows = SETTING_IDS.map((id) => {
+      const d = settingById(id)!;
+      const parts = matchParts(`${inLanguage(d.name, code)} ${descIn(d.desc, code)}`);
+      for (const w of parts) df.set(w, (df.get(w) ?? 0) + 1);
+      return { id, parts, df };
+    });
+    hintTexts.set(code, rows);
+  }
+  return hintTexts;
+}
+
+/**
+ * The settings whose name and description, in the request's language, are nearest a request that
+ * describes a setting without naming it (their ids, nearest first), and that language: the ones
+ * put beside the setting the argument pass chose, for the model to choose among by what each
+ * does (setting-fill-logic.ts describedSetting). The language is the one the request is written
+ * in when the app has it (written-language.ts; English when it cannot be told): no word of the
+ * request is matched against a list, only against the app's own text in that language (the
+ * locale tables hold each setting's name and one-line description), and a word many settings
+ * have counts little. Null when nothing is near ([NARROW_SCORE]).
+ */
+export function settingHints(question: string): { lang: Lang; ids: string[] } | null {
+  const asked = matchParts(question);
+  if (!asked.length) return null;
+  const named = namedLanguage(question);
+  const lang = LANGUAGES.find((l) => l.english === named)?.code ?? 'en';
+  const scored = (settingTexts().get(lang) ?? [])
+    .map((r) => ({
+      id: r.id,
+      score: asked.reduce((n, w) => (r.parts.includes(w) ? n + 1 / (r.df.get(w) ?? 1) : n), 0),
+    }))
+    .filter((r) => r.score > 0)
+    .sort((x, y) => y.score - x.score);
+  if ((scored[0]?.score ?? 0) < NARROW_SCORE) return null;
+  return { lang, ids: scored.slice(0, HINT_SETTINGS).map((r) => r.id) };
+}
+
+/** A setting as Settings shows it in [lang]: its name, and what it does in one line. */
+export function settingShown(id: string, lang: Lang): string {
+  const d = settingById(id);
+  return d ? `${inLanguage(d.name, lang)} (${descIn(d.desc, lang)})` : id;
+}
 
 /**
  * The first fill prompt of a tool whose argument has a very long list of allowed values (help and
@@ -2694,6 +2795,22 @@ export function wantsModelRange(q: string, ruleRange: unknown): boolean {
   const s = norm(q).trim();
   if (FUTURE_ACTION.test(s)) return false;
   return PAST.test(` ${s} `) && TIME_HINT.test(` ${s} `);
+}
+
+/** The tools that read what was kept over a span of time (the span is theirs to use). */
+export const SPAN_TOOLS: ReadonlySet<string> = new Set(['recap', 'memory_search', 'location']);
+
+/**
+ * The same question for a request already sorted to memory (a recap, a memory search, where I
+ * was, an answer from memory), in any language: the rules read no span, the English words above
+ * found nothing to ask about, and the request names a day or a part of a day in words the
+ * platform's locale data knows (moment-words.ts: "letzten Samstag", "samedi dernier", "先週の
+ * 土曜日"). Before this "Was habe ich letzten Samstag gemacht" searched everything
+ * (docs/ENGLISH-ONLY-AUDIT.md M9). Asked only after the sorter, so a reminder or an event that
+ * names a day costs no pass.
+ */
+export function wantsModelRangeSorted(q: string, ruleRange: unknown, memory: boolean): boolean {
+  return memory && !ruleRange && !wantsModelRange(q, ruleRange) && namesPastDay(q);
 }
 
 export function rangePrompt(question: string, now: Date): string {

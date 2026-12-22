@@ -43,3 +43,8 @@ export function namesInEveryLanguage(english: string): string[] {
   }
   return out;
 }
+
+/** [english] as the app's own tables say it in [lang]; the English itself for English, or with none. */
+export function inLanguage(english: string, lang: Lang): string {
+  return (lang === 'en' ? undefined : load(lang)?.[english]) ?? english;
+}

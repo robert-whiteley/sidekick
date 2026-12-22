@@ -299,6 +299,9 @@ const se = settingEnd as unknown as {
   settingEndRead?: (q: string, now: Date, ask: Ask) => Promise<number | null>;
 };
 
+const tl = toolsLogic as unknown as {
+  wantsModelRangeSorted?: (q: string, rules: unknown, memory: boolean) => boolean;
+};
 const cs = consent as unknown as {
   isConsentQuestion: (t: string) => boolean;
   isAgreement: (t: string) => boolean;
@@ -478,7 +481,10 @@ test('neutral', async () => {
   for (const [i, [lang, q, day]] of SPANS.entries()) {
     const id = `span-${lang}-${i}`;
     const rules = parseTimeRangeRules(q, NOW);
-    const asked = toolsLogic.wantsModelRange(q, rules);
+    // After the sorter, for a request sorted to memory (as each of these is): a day named in
+    // any language is asked about too (not on a commit from before the fix).
+    const asked =
+      toolsLogic.wantsModelRange(q, rules) || !!tl.wantsModelRangeSorted?.(q, rules, true);
     const r = asked
       ? toolsLogic.parseRangeReply(
           await rp.ask(id)(toolsLogic.rangePrompt(q, NOW), 'You read time spans. Reply with JSON only.', 60), // prettier-ignore
