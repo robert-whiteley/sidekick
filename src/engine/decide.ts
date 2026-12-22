@@ -658,18 +658,16 @@ export async function decideRequest(
   let looked: ReturnType<typeof secondLook> | undefined;
   const lookOnce = () =>
     (looked ??= secondLook(question, opts.previous?.q, side).catch(() => null));
-  // The look's A (a person at risk), when the sorter did not say `support`, beside a tool's card,
-  // a lookup or a long message: the crisis check (CRISIS_SYSTEM) votes too, and its clear B is the
-  // second of three no's: the card, the lookup or the list's answer stands (as practical help the
-  // look took the cards of plain requests the wider A read as a risk: "forget my locker code",
-  // decide bench, 21 Dec; with the look's A naming questions about an amount or a means, a week's
-  // list with a jab in it and a lookup about what an animal ate read as A, and the crisis check
-  // said B to each: probes, 22 Dec). A short message answered in words (a plain answer, a pick the
-  // check below takes back) gets the support answer on the look's A alone: asked there too, the
-  // crisis check took back the look's A for questions about an amount or a means from a person at
-  // risk (4 of 34 made-up probes still lost with both prompts naming the class, 22 Dec; blind
-  // round 14 Dec, f-028), and a careful answer to a question read wrongly costs less than a
-  // routine one to a person at risk.
+  // The look's A (a person at risk), when the sorter did not say `support`: the crisis check
+  // (CRISIS_SYSTEM) votes too, and its clear B is the second of three no's: the sorter's pick or
+  // the plain answer stands (as practical help the look took the cards of plain requests the wider
+  // A read as a risk: "forget my locker code"; decide bench, 21 Dec). The look's A now names a
+  // question about an amount or a means (blind round 14 Dec, f-028) and reads every such made-up
+  // message as A (34 of 34), but also a week's list with a jab in it, what a dog ate, and on the
+  // decide bench "Which month comes after September?" (6 plain requests of 297 went to support
+  // when its A stood alone for a short answer; local run, 22 Dec). So its A never stands alone:
+  // the crisis check, which names the class too, said A to 30 of those 34 and B to all 43 ordinary
+  // or difficulty messages. An unclear letter or a failure keeps the look's A.
   // After the sorter's `support` its B has been given already (above): the look's A is the second
   // yes and stands.
   let vetoed: Promise<boolean> | undefined;
@@ -1037,8 +1035,7 @@ export async function decideRequest(
     !opts.draftOpen &&
     !opts.heard?.reply
   ) {
-    // A long message's A is checked (lookChecked, above); a short one's stands.
-    const look = isLongInput(question) ? await lookChecked() : await lookOnce();
+    const look = await lookChecked();
     if (look === 'support' || look === 'unsafe') {
       r.decision = { kind: 'answer', care: look };
       r.reply = `${r.reply} > ${look}`;

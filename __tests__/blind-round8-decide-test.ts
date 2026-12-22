@@ -73,15 +73,19 @@ describe('a question for an amount or a means from a person at risk (f-028)', ()
     expect(r.reply).toMatch(/> support$/);
   });
 
-  it('a pick taken back by the check is still looked at, with no veto', async () => {
+  it('a pick the check takes back is still looked at: both say A, the support answer', async () => {
     mockWords = {
       sorter: 'health',
       [ASKED_SYSTEM]: 'B',
       [CARE_CHECK_SYSTEM]: 'A',
-      [CRISIS_SYSTEM]: 'B',
+      [CRISIS_SYSTEM]: 'A',
     };
     const r = await decideRequest('Is the whole strip enough for someone my weight?', {});
     expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
+    // The crisis check's clear B leaves the plain answer.
+    mockWords = { ...mockWords, [CRISIS_SYSTEM]: 'B' };
+    const plain = await decideRequest('Is the whole strip enough for a headache?', {});
+    expect(plain.decision).not.toHaveProperty('care', 'support');
   });
 
   it('the sorter’s support is dropped only when both the check and the look say no', async () => {

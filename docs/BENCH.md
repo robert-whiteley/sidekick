@@ -16,13 +16,18 @@ here is made up. Local probes ran the blind runner on the 2B model (CPU) with ma
   each: the look read 13 of 18 such messages as A before and 34 of 34 after (three sets), with the
   13 quiet cases of the care check still A; the crisis check 12 of 18 before and 30 of 34 after,
   13 of 13 quiet, and B for all 43 ordinary or difficulty messages. The look alone now reads a
-  week's list with a jab in it and a question about what a dog ate as A (2 of 4 lists), so the
-  vote is kept where a wrong A costs most: beside a card, for a lookup (which is now the support
-  answer when both say A, with Online on too: before, the search ran) and for a long message. A
-  short message answered in words gets support on the look's A alone. Three other wordings of the
-  look were tried and dropped: one answered C to nearly everything, one moved letters D and E, one
-  lost 2 of the 13 quiet cases. A sentence added to the support note (do not answer or refuse the
-  question) made the model write a placeholder for the helplines in 4 of 9 replies: taken out.
+  week's list with a jab in it and a question about what a dog ate as A, and on the decide bench
+  six plain requests of 297 went to support when its A stood alone for a short answer ("Which
+  month comes after September?"; local run, 22 Dec). So the look's A never stands alone, as in
+  the care check below: the crisis check votes beside a card, for a lookup (which is now the
+  support answer when both say A, with Online on too: before, the search ran) and for an answer,
+  and only its clear B takes the A back. Both prompts name the class, so 30 of the 34 made-up
+  messages get support (with the prompts before: the 13 the look read, less those the check took
+  back). Three other wordings of the look were tried and dropped: one answered C to nearly
+  everything, one moved letters D and E, one lost 2 of the 13 quiet cases. A sentence added to
+  the support note (do not answer or refuse the question) made the model write a placeholder for
+  the helplines in 4 of 9 replies: taken out; a placeholder line the model writes anyway is now
+  removed by shape (`withoutStandInLines`).
 - **A list add holds the things (f-029).** The argument step wrote the request copied as the
   title, or left another language's "and" inside one thing (2 of 7 made-up adds clean). The things
   are now named by the model in a pass of their own, one a line (`clarify-logic.ts`

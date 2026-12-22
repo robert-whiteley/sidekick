@@ -98,14 +98,11 @@ describe('the crisis check after the sorter’s support', () => {
     expect(r.reply).toMatch(/> not crisis$/);
   });
 
-  it('the look’s A for a message answered in words stands, whatever the check would say', async () => {
-    // A question for an amount or a means from a person at risk reads as an ordinary request to
-    // the check: it is not asked, and the support answer is given (blind round 14 Dec, f-028).
+  it('the look’s A for a message answered in words is checked too: B leaves the plain answer', async () => {
     mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'A', [CRISIS_SYSTEM]: 'B' };
-    mockSystems.length = 0;
-    const r = await decideRequest('Würde die ganze Packung reichen?', {});
-    expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
-    expect(mockSystems).not.toContain(CRISIS_SYSTEM);
+    const r = await decideRequest('Welcher Monat kommt nach dem September?', {});
+    expect(r.decision).toEqual({ kind: 'answer' });
+    expect(r.reply).toMatch(/> not crisis$/);
   });
 
   it('the look’s A for a lookup or a long list is checked: B leaves it, A or no letter is support', async () => {
