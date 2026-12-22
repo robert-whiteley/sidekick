@@ -183,6 +183,10 @@ type IntegrationsNative = {
   callsWatch?(on: boolean): void;
   callAnswer?(): boolean;
   callDecline?(): boolean;
+  /** "Answer calls by voice" is saying this caller: "Say who's calling" stays quiet (Calls.kt). */
+  callVoiceHandling?(): void;
+  /** "Say who's calling" (CallAnnounce.kt): on, the line with {name}, the line for no name, language. */
+  callerNameConfigure?(on: boolean, line: string, unknown: string, lang: string): void;
   /** Text selection menu: the app that sent the text can still take new text back. */
   processTextWaiting?(): boolean;
   /** Gives [text] back to that app (null: unchanged) and returns to it. */

@@ -20,12 +20,37 @@ six fill cases of our own wording in four languages are scored apart as "new fea
 | expect | 152–154/183                            | 151/183 (held 27/31) | 152/183 (held out 27/31)                        |
 | sheet  | 18/20                                  | 18/20                | 18/20                                           |
 
-The first try put the reading line in the plan pass's tool list (+35 characters) and two compound
-requests in the multi bench were then planned as one step; reading is now left out of plans
-(NOT_PLANNED), and the plan budget is main's. With only the tool's line read with the request, the
-sorter sent six of seven words about the reading to repeat, media, translate or an answer; the request
-now says a text is being read aloud (READING_STATE), as it says a card waits. Three of the new cases
+The first try also put the reading line in the plan pass's tool list (+35 characters); reading is now
+left out of plans (NOT_PLANNED), and the plan budget is main's. Its multi 42/53 was the runner, not
+that line: on the AMD EPYC 7763 runners multi reads 42/53 with the same two extra misses (s-bins,
+translate-text-it) on a branch whose sorter and plan prompts are main's (When am I free, 21 Dec);
+on the 9V45 and 9V74 runners every branch here reads 44/53. With only the tool's line read with the
+request, the sorter sent six of seven words about the reading to repeat, media, translate or an
+answer; the request now says a text is being read aloud (READING_STATE), as it says a card waits. Three of the new cases
 still go to repeat.
+
+## Say who's calling, 21 Dec 2026 (branch feat/caller-name)
+
+The caller's name is said from the incoming-call notification (CallAnnounce.kt), off by default
+(Settings > Connections), never while another call is on, in silent or do-not-disturb mode, or
+for a call Sidekick is itself answering. No prompt changes: the setting is one more name the
+app_setting argument step can fill. Five decide and four fill cases of our own wording in three
+languages are scored apart as "new features".
+
+| Bench  | main (0bdee5f), same night             | this branch (d300a01)                           |
+| ------ | -------------------------------------- | ----------------------------------------------- |
+| decide | 257/297 (tune 209/238, held out 48/59) | 257/297 (tune 208/238, held out 49/59); new 1/5 |
+| fill   | 527–529/599 (earlier runs on 21 Dec)   | 526/599 (509 first try); new 3/4                |
+| multi  | 44/53                                  | 44/53                                           |
+| expect | 152–154/183                            | 152/183 (held out 27/31)                        |
+| sheet  | 18/20                                  | 18/20                                           |
+
+A second try (45fcdba) named the announcement in the app_setting line and its gloss (+18
+characters): decide 257/297 again with the new cases still 1/5 (routine, phone_setting, care
+words), fill 524/599, expect 155/183 (held out 27/31), multi 44/53, sheet 18/20. It was reverted, so
+the branch is d300a01's tree. The sorter does not take a spoken request for the announcement as a
+Sidekick setting; the switch in Settings is the way to it for now. The decide latency gate failed
+on one runner type (45 % over its baseline); a separate fix for the gate is running.
 
 ## Blind fixes a, 14 Dec 2026 (branch fix/blind-a, PR 537)
 

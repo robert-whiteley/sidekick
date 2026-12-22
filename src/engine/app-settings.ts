@@ -8,6 +8,7 @@
  * - destructive: the delete confirmation sheet (delete-confirm.ts), DELETE typed to enable it.
  * Every change runs the same work the Settings screen does (permissions, listening, retention).
  */
+import { pushCallerName } from './caller-name';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { Platform } from 'react-native';
 
@@ -304,6 +305,10 @@ async function applySettings(d: SettingDef, next: SettingValue): Promise<string 
       break;
     case 'calendar':
       if (next) void syncNow('calendar').catch(() => {});
+      break;
+    case 'callerName':
+      pushCallerName();
+      if (next && !notificationAccessGranted()) openNotificationAccess();
       break;
     case 'notifications':
       setNotificationCapture(next === true);

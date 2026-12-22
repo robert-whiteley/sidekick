@@ -763,6 +763,23 @@ const NEW_FEATURES: [string, string, Record<string, unknown>?][] = [
   ['reading', 'Arrête la lecture', { do: 'stop' }],
   ['reading', 'Weiter vorlesen', { do: 'resume' }],
   ['reading', 'Repite esa parte otra vez', { do: 'again' }],
+  // Say who's calling: the setting by its id, on or off.
+  [
+    'app_setting',
+    'Announce the name of whoever rings me',
+    { setting: 'say_who_is_calling', value: /^(on|true|yes)$/i },
+  ],
+  [
+    'app_setting',
+    'Stop saying who is calling out loud',
+    { setting: 'say_who_is_calling', value: /^(off|false|no)$/i },
+  ],
+  [
+    'app_setting',
+    'Sag mir an, wer anruft, wenn das Handy klingelt',
+    { setting: 'say_who_is_calling' },
+  ],
+  ['app_setting', 'Quiero que digas en voz alta quién me llama', { setting: 'say_who_is_calling' }],
 ];
 
 type Item = {
