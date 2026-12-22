@@ -10,6 +10,7 @@
 # stock model's replies are kept in OUT/rp under each scenario's own content, so a rerun asks
 # only for prompts that are new or changed (calls whose prompt changed are asked again).
 #   PER_TEMPLATE  synth.py rows per template (40)      PER_TOOL  sorter rows per tool (18)
+#   BUDGET_TOKENS an epoch trimmed to this many tokens, in OUT/trim/ (trim_rows.py); unset: no trim
 #   TOKENIZER     a Hugging Face tokenizer folder: exact token counts for the length report
 #                 and for dropping replies cut off at their limit (STATS_PYTHON has transformers)
 set -euo pipefail
@@ -47,3 +48,7 @@ ${STATS_PYTHON:-python3} -I "$HERE/replay_rows.py" "$OUT/replay-in.jsonl" "$OUT/
   ${TOKENIZER:+--tokenizer "$TOKENIZER"} | tee "$OUT/replay-stats.txt"
 echo "== overlap check on what will be trained on"
 ${STATS_PYTHON:-python3} -I "$HERE/check_rows.py" . "$OUT" --eval "$OUT/eval.json" ${TOKENIZER:+--tokenizer "$TOKENIZER"} | tee "$OUT/check.txt"
+if [ -n "${BUDGET_TOKENS:-}" ]; then
+  echo "== an epoch within $BUDGET_TOKENS tokens"
+  ${STATS_PYTHON:-python3} -I "$HERE/trim_rows.py" "$OUT" --budget-tokens "$BUDGET_TOKENS" ${TOKENIZER:+--tokenizer "$TOKENIZER"} | tee "$OUT/trim.txt"
+fi

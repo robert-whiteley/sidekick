@@ -3,7 +3,8 @@
     python3 -I replay_rows.py SCENARIOS.jsonl BENCH_DIR OUT.jsonl [--tokenizer DIR]
 
 SCENARIOS.jsonl is scenarios.py's file after leak_guard.py; BENCH_DIR holds calls.json,
-replies.json and flows.json. Each output line: {"id", "system", "prompt", "target", "pass"}.
+replies.json and flows.json. Each output line: {"id", "system", "prompt", "target", "pass", "group"}; group says what the
+scenario was for (state, compound, care, plain, part: one part of a split request, or the flow).
 
 The stock reply is the target (the tuned model should keep doing what stock does), except where
 the scenario knows the right reply by construction:
@@ -83,6 +84,19 @@ def main():
     def count(k):
         stats[k] = stats.get(k, 0) + 1
 
+    STATE = ('previous', 'card', 'draftOpen', 'photo', 'file', 'heard', 'device', 'referents')
+    group = {'now': 'plain'}
+
+    def group_of(s):
+        """What a scenario is for: a state of the app, several things at once, care, a plain request, or its flow."""
+        if s['flow'] != 'decide':
+            return s['flow']
+        if any(s.get(k) for k in STATE):
+            return 'state'
+        if ',' in (s.get('label') or ''):
+            return 'compound'
+        return 'plain' if s.get('label') else 'care'
+
     def emit(item, upto=None, gold=None):
         """The item's calls in order, until [upto] (a call index, exclusive); gold: {call index: target}."""
         for k in sorted(by_item.get(item, [])):
@@ -94,7 +108,8 @@ def main():
                 reply = reply[0]
             name = pass_of(c['system'])
             if gold and k in gold:
-                rows.append({'id': key, 'system': c['system'], 'prompt': c['prompt'], 'target': gold[k], 'pass': name})
+                rows.append({'id': key, 'system': c['system'], 'prompt': c['prompt'], 'target': gold[k], 'pass': name,
+                             'group': 'part' if ':part' in item else group['now']})
                 count(f'{name} (known)')
                 continue
             if not reply or not reply.strip() or reply == CONTEXT_FULL:
@@ -103,7 +118,8 @@ def main():
             if cut_off(reply, c.get('max')):
                 count(f'dropped: {name} ran into its token limit')
                 continue
-            rows.append({'id': key, 'system': c['system'], 'prompt': c['prompt'], 'target': reply.strip(), 'pass': name})
+            rows.append({'id': key, 'system': c['system'], 'prompt': c['prompt'], 'target': reply.strip(), 'pass': name,
+                         'group': 'part' if ':part' in item else group['now']})
             count(name)
 
     def sorter_call(item, q):
@@ -118,6 +134,7 @@ def main():
     for line in open(o.scenarios, encoding='utf-8'):
         s = json.loads(line)
         item, flow = s['id'], flows.get(s['id']) or {}
+        group['now'] = group_of(s)
         label = (s.get('label') or '').replace('do:', '')
         if s['flow'] != 'decide' or not label:
             emit(item)

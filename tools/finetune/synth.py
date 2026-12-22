@@ -1662,7 +1662,7 @@ def gen_missed(r):
         ('No {app} alerts for {m} minutes please', {'do': 'snooze', 'from': app, 'minutes': m}),
         ('Hold {app} notifications for {hs}', {'do': 'snooze', 'from': app, 'minutes': hm}),
         ('Silence {app} for {hs}, leave the rest alone', {'do': 'snooze', 'from': app, 'minutes': hm}),
-        ('Snooze everything for {hs}', {'do': 'snooze', 'minutes': hm}),
+        ('Snooze all my notifications for {hs}', {'do': 'snooze', 'minutes': hm}),
         ('Clear the {app} notifications', {'do': 'clear', 'from': app}),
         ('What did I miss on {app}?', {'do': 'summary', 'from': app}),
     ])
@@ -2263,8 +2263,8 @@ FOODS = ['granola', 'peanut butter', 'oat milk', 'hummus', 'baby formula', 'soup
 
 
 def p_product(r):
-    return r.choice(['What are the ingredients in this {f}?', 'Does this {f} contain {al}?', 'Is there a recall on {b} {f}?',
-                     'Has {b} {f} been recalled?', 'Is this {f} gluten free according to the label?', 'How much sugar is in this {f}?',
+    return r.choice(['What ingredients does the label of this {f} list?', 'Does this {f} contain {al}?', 'Is there a recall on {b} {f}?',
+                     'Has {b} {f} been recalled?', 'Is this {f} gluten free according to the label?', 'How much sugar does the label on this {f} say it has?',
                      'What does the label on this {m} say?', 'What\'s the dose on this {m} box?', 'Can kids take this {m}? What does the packet say?',
                      'Is the {b} {f} I bought safe to eat, was there a recall?']).format(
         f=r.choice(FOODS), b=r.choice(BRANDS), al=r.choice(['nuts', 'sesame', 'milk', 'soy', 'egg']),
