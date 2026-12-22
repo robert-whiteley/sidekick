@@ -518,10 +518,15 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(names.indexOf('premise')).toBe(
       names.findIndex((n) => n.startsWith('other:You write web')) + 1,
     );
-    expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.web);
+    // Nothing can be reached here, so nothing is found: only then (or with no article titled by
+    // what the question names) one more pass asks whether it names a medicine or a food
+    // (lookup.ts titledFor). An ordinary web question, whose article is found, has no such pass.
+    const product = names.filter((n) => n.startsWith('other:You name the product'));
+    expect(product.length).toBeLessThanOrEqual(1);
+    expect(r.beforeFirst - product.length).toBeLessThanOrEqual(PASS_BUDGET.web);
     // 9 s before the premise check; it adds about 1 s beyond the network wait here (a check that
     // the answer is told to make against the sources: phone comparison, 21 Dec, T35).
-    expect(r.firstMs).toBeLessThanOrEqual(10000);
+    expect(r.firstMs).toBeLessThanOrEqual(10000 + 4000 * product.length);
   });
 });
 

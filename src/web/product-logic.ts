@@ -151,6 +151,24 @@ export const mayName = (question: string, lang: string): boolean =>
   lang !== 'de' &&
   /[\p{L}\p{N}][,;:'’"“)]*\s+["“(]*(?:\p{Ll}['’])?\p{Lu}[\p{L}\p{N}]/u.test(question);
 
+/**
+ * Whether one of [sources] is titled by something [question] names: a word written with a capital
+ * inside a sentence, or with none, any word but the short ones.
+ */
+export function titledFor(question: string, sources: { title: string }[]): boolean {
+  const inner = [
+    ...question.matchAll(
+      /[\p{L}\p{N}][,;:'’"“)]*\s+["“(]*(?:\p{Ll}['’])?(?=(\p{Lu}[\p{L}\p{N}]+))/gu,
+    ),
+  ].map((m) => m[1]);
+  const words = (inner.length ? inner : question.split(/\s+/).filter((w) => w.length > 3)).flatMap(
+    nameWords,
+  );
+  // Written without spaces, or in another script than the titles: nothing can be compared.
+  if (!words.length) return true;
+  return sources.some((s) => nameWords(s.title).some((t) => words.includes(t)));
+}
+
 /** The titles a name may be kept under: as written, and with each word capitalised. */
 export function titlesFor(name: string): string[] {
   const capital = name.toLowerCase().replace(/(^|\s)(\p{L})/gu, (_m, s, c) => s + c.toUpperCase());

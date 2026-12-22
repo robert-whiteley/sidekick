@@ -18,6 +18,7 @@ import {
   plainReply,
   sameName,
   shownSoFar,
+  titledFor,
   standsOnSources,
   translationFits,
   writesName,
@@ -167,6 +168,7 @@ const web = async (url: string): Promise<unknown> => {
   };
 };
 
+let sides = 0;
 const deps = (line: string, on = true): LookupDeps => ({
   enabled: () => on,
   searxUrl: () => '',
@@ -183,7 +185,10 @@ const deps = (line: string, on = true): LookupDeps => ({
   writeQuery: async () => ({ query: line }),
   now: () => new Date('2026-12-22T10:00:00'),
   read: web,
-  side: async (_p, system) => (system.startsWith('You translate') ? null : line),
+  side: async (_p, system) => {
+    sides++;
+    return system.startsWith('You translate') ? null : line;
+  },
   usLabels: () => false,
 });
 
@@ -192,9 +197,16 @@ const run = async (
   question: string,
   line: string,
   answer: string | ((prompt: string) => string),
-  o: { on?: boolean; product?: boolean; mayLookup?: boolean; onText?: (t: string) => void } = {},
+  o: {
+    on?: boolean;
+    general?: boolean;
+    product?: boolean;
+    mayLookup?: boolean;
+    onText?: (t: string) => void;
+  } = {},
 ) => {
   asked = [];
+  sides = 0;
   const prompts: string[] = [];
   const r = await answerWithLookup({
     question,
@@ -207,10 +219,10 @@ const run = async (
     },
     deps: deps(line, o.on ?? true),
     lookup: (o.product ?? true) && (o.on ?? true),
-    product: o.product ?? true,
+    product: (o.product ?? true) && !o.general,
     mayLookup: o.mayLookup,
   });
-  return { r, prompts };
+  return { r, prompts, sides };
 };
 
 describe('the two failures seen on a phone', () => {
@@ -241,6 +253,41 @@ describe('the two failures seen on a phone', () => {
       'Panadol: Paracetamol\n\nAn adult may take at most 4 grams in 24 hours [1].',
     );
   });
+});
+
+describe('a general lookup of a question about a product by name', () => {
+  const looked = (question: string, line: string) =>
+    run(question, line, (p) => `Said from ${/\[1\] ([^:(]+)/.exec(p)?.[1].trim()} [1].`, {
+      general: true,
+    });
+  test('a medicine is held to its own sources', async () => {
+    const { r } = await looked('side effects of Nurofen', 'MEDICINE: Nurofen');
+    expect(r.web.map((s) => s.title).sort()).toEqual(['Ibuprofen', 'Nurofen']);
+    const none = await looked('side effects of Vorblax', 'MEDICINE: Vorblax');
+    expect(none.r.web).toEqual([]);
+    expect(none.r.text).toMatch(/no source that is clearly about Vorblax/);
+  });
+  test('a food is never answered from articles that do not name it', async () => {
+    const { r } = await looked('allergens in Knusperli', 'FOOD: Knusperli');
+    expect(r.web).toEqual([]);
+    expect(r.text).toMatch(/read the label on the pack/);
+  });
+  test('anything else is looked up as before', async () => {
+    const { r, sides } = await looked('who sang The Great Gig in the Sky', 'OTHER');
+    expect(r.web).toHaveLength(2);
+    // Its article is found: nothing more is asked of the model.
+    expect(sides).toBe(0);
+  });
+});
+
+test('a source titled by what the question names', () => {
+  const t = (...titles: string[]) => titles.map((title) => ({ title }));
+  expect(titledFor('side effects of Nurofen', t('Pseudoephedrine', 'The Great Gig'))).toBe(false);
+  expect(titledFor('side effects of Nurofen', t('Nurofen'))).toBe(true);
+  expect(titledFor('nurofen side effects', t('Pseudoephedrine'))).toBe(false);
+  expect(titledFor('Who runs the bank HSBC in Hong Kong?', t('HSBC'))).toBe(true);
+  expect(titledFor('who won the world cup', t('2022 FIFA World Cup'))).toBe(true);
+  expect(titledFor('side effects of Nurofen', [])).toBe(false);
 });
 
 describe('a named medicine nobody asked to look up', () => {

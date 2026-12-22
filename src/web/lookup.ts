@@ -98,7 +98,16 @@ import {
   referenceUrls,
 } from './reference-logic';
 import { netCounts, onServerReachedAgain } from './reachability';
-import { mayName, PRODUCT_BUDGET_MS } from './product-logic';
+import {
+  mayName,
+  parseProductAsk,
+  PRODUCT_BUDGET_MS,
+  PRODUCT_MAX_TOKENS,
+  PRODUCT_SYSTEM,
+  productPrompt,
+  titledFor,
+  writesName,
+} from './product-logic';
 import {
   type CurrentHit,
   currentCandidates,
@@ -834,6 +843,8 @@ export async function askWithLookup<T extends Asked>(
      * memory, and wrong, when neither the sorter nor the model asked for the lookup.
      */
     helps?: boolean;
+    /** The product rule read the question already: about no one product. */
+    noProduct?: boolean;
     /** A question kept until back online: not sorted again, so it may be about no product. */
     requeued?: boolean;
     /**
@@ -858,6 +869,17 @@ export async function askWithLookup<T extends Asked>(
     product?: boolean;
   }
 > {
+  const asEarlier = typeof previous === 'string' ? { q: previous } : previous;
+  /** The product pass's line, asked once per question: ahead of the rule in a general lookup. */
+  let productLine: Promise<string | null> | undefined;
+  /** The product rule was asked already: it is about no one product. */
+  let noProduct = !!opts.noProduct;
+  const askProduct = (): Promise<string | null> =>
+    (productLine ??= deps.side
+      ? deps
+          .side(productPrompt(question, asEarlier), PRODUCT_SYSTEM, PRODUCT_MAX_TOKENS)
+          .catch(() => null)
+      : Promise.resolve(null));
   /** The product rule; null when the question is about no one product. */
   const byProduct = async (by: 'sorted' | 'unsure' | 'medicine' = 'unsure') => {
     const names = await deps.knownNames().catch(() => [] as string[]);
@@ -870,7 +892,12 @@ export async function askWithLookup<T extends Asked>(
         enabled: deps.enabled,
         online: deps.online,
         read: async (url, ms) => (read ? read(url, ms) : null),
-        side: async (p, s, n) => (deps.side ? deps.side(p, s, n).catch(() => null) : null),
+        side: async (p, s, n) =>
+          s === PRODUCT_SYSTEM
+            ? askProduct()
+            : deps.side
+              ? deps.side(p, s, n).catch(() => null)
+              : null,
         news: (query) =>
           deps.search(query, {
             searx: deps.searxUrl(),
@@ -890,6 +917,7 @@ export async function askWithLookup<T extends Asked>(
       by,
     );
     lastProduct = r ? deps.now().getTime() : lastProduct;
+    noProduct = !r;
     return r;
   };
   // A typed product code is read as before (reference-logic.ts productCodeIn): it names one record.
@@ -944,6 +972,7 @@ export async function askWithLookup<T extends Asked>(
     return askWithLookup(question, photo, build, ask, onText, deps, previous, onStatus, {
       ...opts,
       force: true,
+      noProduct,
     });
   }
   /** The reply that asked for a lookup (undone), kept for when there turns out to be none. */
@@ -991,6 +1020,8 @@ export async function askWithLookup<T extends Asked>(
   const follows = !!opts.follows;
   const codeAsked = !!opts.product && !!productCodeIn(question);
 
+  /** A general lookup that may still be about a product by name (titledFor). */
+  const mayBeProduct = byName && !noProduct && !wantNews && !!opts.force;
   let webQuery: string | undefined;
   /** A lookup was wanted but there was no internet (the question can wait for it). */
   let offline = false;
@@ -1087,6 +1118,22 @@ export async function askWithLookup<T extends Asked>(
   // after the new ones, in what room is left.
   const earlier = follows ? earlierSources(deps.now()) : [];
   let web = await lookup();
+  // The sorter took the question for a general lookup, and no article found is titled by anything
+  // it names: found for an ingredient, a mention in passing or another brand. Asked then, and
+  // only then, whether a medicine or a food is named.
+  if (mayBeProduct && deps.enabled() && !offline && !titledFor(question, web)) {
+    const line = await askProduct();
+    const named = line ? parseProductAsk(line, question, asEarlier) : null;
+    const plainly = !!named?.names.length && !named.doubtful;
+    // A food has an article like any other thing, so its general lookup stands on the sources
+    // that write its name; a medicine is always held to the rule.
+    const about = (s: WebSource) => named!.names.some((n) => writesName(`${s.title} ${s.text}`, n));
+    if (plainly && named.kind === 'food' && web.some(about)) web = web.filter(about);
+    else if (plainly && (named.kind === 'medicine' || named.kind === 'food')) {
+      const r = await byProduct('unsure');
+      if (r) return r;
+    }
+  }
   // Online lookup is off and the packs knew nothing: as if there were no lookup at all.
   if (!deps.enabled() && !web.length) {
     if (unsure) {
