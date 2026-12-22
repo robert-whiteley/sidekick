@@ -433,7 +433,7 @@ export async function searchWeb(
         currentHits,
         opts.question ?? '',
         query,
-        wiki.map((w) => w.title),
+        wiki,
         currentRoom(news.slice(0, MAX_SOURCES).reduce((n, s) => n + s.text.length, 0)),
         opts.now,
         get,
@@ -462,19 +462,28 @@ async function currentPage(
   hits: CurrentHit[],
   question: string,
   query: string,
-  found: string[],
+  wiki: WebSource[],
   room: number,
   now: Date,
   get: Getters,
 ): Promise<WebSource | null> {
-  let hit = currentCandidates(hits, query, now, found)[0];
-  if (!hit) return null;
-  const refine = wikimedia.left() > MIN_WIKI_READS + 1 ? refineSearchUrl(hit, query, now) : null;
-  if (refine) {
-    const more = parseCurrentSearch(await get.json(refine).catch(() => null), hit.lang);
-    hit = currentCandidates([...more, ...hits], query, now, found)[0] ?? hit;
-  }
-  if (wikimedia.left() < MIN_WIKI_READS) return null;
+  const found = wiki.map((w) => w.title);
+  // The encyclopedia's own hits for the words are candidates too ("2026–27 La Liga" is found by
+  // its name, and can be missing among forty pages ranked by any of the words).
+  const own = wiki.flatMap((w): CurrentHit[] => {
+    const t = wikipediaTitle(w.url);
+    return t ? [{ title: t.title, lang: t.lang, url: w.url }] : [];
+  });
+  const all = [...hits, ...own.filter((o) => hits.some((h) => h.lang === o.lang))];
+  // The nearest title, good enough or not: the one more search starts from its words.
+  const near = currentCandidates(all, query, now, found, 0)[0];
+  if (!near) return null;
+  const refine = wikimedia.left() > MIN_WIKI_READS + 1 ? refineSearchUrl(near, query, now) : null;
+  const more = refine
+    ? parseCurrentSearch(await get.json(refine).catch(() => null), near.lang)
+    : [];
+  const hit = currentCandidates([...more, ...all], query, now, found)[0];
+  if (!hit || wikimedia.left() < MIN_WIKI_READS) return null;
   const [history, page] = await Promise.all([
     get.json(historyUrl(hit.lang, hit.title)).catch(() => null),
     get.json(pageHtmlUrl(hit.lang, hit.title)).catch(() => null),
@@ -701,7 +710,9 @@ export async function readPages(
     found.filter((s) => s.record),
     ANSWER_SOURCE_CHARS - 400,
   );
-  const room = ANSWER_SOURCE_CHARS - records.reduce((n, s) => n + s.text.length, 0);
+  // A current page has room of its own: the pages read keep theirs.
+  const room =
+    ANSWER_SOURCE_CHARS - records.reduce((n, s) => n + (s.current ? 0 : s.text.length), 0);
   const rest = found.filter((s) => !s.record);
   let reads = 0;
   const pages: ReadPage[] = await Promise.all(

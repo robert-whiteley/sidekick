@@ -35,7 +35,7 @@ import {
   staleNews,
   tableLines,
 } from '@/web/current-logic';
-import type { WebSource } from '@/web/lookup-logic';
+import { ANSWER_SOURCE_CHARS, fitSources, type WebSource } from '@/web/lookup-logic';
 
 jest.mock('expo-network', () => ({ getNetworkStateAsync: jest.fn() }));
 jest.mock('@/memory/store', () => ({ listSpeakers: jest.fn(async () => []) }));
@@ -163,7 +163,7 @@ describe('the current page', () => {
       'intitle:2026 who OR took OR the OR glass OR cup',
       'intitle:2025 who OR took OR the OR glass OR cup',
     ]);
-    expect(urls[0].searchParams.get('srprop')).toBe('timestamp|redirecttitle');
+    expect(urls[0].searchParams.get('srprop')).toBe('timestamp|redirecttitle|size');
     // A year the words name is the only one searched.
     expect(
       currentSearchUrls('glass cup 2024 winner', 'en', NOW).map((u) =>
@@ -210,14 +210,65 @@ describe('the current page', () => {
       hit('Glass Cup'),
     ];
     const got = currentCandidates(hits, 'who leads the glass cup at the moment', NOW);
-    // The cup itself first; its qualifying (half its words are others) after; a club's season,
-    // a page with no year in its title and one that only shares "cup" with a paper one: never.
-    expect(got.map((h) => h.title)).toEqual([
-      '2026 Glass Cup',
-      '2026 Women’s Glass Cup',
-      '2026 Glass Cup qualifying rounds',
-    ]);
+    // The cup itself. Its qualifying and the women's cup hold a word that few of the titles
+    // have and the question does not: another thing. A club's season, a page with no year in
+    // its title and one that only shares "cup" with a paper one: never.
+    expect(got.map((h) => h.title)).toEqual(['2026 Glass Cup']);
     expect(currentCandidates([hit('2026 Paper Mill fire')], 'glass cup paper', NOW)).toEqual([]);
+    // With no least share: all that share a word the question is about, nearest first.
+    expect(
+      currentCandidates(hits, 'who leads the glass cup at the moment', NOW, [], 0).map(
+        (h) => h.title,
+      ),
+    ).toEqual(['2026 Glass Cup', '2026 Glass Cup qualifying rounds', '2026 Women’s Glass Cup']);
+  });
+
+  it('a word most of the titles hold says little, one that few hold says much', () => {
+    const seasons = ['Kestrels', 'Herons', 'Otters', 'Grebes', 'Terns'].map((c) =>
+      hit(`2026–27 ${c} season`),
+    );
+    const about = ['Glass League'];
+    // "season" is not in the question, but every such page has it: the league's season passes.
+    expect(
+      currentCandidates(
+        [...seasons, hit('2026–27 Glass League season'), hit('2026 Paper League draft')],
+        'who is top of the glass league',
+        NOW,
+        about,
+      ).map((h) => h.title),
+    ).toEqual(['2026–27 Glass League season']);
+    // The same words around another name, as near: the search's own order decides.
+    expect(
+      currentCandidates(
+        [...seasons, hit('2026–27 Glass One League season'), hit('2026 Glass E League season')],
+        'who won the glass 1 league',
+        NOW,
+        about,
+      ).map((h) => h.title),
+    ).toEqual(['2026–27 Glass One League season', '2026 Glass E League season']);
+    expect(
+      currentCandidates(
+        [...seasons, hit('2026 Glass E League season'), hit('2026–27 Glass One League season')],
+        'who won the glass 1 league',
+        NOW,
+        about,
+      )[0].title,
+    ).toBe('2026 Glass E League season');
+  });
+
+  it('short words count as they are, and a short word may be a name’s initials', () => {
+    const w = (q: string) => q.normalize('NFKD').replace(/\p{M}/gu, '').split(' ');
+    expect(nameMatch('2026 La Glass', w('la glass table')).share).toBe(1);
+    expect(nameMatch('Glass U 2026', w('la glass table')).share).toBe(0.5);
+    // Initials are read where the question writes capitals, never from a word like "in".
+    const senate = [hit('2026 United Glass Senate elections'), hit('2026 Paper Senate election')];
+    const got = currentCandidates(senate, 'how did the UG Senate elections go', NOW);
+    expect(got[0]).toMatchObject({ title: '2026 United Glass Senate elections', share: 1 });
+    expect(currentCandidates([hit('2026 Indy Nine cup')], 'who is in the cup', NOW)).toEqual([]);
+    expect(nameMatch('2026 Glass Finalissima', w('glass final')).share).toBe(0.5);
+    expect(nameMatch('Eleição glassiana de 2026', w('eleições glassianas')).share).toBeCloseTo(
+      2 / 3,
+    );
   });
 
   it('a title that shares one word must share one the question is about', () => {
@@ -240,24 +291,22 @@ describe('the current page', () => {
     ];
     expect(
       currentCandidates(hits, 'glass league table', NOW, ['Glass League']).map((h) => h.title),
-    ).toEqual([
-      '2026–27 Glass League',
-      '2025–26 Glass League',
-      'Glass League One',
-      '2026 Glass League draft',
+    ).toEqual(['2026–27 Glass League', '2025–26 Glass League', 'Glass League One']);
+  });
+
+  it('a page of a few lines (a list of pages of one name) is no candidate', () => {
+    const list = { ...hit('2026 Glass Cup'), size: 400 };
+    const series = { ...hit('2026 Glass Cup series'), size: 90_000 };
+    expect(currentCandidates([list, series], 'latest glass cup result', NOW)).toMatchObject([
+      series,
     ]);
   });
 
-  it('a title that ends in a year gone by is not current, unless that year was asked', () => {
-    const last = hit('2025 Glass Cup', '2026-12-15T00:00:00Z');
-    const spans = hit('2025–26 Glass League');
-    expect(currentCandidates([last, spans], 'glass cup league', NOW)).toMatchObject([spans]);
-    expect(currentCandidates([last], 'glass cup 2025', NOW)).toMatchObject([last]);
-    // In the first half of a year, last year's page still counts.
-    expect(currentCandidates([last], 'glass cup', new Date('2026-03-01T00:00:00Z'))).toMatchObject([
-      last,
-    ]);
-    expect(currentCandidates([last], 'glass cup', new Date('2027-03-01T00:00:00Z'))).toEqual([]);
+  it('a title that ends before last year is not current, unless that year was asked', () => {
+    const old = hit('2024 Glass Cup', '2026-12-15T00:00:00Z');
+    const last = hit('2025 Glass Cup');
+    expect(currentCandidates([old, last], 'glass cup', NOW)).toMatchObject([last]);
+    expect(currentCandidates([old], 'glass cup 2024', NOW)).toMatchObject([old]);
   });
 
   it('asks the page’s own Wikipedia for its edits with its opening, and for the page as shown', () => {
@@ -286,13 +335,11 @@ describe('the current page', () => {
     expect(u.searchParams.get('srsearch')).toBe('intitle:2026 intitle:glass intitle:cup');
     const [cup] = currentCandidates([hit('2026 Glass Cup')], 'who leads the glass cup', NOW);
     expect(refineSearchUrl(cup, 'who leads the glass cup', NOW)).toBeNull();
-    // A page that ends in last year (still current in spring): this year's is asked for.
-    const spring = new Date('2027-03-01T00:00:00Z');
-    const [last] = currentCandidates([hit('2026 Glass Cup')], 'who leads the glass cup', spring);
+    // A page that ends in last year: this year's page of that name is asked for.
+    const next = new Date('2027-03-01T00:00:00Z');
+    const [last] = currentCandidates([hit('2026 Glass Cup')], 'who leads the glass cup', next);
     expect(
-      new URL(refineSearchUrl(last, 'who leads the glass cup', spring)!).searchParams.get(
-        'srsearch',
-      ),
+      new URL(refineSearchUrl(last, 'who leads the glass cup', next)!).searchParams.get('srsearch'),
     ).toBe('intitle:2027 intitle:glass intitle:cup');
   });
 
@@ -581,6 +628,25 @@ describe('freshness', () => {
     expect(fresh).not.toContain('out of date');
     expect(freshnessNote([dated('2026-12-01')], NOW)).toContain(`2026-12-01, ${20} days ago`);
     expect(20).toBeGreaterThan(STALE_DAYS);
+  });
+});
+
+describe('the current page’s room is its own', () => {
+  it('takes none of the other sources’ room', () => {
+    const src = (text: string, current?: boolean): WebSource => ({
+      name: 'Wikipedia',
+      title: 't',
+      url: `https://en.wikipedia.org/wiki/${text.length}${current ? 'c' : ''}`,
+      text,
+      ...(current ? { current: true, record: true } : {}),
+    });
+    const got = fitSources([
+      src('p'.repeat(900), true),
+      src('a'.repeat(1000)),
+      src('b'.repeat(1000)),
+    ]);
+    // The ellipsis of a clipped text counts one more.
+    expect(got.map((s) => s.text.length)).toEqual([900, 1000, ANSWER_SOURCE_CHARS - 1000 + 1]);
   });
 });
 

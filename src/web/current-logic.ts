@@ -48,8 +48,19 @@ export const MAX_SECTIONS = 2;
 export const CURRENT_CANDIDATES = 40;
 /** Search words sent at most. */
 const SEARCH_WORDS = 12;
-/** A title (or a heading) matches when at least this share of its words are the question's. */
-export const TITLE_MATCH = 0.5;
+/** A heading names what the question asks when at least this share of its words are the question's. */
+const HEADING_MATCH = 0.5;
+/**
+ * How much of what a title's words say must be the question's for the page to be the current
+ * one (currentCandidates). A little under half: the league's name beside one word as rare among
+ * the titles found ("2025–26 Ashes series") is about even, and passes.
+ */
+export const TITLE_MATCH = 0.45;
+/**
+ * A page smaller than this (bytes of wikitext) is a list of pages of the same name or a stub,
+ * not an account of a season or an event.
+ */
+export const MIN_PAGE_BYTES = 3000;
 /** One line (a paragraph or a table row) quoted at most this long. */
 const LINE_CHARS = 400;
 
@@ -103,33 +114,74 @@ export function lastYear(text: string): number | null {
 const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
 /**
- * The words of a title, a heading or a question as compared: no years, no word of one or two
- * letters (articles and particles in most languages), numbers kept ("Formula 1", "Ligue 1").
+ * The words of a title, a heading or a question as searched and counted: no years, no word of
+ * one or two letters (articles and particles in most languages), numbers kept ("Ligue 1").
  */
 export function nameWords(text: string): string[] {
-  return fold(text.replace(YEAR_SPAN, ' '))
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length >= 3 || /^\p{N}+$/u.test(w));
+  return allWords(text).filter((w) => w.length >= 3 || /^\p{N}+$/u.test(w));
 }
 
-/** The same word, or one a form of the other ("Japan", "Japanese"; "election", "elections"). */
-const sameWord = (a: string, b: string) =>
-  a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+/** Every word of a name, the short ones too ("La Liga", "Formula E"), without the years. */
+const allWords = (text: string) =>
+  fold(text.replace(YEAR_SPAN, ' '))
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/** Letters an ending may differ by ("Japan", "Japanese"; "eleição", "eleições"). */
+const ENDING = 3;
+
+/**
+ * The same word, or two forms of one: they start alike (four letters or more) and differ only
+ * in a short ending. "Champions" and "championship", "final" and "finalissima" are not.
+ */
+function sameWord(a: string, b: string): boolean {
+  if (a === b) return true;
+  let n = 0;
+  while (n < a.length && n < b.length && a[n] === b[n]) n++;
+  return n >= 4 && a.length - n <= ENDING && b.length - n <= ENDING;
+}
+
+/**
+ * The name's words that the question holds: the same word or a form of it (a short word only
+ * as it is), and the run of words that one of the question's [initials] abbreviates ("US" for
+ * "United States", in any language's own initials).
+ */
+function matchedWords(own: string[], words: string[], initials: string[]): boolean[] {
+  const hit = own.map((w) =>
+    words.some((q) => (w.length < 3 || q.length < 3 ? w === q : sameWord(w, q))),
+  );
+  const firsts = own.map((w) => w[0]).join('');
+  for (const q of initials)
+    for (let at = firsts.indexOf(q); at >= 0; at = firsts.indexOf(q, at + 1))
+      for (let k = 0; k < q.length; k++) hit[at + k] = true;
+  return hit;
+}
+
+/** The question's words written as initials: two to five capital letters ("US", "NBA"). */
+const initialsOf = (text: string) =>
+  [...text.matchAll(/(?<![\p{L}\p{N}])\p{Lu}{2,5}(?![\p{L}\p{N}])/gu)].map((m) => fold(m[0]));
 
 /**
  * How much of [name] (a title or a heading) is made of the question's [words]: the share of its
- * words found among them, how many and which; [topic]: one of those is also among [about]. A
- * name with no words of its own (a bare year) is 0.
+ * words found among them (or abbreviated by one of the question's [initials]), each word counted
+ * by its [weight] (1 unless given); how many and which of its longer words (nameWords); [topic]:
+ * one of those is also among [about]. A name with no words of its own (a bare year) is 0.
  */
 export function nameMatch(
   name: string,
   words: string[],
   about: string[] = [],
+  weight: (word: string) => number = () => 1,
+  initials: string[] = [],
 ): { share: number; found: number; topic: boolean; matched: string[] } {
-  const own = nameWords(name);
-  const matched = own.filter((w) => words.some((q) => sameWord(w, q)));
+  const own = allWords(name);
+  const hit = matchedWords(own, words, initials);
+  const sum = (ws: string[]) => ws.reduce((n, w) => n + weight(w), 0);
+  const all = sum(own);
+  const counted = new Set(nameWords(name));
+  const matched = own.filter((w, i) => hit[i] && counted.has(w));
   return {
-    share: own.length ? matched.length / own.length : 0,
+    share: all > 0 ? sum(own.filter((_, i) => hit[i])) / all : 0,
     found: matched.length,
     topic: matched.some((w) => about.some((a) => sameWord(w, a))),
     matched,
@@ -166,7 +218,7 @@ const searchUrl = (lang: string, srsearch: string, limit: number) =>
     list: 'search',
     srsearch,
     srlimit: String(limit),
-    srprop: 'timestamp|redirecttitle',
+    srprop: 'timestamp|redirecttitle|size',
   }).toString()}`;
 
 /** Hits asked for by the second search. */
@@ -201,18 +253,13 @@ export type CurrentHit = {
   title: string;
   /** The redirect to it that matched the search ("2026 Formula 1 season"), when one did. */
   alias?: string;
+  /** The page's size in bytes, as the search gives it. */
+  size?: number;
   lang: string;
   url: string;
   /** When the page was last changed (ISO time). */
   edited?: string;
 };
-
-/**
- * The oldest year a current page's title may end in when the question names none: this year,
- * and in the first half of a year the one before too (last autumn's election, last year's cup).
- * A season that began last year ends in this one ("2025–26").
- */
-const oldestYear = (now: Date) => now.getUTCFullYear() - (now.getUTCMonth() < 6 ? 1 : 0);
 
 /** A hit whose title matches: the share of its words that are the question's, and which. */
 export type Candidate = CurrentHit & { share: number; matched: string[] };
@@ -233,54 +280,83 @@ export function parseCurrentSearch(json: unknown, lang: string): CurrentHit[] {
         url: pageUrl(lang, title),
         ...(str(h.redirecttitle) ? { alias: str(h.redirecttitle) } : {}),
         ...(str(h.timestamp) ? { edited: str(h.timestamp) } : {}),
+        ...(typeof h.size === 'number' ? { size: h.size } : {}),
       },
     ];
   });
 }
 
 /**
+ * How much a word of a title says, among the titles the searches gave ([names]): one that many
+ * of them hold ("season", "election", "in", "de": every such page has it) says little, one that
+ * few hold (the league's or the country's name) says much. Known from the hits alone, so in any
+ * language and with no list of words. Even over one or two names.
+ */
+function wordWeights(names: string[]): (word: string) => number {
+  const held = new Map<string, number>();
+  for (const name of names)
+    for (const w of new Set(allWords(name))) held.set(w, (held.get(w) ?? 0) + 1);
+  return (word) => Math.log(1 + names.length / (held.get(word) ?? 1));
+}
+
+/**
  * The current page's candidates among the hits of its searches, best first. A candidate's
  * title (or the redirect that matched) names a year and is made of the search words: at least
- * TITLE_MATCH of its words are theirs, so a page about something else that merely shares a word
- * ("2026–27 Arsenal F.C. season" for a league's question) is passed over. A title that shares
- * one word only must share a word the question is about, not one every such page has ("season"
- * in a club's season page for a question about another sport's season): a word in [found], the
- * titles the encyclopedia's own search gave for the same words. A title that ends in a year gone
- * by is not current (oldestYear), unless the words name that year. Best: the largest share (the
- * league's page before one of its rounds, its qualifying or another country's league), then the
- * newest year, then the most of the words, then the search's own order (the better known page).
+ * [least] (TITLE_MATCH) of what its words say (wordWeights) is theirs, so a page about something
+ * else that shares the common words ("2026 Gambian presidential election" for Chile's, a club's
+ * season for its league's, "Formula E" for "Formula 1") is passed over. A title that shares one
+ * word only must share a word the question is about: a word in [found], the titles the
+ * encyclopedia's own search gave for the same words. A page of a few lines (MIN_PAGE_BYTES: a
+ * list of pages of one name) is no candidate. A title that ends before last year is not
+ * current, unless the words name that year (this year's page of the same name is asked for by
+ * refineSearchUrl). Best: the largest share; of one name for two years the newer; then the most
+ * of the words, then the search's own order (the better known page: "Formula One" before
+ * "Formula E" for "Formula 1", which neither title spells).
  */
 export function currentCandidates(
   hits: CurrentHit[],
   query: string,
   now: Date,
   found: string[] = [],
+  least = TITLE_MATCH,
 ): Candidate[] {
-  const words = nameWords(query);
+  const words = [...new Set(allWords(query))];
   // The words the question is about, as far as the titles found for it say.
   const about = found.flatMap(nameWords);
   const asked = lastYear(query);
-  const oldest = oldestYear(now);
+  const oldest = now.getUTCFullYear() - 1;
   const seen = new Set<string>();
-  return hits
+  const fresh = hits.filter(
+    (h) => (h.size ?? MIN_PAGE_BYTES) >= MIN_PAGE_BYTES && !seen.has(h.url) && seen.add(h.url),
+  );
+  const initials = initialsOf(query);
+  const weight = wordWeights(fresh.flatMap((h) => [h.title, ...(h.alias ? [h.alias] : [])]));
+  return fresh
     .flatMap((hit, rank) => {
-      if (seen.has(hit.url)) return [];
-      seen.add(hit.url);
       const scored = [hit.title, ...(hit.alias ? [hit.alias] : [])]
-        .map((name) => ({ year: lastYear(name), ...nameMatch(name, words, about) }))
+        .map((name) => ({
+          year: lastYear(name),
+          words: allWords(name).join(' '),
+          ...nameMatch(name, words, about, weight, initials),
+        }))
         .filter(
           (m) =>
             m.year !== null &&
             (asked !== null || m.year >= oldest) &&
             (m.topic || m.found > 1) &&
-            m.share >= TITLE_MATCH,
+            m.share >= least &&
+            m.found > 0,
         )
         .sort((a, b) => b.share - a.share || b.found - a.found)[0];
       return scored ? [{ hit, rank, ...scored }] : [];
     })
     .sort(
       (a, b) =>
-        b.share - a.share || (b.year ?? 0) - (a.year ?? 0) || b.found - a.found || a.rank - b.rank,
+        b.share - a.share ||
+        // The same name for two years: the newer one.
+        (a.words === b.words ? (b.year ?? 0) - (a.year ?? 0) : 0) ||
+        b.found - a.found ||
+        a.rank - b.rank,
     )
     .map((c) => ({ ...c.hit, share: c.share, matched: c.matched }));
 }
@@ -420,7 +496,7 @@ export function pickSections(
   const words = nameWords(question);
   const named = sections
     .map((s, order) => ({ s, order, ...nameMatch(s.heading, words) }))
-    .filter((m) => m.found > 0 && m.share >= TITLE_MATCH)
+    .filter((m) => m.found > 0 && m.share >= HEADING_MATCH)
     .sort(
       (a, b) =>
         b.share - a.share ||

@@ -527,12 +527,17 @@ export function cleanCitations(text: string, sourceCount: number): string {
 
 /**
  * The sources within [budget] characters of text, in order: each is clipped to the room left,
- * and none is added once less than 120 characters are left.
+ * and none is added once less than 120 characters are left. A news question's current page has
+ * room of its own (current-logic.ts currentRoom) and takes none of the others'.
  */
 export function fitSources(sources: WebSource[], budget = ANSWER_SOURCE_CHARS): WebSource[] {
   const out: WebSource[] = [];
   let used = 0;
   for (const s of sources) {
+    if (s.current) {
+      out.push(s);
+      continue;
+    }
     const room = budget - used;
     if (room < 120) break;
     const text = clipText(s.text, room);
