@@ -12,7 +12,14 @@ import { consentModeNow } from '@/engine/region';
 import { getSettings } from '@/engine/settings';
 import { withScreenRecency } from './screen-memory-logic';
 import { guardWrite, mayGrowMemory } from '@/engine/storage-guard';
-import { isAgreement, isConsentQuestion, CONSENT_WINDOW_MS, lineFate } from './consent';
+import {
+  agreesNow,
+  CONSENT_LINE_CHARS,
+  isConsentQuestion,
+  lineFate,
+  type ConsentAsk,
+  type OwnerLine,
+} from './consent';
 import { EMBED_DIMS, getDb, vecParam } from './db';
 import { deleteActivity } from './activity';
 import { containsExact, likeOf, needlesOf } from './forget-scope-logic';
@@ -144,6 +151,34 @@ export async function syncOwnerVoice() {
 
 /** When the owner last asked for consent ("is it OK if I take notes?"). */
 let lastConsentAsk = 0;
+/** The owner's last short line heard in consent mode (consent.ts agreesNow). */
+let lastOwnerLine: OwnerLine | null = null;
+
+/** The longest a consent reading may hold the journal up; after it, nothing is kept (as before). */
+const CONSENT_READ_MS = 20_000;
+
+/**
+ * The model's one-letter reading of a consent question or its reply (consent.ts), in its own
+ * throwaway chat, after any answer being written. A pass that fails or is too slow gives no
+ * letter, which is no consent.
+ */
+const consentReader: ConsentAsk = async (prompt, system, maxTokens) => {
+  const { askLlmInBackground } = await import('@/engine/llm');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<string>((resolve) => {
+    timer = setTimeout(() => resolve(''), CONSENT_READ_MS);
+  });
+  try {
+    return await Promise.race([
+      askLlmInBackground(prompt, null, { system, maxTokens }).then((r) => r.text),
+      late,
+    ]);
+  } catch {
+    return '';
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+};
 
 /** A voice to match against: stored (with whether it agreed to notes) or unsaved (in memory). */
 type Known = Speaker & { consented: boolean };
@@ -269,20 +304,34 @@ async function hearVoice(
   at: number,
   opts: { trusted?: boolean; consentMode: boolean; text?: string; ownerHeard?: boolean },
 ): Promise<{ speaker: Known | null; owner: boolean; kept: boolean }> {
-  const fate = (isOwner: boolean, s: { consented: boolean } | null) =>
-    lineFate({
+  // Whether this line is a yes to the owner asking: read once, and only for a line it could
+  // change (another voice that has not agreed). Outside consent mode the patterns alone are read.
+  let agreed: Promise<boolean> | undefined;
+  const fate = async (isOwner: boolean, s: { consented: boolean } | null) => {
+    const open = !isOwner && !!s && !s.consented;
+    const agrees = open
+      ? await (agreed ??= agreesNow({
+          text: opts.text,
+          at,
+          askedAt: lastConsentAsk,
+          last: lastOwnerLine,
+          ask: opts.consentMode ? consentReader : null,
+        }))
+      : false;
+    return lineFate({
       consentMode: opts.consentMode,
       isOwner,
       hasVoice: !!s,
       consented: s?.consented ?? false,
-      agrees: !!opts.text && at - lastConsentAsk < CONSENT_WINDOW_MS && isAgreement(opts.text),
+      agrees,
     });
+  };
   if (!voice) {
     // No voiceprint: the owner's only if their voice isn't known yet (or push-to-talk, or the
     // barge-in check found it); never "You" on the line's claim alone.
     const ownerKnown = !!ownerCentroid(await speakers());
     const owner = ownerWithoutVoice(claimsOwner, !!opts.trusted, !!opts.ownerHeard, ownerKnown);
-    return { speaker: null, owner, kept: fate(owner, null).keep };
+    return { speaker: null, owner, kept: (await fate(owner, null)).keep };
   }
   const db = await getDb();
   const all = await voicesNow(at);
@@ -310,8 +359,8 @@ async function hearVoice(
     if (choice.owner) return { speaker: null, owner: true, kept: true };
     // Short unmatched clips that sound alike may add up to a new person.
     const found = voiceFromPending(voice, durationMs, pendingClips, all, at);
-    if (!found) return { speaker: null, owner: false, kept: fate(false, null).keep };
-    const f = fate(false, { consented: false });
+    if (!found) return { speaker: null, owner: false, kept: (await fate(false, null)).keep };
+    const f = await fate(false, { consented: false });
     const count = found.group.length + 1;
     const s: Known = f.keep
       ? await storeVoice(found.centroid, count, false, f.consentNow ? at : null)
@@ -326,7 +375,7 @@ async function hearVoice(
 
   if (choice.kind === 'join') {
     const s = choice.speaker as Known;
-    const f = fate(s.isOwner, s);
+    const f = await fate(s.isOwner, s);
     if (isUnsavedId(s.id)) {
       if (!f.keep) {
         unsaved.heard(s.id, at, choice.learn ? voice : undefined);
@@ -363,7 +412,7 @@ async function hearVoice(
     return { speaker: s, owner: s.isOwner, kept: f.keep };
   }
 
-  const f = fate(choice.owner, { consented: false });
+  const f = await fate(choice.owner, { consented: false });
   const s: Known = f.keep
     ? await storeVoice(voice, 1, choice.owner, f.consentNow ? at : null)
     : { ...unsaved.add(voice, 1, await newLabelNo(at), at), consented: false };
@@ -533,6 +582,10 @@ async function ingestJournalNow(): Promise<number> {
       const s = heard.speaker;
       const isOwner = heard.owner;
       if (isOwner && isConsentQuestion(e.text)) lastConsentAsk = e.at;
+      // The owner's last short line: read for a consent question in any language only when a
+      // line of another voice that would be dropped follows it (consent.ts agreesNow).
+      if (isOwner && consentMode && e.text && e.text.trim().length <= CONSENT_LINE_CHARS)
+        lastOwnerLine = { text: e.text, at: e.at };
       if (!heard.kept) {
         // Not kept: nor is their voice recording, nor their voiceprint (memory only).
         if (e.audioPath) SidekickNative.deleteFile(e.audioPath);

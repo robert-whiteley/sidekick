@@ -55,6 +55,7 @@ import {
   settingById,
   settingsNamedIn,
 } from './settings-registry';
+import { marksIn, pastDaysNamed, plainText } from '@/memory/moment-words';
 import { namesInEveryLanguage } from '@/i18n/names';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
@@ -93,7 +94,17 @@ export type ToolSpec = {
    * `reply`, only where nothing else in Sidekick does it either: the honest answer then, what
    * Sidekick can't do and where it is done (decide.ts).
    */
-  limits?: { cannot: string; reply?: string };
+  limits?: {
+    cannot: string;
+    reply?: string;
+    /**
+     * The one tool that does what this one cannot, when [cannot] names a single thing: the
+     * check's C then goes to it, with no second sort (a chart of numbers asked of the picture
+     * maker is the file tool's; sorted again it went to the calculator or to an answer in words,
+     * neutral bench, 22 Dec).
+     */
+    instead?: string;
+  };
   /**
    * The argument pass reads the request before the tool's line ([fillPrompt] as one message), so
    * nothing of it is kept ([fillAsk]). Set where the fill bench lost cases with the tool's line
@@ -237,6 +248,12 @@ export const LENS_TOOL: ToolSpec = {
 export const PICTURE_TOOL: ToolSpec = {
   name: 'make_picture',
   desc: 'draw a picture or invent a video or animation (not a chart or real footage)',
+  // A chart of numbers is the file tool's: the repair by the English word (decide-logic.ts
+  // chartIsFile) read English only. The check's C sorts the request again without this tool.
+  limits: {
+    cannot: 'draw a chart or graph of numbers (it invents a picture from a description)',
+    instead: 'save_as',
+  },
   kind: 'info',
   args: {
     kind: oneOf(['picture', 'video'], false, 'video for a video or animation'),
@@ -742,7 +759,13 @@ export const TOOLS: ToolSpec[] = [
     // Not for waking me or ringing at a clock time (that is alarm): a weekday "wake me up" became a PM reminder (h2h D06).
     desc: 'remind me of something with a notification at a time, or a to-do (if you are to do or tell me something then, that is routine)',
     // A question about when an alarm already set rings is not a new reminder (phone, 15 Dec).
-    limits: { cannot: 'say what is already set or when (my alarms, reminders, plans)' },
+    // A setting of the phone switched until a time is the phone's setting, in any language: the
+    // time words pull the sorter here, and the repair by English words (decide-logic.ts
+    // switchNotReminder) reads English only. The check's C sorts the request again without it.
+    limits: {
+      cannot:
+        'say what is already set or when (my alarms, reminders, plans), or switch a setting of the phone on or off until a time (it only reminds)',
+    },
     kind: 'action',
     args: {
       what: req('what to do'),
@@ -786,8 +809,10 @@ export const TOOLS: ToolSpec[] = [
     // when and what. What is already there (an alarm, a reminder, notifications) is snoozed or
     // cleared by its own tool: the check's C sorts the request again without this one.
     limits: {
+      // A setting of the phone switched once until a time, in any language, is the phone's
+      // setting (decide-logic.ts oneOffStateIsSetting reads English words only).
       cannot:
-        'snooze, clear or stop an alarm, a reminder or notifications that are already there (it only sets up instructions for later)',
+        'snooze, clear or stop an alarm, a reminder or notifications that are already there, or switch a setting of the phone once until a time or for a while (it only sets up instructions for later)',
     },
     kind: 'action',
     args: {
@@ -2803,6 +2828,49 @@ export function wantsModelRange(q: string, ruleRange: unknown): boolean {
   const s = norm(q).trim();
   if (FUTURE_ACTION.test(s)) return false;
   return PAST.test(` ${s} `) && TIME_HINT.test(` ${s} `);
+}
+
+/** The tools that read what was kept over a span of time (the span is theirs to use). */
+export const SPAN_TOOLS: ReadonlySet<string> = new Set(['recap', 'memory_search', 'location']);
+
+/**
+ * The span of a request already sorted to memory (a recap, a memory search, where I was, an
+ * answer from memory) that names one past day in any language, in words the platform's locale
+ * data knows (moment-words.ts: "letzten Samstag", "samedi dernier", "先週の土曜日"): that day,
+ * counted back by code. The rules read no span in such a request, the English words that send a
+ * span to the model found nothing, and "Was habe ich letzten Samstag gemacht" searched
+ * everything (docs/ENGLISH-ONLY-AUDIT.md M9). The model is not asked: asked for last Saturday's
+ * span on a Tuesday it wrote Monday's date five times of eight and none three times, and with
+ * the date beside the question none eight times (neutral bench, 22 Dec).
+ * Only for one day named and no number beside it: two days, a clock time, or a number ("two
+ * Saturdays ago" in digits, a date range) are left as they were. A weekday is the last one gone
+ * by, so a count in words ("vor zwei Wochen am Samstag") is read as the last one too: the
+ * label says the day, and the answer names it.
+ * Read only after the sorter, so a reminder or an event that names a day is untouched.
+ */
+export function pastDayRange(
+  q: string,
+  ruleRange: unknown,
+  memory: boolean,
+  now: Date,
+): { from: number; to: number; label: string } | null {
+  if (!memory || ruleRange || wantsModelRange(q, ruleRange)) return null;
+  const marks = marksIn(q);
+  const days = pastDaysNamed(q, now);
+  if (days.length !== 1 || marks.some((m) => m.kind === 'clock')) return null;
+  const named = marks.filter(
+    (m) => m.kind === 'weekday' || m.kind === 'date' || m.kind === 'relative',
+  );
+  if (named.length !== 1) return null;
+  const t = plainText(q);
+  // A number outside the day's own words: another reading, not made here.
+  if (/\p{Nd}/u.test(t.slice(0, named[0].a) + t.slice(named[0].b))) return null;
+  const from = days[0].day;
+  return {
+    from,
+    to: Math.min(from + 86_400_000, now.getTime()),
+    label: new Date(from).toDateString().slice(0, 10),
+  };
 }
 
 export function rangePrompt(question: string, now: Date): string {

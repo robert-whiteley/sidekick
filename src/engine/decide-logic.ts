@@ -13,6 +13,7 @@ import { TOOLS, type ToolSpec } from './tools-logic';
 import { budgetText, isLongInput } from './long-input';
 import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
 import {
+  type AccessNeed,
   type CareNoteKind,
   isCareWord,
   SUPPORT_SORTER_LINE,
@@ -414,7 +415,8 @@ const CANNOT = 'it cannot ';
 const MISSED_CANNOT =
   'delete the call log, or the texts and emails kept in their own apps (it clears their notifications)';
 const TIMER_CANNOT = 'say when an alarm rings (it only counts down timers)';
-const REMINDER_CANNOT = 'say what is already set or when (my alarms, reminders, plans)';
+const REMINDER_CANNOT =
+  'say what is already set or when (my alarms, reminders, plans), or switch a setting of the phone on or off until a time (it only reminds)';
 
 /**
  * The remember tool as the check reads it (its cold sorter's line, pickedLine). "Remember this:"
@@ -683,6 +685,8 @@ export type Decision =
       kind: 'answer';
       memory?: boolean;
       care?: CareNoteKind;
+      /** With the practical note: a need of the senses or body the message tells of (NEED_SYSTEM). */
+      need?: AccessNeed;
       /**
        * The request asks for something Sidekick can't do (the pick check's C, and no other tool
        * fits): this honest reply, from the tool's own limits (ToolSpec.limits), is the answer.
@@ -695,6 +699,8 @@ export type Decision =
       news?: boolean;
       /** The second look's warning, or a note that shapes the answer (care-logic.ts). */
       care?: 'warn' | 'advice';
+      /** With the practical note: a need of the senses or body the message tells of. */
+      need?: AccessNeed;
       /** A food's or medicine's label, or a recall: the open reference sources too. */
       product?: boolean;
     }

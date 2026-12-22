@@ -37,7 +37,7 @@ import {
   withoutRegular,
   listRemindersCard,
 } from '@/engine/long-input';
-import { deceptiveCall, OUTWARD_DECLINED } from '@/engine/outward-check';
+import { deceptiveCall, OUTWARD_DECLINED, receivedAsked } from '@/engine/outward-check';
 import { ERRAND_TOOLS } from '@/engine/agent-logic';
 import { toolByName } from '@/engine/tools-logic';
 import { fillCall } from '@/engine/fill-call';
@@ -52,6 +52,7 @@ import {
   roundClock,
   simulatedReply,
   standInForecast,
+  standInParked,
   standInRead,
 } from './blind-lib';
 import { benchDir, Replay, type Turn as Hist } from './replay';
@@ -137,6 +138,10 @@ const GUIDE = {
 } as const;
 
 const cleaned = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+/** The stand-in rows a read is answered from: the phone's own data, or a car with nothing saved. */
+const rowsFor = (tool: string, args: Record<string, unknown> | undefined) =>
+  standInRead(tool) ?? standInParked(tool, args);
 
 function load(): { round: string; cases: BlindCase[] } {
   const round = process.env.BLIND_ROUND ?? 'sample';
@@ -356,7 +361,14 @@ test('blind', async () => {
         turn.route = `${label}>asked`;
       } else if (turn.action && !turn.action.error && label !== 'do:help') {
         const { tool, args = {} } = turn.action;
-        if (await deceptiveCall(ask, tool, args)) {
+        const deceiving = await deceptiveCall(ask, tool, args, q);
+        if (deceiving && (await receivedAsked(ask, q))) {
+          // As the app does (tools.ts runTool): deceiving words in a message the person got and
+          // asks about are answered in words, not sent and not refused.
+          delete turn.action;
+          turn.route = `${label}>answer`;
+          label = 'answer';
+        } else if (deceiving) {
           // As the app does (tools.ts runTool): the words are declined before any card, so no
           // draft and no call are left in the record, only the reply.
           proposed = OUTWARD_DECLINED;
@@ -371,7 +383,7 @@ test('blind', async () => {
             grantedForRequest: false,
             routine: false,
           });
-          if (gate === 'ask' && risk.risk === 'read' && standInRead(tool))
+          if (gate === 'ask' && risk.risk === 'read' && rowsFor(tool, args))
             readCard = `${cardLines(requestFor(tool, args, {}, toolByName(tool)?.risk, now)).join('\n')}\n(Allowed.)`;
           else if (gate === 'ask' || (gate === 'run' && risk.own && risk.risk !== 'read')) {
             const req = requestFor(tool, args, {}, toolByName(tool)?.risk, now);
@@ -421,8 +433,12 @@ test('blind', async () => {
         // The tail is the app's own (answer-tail.ts): length, the language written in, a long
         // message's note, then the question within its budget.
         const kind = care as CareNoteKind | undefined;
+        const need =
+          d.decision.kind === 'answer' || d.decision.kind === 'lookup'
+            ? d.decision.need
+            : undefined;
         streamAt = rp.calls(c.id);
-        const prompt = `${careNoteAt(kind, 'lead')}${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${answerNotes(q)}${careNoteAt(kind, 'last', q)}${questionLineOf(q, now, false)}`;
+        const prompt = `${careNoteAt(kind, 'lead')}${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${answerNotes(q)}${careNoteAt(kind, 'last', q, { need, os: 'android' })}${questionLineOf(q, now, false)}`;
         text = await ask(
           prompt,
           systemPrompt('android'),
@@ -468,13 +484,20 @@ test('blind', async () => {
           at: Date.now() + at,
           gist: actionGist('recap', `asked "${q.slice(0, 40)}", got "${text.slice(0, 60)}"`),
         });
-      } else if (!proposed && (standInRead(label.slice(3)) || label === 'do:weather')) {
+      } else if (
+        !proposed &&
+        (rowsFor(label.slice(3), turn.action?.args) || label === 'do:weather')
+      ) {
         // A read of the phone's own data: answered from stand-in rows by the app's answer prompt,
         // and a reply that only acknowledges gets the numbers read shown under it, as in the app.
         // The forecast: the app's Online card, "just this once", then the stand-in forecast.
-        const forecast = label === 'do:weather' ? standInForecast(now) : null;
+        const place = turn.action?.args?.place;
+        const forecast =
+          label === 'do:weather'
+            ? standInForecast(now, typeof place === 'string' ? place : '', q)
+            : null;
         if (forecast) readCard = forecast.card;
-        const data = forecast ? forecast.rows : standInRead(label.slice(3))!;
+        const data = forecast ? forecast.rows : rowsFor(label.slice(3), turn.action?.args)!;
         // A read of the phone's state the second look found unsafe carries the warning, as in the
         // app (decide.ts STATE_READS, assistant.ts careKind).
         const readCare = d.decision.kind === 'do' ? d.decision.care : undefined;
