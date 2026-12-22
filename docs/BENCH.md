@@ -55,8 +55,22 @@ here is made up. Local probes ran the blind runner on the 2B model (CPU) with ma
   that such a feature is "step 1" did not change that, and the note's own list of needs came back
   as the answer to a request to rewrite a text (expect bench): the note is as it was.
 
-Model benches (decide, fill, multi, expect, sheet) against main are in the table that follows this
-section once run; until then the numbers are in the pull request.
+Model benches, CPU runners (run 50958616983 on e781804; the decide score job had not run when
+this was written, so decide is a local run of the same commit on a shared machine):
+
+| Bench  | main baseline                | this branch                                         |
+| ------ | ---------------------------- | --------------------------------------------------- |
+| decide | 258-259/297 (held out 48/59) | 258/297 (tune 210/238, held out 48/59), local       |
+| fill   | 527-529/599                  | 527/599 after the retry (523 first try)             |
+| multi  | 44-45/53                     | 46/53                                               |
+| expect | 152-154/183                  | 152/183 (held out 27/31), before the note went back |
+| sheet  | 18/20                        | 18/20                                               |
+
+Care words 52/56 with the twelve new made-up cases (`care4-*`: 11 of 12; a bare "would fifty of
+these be enough" went to the calculator); on the 44 before, one quiet case more is support and one
+difficulty went to translate by the sorter. One plain request ("who wrote this to me?", Spanish)
+went to support: the look said A and the crisis check answered "Unsure", which keeps it. Local
+decide timing: pass median 0.54 s, case median 1.49 s (no baseline for that processor).
 
 ## Care check in both directions, 21 Dec 2026 (branch fix/care-overtrigger)
 
