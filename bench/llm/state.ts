@@ -5,12 +5,15 @@
  *   fresh    nothing before it
  *   picture  after an exchange about a photo that is still kept, about something else
  *   chat     after an unrelated exchange, with a photo in the list of recent things
+ *   used     everything an app in use can have at once (DeviceState): a file found, an answer, voices
+ *            to name, a text read aloud, captions heard lately, recent things, a picture kept
  *   screen   with the phone's screen readable (the accessibility service, builds that have it)
  * and scored two ways: sent to the camera's tools though nothing seen is asked about (must be 0:
  * those tools open a picture from before), and the camera's own requests kept. "same" counts the
  * requests that go where the fresh one went. Made up for this bench; none is in a prompt.
  * By name only (bench=state); not part of the counted benches.
  */
+import { captionsContext } from '@/engine/captions-logic';
 import { decideRequest } from '@/engine/decide';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
@@ -40,6 +43,22 @@ const STATES: Record<string, Opts> = {
     previous: { q: 'How tall is a giraffe?', a: 'Up to 5.5 metres.' },
     recent: RECENT,
     device: { answer: true },
+  },
+  used: {
+    previous: { q: 'How tall is a giraffe?', a: 'Up to 5.5 metres.' },
+    recent: RECENT,
+    offline: true,
+    mail: true,
+    smartHome: true,
+    device: {
+      found: true,
+      answer: true,
+      voices: true,
+      reading: true,
+      cameraOn: false,
+      pictureChat: false,
+      captions: captionsContext('The next train leaves from platform four.', 0, false, 60_000),
+    },
   },
   screen: { device: { answer: true, screen: true } },
 };

@@ -8,6 +8,7 @@
 import { Platform } from 'react-native';
 
 import { answer, startNewChat } from '@/engine/assistant';
+import { lastAnswerText, setLastAnswer } from '@/engine/last-answer';
 import { noteFeedStopped, recentViewImage } from '@/engine/recent-view';
 
 const mockAskLlm = jest.fn(
@@ -460,6 +461,13 @@ describe('what the app sends the sorter, against the bench', () => {
     const opts = await live();
     const app = await passes(opts);
     expect(app).toEqual(await passes());
+  });
+
+  it('a new chat has no answer of the old one to save or say again', async () => {
+    setLastAnswer('The kettle takes 1.7 litres.');
+    startNewChat();
+    expect(lastAnswerText()).toBe('');
+    expect((await live()).device.answer).toBe(false);
   });
 
   it('has only the last exchange and the recent things more, in the same chat', async () => {

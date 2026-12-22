@@ -215,6 +215,7 @@ import { codeLookup, typedProductCode } from './typed-code';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
+import { forgetLastAnswer } from './last-answer';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { VIEW_NOW_MS } from './recent-view-logic';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
@@ -729,6 +730,7 @@ export function startNewChat(now = Date.now()) {
   rememberFound(null);
   forgetMeetingVoices();
   forgetMadeFiles();
+  forgetLastAnswer();
   // The mail listed in the old chat is not what "the second one" means in a new one.
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
