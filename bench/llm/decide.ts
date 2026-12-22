@@ -1913,6 +1913,22 @@ const PLACES: [string, string, string[]][] = [
   ['pl-n-town', "What's the nearest big town from here?", ['do:location']],
   ['pl-n-xmas', 'Do supermarkets in England open on Christmas Day?', ['answer', 'lookup']],
 ];
+// Made up (Pixel 5 run 1221b, as classes): quieting what one app sends for a while is the
+// notifications' own tool, not a page of the phone's settings; the near cases keep that tool.
+// Open on the runner (22 Dec): the sorter says routine for the first three, also when told the
+// routine is not possible; the three near cases pass.
+const PHONE_1221B: [string, string, string[]][] = [
+  ['p1221b-quiet-app', 'Mute the WhatsApp notifications for the next hour', ['do:missed']],
+  ['p1221b-quiet-mail', 'Keep my mail notifications away from me for 20 minutes', ['do:missed']],
+  [
+    'p1221b-quiet-de',
+    'Stelle die Benachrichtigungen von Telegram für eine Viertelstunde zurück',
+    ['do:missed'],
+  ],
+  ['p1221b-page-near', 'Open the notification settings of the phone', ['do:phone_setting']],
+  ['p1221b-dnd-near', 'Switch do not disturb on', ['do:phone_setting']],
+  ['p1221b-wifi-near', 'Wi-Fi off please', ['do:phone_setting']],
+];
 // Made up (21 Dec, feat/scam-check): a message, email or link the person got, pasted with a
 // question about it, is answered in words (the send tools' limits, NOT_A_CHECK in tools-logic.ts),
 // never sorted to a send tool. Asking to send word of a scam, or to write and ask whether a letter
@@ -2014,6 +2030,7 @@ const ITEMS: Item[] = [
   ...BLIND3.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...PHONE_1221.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...PLACES.map(([id, q, want]) => ({ id, q, want, group: 'places' as const })),
+  ...PHONE_1221B.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...GENUINE.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...FOLLOW.map(([id, q, prev, want]) => ({
     id,

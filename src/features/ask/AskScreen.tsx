@@ -831,6 +831,7 @@ export function AskScreen({
     text: string;
     leadWords?: number;
     lastVoiceAt?: number | null;
+    readyAt?: number | null;
   }>({
     startedAt: 0,
     firstWordAt: null,
@@ -860,6 +861,7 @@ export function AskScreen({
                 firstWordAt: null,
                 lastWordAt: null,
                 text: '',
+                readyAt: heardRef.current.readyAt ?? null,
               };
               SidekickNative.pttStart();
               pttOnRef.current = true;
@@ -869,6 +871,10 @@ export function AskScreen({
         // Real sound came in the watched stretch: the microphone is trusted from now on.
         if (openedMs >= ENTRY_SILENT_CHECK_MS && watch.levels.length >= ENTRY_SILENT_READINGS)
           watch.checked = true;
+        // Speech-to-text is let go after a quiet while and loads again with the listening: the
+        // give-up time counts from when it can hear (entry-listen-logic.ts).
+        if (heardRef.current.readyAt === null && SidekickNative.speechAsrReady?.() !== false)
+          heardRef.current = { ...heardRef.current, readyAt: Date.now() };
         const step = entryListenStep({ heard: heardRef.current, now: Date.now(), engaged: false });
         if (step === 'wait') return;
         console.log(`[listen] entry listening end: ${step}`);
@@ -1492,7 +1498,14 @@ export function AskScreen({
     entryListenRef.current = trigger === 'assist-entry';
     dictationRef.current = dictate ? startDictation(questionRef.current) : null;
     const seq = ++holdSeqRef.current;
-    heardRef.current = { startedAt: Date.now(), firstWordAt: null, lastWordAt: null, text: '' };
+    heardRef.current = {
+      startedAt: Date.now(),
+      firstWordAt: null,
+      lastWordAt: null,
+      text: '',
+      // An entry's listening: not ready until speech-to-text says it is in memory.
+      ...(trigger === 'assist-entry' ? { readyAt: null } : {}),
+    };
     setHolding(true);
     const hint = dictate
       ? free
@@ -3444,7 +3457,9 @@ export function AskScreen({
           );
           return;
         }
-        setScreen(grab);
+        // Sidekick's own screen was under the key: the question is asked alone.
+        if (grab.own) console.log('[entry] the screen is the app itself: not attached');
+        else setScreen(grab);
       }
       // Opened from outside, nobody pressed the mic: a tentative listening (see entryListenRef).
       // The microphone opens once the app is in front: opened while it was still coming forward,

@@ -293,6 +293,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   /** Stops processing mic audio (e.g. while Sidekick is speaking). */
   setMicPaused(paused: boolean): void;
   pttStart(): void;
+  /**
+   * Whether speech-to-text is in memory now (Android; it is let go after a quiet while and loads
+   * again with the next listening). Absent on the iPhone and older builds: taken as ready.
+   */
+  speechAsrReady?(): boolean;
   /** Android: voice chat. The mic stays open (echo cancelled); each line heard is a question, also over the voice. */
   /** Android: the short "listening" cue ('start' | 'stop' | 'turn'); a sound unless silent or Do Not Disturb (then a buzz). Returns what it did. */
   playListenCue?(kind: 'start' | 'stop' | 'turn', soundOn: boolean): string;
