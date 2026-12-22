@@ -67,12 +67,13 @@ notifications tool; on the phone the request seldom got there. All cases are mad
 | expect (held out)     | 151/183 (27)   | 155/183 (27)                  |
 | sheet                 | 18/20          | 18/20                         |
 
-The runner's processor moves more picks than this branch does. The sorter's prompt is byte for byte
-main's, yet with other processors 34 of 867 decide cases changed; with the same family on both sides
-5 of 842 did, and in an earlier pair 7 of 858. This branch's own losses are "What did I just hear?" and "What did they just
+The sorter's prompt is byte for byte main's, so a changed first pick is the runner's processor. On the
+same one (EPYC 7763, main 90673b78 against 6c52774, half the cases) 7 of 858 decide cases changed
+between right and wrong, 4 worse and 3 better. On different ones 34 of 867 (Xeon 8573C, EPYC 7763)
+and 5 of 842 (EPYC 9V45, Xeon 8573C). This branch's own losses are "What did I just hear?" and "What did they just
 say?" (now the notifications), "Where's my car?" (now advice), and in some runs a Spanish message
-about poor sight (a notifications summary in place of help). The decide latency gate fails on the
-EPYC 7763 for main too.
+about poor sight (a notifications summary in place of help). The decide latency gate fails for
+main too (EPYC 7763, Xeon 8573C).
 
 ## Blind round 14 Dec, eleventh pass, 22 Dec 2026 (branch fix/blind-round10)
 
