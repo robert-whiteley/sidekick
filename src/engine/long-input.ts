@@ -58,18 +58,24 @@ export const LIST_ITEM_CHARS = 45;
  * clauses than a list's items.
  */
 export function listItems(q: string): number {
-  const words = (p: string) => /\p{L}.*\p{L}/u.test(p);
+  // A part with a word on it: two letters, or one character of a script that writes a word in
+  // each ("卵", "米").
+  const words = (p: string) =>
+    /\p{L}.*\p{L}|[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/u.test(p);
   const lines = q.split(/\n+/).filter(words);
   if (lines.length > 1) return lines.length;
   const marked = q.split(/;|•|(?:^|\s)\d{1,2}[.)]\s/u).filter(words).length;
   const commas = q.split(/[,，、]/u).filter(words);
-  const short = commas.length && q.length / commas.length <= LIST_ITEM_CHARS;
+  // Lengths as letters (lengthAsLetters): a clause in a dense script is as long as its words
+  // would be, not as its few characters.
+  const length = lengthAsLetters(q);
+  const short = commas.length && length / commas.length <= LIST_ITEM_CHARS;
   // Short sentences, each an item ("Bins out Tuesday. Dentist Thursday 8:40. ..."): a list of
   // commitments typed as sentences was not read as one, and a reminder took one item with every
   // day and time jumbled into its time (blind round 14 Dec, f-013, open after #581). Only when
   // they are as short as a list's items: a story's sentences are longer.
   const sentences = q.split(/(?<=[.!?。！？])\s+/u).filter(words);
-  const terse = sentences.length && q.length / sentences.length <= LIST_ITEM_CHARS;
+  const terse = sentences.length && length / sentences.length <= LIST_ITEM_CHARS;
   return Math.max(marked, short ? commas.length : 0, terse ? sentences.length : 0);
 }
 
@@ -106,9 +112,10 @@ export const isListInput = (q: string): boolean =>
  * A long message: past LONG_INPUT_CHARS, or a list of LIST_ITEMS or more (blind round 14 Dec,
  * f-013, open after #543: a list of a dozen commitments, shorter than LONG_INPUT_CHARS, was
  * sorted as a request and one routine item became a to-do; as a long message it is read and the
- * easy-to-forget items are picked out).
+ * easy-to-forget items are picked out). The length is counted as letters (lengthAsLetters), so a
+ * pasted page in Japanese or Chinese, a third as many characters as its English, is long too.
  */
-export const isLongInput = (q: string) => q.length > LONG_INPUT_CHARS || isListInput(q);
+export const isLongInput = (q: string) => lengthAsLetters(q) > LONG_INPUT_CHARS || isListInput(q);
 
 /**
  * [q] cut to [max] characters: about two thirds from the start, the rest from the end, each cut

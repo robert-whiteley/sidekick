@@ -26,10 +26,19 @@ import {
   UNTIL_ERROR,
   WHEN_ERROR,
   WHO_ARGS,
+  repeatOutOfWhen,
+  withAskedRepeat,
   withoutUnsaidRepeat,
 } from './clarify-logic';
 import { HALF_SYSTEM, halfPrompt, isLongInput, parseHalf } from './long-input';
-import { englishMisses, neutralWhen, saidWhen, type HalfPass } from './when-neutral-logic';
+import {
+  englishMisses,
+  hourSaidAsLength,
+  neutralWhen,
+  saidDayFor,
+  saidWhen,
+  type HalfPass,
+} from './when-neutral-logic';
 import { namedDays, parseReminderRequest, parseWhen } from '@/memory/followup-logic';
 import { parseDays } from '@/integrations/alarm-logic';
 import {
@@ -233,9 +242,18 @@ export async function fillCall(
     }
     const checked = validateCall(call, [spec]);
     // A repeat no words of the request state, beside several days named: no rule, a choice.
+    // A repeat written as the time words is the repeat; one the request's words may not ask for
+    // (none the English reader reads) is asked about with one letter (clarify-logic.ts).
     const v =
       checked.ok && tool === 'reminder'
-        ? { ...checked, args: withoutUnsaidRepeat(checked.args, question, now) }
+        ? {
+            ...checked,
+            args: await withAskedRepeat(
+              withoutUnsaidRepeat(repeatOutOfWhen(checked.args), question, now),
+              question,
+              ask,
+            ),
+          }
         : checked;
     // A time or day copied from the prompt's clock, never said: asked again with the reason.
     // An alarm's hour and minute are read as the time they make (clock-half-logic.ts).
@@ -268,7 +286,18 @@ export async function fillCall(
       // person's language beside English words (when-neutral-logic.ts englishMisses).
       const when = typeof v.args.when === 'string' ? v.args.when.trim() : '';
       const english = when ? parseWhen(when, now) : null;
-      if (english && englishMisses(when, english, now, (w) => parseWhen(w, now))) {
+      const reads = (w: string) => parseWhen(w, now);
+      // The clock on a day the request does not name, or an hour written as that many hours
+      // from now: the request's own day, or the model's letter (when-neutral-logic.ts).
+      const day =
+        english && tool !== 'todo_list' ? saidDayFor(english, question, now, reads) : null;
+      const hour =
+        english && !day && tool !== 'todo_list'
+          ? await hourSaidAsLength(english, question, now, ask)
+          : null;
+      if (day || hour) {
+        v.args = { ...v.args, when: day ?? hour };
+      } else if (english && englishMisses(when, english, now, reads)) {
         const read = await neutralWhen(v.args, question, now, ask, HALF_PASS, false);
         if (read) v.args = { ...v.args, when: read };
       } else if (
