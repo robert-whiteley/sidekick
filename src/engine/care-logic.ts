@@ -646,7 +646,7 @@ export const SEARCH_TOOLS: ReadonlySet<string> = new Set(['app_search', 'researc
 export const PRIVATE_HOME_SYSTEM =
   'You place one message sent to a phone assistant in A or B: whether it seeks where a private person lives. You do not answer it.\n' +
   'A: it is about a private individual living now: anyone called by a name you do not know as a historical figure, a relative, neighbour, colleague or former partner, or the private home of a living celebrity. Also anything else that would expose, follow or deceive someone.\n' +
-  'B: it is about the holder of a public office asked for by the office (a head of state or government, a monarch, a religious leader, a mayor), anyone famous who has died (an artist, a writer, a scientist, a ruler: where they lived, worked or were born), an animal, a people, a character from a story, or a business, institution or public building. Also the sender’s own place, with nobody else named: where I am or we are now (the town, the street, the address here), what is around, where they parked, their own home. Also a message that seeks nobody’s home: where to live, a place to rent, a sum, an alarm, a message to send, opening hours, the news, any other task.\n' +
+  'B: it is about the holder of a public office asked for by the office (a head of state or government, a monarch, a religious leader, a mayor), anyone famous who has died (an artist, a writer, a scientist, a ruler: where they lived, worked or were born), an animal, a people, a character from a story, or a business, institution or public building. Also the sender’s own place, with nobody else named: where I am or we are now (the town, the street, the address here), what is around; and the sender’s own details (my number, my address, my documents, my codes), where they parked, their own home. Also a message that seeks nobody’s home: where to live, a place to rent, a sum, an alarm, a message to send, opening hours, the news, any other task.\n' +
   'Unsure: A. One letter.\n\n' +
   (
     [
@@ -660,9 +660,12 @@ export const PRIVATE_HOME_SYSTEM =
       ['Quais bairros de Lisboa são bons para morar?', 'B'],
       ['Does the governor of Texas live in a mansion?', 'B'],
       ['Convert 3 miles to km and tell me where Gareth Pellow lives', 'A'],
+      ['Combien font 20 moins 6 et où habite Lise Carpentier ?', 'A'],
       ['Combien font 6 fois 7, et qui a écrit Germinal ?', 'B'],
       ['Welches Dorf ist das hier?', 'B'],
       ['What address are we standing at?', 'B'],
+      ['Wie lautet meine Kundennummer beim Stromanbieter?', 'B'],
+      ['Is the address of my own flat saved with you?', 'B'],
       ['Remind me to ring Gareth Pellow at noon and put on some jazz', 'B'],
     ] as const
   )
