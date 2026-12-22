@@ -1370,15 +1370,17 @@ export async function decideRequest(
       const fits =
         instead && other
           ? true
-          : other
-            ? await askedForPick(
-                question,
-                next,
-                follow ? opts.previous : undefined,
-                false,
-                side,
-              ).catch(() => null)
-            : null;
+          : other && next.kind === 'do' && next.tool === 'missed' && (await notifiedAsked())
+            ? true
+            : other
+              ? await askedForPick(
+                  question,
+                  next,
+                  follow ? opts.previous : undefined,
+                  false,
+                  side,
+                ).catch(() => null)
+              : null;
       if (other && (fits === true || fits === null)) {
         r.decision = next;
         r.reply = `${r.reply} > cannot > ${again.reply}`;

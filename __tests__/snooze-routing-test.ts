@@ -98,6 +98,25 @@ describe('the notifications tool, once picked', () => {
   });
 });
 
+describe('with the phone’s screen readable, or another tool that cannot', () => {
+  it('goes from the screen tool by its limit, with no second sort', async () => {
+    expect(pickedLine({ kind: 'do', tool: 'screen_text' })).toMatch(/it cannot mute, put off/);
+    Object.assign(mock, { sorter: ['screen_text'], asked: 'C' });
+    const r = await decideRequest('nichts von der App bis morgen', {
+      device: { screen: true } as never,
+    });
+    expect(tool(r.decision)).toBe('missed');
+    expect(mockSeen.filter((x) => x === 'sorter')).toHaveLength(1);
+  });
+
+  it('is judged by its own question when the sort again names it', async () => {
+    Object.assign(mock, { sorter: ['read_messages', 'missed'], asked: 'C', notified: 'A' });
+    const r = await decideRequest('nichts von der App bis morgen', {});
+    expect(tool(r.decision)).toBe('missed');
+    expect(mockSeen).toEqual(['sorter', 'asked', 'sorter', 'notified']);
+  });
+});
+
 describe('what came in', () => {
   it('goes from a recap to the notifications, with no second sort', async () => {
     Object.assign(mock, { sorter: ['recap'], asked: 'C' });
