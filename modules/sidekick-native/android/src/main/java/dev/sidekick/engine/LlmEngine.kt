@@ -537,7 +537,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     // Pixel 5, and when it is read (at the start, or only for a question) is what a cold first
     // question's time depends on.
     val what = "${system?.length ?: 0} chars${if (turns.isEmpty()) "" else ", ${turns.size} turns"} (${keyTag(key)})"
-    var kv = kvFile(system, turns, if (side) KvPersist.Kind.SIDE else KvPersist.Kind.CHAT)
+    var kv = kvToRead(system, turns, if (side) KvPersist.Kind.SIDE else KvPersist.Kind.CHAT)
     val kvBefore = kv?.isFile == true
     val kvModified = kv?.lastModified() ?: 0L
     Log.i(TAG, "prefill start: $what")
@@ -550,7 +550,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
           val failed = kv ?: throw t
           // A saved memory that could not be used must not cost the prompt: read it in as before.
           Log.w(TAG, "saved prompt memory failed; reading the prompt in: $what", t)
-          failed.delete()
+          KvPersist.discard(failed)
           kv = null
           e.createConversation(conversationConfig(system, prefill = true, turns = turns))
         }
@@ -622,7 +622,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
    */
   private fun restoreAndAppend(e: Engine, want: KeptStart): Conversation? {
     if (!appendWorks || want.system == null) return null
-    val kv = kvFile(want.system, emptyList(), KvPersist.Kind.CHAT) ?: return null
+    val kv = kvToRead(want.system, emptyList(), KvPersist.Kind.CHAT) ?: return null
     val kvBefore = kv.isFile
     val kvModified = kv.lastModified()
     val what = "${want.system.length} chars, saved system + ${want.turns.size} turns (${keyTag(want.key)})"
@@ -646,7 +646,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
       if (t is LinkageError) appendWorks = false
       Log.w(TAG, "chat from its saved system prompt failed; reading it all in: $what", t)
       // A saved state that could not be used is not tried again.
-      if (made == null) runCatching { kv.delete() } else dispose(made, "restored chat")
+      if (made == null) runCatching { KvPersist.discard(kv) } else dispose(made, "restored chat")
       return null
     } finally {
       readingKey = null
@@ -659,7 +659,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
    * caller starts one as before.
    */
   private fun fromDisk(e: Engine, system: String): Conversation? {
-    val kv = kvFile(system, emptyList(), KvPersist.Kind.SIDE) ?: return null
+    val kv = kvToRead(system, emptyList(), KvPersist.Kind.SIDE) ?: return null
     val before = kv.isFile
     val modified = kv.lastModified()
     val what = "${system.length} chars, on disk (${keyTag(system)})"
@@ -674,7 +674,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
       }
     } catch (t: Throwable) {
       Log.w(TAG, "saved prompt memory failed; reading the prompt in: $what", t)
-      runCatching { kv.delete() }
+      runCatching { KvPersist.discard(kv) }
       null
     }
   }
@@ -728,6 +728,24 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
   fun hasSavedState(system: String): Boolean =
     runCatching { kvFile(system, emptyList(), KvPersist.Kind.SIDE)?.isFile == true }.getOrDefault(false)
 
+  /**
+   * [kvFile], its saved state checked against its note first: one that no longer matches is deleted,
+   * said in the log, and the prompt is read in again (KvPersist.check). Numbers only.
+   */
+  private fun kvToRead(system: String?, turns: List<ChatTurn>, kind: KvPersist.Kind): File? {
+    val f = kvFile(system, turns, kind) ?: return null
+    val start = System.nanoTime()
+    val said = runCatching { KvPersist.check(f) }.getOrDefault("mismatch")
+    if (said == "none") return f
+    if (said == "mismatch") KvPersist.discard(f)
+    Log.i(
+      TAG,
+      "saved prompt memory check: ${system?.length ?: 0} chars (${keyTag(system ?: "")}) $said" +
+        "${if (said == "mismatch") ", discarded and read again" else ""} in ${(System.nanoTime() - start) / 1_000_000} ms",
+    )
+    return f
+  }
+
   /** Marks the saved state of a kept prompt used now (no file: nothing to do). Never throws. */
   private fun touchSaved(system: String?, turns: List<ChatTurn>, side: Boolean) {
     runCatching { kvFile(system, turns, if (side) KvPersist.Kind.SIDE else KvPersist.Kind.CHAT)?.let { KvPersist.touch(it) } }
@@ -739,6 +757,8 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
    */
   private fun kvDone(file: File, what: String, ms: Long, saved: String) {
     runCatching {
+      // Written now, or loaded and never sealed (a file from an older build): sealed as it is.
+      if (file.isFile && (saved == "saved" || !KvPersist.note(file).isFile)) KvPersist.seal(file)
       KvPersist.touch(file)
       val gone = KvPersist.prune(file.parentFile ?: return, keep = file)
       Log.i(

@@ -1860,13 +1860,13 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
     'scr-kept-view',
     'Read me what is shown here',
     ['do:screen_text'],
-    { device: { screen: true, cameraOn: true, cameraLive: false } },
+    { device: { screen: true, pictureChat: true } },
   ],
   [
     'scr-cam-live',
     'What does the sign in front of me say?',
     ['do:look'],
-    { device: { screen: true, cameraOn: true, cameraLive: true } },
+    { device: { screen: true, cameraOn: true } },
   ],
   // A screenshot from the assist key, asked about: not edited or noted unless asked.
   ['shot-ask', 'What does this say?', ['do:screen_text'], { device: screen, photo: true }],

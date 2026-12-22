@@ -207,14 +207,14 @@ export type DeviceState = {
   voices?: boolean;
   /**
    * The live camera is on (live-camera.ts) or the Ask screen's camera preview is open
-   * (camera-preview.ts): said with the request.
+   * (camera-preview.ts), now: said with the request. Never for a picture only kept from it.
    */
   cameraOn?: boolean;
   /**
-   * The live camera or the preview is open now, not only a view kept from it (cameraOn counts
-   * that too). Defaults to cameraOn.
+   * The chat's last exchange was about a picture that is still kept: a reply to it that picks a
+   * camera tool is about that picture (look-gate-logic.ts asks nothing then).
    */
-  cameraLive?: boolean;
+  pictureChat?: boolean;
   /** With the live camera on: the line telling the text read from its newest view (viewLine, camera-view.ts), if any. */
   view?: string;
   /** What the captions screen heard lately (captionsContext), if anything. */

@@ -23,10 +23,12 @@ import {
   withoutUnsaidRepeat,
 } from './clarify-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
+import { statedDate } from '@/memory/stated-date';
 import { thingsToAdd } from '@/integrations/reminders-logic';
 import {
   namesSeveralDays,
   parseReminderRequest,
+  clockedDay,
   parseWhen,
   splitWhen,
   timeRuns,
@@ -2256,10 +2258,18 @@ function withSaidWhen(
   // taken out of the thing (blind round 14 Dec, f-024: a month told as background became the
   // reminder's, and the request's words stayed in the reminder's text).
   if (namesSeveralDays(question, at)) return withoutOwnWhen(args, at);
-  const { whenText } = splitWhen(question);
+  // A day with its clock time in one run of words, beside another day told in the sentence ("on
+  // Friday at 3pm to buy the tickets for 14 May"): that run is the reminder's time.
+  const clocked = clockedDay(question, at);
+  const whenText = clocked ?? splitWhen(question).whenText;
   const said = whenText ? parseWhen(whenText, at) : null;
   if (!said) return withoutOwnWhen(args, at);
   const written = str(args.when).trim();
+  // The request states a date that its time words, taken out of it, do not hold: the model's when
+  // stands, never the words without their date.
+  const date = clocked ? null : statedDate(question, at)?.day;
+  if (written && date && date.getTime() !== new Date(said.at).setHours(0, 0, 0, 0))
+    return withoutOwnWhen(args, at);
   if (!written) return withoutOwnWhen({ ...args, when: whenText }, at);
   const own = parseWhen(written, at);
   return withoutOwnWhen(

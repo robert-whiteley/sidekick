@@ -7,7 +7,8 @@ import { dateLocale, t, tx } from '@/i18n';
 import { captureForFollowups } from './capture-logic';
 import { askedPart } from './search-logic';
 import { nextOccurrence, onDayOf, parseRepeat, type Repeat } from './repeat-logic';
-import { dayOfMark, marksIn, namesMonth, plainText } from './moment-words';
+import { dayOfMark, halfFromPeriod, hourIn, marksIn, namesMonth, ownHalf, plainText } from './moment-words'; // prettier-ignore
+import { clockBeside, statedDate, weekdayDisagrees, withoutDate } from './stated-date';
 
 export type FollowupKind = 'todo' | 'event' | 'reminder';
 export type FollowupStatus = 'suggested' | 'approved' | 'done' | 'dismissed';
@@ -162,9 +163,6 @@ const NUMBERS: Record<string, number> = {
   nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, 'forty-five': 45,
 }; // prettier-ignore
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-const MONTHS = [
-  'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec',
-]; // prettier-ignore
 const PART_OF_DAY: Record<string, number> = {
   morning: 9, lunchtime: 12, lunch: 12, afternoon: 15, evening: 19, tonight: 20, night: 20,
 }; // prettier-ignore
@@ -180,11 +178,19 @@ function atDay(ref: Date, addDays: number): Date {
  * "at 5:30pm") relative to [ref]. A bare weekday or "next <weekday>" means its next occurrence
  * after today. An hour without am/pm from 1 to 6 is read as afternoon. Only a day → all-day,
  * at DEFAULT_HOUR. Only a time already past today → tomorrow. Returns null if no time is found.
+ * A calendar date said ("Friday 14 May", "Fri 14/05", "Friday the 14th") is the day, whatever
+ * weekday stands beside it (stated-date.ts); a date that does not exist is no time.
  */
 export function parseWhen(phrase: string, ref: Date): { at: number; allDay: boolean } | null {
   const w = readWhen(phrase, ref);
   return w && { at: w.at, allDay: w.allDay };
 }
+
+/**
+ * Whether the calendar date in [phrase] falls on another weekday than the one said with it
+ * ("Thursday 14 May" when 14 May is a Friday): the date is kept, and the card shows it in full.
+ */
+export const dayDisagrees = (phrase: string, ref: Date): boolean => weekdayDisagrees(phrase, ref);
 
 /** [parseWhen], and whether the day is a month named alone ("March": its first day stands in). */
 function readWhen(
@@ -217,7 +223,29 @@ function readWhen(
   if (/\b(day after tomorrow)\b/.test(s)) day = atDay(ref, 2);
   else if (/\b(tomorrow|tmrw)\b/.test(s)) day = atDay(ref, 1);
   else if (/\b(today|tonight|this (morning|afternoon|evening))\b/.test(s)) day = atDay(ref, 0);
-  else if (/\bnext week\b/.test(s))
+  const stated = day ? null : statedDate(phrase, ref);
+  if (stated) {
+    if (!stated.day) return null;
+    // The date's own number is no hour ("by 3 May", "May 14 in the evening").
+    const plain = plainText(phrase);
+    const others = ` ${withoutDate(plain, stated).replace(/[,.]/g, ' ').replace(/\s+/g, ' ')} `;
+    if (!timeOfDay(others)) {
+      const c = clockBeside(phrase, stated);
+      // A date in another language with a number nobody read ("a las 3"): not half of it.
+      if (c === 'unread' && !ENGLISH_DATE.test(plain)) return null;
+      if (c && c !== 'unread') {
+        const half =
+          ownHalf(c) ?? (c.hours && halfFromPeriod(c, c.hours)) ?? (c.h <= 6 ? 'pm' : 'am');
+        const at = new Date(stated.day).setHours(c.h === 12 && !c.half ? 12 : hourIn(c, half), c.m);
+        return { at, allDay: false, wholeMonth: false };
+      }
+    }
+    const r = withTime(stated.day, others, ref, false);
+    return r && { ...r, wholeMonth: false };
+  }
+  if (day) {
+    // Today or tomorrow, said: the day.
+  } else if (/\bnext week\b/.test(s))
     day = atDay(ref, (1 - ref.getDay() + 7) % 7 || 7); // Monday
   else if (/\b(this |at the )?weekend\b/.test(s))
     day = atDay(ref, ref.getDay() % 6 === 0 ? 0 : 6 - ref.getDay());
@@ -227,12 +255,15 @@ function readWhen(
     );
     if (wd >= 0) day = atDay(ref, (wd - ref.getDay() + 7) % 7 || 7);
   }
-  if (!day) day = calendarDate(s, ref);
   const wholeMonth = !day;
   if (!day) day = monthAlone(phrase, ref);
   const r = withTime(day, s, ref, false);
   return r && { ...r, wholeMonth: wholeMonth && r.allDay };
 }
+
+/** A date as the English time reader writes it: in digits, by an English month, or an ordinal. */
+const ENGLISH_DATE =
+  /\b\d{4}-\d|\d\/\d|\b\d{1,2}(?:st|nd|rd|th)\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?![a-z])|\b(?:january|february|march|april|june|july|august|sept(?:ember)?|october|november|december)\b/;
 
 const MONTH_FULL = [
   'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september',
@@ -266,32 +297,6 @@ function monthAlone(phrase: string, ref: Date): Date | null {
     return d;
   }
   return null;
-}
-
-function calendarDate(s: string, ref: Date): Date | null {
-  const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(s);
-  if (iso) return new Date(+iso[1], +iso[2] - 1, +iso[3]);
-  const mon = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
-  const ord = '(\\d{1,2})(?:st|nd|rd|th)?';
-  let m: RegExpExecArray | null;
-  let month = -1;
-  let date = 0;
-  let year: number | null = null;
-  if ((m = new RegExp(`\\b${ord} (?:of )?${mon}(?: (\\d{4}))?\\b`).exec(s))) {
-    [date, month, year] = [+m[1], MONTHS.indexOf(m[2]), m[3] ? +m[3] : null];
-  } else if ((m = new RegExp(`\\b${mon} (?:the )?${ord}(?: (\\d{4}))?\\b`).exec(s))) {
-    [month, date, year] = [MONTHS.indexOf(m[1]), +m[2], m[3] ? +m[3] : null];
-  } else if ((m = /\bthe (\d{1,2})(?:st|nd|rd|th)\b/.exec(s))) {
-    const d = +m[1];
-    const thisMonth = new Date(ref.getFullYear(), ref.getMonth(), d);
-    return thisMonth >= atDay(ref, 0)
-      ? thisMonth
-      : new Date(ref.getFullYear(), ref.getMonth() + 1, d);
-  }
-  if (month < 0 || date < 1 || date > 31) return null;
-  const d = new Date(year ?? ref.getFullYear(), month, date);
-  if (year == null && d < atDay(ref, 0)) d.setFullYear(d.getFullYear() + 1);
-  return d;
 }
 
 function withTime(
@@ -475,6 +480,19 @@ export function namedDays(text: string, ref: Date): { words: string; day: number
   return out;
 }
 
+/**
+ * The one run of [text] that names a day with its clock time, when another run names a day too;
+ * null when there is none, or more than one.
+ */
+export function clockedDay(text: string, ref: Date): string | null {
+  const runs = timeRuns(text)
+    .map(([a, b]) => text.slice(a, b).trim())
+    .filter((w) => statedDate(w, ref) || marksIn(w).some((m) => DAY_MARKS.has(m.kind)));
+  const clocked = runs.filter((w) => parseWhen(w, ref)?.allDay === false);
+  return runs.length > 1 && clocked.length === 1 ? clocked[0] : null;
+}
+const DAY_MARKS = new Set(['weekday', 'relative', 'date']);
+
 const startsWithDay = (phrase: string) =>
   DAY_NAMES.some((d) => phrase.trim().toLowerCase().startsWith(d.toLowerCase()));
 
@@ -628,7 +646,7 @@ export function formatDue(f: Pick<Followup, 'dueAt' | 'allDay'>, now: Date): str
         ? 'tomorrow'
         : diff === -1
           ? 'yesterday'
-          : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+          : untilDay(f.dueAt, now);
   if (f.allDay) return dayName;
   return `${dayName} ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
 }
@@ -681,6 +699,8 @@ export function formatDueShown(f: Pick<Followup, 'dueAt' | 'allDay'>, now: Date)
               weekday: 'short',
               day: 'numeric',
               month: 'short',
+              // Another year is said: "Fri 14 May" alone may be read as this year's.
+              ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' as const } : {}),
             });
   if (f.allDay) return dayName;
   return `${dayName} ${d.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}`;
@@ -746,10 +766,16 @@ export const TIME_WORDS = [
   /\b(the )?day after tomorrow\b/g,
   /\b(tomorrow|tmrw|today|tonight)( (morning|afternoon|evening|night))?\b/g,
   /\bthis (morning|afternoon|evening|weekend)\b/g,
+  // A weekday with its date in digits or an ordinal ("Friday the 14th", "Fri 14/05"), read as one.
+  /\b(on )?((sun|mon|tues|wednes|thurs|fri|satur)day|sun|mon|tues?|wed|thur?s?|fri|sat),? ((the )?\d{1,2}(st|nd|rd|th)|\d{1,2}\/\d{1,2}(\/\d{4})?|\d{4}-\d{2}-\d{2})\b(?! (of )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))/g,
   /\b(next|this|on) (week|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/g,
   /\b(on )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b/g,
-  /\b(on )?(the )?\d{1,2}(st|nd|rd|th)?( of)? (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*( \d{4})?\b/g,
-  /\b(on )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (the )?\d{1,2}(st|nd|rd|th)?( \d{4})?\b/g,
+  /\b(on )?\d{4}-\d{2}-\d{2}\b/g,
+  /\b(on )?\d{1,2}\/\d{1,2}\/\d{4}\b/g,
+  /\b(on|by|until) \d{1,2}\/\d{1,2}\b/g,
+  /\b(on|by|until) the \d{1,2}(st|nd|rd|th)(?= (at|by|around) |[,.!?]|$)/g,
+  /\b(on )?(the )?\d{1,2}(st|nd|rd|th)?( of)? (jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)(,? \d{4})?\b/g,
+  /\b(on )?(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?) (the )?\d{1,2}(st|nd|rd|th)?(,? \d{4})?\b(?!:)/g,
   /\b(at|by|around) (noon|midday|midnight|lunchtime|lunch)\b/g,
   /\b(at|by|around) (half|quarter) (past|to) (\d{1,2}|[a-z]+)\b/g,
   /\b(at|by|around) \d{1,2}([:h]\d{2})? ?(am|pm|a m|p m|o'?clock)?\b/g,
