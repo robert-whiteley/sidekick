@@ -868,7 +868,7 @@ async function toolOutcome(
     }
     case 'alarm': {
       // The hour as said and am or pm apart (clock-half-logic.ts), for a call not repaired first.
-      a = withAlarmHalf(a);
+      a = withAlarmHalf(a, now);
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
       const bad = !m || +m[1] > 23 || +m[2] > 59;
       const asksNext =

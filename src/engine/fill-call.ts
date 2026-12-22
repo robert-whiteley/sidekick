@@ -21,6 +21,13 @@ import {
 } from './clarify-logic';
 import { namedDays } from '@/memory/followup-logic';
 import { parseDays } from '@/integrations/alarm-logic';
+import {
+  alarmAtOdds,
+  CLOCK_AT_ODDS,
+  secondReadingAgrees,
+  withAlarmHalf,
+  withoutClock,
+} from './clock-half-logic';
 import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
@@ -142,10 +149,16 @@ export async function fillCall(
         ? { ...checked, args: withoutUnsaidRepeat(checked.args, question, now) }
         : checked;
     // A time or day copied from the prompt's clock, never said: asked again with the reason.
-    const copied = v.ok ? nowCopied(v.args, question, now, parseDays) : [];
+    // An alarm's hour and minute are read as the time they make (clock-half-logic.ts).
+    const copied = v.ok
+      ? nowCopied(tool === 'alarm' ? withAlarmHalf(v.args, now) : v.args, question, now, parseDays)
+      : [];
     if (copied.length) return { reply, error: NOW_COPIED_ERROR, args: v.ok ? v.args : call.args };
     const unread = v.ok ? unreadWhen(tool, v.args, question) : null;
     if (unread) return { reply, error: unread, args: v.ok ? v.args : call.args };
+    // An alarm's hour or minute that is none of the numbers the request says: asked once more.
+    if (v.ok && tool === 'alarm' && alarmAtOdds(v.args, question))
+      return { reply, error: CLOCK_AT_ODDS, args: v.args };
     // A reminder whose request names several days, filled with none of them: asked once more,
     // told which days the request names (clarify-logic.ts dayNotChosen).
     const day = v.ok && tool === 'reminder' ? dayNotChosen(v.args, question, now) : null;
@@ -156,9 +169,12 @@ export async function fillCall(
       if (!chosen) return { reply, error: day, args: v.args };
       return { reply, args: repairArgs(tool, question, { ...v.args, when: chosen }, now) };
     }
-    return v.ok
-      ? { reply, args: repairArgs(tool, question, v.args, ctx.now ?? new Date()) }
-      : { reply, error: v.error, args: call.args };
+    if (!v.ok) return { reply, error: v.error, args: call.args };
+    const fixed = repairArgs(tool, question, v.args, ctx.now ?? new Date());
+    // An alarm set said in words only is read once more; two readings that differ ask the time.
+    if (tool === 'alarm' && !(await secondReadingAgrees(v.args, fixed.time, question, ask)))
+      return { reply, args: withoutClock(fixed) };
+    return { reply, args: fixed };
   };
   let r = await tryOnce(asked.prompt, asked.system);
   // A subject that is only "it" with no exchange before it to say what: not asked again, the
@@ -168,11 +184,13 @@ export async function fillCall(
     return { offered: [tool], tool, args: r.args, ms: Date.now() - t0 };
   // A call the schema refuses (a made-up argument name, a value outside the list) is asked once
   // more with the reason, so the model corrects it. A message to the user is refused on purpose.
+  let twoReadings = false;
   if (r.error && r.error !== TO_USER) {
     const first = r.args;
     r = await tryOnce(
       fillRetryPrompt(question, ctx.now ?? new Date(), spec, r.error, ctx.previous, ctx.recent),
     );
+    twoReadings = r.error === CLOCK_AT_ODDS;
     // The retry may answer only the argument it was asked about: the first reply's others stay.
     if (r.error === 'unparsed' || r.none) {
       // nothing to merge
@@ -200,6 +218,9 @@ export async function fillCall(
       ? { reply: r.reply, args: repairArgs(tool, question, v.args, now) }
       : { ...r, args: keep };
   }
+  // An alarm's hour still at odds with the request's numbers after the retry: two readings that
+  // differ, so the time is asked for, never guessed (clock-half-logic.ts).
+  if (twoReadings && r.args) r = { reply: r.reply, args: withoutClock(r.args) };
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);
   // Still only a pointing word after the retry: the tool asks the user what is meant.

@@ -175,6 +175,9 @@ const llm = require('@/engine/llm') as typeof import('@/engine/llm');
 const lookupLogic = require('@/web/lookup-logic') as typeof import('@/web/lookup-logic');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const premiseLogic = require('@/engine/premise-logic') as typeof import('@/engine/premise-logic');
+const clockHalf =
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('@/engine/clock-half-logic') as typeof import('@/engine/clock-half-logic');
 
 // The phone's engine (LlmEngine.kt), as far as cost goes: up to MAX_BASES system prompts stay read
 // in (least recently used out); a pass reads its own prompt, plus its system prompt when that is
@@ -205,6 +208,7 @@ function label(c: Call): string {
   if (c.system === care.TOLD_SYSTEM) return 'told';
   if (c.system.startsWith(tl.ROUTER_SYSTEM)) return 'fill';
   if (c.system === premiseLogic.PREMISE_SYSTEM) return 'premise';
+  if (c.system === clockHalf.CLOCK_READ_SYSTEM) return 'clock read';
   if (!c.scratch) return 'answer';
   return `other:${c.system.slice(0, 30)}`;
 }
@@ -336,6 +340,8 @@ const model =
     if (system.startsWith(tl.ROUTER_SYSTEM)) return fill ?? '{}';
     // The premise check's reply is one short check and its answer.
     if (system === premiseLogic.PREMISE_SYSTEM) return 'Was there a World Cup in 2022? Yes.';
+    // An alarm said with no digits is read a second time: only the time.
+    if (system === clockHalf.CLOCK_READ_SYSTEM) return '7:00';
     return ANSWER;
   };
 
@@ -424,7 +430,15 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(cardSeen).toBe(true);
     // Taken back: no card waits, nothing was set, and the answer is in words after the look.
     expect(notices.all.some((n) => n.approval)).toBe(false);
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked', 'care', 'answer']);
+    // No digits in the request: the alarm's time is read a second time before its card.
+    expect(r.passes.map((p) => p.name)).toEqual([
+      'sorter',
+      'fill',
+      'clock read',
+      'asked',
+      'care',
+      'answer',
+    ]);
   });
 
   test('an alarm after an answer: its argument pass reads no exchange it does not reply to', async () => {

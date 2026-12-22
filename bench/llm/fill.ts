@@ -26,6 +26,12 @@ import { parseSandbox, wrapCode } from '@/engine/sandbox-logic';
 import { CASES } from '../answers/cases';
 import { DECIDE_CASES } from '../answers/decide-cases';
 import { frac, Replay } from './replay';
+import {
+  alarmAtOdds,
+  CLOCK_AT_ODDS,
+  secondReadingAgrees,
+  withoutClock,
+} from '@/engine/clock-half-logic';
 
 // Made-up contacts: how many match a name, as findContacts would say.
 const BENCH_CONTACTS = (n: string) =>
@@ -758,7 +764,7 @@ const CAN: [string, string][] = [
  * wording. Counted apart from the cases above (the "clock" figure), so the main count stays
  * comparable with main's.
  */
-const CLOCK: [string, Record<string, unknown>][] = [
+const CLOCK: [string, Record<string, unknown>, Date?][] = [
   ['Get me up at quarter to seven tomorrow', { time: '06:45' }],
   ['I need to be up by ten past six, set an alarm', { time: '06:10' }],
   ['Set an alarm for 9 tonight', { time: '21:00' }],
@@ -773,6 +779,29 @@ const CLOCK: [string, Record<string, unknown>][] = [
   ['Ustaw budzik na 7 rano', { time: '07:00' }],
   ['明日の朝6時に起こして', { time: '06:00' }],
   ['午後3時にアラームをセットして', { time: '15:00' }],
+  // Times in words and with no half said (follow-up, 22 Dec): a time with no half of the day is
+  // read as a clock reads it, whatever the hour now; asked in the early morning and at night too.
+  ['Set an alarm for 7:15', { time: '07:15' }],
+  ['Alarm at 5:30 please', { time: '05:30' }, new Date(2026, 11, 21, 4, 50)],
+  ['Get me up at 6', { time: '06:00' }, new Date(2026, 11, 21, 23, 30)],
+  ['Wake me at a quarter past five', { time: '05:15' }],
+  ['Set an alarm for twenty to eight tomorrow morning', { time: '07:40' }],
+  ['Ring at half past nine tonight', { time: '21:30' }],
+  ['Alarm in 45 minutes', { time: '17:05' }],
+  ['Set an alarm for noon', { time: '12:00' }],
+  ['Alarm at midnight for the bins', { time: '00:00' }],
+  ['Set an alarm for 1 in the afternoon', { time: '13:00' }],
+  ['Weck mich um Viertel nach sechs', { time: '06:15' }],
+  ['Stell einen Wecker für 22 Uhr', { time: '22:00' }],
+  ['Réveille-moi à six heures et demie', { time: '06:30' }],
+  ['Mets une alarme à 15h30', { time: '15:30' }],
+  ['Despiértame a las cinco y media', { time: '05:30' }],
+  ['Pon una alarma a las 7 de la tarde', { time: '19:00' }],
+  ['Zet een wekker om half acht morgenochtend', { time: '07:30' }],
+  ['Svegliami alle 6 e mezza domattina', { time: '06:30' }],
+  ['Ustaw budzik na wpół do siódmej rano', { time: '06:30' }],
+  ['夜9時半にアラームをかけて', { time: '21:30' }],
+  ['Acorda-me às sete e um quarto da manhã', { time: '07:15' }],
 ];
 const CLOCK_NOW = new Date(2026, 11, 21, 16, 20);
 
@@ -784,8 +813,9 @@ type Item = {
   previous?: Previous;
   /** The request only asks whether Sidekick can: the right reply is {"help":true}. */
   help?: boolean;
-  /** One of CLOCK: asked at CLOCK_NOW and counted apart. */
+  /** One of CLOCK: asked at CLOCK_NOW (or its own time) and counted apart. */
   clock?: boolean;
+  at?: Date;
 };
 
 function items(): Item[] {
@@ -810,9 +840,9 @@ function items(): Item[] {
       if (w.startsWith('do:')) add(`${c.id}:${w.slice(3)}`, c.q, w.slice(3));
   EXTRA.forEach(([t, q, want, previous], i) => add(`x${i}:${t}`, q, t, want, previous));
   CAN.forEach(([t, q], i) => add(`can${i}:${t}`, q, t, undefined, undefined, true));
-  CLOCK.forEach(([q, want], i) => {
+  CLOCK.forEach(([q, want, at], i) => {
     const spec = toolByName('alarm');
-    if (spec) out.push({ id: `clock${i}:alarm`, q, spec, want, clock: true });
+    if (spec) out.push({ id: `clock${i}:alarm`, q, spec, want, clock: true, at });
   });
   return out;
 }
@@ -829,10 +859,13 @@ test('fill', async () => {
     error: string;
     args?: unknown;
     reply: string;
+    /** The time was left out after two readings at odds: the alarm asks for it. */
+    asked?: boolean;
   }[] = [];
   for (const it of items()) {
     const ask = rp.ask(it.id);
-    const now = it.clock ? CLOCK_NOW : benchNow;
+    const now = it.at ?? (it.clock ? CLOCK_NOW : benchNow);
+    let secondDiffers = false;
     const tryOnce = async (p: string, system = ROUTER_SYSTEM) => {
       const reply = await ask(p, system, fillTokens(it.spec.name));
       const call = parseFillReply(reply, it.spec.name);
@@ -849,18 +882,30 @@ test('fill', async () => {
         if (split) call.args = split;
       }
       const v = validateCall(call, [it.spec]);
-      return v.ok
-        ? { reply, error: '', args: repairArgs(it.spec.name, it.q, v.args, now) }
-        : { reply, error: v.error, args: call.args };
+      // As fillTool does (fill-call.ts): an alarm's hour or minute that is none of the request's
+      // numbers is asked once more.
+      if (v.ok && it.spec.name === 'alarm' && alarmAtOdds(v.args, it.q))
+        return { reply, error: CLOCK_AT_ODDS, args: v.args };
+      if (!v.ok) return { reply, error: v.error, args: call.args };
+      const fixed = repairArgs(it.spec.name, it.q, v.args, now);
+      // As fillTool does: an alarm set said in words only is read once more, and two readings
+      // that differ leave the time out (the alarm asks for it).
+      if (it.spec.name === 'alarm' && !(await secondReadingAgrees(v.args, fixed.time, it.q, ask))) {
+        secondDiffers = true;
+        return { reply, error: '', args: withoutClock(fixed) };
+      }
+      return { reply, error: '', args: fixed };
     };
     // As the app asks it (fillAsk): the tool's part as the system prompt, the request's as the message.
     const asked = fillAsk(it.q, now, it.spec, it.previous);
     let r = await tryOnce(asked.prompt, asked.system);
     const first = r.error;
     const firstReply = first ? r.reply.trim().slice(0, 200) : undefined;
+    let twoReadings = false;
     if (r.error && r.error !== 'none' && r.error !== TO_USER && !it.help) {
       const firstArgs = (r as { args?: Record<string, unknown> }).args;
       r = await tryOnce(fillRetryPrompt(it.q, now, it.spec, r.error, it.previous));
+      twoReadings = r.error === CLOCK_AT_ODDS;
       // As fillTool does: the first reply's right arguments stay.
       if (firstArgs && r.error !== 'unparsed' && r.error !== 'none') {
         const merged = withFirstArgs(
@@ -874,15 +919,23 @@ test('fill', async () => {
           : { ...r, args: merged };
       }
     }
+    // As fillTool does: two readings at odds leave the time out, and the alarm asks for it.
+    let askedTime = secondDiffers && !!r.args && !('time' in (r.args as object));
+    if (twoReadings && r.args) {
+      r = { reply: r.reply, error: '', args: withoutClock(r.args as Record<string, unknown>) };
+      askedTime = true;
+    }
     // A valid call with another value than the request means (where_now for "the nearest
     // city"): wrong, and never told to the retry.
-    const off = r.error
-      ? undefined
-      : Object.entries(it.want ?? {}).find(([k, x]) => {
-          const v = (r.args as Record<string, unknown>)[k];
-          if (typeof x === 'function') return !(x as (v: unknown) => boolean)(v);
-          return x instanceof RegExp ? !x.test(String(v ?? '')) : v !== x;
-        });
+    // A clock case asked about is right: the person is asked, nothing is guessed.
+    const off =
+      r.error || (askedTime && it.clock)
+        ? undefined
+        : Object.entries(it.want ?? {}).find(([k, x]) => {
+            const v = (r.args as Record<string, unknown>)[k];
+            if (typeof x === 'function') return !(x as (v: unknown) => boolean)(v);
+            return x instanceof RegExp ? !x.test(String(v ?? '')) : v !== x;
+          });
     if (off)
       r = {
         ...r,
@@ -896,6 +949,7 @@ test('fill', async () => {
       error: r.error,
       args: r.args,
       reply: r.reply.trim().slice(0, 200),
+      asked: askedTime || undefined,
     });
   }
   const main = rows.filter((r) => !r.id.startsWith('clock'));
@@ -904,7 +958,8 @@ test('fill', async () => {
     line:
       `fill: ${frac(main.filter((r) => !r.error).length, main.length)} right after the retry, ` +
       `${main.filter((r) => !r.first).length} on the first try; ` +
-      `clock times ${frac(clock.filter((r) => !r.error).length, clock.length)}`,
+      `clock times ${frac(clock.filter((r) => !r.error).length, clock.length)} ` +
+      `(asked about ${clock.filter((r) => !r.error && r.asked).length})`,
     result: { wrong: rows.filter((r) => r.error), rows },
   }));
 });
