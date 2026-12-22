@@ -847,15 +847,49 @@ export function sectionExcerpt(blocks: Block[], terms: string[], room: number): 
 }
 
 /**
+ * The opening's sentences that fit in [room], in their order: the first (what the page is),
+ * the one that best matches the question, then the others from the start. Whole sentences, so
+ * no name is cut in two (an answer copied "José…" from a clipped one); only a first sentence
+ * longer than the room is clipped. Sentences end at the marks most scripts share.
+ */
+export function openingExcerpt(lead: string, terms: string[], room: number): string {
+  const lines = lead
+    .split(/\n+/)
+    .flatMap((p) => p.split(/(?<=[.!?])\s+(?=\p{Lu}|\p{N})|(?<=[。！？])/u))
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (!lines.length || room < 40) return '';
+  if (lines[0].length > room) return clipText(lines[0], room);
+  const picked = new Set<number>([0]);
+  let used = lines[0].length;
+  const take = (i: number) => {
+    if (picked.has(i) || used + lines[i].length + 1 > room) return;
+    picked.add(i);
+    used += lines[i].length + 1;
+  };
+  const best = terms.length
+    ? lines
+        .map((l, i) => ({ i, s: passageScore(l, terms) }))
+        .sort((x, y) => y.s - x.s || x.i - y.i)[0]
+    : undefined;
+  if (best && best.s > 0.5) take(best.i);
+  for (let i = 1; i < lines.length && used < room - 60; i++) take(i);
+  return [...picked]
+    .sort((x, y) => x - y)
+    .map((i) => lines[i])
+    .join(' ');
+}
+
+/**
  * What the current page says now, within [room]: its opening, then the sections picked (each
  * under its heading; [parts]: a section with its HTML, in pickSections' order); and the time
  * of the newest edit among the sections quoted (the page's last edit when none is dated). Null
  * when nothing readable is left.
  *
- * The opening's share: with a section the question names (a league's table), its first lines
- * only, to say what the page is about. With sections that were merely edited lately, up to half
- * the room: the opening of an event's or an election's page says how it ended, and the section
- * edited last may be about anything. With no section, all of it.
+ * The opening's share (openingExcerpt): with a section the question names (a league's table),
+ * its first sentence or two, to say what the page is about. With sections that were merely
+ * edited lately, up to half the room: the opening of an event's or an election's page says how
+ * it ended, and the section edited last may be about anything. With no section, all of it.
  */
 export function currentExcerpt(
   lead: string,
@@ -866,26 +900,13 @@ export function currentExcerpt(
 ): { text: string; at?: string } | null {
   const terms = termsOf(question);
   const named = parts.some((p) => p.named);
-  const [first, ...more] = lead
-    .split(/\n+/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  const opening = clipText(
-    first ?? '',
-    named ? Math.min(LEAD_CHARS, Math.floor(room / 4)) : Math.floor(room / (parts.length ? 4 : 2)),
+  const opening = openingExcerpt(
+    lead,
+    terms,
+    named ? Math.min(LEAD_CHARS, Math.floor(room / 4)) : parts.length ? Math.floor(room / 2) : room,
   );
-  // Of the opening's other paragraphs what fits, as of a section: the last and the best match.
-  const restRoom = named ? 0 : (parts.length ? Math.floor(room / 2) : room) - opening.length - 1;
-  const rest =
-    restRoom >= 80
-      ? sectionExcerpt(
-          more.map((text): Block => ({ kind: 'text', text })),
-          terms,
-          restRoom,
-        )
-      : '';
   const quoted: string[] = [];
-  let used = opening.length + (rest ? rest.length + 1 : 0);
+  let used = opening.length;
   let at: string | undefined;
   for (const p of parts) {
     // The first section takes the room it needs; the next what is left, if that is worth it.
@@ -897,7 +918,7 @@ export function currentExcerpt(
     used += p.heading.length + 5 + body.length;
     if (p.at && (!at || p.at > at)) at = p.at;
   }
-  const text = [opening, rest, ...quoted].filter(Boolean).join('\n');
+  const text = [opening, ...quoted].filter(Boolean).join('\n');
   if (!text) return null;
   return { text, at: at ?? edits[0]?.at };
 }

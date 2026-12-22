@@ -19,6 +19,7 @@ import {
   historyUrl,
   htmlBlocks,
   htmlSections,
+  openingExcerpt,
   lastYear,
   nameMatch,
   nameWords,
@@ -648,6 +649,23 @@ describe('the opening’s share of the excerpt', () => {
     const got = currentExcerpt(lead, [prize], [], 'who won the glass cup final', 400)!.text;
     expect(got).toContain('The Kestrels won it by a length');
     expect(got).toContain('## Prize money');
+  });
+
+  it('quotes whole sentences: the first, the best match, then the others from the start', () => {
+    const text =
+      'The 2026 Glass Cup final was the last race. It was rowed on the long lake in front of four ' +
+      'thousand people who had come from far. The candidate of the Lake Party, José Antonio ' +
+      'Kestrel, won it by a length.\nA storm delayed the start.';
+    const got = openingExcerpt(text, ['won', 'length'], 180);
+    // The long middle sentence does not fit; no name is cut in two.
+    expect(got).toBe(
+      'The 2026 Glass Cup final was the last race. The candidate of the Lake Party, José Antonio ' +
+        'Kestrel, won it by a length. A storm delayed the start.',
+    );
+    expect(openingExcerpt('今年の決勝。カワセミが勝った。', [], 200)).toBe(
+      '今年の決勝。 カワセミが勝った。',
+    );
+    expect(openingExcerpt('', ['won'], 200)).toBe('');
   });
 
   it('with a section the question names: the opening’s first lines only', () => {
