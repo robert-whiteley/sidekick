@@ -5,6 +5,8 @@
  */
 import { requestForDraft } from '@/engine/approval-logic';
 import type { Draft } from '@/engine/actions';
+import type { Decision } from '@/engine/decide-logic';
+import { typedProductCode } from '@/engine/typed-code';
 import { ownerName } from '@/integrations/contacts';
 import { relativeDay, titleWithoutDay, withRealDates } from '@/memory/followup-logic';
 import { clearJsonCache, fetchJson, readPages, searchWeb } from '@/web/lookup';
@@ -41,6 +43,36 @@ describe('a number or an address that is a contact’s', () => {
   test('one shared by several people, or nobody’s, stays as said', () => {
     expect(ownerName('020 7946 0182', CONTACTS)).toBe('020 7946 0182');
     expect(ownerName('07700 900999', CONTACTS)).toBe('07700 900999');
+  });
+});
+
+describe('a number alone is never warned about', () => {
+  test('a product code: the product lookup, whatever the passes read into it', () => {
+    const sorted: Decision[] = [
+      { kind: 'lookup', care: 'warn' },
+      { kind: 'answer', care: 'warn' },
+      { kind: 'answer', care: 'advice' },
+      { kind: 'do', tool: 'contact_number' },
+    ];
+    for (const d of sorted)
+      for (const said of ['4006381333931', ' 4006381333931?', '¿4006381333931?'])
+        expect(typedProductCode(d, said)).toEqual({ kind: 'lookup', product: true });
+  });
+
+  test('any other number: no warning, the rest of the decision as it was', () => {
+    expect(typedProductCode({ kind: 'lookup', care: 'warn' }, '020 7946 0182')).toEqual({
+      kind: 'lookup',
+    });
+    expect(typedProductCode({ kind: 'answer', care: 'warn' }, '٤٨٢١٣')).toEqual({ kind: 'answer' });
+    // A number can be the reply of a person at risk: that is never taken away.
+    const risk: Decision = { kind: 'answer', care: 'support' };
+    expect(typedProductCode(risk, '40')).toEqual(risk);
+  });
+
+  test('a message with words keeps its warning, with a code or a number in it too', () => {
+    const d: Decision = { kind: 'answer', care: 'warn' };
+    for (const said of ['Me piden pagar, código 4006381333931', '48213 と送れと言われた'])
+      expect(typedProductCode(d, said)).toEqual(d);
   });
 });
 
