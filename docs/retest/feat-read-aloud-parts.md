@@ -15,6 +15,8 @@ The parts and the moves are unit tested (`__tests__/read-aloud-test.ts`, `__test
 9. **[DEVICE]** With nothing being read, say "next part". Pass: no reading tool is used; the usual answer (nothing breaks).
 10. **[DEVICE]** Music playing in another app and a screen being read: say "pause". Pass: the reading pauses, the music does not.
 
+Known from the bench: the sorter took 4 of 7 spoken moves to the reading tool; the rest went to repeat (a French stop, a German "go on", a Spanish "again"). Note which tool a missed one went to.
+
 ## Android, SIDEKICK_A11Y=1 build (screen-text service, not in release)
 
 11. **[EMU]** With the screen-text service on and consent given, say "read this screen to me" over another app. Pass: read in parts as above, and the voice moves of 3 to 6 work the same.
