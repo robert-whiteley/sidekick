@@ -964,7 +964,7 @@ export const REFERENTS_NOTE =
  * 5, 15 Dec).
  */
 export const PRODUCT_LINE =
-  'product: anything about a medicine or packaged food by name: what is in it, side effects, how much or how often, who may take or eat it, mixing it, a recall. Never advice or answer.\n';
+  'product: any question or advice on a medicine or packaged food by name: contents, effects, dose, who may have it, a recall\n';
 
 export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): string {
   return (
@@ -1231,10 +1231,12 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What is the price of gold right now?', 'lookup'],
   ["What's in the news about AI today?", 'news'],
   // Made-up names: with no worked case the word was never picked, so a medicine's or a food's label
-  // was answered from what the model knows (43 made-up brand questions, 0 product; 22 Dec).
+  // was answered from what the model knows (43 made-up brand questions, 0 product; 22 Dec). Two short
+  // ones: with a third and a longer line the kept prompt was 3,858 tokens, and a request with a
+  // screenshot or a waiting card no longer fitted beside it (the runtime reads a request in
+  // blocks of 128 and 256: past 3,840 any request over 128 tokens fails; docs/BENCH.md).
   ['Can my dad have Tamvorel with a beer?', 'product'],
-  ['Does Tamvorel make your mouth dry?', 'product'],
-  ['Wie viel Zucker ist in Knusperli?', 'product'],
+  ['Does Tamvorel dry your mouth?', 'product'],
   ['When does my insurance renew?', 'memory'],
   // Files read earlier or on the phone are not the web (emulator h2h F08, F13: both went to lookup).
   ['Which of my two Acme invoices is bigger?', 'find_on_phone'],
