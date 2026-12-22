@@ -99,6 +99,18 @@ export type ToolSpec = {
   noTarget?: string;
 };
 
+/**
+ * What a send tool can't do: judge a message the person got. A pasted email asked about ("is this
+ * real?") was sorted to a send tool and declined as one the owner meant to send (comparison run
+ * 21 Dec, T28); the pick check reads this beside the tool's line and says C, and the request is
+ * answered in words, the model's own judgement. Writing to someone to ask them is still the tool's
+ * (an earlier wording took "email them and ask whether it was really them" for the judgement).
+ */
+const NOT_A_CHECK = {
+  cannot:
+    'judge a message, email, call or link I got (is it real, safe or a scam); writing to someone to ask them is what it does',
+} as const;
+
 const s = (desc?: string, required = false): ArgSpec => ({ type: 'string', desc, required });
 const req = (desc?: string): ArgSpec => s(desc, true);
 const oneOf = (values: string[], required = false, desc?: string): ArgSpec => ({
@@ -472,6 +484,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'message',
     desc: 'send someone a text/WhatsApp/Telegram/Signal message',
+    limits: NOT_A_CHECK,
     kind: 'action',
     args: {
       to: req('who gets it: one person, not the contact whose number is sent'),
@@ -485,6 +498,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'email',
     desc: 'send an email',
+    limits: NOT_A_CHECK,
     kind: 'action',
     args: {
       to: req('person or address'),
@@ -529,6 +543,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'reply_message',
     desc: 'reply to a chat message I got (just read out, or from someone), not reading or rewriting',
+    limits: NOT_A_CHECK,
     kind: 'action',
     args: { text: req('reply, written as me'), to: s('person, if said') },
   },
