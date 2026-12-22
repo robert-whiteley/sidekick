@@ -61,7 +61,9 @@ export function writesName(text: string, name: string): boolean {
 /** The same name: "Tamvorel (brand)" and "tamvorel" are, "Tamvorel Plus" is not. */
 export const sameName = (a: string, b: string): boolean => {
   const bare = (s: string) => nameWords(s.replace(/\s*\([^)]*\)\s*$/, '')).join(' ');
-  return !!bare(a) && bare(a) === bare(b);
+  // A brand is written in one word or two ("Cola Cao", "ColaCao").
+  const joined = (s: string) => bare(s).replace(/ /g, '');
+  return !!bare(a) && joined(a) === joined(b);
 };
 
 /** The most products one question is answered about (each costs a few Wikimedia requests). */
@@ -90,7 +92,7 @@ export function productPrompt(question: string, previous?: { q: string; a?: stri
   return (
     `${before}Question: ${question.trim().slice(0, 600)}\n\n` +
     'Which product is asked about? Reply with one line only: its kind, a colon, then its name ' +
-    'copied exactly from the question, without any amount.\n' +
+    'copied exactly from the question, only the name itself, without any amount.\n' +
     'Kinds: MEDICINE, FOOD, RECALL (whether it was recalled), OTHER (no named medicine or food).\n' +
     'Example: MEDICINE: Tamvorel Max'
   );
@@ -193,7 +195,7 @@ export const itemSearchUrl = (lang: string, name: string) =>
   });
 
 /** At most this many items read in one request (each a big reply). */
-export const MAX_ITEMS = 5;
+export const MAX_ITEMS = 8;
 export const itemsUrl = (ids: string[], lang: string) =>
   wikidata({
     action: 'wbgetentities',
@@ -240,9 +242,9 @@ export function parseNamedPage(json: unknown, lang: string, name: string): Named
 const DEFINITION_CHARS = 320;
 
 /** The items a page's definition links to by name, in the order it names them. */
-export function itemsInLead(json: unknown, lead: string): string[] {
+export function itemsInLead(json: unknown, lead: string, chars = DEFINITION_CHARS): string[] {
   const q = obj(obj(json).query);
-  const start = lead.slice(0, DEFINITION_CHARS);
+  const start = lead.slice(0, chars);
   const from = arr(q.redirects).map(obj);
   const at = (n: string) => {
     const bare = n.replace(/\s*\([^)]*\)\s*$/, '');
@@ -440,7 +442,9 @@ export function labelFor(json: unknown, name: string, generic?: string[]): Json 
           names(l, 'generic_name').some((g) => generic.some((x) => writesName(g, x)))
         : [...names(l, 'brand_name'), ...names(l, 'generic_name')].some((n) => sameName(n, name)),
     );
-  const held = (l: Json) => names(l, 'substance_name').sort().join('|');
+  // The substance, whatever its salt ("X CITRATE", "X HYDROCHLORIDE").
+  const held = (l: Json) =>
+    [...new Set(names(l, 'substance_name').map((s) => nameWords(s)[0]))].sort().join('|');
   if (!generic && new Set(fits.map(held)).size > 1) return null;
   return fits[0] ?? null;
 }
@@ -460,8 +464,8 @@ export function foodNamed(list: Json[], name: string): Json | null {
     const brands = str(p.brands).split(',');
     if (!own.length) return [];
     const all = new Set([...own, ...brands.flatMap(nameWords)]);
-    if (!want.length || !want.every((w) => all.has(w))) return [];
     const same = sameName(nameOf(p), name) || brands.some((b) => sameName(b, name));
+    if (!want.length || (!same && !want.every((w) => all.has(w)))) return [];
     const extra = own.filter((w) => !want.includes(w)).length;
     return same || writesName(`${brands[0]} ${nameOf(p)}`, name) ? [{ p, extra }] : [];
   });

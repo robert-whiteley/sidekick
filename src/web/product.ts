@@ -7,6 +7,7 @@
  * points to the leaflet, a pharmacist or a doctor. Nothing here is answered from what the model
  * knows. What leaves the phone is the product's name. Tested in __tests__/product-source-test.ts.
  */
+import { detectLanguage, otherLanguageHinted } from '@/engine/language-logic';
 import { languageLine, namedLanguage } from '@/engine/written-language';
 
 import {
@@ -84,9 +85,12 @@ export async function matchProduct(
   kind: ProductKind,
   lang: string,
   read: Read,
+  /** A language the question may be in, when no one is sure. */
+  maybe = lang,
 ): Promise<ProductMatch> {
   const match: ProductMatch = { name, pages: [], holds: [], generic: [] };
-  const langs = lang === 'en' ? ['en'] : [lang, 'en'];
+  // The language the question is surely in, one it may be in (a short question), English.
+  const langs = [...new Set([lang, maybe, 'en'])];
   const found: NamedPage[] = [];
   for (const l of langs) {
     const p = parseNamedPage(await read(namedPageUrl(l, name)), l, name);
@@ -129,12 +133,23 @@ export async function matchProduct(
     }
     // What its opening says it holds, beside Wikidata's statement: a brand sold with one
     // substance here and another there names them all in its first lines, and Wikidata one.
-    const linked = itemsInLead(await read(linkedItemsUrl(own.lang, own.title)), own.lead);
+    const links = await read(linkedItemsUrl(own.lang, own.title));
+    const linked = itemsInLead(links, own.lead);
     await load([...(item?.holds ?? []), ...linked]);
     const held = [...(item?.holds ?? []), ...linked.filter((i) => items.get(i)?.substance)];
     if (item?.medicine || held.length) {
       match.pages.push({ lang: own.lang, title: own.title });
       holds(held);
+      return match;
+    }
+    // Ingredients named further on in the opening: the page is a medicine's, and what each of its
+    // products holds is read there, not taken from the first one named.
+    const later = itemsInLead(links, own.lead, own.lead.length);
+    await load(later);
+    const named = later.filter((i) => items.get(i)?.substance);
+    if (named.length) {
+      match.pages.push({ lang: own.lang, title: own.title });
+      match.holds = named.map((i) => itemName(items.get(i)!, lang));
       return match;
     }
     // A namesake (a surname, a town): the name may still be a medicine's in Wikidata.
@@ -281,7 +296,9 @@ export async function answerProduct<T extends Asked>(
     spent?: T,
   ): Promise<ProductAnswer<T>> => {
     const said = plainReply(kind, names, why);
-    const language = namedLanguage(question);
+    const language =
+      namedLanguage(question) ??
+      (otherLanguageHinted(question) ? `the language of "${question.slice(0, 200)}"` : null);
     const other = language
       ? await deps.side(translatePrompt(said, language), TRANSLATE_SYSTEM, 160)
       : null;
@@ -302,6 +319,7 @@ export async function answerProduct<T extends Asked>(
     return json;
   };
   const lang = questionWikiLang(question) ?? 'en';
+  const maybe = lang === 'en' ? detectLanguage(question).code : lang;
   let matches: ProductMatch[] = [];
   let sources: WebSource[] = [];
   let webQuery: string | undefined;
@@ -319,12 +337,12 @@ export async function answerProduct<T extends Asked>(
     webQuery = names.join(' ');
     const each: WebSource[][] = [];
     for (const name of names) {
-      let m = await matchProduct(name, kind, lang, read);
+      let m = await matchProduct(name, kind, lang, read, maybe);
       let s = await sourcesFor(m, kind, question, deps.usLabels, read);
       if (!s.length && names.length === 1) {
         // The pass took a medicine for a food or the other way: the name decides, not the kind.
         const other: ProductKind = kind === 'food' ? 'medicine' : 'food';
-        m = await matchProduct(name, other, lang, read);
+        m = await matchProduct(name, other, lang, read, maybe);
         s = await sourcesFor(m, other, question, deps.usLabels, read);
         if (s.length) kind = other;
       }

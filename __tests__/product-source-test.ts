@@ -267,6 +267,20 @@ describe('which pages are about the product', () => {
   });
 });
 
+test('a brand whose opening names its ingredients late: its page, and all of them', async () => {
+  PAGES.Decongex = {
+    lead: `Decongex is a brand made by a company. ${'It is sold in many countries. '.repeat(14)}It holds ibuprofen or codeine.`,
+    item: 'Q10',
+    links: ['Ibuprofen', 'Codeine'],
+  };
+  ITEMS.Q10 = { names: ['Decongex'] };
+  expect(await matchProduct('Decongex', 'medicine', 'en', web)).toMatchObject({
+    holds: ['Ibuprofen', 'Codeine'],
+    pages: [{ title: 'Decongex' }],
+    generic: [],
+  });
+});
+
 describe('with no source, nothing is stated', () => {
   const never = () => {
     throw new Error('the model must not be asked');
@@ -373,6 +387,8 @@ describe('the parts', () => {
     ];
     expect(foodNamed(list, 'Acme Digestives')).toBe(list[1]);
     expect(foodNamed(list, 'Acme Crackers')).toBeNull();
+    const joined = [{ product_name: 'Original', brands: 'AcmeCao' }];
+    expect(foodNamed(joined, 'Acme Cao')).toBe(joined[0]);
   });
   test('numbers: from the sources or the question, as written in any style', () => {
     const s = [{ name: 'W', title: 'T', url: '', text: 'At most 4,000 mg, or 1 000 mg a time.' }];

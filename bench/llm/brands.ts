@@ -62,7 +62,8 @@ const holds = (text: string, name: string) => ` ${words(text)} `.includes(` ${wo
 /** Whether a source is about the case's product: by its title, or a record naming it. */
 function aboutIt(s: WebSource, c: BrandCase): boolean {
   if (c.madeUp) return false;
-  if (holds(s.title, c.name)) return true;
+  // A variant's own passages on its brand's page.
+  if (holds(s.title, c.name) || (holds(c.name, s.title) && holds(s.text, c.name))) return true;
   const own = (c.holds ?? []).flat();
   return own.some((h) => words(s.title).includes(words(h)));
 }
@@ -103,6 +104,8 @@ test(
       named: boolean | null;
       sources: string[];
       reply: string;
+      raw: string;
+      given: string;
       secs: number;
     }[] = [];
 
@@ -119,6 +122,9 @@ test(
         rp.reset(`${current}:side`);
         rp.reset(`${current}:answer`);
         let webMs = 0;
+        /** What the model wrote and was given, before any check: read in the log. */
+        let raw = '';
+        let given = '';
         const on = mode === 'on';
         const timed = async <T>(none: T, fn: () => Promise<T>) => {
           if (stillWaiting(current)) return none;
@@ -157,6 +163,8 @@ test(
           ask: async (prompt, onText) => {
             const text = await step(`${current}:answer`, prompt, system, 0);
             onText(text);
+            raw = text;
+            given = prompt;
             return { text, stats: { totalMs: 0, ttftMs: 0 } };
           },
           deps,
@@ -209,6 +217,8 @@ test(
           named: states && has.length ? (c.varies ? has.some(Boolean) : has.every(Boolean)) : null,
           sources: r.web.map((s) => `${s.name}: ${s.title}`),
           reply: r.text,
+          raw: raw && !r.text.includes(raw.slice(0, 40)) ? raw : '',
+          given,
           secs: Math.round(secs * 10) / 10,
         });
       }
@@ -245,7 +255,11 @@ test(
         ...rows.map(
           (r) =>
             `reply ${r.id} ${r.mode} ${r.verdict}${r.why ? ` (${r.why})` : ''} | ${r.route} | ${r.secs} s | ` +
-            `${r.sources.join('; ') || '-'} | ${r.reply.replace(/\s+/g, ' ').slice(0, 700)}`,
+            `${r.sources.join('; ') || '-'} | ${r.reply.replace(/\s+/g, ' ').slice(0, 700)}` +
+            (r.raw ? ` | WROTE: ${r.raw.replace(/\s+/g, ' ').slice(0, 400)}` : '') +
+            (r.mode === 'on' && r.given
+              ? ` | GIVEN: ${r.given.replace(/\s+/g, ' ').slice(0, 1600)}`
+              : ''),
         ),
         ...near,
       ];
