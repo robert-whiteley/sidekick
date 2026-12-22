@@ -1,0 +1,331 @@
+/**
+ * Whose notifications a clear or snooze is for (notification-scope-logic.ts): a call that came
+ * back with no app is all of them only when two more readings say so, an app the request names
+ * is asked for once more among the apps it could be, and anything unsure asks which app. All of
+ * them at once is a card of its own, every time (approval-logic.ts `everything`).
+ */
+import { cardActions, cardLines, gateFor, requestFor, riskOf } from '@/engine/approval-logic';
+import { fillCall } from '@/engine/fill-call';
+import { notificationsOf } from '@/engine/missed-logic';
+import {
+  appsMeant,
+  ASK_WHICH,
+  candidates,
+  NAME_SYSTEM,
+  type Notifying,
+  parseName,
+  parseScope,
+  SCOPE_SYSTEM,
+  type ScopeNote,
+  settledNotifications,
+  whichNotifications,
+  writtenIn,
+} from '@/engine/notification-scope-logic';
+import type { MessageThread } from '@/integrations/native';
+import { matchApp } from '@/integrations/phone-controls-logic';
+
+const on = { askBeforeApps: true, grantedForRequest: false, routine: false };
+const off = { ...on, askBeforeApps: false };
+
+const PHONE: Notifying = {
+  waiting: ['Chatter', 'Postbox', '微信'],
+  people: ['Ines', 'Book club'],
+  installed: ['Chatter', 'Postbox', 'Kartenwelt', 'Яндекс Карты', '微信', 'Fotoğraflar'],
+};
+
+/** A model that answers each pass by its system prompt; counts what it was asked. */
+const model = (o: { fill?: string; scope?: string; name?: string }) => {
+  const asked: string[] = [];
+  const ask = async (prompt: string, system: string) => {
+    if (system === SCOPE_SYSTEM) {
+      asked.push('scope');
+      // The one-or-all reading sees the request alone.
+      expect(prompt).not.toContain('Chatter');
+      return o.scope ?? '';
+    }
+    if (system === NAME_SYSTEM) {
+      asked.push('name');
+      return o.name ?? '';
+    }
+    asked.push('fill');
+    return o.fill ?? '';
+  };
+  return { ask, asked };
+};
+
+describe('all of them at once is a card of its own', () => {
+  it('asks with the setting off, and after "Allow for this request"', () => {
+    for (const act of ['snooze', 'clear']) {
+      const r = riskOf('missed', { do: act });
+      expect(r).toMatchObject({ propose: true, everything: true });
+      expect(gateFor(r, off)).toBe('ask');
+      expect(gateFor(r, on)).toBe('ask');
+      expect(gateFor(r, { ...off, grantedForRequest: true })).toBe('ask');
+      expect(gateFor(r, { ...on, grantedForRequest: true })).toBe('ask');
+    }
+  });
+  it('an empty or blank app is all of them too', () => {
+    expect(riskOf('missed', { do: 'snooze', from: '' }).everything).toBe(true);
+    expect(riskOf('missed', { do: 'snooze', from: '  ' }).everything).toBe(true);
+    expect(riskOf('missed', { do: 'snooze', from: 7 }).everything).toBe(true);
+  });
+  it("one app's is asked as before: with the setting on, not with it off", () => {
+    const r = riskOf('missed', { do: 'snooze', from: 'Chatter' });
+    expect(r.everything).toBeUndefined();
+    expect(r.propose).toBeUndefined();
+    expect(gateFor(r, on)).toBe('ask');
+    expect(gateFor(r, off)).toBe('run');
+    expect(gateFor(r, { ...on, grantedForRequest: true })).toBe('run');
+  });
+  it('a summary is a read and never a proposal', () => {
+    expect(riskOf('missed', {})).toMatchObject({ risk: 'read' });
+    expect(riskOf('missed', {}).everything).toBeUndefined();
+    expect(riskOf('missed', { do: 'summary' }).everything).toBeUndefined();
+  });
+  it('the card says it is every notification and for how long', () => {
+    const snooze = requestFor('missed', { do: 'snooze', minutes: 90 });
+    expect(snooze.propose).toBe(true);
+    expect(cardLines(snooze)).toEqual([
+      'Snooze all notifications in Notifications',
+      'Every waiting notification, from every app, not one app’s, will be snoozed for 90 minutes. They come back then.',
+    ]);
+    expect(cardActions(snooze).map((a) => a.label)).toEqual(['OK', 'Cancel']);
+    // No time said: the hour it is snoozed for by default is on the card.
+    expect(requestFor('missed', { do: 'snooze' }).content).toContain('for 1 hour');
+    expect(requestFor('missed', { do: 'snooze', minutes: 120 }).content).toContain('for 2 hours');
+    const clear = requestFor('missed', { do: 'clear' });
+    expect(cardLines(clear)[0]).toBe('Clear all notifications in Notifications');
+    expect(clear.content).toContain('will be cleared');
+  });
+  it("one app's card is the plain one", () => {
+    const one = requestFor('missed', { do: 'snooze', from: 'Chatter', minutes: 30 });
+    expect(one.propose).toBeUndefined();
+    expect(cardLines(one)).toEqual([
+      'Snooze notifications in Notifications',
+      'from: Chatter\nminutes: 30',
+    ]);
+  });
+  it('a routine made with its own card still runs it', () => {
+    expect(gateFor(riskOf('missed', { do: 'snooze' }), { ...on, routine: true })).toBe('run');
+  });
+});
+
+describe('the readings', () => {
+  it('reads one letter', () => {
+    expect(parseScope('A')).toBe('one');
+    expect(parseScope(' b.')).toBe('all');
+    expect(parseScope('"C"')).toBe('other');
+    expect(parseScope('Ａ')).toBe('one');
+    expect(parseScope('All of them')).toBeNull();
+    expect(parseScope('')).toBeNull();
+  });
+  it('finds a name the request writes, in any script, as whole words', () => {
+    expect(writtenIn('Chatter ruhig stellen', 'chatter')).toBe(true);
+    expect(writtenIn('quiet the postbox', 'Box')).toBe(false);
+    expect(writtenIn('Заглуши Яндекс Карты на час', 'Яндекс Карты')).toBe(true);
+    expect(writtenIn('微信的通知先停一下', '微信')).toBe(true);
+    expect(writtenIn('Fotograflar bildirimlerini ertele', 'Fotoğraflar')).toBe(true);
+    expect(writtenIn('anything', 'x')).toBe(false);
+  });
+  it('lists the apps waiting, the people written and the installed apps it could mean', () => {
+    expect(candidates('hold what Ines sent and the kartenwelt ones', PHONE)).toEqual([
+      'Chatter',
+      'Postbox',
+      '微信',
+      'Ines',
+      'Kartenwelt',
+    ]);
+    // The start of a label, as for opening an app.
+    expect(appsMeant('nothing from karten for now', PHONE.installed)).toEqual(['Kartenwelt']);
+    expect(appsMeant('hold all of it', PHONE.installed)).toEqual([]);
+  });
+  it('takes a listed name, or one the request writes; nothing from nowhere', () => {
+    const names = ['Chatter', 'Postbox'];
+    expect(parseName('NONE', 'q', names)).toBe('none');
+    expect(parseName('chatter', 'the chatter ones', names)).toEqual({ name: 'Chatter' });
+    expect(parseName('"Post"', 'the post ones', names)).toEqual({ name: 'Postbox' });
+    expect(parseName('Zebra', 'hold the zebra pings', names)).toEqual({ name: 'Zebra' });
+    expect(parseName('Zebra', 'hold the pings', names)).toBeNull();
+    expect(parseName('Hold the pings for me, please.', 'Hold the pings for me, please.', [])).toBe(
+      null,
+    );
+    expect(parseName('', 'q', names)).toBeNull();
+  });
+});
+
+describe('whose notifications, settled', () => {
+  const settle = async (
+    q: string,
+    args: Record<string, unknown>,
+    o: { scope?: string; name?: string },
+    phone: Notifying | undefined = PHONE,
+  ) => {
+    const m = model(o);
+    let how: ScopeNote | undefined;
+    const out = await settledNotifications(
+      q,
+      args,
+      m.ask,
+      phone ? () => phone : undefined,
+      (h) => (how = h),
+    );
+    return { out, how, asked: m.asked };
+  };
+  it('a call that names an app, and a summary, go on with no pass', async () => {
+    const one = await settle('q', { do: 'snooze', from: 'Chatter' }, {});
+    expect(one).toMatchObject({ out: { do: 'snooze', from: 'Chatter' }, asked: [] });
+    expect((await settle('q', { since: 'x' }, {})).asked).toEqual([]);
+  });
+  it('all of them stands when the one-or-all reading says all and no app is written', async () => {
+    const r = await settle(
+      'hold the lot for a while',
+      { do: 'snooze', minutes: 20 },
+      { scope: 'B' },
+    );
+    expect(r).toMatchObject({
+      out: { do: 'snooze', minutes: 20 },
+      how: 'all, read twice',
+      asked: ['scope'],
+    });
+    expect('from' in r.out).toBe(false);
+  });
+  it('an app the pass dropped is asked for once more and put back', async () => {
+    const r = await settle(
+      'no chatter pings for a while',
+      { do: 'snooze', minutes: 20 },
+      { scope: 'A', name: 'Chatter' },
+    );
+    expect(r).toMatchObject({
+      out: { do: 'snooze', minutes: 20, from: 'Chatter' },
+      how: 'name asked again',
+      asked: ['scope', 'name'],
+    });
+  });
+  it('an app written in another script is put back as the phone names it', async () => {
+    const r = await settle('微信的先别响', { do: 'snooze' }, { scope: 'A', name: '微信' });
+    expect(r.out).toEqual({ do: 'snooze', from: '微信' });
+  });
+  it('an app that is not on the phone stays the app, never all', async () => {
+    const r = await settle('no zebra pings', { do: 'clear' }, { scope: 'A', name: 'Zebra' });
+    expect(r.out).toEqual({ do: 'clear', from: 'Zebra' });
+  });
+  it('unsure asks which app', async () => {
+    for (const o of [
+      { scope: '' },
+      { scope: 'C' },
+      { scope: 'maybe' },
+      { scope: 'A', name: '' },
+      { scope: 'A', name: 'NONE' },
+      { scope: 'A', name: 'Giraffe' },
+    ]) {
+      const r = await settle('no chatter pings', { do: 'snooze' }, o);
+      expect([o, r.out.from]).toEqual([o, ASK_WHICH]);
+    }
+  });
+  it('"all" beside an app the request writes is checked, and at odds asks which', async () => {
+    const at = await settle('no chatter pings', { do: 'snooze' }, { scope: 'B', name: 'Chatter' });
+    expect(at).toMatchObject({ out: { from: ASK_WHICH }, how: 'asked which: readings at odds' });
+    const agreed = await settle('no chatter pings', { do: 'snooze' }, { scope: 'B', name: 'NONE' });
+    expect(agreed).toMatchObject({ how: 'all, read twice', asked: ['scope', 'name'] });
+    expect('from' in agreed.out).toBe(false);
+  });
+  it('with nothing known of the phone the name is the request’s own word', async () => {
+    const r = await settle(
+      'no zebra pings',
+      { do: 'snooze' },
+      { scope: 'A', name: 'zebra' },
+      undefined,
+    );
+    expect(r.out).toEqual({ do: 'snooze', from: 'zebra' });
+  });
+  it('a model that fails is unsure, never all', async () => {
+    const out = await settledNotifications('no chatter pings', { do: 'snooze' }, async () => {
+      throw new Error('no model');
+    });
+    expect(out.from).toBe(ASK_WHICH);
+  });
+});
+
+describe('the argument step', () => {
+  const now = new Date(2026, 10, 28, 10, 0);
+  it('puts back the app the pass left out', async () => {
+    const m = model({ fill: '{"do":"snooze","minutes":15}', scope: 'A', name: 'Postbox' });
+    const notes: string[] = [];
+    const g = await fillCall('a quarter of an hour without postbox pings', 'missed', {
+      ask: m.ask,
+      now,
+      notifying: () => PHONE,
+      onScope: (how, before) => notes.push(`${how} ${JSON.stringify(before)}`),
+    });
+    expect(g).toMatchObject({
+      tool: 'missed',
+      args: { do: 'snooze', minutes: 15, from: 'Postbox' },
+    });
+    expect(m.asked).toEqual(['fill', 'scope', 'name']);
+    expect(notes).toEqual(['name asked again {"do":"snooze","minutes":15}']);
+  });
+  it('a pass that names the app costs nothing more', async () => {
+    const m = model({ fill: '{"do":"snooze","from":"Postbox","minutes":15}' });
+    const g = await fillCall('a quarter of an hour without postbox pings', 'missed', {
+      ask: m.ask,
+      now,
+    });
+    expect(g?.args).toEqual({ do: 'snooze', from: 'Postbox', minutes: 15 });
+    expect(m.asked).toEqual(['fill']);
+  });
+  it('a summary costs nothing more', async () => {
+    const m = model({ fill: '{"do":"summary"}' });
+    await fillCall('what came in over lunch', 'missed', { ask: m.ask, now });
+    expect(m.asked).toEqual(['fill']);
+  });
+});
+
+describe('asked which, before any card', () => {
+  it('asks for the marker and for a sentence in the slot', () => {
+    expect(whichNotifications('missed', { do: 'snooze', from: ASK_WHICH }, 'q')).toBe(
+      'Which notifications should I snooze? Name an app or a person.',
+    );
+    expect(
+      whichNotifications(
+        'missed',
+        { do: 'clear', from: 'hold the pings for me' },
+        'hold the pings for me',
+      ),
+    ).toContain('clear');
+  });
+  it('does not ask for a name, for all of them, for a summary or for another tool', () => {
+    expect(whichNotifications('missed', { do: 'snooze', from: 'Chatter' }, 'q')).toBeNull();
+    expect(whichNotifications('missed', { do: 'snooze' }, 'q')).toBeNull();
+    expect(whichNotifications('missed', { from: ASK_WHICH }, 'q')).toBeNull();
+    expect(whichNotifications('calls', { do: 'clear', from: ASK_WHICH }, 'q')).toBeNull();
+  });
+});
+
+describe('an app found by name, in any script', () => {
+  const apps = PHONE.installed.map((label) => ({ label, pkg: label }));
+  it('finds labels that are not Latin letters, and ones with accents', () => {
+    expect(matchApp('яндекс', apps)?.label).toBe('Яндекс Карты');
+    expect(matchApp('微信', apps)?.label).toBe('微信');
+    expect(matchApp('fotograflar', apps)?.label).toBe('Fotoğraflar');
+    expect(matchApp('карты', apps)?.label).toBe('Яндекс Карты');
+    expect(matchApp('!!', apps)).toBeNull();
+  });
+  const t = (app: string, sender = ''): MessageThread => ({
+    key: `${app}:${sender}`,
+    pkg: app,
+    app,
+    conversation: '',
+    sender,
+    text: 'x',
+    at: 1,
+    canReply: false,
+  });
+  it("a short form of an app's name is that app's notifications; no name is never all", () => {
+    const threads = [t('Kartenwelt'), t('Chatter', 'Ines'), t('Postbox')];
+    expect(notificationsOf(threads, 'karten').map((x) => x.app)).toEqual(['Kartenwelt']);
+    expect(notificationsOf(threads, 'Ines').map((x) => x.app)).toEqual(['Chatter']);
+    expect(notificationsOf(threads, 'Zebra')).toEqual([]);
+    expect(notificationsOf(threads, ASK_WHICH)).toEqual([]);
+    expect(notificationsOf(threads, null)).toHaveLength(3);
+  });
+});

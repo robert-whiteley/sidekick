@@ -4,6 +4,7 @@
  * Pure; tested in __tests__/missed-test.ts.
  */
 import type { MessageThread } from '@/integrations/native';
+import { matchApp } from '@/integrations/phone-controls-logic';
 
 export type MissedGroup = { app: string; who: string; count: number; at: number; texts: string[] };
 
@@ -79,6 +80,19 @@ export function matchNotifications(threads: MessageThread[], who: string | null)
   return threads.filter((t) => [t.app, t.sender, t.conversation].some(has));
 }
 
+/**
+ * The notifications a clear or snooze is for: those that are from [who] as said, and, when none
+ * is, those of the app [who] names the way an app is found to open it (the start of its name, or
+ * a part of it: "insta" is Instagram). All of them only when nothing is named.
+ */
+export function notificationsOf(threads: MessageThread[], who: string | null): MessageThread[] {
+  const direct = matchNotifications(threads, who);
+  if (direct.length || !who?.trim()) return direct;
+  const apps = [...new Set(threads.map((t) => t.app))].map((label) => ({ label, pkg: label }));
+  const app = matchApp(who, apps);
+  return app ? threads.filter((t) => t.app === app.label) : [];
+}
+
 /** What a clear or snooze did, said plainly ("Cleared 3 notifications from Sam."). */
 export function doneText(
   action: 'clear' | 'snooze',
@@ -90,9 +104,12 @@ export function doneText(
   const from = who?.trim() ? ` from ${who.trim()}` : '';
   if (action === 'clear')
     return `Cleared ${what}${from}. Nothing was deleted in the apps themselves.`;
-  const h =
-    minutes % 60 === 0 && minutes >= 60
-      ? `${minutes / 60} hour${minutes === 60 ? '' : 's'}`
-      : `${minutes} minutes`;
-  return `Snoozed ${what}${from} for ${h}: they come back then.`;
+  return `Snoozed ${what}${from} for ${spanWords(minutes)}: they come back then.`;
+}
+
+/** A length of time as it is said: "1 hour", "2 hours", "40 minutes". */
+export function spanWords(minutes: number): string {
+  return minutes % 60 === 0 && minutes >= 60
+    ? `${minutes / 60} hour${minutes === 60 ? '' : 's'}`
+    : `${minutes} minute${minutes === 1 ? '' : 's'}`;
 }

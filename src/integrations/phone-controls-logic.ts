@@ -143,16 +143,33 @@ export const MEDIA_APPS: Record<string, string> = {
 
 export type LaunchableApp = { label: string; pkg: string };
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+/**
+ * A name as its letters and digits alone, of any script, lower case, accents left off. It kept
+ * a to z and 0 to 9 only, so an app whose label is in another script ("微信", "Яндекс Карты")
+ * was never found by name, and "Téléphone" was "tlphone".
+ */
+export const plainName = (s: string) =>
+  s
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+const norm = plainName;
+
+/** Writing with no spaces between words: two of its signs are a name. */
+const DENSE =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
 
 /** The installed app the user named: exact label, then label starts with it, then contains it. */
 export function matchApp(name: string, apps: LaunchableApp[]): LaunchableApp | null {
   const n = norm(name);
   if (n.length < 2) return null;
+  // A name found inside a label is four letters or more, or two signs of a script without spaces.
+  const inside = n.length >= 4 || (n.length >= 2 && DENSE.test(n));
   const scored = apps
     .map((a) => {
       const l = norm(a.label);
-      const score = l === n ? 3 : l.startsWith(n) ? 2 : n.length >= 4 && l.includes(n) ? 1 : 0;
+      const score = l === n ? 3 : l.startsWith(n) ? 2 : inside && l.includes(n) ? 1 : 0;
       return { a, score, len: l.length };
     })
     .filter((x) => x.score > 0)

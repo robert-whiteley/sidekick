@@ -26,6 +26,7 @@ import {
   cardLines,
   alwaysConfirm,
   draftRequest,
+  everyNotification,
   mustAsk,
   canAlwaysAllow,
   gateFor,
@@ -332,6 +333,18 @@ async function extraFor(tool: string, args: Record<string, unknown>) {
     const verb =
       args.do === 'state' ? 'Read the state of devices' : `Smart home: ${String(args.do)}`;
     return { app, action: verb };
+  }
+  // Every waiting notification at once: the card says how many that is now.
+  if (tool === 'missed' && riskOf(tool, args).everything) {
+    let count = 0;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const native = require('@/integrations/native') as typeof import('@/integrations/native');
+      count = native.messageThreads(false).length;
+    } catch {
+      // Not read: the card says "every" with no number.
+    }
+    return { content: everyNotification(args, count) };
   }
   if (tool === 'file_action' && args.do === 'share') {
     const item = foundItem();

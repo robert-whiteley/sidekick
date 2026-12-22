@@ -199,6 +199,8 @@ const REVIEWED: Record<string, string[]> = {
   // Counts: pages in the PDF, pages straightened, lines of words read.
   'src/engine/scan.ts': ['pdf.pages', 'photos.length - asTaken', 'words'],
   'src/engine/approvals.ts': ['req.tool'], // a tool name, from the catalog
+  // How whose notifications were settled: a fixed label (notification-scope-logic.ts ScopeNote).
+  'src/engine/tools.ts': ['how'],
   'src/engine/assistant.ts': [
     'waited', // a time
     'task.estimateMs', // a time, from the phone's own measured step times

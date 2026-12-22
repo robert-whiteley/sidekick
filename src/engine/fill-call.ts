@@ -36,6 +36,7 @@ import {
   withAlarmHalf,
   withoutClock,
 } from './clock-half-logic';
+import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
 import { settledSetting } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
@@ -136,6 +137,13 @@ export type FillContext = {
   people?: string[];
   /** Told when the recipient was asked for once more ([people]), for the log. */
   onWhoAsked?: () => void;
+  /**
+   * The apps and people with notifications waiting and the installed apps, read when a clear or
+   * snooze came back with no app (notification-scope-logic.ts); nothing known by default.
+   */
+  notifying?: () => Promise<Notifying> | Notifying;
+  /** Told how whose notifications were settled, with the arguments as the pass wrote them. */
+  onScope?: (how: ScopeNote, before: Record<string, unknown>) => void;
 };
 
 /**
@@ -357,6 +365,14 @@ export async function fillCall(
   // (setting-fill-logic.ts). Any other settings call goes on as it is, with no pass.
   if (tool === 'app_setting' && r.args && !r.error && !r.none && !r.asksCan)
     r = { reply: r.reply, args: await settledSetting(question, r.args, ask) };
+  // A clear or snooze of notifications with no app or person is every one waiting: the request
+  // is read twice more before that stands, and an app it names is asked for once more
+  // (notification-scope-logic.ts). A call that names one goes on as it is, with no pass.
+  if (tool === 'missed' && r.args && !r.error && !r.none && !r.asksCan)
+    r = {
+      reply: r.reply,
+      args: await settledNotifications(question, r.args, ask, ctx.notifying, ctx.onScope),
+    };
   const again = retry ? { retry } : {};
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);
