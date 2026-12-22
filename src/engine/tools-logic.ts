@@ -47,7 +47,13 @@ import { DEVICE_TOOLS } from './device-tools-logic';
 import { budgetText, FILL_BUDGET_CHARS, isLongInput } from './long-input';
 import { alarmTimeParts, HALVES, withAlarmHalf } from './clock-half-logic';
 import { DRAFT_DAY_FORM, draftClock, draftDay } from './readback-logic';
-import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS, settingById } from './settings-registry';
+import {
+  SETTING_GROUPS,
+  SETTING_IDS,
+  SETTING_OPS,
+  settingById,
+  settingsNamedIn,
+} from './settings-registry';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
 
@@ -1861,7 +1867,14 @@ export function narrowedSpec(spec: ToolSpec, question: string): ToolSpec {
     }
     const idIdx = values.map((_, i) => i).filter((i) => ids.has(values[i]));
     const top = new Set(idIdx.sort((x, y) => score[y] - score[x] || x - y).slice(0, KEEP_VALUES));
-    args[name] = { ...a, values: values.filter((v, i) => !ids.has(v) || top.has(i)) };
+    // A setting the request names as Settings shows it, in any of the app's languages, stays in
+    // the list: the words above are English, and a Dutch "stille uren" (Quiet hours) only met
+    // "stills" (settings-fill bench, 22 Dec: filled as the camera stills' keep period).
+    const named = new Set(settingsNamedIn(question));
+    args[name] = {
+      ...a,
+      values: values.filter((v, i) => !ids.has(v) || top.has(i) || named.has(v)),
+    };
     changed = true;
   }
   return changed ? { ...spec, args } : spec;
@@ -2011,37 +2024,18 @@ export function requiredExample(tool: ToolSpec): string {
 }
 
 /**
- * app_setting arguments the request's own words settle. A delete of everything when the request
- * names a span ("Delete everything from the last hour") deletes that span: the fill wrote
- * delete_everything on the emulator (21 Dec), and the DELETE sheet then wiped every memory,
- * setting and model. A switch with no "do" when the request says "turn on" or "disable" (the fill
- * left it out, 21 Dec, and "Turn on online lookup" only said the setting was off).
+ * An app_setting delete of everything that carries its own stretch of time (minutes, or from and
+ * to) is the stretch-of-time delete: the narrower of the two the call says. What the request
+ * itself asks is read by the model once more, in any language (setting-fill-logic.ts).
  */
-export function settingArgsFromWords(
-  question: string,
-  args: Record<string, unknown>,
-): Record<string, unknown> {
-  const q = question.toLowerCase();
-  if (args.setting === 'delete_everything') {
-    if (args.minutes != null || args.from != null || args.to != null)
-      return { ...args, setting: 'delete_range' };
-    if (/\b(?:last|past|previous)\s+(?:hour|60\s+minutes)\b/.test(q))
-      return { ...args, setting: 'delete_last_hour' };
-    const span = q.match(/\b(?:last|past|previous)\s+(\d+)\s+(min(?:ute)?s?|hours?)\b/);
-    if (span)
-      return {
-        ...args,
-        setting: 'delete_range',
-        minutes: +span[1] * (span[2].startsWith('h') ? 60 : 1),
-      };
-    if (/\b(?:from|of)\s+today\b|\btoday['’]s\b/.test(q))
-      return { ...args, setting: 'delete_today' };
-  }
-  const d = typeof args.setting === 'string' ? settingById(args.setting) : undefined;
-  if (d?.type === 'boolean' && args.do === undefined && args.value === undefined) {
-    const on = /\b(?:turn|switch|put)\s+(?:\w+\s+){0,3}?on\b|\benable\b/.test(q);
-    const off = /\b(?:turn|switch)\s+(?:\w+\s+){0,3}?off\b|\bdisable\b/.test(q);
-    if (on !== off) return { ...args, do: on ? 'on' : 'off' };
+export function settingSpanArgs(args: Record<string, unknown>): Record<string, unknown> {
+  const whole =
+    typeof args.setting === 'string' && settingById(args.setting)?.whole === true
+      ? true
+      : args.setting === 'all' && args.do === 'remove';
+  if (whole && (args.minutes != null || args.from != null || args.to != null)) {
+    const { do: _do, ...rest } = args;
+    return { ...rest, setting: 'delete_range' };
   }
   return args;
 }
@@ -2058,7 +2052,7 @@ export function repairArgs(
   args: Record<string, unknown>,
   now?: Date,
 ): Record<string, unknown> {
-  if (tool === 'app_setting') return settingArgsFromWords(question, args);
+  if (tool === 'app_setting') return settingSpanArgs(args);
   // The hour as said and am or pm apart: the 24-hour time the card and the handler read.
   if (tool === 'alarm') return withAlarmHalf(args, now);
   if (tool === 'calendar') return freeAsk(args);
@@ -2522,6 +2516,21 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     // Only text that reads as content (several words or figures), not a wrong one-word source.
     if (typeof c === 'string' && /[\s,;:\d]/.test(c.trim()) && c.trim().length > 8)
       call = { tool: 'save_as', args: { ...call.args, content: 'new' } };
+  }
+  // app_setting: the setting written where the operation goes ({"do": "delete_last_hour"}, with
+  // no setting: the first reply of most delete requests in any language, and again after the
+  // retry, so the request was answered as chat; settings-fill bench, 22 Dec). A `do` that is no
+  // operation but one of the settings is the setting.
+  if (call.tool === 'app_setting' && call.args.setting === undefined) {
+    const said = typeof call.args.do === 'string' ? call.args.do.trim().toLowerCase() : '';
+    if (
+      said &&
+      !spec.args.do?.values?.includes(said) &&
+      spec.args.setting?.values?.includes(said)
+    ) {
+      const { do: _do, ...rest } = call.args;
+      call = { tool, args: { ...rest, setting: said } };
+    }
   }
   // app_setting: a last-hour delete that names its own span (minutes other than 60, or from and
   // to) is the stretch-of-time delete, so the span asked for goes, not the hour (fill bench, 14 Dec:
