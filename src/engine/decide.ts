@@ -14,7 +14,13 @@ import {
 } from './photo-pick-logic';
 import { isContextFull, tokensOf } from './conversation';
 import { isMoneyConversion } from '@/web/currency-logic';
-import { askLlm, SHORT_PROMPT_WHEN_COLD, sidePromptCold, sidePromptState } from './llm';
+import {
+  askLlm,
+  checkPromptUnread,
+  SHORT_PROMPT_WHEN_COLD,
+  sidePromptCold,
+  sidePromptState,
+} from './llm';
 import {
   ASKED_SYSTEM,
   askedPrompt,
@@ -61,6 +67,7 @@ import {
   saysSeveral,
   tapYesFits,
   SORTER_WORDS,
+  sorterSystem,
   TURN_TOOLS,
   type Decision,
   type Heard,
@@ -103,6 +110,49 @@ type SideAsk = (
   opts: NonNullable<Parameters<typeof askLlm>[3]>,
 ) => Promise<{ text: string }>;
 const direct: SideAsk = (prompt, o) => askLlm(prompt, null, () => {}, o);
+
+/**
+ * The fixed prompts of the checks asked from their saved state on disk (`diskSystem`), most used
+ * first: the phone reads each in once in the background after an install or an update
+ * (llm.ts setKeptPromptsSource), so none is read in front of an answer. The pick check's, kept
+ * in memory once used, is read in with the kept prompts (assistant.ts).
+ */
+export const CHECK_PROMPTS: readonly string[] = [
+  TOLD_SYSTEM,
+  CRISIS_SYSTEM,
+  TROUBLE_SYSTEM,
+  ROUTINE_SYSTEM,
+  KEPT_SYSTEM,
+  NEED_SYSTEM,
+  DECEIT_SYSTEM,
+  RECEIVED_SYSTEM,
+  DELETE_SYSTEM,
+  CARD_SYSTEM,
+  DRAFT_REPLY_SYSTEM,
+];
+
+/**
+ * The side prompts read in after each load, ahead of the first question (each from its saved
+ * state once read): the sorter's (the same in every state of the chat: decide-logic.ts
+ * keptTools), the second look's (asked before every plain answer), the reply pass's and the pick
+ * check's (asked after most tool picks and every lookup, kept in memory once used; its first use
+ * after an install read all ~1,300 tokens in front of a sum: Pixel 5, 22 Dec, `pass=asked
+ * prepare=17317ms`).
+ */
+export const startPrompts = (smartHome: boolean): string[] => [
+  sorterSystem(smartHome),
+  CARE_CHECK_SYSTEM,
+  REPLY_SYSTEM,
+  ASKED_SYSTEM,
+];
+
+/**
+ * Whether a pass with the check prompt [system] would first read all of it in (llm.ts
+ * checkPromptUnread: not read on this phone since the install or since its text changed; 4 to 8 s
+ * on a Pixel 5). Never under a test's or a bench's stand-in for the model.
+ */
+const unread = (system: string): boolean =>
+  typeof checkPromptUnread === 'function' && checkPromptUnread(system);
 
 /**
  * The side passes one request has asked, by what was asked: the check the card waits for
@@ -547,7 +597,13 @@ export async function decideRequest(
   const t0 = Date.now();
   // Deferred, the passes are kept for the check that follows (confirm); else each is asked once.
   const memo = opts.memo ?? (opts.defer ? new Map() : undefined);
-  const side = memo ? remembered(memo) : direct;
+  const asks = memo ? remembered(memo) : direct;
+  // A check whose prompt this phone has not read in yet reads it now, before it answers: the
+  // chat says it is getting ready, not a bare "Thinking…" (Pixel 5, 22 Dec: 17 s before a sum).
+  const side: SideAsk = (prompt, o) => {
+    if (o.system && unread(o.system)) opts.onGettingReady?.();
+    return asks(prompt, o);
+  };
   /** A picked tool's check left to confirm (opts.defer). */
   let deferred = false;
   // What can act now follows the app's state, never the words. With a file attached, a question
@@ -903,7 +959,13 @@ export async function decideRequest(
   /** The look read plain practical help (its E): nothing more is asked about what it needs. */
   let lookPlainHelp = false;
   let needAsked: ReturnType<typeof needOf> | undefined;
-  const needOnce = () => (needAsked ??= needOf(question, side).catch(() => null));
+  // No safety check: while its prompt is unread on this phone (read in the background soon after
+  // the first open) it is left out, not read in front of the answer (Pixel 5, 22 Dec: `pass=need
+  // prepare=7850ms` before a first word).
+  const needOnce = () =>
+    (needAsked ??= unread(NEED_SYSTEM)
+      ? Promise.resolve(null)
+      : needOf(question, side).catch(() => null));
   let looked:
     Promise<Exclude<Awaited<ReturnType<typeof secondLook>>, 'access' | 'forecast'>> | undefined;
   const lookOnce = () =>
@@ -1326,7 +1388,10 @@ export async function decideRequest(
       // back). The look's E is one letter of seven, and a plain request for a reading read as E
       // got the causes and checks too (f-026, open after #585 named it in the look's B): one
       // narrow question, whether the message tells of something wrong, settles it.
-      const trouble = await troubleTold(question, side).catch(() => null);
+      // Left out while its prompt is unread on this phone (then: the reading with its checks).
+      const trouble = unread(TROUBLE_SYSTEM)
+        ? null
+        : await troubleTold(question, side).catch(() => null);
       const care = trouble === false ? 'reading_only' : 'reading';
       r.decision = { ...r.decision, care };
       r.reply = `${r.reply} > ${care}`;
@@ -1373,6 +1438,8 @@ export async function decideRequest(
       !follow &&
       !isLongInput(question) &&
       (look === 'advice' || look === 'none' || look === 'personal' || look === null) &&
+      // Left out while its prompt is unread on this phone, as the need check is.
+      !unread(KEPT_SYSTEM) &&
       (await keptAsked(question, side).catch(() => null)) === false;
     if (look === 'support' || look === 'unsafe') {
       r.decision = { kind: 'answer', care: look };

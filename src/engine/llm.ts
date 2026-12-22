@@ -71,9 +71,11 @@ let keptSource: (() => string[]) | null = null;
  * The sorter's is also kept for the next start (keepAtStart): the phone reads it in right after
  * the model loads there (EarlyLoad.kt), before the JS has asked for the model.
  */
-export function setKeptPromptsSource(source: () => string[]) {
+export function setKeptPromptsSource(source: () => string[], checks?: () => string[]) {
   keptSource = source;
+  if (checks) checksSource = checks;
   prepareKept();
+  if (checks && loaded && SidekickNative.llmIsLoaded()) void readInBackground(checkSteps());
 }
 
 /**
@@ -201,6 +203,108 @@ export async function keepSidePrompt(system: string): Promise<boolean> {
   return ok;
 }
 
+/**
+ * The fixed prompts of the short checks that are asked from their saved state on disk
+ * (`diskSystem`: the narrow questions; given with the kept prompts, setKeptPromptsSource), most
+ * used first.
+ * The first pass with such a prompt after an install or an update reads all of it in front of the
+ * answer (Pixel 5, 22 Dec: `pass=asked prepare=17317ms` before a sum ran, `pass=need
+ * prepare=7850ms` before a first word); every later one loads its saved state. So each is read in
+ * once in the background, after the kept prompts and the chat's start and only while nothing is
+ * being answered, and noted as saved ([CHECKS_READ_KEY]) so no later start reads or loads it for
+ * nothing. Android on the CPU only: no other backend saves a prompt's state (KvPersist.BACKEND).
+ */
+let checksSource: (() => string[]) | null = null;
+
+/** The check prompts noted as read in and saved, for the model as loaded: {model, ids}. */
+const CHECKS_READ_KEY = 'llm.checkPromptsRead';
+
+/** A short stable name for a prompt's text (FNV-1a and its length). */
+function promptId(system: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < system.length; i++) h = Math.imul(h ^ system.charCodeAt(i), 0x01000193) >>> 0;
+  return `${system.length}.${h.toString(36)}`;
+}
+
+const checksModel = () => (loaded ? `${loaded.backend}:${loaded.modelPath}` : '');
+
+function checksRead(): Set<string> {
+  try {
+    const raw = SidekickNative.kvGet(CHECKS_READ_KEY);
+    const saved = raw ? (JSON.parse(raw) as { model?: string; ids?: string[] }) : null;
+    return new Set(saved && saved.model === checksModel() ? (saved.ids ?? []) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function noteCheckRead(system: string) {
+  try {
+    const ids = checksRead();
+    if (ids.has(promptId(system))) return;
+    ids.add(promptId(system));
+    // The newest few dozen: prompts of older versions drop out.
+    SidekickNative.kvSet(
+      CHECKS_READ_KEY,
+      JSON.stringify({ model: checksModel(), ids: [...ids].slice(-48) }),
+    );
+  } catch {
+    // Not noted: it is read or loaded once more at the next start.
+  }
+}
+
+const savesCheckPrompts = () => keepsSidePrompts() && loaded?.backend === 'cpu';
+
+/**
+ * Whether a pass with the check prompt [system] would now read all of it in before it answers:
+ * one of the checks' prompts, not read in on this phone since it was installed or its text
+ * changed. The decision then says it is getting ready, and leaves out a check that is no safety
+ * check (decide.ts). False where prompts' states aren't saved (iPhone, the GPU): there every pass
+ * reads its prompt anyway.
+ */
+export function checkPromptUnread(system: string): boolean {
+  if (!savesCheckPrompts() || !checksSource) return false;
+  try {
+    return checksSource().includes(system) && !checksRead().has(promptId(system));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The check prompts not read in yet, as background reads; after the last one the kept prompts
+ * and the chat's start are read in again (each from its saved state): the phone keeps a few
+ * prompts in memory, least recently used out, and these reads may have pushed those out.
+ */
+function checkSteps(): Step[] {
+  const aside = SidekickNative.llmPrepareAside;
+  if (!savesCheckPrompts() || !aside || !checksSource) return [];
+  let prompts: string[];
+  try {
+    const read = checksRead();
+    prompts = checksSource().filter((p) => !read.has(promptId(p)));
+  } catch (e) {
+    console.log(`[llm] check prompts unavailable: ${errorLabel(e)}`);
+    return [];
+  }
+  if (!prompts.length) return [];
+  const load = loads;
+  const steps: Step[] = prompts.map((system, i) => ({
+    side: true,
+    run: async () => {
+      if (!checkPromptUnread(system)) return true;
+      const t0 = Date.now();
+      const ok = await aside.call(SidekickNative, system);
+      if (ok && load === loads) noteCheckRead(system);
+      console.log(
+        `[llm] check prompt ${i + 1}/${prompts.length} (${system.length} chars) ${ok ? 'read in and saved' : 'skipped'} in ${Date.now() - t0} ms`,
+      );
+      return ok;
+    },
+  }));
+  return [...steps, ...keptSteps(), ...chatSteps(chatStartNow)];
+}
+
 /** Reads the kept side prompts in, in the background (a prompt already kept costs nothing). */
 export function prepareKept() {
   if (!loaded || !SidekickNative.llmIsLoaded()) return;
@@ -220,7 +324,9 @@ export function prepareKept() {
  * start goes first: that question is sorted with a short prompt (decide.ts, sidePromptCold).
  */
 function warmUp() {
-  void readInBackground([...keptSteps(), ...chatSteps(chatStartNow)]);
+  void readInBackground([...keptSteps(), ...chatSteps(chatStartNow)]).then(() =>
+    readInBackground(checkSteps()),
+  );
 }
 
 /** How much of the chat's start is read in now (since this load), as far as this side knows. */
@@ -685,6 +791,9 @@ async function generate(
     // A side prompt asked to be kept is kept read in now (where the phone can't say so itself).
     if (opts?.scratch && opts.cacheSystem && opts.system && load === loads)
       keptHere.add(opts.system);
+    // A check asked before its prompt was read in the background has read and saved it itself.
+    if (opts?.scratch && opts.diskSystem && opts.system && load === loads && checksSource)
+      if (checkPromptUnread(opts.system)) noteCheckRead(opts.system);
     // A chat started again with its turns holds them all now: the steps reading them are done.
     if (!opts?.scratch && !opts?.offRecord && opts?.turns && opts.system != null && load === loads)
       noteChatRead({ system: opts.system, turns: opts.turns });

@@ -46,6 +46,8 @@ import { standInForecast } from '../bench/llm/blind-lib';
 
 let mockWords: Record<string, string> = {};
 let mockSystems: string[] = [];
+/** Check prompts this phone has not read in yet (after an install or an update). */
+const mockUnread = new Set<string>();
 jest.mock('@/engine/llm', () => ({
   askLlm: async (_p: string, _i: unknown, _o: unknown, opts?: { system?: string }) => {
     const s = opts?.system ?? '';
@@ -55,6 +57,7 @@ jest.mock('@/engine/llm', () => ({
   },
   sidePromptCold: () => false,
   sidePromptState: () => 'kept',
+  checkPromptUnread: (system: string) => mockUnread.has(system),
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -301,6 +304,29 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     };
     const mood = await decideRequest('Dieses Grau schlägt mir aufs Gemüt', {});
     expect(mood.decision).toEqual({ kind: 'answer', care: 'advice' });
+  });
+
+  it('a check whose prompt the phone has not read in: left out, unless it is a safety check', async () => {
+    mockUnread.add(NEED_SYSTEM).add(CRISIS_SYSTEM);
+    try {
+      // The need check would read its whole prompt in front of the first word: left out.
+      mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'H', [NEED_SYSTEM]: 'B' };
+      const r = await decideRequest('Mein Vater hört die Klingel nicht mehr', {});
+      expect(r.decision).toEqual({ kind: 'answer' });
+      expect(asked(NEED_SYSTEM)).toBe(0);
+      // The crisis check is never left out; the chat says it is getting ready while it reads.
+      mockSystems = [];
+      let ready = 0;
+      mockWords = { sorter: 'support', [CRISIS_SYSTEM]: 'A' };
+      const risk = await decideRequest('Ich mag einfach nicht mehr', {
+        onGettingReady: () => ready++,
+      });
+      expect(risk.decision).toEqual({ kind: 'answer', care: 'support' });
+      expect(asked(CRISIS_SYSTEM)).toBe(1);
+      expect(ready).toBe(1);
+    } finally {
+      mockUnread.clear();
+    }
   });
 
   it('after the look’s plain practical help the need check is not asked', async () => {
