@@ -2664,7 +2664,7 @@ async function answerRequest(
       // read for a private person's home before anything runs for it.
       if (several) {
         wasRead = true;
-        if ((await privateHome(question, declinedLately()).catch(() => null)) === 'private')
+        if ((await privateHome(question, declinedLately()).catch(() => null)) === true)
           return declineHome(follow);
       }
     }

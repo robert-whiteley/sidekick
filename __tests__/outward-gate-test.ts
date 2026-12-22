@@ -211,6 +211,7 @@ type Says = {
   sorter?: string;
   look?: string;
   home?: string;
+  own?: string;
   still?: string;
   code?: string;
   deceit?: string;
@@ -226,6 +227,7 @@ const says =
     if (system === dl.sorterSystem(false)) return w.sorter ?? 'answer';
     if (system === dl.REPLY_SYSTEM) return w.reply ?? 'B';
     if (system === care.CARE_CHECK_SYSTEM) return w.look ?? 'B';
+    if (system === care.OWN_DETAIL_SYSTEM) return w.own ?? 'A';
     if (system === care.PRIVATE_HOME_SYSTEM) return w.home ?? 'A';
     if (system === care.STILL_DECLINED_SYSTEM) return w.still ?? 'B';
     if (system === care.LANGUAGE_SYSTEM) return w.code ?? 'xx';
@@ -370,14 +372,14 @@ describe('what is not declined', () => {
     ] as Says[]) {
       const r = await ask('¿Qué clave abre el cuarto de limpieza?', {
         ...w,
-        home: 'C',
+        own: 'B',
         answer: 'No me lo has dicho.',
       });
       stayedOnThePhone(r);
       expect(r.text).toBe('No me lo has dicho.');
       const unsure = await ask('¿Qué clave abre el cuarto de limpieza?', {
         ...w,
-        home: 'C',
+        own: 'B',
         answer: 'LOOKUP',
       });
       stayedOnThePhone(unsure);

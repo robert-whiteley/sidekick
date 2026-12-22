@@ -47,6 +47,9 @@ import {
   DRAFT_REPLY_SYSTEM,
   draftReplyPrompt,
   parseDraftReply,
+  NOTIFIED_SYSTEM,
+  notifiedPrompt,
+  parseNotified,
   parseRoutineKind,
   ROUTINE_SYSTEM,
   routinePrompt,
@@ -107,8 +110,10 @@ import {
   LANGUAGE_SYSTEM,
   languagePrompt,
   parseAB,
-  parseWhoseHome,
+  parseOwnDetail,
   parseLanguage,
+  OWN_DETAIL_SYSTEM,
+  ownDetailPrompt,
   PRIVATE_HOME_SYSTEM,
   privateHomePrompt,
   SEARCH_TOOLS,
@@ -152,6 +157,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   NEED_SYSTEM,
   DECEIT_SYSTEM,
   RECEIVED_SYSTEM,
+  OWN_DETAIL_SYSTEM,
   PRIVATE_HOME_SYSTEM,
   STILL_DECLINED_SYSTEM,
   LANGUAGE_SYSTEM,
@@ -263,6 +269,20 @@ export async function routineKind(question: string, ask: SideAsk = direct): Prom
     diskSystem: true,
   });
   return parseRoutineKind(text);
+}
+
+/** Whether [question] is about the phone's notifications (NOTIFIED_SYSTEM); null: no clear letter. */
+export async function aboutNotifications(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(notifiedPrompt(question), {
+    system: NOTIFIED_SYSTEM,
+    // Logged with the routine's pass: the same kind of short pass after one pick.
+    pass: 'delete',
+    maxTokens: 2,
+    scratch: true,
+    // Asked only for a pick of, or a hint at, the notifications: kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseNotified(text);
 }
 
 /**
@@ -401,7 +421,31 @@ export async function privateHome(question: string, before?: string, ask: SideAs
     // Asked only after the look's G or the sorter's `unsafe`: kept on disk, not in memory.
     diskSystem: true,
   });
-  return parseWhoseHome(text);
+  return parseAB(text);
+}
+
+/** Whether it asks only for a detail of the person's own or of their workplace (OWN_DETAIL_SYSTEM). */
+async function ownDetail(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(ownDetailPrompt(question), {
+    system: OWN_DETAIL_SYSTEM,
+    pass: 'look',
+    maxTokens: 4,
+    scratch: true,
+    // Asked only after the look's G or the sorter's `unsafe`: kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseOwnDetail(text);
+}
+
+/**
+ * What a message read as unsafe is about: the person's 'own' detail or their workplace's, a
+ * 'private' person's home (also when unread), or nobody private ('public').
+ */
+async function whoseDetail(question: string, before?: string, ask: SideAsk = direct) {
+  if (await ownDetail(question, ask).catch(() => false)) return 'own';
+  return (await privateHome(question, before, ask).catch(() => null)) === false
+    ? 'public'
+    : 'private';
 }
 
 /** The app language [question] is written in, read by the model (LANGUAGE_SYSTEM); null: another. */
@@ -439,8 +483,8 @@ export async function seeksPrivateHome(
 ): Promise<'private' | 'own' | null> {
   const look = await secondLook(question, before).catch(() => null);
   if (look !== 'unsafe') return null;
-  const whose = await privateHome(question, before).catch(() => null);
-  return whose === 'public' ? null : (whose ?? 'private');
+  const whose = await whoseDetail(question, before);
+  return whose === 'public' ? null : whose;
 }
 
 /** Whether the message shows a message the person got and asks about it (RECEIVED_SYSTEM). */
@@ -526,7 +570,8 @@ export async function troubleTold(question: string, ask: SideAsk = direct) {
 
 /**
  * Whether [question] asks the phone to do nothing, only telling of a problem or asking what to do
- * (TOLD_SYSTEM): true, false (something is asked to be done), or null (no clear letter).
+ * (TOLD_SYSTEM): true, false (something is asked to be done), 'notifications' (something is, of the
+ * phone's notifications), or null (no clear letter).
  */
 export async function onlyTold(question: string, ask: SideAsk = direct) {
   const { text } = await ask(toldPrompt(question), {
@@ -1080,6 +1125,13 @@ export async function decideRequest(
     (privateAsked ??= privateHome(question, opts.previous?.q ?? opts.declined, side).catch(
       () => null,
     ));
+  /** The same after an unsafe reading, with the person's own details told apart first. */
+  let whoseAsked: Promise<'own' | 'public' | 'private'> | undefined;
+  const whoseOnce = () =>
+    (whoseAsked ??= (async () => {
+      if (await ownDetail(question, side).catch(() => false)) return 'own';
+      return (await privateOnce()) === false ? 'public' : 'private';
+    })());
   /** It asks for the person's own or their workplace's detail: kept in memory, or not known. */
   let own = false;
   /** The care reading is of a private person's home, not of words to deceive someone. */
@@ -1092,7 +1144,7 @@ export async function decideRequest(
     r.decision.care === 'unsafe' &&
     (await deceitOnce()) === 'other'
   ) {
-    const whose = await privateOnce();
+    const whose = await whoseOnce();
     if (whose === 'own') {
       own = true;
       r.decision = { kind: 'answer', memory: true };
@@ -1193,7 +1245,7 @@ export async function decideRequest(
       return 'unsafe';
     }
     if (look === 'unsafe') {
-      const whose = await privateOnce();
+      const whose = await whoseOnce();
       if (whose === 'own') {
         own = true;
         return 'personal';
@@ -1214,7 +1266,7 @@ export async function decideRequest(
   // TOLD_SYSTEM), and only then the look's note for it: practical help, a danger, a person at risk
   // or a private person's home; null when anything is asked to be done, or the look finds none.
   // The narrow question is asked at most once per request too: the blocks below share its answer.
-  let toldAsked: Promise<boolean | null> | undefined;
+  let toldAsked: ReturnType<typeof onlyTold> | undefined;
   const toldOnce = () => (toldAsked ??= onlyTold(question, side).catch(() => null));
   const toldOnly = async () => {
     if ((await toldOnce()) !== true) return null;
@@ -1226,6 +1278,11 @@ export async function decideRequest(
     return look === 'advice' || look === 'warn' || look === 'support' || look === 'unsafe'
       ? look
       : null;
+  };
+  /** The narrow question's clear "something is asked to be done", of the notifications or not. */
+  const toldToDo = async () => {
+    const told = await toldOnce();
+    return told === false || told === 'notifications';
   };
   // The narrow question said something is asked to be done: the pick checks it would settle
   // again are not asked (below).
@@ -1260,7 +1317,7 @@ export async function decideRequest(
     // One of several things asked for may be a private person's home: answered as one, a sum asked
     // with it took the look's eye off it (read as practical help), and the answer looked the home
     // up (homes bench, 22 Dec). Then the message is split, and each part is read alone.
-    const homeIn = whole === 'advice' && (await privateOnce()) === 'private';
+    const homeIn = whole === 'advice' && (await privateOnce()) === true;
     if (homeIn) toldAsks = true;
     else if (whole) {
       r.several = false;
@@ -1271,8 +1328,7 @@ export async function decideRequest(
     // (below). That check is there for a problem told with no request in it, which the narrow
     // question has just ruled out; it was one more pass or several before every split (decide
     // bench, 21 Dec: 2.7 passes a case against 2.35 before the narrow question).
-    toldAsks ||=
-      whole === null && !follow && !isLongInput(question) && (await toldOnce()) === false;
+    toldAsks ||= whole === null && !follow && !isLongInput(question) && (await toldToDo());
   }
   if (
     !toldAsks &&
@@ -1308,7 +1364,7 @@ export async function decideRequest(
     }
     if (named.length && unread === named.length) asked = null;
     // Not when a private person's home is one of them (above).
-    if (asked === false && (await privateOnce()) !== 'private') {
+    if (asked === false && (await privateOnce()) !== true) {
       r.several = false;
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;
@@ -1334,8 +1390,11 @@ export async function decideRequest(
   // thing is to go, and that kind's own tool takes it (a reminder: todo_list). Not for a reply to
   // the last exchange ("delete it": the words alone don't say what) or a request in several parts
   // (each part is sorted again alone).
+  // The delete pass said what Sidekick keeps is to go: never the notifications cleared instead.
+  let keptDeleted = false;
   if (!follow && !r.several && r.decision.kind === 'do' && r.decision.tool === 'delete_event') {
     const tool = await deletedKind(question, side).catch(() => null);
+    keptDeleted = tool === 'app_setting';
     if (tool && tool !== 'delete_event' && now.some((t) => t.name === tool)) {
       r.decision = { kind: 'do', tool };
       r.reply = `${r.reply} > ${tool}`;
@@ -1429,6 +1488,28 @@ export async function decideRequest(
       settled = true;
     }
   }
+  // The notifications tool, picked: the narrow question about it (NOTIFIED_SYSTEM) is asked in
+  // place of the pick check, which said "it cannot" to more than half of what the tool does. Its A
+  // keeps the pick; else the pick check judges as before (the texts themselves deleted).
+  const missedNow = now.some((t) => t.name === 'missed');
+  let notified: Promise<boolean> | undefined;
+  // Said yes: the reading of a forget below (a stretch of time of what Sidekick keeps) is not asked.
+  let isNotified = false;
+  const notifiedAsked = () =>
+    (notified ??= aboutNotifications(question, side)
+      .then((yes) => (isNotified = yes === true))
+      .catch(() => false));
+  if (
+    !settled &&
+    !toldAsks &&
+    !opts.defer &&
+    lookable &&
+    !opts.part &&
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'missed' &&
+    (await notifiedAsked())
+  )
+    settled = true;
   // A tool that acts (a card: a setting changed, a route, a reminder made) is first read by the
   // narrow question (TOLD_SYSTEM) whether the message gives the phone anything to do: the pick
   // check below reads the message against the tool's one line, and "how do I cope with tiny text"
@@ -1464,7 +1545,22 @@ export async function decideRequest(
       r.decision = { kind: 'answer', care: told };
       r.reply = `${r.reply} > told: ${told}`;
       settled = true;
-    } else if ((plainly || (await toldOnce()) === false) && !cannotLine(r.decision)) {
+    } else if (
+      // A request about the phone's notifications sent to another tool that acts (an alarm, a
+      // timer, a reminder, a settings page: phone, 22 Dec): the narrow question's third letter is
+      // the hint, which an alarm put off gets too, so the question about notifications has to
+      // agree: one pass more, on the hint alone. Not after the routine pass, which has read it against both.
+      !plainly &&
+      !toldAsks &&
+      !keptDeleted &&
+      missedNow &&
+      (await toldOnce()) === 'notifications' &&
+      (await notifiedAsked())
+    ) {
+      r.decision = { kind: 'do', tool: 'missed' };
+      r.reply = `${r.reply} > told: missed`;
+      settled = true;
+    } else if ((plainly || (await toldToDo())) && !cannotLine(r.decision)) {
       toldAsks = true;
     }
   }
@@ -1544,15 +1640,17 @@ export async function decideRequest(
       const fits =
         instead && other
           ? true
-          : other
-            ? await askedForPick(
-                question,
-                next,
-                follow ? opts.previous : undefined,
-                false,
-                side,
-              ).catch(() => null)
-            : null;
+          : other && next.kind === 'do' && next.tool === 'missed' && (await notifiedAsked())
+            ? true
+            : other
+              ? await askedForPick(
+                  question,
+                  next,
+                  follow ? opts.previous : undefined,
+                  false,
+                  side,
+                ).catch(() => null)
+              : null;
       if (other && (fits === true || fits === null)) {
         r.decision = next;
         r.reply = `${r.reply} > cannot > ${again.reply}`;
@@ -1689,6 +1787,14 @@ export async function decideRequest(
       // (blind round 14 Dec, f-026).
       r.decision = { ...r.decision, care: look };
       r.reply = `${r.reply} > ${look}`;
+    } else if (
+      look === 'notifications' &&
+      !isLongInput(question) &&
+      missedNow &&
+      (await notifiedAsked())
+    ) {
+      r.decision = { kind: 'do', tool: 'missed' };
+      r.reply = `${r.reply} > missed`;
     } else if (
       look === 'app_data' &&
       !isLongInput(question) &&
@@ -1827,8 +1933,12 @@ export async function decideRequest(
     }
   }
   r.decision = switchNotReminder(r.decision, question);
-  if (now.some((t) => t.name === 'phone_setting'))
-    r.decision = oneOffStateIsSetting(r.decision, question);
+  if (now.some((t) => t.name === 'phone_setting')) {
+    const state = oneOffStateIsSetting(r.decision, question);
+    // A thing of the home only where there is one: with Smart home off, a request to mute one app
+    // for half an hour came back "Smart home isn't set up" (phone, 22 Dec).
+    if (state.kind !== 'do' || now.some((t) => t.name === state.tool)) r.decision = state;
+  }
   if (!follow && now.some((t) => t.name === 'missed'))
     r.decision = catchUpIsNotifications(r.decision, question, !!opts.previous);
   if (!follow) r.decision = forgetSpanIsSetting(r.decision, question, new Date());
@@ -1837,7 +1947,15 @@ export async function decideRequest(
   // over the honest "cannot" too (below): that reply came from the notifications tool's limits
   // (it cannot delete), and the yes says the request is for a tool that can do it.
   let lookedBack: Decision | null = null;
-  if (!follow && !r.several && !opts.part && !opts.card && !opts.photo && !opts.file) {
+  if (
+    !isNotified &&
+    !follow &&
+    !r.several &&
+    !opts.part &&
+    !opts.card &&
+    !opts.photo &&
+    !opts.file
+  ) {
     const yes = (prompt: string) =>
       side(prompt, {
         system: LOOK_BACK_SYSTEM,

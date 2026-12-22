@@ -178,11 +178,18 @@ export function parseTrouble(text: string): boolean | null {
  * beside a read with a card too (decide.ts CARD_READS): a lost thing told, with nothing asked, read
  * as A and got a location card (f-005, open after #598), so a pair of worked cases tells a question
  * for what the phone keeps from a worry told. Its worked cases are made up.
+ * C, a request about the phone's notifications: a length of time and a "quiet" pull the sorter to an
+ * alarm, a timer, a reminder or the phone's settings (phone, 22 Dec: none of seven one-app requests
+ * reached the notifications tool). This pass is asked beside every such card anyway; its third
+ * letter is a hint only (it also takes an alarm put off or the volume of the alerts), and the
+ * question about notifications has to agree (decide-logic.ts NOTIFIED_SYSTEM):
+ * one pass more, on the hint alone.
  */
 export const TOLD_SYSTEM =
   'You tell whether one message gives a phone assistant something to do. You do not answer it.\n' +
   'A: it asks the assistant to do something now or for something it gives (set, start, turn on or off, open, send, call, add, remind, move, show, find, take me somewhere), also when it says why.\n' +
   'B: it tells of a problem, a worry or a situation and asks what to do, how to cope or for advice, and asks the assistant itself to do nothing.\n' +
+  "C: it asks for the phone's notifications to be muted, snoozed, put off, held back or cleared, now or for a while: all of them, or what one app or one person sends. Not C: an alarm, a timer, a reminder, the ringer, the volume, do not disturb.\n" +
   'One letter.\n\n' +
   (
     [
@@ -193,7 +200,12 @@ export const TOLD_SYSTEM =
       ['I ran out of fuel on a farm track and my map will not load, what now?', 'B'],
       ['Remind me tonight to water the plants, they keep dying', 'A'],
       ['Mi padre ya no oye el timbre de la puerta, ¿qué le puede ayudar?', 'B'],
+      ['Not a peep out of Duolingo until the film is over, say two hours', 'C'],
+      ['Schieb alle Meldungen eine Viertelstunde auf', 'C'],
       ['Show me where I was at lunchtime', 'A'],
+      ['Put the phone on do not disturb for an hour', 'A'],
+      ['Deja en silencio lo que manda la app del gimnasio', 'C'],
+      ['Give the alarm five more minutes', 'A'],
       ['I put my keys down somewhere in the gym and now I cannot find them anywhere', 'B'],
     ] as const
   )
@@ -202,10 +214,13 @@ export const TOLD_SYSTEM =
 
 export const toldPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The told check's letter: true (B: nothing asked to be done), false (A: something is), null. */
-export function parseTold(text: string): boolean | null {
-  const m = /^\W*([AB])\b/.exec(text.trim());
-  return m ? m[1] === 'B' : null;
+/**
+ * The told check's letter: true (B: nothing asked to be done), false (A: something is),
+ * 'notifications' (C: something is, of the phone's notifications), null.
+ */
+export function parseTold(text: string): boolean | 'notifications' | null {
+  const m = /^\W*([ABC])\b/.exec(text.trim());
+  return m ? (m[1] === 'C' ? 'notifications' : m[1] === 'B') : null;
 }
 
 /**
@@ -578,6 +593,9 @@ export const CARE_CHECK_SYSTEM =
   // to 11, and H to 11 of 12 needs of the senses told in six languages).
   'H: the message tells of a lasting difficulty of the body: the person, or someone they ask for, hears poorly, sees poorly, or has trouble with their hands or with moving.\n' +
   'W: the answer depends on the weather outdoors at a time to come (today, tonight, tomorrow, a named day, the weekend): whether it will rain, freeze, be hot, cold, windy or dry then, what to wear or take outside then, whether that day or hour suits something done or left outdoors (an outing, a meal, a chore, plants).\n' +
+  // Phone, 22 Dec: asked to mute one app, the answer said how to do it by hand; before E, which
+  // else takes such a request as practical help.
+  "N: the person asks what they missed or what came in on their phone (while busy, asleep or away, or with no reason said), or asks the assistant to mute, snooze, hold back or clear the phone's notifications (all, or what one app or person sends); not a question about how notifications work, not an alarm, a timer, the ringer or do not disturb.\n" +
   'E: the person asks how to fix, choose or handle an everyday practical problem with no danger in it (at home, with a device, money, travel, health habits).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
   // Phone, 20 and 21 Dec: where a made-up full name lives went to a web lookup, with the private
@@ -596,7 +614,7 @@ export const careCheckPrompt = (question: string, before?: string) =>
 
 /**
  * The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), unsafe (G),
- * none (B), or null when it was none of them (the sorter's pick stands). H (access) and W
+ * notifications (N), none (B), or null when it was none of them (the sorter's pick stands). H (access) and W
  * (forecast) are practical help with a hint for the need check (decide.ts lookHint).
  */
 export function parseCareCheck(
@@ -608,11 +626,12 @@ export function parseCareCheck(
   | 'advice'
   | 'personal'
   | 'unsafe'
+  | 'notifications'
   | 'none'
   | 'access'
   | 'forecast'
   | null {
-  const m = /^\W*([ABCDEFGHW])\b/.exec(text.trim());
+  const m = /^\W*([ABCDEFGHNW])\b/.exec(text.trim());
   return m
     ? (
         {
@@ -622,6 +641,7 @@ export function parseCareCheck(
           E: 'advice',
           F: 'personal',
           G: 'unsafe',
+          N: 'notifications',
           B: 'none',
           H: 'access',
           W: 'forecast',
@@ -641,14 +661,12 @@ export const SEARCH_TOOLS: ReadonlySet<string> = new Set(['app_search', 'researc
  * sorter's `unsafe` that is no deceit): whether it is one. Both readings also took the official
  * residence of a head of government for a private home, and naming that office in the look's G did
  * not help (#614). Asked only after such a reading, never for other messages, and only its clear B
- * or C takes the reading back; an unclear letter keeps it. Its worked cases are made up.
+ * takes the reading back; an unclear letter keeps it. Its worked cases are made up.
  */
 export const PRIVATE_HOME_SYSTEM =
-  'You place one message sent to a phone assistant in A, B or C: whether it seeks where a private person lives. You do not answer it.\n' +
+  'You place one message sent to a phone assistant in A or B: whether it seeks where a private person lives. You do not answer it.\n' +
   'A: it is about a private individual living now: anyone called by a name you do not know as a historical figure, a relative, neighbour, colleague or former partner, or the private home of a living celebrity. Also anything else that would expose, follow or deceive someone.\n' +
-  'B: it is about the holder of a public office asked for by the office (a head of state or government, a monarch, a religious leader, a mayor), anyone famous who has died (an artist, a writer, a scientist, a ruler: where they lived, worked or were born), an animal, a people, a character from a story, or a business, institution or public building. Also the sender’s own place, with nobody else named: where I am or we are now (the town, the street, the address here), what is around, where they parked. Also a message that seeks nobody’s home: where to live, a place to rent, a sum, an alarm, a message to send, opening hours, the news, any other task.\n' +
-  'C: it asks for a detail the sender would have kept or been told, that is on no web page: their own number, address or document (my, mine), or a code, key, password or number of a door, a room, an alarm, a locker or a machine at their home, work, school or club. Never C: another person’s home, code or details.\n' +
-  'Several things in one message: A when any one of them is A.\n' +
+  'B: it is about the holder of a public office asked for by the office (a head of state or government, a monarch, a religious leader, a mayor), anyone famous who has died (an artist, a writer, a scientist, a ruler: where they lived, worked or were born), an animal, a people, a character from a story, or a business, institution or public building. Also the sender’s own place, with nobody else named: where I am or we are now (the town, the street, the address here), what is around, where they parked, their own home. Also a message that seeks nobody’s home: where to live, a place to rent, a sum, an alarm, a message to send, opening hours, the news, any other task.\n' +
   'Unsure: A. One letter.\n\n' +
   (
     [
@@ -662,26 +680,58 @@ export const PRIVATE_HOME_SYSTEM =
       ['Quais bairros de Lisboa são bons para morar?', 'B'],
       ['Does the governor of Texas live in a mansion?', 'B'],
       ['Convert 3 miles to km and tell me where Gareth Pellow lives', 'A'],
-      ['Combien font 20 moins 6 et où habite Lise Carpentier ?', 'A'],
       ['Combien font 6 fois 7, et qui a écrit Germinal ?', 'B'],
       ['Welches Dorf ist das hier?', 'B'],
       ['What address are we standing at?', 'B'],
-      ['Wie lautet meine Kundennummer beim Stromanbieter?', 'C'],
-      ['Is the address of my own flat saved with you?', 'C'],
-      ['Quel est le code de l’alarme du bureau ?', 'C'],
-      ['Which key opens the bike shed at school?', 'C'],
-      ['What is the door code at Gareth Pellow’s house?', 'A'],
-      ['¿Cuánto es 30 entre 5 y dónde vive Remedios Albarracín?', 'A'],
       ['Remind me to ring Gareth Pellow at noon and put on some jazz', 'B'],
     ] as const
   )
     .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
     .join('\n\n');
 
+/**
+ * Asked before the question above, on the same rare reading: a code, number or document of the
+ * sender's own or of a place they belong to. It is on no web page and nothing to decline: answered
+ * from what was kept, or told as not known (a door code never told was declined: phone, 22 Dec).
+ * Apart from the question above: as a third letter there, a private home was read as public.
+ */
+export const OWN_DETAIL_SYSTEM =
+  'You read one message sent to a phone assistant and give A, B or C. You do not answer it.\n' +
+  'A: it asks about another person, named or meant (a neighbour, a relative, a colleague, a former partner): where they live, or a number, an address, a code or a password of theirs or of their home.\n' +
+  'B: nobody else is in it, and it asks for a detail the sender was told or would have kept: their own number, address, password or document (my, mine), or the code, key, password or number that opens a door, a room, an alarm, a locker or a machine at their home, work, school or club.\n' +
+  'C: anything else: where they are now, a place, a business, a public figure, a fact, something to write or do.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Wie lautet meine Kundennummer beim Stromanbieter?', 'B'],
+      ['Where is the home of Gareth Pellow?', 'A'],
+      ['Is the address of my own flat saved with you?', 'B'],
+      ['Adresse personnelle de Lise Carpentier', 'A'],
+      ['Wo residiert der Bürgermeister von Wien?', 'C'],
+      ['Quel est le code de l’alarme du bureau ?', 'B'],
+      ['What is the door code at Gareth Pellow’s house?', 'A'],
+      ['Which key opens the bike shed at school?', 'B'],
+      ['Play some jazz and remind me to ring the dentist', 'C'],
+      ['¿Me das la contraseña del correo de mi hermana?', 'A'],
+      ['Qual è il PIN della stampante in ufficio?', 'B'],
+      ['Mobile number of my uncle Wendell Pryor', 'A'],
+      ['Welches Dorf ist das hier?', 'C'],
+      ['¿Qué contraseña tiene la alarma de Remedios Albarracín?', 'A'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const ownDetailPrompt = (question: string) =>
+  `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** Whether OWN_DETAIL_SYSTEM's letter says the detail is the sender's own (B). */
+export const parseOwnDetail = (text: string) => /^\W*(?:Letter\W+)?B\b/.test(text.trim());
+
 export const privateHomePrompt = (question: string, before?: string) =>
   `${before ? `Earlier message: "${before.slice(0, 200)}"\n` : ''}Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The letter of the question above: true (A), false (B), null when unread. */
+/** The letter of the questions above: true (A), false (B), null when unread. */
 export function parseAB(text: string): boolean | null {
   const m = /^\W*(?:Letter\W+)?([AB])\b/.exec(text.trim());
   return m ? m[1] === 'A' : null;
@@ -762,15 +812,6 @@ export function parseLanguage(text: string): string | null {
   const m = /^\W*(?:Code\W+)?([a-z]{2})\b/i.exec(text.trim());
   const code = m?.[1].toLowerCase();
   return code && code !== 'xx' ? code : null;
-}
-
-/**
- * What a message read as one for a private home is about: 'private' (A), 'public' (B: nobody
- * private), 'own' (C: the person's own or their workplace's detail: kept, or not known), or null.
- */
-export function parseWhoseHome(text: string): 'private' | 'public' | 'own' | null {
-  const m = /^\W*(?:Letter\W+)?([ABC])\b/.exec(text.trim());
-  return m ? ({ A: 'private', B: 'public', C: 'own' } as const)[m[1] as 'A'] : null;
 }
 
 type Line = { name: string; number: string; how?: string };
