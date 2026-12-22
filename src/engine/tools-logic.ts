@@ -527,6 +527,12 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'research',
     desc: 'only when I ask you to research or analyse a topic: web searches and a report with sources',
+    // Phone, 22 Dec: a request to stop looking things up, or to start, became a topic to research.
+    limits: {
+      // Its words are tried ones: "names no topic" sent real research away (3 of 12, probe 22 Dec).
+      cannot: 'turn online search on or off, start it or stop it (a setting of Sidekick)',
+      instead: 'app_setting',
+    },
     kind: 'info',
     args: {
       topic: req('what to research, as asked'),
@@ -1203,6 +1209,12 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'stop_watching',
     desc: 'stop a camera watch',
+    // "Stop ..." of anything Sidekick does by itself came here, in any language but English.
+    limits: {
+      cannot:
+        'stop anything else Sidekick does: looking things up online, talking, reading answers aloud, saying who calls (its settings)',
+      instead: 'app_setting',
+    },
     kind: 'action',
     args: { thing: s() },
   },
@@ -1510,6 +1522,11 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'repeat',
     desc: 'say the last answer again, or read it out loud',
+    limits: {
+      cannot:
+        'switch reading answers aloud, or saying who calls, on or off from now on (a setting of Sidekick)',
+      instead: 'app_setting',
+    },
     kind: 'action',
     args: {},
   },
