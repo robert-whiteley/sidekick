@@ -42,9 +42,10 @@ for a door code never told.
     Ask any short question. Pass: it is sorted (no `[decide] failed` line).
 12. **[DEVICE: Pixel 5]** Repeat step 6 of fix-phone-misroute: Seeing on for 25 s, off, and within a
     minute "What was in front of me?". Then the same in Spanish or German, and "Is there a …?" for a
-    thing that was in view. Pass: each says what the camera saw, and the open ones do not begin with
-    "No". If it still can't say, copy the newest `feed-*.jpg` from the app's `recent-view` folder: a
-    dark or blurred last picture gives nearly the same answer.
+    thing that was in view. Lower the phone as you switch it off. Pass: each says what the camera
+    saw, from a clear picture, and the open ones do not begin with "No". Then the same with the lens
+    covered for the last 15 s. Pass: it says the last view was too dark to tell. If a clear view
+    fails, copy the `feed-*.jpg` files from the app's `recent-view` folder.
 13. **[DEVICE: Pixel 5, Seeing off for over 5 minutes]** Ask what is in front of you now, in English
     and with the app in another language. Pass: it says to switch Seeing on in Context, top right,
     in the app's language and with the names the sheet shows.

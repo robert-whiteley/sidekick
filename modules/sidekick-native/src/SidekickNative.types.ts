@@ -399,7 +399,14 @@ export type VideoSlice = {
 };
 
 /** [sig]: iPhone, the frame's brightness grid (16 × 12, 0..1), so a frame that did not change can be told. */
-export type FrameRef = { at: number; path: string; sig?: number[] };
+/** [sharp], [dark]: the live camera's newest frames on Android, measured as in FrameEvent below. */
+export type FrameRef = {
+  at: number;
+  path: string;
+  sig?: number[];
+  sharp?: number;
+  dark?: number;
+};
 
 /** A lens the phone hands to apps (cameraLenses): the choices for the live camera's lens. */
 export type CameraLensInfo = {
