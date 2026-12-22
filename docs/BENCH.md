@@ -29,6 +29,10 @@ filled with a new person, subject, day, time, name or place now changes the draf
 The decide latency gate failed on one runner type in the first run (57 % over its baseline) and
 passed in the second.
 
+After main took Read the screen in parts (#631), the merged branch (0ebd845, the draft and reading
+states side by side) read decide 258/297 (held out 48/59), fill 527/599, multi 46/53, expect
+152/183, sheet 18/20; new features (all four features' cases, apart) decide 14/26, fill 18/24.
+
 ## Read the screen in parts, 21 Dec 2026 (branch feat/read-aloud-parts)
 
 A text read aloud (the screen's text, a shared text, an answer) goes part by part, and a new rare-state
