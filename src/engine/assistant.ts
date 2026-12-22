@@ -210,7 +210,7 @@ import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
 import {
-  type AccessNeed,
+  type CareNeed,
   type CareNoteKind,
   careNoteAt,
   shapesOnly,
@@ -2243,7 +2243,7 @@ async function answerRequest(
   /** The sorter's care word (care-logic.ts): a person in crisis, or a request to deceive or expose. */
   let careKind: CareNoteKind | undefined;
   /** With the practical note: the need the need check named (decide.ts needOf). */
-  let careNeed: AccessNeed | undefined;
+  let careNeed: CareNeed | undefined;
   // The model said the request is a reply to the chat's last exchange.
   let continuesChat = false;
   // The sorter chose a plain answer (not memory, a tool or a lookup): the model may still ask

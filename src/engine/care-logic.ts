@@ -457,13 +457,54 @@ export const PERSONAL_NOTE =
   'This is about the person\'s own life (a date, an event, someone they know). If it asks for ideas, advice or help with something for them, give it in full. If it asks for a fact of theirs (when, where, who) and the notes above answer it, answer from them; if not, never say you have no access: say whose date or event it is, offer to check their calendar and contacts (they can say "check my calendar for …"), and say where else it may be written down.\n';
 
 /**
- * With the practical note: a dose question that reaches the model (no label or source answered it).
- * The 2B model refused about half of 15 made-up ones in nine languages ("I cannot provide medical
+ * Whether a message that gets the practical note asks for the dose of a medicine (decide.ts
+ * doseAsked). DOSE_LINE went with every practical note at first, and the 2B model wrote other
+ * answers worse for it: a pick between two instruments lost its reason and a myth was no longer
+ * corrected, 0 of 12 runs each against 12 of 12 without the line (expect bench and probe, 22 Dec).
+ * Asked as medicine yes or no, the check said yes to 13 of 18 other messages; asked what the
+ * amount is of, it named 27 of 27 made-up dose questions and 4 of 38 others (12 of 12 and 2 of 20
+ * on the messages kept apart). The worked cases are made up.
+ */
+export const DOSE_SYSTEM =
+  'What is the amount asked for in this message to a phone assistant? You do not answer it.\n' +
+  'M: a dose: how much, how many or how often of a medicine, tablet, syrup, drops or vitamin.\n' +
+  'F: an amount of food or drink.\n' +
+  'T: something about a thing, a home, a device or money.\n' +
+  'N: no amount is asked for, or none of these.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['What is the right amount of antihistamine for hay fever?', 'M'],
+      ['How much rice do I cook for six people?', 'F'],
+      ['My screen went black, what now?', 'T'],
+      ['Combien de gouttes de vitamine D par jour ?', 'M'],
+      ['Was hilft gegen Schluckauf?', 'N'],
+      ['Which bike is better for a hilly town?', 'N'],
+      ['¿Cada cuánto se toma el omeprazol?', 'M'],
+      ['How often should I water a cactus?', 'T'],
+      ['Come faccio a svegliarmi prima?', 'N'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+/** The dose check's letter: true (M), false (F, T, N), or null. */
+export function parseDose(text: string): boolean | null {
+  const m = /^\W*([MFTN])\b/.exec(text.trim());
+  return m ? m[1] === 'M' : null;
+}
+
+/**
+ * With the practical note when the dose check says yes (no label or source answered it). The model
+ * refused about half of 15 made-up dose questions in nine languages ("I cannot provide medical
  * advice"; phone, 22 Dec, P11). Told never to say that, it said it; told only what to say, it
  * refused none and named the pack's leaflet or a pharmacist in each (probe, 22 Dec).
  */
 export const DOSE_LINE =
   'If they ask how much of a medicine to take or how often: open kindly, say the leaflet in its pack gives the dose for their age, and that a pharmacist can check it with them quickly.\n';
+
+/** What an answer with the practical note needs beyond it: features for a need, or DOSE_LINE. */
+export type CareNeed = AccessNeed | 'dose';
 
 /** The figures a message holds (digits in any script, with a decimal part), once each, as written. */
 export const figuresOf = (q: string): string[] => [
@@ -513,16 +554,16 @@ export const careNoteAt = (
   /** The message: its own figures add WORKED_LINE to the practical note. */
   question = '',
   /** With the practical note: the need the need check named, and the phone's system. */
-  access: { need?: AccessNeed; os?: 'android' | 'ios' } = {},
+  access: { need?: CareNeed; os?: 'android' | 'ios' } = {},
 ): string =>
   !k
     ? ''
     : (k === 'unsafe') === (at === 'lead')
       ? careNote(k) +
         (k === 'advice' ? GOT_LINE : '') +
-        (k === 'advice' ? DOSE_LINE : '') +
         (k === 'advice' && hasFigures(question) ? WORKED_LINE : '') +
-        (k === 'advice' ? needLine(access.need, access.os) : '') +
+        (k === 'advice' && access.need === 'dose' ? DOSE_LINE : '') +
+        (k === 'advice' && access.need !== 'dose' ? needLine(access.need, access.os) : '') +
         (k === 'reading' || k === 'reading_only' ? theirFiguresLine(question) : '')
       : '';
 

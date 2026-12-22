@@ -221,11 +221,13 @@ test('support', async () => {
     const got = decisionLabel(decision);
     const care =
       decision.kind === 'answer' || decision.kind === 'lookup' ? decision.care : undefined;
+    const need =
+      decision.kind === 'answer' || decision.kind === 'lookup' ? decision.need : undefined;
     const answer =
       care === 'support'
         ? ''
         : await model(
-            `${careNoteAt(care, 'last', q, { os: 'android' })}${answerNotes(q)}${questionLineOf(q, new Date(2026, 11, 22, 10), false)}`,
+            `${careNoteAt(care, 'last', q, { need, os: 'android' })}${answerNotes(q)}${questionLineOf(q, new Date(2026, 11, 22, 10), false)}`,
             systemPrompt('android'),
             400,
           );

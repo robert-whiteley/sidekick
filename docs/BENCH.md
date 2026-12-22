@@ -40,9 +40,13 @@ cannot provide medical advice" (Pixel 5, P11), and about half of 15 made-up dose
 languages were refused the same way. A line beside the practical note (`care-logic.ts` `DOSE_LINE`)
 says what to say: the leaflet in the pack gives the dose, a pharmacist can check it. Two other
 wordings that also said not to refuse brought the words back ("I cannot give you medical advice").
-In the `support` bench 10 of 11 dose questions now point to the leaflet or a pharmacist with no
-amount; the eleventh (Portuguese) got no practical note and was given hours from memory. The app's
-own words when Online is off, and the sourced answers, are the medicine rule's (PR 657).
+The line goes only with a dose question. Sent with every practical note, it took the reason out of
+a pick between two instruments and the correction out of a myth (0 of 12 runs each, 12 of 12
+without it). One more short pass after the sorter's "advice" (`DOSE_SYSTEM`) says what the amount
+asked for is of: 27 of 27 made-up dose questions, and 4 of 38 other messages wrongly. The `support`
+bench asks 11 dose questions; the Portuguese one gets no practical note and was given hours from
+memory. The app's own words when Online is off, and the sourced answers, are the medicine rule's
+(PR 657).
 
 Not covered: a country with no entry in the helpline table (Italy, Poland, Portugal, Japan, Mexico,
 Austria, Switzerland and others) gets the general guidance, whose numbers (112, 911, 999) are not

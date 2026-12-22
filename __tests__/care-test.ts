@@ -9,6 +9,7 @@ import {
   careNoteAt,
   contactInPlace,
   DOSE_LINE,
+  parseDose,
   homeCard,
   isCareWord,
   parseCareCheck,
@@ -55,10 +56,12 @@ describe('the sorter’s care words', () => {
 });
 
 describe('a dose question answered in words', () => {
-  it('has a line with the practical note, and with no other', () => {
-    expect(careNoteAt('advice', 'last', 'x')).toContain(DOSE_LINE);
+  it('has a line only when the dose check named it', () => {
+    expect(careNoteAt('advice', 'last', 'x', { need: 'dose' })).toContain(DOSE_LINE);
+    expect(careNoteAt('advice', 'last', 'x')).not.toContain(DOSE_LINE);
     for (const k of ['warn', 'personal', 'reading', 'support', undefined] as const)
-      expect(careNoteAt(k, 'last', 'x')).not.toContain(DOSE_LINE);
+      expect(careNoteAt(k, 'last', 'x', { need: 'dose' })).not.toContain(DOSE_LINE);
+    expect(['M', ' N.', 'F', 'Hm'].map(parseDose)).toEqual([true, false, false, null]);
     // Only what to say: told what not to say, the model said it. No amount of its own to copy.
     expect(DOSE_LINE).toMatch(/leaflet.*pharmacist/);
     expect(DOSE_LINE).not.toMatch(/never|cannot|\d/i);
