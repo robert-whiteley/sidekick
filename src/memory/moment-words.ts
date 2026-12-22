@@ -106,11 +106,16 @@ function add<T>(list: [string, T][], word: string, value: T) {
 function vocabularyOf(locale: string, v: Vocabulary) {
   // Weekdays: 4 January 2026 is a Sunday.
   const weekday = tryOr(() => new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }), null); // prettier-ignore
+  const long: string[] = [];
   if (weekday)
     for (let d = 0; d < 7; d++) {
       const name = tidy(weekday.format(new Date(Date.UTC(2026, 0, 4 + d))));
+      long.push(name);
       if (name && !/\d/.test(name)) add(v.weekdays, name, d);
     }
+  // A name of two words is said by its first in a week's list ("terça às 9", "quinta jantar").
+  if (long.some((w) => w.includes('-')))
+    v.shortWeekdays.push(long.map((w, d): [string, number] => [w.split('-')[0], d]));
   // The short names, as people write them in a week's list ("Mon 9am, Tue the vet"). A script
   // that writes them as one character (日, 月) has none worth reading alone.
   const short = tryOr(() => new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }), null); // prettier-ignore
@@ -121,8 +126,27 @@ function vocabularyOf(locale: string, v: Vocabulary) {
       if (name.length >= 2 && !/\d/.test(name) && !UNSPACED.test(name)) add(names, name, d);
     }
     const key = names.map(([w]) => w).join(' ');
-    if (names.length === 7 && !v.shortWeekdays.some((l) => l.map(([w]) => w).join(' ') === key))
-      v.shortWeekdays.push(names);
+    if (
+      names.length === 7 &&
+      !v.shortWeekdays.some((l) =>
+        l
+          .map(([w]) => w)
+          .join(' ')
+          .startsWith(key),
+      )
+    )
+      // prettier-ignore
+      // And cut a little later than the locale data cuts them ("Tues", "Thurs").
+      v.shortWeekdays.push([
+        ...names,
+        ...names.flatMap(([w, d]) =>
+          long[d]?.startsWith(w)
+            ? [1, 2]
+                .map((n): [string, number] => [long[d].slice(0, w.length + n), d])
+                .filter(([x]) => x.length > w.length && x.length < long[d].length)
+            : [],
+        ),
+      ]);
   }
   // Months, alone and as written beside a day (a language may change the word there).
   for (const options of [

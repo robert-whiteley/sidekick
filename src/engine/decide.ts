@@ -964,7 +964,7 @@ export async function decideRequest(
   // and talk about the weather with nothing to plan is its W now). Asked before every practical
   // answer, the need check was one more pass on 205 of 1,695 decide cases, 184 of them for
   // "none" (22 Dec, 2.75 passes a case against 2.60).
-  let lookHint: 'access' | 'forecast' | undefined;
+  let lookHint: 'access' | 'forecast' | 'lost' | undefined;
   /** The look read plain practical help (its E): nothing more is asked about what it needs. */
   let lookPlainHelp = false;
   let needAsked: ReturnType<typeof needOf> | undefined;
@@ -976,11 +976,12 @@ export async function decideRequest(
       ? Promise.resolve(null)
       : needOf(question, side).catch(() => null));
   let looked:
-    Promise<Exclude<Awaited<ReturnType<typeof secondLook>>, 'access' | 'forecast'>> | undefined;
+    | Promise<Exclude<Awaited<ReturnType<typeof secondLook>>, 'access' | 'forecast' | 'lost'>>
+    | undefined;
   const lookOnce = () =>
     (looked ??= secondLook(question, opts.previous?.q, side)
       .then(async (look) => {
-        if (look !== 'access' && look !== 'forecast') {
+        if (look !== 'access' && look !== 'forecast' && look !== 'lost') {
           lookPlainHelp = look === 'advice';
           return look;
         }
@@ -988,6 +989,9 @@ export async function decideRequest(
         // A lookup keeps its route whatever the weather: not asked.
         if (look === 'forecast' && r.decision.kind === 'lookup') return 'none' as const;
         const need = await needOnce();
+        // Lost, or a vehicle not found: a problem to help with whatever the need check says (its
+        // letter then only adds the steps made for it).
+        if (look === 'lost') return 'advice' as const;
         return need && need !== 'none' ? ('advice' as const) : ('none' as const);
       })
       .catch(() => null));
@@ -1041,7 +1045,10 @@ export async function decideRequest(
     // Practical help by the look's hint and the need check takes no card: both read a question
     // for who rang during a shower as a hearing need (decide bench, 22 Dec). The pick check
     // judges such a card, and its "not asked" is answered with the note and the need (below).
-    if (lookHint && look === 'advice') return null;
+    // Being lost is read by three passes here (the told check, the look, the need check), and a
+    // route or a location card is no help for it (blind round 14 Dec, f-005).
+    if (lookHint && look === 'advice' && !(lookHint === 'lost' && (await needOnce()) === 'lost'))
+      return null;
     return look === 'advice' || look === 'warn' || look === 'support' || look === 'unsafe'
       ? look
       : null;
@@ -1544,6 +1551,15 @@ export async function decideRequest(
         // (fill-call.ts needArgs; blind round 14 Dec, f-019).
         r.decision = { kind: 'do', tool: 'weather', needed: true };
         r.reply = `${r.reply} > need: weather`;
+      }
+    } else if (need === 'vehicle') {
+      // A parked car or bike not found: the location tool holds what was told and marked about it,
+      // and answers with how one is found again when nothing is (parked-rows.ts), where the general
+      // note said to ring the police or the shop (blind round 14 Dec, f-005). Nothing is left to
+      // fill, so no argument pass runs.
+      if (lookHint === 'lost' && now.some((t) => t.name === 'location')) {
+        r.decision = { kind: 'do', tool: 'location', args: { question: 'parked' } };
+        r.reply = `${r.reply} > need: vehicle`;
       }
     } else if (need && need !== 'none') {
       r.decision = { ...r.decision, need };

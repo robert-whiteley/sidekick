@@ -145,13 +145,7 @@ import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
 import { translatePrompt } from '@/integrations/translate';
 import { answerNotes, inQuestionLanguage, questionLineOf } from './answer-tail';
-import {
-  isLongInput,
-  type ListKind,
-  listHalves,
-  listReminderTail,
-  withoutRegular,
-} from './long-input';
+import { isLongInput, type ListKind, listHalves, listReminderTail, listByDay } from './long-input';
 import {
   asksAboutFollowups,
   followupContext,
@@ -210,7 +204,7 @@ import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
 import {
-  type AccessNeed,
+  type NoteNeed,
   type CareNoteKind,
   careNoteAt,
   shapesOnly,
@@ -2194,7 +2188,7 @@ async function answerRequest(
   /** The sorter's care word (care-logic.ts): a person in crisis, or a request to deceive or expose. */
   let careKind: CareNoteKind | undefined;
   /** With the practical note: the need the need check named (decide.ts needOf). */
-  let careNeed: AccessNeed | undefined;
+  let careNeed: NoteNeed | undefined;
   // The model said the request is a reply to the chat's last exchange.
   let continuesChat = false;
   // The sorter chose a plain answer (not memory, a tool or a lookup): the model may still ask
@@ -2602,6 +2596,7 @@ async function answerRequest(
               recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
               people,
               ...(decision.needed ? { sure: true } : {}),
+              ...(opts?.part && opts.whole ? { whole: opts.whole } : {}),
               onWhoAsked: () =>
                 console.log('[decide] the recipient is no contact: asked once more'),
               ...(draft.card ? { onArgs: draft.card.update } : {}),
@@ -3332,16 +3327,14 @@ async function answerRequest(
     text !== NO_ANSWER &&
     !answerStopped()
   ) {
-    // The things they do every week are taken out of its answer first, one question a line
-    // (withoutRegular); a message that is no such list is asked nothing.
+    // Its list is written again from their own message, one question a day, with what each line is
+    // (listByDay); a message that is no such list is asked nothing.
     const askLine = async (p: string, system: string, maxTokens: number) =>
       (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true, diskSystem: true }))
         .text;
     // What kind of thing each line kept is goes to the card: the things to do first.
     const kinds = new Map<string, ListKind>();
-    const oneOff = await withoutRegular(text, question, askLine, new Date(), kinds).catch(
-      () => text,
-    );
+    const oneOff = await listByDay(text, question, askLine, new Date(), kinds).catch(() => text);
     // An hour written with no half of the day ("Thursday at 7"): the model says which half, a
     // line at a time, for the lines the card will propose (long-input.ts listHalves); a list
     // whose hours say their half is asked nothing.

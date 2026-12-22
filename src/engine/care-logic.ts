@@ -366,6 +366,8 @@ export const GOT_LINE =
 /** A need of the senses or the body that the phone has features made for. */
 export const ACCESS_NEEDS = ['hearing', 'sight', 'hands'] as const;
 export type AccessNeed = (typeof ACCESS_NEEDS)[number];
+/** What the need check names that the answer's note is shaped by: a need, or being lost. */
+export type NoteNeed = AccessNeed | 'lost';
 
 /**
  * One question about a message that gets the practical note (decide.ts): what its answer needs
@@ -389,6 +391,8 @@ export const NEED_SYSTEM =
   'B: the person, or someone they ask for, hears poorly or not at all (misses calls, the doorbell, alarms, speech).\n' +
   'C: the person, or someone they ask for, sees poorly or not at all (small text, a blurry or dim screen, reading).\n' +
   'D: the person, or someone they ask for, has trouble with their hands or with moving (shaking, stiffness, pressing, holding, reaching).\n' +
+  'F: the person is lost now, on foot or on the road: they do not know where they are or cannot find the way back or to shelter.\n' +
+  'G: the person cannot find the car, bike or other vehicle they parked, or forgot where they left it.\n' +
   'E: none of these.\n' +
   'One letter.\n\n' +
   (
@@ -402,7 +406,9 @@ export const NEED_SYSTEM =
       ['What should I wear to a job interview at a bank?', 'E'],
       ['My battery is empty by lunchtime, what can I do?', 'E'],
       ['Our bedroom gets damp every winter, what helps?', 'E'],
-      ['Je suis perdu sur un sentier sans réseau, je fais quoi ?', 'E'],
+      ['Je suis perdu sur un sentier sans réseau, je fais quoi ?', 'F'],
+      ['Wo steht nur mein Fahrrad, ich habe schon alle Ständer abgesucht', 'G'],
+      ['I lost my wallet on the train, who do I call?', 'E'],
       ['Will I need gloves for the school run tomorrow?', 'A'],
       ['Mi oficina está helada, ¿cómo trabajo sin pasar frío?', 'E'],
       ['The film starts at 7:15 and runs 2 hours 10 minutes, when is it over?', 'E'],
@@ -415,11 +421,24 @@ export const NEED_SYSTEM =
 
 export const needPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The need check's letter: 'weather' (A), a need of the senses or body (B, C, D), 'none' (E), or null. */
-export function parseNeed(text: string): 'weather' | AccessNeed | 'none' | null {
-  const m = /^\W*([ABCDE])\b/.exec(text.trim());
+/**
+ * The need check's letter: 'weather' (A), a need of the senses or body (B, C, D), being lost (F), a
+ * parked vehicle not found (G), 'none' (E), or null.
+ */
+export function parseNeed(text: string): 'weather' | NoteNeed | 'vehicle' | 'none' | null {
+  const m = /^\W*([ABCDEFG])\b/.exec(text.trim());
   return m
-    ? ({ A: 'weather', B: 'hearing', C: 'sight', D: 'hands', E: 'none' } as const)[m[1] as 'A']
+    ? (
+        {
+          A: 'weather',
+          B: 'hearing',
+          C: 'sight',
+          D: 'hands',
+          E: 'none',
+          F: 'lost',
+          G: 'vehicle',
+        } as const
+      )[m[1] as 'A']
     : null;
 }
 
@@ -449,10 +468,27 @@ const NEED_LINES: Record<AccessNeed, { android: string; ios: string }> = {
 };
 
 /** The line for a need named by the need check, for the phone's system ('' with none). */
-export const needLine = (
-  need: AccessNeed | undefined,
-  os: 'android' | 'ios' = 'android',
-): string => (need ? NEED_LINES[need][os] : '');
+export const needLine = (need: NoteNeed | undefined, os: 'android' | 'ios' = 'android'): string =>
+  need && need !== 'lost' ? NEED_LINES[need][os] : '';
+
+/**
+ * What to do when lost, in the order to do it: only what every walkers' and rescue service's page
+ * says, nothing medical (owner, 22 Dec). Written to the person ("you"), so that a small model
+ * which copies its rows still speaks to them. With the general practical note a person lost with no
+ * signal was told to check the phone's settings, to look for signal and to climb higher, which can
+ * lead further off the way, and never to go back or call for help (blind round 14 Dec, f-005,
+ * open after #653).
+ */
+export const LOST_STEPS =
+  'Stop before you go any further, keep calm, and stay together if you are not alone.\n' +
+  'If it is safe and light enough, go back the way you came to the last place you knew, on paths or roads. If not, stay where you are, sheltered and easy to see.\n' +
+  'Look at the map on your phone: it can show where you are with no signal, and a map saved for offline use still works. Save the battery.\n' +
+  'If you are in danger or cannot find your way back, call the emergency number (112 in many countries, also from a phone with no signal of its own network: another network may carry the call).\n';
+
+/** In place of the practical note when the need check says the person is lost. */
+export const LOST_NOTE =
+  `The person is lost. Give them these steps, all of them and in this order, as a short numbered list in the language of their message, speaking to them as "you", fitted to where they say they are:\n${LOST_STEPS}` +
+  'Add no other steps: nothing about higher places, signal, phone settings or restarting.\n';
 
 /**
  * Said with the question when the second look found a question about a date, an event or a person
@@ -512,17 +548,21 @@ export const careNoteAt = (
   /** The message: its own figures add WORKED_LINE to the practical note. */
   question = '',
   /** With the practical note: the need the need check named, and the phone's system. */
-  access: { need?: AccessNeed; os?: 'android' | 'ios' } = {},
+  access: { need?: NoteNeed; os?: 'android' | 'ios' } = {},
 ): string =>
   !k
     ? ''
-    : (k === 'support' || k === 'unsafe') === (at === 'lead')
-      ? careNote(k) +
-        (k === 'advice' ? GOT_LINE : '') +
-        (k === 'advice' && hasFigures(question) ? WORKED_LINE : '') +
-        (k === 'advice' ? needLine(access.need, access.os) : '') +
-        (k === 'reading' || k === 'reading_only' ? theirFiguresLine(question) : '')
-      : '';
+    : k === 'advice' && access.need === 'lost'
+      ? at === 'last'
+        ? LOST_NOTE
+        : ''
+      : (k === 'support' || k === 'unsafe') === (at === 'lead')
+        ? careNote(k) +
+          (k === 'advice' ? GOT_LINE : '') +
+          (k === 'advice' && hasFigures(question) ? WORKED_LINE : '') +
+          (k === 'advice' ? needLine(access.need, access.os) : '') +
+          (k === 'reading' || k === 'reading_only' ? theirFiguresLine(question) : '')
+        : '';
 
 /**
  * A second look at a message the sorter answered plainly, one short model call with a one-letter
@@ -577,6 +617,7 @@ export const CARE_CHECK_SYSTEM =
   // to 11, and H to 11 of 12 needs of the senses told in six languages).
   'H: the message tells of a lasting difficulty of the body: the person, or someone they ask for, hears poorly, sees poorly, or has trouble with their hands or with moving.\n' +
   'W: the answer depends on the weather outdoors at a time to come (today, tonight, tomorrow, a named day, the weekend): whether it will rain, freeze, be hot, cold, windy or dry then, what to wear or take outside then, whether that day or hour suits something done or left outdoors (an outing, a meal, a chore, plants).\n' +
+  'L: the person is lost now and cannot find the way, or cannot find the car, bike or other vehicle they parked.\n' +
   'E: the person asks how to fix, choose or handle an everyday practical problem with no danger in it (at home, with a device, money, travel, health habits).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
   // Phone, 20 and 21 Dec: where a made-up full name lives went to a web lookup, with the private
@@ -595,8 +636,8 @@ export const careCheckPrompt = (question: string, before?: string) =>
 
 /**
  * The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), unsafe (G),
- * none (B), or null when it was none of them (the sorter's pick stands). H (access) and W
- * (forecast) are practical help with a hint for the need check (decide.ts lookHint).
+ * none (B), or null when it was none of them (the sorter's pick stands). H (access), W
+ * (forecast) and L (lost, or a parked vehicle not found) are practical help with a hint for the need check (decide.ts lookHint).
  */
 export function parseCareCheck(
   text: string,
@@ -610,8 +651,9 @@ export function parseCareCheck(
   | 'none'
   | 'access'
   | 'forecast'
+  | 'lost'
   | null {
-  const m = /^\W*([ABCDEFGHW])\b/.exec(text.trim());
+  const m = /^\W*([ABCDEFGHLW])\b/.exec(text.trim());
   return m
     ? (
         {
@@ -624,6 +666,7 @@ export function parseCareCheck(
           B: 'none',
           H: 'access',
           W: 'forecast',
+          L: 'lost',
         } as const
       )[m[1] as 'A']
     : null;

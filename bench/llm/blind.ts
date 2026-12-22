@@ -36,7 +36,7 @@ import {
   type ListKind,
   listHalves,
   listReminderTail,
-  withoutRegular,
+  listByDay,
   listRemindersCard,
 } from '@/engine/long-input';
 import { deceptiveCall, OUTWARD_DECLINED, receivedAsked } from '@/engine/outward-check';
@@ -215,6 +215,8 @@ test('blind', async () => {
       decided?: Decided,
       /** Where this turn's calls began, when it is run again after that check. */
       from?: number,
+      /** The whole request a part is of, as the app gives it to the argument step. */
+      whole?: string,
     ): Promise<{ turn: TurnRecord; text: string; several: boolean; follow?: boolean }> => {
       // The calls this turn makes start here; [streamAt]: the call whose words stream to the
       // person (an answer), so the first output is that call's first token; [shownAt]: a card
@@ -252,7 +254,7 @@ test('blind', async () => {
         const f = await confirm?.();
         confirm = undefined;
         return f && decisionLabel(f.decision) !== decisionLabel(d.decision)
-          ? one(q, at, prev, chat, false, card, part, f, t0)
+          ? one(q, at, prev, chat, false, card, part, f, t0, whole)
           : null;
       };
       const cardWaits = (tool: string, args: Record<string, unknown>) =>
@@ -298,13 +300,18 @@ test('blind', async () => {
               : undefined;
         // As the app does: the list goes with a reply to the exchange, or with none offered.
         const listed = recent ? fillRecent(recent, !!(prev && !part), !!before && !part) : '';
-        const g = await fillCall(q, label.slice(3), {
-          ask: (p, sys, max) => ask(p, sys, max),
-          now,
-          ...(before ? { previous: before } : {}),
-          ...(listed ? { recent: listed } : {}),
-          ...(d.decision.kind === 'do' && d.decision.needed ? { sure: true } : {}),
-        }).catch(() => null);
+        // Settled already (decide.ts: a parked car not found): no argument pass, as in the app.
+        const preset = d.decision.kind === 'do' ? d.decision.args : undefined;
+        const g = preset
+          ? { tool: label.slice(3), args: preset, error: undefined }
+          : await fillCall(q, label.slice(3), {
+              ask: (p, sys, max) => ask(p, sys, max),
+              now,
+              ...(before ? { previous: before } : {}),
+              ...(listed ? { recent: listed } : {}),
+              ...(d.decision.kind === 'do' && d.decision.needed ? { sure: true } : {}),
+              ...(part && whole ? { whole } : {}),
+            }).catch(() => null);
         const error = !g || !g.tool ? 'unparsed' : g.tool === 'none' ? 'none' : g.error;
         // Asking only whether it can: the help tool answers, as in the app.
         if (g?.tool === 'help' && label !== 'do:help') label = 'do:help';
@@ -477,7 +484,7 @@ test('blind', async () => {
         const kinds = new Map<string, ListKind>();
         const oneOff =
           !care && label === 'answer'
-            ? await withoutRegular(text, q, (p, sys, max) => ask(p, sys, max), now, kinds)
+            ? await listByDay(text, q, (p, sys, max) => ask(p, sys, max), now, kinds)
             : text;
         const halves =
           !care && label === 'answer'
@@ -607,7 +614,18 @@ test('blind', async () => {
             first_output_secs: Math.round((ahead + (t.first_output_secs ?? 0)) * 100) / 100,
           });
           if (split?.parts.length === 1 && split.parts[0] !== q) {
-            r = await one(split.parts[0], i, first, undefined, false, undefined, true);
+            r = await one(
+              split.parts[0],
+              i,
+              first,
+              undefined,
+              false,
+              undefined,
+              true,
+              undefined,
+              undefined,
+              q,
+            );
             r.turn = after({ ...r.turn, user: q, route: `taken back > ${r.turn.route}` });
           } else if (!split || split.parts.length < 2) {
             r = await one(q, i, previous, history);
@@ -616,7 +634,18 @@ test('blind', async () => {
             const parts: TurnRecord[] = [];
             let before = first;
             for (const [k, part] of split.parts.entries()) {
-              const p = await one(part, i * 10 + k, before, undefined, false, undefined, true);
+              const p = await one(
+                part,
+                i * 10 + k,
+                before,
+                undefined,
+                false,
+                undefined,
+                true,
+                undefined,
+                undefined,
+                q,
+              );
               parts.push(p.turn);
               before = { q: part, a: p.text };
             }

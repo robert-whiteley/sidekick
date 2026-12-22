@@ -15,13 +15,10 @@ import {
   type ListKind,
   listedReminders,
   listHalves,
-  parseListKind,
   PREP_EVENING_HOUR,
-  REGULAR_SYSTEM,
-  withoutRegular,
 } from '@/engine/long-input';
 import { fitCall, routeUnknownRows } from '@/engine/tool-fit-logic';
-import { toolByName } from '@/engine/tools-logic';
+import { toolByName, TOOLS, validateCall } from '@/engine/tools-logic';
 import { marksIn, momentCount, SHORT_WEEKDAYS_TOGETHER } from '@/memory/moment-words';
 
 let mockWords: Record<string, string> = {};
@@ -123,31 +120,20 @@ describe('which things of a list get a reminder (f-013)', () => {
     ['Saturday at 9: breakfast with the walking group, print the route', 'prep'],
   ]);
 
-  it('reads one letter of four', () => {
-    expect(parseListKind('A')).toBe('regular');
-    expect(parseListKind(' B.')).toBe('event');
-    expect(parseListKind('C')).toBe('todo');
-    expect(parseListKind('D')).toBe('prep');
-    expect(parseListKind('Both')).toBeNull();
-    expect(parseListKind('')).toBeNull();
-    expect(REGULAR_SYSTEM).toMatch(/One letter\./);
-  });
-
   it('the things to do come first, and each is reminded of before it is too late', () => {
     const halves = new Map([['Thursday at 7: school concert, bring the raffle prizes', 'pm']]);
     const got = listedReminders(answer, week, NOW, halves as never, kinds);
     expect(got.map((r) => r.title)).toEqual([
       'Return the drill to Olu',
-      'School concert, bring the raffle prizes (7:00 PM)',
+      'School concert, bring the raffle prizes (Thu 7:00 PM)',
       'Breakfast with the walking group, print the route (Sat 9:00 AM)',
       'Chiropodist',
       'Car service',
     ]);
-    // A thing to do with no hour: its day. To get ready for an evening: that morning, not the
-    // hour it starts. For a morning: the evening before.
+    // A thing to do with no hour: its day. To get ready for something: the evening before.
     expect(got.slice(0, 3).map((r) => [...at(r.dueAt), r.allDay])).toEqual([
       [23, 9, 0, true],
-      [24, 9, 0, true],
+      [23, PREP_EVENING_HOUR, 0, false],
       [25, PREP_EVENING_HOUR, 0, false],
     ]);
     // What is only turned up for keeps its hour: one to six with nothing said is the afternoon.
@@ -175,20 +161,6 @@ describe('which things of a list get a reminder (f-013)', () => {
     expect(listedReminders(lines.join('\n'), long, NOW)).toHaveLength(LIST_REMINDER_ITEMS);
   });
 
-  it('the kind is asked a line at a time; the regular things go, the rest keep their kind', async () => {
-    const letters: Record<string, string> = { chiropodist: 'B', drill: 'C', concert: 'D' };
-    const seen = new Map<string, ListKind>();
-    const ask = async (prompt: string, system: string, maxTokens: number) => {
-      expect(system).toBe(REGULAR_SYSTEM);
-      expect(maxTokens).toBe(2);
-      const thing = prompt.split('\n').find((l) => l.startsWith('Thing: '))!;
-      return Object.entries(letters).find(([k]) => thing.includes(k))?.[1] ?? 'A';
-    };
-    const out = await withoutRegular(answer, week, ask, NOW, seen);
-    expect(out.split('\n')).toHaveLength(4);
-    expect([...seen.values()]).toEqual(['event', 'todo', 'prep']);
-  });
-
   it('a bare hour from one to six is not asked about', async () => {
     const asks: string[] = [];
     const ask = async (prompt: string) => {
@@ -207,13 +179,13 @@ describe('which things of a list get a reminder (f-013)', () => {
 
 describe('a route the map cannot be given (f-005)', () => {
   it('the model’s own mark answers in words, with no card', () => {
-    const fit = fitCall('navigate', { known: 'no', destination: 'the mill past the ford' });
+    const fit = fitCall('navigate', { i_forgot: 'yes', destination: 'the mill past the ford' });
     expect('advise' in fit).toBe(true);
     const rows = 'advise' in fit ? fit.advise : '';
     expect(rows).toBe(routeUnknownRows('the mill past the ford'));
     expect(rows).toMatch(/were not started/);
-    expect(rows).toMatch(/go back the way they came/);
-    expect(rows).toMatch(/emergency number \(112\)/);
+    expect(rows).toMatch(/go back the way you came/);
+    expect(rows).toMatch(/emergency number \(112/);
     expect(rows).toMatch(/saved for offline use/);
   });
 
@@ -221,17 +193,17 @@ describe('a route the map cannot be given (f-005)', () => {
     expect(fitCall('navigate', { destination: '4 Quay Road, Whitby', mode: 'walking' })).toEqual({
       args: { destination: '4 Quay Road, Whitby', mode: 'walking' },
     });
-    expect(fitCall('navigate', { known: 'yes', destination: 'nearest bakery' })).toEqual({
+    expect(
+      fitCall('navigate', { kind: 'place', i_forgot: 'no', destination: 'nearest bakery' }),
+    ).toEqual({
       args: { destination: 'nearest bakery' },
     });
-    // Only the route's own tool has the mark.
-    expect(fitCall('trip', { to: 'Lisbon', known: 'no' })).toEqual({
-      args: { to: 'Lisbon', known: 'no' },
+    // Only the route's own tool has the marks.
+    expect(fitCall('trip', { to: 'Lisbon', i_forgot: 'yes' })).toEqual({
+      args: { to: 'Lisbon', i_forgot: 'yes' },
     });
-    const mark = toolByName('navigate')!.args.known;
-    expect(mark?.values).toEqual(['yes', 'no']);
-    expect(mark?.required).toBeFalsy();
-    // First, so the model settles it before it writes a destination.
-    expect(Object.keys(toolByName('navigate')!.args)[0]).toBe('known');
+    // Written before the destination, and left out they are no error.
+    expect(Object.keys(toolByName('navigate')!.args).slice(0, 2)).toEqual(['kind', 'i_forgot']);
+    expect(validateCall({ tool: 'navigate', args: { destination: 'Ely' } }, TOOLS).ok).toBe(true);
   });
 });

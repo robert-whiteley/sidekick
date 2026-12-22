@@ -534,7 +534,13 @@ describe('running a tool', () => {
     });
     it('a declined card stops it; no home_of means the usual gate', async () => {
       jest.mocked(confirmHome).mockResolvedValueOnce(false);
-      const out = await runTool('navigate', { destination: 'x', home_of: 'Sam' }, 'q', quiet, NOW);
+      const out = await runTool(
+        'navigate',
+        { destination: '12 Elm Road', home_of: 'Sam' },
+        'q',
+        quiet,
+        NOW,
+      );
       expect(out).toEqual({ kind: 'reply', text: 'Okay, I didn’t do that.' });
       expect(planIntent).not.toHaveBeenCalled();
       jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);

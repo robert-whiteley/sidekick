@@ -32,13 +32,7 @@ import {
   outwardText,
   RECEIVED_SYSTEM,
 } from '@/engine/outward-check';
-import {
-  LIST_REMINDER_ITEMS,
-  listReminderTail,
-  longInputLine,
-  repeatedThings,
-  withoutRegular,
-} from '@/engine/long-input';
+import { longInputLine, repeatedThings } from '@/engine/long-input';
 import { parkedRows, parkedUnknownRows } from '@/engine/parked-rows';
 import { ANDROID_ONLY_WORDS } from '@/engine/platform-text';
 
@@ -425,7 +419,6 @@ describe('a car whose place nothing says (f-005)', () => {
 });
 
 describe('a week’s list (f-013)', () => {
-  const NOW = new Date(2026, 11, 14, 10, 0); // a Monday
   const week =
     'This week: Tuesday shift 8 to 4, Wednesday shift 8 to 4, Thursday shift 8 to 4 and at 6pm the ' +
     'boiler service, Friday shift 8 to 4, Saturday at 10am return the drill to Omar and at 3pm ' +
@@ -454,45 +447,6 @@ describe('a week’s list (f-013)', () => {
       true,
     ]);
     expect(repeatedThings(['…', '…', '…'])).toEqual([false, false, false]);
-  });
-
-  it('the repeated lines go unasked, and a week of one-off things is kept past five', async () => {
-    const answer =
-      'A full week.\n' +
-      [
-        'Tuesday 8 to 4: shift',
-        'Wednesday 8 to 4: shift',
-        'Thursday 8 to 4: shift',
-        'Thursday 6pm: boiler service',
-        'Friday 8 to 4: shift',
-        'Saturday 10am: return the drill to Omar',
-        'Saturday 3pm: collect the cake',
-        'Sunday by noon: send the rent form',
-      ]
-        .map((l, i) => `${i + 1}. ${l}`)
-        .join('\n');
-    const things: string[] = [];
-    const ask = async (prompt: string) => {
-      things.push(/Thing: "(.*)"/.exec(prompt)![1]);
-      return 'B';
-    };
-    const out = await withoutRegular(answer, week, ask, NOW);
-    expect(things).toEqual([
-      'Thursday 6pm: boiler service',
-      'Saturday 10am: return the drill to Omar',
-      'Saturday 3pm: collect the cake',
-      'Sunday by noon: send the rent form',
-    ]);
-    expect(out).not.toMatch(/shift/);
-    expect(out).toMatch(/^4\. Sunday by noon: send the rent form$/m);
-    expect(LIST_REMINDER_ITEMS).toBeGreaterThan(5);
-    const titles = listReminderTail(out, week, NOW)!.reminders.map((r) => r.title);
-    expect(titles).toEqual([
-      'Boiler service',
-      'Return the drill to Omar',
-      'Collect the cake',
-      'Send the rent form',
-    ]);
   });
 
   it('the list’s note asks for one thing a line', () => {
