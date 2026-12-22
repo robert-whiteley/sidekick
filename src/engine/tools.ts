@@ -29,6 +29,7 @@ import { navigateOffline } from './online-queue';
 import { askLlm } from './llm';
 import {
   parseRangeReply,
+  freeAsk,
   repairArgs,
   rangePrompt,
   ROUTER_SYSTEM,
@@ -828,13 +829,16 @@ async function toolOutcome(
         if (b) return b;
       }
       // "When am I free?": the gaps between events, not the events (calendar-logic.ts freeSlots).
-      if (a.free === true)
+      // The choice and the part of the day as free, after and before (freeAsk), also here for
+      // arguments that came another way than the argument step's repair.
+      const f = freeAsk(a);
+      if (f.free === true)
         return {
           kind: 'plan',
-          plan: await readFreeTime(str(a.when), now, {
-            ...(typeof a.minutes === 'number' ? { minutes: a.minutes } : {}),
-            after: str(a.after),
-            before: str(a.before),
+          plan: await readFreeTime(str(f.when), now, {
+            ...(typeof f.minutes === 'number' ? { minutes: f.minutes } : {}),
+            after: str(f.after),
+            before: str(f.before),
           }),
         };
       const p = await readCalendar(str(a.when), str(a.about), now);
@@ -1003,19 +1007,25 @@ async function toolOutcome(
       // A change to the waiting draft by voice or typed: only the parts the model filled. A send
       // filled with a new person, subject, day, time, name or place is that change first (read
       // back for an OK), never a send to someone or at a time the card does not show (fill bench,
-      // 21 Dec: a send with a new person). Words filled with a send are not a change: the model
-      // copies the request into them.
+      // 21 Dec: a send with a new person): repairArgs makes it a change that was `sent`, also
+      // here for arguments that came another way. Words filled with a send are not a change: the
+      // model copies the request into them.
+      const d = repairArgs('draft', question, a, now);
       const change = Object.fromEntries(
         (['to', 'subject', 'text', 'day', 'time', 'title', 'place'] as const)
-          .map((k) => [k, str(a[k]).trim()])
-          .filter(([k, v]) => v && (a.do === 'change' || k !== 'text')),
+          .map((k) => [k, str(d[k]).trim()])
+          .filter(([, v]) => v),
       );
-      if (a.do === 'change' || (a.do === 'send' && Object.keys(change).length)) {
+      if (d.do === 'change') {
         if (ctx.routine) return null;
-        const plan = await changeOpenDraft(change, now, a.do === 'send');
+        // The half of the day goes with a clock said, never alone.
+        if (change.time && str(d.ampm).trim()) change.ampm = str(d.ampm).trim();
+        // Said as a send, and the draft already says so: it is sent as it is.
+        const plan = await changeOpenDraft(change, now, d.sent === true);
         if (plan) return { kind: 'plan', plan };
+        return intent({ type: 'sendIt' });
       }
-      return intent(a.do === 'send' ? { type: 'sendIt' } : { type: 'cancelIt' });
+      return intent(d.do === 'send' ? { type: 'sendIt' } : { type: 'cancelIt' });
     }
     case 'card': {
       // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.

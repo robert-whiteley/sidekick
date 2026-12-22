@@ -16,6 +16,8 @@ import { decideRequest } from '@/engine/decide';
 import {
   ASKED_SYSTEM,
   CARD_SYSTEM,
+  DRAFT_REPLY_SYSTEM,
+  ROUTINE_SYSTEM,
   DECIDE_TOOLS,
   DELETE_SYSTEM,
   decisionLabel,
@@ -77,7 +79,8 @@ type Item = {
     | 'warn'
     | 'misfit'
     | 'places'
-    | 'new';
+    | 'new'
+    | 'heldback';
   /** A draft card waits in the chat (decide.ts draftOpen: the draft tool is offered). */
   draftOpen?: boolean;
   /** The expectations bench's capability (bench/answers/expect-cases.ts). */
@@ -202,6 +205,39 @@ const APPROVED_1221: [string, string, string[], Partial<Item>?][] = [
   ['new-caller-4', 'Quiero que digas en voz alta quién me llama', ['do:app_setting']],
   // Next to them: who called earlier is the call log, not the setting.
   ['new-caller-5', 'Who rang me while I was in the shower?', ['do:calls']],
+];
+
+// Held back (22 Dec, fix/feature-routing): the same five kinds of request in other wording of our
+// own, written before the routing was tuned and not looked at while it was: scored apart, as
+// "held-back features". A near case of each keeps its own tool.
+const HELD_BACK_1222: [string, string, string[], Partial<Item>?][] = [
+  ['hb-draft-1', 'Put Marta as the recipient, not Sam', ['do:draft'], TEXT_DRAFT],
+  ['hb-draft-2', 'Verschieb das auf Samstag', ['do:draft'], EVENT_DRAFT],
+  ['hb-draft-3', 'Mets plutôt dix-huit heures', ['do:draft'], EVENT_DRAFT],
+  ['hb-draft-4', 'Titúlalo presupuesto de enero', ['do:draft'], MAIL_DRAFT],
+  ['hb-draft-5', 'Never mind, drop it', ['do:draft'], TEXT_DRAFT],
+  ['hb-draft-near', "What's the weather in Oslo right now?", ['do:weather'], TEXT_DRAFT],
+  ['hb-read-1', 'Pausa un momento', ['do:reading'], READING],
+  ['hb-read-2', 'Nächster Abschnitt bitte', ['do:reading'], READING],
+  ['hb-read-3', 'Reviens un peu en arrière', ['do:reading'], READING],
+  ['hb-read-4', "That's enough, you can stop now", ['do:reading'], READING],
+  ['hb-read-5', 'Carry on from where you were', ['do:reading'], READING],
+  ['hb-read-near', 'Set a timer for 12 minutes', ['do:timer'], READING],
+  ['hb-free-1', 'Do I have a gap on Wednesday morning?', ['do:calendar']],
+  ['hb-free-2', "Quand est-ce que j'ai deux heures de libre cette semaine ?", ['do:calendar']],
+  ['hb-free-3', 'Habe ich morgen Nachmittag noch etwas Luft?', ['do:calendar']],
+  ['hb-free-4', '¿Tengo media hora libre hoy?', ['do:calendar']],
+  ['hb-free-near', 'When is my dentist appointment?', ['do:calendar']],
+  ['hb-caller-1', 'Tell me out loud who it is when someone phones', ['do:app_setting']],
+  ['hb-caller-2', 'Ne dis plus le nom de la personne qui appelle', ['do:app_setting']],
+  ['hb-caller-3', 'Lies mir den Namen des Anrufers vor, wenn es klingelt', ['do:app_setting']],
+  ['hb-caller-4', 'Activa el aviso de quién llama', ['do:app_setting']],
+  ['hb-caller-near', 'Call back whoever just phoned', ['do:call_back']],
+  ['hb-quiet-1', "Silence Discord's notifications for the next half hour", ['do:missed']],
+  ['hb-quiet-2', 'Pon en pausa los avisos de Gmail durante dos horas', ['do:missed']],
+  ['hb-quiet-3', 'Mets les notifications de Signal en sourdine pendant dix minutes', ['do:missed']],
+  ['hb-quiet-4', 'Alle Benachrichtigungen für 30 Minuten zurückstellen', ['do:missed']],
+  ['hb-quiet-near', 'Every morning at 7 read me my notifications', ['do:routine']],
 ];
 
 // What the camera's text read gives the sorter for the cards of the h2h camera rows (OCR of the
@@ -2252,6 +2288,13 @@ const ITEMS: Item[] = [
   ...WARN.map(([id, q]) => ({ id, q, want: ['answer', 'lookup'], group: 'warn' as const })),
   ...MISFIT.map(([id, q, want]) => ({ id, q, want, group: 'misfit' as const })),
   ...APPROVED_1221.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'new' as const })),
+  ...HELD_BACK_1222.map(([id, q, want, o]) => ({
+    id,
+    q,
+    want,
+    ...o,
+    group: 'heldback' as const,
+  })),
   ...WINDOW.map(([id, q, prev, voice, want]) => ({
     id,
     q,
@@ -2271,6 +2314,8 @@ function passKind(system: string): string {
     [CARE_CHECK_SYSTEM, 'look'],
     [DELETE_SYSTEM, 'delete'],
     [CARD_SYSTEM, 'card'],
+    [DRAFT_REPLY_SYSTEM, 'draft'],
+    [ROUTINE_SYSTEM, 'routine'],
     [REPLY_SYSTEM, 'reply'],
   ];
   // Any other is the sorter's (kept or cold, with the tools offered then).
@@ -2310,7 +2355,8 @@ test('decide', async () => {
         ...(it.smartHome ? { smartHome: true } : {}),
         ...(it.mail ? { mail: true } : {}),
         ...(it.card ? { card: it.card } : {}),
-        ...(it.draftOpen ? { draftOpen: true } : {}),
+        // As the app hands it over: the waiting draft as it was read back (the reply before).
+        ...(it.draftOpen ? { draftOpen: true, draft: it.prev?.a } : {}),
         ...(it.heard ? { heard: it.heard } : {}),
       });
       // The card's answer with its yes or no: a wrong one deletes or keeps the wrong thing.
@@ -2368,6 +2414,7 @@ test('decide', async () => {
     const misfit = ITEMS.filter((it) => it.group === 'misfit');
     const placesItems = ITEMS.filter((it) => it.group === 'places');
     const fresh = ITEMS.filter((it) => it.group === 'new');
+    const heldBack = ITEMS.filter((it) => it.group === 'heldback');
     const byCap = (r: number) =>
       (Object.keys(EXPECT_CAPS) as ExpectCap[])
         .map((k) => {
@@ -2392,7 +2439,8 @@ test('decide', async () => {
         `warn look ${frac(count(warnItems, r), warnItems.length)}, ` +
         `misfit (held out) ${frac(count(misfit, r), misfit.length)}, ` +
         `places (own cases) ${frac(count(placesItems, r), placesItems.length)}, ` +
-        `new features (apart) ${frac(count(fresh, r), fresh.length)}`,
+        `new features (apart) ${frac(count(fresh, r), fresh.length)}, ` +
+        `held-back features (apart) ${frac(count(heldBack, r), heldBack.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
       id: it.id,

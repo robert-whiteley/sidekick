@@ -46,6 +46,7 @@ import { STATUS_PARTS } from './app-status-logic';
 import { DEVICE_TOOLS } from './device-tools-logic';
 import { budgetText, FILL_BUDGET_CHARS, isLongInput } from './long-input';
 import { alarmTimeParts, HALVES, withAlarmHalf } from './clock-half-logic';
+import { DRAFT_DAY_FORM, draftClock, draftDay } from './readback-logic';
 import {
   plainWords,
   SETTING_GROUPS,
@@ -162,6 +163,15 @@ const num = (min: number, max: number, required = false, desc?: string): ArgSpec
   desc,
 });
 const when = (desc: string): ArgSpec => ({ type: 'datetime', desc });
+
+/** The parts of a day a free-time question can name, and the hours each stands for. */
+export const DAY_PARTS = ['morning', 'afternoon', 'evening'] as const;
+export type DayPart = (typeof DAY_PARTS)[number];
+const DAY_PART_HOURS: Record<DayPart, { after?: string; before?: string }> = {
+  morning: { before: '12:00' },
+  afternoon: { after: '12:00', before: '18:00' },
+  evening: { after: '17:00' },
+};
 
 /** The note tool's choices (notes-tool.ts). */
 export const NOTE_DOS = ['new', 'find', 'append', 'change', 'delete', 'keep'] as const;
@@ -560,12 +570,28 @@ export const TOOLS: ToolSpec[] = [
     // change (actions.ts changeOpenDraft): only the parts said; day and time apart, so "make it
     // 4pm" keeps the day.
     args: {
-      do: oneOf(['send', 'cancel', 'change'], true),
+      do: oneOf(
+        ['send', 'cancel', 'change'],
+        true,
+        'send only to send it as it is; change when the request gives the draft a new person, subject, words, day, time, name or place, also when it says to send it to someone else or at another time',
+      ),
       to: s('with change: the new person, if said'),
       subject: s('with change: the new email subject, if said'),
       text: s('with change: the new words of the message, written as me, if said'),
-      day: s('with change: the new day as said, if a day is said'),
-      time: s('with change: the new time of day as said, if a time is said'),
+      // The day and the time as values the model fills from words of any language, read by code
+      // with no time words (readback-logic.ts draftDay, draftClock). As words ("morgen früh",
+      // "dix-huit heures") they went to the English time reader, which read none of them. The hour
+      // and minute asked apart, as the alarm's are, lost the minutes of "half past four" beside
+      // the draft's own time (fill bench, 22 Dec); one clock in digits keeps them.
+      day: s(`with change: the new day, if a day is said: ${DRAFT_DAY_FORM}`),
+      time: s(
+        'with change: the new time of day, if one is said, as a clock in digits, H:MM: half past four is 4:30',
+      ),
+      ampm: oneOf(
+        [...HALVES],
+        false,
+        'with a time: only when the request says or means a half of the day: am (morning) or pm (afternoon, evening, night)',
+      ),
       title: s('with change: the event’s new name, if said'),
       place: s('with change: the event’s new place, if said'),
     },
@@ -628,18 +654,26 @@ export const TOOLS: ToolSpec[] = [
         type: 'boolean',
         desc: 'true to prepare me for a meeting: what it is and what I have saved about it; left out to just list events',
       },
-      // "When am I free?" (actions.ts readFreeTime): the gaps, worked out in code.
-      free: bool(
+      // "When am I free?" (actions.ts readFreeTime): the gaps, worked out in code. Asked as a
+      // choice of two, and the part of the day as a choice of three: as a flag to switch on
+      // (`free`) with the part's hours to write (`after`, `before`), the flag was left out for
+      // half of the questions not in English and the hours for all of them (fill bench, 21 and
+      // 22 Dec). Code turns the choices into free, after and before (freeAsk), which the handler
+      // and the benches read.
+      want: oneOf(
+        ['events', 'free'],
+        true,
+        'free when I ask when I am free or have time, or for free or open time, a gap or a window; events to say what is on',
+      ),
+      minutes: num(
+        5,
+        720,
         false,
-        'true when I ask when I am free or for open, free time or a gap; left out to list events',
+        'with free: the length of free time wanted, in minutes, whenever a length is said: an hour is 60, half an hour 30',
       ),
-      minutes: num(5, 720, false, 'with free: how long the free time must be, in minutes, if said'),
-      after: s(
-        'with free: the earliest time of day, 24-hour like 13:00, only if a part of the day is said',
-      ),
-      before: s(
-        'with free: the latest time of day, 24-hour like 17:00, only if a part of the day is said',
-      ),
+      part: oneOf([...DAY_PARTS], false, 'with free: the part of the day, only if one is said'),
+      after: s('with free: the earliest clock time, like 13:00, only if one is said'),
+      before: s('with free: the latest clock time, like 17:00, only if one is said'),
     },
   },
   {
@@ -1241,7 +1275,12 @@ export const TOOLS: ToolSpec[] = [
       about: s('what to find'),
       since: when('for a summary: from when, only if a time is said (this morning, since Monday)'),
       do: oneOf(['summary', 'clear', 'snooze']),
-      from: s('app or person; left out for all'),
+      // With "app or person; left out for all" the app named was left out and all were snoozed
+      // (fill bench, 22 Dec: three of three in English, Dutch and Italian; two of three so). A
+      // choice between all and one beside it lost two counted cases and was dropped.
+      from: s(
+        'the app or person whose notifications, whenever one is named in the request; left out only for all of them',
+      ),
       minutes: num(1, 1440),
     },
   },
@@ -2084,6 +2123,28 @@ export function repairArgs(
   if (tool === 'app_setting') return settingSpanArgs(args);
   // The hour as said and am or pm apart: the 24-hour time the card and the handler read.
   if (tool === 'alarm') return withAlarmHalf(args, now);
+  if (tool === 'calendar') return freeAsk(args);
+  if (tool === 'draft') {
+    let out = args;
+    // A half of the day goes with a clock said, never alone ("tomorrow morning" names no time).
+    if (out.ampm !== undefined && !out.time) {
+      const { ampm: _half, ...rest } = out;
+      out = rest;
+    }
+    // A send filled with a new person, subject, day, time, name or place is that change first
+    // (read back for an OK), never a send to someone or at a time the card does not show: "send
+    // it to … instead" comes back as a send with the new person (fill bench, 21 and 22 Dec).
+    // `sent` keeps that it was said as a send: a draft that already says so is sent as it is
+    // (tools.ts). Words filled with a send are no change: the model copies the request into them.
+    if (out.do === 'send') {
+      const { text: _text, ...rest } = out;
+      const parts = ['to', 'subject', 'day', 'time', 'title', 'place'];
+      out = parts.some((k) => typeof rest[k] === 'string' && rest[k])
+        ? { ...rest, do: 'change', sent: true }
+        : rest;
+    }
+    return out;
+  }
   if (tool === 'look' && args.earlier === undefined)
     return { ...args, earlier: defaultEarlier(args, question) };
   // The repeat the request's own words state is the rule, whatever the model wrote (a daily
@@ -2123,6 +2184,24 @@ export function repairArgs(
     }
   }
   return args;
+}
+
+/**
+ * The calendar's free-time question as the handler reads it: `free` from the choice (`want`), and
+ * the hours of the part of the day chosen (`part`) as `after` and `before` where no clock time
+ * was said for that end. The choices themselves are left out. Pure, no words read.
+ */
+export function freeAsk(args: Record<string, unknown>): Record<string, unknown> {
+  const { want, part, ...rest } = args;
+  if (want !== 'free' && rest.free !== true) return rest;
+  const hours = typeof part === 'string' ? DAY_PART_HOURS[part as DayPart] : undefined;
+  const said = (v: unknown) => typeof v === 'string' && !!v.trim();
+  return {
+    ...rest,
+    free: true,
+    ...(hours?.after && !said(rest.after) ? { after: hours.after } : {}),
+    ...(hours?.before && !said(rest.before) ? { before: hours.before } : {}),
+  };
 }
 
 /**
@@ -2538,6 +2617,36 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
   // alarm: a time written whole although the hour and minute are asked apart (clock-half-logic.ts).
   if (call.tool === 'alarm')
     call = { tool, args: alarmTimeParts(call.args, spec.args.do?.values ?? []) };
+  // calendar: the choice between events and free time is asked for as required, so the model
+  // writes it for a free-time question; left out, it is the events (the tool's first use), not a
+  // reason to ask again.
+  if (call.tool === 'calendar' && (call.args.want == null || call.args.want === ''))
+    call = { tool, args: { ...call.args, want: call.args.free === true ? 'free' : 'events' } };
+  // draft: a new time written whole in digits is its parts; one written in words, or a day that is
+  // none of the day's values, is asked for again as its form (no time words are read by code).
+  if (call.tool === 'draft') {
+    // The choice written as the key with its parts under it ({"change": {"time": "4:30"}}): the
+    // model's own JSON read in the shape it meant (as choiceKeyed reads a setting's).
+    const ops = spec.args.do?.values ?? [];
+    const keys = Object.keys(call.args).filter((k) => ops.includes(k.toLowerCase()));
+    const under = keys.length === 1 ? call.args[keys[0]] : null;
+    if (call.args.do == null && under && typeof under === 'object' && !Array.isArray(under)) {
+      const { [keys[0]]: _key, ...rest } = call.args;
+      call = { tool, args: { ...rest, ...(under as object), do: keys[0].toLowerCase() } };
+    }
+    // A new part with no choice beside it ({"time": "4:30"}, also on the retry) is a change.
+    const parts = ['to', 'subject', 'text', 'day', 'time', 'title', 'place'];
+    const filled = (v: unknown) => (typeof v === 'string' ? !!v.trim() : typeof v === 'number');
+    if (call.args.do == null && parts.some((k) => filled(call.args[k])))
+      call = { tool, args: { ...call.args, do: 'change' } };
+    const t = call.args.time;
+    if (typeof t === 'number') call = { tool, args: { ...call.args, time: String(t) } };
+    else if (typeof t === 'string' && t.trim() && !draftClock(t))
+      return { ok: false, error: 'time is not a clock in digits: write it as H:MM' };
+    const d = call.args.day;
+    if (typeof d === 'string' && d.trim() && draftDay(d, new Date()) === null)
+      return { ok: false, error: `day is not ${DRAFT_DAY_FORM}` };
+  }
   call = { tool, args: choiceKeyed(spec, call.args) };
   const out: Record<string, unknown> = {};
   for (const [name, a] of Object.entries(spec.args)) {
