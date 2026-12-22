@@ -756,6 +756,18 @@ const CAN: [string, string][] = [
  * counted line above keeps its cases. Several languages.
  */
 const NEW_FEATURES: [string, string, Record<string, unknown>?][] = [
+  // When am I free (actions.ts readFreeTime): free true, a length or a part of the day when said.
+  ['calendar', 'Have I got any free time on Thursday?', { free: true }],
+  ['calendar', 'Find me an open hour next week', { free: true, minutes: 60 }],
+  ['calendar', 'Is there a 45 minute window in my schedule today?', { free: true, minutes: 45 }],
+  [
+    'calendar',
+    '¿Cuándo tengo un hueco libre el viernes por la tarde?',
+    { free: true, after: /^1[2-5]/ },
+  ],
+  ['calendar', 'Wann habe ich diese Woche Zeit für ein Treffen?', { free: true }],
+  ['calendar', 'Je suis libre quand demain matin ?', { free: true, before: /^1[0-3]/ }],
+  ['calendar', 'What meetings do I have on Tuesday?', { free: (v: unknown) => v !== true }],
   // Say who's calling: the setting by its id, on or off.
   [
     'app_setting',
