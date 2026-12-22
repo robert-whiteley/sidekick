@@ -132,6 +132,46 @@ class KvPersistTest {
   }
 
   @Test
+  fun aSavedStateThatChangedIsNeverUsed() {
+    val dir = java.nio.file.Files.createTempDirectory("kv").toFile()
+    try {
+      val f = KvPersist.file(dir, "a")
+      assertEquals("none", KvPersist.check(f))
+      f.writeBytes(ByteArray(300_000) { (it % 7).toByte() })
+      // From a build before the notes: said so, never taken for checked.
+      assertEquals("unsealed", KvPersist.check(f))
+      KvPersist.seal(f)
+      assertEquals("ok", KvPersist.check(f))
+      // One byte changed, same size; then cut short; then another state's note.
+      val whole = f.readBytes()
+      f.writeBytes(whole.copyOf().also { it[200_000] = 99 })
+      assertEquals("mismatch", KvPersist.check(f))
+      f.writeBytes(whole.copyOf(100_000))
+      assertEquals("mismatch", KvPersist.check(f))
+      f.writeBytes(whole)
+      KvPersist.note(f).writeText("300000 0")
+      assertEquals("mismatch", KvPersist.check(f))
+      KvPersist.discard(f)
+      assertFalse(f.exists() || KvPersist.note(f).exists())
+    } finally {
+      dir.deleteRecursively()
+    }
+  }
+
+  @Test
+  fun aNoteStaysAsLongAsItsState() {
+    val dir = java.nio.file.Files.createTempDirectory("kv").toFile()
+    try {
+      val chat = (1..2).map { KvPersist.file(dir, "c$it", KvPersist.Kind.CHAT).apply { writeText("x$it"); KvPersist.seal(this); setLastModified(1_000L * it) } }
+      assertEquals(listOf(chat[0].name), KvPersist.prune(dir, keep = chat[1]))
+      assertFalse(KvPersist.note(chat[0]).exists())
+      assertEquals("ok", KvPersist.check(chat[1]))
+    } finally {
+      dir.deleteRecursively()
+    }
+  }
+
+  @Test
   fun pruneOfAMissingFolderIsQuiet() {
     assertEquals(emptyList<String>(), KvPersist.prune(File("/no/such/folder"), null))
   }

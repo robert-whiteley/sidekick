@@ -202,12 +202,22 @@ import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
 import { fillTool, isContact, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
-import { CHECK_PROMPTS, decideRequest, premiseOf, startPrompts, type Decided } from './decide';
+import {
+  aboutSight,
+  CHECK_PROMPTS,
+  decideRequest,
+  premiseOf,
+  startPrompts,
+  type Decided,
+} from './decide';
+import { KEPT_SIGHT_TOOLS } from './look-gate-logic';
 import { codeLookup, typedProductCode } from './typed-code';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
+import { forgetLastAnswer } from './last-answer';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
+import { VIEW_NOW_MS } from './recent-view-logic';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
 import {
   type CareNeed,
@@ -720,6 +730,7 @@ export function startNewChat(now = Date.now()) {
   rememberFound(null);
   forgetMeetingVoices();
   forgetMadeFiles();
+  forgetLastAnswer();
   // The mail listed in the old chat is not what "the second one" means in a new one.
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -1689,6 +1700,14 @@ async function answerRequest(
   let toolWithMemory = false;
   // The tool's own source could not answer: the usual online lookup answers it (RouteOutcome lookup).
   let toolLookup = false;
+  // Whether a picture from before may be opened for this request (look-gate-logic.ts): a reply to
+  // an exchange about one, or the model's reading that it is about something seen. Said by the
+  // sort where the sorter picked the camera; asked here, once, for a pick made elsewhere (a task's
+  // step, the phone search's fallback). No clear yes: none is opened.
+  let sight: boolean | undefined;
+  const sightMeant = async () =>
+    (continuesChat && !!chatPicture(offRecord)) ||
+    (sight ??= await aboutSight(question).catch(() => false));
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
@@ -1971,8 +1990,9 @@ async function answerRequest(
       }
       case 'find': {
         // Phone search is off, but the camera's last view is kept (the app's own pictures need no
-        // permission or setting): the request is about that, not the phone's gallery.
-        if (!phoneSearchOn() && !photoNow && recentViewImage(offRecord)) {
+        // permission or setting): a request about something seen is about that, not the phone's
+        // gallery. Any other gets the search's own reply.
+        if (!phoneSearchOn() && !photoNow && recentViewImage(offRecord) && (await sightMeant())) {
           console.log('[view] phone search is off: answered from the camera’s last view');
           lookNow = true;
           return null;
@@ -2386,9 +2406,11 @@ async function answerRequest(
             screen: !opts?.routine && (!!screenNow() || screenServiceReady()),
             voices: !opts?.routine && voicesToName().length > 0,
             reading: !opts?.routine && readingNow(),
-            cameraOn:
-              !opts?.routine && (liveCameraOn() || previewOpen() || !!recentViewImage(offRecord)),
-            cameraLive: !opts?.routine && (liveCameraOn() || previewOpen()),
+            // Open now, never a picture kept from it: told of the camera for the two hours a view
+            // is kept, the sorter sent ordinary requests to it (look-gate-logic.ts; phone, 22 Dec).
+            cameraOn: !opts?.routine && (liveCameraOn() || previewOpen()),
+            // The chat's last exchange was about a picture that is still kept.
+            pictureChat: !opts?.routine && !opts?.part && !!chatPicture(offRecord),
             ...(view ? { view } : {}),
             ...(captionsNote ? { captions: captionsNote } : {}),
           },
@@ -2422,6 +2444,8 @@ async function answerRequest(
         });
     const { ms, reply, several, cold, sorter } = sorted;
     let follow = sorted.follow;
+    if ('sight' in sorted && sorted.sight) sight = true;
+    continuesChat = follow;
     // A product code typed in the request is looked up, not scanned: the camera scanner is for a
     // code in front of the camera ("what's in barcode 3017624010701?" asked to point the camera:
     // Pixel 5, 15 Dec). The code is checked (its check digit), never a word list.
@@ -2473,6 +2497,17 @@ async function answerRequest(
     console.log(
       `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms${sorterLabel(sorter)}`,
     );
+    // What of the app's state the sorter was told, or could have been (no words of the request): a
+    // pick the benches do not give starts here.
+    const told = [
+      (liveCameraOn() || previewOpen()) && 'camera open',
+      recentViewImage(offRecord) && 'picture kept',
+      chatPicture(offRecord) && 'about a picture',
+      follow && 'reply',
+      photoNow && 'photo sent',
+      (!!screenNow() || screenServiceReady()) && 'screen readable',
+    ].filter(Boolean);
+    console.log(`[decide] state: ${told.join(', ') || 'none'}`);
     stages.mark('sorter');
     // Sorted to memory, with a day named in words only the locale data reads (another language):
     // the model gives the span once, as it does before the sorter for English time words.
@@ -2615,6 +2650,19 @@ async function answerRequest(
     const locked = !opts?.routine && phoneLocked();
     // Run again (at most once more) when the check beside the card picked another tool.
     for (let round = 0; round < 2; round++) {
+      // No camera is open: what the camera's tools have is a picture from before, and only a
+      // request about something seen opens one, whoever picked the tool (look-gate-logic.ts).
+      if (
+        decision.kind === 'do' &&
+        KEPT_SIGHT_TOOLS.has(decision.tool) &&
+        !photoNow &&
+        !(decision.tool !== 'last_photo' && (liveNow() || previewOpen())) &&
+        !(await sightMeant())
+      ) {
+        console.log(`[look] not about something seen: no kept picture opened (${decision.tool})`);
+        decision = { kind: 'answer' };
+        break;
+      }
       if (decision.kind === 'do' && !(opts?.routine && NOT_IN_ROUTINES.has(decision.tool))) {
         // The chat's last exchange, for what "it" or "there" may mean when the tool runs.
         const recentTurn =
@@ -2991,9 +3039,16 @@ async function answerRequest(
   // ("no, it's next to a train track, try again") looks at those pictures again (recent-view.ts).
   // The same when the last photo asked for was not kept (Remember photos is off): its copy is here.
   const lastMissing = lastPhotoWanted && !lastPhotoPath;
-  const kept =
+  const lastView =
     !image && recall?.mode !== 'recall' && (lastMissing || (lookNow && !liveNow()))
       ? recentViewImage(offRecord)
+      : null;
+  // A question about now, with no camera open, is not about an older picture: only a reply to the
+  // exchange about it, or a view from just before, is (recent-view-logic.ts VIEW_NOW_MS).
+  const kept =
+    lastView &&
+    (lastMissing || (continuesChat && lastUsedPicture) || Date.now() - lastView.at <= VIEW_NOW_MS)
+      ? lastView
       : null;
   const liveFrame =
     !image && (lookNow || lastMissing) && recall?.mode !== 'recall'

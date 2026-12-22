@@ -84,6 +84,13 @@ import {
   decisionLabel,
 } from './decide-logic';
 import { isListInput, isLongInput } from './long-input';
+import {
+  KEPT_SIGHT_TOOLS,
+  parseSight,
+  SIGHT_SYSTEM,
+  SIGHT_TOKENS,
+  sightPrompt,
+} from './look-gate-logic';
 import { parseReceived, RECEIVED_SYSTEM, receivedPrompt } from './outward-check';
 import {
   CARE_CHECK_SYSTEM,
@@ -141,6 +148,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   DELETE_SYSTEM,
   CARD_SYSTEM,
   DRAFT_REPLY_SYSTEM,
+  SIGHT_SYSTEM,
 ];
 
 /**
@@ -211,6 +219,23 @@ export async function cardAnswer(
     diskSystem: true,
   });
   return parseCardAnswer(text);
+}
+
+/**
+ * Whether [question] is about something seen: a picture, the camera's view, what the person saw or
+ * left somewhere (look-gate-logic.ts SIGHT_SYSTEM). No kept picture is opened without its yes.
+ */
+export async function aboutSight(question: string, ask: SideAsk = direct): Promise<boolean> {
+  const { text } = await ask(sightPrompt(question), {
+    system: SIGHT_SYSTEM,
+    // Logged with the pick checks: the same kind of short pass after one pick.
+    pass: 'asked',
+    maxTokens: SIGHT_TOKENS,
+    scratch: true,
+    // Asked only of a pick of the camera with no camera open: kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseSight(text);
 }
 
 /**
@@ -539,6 +564,8 @@ export type Decided = {
    * where side prompts aren't kept. For the log only.
    */
   sorter?: 'kept' | 'reading' | 'none' | null;
+  /** The model read the request as about something seen (aboutSight): a kept picture may be opened. */
+  sight?: boolean;
   /**
    * With [defer]: the tool picked was not yet checked against the message (askedForPick). This
    * runs the decision again with that check, from the passes already asked (only the check and
@@ -720,9 +747,9 @@ export async function decideRequest(
     }
   };
   // The phone's screen can be read with no screenshot (the accessibility service is on), and
-  // whether a camera is open now, not only a view kept from it.
+  // whether a camera is open now.
   const screenReadable = !!opts.device?.screen && !opts.photo;
-  const cameraLive = !!(opts.device?.cameraLive ?? opts.device?.cameraOn);
+  const cameraLive = !!opts.device?.cameraOn;
   const sortPrompt = (
     previous: { q: string; a: string } | undefined,
     heard: Heard | undefined,
@@ -735,7 +762,7 @@ export async function decideRequest(
       opts.file,
       !!opts.device?.screen && !!opts.photo,
       extra,
-      !!opts.device?.cameraOn,
+      cameraLive,
       heard,
       false,
       lvl.view ? opts.device?.view : undefined,
@@ -748,7 +775,6 @@ export async function decideRequest(
       // (the chat idle for long) is read with the list, as there is no reply pass then.
       lvl.recent && (!opts.previous || previous) ? opts.recent : undefined,
       screenReadable,
-      cameraLive,
     );
   const sortWith = async (
     previous: { q: string; a: string } | undefined,
@@ -868,6 +894,38 @@ export async function decideRequest(
   ) {
     r.decision = { kind: 'do', tool: 'reading' };
     r.reply = `${r.reply} > reading`;
+  }
+  // The camera picked with no camera open, or the last photo: what is left to look at is a picture
+  // from before, so the model first says whether the message is about something seen at all. Not
+  // for a reply to an exchange about a picture (it is about that picture). Anything but its yes:
+  // the request is sorted again with that pick named as not possible, as any request is, and no
+  // camera tool is taken (phone, 22 Dec: "the small writing on my phone is hard to read" opened
+  // and described a picture from an hour before).
+  let sight = false;
+  if (
+    !r.several &&
+    r.decision.kind === 'do' &&
+    KEPT_SIGHT_TOOLS.has(r.decision.tool) &&
+    !opts.photo &&
+    !(cameraLive && r.decision.tool !== 'last_photo') &&
+    !(follow && opts.device?.pictureChat)
+  ) {
+    sight = await aboutSight(question, side).catch(() => false);
+    if (!sight) {
+      const { tool } = r.decision;
+      const again = await sortWith(
+        follow ? opts.previous : undefined,
+        follow && opts.heard?.reply ? undefined : opts.heard,
+        tool,
+      ).catch(() => null);
+      const next = again?.decision;
+      const other = !!next && !(next.kind === 'do' && KEPT_SIGHT_TOOLS.has(next.tool));
+      r = {
+        decision: other ? next : { kind: 'answer' },
+        reply: `${r.reply} > not seen${again ? ` > ${again.reply}` : ''}`,
+        several: !!again?.several,
+      };
+    }
   }
   // A draft waits and the sorter picked something else: a tool that makes a draft of its own
   // (DRAFT_MAKERS), or anything for a reply to the last exchange. The draft's own pass says
@@ -1064,7 +1122,8 @@ export async function decideRequest(
   };
   // The narrow question said something is asked to be done: the pick checks it would settle
   // again are not asked (below).
-  let toldAsks = false;
+  // Nor after the model's yes to a request about something seen (above).
+  let toldAsks = sight;
   // The pick check said the message does not ask for the tool or lookup the sorter chose: it
   // tells of a problem or asks for advice (the check's B). The answer in words then gets the
   // practical note when the narrow question agrees (below).
@@ -1690,6 +1749,7 @@ export async function decideRequest(
     several: r.several,
     cold,
     sorter,
+    ...(sight ? { sight } : {}),
     ...(deferred && memo
       ? {
           confirm: () =>
