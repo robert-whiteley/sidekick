@@ -195,7 +195,7 @@ import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
 import { fillTool, isContact, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
-import { decideRequest, type Decided } from './decide';
+import { decideRequest, premiseOf, type Decided } from './decide';
 import { codeLookup, typedProductCode } from './typed-code';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
@@ -3116,6 +3116,28 @@ async function answerRequest(
     !!opts?.voiceAnswer,
     opts?.fileShape ? `\n${opts.fileShape}` : '',
   );
+  // What the question takes for granted, checked by the model as plain yes-or-no questions while
+  // a lookup waits on the network, and named in the answer's prompt for the answer to check
+  // against the sources found (premise-logic.ts; "…, the capital of …" naming the wrong city was
+  // answered from the false part: phone comparison, 21 Dec, T35). Not in front of a plain answer
+  // (the pass budget: latency-passes-test.ts), nor for a question about the app, the owner's
+  // memory, day or people, a photo, a file, a reply to the last exchange, a part of a longer
+  // request, a routine, a long message, or one given a care note other than a warning.
+  const premiseWanted =
+    !image &&
+    !chosenImage &&
+    !aboutApp &&
+    !toolData &&
+    !agenda &&
+    !person &&
+    !recall?.refs.length &&
+    !opts?.attachedFile &&
+    !opts?.fileShape &&
+    !opts?.routine &&
+    !opts?.part &&
+    !continuesChat &&
+    !isLongInput(question) &&
+    (!careKind || careKind === 'warn');
   // Online lookup (when on) sends only the question text; the prompt itself stays on the phone.
   const looked = await askWithLookup(
     question,
@@ -3153,6 +3175,7 @@ async function answerRequest(
       follows: continuesChat,
       // The sorter chose a lookup, answered on the phone with Online off (offlineFirst).
       sorted: lookupOnPhone,
+      premise: premiseWanted ? () => premiseOf(question) : undefined,
       // Only a question answered from what the model knows: not one about the app, a tool's
       // data, the owner's memory or day, a file or a photo, nor a reply to the chat's last
       // exchange (the chat holds what it needs, a lookup's sources included).

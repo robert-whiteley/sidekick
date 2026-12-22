@@ -42,6 +42,7 @@ import { cameraChangeFor, lowPowerSettingFor } from './camera-settings-logic';
 import { birthdayNamedIn, birthdayOfNamed, runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { alarmFromWords } from './alarm-words-logic';
+import { withAlarmHalf } from './clock-half-logic';
 import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
@@ -901,6 +902,8 @@ async function toolOutcome(
       });
     }
     case 'alarm': {
+      // The hour as said and am or pm apart (clock-half-logic.ts), for a call not repaired first.
+      a = withAlarmHalf(a, now);
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
       const bad = !m || +m[1] > 23 || +m[2] > 59;
       const asksNext =
