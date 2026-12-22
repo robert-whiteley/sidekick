@@ -556,7 +556,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'calendar',
     // "On a day or in a week" took "What day of the week is Christmas Day?" from the date tool
     // (cloud bench, 29 Nov).
-    desc: 'say what is in my calendar: events, appointments and meetings at some time, or when one is, or when I’m free; or brief me, get me ready for a meeting: what to know before it (people, notes, last time)',
+    desc: 'say what is in my calendar: events, appointments and meetings at some time, or when one is; or brief me, get me ready for a meeting: what to know before it (people, notes, last time)',
     kind: 'info',
     args: {
       when: s('the day or time span as said, e.g. today, tomorrow, Friday, this week'),
