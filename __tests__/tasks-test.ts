@@ -19,10 +19,10 @@ import {
   DEFAULT_STEP_MS,
   estimateMs,
   groupOf,
-  handOff,
   median,
   PLAN_KIND,
   statusLine,
+  stepKind,
   stepText,
   trimTasks,
   endingOf,
@@ -37,7 +37,6 @@ import {
   drained,
   namesWritten,
   onTaskPost,
-  recordStep,
   removeTask,
   resetTasksForTest,
   resumeTask,
@@ -52,7 +51,7 @@ import {
   type TaskHost,
   type TaskPost,
 } from '@/engine/tasks';
-import { setTasksStore } from '@/engine/tasks-store';
+import { saveTimings, setTasksStore } from '@/engine/tasks-store';
 import { notifyTask, setNotifyDeps } from '@/engine/tasks-notify';
 
 jest.mock('@/engine/tasks-hold', () => ({ holdForTasks: () => true, releaseTasks: () => {} }));
@@ -97,29 +96,27 @@ describe('timings and the estimate', () => {
     const a = estimateMs([step('ask', 'x', { each: 1 })], { ...t, _steps: [1, 1, 1] });
     expect(a).toBe(3 * 3000 + DEFAULT_PLAN_MS);
   });
-});
 
-describe('what goes to the background', () => {
-  it('hands off whatever the model began as a plan, and a single tool only once it measured slow', () => {
-    expect(handOff(true, null, {})).toBe(true);
-    expect(handOff(false, 'alarm', {})).toBe(false);
-    const slow = [12_000, 13_000, 14_000].reduce(
-      (a, ms) => addTiming(a, 'research', ms),
-      {} as Timings,
-    );
-    expect(handOff(false, 'research', slow)).toBe(true);
-    // Two samples are not a measurement.
-    expect(
-      handOff(false, 'research', addTiming(addTiming({}, 'research', 30_000), 'research', 30_000)),
-    ).toBe(false);
-    const quick = [1000, 2000, 3000].reduce((a, ms) => addTiming(a, 'alarm', ms), {} as Timings);
-    expect(handOff(false, 'alarm', quick)).toBe(false);
-    // A quick phone action that measured long (the other app coming to the front) stays in the chat.
-    const waited = [13_000, 14_000, 15_000].reduce(
-      (a, ms) => addTiming(a, 'alarm', ms),
-      {} as Timings,
-    );
-    expect(handOff(false, 'alarm', waited)).toBe(false);
+  it('one slow kind does not stand in the steps not written yet', () => {
+    const t: Timings = {
+      find: [6000, 6000, 6000],
+      calc: [5000, 5000, 5000],
+      research: [150_000, 150_000, 150_000],
+      [PLAN_KIND]: [4000, 4000, 4000],
+    };
+    // The step planned, and the two more a task usually has, each at the middle kind.
+    expect(estimateMs([step('calc')], t)).toBe(5000 + 4000 + 2 * (6000 + 4000));
+  });
+
+  it('a task with every step given counts those steps only, and one long job is its own kind', () => {
+    const t: Timings = { calc: [5000, 5000, 5000], [PLAN_KIND]: [4000, 4000, 4000] };
+    expect(estimateMs([step('calc'), step('calc')], t, true)).toBe(10_000);
+    expect(stepKind('research', { single: true, plan: [step('research')] })).toBe('_one:research');
+    expect(stepKind('calc', { single: true, plan: [step('calc'), step('calc')] })).toBe('calc');
+    expect(stepKind('calc', { plan: [step('calc')] })).toBe('calc');
+    const long: Timings = { ...t, '_one:research': [90_000, 90_000, 90_000] };
+    expect(estimateMs([step('research')], long, true)).toBe(90_000);
+    expect(estimateMs([step('calc')], long, true)).toBe(5000);
   });
 });
 
@@ -358,6 +355,13 @@ describe('running tasks', () => {
     expect(t._steps).toEqual([1]);
   });
 
+  it('one long job is measured apart, and says nothing of how many steps a task has', async () => {
+    setTaskHost(makeHost());
+    await startTask({ request: 'r', plan: [step('research')], single: true });
+    await drained();
+    expect(Object.keys(timings())).toEqual(['_one:research']);
+  });
+
   it('runs tasks one after another at width 1 and two at a time when the phone allows', async () => {
     let live = 0;
     let peak = 0;
@@ -458,7 +462,7 @@ describe('running tasks', () => {
   });
 
   it('still stops a step whose usual time is only a tool timed alone, a few ms', async () => {
-    for (let i = 0; i < 5; i++) recordStep('one', 5);
+    saveTimings({ one: [5, 5, 5, 5, 5] });
     const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const cancel = jest.fn();
     let runs = 0;

@@ -20,6 +20,7 @@ import {
   LIST_REMINDERS_ASK,
   LIST_REMINDERS_LINE,
   LIST_REMINDERS_NO,
+  type ListKind,
   listedReminders,
   listReminderTail,
   listRemindersCard,
@@ -320,7 +321,7 @@ describe('the reminders of a list are proposed, not only offered (f-013)', () =>
       expect(await withoutRegular(full, list, async () => 'A', NOW)).toBe(full);
     });
 
-    it('holds a week’s worth of things at most, and asks about no line after the last kept', async () => {
+    it('holds a week’s worth of things at most, the things to do before the things to turn up for', async () => {
       const things = ['roofer', 'dentist', 'parcel', 'haircut', 'recital', 'tyres', 'vet'];
       const more = [...things, 'optician', 'notary', 'florist'];
       const long =
@@ -329,7 +330,17 @@ describe('the reminders of a list are proposed, not only offered (f-013)', () =>
       const out = await withoutRegular(long, list, m.ask, NOW);
       expect(LIST_REMINDER_ITEMS).toBeGreaterThan(SUMMARY_ITEMS);
       expect(out.split('\n')).toHaveLength(1 + LIST_REMINDER_ITEMS);
-      expect(m.asked).toHaveLength(LIST_REMINDER_ITEMS);
+      // Every line is asked about: which are kept is known only after the last.
+      expect(m.asked).toHaveLength(more.length);
+      expect(out).not.toMatch(/notary|florist/);
+      // A thing to do in the second half stays; the last thing only to turn up for goes.
+      const kinds = new Map<string, ListKind>();
+      const todo = async (prompt: string) => (/Thing: .*notary/.test(prompt) ? 'C' : 'B');
+      const picked = await withoutRegular(long, list, todo, NOW, kinds);
+      expect(picked).toMatch(/notary/);
+      expect(picked).not.toMatch(/optician|florist/);
+      expect(picked.split('\n')).toHaveLength(1 + LIST_REMINDER_ITEMS);
+      expect(kinds.get('Thursday at 9: notary')).toBe('todo');
     });
 
     it('asks nothing for a message that is no list with days, or an answer with no list', async () => {

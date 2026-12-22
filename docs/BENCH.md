@@ -3,6 +3,90 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Blind round 14 Dec, eleventh pass, 22 Dec 2026 (branch fix/blind-round10)
+
+The three findings a judge left open after run 51052380147 (f-005, f-013, f-019). Classes, no word
+lists; every case and probe here is made up. Local probes ran the blind runner on the 2B model
+(CPU) with made-up cases in English, Spanish, German, French, Italian and Dutch, one run each,
+before (main 9a171d4) and after.
+
+- **The forecast an answer depends on (f-019).** Before (main 9a171d4), the need check read 12
+  of 14 made-up questions whose answer depends on the weather (mow tomorrow, a barbecue on
+  Friday, hang the washing out) as its A, the pick check after it said no to 8 of those 12 (the
+  message asks what to do, not for a forecast), and the weather tool's argument step declined 2
+  of the 4 left (they name no weather): 2 of 14 reached the weather tool, the rest were answered
+  "check the forecast". The pick check is gone from that path on main since (perf/passes-round9:
+  the look's own letter for the forecast and the need check are the two readings, for plain
+  answers too). This branch first read the message's own day by code as the second reading (12
+  of 14); merged with main, that is dropped for main's letter, which costs no pass on a plain
+  answer that names a day. What this branch adds to it: the argument step's decline does not
+  undo a pick settled by those two readings (`Decision.needed`, `fill-call.ts` `needArgs`: the
+  day is read by code from the request). Merged: 11 of 14 reach the weather tool, and 6 of 8 of
+  a second made-up set (two sorted to translate and one to navigate by the sorter; two answered
+  in words). Of 10 made-up advice questions with nothing of the weather, and 14 plain questions
+  that name a day (a dinner on Sunday, a joke for tonight, whether Monday is a holiday), none
+  went to the weather tool. How many of the 17 the argument step declined was not counted
+  apart.
+- **A route the map cannot be given (f-005).** The told check reads "how do I get there?" as
+  something asked (a route), so the card stood: 5 of 12 made-up asks for advice (a place only
+  described, with no signal; a car park not remembered) got a bare route card. The route's
+  argument step now writes a mark of its own, `known` (`tools-logic.ts`): no when the request
+  says the place's name or whereabouts are not known, that it was only heard of, or that there is
+  no signal. A no is answered in words from rows (`tool-fit-logic.ts` `routeUnknownRows`: that
+  directions were not started, then asking for the name or a landmark, a message or booking that
+  names it, the map without signal, going back the way they came, the emergency number), with no
+  card. No pass more: the argument step ran already. After (the same merged with main): 12 of 12
+  answered in words; of 7 more made-up ones 4 (three that tell only of hearsay, with signal, keep the card). All 20
+  made-up plain routes keep their card, before and after. The mark alone, on 12 requests that say
+  so and 24 plain routes: as a last optional true 4 of 12, listed first with both values 9 of
+  12, none of the 24 either way; naming hearsay more widely marked 11 of 12 and "directions to
+  the airport" with them, so that wording was not kept. Still open: "where is my car?" in German
+  is filled as where I am now, not as parked (a line for it in the argument's description did
+  not change that, and was taken out).
+- **Which things of a list get a reminder (f-013).** The one letter a line that took the regular
+  things out now has four values (`long-input.ts` `REGULAR_SYSTEM`: regular, something to turn up
+  for, something to do, both on one line): 37 of 43 made-up lines in five languages read as
+  written, no pass more than the two-letter question. The card proposes the things to do first,
+  then the things only to turn up for while it holds fewer than five. A thing to get ready for
+  something on its line is reminded of that morning, or at 18:00 the evening before when it is
+  before noon, with the thing's own hour in the title; never at the hour it starts. A bare hour
+  from one to six is the afternoon's and is not asked about (asked, the model put a garage visit
+  "at 4" before dawn). Short weekday names from the platform's locale data are read when three or
+  more different ones of one language stand in a list's shape (`moment-words.ts` `shortWeekdays`):
+  one alone is an everyday word in another language ("so", "do", "mar", "sun"). Four made-up
+  weeks (English with short day names, Spanish, German with short day names, French), sixteen
+  things to do, buy, bring or tell between them: proposed at a time of use, before 4 of 16 (the
+  English week went to a to-do card for one item, the German one got no card, and three things
+  to get ready sat at the hour their event starts), after 15 of 16. Still open: the answer at
+  times puts two days' things on one line, or writes a line that says a day has nothing on, and
+  the card then proposes that line.
+
+Model benches, CPU runners, after main (90673b7, perf/passes-round9 with it) was merged in: run
+51100914119 on 009b5a1 against main's run 51096725692 on 90673b7 (expect is not in that run:
+main's figure is run 51071387440 on 4ecc2b8).
+
+| Bench                 | main                     | this branch              |
+| --------------------- | ------------------------ | ------------------------ |
+| decide                | 262/297 (held out 49/59) | 260/297 (held out 50/59) |
+| decide: care words    | 50/56                    | 52/56                    |
+| decide: round 9 (own) | 25/31                    | 25/31                    |
+| decide passes a case  | 2.59 (4,389 on 1,695)    | 2.58 (4,371 on 1,695)    |
+| fill                  | 537/601                  | 539/601                  |
+| multi                 | 47/53                    | 47/53                    |
+| expect                | 155/183 (held out 27/31) | 155/183 (held out 27/31) |
+| sheet                 | 18/20                    | 18/20                    |
+
+Own cases, scored apart: decide "round 10" 15/18 (the forecast for 5 of 8 questions that name a
+day; the look gave three its plain E, and one of its W's the need check read as none; no plain
+question that names a day went to the weather tool; three routes keep their tool); fill "routes"
+12/14 (the mark for 4 of 6 requests that cannot name the place, and for none of 8 plain routes).
+With the 18 own cases the passes are 4,413 on 1,713 (2.58 a case). The decide misses that differ
+from main's run (18 new, 16 gone) are in cases whose passes this branch does not change, but for
+the three own ones; decide and care words are the figures perf/passes-round9 had on its own
+branch run (260/297, 52/56), so the runner, not the change, is the likelier cause. The decide
+latency gate failed as on main (EPYC 7763: median first output 2.43 s against a 1.69 s baseline,
+44 % over; main 2.41 s, 43 %).
+
 ## Decide passes after round 9, 22 Dec 2026 (branch perf/passes-round9)
 
 PR 643 (blind round 14 Dec, tenth pass) raised the decide passes a case from 2.60 to 2.75: the

@@ -88,7 +88,9 @@ import { type Fetch, type PrivateInit, privateFetch, readCapped } from './net';
 import { politeFetch, wikimedia } from './rate-limit';
 import {
   fdaRelevant,
+  missingIsAnswer,
   parseReference,
+  productCodeIn,
   referenceAsk,
   type ReferenceLabel,
   referenceUrls,
@@ -169,7 +171,7 @@ async function fetchJsonNow(url: string, timeoutMs: number, doFetch?: Fetch): Pr
       { deadline: Date.now() + timeoutMs - REQUEST_ROOM_MS },
     );
     if (!res) return null; // over the Wikimedia budget for now: no result, nothing sent
-    if (!res.ok) return null;
+    if (!res.ok && !(res.status === 404 && missingIsAnswer(url))) return null;
     return await res.json();
   } catch {
     return null;
@@ -342,7 +344,8 @@ export async function searchWeb(
           .then((replies) => parseReference(ref, replies))
           .catch(() => [] as WebSource[])
       : ([] as WebSource[]),
-    general
+    // A product code is in no article: its record is the answer, or that there is none.
+    general && ref?.kind !== 'barcode'
       ? ownLang
         ? Promise.all([wikiIn(lang), wikiIn(ownLang)]).then(([en, own]) =>
             interleave([en, own], WIKI_CANDIDATES),
@@ -881,6 +884,7 @@ export async function askWithLookup<T extends Asked>(
   const names = await deps.knownNames().catch(() => [] as string[]);
   const wantNews = !!opts.news;
   const follows = !!opts.follows;
+  const codeAsked = !!opts.product && !!productCodeIn(question);
 
   let webQuery: string | undefined;
   /** A lookup was wanted but there was no internet (the question can wait for it). */
@@ -925,7 +929,9 @@ export async function askWithLookup<T extends Asked>(
     const tWords = Date.now() - t0;
     const searchOpts: SearchOptions = {
       searx: deps.searxUrl(),
-      news: wantNews || !!(fromModel && 'news' in fromModel && fromModel.news),
+      // A product code is no news, whatever the search pass made of the number: read as news, its
+      // record counted as old and the web search opened after the answer (Pixel 5, 22 Dec).
+      news: wantNews || (!codeAsked && !!(fromModel && 'news' in fromModel && fromModel.news)),
       feeds: deps.feeds(),
       now: deps.now(),
       question,
