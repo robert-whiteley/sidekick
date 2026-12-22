@@ -497,7 +497,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'recap',
-    desc: 'summary of what I saw, said or did over a time span or on a topic, from memory, or notes of a meeting heard; never the notifications that came in',
+    desc: 'summary of what I saw, said or did over a time span or on a topic, from memory, or notes of a meeting heard; never what I missed or what came in',
     kind: 'answer',
     // Phone, 22 Dec: asked what they had missed, the person got a recap of the chat.
     limits: {
@@ -1268,7 +1268,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'missed',
     // Phone, 22 Dec: with "or clear, snooze them" at the end of the line about a catch-up, no
     // request to quiet one app came here (an alarm, a reminder, the phone's settings, how-to text).
-    desc: 'my notifications: what I missed or what came in while I was busy or away (unread, not email); look in them for what I ask (a parcel, an appointment); or clear them, or mute or put them off for a while, all or what one app or person sends',
+    desc: 'my notifications: catch me up on what I missed or what came in while I was busy or away (not email); look in them for what I ask (a parcel); or clear them, or snooze (mute, put off) them for a while, all or one app’s',
     limits: {
       // Phone, 20 Dec: with "texts or emails themselves (clearing notifications from anyone is
       // what it does)" the check said C to clearing one mail app's notifications.
@@ -1281,7 +1281,10 @@ export const TOOLS: ToolSpec[] = [
     args: {
       about: s('what to find'),
       since: when('for a summary: from when, only if a time is said (this morning, since Monday)'),
-      do: oneOf(['summary', 'clear', 'snooze']),
+      do: {
+        ...oneOf(['summary', 'clear', 'snooze']),
+        desc: 'snooze: mute, hold back or put off for a while; clear: take away what is there; summary: tell me what came in',
+      },
       // With "app or person; left out for all" the app named was left out and all were snoozed
       // (fill bench, 22 Dec: three of three in English, Dutch and Italian; two of three so). A
       // choice between all and one beside it lost two counted cases and was dropped.

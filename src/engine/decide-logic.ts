@@ -381,6 +381,54 @@ export const routinePrompt = (request: string) =>
   routineCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
 
 /**
+ * Whether a request is about the phone's notifications (all, or one app's or person's), asked only
+ * when the sorter picked their tool or another pass hinted at them (decide.ts notifiedAsked). The
+ * pick check read such a request against the tool's line and said "it cannot" to 40 of 70 (it
+ * "cannot delete the texts and emails themselves"), and a letter among several kinds took alarms
+ * and the ringer too; this one question said A to all 70 in nine languages, and B to all 35 alarms,
+ * timers, sound settings and messages deleted but one (probe, 22 Dec). It reads a routine about
+ * notifications as A: those have their own pass (ROUTINE_SYSTEM), whose routine stands.
+ */
+const NOTIFIED_QUESTION = 'Which is it about? Answer with one letter, A or B.';
+
+const notifiedCase = (request: string) => `Request: "${request}"\n${NOTIFIED_QUESTION}`;
+
+export const NOTIFIED_SYSTEM =
+  'You do not answer requests. You only say what a request to a phone assistant is about, with ' +
+  'one letter. The request may be in any language.\n' +
+  'A: the notifications apps and people send to my phone: to have none for a while from one app ' +
+  'or from all (muted, quiet, snoozed, put off, held back), to clear them, or to hear what came ' +
+  'in or what I missed; done now\n' +
+  'B: anything else: an alarm or a timer (also one put off or stopped), a reminder, a routine for ' +
+  'later or for each time, the ringer, the volume, do not disturb, music, calls; or texts, emails ' +
+  'or the call list deleted, read or written\n\n' +
+  [
+    ['Silence Duolingo until the film is over', 'A'],
+    ['Give the alarm five more minutes', 'B'],
+    ['Ne me montre rien de la banque ce matin', 'A'],
+    ['Silence the phone until noon', 'B'],
+    ['Anything new while I was out?', 'A'],
+    ['Each weekday at 7 read me what came in', 'B'],
+    ['Schieb alles vom Fitnessclub um einen Tag auf', 'A'],
+    ['Delete my voicemails', 'B'],
+    ['Quita todo lo que me ha llegado del banco', 'A'],
+    ['Weck mich zehn Minuten später', 'B'],
+    ['Hush the news app for a bit', 'A'],
+    ['Lower the ring volume', 'B'],
+  ]
+    .map(([q, x]) => `${notifiedCase(q)}\n${x}`)
+    .join('\n\n');
+
+export const notifiedPrompt = (request: string) =>
+  notifiedCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
+
+/** True: about the notifications (A); false: anything else (B); null: no clear letter. */
+export function parseNotified(text: string): boolean | null {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
+/**
  * The routine pass's letter as the tool that does that: 'routine' for A, another tool's name for
  * B or C; null for something else or a reply that is no clear letter.
  */

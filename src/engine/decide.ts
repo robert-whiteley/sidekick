@@ -32,6 +32,9 @@ import {
   DRAFT_REPLY_SYSTEM,
   draftReplyPrompt,
   parseDraftReply,
+  NOTIFIED_SYSTEM,
+  notifiedPrompt,
+  parseNotified,
   parseRoutineKind,
   ROUTINE_SYSTEM,
   routinePrompt,
@@ -166,6 +169,20 @@ export async function routineKind(question: string, ask: SideAsk = direct): Prom
     diskSystem: true,
   });
   return parseRoutineKind(text);
+}
+
+/** Whether [question] is about the phone's notifications (NOTIFIED_SYSTEM); null: no clear letter. */
+export async function aboutNotifications(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(notifiedPrompt(question), {
+    system: NOTIFIED_SYSTEM,
+    // Logged with the routine's pass: the same kind of short pass after one pick.
+    pass: 'delete',
+    maxTokens: 2,
+    scratch: true,
+    // Asked only for a pick of, or a hint at, the notifications: kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseNotified(text);
 }
 
 /**
@@ -1088,25 +1105,24 @@ export async function decideRequest(
       settled = true;
     }
   }
-  // The narrow question's third letter (TOLD_SYSTEM C): the request is about the phone's
-  // notifications, so their own tool takes it from a pick of another tool that acts (an alarm, a
-  // timer, a reminder, a settings page: phone, 22 Dec), and keeps it when it was picked. For that
-  // pick it is asked in place of the pick check, which read "everything from <a mail app>"
-  // against the tool's line as the mails themselves ("it cannot") and "what did I miss" in other
-  // languages as nothing asked; its A or B leaves the pick to that check, as before (a delete of
-  // the texts or the call list themselves). Not after the routine pass, which has read the
-  // request against both.
-  const notifications: Decision = { kind: 'do', tool: 'missed' };
-  const isNotifications = () => r.decision.kind === 'do' && r.decision.tool === 'missed';
+  // The notifications tool, picked: the narrow question about it (NOTIFIED_SYSTEM) is asked in
+  // place of the pick check, which said "it cannot" to more than half of what the tool does. Its A
+  // keeps the pick; else the pick check judges as before (the texts themselves deleted).
+  const missedNow = now.some((t) => t.name === 'missed');
+  let notified: Promise<boolean> | undefined;
+  const notifiedAsked = () =>
+    (notified ??= aboutNotifications(question, side)
+      .then((yes) => yes === true)
+      .catch(() => false));
   if (
     !settled &&
     !toldAsks &&
     !opts.defer &&
-    !follow &&
     lookable &&
     !opts.part &&
-    isNotifications() &&
-    (await toldOnce()) === 'notifications'
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'missed' &&
+    (await notifiedAsked())
   )
     settled = true;
   // A tool that acts (a card: a setting changed, a route, a reminder made) is first read by the
@@ -1145,11 +1161,16 @@ export async function decideRequest(
       r.reply = `${r.reply} > told: ${told}`;
       settled = true;
     } else if (
+      // A request about the phone's notifications sent to another tool that acts (an alarm, a
+      // timer, a reminder, a settings page: phone, 22 Dec): the narrow question's third letter is
+      // the hint, which an alarm put off gets too, so the question about notifications has to
+      // agree: one pass more, on the hint alone. Not after the routine pass, which has read it against both.
       !toldAsks &&
+      missedNow &&
       (await toldOnce()) === 'notifications' &&
-      now.some((t) => t.name === 'missed')
+      (await notifiedAsked())
     ) {
-      r.decision = notifications;
+      r.decision = { kind: 'do', tool: 'missed' };
       r.reply = `${r.reply} > told: missed`;
       settled = true;
     } else if ((await toldToDo()) && !cannotLine(r.decision)) {
@@ -1373,9 +1394,10 @@ export async function decideRequest(
     } else if (
       look === 'notifications' &&
       !isLongInput(question) &&
-      now.some((t) => t.name === 'missed')
+      missedNow &&
+      (await notifiedAsked())
     ) {
-      r.decision = notifications;
+      r.decision = { kind: 'do', tool: 'missed' };
       r.reply = `${r.reply} > missed`;
     } else if (
       look === 'app_data' &&

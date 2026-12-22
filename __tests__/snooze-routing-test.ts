@@ -1,7 +1,7 @@
 /**
  * Requests about the phone's notifications reach the notifications tool whatever the sorter
- * picked (fix/snooze-routing): the told check's third letter beside another tool's card, the
- * second look's letter before a plain answer, the recap's limit, and no pass more on the way of
+ * picked (fix/snooze-routing): the told check's third letter beside another tool's card with
+ * the narrow question about notifications agreeing, the look's letter before a plain answer, the recap's limit, and no pass more on the way of
  * an alarm. The requests here are made up.
  */
 import { planToolLines } from '@/engine/agent-logic';
@@ -10,7 +10,7 @@ import { decideRequest } from '@/engine/decide';
 import { pickedLine } from '@/engine/decide-logic';
 
 /** The sorter's words in turn (the last one stays), and each narrow pass's letter. */
-const mock = { sorter: ['answer'], told: 'A', look: 'B', asked: 'A', routine: 'A' };
+const mock = { sorter: ['answer'], told: 'A', look: 'B', asked: 'A', routine: 'A', notified: 'B' };
 const mockSeen: string[] = [];
 jest.mock('@/engine/llm', () => ({
   askLlm: async (...a: unknown[]) => {
@@ -20,6 +20,7 @@ jest.mock('@/engine/llm', () => ({
       return { text };
     };
     if (system.includes('What does it ask for?')) return said('routine', mock.routine);
+    if (system.includes('is about, with one letter')) return said('notified', mock.notified);
     if (system.startsWith('You check the choice')) return said('asked', mock.asked);
     if (system.startsWith('You read one message')) return said('look', mock.look);
     if (system.startsWith('You tell whether')) return said('told', mock.told);
@@ -34,26 +35,36 @@ jest.mock('@/engine/llm', () => ({
 const tool = (d: { kind: string; tool?: string }) => (d.kind === 'do' ? d.tool : d.kind);
 beforeEach(() => {
   mockSeen.length = 0;
-  Object.assign(mock, { sorter: ['answer'], told: 'A', look: 'B', asked: 'A', routine: 'A' });
+  Object.assign(mock, {
+    sorter: ['answer'],
+    told: 'A',
+    look: 'B',
+    asked: 'A',
+    routine: 'A',
+    notified: 'B',
+  });
 });
 
 describe('a request about notifications the sorter gave another tool', () => {
   it.each(['alarm', 'timer', 'reminder', 'phone_setting', 'app_setting', 'message'])(
-    'goes from %s to the notifications tool by the check asked anyway',
+    'goes from %s to the notifications tool when two readings agree',
     async (picked) => {
-      Object.assign(mock, { sorter: [picked], told: 'C' });
+      Object.assign(mock, { sorter: [picked], told: 'C', notified: 'A' });
       const r = await decideRequest('ein paar Minuten nichts mehr von der App', {});
       expect(tool(r.decision)).toBe('missed');
-      expect(mockSeen).toEqual(['sorter', 'told']);
+      expect(mockSeen).toEqual(['sorter', 'told', 'notified']);
+      // The question about notifications does not agree: the pick stands.
+      Object.assign(mock, { sorter: [picked], notified: 'B' });
+      expect(tool((await decideRequest('noch mal zehn Minuten', {})).decision)).toBe(picked);
     },
   );
 
   it('does so beside the card in the app, where the check waits', async () => {
-    Object.assign(mock, { sorter: ['alarm'], told: 'C' });
+    Object.assign(mock, { sorter: ['alarm'], told: 'C', notified: 'A' });
     const r = await decideRequest('nichts mehr von allen Apps', { defer: true });
     expect(tool(r.decision)).toBe('alarm');
     expect(tool((await r.confirm!()).decision)).toBe('missed');
-    expect(mockSeen).toEqual(['sorter', 'told']);
+    expect(mockSeen).toEqual(['sorter', 'told', 'notified']);
   });
 
   it('leaves an alarm, a timer or a routine theirs, with no pass more', async () => {
@@ -61,7 +72,7 @@ describe('a request about notifications the sorter gave another tool', () => {
     expect(tool((await decideRequest('noch fünf Minuten', {})).decision)).toBe('alarm');
     expect(mockSeen).toEqual(['sorter', 'told']);
     // The routine pass has read the request against both: its routine stands.
-    Object.assign(mock, { sorter: ['routine'], told: 'C' });
+    Object.assign(mock, { sorter: ['routine'], told: 'C', notified: 'A' });
     expect(tool((await decideRequest('jeden Abend vorlesen', {})).decision)).toBe('routine');
   });
 
@@ -73,15 +84,15 @@ describe('a request about notifications the sorter gave another tool', () => {
 });
 
 describe('the notifications tool, once picked', () => {
-  it('stands by the told check, in place of the pick check', async () => {
-    Object.assign(mock, { sorter: ['missed'], told: 'C', asked: 'C' });
+  it('stands by the question about it, in place of the pick check', async () => {
+    Object.assign(mock, { sorter: ['missed'], notified: 'A', asked: 'C' });
     const r = await decideRequest('alles von der Mail-App zehn Minuten weg', {});
     expect(tool(r.decision)).toBe('missed');
-    expect(mockSeen).toEqual(['sorter', 'told']);
+    expect(mockSeen).toEqual(['sorter', 'notified']);
   });
 
   it('is still checked when the message is about something else', async () => {
-    Object.assign(mock, { sorter: ['missed'], told: 'A', asked: 'C' });
+    Object.assign(mock, { sorter: ['missed'], notified: 'B', asked: 'C' });
     const r = await decideRequest('lösch die Anrufliste', {});
     expect(r.decision).toMatchObject({ kind: 'answer', cannot: expect.any(String) });
   });
@@ -97,7 +108,7 @@ describe('what came in', () => {
 
   it('goes from a plain answer or memory by the second look', async () => {
     for (const word of ['answer', 'memory']) {
-      Object.assign(mock, { sorter: [word], look: 'N' });
+      Object.assign(mock, { sorter: [word], look: 'N', notified: 'A' });
       expect(tool((await decideRequest('was war los?', {})).decision)).toBe('missed');
     }
   });
