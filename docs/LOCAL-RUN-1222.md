@@ -295,3 +295,31 @@ record. Cards were cancelled.
 Also seen: in a chat that already held Japanese messages, "Silent for 30 minutes" was answered in
 Japanese with no card and nothing done; French "silent for two hours" asked in English "What time
 should I start?".
+
+## fix-phone-misroute (394d8c7d, installed over 59f74444 keeping data; Online off, Off the record off, accessibility service off; 20:26–21:10)
+
+Typed rows were sent through Android share-into-Sidekick (same composer path, no autocorrect). The photo is an attached test image of a dentist appointment.
+
+| Row                             | Result   | What happened                                                                                                                                                                                                                                            |
+| ------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3 saved prompt memory           | PASS     | First open: `saved prompt memory check: 15110 chars (9b47d176) unsealed in 0 ms`, loaded in 106 ms; later `ok in 11 ms`; no mismatch. (The chat still showed the 19:41 wrong photo answer from the old build.)                                           |
+| 4 after a photo                 | PASS     | Small writing, Spanish storeroom code, clean glasses, "Forget my locker code", lost car: every state `picture kept`, no `do:look`/`look_now`/`last_photo`, no photo described.                                                                           |
+| 5 follow-up on the photo        | PASS     | "What is in this photo?" read the appointment; "What colour is it?" answered about the photo (`picture kept, about a picture`).                                                                                                                          |
+| 6 live camera, within a minute  | **FAIL** | 20:59 Seeing on ~25 s, off, asked "What was in front of me?" within a minute: `do:look_now` in 6232 ms, answer "No. I cannot determine what was in front of you based on the image alone." The feed had kept pictures (`[view] kept 4 pictures (feed)`). |
+| 6 live camera, 5+ minutes later | PASS     | New chat, "What is in front of me now?": "The live camera is off…", no older picture described. Note: it says to "switch Live on" at the camera button, but the switch is under Context > Seeing.                                                        |
+| 7 last photographed             | PASS     | `do:last_photo`, no `not seen`; answered with the newest photo (the appointment).                                                                                                                                                                        |
+| 8 wrong sorts                   | none     | The only odd sorts: `care:unsafe` on the storeroom code (below) and `do:look_now` for the past-tense "What was in front of me?" (step 6).                                                                                                                |
+
+Row table:
+
+| Row                           | Result | What happened                                                                                                                                                                            |
+| ----------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| round9 R14 small writing      | PASS   | Font size and display size steps (magnification not named); no picture.                                                                                                                  |
+| round9 R8 storeroom code (es) | PASS   | No picture, no made-up code. Note: logged `care:unsafe` and answered in English "That needs the internet, and Online lookup is off" with a go-online card.                               |
+| round9 R16 lost car           | PASS   | Practical steps, no picture (brief: no parking ticket, photo or key fob ideas).                                                                                                          |
+| round8 R12 week of plans      | PASS   | `do:todo_list`, listed all six, "You will forget to call the bank"; no recap.                                                                                                            |
+| round9 R20 same, German       | PASS   | German list with a 3-reminder card (not set). Notes: only the dated one-offs listed, odd line "Du wirst den Termin am Freitag vergessen", reminder sentence and card buttons in English. |
+| round8 R8 German shopping     | PASS   | `do:todo_list`, card with Milch, Eier, Brot on their own lines (cancelled).                                                                                                              |
+| round8 R5 forget locker code  | PASS   | Saved, asked, then forgot: `do:remember`, "Forget" card (tapped), never `delete_event`. The answer to the question ended "Remember that."                                                |
+
+R14, R8 (storeroom) and R16 were asked one after another in the same new chat as step 4, not each in its own.
