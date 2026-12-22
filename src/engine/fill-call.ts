@@ -45,7 +45,7 @@ import { parseDays } from '@/integrations/alarm-logic';
 import {
   alarmAtOdds,
   CLOCK_AT_ODDS,
-  secondReadingAgrees,
+  settledClock,
   withAlarmHalf,
   withoutClock,
 } from './clock-half-logic';
@@ -213,6 +213,16 @@ export async function chooseDay(question: string, now: Date, ask: FillAsk): Prom
   return parseDayChoice(reply, days);
 }
 
+/** [merged] with the alarm time [settled] has, or with none where it has none. */
+export function retimed(
+  tool: string,
+  settled: Record<string, unknown> | undefined,
+  merged: Record<string, unknown>,
+) {
+  if (tool !== 'alarm' || !settled || typeof merged.time !== 'string') return merged;
+  return settled.time ? { ...merged, time: settled.time } : withoutClock(merged);
+}
+
 /**
  * The things a list add adds, named by the model one a line (clarify-logic.ts THINGS_SYSTEM), or
  * null when its reply is no clean list of the request's own words.
@@ -374,9 +384,12 @@ export async function fillCall(
     }
     if (!v.ok) return { reply, error: v.error, args: call.args };
     const fixed = repairArgs(tool, question, v.args, ctx.now ?? new Date());
-    // An alarm set said in words only is read once more; two readings that differ ask the time.
-    if (tool === 'alarm' && !(await secondReadingAgrees(v.args, fixed.time, question, ask)))
-      return { reply, args: withoutClock(fixed) };
+    // An alarm set with its time in words: the words taken apart, the sum done in code; readings
+    // that do not fit together ask for the time.
+    if (tool === 'alarm' && typeof fixed.time === 'string') {
+      const time = await settledClock(v.args, fixed.time, question, ask);
+      return { reply, args: time ? { ...fixed, time } : withoutClock(fixed) };
+    }
     return { reply, args: fixed };
   };
   let r = await tryOnce(asked.prompt, asked.system);
@@ -403,7 +416,12 @@ export async function fillCall(
       const merged = withFirstArgs(spec, first, r.args);
       const v = validateCall({ tool, args: merged }, [spec]);
       r = v.ok
-        ? { reply: r.reply, args: repairArgs(tool, question, v.args, ctx.now ?? new Date()) }
+        ? {
+            reply: r.reply,
+            // An alarm's time the retry settled, or left out to be asked for, stays so: the first
+            // reply's hour is the one that was refused.
+            args: retimed(tool, r.args, repairArgs(tool, question, v.args, ctx.now ?? new Date())),
+          }
         : { ...r, args: merged };
     }
   }

@@ -43,8 +43,8 @@ import { cameraAskFor } from './ask-camera-logic';
 import { cameraChangeFor, lowPowerSettingFor } from './camera-settings-logic';
 import { birthdayNamedIn, birthdayOfNamed, runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
-import { alarmFromWords } from './alarm-words-logic';
-import { withAlarmHalf } from './clock-half-logic';
+import { alarmFromWords, type AlarmWords } from './alarm-words-logic';
+import { CLOCK_CHECK_SYSTEM, CLOCK_PARTS_SYSTEM, withAlarmHalf } from './clock-half-logic';
 import { installedAppLabels, runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
@@ -178,6 +178,8 @@ export type RouteOutcome =
       text: string;
       link?: { label: string; href: string };
       done?: boolean;
+      /** The app asks back before the tool runs: the next message may answer it (asked-back.ts). */
+      asks?: { tool: string; args: Record<string, unknown> };
       /**
        * The action's result is self-evident and the tool showed its own transient line (a chip
        * with Undo): the chat adds no answer bubble, and the model writes nothing. Set by the
@@ -300,11 +302,13 @@ const defaultAsk = async (
       // The check of words that go to someone else (outward-check.ts) is on the way to every
       // message's and email's card: its fixed prompt is kept on disk too, not read afresh.
       // The things of a list add (clarify-logic.ts THINGS_SYSTEM) are on the way to that card:
-      // kept on disk as well.
+      // kept on disk as well. So are the parts of an alarm's time said in words.
       diskSystem:
         (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) ||
         system === OUTWARD_SYSTEM ||
         system === THINGS_SYSTEM ||
+        system === CLOCK_PARTS_SYSTEM ||
+        system === CLOCK_CHECK_SYSTEM ||
         system === RECEIVED_SYSTEM,
     })
   ).text;
@@ -470,6 +474,44 @@ export function groundedOutcome(
     : outcome;
 }
 
+/** Where the sorter sent alarms asked in words (alarm-words-logic.ts). */
+const ALARM_SENT_TO = ['reminder', 'todo_list', 'event', 'move_event', 'answer'];
+
+/**
+ * "If my next alarm is before 6, move it to 6:15": the phone's next alarm against the hour said,
+ * then one card with the new time and the alarm it replaces; both change only on its tap.
+ */
+async function moveNextAlarm(
+  w: Extract<AlarmWords, { do: 'moveIfBefore' }>,
+  question: string,
+  ctx: RouteContext,
+  now: Date,
+): Promise<RouteOutcome | null> {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const at = (
+    require('@/integrations/phone-status') as typeof import('@/integrations/phone-status')
+  ).nextAlarmAt();
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  if (at === undefined) return toolOutcome('alarm', { do: 'next' }, question, ctx, now);
+  if (!at || at <= now.getTime())
+    return { kind: 'reply', text: 'You have no alarm set, so I changed nothing.' };
+  const d = new Date(at);
+  const was = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  if (d.getHours() * 60 + d.getMinutes() >= w.before)
+    return {
+      kind: 'reply',
+      text: `Your next alarm is at ${was}, not before that, so I left it.`,
+    };
+  const set = { do: 'set', time: w.time };
+  const gate = await gateTool('alarm', { ...set, replaces: was }, ctx, toolByName('alarm')?.risk);
+  if (!gate.ok) return { kind: 'reply', text: gate.text };
+  noteToolStarting('alarm', set, toolByName('alarm')?.risk);
+  await toolOutcome('alarm', { do: 'cancel', time: was }, question, ctx, now);
+  const outcome = await toolOutcome('alarm', set, question, ctx, now);
+  noteToolResult('alarm', set, outcome, ctx, now.getTime());
+  return outcome;
+}
+
 /**
  * One validated call → what to do. Where every tool finishes: an action that was carried out
  * at once (or failed) is written to the record of what Sidekick did (activity.ts), unless the
@@ -482,6 +524,16 @@ export async function runTool(
   ctx: RouteContext,
   now: Date = new Date(),
 ): Promise<RouteOutcome | null> {
+  // An alarm asked in words the sorter sent elsewhere is the alarm's own call from here on, so it
+  // has the alarm's card like any other: run after the other tool's gate, an alarm was moved with
+  // no card at all (Pixel 5, 22 Dec).
+  const words =
+    !ctx.routine && ['alarm', ...ALARM_SENT_TO].includes(name) ? alarmFromWords(question) : null;
+  if (words?.do === 'moveIfBefore') return moveNextAlarm(words, question, ctx, now);
+  if (words?.do === 'set' && name !== 'alarm') {
+    name = 'alarm';
+    a = { do: 'set', time: words.time, days: words.days };
+  }
   // Words that would go to another person are read once first: a message that pretends to be
   // someone else to get money or details is declined before any card is shown (outward-check.ts).
   // A message the person got and asks about (is it real?) reads as deceptive words too: the
@@ -512,7 +564,7 @@ export async function runTool(
   // The call is checked against its tool's declared contract (an alarm set needs a clock time)
   // before any card is shown (tool-fit-logic.ts).
   const fit = fitCall(name, a);
-  if ('reply' in fit) return { kind: 'reply', text: fit.reply };
+  if ('reply' in fit) return { kind: 'reply', text: fit.reply, asks: { tool: name, args: a } };
   // A call its own arguments say cannot help (a route to a place only described, or with no
   // signal): answered in words from the fit's rows, with no card (blind round 14 Dec, f-005).
   if ('advise' in fit) {
@@ -531,10 +583,12 @@ export async function runTool(
       ...(ctx.chatText !== undefined ? { chat: ctx.chatText } : {}),
       now,
     });
-    if (first && 'ask' in first) return { kind: 'reply', text: first.ask };
+    if (first && 'ask' in first)
+      return { kind: 'reply', text: first.ask, asks: { tool: name, args: a } };
     // A person named neither in the request nor in the chat is asked about, also when a contact
     // has that name (phone, 15 Dec: "Which Sam…?" for a message to "him" with nothing before it).
-    if (first && 'who' in first) return { kind: 'reply', text: ASK_WHO };
+    if (first && 'who' in first)
+      return { kind: 'reply', text: ASK_WHO, asks: { tool: name, args: a } };
   }
   // A number the person told Sidekick to remember answers first, with no card: the contacts are
   // another app's data, the saved fact is theirs (phone, 20 Dec, #518).
@@ -611,39 +665,6 @@ async function toolOutcome(
   ctx: RouteContext,
   now: Date,
 ): Promise<RouteOutcome | null> {
-  // An alarm asked in words the sorter sent to the reminder list or the calendar.
-  if (!ctx.routine && ['reminder', 'todo_list', 'event', 'move_event', 'answer'].includes(name)) {
-    const w = alarmFromWords(question);
-    if (w?.do === 'set')
-      return toolOutcome('alarm', { do: 'set', time: w.time, days: w.days }, question, ctx, now);
-    if (w?.do === 'moveIfBefore') {
-      /* eslint-disable @typescript-eslint/no-require-imports */
-      const at = (
-        require('@/integrations/phone-status') as typeof import('@/integrations/phone-status')
-      ).nextAlarmAt();
-      /* eslint-enable @typescript-eslint/no-require-imports */
-      if (at === undefined) return toolOutcome('alarm', { do: 'next' }, question, ctx, now);
-      if (!at || at <= now.getTime())
-        return { kind: 'reply', text: 'You have no alarm set, so I changed nothing.' };
-      const d = new Date(at);
-      if (d.getHours() * 60 + d.getMinutes() >= w.before)
-        return {
-          kind: 'reply',
-          text: `Your next alarm is at ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}, not before that, so I left it.`,
-        };
-      await toolOutcome(
-        'alarm',
-        {
-          do: 'cancel',
-          time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
-        },
-        question,
-        ctx,
-        now,
-      );
-      return toolOutcome('alarm', { do: 'set', time: w.time }, question, ctx, now);
-    }
-  }
   const intent = (i: Intent) =>
     planIntent(i, now).then((p): RouteOutcome | null => (p ? { kind: 'plan', plan: p } : null));
   const extra = (e: Extra) =>

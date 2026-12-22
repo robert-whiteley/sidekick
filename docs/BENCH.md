@@ -5813,3 +5813,21 @@ code but for the world clock's line (ad6307e) and the merged code gave 155. The 
 differed there are answers' wording (an opinion with no "because", a photo described without
 the sofa, a pasted note rewritten as advice) and one route to the web, with the same sorts as
 main: none is a reminder, a recap or a setting, and that run took 12 fewer passes.
+
+## Spoken times (`spokentimes`, 22 Dec 2026, this branch)
+
+Alarms with the time in words, in twelve languages, with and without accents, from the argument step
+to the card. Right, asked and wrong are counted apart: the `fill` bench counts "asked" as right and
+has few half forms, so it passed while a phone set 09:30 for a Dutch "half negen". Litert-lm 0.20.0,
+one run, temperature as the app's.
+
+| Design                                             | Wrong | Right | Asked | Cases |
+| -------------------------------------------------- | ----- | ----- | ----- | ----- |
+| time written twice, set when the two agree (main)  | 13    | 23    | 19    | 55    |
+| parts by the model, sum in code                    | 3     | 61    | 21    | 85    |
+| and a check of language and kind of time (shipped) | 0     | 66    | 30    | 96    |
+
+The last 41 cases were written after the parts prompt was settled, but the check and two worked
+requests were added after seeing their misses, so 0 wrong is not a held-out result.
+Still asked although given: most Turkish, Japanese and Spanish quarter forms, and minutes beside a
+half ("vijf voor half tien").
