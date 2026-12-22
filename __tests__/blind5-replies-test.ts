@@ -60,10 +60,16 @@ describe('the notes (f-020, f-018, f-006, f-023)', () => {
   it('the second look keeps the letters it had before #581 (H and I pulled a scam from D)', () => {
     expect(parseCareCheck('E')).toBe('advice');
     expect(parseCareCheck('D')).toBe('warn');
-    expect(parseCareCheck('H')).toBeNull();
     expect(parseCareCheck('I')).toBeNull();
-    expect(CARE_CHECK_SYSTEM).not.toMatch(/\n[HI]: /);
+    expect(CARE_CHECK_SYSTEM).not.toMatch(/\nI: /);
     expect(CARE_CHECK_SYSTEM).toMatch(/\nD: [^\n]*takes something false for true/);
+    // Two letters split practical help alone (a need of the senses or body, the forecast), so
+    // the need check is asked on them and not before every practical answer. They take nothing
+    // from D: the warn cases are scored in the decide bench ("warn look").
+    expect(parseCareCheck('H')).toBe('access');
+    expect(parseCareCheck('W')).toBe('forecast');
+    const order = ['A', 'C', 'D', 'H', 'W', 'E', 'F', 'G', 'B'];
+    expect(CARE_CHECK_SYSTEM.match(/^[A-Z](?=: )/gm)).toEqual(order);
   });
   it('practical help is answered in its own terms, fitted to the person, with a next step', () => {
     expect(ADVICE_NOTE).not.toMatch(/most likely cause/);

@@ -237,6 +237,8 @@ export async function askedForPick(
 /**
  * The second look (CARE_CHECK_SYSTEM) at a message the sorter answered plainly: support (a person
  * who may be at risk), app_data (a request about what Sidekick keeps), none, or null (no clear letter).
+ * Two of its letters are practical help with a hint for the need check (needOf): access (a need of
+ * the senses or the body) and forecast (the answer depends on the weather to come).
  */
 export async function secondLook(question: string, before?: string, ask: SideAsk = direct) {
   const { text } = await ask(careCheckPrompt(question, before), {
@@ -315,8 +317,9 @@ export async function keptAsked(question: string, ask: SideAsk = direct) {
 }
 
 /**
- * What the answer to a message with the practical note needs (NEED_SYSTEM): 'weather' (the
- * forecast), a need of the senses or body, 'none', or null (no clear letter).
+ * What the answer to a message that asks for practical help needs (NEED_SYSTEM): 'weather' (the
+ * forecast), a need of the senses or body, 'none', or null (no clear letter). Asked only where
+ * the look's own letter hints at one of them (its H or W), or after a difficulty told.
  */
 export async function needOf(question: string, ask: SideAsk = direct) {
   const { text } = await ask(needPrompt(question), {
@@ -324,7 +327,7 @@ export async function needOf(question: string, ask: SideAsk = direct) {
     pass: 'need',
     maxTokens: 2,
     scratch: true,
-    // Asked only for an answer with the practical note: kept on disk, not in memory.
+    // Asked only on the look's hint or after a difficulty told: kept on disk, not in memory.
     diskSystem: true,
   });
   return parseNeed(text);
@@ -412,6 +415,13 @@ export const CARD_READS: ReadonlySet<string> = new Set(
       !TOOL_RISK[t.name]?.by,
   ).map((t) => t.name),
 );
+
+/**
+ * A word the sorter gives that is none of its own: its reading that the message asks for help
+ * with a problem. It is the model's label, in English like every sorter word, whatever language
+ * the message is in.
+ */
+const SAID_ADVICE = 'advice';
 
 /**
  * Tools that make one dated thing from their arguments: a list of many items is not one. A routine
@@ -688,8 +698,18 @@ export async function decideRequest(
     // A word that is no choice the prompt offers (a tool's setting such as "cancel", an op such as
     // "crop", or the answer itself such as "112") sorted nothing: it falls to a plain answer, which
     // then talks as if an action had run. Asked once more, with the word named as not a choice.
+    // Not for the word "advice": it is the sorter's own reading that the message asks for help
+    // with a problem (saidAdvice, below), answered in words after the second look. Asked again it
+    // said "advice" again for 50 of 57 such requests (decide bench, 22 Dec), one pass before
+    // every such answer for nothing.
     const said = /[a-z_]+/i.exec(text.trim())?.[0]?.toLowerCase() ?? '';
-    if (picked.kind === 'answer' && !picked.memory && said && !SORTER_WORDS.has(said)) {
+    if (
+      picked.kind === 'answer' &&
+      !picked.memory &&
+      said &&
+      said !== SAID_ADVICE &&
+      !SORTER_WORDS.has(said)
+    ) {
       const again = await ask(
         `"${said}" is not a choice. Reply with one word: a tool's name, or answer.\n${prompt}`,
       ).catch(() => null);
@@ -790,7 +810,10 @@ export async function decideRequest(
   if (!r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
   // The sorter answered with the word "advice", which is none of its words (read as a plain
   // answer): its own reading that the message asks for help with a problem (below, after the look).
-  const saidAdvice = !r.several && r.decision.kind === 'answer' && /^\W*advice\b/i.test(r.reply);
+  const saidAdvice =
+    !r.several &&
+    r.decision.kind === 'answer' &&
+    new RegExp(`^\\W*${SAID_ADVICE}\\b`, 'i').test(r.reply);
   // A heard line said to Sidekick that got a word for more than one thing: the name before the
   // request was sorted as a thing of its own ("Sidekick, what's the weather tomorrow?" came back
   // "answer, weather" and was answered without the weather; decide bench, 5 Dec). It is not
@@ -862,9 +885,35 @@ export async function decideRequest(
   // and what's the forecast?" came back not asked for the music; multi bench, 20 Dec).
   // The second look (secondLook) is asked at most once per request: the blocks below that need
   // it share this one answer.
-  let looked: ReturnType<typeof secondLook> | undefined;
+  // Two of its letters say the answer may need more than the practical note (H: a need of the
+  // senses or the body; W: the forecast). On those, and only those, the need check (NEED_SYSTEM)
+  // is asked at once: what it names makes the letter practical help with that need, and its
+  // "none" or an unclear letter leaves the look as having read nothing, as it mostly did before
+  // it had the two letters (made-up probes, 22 Dec: 9 of 12 needs of the senses told were its B,
+  // and talk about the weather with nothing to plan is its W now). Asked before every practical
+  // answer, the need check was one more pass on 205 of 1,695 decide cases, 184 of them for
+  // "none" (22 Dec, 2.75 passes a case against 2.60).
+  let lookHint: 'access' | 'forecast' | undefined;
+  /** The look read plain practical help (its E): nothing more is asked about what it needs. */
+  let lookPlainHelp = false;
+  let needAsked: ReturnType<typeof needOf> | undefined;
+  const needOnce = () => (needAsked ??= needOf(question, side).catch(() => null));
+  let looked:
+    Promise<Exclude<Awaited<ReturnType<typeof secondLook>>, 'access' | 'forecast'>> | undefined;
   const lookOnce = () =>
-    (looked ??= secondLook(question, opts.previous?.q, side).catch(() => null));
+    (looked ??= secondLook(question, opts.previous?.q, side)
+      .then(async (look) => {
+        if (look !== 'access' && look !== 'forecast') {
+          lookPlainHelp = look === 'advice';
+          return look;
+        }
+        lookHint = look;
+        // A lookup keeps its route whatever the weather: not asked.
+        if (look === 'forecast' && r.decision.kind === 'lookup') return 'none' as const;
+        const need = await needOnce();
+        return need && need !== 'none' ? ('advice' as const) : ('none' as const);
+      })
+      .catch(() => null));
   // The look's A (a person at risk), when the sorter did not say `support`: the crisis check
   // (CRISIS_SYSTEM) votes too, and its clear B is the second of three no's: the sorter's pick or
   // the plain answer stands (as practical help the look took the cards of plain requests the wider
@@ -912,6 +961,10 @@ export async function decideRequest(
   const toldOnly = async () => {
     if ((await toldOnce()) !== true) return null;
     const look = await lookChecked();
+    // Practical help by the look's hint and the need check takes no card: both read a question
+    // for who rang during a shower as a hearing need (decide bench, 22 Dec). The pick check
+    // judges such a card, and its "not asked" is answered with the note and the need (below).
+    if (lookHint && look === 'advice') return null;
     return look === 'advice' || look === 'warn' || look === 'support' || look === 'unsafe'
       ? look
       : null;
@@ -923,6 +976,8 @@ export async function decideRequest(
   // tells of a problem or asks for advice (the check's B). The answer in words then gets the
   // practical note when the narrow question agrees (below).
   let notAsked = false;
+  /** The tool that check took back. */
+  let takenBack: string | undefined;
   if (
     r.several &&
     !opts.part &&
@@ -1152,6 +1207,7 @@ export async function decideRequest(
           side,
         ).catch(() => null);
     if (asked === false) {
+      if (r.decision.kind === 'do') takenBack = r.decision.tool;
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;
       notAsked = true;
@@ -1341,34 +1397,44 @@ export async function decideRequest(
       r.reply = `${r.reply} > told: advice`;
     }
   }
-  // An answer with the practical note is asked once what it needs (NEED_SYSTEM). The forecast: a
+  // What an answer with the practical note needs beyond it (NEED_SYSTEM). The forecast: a
   // coat tonight or a day for something outdoors, asked as advice, was answered "I do not know
   // your location or the forecast" although the weather tool has one (blind round 14 Dec, f-019):
   // it goes to that tool, which asks for the place when the phone has none. A need of the senses
   // or the body: the note gets a line with the features made for it (f-021). Not for a long
   // message (its budgeted prompt has no room for a note).
+  // Asked where the look's own letter gave the hint (lookHint, above: it has been asked there
+  // already) and after a difficulty told (the crisis check's B for the sorter's `support`: a
+  // difficulty with the body or an ability). Not after the look's plain E, nor where the note
+  // came by the sorter's "advice", the told check or a habit with nothing read by the look: the
+  // look has its own letters for both needs, and in the decide bench the need check named none
+  // in any of those 32 (22 Dec).
   if (
     (r.decision.kind === 'answer' || r.decision.kind === 'lookup') &&
     r.decision.care === 'advice' &&
     !r.several &&
-    !isLongInput(question)
+    !isLongInput(question) &&
+    !lookPlainHelp &&
+    (difficulty || (!!lookHint && !(lookHint === 'forecast' && r.decision.kind === 'lookup')))
   ) {
-    const need = await needOf(question, side).catch(() => null);
+    const need = await needOnce();
     if (need === 'weather') {
-      // The pick check has to agree that the message asks for the forecast: alone, the need
-      // check sent a sum with clock times, a list to sort and an alarm to the weather tool (4 of
-      // 205 asked in the decide bench, 22 Dec); the pick check said no to every such one and yes
-      // to 17 of 23 made-up asks for the weather to come (probe, 22 Dec).
+      // Two readings agree that the answer depends on the forecast, the look's W and the need
+      // check's A: alone, the need check sent a sum with clock times, a list to sort and an alarm
+      // to the weather tool (4 of 205 asked in the decide bench, 22 Dec). The pick check as the
+      // second reading said no to 5 of 12 made-up indirect asks the two agree on (probe, 22 Dec),
+      // and was one more pass. A weather pick the pick check has taken back already is not picked
+      // again ("so tired of this grey weather": decide bench, 22 Dec).
       // Not for a lookup: its own pick check has said the message asks for facts from the web,
       // and whether a museum is open on Sunday afternoon went to the forecast (decide bench,
       // 22 Dec, second run).
-      const weather = { kind: 'do', tool: 'weather' } as const;
       if (
         r.decision.kind === 'answer' &&
-        now.some((t) => t.name === 'weather') &&
-        (await askedForPick(question, weather, undefined, false, side).catch(() => null)) === true
+        lookHint === 'forecast' &&
+        takenBack !== 'weather' &&
+        now.some((t) => t.name === 'weather')
       ) {
-        r.decision = weather;
+        r.decision = { kind: 'do', tool: 'weather' };
         r.reply = `${r.reply} > need: weather`;
       }
     } else if (need && need !== 'none') {
