@@ -133,6 +133,7 @@ jest.mock('@/memory/people', () => ({ personPromptContext: async () => '' }));
 jest.mock('@/memory/recall', () => ({
   recallContext: async () => ({ promptPart: '', images: [], refs: [], intent: 'none' }),
 }));
+const mockSearch = jest.fn(async (..._a: unknown[]) => [] as unknown[]);
 jest.mock('@/memory/store', () => ({
   deleteMoment: jest.fn(),
   latestPhoto: async () => null,
@@ -141,7 +142,7 @@ jest.mock('@/memory/store', () => ({
   rememberPicture: jest.fn(),
   rewriteExchange: jest.fn(),
   savedFacts: async () => [],
-  searchMemory: async () => [],
+  searchMemory: (...a: unknown[]) => mockSearch(...a),
   listSpeakers: async () => [],
 }));
 jest.mock('expo-network', () => ({
@@ -524,6 +525,23 @@ describe('phone round 21 Dec: nothing in front of the answer or the card that it
     expect(answers).toHaveLength(1);
     expect(answers[0].prompt).toContain(lookupLogic.LOOKUP_OFF_HINT);
     expect(answers[0].prompt).not.toContain(lookupLogic.LOOKUP_HINT);
+  });
+
+  test('Online off: a web question takes only the notes that really match it, two at most', async () => {
+    // Phone, 21 Dec (second run): `pass=answer prefill=585tok/6330ms`, the first word at 11.7 s.
+    // The four nearest notes and five saved facts went in whatever they were about.
+    mockSearch.mockClear();
+    await run('Which river runs through Glasgow?', model('lookup'));
+    expect(mockSearch).toHaveBeenCalledTimes(1);
+    const [, k, , o] = mockSearch.mock.calls[0] as [string, number, Date, { sure?: boolean }];
+    expect(k).toBe(2);
+    expect(o.sure).toBe(true);
+    // A question the sorter says is about the owner's memories is searched as before.
+    mockSearch.mockClear();
+    await run('What did I note about the boiler?', model('memory'));
+    const [, k2, , o2] = mockSearch.mock.calls[0] as [string, number, Date, { sure?: boolean }];
+    expect(k2).toBeGreaterThan(2);
+    expect(o2.sure).toBe(false);
   });
 
   test('the check whether to offer the web waits for the answer to be over, as a background pass', async () => {
