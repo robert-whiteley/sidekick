@@ -41,6 +41,7 @@ import { PLACE_KINDS } from '@/web/places-logic';
 import { MEASURES } from '@/memory/ambient-logic';
 import { defaultEarlier } from '@/memory/recall-logic';
 import { ACTIVITY_KINDS } from './activity-logic';
+import { detectLanguage } from './language-logic';
 import type { ToolRisk } from './approval-logic';
 import { STATUS_PARTS } from './app-status-logic';
 import { DEVICE_TOOLS } from './device-tools-logic';
@@ -55,7 +56,14 @@ import {
   settingById,
   settingsNamedIn,
 } from './settings-registry';
-import { marksIn, pastDaysNamed, plainText } from '@/memory/moment-words';
+import {
+  marksIn,
+  pastDaysNamed,
+  pastSpanRange,
+  pastSpansIn,
+  plainText,
+  type PastSpan,
+} from '@/memory/moment-words';
 import { namesInEveryLanguage } from '@/i18n/names';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
@@ -2855,8 +2863,11 @@ export const SPAN_TOOLS: ReadonlySet<string> = new Set(['recap', 'memory_search'
  * everything (docs/ENGLISH-ONLY-AUDIT.md M9). The model is not asked: asked for last Saturday's
  * span on a Tuesday it wrote Monday's date five times of eight and none three times, and with
  * the date beside the question none eight times (neutral bench, 22 Dec).
- * Only for one day named and no number beside it: two days, a clock time, or a number ("two
- * Saturdays ago" in digits, a date range) are left as they were. A weekday is the last one gone
+ * A stretch with no day's name is read the same way, from the platform's own words for it
+ * ("gestern", "la semaine dernière", "先月": yesterday, the day before, last week, month and year
+ * and the ones under way), kept only where they are words of the request's own language.
+ * Only for one day or one such stretch named and no number beside it: two days, a clock time, or
+ * a number ("two Saturdays ago" in digits, a date range) are left as they were. A weekday is the last one gone
  * by, so a count in words ("vor zwei Wochen am Samstag") is read as the last one too: the
  * label says the day, and the answer names it.
  * Read only after the sorter, so a reminder or an event that names a day is untouched.
@@ -2870,20 +2881,70 @@ export function pastDayRange(
   if (!memory || ruleRange || wantsModelRange(q, ruleRange)) return null;
   const marks = marksIn(q);
   const days = pastDaysNamed(q, now);
-  if (days.length !== 1 || marks.some((m) => m.kind === 'clock')) return null;
+  if (marks.some((m) => m.kind === 'clock')) return null;
   const named = marks.filter(
     (m) => m.kind === 'weekday' || m.kind === 'date' || m.kind === 'relative',
   );
-  if (named.length !== 1) return null;
+  const spans = pastSpansOf(q);
   const t = plainText(q);
-  // A number outside the day's own words: another reading, not made here.
-  if (/\p{Nd}/u.test(t.slice(0, named[0].a) + t.slice(named[0].b))) return null;
-  const from = days[0].day;
+  // A number outside the words read: another reading, not made here.
+  const numberBeside = (read: { a: number; b: number }[]) =>
+    /\p{Nd}/u.test(
+      [...read]
+        .sort((x, y) => y.a - x.a)
+        .reduce((rest, r) => rest.slice(0, r.a) + ' ' + rest.slice(r.b), t),
+    );
+  const dayLabel = (at: number) => new Date(at).toDateString().slice(0, 10);
+  // No day named: one stretch gone by (yesterday, last week, last month, last year), or the one
+  // under way.
+  if (!named.length && spans.length === 1 && !numberBeside(spans)) {
+    const { from, to } = pastSpanRange(spans[0], now);
+    const end = Math.min(to, now.getTime());
+    if (from >= end) return null;
+    return {
+      from,
+      to: end,
+      label:
+        spans[0].unit === 'day'
+          ? dayLabel(from)
+          : `${dayLabel(from)} to ${dayLabel(Math.max(from, end - 1))}`,
+    };
+  }
+  if (days.length !== 1 || named.length !== 1) return null;
+  if (numberBeside([named[0], ...spans])) return null;
+  let from = days[0].day;
+  // A weekday said with last week ("vorige week dinsdag") is that week's, not the last one gone
+  // by (said on a Friday, last week's Tuesday is ten days back).
+  const week = spans.length === 1 && spans[0].unit === 'week' && spans[0].back === 1;
+  if (week && named[0].kind === 'weekday') {
+    const monday = pastSpanRange(spans[0], now).from;
+    const d = new Date(monday);
+    from = new Date(d.getFullYear(), d.getMonth(), d.getDate() + ((named[0].weekday + 6) % 7)).getTime(); // prettier-ignore
+  } else if (spans.length) return null;
   return {
     from,
     to: Math.min(from + 86_400_000, now.getTime()),
-    label: new Date(from).toDateString().slice(0, 10),
+    label: dayLabel(from),
   };
+}
+
+/**
+ * The stretches gone by that [q] names with no day's name (moment-words.ts pastSpansIn). Words
+ * in a script written without spaces, and words or phrases of five letters and more, are taken
+ * as found. A shorter word can be another language's everyday word ("hier" is yesterday in
+ * French and here in German and Dutch): it counts only when the language detector is sure the
+ * request is in a language that says it so; unsure, the request is searched as it was before.
+ */
+function pastSpansOf(q: string): PastSpan[] {
+  const spans = pastSpansIn(q);
+  if (!spans.length) return spans;
+  const t = plainText(q);
+  let said: ReturnType<typeof detectLanguage> | undefined;
+  return spans.filter((s) => {
+    if (s.b - s.a >= 5 || /[^\u0000-\u024f]/.test(t.slice(s.a, s.b))) return true;
+    said ??= detectLanguage(q);
+    return said.confident && s.locales.some((l) => l.split('-')[0] === said?.code);
+  });
 }
 
 export function rangePrompt(question: string, now: Date): string {

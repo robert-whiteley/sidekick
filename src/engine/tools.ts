@@ -911,7 +911,9 @@ async function toolOutcome(
         type: 'event',
         title: str(a.title),
         start: w.at,
-        end: w.allDay ? w.at : w.at + eventMinutes(a.minutes, str(a.when)) * 60_000,
+        end: w.allDay
+          ? w.at
+          : w.at + eventMinutes(a.minutes, str(a.when), question, w.at, now, a.remind) * 60_000,
         allDay: w.allDay,
         location: str(a.place),
         repeat: eventRepeat(a.repeat),
