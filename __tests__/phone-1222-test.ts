@@ -9,7 +9,14 @@ import type { Decision } from '@/engine/decide-logic';
 import { typedProductCode } from '@/engine/typed-code';
 import { ownerName } from '@/integrations/contacts';
 import { relativeDay, titleWithoutDay, withRealDates } from '@/memory/followup-logic';
-import { clearJsonCache, fetchJson, readPages, searchWeb } from '@/web/lookup';
+import {
+  askWithLookup,
+  clearJsonCache,
+  fetchJson,
+  type LookupDeps,
+  readPages,
+  searchWeb,
+} from '@/web/lookup';
 import { webContext } from '@/web/lookup-logic';
 
 type Fetch = NonNullable<Parameters<typeof fetchJson>[2]>;
@@ -112,6 +119,32 @@ describe('a product code typed alone', () => {
       const { prompt } = await read(status, { status: 0, status_verbose: 'product not found' });
       expect(prompt).toContain(`Barcode ${CODE} is not in the Open Food Facts database`);
     }
+  });
+
+  test('is never searched as news, whatever the search pass wrote', async () => {
+    const search = jest.fn(async (_q: string, _o: { news: boolean }) => []);
+    const r = await askWithLookup(
+      CODE,
+      false,
+      (web) => web,
+      async () => ({ text: 'Crispbread [1].', stats: { totalMs: 0, ttftMs: 0 } }),
+      () => {},
+      {
+        enabled: () => true,
+        searxUrl: () => '',
+        feeds: () => [],
+        knownNames: async () => [],
+        online: async () => true,
+        search: search as never,
+        writeQuery: async () => ({ query: `${CODE} current event`, news: true }),
+        now: () => NOW,
+      } as LookupDeps,
+      undefined,
+      undefined,
+      { force: true, product: true },
+    );
+    expect(search.mock.calls[0][1].news).toBe(false);
+    expect(r.stale).toBeUndefined();
   });
 
   test('a failed request says nothing about the database', async () => {

@@ -89,6 +89,7 @@ import {
   fdaRelevant,
   missingIsAnswer,
   parseReference,
+  productCodeIn,
   referenceAsk,
   type ReferenceLabel,
   referenceUrls,
@@ -872,6 +873,7 @@ export async function askWithLookup<T extends Asked>(
   const names = await deps.knownNames().catch(() => [] as string[]);
   const wantNews = !!opts.news;
   const follows = !!opts.follows;
+  const codeAsked = !!opts.product && !!productCodeIn(question);
 
   let webQuery: string | undefined;
   /** A lookup was wanted but there was no internet (the question can wait for it). */
@@ -916,7 +918,9 @@ export async function askWithLookup<T extends Asked>(
     const tWords = Date.now() - t0;
     const searchOpts: SearchOptions = {
       searx: deps.searxUrl(),
-      news: wantNews || !!(fromModel && 'news' in fromModel && fromModel.news),
+      // A product code is no news, whatever the search pass made of the number: read as news, its
+      // record counted as old and the web search opened after the answer (Pixel 5, 22 Dec).
+      news: wantNews || (!codeAsked && !!(fromModel && 'news' in fromModel && fromModel.news)),
       feeds: deps.feeds(),
       now: deps.now(),
       question,
