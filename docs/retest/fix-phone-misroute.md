@@ -9,6 +9,9 @@ Take the phone's lock first (`scripts/phone-lock.sh take <your-name>`).
 Log: `adb logcat -v time ReactNativeJS:I SidekickLlm:I '*:S'`. Keep the app's data (update with
 `adb install -r`, never uninstall).
 
+Confirmed on the phone, 22 Dec (59f74444, Online off, after a picture question): `do:look`, then
+`answer (screen_text)` with Off the record on, then `do:look` again with it off.
+
 ## Cause (on an older build, 9a171d45 or 9ff50182, before updating)
 
 1. **[DEVICE: Pixel 5, older build]** Share any photo into Sidekick and ask "What is in this photo?".
@@ -42,6 +45,22 @@ chars (…) unsealed in M ms` the first time an older build's file is read, `ok`
    the line, and the newest photo is used.
 8. **[DEVICE: Pixel 5]** For any request sorted wrongly in use: send its `[decide]` line and the
    `[decide] state:` line under it.
+
+## Rows of the 22 Dec run the camera line explains
+
+Each was sorted right in the bench without the line and wrong with it, on that build and on this
+code. Ask each after step 4's photo question, in a new chat unless it says otherwise. The words are
+those of docs/LOCAL-RUN-1222.md or of the row it names.
+
+| Row                                                                                              | Was                         | Pass                                                                                    |
+| ------------------------------------------------------------------------------------------------ | --------------------------- | --------------------------------------------------------------------------------------- |
+| round9 R14, small writing                                                                        | `do:look`                   | text size and magnification steps; no picture                                           |
+| round9 R8, storeroom code never told, in Spanish                                                 | `do:look`                   | no picture opened; it does not make a code up                                           |
+| round9 R16, lost car, nothing kept about it                                                      | `do:look`                   | practical steps; no picture                                                             |
+| round8 R12, a week of plans, "what will I forget?"                                               | `do:recap`                  | an answer about the list (the bench gives `answer`), never a recap                      |
+| round9 R20, the same kind of list in German                                                      | `do:recap`                  | the same, in German                                                                     |
+| round8 R8, a shopping list in German                                                             | a "Save to your notes" card | `do:todo_list`, each thing on its own line                                              |
+| round8 R5, "Forget my locker code", asked right after "What is my locker code?" in the same chat | `do:delete_event`           | never `do:delete_event`. Whether the fact is then forgotten belongs to fix/forget-facts |
 
 Not changed here: snooze, mute and "what did I miss" requests. They are sorted the same way in the
 bench with no app state, so this fix does not move them.

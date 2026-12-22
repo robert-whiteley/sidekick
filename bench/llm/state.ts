@@ -5,8 +5,9 @@
  *   fresh    nothing before it
  *   picture  after an exchange about a photo that is still kept, about something else
  *   chat     after an unrelated exchange, with a photo in the list of recent things
- *   used     everything an app in use can have at once (DeviceState): a file found, an answer, voices
- *            to name, a text read aloud, captions heard lately, recent things, a picture kept
+ *   used     most of what an app in use can have at once (DeviceState): a file found, an answer, a
+ *            text read aloud, captions heard lately, recent things, a mailbox and a smart home.
+ *            Not an unnamed voice too: with all of them no request fits beside the kept prompt
  *   screen   with the phone's screen readable (the accessibility service, builds that have it)
  * and scored two ways: sent to the camera's tools though nothing seen is asked about (must be 0:
  * those tools open a picture from before), and the camera's own requests kept. "same" counts the
@@ -53,7 +54,6 @@ const STATES: Record<string, Opts> = {
     device: {
       found: true,
       answer: true,
-      voices: true,
       reading: true,
       cameraOn: false,
       pictureChat: false,

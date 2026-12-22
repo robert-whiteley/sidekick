@@ -5823,8 +5823,35 @@ about a picture, the line that the live camera is on. That is now said only whil
 bench's word for word.
 
 The `state` bench (32 made-up requests, 22 about nothing seen; local, one run) sorts each request
-fresh, after an exchange about a photo still kept, mid-chat, and with the screen readable. Camera
-tools picked wrongly: 0/22 in all four. Same pick as fresh: 31/32 after a photo, 31/32 mid-chat,
+fresh, after an exchange about a photo still kept, mid-chat, in an app with much going on (`used`),
+and with the screen readable. Camera tools picked wrongly: 0/22 in all five. In `used` 19/32 keep
+the fresh pick: most others went to `reading` or `translate`, so the "while you read a text aloud"
+line pulls too. It is not changed here; it is also said for a reading left paused, with no time
+limit. Same pick as fresh: 31/32 after a photo, 31/32 mid-chat,
 14/32 with the screen readable: that state (only in builds with the screen-text service) still
 pulls ordinary requests to `screen_text`, and is not changed here. Of the ten about something seen,
-5 go to a camera tool in the first three states and 2 with the screen readable.
+5 go to a camera tool fresh, after a photo and mid-chat, 2 in `used` and 2 with the screen readable.
+
+**A readable screen, not done (low priority).** With the screen-text service on (not in store
+builds), "with my phone's screen readable" goes with every request and moves 18 of the 32. An
+assist-key screenshot sets the same state, but only for the request it comes with, and New chat
+drops it. A sketch, not built or measured: say the line only when a screen was handed over with the
+request; the kept catalog names `screen_text` anyway, so when the service alone is on, read a pick
+of it (or of `look_now` with no camera open) once with a two-letter question, "is this about what
+the screen shows now?", and on anything but a yes sort on as a phone without the service does. Only
+those picks would take a pass. Hold it to 30 of the 32 keeping their pick, and to screen questions
+in at least five languages.
+
+**Counted set on this branch** (run 51131443719, one run). Main is the last main run recorded
+above (after #652 and #655), not a run from the same day.
+
+| Bench  | Main                            | Here                     |
+| ------ | ------------------------------- | ------------------------ |
+| decide | 260/297 (held out 50/59)        | 261/297 (held out 48/59) |
+| fill   | 539/601                         | 537/601                  |
+| multi  | 45/53                           | 47/53                    |
+| expect | 155 to 156/183 (held out 27/31) | 156/183 (held out 27/31) |
+| sheet  | 18/20                           | 18/20                    |
+
+Passes per decide case: 2.59 both. The decide run was on a processor with no timing baseline, so
+its latency was reported and not gated.
