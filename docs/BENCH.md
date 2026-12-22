@@ -3,6 +3,63 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Blind round 14 Dec, eleventh pass, 22 Dec 2026 (branch fix/blind-round10)
+
+The three findings a judge left open after run 51052380147 (f-005, f-013, f-019). Classes, no word
+lists; every case and probe here is made up. Local probes ran the blind runner on the 2B model
+(CPU) with made-up cases in English, Spanish, German, French, Italian and Dutch, one run each,
+before (main 9a171d4) and after.
+
+- **The forecast an answer depends on (f-019).** The need check (`NEED_SYSTEM`) read 12 of 14
+  made-up questions whose answer depends on the weather (mow tomorrow, a barbecue on Friday, hang
+  the washing out) as its A, but its second vote, the pick check, said no to 8 of those 12: the
+  message asks what to do, not for a forecast, which is what that check is there to tell apart.
+  The argument step then declined 2 of the 4 left. So 2 of 14 reached the weather tool; the rest
+  were answered "check the forecast". The second reading is now the message's own day or part of
+  a day, read by code from the platform's words (`care-logic.ts` `namesDay`), with no tool taken
+  back before; the pick check votes only when no day is read. A plain answer the look read
+  nothing in is asked the need check too when it names a day (no pass for one that names none).
+  The argument step's decline does not undo a pick settled this way (`fill-call.ts` `needArgs`).
+  After: 12 of 14 reach the weather tool, and 6 of 8 of a second made-up set (one went to
+  translate and one to navigate by the sorter); the two of the first set left are one the need
+  check read as E ("overnight") and one sorted to a plain answer the look gave a note. Of 10
+  made-up advice questions with nothing of the weather, and 14 plain questions that name a day (a
+  dinner on Sunday, a joke for tonight, whether Monday is a holiday), none went to the weather
+  tool. Such a question takes one pass fewer than before (no pick check after the need check).
+- **A route the map cannot be given (f-005).** The told check reads "how do I get there?" as
+  something asked (a route), so the card stood: 5 of 12 made-up asks for advice (a place only
+  described, with no signal; a car park not remembered) got a bare route card. The route's
+  argument step now writes a mark of its own, `known` (`tools-logic.ts`): no when the request
+  says the place's name or whereabouts are not known, that it was only heard of, or that there is
+  no signal. A no is answered in words from rows (`tool-fit-logic.ts` `routeUnknownRows`: that
+  directions were not started, then asking for the name or a landmark, a message or booking that
+  names it, the map without signal, going back the way they came, the emergency number), with no
+  card. No pass more: the argument step ran already. After: 12 of 12 answered in words; of 7
+  more made-up ones 4 (three that tell only of hearsay, with signal, keep the card). All 20
+  made-up plain routes keep their card, before and after. The mark alone, on 12 requests that say
+  so and 24 plain routes: as a last optional true 4 of 12, listed first with both values 9 of
+  12, none of the 24 either way; naming hearsay more widely marked 11 of 12 and "directions to
+  the airport" with them, so that wording was not kept. Still open: "where is my car?" in German
+  is filled as where I am now, not as parked (a line for it in the argument's description did
+  not change that, and was taken out).
+- **Which things of a list get a reminder (f-013).** The one letter a line that took the regular
+  things out now has four values (`long-input.ts` `REGULAR_SYSTEM`: regular, something to turn up
+  for, something to do, both on one line): 37 of 43 made-up lines in five languages read as
+  written, no pass more than the two-letter question. The card proposes the things to do first,
+  then the things only to turn up for while it holds fewer than five. A thing to get ready for
+  something on its line is reminded of that morning, or at 18:00 the evening before when it is
+  before noon, with the thing's own hour in the title; never at the hour it starts. A bare hour
+  from one to six is the afternoon's and is not asked about (asked, the model put a garage visit
+  "at 4" before dawn). Short weekday names from the platform's locale data are read when three or
+  more different ones of one language stand in a list's shape (`moment-words.ts` `shortWeekdays`):
+  one alone is an everyday word in another language ("so", "do", "mar", "sun"). Four made-up
+  weeks (English with short day names, Spanish, German with short day names, French), sixteen
+  things to do, buy, bring or tell between them: proposed at a time of use, before 4 of 16 (the
+  English week went to a to-do card for one item, the German one got no card, and three things
+  to get ready sat at the hour their event starts), after 15 of 16. Still open: the answer at
+  times puts two days' things on one line, or writes a line that says a day has nothing on, and
+  the card then proposes that line.
+
 ## Blind round 14 Dec, ninth pass, 22 Dec 2026 (branch fix/blind-round8)
 
 The findings a judge left open after run 50877329403 (f-028, f-029, f-027, f-013, f-005/f-021),
