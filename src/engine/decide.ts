@@ -137,6 +137,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   NEED_SYSTEM,
   DECEIT_SYSTEM,
   RECEIVED_SYSTEM,
+  // Asked before an answer that takes something as given (premiseOf), not in the decision.
+  PREMISE_SYSTEM,
   DELETE_SYSTEM,
   CARD_SYSTEM,
   DRAFT_REPLY_SYSTEM,
