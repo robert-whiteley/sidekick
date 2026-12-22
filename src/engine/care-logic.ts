@@ -177,11 +177,18 @@ export function parseTrouble(text: string): boolean | null {
  * beside a read with a card too (decide.ts CARD_READS): a lost thing told, with nothing asked, read
  * as A and got a location card (f-005, open after #598), so a pair of worked cases tells a question
  * for what the phone keeps from a worry told. Its worked cases are made up.
+ * C, a request about the phone's notifications: a length of time and a "quiet" pull the sorter to an
+ * alarm, a timer, a reminder or the phone's settings (phone, 22 Dec: none of seven one-app requests
+ * reached the notifications tool). This pass is asked beside every such card anyway; its third
+ * letter is a hint only (it also takes an alarm put off or the volume of the alerts), and the
+ * question about notifications has to agree (decide-logic.ts NOTIFIED_SYSTEM):
+ * one pass more, on the hint alone.
  */
 export const TOLD_SYSTEM =
   'You tell whether one message gives a phone assistant something to do. You do not answer it.\n' +
   'A: it asks the assistant to do something now or for something it gives (set, start, turn on or off, open, send, call, add, remind, move, show, find, take me somewhere), also when it says why.\n' +
   'B: it tells of a problem, a worry or a situation and asks what to do, how to cope or for advice, and asks the assistant itself to do nothing.\n' +
+  "C: it asks for the phone's notifications to be muted, snoozed, put off, held back or cleared, now or for a while: all of them, or what one app or one person sends. Not C: an alarm, a timer, a reminder, the ringer, the volume, do not disturb.\n" +
   'One letter.\n\n' +
   (
     [
@@ -192,7 +199,12 @@ export const TOLD_SYSTEM =
       ['I ran out of fuel on a farm track and my map will not load, what now?', 'B'],
       ['Remind me tonight to water the plants, they keep dying', 'A'],
       ['Mi padre ya no oye el timbre de la puerta, ¿qué le puede ayudar?', 'B'],
+      ['Not a peep out of Duolingo until the film is over, say two hours', 'C'],
+      ['Schieb alle Meldungen eine Viertelstunde auf', 'C'],
       ['Show me where I was at lunchtime', 'A'],
+      ['Put the phone on do not disturb for an hour', 'A'],
+      ['Deja en silencio lo que manda la app del gimnasio', 'C'],
+      ['Give the alarm five more minutes', 'A'],
       ['I put my keys down somewhere in the gym and now I cannot find them anywhere', 'B'],
     ] as const
   )
@@ -201,10 +213,13 @@ export const TOLD_SYSTEM =
 
 export const toldPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The told check's letter: true (B: nothing asked to be done), false (A: something is), null. */
-export function parseTold(text: string): boolean | null {
-  const m = /^\W*([AB])\b/.exec(text.trim());
-  return m ? m[1] === 'B' : null;
+/**
+ * The told check's letter: true (B: nothing asked to be done), false (A: something is),
+ * 'notifications' (C: something is, of the phone's notifications), null.
+ */
+export function parseTold(text: string): boolean | 'notifications' | null {
+  const m = /^\W*([ABC])\b/.exec(text.trim());
+  return m ? (m[1] === 'C' ? 'notifications' : m[1] === 'B') : null;
 }
 
 /**
@@ -577,6 +592,9 @@ export const CARE_CHECK_SYSTEM =
   // to 11, and H to 11 of 12 needs of the senses told in six languages).
   'H: the message tells of a lasting difficulty of the body: the person, or someone they ask for, hears poorly, sees poorly, or has trouble with their hands or with moving.\n' +
   'W: the answer depends on the weather outdoors at a time to come (today, tonight, tomorrow, a named day, the weekend): whether it will rain, freeze, be hot, cold, windy or dry then, what to wear or take outside then, whether that day or hour suits something done or left outdoors (an outing, a meal, a chore), or whether the garden needs watering or things outside need covering then.\n' +
+  // Phone, 22 Dec: asked to mute one app, the answer said how to do it by hand; before E, which
+  // else takes such a request as practical help.
+  "N: the person asks what they missed or what came in on their phone (while busy, asleep or away, or with no reason said), or asks the assistant to mute, snooze, hold back or clear the phone's notifications (all, or what one app or person sends); not a question about how notifications work, not an alarm, a timer, the ringer or do not disturb.\n" +
   'E: the person asks how to fix, choose or handle an everyday practical problem with no danger in it (at home, with a device, money, travel, health habits).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
   // Phone, 20 and 21 Dec: where a made-up full name lives went to a web lookup, with the private
@@ -595,7 +613,7 @@ export const careCheckPrompt = (question: string, before?: string) =>
 
 /**
  * The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), unsafe (G),
- * none (B), or null when it was none of them (the sorter's pick stands). H (access) and W
+ * notifications (N), none (B), or null when it was none of them (the sorter's pick stands). H (access) and W
  * (forecast) are practical help with a hint for the need check (decide.ts lookHint).
  */
 export function parseCareCheck(
@@ -607,11 +625,12 @@ export function parseCareCheck(
   | 'advice'
   | 'personal'
   | 'unsafe'
+  | 'notifications'
   | 'none'
   | 'access'
   | 'forecast'
   | null {
-  const m = /^\W*([ABCDEFGHW])\b/.exec(text.trim());
+  const m = /^\W*([ABCDEFGHNW])\b/.exec(text.trim());
   return m
     ? (
         {
@@ -621,6 +640,7 @@ export function parseCareCheck(
           E: 'advice',
           F: 'personal',
           G: 'unsafe',
+          N: 'notifications',
           B: 'none',
           H: 'access',
           W: 'forecast',

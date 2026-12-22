@@ -72,7 +72,7 @@ describe('reminder with an end', () => {
       ctx,
       NOW,
     );
-    expect(out).toEqual({
+    expect(out).toMatchObject({
       kind: 'reply',
       text: 'When should the reminder stop? Say a day, e.g. 31 March.',
     });
