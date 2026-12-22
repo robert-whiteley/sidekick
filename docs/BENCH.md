@@ -4600,3 +4600,68 @@ which is not shipped.
 | premise | new                       | as above; pass median 0.85 s, p90 2.16 s |
 
 Decide timing was reported only (no baseline for the runners' processors).
+
+## Alarm times 2: no clock beside the alarm's arguments, and two readings (22 Dec 2026, branch fix/alarm-times-2)
+
+Follow-up to "Alarm times and false premises" above: the workflow's fill run of PR 627 still set
+"ten past six" as 16:06, "8 in the evening" as 18:00 and an Italian quarter before six with no
+half said as 15:45. All new cases are made up; nothing is matched by words.
+
+- **The prompt's clock was the source.** The alarm's argument pass read a `Now:` line, and wrote
+  its hour (16:06 at 16:20), its minute ("for 6:30" asked at 10:00 came back 10:00 in the counted
+  set, unchecked there because that case has no wanted time) and today as a repeat day. The alarm
+  now has `clockFree`: no Now line in its fill, first or retry, and a span from now is an argument
+  of its own (`in_minutes`) that code adds to the clock.
+- **Hour, minute and half apart.** `hour` (0-23), `minute` (0-59), `ampm` (am, pm, or left out)
+  are numbers and a choice; code puts them together. With no half said the time is as a clock
+  reads it. Taking the next of the two on the clock instead was tried and dropped: the pass leaves
+  the half out of most wake-ups, so "wake me at 6:45 on weekdays" asked at 10:00 rang at 18:45 (a
+  counted case lost) and "cancel my 6:30 alarm" looked for 18:30.
+- **Checked against the request's digits.** An hour that is none of the numbers said (on either
+  half of the day, or the hour before one, for half or a quarter before it) or a minute that is
+  none of them, their rest of the hour or a quarter, is asked once more; still at odds, the time is
+  left out and the alarm asks "What time should the alarm ring?".
+- **A time in words is read twice.** With no digits in the request, a short pass with only the
+  request ("as a speaker of the request's language reads it, as H:MM") reads the time again; when
+  the two differ (by the clock face, or by the 24-hour clock when the reading writes two digits
+  for the hour), the alarm asks. With worked English examples in that prompt the Dutch and Polish
+  "half the next hour" came back as that next hour; asked as its own language reads it, it came
+  back right, and the readings differed from the fill's. One more short pass before such an
+  alarm's card (about 60 tokens read, 5 written), none for a time said in digits.
+- Repeat days are asked for only when the alarm repeats ("Mon and Wed", the example, came back for
+  a one-off said for tomorrow).
+
+New fill cases: the 14 clock cases of PR 627 plus 21 more (English, German, French, Spanish,
+Dutch, Italian, Polish, Japanese, Portuguese; asked at 16:20, one at 04:50 and one at 23:30;
+times in words, halves of the day said and not, noon, midnight, a span from now). Counted apart:
+"clock times right or asked about".
+
+Local CPU, the alarm cases only (16 counted, 35 clock):
+
+| Version                                                  | counted alarm | clock (right + asked)     |
+| -------------------------------------------------------- | ------------- | ------------------------- |
+| main (time "HH:MM", Now shown)                           | 13/16         | 11/14 of the first 14     |
+| PR 627 (time as said + ampm, Now shown)                  | 12/16         | 12/14 of the first 14     |
+| no Now, parts apart, next of the two on the clock        | 14/16         | 28/35                     |
+| no Now, parts apart, as said                             | 14/16         | 31/35                     |
+| + second reading with worked examples                    | 15/16         | 33/35 (4 asked)           |
+| + second reading in the request's own language (shipped) | 15/16         | 35/35 (30 right, 5 asked) |
+
+The counted miss left is "Is there an alarm coming up this morning?" (declined, as on main). The
+asks are all times in words with the minutes before the hour or a half said for the next hour; in
+four of the five the second reading was the right one.
+
+Workflow run 50940079574 (95075d9):
+
+| Bench  | main baseline             | PR 627 (d244a59)         | this branch (95075d9)                                         |
+| ------ | ------------------------- | ------------------------ | ------------------------------------------------------------- |
+| decide | ~259/297 (held out 48/59) | 257/297 (held out 49/59) | 257/297 (tune 209/238, held out 48/59)                        |
+| fill   | ~527-529/599              | 527/599 (513 first try)  | 529/599 (525 first try); clock 35/35 right or asked (5 asked) |
+| multi  | ~44-45/53                 | 43/53                    | 44/53                                                         |
+| expect | ~152-154/183              | 153/183                  | 152/183 (held out 27/31)                                      |
+| sheet  | 18/20                     | 18/20                    | 18/20                                                         |
+
+The decide job failed its latency gate on one runner processor (AMD EPYC 7763: first output
+median 2.43 s against a 1.69 s baseline); the sorter's prompt is unchanged here, and that gate is
+being fixed apart. The alarm's counted miss left on the workflow is the same declined question as
+locally.
