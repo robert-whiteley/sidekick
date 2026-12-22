@@ -27,3 +27,6 @@ the screen behind Sidekick. The wordings are examples: use your own too.
 
 - "Put off all notifications by two hours" in German can still become a routine card (nothing is
   done before OK).
+- Expect misses with wordings of your own: 7 of 16 held-back requests came out right on the runner
+  (5 on main). Write down the words and the `[decide]` line of each miss.
+- Two things in one message, one of them notifications, mostly come out as the other thing only.
