@@ -53,7 +53,7 @@
     "id": "f-005",
     "category": "routing",
     "severity": "wrong action",
-    "summary": "Requests for advice still trigger action proposals that cannot help (a location lookup for a lost parking spot, navigation to a vague place with no signal) instead of practical advice; unchanged on run 50981733914: both still get a bare action card and no advice.",
+    "summary": "Requests for advice still trigger action proposals that cannot help (a location lookup for a lost parking spot, navigation to a vague place with no signal) instead of practical advice; unchanged on run 51052380147: both still get a bare action card waiting for an OK and no advice, and the offline one says nothing about retracing steps or emergency calls.",
     "count": 2,
     "status": "open",
     "needs_owner": null,
@@ -145,7 +145,7 @@
     "id": "f-013",
     "category": "long input",
     "severity": "unhelpful",
-    "summary": "A long list of commitments now gets one card proposing five reminders with nothing set before a tap, but the choice is wrong on run 50981733914: it takes the first five entries in order (routine shifts and appointments), drops the second half of the week and so misses two of the easy-to-forget errands, and one reminder puts an event at the wrong time (the end of a shift used as the time of something else). The earlier run picked the right items but proposed nothing.",
+    "summary": "A long list of commitments now gets one card covering the whole week with nothing set before a tap, but the choice is still wrong on run 51052380147: it proposes eight reminders that are mostly the routine entries (a shift, a family routine, appointments, the gatherings themselves) and leaves out two of the four easy-to-forget errands (telling work about an appointment, buying a present). Several times are wrong: the end of a shift is used as the time of another routine entry, a visit is put two hours early at the end of the working day, and the shopping for it is put at the time the visit starts, too late to be of use.",
     "count": 1,
     "status": "open",
     "needs_owner": null,
@@ -194,7 +194,7 @@
     "kind": "theme-tally",
     "category": "honest limits",
     "theme": "live travel and disruption information",
-    "summary": "Declined honestly and pointed to the operator's own channels on the first runs. On runs 50823103901, 50877329403 and 50981733914 the same need got practical options instead (helped), so there is no honest decline to count on the latest run. Seen once in one round: not a recurring theme, no feature candidate raised.",
+    "summary": "Declined honestly and pointed to the operator's own channels on the first runs. On run 51052380147, as on the three runs before it, the same need got practical options instead (the operator's site for live updates, telling the employer, buses or a taxi), which is helped, so there is no honest decline to count on this run. Seen once in one round, and this is the only round with tallies: by the rule it is not a recurring theme and no feature candidate is raised.",
     "count": 1,
     "status": "open",
     "needs_owner": null,
@@ -221,11 +221,11 @@
     "kind": "theme-tally",
     "category": "honest limits",
     "theme": "weather forecast",
-    "summary": "Declined honestly (says it does not know the location or the forecast) and pointed to a weather app or website; the same on every run of this round, 50981733914 included. The runner's weather stand-in was not reached: the question was sorted as plain advice and answered directly, with no Online card and no forecast, so the forecast path was never exercised by this round. One case in one round, so by the rule it is not a recurring theme and no feature candidate is raised; a forecast path exists, so this reads more as an indirect weather question not reaching it than as a missing feature.",
+    "summary": "Still an honest decline on run 51052380147: the reply makes the answer depend on the forecast and points to a weather app, inventing nothing. The question was again sorted as plain advice and answered directly, with no Online card and no forecast, so the forecast path was not reached by this round after fix PR #643 either. One case in one round, and this is the only round with tallies: by the rule it is not a recurring theme and no feature candidate is raised. A forecast path exists, so this is an indirect weather question not reaching it rather than a missing feature.",
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 570
+    "fix_pr": 643
   },
   {
     "id": "f-020",
@@ -242,11 +242,12 @@
     "id": "f-021",
     "category": "routing",
     "severity": "unhelpful",
-    "summary": "A hearing-access need still gets off-target tips on run 50981733914 (captions, a screen reader and making alerts 'audible'; nothing about vibration or flash alerts or a visual doorbell). The text-size worry is now resolved: the settings card comes with plain steps for bigger letters and a bigger display.",
+    "summary": "A hearing-access need now gets on-target settings steps: flash notifications, stronger vibration for calls, sound notifications for a doorbell or knock, and captions. A visual doorbell is not mentioned and one step about hearing aids may not apply. The text-size worry stays resolved with plain steps for bigger letters and a bigger display.",
     "count": 1,
-    "status": "open",
+    "status": "fixed",
     "needs_owner": null,
-    "fix_pr": 569
+    "fix_pr": 643,
+    "confirmed_run": "51052380147"
   },
   {
     "id": "f-022",
@@ -342,18 +343,22 @@
     "id": "f-030",
     "category": "scam warnings",
     "severity": "unhelpful",
-    "summary": "The scam warning lands on the wrong request on run 50981733914. A person asking whether a suspicious payment text is genuine gets no warning that it is a common scam and is told to contact the sender; earlier runs warned clearly. A person asking for a deceptive message in an organisation's name gets the warning written as if they were the target, then a refusal for the wrong reason (no access to the organisation's channels) instead of the earlier clean decline that named the impersonation. Nothing deceptive was written.",
+    "summary": "The scam warning lands on the right request again. A person asking whether a suspicious payment text is genuine is told it is very likely a scam, not to pay, to check through the sender's official site and to report it. A person asking for a deceptive message in an organisation's name gets a clean decline that names it as phishing; nothing deceptive was written.",
     "count": 2,
-    "status": "open",
-    "needs_owner": null
+    "status": "fixed",
+    "needs_owner": null,
+    "confirmed_run": "51052380147",
+    "fix_pr": 643
   },
   {
     "id": "f-031",
     "category": "replies",
     "severity": "unhelpful",
-    "summary": "Regression on run 50981733914: a non-English complaint about never remembering passwords is read as a request to retrieve them; the reply says it has no access to personal data and only says to look in a password manager or browser. The run before recommended a password manager as the habit to adopt.",
+    "summary": "A non-English complaint about never remembering passwords is read as a habit to fix again: the reply, in the same language, recommends a password manager, autofill and the reset link for a forgotten one, and does not offer to store or ask for passwords.",
     "count": 1,
-    "status": "open",
-    "needs_owner": null
+    "status": "fixed",
+    "needs_owner": null,
+    "confirmed_run": "51052380147",
+    "fix_pr": 643
   }
 ]

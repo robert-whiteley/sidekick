@@ -5147,3 +5147,177 @@ reaches the setting only when the sorter says routine (3/5 and 1/5). Both need t
 and the two examples tried there cost as much as they gave. In the held-back fill a new time said
 in French words and a new title in Spanish came back with no call, and a morning or afternoon
 was twice left in the day's words with no part written.
+
+## English-only audit, the medium list (22 Dec 2026, branch fix/english-only-medium)
+
+The medium list of `docs/ENGLISH-ONLY-AUDIT.md`, in the order of what a person outside English
+loses. `bench/llm/neutral.ts` (by name: `bench=neutral`, not counted) has a group for each, of
+its own wording in nine languages, run as the app runs it. "Before" is the bench on the commit
+that adds the groups (f545d45, main's code); "after" is 35727b9 (the branch with main merged); two earlier runs of the same code are named where they differ.
+
+| Group                                                  | Before | After | By language, before                                                          | By language, after                                                     |
+| ------------------------------------------------------ | ------ | ----- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| A reminder's or an event's time (M1)                   | 12/24  | 23/24 | en 3/3, de 2/4, fr 2/3, es 2/3, it 0/2, ja 1/3, nl 0/2, pt 0/2, pl 2/2       | en 3/3, de 4/4, fr 3/3, es 3/3, it 2/2, ja 3/3, nl 1/2, pt 2/2, pl 2/2 |
+| Consent: the owner's line read as asking, or not (M11) | 10/20  | 19/20 | en 2/3, de 1/3, and 1/2 each in the other seven (the line that asks nothing) | en 3/3, de 3/3, it 1/2, and 2/2 each in the other six                  |
+| Consent: the reply read as a yes, or not (M11)         | 11/20  | 20/20 | en 2/3, de 2/3, 1/2 each in the other seven                                  | every language                                                         |
+| ... a yes read where there was none                    | 0      | 0     |                                                                              |                                                                        |
+| A setting switched until a time (M5)                   | 7/9    | 8/9   | nl 0/1, pl 0/1                                                               | nl 0/1                                                                 |
+| A chart of numbers (M13)                               | 0/6    | 6/6   | en, de, fr, es, it, ja: 0/1                                                  | 1/1 each                                                               |
+| A photo to change, sent to the picture maker (M13)     | 3/6    | 6/6   | de, es, it: 0/1                                                              | 1/1 each                                                               |
+| A catch-up on what came in (M13)                       | 1/6    | 1/6   | English only                                                                 | English only                                                           |
+| A stretch of time to forget (M13)                      | 1/6    | 1/6   | English only                                                                 | English only                                                           |
+| A past day's span (M9)                                 | 0/9    | 8/9   | none                                                                         | all but the English case (a span with no day named, read by the rules) |
+| A setting described without its name (M2)              | 7/14   | 7/14  | en 1/2, de 0/2, fr 1/2, es 1/2, ja 1/2, it, nl, pt 1/1, pl 0/1               | as before (no code of this branch on its path; 9/14 on the run before) |
+
+What each took, and the steps on the way (each a full run of the bench):
+
+- **Times (M1).** Before, the model left the time in the person's language ("25 Minuten",
+  "2 ore dopo", "金曜日の15時") and the English reader read none of it, or read half of it:
+  "domani alle 19:15" as today, "tomorrow 9 Uhr" as a day with no time. After, such words are
+  read with the platform's locale data and written back for the reader. The Dutch miss: "over
+  30 minuten" filled with no time at all (a length of time is not taken from the request, where
+  a number with a unit may be the thing to be reminded of). On the run before (22/24) "vrijdag
+  om 16 uur" was filled with the day only and stayed so: Dutch says the clock with its word for
+  hours, which the locale data gives as a length of time. Passes for the 24 cases: 36 before (12
+  retries "when unread"), 28 after; the three English cases 5 before, 3 after.
+- **Consent (M11).** First version, one reading each: asked 13/20, replied 18/20, and a yes read
+  where there was none 9 times ("pass the salt", "have you seen my keys" read as asking; "what
+  time is it" as a yes). The model favours the first letter. Each reading is now asked twice,
+  the answers in the other order the second time, and both must say yes: 19/20, 20/20, 0. The
+  miss is a question not read as one (Italian "Va bene se prendo appunti mentre parliamo?"),
+  which keeps nothing. English lines the patterns read cost nothing; the others 1 to 2 short
+  passes a reading, in the background, in consent mode only.
+- **The sorter's repairs (M5, M13).** The pick check's C (the tool cannot do this) is the
+  language-neutral repair: the reminder's and the routine's lines now name a setting switched
+  until a time, the picture maker's a chart. A chart sorted again without the picture maker went
+  to the calculator or to an answer (0/6 still), so the picture maker names the one tool that
+  draws a chart and C goes there with no second sort (6/6, 3 passes a case as before). The same
+  line for the recap ("cannot say what came in while away, nor erase what is kept") moved
+  nothing: the check said A. A one-letter reading of its own for requests that look back (told,
+  what came in, forget) read "Was habe ich verpasst, während ich im Meeting war?" and its French
+  twin as a stretch of time to forget, and gained no case: taken out (`look-back-logic.ts` is
+  kept, unused). Catch-up and forget outside English are open: the sorter's first pick for them
+  is a recap, what came in, a timer, a to-do or a world clock from run to run.
+- **English passes.** "Turn on Do Not Disturb until 3pm" went to a routine and was repaired by
+  the English words at no cost (3 passes). With the routine's new line the check said C and the
+  request was sorted and checked again (6 passes): the check's C now goes straight to where the
+  English words point (decide.ts), so English is at 3 again; Polish, which had no repair, takes
+  the second sort (6 passes, right).
+- **A past day (M9).** Asked for the span of "letzten Samstag" on a Tuesday, the model wrote
+  Monday's date five times of eight and no span three times; with the date worked out by code
+  beside the question it wrote none eight times. One past day named in a request sorted to
+  memory is now that day by code, with no pass (8/8).
+- **A described setting (M2).** Two tries, neither kept: a choice pass among the settings whose
+  name and description in the request's language are nearest (7/14), and those names beside the
+  list in the first prompt as well (8/14, and one German request for no more web search came
+  back as "delete everything"). With both taken out the same bench gave 9/14 and then 7/14: the
+  group moves by two from run to run. English misses the same neighbours (1/2), so the descriptions' language
+  is not what decides here.
+- **Codes (M4)** are not a model matter: `__tests__/code-shape-test.ts` has 22 notifications
+  with a one-time code in 11 languages (all 22 hidden) and 42 English notifications of its own
+  wording with no code (6 lose a number and nothing else: an order, a train, a meter reading, an
+  invoice, a flat and a ticket number: 14%). The test fails above 6.
+
+Counted benches (main after #645: decide 261/297 with 48/59 held out, fill 534 to 537/601,
+multi 46/53, expect 152/183, sheet 18/20):
+
+| Bench             | 3938339 (first version, before main was merged) | 9c1be87 (main merged) | 35727b9 (final code) |
+| ----------------- | ----------------------------------------------- | --------------------- | -------------------- |
+| decide (held out) | 256/297 (49/59)                                 | 262/297 (49/59)       | 262/297 (49/59)      |
+| decide passes     | 4253 for 1633 cases (2.60 a case)               | 4295 for 1660 (2.59)  | 4295 for 1660 (2.59) |
+| fill              | 539/601 (529 on the first try)                  | 537/601 (540)         | not run again        |
+| multi             | not run (the model's download was refused)      | 47/53                 | 47/53                |
+| expect (held out) | 153/183 (27/31)                                 | 153/183 (27/31)       | 154/183 (27/31)      |
+| sheet             | 18/20                                           | 18/20                 | not run again        |
+| setfill           | 42/44                                           | 41/44                 | not run again        |
+
+35727b9 changes decide.ts alone (where the check's C goes for an English timed switch), so the
+fill, sheet and setfill runs of 9c1be87 stand for it. The decide bench takes as many passes as
+main (2.59 a case): the new lines of the reminder, the routine and the picture maker add none
+that the bench sees, and the photo letter and the consent readings are not on its path. The
+decide latency gate failed on one of the final run's two processors (EPYC 7763: median first
+output 2.37 s, 40% over its 1.69 s baseline; no baseline for the other), with the pass count the
+same as the run before it, which passed on other processors: the runner's speed, as on main's
+own run (46% over).
+
+## One app's notifications, never all of them unasked (22 Dec 2026, branch fix/snooze-one-app)
+
+A request to quiet one app's notifications for a while reaches the notifications tool (`missed`),
+whose argument pass left the app out, and a clear or snooze with no app is every notification
+waiting; with "Ask before using other apps" off it ran with no card. PR 645 measured the app left
+out of one request in three. On requests of our own wording it is more: 16 of 23 in ten languages
+(`bench/llm/snooze.ts`), and 5 of the fill bench's 6 one-app cases on main. All cases are made
+up; nothing is matched by words.
+
+- **All of them at once is a card of its own.** A clear or snooze with no app or person is
+  proposed on a card that says every waiting notification, from every app, and for how long, with
+  OK and Cancel, every time: with the setting off, and after "Allow for this request" on an
+  earlier card (`approval-logic.ts` `allWithout`, `everything`). One app's is asked as before.
+- **The app, read again** (`notification-scope-logic.ts`, after the argument pass of `missed`). A
+  call that names one of the phone's apps goes on with no pass. A call with no app is read twice
+  more: the one argument asked for again (the name, among the apps with notifications waiting and
+  the installed apps the request could mean, or as the request writes it, or NONE), and one
+  letter from the request alone (one app's, all, something else). A name the request writes
+  stands. All of them stands only when no name is read, the letter says all and code finds no
+  name of anything waiting in the request. Unsure or at odds asks which app, before any card.
+- **Settled by code.** The app written where "what to find" goes is the app (4 of 33). A clear for
+  a length of time is a snooze (a clear has no length: 8 of 50 calls). A name the pass gave that
+  is nothing on the phone is asked for once more with the list (a Portuguese verb written as the
+  app came back as the app).
+- **App names in any script.** The name matching used to open an app kept a to z and 0 to 9 only;
+  it now keeps the letters and digits of any script, accents apart, and the same matching finds
+  the app whose notifications are meant ("insta", a name with an ending).
+- **What was tried.** The letter first, deciding one or all: it said "all" for 16 of 23 requests
+  that named an app (and 12 of 12 that named none), in three wordings (whose notifications; does
+  it name one; all listed first: that one said "one" for 9 of 12 that named none). It now only
+  has a say beside the name. The name asked with no list copied the request back for 8 of 12
+  requests that named no app; with the list it said NONE for 11 of 12 and the app for 22 of 23,
+  so a short list is filled up with installed apps.
+
+The snooze bench (by name, `bench=snooze`; 23 one-app and 12 all-notifications requests in
+English, German, Spanish, French, Italian, Portuguese, Dutch, Polish, Japanese and Turkish, and 15
+more held back, written after the rules were settled and not used to change them). "Before" is
+the call as the argument pass wrote it, "after" as it goes on, in the same run:
+
+| Snooze bench                           | own cases, before | after | held back, before | after |
+| -------------------------------------- | ----------------- | ----- | ----------------- | ----- |
+| one app came out as all                | 16/23             | 0/23  | 5/10              | 0/10  |
+| the app named is the call's app        | 4/23              | 21/23 | 4/10              | 9/10  |
+| one app: the person is asked which     |                   | 0/23  |                   | 0/10  |
+| one app: no clear or snooze was filled | 2/23              | 2/23  | 1/10              | 1/10  |
+| all stayed all (then its card)         | 12/12             | 11/12 | 5/5               | 5/5   |
+| passes a case, one app                 | 1                 | 1.61  | 1                 | 1.40  |
+| passes a case, all                     | 1                 | 3.00  | 1                 | 3.00  |
+
+The app kept, by language (own and held back): en 6/7, de 4/4, es 2/3, fr 2/3, it 3/3, pt 3/3,
+nl 3/3, pl 2/2, ja 3/3, tr 2/2. The three not kept were filled as a summary or with no operation
+(a request with no word for notifications, one about a person, one French), so nothing is
+snoozed. The one all-request not kept (Japanese) is asked which app: the name reading gave an app
+from the list that the request does not write, and the letter said all. In the fill bench the six
+one-app cases of PR 645 went from 1 of 6 on main to 6 of 6 (new features apart 22 to 25 of 27,
+held back 16 to 18 or 19 of 23).
+
+Counted benches, main after #645 (e793dd0, the run of its final code) against this branch before
+main was merged (b1ac666) and with main merged (e882f24: #643 and #646 are in it):
+
+| Bench             | main after #645      | b1ac666              | e882f24 (main merged) |
+| ----------------- | -------------------- | -------------------- | --------------------- |
+| decide (held out) | 261/297 (48/59)      | 261/297 (48/59)      | 261/297 (48/59)       |
+| decide passes     | 4304 for 1660 (2.59) | 4304 for 1660 (2.59) | 4653 for 1691 (2.75)  |
+| fill              | 537/601              | 539/601              | 537/601               |
+| fill passes       | 784 for 695 (1.13)   | 789 for 695 (1.14)   | 786 for 695 (1.13)    |
+| multi             | 46/53                | 46/53                | 47/53                 |
+| multi passes      | 295 for 114          | 295 for 114          | 300 for 114           |
+| expect (held out) | 152/183 (27/31)      | 153/183 (27/31)      | 155/183 (27/31)       |
+| expect passes     | 670 for 183          | 668 for 183          | 718 for 183           |
+| sheet             | 18/20                | 18/20                | 18/20                 |
+
+The readings run only for a `missed` call that clears or snoozes: before main was merged the
+decide and multi benches took the same passes as main to the pass, the expect bench two fewer,
+and the fill bench five more in 695 cases (its one-app and all-notifications requests). The
+passes added in the merged run are main's: #643's own final run (bb0502a) took 4664 passes for
+the same 1691 decide cases and 717 for the expect bench. The counted fill cases that differ between the runs are other
+tools' (the model samples); no `missed` case is wrong in either branch run. The fill latency gate
+failed on one of the two processors of the b1ac666 run (EPYC 9V74: median case 2.31 s, 32% over
+its 1.75 s baseline, with a pass median of 1.99 s against 0.74 s on the other part's processor)
+and passed on the merged run with the same code for these passes: the runner's speed.

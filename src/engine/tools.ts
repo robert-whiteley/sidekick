@@ -35,6 +35,7 @@ import {
   ROUTER_SYSTEM,
   toolByName,
   wantsModelRange,
+  pastDayRange,
 } from './tools-logic';
 import { runParsedCommand } from './quick-commands';
 import { editCall, type EditCall } from './photo-edit-logic';
@@ -44,7 +45,7 @@ import { birthdayNamedIn, birthdayOfNamed, runExtra } from '@/integrations/extra
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { alarmFromWords } from './alarm-words-logic';
 import { withAlarmHalf } from './clock-half-logic';
-import { runControl } from '@/integrations/phone-controls';
+import { installedAppLabels, runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
@@ -62,6 +63,7 @@ import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { nameFromModel } from '@/integrations/name-filter';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
+import { type Notifying, whichNotifications } from './notification-scope-logic';
 import {
   type Control,
   type PanelKind,
@@ -74,7 +76,7 @@ import {
   STATUS_KINDS as PHONE_STATUS_KINDS,
   type StatusKind as PhoneStatusKind,
 } from '@/integrations/phone-status-logic';
-import { integrationsNative, type MediaCommand } from '@/integrations/native';
+import { integrationsNative, type MediaCommand, messageThreads } from '@/integrations/native';
 import type { Intent } from '@/integrations/parse';
 import {
   eventMinutes,
@@ -512,6 +514,10 @@ export async function runTool(
   const fit = fitCall(name, a);
   if ('reply' in fit) return { kind: 'reply', text: fit.reply };
   a = fit.args;
+  // A clear or snooze whose app or person is no name (left open by the readings of the request,
+  // or the request copied there): asked which, before any card and never widened to all.
+  const which = whichNotifications(name, a, question);
+  if (which) return { kind: 'reply', text: which };
   // A place, a thing or a person the request only points at, or that the model made up: asked
   // before any card, so a card never shows a guess (clarify-logic.ts askBeforeCall).
   if (!ctx.routine) {
@@ -1266,17 +1272,9 @@ async function toolOutcome(
       return extra(a.stop === true ? { type: 'stopRing' } : { type: 'findPhone' });
     case 'missed':
       if (str(a.about).trim() && a.do !== 'clear' && a.do !== 'snooze') return phoneAnswer();
-      // Clearing or snoozing acts on the shade; a summary only reads it (actions.ts).
-      if (
-        (a.do === 'clear' || a.do === 'snooze') &&
-        str(a.from) &&
-        !nameFromModel(str(a.from), question)
-      )
-        // A sentence in place of an app or person must never widen to "all of them".
-        return {
-          kind: 'reply',
-          text: `Which notifications should I ${a.do}? Name an app or a person.`,
-        };
+      // Clearing or snoozing acts on the shade; a summary only reads it (actions.ts). A sentence
+      // in place of an app or person never gets here: it is asked about in runTool, before the
+      // card, and must never widen to "all of them".
       return a.do === 'clear' || a.do === 'snooze'
         ? intent({
             type: 'notificationsDo',
@@ -1857,6 +1855,19 @@ export function locationPhrase(kind: string, place: string, when: string): strin
 
 export type { ToolPick } from './fill-call';
 
+/** What a clear or snooze with no app is read against: who has notifications waiting, and the apps. */
+function notifyingNow(): Notifying {
+  const threads = isOn('notifications', 'read') ? messageThreads(false) : [];
+  const names = (of: (t: (typeof threads)[number]) => string) => [
+    ...new Set(threads.map((t) => of(t).trim()).filter(Boolean)),
+  ];
+  return {
+    waiting: names((t) => t.app),
+    people: [...names((t) => t.conversation), ...names((t) => t.sender)],
+    installed: installedAppLabels(),
+  };
+}
+
 /**
  * The arguments for the one tool the model chose (decide-logic.ts), checked against its schema
  * (fill-call.ts fillCall, with the phone's model and contacts).
@@ -1870,6 +1881,8 @@ export function fillTool(
     ...ctx,
     ask: ctx.ask ?? defaultAsk,
     contacts: async (n) => (await findContacts(n).catch(() => [])).length,
+    notifying: notifyingNow,
+    onScope: (how) => console.log(`[fill] whose notifications: ${how}`),
   });
 }
 
@@ -1884,11 +1897,21 @@ export const isContact = async (name: string): Promise<boolean> =>
  */
 export async function resolveTimeWithModel(
   questions: string[],
-  ctx: Pick<RouteContext, 'ask' | 'now'> = {},
+  ctx: Pick<RouteContext, 'ask' | 'now'> & {
+    /** The request was sorted to memory: a day named in any language is asked about too. */
+    memory?: boolean;
+  } = {},
 ): Promise<TimeRange | null> {
   const now = ctx.now ?? new Date();
   const q = questions[0];
-  if (!wantsModelRange(q, parseTimeRangeRules(q, now))) return null;
+  const rules = parseTimeRangeRules(q, now);
+  const day = pastDayRange(q, rules, !!ctx.memory, now);
+  if (day) {
+    rememberRange(questions, day);
+    return day;
+  }
+  // After the sorter only the day is read: the question itself was asked about before it.
+  if (ctx.memory || !wantsModelRange(q, rules)) return null;
   const ask = ctx.ask ?? defaultAsk;
   const reply = await ask(
     rangePrompt(q, now),

@@ -237,7 +237,7 @@ import {
   sorterSystem,
   usesMemory,
 } from './decide-logic';
-import { NOT_IN_ROUTINES, toolByName } from './tools-logic';
+import { NOT_IN_ROUTINES, SPAN_TOOLS, toolByName } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
 import type { ItemLink, PlannedAction } from '@/integrations/types';
 import { screenLink } from '@/integrations/open-item';
@@ -2421,6 +2421,14 @@ async function answerRequest(
       `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms${sorterLabel(sorter)}`,
     );
     stages.mark('sorter');
+    // Sorted to memory, with a day named in words only the locale data reads (another language):
+    // the model gives the span once, as it does before the sorter for English time words.
+    if (
+      !photoNow &&
+      ((decision.kind === 'answer' && decision.memory) ||
+        (decision.kind === 'do' && SPAN_TOOLS.has(decision.tool)))
+    )
+      await resolveTimeWithModel([question], { memory: true }).catch(() => null);
     // The check is left for the card's wait only when the pick is a tool whose card will wait for
     // a tap here; any other pick is checked now, before anything acts on it.
     if (confirm) {
