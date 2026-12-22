@@ -1363,12 +1363,6 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'time_in',
     desc: 'the time now, here or in another city or country; a clock time converted to another place',
-    // A setting of the phone switched until a clock time is the phone's setting, in any language:
-    // the hour pulls the sorter here ("Zet Niet storen aan tot 16 uur": neutral bench, 22 Dec),
-    // and the check's C sorts the request again without this tool.
-    limits: {
-      cannot: 'switch a setting of the phone on or off until a time (it only tells the time)',
-    },
     kind: 'info',
     args: {
       place: s('the place the time is wanted in; leave out when it names none (the time here)'),

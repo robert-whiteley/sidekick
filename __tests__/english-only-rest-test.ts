@@ -18,7 +18,7 @@ import {
   repeatPrompt,
   withAskedRepeat,
 } from '@/engine/clarify-logic';
-import { pickedLine, type Decision } from '@/engine/decide-logic';
+import type { Decision } from '@/engine/decide-logic';
 import { fillCall } from '@/engine/fill-call';
 import { plainlyEnglish } from '@/engine/language-logic';
 import {
@@ -530,13 +530,5 @@ describe('a catch-up and a forget in any language (M13)', () => {
     expect(parseYesNo('"No."')).toBe(false);
     expect(parseYesNo('Yesterday')).toBeNull();
     expect(parseYesNo('')).toBeNull();
-  });
-});
-
-describe('a setting switched until a clock time, sent to the world clock (M5)', () => {
-  test('the world clock’s line in the pick check says what it cannot do', () => {
-    expect(pickedLine({ kind: 'do', tool: 'time_in' })).toMatch(
-      /^time_in: .*; it cannot switch a setting of the phone on or off until a time/,
-    );
   });
 });
