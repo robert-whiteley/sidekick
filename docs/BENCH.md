@@ -5646,7 +5646,7 @@ What was left of `docs/ENGLISH-ONLY-AUDIT.md` after the high and medium branches
 a stretch of the past with no day's name (12), Dutch clock times written with the hour word and
 lengths from now beside them (7), an event's length (11), a reminder's repeat (16: 11 that
 repeat, 5 that do not), an alarm asked as being woken (9). "Before" is the bench on the commit
-that adds the cases (04c2971, main's code); "after" is ad6307e (the final code, main merged).
+that adds the cases (04c2971, main's code); "after" is ad6307e (the final code; 1b3e8c0, with #652 merged, scored the same).
 
 | Group                                    | Before                                                 | After | By language, before                                                    | By language, after                                                     |
 | ---------------------------------------- | ------------------------------------------------------ | ----- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -5698,26 +5698,34 @@ question, and the passes the new pick then takes), 3 in the Dutch clock cases.
   setting did not change the pick check's answer (52dc93c); taken out again (ad6307e).
 - **M3, M12, M14, M16 to M23, counts in words:** not changed; the audit says why for each.
 
-Counted benches, main today (4ecc2b8, run 13:37) against the branch with main merged: 52dc93c
-(with the world clock's line) and ad6307e (final code, without it):
+Counted benches. Main today before #652 (4ecc2b8) against the branch on that main: 52dc93c
+(with the world clock's line) and ad6307e (final code, without it). Then main after #652 (its
+own final run, from the section "Decide passes after round 9") against the branch with it merged
+(1b3e8c0):
 
-| Bench             | main 4ecc2b8                       | 52dc93c              | ad6307e (final code) |
-| ----------------- | ---------------------------------- | -------------------- | -------------------- |
-| decide (held out) | 262/297 (49/59)                    | 259/297 (49/59)      | 261/297 (48/59)      |
-| decide passes     | 4642 for 1691 cases (2.745 a case) | 4653 (2.752)         | 4657 (2.754)         |
-| fill              | 537/601 (532 on the first try)     | 537/601 (532)        | 537/601 (540)        |
-| fill passes       | 795 for 695 cases                  | 795                  | 786                  |
-| multi             | 45/53, 298 passes for 112 cases    | 45/53, 298 for 112   | 47/53, 300 for 114   |
-| expect (held out) | 155/183 (27/31), 718 passes        | 151/183 (27/31), 706 | EXPECT_FINAL         |
-| sheet             | 18/20, 21 passes                   | 18/20, 21            | 18/20, 21            |
+| Bench             | main 4ecc2b8        | 52dc93c         | ad6307e (final code) | main after #652 | 1b3e8c0 (main merged) |
+| ----------------- | ------------------- | --------------- | -------------------- | --------------- | --------------------- |
+| decide (held out) | 262/297 (49/59)     | 259/297 (49/59) | 261/297 (48/59)      | 260/297 (50/59) | 260/297 (50/59)       |
+| decide passes     | 4642 (2.745 a case) | 4653 (2.752)    | 4657 (2.754)         | 2.58 a case     | 4376 (2.588)          |
+| fill              | 537/601             | 537/601         | 537/601              | 539/601         | 539/601               |
+| fill passes       | 795 for 695 cases   | 795             | 786                  |                 | 789                   |
+| multi             | 45/53, 298 passes   | 45/53, 298      | 47/53, 300           | 45/53           | 45/53, 292            |
+| expect (held out) | 155/183 (27/31)     | 151/183 (27/31) | 155/183 (27/31)      | 156/183         | 155/183 (27/31)       |
+| expect passes     | 718                 | 706             | 717                  |                 | 670                   |
+| sheet             | 18/20, 21 passes    | 18/20, 21       | 18/20, 21            | 18/20           | 18/20, 21             |
+| neutral           | 332 passes (before) | 360             | 360                  |                 | same scores, 359      |
 
-The decide bench takes 11 to 15 more passes over its 1691 cases (under one in a hundred): the
-catch-up and forget questions for its requests in other languages, and for English ones whose
-short words tie with another language's when the pick is a recap or the honest "cannot". The
-decide latency gate failed on all three runs, main's too, each on one of its two processors
-(main: EPYC 7763, median first output 2.42 s, 43% over its 1.69 s baseline; 52dc93c: the same
-processor, 2.49 s, 47% over; ad6307e: Xeon 8573C, 1.40 s, 37% over its 1.02 s): the runner's
-speed, with pass counts within one in a hundred of each other. The expect cases that differ between main and
-52dc93c are answers' wording (an opinion with no "because", a photo described without the
-sofa, a pasted note rewritten as advice) and one route to the web, with the same sorts: none is
-a reminder, a recap or a setting, and the bench took 12 fewer passes.
+The decide bench takes 11 to 15 more passes over its 1691 cases than the main it was built on
+(under one in a hundred): the catch-up and forget questions for its requests in other languages,
+and for English ones whose short words do not outnumber another language's when the pick is a
+recap or the honest "cannot". With #652 merged it takes 2.588 a case against that branch's own
+2.58. The decide latency gate failed on every run, main's too, each on one of its two processors
+(main 4ecc2b8: EPYC 7763, median first output 2.42 s, 43% over its 1.69 s baseline; 52dc93c: the
+same processor, 2.49 s, 47% over; ad6307e: Xeon 8573C, 1.40 s, 37% over its 1.02 s; 1b3e8c0:
+EPYC 7763, 2.47 s, 46% over): the runner's speed. The fill gate failed on one processor of the
+merged run (EPYC 9V74: median case 2.28 s, 30% over its 1.75 s baseline, first output within
+it), with 789 passes against main's 795. The expect run of 52dc93c was 4 under main; the same
+code but for the world clock's line (ad6307e) and the merged code gave 155. The six cases that
+differed there are answers' wording (an opinion with no "because", a photo described without
+the sofa, a pasted note rewritten as advice) and one route to the web, with the same sorts as
+main: none is a reminder, a recap or a setting, and that run took 12 fewer passes.
