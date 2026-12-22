@@ -32,6 +32,7 @@ import { careNoteAt, underReading, withHelpline, type CareNoteKind } from '@/eng
 import {
   LIST_REMINDERS_ADD,
   LIST_REMINDERS_NO,
+  type ListedReminder,
   type ListKind,
   listHalves,
   listReminderTail,
@@ -55,6 +56,8 @@ import {
   standInForecast,
   standInParked,
   standInRead,
+  situationScore,
+  type Want,
 } from './blind-lib';
 import { benchDir, Replay, type Turn as Hist } from './replay';
 
@@ -73,6 +76,8 @@ type BlindCase = {
   turns: string[];
   setup?: string;
   good: string;
+  /** The runner's own made-up cases (situations.json) are scored by code; a round's never are. */
+  want?: Want;
 };
 
 type TurnRecord = {
@@ -99,6 +104,8 @@ type TurnRecord = {
    * output (the rest of the answer, checks of it) is in the case's model_secs only.
    */
   first_output_secs?: number;
+  /** The reminders on a list's card, for the scored cases only ([BlindCase.want]). */
+  reminders?: ListedReminder[];
 };
 
 type CaseRecord = {
@@ -178,6 +185,7 @@ test('blind', async () => {
       return rec;
     }
     current = c.id;
+    const scored = !!c.want;
     rp.reset(c.id);
     const ask = rp.ask(c.id);
     const history: Hist[] = [];
@@ -478,6 +486,7 @@ test('blind', async () => {
         const tail =
           !care && label === 'answer' ? listReminderTail(oneOff, q, now, halves, kinds) : null;
         if (tail) {
+          if (scored) turn.reminders = tail.reminders;
           text = tail.text;
           turn.reply = tail.reminders.length
             ? `${text}\n\n${listRemindersCard(tail.reminders, now)}\n[${LIST_REMINDERS_ADD}] [${LIST_REMINDERS_NO}]\n(Waiting for your tap: nothing has been set yet.)`
@@ -653,6 +662,8 @@ test('blind', async () => {
 
   rp.finish(() => {
     const n = (s: CaseRecord['status']) => records.filter((r) => r.status === s).length;
+    // The runner's own cases: a line for each kind, and every case's outcome in the log.
+    if (cases.some((c) => c.want)) return situationScore(cases, records);
     return {
       line: `blind ${round}: ${n('ran')} ran, ${n('skipped')} skipped (needs device), ${n('error')} errors, ${records.length} cases`,
       result: { round, dir: benchDir(), cases: records },
