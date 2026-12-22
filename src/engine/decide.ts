@@ -1333,7 +1333,8 @@ export async function decideRequest(
             r.decision = { kind: 'do', tool };
             r.reply = `${r.reply} > ${tool}`;
           }
-          toldAsks = true;
+          // A setting is still checked: "Push my haircut back to 5pm" was read as one.
+          toldAsks = tool !== 'phone_setting';
         }
       } else if (!cannotLine(r.decision)) toldAsks = true;
     }
