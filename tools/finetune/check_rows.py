@@ -2,8 +2,8 @@
 
     python3 -I check_rows.py REPO_ROOT OUT [--eval eval.json] [--tokenizer DIR] [--max-len 4096]
 
-Reads OUT/sorter.jsonl, fill.jsonl and replay.jsonl. The request of each row (the last
-"Request…:", "Question:" or "Message:" line of its prompt) is checked the way leak_guard.py
+Reads OUT/sorter.jsonl, fill.jsonl and replay.jsonl. The request of each row (every
+"Request…:", "Question:", "Message:" or "Reply:" line of its prompt) is checked the way leak_guard.py
 checks a made-up request; a row that fails is taken out of its file and counted. The rows were
 made from guarded requests, so this finds only what was derived later: a part the split pass
 wrote that happens to be a bench sentence.
@@ -20,12 +20,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import leak_guard  # noqa: E402
 
-REQUEST = re.compile(r'(?:^|\n)(?:Request(?: \([^\n]*?\))?|Question(?: \(spoken\))?|Message|Reply): ?(.*)$')
+REQUEST = re.compile(r'^(?:New request|Request|Question|Message|Reply)(?: \([^\n]*?\))?: ?(.+)$', re.M)
 
 
-def request_of(prompt):
-    m = REQUEST.search(prompt.rstrip().rsplit('\nLetter:', 1)[0].rsplit('\nA or B?', 1)[0].rsplit('\nReply:', 1)[0])
-    return m.group(1).strip().strip('"') if m else None
+def requests_of(prompt):
+    """Every request, question or message line of a prompt, without its quotes."""
+    return [m.strip().strip('"') for m in REQUEST.findall(prompt)]
 
 
 def main():
@@ -69,11 +69,11 @@ def main():
         rows = [json.loads(l) for l in open(path, encoding='utf-8') if l.strip()]
         kept, out, unread = [], [], 0
         for r in rows:
-            q = request_of(r['prompt'])
-            if q is None:
-                unread += 1
-            if q is not None and leaks(q):
-                out.append(q)
+            qs = requests_of(r['prompt'])
+            unread += not qs
+            hit = next((q for q in qs if leaks(q)), None)
+            if hit:
+                out.append(hit)
             else:
                 kept.append(r)
         with open(path, 'w', encoding='utf-8') as f:

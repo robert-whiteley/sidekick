@@ -68,7 +68,8 @@ def main():
         tok = AutoTokenizer.from_pretrained(o.tokenizer)
 
     def cut_off(reply, limit):
-        if not limit:
+        # A pass that is asked for a letter or a word has a limit of a few tokens and always fills it.
+        if not limit or limit < 30:
             return False
         n = len(tok(reply, add_special_tokens=False)['input_ids']) if tok else len(reply) / 3.2
         return n >= limit - 1
