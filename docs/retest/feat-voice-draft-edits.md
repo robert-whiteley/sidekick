@@ -15,6 +15,10 @@ The changes are unit tested (`__tests__/readback-logic-test.ts`, `__tests__/read
 9. **[DEVICE]** With a text with a photo attached, say "send it tomorrow". Pass: "A message with files can only be sent now."
 10. **[DEVICE]** After a card is sent or cancelled, say "change it to 5pm". Pass: no draft is changed (the draft tool is not offered without a waiting draft; the request is handled as any other).
 
+11. **[DEVICE: test contact A, Sending "Ask me first"]** With a text card to Test Person A waiting (after its read-back window), say "send that one to Test Person A". Pass: no "Changed" read-back; it takes the usual send path for that setting. Then say "send it to Test Person B" with the card to A: Pass: the card changes to B and is read back, nothing is sent.
+
+Known from the bench: with a draft waiting (after its read-back window), the sorter took 4 of 7 spoken edits to the draft tool; the rest went to message, event or move_event. Note which tool a missed one went to.
+
 ## Cannot do
 
 - A reply to a notification keeps its person (it goes back where the message came from).
