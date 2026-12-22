@@ -4781,17 +4781,17 @@ a setting asked about by its name in the request's language (12).
 What the model does with each kind of question, measured on the way (the phone's chat model on a
 laptop CPU, 20 to 43 requests in up to nine languages each):
 
-| Reading asked for                                            | Right                                                             |
-| ------------------------------------------------------------ | ----------------------------------------------------------------- |
-| One letter: a stretch of time, or everything                 | "everything I saved today" called everything in 3 of 4 languages  |
-| The stretch as one JSON object (minutes, today, from and to) | the prompt's own lines came back; 5 of 27 read right              |
-| The stretch as one line (MINUTES n, TODAY, BETWEEN, NONE)    | the prompt's line copied for most lengths of time                 |
-| Copy the request's words for a day or a time, or NONE        | 43/43, twice over (shipped)                                       |
-| One letter of five: today, a length, another stretch, all    | lengths 13/13, everything 16/16, today 9/12 (shipped, as second)  |
-| The length in minutes, digits only                           | 15/18; "(hours times 60)" in the prompt made minutes into seconds |
-| A switch: one word of on, off, get                           | 19/26 (get for 7 that wanted it on)                               |
-| A switch: one letter, what the request "wants"               | 32/34 (on for 2 questions about its state)                        |
-| A switch: one letter, an instruction (on, off) or a question | 34/34 (shipped)                                                   |
+| Reading asked for                                            | Right                                                              |
+| ------------------------------------------------------------ | ------------------------------------------------------------------ |
+| One letter: a stretch of time, or everything                 | "everything I saved today" called everything in 3 of 4 languages   |
+| The stretch as one JSON object (minutes, today, from and to) | the prompt's own keys came back in the 3 replies read              |
+| The stretch as one line (MINUTES n, TODAY, BETWEEN, NONE)    | no length of time read in 11 (the prompt's own line copied for 8)  |
+| Copy the request's words for a day or a time, or NONE        | 43/43, twice over (shipped)                                        |
+| One letter of five: today, a length, another stretch, all    | lengths 14/14, everything 16/16, today 15/18 (shipped, the second) |
+| The length in minutes, digits only                           | 15/18; "(hours times 60)" in the prompt made minutes into seconds  |
+| A switch: one word of on, off, get                           | 21/26 (get for 5 that wanted it on)                                |
+| A switch: one letter, what the request "wants"               | 32/34 (on for 2 questions about its state)                         |
+| A switch: one letter, an instruction (on, off) or a question | 34/34 (shipped)                                                    |
 
 So a delete of everything stands only when the copied time words are NONE and the letter says
 everything; time words with "today" or a length of time give that narrower delete; anything else

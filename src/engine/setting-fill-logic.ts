@@ -178,9 +178,9 @@ export const SWITCH_TOKENS = 2;
 
 /**
  * One letter, and "an instruction" against "a question" (settings-fill bench, 22 Dec, 34 requests
- * in eight languages): asked for one of the words on, off or get, the model said get for 7 that
- * wanted the switch on; asked what the request "wants", it said on for 2 that only asked how the
- * switch was set; worded this way, all 34 were right.
+ * in eight languages): asked for one of the words on, off or get, the model said get for 5 of
+ * the first 26 that wanted the switch on; asked what the request "wants", it said on for 2 that
+ * only asked how the switch was set; worded this way, all 34 were right.
  */
 export const switchPrompt = (question: string, d: SettingDef) =>
   `Request: ${JSON.stringify(question)}
