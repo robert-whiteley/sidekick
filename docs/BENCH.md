@@ -50,6 +50,90 @@ replies: 262/297, 4,386 passes, with a card waiting 27/31 before and after).
 
 FIRST_ASK_RESULTS
 
+## Blind round 14 Dec, eleventh pass, 22 Dec 2026 (branch fix/blind-round10)
+
+The three findings a judge left open after run 51052380147 (f-005, f-013, f-019). Classes, no word
+lists; every case and probe here is made up. Local probes ran the blind runner on the 2B model
+(CPU) with made-up cases in English, Spanish, German, French, Italian and Dutch, one run each,
+before (main 9a171d4) and after.
+
+- **The forecast an answer depends on (f-019).** Before (main 9a171d4), the need check read 12
+  of 14 made-up questions whose answer depends on the weather (mow tomorrow, a barbecue on
+  Friday, hang the washing out) as its A, the pick check after it said no to 8 of those 12 (the
+  message asks what to do, not for a forecast), and the weather tool's argument step declined 2
+  of the 4 left (they name no weather): 2 of 14 reached the weather tool, the rest were answered
+  "check the forecast". The pick check is gone from that path on main since (perf/passes-round9:
+  the look's own letter for the forecast and the need check are the two readings, for plain
+  answers too). This branch first read the message's own day by code as the second reading (12
+  of 14); merged with main, that is dropped for main's letter, which costs no pass on a plain
+  answer that names a day. What this branch adds to it: the argument step's decline does not
+  undo a pick settled by those two readings (`Decision.needed`, `fill-call.ts` `needArgs`: the
+  day is read by code from the request). Merged: 11 of 14 reach the weather tool, and 6 of 8 of
+  a second made-up set (two sorted to translate and one to navigate by the sorter; two answered
+  in words). Of 10 made-up advice questions with nothing of the weather, and 14 plain questions
+  that name a day (a dinner on Sunday, a joke for tonight, whether Monday is a holiday), none
+  went to the weather tool. How many of the 17 the argument step declined was not counted
+  apart.
+- **A route the map cannot be given (f-005).** The told check reads "how do I get there?" as
+  something asked (a route), so the card stood: 5 of 12 made-up asks for advice (a place only
+  described, with no signal; a car park not remembered) got a bare route card. The route's
+  argument step now writes a mark of its own, `known` (`tools-logic.ts`): no when the request
+  says the place's name or whereabouts are not known, that it was only heard of, or that there is
+  no signal. A no is answered in words from rows (`tool-fit-logic.ts` `routeUnknownRows`: that
+  directions were not started, then asking for the name or a landmark, a message or booking that
+  names it, the map without signal, going back the way they came, the emergency number), with no
+  card. No pass more: the argument step ran already. After (the same merged with main): 12 of 12
+  answered in words; of 7 more made-up ones 4 (three that tell only of hearsay, with signal, keep the card). All 20
+  made-up plain routes keep their card, before and after. The mark alone, on 12 requests that say
+  so and 24 plain routes: as a last optional true 4 of 12, listed first with both values 9 of
+  12, none of the 24 either way; naming hearsay more widely marked 11 of 12 and "directions to
+  the airport" with them, so that wording was not kept. Still open: "where is my car?" in German
+  is filled as where I am now, not as parked (a line for it in the argument's description did
+  not change that, and was taken out).
+- **Which things of a list get a reminder (f-013).** The one letter a line that took the regular
+  things out now has four values (`long-input.ts` `REGULAR_SYSTEM`: regular, something to turn up
+  for, something to do, both on one line): 37 of 43 made-up lines in five languages read as
+  written, no pass more than the two-letter question. The card proposes the things to do first,
+  then the things only to turn up for while it holds fewer than five. A thing to get ready for
+  something on its line is reminded of that morning, or at 18:00 the evening before when it is
+  before noon, with the thing's own hour in the title; never at the hour it starts. A bare hour
+  from one to six is the afternoon's and is not asked about (asked, the model put a garage visit
+  "at 4" before dawn). Short weekday names from the platform's locale data are read when three or
+  more different ones of one language stand in a list's shape (`moment-words.ts` `shortWeekdays`):
+  one alone is an everyday word in another language ("so", "do", "mar", "sun"). Four made-up
+  weeks (English with short day names, Spanish, German with short day names, French), sixteen
+  things to do, buy, bring or tell between them: proposed at a time of use, before 4 of 16 (the
+  English week went to a to-do card for one item, the German one got no card, and three things
+  to get ready sat at the hour their event starts), after 15 of 16. Still open: the answer at
+  times puts two days' things on one line, or writes a line that says a day has nothing on, and
+  the card then proposes that line.
+
+Model benches, CPU runners, after main (90673b7, perf/passes-round9 with it) was merged in: run
+51100914119 on 009b5a1 against main's run 51096725692 on 90673b7 (expect is not in that run:
+main's figure is run 51071387440 on 4ecc2b8).
+
+| Bench                 | main                     | this branch              |
+| --------------------- | ------------------------ | ------------------------ |
+| decide                | 262/297 (held out 49/59) | 260/297 (held out 50/59) |
+| decide: care words    | 50/56                    | 52/56                    |
+| decide: round 9 (own) | 25/31                    | 25/31                    |
+| decide passes a case  | 2.59 (4,389 on 1,695)    | 2.58 (4,371 on 1,695)    |
+| fill                  | 537/601                  | 539/601                  |
+| multi                 | 47/53                    | 47/53                    |
+| expect                | 155/183 (held out 27/31) | 155/183 (held out 27/31) |
+| sheet                 | 18/20                    | 18/20                    |
+
+Own cases, scored apart: decide "round 10" 15/18 (the forecast for 5 of 8 questions that name a
+day; the look gave three its plain E, and one of its W's the need check read as none; no plain
+question that names a day went to the weather tool; three routes keep their tool); fill "routes"
+12/14 (the mark for 4 of 6 requests that cannot name the place, and for none of 8 plain routes).
+With the 18 own cases the passes are 4,413 on 1,713 (2.58 a case). The decide misses that differ
+from main's run (18 new, 16 gone) are in cases whose passes this branch does not change, but for
+the three own ones; decide and care words are the figures perf/passes-round9 had on its own
+branch run (260/297, 52/56), so the runner, not the change, is the likelier cause. The decide
+latency gate failed as on main (EPYC 7763: median first output 2.43 s against a 1.69 s baseline,
+44 % over; main 2.41 s, 43 %).
+
 ## Decide passes after round 9, 22 Dec 2026 (branch perf/passes-round9)
 
 PR 643 (blind round 14 Dec, tenth pass) raised the decide passes a case from 2.60 to 2.75: the
@@ -5685,3 +5769,94 @@ tools' (the model samples); no `missed` case is wrong in either branch run. The 
 failed on one of the two processors of the b1ac666 run (EPYC 9V74: median case 2.31 s, 32% over
 its 1.75 s baseline, with a pass median of 1.99 s against 0.74 s on the other part's processor)
 and passed on the merged run with the same code for these passes: the runner's speed.
+
+## English-only audit, the rest (22 Dec 2026, branch fix/english-only-rest)
+
+What was left of `docs/ENGLISH-ONLY-AUDIT.md` after the high and medium branches.
+`bench/llm/neutral.ts` (by name: `bench=neutral`, not counted) gained cases of its own wording:
+a stretch of the past with no day's name (12), Dutch clock times written with the hour word and
+lengths from now beside them (7), an event's length (11), a reminder's repeat (16: 11 that
+repeat, 5 that do not), an alarm asked as being woken (9). "Before" is the bench on the commit
+that adds the cases (04c2971, main's code); "after" is ad6307e (the final code; 1b3e8c0, with #652 merged, scored the same).
+
+| Group                                    | Before                                                 | After | By language, before                                                    | By language, after                                                     |
+| ---------------------------------------- | ------------------------------------------------------ | ----- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| A reminder's or an event's time (M1, M6) | 26/31                                                  | 30/31 | en 3/3, de 5/5, fr 4/4, es 3/3, it 2/2, ja 3/4, nl 2/6, pt 2/2, pl 2/2 | en 3/3, de 5/5, fr 4/4, es 3/3, it 2/2, ja 4/4, nl 5/6, pt 2/2, pl 2/2 |
+| A reminder's repeat (M7)                 | 8/16                                                   | 16/16 | en 1/2, de 2/3, fr 1/2, es 2/2, it 1/1, ja 1/2, nl 0/1, pt 0/1, pl 0/2 | all                                                                    |
+| A stretch of the past (M9)               | 8/21                                                   | 19/21 | en 0/1, de 1/3, fr 1/3, es 1/3, it 1/2, ja 1/3, nl 1/2, pt 1/2, pl 1/2 | en 0/1, de 3/3, fr 3/3, es 3/3, it 1/2, ja 3/3, nl 2/2, pt 2/2, pl 2/2 |
+| A catch-up (M13)                         | 1/6                                                    | 4/6   | en 1/1, de 0/1, fr 0/1, es 0/1, it 0/1, ja 0/1                         | en 1/1, de 1/1, fr 1/1, es 1/1, it 0/1, ja 0/1                         |
+| A forget of a stretch of time (M13)      | 1/6                                                    | 4/6   | en 1/1, de 0/1, fr 0/1, es 0/1, ja 0/1, nl 0/1                         | en 1/1, de 1/1, fr 1/1, es 1/1, ja 0/1, nl 0/1                         |
+| An event's length (M15)                  | 11/11                                                  | 11/11 | all                                                                    | all                                                                    |
+| An alarm asked as being woken (M8)       | 9/9                                                    | 9/9   | all                                                                    | all                                                                    |
+| A setting until a time, the route (M5)   | 8/9                                                    | 8/9   | nl 0/1                                                                 | nl 0/1                                                                 |
+| Week, end, narrow, consent, chart, photo | as before: 9/9, 20/20, 7/14, 19/20 and 20/20, 6/6, 6/6 |
+
+The whole bench took 332 passes for its 180 cases before and 360 after (1.84 and 2.00 a case).
+The 28 more: 15 in the repeat cases (the yes or no, asked where a repeat was written that the English reader does not read), 5 each in the catch-up and forget cases (the
+question, and the passes the new pick then takes), 3 in the Dutch clock cases.
+
+- **Repeat (M7).** Before, five requests that repeat came back with the rule written into
+  `when` as an English word ("daily", "monthly", "yearly") and no repeat, the clock lost (de,
+  fr, nl, pt, pl), and three of five that do not repeat came back repeating (an English Monday
+  weekly, a Japanese tomorrow daily, a Polish Friday weekly). The word in `when` is moved with no
+  pass. The check is a yes or no about a word for "every" in the request: asked for a letter
+  between "one time" and "again and again" the model gave the first letter 16 times of 16 in
+  either order, asked for the rule by name it called a named weekday weekly; the yes or no was
+  right 16 of 16 on the local model and in both runs here. It is asked only when a repeat was
+  written and the English reader reads none in the request: the fill bench, whose repeats are
+  English, took no more passes (795 on main, 795 and 786 here).
+- **A stretch of the past (M9).** With no pass: the words are the platform's
+  (`Intl.RelativeTimeFormat`). The two misses are an English "the weekend before last" (it was
+  wrong before; the English reader's) and Italian "ieri" in a question with no other short
+  Italian word the detector knows: words of four letters or fewer count only when the detector
+  is sure of the language, because "hier" is German for "here" and French for yesterday.
+- **Dutch hours.** "Morgen om 14 uur" was a day with no time, "om 17 uur" was "in 17 hours",
+  an event on "zaterdag om 11 uur" was today at 11. Left: "over 30 minuten" (no `when` written
+  at all; the request has no clock or day to take). Japanese "2時間後" was 14:00 by the hour
+  mark and is two hours from now.
+- **Catch-up and forget (M13).** A yes or no each, asked after the pick and only of a request
+  that does not read as English and whose pick is one these stray to. On the local model the
+  forget question said yes to 8 of 9 forget requests in nine languages and to none of 26 others
+  (catch-ups, recaps, deletes of one thing, timers); the catch-up question to 6 of 9 and to none
+  of 26 others, but also to 3 of 6 catch-ups on a named topic, which the English repair leaves
+  with the recap: a second question about the topic did not tell them apart (it said "a topic"
+  for 4 of 9 plain catch-ups). Tried and dropped on the way: a wider catch-up question ("what
+  came in while busy or away": no to all 9), one naming a meeting, sleep and being away (yes to
+  all 9, and to 6 of 11 recaps). The misses left: Italian (the request ties with English on
+  short words, so it is not asked), Japanese (the model says no to both), Dutch forget (the
+  sorter's pick is a habit's advice, which is not asked about).
+- **A setting until a time in Dutch (M5).** A line saying the world clock cannot switch a
+  setting did not change the pick check's answer (52dc93c); taken out again (ad6307e).
+- **M3, M12, M14, M16 to M23, counts in words:** not changed; the audit says why for each.
+
+Counted benches. Main today before #652 (4ecc2b8) against the branch on that main: 52dc93c
+(with the world clock's line) and ad6307e (final code, without it). Then main after #652 (its
+own final run, from the section "Decide passes after round 9") against the branch with it merged
+(1b3e8c0):
+
+| Bench             | main 4ecc2b8        | 52dc93c         | ad6307e (final code) | main after #652 | 1b3e8c0 (main merged) |
+| ----------------- | ------------------- | --------------- | -------------------- | --------------- | --------------------- |
+| decide (held out) | 262/297 (49/59)     | 259/297 (49/59) | 261/297 (48/59)      | 260/297 (50/59) | 260/297 (50/59)       |
+| decide passes     | 4642 (2.745 a case) | 4653 (2.752)    | 4657 (2.754)         | 2.58 a case     | 4376 (2.588)          |
+| fill              | 537/601             | 537/601         | 537/601              | 539/601         | 539/601               |
+| fill passes       | 795 for 695 cases   | 795             | 786                  |                 | 789                   |
+| multi             | 45/53, 298 passes   | 45/53, 298      | 47/53, 300           | 45/53           | 45/53, 292            |
+| expect (held out) | 155/183 (27/31)     | 151/183 (27/31) | 155/183 (27/31)      | 156/183         | 155/183 (27/31)       |
+| expect passes     | 718                 | 706             | 717                  |                 | 670                   |
+| sheet             | 18/20, 21 passes    | 18/20, 21       | 18/20, 21            | 18/20           | 18/20, 21             |
+| neutral           | 332 passes (before) | 360             | 360                  |                 | same scores, 359      |
+
+The decide bench takes 11 to 15 more passes over its 1691 cases than the main it was built on
+(under one in a hundred): the catch-up and forget questions for its requests in other languages,
+and for English ones whose short words do not outnumber another language's when the pick is a
+recap or the honest "cannot". With #652 merged it takes 2.588 a case against that branch's own
+2.58. The decide latency gate failed on every run, main's too, each on one of its two processors
+(main 4ecc2b8: EPYC 7763, median first output 2.42 s, 43% over its 1.69 s baseline; 52dc93c: the
+same processor, 2.49 s, 47% over; ad6307e: Xeon 8573C, 1.40 s, 37% over its 1.02 s; 1b3e8c0:
+EPYC 7763, 2.47 s, 46% over): the runner's speed. The fill gate failed on one processor of the
+merged run (EPYC 9V74: median case 2.28 s, 30% over its 1.75 s baseline, first output within
+it), with 789 passes against main's 795. The expect run of 52dc93c was 4 under main; the same
+code but for the world clock's line (ad6307e) and the merged code gave 155. The six cases that
+differed there are answers' wording (an opinion with no "because", a photo described without
+the sofa, a pasted note rewritten as advice) and one route to the web, with the same sorts as
+main: none is a reminder, a recap or a setting, and that run took 12 fewer passes.

@@ -5,6 +5,7 @@
  * call or a map opens in its own app on the tap). The service only read the text: this file never
  * touches the phone. Tests: __tests__/screen-extract-test.ts.
  */
+import { hourIn, marksIn, momentsIn, plainText } from '@/memory/moment-words';
 
 export type ExtractKind = 'date' | 'address' | 'tracking' | 'phone' | 'email' | 'link';
 
@@ -141,7 +142,42 @@ export function datesInLine(line: string, now: Date): Extracted[] {
     if (b > 12 && a <= 12) [a, b] = [b, a];
     add(m.index, m[0].length, y, b - 1, a);
   }
-  return found;
+  return found.length ? found : datesInAnyLanguage(line, now);
+}
+
+/**
+ * A date written with its month's name in another language of the app or the phone's own
+ * ("18. Dezember um 15:30 Uhr", "le 18 décembre à 15h30", "12月18日 15時"), for a line the
+ * English patterns above found no date in (docs/ENGLISH-ONLY-AUDIT.md M24): the month names and
+ * the hour marks are the platform's (moment-words.ts), and the clock is one written right beside
+ * the date. Only a day of a month: a weekday or "tomorrow" on a screen is not offered as a date.
+ */
+function datesInAnyLanguage(line: string, now: Date): Extracted[] {
+  const plain = plainText(line);
+  // Positions are in the plain text; the words are the line's own where the two line up.
+  const words = (a: number, b: number) => (plain.length === line.length ? line : plain).slice(a, b);
+  const out: Extracted[] = [];
+  const marks = marksIn(line);
+  for (const m of momentsIn(line, now)) {
+    const date = marks.find((k) => k.kind === 'date' && k.a >= m.a && k.b <= m.b);
+    if (!date || m.day === null) continue;
+    const others = marks.filter(
+      (k) => k !== date && (k.kind === 'weekday' || k.kind === 'relative' || k.kind === 'date'),
+    );
+    // A second day in the same moment's words: not one date.
+    if (others.some((k) => k.a >= m.a && k.b <= m.b)) continue;
+    const d = new Date(m.day);
+    if (date.kind === 'date' && d.getDate() !== date.date) continue;
+    const h = m.clock ? (m.half ? hourIn(m.clock, m.half) : m.clock.h) : undefined;
+    out.push({
+      kind: 'date',
+      text: words(date.a, date.b),
+      at: new Date(d.getFullYear(), d.getMonth(), d.getDate(), h ?? 0, m.clock?.m ?? 0).getTime(),
+      allDay: h === undefined,
+      line,
+    });
+  }
+  return out.slice(0, 1);
 }
 
 const overlaps = (line: string, text: string, m: RegExpExecArray) =>

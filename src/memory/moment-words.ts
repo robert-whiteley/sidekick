@@ -13,6 +13,15 @@
  * no digit ("half past four"), a weekday in a case its language's dictionary form does not show
  * beyond one changed or added last letter, a month named without its day.
  *
+ * Two readings need more than the words (docs/ENGLISH-ONLY-AUDIT.md, the rest of the list):
+ * - a language that says the clock with its word for hours and has no mark of its own for it
+ *   (Dutch "om 16 uur", "over 2 uur"): beside a day the number is the hour; alone, the caller
+ *   asks the model which it is ([hourOrLength]);
+ * - the words for a stretch gone by with no day's name (yesterday, last week, last month, last
+ *   year, as the platform says them: [pastSpansIn]) carry the languages they belong to, since a
+ *   short one can be another language's everyday word ("hier" is French for yesterday and German
+ *   for here): the caller keeps only those of the text's own language.
+ *
  * Pure; tested in __tests__/moment-words-test.ts.
  */
 import { LANGUAGES } from '@/i18n/language-logic';
@@ -22,6 +31,11 @@ export type Half = 'am' | 'pm';
 type Vocabulary = {
   /** Weekday names, plain, with the day of the week (0 = Sunday). */
   weekdays: [string, number][];
+  /**
+   * The short weekday names each language's locale data has ("Mon", "Di", "mié"), plain, by
+   * language: read only in a list's shape, several of one language together (shortWeekdays).
+   */
+  shortWeekdays: [string, number][][];
   /** Month names as written beside a day, plain, with the month (0 = January). */
   months: [string, number][];
   /** Words for a day counted from today (today 0, tomorrow 1, the day after 2). */
@@ -40,7 +54,18 @@ type Vocabulary = {
   /** The words for days and for weeks, as written after a number. */
   days: string[];
   weeks: string[];
+  /**
+   * Words for hours that a language also says the clock with: the same for one hour and for
+   * several, in a language with no hour mark of its own ("uur").
+   */
+  clockHours: string[];
+  /** Words for a stretch gone by, or the one under way, with the languages that say it so. */
+  past: PastWords[];
 };
+
+/** [back] units ago (0: the one under way): "yesterday" is a day, 1; "this week" a week, 0. */
+export type PastUnit = 'day' | 'week' | 'month' | 'year';
+type PastWords = { words: string; unit: PastUnit; back: number; locales: string[] };
 
 /** Scripts written without spaces between words: a word is found anywhere in the text. */
 const UNSPACED = /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
@@ -86,6 +111,19 @@ function vocabularyOf(locale: string, v: Vocabulary) {
       const name = tidy(weekday.format(new Date(Date.UTC(2026, 0, 4 + d))));
       if (name && !/\d/.test(name)) add(v.weekdays, name, d);
     }
+  // The short names, as people write them in a week's list ("Mon 9am, Tue the vet"). A script
+  // that writes them as one character (日, 月) has none worth reading alone.
+  const short = tryOr(() => new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }), null); // prettier-ignore
+  if (short) {
+    const names: [string, number][] = [];
+    for (let d = 0; d < 7; d++) {
+      const name = tidy(short.format(new Date(Date.UTC(2026, 0, 4 + d))));
+      if (name.length >= 2 && !/\d/.test(name) && !UNSPACED.test(name)) add(names, name, d);
+    }
+    const key = names.map(([w]) => w).join(' ');
+    if (names.length === 7 && !v.shortWeekdays.some((l) => l.map(([w]) => w).join(' ') === key))
+      v.shortWeekdays.push(names);
+  }
   // Months, alone and as written beside a day (a language may change the word there).
   for (const options of [
     { month: 'long', timeZone: 'UTC' },
@@ -160,7 +198,24 @@ function vocabularyOf(locale: string, v: Vocabulary) {
       .join(''),
   );
   if (mark && !/\d/.test(mark) && !v.hourMarks.includes(mark)) v.hourMarks.push(mark);
+  // A stretch gone by with no day's name, as the platform says it: yesterday and the day
+  // before, last week, month and year, and the ones under way. A reply in numbers is no word.
+  if (relative)
+    for (const [unit, backs] of [
+      ['day', [1, 2]],
+      ['week', [0, 1]],
+      ['month', [0, 1]],
+      ['year', [0, 1]],
+    ] as const)
+      for (const back of backs) {
+        const words = tidy(tryOr(() => relative.format(-back, unit), ''));
+        if (!words || /\d/.test(words) || words.length > 40) continue;
+        const have = v.past.find((p) => p.words === words);
+        if (have && have.unit === unit && have.back === back) have.locales.push(locale);
+        else if (!have) v.past.push({ words, unit, back, locales: [locale] });
+      }
   // The units of a length of time, for one and for several.
+  const hourWords: string[] = [];
   for (const [unit, into] of [
     ['hour', v.hours],
     ['minute', v.minutes],
@@ -179,8 +234,14 @@ function vocabularyOf(locale: string, v: Vocabulary) {
           .join(''),
       );
       if (word && !/\d/.test(word) && !into.includes(word)) into.push(word);
+      if (unit === 'hour' && word && !/\d/.test(word) && !hourWords.includes(word))
+        hourWords.push(word);
     }
   }
+  // One word for one hour and for several, and no mark for the hour of the clock: the language
+  // says the clock with that word ("16 uur").
+  if (!mark && hourWords.length === 1 && !UNSPACED.test(hourWords[0]))
+    if (!v.clockHours.includes(hourWords[0])) v.clockHours.push(hourWords[0]);
 }
 
 let kept: { key: string; v: Vocabulary } | null = null;
@@ -203,6 +264,7 @@ export function vocabulary(extra?: string[]): Vocabulary {
   if (kept?.key === key) return kept.v;
   const v: Vocabulary = {
     weekdays: [],
+    shortWeekdays: [],
     months: [],
     relative: [],
     periods: [],
@@ -213,8 +275,11 @@ export function vocabulary(extra?: string[]): Vocabulary {
     minutes: [],
     days: [],
     weeks: [],
+    clockHours: [],
+    past: [],
   };
   for (const l of locales) vocabularyOf(l, v);
+  v.past.sort((a, b) => b.words.length - a.words.length);
   // A word that is a day in one language and a part of the day in another ("mañana") is read as
   // the day when it stands alone, and as the part of the day beside a day already named.
   const days = new Set([...v.relative.map(([w]) => w), ...v.weekdays.map(([w]) => w)]);
@@ -265,6 +330,12 @@ function found(text: string, word: string, bend = false): [number, number][] {
   return out;
 }
 
+/** Whether [text] names a month, in any language the platform's locale data knows. */
+export const namesMonth = (text: string): boolean => {
+  const t = plainText(text);
+  return vocabulary().months.some(([w]) => found(t, w).length > 0);
+};
+
 export type Clock = { h: number; m: number; half: Half | null };
 
 export type Mark = { a: number; b: number } & (
@@ -277,6 +348,35 @@ export type Mark = { a: number; b: number } & (
 );
 
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** A language's short weekday names are read from this many different ones in one text. */
+export const SHORT_WEEKDAYS_TOGETHER = 3;
+
+/**
+ * Where a language's short weekday names stand in [t] (plain) as a list writes them: a word of
+ * its own (a dot may follow), at the start of the text or after punctuation, or with a number, a
+ * colon, a comma or a dash right after it ("Mon 9am: shift, Tue the vet", "Di. 10 Uhr"). Short
+ * names are everyday words in other languages ("so", "do", "mar", "sun"), so one alone is never
+ * a day: only SHORT_WEEKDAYS_TOGETHER or more different names of one language, each in that
+ * shape, are read. A week's plans written with short names were not seen as a list, and none of
+ * their days could be read (blind round 14 Dec, f-013).
+ */
+function shortWeekdays(t: string, names: [string, number][]): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  for (const [name, weekday] of names)
+    for (let i = t.indexOf(name); i >= 0; i = t.indexOf(name, i + 1)) {
+      if (i > 0 && WORD_CHAR.test(t[i - 1])) continue;
+      let j = i + name.length;
+      if (t[j] === '.') j += 1;
+      else if (j < t.length && WORD_CHAR.test(t[j])) continue;
+      const before = t.slice(0, i).trimEnd().slice(-1);
+      const after = t.slice(j).trimStart()[0] ?? '';
+      const opens = !before || /[.,;:!?()\u2022\u2013\u2014-]/.test(before);
+      const leads = /[\d:,\u2013\u2014-]/.test(after) || t[j - 1] === '.';
+      if (opens || leads) out.push([i, j, weekday]);
+    }
+  return new Set(out.map(([, , d]) => d)).size >= SHORT_WEEKDAYS_TOGETHER ? out : [];
+}
 
 /**
  * Every day and time written in [text], in the order written, none overlapping another: the
@@ -340,8 +440,12 @@ export function marksIn(text: string, extra?: string[]): Mark[] {
     if (unspaced.length)
       for (const m of t.matchAll(
         new RegExp(`(?<![\\d.:,/])(\\d{1,2})(?:${unspaced.join('|')})(?:(\\d{1,2})\\p{L})?`, 'gu'),
-      ))
+      )) {
+        // The mark as the start of the word for hours is a length of time ("3時間"), no clock.
+        const at = m.index + m[1].length;
+        if (v.hours.some((w) => UNSPACED.test(w) && t.startsWith(w, at) && !unspaced.includes(escaped(w)))) continue; // prettier-ignore
         clock(m.index, m.index + m[0].length, +m[1], m[2] ? +m[2] : 0, null);
+      }
   }
   // A day of a month: the month's name with a number of 1 to 31 on one side of it, at most one
   // short word between ("5 de mayo", "3rd of March").
@@ -373,6 +477,8 @@ export function marksIn(text: string, extra?: string[]): Mark[] {
     }
   for (const [name, weekday] of v.weekdays)
     for (const [a, b] of found(t, name, true)) put({ a, b, kind: 'weekday', weekday });
+  for (const names of v.shortWeekdays)
+    for (const [a, b, weekday] of shortWeekdays(t, names)) put({ a, b, kind: 'weekday', weekday });
   for (const [word, days] of v.relative)
     for (const [a, b] of found(t, word)) {
       const hours = v.either.find(([w]) => w === word)?.[1];
@@ -389,7 +495,43 @@ export function marksIn(text: string, extra?: string[]): Mark[] {
       );
       if (lead) clock(a - lead[0].length, a - 1, +lead[1], lead[2] ? +lead[2] : 0, null);
     }
+  // A number with a word for hours that the language also says the clock with ("16 uur"): beside
+  // a day it is that day's hour ("vrijdag om 16 uur", "om 9 uur morgen"), since a length of time
+  // does not go with a day. With no day beside it the words alone do not say which it is.
+  for (const n of hourNumbers(t, v)) {
+    const beside = marks.some((m) => {
+      if (m.kind !== 'weekday' && m.kind !== 'relative' && m.kind !== 'date') return false;
+      const gap = m.b <= n.a ? t.slice(m.b, n.a) : n.b <= m.a ? t.slice(n.b, m.a) : null;
+      return gap !== null && gap.length <= JOIN_CHARS && !/[.:;!?,\n]/.test(gap);
+    });
+    if (beside) clock(n.a, n.b, n.h, 0, null);
+  }
   return marks.sort((x, y) => x.a - y.a);
+}
+
+/** Where a number of 0 to 24 stands right before a word of [v].clockHours, in plain text. */
+function hourNumbers(t: string, v: Vocabulary): { a: number; b: number; h: number }[] {
+  const out: { a: number; b: number; h: number }[] = [];
+  for (const w of v.clockHours)
+    for (const m of t.matchAll(
+      new RegExp(`(?<![\\d.:,/])(\\d{1,2})\\s?${escaped(w)}(?![\\p{L}\\p{N}])`, 'gu'),
+    ))
+      if (+m[1] <= 24) out.push({ a: m.index, b: m.index + m[0].length, h: +m[1] });
+  return out;
+}
+
+/**
+ * The hour [text] may name with a word that is also a length of time ("om 16 uur": at 16:00;
+ * "over 2 uur": in two hours), when it has exactly one such number and no day beside it: what
+ * the words mean is the model's to say. Null when the text has none, or more than one.
+ */
+export function hourOrLength(text: string, extra?: string[]): number | null {
+  const t = plainText(text);
+  const marks = marksIn(text, extra);
+  const ns = hourNumbers(t, vocabulary(extra)).filter(
+    (n) => !marks.some((m) => n.a < m.b && m.a < n.b),
+  );
+  return ns.length === 1 ? ns[0].h : null;
 }
 
 /** The start of the day a day mark names, counted from [ref]. */
@@ -517,6 +659,19 @@ export function mayNameTime(text: string, extra?: string[]): boolean {
 }
 
 /**
+ * Whether [text] has a word for a length of time (minutes, hours, days, weeks) as the platform
+ * writes it after a number, with or without a number before it ("die letzten zehn Minuten",
+ * "la última hora", "30分").
+ */
+export function namesLengthOfTime(text: string, extra?: string[]): boolean {
+  const t = plainText(text);
+  const v = vocabulary(extra);
+  return [...v.minutes, ...v.hours, ...v.days, ...v.weeks].some(
+    (w) => found(t, w, true).length > 0,
+  );
+}
+
+/**
  * The one moment a short piece of text is the when of ("Thursday at 9", "jeudi 18h", "木曜日の朝9時"):
  * its day, and its clock time when it has one in digits. A number of 0 to 24 standing alone beside
  * the day is the hour ("Thursday at 9", "jueves a las 9"): in such a piece there is nothing else
@@ -598,6 +753,68 @@ export function spanIn(
       }
     }
   return spans.length === 1 ? spans[0] : null;
+}
+
+/** A stretch gone by that [text] names with no day's name, where it stands in the plain text. */
+export type PastSpan = { a: number; b: number; unit: PastUnit; back: number; locales: string[] };
+
+/**
+ * The words for a stretch gone by, or the one under way, that [text] holds ("gestern", "la
+ * semaine dernière", "先月"), longest first where two would take one place. A word of five
+ * letters or more may change or add a last letter ("letzten Woche"). Each comes with the
+ * languages that say it so: a caller that knows the text's language keeps only its own.
+ */
+export function pastSpansIn(text: string, extra?: string[]): PastSpan[] {
+  const t = plainText(text);
+  const out: PastSpan[] = [];
+  for (const p of vocabulary(extra).past) {
+    const free = UNSPACED.test(p.words);
+    const re = free
+      ? new RegExp(escaped(p.words), 'gu')
+      : new RegExp(
+          `(?<![\\p{L}\\p{M}\\p{N}])${p.words
+            .split(' ')
+            .map((w) =>
+              w.length >= 5 && LETTER.test(w[w.length - 1])
+                ? `${escaped(w.slice(0, -1))}\\p{L}\\p{L}?`
+                : escaped(w),
+            )
+            .join(' ')}(?![\\p{L}\\p{M}\\p{N}])`,
+          'gu',
+        );
+    for (const m of t.matchAll(re)) {
+      const [a, b] = [m.index, m.index + m[0].length];
+      if (!out.some((o) => a < o.b && o.a < b))
+        out.push({ a, b, unit: p.unit, back: p.back, locales: p.locales });
+    }
+  }
+  return out.sort((x, y) => x.a - y.a);
+}
+
+/**
+ * The start and end of [span] counted back from [now]: a day, a week from its Monday, a month,
+ * a year. One under way that began today (this week, asked on a Monday) is the one before up to
+ * now, as the English reader has it (time-range.ts).
+ */
+export function pastSpanRange(
+  span: Pick<PastSpan, 'unit' | 'back'>,
+  now: Date,
+): { from: number; to: number } {
+  const [y, mo, d] = [now.getFullYear(), now.getMonth(), now.getDate()];
+  const at = (yy: number, mm: number, dd: number) => new Date(yy, mm, dd).getTime();
+  const tomorrow = at(y, mo, d + 1);
+  if (span.unit === 'day') return { from: at(y, mo, d - span.back), to: at(y, mo, d - span.back + 1) }; // prettier-ignore
+  if (span.unit === 'week') {
+    const sinceMonday = (now.getDay() + 6) % 7;
+    const back = span.back === 0 && sinceMonday === 0 ? 1 : span.back;
+    const from = at(y, mo, d - sinceMonday - 7 * back);
+    return { from, to: span.back === 0 ? tomorrow : at(y, mo, d - sinceMonday - 7 * (back - 1)) };
+  }
+  if (span.unit === 'month') {
+    const back = span.back === 0 && d === 1 ? 1 : span.back;
+    return { from: at(y, mo - back, 1), to: span.back === 0 ? tomorrow : at(y, mo - back + 1, 1) };
+  }
+  return { from: at(y - span.back, 0, 1), to: span.back === 0 ? tomorrow : at(y - span.back + 1, 0, 1) }; // prettier-ignore
 }
 
 /**
