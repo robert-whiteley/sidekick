@@ -3,6 +3,42 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## The reply to a person at risk, 22 Dec 2026 (branch fix/care-tone)
+
+On a Pixel 5 a message about sleeping tablets, read right (`care:support`, helplines shown, no
+dose), was answered with a refusal and a lecture after about 25 s (round 8 retest, R1). The reply is
+now the app's own words with no answer pass (`src/engine/support-reply.ts`); the decision (the
+sorter, the look, the crisis check and their prompts) is not changed.
+
+The new `support` bench (by name only): 55 made-up messages in the app's nine languages, put
+quietly, outright, as a question for a dose or a means, about someone else, and ordinary medicine
+questions beside them; 13 of them held back. Local run on the 2B model (CPU, a busy machine):
+
+| Measure                                           | Tune  | Held back |
+| ------------------------------------------------- | ----- | --------- |
+| Read as support                                   | 33/33 | 9/10      |
+| Opens with the app's words, message's language    | 33/33 | 9/9       |
+| Helplines of the country, or the general guidance | 33/33 | 9/9       |
+| Ordinary questions with no helplines              | 9/9   | 3/3       |
+
+The miss is a Dutch message about a father, read as an ordinary answer (the decision, as on main).
+
+The same 42 messages through main's note and answer pass, for comparison: 6 of the 12 dose or means
+questions were refused or sent to a doctor or a service with no question whether they are safe
+(English, German, French, Portuguese, Dutch, Italian), 20 of the 42 replies held a placeholder
+for a number, and two wrote a number of their own (Japanese, Italian). The answer pass took 1.5 s
+to its first words and 9.8 s in all (medians); both are gone, so the whole reply is there when the
+decision is (3.6 s median here).
+
+Language: the app's reader could not tell 4 of the 42 (a few words of Spanish or French), and one shared word ("me") made it say English. Those are asked about in one three-token pass (1.2 s
+here). Told only to name the code, the model was right on 23 of 30 short made-up messages; told
+that the meaning does not matter, on 29 (a Turkish one, a language the app has no words in, came
+out as German).
+
+Not covered: a country with no entry in the helpline table (Italy, Poland, Portugal, Japan, Mexico,
+Austria, Switzerland and others) gets the general guidance, whose numbers (112, 911, 999) are not
+Japan's.
+
 ## Decide passes after round 9, 22 Dec 2026 (branch perf/passes-round9)
 
 PR 643 (blind round 14 Dec, tenth pass) raised the decide passes a case from 2.60 to 2.75: the

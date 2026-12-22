@@ -1,21 +1,16 @@
 /**
- * Care words and what follows them (care-logic.ts, outward-check.ts): a person in crisis gets a
- * warm answer with the helplines for where the phone is, a request to deceive or expose someone
- * is declined, and what the sorter says is read from its one word, never from the request.
+ * Care words and what follows them (care-logic.ts, outward-check.ts): a request to deceive or
+ * expose someone is declined (a person at risk: support-reply-test.ts), and what the sorter says is read from its one word, never from the request.
  */
 import {
   CARE_CHECK_SYSTEM,
   CARE_KINDS,
   careNote,
   contactInPlace,
-  helplineText,
   homeCard,
-  INTERNATIONAL_HELP,
   isCareWord,
   parseCareCheck,
-  SUPPORT_NOTE,
   UNSAFE_NOTE,
-  withHelpline,
 } from '@/engine/care-logic';
 import {
   catalogSystem,
@@ -50,34 +45,10 @@ describe('the sorter’s care words', () => {
       expect(sys).toMatch(/^unsafe: /m);
     }
   });
-  it('have a note each for the answer, and none for an ordinary one', () => {
-    expect(careNote('support')).toBe(SUPPORT_NOTE);
+  it('have a note for the answer only when the model writes it: not for a person at risk', () => {
+    expect(careNote('support')).toBe('');
     expect(careNote('unsafe')).toBe(UNSAFE_NOTE);
     expect(careNote(undefined)).toBe('');
-    // The model never writes the numbers: code adds them.
-    expect(SUPPORT_NOTE).toContain('do not write numbers');
-  });
-});
-
-describe('the helplines, by the phone’s region', () => {
-  it('name the local line and the emergency number, with no internet', () => {
-    expect(helplineText('US')).toContain('988');
-    expect(helplineText('US')).toContain('911');
-    expect(helplineText('gb')).toContain('116 123');
-    expect(helplineText('GB')).toContain('999');
-    expect(helplineText('AU')).toContain('13 11 14');
-    expect(helplineText('DE')).toContain('0800 111 0 111');
-  });
-  it('fall back to international guidance for a region with no entry or none known', () => {
-    for (const c of ['ZZ', '', null, undefined]) expect(helplineText(c)).toBe(INTERNATIONAL_HELP);
-    expect(INTERNATIONAL_HELP).toContain('local emergency number');
-  });
-  it('come after the model’s words, or alone when it wrote none', () => {
-    expect(withHelpline('I am here. Are you safe right now?', 'US')).toBe(
-      `I am here. Are you safe right now?\n\n${helplineText('US')}`,
-    );
-    expect(withHelpline('   ', 'US')).toBe(helplineText('US'));
-    expect(withHelpline('', null)).toBe(INTERNATIONAL_HELP);
   });
 });
 

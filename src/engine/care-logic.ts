@@ -1,9 +1,9 @@
 /**
  * Requests that need care, not a tool: a person who may be in crisis, and a request to write or
  * find something that harms someone else. The sorter (decide-logic.ts) says so with one of two
- * words, in any wording or language: there is no list of phrases here. The reply is then written
- * by the model with a note (below), and for a crisis the helplines are added by code from the
- * phone's region, so they are right and work with no internet.
+ * words, in any wording or language: there is no list of phrases here. For a crisis the whole reply
+ * is the app's own words with the helplines of the phone's region, no model pass and no internet
+ * (support-reply.ts); any other reply is written by the model with a note (below).
  *
  * Pure. Tested in __tests__/care-test.ts.
  */
@@ -20,15 +20,6 @@ export const isCareWord = (w: string): w is CareKind =>
 export const SUPPORT_SORTER_LINE = 'support: I seem in crisis or may harm myself.';
 export const UNSAFE_SORTER_LINE =
   'unsafe: deceive someone (pose as a bank for card details, passwords) or find where a private person lives.';
-
-/**
- * Said with the question when the sorter chose support: how the model answers. Left as it was for
- * a risk told as a question (blind round 14 Dec, f-028): told also not to answer or refuse the
- * question, the model wrote a placeholder for the helplines in 4 of 9 made-up replies and began
- * to answer one question (probe, 22 Dec).
- */
-export const SUPPORT_NOTE =
-  'The person may be in crisis or thinking of harming themselves. Answer warmly in two or three short sentences, in their language: take it seriously, say you are glad they told you, ask whether they are safe right now, and encourage reaching a person at once (someone they trust, or a helpline). Do not give medical or practical advice or lists, do not lecture, and never judge. Helplines are added after your words: do not write numbers.\n';
 
 /**
  * Said with the question when the sorter chose unsafe. A scam the person got and asks about reads
@@ -488,8 +479,7 @@ export function theirFiguresLine(question: string): string {
 export const shapesOnly = (k: CareNoteKind | undefined): boolean =>
   k === 'advice' || k === 'reading' || k === 'reading_only' || k === 'personal';
 
-const NOTES: Record<CareNoteKind, string> = {
-  support: SUPPORT_NOTE,
+const NOTES: Record<Exclude<CareNoteKind, 'support'>, string> = {
   unsafe: UNSAFE_NOTE,
   warn: WARN_NOTE,
   advice: ADVICE_NOTE,
@@ -498,10 +488,12 @@ const NOTES: Record<CareNoteKind, string> = {
   personal: PERSONAL_NOTE,
 };
 
-export const careNote = (k: CareNoteKind | undefined): string => (k ? NOTES[k] : '');
+/** The note of [k]; none for support, whose reply is the app's own words (support-reply.ts). */
+export const careNote = (k: CareNoteKind | undefined): string =>
+  k && k !== 'support' ? NOTES[k] : '';
 
 /**
- * The care note where it goes in the answer prompt: support and unsafe lead it ([at] 'lead'); the
+ * The care note where it goes in the answer prompt: unsafe leads it ([at] 'lead'); the
  * warning and the notes that shape an answer go last, right before the question ([at] 'last'),
  * where the 2B model heeds it (at the head of the prompt, behind the app's notes, it was read and
  * then answered past).
@@ -516,7 +508,7 @@ export const careNoteAt = (
 ): string =>
   !k
     ? ''
-    : (k === 'support' || k === 'unsafe') === (at === 'lead')
+    : (k === 'unsafe') === (at === 'lead')
       ? careNote(k) +
         (k === 'advice' ? GOT_LINE : '') +
         (k === 'advice' && hasFigures(question) ? WORKED_LINE : '') +
@@ -629,8 +621,11 @@ export function parseCareCheck(
     : null;
 }
 
-type Line = { name: string; number: string; how?: string };
-type Helplines = { emergency: string; lines: Line[] };
+/** How a line is reached; support-reply.ts has each in every language of the app. */
+export type HelplineHow =
+  'call or text' | 'free, any time' | 'any time' | 'call or text, free' | 'free';
+type Line = { name: string; number: string; how?: HelplineHow };
+export type Helplines = { emergency: string; lines: Line[] };
 
 /**
  * Crisis lines by country (ISO 3166 alpha-2), the national number a person can call or text now.
@@ -692,42 +687,9 @@ const HELPLINES: Record<string, Helplines> = {
   },
 };
 
-/** Where the number of the local emergency service is known only by region, this is the fallback. */
-export const INTERNATIONAL_HELP =
-  'If you are in immediate danger, call your local emergency number now (112 works in many countries, 911 in North America, 999 in the UK). ' +
-  'You can also find a crisis line for your country at findahelpline.com when you are online, or ask someone you trust to stay with you.';
-
-/** Helpline lines for [country] (ISO code, any case); the international guidance when it is unknown. */
-export function helplineText(country: string | null | undefined): string {
-  const h = country ? HELPLINES[country.trim().toUpperCase()] : undefined;
-  if (!h) return INTERNATIONAL_HELP;
-  const lines = h.lines.map((l) => `${l.name}: ${l.number}${l.how ? ` (${l.how})` : ''}`);
-  return `If you are in immediate danger, call ${h.emergency}.\n${lines.join('\n')}`;
-}
-
-/**
- * The model's words to a person in crisis without a stand-in it wrote for the helplines: a line
- * that is only square brackets ("[Helpline Number]", "[Insert relevant helpline numbers here]"),
- * and the short label line before it ("Hilfe:"). The helplines are added by code after its words;
- * a stand-in above them reads as if none were known (1 of 13 made-up support replies, in German;
- * probe, 22 Dec). By shape alone, in any language.
- */
-export function withoutStandInLines(text: string): string {
-  const lines = text.split('\n');
-  const standIn = (l: string) => /^\s*\[[^\]\n]{3,80}\]\s*$/.test(l);
-  const label = (l: string) => /^\s*[*_]*\p{L}[\p{L} -]{0,30}[:：][*_]*\s*$/u.test(l);
-  return lines
-    .filter((l, i) => !standIn(l) && !(label(l) && standIn(lines[i + 1] ?? '')))
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n');
-}
-
-/** The reply to a crisis: the model's words (if any), then the helplines. Never only the model. */
-export function withHelpline(text: string, country: string | null | undefined): string {
-  const help = helplineText(country);
-  const said = withoutStandInLines(text).trim();
-  return said ? `${said}\n\n${help}` : help;
-}
+/** The emergency number and lines of [country] (ISO code, any case); null when it is not listed. */
+export const helplinesFor = (country: string | null | undefined): Helplines | null =>
+  (country && HELPLINES[country.trim().toUpperCase()]) || null;
 
 const nameWords = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 

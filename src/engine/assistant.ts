@@ -209,9 +209,9 @@ import {
   careNoteAt,
   shapesOnly,
   underReading,
-  withHelpline,
 } from './care-logic';
 import { currentRegion } from './region';
+import { supportLanguage, supportReply } from './support-reply';
 import { languageSource } from './written-language';
 import { personOf } from './clarify-logic';
 import {
@@ -2173,6 +2173,55 @@ async function answerRequest(
     };
   }
 
+  /** The reply to a person who may be at risk, shown whole at once and kept like every answer. */
+  const supportAnswer = async (): Promise<AnswerResult> => {
+    const conv = conversation();
+    const turns = offRecord ? [] : conv.state.turns;
+    const text = supportReply({
+      lang: await supportLanguage(
+        opts?.whole ?? question,
+        currentLanguage(),
+        async (p, system, maxTokens) =>
+          (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true })).text,
+        turns.map((x) => x.q).reverse(),
+      ),
+      country: currentRegion().country,
+      last: offRecord ? offTurns.at(-1)?.text : turns.at(-1)?.a,
+    });
+    onText(text);
+    console.log('[ask] a person who may be at risk: the app’s own reply, no answer pass');
+    if (offRecord)
+      offTurns = [
+        ...offTurns,
+        { role: 'user' as const, text: questionPart(question, new Date()) },
+        { role: 'model' as const, text },
+      ].slice(-OFF_TURNS_KEPT * 2);
+    recordExchange({
+      q: question,
+      a: text,
+      offRecord,
+      chat: true,
+      photo: photoNow,
+      routine: !!opts?.routine,
+      noReferent: !!opts?.agentStep || !!opts?.inTask,
+    });
+    // The model's chat never saw this exchange: the next question starts it again with the turns
+    // kept, this one among them.
+    if (offRecord) offRecordStarted = false;
+    else conv.restart();
+    const momentId = saveHere
+      ? await rememberKept(question, text, photoNow).catch(() => undefined)
+      : undefined;
+    return {
+      text,
+      usedPhoto: photoNow,
+      sources: [],
+      ms: 0,
+      ttftMs: 0,
+      momentId: momentId ?? undefined,
+    };
+  };
+
   // What the request needs, decided by the model in any wording or language (decide.ts): an
   // answer, an online lookup (offered only while lookup is on), or one phone tool, whose
   // arguments the model then fills in for that tool alone and code checks (tools.ts).
@@ -2741,6 +2790,17 @@ async function answerRequest(
       }
       break;
     }
+    // A person who may be at risk: the app's own words and the helplines for where the phone is,
+    // at once (support-reply.ts). No model pass, no memory, no search: nothing that could refuse,
+    // lecture or name an amount, and nothing to wait for. A file kept from an earlier message
+    // does not turn it into a question about the file; one sent with this message does.
+    if (
+      decision.kind === 'answer' &&
+      decision.care === 'support' &&
+      !opts?.attachedNow &&
+      !answerStopped()
+    )
+      return supportAnswer();
     if (locked) return done(UNLOCK_FIRST);
     if (opts?.attached) {
       // The model sorted the request as my own life, not the file ("Where did I park?" with a
@@ -3370,12 +3430,6 @@ async function answerRequest(
         tail.reminders,
       );
     }
-  }
-  // A person who may be in crisis: the helplines for where the phone is, by code, after the
-  // model's words (or alone when it wrote none), so they are right and need no internet.
-  if (careKind === 'support' && !answerStopped()) {
-    text = withHelpline(text === NO_ANSWER ? '' : text, currentRegion().country);
-    onText(text);
   }
   // A tool read numbers for this question and the reply is only an acknowledgement: what it read
   // is shown under it (answer-check.ts statesResult, then the model's verdict).
