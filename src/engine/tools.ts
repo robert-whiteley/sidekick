@@ -101,6 +101,7 @@ import { parkedUnknownRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseRepeat } from '@/memory/repeat-logic';
+import { REPEAT_END_SYSTEM } from './repeat-end-logic';
 import {
   namesSeveralDays,
   parseReminderRequest,
@@ -305,6 +306,7 @@ const defaultAsk = async (
         (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) ||
         system === OUTWARD_SYSTEM ||
         system === THINGS_SYSTEM ||
+        system === REPEAT_END_SYSTEM ||
         system === RECEIVED_SYSTEM,
     })
   ).text;

@@ -17,6 +17,7 @@
  * __tests__/approval-test.ts.
  */
 
+import { parseRepeat } from '@/memory/repeat-logic';
 import { withAlarmHalf } from './clock-half-logic';
 import { SNOOZE_DEFAULT_MIN, spanWords } from './missed-logic';
 import { Platform } from 'react-native';
@@ -471,6 +472,13 @@ function shownValue(
     const r = parseReminderRequest(reminderRequest(repeatOn.what, v, repeatOn.repeat), now);
     if (r?.repeat && r.dueAt != null)
       return `${raw} (${repeatWords(r.repeat)}, first ${formatDue({ dueAt: r.dueAt, allDay: false }, now)})`;
+  }
+  // A rule said in the time words themselves (a routine's when): its first time under that rule,
+  // never the next such hour ("on the fifteenth of each month at noon" was shown as tomorrow).
+  if (parseRepeat(v)) {
+    const r = parseReminderRequest(`remind me to x ${v}`, now);
+    if (r?.repeat && r.dueAt != null)
+      return `${raw} (first ${formatDue({ dueAt: r.dueAt, allDay: false }, now)})`;
   }
   const at = parseWhen(v, now);
   if (!at) return raw;

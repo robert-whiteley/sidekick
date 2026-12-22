@@ -390,6 +390,58 @@ export function parseRoutineKind(text: string): string | null {
 }
 
 /**
+ * What a request sorted to `reminder` sets up, asked after that pick when something is asked to be
+ * done (REMINDER_KIND_SYSTEM), as the routine's pass above and in place of the pick check, so it
+ * takes no pass more. "On the 1st of every month at 9am tell me my budget" was kept as a reminder,
+ * which only rings (Pixel 5, 22 Dec); and the pick check, told that a reminder cannot switch a
+ * setting "until a time", read reminders with an end ("... every day at 3pm until June") as not
+ * asked for, and answered them in words. A: the reminder stands, with no check after it. D or an
+ * unclear letter: the usual check judges the pick.
+ */
+const REMINDER_KINDS: [string, string | null, string][] = [
+  [
+    'A',
+    'reminder',
+    'the person wants to be reminded of something they do themselves, once or again and again, also with a last day; or a to-do kept',
+  ],
+  [
+    'B',
+    'routine',
+    'the assistant itself is to tell, read out, look up or do something for them, later or again and again',
+  ],
+  ['C', 'phone_setting', 'a setting of the phone (sound, network, screen) switched until a time'],
+  ['D', null, 'something else, also asking what is already set or when'],
+];
+
+const reminderCase = (request: string) => `Request: "${request}"\n${ROUTINE_QUESTION}`;
+
+export const REMINDER_KIND_SYSTEM =
+  'You read one request to a phone assistant that names a time or a task.\n' +
+  REMINDER_KINDS.map(([letter, , words]) => `${letter}: ${words}`).join('\n') +
+  '\n\n' +
+  [
+    ['Remind me to feed the cat every evening at 6', 'A'],
+    ['Each Tuesday at 8 read me the headlines', 'B'],
+    ['Remind me to back up my laptop every week until the end of term', 'A'],
+    ['Jeden Morgen um 7 sag mir, wie das Wetter wird', 'B'],
+    ['Keep the phone on vibrate until four', 'C'],
+    ['When does my next reminder go off?', 'D'],
+    ['Recuérdame comprar leche mañana', 'A'],
+    ['On the 5th of each month at 10 tell me how much I walked', 'B'],
+  ]
+    .map(([q, x]) => `${reminderCase(q)}\n${x}`)
+    .join('\n\n');
+
+export const reminderKindPrompt = (request: string) =>
+  reminderCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
+
+/** The reminder pass's letter as the tool that does that; null for D or no clear letter. */
+export function parseReminderKind(text: string): string | null {
+  const m = /^\W*([A-D])\b/.exec(text.trim());
+  return REMINDER_KINDS.find(([letter]) => letter === m?.[1])?.[1] ?? null;
+}
+
+/**
  * The check on the sorter's pick (blind round 14 Dec, f-005 and f-006): a message that only
  * describes a problem or asks for advice was sorted to a tool it never asked for (an unasked
  * reminder, a place lookup, directions). A tool or a lookup runs only when the message asks the

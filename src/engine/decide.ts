@@ -48,6 +48,9 @@ import {
   draftReplyPrompt,
   parseDraftReply,
   parseRoutineKind,
+  REMINDER_KIND_SYSTEM,
+  reminderKindPrompt,
+  parseReminderKind,
   ROUTINE_SYSTEM,
   routinePrompt,
   keptTools,
@@ -138,6 +141,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   CRISIS_SYSTEM,
   TROUBLE_SYSTEM,
   ROUTINE_SYSTEM,
+  REMINDER_KIND_SYSTEM,
   KEPT_SYSTEM,
   NEED_SYSTEM,
   DECEIT_SYSTEM,
@@ -250,6 +254,24 @@ export async function routineKind(question: string, ask: SideAsk = direct): Prom
     diskSystem: true,
   });
   return parseRoutineKind(text);
+}
+
+/**
+ * What a request sorted to `reminder` asks for (REMINDER_KIND_SYSTEM): 'reminder', the tool that
+ * does it instead, or null (the pick check then judges it).
+ */
+export async function reminderKind(
+  question: string,
+  ask: SideAsk = direct,
+): Promise<string | null> {
+  const { text } = await ask(reminderKindPrompt(question), {
+    system: REMINDER_KIND_SYSTEM,
+    pass: 'delete',
+    maxTokens: 3,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseReminderKind(text);
 }
 
 /**
@@ -1302,8 +1324,18 @@ export async function decideRequest(
       r.decision = { kind: 'answer', care: told };
       r.reply = `${r.reply} > told: ${told}`;
       settled = true;
-    } else if ((await toldOnce()) === false && !cannotLine(r.decision)) {
-      toldAsks = true;
+    } else if ((await toldOnce()) === false) {
+      if (r.decision.kind === 'do' && r.decision.tool === 'reminder') {
+        // Something is asked to be done: whose doing it is, the person's or the assistant's.
+        const tool = await reminderKind(question, side).catch(() => null);
+        if (tool && now.some((t) => t.name === tool)) {
+          if (tool !== 'reminder') {
+            r.decision = { kind: 'do', tool };
+            r.reply = `${r.reply} > ${tool}`;
+          }
+          toldAsks = true;
+        }
+      } else if (!cannotLine(r.decision)) toldAsks = true;
     }
   }
   // A tool or a lookup runs only when the message asks the phone for it: a problem told, or advice

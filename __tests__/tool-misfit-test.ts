@@ -32,6 +32,8 @@ jest.mock('@/engine/llm', () => ({
     if (system.startsWith('You read one message')) return mockLooked(...a);
     // The narrow question whether anything is asked to be done (care-logic.ts TOLD_SYSTEM).
     if (system.startsWith('You tell whether')) return Promise.resolve({ text: 'A' });
+    // Whose doing a timed request is (REMINDER_KIND_SYSTEM): something else, so the check judges.
+    if (system.startsWith('You read one request')) return Promise.resolve({ text: 'D' });
     return mockSorter(...a);
   },
   sidePromptCold: () => false,

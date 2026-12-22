@@ -50,6 +50,7 @@ import {
   withoutClock,
 } from './clock-half-logic';
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
+import { settledEnd } from './repeat-end-logic';
 import { settledSetting } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
@@ -481,6 +482,9 @@ export async function fillCall(
       reply: r.reply,
       args: await settledNotifications(question, r.args, ask, ctx.notifying, ctx.onScope),
     };
+  // A repeat with words of the request left out: whether they say when it stops (repeat-end-logic).
+  if (r.args && !r.error && !r.none && !r.asksCan)
+    r = { reply: r.reply, args: await settledEnd(tool, question, r.args, ask) };
   const again = retry ? { retry } : {};
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);

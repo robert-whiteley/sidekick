@@ -36,9 +36,9 @@ Rows (Android, Pixel 5 unless said; type or say each, with spoken answers on for
    ending today), wait past midnight, and read logcat (`[routines]` lines): Pass: no alarm for it the
    next day and it does not run; the list still shows it with its end.
 4. **[DEVICE: Pixel 5]** Say "Remind me to pay rent on the 1st of every month at 9am until June". Pass:
-   the reply says "… on day 1 of every month at 09:00 until Tue 1 Jun 2027" (the first time is 1 Jan,
+   the reply says "… on day 1 of every month at 09:00 until Wed 30 Jun 2027" (the first time is 1 Jan,
    not 1 June); the reminder card's `until:` line shows the day; the to-dos list shows the repeat and
-   the end.
+   the end. A month alone counts to its last day, so June's rent is still in: the last alert is 1 June.
 5. **[DEVICE: Pixel 5]** Say "Remind me to take my pills every day at 8am until next Friday", then run
    `adb shell dumpsys alarm | grep -c sidekick` before and after (or open Settings → Apps → Sidekick →
    Notifications). Pass: one dated alert per day up to Friday and none after; after Friday's alert the

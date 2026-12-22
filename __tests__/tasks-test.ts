@@ -397,6 +397,31 @@ describe('running tasks', () => {
     expect(tasks().every((x) => x.state === 'done')).toBe(true);
   });
 
+  // Pixel 5, 22 Dec: a routine's card in the chat was headed with an earlier task's name.
+  it("a step waiting for a tap on its card leaves the chat's cards without its name", async () => {
+    let tapped = () => {};
+    let cards = 0;
+    let named = '';
+    const host = makeHost({
+      runStep: async (s) => {
+        named = taskTagged('Allow?');
+        cards++;
+        await new Promise<void>((r) => (tapped = r));
+        return { result: { text: s.tool, items: [] } };
+      },
+      next: async () => null,
+    });
+    setTaskHost({ ...host, approvals: () => cards, waitingOnTap: () => true });
+    await startTask({ request: 'a', plan: [step('x')] });
+    await new Promise((r) => setTimeout(r, 700));
+    expect(named).toMatch(/: Allow\?$/);
+    expect(taskContext()).toBeNull();
+    expect(taskTagged('Set up this routine?')).toBe('Set up this routine?');
+    tapped();
+    await drained();
+    expect(tasks()[0].state).toBe('done');
+  });
+
   it('waits for a chat answer between steps and goes on after it', async () => {
     setPreempt(false);
     const order: string[] = [];

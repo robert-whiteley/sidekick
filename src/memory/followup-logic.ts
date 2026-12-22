@@ -819,6 +819,9 @@ export function parseReminderRequest(
     const day = /(sunday|monday|tuesday|wednesday|thursday|friday|saturday)/i.exec(rep.words);
     repeatDay = day ? ` on ${day[1]}` : '';
     rest = rest.replace(rep.words, ' ').replace(/\s+/g, ' ').trim();
+    // Said twice ("take my pills every day", with the rule beside it): not part of the thing.
+    for (let r = parseRepeat(rest); r && rest.length > r.words.length; r = parseRepeat(rest))
+      rest = rest.replace(r.words, ' ').replace(/\s+/g, ' ').trim();
   }
   // "Remind me what Sam said" / "remind me where I parked" are questions about memory.
   if (/^(what|where|who|whom|whose|when|how|which|why|if|whether|again)\b/i.test(rest)) return null;
