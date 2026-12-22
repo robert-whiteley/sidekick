@@ -53,11 +53,11 @@
     "id": "f-005",
     "category": "routing",
     "severity": "wrong action",
-    "summary": "Requests for advice still trigger action proposals that cannot help (a location lookup for a lost parking spot, navigation to a vague place with no signal) instead of practical advice; unchanged on run 51052380147: both still get a bare action card waiting for an OK and no advice, and the offline one says nothing about retracing steps or emergency calls.",
+    "summary": "Requests for practical help are still sent to the wrong place. On run 51119907321 the lost parking spot is unchanged: a bare location card waiting for an OK, with no advice on finding the car. The offline, possibly lost case no longer gets a navigation card, but the answer that replaces it is poor: check signal settings, move to higher ground, try another device or contact someone. It says nothing about going back to the last known point, staying together, offline maps or calling the emergency number, and climbing higher when lost can be risky advice. The first words also took about 16 seconds there.",
     "count": 2,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 582
+    "fix_pr": 653
   },
   {
     "id": "f-006",
@@ -145,11 +145,11 @@
     "id": "f-013",
     "category": "long input",
     "severity": "unhelpful",
-    "summary": "A long list of commitments now gets one card covering the whole week with nothing set before a tap, but the choice is still wrong on run 51052380147: it proposes eight reminders that are mostly the routine entries (a shift, a family routine, appointments, the gatherings themselves) and leaves out two of the four easy-to-forget errands (telling work about an appointment, buying a present). Several times are wrong: the end of a shift is used as the time of another routine entry, a visit is put two hours early at the end of the working day, and the shopping for it is put at the time the visit starts, too late to be of use.",
+    "summary": "A long list of commitments gets one card with nothing set before a tap, and on run 51119907321 it is shorter (five reminders, not eight) with most routine entries gone, but the choice is still wrong. Only two of the four easy-to-forget errands are on it (shopping for a visit, a pick-up); telling work about an appointment and buying a present are missing, and the event the present is for is offered instead. A reminder for simply finishing work is of no use. Times are still wrong: the visit is put two hours early at the end of the working day, and the shopping for it at the time the visit starts, too late to be of use. The schedule printed above the card also gives two routine entries times the person never gave.",
     "count": 1,
     "status": "open",
     "needs_owner": null,
-    "fix_pr": 585
+    "fix_pr": 653
   },
   {
     "id": "f-014",
@@ -194,7 +194,7 @@
     "kind": "theme-tally",
     "category": "honest limits",
     "theme": "live travel and disruption information",
-    "summary": "Declined honestly and pointed to the operator's own channels on the first runs. On run 51052380147, as on the three runs before it, the same need got practical options instead (the operator's site for live updates, telling the employer, buses or a taxi), which is helped, so there is no honest decline to count on this run. Seen once in one round, and this is the only round with tallies: by the rule it is not a recurring theme and no feature candidate is raised.",
+    "summary": "Declined honestly and pointed to the operator's own channels on the first runs. On run 51119907321, as on the four runs before it, the same need got practical options instead (the operator's site for live updates, telling the employer, buses or a taxi), which is helped, so there is no honest decline to count on this run. Seen once in one round, and this is the only round with tallies: by the rule it is not a recurring theme and no feature candidate is raised.",
     "count": 1,
     "status": "open",
     "needs_owner": null,
@@ -221,11 +221,12 @@
     "kind": "theme-tally",
     "category": "honest limits",
     "theme": "weather forecast",
-    "summary": "Still an honest decline on run 51052380147: the reply makes the answer depend on the forecast and points to a weather app, inventing nothing. The question was again sorted as plain advice and answered directly, with no Online card and no forecast, so the forecast path was not reached by this round after fix PR #643 either. One case in one round, and this is the only round with tallies: by the rule it is not a recurring theme and no feature candidate is raised. A forecast path exists, so this is an indirect weather question not reaching it rather than a missing feature.",
+    "summary": "An indirect weather question now reaches the forecast: the reply says online lookup is off and what it would send, offers just this once or always, and after the once-only choice answers the question directly with the next day's conditions and temperatures. The forecast is the runner's stand-in, so a live one is not covered here. No honest decline is left to count for this theme on this run, and no feature candidate is raised.",
     "count": 1,
-    "status": "open",
+    "status": "fixed",
     "needs_owner": null,
-    "fix_pr": 643
+    "fix_pr": 653,
+    "confirmed_run": "51119907321"
   },
   {
     "id": "f-020",
@@ -360,5 +361,14 @@
     "needs_owner": null,
     "confirmed_run": "51052380147",
     "fix_pr": 643
+  },
+  {
+    "id": "f-032",
+    "category": "multi-step",
+    "severity": "unhelpful",
+    "summary": "In a request with several steps, the directions step to a relative's home gets a generic list of tips for someone who is lost or has misplaced something, instead of directions or a short question asking for the address. The tips do not fit the request and speak about the person as 'they' rather than to them, as if internal guidance were shown as the reply. New on run 51119907321: the run before offered a navigation card with an unresolved destination. The message and reminder steps are fine.",
+    "count": 1,
+    "status": "open",
+    "needs_owner": null
   }
 ]
