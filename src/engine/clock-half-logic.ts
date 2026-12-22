@@ -182,24 +182,28 @@ export const clockReadPrompt = (question: string) =>
 The clock time it asks for, as a speaker of the request's language reads it, as H:MM:`;
 
 /** "7:40", "07.40", "19h40", "0740" in the second reading's reply: the hour and minute, or null. */
-export function parseClockRead(reply: string): { h: number; m: number } | null {
+export function parseClockRead(reply: string): { h: number; m: number; whole: boolean } | null {
   const t = reply.normalize('NFKC');
   // "0630": a reply of only the four digits of a clock, no colon.
   const r = /(\d{1,2})\s*[:.h]\s*(\d{2})/i.exec(t) ?? /^\s*(\d{1,2})(\d{2})\s*$/.exec(t);
   if (!r || +r[1] > 24 || +r[2] > 59) return null;
-  return { h: +r[1], m: +r[2] };
+  // "06:30" or "18:30" says its half of the day; "6:30" may not.
+  return { h: +r[1], m: +r[2], whole: r[1].length === 2 };
 }
 
 /**
  * Whether the second reading agrees with the filled [time] ("HH:MM"): the same minute and the same
- * hour on the clock face (the half of the day is the first reading's: the second reads no am/pm).
+ * hour, on the 24-hour clock when the reading writes two digits for it ("06:30" against an 18:30
+ * the first reading gave from a pm the request never said: "halb sieben" with "morgen"), on the
+ * clock face when it writes one ("6:30").
  * A reply that gives no time agrees (nothing to weigh against the first).
  */
 export function readingsAgree(time: string, reply: string): boolean {
   const read = parseClockRead(reply);
   const t = /^(\d{2}):(\d{2})$/.exec(time);
   if (!read || !t) return true;
-  return read.h % 12 === +t[1] % 12 && read.m === +t[2];
+  if (read.m !== +t[2]) return false;
+  return read.whole ? read.h % 24 === +t[1] : read.h % 12 === +t[1] % 12;
 }
 
 /** The second reading of an alarm set said in words ([wantsSecondReading]); true when they agree. */

@@ -161,10 +161,14 @@ describe('readings checked against the request', () => {
     expect(wantsSecondReading({ hour: 8 }, 'at 8')).toBe(false);
     expect(wantsSecondReading({ hour: 8, do: 'cancel' }, 'words')).toBe(false);
     expect(wantsSecondReading({ in_minutes: 20 }, 'words')).toBe(false);
-    expect(parseClockRead('7:40')).toEqual({ h: 7, m: 40 });
-    expect(parseClockRead('0630')).toEqual({ h: 6, m: 30 });
+    expect(parseClockRead('7:40')).toEqual({ h: 7, m: 40, whole: false });
+    expect(parseClockRead('0630')).toEqual({ h: 6, m: 30, whole: true });
     expect(parseClockRead('at 1,345 metres')).toBeNull();
     expect(readingsAgree('19:40', '7:40')).toBe(true);
+    // Two digits for the hour say the half of the day: a pm the request never said is caught.
+    expect(readingsAgree('18:30', '06:30')).toBe(false);
+    expect(readingsAgree('06:30', '06:30')).toBe(true);
+    expect(readingsAgree('21:30', '9:30')).toBe(true);
     expect(readingsAgree('08:00', '7:40')).toBe(false);
     expect(readingsAgree('08:00', 'no idea')).toBe(true);
     const asked: string[] = [];
