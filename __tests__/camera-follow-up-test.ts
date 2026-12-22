@@ -64,7 +64,12 @@ jest.mock('@/engine/app-settings', () => ({
   offerBlockedSetting: (id: string, q: string) => mockOffer(id, q),
 }));
 jest.mock('@/engine/codes', () => ({ postCodeCards: jest.fn(), scanCodes: async () => [] }));
-jest.mock('@/engine/decide', () => ({ decideRequest: (...a: unknown[]) => mockDecide(...a) }));
+/** The model's reading of the request (look-gate-logic.ts): about something seen, or not. */
+const mockSight = jest.fn(async (_q: string) => true);
+jest.mock('@/engine/decide', () => ({
+  decideRequest: (...a: unknown[]) => mockDecide(...a),
+  aboutSight: (q: string) => mockSight(q),
+}));
 jest.mock('@/engine/hands-free', () => ({ readBackOn: () => false }));
 jest.mock('@/engine/live-camera', () => ({ liveCameraOn: () => mockLive }));
 jest.mock('@/engine/llm', () => ({
@@ -198,6 +203,7 @@ afterAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockLive = false;
+  mockSight.mockResolvedValue(true);
   mockSearchOn = false;
   mockOffRecord = false;
   for (const k of Object.keys(mockKv)) delete mockKv[k];
@@ -236,6 +242,12 @@ function stopFeed(now = Date.now()) {
   FEED.forEach((p) => mockFiles.delete(p));
 }
 
+/** A feed that stopped with nothing asked about it. */
+function stopFeedWithout(files: string[]) {
+  files.forEach((p) => mockFiles.add(p));
+  stopFeed();
+}
+
 describe('the owner’s sequence: ask, stop the feed, correct with a hint', () => {
   it('the follow-up looks at the same picture again with the hint, from the app’s own storage', async () => {
     await firstAnswerFromFeed();
@@ -262,14 +274,59 @@ describe('the owner’s sequence: ask, stop the feed, correct with a hint', () =
     expect(lastPrompt()).toMatch(/train track/);
   });
 
-  it('the sorter is told the camera’s view is there once the feed has stopped', async () => {
+  // Told that the live camera was on for the two hours the view is kept, the sorter sent ordinary
+  // requests to it (Pixel 5, 22 Dec): it is told of an open camera only.
+  it('the sorter is not told a camera is on once the feed has stopped', async () => {
     await firstAnswerFromFeed();
     stopFeed();
     sortedAs('look');
     mockRunTool.mockResolvedValue({ kind: 'answer', look: true });
     await answer(hint, null, () => {});
-    const opts = mockDecide.mock.calls.at(-1)![1] as { device: { cameraOn: boolean } };
-    expect(opts.device.cameraOn).toBe(true);
+    const opts = mockDecide.mock.calls.at(-1)![1] as {
+      device: { cameraOn: boolean; pictureChat: boolean };
+    };
+    expect(opts.device).toMatchObject({ cameraOn: false, pictureChat: true });
+  });
+
+  it('a request about nothing seen opens no kept picture, whatever tool was picked', async () => {
+    await firstAnswerFromFeed();
+    stopFeed();
+    mockSight.mockResolvedValue(false);
+    for (const [tool, outcome] of [
+      ['look', { kind: 'answer', look: true }],
+      ['look_now', { kind: 'answer', look: true }],
+      ['last_photo', { kind: 'answer', lastPhoto: true }],
+      ['find_on_phone', { kind: 'find', req: { what: 'it', type: 'any' } }],
+    ] as const) {
+      sortedAs(tool);
+      mockRunTool.mockResolvedValue(outcome);
+      const asked = mockAskLlm.mock.calls.length;
+      await answer('The buttons on this kettle are stiff, what helps?', null, () => {});
+      for (const c of mockAskLlm.mock.calls.slice(asked)) {
+        expect(c[1]).toBeNull();
+        expect(c[0]).not.toContain('attached image');
+      }
+    }
+  });
+
+  it('an unreadable check opens nothing either', async () => {
+    await firstAnswerFromFeed();
+    stopFeed();
+    mockSight.mockRejectedValue(new Error('model failed'));
+    sortedAs('look');
+    mockRunTool.mockResolvedValue({ kind: 'answer', look: true });
+    await answer('Which day is the recycling?', null, () => {});
+    expect(lastImage()).toBeNull();
+  });
+
+  it('a question about now, long after the feed, is told the camera is off', async () => {
+    stopFeedWithout(FEED);
+    expect(recentViewImage()).not.toBeNull();
+    jest.setSystemTime(Date.now() + 20 * 60_000);
+    sortedAs('look_now');
+    mockRunTool.mockResolvedValue({ kind: 'answer', look: true });
+    const r = await answer('What is in front of me?', null, () => {});
+    expect(r.text).toMatch(/live camera is off/);
   });
 
   it('with no answer yet, the last seconds of the feed are what it looks at (newest first choice)', async () => {

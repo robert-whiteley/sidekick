@@ -30,8 +30,10 @@ object KvPersist {
    * load, EarlyLoad), about a second for the sorter's instead of reading it again (48.6 s on a
    * Pixel 5, 15 Dec). With 3 for every prompt together, the small prompts saved after the sorter's
    * pushed its file out within one session and every restart read it again.
+   * 20: four read in at the start, a dozen checks (decide.ts CHECK_PROMPTS) and the argument
+   * prompts of the tools used last.
    */
-  const val MAX_SIDE_FILES = 16
+  const val MAX_SIDE_FILES = 20
 
   /**
    * Saved states of the chat's system prompt kept at once: it changes with the chat's summary, so
@@ -65,6 +67,53 @@ object KvPersist {
   }
 
   fun file(dir: File, key: String, kind: Kind = Kind.SIDE): File = File(dir, "${kind.prefix}$key.bin")
+
+  /**
+   * The note beside a saved state: its size and checksum when it was written. The library checks
+   * that a file was made from the same text and settings, not that its bytes are still the ones it
+   * wrote; memory read back with a damaged part would answer, wrongly, with nothing said.
+   */
+  fun note(f: File): File = File(f.path + NOTE)
+
+  private const val NOTE = ".sum"
+
+  /** Writes [f]'s note, whole or not at all. */
+  fun seal(f: File) {
+    val tmp = File(f.path + NOTE + ".tmp")
+    tmp.writeText(sum(f))
+    if (!tmp.renameTo(note(f))) tmp.delete()
+  }
+
+  /**
+   * Whether [f] is what was saved: "ok", "mismatch" (never to be used), "unsealed" (from a build
+   * before the notes: used on the library's own checks and sealed), or "none" (no file).
+   */
+  fun check(f: File): String {
+    if (!f.isFile) return "none"
+    val said = runCatching { note(f).takeIf { it.isFile }?.readText() }.getOrNull() ?: return "unsealed"
+    return if (said == sum(f)) "ok" else "mismatch"
+  }
+
+  /** Deletes a saved state with its note. */
+  fun discard(f: File) {
+    note(f).delete()
+    f.delete()
+  }
+
+  private fun sum(f: File): String {
+    val crc = java.util.zip.CRC32()
+    val buf = ByteArray(1 shl 18)
+    var size = 0L
+    f.inputStream().use { s ->
+      while (true) {
+        val n = s.read(buf)
+        if (n < 0) break
+        crc.update(buf, 0, n)
+        size += n
+      }
+    }
+    return "$size ${java.lang.Long.toHexString(crc.value)}"
+  }
 
   /** The kind of a saved state, from its file's name; null for a file that is not one. */
   fun kindOf(f: File): Kind? =
@@ -103,7 +152,8 @@ object KvPersist {
     val all = dir.listFiles() ?: return emptyList()
     val gone = mutableListOf<String>()
     for (f in all) {
-      if (f.isFile && kindOf(f) == null) {
+      val sealed = f.name.endsWith(NOTE) && kindOf(File(f.path.removeSuffix(NOTE))) != null
+      if (f.isFile && kindOf(f) == null && !sealed) {
         if (f.delete()) gone += f.name
       }
     }
@@ -114,6 +164,8 @@ object KvPersist {
         states.filter { it != keep }.sortedBy { it.lastModified() }.take(excess).forEach { if (it.delete()) gone += it.name }
       }
     }
+    // A note goes with its state.
+    for (f in all) if (f.name.endsWith(NOTE) && !File(f.path.removeSuffix(NOTE)).isFile) f.delete()
     return gone
   }
 }
