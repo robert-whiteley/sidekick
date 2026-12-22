@@ -386,7 +386,7 @@ export const routinePrompt = (request: string) =>
  * pick check read such a request against the tool's line and said "it cannot" to 40 of 70 (it
  * "cannot delete the texts and emails themselves"), and a letter among several kinds took alarms
  * and the ringer too; this one question said A to all 70 in nine languages, and B to all 35 alarms,
- * timers, sound settings and messages deleted but one (probe, 22 Dec). It reads a routine about
+ * timers, sound settings and messages deleted but two (probe, 22 Dec). It reads a routine about
  * notifications as A: those have their own pass (ROUTINE_SYSTEM), whose routine stands.
  */
 const NOTIFIED_QUESTION = 'Which is it about? Answer with one letter, A or B.';
@@ -400,8 +400,9 @@ export const NOTIFIED_SYSTEM =
   'or from all (muted, quiet, snoozed, put off, held back), to clear them, or to hear what came ' +
   'in or what I missed; done now\n' +
   'B: anything else: an alarm or a timer (also one put off or stopped), a reminder, a routine for ' +
-  'later or for each time, the ringer, the volume, do not disturb, music, calls; or texts, emails ' +
-  'or the call list deleted, read or written\n\n' +
+  'later or for each time, the ringer, the volume, do not disturb, music, calls; you, the assistant ' +
+  '(your voice, listening, reading aloud, a setting of yours); or texts, emails or the call list ' +
+  'deleted, read or written\n\n' +
   [
     ['Silence Duolingo until the film is over', 'A'],
     ['Give the alarm five more minutes', 'B'],
@@ -413,6 +414,7 @@ export const NOTIFIED_SYSTEM =
     ['Delete my voicemails', 'B'],
     ['Quita todo lo que me ha llegado del banco', 'A'],
     ['Weck mich zehn Minuten später', 'B'],
+    ['Pause the chapter you are reading me', 'B'],
     ['Hush the news app for a bit', 'A'],
     ['Lower the ring volume', 'B'],
   ]
