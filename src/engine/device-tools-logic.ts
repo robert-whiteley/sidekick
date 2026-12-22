@@ -88,6 +88,12 @@ export const SCREEN_TOOL: ToolSpec = {
     'my screen (screenshot or app in front): read_aloud reads it out; ' +
     'answer finds text, summarises, translates; extract lists dates, addresses, ' +
     'tracking, phone numbers; reply drafts a reply',
+  // With the screen readable, a request to put off one app's notifications was read as about the
+  // app on it (snooze bench, 22 Dec).
+  limits: {
+    cannot: 'mute, put off or clear notifications, or say what I missed',
+    instead: 'missed',
+  },
   kind: 'info',
   args: {
     do: {
