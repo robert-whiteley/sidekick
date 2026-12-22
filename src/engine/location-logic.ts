@@ -487,3 +487,101 @@ export function wordsIn(name: string, text: string): boolean {
   const want = words(name);
   return want.length > 0 && want.every((w) => have.has(w));
 }
+
+// --- A place the person named ---
+
+/** A place as the pack has it (geo-pack.ts NamedPlace), kept apart so this file stays pure. */
+export type PlaceRow = {
+  name: string;
+  lat: number;
+  lon: number;
+  country: string | null;
+  pop: number;
+};
+
+export type PlaceFor =
+  | {
+      place: PlaceRow;
+      label: string;
+      /** Said with the answer: a bigger place of the same name abroad, and how to ask for it. */
+      also?: string;
+    }
+  | { ask: string };
+
+/** "Keswick, GB": a named place is always shown with its country, so which one is never a guess. */
+export const placeLabel = (p: PlaceRow) => (p.country ? `${p.name}, ${p.country}` : p.name);
+
+/** The most words of a longer text that are tried as one place's name. */
+const NAME_WORDS = 3;
+/** The shortest stretch of a longer text tried as a place's name (shorter ones are joining words). */
+const PART_MIN = 4;
+
+/**
+ * The place a forecast (or another answer about a place) is for, when the person named one: the
+ * place whose whole name they said, or words that say why none is shown. A place the person
+ * named is never answered with another one: not the phone's own town, not a place whose name is
+ * only close, not one of two (phone, 22 Dec: a walk in a named town got the forecast for the
+ * town the phone was in). So:
+ * - one place has that whole name, or the biggest of several in one country: that place;
+ * - "Name, country" (a country's code, or its name in any of [countryOf]'s languages): the one
+ *   there;
+ * - the same name in the phone's own country ([home]) and, bigger, abroad: the one at home (a
+ *   town named with no country is mostly one's own country's), shown with its country like every
+ *   named place, and the answer says there is the other and how to ask for it;
+ * - no place of that name: asked, naming what the words may mean (a name one letter away, or
+ *   the places named inside a longer text: two places, a town with its county), never guessed.
+ * [find] is the pack's whole-name search (packFindAll); nothing here knows any language's words.
+ */
+export function placeFor(
+  said: string,
+  find: (name: string, near?: boolean) => PlaceRow[],
+  home: string | null,
+  countryOf: (words: string) => string | null = () => null,
+): PlaceFor {
+  const name = said.replace(/\s+/g, ' ').trim();
+  const comma = name.lastIndexOf(',');
+  const cc = comma > 0 ? countryOf(name.slice(comma + 1).trim()) : null;
+  const there = cc ? find(name.slice(0, comma).trim()).filter((p) => p.country === cc) : [];
+  if (there.length) return { place: there[0], label: placeLabel(there[0]) };
+  const all = find(name);
+  if (all.length) {
+    const best = all[0];
+    const mine = home ? all.find((p) => p.country === home) : undefined;
+    if (mine && mine.country !== best.country)
+      return {
+        place: mine,
+        label: placeLabel(mine),
+        also: `There is also ${placeLabel(best)}: say “${placeLabel(best)}” for that one.`,
+      };
+    return { place: best, label: placeLabel(best) };
+  }
+  // No place has the whole text as its name: the places named inside it, longest stretch first.
+  const words = name.split(/[^\p{L}\p{N}'’.-]+/u).filter(Boolean);
+  const inside: PlaceRow[] = [];
+  for (let i = 0; i < words.length;) {
+    let took = 0;
+    for (let n = Math.min(NAME_WORDS, words.length - i); n >= 1 && !took; n--) {
+      const part = words.slice(i, i + n).join(' ');
+      if (n === words.length || part.length < PART_MIN) continue;
+      const hit = find(part);
+      const p = hit.find((x) => x.country === home) ?? hit[0];
+      if (p && !inside.some((x) => placeLabel(x) === placeLabel(p))) inside.push(p);
+      if (p) took = n;
+    }
+    i += took || 1;
+  }
+  const unknown = `I don’t know a place called ${name}.`;
+  if (inside.length > 1)
+    return {
+      ask: `I can show the forecast for one place at a time: ${inside
+        .slice(0, 3)
+        .map(placeLabel)
+        .join(' or ')}?`,
+    };
+  const close = inside[0] ?? find(name, true)[0];
+  return {
+    ask: close
+      ? `${unknown} Did you mean ${placeLabel(close)}?`
+      : `${unknown} Say a town there or near it.`,
+  };
+}

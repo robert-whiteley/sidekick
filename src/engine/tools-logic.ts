@@ -1108,7 +1108,13 @@ export const TOOLS: ToolSpec[] = [
     name: 'weather',
     desc: 'weather forecast',
     kind: 'info',
-    args: { place: s('town, or empty for here'), day: s('e.g. today, tomorrow, Saturday') },
+    args: {
+      // Two places asked about in one question were written as the first alone, or as two calls
+      // (2 and 2 of 4 made-up ones; probe, 22 Dec): with both in the one value the app asks
+      // which (location-logic.ts placeFor).
+      place: s('the place as the request names it (two named: "A or B"), or empty for here'),
+      day: s('e.g. today, tomorrow, Saturday'),
+    },
   },
   {
     name: 'location',

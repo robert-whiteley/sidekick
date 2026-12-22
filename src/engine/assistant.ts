@@ -2050,7 +2050,10 @@ async function answerRequest(
     toolData = (await parkedAnswerData(new Date()).catch(() => null)) ?? toolData;
   }
   if (opts?.routed && !opts.fileShape) {
-    const loc = await answerLocation(question, { offRecord }).catch(() => null);
+    const loc = await answerLocation(question, {
+      offRecord,
+      ...(opts.asked ? { asked: opts.asked } : {}),
+    }).catch(() => null);
     // Where the car is: what I told it (facts, notes) and the location track are read together,
     // the newest wins, whichever way the question got here (parked-data.ts).
     const parkedData = loc?.parked ? await parkedAnswerData(new Date()).catch(() => null) : null;
@@ -2681,6 +2684,7 @@ async function answerRequest(
           const outcome = await runTool(fill.tool, fill.args, question, {
             routine: opts?.routine,
             offRecord,
+            ...(decision.kind === 'do' && decision.care === 'reading' ? { trouble: true } : {}),
             ...(draft.card ? { draftGroup: draft.card.group } : {}),
             // Nothing earlier in the chat for a "there" or an "it" to mean: asked, never guessed.
             chatEmpty:

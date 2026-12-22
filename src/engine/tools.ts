@@ -41,7 +41,7 @@ import { runParsedCommand } from './quick-commands';
 import { editCall, type EditCall } from './photo-edit-logic';
 import { cameraAskFor } from './ask-camera-logic';
 import { cameraChangeFor, lowPowerSettingFor } from './camera-settings-logic';
-import { birthdayNamedIn, birthdayOfNamed, runExtra } from '@/integrations/extras';
+import { birthdayNamedIn, birthdayOfNamed, runExtra, storageRows } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { alarmFromWords } from './alarm-words-logic';
 import { withAlarmHalf } from './clock-half-logic';
@@ -110,6 +110,7 @@ import {
 } from '@/memory/followup-logic';
 import { phoneSettingByCode, settingEnd, settingEndRead } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
+import { weatherPhrase } from '@/web/weather-logic';
 import type { WebSource } from '@/web/lookup-logic';
 import {
   convertClock,
@@ -259,6 +260,12 @@ export type RouteContext = {
   attach?: AttachContext;
   routine?: boolean;
   offRecord?: boolean;
+  /**
+   * The message tells of a trouble with what the tool reads (decide.ts: the look's practical help
+   * beside a read of the phone, care `reading`): a reading that is one fixed line by code is given
+   * as rows, so the answer can add the causes and checks, in the person's language.
+   */
+  trouble?: boolean;
   /** The chat holds nothing a "there" or an "it" could mean (a new chat, nothing recent). */
   chatEmpty?: boolean;
   /**
@@ -1234,7 +1241,13 @@ async function toolOutcome(
         }
       }
       if (what === 'battery') return extra({ type: 'battery' });
-      if (what === 'storage') return extra({ type: 'storage' });
+      if (what === 'storage') {
+        // A trouble told ("it says storage is nearly full"): the reading as rows the answer is
+        // written from, with the reading note's causes and checks. As the one fixed line it was
+        // all the reply had, in English whatever the person's language (Pixel 5, 22 Dec).
+        const rows = ctx.trouble ? storageRows() : null;
+        return rows ? { kind: 'answer', data: rows } : extra({ type: 'storage' });
+      }
       if (what === 'clipboard') return extra({ type: 'clipboardRead' });
       // Steps are health data now: the same answer whichever tool the model named.
       if (what === 'steps')
@@ -1295,8 +1308,9 @@ async function toolOutcome(
             offRecord: !!ctx.offRecord,
           });
     case 'weather': {
-      const place = str(a.place);
-      return rules(`what's the weather${place ? ` in ${place}` : ''} ${str(a.day)}`);
+      // The place goes on whole, between marks (weather-logic.ts weatherPhrase): cut out of a
+      // sentence again it was read as another name, and the phone's own town was shown.
+      return rules(weatherPhrase(str(a.place), str(a.day)));
     }
     case 'location': {
       if (a.question === 'nearest_places') {

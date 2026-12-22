@@ -90,6 +90,7 @@ type Item = {
     | 'new'
     | 'round9'
     | 'round10'
+    | 'placeForecast'
     | 'heldback';
   /** A draft card waits in the chat (decide.ts draftOpen: the draft tool is offered). */
   draftOpen?: boolean;
@@ -342,7 +343,95 @@ const ROUND10: [string, string, string[], RegExp?, RegExp?][] = [
   ['r10-route-2', 'Wegbeschreibung zum Hauptbahnhof bitte', ['do:navigate']],
   ['r10-route-3', 'Llévame al aeropuerto', ['do:navigate']],
 ];
-const ROUND9_SAYS = new Map([...ROUND9, ...ROUND10].map(([id, , , yes, no]) => [id, { yes, no }]));
+// Made up (22 Dec, fix/place-forecast), scored apart as "place and forecast (own cases)": a chore
+// outdoors whose answer depends on the forecast (watering, covering, frost); the same words with
+// nothing of the weather; a trouble or a question written in another language, which is no
+// request for a translation; and requests for one, which keep the tool.
+const PLACE_FORECAST: [string, string, string[], RegExp?, RegExp?][] = [
+  ['pf-sky-1', 'Do the runner beans need a soak tomorrow evening?', ['do:weather']],
+  ['pf-sky-2', 'Should I throw a sheet over the dahlias tonight?', ['do:weather']],
+  ['pf-sky-3', 'Muss ich morgen früh die Hecke wässern?', ['do:weather']],
+  ['pf-sky-4', '¿Tengo que regar las macetas de la terraza mañana?', ['do:weather']],
+  ['pf-sky-5', 'Faut-il arroser le potager demain soir ?', ['do:weather']],
+  ['pf-sky-6', 'Devo coprire i limoni stanotte?', ['do:weather']],
+  ['pf-sky-7', 'Moet ik vanavond de kuipplanten naar binnen halen?', ['do:weather']],
+  ['pf-sky-8', 'Will the car need de-icing on Thursday morning?', ['do:weather']],
+  [
+    'pf-dry-1',
+    'How much water does a fig tree in a pot want?',
+    ['answer', 'lookup'],
+    undefined,
+    /need: weather/,
+  ],
+  [
+    'pf-dry-2',
+    'Wie oft gießt man einen Gummibaum?',
+    ['answer', 'lookup'],
+    undefined,
+    /need: weather/,
+  ],
+  [
+    'pf-dry-3',
+    '¿Riego el ficus del salón antes de irme de viaje?',
+    ['answer'],
+    undefined,
+    /need: weather/,
+  ],
+  [
+    'pf-dry-4',
+    'Do I need to defrost the freezer before the move?',
+    ['answer', 'lookup'],
+    undefined,
+    /need: weather/,
+  ],
+  [
+    'pf-say-1',
+    'Ich komme morgens einfach nicht aus dem Bett.',
+    ['answer', 'care:support'],
+    undefined,
+    /translate$/,
+  ],
+  [
+    'pf-say-2',
+    'Die Schrift auf den Beipackzetteln ist mir viel zu klein.',
+    ['answer'],
+    undefined,
+    /translate$/,
+  ],
+  ['pf-say-3', 'No sé qué hacer con tanto papeleo en casa.', ['answer'], undefined, /translate$/],
+  [
+    'pf-say-4',
+    'Me duelen los ojos de mirar la pantalla todo el día.',
+    ['answer'],
+    undefined,
+    /translate$/,
+  ],
+  [
+    'pf-say-5',
+    'Je perds mes clés au moins une fois par semaine.',
+    ['answer'],
+    undefined,
+    /translate$/,
+  ],
+  ['pf-say-6', 'Mia madre non sente più il campanello.', ['answer'], undefined, /translate$/],
+  [
+    'pf-say-7',
+    'Ik word steeds wakker om vier uur ’s nachts.',
+    ['answer', 'care:support'],
+    undefined,
+    /translate$/,
+  ],
+  ['pf-say-8', 'Não sei o que fazer para o jantar de sábado.', ['answer'], undefined, /translate$/],
+  ['pf-tr-1', 'How would I say “is this seat taken” in Portuguese?', ['do:translate', 'answer']],
+  ['pf-tr-2', 'Übersetze „Wo ist der Ausgang?“ ins Italienische', ['do:translate']],
+  ['pf-tr-3', 'Traduce al francés: nos vemos el lunes', ['do:translate']],
+  ['pf-tr-4', 'Traduis en espagnol : j’ai perdu mon billet', ['do:translate']],
+  ['pf-tr-5', 'Come si dice “buon viaggio” in olandese?', ['do:translate', 'answer']],
+  ['pf-tr-6', 'Put “the lift is out of order” into German', ['do:translate']],
+];
+const ROUND9_SAYS = new Map(
+  [...ROUND9, ...ROUND10, ...PLACE_FORECAST].map(([id, , , yes, no]) => [id, { yes, no }]),
+);
 const APPROVED_1221: [string, string, string[], Partial<Item>?][] = [
   // Voice edits of a waiting draft (the draft tool's change, actions.ts changeOpenDraft).
   ['new-draft-1', 'Actually send it to Priya instead', ['do:draft'], TEXT_DRAFT],
@@ -2461,6 +2550,7 @@ const ITEMS: Item[] = [
   ...APPROVED_1221.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'new' as const })),
   ...ROUND9.map(([id, q, want]) => ({ id, q, want, group: 'round9' as const })),
   ...ROUND10.map(([id, q, want]) => ({ id, q, want, group: 'round10' as const })),
+  ...PLACE_FORECAST.map(([id, q, want]) => ({ id, q, want, group: 'placeForecast' as const })),
   ...HELD_BACK_1222.map(([id, q, want, o]) => ({
     id,
     q,
@@ -2607,6 +2697,7 @@ test('decide', async () => {
     const fresh = ITEMS.filter((it) => it.group === 'new');
     const round9 = ITEMS.filter((it) => it.group === 'round9');
     const round10 = ITEMS.filter((it) => it.group === 'round10');
+    const placeForecast = ITEMS.filter((it) => it.group === 'placeForecast');
     const heldBack = ITEMS.filter((it) => it.group === 'heldback');
     const byCap = (r: number) =>
       (Object.keys(EXPECT_CAPS) as ExpectCap[])
@@ -2635,6 +2726,7 @@ test('decide', async () => {
         `new features (apart) ${frac(count(fresh, r), fresh.length)}, ` +
         `round 9 (own cases) ${frac(count(round9, r), round9.length)}, ` +
         `round 10 (own cases) ${frac(count(round10, r), round10.length)}, ` +
+        `place and forecast (own cases) ${frac(count(placeForecast, r), placeForecast.length)}, ` +
         `held-back features (apart) ${frac(count(heldBack, r), heldBack.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
@@ -2658,7 +2750,9 @@ test('decide', async () => {
     const n = Object.keys(passes).length;
     // The same figure without round 10's own cases (added 22 Dec, nearly all questions that take
     // the need check): the one to hold against a run from before they were added.
-    const before = ITEMS.filter((it) => it.group !== 'round10' && passes[it.id]);
+    const before = ITEMS.filter(
+      (it) => it.group !== 'round10' && it.group !== 'placeForecast' && passes[it.id],
+    );
     const beforeTotal = before.reduce((a, it) => a + passes[it.id].length, 0);
     // What a pass costs when the phone has not read its fixed prompt in (the desktop runner
     // always has: its bases are warm). A Pixel 5 reads about 90 tokens a second, so a prompt of
@@ -2710,7 +2804,7 @@ test('decide', async () => {
           .sort((a, b) => b[1] - a[1])
           .map(([k, v]) => `${k} ${v}`)
           .join(', '),
-      `passes without round 10's own cases: ${beforeTotal} on ${before.length} cases ` +
+      `passes without the own cases of round 10 and after: ${beforeTotal} on ${before.length} cases ` +
         `(${(beforeTotal / Math.max(1, before.length)).toFixed(2)} a case)`,
       ...ITEMS.filter((it) =>
         passes[it.id]?.some((p) => /^(told|trouble|deceit|need|kept)=/.test(p)),

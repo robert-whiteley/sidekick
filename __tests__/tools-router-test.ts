@@ -291,7 +291,7 @@ describe('running a tool', () => {
   });
   it('sends an info tool to its own handler as canonical words', async () => {
     const out = await runTool('weather', { place: 'Leeds' }, 'umbrella needed in Leeds?', quiet);
-    expect(out).toEqual({ kind: 'rules', text: "what's the weather in Leeds" });
+    expect(out).toEqual({ kind: 'rules', text: "what's the weather in «Leeds»" });
   });
   it('feedback about the app is handed to the model with the facts; nothing is kept or sent', async () => {
     const out = await runTool('feedback', { text: 'the mic button is too small' }, 'q', quiet, NOW);

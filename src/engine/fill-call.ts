@@ -171,6 +171,10 @@ export type FillContext = {
   onScope?: (how: ScopeNote, before: Record<string, unknown>) => void;
 };
 
+/** Said to the argument step asked again after it declined a settled pick (FillContext.sure). */
+export const SETTLED_NOTE =
+  'this tool is the right one: the answer to the request depends on what it reads';
+
 /**
  * The arguments of a call the argument step declined although the pick is settled
  * (FillContext.sure): none but the day, when the tool takes one and the request names one (the
@@ -516,7 +520,28 @@ export async function fillCall(
   if (spec.noTarget && (r.none || missing(r.error)))
     return { offered: [tool, spec.noTarget], tool: spec.noTarget, args: {}, reply, ms, ...again };
   const needed = r.none && ctx.sure ? needArgs(spec, question, now) : null;
-  if (needed) return { offered: [tool], tool, args: needed, ms, ...again };
+  if (needed) {
+    // The arguments the request does name are asked for once more, told the tool is settled: read
+    // by code alone the call had the day and never the place, so a question about a named town
+    // would get the forecast for where the phone is. One more argument pass, only after a
+    // decline of a settled pick; what it writes is kept over what code read, and its second
+    // decline leaves the call as code read it.
+    const told = parseFillReply(
+      await ask(
+        fillRetryPrompt(question, now, spec, SETTLED_NOTE, ctx.previous, ctx.recent),
+        ROUTER_SYSTEM,
+        fillTokens(tool),
+      ).catch(() => ''),
+      tool,
+    );
+    // Only the tool's own arguments are read from it (it wrote the tool's name beside them).
+    const own = Object.fromEntries(
+      Object.entries(told?.tool === tool ? told.args : {}).filter(([k]) => k in spec.args),
+    );
+    const v = Object.keys(own).length ? validateCall({ tool, args: own }, [spec]) : null;
+    const args = v?.ok ? { ...needed, ...repairArgs(tool, question, v.args, now) } : needed;
+    return { offered: [tool], tool, args, ms: Date.now() - t0, ...again };
+  }
   if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms, ...again };
   if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms, ...again };
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms, ...again };

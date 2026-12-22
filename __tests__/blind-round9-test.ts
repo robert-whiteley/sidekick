@@ -355,7 +355,7 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     expect(told.decision).toEqual({ kind: 'answer', care: 'advice', need: 'sight' });
     const note = careNoteAt('advice', 'last', 'x', { need: 'hearing', os: 'android' });
     expect(note).toBe(ADVICE_NOTE + GOT_LINE + needLine('hearing', 'android'));
-    expect(note).toMatch(/flash notifications/);
+    expect(note).toMatch(/Flash notifications/);
     expect(note).toMatch(/Sound Notifications/);
     expect(note).toMatch(/Do not suggest a screen reader/);
     // With the message's own figures, the worked line comes before it.

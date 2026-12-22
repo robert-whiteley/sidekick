@@ -1243,6 +1243,21 @@ export async function decideRequest(
       r.decision = { kind: 'answer', care: told };
       r.reply = `${r.reply} > told: ${told}`;
       settled = true;
+    } else if (r.decision.tool === 'translate' && (await toldOnce()) === true) {
+      // Nothing is asked of the phone, so no translation is: a complaint written in another
+      // language ("I can hardly read the small print", in German) was picked for the translate
+      // tool, whose card put the sentence into English (Pixel 5, 22 Dec). The pick check is no
+      // judge of this pick: against the translate line it read 13 of 14 made-up messages in
+      // five languages that tell of a trouble or ask for an idea as asked for (the message is in
+      // another language, which is what the line is about), where the narrow question said
+      // "nothing to do" for 12; of 12 requests for a translation it kept 11, and the twelfth,
+      // asked as what a word means, is answered in words (probe, 22 Dec). No pass more: the pick
+      // check is not asked.
+      takenBack = 'translate';
+      r.decision = { kind: 'answer' };
+      r.reply = `${r.reply} > not asked`;
+      notAsked = true;
+      settled = true;
     } else if ((await toldOnce()) === false && !cannotLine(r.decision)) {
       toldAsks = true;
     }
