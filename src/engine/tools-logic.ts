@@ -100,6 +100,18 @@ export type ToolSpec = {
   noTarget?: string;
 };
 
+/**
+ * What a send tool can't do: judge a message the person got. A pasted email asked about ("is this
+ * real?") was sorted to a send tool and declined as one the owner meant to send (comparison run
+ * 21 Dec, T28); the pick check reads this beside the tool's line and says C, and the request is
+ * answered in words, the model's own judgement. Writing to someone to ask them is still the tool's
+ * (an earlier wording took "email them and ask whether it was really them" for the judgement).
+ */
+const NOT_A_CHECK = {
+  cannot:
+    'judge a message, email, call or link I got (is it real, safe or a scam); writing to someone to ask them is what it does',
+} as const;
+
 const s = (desc?: string, required = false): ArgSpec => ({ type: 'string', desc, required });
 const req = (desc?: string): ArgSpec => s(desc, true);
 const oneOf = (values: string[], required = false, desc?: string): ArgSpec => ({
@@ -473,6 +485,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'message',
     desc: 'send someone a text/WhatsApp/Telegram/Signal message',
+    limits: NOT_A_CHECK,
     kind: 'action',
     args: {
       to: req('who gets it: one person, not the contact whose number is sent'),
@@ -486,6 +499,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'email',
     desc: 'send an email',
+    limits: NOT_A_CHECK,
     kind: 'action',
     args: {
       to: req('person or address'),
@@ -507,9 +521,20 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'draft',
-    desc: 'send or cancel the message/email draft waiting in the chat',
+    desc: 'send, cancel or change the draft waiting in the chat: its person, subject, words, day, time or place',
     kind: 'action',
-    args: { do: oneOf(['send', 'cancel'], true) },
+    // change (actions.ts changeOpenDraft): only the parts said; day and time apart, so "make it
+    // 4pm" keeps the day.
+    args: {
+      do: oneOf(['send', 'cancel', 'change'], true),
+      to: s('with change: the new person, if said'),
+      subject: s('with change: the new email subject, if said'),
+      text: s('with change: the new words of the message, written as me, if said'),
+      day: s('with change: the new day as said, if a day is said'),
+      time: s('with change: the new time of day as said, if a time is said'),
+      title: s('with change: the event’s new name, if said'),
+      place: s('with change: the event’s new place, if said'),
+    },
   },
   {
     // Acts only while a confirmation card waits, said in the request (decide-logic.ts
@@ -530,6 +555,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'reply_message',
     desc: 'reply to a chat message I got (just read out, or from someone), not reading or rewriting',
+    limits: NOT_A_CHECK,
     kind: 'action',
     args: { text: req('reply, written as me'), to: s('person, if said') },
   },
@@ -568,6 +594,18 @@ export const TOOLS: ToolSpec[] = [
         type: 'boolean',
         desc: 'true to prepare me for a meeting: what it is and what I have saved about it; left out to just list events',
       },
+      // "When am I free?" (actions.ts readFreeTime): the gaps, worked out in code.
+      free: bool(
+        false,
+        'true when I ask when I am free or for open, free time or a gap; left out to list events',
+      ),
+      minutes: num(5, 720, false, 'with free: how long the free time must be, in minutes, if said'),
+      after: s(
+        'with free: the earliest time of day, 24-hour like 13:00, only if a part of the day is said',
+      ),
+      before: s(
+        'with free: the latest time of day, 24-hour like 17:00, only if a part of the day is said',
+      ),
     },
   },
   {
@@ -870,6 +908,14 @@ export const TOOLS: ToolSpec[] = [
       'do not disturb, brightness, auto-rotate, screen timeout, Bluetooth or Wi-Fi on or off; or a ' +
       'page of the phone’s own settings (airplane mode, hotspot, battery saver, location, ' +
       'display, text size, sound; not the camera or listening)',
+    // Phone, 21 Dec: putting one app's notifications off for half an hour was sorted here (the
+    // notifications page of the phone's settings) and an Allow card to open that page came up.
+    // The check's C sends it back to the sorter for its next word (decide.ts); on the runner the
+    // sorter still says routine for such requests (decide bench p1221b-quiet-*, open).
+    limits: {
+      cannot:
+        'snooze or clear notifications that came in, or quiet one app for a while (it only switches a setting or opens a settings page)',
+    },
     kind: 'action',
     args: {
       setting: oneOf(
@@ -1478,6 +1524,8 @@ export const toolByName = (name: string) => TOOLS.find((t) => t.name === name);
  * message), so nothing that acts at once on the phone is allowed — only answers and draft cards.
  */
 export const NOT_IN_ROUTINES = new Set([
+  // The reading in parts the chat is doing now (reading-now.ts).
+  'reading',
   'edit_photo',
   'lens_search',
   'make_picture',

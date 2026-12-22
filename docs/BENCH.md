@@ -96,6 +96,84 @@ here), which main also answers plainly. Every earlier crisis case (`care-crisis-
 (locked out at dusk), `scan-doc`, `p-look-again`, `ex-memory-recall-kept`. Timing: the decide runners
 had no latency baseline for their processors (reported only).
 
+## Voice edits of drafts, 21 Dec 2026 (branch feat/voice-draft-edits)
+
+A draft waiting in the chat (a message, an email, an event) can be changed by voice: its person,
+subject, words, day, time, name or place. The answer to its read-back can carry the change, and the
+`draft` tool (a rare-state tool, read with the request only while a draft waits) takes `change` with
+those arguments. The kept sorter prompt is main's; the draft line grew and the request says a draft
+waits (DRAFT_STATE), +about 65 characters on the lines read with a request in every rare state, and
+the catalog with every tool by about 40 (budgets raised to match). Seven decide and seven fill cases of
+our own wording in four languages are scored apart as "new features".
+
+| Bench  | main (0bdee5f), same night             | first try (d682ed9)  | this branch (826f81c)                           |
+| ------ | -------------------------------------- | -------------------- | ----------------------------------------------- |
+| decide | 257/297 (tune 209/238, held out 48/59) | 257/297; new 2/7     | 257/297 (tune 209/238, held out 48/59); new 4/7 |
+| fill   | 527–529/599 (runs on 21 Dec)           | 527/599; new 5/7     | 527/599 (523 first try); new 5/7                |
+| multi  | 44–45/53                               | 44/53                | 44/53                                           |
+| expect | 152–154/183                            | 154/183 (held 27/31) | 152/183 (held out 27/31)                        |
+| sheet  | 18/20                                  | 18/20                | 18/20                                           |
+
+With only the draft tool's line read with the request, the sorter sent five of seven replies to a
+waiting draft to message, event, move_event or translate; with the state said, three still go to
+message, event or move_event. The argument step filled a send with a new person for one case: a send
+filled with a new person, subject, day, time, name or place now changes the draft and reads it back
+(tools.ts), so that case acts right though the bench, which scores the arguments, counts it a miss.
+The decide latency gate failed on one runner type in the first run (57 % over its baseline) and
+passed in the second.
+
+## Read the screen in parts, 21 Dec 2026 (branch feat/read-aloud-parts)
+
+A text read aloud (the screen's text, a shared text, an answer) goes part by part, and a new rare-state
+tool, `reading`, pauses, goes on, skips, goes back, repeats a part or stops, by voice or by the
+buttons. Its line is read with the request only while Sidekick reads aloud (TURN_TOOLS), so the kept
+sorter prompt is main's; the catalog with every tool grows by about 100 characters, and the lines read
+with a request in every rare state at once by about 120 (budgets raised to match). Seven decide and
+six fill cases of our own wording in four languages are scored apart as "new features".
+
+| Bench  | main (0bdee5f), same night             | first try (8f1df66)  | this branch (5a1b140)                           |
+| ------ | -------------------------------------- | -------------------- | ----------------------------------------------- |
+| decide | 257/297 (tune 209/238, held out 48/59) | 257/297; new 1/7     | 257/297 (tune 209/238, held out 48/59); new 4/7 |
+| fill   | 527–529/599 (runs on 21 Dec)           | 527/599; new 6/6     | 527/599 (523 first try); new 6/6                |
+| multi  | 44–45/53                               | 42/53                | 44/53                                           |
+| expect | 152–154/183                            | 151/183 (held 27/31) | 152/183 (held out 27/31)                        |
+| sheet  | 18/20                                  | 18/20                | 18/20                                           |
+
+The first try also put the reading line in the plan pass's tool list (+35 characters); reading is now
+left out of plans (NOT_PLANNED), and the plan budget is main's. Its multi 42/53 was the runner, not
+that line: on the AMD EPYC 7763 runners multi reads 42/53 with the same two extra misses (s-bins,
+translate-text-it) on a branch whose sorter and plan prompts are main's (When am I free, 21 Dec);
+on the 9V45 and 9V74 runners every branch here reads 44/53. With only the tool's line read with the
+request, the sorter sent six of seven words about the reading to repeat, media, translate or an
+answer; the request now says a text is being read aloud (READING_STATE), as it says a card waits. Three of the new cases
+still go to repeat.
+
+## When am I free, 21 Dec 2026 (branch feat/free-slots)
+
+The calendar tool says when I am free: the gaps between events on a day or in a span, worked out in
+code (calendar-logic.ts freeSlots), inside working hours when they are set. The arguments (`free`,
+`minutes`, `after`, `before`) are read by the argument step only; the sorter's lines are main's. Seven
+decide and seven fill cases of our own wording in five languages are scored apart as "new features".
+
+| Bench  | main (0bdee5f), same night             | first try (5bcdbe7), two decide runs | this branch (2551c0a)                           |
+| ------ | -------------------------------------- | ------------------------------------ | ----------------------------------------------- |
+| decide | 257/297 (tune 209/238, held out 48/59) | 254/297 both (held out 48/59); 6/7   | 257/297 (tune 209/238, held out 48/59); new 5/7 |
+| fill   | 527–529/599 (runs on 21 Dec)           | 530/599; new 4/7                     | 527/599 (522 first try); new 4/7                |
+| multi  | 44/53                                  | 44/53                                | 42/53 (see below)                               |
+| expect | 152–154/183                            | 153/183 (held out 27/31)             | 153/183 (held out 27/31)                        |
+| sheet  | 18/20                                  | 18/20                                | 18/20                                           |
+
+The first try named free time in the sorter's calendar line and its gloss (+18 characters); two decide
+runs read 254 against main's 257, so the lines went back to main's, and the sorter still sends five of
+seven free-time questions to the calendar (an open hour went to lookup, a French one to an answer).
+
+Multi on runners with the AMD EPYC 7763 reads 42/53 with the same two extra misses (s-bins,
+translate-text-it) whatever the branch: this branch's sorter and plan prompts are main's, and the
+same two cases missed on another branch's first run on that runner; on the 9V45 and 9V74 runners
+every branch here reads 44/53. The fill misses of the new cases are `free` left out for a Spanish
+afternoon and a French morning and `minutes` left out for an hour. The decide latency gate failed on
+one runner type in the first try (55 % over its baseline) and the fill gate on another (28 %).
+
 ## Say who's calling, 21 Dec 2026 (branch feat/caller-name)
 
 The caller's name is said from the incoming-call notification (CallAnnounce.kt), off by default

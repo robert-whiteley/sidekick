@@ -33,7 +33,11 @@ import {
   deletedLine,
   deletePlan,
   describeEvents,
+  describeFree,
   eventsCard,
+  freeCard,
+  freeSlots,
+  type FreeOptions,
   matchEvents,
   MAX_LISTED,
   parseSpan,
@@ -94,14 +98,17 @@ import {
   confirmFromModel,
   confirmPrompt,
   type ConfirmReply,
+  type DraftChange,
   editedFields,
   READ_BACK_REPLY_MS,
   READ_BACK_TTL_MS,
   readBackText,
+  retimed,
 } from './readback-logic';
 import { askLlm } from './llm';
 import { checkThenRequest } from './permission-guard';
 import { getSettings } from './settings';
+import { parseTime } from './place-logic';
 import { noteDraft, record } from './activity';
 import { errorLabel } from './log';
 
@@ -934,6 +941,41 @@ export async function readCalendar(
 }
 
 /**
+ * "When am I free on Thursday?", "Find me a free hour this week": the gaps between the phone's
+ * calendar events, worked out in code (calendar-logic.ts freeSlots) and said exactly, with the
+ * hours that were searched. Working hours from Settings (work_hours) when the user set them.
+ * [when]: the day or span as said (none: the next 7 days); [minutes]: the length wanted;
+ * [after]/[before]: a part of the day, as 24-hour times.
+ */
+export async function readFreeTime(
+  when: string,
+  now: Date,
+  ask: { minutes?: number; after?: string; before?: string } = {},
+): Promise<PlannedAction> {
+  if (!isOn('calendar', 'read')) return off('Reading your calendar');
+  if (!(await calendarAllowed(false))) return needAccess('calendar', 'read your calendar');
+  const t = now.getTime();
+  const span: Span = parseSpan(when, now) ?? {
+    from: t,
+    to: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7).getTime(),
+    label: 'in the next 7 days',
+  };
+  const st = getSettings();
+  const time = (v?: string) => (v ? parseTime(v) : null);
+  const o: FreeOptions = {
+    work: st.workHours && st.workEnd > st.workStart ? { from: st.workStart, to: st.workEnd } : null,
+    ...(ask.minutes ? { minutes: ask.minutes } : {}),
+    after: time(ask.after),
+    before: time(ask.before),
+  };
+  const events = await listEvents(span.from, span.to);
+  const slots = freeSlots(events, span, now, o);
+  console.log(`[calendar] free: ${events.length} events, ${slots.length} gaps`);
+  const card = freeCard(slots, span);
+  return { kind: 'reply', text: describeFree(slots, span, o), ...(card ? { card } : {}) };
+}
+
+/**
  * "Delete my dentist appointment on Friday": finds the events and shows a card that lists
  * exactly what would go (titles, dates, how many). Nothing is deleted until its Delete button is
  * tapped; the button works after a short delay and the card expires (notices.ts), and it is
@@ -1101,23 +1143,105 @@ export async function answerReadBack(
     drafts.cancel(id);
     return { kind: 'reply', text: 'Cancelled.' };
   }
-  const d = drafts.get(id)!;
-  if (r.kind === 'to') {
-    // Who it goes to ("Sam Lee."): looked up in the contacts, as when the card was made.
-    if (d.kind !== 'message' && d.kind !== 'email' && d.kind !== 'call')
-      return { kind: 'reply', text: "I can't change that one by voice. Tap Edit." };
-    const c = await findContact(r.text).catch(() => null);
-    const to = d.kind === 'email' ? c?.emails[0] : c?.phones[0];
-    if (!c || !to) return { kind: 'reply', text: `I can't find ${r.text} in your contacts.` };
-    drafts.update(id, { name: c.name, to });
+  const change: DraftChange | null =
+    r.kind === 'to' ? { to: r.text } : r.kind === 'change' ? r.change : null;
+  if (change) {
+    const wrong = await changeDraft(id, change, new Date(now));
+    if (wrong) return { kind: 'reply', text: wrong };
     const text = beginReadBack(id, now) ?? 'Changed.';
     return { kind: 'reply', text, readBackId: id };
   }
+  const d = drafts.get(id)!;
   const fields = editedFields(d, r);
-  if (!fields) return { kind: 'reply', text: "I can't change that one by voice. Tap Edit." };
+  if (!fields) return { kind: 'reply', text: CANT_BY_VOICE };
   drafts.update(id, fields);
   const text = beginReadBack(id, now) ?? 'Changed.';
   return { kind: 'reply', text, readBackId: id };
+}
+
+const CANT_BY_VOICE = "I can't change that one by voice. Tap Edit.";
+const ALREADY_SO = 'The draft already says that.';
+
+/**
+ * Changes a waiting draft as said ([c], the model's words: readback-logic.ts DraftChange): who it
+ * goes to (looked up in the contacts, as when the card was made), the email's subject, the words,
+ * the day or time (an event moves, a message or email is sent then), the event's title or place.
+ * Its countdown stops. Null when done; else the line saying what could not be changed, and nothing
+ * is changed.
+ */
+export async function changeDraft(id: string, c: DraftChange, now: Date): Promise<string | null> {
+  const d = drafts.get(id);
+  if (!d || d.status !== 'draft') return 'There is no draft waiting to change.';
+  if (d.kind === 'lens') return CANT_BY_VOICE;
+  const fields: Record<string, unknown> = {};
+  let scheduledAt: number | undefined;
+  if (c.to?.trim()) {
+    // A reply goes back where the message came from: its person is not a choice.
+    if (d.kind === 'event' || (d.kind === 'message' && d.fields.replyKey)) return CANT_BY_VOICE;
+    const who = c.to.trim();
+    const found = await findContact(who).catch(() => null);
+    const to = d.kind === 'email' ? found?.emails[0] : found?.phones[0];
+    if (!found || !to) return `I can't find ${who} in your contacts.`;
+    Object.assign(fields, { name: found.name, to });
+  }
+  if (c.subject?.trim()) {
+    if (d.kind !== 'email') return 'Only an email has a subject.';
+    fields.subject = c.subject.trim();
+  }
+  if (c.text?.trim()) {
+    if (d.kind === 'message') fields.text = c.text.trim();
+    else if (d.kind === 'email') fields.body = c.text.trim();
+    else return CANT_BY_VOICE;
+  }
+  if (c.title?.trim() || c.place?.trim()) {
+    if (d.kind !== 'event') return CANT_BY_VOICE;
+    if (c.title?.trim()) fields.title = c.title.trim();
+    if (c.place?.trim()) fields.location = c.place.trim();
+  }
+  if (c.day?.trim() || c.time?.trim()) {
+    if (d.kind === 'call') return CANT_BY_VOICE;
+    // Files can't wait in the outbox (they would be gone), so such a draft is never scheduled.
+    if (d.kind !== 'event' && hasFiles(d)) return 'A message with files can only be sent now.';
+    const t = retimed(d, c.day ?? '', c.time ?? '', now);
+    if (!t)
+      return 'I couldn’t read that time, or it has passed. Say a day and time, e.g. Friday at 4pm.';
+    if ('scheduledAt' in t) scheduledAt = t.scheduledAt;
+    else Object.assign(fields, t);
+  }
+  if (!Object.keys(fields).length && scheduledAt === undefined) return CANT_BY_VOICE;
+  // What the draft already says is no change (its own person named again).
+  const cur = d.fields as Record<string, unknown>;
+  for (const k of Object.keys(fields)) if (cur[k] === fields[k]) delete fields[k];
+  if (!Object.keys(fields).length && scheduledAt === undefined) return ALREADY_SO;
+  holdDraft(id);
+  if (Object.keys(fields).length) drafts.update(id, fields as Partial<Draft['fields']>);
+  if (scheduledAt !== undefined) {
+    const cur = drafts.get(id);
+    if (cur) drafts.put({ ...cur, scheduledAt } as Draft);
+  }
+  console.log(
+    `[draft] changed by voice: ${Object.keys(fields).length} fields${scheduledAt ? ', time' : ''}`,
+  );
+  return null;
+}
+
+/**
+ * The draft waiting in the chat, changed as said (the draft tool's change): a new time, subject,
+ * person and so on. Says the changed draft back. With [send] (a send that named a person, a day
+ * or a time), null when that is what the draft already says, so it is sent as it is.
+ */
+export async function changeOpenDraft(
+  c: DraftChange,
+  now: Date,
+  send = false,
+): Promise<PlannedAction | null> {
+  const d = drafts.latestOpen();
+  if (!d) return { kind: 'reply', text: 'There is no draft waiting to change.' };
+  const wrong = await changeDraft(d.id, c, now);
+  if (wrong === ALREADY_SO && send) return null;
+  if (wrong) return { kind: 'reply', text: wrong };
+  const next = drafts.get(d.id)!;
+  return { kind: 'reply', text: `Changed. ${readBackText(next)}` };
 }
 
 // --- Running an approved draft ---

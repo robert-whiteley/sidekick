@@ -38,6 +38,8 @@ class AssistSession(context: Context) : VoiceInteractionSession(context) {
   private var gotShot = false
   private var gotAssist = false
   private var launched = false
+  /** The screen under the key is Sidekick's own (its chat): nothing of it goes with a question. */
+  private var own = false
   private val launchNow = Runnable { launch() }
 
   override fun onShow(args: Bundle?, showFlags: Int) {
@@ -52,6 +54,7 @@ class AssistSession(context: Context) : VoiceInteractionSession(context) {
   // Still called on every version by the default onHandleAssist(AssistState).
   @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
   override fun onHandleAssist(data: Bundle?, structure: AssistStructure?, content: AssistContent?) {
+    if (structure?.activityComponent?.packageName == context.packageName) own = true
     structure?.let { collectText(it) }
     gotAssist = true
     maybeLaunch()
@@ -89,6 +92,7 @@ class AssistSession(context: Context) : VoiceInteractionSession(context) {
     gotShot = false
     gotAssist = false
     launched = false
+    own = false
   }
 
   private fun maybeLaunch() {
@@ -106,6 +110,7 @@ class AssistSession(context: Context) : VoiceInteractionSession(context) {
       .put("shot", shot ?: JSONObject.NULL)
       .put("text", text.toString().take(MAX_TEXT))
       .put("at", System.currentTimeMillis())
+      .put("own", own)
     context.getSharedPreferences("sidekick", Context.MODE_PRIVATE)
       .edit().putString(ASSIST_KEY, grab.toString()).apply()
     try {

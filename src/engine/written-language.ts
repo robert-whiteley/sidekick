@@ -104,6 +104,17 @@ export function languageLine(question: string): string {
 }
 
 /**
+ * The words whose language the answer to [question] is written in: its own when they give one,
+ * else the whole request's ([whole]) it is a part or a step of. A request in several parts goes
+ * through a plan whose steps the model writes, often in English: "… y cuanto es 7 por 8" came
+ * back answered in English, while the same question alone was answered in Spanish (Pixel 5, 21
+ * Dec). Nothing here reads which language: both go through [languageLine].
+ */
+export function languageSource(question: string, whole?: string): string {
+  return !whole || languageLine(question) || !languageLine(whole) ? question : whole;
+}
+
+/**
  * Whether [reply] missed the language of [question]: the question's language is known and not
  * English, and the reply is plainly English (sure, by the same reader), or, for a question in a
  * script other than Latin, the reply is mostly in Latin letters. A reply that cannot be told is left.

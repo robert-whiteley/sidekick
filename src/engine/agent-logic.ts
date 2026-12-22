@@ -135,6 +135,7 @@ export const NOT_PLANNED = new Set([
   'feedback',
   'new_chat',
   'repeat',
+  'reading',
   'play_recording',
   'speech_speed',
   'listening',

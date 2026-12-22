@@ -498,6 +498,9 @@ class SidekickNativeModule : Module() {
     AsyncFunction("speechWarmUp") { Speech.engine(context, MicLoop.wakeKeywords); true }
 
     // Parakeet CPU threads (default 4); reloads speech-to-text if loaded. For the speed bench.
+    // Whether speech-to-text is in memory now (it is let go after a quiet while and loads again
+    // with the next listening): an entry's listening does not give up before it can hear.
+    Function("speechAsrReady") { SpeechEngine.asrInMemory }
     AsyncFunction("speechSetAsrThreads") { threads: Int -> SpeechEngine.configureAsrThreads(threads); true }
 
     // Parakeet build (v2 English / v3 multilingual, see language-logic.ts); false if not downloaded.

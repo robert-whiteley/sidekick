@@ -1762,6 +1762,14 @@ const table: Record<string, string> = {
   Reload: 'Neu laden',
   Loading: 'Lädt',
   'Open in your browser': 'In deinem Browser öffnen',
+  'Working hours': 'Arbeitszeiten',
+  'Working hours start': 'Beginn der Arbeitszeiten',
+  'Working hours end': 'Ende der Arbeitszeiten',
+  'Free time in your calendar is looked for within these hours on weekdays.':
+    'Freie Zeit im Kalender wird an Wochentagen innerhalb dieser Zeiten gesucht.',
+  'When your working day starts (24-hour time).':
+    'Wann dein Arbeitstag beginnt (24-Stunden-Format).',
+  'When your working day ends (24-hour time).': 'Wann dein Arbeitstag endet (24-Stunden-Format).',
   'Call from {name}': 'Anruf von {name}',
   'Someone is calling': 'Jemand ruft an',
   'Say who’s calling': 'Sagen, wer anruft',

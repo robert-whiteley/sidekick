@@ -163,6 +163,8 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   translate: rk('device', null),
   interpreter: rk('device', null),
   repeat: rk('device', null),
+  // Pause, next or stop the chat's own reading aloud (reading-now.ts).
+  reading: rk('device', null),
   new_chat: rk('device', null),
   scan: rk('device', null),
   // Other apps' data, read for the user's own answer
