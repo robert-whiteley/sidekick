@@ -1780,6 +1780,11 @@ const table: Record<string, string> = {
   'Say who’s calling': 'Annoncer qui appelle',
   'Says the caller’s name aloud when the phone rings, never during another call.':
     'Dit le nom de l’appelant à voix haute quand le téléphone sonne, jamais pendant un autre appel.',
+  'Picture credit: {credit}. Opens its page': 'Crédit de l’image : {credit}. Ouvre sa page',
+  'Picture: {title}': 'Image : {title}',
+  'Pictures in answers': 'Images dans les réponses',
+  'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
+    'Affiche l’image de l’article Wikipédia utilisé par une réponse, avec son auteur et sa licence (recherche en ligne activée ; désactivé, économise les données).',
 };
 
 export default table;

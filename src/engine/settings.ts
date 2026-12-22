@@ -126,6 +126,11 @@ export type Settings = {
   mail: boolean;
   /** Online lookup (Wikipedia, DuckDuckGo): off by default; sends only the question text. */
   webLookup: boolean;
+  /**
+   * With Online lookup on: an answer drawn from a Wikipedia article shows the article's own lead
+   * picture, with its author and licence (web/lead-picture.ts). On by default; off saves data.
+   */
+  answerPictures: boolean;
   /** Optional user-chosen SearXNG instance (https, JSON format enabled); empty = not used. */
   searxngUrl: string;
   /** User-added RSS/Atom feeds (https) read for news questions; none by default. */
@@ -279,6 +284,7 @@ export const DEFAULTS: Settings = {
   smartHome: false,
   mail: false,
   webLookup: false,
+  answerPictures: true,
   searxngUrl: '',
   newsFeeds: [],
   voiceChoice: 'auto',

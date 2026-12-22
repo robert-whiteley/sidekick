@@ -92,6 +92,12 @@ export const SETTING_DETAIL: Record<string, string> = {
     'share sheet) or deletes something shows a card with the person and the exact content and ' +
     'photos, and waits for your tap; a routine can never send or delete. Every answer to a ' +
     'card is in Memory → What Sidekick did.',
+  answer_pictures:
+    'With Online lookup on, an answer that Sidekick drew from a Wikipedia article shows that ' +
+    'article’s own lead picture under it, with the author and the licence; a tap on the credit ' +
+    'opens the picture’s page. Only freely licensed pictures are shown. The picture is ' +
+    'downloaded from Wikimedia (upload.wikimedia.org) with no question words, kept in the ' +
+    'app’s cache and removed with it. Off: no picture is downloaded, which saves mobile data.',
   suggest_follow_ups:
     'From what is said, Sidekick proposes to-dos, calendar events and reminders. Each one ' +
     'waits in Memory → To-dos until you approve, edit or dismiss it; nothing is added before ' +
