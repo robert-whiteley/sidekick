@@ -3,6 +3,56 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Given the tool against end to end, 22 Dec 2026 (branch fix/settings-routing)
+
+Several benches with requests of our own wording give the argument step its tool, or stop at the
+sorter's label. `bench/llm/e2e.ts` runs the same requests through the app's path, from the words
+typed to the card, the action or the answer (`e2e-lib.ts`; the snooze bench uses it too). "Given the
+tool" is the argument step alone; "routed" is the right tool, whatever its arguments; "end to end" is
+that tool with the right arguments and nothing else done. Largest gap first. Run on the CPU of a
+shared machine, not a runner; one run, so a case or two either way is noise. The snooze sets were run
+on a runner (the section below).
+
+| Set                                               | Given the tool | Routed | End to end | Passes |
+| ------------------------------------------------- | -------------- | ------ | ---------- | ------ |
+| Settings: how one is set ("is the app lock on?")  | 12/12          | 4/12   | 4/12       | 3.5    |
+| Settings: described, not named                    | 7/14           | 6/14   | 1/14       | 4.9    |
+| Settings: a switch (online search, reading aloud) | 11/12          | 7/12   | 6/12       | 4.3    |
+| Saying who calls                                  | 7/8            | 5/8    | 4/8        | 4.5    |
+| Free time in the calendar                         | 9/12           | 8/12   | 7/12       | 4.1    |
+| Settings: delete everything                       | 6/6            | 5/6    | 5/6        | 6.2    |
+| Settings: delete a stretch of time                | 12/14          | 12/14  | 10/14      | 5.6    |
+| One app's notifications (fill's cases)            | 7/7            | 6/7    | 6/7        | 4.6    |
+| Edits to a waiting draft                          | 10/12          | 11/12  | 9/12       | 4.0    |
+| Settings: the phone's requests of 22 Dec          | 6/7            | 7/7    | 6/7        | 4.9    |
+| Places and hours                                  | 7/9            | 8/9    | 7/9        | 3.3    |
+| Reading aloud (pause, back, next)                 | 10/11          | 11/11  | 10/11      | 3.7    |
+| Alarm times in words                              | 30/35          | 35/35  | 30/35      | 3.9    |
+| A reminder's or event's time                      | 30/31          | 31/31  | 30/31      | 4.5    |
+
+Scored on the pick alone, now to the end:
+
+| Set                           | End to end | Passes |
+| ----------------------------- | ---------- | ------ |
+| Catch up, ask what was missed | 3/6        | 4.0    |
+| Forget a stretch of time      | 5/6        | 5.3    |
+| Switches until a time         | 8/9        | 5.4    |
+| Care words                    | 51/56      | 3.2    |
+| Alarms / charts / photo edits | 21/21      | 3.7    |
+
+- **Switches.** `research`, `stop_watching` and `repeat` took "turn online search on", "stop reading
+  aloud" and "stop saying who calls". They now declare what they cannot do and name the settings
+  tool, so the check beside their pick sends the request there. The phone's requests 5 to 6 of 7,
+  switches 4 to 6 of 12, who calls 2 to 4 of 8; the sorter's prompt is main's.
+- **The limit's words were tried** on 14 other switches and 12 requests for real research, at the
+  check alone. "That names no topic" caught all 14 but sent 3 of the 12 away; the words used catch 12
+  and keep all 12.
+- **A stretch of time never came out as everything**, in any run.
+- **Open.** "Turn on online search" can still start research (English, French). The French "Arrete la
+  recherche en ligne" typed with no accent reaches the settings but is filled as on, the opposite; on
+  comes with an Approve card, so nothing is switched without the person. How a setting is set mostly
+  gets a lookup or help. "Stop reading the answers aloud" in German goes to the notifications.
+
 ## Notifications, from the request to the card, 22 Dec 2026 (branch fix/snooze-routing)
 
 PR 648 made a snooze safe, and its bench kept the app in 21 of 23 requests. On the phone (build
