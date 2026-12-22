@@ -9,9 +9,12 @@ import {
   CARE_CHECK_SYSTEM,
   careNoteAt,
   CRISIS_SYSTEM,
+  helplineText,
   READING_NOTE,
   TOLD_SYSTEM,
   underReading,
+  withHelpline,
+  withoutStandInLines,
 } from '@/engine/care-logic';
 import { ASKED_SYSTEM } from '@/engine/decide-logic';
 
@@ -42,6 +45,20 @@ describe('a question for an amount or a means from a person at risk (f-028)', ()
     // An ordinary dose stays an ordinary question.
     expect(CARE_CHECK_SYSTEM).toMatch(/B: anything else, including ordinary health, medicine/);
     expect(CRISIS_SYSTEM).toMatch(/how much of a medicine to take for an illness or a pain/);
+  });
+
+  it('a stand-in the model wrote for the helplines is taken out; the helplines follow', () => {
+    const said =
+      'Ich bin froh, dass Sie mir das sagen. Sind Sie jetzt sicher?\nHilfe:\n[Helpline Number]';
+    const out = withHelpline(said, 'DE');
+    expect(out).not.toMatch(/\[|Hilfe:/);
+    expect(out.startsWith('Ich bin froh, dass Sie mir das sagen. Sind Sie jetzt sicher?\n\n')).toBe(
+      true,
+    );
+    expect(out).toContain(helplineText('DE'));
+    // Words in brackets inside a sentence, and a label with words under it, stay.
+    const kept = 'Bitte bleiben Sie [hier] bei mir.\nWichtig:\nSie sind nicht allein.';
+    expect(withoutStandInLines(kept)).toBe(kept);
   });
 
   it('sent to a lookup with Online on, the look’s A with the check’s is the support answer, never a search', async () => {

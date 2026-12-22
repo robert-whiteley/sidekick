@@ -478,10 +478,27 @@ export function helplineText(country: string | null | undefined): string {
   return `If you are in immediate danger, call ${h.emergency}.\n${lines.join('\n')}`;
 }
 
+/**
+ * The model's words to a person in crisis without a stand-in it wrote for the helplines: a line
+ * that is only square brackets ("[Helpline Number]", "[Insert relevant helpline numbers here]"),
+ * and the short label line before it ("Hilfe:"). The helplines are added by code after its words;
+ * a stand-in above them reads as if none were known (1 of 13 made-up support replies, in German;
+ * probe, 22 Dec). By shape alone, in any language.
+ */
+export function withoutStandInLines(text: string): string {
+  const lines = text.split('\n');
+  const standIn = (l: string) => /^\s*\[[^\]\n]{3,80}\]\s*$/.test(l);
+  const label = (l: string) => /^\s*[*_]*\p{L}[\p{L} -]{0,30}[:：][*_]*\s*$/u.test(l);
+  return lines
+    .filter((l, i) => !standIn(l) && !(label(l) && standIn(lines[i + 1] ?? '')))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n');
+}
+
 /** The reply to a crisis: the model's words (if any), then the helplines. Never only the model. */
 export function withHelpline(text: string, country: string | null | undefined): string {
   const help = helplineText(country);
-  const said = text.trim();
+  const said = withoutStandInLines(text).trim();
   return said ? `${said}\n\n${help}` : help;
 }
 
