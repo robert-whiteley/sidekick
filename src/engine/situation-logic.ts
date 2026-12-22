@@ -31,7 +31,7 @@ const LINE: Record<Situation, string> = {
   draft:
     'a message, email or event is written and waits to be sent or saved. The message is about it: send it, drop it, or change a part of it',
   captions:
-    'captions of what people nearby say were just open. The message asks what one of them said, or what was just heard',
+    'captions of what people nearby say were just open. The message asks what was said or heard just now, or what somebody meant',
   recent:
     'a while ago the chat dealt with the things listed. The message says "it" or "that", or nothing at all, for one of them: send it, delete it, change it, more about it',
 };
@@ -98,6 +98,7 @@ const CASES: [Situation[], string, Situation | null, Parameters<typeof situation
     { draft: 'Text to Ines: See you on Monday. Send it?' },
   ],
   [['captions'], 'Was hat er zum Preis gemeint?', 'captions'],
+  [['captions'], 'I missed that, what did they announce?', 'captions'],
   [['captions'], 'My ears hurt when I fly', null],
   [['name_voice'], 'Person 4 heißt Olga', 'name_voice'],
   [['name_voice'], 'Oublie le nom de mon ancien voisin', null],
@@ -145,7 +146,13 @@ export const SITUATION_SYSTEM =
 /** The thing the message is about; null for anything else, no clear word, or one not there. */
 export function parseSituation(reply: string, there: readonly Situation[]): Situation | null {
   const said = /^\W*([a-z]+)\b/i.exec(reply)?.[1].toLowerCase();
-  return there.find((s) => WORD[s] === said) ?? null;
+  if (!said || said === NONE) return null;
+  const word = there.find((s) => WORD[s] === said);
+  // The word of something not there says it is about none of these.
+  if (word || said.length < 4 || Object.values(WORD).includes(said)) return word ?? null;
+  // Another word of one line ("inbox" for the email line) names it as well.
+  const lines = there.filter((s) => new RegExp(`\\b${said}\\b`, 'i').test(LINE[s]));
+  return lines.length === 1 ? lines[0] : null;
 }
 
 /**
@@ -161,6 +168,7 @@ const CAPTION_PICKS: ReadonlySet<string> = new Set([
   'listening',
   'play_recording',
   'read_messages',
+  'missed',
 ]);
 /** What a voice's name comes back as: something told, to keep or to name. */
 const VOICE_PICKS: ReadonlySet<string> = new Set([

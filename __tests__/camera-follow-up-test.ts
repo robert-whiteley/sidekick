@@ -451,10 +451,10 @@ describe('what is kept (recent-view-logic)', () => {
   });
 
   it('a last view that is dark or blurred is said to be, and never a clear or unmeasured one', () => {
-    expect(viewLine({ ...f(1), sharp: 200, dark: 0.95 })).toMatch(/very dark.*too dark to tell/);
-    expect(viewLine({ ...f(1), sharp: 5, dark: 0.4 })).toMatch(/blurred.*too blurred to tell/);
-    expect(viewLine({ ...f(1), sharp: 200, dark: 0.4 })).toContain('It is what was in front of me');
-    expect(viewLine(f(1))).toContain('It is what was in front of me');
+    expect(viewLine({ ...f(1), sharp: 200, dark: 0.95 })).toMatch(/too dark to tell/);
+    expect(viewLine({ ...f(1), sharp: 5, dark: 0.4 })).toMatch(/too blurred to tell/);
+    expect(viewLine({ ...f(1), sharp: 200, dark: 0.4 })).not.toContain('to tell');
+    expect(viewLine(f(1))).not.toContain('to tell');
   });
 });
 

@@ -101,9 +101,11 @@ export function viewLine(f: ViewFrame): string {
     return `The attached image is the camera's last view, from ${hhmm(f.at)}, the one you answered about before. Look at it again with what I say now.\n`;
   const seen = `The attached image is what the live camera saw at ${hhmm(f.at)}, just before it was switched off. `;
   const bad = problem(f);
-  // Even the clearest one was no good: what can be made out, else said plainly. (Told only to say
-  // it was too blurred, the model said so of a picture it could describe.)
+  const there =
+    'It is what was in front of me then: answer from it, whether I ask what is or what was there.';
+  // Even the clearest one was no good: said plainly, but only when nothing can be made out. (Told
+  // to say so when it can't tell, the model said so of pictures it could describe.)
   return bad
-    ? `${seen}It is what was in front of me then, and it is ${bad === 'dark' ? 'very dark' : 'a little blurred'}: say what can be made out. If nothing can, say the camera's last view was too ${bad} to tell.\n`
-    : `${seen}It is what was in front of me then: answer from it, whether I ask what is or what was there.\n`;
+    ? `${seen}${there} Only if no shape or thing can be made out in it, say that the camera's last view was too ${bad} to tell.\n`
+    : `${seen}${there}\n`;
 }
