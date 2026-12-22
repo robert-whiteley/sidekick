@@ -21,6 +21,12 @@ export const FEED_TAIL_MS = 10_000;
 export const FEED_TAIL_FRAMES = 4;
 /** A kept view is forgotten after this long (the camera's own stills are kept longer than this). */
 export const VIEW_LIFE_MS = 2 * 3_600_000;
+/**
+ * How long after its picture a view still is "now" with no camera open: a question just after the
+ * feed stopped, or about the photo just taken. Later, a request about now is told the camera is
+ * off, never answered from the older picture (a reply to an exchange about it still is).
+ */
+export const VIEW_NOW_MS = 5 * 60_000;
 /** Newest pictures kept in all (the answer's and the feed's tail). */
 export const VIEW_MAX = 6;
 

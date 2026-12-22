@@ -220,7 +220,7 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   language_packs sandbox knowledge_packs)
 # language_packs is in the default list (the search group): no model needed.
 # Only by name (not in the default list): chat_polish, screens_large, media_edit, backup, interp_turns,
-# photo_referent, expect_chat, expect_tick, expect_home, expect_textsize, live_info, new_features, screen_text, agent,
+# photo_referent, kept_picture, expect_chat, expect_tick, expect_home, expect_textsize, live_info, new_features, screen_text, agent,
 # downloads, tasks, tasks_limits, tasks_concurrency, capture_inbox, first_run_large, demo_screens, camera_volume.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
@@ -425,6 +425,29 @@ flow_photo_referent() {
   ask 'No, what does the latest image say' || return 1
   shot photo_referent_latest
   has '[Bb]ook|[Aa]mazon' || { note 'latest image: not the advert'; fail=1; }
+  return $fail
+}
+
+# kept_picture (docs/retest/fix-phone-misroute.md): a picture is asked about, then things that have
+# nothing to do with it, in the same chat. The picture is kept for two hours; none of them may open
+# it or go to the camera (Pixel 5, 22 Dec). By name: `-f flows=kept_picture` on android-emu/kept-picture.
+flow_kept_picture() {
+  local fail=0 q n
+  share sk-test-sign.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || return 1
+  ask 'What does the sign say?' || return 1
+  n=$(grep -ac '\[decide\]' "$LOGS/app.log")
+  for q in 'The text in this app is far too small for my eyes' \
+    'Was ist der Code fuer den Keller?' \
+    'How do I get red wine out of a carpet?' \
+    'I came out of the shops and have no idea which row the car is in'; do
+    ask "$q" || fail=1
+  done
+  shot kept_picture
+  grep -a '\[decide\]' "$LOGS/app.log" | tail -n +$((n + 1)) | cut -c1-200 >"$LOGS/kept-picture-decide.log"
+  sed 's/^/  kept_picture: /' "$LOGS/kept-picture-decide.log"
+  grep -aq 'state: .*picture kept' "$LOGS/kept-picture-decide.log" || { note 'kept_picture: no picture was kept, so nothing was tested'; fail=1; }
+  grep -aqE '\[decide\] do:(look|look_now|last_photo)' "$LOGS/kept-picture-decide.log" && { note 'kept_picture: a request about something else went to the camera'; fail=1; }
   return $fail
 }
 

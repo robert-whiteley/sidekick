@@ -1,0 +1,60 @@
+/**
+ * Before a picture from the past is opened. The camera's tools answer from what is in front of an
+ * open camera; with none open, what they have is a picture kept from before (the last view, the
+ * last photo, the camera's timeline). A request that has nothing to do with a picture must never
+ * open one: on a Pixel 5 (22 Dec) a question about small writing on the phone, a storeroom code
+ * and foggy glasses each opened an hour-old picture and described it.
+ *
+ * What went wrong there: for two hours after a photo, the sorter was told the live camera was on
+ * and that a question about something in front of it is `look` (the state was meant for a follow-up
+ * after the feed stops). The state now says only that a camera is open. This is the second line,
+ * in code: a pick of these tools with no camera open is read once by the model against what a
+ * request about something seen is, in any language, and anything but a clear yes opens nothing.
+ * A reply to an exchange about a picture is about that picture and is not asked
+ * (chat-photo-follow.ts).
+ *
+ * Pure; the call is decide.ts's (aboutSight), and assistant.ts asks it too where a pick did not
+ * come from the sorter. Tested in __tests__/look-gate-test.ts.
+ */
+
+/** The tools that open a picture kept from before when no camera is open. */
+export const KEPT_SIGHT_TOOLS: ReadonlySet<string> = new Set(['look', 'look_now', 'last_photo']);
+
+export const SIGHT_TOKENS = 2;
+
+const SIGHT_QUESTION = 'One letter, A to C.';
+
+const sightCase = (question: string) => `Message: "${question}"\n${SIGHT_QUESTION}`;
+
+// The worked cases are made up; none is a bench case or a request from a phone run.
+export const SIGHT_SYSTEM =
+  'You do not answer messages. You only say what a message to a phone assistant is, with one ' +
+  'letter. The phone has a camera that remembers what it saw. The message may be in any language.\n' +
+  'A: it asks what a photo or picture shows, what is in front of the camera, or for what the ' +
+  'person saw, read, passed, left or put somewhere earlier\n' +
+  'B: it tells the assistant to do something: forget, delete, remember, save, set, remind, snooze, send\n' +
+  'C: anything else: a fact, a code, advice, or something told (also a problem with reading, eyes, ' +
+  'glasses or a screen, or where the car is now)\n\n' +
+  [
+    ['What is written on that poster?', 'A'],
+    ["The print in my phone's menus is too small for me", 'C'],
+    ['Where did I leave my scarf?', 'A'],
+    ['Forget the name of my old street', 'B'],
+    ['How many boats went by this morning?', 'A'],
+    ['My reading glasses are scratched, can that be fixed?', 'C'],
+    ['¿Dónde dejé el paraguas?', 'A'],
+    ['Wie lautet die PIN für das Tor?', 'C'],
+    ['Show me the video of the van from earlier', 'A'],
+    ['Read out this letter', 'A'],
+    ['I have lost my bike at the station, what now?', 'C'],
+    ['Try again, it was the thing near the bridge', 'A'],
+    ['What came in while I was out?', 'C'],
+  ]
+    .map(([q, x]) => `${sightCase(q)}\n${x}`)
+    .join('\n\n');
+
+export const sightPrompt = (question: string) =>
+  sightCase(question.length > 300 ? `${question.slice(0, 300)}…` : question);
+
+/** True only for a clear A: no letter, or another one, is no reason to open a picture. */
+export const parseSight = (reply: string): boolean => /^\W*A\b/.test(reply.normalize('NFKC'));
