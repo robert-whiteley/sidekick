@@ -18,6 +18,7 @@
  */
 
 import { withAlarmHalf } from './clock-half-logic';
+import { SNOOZE_DEFAULT_MIN, spanWords } from './missed-logic';
 import { Platform } from 'react-native';
 
 import { extraLines } from '@/integrations/calendar-logic';
@@ -61,6 +62,19 @@ export type ToolRisk = {
    * was itself confirmed when it was made.
    */
   propose?: boolean;
+  /**
+   * The argument that narrows the call to one thing ("from": one app's notifications). Left out,
+   * the call acts on all there is at once, and is then `everything`.
+   */
+  allWithout?: string;
+  /**
+   * The call acts on all there is at once (every waiting notification): a card that says so comes
+   * first, every time, whatever "Ask before using other apps" says, and "Allow for this request"
+   * on an earlier card does not cover it. Set by riskOf from `allWithout`, never declared. An
+   * argument pass that dropped the app named made such a call of a request for one app, and it
+   * ran with no card (fill bench, 22 Dec).
+   */
+  everything?: boolean;
   by?: { arg: string; values: Record<string, Partial<Omit<ToolRisk, 'by'>>> };
 };
 
@@ -204,11 +218,18 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   contact_number: rk('read', 'Contacts'),
   location: rk('read', 'Location'),
   // Reading is a read; clearing or snoozing changes what other apps show, so it asks (with the
-  // setting on) like any other use of another app.
+  // setting on) like any other use of another app. With no app or person it is every waiting
+  // notification at once: its own card, every time (`everything`).
   missed: {
     risk: 'read',
     app: 'Notifications',
-    by: { arg: 'do', values: { clear: { risk: 'device' }, snooze: { risk: 'device' } } },
+    by: {
+      arg: 'do',
+      values: {
+        clear: { risk: 'device', allWithout: 'from' },
+        snooze: { risk: 'device', allWithout: 'from' },
+      },
+    },
   },
   // Reaches another app
   event: rk('app', 'Calendar', true),
@@ -300,7 +321,11 @@ export function riskOf(
   // Fail closed: a tool with no declared risk is treated as one that sends.
   if (!base) return { risk: 'send', app: 'Other apps' };
   const pick = base.by ? base.by.values[String(args[base.by.arg] ?? '')] : undefined;
-  return pick ? { ...base, ...pick, by: undefined } : base;
+  const r: ToolRisk = pick ? { ...base, ...pick, by: undefined } : base;
+  if (!r.allWithout) return r;
+  const one = args[r.allWithout];
+  // Nothing narrows it: all there is, proposed on a card of its own.
+  return typeof one === 'string' && one.trim() ? r : { ...r, propose: true, everything: true };
 }
 
 export type Gate = 'run' | 'ask' | 'refuse';
@@ -332,7 +357,8 @@ export function grantLabel(tool: string): string {
  * - a call that shows its own confirmation runs (the card is the approval);
  * - send and delete otherwise ask every time (a routine's are refused, nobody is there to tap);
  * - a call that creates or changes something kept (`propose`) asks every time as a proposal, also
- *   with the setting off, unless this request was allowed or a routine runs it;
+ *   with the setting off, unless this request was allowed or a routine runs it; a call that acts
+ *   on all there is at once (`everything`) asks also when this request was allowed;
  * - a tool with no target app is Sidekick's own and runs;
  * - the rest ask while the setting is on, unless already allowed for this request, or (a read
  *   only) the person chose "Always allow for this" for that tool.
@@ -342,7 +368,9 @@ export function gateFor(r: ToolRisk, o: GateInput): Gate {
   if (alwaysConfirm(r.risk)) return o.routine ? 'refuse' : 'ask';
   // A proposal: asked every time, unless the person allowed this request or a routine (already
   // confirmed when it was made) is running.
-  if (r.propose) return o.routine || o.grantedForRequest ? 'run' : 'ask';
+  // All there is at once is asked about by itself: an earlier card's "Allow for this request" was
+  // a yes to another call.
+  if (r.propose) return o.routine || (o.grantedForRequest && !r.everything) ? 'run' : 'ask';
   if (r.app === null) return 'run';
   if (canAlwaysAllow(r) && o.alwaysAllowed) return 'run';
   if (!o.askBeforeApps || o.grantedForRequest || o.routine) return 'run';
@@ -481,6 +509,7 @@ export function requestFor(
   const text =
     extra.content ??
     page ??
+    (r.everything && tool === 'missed' ? everyNotification(args) : undefined) ??
     ([str('subject') && `Subject: ${str('subject')}`, str('text') || str('body')]
       .filter(Boolean)
       .join('\n') ||
@@ -518,6 +547,19 @@ export function requestFor(
   };
 }
 
+/**
+ * What the card of a clear or snooze with no app or person says: that it is every notification
+ * waiting, from every app, and for how long. [count]: how many wait now, when that is known.
+ */
+export function everyNotification(args: Record<string, unknown>, count?: number): string {
+  const all = count ? `All ${count} waiting notifications` : 'Every waiting notification';
+  const whose = 'from every app, not one app’s';
+  if (args.do === 'clear')
+    return `${all}, ${whose}, will be cleared. Nothing is deleted in the apps themselves.`;
+  const minutes = typeof args.minutes === 'number' ? args.minutes : SNOOZE_DEFAULT_MIN;
+  return `${all}, ${whose}, will be snoozed for ${spanWords(minutes)}. They come back then.`;
+}
+
 /** Names what a call really does where the tool's own name misleads (notifications, not messages). */
 const CALL_ACTION: Record<string, string> = {
   'missed:clear': 'Clear notifications',
@@ -526,6 +568,8 @@ const CALL_ACTION: Record<string, string> = {
 
 /** What a proposal card says it will do, for the tools that propose. */
 const PROPOSAL_ACTION: Record<string, string> = {
+  'missed:clear': 'Clear all notifications',
+  'missed:snooze': 'Snooze all notifications',
   reminder: 'Set a reminder',
   alarm: 'Set an alarm',
   watch: 'Start a camera watch',
