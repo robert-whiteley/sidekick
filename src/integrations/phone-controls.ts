@@ -59,6 +59,12 @@ function installedApps(native: Native): LaunchableApp[] {
   return list;
 }
 
+/** The labels of the installed apps (none where the phone cannot list them). */
+export function installedAppLabels(): string[] {
+  const n = integrationsNative();
+  return n?.launchableApps ? installedApps(n).map((a) => a.label) : [];
+}
+
 /** The phone is locked (screen off, hands-free): only lock-safe tools run (decide-logic.ts). */
 export function phoneLocked(): boolean {
   return !!integrationsNative()?.isLocked?.();
