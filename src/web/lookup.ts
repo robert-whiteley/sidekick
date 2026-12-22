@@ -13,7 +13,6 @@ import {
   pickPassages,
   rankCandidates,
   type ReadPage,
-  termsOf,
   wikipediaArticleUrl,
   wikipediaSearchUrl,
   wikipediaTitle,
@@ -94,17 +93,23 @@ import {
 } from './reference-logic';
 import { netCounts, onServerReachedAgain } from './reachability';
 import {
-  aboutIt,
+  type CurrentHit,
   currentCandidates,
   currentExcerpt,
+  currentRoom,
+  currentSearchUrls,
   currentSource,
-  currentSearchUrl,
   freshnessNote,
   historyUrl,
+  htmlSections,
+  pageHtmlUrl,
+  parseCurrentSearch,
   parseHistory,
-  parseWikitext,
+  parseLead,
+  parsePageHtml,
+  pickSections,
+  refineSearchUrl,
   staleNews,
-  wikitextUrl,
 } from './current-logic';
 
 export type { WebSource };
@@ -322,9 +327,10 @@ export async function searchWeb(
       .catch(() => [] as WebSource[]);
   /** Wikidata's figures for the item DuckDuckGo named (quick lookup: asked as soon as it is known). */
   let quickFigures: Promise<WebSource[]> = Promise.resolve([]);
-  // A news question with a topic: its current page's own search (current-logic.ts), in the
-  // question's own language's Wikipedia first.
-  const currentLangs = opts.news && general ? (ownLang ? [ownLang, lang] : [lang]) : [];
+  // A news question with a topic: its current page's own searches (current-logic.ts), in the
+  // Wikipedia of the question's own language where it has one (the search words are in it).
+  const currentUrls =
+    opts.news && general ? currentSearchUrls(query, ownLang ?? lang, opts.now) : [];
   const [reference, wiki, ddg, sx, gd, events, feedItems, currentHits] = await Promise.all([
     ref
       ? Promise.all(
@@ -385,16 +391,13 @@ export async function searchWeb(
       ),
     ).then((lists) => feedSources(lists.flat(), words)),
     Promise.all(
-      currentLangs.map((l) => {
-        const url = currentSearchUrl(query, l, opts.now);
-        return url
-          ? get
-              .json(url)
-              .then((j) => parseWikipediaSearch(j, l))
-              .catch(() => [] as WebSource[])
-          : ([] as WebSource[]);
-      }),
-    ),
+      currentUrls.map((url) =>
+        get
+          .json(url)
+          .then((j) => parseCurrentSearch(j, ownLang ?? lang))
+          .catch(() => [] as CurrentHit[]),
+      ),
+    ).then((lists) => lists.flat()),
   ]);
   // Wikidata's figures (attendance, population, visitors) for the pages the search found.
   const figures: WebSource[] =
@@ -421,11 +424,20 @@ export async function searchWeb(
       [reference, wiki[0] ?? null, figures, quick, ddg, sx, wiki.slice(1)],
       (opts.deep ? MAX_SOURCES * 3 : MAX_SOURCES) + reference.length + quick.length,
     );
-  // The season's, election's or event's page edited lately: first, before the news.
-  const current = currentHits.length
-    ? await currentPage(currentHits, opts.question ?? '', query, opts, get).catch(() => null)
-    : null;
   const news = interleave([events, gd.slice(0, 2), feedItems]);
+  // The season's, election's or event's page of this year: first, before the news, in the room
+  // the headlines shown leave it.
+  const current = currentHits.length
+    ? await currentPage(
+        currentHits,
+        opts.question ?? '',
+        query,
+        wiki.map((w) => w.title),
+        currentRoom(news.slice(0, MAX_SOURCES).reduce((n, s) => n + s.text.length, 0)),
+        opts.now,
+        get,
+      ).catch(() => null)
+    : null;
   // A news question is answered from the news. The encyclopedia and web hits for its words are
   // only a fallback when no news source has anything: beside the headlines they were read instead
   // ("what's in the news" was answered from the articles on two TV news programmes: Pixel 5,
@@ -436,43 +448,41 @@ export async function searchWeb(
   );
 }
 
-/** Current pages read at most for one question (each costs two Wikimedia requests). */
-const CURRENT_READS = 2;
-
 /**
- * A news question's current Wikipedia page (current-logic.ts): a hit of its own search changed
- * lately and about the search words; its recent edits and its wikitext read at once (two
- * Wikimedia requests, only when the minute has room), and the part edited most lately as a dated
- * source, kept only when it is still about the search words (else the next hit is tried, once).
- * Null when there is none.
+ * A news question's current Wikipedia page (current-logic.ts): the hit of its searches whose
+ * title is made of the search words ([found]: the titles the encyclopedia's own search gave).
+ * When that title holds other words too, one more search asks for the titles with just the
+ * shared ones. Then the page's recent edits with its opening, and the page as it is shown, are
+ * read at once, and the sections picked are a dated source. At most five Wikimedia requests with
+ * the two searches, each only when the minute has room for it and for a question after this one.
+ * Null when no title matches or nothing could be read.
  */
 async function currentPage(
-  lists: WebSource[][],
+  hits: CurrentHit[],
   question: string,
   query: string,
-  opts: SearchOptions,
+  found: string[],
+  room: number,
+  now: Date,
   get: Getters,
 ): Promise<WebSource | null> {
-  const terms = termsOf(query);
-  for (const hit of currentCandidates(lists, query, opts.now).slice(0, CURRENT_READS)) {
-    const page = wikipediaTitle(hit.url);
-    if (!page || wikimedia.left() < 2) return null;
-    const [history, content] = await Promise.all([
-      get.json(historyUrl(page.lang, page.title)).catch(() => null),
-      get.json(wikitextUrl(page.lang, page.title)).catch(() => null),
-    ]);
-    const { text, at } = parseWikitext(content);
-    const excerpt = currentExcerpt(
-      text,
-      parseHistory(history),
-      `${question} ${query}`,
-      opts.now,
-      at,
-    );
-    if (excerpt && aboutIt(`${hit.title} ${excerpt.text}`, terms))
-      return currentSource(hit, excerpt);
+  let hit = currentCandidates(hits, query, now, found)[0];
+  if (!hit) return null;
+  const refine = wikimedia.left() > MIN_WIKI_READS + 1 ? refineSearchUrl(hit, query, now) : null;
+  if (refine) {
+    const more = parseCurrentSearch(await get.json(refine).catch(() => null), hit.lang);
+    hit = currentCandidates([...more, ...hits], query, now, found)[0] ?? hit;
   }
-  return null;
+  if (wikimedia.left() < MIN_WIKI_READS) return null;
+  const [history, page] = await Promise.all([
+    get.json(historyUrl(hit.lang, hit.title)).catch(() => null),
+    get.json(pageHtmlUrl(hit.lang, hit.title)).catch(() => null),
+  ]);
+  const edits = parseHistory(history);
+  const asked = `${question} ${query}`;
+  const parts = pickSections(htmlSections(parsePageHtml(page)), edits, asked, now);
+  const excerpt = currentExcerpt(parseLead(history), parts, edits, asked, room);
+  return excerpt ? currentSource(hit, excerpt) : null;
 }
 
 /**
@@ -903,7 +913,11 @@ export async function askWithLookup<T extends Asked>(
       offline = true;
     }
     // The web first; the packs fill in (or are all there is without the internet).
-    const found = mergeSources([entryFound ? fromPacks : web, entryFound ? [] : fromPacks]);
+    // A news question's current page is shown beside the three sources, not in the place of one.
+    const found = mergeSources(
+      [entryFound ? fromPacks : web, entryFound ? [] : fromPacks],
+      MAX_SOURCES + web.filter((s) => s.current).length,
+    );
     const searchMs = Date.now() - t0 - tWords;
     const read = found.length && deps.read ? await readPages(found, question, q, deps.read) : found;
     onStatus?.(
@@ -937,7 +951,7 @@ export async function askWithLookup<T extends Asked>(
   let shown = withEarlier(web);
   // Three different things to tell the model: what was found, that the search found nothing, or
   // that no search could run. Only the last may be answered as "could not get online".
-  // A dated source (news, a current page): the answer says when its information is from.
+  // A current page, or only old news: the answer says when its information is from.
   const part = (sources: WebSource[], again: boolean) =>
     sources.length
       ? `${webContext(sources, deps.now(), again)}${freshnessNote(sources, deps.now())}`

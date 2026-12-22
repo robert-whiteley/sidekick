@@ -19,8 +19,11 @@ export type WebSource = {
    */
   domain?: string;
   date?: string;
-  /** A Wikipedia search hit for a news question: when its page was last changed (ISO time). */
-  edited?: string;
+  /**
+   * A news question's current Wikipedia page (current-logic.ts): shown beside the other sources,
+   * not in the place of one.
+   */
+  current?: boolean;
   /** A research report's source number ("[2]" in the text). */
   ref?: number;
   /**

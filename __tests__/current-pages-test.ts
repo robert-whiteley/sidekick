@@ -1,28 +1,41 @@
 /**
- * Latest results and recent events (current-logic.ts): a news question's current Wikipedia page,
- * the part of it edited most lately (tables read as rows), the date of what was found, and the
- * web search when nothing is fresh enough. Wikitext here is made up for the tests.
+ * Latest results and recent events (current-logic.ts): a news question's current Wikipedia page
+ * (the title made of the search words), the section the question names and the one edited most
+ * lately as the page shows them (tables read as rows), the date of what was found, and the web
+ * search when nothing is fresh enough. Pages here are made up for the tests.
  */
 import {
-  aboutIt,
   ageDays,
+  type CurrentHit,
+  CURRENT_CHARS,
+  CURRENT_MIN_CHARS,
   currentCandidates,
   currentExcerpt,
-  currentSearchUrl,
+  currentRoom,
+  currentSearchUrls,
   currentSource,
   editedSections,
   freshnessNote,
   historyUrl,
+  htmlBlocks,
+  htmlSections,
+  lastYear,
+  nameMatch,
+  nameWords,
   newestDay,
+  parseCurrentSearch,
   parseHistory,
-  parseWikitext,
+  pageHtmlUrl,
+  parseLead,
+  parsePageHtml,
+  pickSections,
+  refineSearchUrl,
+  sectionExcerpt,
   STALE_DAYS,
   staleNews,
-  wikitextPlain,
-  wikitextUrl,
+  tableLines,
 } from '@/web/current-logic';
 import type { WebSource } from '@/web/lookup-logic';
-import { parseWikipediaSearch, termsOf, wikipediaSearchUrl } from '@/web/research-logic';
 
 jest.mock('expo-network', () => ({ getNetworkStateAsync: jest.fn() }));
 jest.mock('@/memory/store', () => ({ listSpeakers: jest.fn(async () => []) }));
@@ -39,46 +52,55 @@ import { askWithLookup, type LookupDeps, searchWeb } from '@/web/lookup';
 
 const NOW = new Date('2026-12-21T10:00:00Z');
 
-const hit = (title: string, edited?: string, lang = 'en'): WebSource => ({
-  name: 'Wikipedia',
+const hit = (title: string, edited?: string, alias?: string, lang = 'en'): CurrentHit => ({
   title,
+  lang,
   url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`,
-  text: '',
+  ...(alias ? { alias } : {}),
   ...(edited ? { edited } : {}),
 });
 
-const PAGE = [
-  '{{Short description|A made-up league season}}',
-  '{{Infobox season|name=Glass Cup|teams=4|champion=Kestrels|year=2026}}',
-  "The '''2026 Glass Cup''' was the ninth season of the [[Glass Cup]], a made-up rowing league.<ref>{{cite web|url=https://example.org|title=x|date=1 May 2026}}</ref>",
-  '== Teams ==',
-  'Four crews took part, as in [[2025 Glass Cup|the year before]].',
-  '== Season ==',
-  '=== Early rounds ===',
-  '[[File:Boat.jpg|thumb|A boat [[on a lake]].]]',
-  'The [[Herons (rowing)|Herons]] won the first three rounds.',
-  '=== Late rounds ===',
-  'Round seven was held in fog and the Otters won it by a length.',
-  'In the last round, the Kestrels beat the Herons by two seconds to take the cup.<ref name="a"/>',
-  '== Results ==',
-  '{| class="wikitable"',
-  '! Round !! Venue !! Winner',
-  '|-',
-  '! 1',
-  '| Lake One || style="x" | {{flagg|cxxlo|Herons}}',
-  '|-',
-  '| 2 || Lake Two || Herons',
-  '|-',
-  '| 3 || Lake Three || Herons',
-  '|-',
-  '| 4 || Lake Four || Otters',
-  '|-',
-  '| 5 || Lake Five || Kestrels',
-  '|-',
-  '| 6 || Lake Six || ',
-  '|}',
-  '== References ==',
-  '{{reflist}}',
+const LEAD =
+  'The 2026 Glass Cup was the ninth season of the Glass Cup, a made-up rowing league. ' +
+  'Four crews took part.';
+
+/** The table section as the parse API gives it: a template's rows filled in, footnotes and all. */
+const TABLE_HTML = [
+  '<style data-mw-deduplicate="x">.mw-parser-output .t{color:red}</style>',
+  '<table class="wikitable"><tbody>',
+  '<tr><th>Pos</th><th>Crew</th><th><abbr title="Points">Pts</abbr></th></tr>',
+  '<tr><td>1</td><th scope="row"><span class="flagicon"><img src="x.png"/></span> <a href="/wiki/K">Kestrels</a><sup class="reference"><a href="#n">[1]</a></sup></th><td>31</td></tr>',
+  '<tr><td>2</td><th scope="row">Herons</th><td>27&#8205;</td></tr>',
+  '<tr><td>3</td><th scope="row">Otters</th><td>20</td></tr>',
+  '<tr><td>4</td><th scope="row">Grebes &amp; Co</th><td>9</td></tr>',
+  '</tbody></table>',
+].join('\n');
+
+const ROUNDS_HTML = [
+  '<figure><img src="boat.jpg"/><figcaption>A boat on a lake.</figcaption></figure>',
+  '<p>Round seven was held in fog and the Otters won it by a length.</p>',
+  '<ul><li>In the last round, the Kestrels beat the Herons by two seconds<br />to take the cup.</li></ul>',
+].join('\n');
+
+const h = (level: number, text: string) =>
+  `<div class="mw-heading mw-heading${level}"><h${level} id="${text.replace(/<[^>]*>/g, '')}">${text}</h${level}></div>`;
+
+/** The whole page as the parse API gives it. */
+const PAGE_HTML = [
+  '<div class="mw-content-ltr mw-parser-output" lang="en" dir="ltr">',
+  '<p>The <b>2026 Glass Cup</b> was the ninth season of the Glass Cup.</p>',
+  h(2, 'Teams'),
+  '<p>Four crews took part.</p>',
+  h(2, 'Season'),
+  h(3, 'Early rounds'),
+  '<p>The Herons won the first three rounds.</p>',
+  h(3, '<i>Late</i> rounds'),
+  ROUNDS_HTML,
+  h(2, 'Table'),
+  TABLE_HTML,
+  h(2, 'References'),
+  '<div class="reflist"><ol class="references"><li>A footnote about the Kestrels.</li></ol></div>',
+  '</div>',
 ].join('\n');
 
 const HISTORY = {
@@ -86,10 +108,11 @@ const HISTORY = {
     pages: [
       {
         title: '2026 Glass Cup',
+        extract: LEAD,
         revisions: [
           { timestamp: '2026-12-20T18:00:00Z', comment: '/* Teams */ typo', minor: true },
           { timestamp: '2026-12-19T09:00:00Z', comment: '/* Late rounds */ last round' },
-          { timestamp: '2026-12-19T08:00:00Z', comment: '/* Results */ round 5' },
+          { timestamp: '2026-12-19T08:00:00Z', comment: '/* References */ a link' },
           { timestamp: '2026-12-18T08:00:00Z', comment: '/* Late rounds */ round seven' },
           { timestamp: '2026-12-17T08:00:00Z', comment: 'bot: fixed links' },
           { timestamp: '2026-10-01T08:00:00Z', comment: '/* Teams */ old' },
@@ -106,60 +129,171 @@ describe('dates', () => {
     expect(ageDays('2026-12-30', NOW)).toBe(0);
     expect(ageDays('not a day', NOW)).toBeNull();
   });
+
+  it('reads the last year a title names, a span by its end', () => {
+    expect(lastYear('2026 Glass Cup')).toBe(2026);
+    expect(lastYear('2026–27 Glass League')).toBe(2027);
+    expect(lastYear('Coupe de verre 2025-2026')).toBe(2026);
+    expect(lastYear('Glaspokal 2026/27')).toBe(2027);
+    expect(lastYear('Glass Cup')).toBeNull();
+    // A month after a year is no span.
+    expect(lastYear('2026-12 storm')).toBe(2026);
+  });
 });
 
 describe('the current page', () => {
-  it('candidates: changed lately and about the search words, the question’s own language first', () => {
-    const glass = (title: string, edited?: string, lang = 'en') => ({
-      ...hit(title, edited, lang),
-      text: 'the glass cup rowing season',
+  it('compares names by their words: no years, no particles, numbers and accents kept apart', () => {
+    expect(nameWords('2026–27 Coupe de Verre 1')).toEqual(['coupe', 'verre', '1']);
+    expect(nameWords('Élections de 2026')).toEqual(['elections']);
+    expect(nameMatch('2026 Glass Cup', nameWords('who took the glass cup'), ['cup'])).toEqual({
+      share: 1,
+      found: 2,
+      topic: true,
+      matched: ['glass', 'cup'],
     });
-    const en = [
-      glass('2026 Glass Cup', '2025-01-01T00:00:00Z'),
-      hit('2026 Paper Cup', '2026-12-20T09:00:00Z'),
-      glass('2026 Glass Cup', '2026-12-19T09:00:00Z'),
-    ];
-    const de = [glass('Glaspokal 2026', '2026-12-20T09:00:00Z', 'de')];
-    // The old page and the page about something else are passed over.
-    expect(currentCandidates([en], 'glass cup rowing', NOW).map((h) => h.title)).toEqual([
-      '2026 Glass Cup',
-    ]);
-    expect(currentCandidates([de, en], 'glass cup rowing', NOW).map((h) => h.url)).toEqual([
-      de[0].url,
-      en[2].url,
-    ]);
-    expect(currentCandidates([[hit('2026 Glass Cup')]], 'glass cup', NOW)).toEqual([]);
-    expect(aboutIt('2026 Glass Cup rowing', termsOf('glass cup rowing results'))).toBe(true);
-    expect(aboutIt('2026 Paper Cup', termsOf('glass cup rowing results'))).toBe(false);
+    // A form of the same word counts ("Japan", "Japanese").
+    expect(nameMatch('2026 Glassian election', nameWords('glassia elections')).share).toBe(1);
+    expect(nameMatch('2026', ['glass'])).toMatchObject({ share: 0, found: 0, topic: false });
   });
 
-  it('searches for a page whose title holds the year', () => {
-    const u = new URL(currentSearchUrl('glass cup winner 2025', 'fr', NOW)!);
-    expect(u.hostname).toBe('fr.wikipedia.org');
-    expect(u.searchParams.get('srsearch')).toBe('glass cup winner intitle:2025');
-    expect(u.searchParams.get('srprop')).toBe('snippet|timestamp');
-    expect(new URL(currentSearchUrl('glass cup', 'en', NOW)!).searchParams.get('srsearch')).toBe(
-      'glass cup intitle:2026',
-    );
-    expect(currentSearchUrl('2026', 'en', NOW)).toBeNull();
+  it('searches the titles of this year and the last, ranked by any of the words', () => {
+    const urls = currentSearchUrls('Who took the Glass Cup', 'fr', NOW).map((u) => new URL(u));
+    expect(urls.map((u) => u.hostname)).toEqual(['fr.wikipedia.org', 'fr.wikipedia.org']);
+    expect(urls.map((u) => u.searchParams.get('srsearch'))).toEqual([
+      'intitle:2026 who OR took OR the OR glass OR cup',
+      'intitle:2025 who OR took OR the OR glass OR cup',
+    ]);
+    expect(urls[0].searchParams.get('srprop')).toBe('timestamp|redirecttitle');
+    // A year the words name is the only one searched.
+    expect(
+      currentSearchUrls('glass cup 2024 winner', 'en', NOW).map((u) =>
+        new URL(u).searchParams.get('srsearch'),
+      ),
+    ).toEqual(['intitle:2024 glass OR cup OR winner']);
+    expect(currentSearchUrls('2026', 'en', NOW)).toEqual([]);
   });
 
-  it('search hits carry their last change only for a news search', () => {
-    expect(wikipediaSearchUrl('glass cup', 8, 'en', true)).toContain('srprop=snippet%7Ctimestamp');
-    expect(wikipediaSearchUrl('glass cup', 8)).toMatch(/srprop=snippet$/);
-    const parsed = parseWikipediaSearch({
-      query: {
-        search: [{ title: 'A', snippet: 's', timestamp: '2026-12-01T00:00:00Z' }, { title: 'B' }],
+  it('reads the hits: the redirect that matched and the last change', () => {
+    expect(
+      parseCurrentSearch(
+        {
+          query: {
+            search: [
+              { title: 'Glass Cup', redirecttitle: '2026 Glass Cup', timestamp: 't' },
+              { title: 'B' },
+              {},
+            ],
+          },
+        },
+        'de',
+      ),
+    ).toEqual([
+      {
+        title: 'Glass Cup',
+        lang: 'de',
+        url: 'https://de.wikipedia.org/wiki/Glass_Cup',
+        alias: '2026 Glass Cup',
+        edited: 't',
       },
-    });
-    expect(parsed[0].edited).toBe('2026-12-01T00:00:00Z');
-    expect(parsed[1].edited).toBeUndefined();
+      { title: 'B', lang: 'de', url: 'https://de.wikipedia.org/wiki/B' },
+    ]);
+    expect(parseCurrentSearch(null, 'en')).toEqual([]);
   });
 
-  it('asks the page’s own Wikipedia for its edits and its wikitext', () => {
+  it('takes the title made of the search words, not one that shares a word', () => {
+    const hits = [
+      hit('2026–27 Kestrels Rowing Club season'),
+      hit('2026 Glass Cup qualifying rounds'),
+      hit('2026 Women’s Glass Cup'),
+      hit('2026 Glass Cup'),
+      hit('2026 Paper Cup'),
+      hit('Glass Cup'),
+    ];
+    const got = currentCandidates(hits, 'who leads the glass cup at the moment', NOW);
+    // The cup itself first; its qualifying (half its words are others) after; a club's season,
+    // a page with no year in its title and one that only shares "cup" with a paper one: never.
+    expect(got.map((h) => h.title)).toEqual([
+      '2026 Glass Cup',
+      '2026 Women’s Glass Cup',
+      '2026 Glass Cup qualifying rounds',
+    ]);
+    expect(currentCandidates([hit('2026 Paper Mill fire')], 'glass cup paper', NOW)).toEqual([]);
+  });
+
+  it('a title that shares one word must share one the question is about', () => {
+    const hits = [hit('2026–27 Kestrels season'), hit('2026–27 Glass season')];
+    const q = 'who finished first in the glass 1 season';
+    // "season" is in every club's season page; the encyclopedia's own hits are about "glass".
+    expect(currentCandidates(hits, q, NOW, ['Glass 2 Cup', 'Glass rowing'])).toMatchObject([
+      hits[1],
+    ]);
+    // With no such hits, only a title that shares two words.
+    expect(currentCandidates(hits, q, NOW)).toMatchObject([hits[1]]);
+  });
+
+  it('prefers the newer year, and a redirect’s title counts', () => {
+    const hits = [
+      hit('2025–26 Glass League'),
+      hit('2026 Glass League draft'),
+      hit('2026–27 Glass League'),
+      hit('Glass League One', undefined, '2026 Glass League'),
+    ];
+    expect(
+      currentCandidates(hits, 'glass league table', NOW, ['Glass League']).map((h) => h.title),
+    ).toEqual([
+      '2026–27 Glass League',
+      '2025–26 Glass League',
+      'Glass League One',
+      '2026 Glass League draft',
+    ]);
+  });
+
+  it('a title that ends in a year gone by is not current, unless that year was asked', () => {
+    const last = hit('2025 Glass Cup', '2026-12-15T00:00:00Z');
+    const spans = hit('2025–26 Glass League');
+    expect(currentCandidates([last, spans], 'glass cup league', NOW)).toMatchObject([spans]);
+    expect(currentCandidates([last], 'glass cup 2025', NOW)).toMatchObject([last]);
+    // In the first half of a year, last year's page still counts.
+    expect(currentCandidates([last], 'glass cup', new Date('2026-03-01T00:00:00Z'))).toMatchObject([
+      last,
+    ]);
+    expect(currentCandidates([last], 'glass cup', new Date('2027-03-01T00:00:00Z'))).toEqual([]);
+  });
+
+  it('asks the page’s own Wikipedia for its edits with its opening, and for the page as shown', () => {
     expect(historyUrl('fr', 'Coupe 2026')).toMatch(/^https:\/\/fr\.wikipedia\.org\/w\/api\.php\?/);
-    expect(historyUrl('en', 'X')).toContain('rvprop=timestamp%7Ccomment%7Cflags');
-    expect(wikitextUrl('en', 'X')).toContain('rvprop=content%7Ctimestamp');
+    const hist = new URL(historyUrl('en', 'X')).searchParams;
+    expect(hist.get('prop')).toBe('revisions|extracts');
+    expect(hist.get('rvprop')).toBe('timestamp|comment|flags');
+    expect(hist.get('exintro')).toBe('1');
+    const page = new URL(pageHtmlUrl('en', 'X')).searchParams;
+    expect([page.get('action'), page.get('prop'), page.get('page')]).toEqual([
+      'parse',
+      'text',
+      'X',
+    ]);
+    expect(parsePageHtml({ parse: { text: '<p>x</p>' } })).toBe('<p>x</p>');
+    expect(parsePageHtml(null)).toBe('');
+  });
+
+  it('asks once more for the titles with just the shared words, unless the title is those', () => {
+    const [qualifying] = currentCandidates(
+      [hit('2026–27 Glass Cup qualifying')],
+      'who leads the glass cup',
+      NOW,
+    );
+    const u = new URL(refineSearchUrl(qualifying, 'who leads the glass cup', NOW)!);
+    expect(u.searchParams.get('srsearch')).toBe('intitle:2026 intitle:glass intitle:cup');
+    const [cup] = currentCandidates([hit('2026 Glass Cup')], 'who leads the glass cup', NOW);
+    expect(refineSearchUrl(cup, 'who leads the glass cup', NOW)).toBeNull();
+    // A page that ends in last year (still current in spring): this year's is asked for.
+    const spring = new Date('2027-03-01T00:00:00Z');
+    const [last] = currentCandidates([hit('2026 Glass Cup')], 'who leads the glass cup', spring);
+    expect(
+      new URL(refineSearchUrl(last, 'who leads the glass cup', spring)!).searchParams.get(
+        'srsearch',
+      ),
+    ).toBe('intitle:2027 intitle:glass intitle:cup');
   });
 
   it('reads the section of each edit from MediaWiki’s own mark, in any language', () => {
@@ -182,77 +316,239 @@ describe('the current page', () => {
       { at: '2026-12-18T00:00:00Z', section: '結果', minor: true },
     ]);
     expect(parseHistory(null)).toEqual([]);
+    expect(parseLead(HISTORY)).toBe(LEAD);
+    expect(parseLead(null)).toBe('');
   });
 
   it('ranks the sections edited lately: most edits first; minor and old edits left out', () => {
     expect(editedSections(parseHistory(HISTORY), NOW)).toEqual([
       { heading: 'Late rounds', at: '2026-12-19T09:00:00Z' },
-      { heading: 'Results', at: '2026-12-19T08:00:00Z' },
+      { heading: 'References', at: '2026-12-19T08:00:00Z' },
     ]);
+  });
+
+  it('cuts the page at its headings: each section with those under it', () => {
+    const sections = htmlSections(PAGE_HTML);
+    expect(sections.map((x) => `${x.level} ${x.heading}`)).toEqual([
+      '2 Teams',
+      '2 Season',
+      '3 Early rounds',
+      '3 Late rounds',
+      '2 Table',
+      '2 References',
+    ]);
+    expect(sections[1].html).toContain('The Herons won the first three rounds');
+    expect(sections[1].html).toContain('Round seven');
+    expect(sections[1].html).not.toContain('Pts');
+    expect(sections[3].html).not.toContain('The Herons won the first');
+    expect(htmlSections('')).toEqual([]);
+  });
+
+  it('picks the section the question names, then those edited lately', () => {
+    const sections = htmlSections(PAGE_HTML);
+    const edits = parseHistory(HISTORY);
+    expect(
+      pickSections(sections, edits, 'who leads the table', NOW).map((x) => [x.heading, x.at]),
+    ).toEqual([
+      ['Table', undefined],
+      ['Late rounds', '2026-12-19T09:00:00Z'],
+    ]);
+    // Nothing named: the two edited most lately.
+    expect(pickSections(sections, edits, 'who took it', NOW).map((x) => x.heading)).toEqual([
+      'Late rounds',
+      'References',
+    ]);
+    // A section inside one already taken is read with it.
+    expect(pickSections(sections, edits, 'the season', NOW).map((x) => x.heading)).toEqual([
+      'Season',
+      'References',
+    ]);
+    expect(pickSections(sections, [], 'who took it', NOW)).toEqual([]);
   });
 });
 
-describe('wikitext as plain lines', () => {
-  it('keeps link labels and names in templates; drops citations, pictures and option codes', () => {
-    const lines = wikitextPlain(PAGE.split('== Teams ==')[0]);
-    expect(lines).toEqual([
-      'The 2026 Glass Cup was the ninth season of the Glass Cup, a made-up rowing league.',
+describe('a section as the page shows it', () => {
+  it('reads paragraphs, list items and headings; pictures, styles and footnotes left out', () => {
+    expect(htmlBlocks(`${h(3, 'By day')}${ROUNDS_HTML}`)).toEqual([
+      { kind: 'head', text: 'By day' },
+      { kind: 'text', text: 'Round seven was held in fog and the Otters won it by a length.' },
+      {
+        kind: 'text',
+        text: 'In the last round, the Kestrels beat the Herons by two seconds to take the cup.',
+      },
     ]);
-    expect(
-      wikitextPlain(
-        '[[File:Boat.jpg|thumb|A boat [[on a lake]].]] Rowed by {{sortname|Ada|Lind}}.',
-      ),
-    ).toEqual(['Rowed by Ada Lind.']);
   });
 
-  it('reads a table as rows: the header, the first and last full rows', () => {
-    const table = PAGE.slice(PAGE.indexOf('{|'), PAGE.indexOf('|}') + 2);
-    expect(wikitextPlain(table)).toEqual([
-      'Round · Venue · Winner',
-      '1 · Lake One · Herons',
-      '2 · Lake Two · Herons',
-      '…',
-      '4 · Lake Four · Otters',
-      '5 · Lake Five · Kestrels',
+  it('reads a table as rows of cells, entities and joiners resolved', () => {
+    const blocks = htmlBlocks(TABLE_HTML);
+    expect(blocks.map((b) => b.kind)).toEqual(['table']);
+    const table = blocks[0] as Extract<(typeof blocks)[number], { kind: 'table' }>;
+    expect(table.rows[0]).toEqual({ cells: ['Pos', 'Crew', 'Pts'], head: true });
+    expect(table.rows[1]).toEqual({ cells: ['1', 'Kestrels', '31'], head: false });
+    expect(table.rows[2].cells).toEqual(['2', 'Herons', '27']);
+    expect(table.rows[4].cells).toEqual(['4', 'Grebes & Co', '9']);
+  });
+
+  it('a table inside a table is read on its own', () => {
+    const blocks = htmlBlocks(
+      '<table><tr><td><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table></td></tr></table>',
+    );
+    expect(blocks).toEqual([
+      {
+        kind: 'table',
+        rows: [
+          { cells: ['A', 'B'], head: true },
+          { cells: ['1', '2'], head: false },
+        ],
+      },
     ]);
+  });
+
+  it('quotes a long table by its first and last full rows', () => {
+    const rows = [
+      { cells: ['Round', 'Venue', 'Winner'], head: true },
+      ...[1, 2, 3, 4, 5, 6, 7].map((n) => ({
+        cells: [String(n), `Lake ${n}`, n < 6 ? `Crew ${n}` : ''],
+        head: false,
+      })),
+    ];
+    const t = tableLines(rows, 2, 1);
+    expect(t.header?.cells).toEqual(['Round', 'Venue', 'Winner']);
+    // Rounds 6 and 7 are yet to be rowed: the last full row is round 5.
+    expect(t.lines).toEqual([
+      '1 · Lake 1 · Crew 1',
+      '2 · Lake 2 · Crew 2',
+      '…',
+      '5 · Lake 5 · Crew 5',
+    ]);
+    // A short table is kept whole, its short rows too (a match's result under its scores).
+    expect(
+      tableLines(
+        [
+          { cells: ['Herons 4:10', 'v', 'Kestrels 4:08'], head: false },
+          { cells: ['Kestrels won by two seconds'], head: false },
+        ],
+        3,
+        2,
+      ).lines,
+    ).toEqual(['Herons 4:10 · v · Kestrels 4:08', 'Kestrels won by two seconds']);
+  });
+
+  it('fits a section into its room: fewer rows a table first, then each table’s leader', () => {
+    const table = (name: string, crews: string[]): ReturnType<typeof htmlBlocks>[number] => ({
+      kind: 'table',
+      rows: [
+        { cells: [name, 'Won', 'Lost'], head: true },
+        ...crews.map((c, i) => ({ cells: [c, String(9 - i), String(i)], head: false })),
+      ],
+    });
+    const blocks = [
+      table('North', ['Kestrels', 'Herons', 'Otters', 'Grebes', 'Swans', 'Coots']),
+      table('South', ['Terns', 'Gulls', 'Skuas', 'Auks', 'Rails', 'Loons']),
+    ];
+    expect(sectionExcerpt(blocks, [], 1000).split('\n')).toEqual([
+      'North · Won · Lost',
+      'Kestrels · 9 · 0',
+      'Herons · 8 · 1',
+      'Otters · 7 · 2',
+      '…',
+      'Swans · 5 · 4',
+      'Coots · 4 · 5',
+      // The same columns under another name: the name alone.
+      'South:',
+      'Terns · 9 · 0',
+      'Gulls · 8 · 1',
+      'Skuas · 7 · 2',
+      '…',
+      'Rails · 5 · 4',
+      'Loons · 4 · 5',
+    ]);
+    // Each table's leader first; with room left, more rows of the first table.
+    expect(sectionExcerpt(blocks, [], 90).split('\n')).toEqual([
+      'North · Won · Lost',
+      'Kestrels · 9 · 0',
+      'Herons · 8 · 1',
+      '…',
+      'Coots · 4 · 5',
+      'South:',
+      'Terns · 9 · 0',
+    ]);
+    expect(sectionExcerpt(blocks, [], 80).split('\n')).toEqual([
+      'North · Won · Lost',
+      'Kestrels · 9 · 0',
+      'South:',
+      'Terns · 9 · 0',
+    ]);
+    expect(sectionExcerpt(blocks, [], 60)).toBe('');
+  });
+
+  it('of a long account keeps the newest lines and the one the question names', () => {
+    const blocks = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+      kind: 'text' as const,
+      text:
+        n === 2
+          ? 'Round 2: the Grebes capsized at the start and the race was rowed again later.'
+          : `Round ${n}: a made-up report of the day’s rowing on lake number ${n}, in sun.`,
+    }));
+    const got = sectionExcerpt(blocks, ['grebes', 'capsized'], 260).split('\n');
+    expect(got[0]).toMatch(/^Round 2: the Grebes capsized/);
+    expect(got[got.length - 1]).toMatch(/^Round 8/);
+    expect(got).toHaveLength(3);
   });
 });
 
 describe('what the current page says now', () => {
-  it('the opening, then the sections edited most lately, dated by the most edited one', () => {
-    const ex = currentExcerpt(PAGE, parseHistory(HISTORY), 'who took the cup', NOW)!;
+  const parts = [
+    { heading: 'Table', html: TABLE_HTML, level: 2 },
+    { heading: 'Late rounds', html: ROUNDS_HTML, at: '2026-12-19T09:00:00Z', level: 3 },
+  ];
+
+  it('the opening, then the sections under their headings, dated by the newest edit quoted', () => {
+    const ex = currentExcerpt(LEAD, parts, parseHistory(HISTORY), 'who leads the table')!;
     expect(ex.at).toBe('2026-12-19T09:00:00Z');
-    expect(ex.text.split('\n')[0]).toMatch(/^The 2026 Glass Cup was the ninth season/);
-    expect(ex.text).toContain('## Late rounds');
-    expect(ex.text).toContain('the Kestrels beat the Herons by two seconds');
-    expect(ex.text).toContain('## Results');
-    expect(ex.text).toContain('5 · Lake Five · Kestrels');
-    // Sections nobody edited lately are not quoted.
-    expect(ex.text).not.toContain('Four crews');
-    const src = currentSource(hit('2026 Glass Cup', '2026-12-19T09:00:00Z'), ex);
+    expect(ex.text.split('\n')).toEqual([
+      'The 2026 Glass Cup was the ninth season of the Glass Cup, a made-up rowing league. Four crews took part.',
+      '## Table',
+      'Pos · Crew · Pts',
+      '1 · Kestrels · 31',
+      '2 · Herons · 27',
+      '3 · Otters · 20',
+      '4 · Grebes & Co · 9',
+      '## Late rounds',
+      'Round seven was held in fog and the Otters won it by a length.',
+      'In the last round, the Kestrels beat the Herons by two seconds to take the cup.',
+    ]);
+    const src = currentSource(hit('2026 Glass Cup', '2026-12-20T09:00:00Z'), ex);
     expect(src).toMatchObject({
       name: 'Wikipedia',
+      title: '2026 Glass Cup',
       date: '2026-12-19',
       licence: 'CC BY-SA 4.0',
       record: true,
+      current: true,
     });
   });
 
-  it('with no section named in the edits: the opening, dated by the last edit', () => {
-    const ex = currentExcerpt(PAGE, [{ at: '2026-12-17T08:00:00Z', minor: false }], 'cup', NOW)!;
-    expect(ex.text).toMatch(/^The 2026 Glass Cup/);
-    expect(ex.at).toBe('2026-12-17T08:00:00Z');
-    expect(currentExcerpt('', [], 'cup', NOW)).toBeNull();
+  it('keeps within its room: the first section before the second', () => {
+    const ex = currentExcerpt(LEAD, parts, [], 'who leads the table', 240)!;
+    expect(ex.text.length).toBeLessThanOrEqual(240);
+    expect(ex.text).toContain('1 · Kestrels · 31');
+    expect(ex.text).not.toContain('## Late rounds');
   });
 
-  it('reads a content reply', () => {
-    const json = {
-      query: {
-        pages: [{ revisions: [{ timestamp: 't', slots: { main: { content: 'abc' } } }] }],
-      },
-    };
-    expect(parseWikitext(json)).toEqual({ text: 'abc', at: 't' });
-    expect(parseWikitext({})).toEqual({ text: '', at: undefined });
+  it('with no section to quote: the opening, dated by the page’s last edit', () => {
+    const ex = currentExcerpt(LEAD, [], [{ at: '2026-12-17T08:00:00Z', minor: false }], 'cup')!;
+    expect(ex.text).toBe(LEAD);
+    expect(ex.at).toBe('2026-12-17T08:00:00Z');
+    expect(currentExcerpt('', [], [], 'cup')).toBeNull();
+    // A section that could not be read says nothing.
+    expect(currentExcerpt(LEAD, [{ heading: 'Table', html: '' }], [], 'cup')!.text).toBe(LEAD);
+  });
+
+  it('leaves the headlines their room', () => {
+    expect(currentRoom(0)).toBe(CURRENT_CHARS);
+    expect(currentRoom(900)).toBe(700);
+    expect(currentRoom(1500)).toBe(CURRENT_MIN_CHARS);
   });
 });
 
@@ -276,9 +572,11 @@ describe('freshness', () => {
     expect(staleNews([dated('2026-12-01')], NOW)).toBe(true);
     expect(staleNews([dated()], NOW)).toBe(true);
   });
-  it('tells the answer to give the date, and that old news may be out of date', () => {
+  it('tells the answer to give the date beside a current page, and that old news may be out of date', () => {
     expect(freshnessNote([dated()], NOW)).toBe('');
-    const fresh = freshnessNote([dated('2026-12-20')], NOW);
+    // Fresh headlines alone: the prompt is as it was.
+    expect(freshnessNote([dated('2026-12-20')], NOW)).toBe('');
+    const fresh = freshnessNote([{ ...dated('2026-12-20'), current: true }, dated()], NOW);
     expect(fresh).toContain('give the date of the source');
     expect(fresh).not.toContain('out of date');
     expect(freshnessNote([dated('2026-12-01')], NOW)).toContain(`2026-12-01, ${20} days ago`);
@@ -287,60 +585,83 @@ describe('freshness', () => {
 });
 
 describe('a news search reads the current page', () => {
-  const getters = (searchTime = '2026-12-19T09:00:00Z') => {
+  const getters = (title = '2026 Glass Cup') => {
     const asked: string[] = [];
     return {
       asked,
       text: async () => null,
       json: async (url: string) => {
         asked.push(url);
-        if (url.includes('intitle'))
+        if (url.includes('intitle%3A2026+glass'))
           return {
             query: {
               search: [
-                { title: '2026 Glass Cup', snippet: 'rowing season cup', timestamp: searchTime },
+                { title: '2026–27 Kestrels Rowing Club season', timestamp: '2026-12-20T00:00:00Z' },
+                { title, timestamp: '2026-12-19T09:00:00Z' },
               ],
             },
           };
         if (url.includes('list=search'))
           return { query: { search: [{ title: 'Rowing', snippet: 'rowing glass cup boats' }] } };
-        if (url.includes('rvprop=timestamp%7Ccomment')) return HISTORY;
-        if (url.includes('rvprop=content%7Ctimestamp'))
-          return {
-            query: {
-              pages: [
-                {
-                  title: '2026 Glass Cup',
-                  revisions: [{ timestamp: searchTime, slots: { main: { content: PAGE } } }],
-                },
-              ],
-            },
-          };
+        if (url.includes('prop=revisions%7Cextracts')) return HISTORY;
+        if (url.includes('action=parse')) return { parse: { text: PAGE_HTML } };
         return {};
       },
     };
   };
-  const opts = { searx: '', news: true, feeds: [], now: NOW, question: 'Who took the Glass Cup?' };
+  const opts = {
+    searx: '',
+    news: true,
+    feeds: [],
+    now: NOW,
+    question: 'Who leads the Glass Cup table?',
+  };
 
-  it('first among the news, dated and credited', async () => {
+  it('first among the sources, dated and credited, the table read as the page shows it', async () => {
     const g = getters();
-    const r = await searchWeb('2026 Glass Cup rowing', opts, g);
-    expect(r[0]).toMatchObject({ name: 'Wikipedia', title: '2026 Glass Cup', date: '2026-12-19' });
-    expect(r[0].text).toContain('Kestrels');
-    expect(g.asked.some((u) => u.includes('intitle%3A2026'))).toBe(true);
+    const r = await searchWeb('Glass Cup table leader', opts, g);
+    expect(r[0]).toMatchObject({
+      name: 'Wikipedia',
+      title: '2026 Glass Cup',
+      date: '2026-12-19',
+      current: true,
+    });
+    expect(r[0].text).toContain('1 · Kestrels · 31');
+    expect(r[0].text).toContain('the Kestrels beat the Herons');
+    // Two searches (this year, the last), the edits with the opening, the page as shown.
+    const mine = g.asked.filter((u) => /intitle|revisions%7Cextracts|action=parse/.test(u));
+    expect(mine).toHaveLength(4);
+    // Only the search words and the page's title are sent, never the question.
+    expect(mine.join(' ')).not.toContain('leads');
     // With no news found, the encyclopedia's hits still follow it.
     expect(r.map((s) => s.title)).toContain('Rowing');
   });
 
-  it('not for a page unchanged lately, nor for a question that is not news', async () => {
-    const old = getters('2026-10-01T00:00:00Z');
-    const r = await searchWeb('2026 Glass Cup rowing', opts, old);
-    expect(old.asked.some((u) => u.includes('rvprop=content%7Ctimestamp'))).toBe(false);
-    expect(r.every((s) => !s.record)).toBe(true);
+  it('a longer title first: asks for the titles with just its shared words and takes that page', async () => {
+    const g = getters('2026 Glass Cup qualifying');
+    const json = g.json;
+    g.json = async (url: string) =>
+      url.includes('intitle%3A2026+intitle%3Aglass+intitle%3Acup')
+        ? (g.asked.push(url),
+          { query: { search: [{ title: '2026 Glass Cup', timestamp: '2026-12-19T09:00:00Z' }] } })
+        : json(url);
+    const r = await searchWeb('Glass Cup table leader', opts, g);
+    expect(r[0]).toMatchObject({ title: '2026 Glass Cup', current: true });
+    expect(g.asked.filter((u) => /intitle|revisions%7Cextracts|action=parse/.test(u))).toHaveLength(
+      5,
+    );
+  });
+
+  it('not when no title is made of the search words, nor for a question that is not news', async () => {
+    const other = getters('2026 Paper Mill fire');
+    const r = await searchWeb('Glass Cup table leader', opts, other);
+    expect(other.asked.some((u) => /revisions%7Cextracts|action=parse/.test(u))).toBe(false);
+    expect(r.every((s) => !s.current)).toBe(true);
     const facts = getters();
-    await searchWeb('2026 Glass Cup rowing', { ...opts, news: false }, facts);
-    expect(facts.asked.some((u) => u.includes('rvprop'))).toBe(false);
-    expect(facts.asked.some((u) => u.includes('timestamp'))).toBe(false);
+    await searchWeb('Glass Cup table leader', { ...opts, news: false }, facts);
+    expect(facts.asked.some((u) => /intitle|revisions%7Cextracts|action=parse/.test(u))).toBe(
+      false,
+    );
   });
 });
 
@@ -380,10 +701,13 @@ describe('a news answer with nothing fresh', () => {
 
   it('fresh: answered with its date, no web search after', async () => {
     const prompts: string[] = [];
-    const r = await run([src('2026-12-19')], prompts);
+    const r = await run([{ ...src('2026-12-19'), record: true, current: true }], prompts);
     expect(r.stale).toBeUndefined();
     expect(prompts[0]).toContain('(2026-12-19)');
     expect(prompts[0]).toContain('give the date of the source');
+    // Fresh news with no current page: no line on dates.
+    await run([src('2026-12-19')], prompts);
+    expect(prompts[1]).not.toContain('give the date of the source');
   });
 
   it('old: says it may be out of date, and the web search follows', async () => {
@@ -391,6 +715,25 @@ describe('a news answer with nothing fresh', () => {
     const r = await run([src('2026-11-02')], prompts);
     expect(r.stale).toBe(true);
     expect(prompts[0]).toContain('may be out of date');
+  });
+
+  it('the current page is shown beside three other sources, not in the place of one', async () => {
+    const news = [1, 2, 3].map((n): WebSource => ({
+      name: 'feed',
+      title: `Headline ${n}`,
+      url: `https://example.org/${n}`,
+      text: `Headline ${n}`,
+      date: '2026-12-20',
+    }));
+    const prompts: string[] = [];
+    const r = await run([{ ...src('2026-12-19'), record: true, current: true }, ...news], prompts);
+    expect(r.web.map((s) => s.title)).toEqual([
+      '2026 Glass Cup',
+      'Headline 1',
+      'Headline 2',
+      'Headline 3',
+    ]);
+    expect((await run(news, prompts)).web).toHaveLength(3);
   });
 
   it('a question that is not news is never stale', async () => {

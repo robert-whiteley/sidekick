@@ -346,7 +346,17 @@ test(
         sets
           .map((s) => `${s} off ${fmt(summary[s].off, s)} | on ${fmt(summary[s].on, s)}`)
           .join('; ');
-      return { line, result: { summary, rows } };
+      // The news sets' Online-on replies in the job's log (run.sh prints "log" whole): which
+      // sources each was answered from, for sessions that cannot fetch the artefact.
+      const log = rows
+        .filter((r) => r.mode === 'on' && ['current', 'recent', 'freshqa'].includes(r.set))
+        .map(
+          (r) =>
+            `reply ${r.id} ${r.verdict}${r.stale ? ' stale' : ''} | ${r.query ?? '-'} | ` +
+            `${r.sources.map((s) => s.replace(/ <.*$/, '')).join('; ') || '-'} | ` +
+            r.reply.replace(/\s+/g, ' ').slice(0, 260),
+        );
+      return { line, result: { summary, rows, log } };
     });
   },
   6 * 3600_000,

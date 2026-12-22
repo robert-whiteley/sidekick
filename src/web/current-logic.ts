@@ -1,53 +1,57 @@
 /**
  * Latest results and recent events, pure parts: Wikipedia's current page for a news question
- * (the season, election or event article that was edited lately), the part of it edited most
- * lately, and how fresh what was found is.
+ * (the season, election or event article of this year), the part of it that answers or was
+ * edited most lately, and how fresh what was found is.
  *
- * A news question's Wikipedia search hits say when each page was last changed (srprop
- * timestamp, no extra request). The best hit changed within CURRENT_DAYS is the current page:
- * its recent edit history (timestamps and edit summaries) and its wikitext are read, two
- * requests at once. MediaWiki writes the edited section's heading into the summary of every
- * section edit (`/* Heading *\/`, in every language), so the sections edited most lately are
- * known without comparing versions. Their text (tables as rows, so a results table is read) goes
- * into the answer with the day of their last edit, after the article's opening. No question
- * text is sent: only the search words, as before (lookup.ts).
+ * The page. Season, election and event pages carry their year in the title in every language
+ * ("2026–27 NBA season", "Formel-1-Weltmeisterschaft 2026"). The pages with this year (and last
+ * year: a season spans two) in a title are asked for, ranked by the search words; the page is
+ * the hit whose title is made of the search words, with as few other words as possible ("NBA
+ * standings" is the NBA season, not one team's season nor another league's), the newer year
+ * first. A title that is mostly other words is no match, and no page is used.
+ *
+ * Its newest part. The page's last edits (with the lead, one request) say which sections were
+ * edited lately: MediaWiki writes the section's heading into the summary of every section edit
+ * (`/* Heading *\/`, in every language). The section whose heading the question names
+ * ("standings") comes first, then the one edited most lately. Each is read as the page shows it
+ * (the parse API's HTML of the page, cut at its headings on the phone), so a table built by a
+ * template has its rows;
+ * tables are quoted as rows, their first and last. No question text is sent: only the search
+ * words and the page's title (lookup.ts).
  *
  * Freshness: every dated source (this page, Wikipedia's current events, GDELT, the user's feeds)
- * gives the day of its information; the answer is told to say it, and a news answer whose
- * newest source is older than STALE_DAYS (or has no dated source at all) opens the web search
- * by itself afterwards (assistant.ts, docs/decisions/0018).
+ * gives the day of its information. An answer that rests on a current page is told to say it;
+ * a news answer whose newest source is older than STALE_DAYS (or has no dated source at all) is
+ * told it may be out of date, and opens the web search by itself afterwards (assistant.ts,
+ * docs/decisions/0018).
  */
-import { type WebSource, clipText } from './lookup-logic';
-import {
-  MIN_RELEVANCE,
-  passageScore,
-  relevance,
-  termsOf,
-  wikipediaSearchUrl,
-} from './research-logic';
+import { ANSWER_SOURCE_CHARS, type WebSource, clipText } from './lookup-logic';
+import { passageScore, termsOf } from './research-logic';
 
-/** A page changed within this many days counts as current. */
+/** A section edited within this many days counts as edited lately. */
 export const CURRENT_DAYS = 14;
 /** A news answer whose newest source is older than this is not fresh: the web search opens. */
 export const STALE_DAYS = 7;
-/** Room for the current page's text in the answer prompt (part of ANSWER_SOURCE_CHARS). */
-export const CURRENT_CHARS = 1150;
-/** The article's opening, before its newest part. */
-const LEAD_CHARS = 220;
-/** The opening's room when no section was edited lately. */
-const LEAD_ONLY_CHARS = 700;
+/** Most room the current page's text takes in the answer prompt (part of ANSWER_SOURCE_CHARS). */
+export const CURRENT_CHARS = 900;
+/** Its room at least, however much the news found would take. */
+export const CURRENT_MIN_CHARS = 450;
+/** The article's opening, before its sections. */
+const LEAD_CHARS = 200;
+/** A second section is quoted only with this much room left. */
+const SECTION_MIN_CHARS = 200;
 /** Edits read from the page's history. */
 export const HISTORY_EDITS = 30;
-/** Sections of the newest edits taken. */
-const MAX_SECTIONS = 2;
-/** A table's first and last rows kept (a standings table leads with the leader, a results list ends with the latest). */
-const TABLE_HEAD_ROWS = 2;
-const TABLE_TAIL_ROWS = 2;
-
-/** A template's text longer than this is a footnote, not a name or a value. */
-const TEMPLATE_CHARS = 80;
+/** Sections quoted at most. */
+export const MAX_SECTIONS = 2;
+/** Hits asked for per year: the page wanted is among the first few dozen, rarely the first. */
+export const CURRENT_CANDIDATES = 40;
+/** Search words sent at most. */
+const SEARCH_WORDS = 12;
+/** A title (or a heading) matches when at least this share of its words are the question's. */
+export const TITLE_MATCH = 0.5;
 /** One line (a paragraph or a table row) quoted at most this long. */
-const LINE_CHARS = 1000;
+const LINE_CHARS = 400;
 
 const DAY_MS = 86_400_000;
 
@@ -65,69 +69,258 @@ export function ageDays(day: string, now: Date): number | null {
   return Math.max(0, Math.round((today - d) / DAY_MS));
 }
 
-/** Hits asked for in the current page's own search. */
-export const CURRENT_CANDIDATES = 5;
+/**
+ * The current page's room in the answer prompt beside news that takes [newsChars]: what the
+ * news leaves, between CURRENT_MIN_CHARS and CURRENT_CHARS, so the headlines keep their room.
+ */
+export function currentRoom(newsChars: number): number {
+  return Math.max(CURRENT_MIN_CHARS, Math.min(CURRENT_CHARS, ANSWER_SOURCE_CHARS - newsChars));
+}
 
-const YEAR = /\b(19|20)\d\d\b/g;
+// ---------------------------------------------------------------- the page
+
+/** A year, alone or as a span ("2026", "2026–27", "2026/2027"). */
+const YEAR_SPAN = /\b((?:19|20)\d\d)(?:\s*[-–—/]\s*(\d{4}|\d{2}))?\b/g;
+
+/** The last year a title or a question names (a span's end: "2026–27" is 2027), or null. */
+export function lastYear(text: string): number | null {
+  let last: number | null = null;
+  for (const m of text.matchAll(YEAR_SPAN)) {
+    const from = Number(m[1]);
+    const to = m[2]
+      ? m[2].length === 4
+        ? Number(m[2])
+        : Math.floor(from / 100) * 100 + Number(m[2])
+      : from;
+    // "2026-12" is a month, not a span to 2012.
+    const y = to >= from && to - from <= 5 ? to : from;
+    if (last === null || y > last) last = y;
+  }
+  return last;
+}
+
+/** Letters without their accents, one case. */
+const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
 /**
- * The search for a news question's current page: its words, with the page's title holding the
- * year (CirrusSearch's intitle:), the year the words name or else this year. Season, election
- * and event pages carry their year in the title in every language ("2026–27 NBA season",
- * "Championnat de France de football 2026-2027"). Each hit says when it was last changed.
- * Null with no words left.
+ * The words of a title, a heading or a question as compared: no years, no word of one or two
+ * letters (articles and particles in most languages), numbers kept ("Formula 1", "Ligue 1").
  */
-export function currentSearchUrl(query: string, lang: string, now: Date): string | null {
-  const year = query.match(YEAR)?.[0] ?? String(now.getUTCFullYear());
-  const words = query.replace(YEAR, ' ').replace(/\s+/g, ' ').trim();
-  if (!words) return null;
-  return wikipediaSearchUrl(`${words} intitle:${year}`, CURRENT_CANDIDATES, lang, true);
+export function nameWords(text: string): string[] {
+  return fold(text.replace(YEAR_SPAN, ' '))
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length >= 3 || /^\p{N}+$/u.test(w));
+}
+
+/** The same word, or one a form of the other ("Japan", "Japanese"; "election", "elections"). */
+const sameWord = (a: string, b: string) =>
+  a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+
+/**
+ * How much of [name] (a title or a heading) is made of the question's [words]: the share of its
+ * words found among them, how many and which; [topic]: one of those is also among [about]. A
+ * name with no words of its own (a bare year) is 0.
+ */
+export function nameMatch(
+  name: string,
+  words: string[],
+  about: string[] = [],
+): { share: number; found: number; topic: boolean; matched: string[] } {
+  const own = nameWords(name);
+  const matched = own.filter((w) => words.some((q) => sameWord(w, q)));
+  return {
+    share: own.length ? matched.length / own.length : 0,
+    found: matched.length,
+    topic: matched.some((w) => about.some((a) => sameWord(w, a))),
+    matched,
+  };
 }
 
 /**
- * The current page's candidates among the hits of its own search, in the search's order: those
- * changed within CURRENT_DAYS that are about the search words (title and matched passage hold at
- * least half of them, research-logic relevance), so a page that merely mentions them is passed
- * over. [lists]: per language, the question's own language first (its Wikipedia, where there is
- * one, is the one asked).
+ * The searches for a news question's current page, one per year: the pages with the year in a
+ * title (CirrusSearch's intitle:, which reads redirects too), ranked by the search words (any
+ * of them: a question's filler words must not all be on the page). The years: those the words
+ * name, or else this year and the last (a season that began last year, last winter's election).
+ * Each hit says when it was last changed and the redirect that matched. Empty with no words.
  */
-export function currentCandidates(lists: WebSource[][], query: string, now: Date): WebSource[] {
-  const terms = termsOf(query);
-  return lists.flat().filter((hit) => {
-    const age = hit.edited ? ageDays(hit.edited, now) : null;
-    return age !== null && age <= CURRENT_DAYS && aboutIt(`${hit.title} ${hit.text}`, terms);
+export function currentSearchUrls(query: string, lang: string, now: Date): string[] {
+  const words = [...new Set(nameWords(query))].slice(0, SEARCH_WORDS);
+  if (!words.length) return [];
+  return searchYears(query, now).map((year) =>
+    searchUrl(lang, `intitle:${year} ${words.join(' OR ')}`, CURRENT_CANDIDATES),
+  );
+}
+
+/** The years searched: those the words name, or else this year and the last. */
+function searchYears(query: string, now: Date): string[] {
+  const named = [...new Set([...query.matchAll(YEAR_SPAN)].map((m) => m[1]))].slice(0, 2);
+  const y = now.getUTCFullYear();
+  return named.length ? named : [String(y), String(y - 1)];
+}
+
+const searchUrl = (lang: string, srsearch: string, limit: number) =>
+  `https://${lang}.wikipedia.org/w/api.php?${new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    formatversion: '2',
+    list: 'search',
+    srsearch,
+    srlimit: String(limit),
+    srprop: 'timestamp|redirecttitle',
+  }).toString()}`;
+
+/** Hits asked for by the second search. */
+const REFINE_CANDIDATES = 20;
+
+/**
+ * One more search, after the first found [best] with other words in its title: the pages whose
+ * title holds the same year and all of the words it shares with the question, by the search's
+ * own order (the better known first). The first search ranks by the page's whole text, so the
+ * page with just those words for a title ("2026–27 Premier League") can be missing among dozens
+ * of longer titles that hold them (other countries' leagues, a darts league). Null when the
+ * title is already made of the question's words alone and ends in this year.
+ */
+export function refineSearchUrl(best: Candidate, query: string, now: Date): string | null {
+  if (!best.matched.length) return null;
+  const names = `${best.title} ${best.alias ?? ''}`;
+  const years = searchYears(query, now);
+  // A page that ends in last year: this year's page of the same name is asked for.
+  const behind = lastYear(query) === null && (lastYear(names) ?? 0) < now.getUTCFullYear();
+  if (best.share >= 1 && !behind) return null;
+  const year = behind ? years[0] : years.find((y) => names.includes(y));
+  if (!year) return null;
+  return searchUrl(
+    best.lang,
+    [`intitle:${year}`, ...[...new Set(best.matched)].map((w) => `intitle:${w}`)].join(' '),
+    REFINE_CANDIDATES,
+  );
+}
+
+/** A hit of the current page's search. */
+export type CurrentHit = {
+  title: string;
+  /** The redirect to it that matched the search ("2026 Formula 1 season"), when one did. */
+  alias?: string;
+  lang: string;
+  url: string;
+  /** When the page was last changed (ISO time). */
+  edited?: string;
+};
+
+/**
+ * The oldest year a current page's title may end in when the question names none: this year,
+ * and in the first half of a year the one before too (last autumn's election, last year's cup).
+ * A season that began last year ends in this one ("2025–26").
+ */
+const oldestYear = (now: Date) => now.getUTCFullYear() - (now.getUTCMonth() < 6 ? 1 : 0);
+
+/** A hit whose title matches: the share of its words that are the question's, and which. */
+export type Candidate = CurrentHit & { share: number; matched: string[] };
+
+const pageUrl = (lang: string, title: string) =>
+  `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`;
+
+export function parseCurrentSearch(json: unknown, lang: string): CurrentHit[] {
+  const hits = obj(obj(json).query).search;
+  if (!Array.isArray(hits)) return [];
+  return hits.map(obj).flatMap((h) => {
+    const title = str(h.title);
+    if (!title) return [];
+    return [
+      {
+        title,
+        lang,
+        url: pageUrl(lang, title),
+        ...(str(h.redirecttitle) ? { alias: str(h.redirecttitle) } : {}),
+        ...(str(h.timestamp) ? { edited: str(h.timestamp) } : {}),
+      },
+    ];
   });
 }
 
-/** Whether [text] holds enough of the search words (research's test for an on-topic page). */
-export const aboutIt = (text: string, terms: string[]) => relevance(text, terms) >= MIN_RELEVANCE;
+/**
+ * The current page's candidates among the hits of its searches, best first. A candidate's
+ * title (or the redirect that matched) names a year and is made of the search words: at least
+ * TITLE_MATCH of its words are theirs, so a page about something else that merely shares a word
+ * ("2026–27 Arsenal F.C. season" for a league's question) is passed over. A title that shares
+ * one word only must share a word the question is about, not one every such page has ("season"
+ * in a club's season page for a question about another sport's season): a word in [found], the
+ * titles the encyclopedia's own search gave for the same words. A title that ends in a year gone
+ * by is not current (oldestYear), unless the words name that year. Best: the largest share (the
+ * league's page before one of its rounds, its qualifying or another country's league), then the
+ * newest year, then the most of the words, then the search's own order (the better known page).
+ */
+export function currentCandidates(
+  hits: CurrentHit[],
+  query: string,
+  now: Date,
+  found: string[] = [],
+): Candidate[] {
+  const words = nameWords(query);
+  // The words the question is about, as far as the titles found for it say.
+  const about = found.flatMap(nameWords);
+  const asked = lastYear(query);
+  const oldest = oldestYear(now);
+  const seen = new Set<string>();
+  return hits
+    .flatMap((hit, rank) => {
+      if (seen.has(hit.url)) return [];
+      seen.add(hit.url);
+      const scored = [hit.title, ...(hit.alias ? [hit.alias] : [])]
+        .map((name) => ({ year: lastYear(name), ...nameMatch(name, words, about) }))
+        .filter(
+          (m) =>
+            m.year !== null &&
+            (asked !== null || m.year >= oldest) &&
+            (m.topic || m.found > 1) &&
+            m.share >= TITLE_MATCH,
+        )
+        .sort((a, b) => b.share - a.share || b.found - a.found)[0];
+      return scored ? [{ hit, rank, ...scored }] : [];
+    })
+    .sort(
+      (a, b) =>
+        b.share - a.share || (b.year ?? 0) - (a.year ?? 0) || b.found - a.found || a.rank - b.rank,
+    )
+    .map((c) => ({ ...c.hit, share: c.share, matched: c.matched }));
+}
 
 const api = (lang: string, params: Record<string, string>) =>
   `https://${lang}.wikipedia.org/w/api.php?${new URLSearchParams({
-    action: 'query',
     format: 'json',
     formatversion: '2',
     redirects: '1',
     ...params,
   }).toString()}`;
 
-/** The page's last edits: when, the summary (with the section edited) and whether minor. */
+/**
+ * The page's last edits (when, the summary with the section edited, whether minor) and its
+ * opening as plain text, in one request.
+ */
 export function historyUrl(lang: string, title: string): string {
   return api(lang, {
-    prop: 'revisions',
+    action: 'query',
+    prop: 'revisions|extracts',
     titles: title,
     rvprop: 'timestamp|comment|flags',
     rvlimit: String(HISTORY_EDITS),
+    exintro: '1',
+    explaintext: '1',
   });
 }
 
-/** The page's wikitext as it is now (tables and all: the plain-text extract leaves them out). */
-export function wikitextUrl(lang: string, title: string): string {
+/**
+ * The page as it is shown (the parse API's HTML: templates and tables filled in), whole: one
+ * request the servers keep ready, where a section alone is rendered anew each time.
+ */
+export function pageHtmlUrl(lang: string, title: string): string {
   return api(lang, {
-    prop: 'revisions',
-    titles: title,
-    rvprop: 'content|timestamp',
-    rvslots: 'main',
+    action: 'parse',
+    page: title,
+    prop: 'text',
+    disablelimitreport: '1',
+    disableeditsection: '1',
+    disabletoc: '1',
   });
 }
 
@@ -152,19 +345,38 @@ export function parseHistory(json: unknown): Edit[] {
   });
 }
 
-/** The wikitext of a content reply, and when it was saved. */
-export function parseWikitext(json: unknown): { text: string; at?: string } {
-  const rev = obj(
-    Array.isArray(firstPage(json).revisions) ? (firstPage(json).revisions as unknown[])[0] : null,
-  );
-  const text = str(obj(obj(rev.slots).main).content) || str(rev.content);
-  return { text, at: str(rev.timestamp) || undefined };
+/** The page's opening (plain text) of a history reply. */
+export const parseLead = (json: unknown): string => str(firstPage(json).extract);
+
+/** A section of the page: its heading, how deep it lies, and its HTML with the sections under it. */
+export type Section = { level: number; heading: string; html: string };
+
+/** The HTML of a page reply. */
+export const parsePageHtml = (json: unknown): string => str(obj(obj(json).parse).text);
+
+/**
+ * The page's sections in its order, cut at its headings (h2 to h6, as MediaWiki writes them in
+ * every language). Each holds the sections under it.
+ */
+export function htmlSections(html: string): Section[] {
+  const heads = [...html.matchAll(/<h([2-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/g)].map((m) => ({
+    level: Number(m[1]),
+    heading: htmlText(m[2]),
+    at: m.index,
+    end: m.index + m[0].length,
+  }));
+  return heads.flatMap((h, i) => {
+    if (!h.heading) return [];
+    const next = heads.slice(i + 1).find((n) => n.level <= h.level);
+    return [
+      { level: h.level, heading: h.heading, html: html.slice(h.end, next?.at ?? html.length) },
+    ];
+  });
 }
 
 /** A heading as compared: no markup, one case, single spaces. */
 const headingKey = (h: string) =>
-  inlinePlain(h)
-    .toLowerCase()
+  fold(htmlText(h))
     .replace(/[\s_]+/g, ' ')
     .trim();
 
@@ -189,56 +401,56 @@ export function editedSections(edits: Edit[], now: Date): { heading: string; at:
     .map(({ heading, at }) => ({ heading, at }));
 }
 
-// ---------------------------------------------------------------- wikitext to plain text
-
-/** Removes each [[…]] (nested ones too) whose inside [drop] says so. */
-function dropLinks(s: string, drop: (inner: string) => boolean): string {
-  let out = '';
-  let i = 0;
-  while (i < s.length) {
-    const start = s.indexOf('[[', i);
-    if (start < 0) break;
-    let depth = 0;
-    let j = start;
-    for (; j < s.length - 1; j++) {
-      if (s[j] === '[' && s[j + 1] === '[') {
-        depth++;
-        j++;
-      } else if (s[j] === ']' && s[j + 1] === ']') {
-        depth--;
-        j++;
-        if (!depth) break;
-      }
-    }
-    if (depth) break; // unbalanced: the rest stays as it is
-    const inner = s.slice(start + 2, j - 1);
-    out += s.slice(i, start) + (drop(inner) ? '' : s.slice(start, j + 1));
-    i = j + 1;
-  }
-  return out + s.slice(i);
-}
-
-/** A file shown in the text (a picture or a map), in any wiki's language: its name ends in a file type. */
-const isFile = (inner: string) =>
-  /^[^|\]]*\.(jpe?g|png|svg|gif|webp|tiff?|ogg|ogv|webm|pdf)\s*(\||$)/i.test(inner);
-
 /**
- * A template as text: its unnamed values (a name, a flag's country). Left out: a citation (many
- * named values), a parser function, a footnote (a long value), and option codes (a short
- * lower-case Latin word, such as a flag's display mode).
+ * The sections to quote, at most MAX_SECTIONS: first the one whose heading the question names
+ * ("standings", "results": the largest share of the heading's words; of two alike the one
+ * edited lately, then the later in the page, where a season's account has got to), then those
+ * edited most lately. A section inside one already taken is left out (it is read
+ * with it). [at]: the time of the section's last edit, when the history names it.
  */
-function templateText(inner: string): string {
-  const [name, ...params] = inner.split('|');
-  if (name.trim().startsWith('#') || !params.length) return '';
-  const named = params.filter((p) => /^\s*[^=\s][^=]*=/.test(p));
-  if (named.length >= 3) return '';
-  const text = params
-    .filter((p) => !named.includes(p))
-    .map((p) => p.trim())
-    .filter((p) => p && !/^[a-z]{1,6}$/.test(p))
-    .join(' ');
-  return text.length > TEMPLATE_CHARS ? '' : text;
+export function pickSections(
+  sections: Section[],
+  edits: Edit[],
+  question: string,
+  now: Date,
+): (Section & { at?: string })[] {
+  const edited = editedSections(edits, now);
+  const editOf = (s: Section) =>
+    edited.find((e) => headingKey(e.heading) === headingKey(s.heading));
+  const words = nameWords(question);
+  const named = sections
+    .map((s, order) => ({ s, order, ...nameMatch(s.heading, words) }))
+    .filter((m) => m.found > 0 && m.share >= TITLE_MATCH)
+    .sort(
+      (a, b) =>
+        b.share - a.share ||
+        b.found - a.found ||
+        Number(!!editOf(b.s)) - Number(!!editOf(a.s)) ||
+        b.order - a.order,
+    )
+    .map((m) => m.s);
+  const lately = edited.flatMap((e) => {
+    const s = sections.find((x) => headingKey(x.heading) === headingKey(e.heading));
+    return s ? [s] : [];
+  });
+  /** Whether [inner] is [outer] or lies under it. */
+  const within = (inner: Section, outer: Section) => {
+    const from = sections.indexOf(outer);
+    const at = sections.indexOf(inner);
+    if (at < from) return false;
+    for (let i = from + 1; i <= at; i++) if (sections[i].level <= outer.level) return false;
+    return true;
+  };
+  const out: Section[] = [];
+  for (const s of [...named.slice(0, 1), ...lately]) {
+    if (out.length >= MAX_SECTIONS) break;
+    if (out.some((o) => within(s, o) || within(o, s))) continue;
+    out.push(s);
+  }
+  return out.map((s) => ({ ...s, at: editOf(s)?.at }));
 }
+
+// ---------------------------------------------------------------- a section's HTML as lines
 
 const ENTITIES: Record<string, string> = {
   nbsp: ' ',
@@ -247,145 +459,288 @@ const ENTITIES: Record<string, string> = {
   amp: '&',
   minus: '−',
   quot: '"',
+  lt: '<',
+  gt: '>',
+  apos: "'",
+  times: '×',
 };
 
-/** Markup that sits inside a line: links, templates, formatting, tags. */
-function inlinePlain(s: string): string {
-  let t = dropLinks(s, isFile)
-    .replace(/\[\[([^[\]]*)\]\]/g, (_m, inner: string) => inner.split('|').pop() ?? '')
-    .replace(/\[https?:\/\/[^\s\]]+\s*([^\]]*)\]/g, '$1')
-    .replace(/https?:\/\/\S+/g, '');
-  for (let k = 0; k < 12; k++) {
-    const next = t.replace(/\{\{([^{}]*)\}\}/g, (_m, inner: string) => templateText(inner));
-    if (next === t) break;
-    t = next;
-  }
-  return t
-    .replace(/'{2,}/g, '')
-    .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<[^>]+>/g, '')
+const decode = (s: string) =>
+  s
+    .replace(/&#(x[0-9a-f]+|\d+);/gi, (m, n: string) => {
+      const code = n[0] === 'x' || n[0] === 'X' ? parseInt(n.slice(1), 16) : Number(n);
+      return code > 0 && code < 0x110000 ? String.fromCodePoint(code) : m;
+    })
     .replace(/&(\w+);/g, (m, e: string) => ENTITIES[e.toLowerCase()] ?? m)
-    .replace(/[ \t]+/g, ' ')
+    // Joiners and marks that only steer line breaks and text direction.
+    .replace(/[\u200b-\u200f\u2060\ufeff]/g, '');
+
+/** A piece of HTML with no markup (a heading's line). */
+function htmlText(html: string): string {
+  return decode(html.replace(/<[^>]*>/g, ''))
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
-/** A table cell's text: its attributes (style="…" |) left out. */
-const cellText = (c: string) => {
-  const i = c.lastIndexOf('|');
-  return (i >= 0 ? c.slice(i + 1) : c).trim();
+/** What a section is made of, in order: a heading under it, a paragraph or list item, a table. */
+export type Block =
+  { kind: 'head'; text: string } | { kind: 'text'; text: string } | { kind: 'table'; rows: Row[] };
+
+/** Tags with nothing inside. */
+const VOID = new Set(['br', 'img', 'hr', 'link', 'meta', 'input', 'wbr', 'col', 'source', 'area']);
+/** Tags whose inside is not the page's text. */
+const UNREAD = new Set(['style', 'script', 'figure', 'audio', 'video', 'math', 'svg']);
+/**
+ * Classes MediaWiki itself gives to what is not the page's text, in every language: footnote
+ * lists and marks, edit links, boxes of links and notices, what is hidden on a phone.
+ */
+const UNREAD_CLASS =
+  /(^|[\s"])(reference|references|reflist|mw-references-wrap|mw-editsection|navbox|metadata|noprint|mw-empty-elt|thumb|gallery|hatnote|sortkey|legend)([\s"]|$)/;
+/** Tags that end a line of text. */
+const BLOCK = new Set([
+  'p',
+  'div',
+  'li',
+  'dd',
+  'dt',
+  'ul',
+  'ol',
+  'dl',
+  'blockquote',
+  'section',
+  'center',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'table',
+  'tr',
+  'caption',
+  'tbody',
+  'thead',
+]);
+
+type OpenTable = {
+  rows: { cells: string[]; head: boolean }[];
+  row: { cells: string[]; head: boolean } | null;
+  /** Text of the cell being read (null between cells). */
+  cell: string | null;
 };
 
-/** A table's rows: the header row, the first and the last full rows (a row with most cells filled). */
-function tableLines(rows: { cells: string[]; head: boolean }[]): string[] {
-  const filled = (r: { cells: string[] }) => r.cells.filter(Boolean).length;
-  const most = Math.max(0, ...rows.map(filled));
-  const header = rows.find((r) => r.head && filled(r) > 1);
-  const full = rows.filter((r) => !r.head && most > 0 && filled(r) >= Math.ceil(most * 0.75));
-  const keep =
-    full.length > TABLE_HEAD_ROWS + TABLE_TAIL_ROWS
-      ? [...full.slice(0, TABLE_HEAD_ROWS), null, ...full.slice(-TABLE_TAIL_ROWS)]
-      : full;
-  const line = (r: { cells: string[] }) => r.cells.filter(Boolean).join(' · ');
-  return [...(header ? [line(header)] : []), ...keep.map((r) => (r ? line(r) : '…'))];
-}
-
 /**
- * Wikitext as plain lines: paragraphs, list items, and tables as one line per row (cells
- * between " · "). References, comments, pictures and citations are left out.
+ * A section's HTML (the parse API's) as blocks: headings, paragraphs and list items, and
+ * tables as rows of cells. A table inside a table's cell is a block of its own, after it
+ * (layout tables hold the real ones). Footnotes, pictures and boxes of links are left out.
  */
-export function wikitextPlain(wikitext: string): string[] {
-  const text = inlinePlain(
-    wikitext
-      .replace(/<!--[\s\S]*?-->/g, '')
-      // A template alone on its line is a notice, a "main article" line or a box, not text.
-      .replace(/^[ \t]*\{\{[^{}]*\}\}[ \t]*$/gm, '')
-      .replace(/<ref[^>/]*\/>/gi, '')
-      .replace(/<ref[^>]*>[\s\S]*?<\/ref>/gi, '')
-      .replace(/<(gallery|math|score|timeline|graph|mapframe)[^>]*>[\s\S]*?<\/\1>/gi, ''),
-  );
-  // inlinePlain joined nothing across lines: tables still have their line structure.
-  const out: string[] = [];
-  let table: { cells: string[]; head: boolean }[] | null = null;
-  let depth = 0;
-  let row: { cells: string[]; head: boolean } | null = null;
-  const endRow = () => {
-    if (row && table && row.cells.some(Boolean)) table.push(row);
-    row = null;
+export function htmlBlocks(html: string): Block[] {
+  const out: Block[] = [];
+  const tables: OpenTable[] = [];
+  /** Open tags, each with whether its inside is skipped. */
+  const open: { tag: string; skip: boolean }[] = [];
+  let skipping = 0;
+  let line = '';
+  let heading = false;
+  const flush = () => {
+    const text = decode(line).replace(/\s+/g, ' ').trim();
+    line = '';
+    if (text) out.push({ kind: heading ? 'head' : 'text', text });
   };
-  for (const raw of text.split('\n')) {
-    const line = raw.trim();
-    if (line.startsWith('{|')) {
-      depth++;
-      if (depth === 1) table = [];
+  const endCell = (t: OpenTable) => {
+    if (t.cell === null) return;
+    t.row?.cells.push(decode(t.cell).replace(/\s+/g, ' ').trim());
+    t.cell = null;
+  };
+  const endRow = (t: OpenTable) => {
+    endCell(t);
+    if (t.row && t.row.cells.some(Boolean)) t.rows.push(t.row);
+    t.row = null;
+  };
+  const say = (text: string) => {
+    const t = tables[tables.length - 1];
+    if (t) {
+      if (t.cell !== null) t.cell += text;
+    } else line += text;
+  };
+  const token =
+    /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>|([^<]+)|</g;
+  for (const m of html.matchAll(token)) {
+    if (m[4] !== undefined) {
+      if (!skipping) say(m[4]);
       continue;
     }
-    if (depth > 0) {
-      if (line.startsWith('|}')) {
-        depth--;
-        if (!depth) {
-          endRow();
-          if (table) out.push(...tableLines(table));
-          table = null;
-        }
+    if (!m[2]) continue; // a comment, or a stray "<"
+    const tag = m[2].toLowerCase();
+    const closing = m[1] === '/';
+    if (!closing) {
+      if (VOID.has(tag) || m[3].endsWith('/')) {
+        if (tag === 'br' && !skipping) say(' ');
         continue;
       }
-      if (depth > 1) continue; // a table inside a cell: left out
-      if (line.startsWith('|-')) {
-        endRow();
-        continue;
-      }
-      if (line.startsWith('|+')) continue;
-      const head = line.startsWith('!');
-      if (head || line.startsWith('|')) {
-        row ??= { cells: [], head };
-        row.head = row.head && head;
-        const cells = line.slice(1).split(head ? /!!|\|\|/ : /\|\|/);
-        row.cells.push(...cells.map(cellText));
-      } else if (row && line) {
-        row.cells[row.cells.length - 1] = `${row.cells[row.cells.length - 1] ?? ''} ${line}`.trim();
+      const skip = UNREAD.has(tag) || UNREAD_CLASS.test(/class="([^"]*)"/.exec(m[3])?.[1] ?? '');
+      open.push({ tag, skip });
+      if (skip) skipping++;
+      if (skipping) continue;
+      const t = tables[tables.length - 1];
+      if (tag === 'table') {
+        if (!t) flush();
+        tables.push({ rows: [], row: null, cell: null });
+      } else if (t) {
+        if (tag === 'tr') {
+          endRow(t);
+          t.row = { cells: [], head: true };
+        } else if (tag === 'td' || tag === 'th') {
+          endCell(t);
+          t.row ??= { cells: [], head: true };
+          t.row.head = t.row.head && tag === 'th';
+          t.cell = '';
+        } else if (BLOCK.has(tag)) say(' ');
+      } else if (BLOCK.has(tag)) {
+        flush();
+        heading = /^h[1-6]$/.test(tag) || tag === 'dt';
       }
       continue;
     }
-    const l = line.replace(/^[*#:;]+\s*/, '').trim();
-    if (l && !/^__\w+__$/.test(l)) out.push(l);
+    // A closing tag: back to the tag it closes (HTML left open inside it closes with it).
+    const at = open.map((o) => o.tag).lastIndexOf(tag);
+    if (at < 0) continue;
+    for (const o of open.splice(at)) if (o.skip) skipping--;
+    if (skipping) continue;
+    const t = tables[tables.length - 1];
+    if (tag === 'table' && t) {
+      endRow(t);
+      tables.pop();
+      if (t.rows.length) out.push({ kind: 'table', rows: t.rows });
+    } else if (t) {
+      if (tag === 'tr') endRow(t);
+      else if (tag === 'td' || tag === 'th') endCell(t);
+      else if (BLOCK.has(tag)) say(' ');
+    } else if (BLOCK.has(tag)) {
+      flush();
+      heading = false;
+    }
   }
+  flush();
   return out;
 }
 
-export type Section = { level: number; heading: string; body: string };
-
-/** The article's sections in order; the first (level 0, no heading) is its opening. */
-export function wikiSections(wikitext: string): Section[] {
-  const out: Section[] = [{ level: 0, heading: '', body: '' }];
-  for (const line of wikitext.split('\n')) {
-    const h = /^(={2,6})\s*(.+?)\s*\1\s*$/.exec(line.trim());
-    if (h) out.push({ level: h[1].length, heading: h[2], body: '' });
-    else out[out.length - 1].body += `${line}\n`;
-  }
-  return out;
-}
-
-/** A section with the sections under it. */
-function withSubsections(sections: Section[], i: number): string {
-  const level = sections[i].level;
-  let body = sections[i].body;
-  for (let j = i + 1; j < sections.length && sections[j].level > level; j++)
-    body += `${sections[j].body}\n`;
-  return body;
-}
+type Row = { cells: string[]; head: boolean };
 
 /**
- * The part of a section to quote: its last lines (new results and events are added at the end
- * of a season's or an election's account) and the line that best matches the question, in the
- * page's order, within [room].
+ * A table's rows as lines (cells between " · "): its header row, then the first [head] and the
+ * last [tail] rows, "…" between when rows are left out. A standings table leads with the
+ * leader, a results list ends with the latest; in a long table only the full rows count (most
+ * cells filled: a results table's rows yet to be played are not).
  */
-function sectionExcerpt(lines: string[], terms: string[], room: number): string {
-  if (!lines.length || room < 80) return '';
+export function tableLines(
+  rows: Row[],
+  head: number,
+  tail: number,
+): { header?: Row; lines: string[] } {
+  const filled = (r: Row) => r.cells.filter(Boolean).length;
+  const body = rows.filter((r) => !r.head);
+  const most = Math.max(0, ...body.map(filled));
+  const header = rows.find((r) => r.head && filled(r) > 1);
+  const full =
+    body.length > head + tail ? body.filter((r) => filled(r) >= Math.ceil(most * 0.75)) : body;
+  const keep =
+    full.length > head + tail
+      ? [...full.slice(0, head), ...(tail ? [null, ...full.slice(-tail)] : [])]
+      : full;
+  return { ...(header ? { header } : {}), lines: keep.map((r) => (r ? rowLine(r) : '…')) };
+}
+
+const rowLine = (r: Row) => clipText(r.cells.filter(Boolean).join(' · '), LINE_CHARS);
+
+/** Rows kept per table, most first: tried in turn until the section fits its room. */
+const TABLE_ROWS: [head: number, tail: number][] = [
+  [3, 2],
+  [2, 1],
+  [1, 0],
+];
+
+/**
+ * The blocks as lines. [rows]: a table's first and last rows kept, or null to leave the block
+ * out (a paragraph too). A header row the same as the table's before it is said once, and one
+ * that differs only in its first cell (a league's divisions, each named in its table's corner)
+ * gives that cell alone.
+ */
+function blockLines(
+  blocks: Block[],
+  rows: (i: number) => [head: number, tail: number] | null,
+): string[] {
+  const out: string[] = [];
+  let last: string[] = [];
+  blocks.forEach((b, i) => {
+    if (b.kind === 'head') return void out.push(`${b.text}:`);
+    const keep = rows(i);
+    if (!keep) return;
+    if (b.kind === 'text') return void out.push(clipText(b.text, LINE_CHARS));
+    const t = tableLines(b.rows, ...keep);
+    if (!t.lines.length) return;
+    const cells = t.header?.cells ?? [];
+    const rest = (c: string[]) => c.slice(1).join('\n');
+    if (t.header && cells.join('\n') !== last.join('\n')) {
+      if (last.length === cells.length && cells.length > 2 && rest(last) === rest(cells)) {
+        if (cells[0]) out.push(`${cells[0]}:`);
+      } else out.push(rowLine(t.header));
+      last = cells;
+    }
+    out.push(...t.lines);
+  });
+  // A heading with nothing under it (its table was empty or left out) says nothing.
+  return out.filter(
+    (l, i) => !(l.endsWith(':') && (i + 1 >= out.length || out[i + 1].endsWith(':'))),
+  );
+}
+
+const size = (lines: string[]) => lines.join('\n').length;
+
+/**
+ * The part of a section to quote within [room]: all of it when it fits. Otherwise, of a section
+ * that is mostly tables: every table's leader (its first row), then more rows of the tables in
+ * turn (TABLE_ROWS), then the paragraphs between, as far as each fits (a league's table before
+ * the rules under it). Of any other: all of it with tables cut to fewer rows if that fits, else
+ * its last lines (new results and events are added at the end of a season's or an election's
+ * account) and the line that best matches the question, in the page's order.
+ */
+export function sectionExcerpt(blocks: Block[], terms: string[], room: number): string {
+  if (room < 80) return '';
+  const least = TABLE_ROWS.length - 1;
+  const tables = blocks.flatMap((b, i) => (b.kind === 'table' ? [i] : []));
+  const texts = blocks.flatMap((b, i) => (b.kind === 'text' ? [i] : []));
+  const leaders = tables.length >= texts.length;
+  for (const level of leaders ? TABLE_ROWS.slice(0, 1) : TABLE_ROWS) {
+    const all = blockLines(blocks, () => level);
+    if (size(all) <= room) return all.join('\n');
+  }
+  if (leaders) {
+    // Each block's level in TABLE_ROWS; none: left out.
+    const level = new Map<number, number>(tables.map((i) => [i, least]));
+    const lines = () =>
+      blockLines(blocks, (i) => (level.has(i) ? TABLE_ROWS[level.get(i) ?? least] : null));
+    const tryWith = (i: number, l: number) => {
+      const had = level.get(i);
+      level.set(i, l);
+      if (size(lines()) <= room) return true;
+      if (had === undefined) level.delete(i);
+      else level.set(i, had);
+      return false;
+    };
+    // Tables from the end are left out while even their leaders do not fit.
+    for (let k = tables.length - 1; k > 0 && size(lines()) > room; k--) level.delete(tables[k]);
+    for (const i of tables) if (level.has(i)) for (let l = least - 1; l >= 0 && tryWith(i, l); l--);
+    for (const i of texts) tryWith(i, 0);
+    const got = lines();
+    return size(got) <= room ? got.join('\n') : clipText(got.join('\n'), room);
+  }
+  const lines = blockLines(blocks, () => TABLE_ROWS[0]);
   const picked = new Set<number>();
   let used = 0;
   const take = (i: number) => {
-    if (i < 0 || picked.has(i)) return;
-    const len = Math.min(lines[i].length, LINE_CHARS) + 1;
+    if (i < 0 || i >= lines.length || picked.has(i)) return;
+    const len = lines[i].length + 1;
     if (used + len > room) return;
     picked.add(i);
     used += len;
@@ -401,57 +756,60 @@ function sectionExcerpt(lines: string[], terms: string[], room: number): string 
   for (let i = lines.length - 2; i >= 0 && used < room - 80; i--) take(i);
   return [...picked]
     .sort((a, b) => a - b)
-    .map((i) => clipText(lines[i], LINE_CHARS))
+    .map((i) => lines[i])
     .join('\n');
 }
 
 /**
- * What the current page says now: its opening, then the sections edited most lately (each
- * under its heading), within CURRENT_CHARS; and the time of the last edit of the section edited
- * most (the page's last edit when no section was named). Null when nothing readable is left.
+ * What the current page says now, within [room]: its opening, then the sections picked (each
+ * under its heading; [parts]: a section with its HTML, in pickSections' order); and the time
+ * of the newest edit among the sections quoted (the page's last edit when none is dated). Null
+ * when nothing readable is left.
  */
 export function currentExcerpt(
-  wikitext: string,
+  lead: string,
+  parts: { heading: string; html: string; at?: string }[],
   edits: Edit[],
   question: string,
-  now: Date,
-  savedAt?: string,
+  room = CURRENT_CHARS,
 ): { text: string; at?: string } | null {
-  if (!wikitext.trim()) return null;
-  const sections = wikiSections(wikitext);
   const terms = termsOf(question);
-  const parts: string[] = [];
+  const quoted: string[] = [];
   let used = 0;
   let at: string | undefined;
-  for (const e of editedSections(edits, now)) {
-    if (parts.length >= MAX_SECTIONS) break;
-    const i = sections.findIndex(
-      (s) => s.level > 0 && headingKey(s.heading) === headingKey(e.heading),
-    );
-    if (i < 0) continue;
-    const heading = inlinePlain(sections[i].heading);
-    const body = sectionExcerpt(
-      wikitextPlain(withSubsections(sections, i)),
-      terms,
-      CURRENT_CHARS - used - heading.length - 4,
-    );
+  const leadRoom = Math.min(LEAD_CHARS, Math.floor(room / 4));
+  for (const p of parts) {
+    // The first section takes the room it needs; the next what is left, if that is worth it.
+    const left = room - leadRoom - used - p.heading.length - 4;
+    if (left < (quoted.length ? SECTION_MIN_CHARS : 80)) break;
+    const body = sectionExcerpt(htmlBlocks(p.html), terms, left);
     if (!body) continue;
-    parts.push(`## ${heading}\n${body}`);
-    used += heading.length + 4 + body.length;
-    at ??= e.at;
+    quoted.push(`## ${p.heading}\n${body}`);
+    used += p.heading.length + 4 + body.length;
+    if (p.at && (!at || p.at > at)) at = p.at;
   }
-  // The article's opening first, in the room left (it says what the page is about); with no
-  // section edited lately, the opening is all there is to read, so it gets more room (an
-  // election's opening holds its result).
-  const leadRoom = parts.length ? Math.min(LEAD_CHARS, CURRENT_CHARS - used - 1) : LEAD_ONLY_CHARS;
-  const lead = leadRoom >= 80 ? clipText(wikitextPlain(sections[0].body).join(' '), leadRoom) : '';
-  if (lead) parts.unshift(lead);
-  if (!parts.length) return null;
-  return { text: parts.join('\n'), at: at ?? edits[0]?.at ?? savedAt };
+  // The article's opening first (it says what the page is about). With no section to quote the
+  // opening is all there is to read: its first paragraph, then of the others what fits, as of a
+  // section (an election's opening ends with its result).
+  const [first, ...more] = lead
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const opening = clipText(first ?? '', quoted.length ? leadRoom : Math.floor(room / 2));
+  const rest = quoted.length
+    ? ''
+    : sectionExcerpt(
+        more.map((text): Block => ({ kind: 'text', text })),
+        terms,
+        room - opening.length - 1,
+      );
+  const text = [opening, rest, ...quoted].filter(Boolean).join('\n');
+  if (!text) return null;
+  return { text, at: at ?? edits[0]?.at };
 }
 
 /** The current page as a source: credited to Wikipedia, dated by its newest part's last edit. */
-export function currentSource(hit: WebSource, excerpt: { text: string; at?: string }): WebSource {
+export function currentSource(hit: CurrentHit, excerpt: { text: string; at?: string }): WebSource {
   const at = excerpt.at ?? hit.edited;
   return {
     name: 'Wikipedia',
@@ -460,8 +818,10 @@ export function currentSource(hit: WebSource, excerpt: { text: string; at?: stri
     text: excerpt.text,
     licence: 'CC BY-SA 4.0',
     ...(at ? { date: at.slice(0, 10) } : {}),
-    // Kept whole and first: it is already the page's part that matters (lookup.ts readPages).
+    // Kept whole and first, beside the news and not in a headline's place: it is already the
+    // page's part that matters (lookup.ts readPages, askWithLookup).
     record: true,
+    current: true,
   };
 }
 
@@ -489,16 +849,20 @@ export function staleNews(sources: WebSource[], now: Date): boolean {
 }
 
 /**
- * The prompt's line on dates, when some source is dated: say when the information is from,
- * and that it may be out of date when the newest source is older than STALE_DAYS.
+ * The prompt's line on dates: when the answer rests on a current page (what it says changes
+ * from day to day), say when the information is from; and whenever the newest dated source is
+ * older than STALE_DAYS, say so and that it may be out of date. Fresh headlines alone get no
+ * line: their dates are in the source list, and the answer is asked as it was before.
  */
 export function freshnessNote(sources: WebSource[], now: Date): string {
   const n = newestDay(sources, now);
   if (!n) return '';
+  const old = n.age > STALE_DAYS;
+  if (!old && !sources.some((s) => s.current)) return '';
   return (
     "A source's date is when it was published or last updated. Say how recent the " +
     'information is: give the date of the source you answer from. ' +
-    (n.age > STALE_DAYS
+    (old
       ? `The newest source is from ${n.day}, ${n.age} days ago: say it may be out of date. `
       : '')
   );
