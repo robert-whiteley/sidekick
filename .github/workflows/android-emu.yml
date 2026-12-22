@@ -25,6 +25,8 @@ name: Android emulator checks
 # (bench/h2h/score.py parts), each on its own emulator. Only by name: `-f flows=h2h` (all parts) or
 # `-f flows="h2h:recall h2h:files"`; on a push to android-emu/h2h, `Emu-Flows: h2h`. bench/h2h is not
 # part of the APK, so changing the tasks never rebuilds it.
+# The rows group (docs/PHONE-ROWS.md): the phone retest rows an emulator can answer, one job per group
+# (scripts/emu-rows/rows.py groups). Only by name: `-f flows=rows` (all) or `-f flows="rows:home rows:care"`.
 # Runners: 8 flow jobs at once (free public runners: about 20 jobs at a time for the whole
 # account, shared with the model benches' 11). Caches: the APKs and the booted emulator only;
 # the models (3 GB) are downloaded in each job, which takes as long as restoring them and leaves
@@ -115,12 +117,15 @@ jobs:
               flows = m.group(1).split()
           video = ['video_live', 'video_walk', 'video_desk', 'video_keys', 'video_count', 'video_signs', 'video_files', 'video_more']
           h2h_parts = ['device-a', 'device-b', 'recall', 'camera', 'files', 'web-a', 'web-b', 'know', 'surface', 'create', 'reason-a', 'reason-b', 'offline', 'speed']
+          rows_groups = ['home', 'brands', 'care', 'snooze', 'alarms', 'dates', 'repeats', 'drafts', 'calendar', 'advice', 'events', 'search', 'people', 'forget', 'forecast', 'typed', 'more']
           if flows:
               vsel = video if 'video' in flows else [f for f in flows if f in video]
               hsel = h2h_parts if 'h2h' in flows else [f[4:] for f in flows if f.startswith('h2h:')]
-              rest = [f for f in flows if f != 'video' and f not in video and f != 'h2h' and not f.startswith('h2h:')]
+              rsel = rows_groups if 'rows' in flows else [f[5:] for f in flows if f.startswith('rows:')]
+              rest = [f for f in flows if f not in ('video', 'h2h', 'rows') and f not in video and not f.startswith(('h2h:', 'rows:'))]
               groups = [{'name': 'chosen', 'flows': ' '.join(rest), 'part': ''}] if rest else []
               groups += [{'name': f'h2h-{p}', 'flows': 'h2h', 'part': '', 'h2h': p, 'timeout': 110} for p in hsel]
+              groups += [{'name': f'rows-{g}', 'flows': 'rows', 'part': '', 'rows': g, 'timeout': 150} for g in rsel]
           else:
               vsel = video
               groups = [{'name': n, 'flows': f, 'part': ''} for n, f in [
@@ -240,6 +245,7 @@ jobs:
       FLOWS: ${{ matrix.flows }}
       DECIDE_PART: ${{ matrix.part }}
       H2H_PART: ${{ matrix.h2h || '' }}
+      ROWS_GROUP: ${{ matrix.rows || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

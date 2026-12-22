@@ -1,0 +1,272 @@
+# shellcheck shell=bash
+# The phone retest rows on the Android emulator (docs/PHONE-ROWS.md). Sourced by scripts/android-emu.sh
+# (flow rows, one group with ROWS_GROUP), which gives the helpers used here (A, note, has, tap, wait_for, ftexts, shot, send,
+# answers, share, home, keyboard_down). The rows, their words and what must come are in rows.py; the
+# contacts, texts, notifications, alarms and calendar rows are made by the steps of bench/h2h/emu-run.sh.
+# Every person, number and event is made up.
+#
+# Each case leaves in $LOGS/rows/<group>: <id>.screen (the screen's texts, from the question on),
+# <id>.log (the app's log lines of this case only), <id>.after and <id>.state.<reader> (after a tap).
+# rows.py scores those files: nothing is judged by eye, and nothing said before a case counts for it.
+# A pass here shows behaviour, never speed.
+
+ROWS_PY="$HERE/emu-rows/rows.py"
+CLOCK_PKGS='com.google.android.deskclock com.android.deskclock'
+# The lines of the app's log that say what was decided and done.
+ROWS_LOG='\[(decide|ask|card|care|gate|lookup|web|research|places|picture|calendar|task|agent|multi|routines|reminder|save-as|look|view|memory|long|recap|entry|call|source|packs)\]|SidekickCall|not said'
+
+rows_fresh() { # a new chat, asked for as a person does and confirmed on its card
+  local n end
+  n=$(($(answers) + 1))
+  send 'Start a new chat' || return 1
+  end=$((SECONDS + 240))
+  until has '^New chat$'; do
+    [ $SECONDS -ge $end ] && { note 'rows: no New chat card'; return 1; }
+    sleep 2
+  done
+  # The reply is written beside the card; the tap waits for it, or it would land in the new chat.
+  wait_answers "$n" 60 || true
+  tap '^New chat$' >/dev/null || return 1
+  sleep 3
+}
+rows_dismiss() { # a card left by the case before: declined, as a person who changed their mind
+  for _ in 1 2 3; do
+    has '^(Don.t allow|Cancel|Not now)$' || return 0
+    tap '^(Don.t allow|Cancel|Not now)$' >/dev/null || return 0
+    sleep 2
+  done
+}
+rows_date() { # +<days> HH:MM -> epoch ms on the phone's clock
+  python3 - "$(A shell date +%s | tr -d '\r')" "$(h2h_tz)" "$1" "$2" <<'PY'
+import sys, datetime as dt
+tz = dt.timezone(dt.timedelta(seconds=int(sys.argv[2])))
+h, m = map(int, sys.argv[4].split(':'))
+d = dt.datetime.fromtimestamp(int(sys.argv[1]), tz) + dt.timedelta(days=int(sys.argv[3]))
+print(int(d.replace(hour=h, minute=m, second=0, microsecond=0).timestamp() * 1000))
+PY
+}
+rows_step() {
+  local s=$1 a b c d e p
+  case $s in
+    online) home >/dev/null; online_on ;;
+    online_off)
+      home >/dev/null
+      has '^Online: ' || return 0
+      tap '^Online: .*' || return 1
+      sleep 1
+      has 'Online tasks are still running' && tap '^Go offline$'
+      wait_for '^Offline: ' 30
+      ;;
+    otr_on) has 'Off the record: not saved' || { tap '^Off the record$' && wait_for 'Off the record: not saved' 20; } ;;
+    otr_off)
+      has 'Off the record: not saved' || return 0
+      tap '^Off the record$'
+      sleep 2
+      has '^Leave$' && tap '^Leave$'
+      sleep 2
+      ;;
+    airplane_off) A shell cmd connectivity airplane-mode disable; sleep 12 ;;
+    no_alarms) for p in $CLOCK_PKGS; do A shell pm clear "$p" >/dev/null 2>&1; done; sleep 2 ;;
+    ring) # an alarm that rings now: set for the next minute, waited for
+      a=$(A shell "date -d @\$((\$(date +%s) + 60)) +%H:%M" | tr -d '\r')
+      h2h_step "alarm:$a" || return 1
+      sleep 65
+      ;;
+    geo:*) # geo:<latitude>,<longitude>
+      a=${s#geo:}
+      A emu geo fix "${a#*,}" "${a%,*}" >/dev/null
+      A shell cmd location set-location-enabled true >/dev/null 2>&1
+      sleep 3
+      ;;
+    locale:*) A shell cmd locale set-app-locales "$PKG" --user 0 --locales "${s#locale:}" >/dev/null 2>&1; sleep 4 ;;
+    revoke:*) A shell pm revoke "$PKG" "android.permission.${s#revoke:}"; sleep 3 ;;
+    grant:*) A shell pm grant "$PKG" "android.permission.${s#grant:}"; sleep 1 ;;
+    dnd_access) A shell cmd notification allow_dnd "$PKG"; sleep 1 ;;
+    listener) A shell cmd notification allow_listener "$PKG/dev.sidekick.engine.SidekickNotificationListener"; sleep 2 ;;
+    no_listener) A shell cmd notification disallow_listener "$PKG/dev.sidekick.engine.SidekickNotificationListener"; sleep 2 ;;
+    restart)
+      A shell am force-stop "$PKG"
+      sleep 2
+      A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+      wait_for "$ASK_FIELD" 120
+      ;;
+    link:*) A shell "am start -a android.intent.action.VIEW -d '${s#link:}'" >/dev/null; sleep 5 ;;
+    tap:*) wait_for "${s#tap:}" 30 && sleep 1 && tap "${s#tap:}" ;;
+    home) home >/dev/null ;;
+    sleep:*) sleep "${s#sleep:}" ;;
+    calls:*) # calls:<number>: rings the phone for eight seconds
+      A emu gsm call "${s#calls:}" >/dev/null
+      sleep 8
+      A emu gsm cancel "${s#calls:}" >/dev/null
+      sleep 3
+      ;;
+    ringer:*) A shell cmd audio set-ringer-mode "$(tr '[:lower:]' '[:upper:]' <<<"${s#ringer:}")" >/dev/null 2>&1; sleep 1 ;;
+    zen:*) A shell cmd notification set_dnd "${s#zen:}"; sleep 1 ;;
+    say:*) ask "${s#say:}" "$SLOW" && { rows_accept; } ;;
+    event:*) # event:<+days>:HH.MM:<minutes>:<title>[:free|allday]
+      IFS=: read -r _ a b c d e <<<"$s"
+      h2h_calendar_ready || return 1
+      p=$(rows_date "$a" "${b/./:}")
+      if [ "$e" = allday ]; then
+        p=$((p / 86400000 * 86400000))
+        A shell content insert --uri content://com.android.calendar/events --bind calendar_id:i:"$(h2h_calendar_id)" \
+          --bind "title:s:'$d'" --bind dtstart:l:"$p" --bind dtend:l:$((p + 86400000)) --bind allDay:i:1 --bind eventTimezone:s:UTC
+      else
+        A shell content insert --uri content://com.android.calendar/events --bind calendar_id:i:"$(h2h_calendar_id)" \
+          --bind "title:s:'$d'" --bind dtstart:l:"$p" --bind dtend:l:$((p + c * 60000)) --bind eventTimezone:s:UTC \
+          --bind availability:i:"$([ "$e" = free ] && echo 1 || echo 0)"
+      fi
+      ;;
+    no_events) A shell content delete --uri content://com.android.calendar/events >/dev/null 2>&1 ;;
+    no_notes) # every waiting notification of the test apps goes
+      A shell cmd notification cancel_all >/dev/null 2>&1 || true
+      A shell service call notification 1 >/dev/null 2>&1 || true
+      ;;
+    *) h2h_step "$s" ;;
+  esac
+}
+# rows_accept: the card on screen is agreed to, whatever its first button says (setup steps only).
+rows_accept() {
+  local b
+  for b in OK Allow Approve Save; do
+    has "^$b\$" && { sleep 2; tap "^$b\$" >/dev/null; sleep 6; return 0; }
+  done
+  return 0
+}
+rows_read() {
+  case $1 in
+    waiting) # the notifications waiting now, as package and title
+      A shell dumpsys notification --noredact | tr -d '\r' | python3 -c '
+import re, sys
+text = sys.stdin.read()
+head = text.split("Snoozed notifications", 1)[0]
+for block in re.split(r"\n\s+NotificationRecord\(", head)[1:]:
+    pkg = re.search(r"pkg=(\S+)", block)
+    title = re.search(r"android\.title=\w+ \((.*?)\)\s*$", block, re.M)
+    print((pkg[1] if pkg else "?") + "|" + (title[1] if title else ""))'
+      ;;
+    todos) # the follow-ups page
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=followups'" >/dev/null
+      sleep 5
+      ftexts
+      home >/dev/null
+      ;;
+    memory)
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory'" >/dev/null
+      sleep 5
+      ftexts
+      home >/dev/null
+      ;;
+    ringer) A shell dumpsys audio | tr -d '\r' | grep -m1 -i 'ringer mode' ;;
+    files) A shell ls /sdcard/Download | tr -d '\r' ;;
+    *) h2h_read "$1" ;;
+  esac
+}
+# rows_capture <file>: the chat's texts from the question on. A long answer is read upwards until the
+# question is on screen; rows.py cuts what stood before it.
+rows_capture() {
+  local out=$1
+  keyboard_down
+  has '^Scroll to the latest message$' && { tap '^Scroll to the latest message$' >/dev/null; sleep 2; }
+  ftexts 2>/dev/null >"$out"
+  for _ in 1 2 3; do
+    ROWS_Q=$2 python3 "$ROWS_PY" shown "$out" && break
+    A shell input swipe 540 700 540 1500 500
+    sleep 1
+    { ftexts 2>/dev/null; echo '=== below'; cat "$out"; } >"$out.up" && mv "$out.up" "$out"
+  done
+  has '^Scroll to the latest message$' && { tap '^Scroll to the latest message$' >/dev/null; sleep 1; }
+  return 0
+}
+rows_case() {
+  local dir=$1 id=$2 fresh=$3 pre=$4 taps=$5 wait=$6 readers=$7 q=$8 ok=1 s n l0 end r t
+  local -a st=() rs=()
+  note "row $id: $q"
+  : >"$dir/$id.meta"
+  rows_dismiss
+  [ "$pre" = - ] || IFS=';' read -r -a st <<<"$pre"
+  [ "$fresh" = 1 ] && { rows_fresh || ok=0; }
+  # With nothing to ask, the steps themselves are what is watched.
+  l0=$(wc -l <"$LOGS/app.log")
+  for s in "${st[@]}"; do
+    rows_step "$s" >"$dir/$id.step" 2>&1 || { ok=0; echo "step=$s" >>"$dir/$id.meta"; note "row $id: step $s failed: $(tail -1 "$dir/$id.step")"; }
+  done
+  echo "setup=$ok" >>"$dir/$id.meta"
+  # Back to the chat, unless a step put something in front of the box on purpose.
+  case $pre in *share:* | *assist* | *link:*) ;; *) home >/dev/null 2>&1 || true ;; esac
+  [ "$q" = - ] || l0=$(wc -l <"$LOGS/app.log")
+  n=$(($(answers) + 1))
+  if [ "$q" = - ]; then
+    sleep "$wait"
+  elif send "$q"; then
+    end=$((SECONDS + wait))
+    r=none
+    while [ $SECONDS -lt $end ]; do
+      sleep 3
+      [ "$(answers)" -ge "$n" ] && { r=answer; break; }
+      # A card that waits for a tap holds the answer back. The check beside it may still take it
+      # away, so it is read only when it has stood a while.
+      if tail -n +"$((l0 + 1))" "$LOGS/app.log" | grep -aq 'card with buttons up'; then
+        sleep 25
+        [ "$(answers)" -ge "$n" ] && { r=answer; break; }
+        has '^(Don.t allow|Cancel|Not now)$' && { r=card; break; }
+      fi
+    done
+    echo "came=$r" >>"$dir/$id.meta"
+    [ $r = none ] && note "row $id: nothing came in $wait s"
+    sleep 4
+  else
+    echo 'came=notsent' >>"$dir/$id.meta"
+  fi
+  rows_capture "$dir/$id.screen" "$q"
+  shot "row-$id"
+  if [ "$taps" != - ]; then
+    IFS='~' read -r -a st <<<"$taps"
+    for t in "${st[@]}"; do
+      sleep 2 # a card's buttons work only after a short wait
+      if ! { wait_for "^$t\$" 20 && tap "^$t\$"; } >/dev/null 2>&1; then
+        echo "notap=$t" >>"$dir/$id.meta"
+        break
+      fi
+      end=$((SECONDS + 240))
+      until [ "$(answers)" -ge "$n" ] || [ $SECONDS -ge $end ]; do sleep 3; done
+      sleep 6
+    done
+    rows_capture "$dir/$id.after" "$q"
+    shot "row-$id-after"
+  fi
+  tail -n +"$((l0 + 1))" "$LOGS/app.log" | grep -aE "$ROWS_LOG" | cut -c1-320 >"$dir/$id.log"
+  if [ "$readers" != - ]; then
+    IFS=',' read -r -a rs <<<"$readers"
+    for r in "${rs[@]}"; do rows_read "$r" >"$dir/$id.state.$r" 2>&1; done
+  fi
+}
+rows_group() {
+  local g=$1 dir="$LOGS/rows/$1" stuck=0 rc id fresh pre taps wait readers q
+  # shellcheck source=bench/h2h/emu-run.sh
+  . "$HERE/../bench/h2h/emu-run.sh"
+  mkdir -p "$dir"
+  H2H_FILES="$LOGS/rows/files"
+  python3 "$H2H/make-files.py" "$H2H_FILES" >/dev/null 2>&1 || true
+  for q in "$H2H_FILES"/*; do [ -e "$q" ] && A push "$q" "$TEST/" >/dev/null; done
+  # What a person allows once, when asked: the rows about asking take it back themselves.
+  A shell appops set "$PKG" WRITE_SETTINGS allow
+  A shell cmd notification allow_listener "$PKG/dev.sidekick.engine.SidekickNotificationListener" || true
+  A shell cmd notification allow_dnd "$PKG" || true
+  # A phone in the UK, in English: the made-up numbers and the helplines are British.
+  rows_step locale:en-GB
+  rows_step geo:52.2920,-1.5360
+  # One day for the whole group: the questions with a date in them and their scoring agree.
+  ROWS_TODAY=$(A shell date +%Y-%m-%d | tr -d '\r')
+  export ROWS_TODAY
+  home >/dev/null 2>&1 || true
+  while IFS=$'\t' read -r id fresh pre taps wait readers q <&5; do
+    rows_case "$dir" "$id" "$fresh" "$pre" "$taps" "$wait" "$readers" "$q"
+    if grep -qE '^came=(none|notsent)' "$dir/$id.meta"; then stuck=$((stuck + 1)); else stuck=0; fi
+    [ $stuck -ge 3 ] && { note "rows: stopping $g, three rows in a row got nothing"; break; }
+  done 5< <(python3 "$ROWS_PY" plan "$g")
+  rows_dismiss
+  python3 "$ROWS_PY" score "$g" "$dir" | tee -a "$LOGS/results.txt"
+  rc=${PIPESTATUS[0]}
+  return "$rc"
+}

@@ -19,6 +19,8 @@
 #
 # The h2h flow (bench/h2h/README.md) runs the head-to-head assistant tasks for Sidekick: H2H_PART=<part>
 # picks one part (bench/h2h/score.py parts), as android-emu.yml's h2h-* jobs do. Also only by name.
+# The rows flow (docs/PHONE-ROWS.md) asks the phone retest rows an emulator can answer: ROWS_GROUP=<group>
+# picks some (scripts/emu-rows/rows.py groups), as the rows-* jobs do. Also only by name.
 set -uo pipefail
 
 PKG=app.ondevice.sidekick
@@ -2001,6 +2003,15 @@ flow_h2h() {
   h2h_run
 }
 
+# ---------- the phone retest rows the emulator can answer (scripts/emu-rows, docs/PHONE-ROWS.md) ----------
+flow_rows() {
+  local g fail=0
+  # shellcheck source=scripts/emu-rows/run.sh
+  . "$HERE/emu-rows/run.sh"
+  for g in ${ROWS_GROUP:-$(python3 "$HERE/emu-rows/rows.py" groups)}; do rows_group "$g" || fail=1; done
+  return $fail
+}
+
 # cold_start: three cold starts of the installed app, timed three ways: `am start -W` (the process,
 # the activity's first frame), and the app's own marks (`[start] input ready`, `[start] chat history
 # shown`, `[start] deferred start done`, ms from the start of its JavaScript). Then a word is typed
@@ -2488,7 +2499,7 @@ case "${1:-}" in
     cat "$LOGS/results.txt"
     exit $fail
     ;;
-  list) printf '%s\n' "${FLOWS[@]}" "${VIDEO_FLOWS[@]}" h2h ;;
+  list) printf '%s\n' "${FLOWS[@]}" "${VIDEO_FLOWS[@]}" h2h rows ;;
   *)
     sed -n '2,12p' "$0"
     exit 2
