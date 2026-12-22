@@ -3,7 +3,7 @@
  * words has the alarm's own card (Pixel 5, 22 Dec, build 59f74444, section C rows 5 and 6).
  */
 import { askedBack, askedField, finishAsked, onlyClock } from '@/engine/asked-back';
-import { ASK_REMIND_WHEN, ASK_WHO } from '@/engine/clarify-logic';
+import { ASK_REMIND_WHEN, ASK_REMINDER_STOP, ASK_WHO } from '@/engine/clarify-logic';
 import { QUESTION_WINDOW_MS } from '@/engine/pending-question';
 import { ASK_ALARM_TIME } from '@/engine/tool-fit-logic';
 import { runTool } from '@/engine/tools';
@@ -39,7 +39,10 @@ const T = 1_000_000;
 const NOW = new Date(2026, 11, 22, 18, 50);
 
 describe('what the app asked back', () => {
-  beforeEach(() => askedBack.clear());
+  beforeEach(() => {
+    askedBack.clear();
+    mockGate.mockReset().mockResolvedValue({ ok: true, request: null });
+  });
 
   test('is kept with its tool and what it asked for, once and for a few minutes', () => {
     askedBack.set('alarm', { days: 'weekdays' }, 'Svegliami domani', ASK_ALARM_TIME, T);
@@ -72,6 +75,15 @@ describe('what the app asked back', () => {
     const no = { isReply: async () => false, fill };
     expect(await finishAsked(alarm, 'Che tempo fa domani?', no)).toBeNull();
     expect(fill).not.toHaveBeenCalled();
+  });
+
+  test('a last day given when asked ends the repeat, and never starts it', async () => {
+    const r = await runTool('reminder', { what: 'stretch', when: '3pm', repeat: 'daily', until: 'whenever' }, 'Remind me to stretch every day at 3pm until whenever', {} as never, NOW); // prettier-ignore
+    expect(r).toMatchObject({ text: ASK_REMINDER_STOP, asks: { tool: 'reminder' } });
+    const asks = (r as { asks: { tool: string; args: Record<string, unknown> } }).asks;
+    const w = { ...asks, question: 'q', ask: ASK_REMINDER_STOP, field: askedField('reminder', ASK_REMINDER_STOP)! }; // prettier-ignore
+    const o = { isReply: async () => true, fill: async () => ({ what: '31 March', when: '31 March' }) }; // prettier-ignore
+    expect((await finishAsked(w, '31 March', o))?.args).toEqual({ what: 'stretch', when: '3pm', repeat: 'daily', until: '31 March' }); // prettier-ignore
   });
 
   test('a reply that gives nothing for what was asked is sorted as usual', async () => {

@@ -12,10 +12,13 @@
  * question and is sorted as usual. One question at a time, answered once, in memory only.
  * Tested in __tests__/asked-back-test.ts. Wired in assistant.ts.
  */
+import { readUntil } from '@/memory/followup-logic';
 import { marksIn, plainText } from '@/memory/moment-words';
 import {
   ASK_MOVE_TO,
   ASK_REMIND_WHEN,
+  ASK_REMINDER_STOP,
+  ASK_ROUTINE_STOP,
   ASK_WHAT,
   ASK_WHERE,
   ASK_WHERE_TO,
@@ -56,6 +59,9 @@ export function askedField(tool: string, ask: string): string | null {
       return 'what';
     case ASK_REMIND_WHEN:
       return 'when';
+    case ASK_REMINDER_STOP:
+    case ASK_ROUTINE_STOP:
+      return 'until';
     case ASK_WHICH:
       return TARGET_ARGS[tool] ?? null;
     case ASK_MOVE_TO:
@@ -116,11 +122,15 @@ export async function finishAsked(
   const previous = { q: w.question, a: w.ask };
   if (!(w.field === 'time' && onlyClock(reply)) && !(await o.isReply(previous))) return null;
   const got = await o.fill(previous);
-  const value = got?.[w.field];
+  // A last day alone ("31 March") may be filled as the start: the reply itself is the end then.
+  const alone = w.field === 'until' && readUntil(reply, new Date()) !== null ? reply : undefined;
+  const value = got?.[w.field] || alone;
   if (value === undefined || value === null || STAND_IN.test(String(value).trim())) return null;
   const { [w.field]: _asked, ...kept } = w.args;
   const said = Object.fromEntries(
     Object.entries(kept).filter(([, v]) => v !== undefined && v !== null && v !== ''),
   );
-  return { args: { ...got, ...said, [w.field]: value }, question: `${w.question}\n${reply}` };
+  // The end is all a reply to that question gives: never a new start.
+  const more = w.field === 'until' ? {} : got;
+  return { args: { ...more, ...said, [w.field]: value }, question: `${w.question}\n${reply}` };
 }

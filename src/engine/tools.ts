@@ -88,7 +88,15 @@ import { parseDays } from '@/integrations/alarm-logic';
 import { contactNameList, findContact, findContacts } from '@/integrations/contacts';
 import { askWhichContact } from './clarify';
 import { notEnglish } from './language-logic';
-import { ASK_WHO, askBeforeCall, askWhat, STAND_IN, THINGS_SYSTEM } from './clarify-logic';
+import {
+  ASK_REMINDER_STOP,
+  ASK_ROUTINE_STOP,
+  ASK_WHO,
+  askBeforeCall,
+  askWhat,
+  STAND_IN,
+  THINGS_SYSTEM,
+} from './clarify-logic';
 import { contactInPlace } from './care-logic';
 import { tripText } from './trip-logic';
 import { linksText } from './links-logic';
@@ -1099,7 +1107,7 @@ async function toolOutcome(
       const untilWords = str(a.until).trim();
       const until = untilWords ? readUntil(untilWords, now) : null;
       if (untilWords && until == null)
-        return { kind: 'reply', text: 'When should the reminder stop? Say a day, e.g. 31 March.' };
+        return { kind: 'reply', text: ASK_REMINDER_STOP, asks: { tool: 'reminder', args: a } };
       // With an end, the request's own words hold it as well as the start, and the reminder
       // reader would take the end for the first time: the arguments, which keep them apart, are
       // used (the fill pass already read the start from the request without the end).
@@ -1191,9 +1199,8 @@ async function toolOutcome(
       // Its own handler, not the rules: "every weekday at 8am, tell me the weather" was answered
       // as a weather question there (phone, vc13).
       if (ctx.routine) return null;
-      return {
-        kind: 'plan',
-        plan: await lazy.routines().routineTool(
+      {
+        const plan = await lazy.routines().routineTool(
           {
             do: str(a.do) || 'add',
             when: str(a.when),
@@ -1204,8 +1211,12 @@ async function toolOutcome(
           ctx.ask ?? defaultAsk,
           now,
           !!ctx.offRecord,
-        ),
-      };
+        );
+        // What it asks back is for the next message to answer (asked-back.ts).
+        if (plan.kind === 'reply' && plan.text === ASK_ROUTINE_STOP)
+          return { kind: 'reply', text: plan.text, asks: { tool: 'routine', args: a } };
+        return { kind: 'plan', plan };
+      }
     case 'ride':
       return extra({
         type: 'ride',
