@@ -71,7 +71,11 @@ jest.mock('@/engine/app-settings', () => ({
   offerBlockedSetting: (id: string, q: string) => mockOffer(id, q),
 }));
 jest.mock('@/engine/codes', () => ({ postCodeCards: jest.fn(), scanCodes: async () => [] }));
-jest.mock('@/engine/decide', () => ({ decideRequest: (...a: unknown[]) => mockDecide(...a) }));
+const mockReplies = jest.fn(async () => false);
+jest.mock('@/engine/decide', () => ({
+  decideRequest: (...a: unknown[]) => mockDecide(...a),
+  repliesTo: () => mockReplies(),
+}));
 jest.mock('@/engine/hands-free', () => ({ readBackOn: () => false }));
 jest.mock('@/engine/live-camera', () => ({ liveCameraOn: () => mockLive }));
 jest.mock('@/engine/llm', () => ({
@@ -424,6 +428,44 @@ describe('the lists the next request reads', () => {
     expect(pickFacts(facts, 'is that gibson guitar from the shop the guitar', 2)).toContain(
       facts[0],
     );
+  });
+});
+
+// Phone run 1222, section C row 5 (Pixel 5, 22 Dec): "8:30" after "What time should the alarm ring?".
+describe('a reply to what a tool asked back', () => {
+  const ASK = 'Where do you want to go?';
+  const asks = async () => {
+    mockArgs = { destination: 'there' };
+    sorted({ kind: 'do', tool: 'navigate' });
+    mockRunTool.mockResolvedValue({
+      kind: 'reply',
+      text: ASK,
+      asks: { tool: 'navigate', args: { destination: 'there', mode: 'walking' } },
+    });
+    expect((await answer('Portami là a piedi', null, () => {})).text).toBe(ASK);
+    mockDecide.mockClear();
+    mockRunTool.mockClear();
+    mockRunTool.mockResolvedValue({ kind: 'reply', text: 'On the way.' });
+  };
+
+  it('goes back to that tool, and is not sorted as a request of its own', async () => {
+    await asks();
+    mockReplies.mockResolvedValueOnce(true);
+    mockArgs = { destination: 'Porta Romana' };
+    expect((await answer('Porta Romana', null, () => {})).text).toBe('On the way.');
+    expect(mockRunTool.mock.calls[0].slice(0, 2)).toEqual([
+      'navigate',
+      { destination: 'Porta Romana', mode: 'walking' },
+    ]);
+    expect(mockDecide).not.toHaveBeenCalled();
+  });
+
+  it('something else is sorted as usual, and the question is dropped', async () => {
+    await asks();
+    sorted({ kind: 'do', tool: 'weather' });
+    await answer('Che tempo fa domani?', null, () => {});
+    expect(mockDecide).toHaveBeenCalledTimes(1);
+    expect(mockRunTool.mock.calls[0][0]).toBe('weather');
   });
 });
 

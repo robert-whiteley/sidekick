@@ -112,6 +112,10 @@ export function askWhat(own: string | null, what: string, chatEmpty: boolean): s
 export const WHEN_ERROR =
   'when: write the time as English words (tomorrow at 9am, in 20 minutes, next Monday at 5pm, every weekday at 8)';
 
+/** Asked when a repeat is to stop and the words for its end are no day. */
+export const ASK_REMINDER_STOP = 'When should the reminder stop? Say a day, e.g. 31 March.';
+export const ASK_ROUTINE_STOP = 'When should the routine stop? Say a day, e.g. 31 March.';
+
 /** The error for an end of a repeat the time reader cannot read (untilUnread). */
 export const UNTIL_ERROR =
   'until: write the last day as English words (31 March, next Friday, in 3 months), or leave it empty';

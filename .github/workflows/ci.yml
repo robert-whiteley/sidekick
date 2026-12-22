@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # a pull request's merge commit and its base, for the expo-doctor step
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -24,7 +26,18 @@ jobs:
       - run: npm run typecheck
       - run: npm run format:check
       - run: npm test -- --ci
-      - run: npx expo-doctor
+      # Expo publishes patches at any time, and doctor's version check then fails for every branch.
+      # A pull request that leaves package.json and the lock file alone cannot have caused that, so
+      # it gets a warning; every other doctor check still fails it. Pull requests that change either
+      # file, pushes to main and expo-versions.yml (daily) run doctor whole. If git cannot compare,
+      # doctor runs whole.
+      - name: expo-doctor
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- package.json package-lock.json; then
+            export EXPO_DOCTOR_SKIP_DEPENDENCY_VERSION_CHECK=1
+            npx expo install --check || echo "::warning::Expo has newer versions than main uses. Not this pull request's doing: update them on their own branch."
+          fi
+          npx expo-doctor
       - name: Requirements ledger report (warning only, never blocks)
         continue-on-error: true
         run: node scripts/requirements-check.mjs --list
