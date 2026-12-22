@@ -5,8 +5,9 @@
  * The sorter is not constrained. Held to the words its prompt offers, it chose another offered
  * word where it would have written one of its own, which the app reads as an answer
  * (parseClassify): "How should I start an email to a new client?" went to email, "Turn that into
- * bullet points" to reply_message. The decide bench lost 3 (256 of 297 against main's 259; 26
- * cases worse, 7 better), and the app's own run on the emulator 1 to 4 (259-261 against 262-263).
+ * bullet points" to reply_message. The decide bench lost 2 to 3 against the same code
+ * unconstrained (256 of 297 against 258 and 259; 22 cases worse, 6 better, where two unconstrained
+ * runs differ by 8 and 8), and the app's own run on the emulator 1 to 4 (259-261 against 262-263).
  *
  * The argument pass is not constrained either. A JSON schema of the tool's arguments made more
  * first replies valid (fill bench 539 of 594 on the first try, against about 507), but none more
