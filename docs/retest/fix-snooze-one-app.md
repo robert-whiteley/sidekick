@@ -29,3 +29,9 @@ snoozed ones come back by themselves. Every row is made up.
   routine's own card, shown when it was made, is the approval (as for every proposal).
 - The question "Which notifications should I snooze?" is in English, like the cards.
 - A request that names two apps snoozes one of them, or asks which.
+- A request for all notifications is now and then asked "Which notifications should I snooze?"
+  (one Japanese request of 17 on the runner): say "all of them" and tap OK on the card.
+- A request with no word for notifications, or about a person, was sometimes filled as a summary
+  of what was missed (3 of 33 on the runner): nothing is snoozed and the reply is the summary.
+- The one-app step costs one short model pass more when the argument pass leaves the app out (it
+  did for 21 of 33 requests on the runner), and a request for all of them two more.
