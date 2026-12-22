@@ -1504,6 +1504,8 @@ export const toolByName = (name: string) => TOOLS.find((t) => t.name === name);
  * message), so nothing that acts at once on the phone is allowed — only answers and draft cards.
  */
 export const NOT_IN_ROUTINES = new Set([
+  // The reading in parts the chat is doing now (reading-now.ts).
+  'reading',
   'edit_photo',
   'lens_search',
   'make_picture',

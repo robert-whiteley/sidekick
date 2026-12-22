@@ -4,6 +4,7 @@
  * run through the app's handlers (draft cards, read-back and countdowns). Words the model gives
  * a handler (times, places) are read by code that computes, never to guess what was meant.
  */
+import { readingDo } from './reading-now';
 import { currentRegion } from '@/engine/region';
 import { MONTH_FIRST_COUNTRIES } from '@/integrations/date-words';
 import { Linking } from 'react-native';
@@ -702,6 +703,13 @@ async function toolOutcome(
       if (fromAnswer || (ask.format === 'zip' && !ask.inside?.trim()))
         return { kind: 'plan', plan: await runSaveAs(ask) };
       return { kind: 'make_file', ask };
+    }
+    case 'reading': {
+      // The reading in parts the chat is doing now (reading-now.ts): done at once, nothing said
+      // over it; a line only when nothing is being read.
+      if (ctx.routine) return null;
+      const said = readingDo(str(a.do));
+      return said ? { kind: 'reply', text: said } : { kind: 'reply', text: '', quiet: true };
     }
     case 'screen_text':
       return { kind: 'screen', do: str(a.do) as ScreenDo };

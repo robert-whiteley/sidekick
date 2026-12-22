@@ -5,6 +5,7 @@ import {
   DECIDE_TOOLS,
   decideHint,
   decisionLabel,
+  READING_STATE,
   heardLine,
   lockSafe,
   parseClassify,
@@ -427,4 +428,13 @@ describe("a line the microphone heard with Sidekick's name", () => {
     expect(barePrompt).not.toContain('said to you by name');
     expect(barePrompt).toContain('ignore:');
   });
+});
+
+// Reading a text aloud is said with the request, as a card waiting is.
+test('the request says a text is read aloud only while the reading tool is offered', () => {
+  const reading = DECIDE_TOOLS.find((t) => t.name === 'reading')!;
+  expect(decidePrompt('Wait a bit', undefined, false, false, false, [reading])).toContain(
+    `(${READING_STATE})`,
+  );
+  expect(decidePrompt('Wait a bit')).not.toContain(READING_STATE);
 });

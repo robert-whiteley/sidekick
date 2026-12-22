@@ -1,3 +1,4 @@
+import { readingNow } from './reading-now';
 import { AppState, Platform } from 'react-native';
 
 import { AnswerStages } from './answer-stages';
@@ -2279,6 +2280,7 @@ async function answerRequest(
             answer: !opts?.routine && hasAnswerToSave(),
             screen: !opts?.routine && (!!screenNow() || screenServiceReady()),
             voices: !opts?.routine && voicesToName().length > 0,
+            reading: !opts?.routine && readingNow(),
             cameraOn:
               !opts?.routine && (liveCameraOn() || previewOpen() || !!recentViewImage(offRecord)),
             cameraLive: !opts?.routine && (liveCameraOn() || previewOpen()),

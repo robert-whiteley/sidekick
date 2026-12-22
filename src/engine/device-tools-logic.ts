@@ -11,6 +11,7 @@
  * The handlers are file-actions.ts, save-as.ts and screen-read.ts. Tested in
  * __tests__/device-tools-test.ts.
  */
+import { READING_DOS } from './reading-now';
 import { CHART_KINDS } from '@/files/chart';
 import { SAVE_EXTS, SAVE_FORMATS, SAVE_KINDS, type SaveFormat } from '@/files/make-file';
 
@@ -164,6 +165,26 @@ export const MAIL_TOOL: ToolSpec = {
   },
 };
 
+/**
+ * A text is being read aloud in parts (read-aloud.ts, reading-now.ts): pause it, go on, the next
+ * or previous part, the same part again, or stop. Offered only while one is read or paused
+ * (OFFERED_IN), read with the request (decide-logic.ts TURN_TOOLS); the buttons under the chat do
+ * the same.
+ */
+export const READING_TOOL: ToolSpec = {
+  name: 'reading',
+  desc: 'what you are reading aloud now: pause, go on, next or previous part, again, or stop (not music)',
+  kind: 'action',
+  args: {
+    do: {
+      type: 'string',
+      values: [...READING_DOS],
+      required: true,
+      desc: 'resume to go on after a pause; again for the same part once more',
+    },
+  },
+};
+
 export const DEVICE_TOOLS: ToolSpec[] = [
   FILE_TOOL,
   SAVE_TOOL,
@@ -171,6 +192,7 @@ export const DEVICE_TOOLS: ToolSpec[] = [
   VOICE_TOOL,
   RECEIPT_TOOL,
   MAIL_TOOL,
+  READING_TOOL,
 ];
 
 /** The app state a request comes in, as far as the tools on offer go (decide.ts). */
@@ -201,6 +223,8 @@ export type DeviceState = {
   photo?: boolean;
   /** A mailbox is connected (decide.ts fills it in). */
   mail?: boolean;
+  /** A text is being read aloud in parts now, or is paused (reading-now.ts). */
+  reading?: boolean;
 };
 
 /**
@@ -214,6 +238,7 @@ export const OFFERED_IN: Record<string, keyof DeviceState> = {
   name_voice: 'voices',
   receipt_rows: 'photo',
   mailbox: 'mail',
+  reading: 'reading',
 };
 
 /** Whether [tool] is offered in this state (other tools: always). */

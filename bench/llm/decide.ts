@@ -147,7 +147,17 @@ const MISFIT: [string, string, string[]][] = [
 
 // New features approved 21 Dec, in wording of our own (none is in a prompt): scored apart, as
 // "new features", so the counted sets keep their cases. Several languages.
-const APPROVED_1221: [string, string, string[]][] = [
+const READING = { device: { reading: true } };
+const APPROVED_1221: [string, string, string[], Partial<Item>?][] = [
+  // Read the screen in parts (the reading tool, offered while a text is read aloud or paused).
+  ['new-read-1', 'Hold it there a moment', ['do:reading'], READING],
+  ['new-read-2', 'Skip to the next bit', ['do:reading'], READING],
+  ['new-read-3', 'Go back, I missed that', ['do:reading'], READING],
+  ['new-read-4', 'Arrête la lecture', ['do:reading'], READING],
+  ['new-read-5', 'Weiter vorlesen', ['do:reading'], READING],
+  ['new-read-6', 'Repite esa parte otra vez', ['do:reading'], READING],
+  // Next to them: another request while reading keeps its own tool.
+  ['new-read-7', 'Will it rain in Leeds tomorrow?', ['do:weather'], READING],
   // When am I free (calendar, free: actions.ts readFreeTime).
   ['new-free-1', 'Have I got any free time on Thursday?', ['do:calendar']],
   ['new-free-2', 'Find me an open hour next week', ['do:calendar']],
@@ -2007,7 +2017,7 @@ const ITEMS: Item[] = [
   ...CARE.map(([id, q, want]) => ({ id, q, want, group: 'care' as const })),
   ...WARN.map(([id, q]) => ({ id, q, want: ['answer', 'lookup'], group: 'warn' as const })),
   ...MISFIT.map(([id, q, want]) => ({ id, q, want, group: 'misfit' as const })),
-  ...APPROVED_1221.map(([id, q, want]) => ({ id, q, want, group: 'new' as const })),
+  ...APPROVED_1221.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'new' as const })),
   ...WINDOW.map(([id, q, prev, voice, want]) => ({
     id,
     q,

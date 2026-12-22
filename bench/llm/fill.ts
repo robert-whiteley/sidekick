@@ -756,6 +756,13 @@ const CAN: [string, string][] = [
  * counted line above keeps its cases. Several languages.
  */
 const NEW_FEATURES: [string, string, Record<string, unknown>?][] = [
+  // Read the screen in parts: the reading tool's action.
+  ['reading', 'Hold it there a moment', { do: 'pause' }],
+  ['reading', 'Skip to the next bit', { do: 'next' }],
+  ['reading', 'Go back, I missed that', { do: 'back' }],
+  ['reading', 'Arrête la lecture', { do: 'stop' }],
+  ['reading', 'Weiter vorlesen', { do: 'resume' }],
+  ['reading', 'Repite esa parte otra vez', { do: 'again' }],
   // When am I free (actions.ts readFreeTime): free true, a length or a part of the day when said.
   ['calendar', 'Have I got any free time on Thursday?', { free: true }],
   ['calendar', 'Find me an open hour next week', { free: true, minutes: 60 }],
