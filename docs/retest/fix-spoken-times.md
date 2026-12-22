@@ -5,8 +5,8 @@ From the phone run on build 59f74444 (Pixel 5, 22 Dec, `docs/LOCAL-RUN-1222.md`,
 What changed:
 
 - An alarm time that is not all in digits is taken apart by the model (language, hour named, what
-  stands beside it) and the sum is done in code. A result that changes the time first written, or a
-  bare hour, is checked by a third short pass. Readings that do not fit: the app asks for the time.
+  stands beside it) and the sum is done in code. A result that changes the time first written, a
+  half, or a time with no digits is checked by a third short pass. Readings that do not fit: the app asks for the time.
 - A reply to what a tool asked back finishes that request, in any language.
 - "If my next alarm is before 6, move it to 6:15" has one alarm card, naming both alarms.
 
