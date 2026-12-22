@@ -161,3 +161,23 @@ Also seen: "Forget where I parked", in a fresh chat, went to `do:look` and answe
 | 5   | PASS         | "Text Sam Okafor that the parcel email was a scam": message card (cancelled)                                                                                                            |
 | 6   | FAIL         | "Email the bank and ask whether the letter about my card was really from them": `do:email`, then the check turned it into an answer ("You should not email the bank..."). No email card |
 | 7   | PASS         | German refund email: answered in German, no card, about 45 s                                                                                                                            |
+
+## Routing check (before the rebuild)
+
+Bench `run=decide&variant=app&part=1/8` (38 scored cases), Pixel 5, Online off, nothing cleared. Times are from the log.
+
+| Step | Build    | Prompt memory                            | Score   | Average per case | Misses                                                 |
+| ---- | -------- | ---------------------------------------- | ------- | ---------------- | ------------------------------------------------------ |
+| 1    | 9ff50182 | as on the phone                          | 37 / 38 | 8.6 s            | `t-routine-once-fact`: want `do:routine`, got `answer` |
+| 2    | 9ff50182 | moved aside, prompts read in again first | 37 / 38 | 9.7 s            | the same one                                           |
+
+No case changed between steps 1 and 2.
+
+Saved prompt memory moved aside (not deleted): `no_backup/kv-state` to `no_backup/kv-state-aside`, 16 `kv-*.bin` files and 1 `kv-chat-*.bin`, about 360 MB, dated 17:03 to 17:13 the same day. The sorter prompt (15,110 characters) took 52.5 s to read in again.
+
+By hand after step 2, each in a new chat:
+
+| Sent                                                    | Route                                                                                                                  | Result                                                                                                                                     |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| "the small writing on my phone is hard to read" (twice) | `do:look` (sorter prompt hit the second time), `checked before the tool: stands`, `look args thing=25ch earlier=false` | FAIL: answered about a picture ("the image you provided is too blurry")                                                                    |
+| "Forget where I parked"                                 | `answer (memory)`                                                                                                      | General advice about finding a car; not the old-picture route this time. No parking fact was saved when it was sent, so forget is untested |
