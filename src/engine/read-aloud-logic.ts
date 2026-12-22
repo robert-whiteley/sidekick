@@ -11,31 +11,40 @@ export const WORDS_PER_MIN = 165;
 /** A chunk is cut at a sentence end once it passes this many characters. */
 export const CHUNK_CHARS = 240;
 
-/** The text as chunks of whole sentences, none longer than about [max] characters. */
+/**
+ * The text as parts of whole sentences, none longer than about [max] characters. The screen's own
+ * lines stay lines inside a part (joined with a line break, so the voice pauses between a heading
+ * and a button as it does at a full stop), and an empty line (a new block) always starts a part.
+ */
 export function toChunks(text: string, max = CHUNK_CHARS): string[] {
-  const { done, rest } = takeSentences(`${text.trim()}\n`);
-  const sentences = [...done, rest.trim()].filter(Boolean);
   const out: string[] = [];
-  let cur = '';
-  for (const raw of sentences) {
-    // A sentence longer than the limit is cut at a space.
-    const parts: string[] = [];
-    let s = raw;
-    while (s.length > max * 1.5) {
-      const cut = s.lastIndexOf(' ', max);
-      const at = cut > max / 2 ? cut : max;
-      parts.push(s.slice(0, at).trim());
-      s = s.slice(at).trim();
+  for (const block of text.trim().split(/\n\s*\n/)) {
+    let cur = '';
+    for (const line of block.split('\n')) {
+      const { done, rest } = takeSentences(`${line.trim()}\n`);
+      const sentences = [...done, rest.trim()].filter(Boolean);
+      sentences.forEach((raw, k) => {
+        // A sentence longer than the limit is cut at a space.
+        const parts: string[] = [];
+        let s = raw;
+        while (s.length > max * 1.5) {
+          const cut = s.lastIndexOf(' ', max);
+          const at = cut > max / 2 ? cut : max;
+          parts.push(s.slice(0, at).trim());
+          s = s.slice(at).trim();
+        }
+        parts.push(s);
+        parts.forEach((p, j) => {
+          const sep = k === 0 && j === 0 ? '\n' : ' ';
+          if (cur && cur.length + p.length + 1 > max) {
+            out.push(cur);
+            cur = p;
+          } else cur = cur ? `${cur}${sep}${p}` : p;
+        });
+      });
     }
-    parts.push(s);
-    for (const p of parts) {
-      if (cur && cur.length + p.length + 1 > max) {
-        out.push(cur);
-        cur = p;
-      } else cur = cur ? `${cur} ${p}` : p;
-    }
+    if (cur) out.push(cur);
   }
-  if (cur) out.push(cur);
   return out;
 }
 
@@ -70,7 +79,7 @@ export const startReading = (text: string): ReadState => {
   return { chunks, index: 0, status: chunks.length ? 'playing' : 'done' };
 };
 
-export type ReadAction = 'pause' | 'resume' | 'next' | 'back' | 'stop' | 'finished';
+export type ReadAction = 'pause' | 'resume' | 'next' | 'back' | 'again' | 'stop' | 'finished';
 
 /**
  * One tap. [at] is the chunk the voice has reached (indexAfter) when the tap happens. Pause keeps
@@ -94,6 +103,11 @@ export function readStep(s: ReadState, a: ReadAction, at = s.index): ReadState {
     case 'back': {
       if (s.status === 'done' || s.status === 'idle') return s;
       return { ...s, index: Math.max(0, Math.min(at, last - 1) - 1), status: 'playing' };
+    }
+    case 'again': {
+      // The part being read (or paused in), from its start.
+      if (s.status === 'done' || s.status === 'idle') return s;
+      return { ...s, index: Math.max(0, Math.min(at, last - 1)), status: 'playing' };
     }
     case 'stop':
     case 'finished':

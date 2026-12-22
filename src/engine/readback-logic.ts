@@ -4,6 +4,7 @@
  * __tests__/readback-logic-test.ts. Runtime wiring: engine/hands-free.ts, engine/actions.ts.
  */
 import type { Draft } from '@/integrations/types';
+import { parseWhen } from '@/memory/followup-logic';
 
 export type ReadBackMode = 'voice' | 'always' | 'off';
 /** Recommended: read back when the request was spoken or the phone is hands-free. */
@@ -63,7 +64,81 @@ export type ConfirmReply =
   | { kind: 'replace'; text: string }
   | { kind: 'append'; text: string }
   /** A new recipient: "Sam Lee.", "no, to Priya". */
-  | { kind: 'to'; text: string };
+  | { kind: 'to'; text: string }
+  /** Other parts changed: the email's subject, the day or time, the event's place. */
+  | { kind: 'change'; change: DraftChange };
+
+/**
+ * What a spoken or typed change to a draft names (the model's words, never read from the request
+ * here): who it goes to, the email's subject, its words, the day and the time (said apart, so
+ * "make it 4pm" keeps the day and "move it to Friday" keeps the time), the event's title or place.
+ */
+export type DraftChange = {
+  to?: string;
+  subject?: string;
+  text?: string;
+  day?: string;
+  time?: string;
+  title?: string;
+  place?: string;
+};
+
+const DAY_MS = 86_400_000;
+const midnight = (ms: number) => {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+};
+
+/**
+ * A draft's new time from the day and time said: an event moves (its length kept; a time given to
+ * an all-day event makes it an hour long), a message or email is sent then. Only a time: the
+ * draft's own day (an unscheduled message: today, or tomorrow once that time has passed). Only a
+ * day: the draft's own clock time. Null when the words can't be read, the time has passed, or the
+ * draft has no time (a call).
+ */
+export function retimed(
+  d: Draft,
+  day: string,
+  time: string,
+  now: Date,
+  parse = parseWhen,
+): { start: number; end: number; allDay: boolean } | { scheduledAt: number } | null {
+  day = day.trim();
+  time = time.trim();
+  if (!day && !time) return null;
+  const base =
+    d.kind === 'event'
+      ? d.fields.start
+      : d.kind === 'message' || d.kind === 'email'
+        ? (d.scheduledAt ?? null)
+        : null;
+  if (d.kind !== 'event' && d.kind !== 'message' && d.kind !== 'email') return null;
+  const onDay = day ? parse(day, now) : null;
+  if (day && !onDay) return null;
+  let at: number;
+  let allDay = false;
+  if (time) {
+    const ref = onDay ? midnight(onDay.at) : base != null ? midnight(base) : now;
+    const t = parse(time, ref);
+    if (!t || t.allDay) return null;
+    at = t.at;
+  } else {
+    const dayStart = midnight(onDay!.at).getTime();
+    if (d.kind === 'event' && d.fields.allDay) {
+      at = dayStart;
+      allDay = true;
+    } else if (base != null) at = dayStart + (base - midnight(base).getTime());
+    else at = onDay!.at;
+  }
+  if (d.kind === 'event') {
+    const len =
+      d.fields.allDay && !allDay
+        ? 60 * 60_000
+        : Math.max(0, d.fields.end - d.fields.start) || (allDay ? DAY_MS : 0);
+    return { start: at, end: at + len, allDay };
+  }
+  return at > now.getTime() ? { scheduledAt: at } : null;
+}
 
 const cap = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 
@@ -101,6 +176,7 @@ Reply with exactly one JSON object:
 {"answer":"replace","text":"<the new message text, written as the user>"} to change it,
 {"answer":"append","text":"<words to add>"} to add to it,
 {"answer":"to","text":"<the person>"} to send it to someone else (or call someone else),
+{"answer":"change","subject":"<new email subject>","day":"<new day, as said>","time":"<new time, as said>","place":"<new place>"} to change only those (leave out what is not said),
 {"answer":"other"} if the user is asking something else.`;
 }
 
@@ -108,8 +184,15 @@ export function confirmFromModel(reply: string): ConfirmReply | null {
   const json = /\{[\s\S]*\}/.exec(reply)?.[0];
   if (!json) return null;
   try {
-    const o = JSON.parse(json) as { answer?: unknown; text?: unknown };
+    const o = JSON.parse(json) as Record<string, unknown>;
     const text = typeof o.text === 'string' ? o.text.trim() : '';
+    if (o.answer === 'change') {
+      const change: DraftChange = {};
+      for (const k of ['subject', 'day', 'time', 'place'] as const)
+        if (typeof o[k] === 'string' && (o[k] as string).trim())
+          change[k] = (o[k] as string).trim();
+      return Object.keys(change).length ? { kind: 'change', change } : null;
+    }
     if (o.answer === 'yes') return { kind: 'yes' };
     if (o.answer === 'no') return { kind: 'no' };
     if ((o.answer === 'replace' || o.answer === 'append' || o.answer === 'to') && text)

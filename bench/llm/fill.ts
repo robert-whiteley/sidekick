@@ -809,7 +809,45 @@ const CLOCK_NOW = new Date(2026, 11, 21, 16, 20);
  * New tools and arguments (features approved 21 Dec), in wording of our own: scored apart, so the
  * counted line above keeps its cases. Several languages.
  */
-const NEW_FEATURES: [string, string, Record<string, unknown>?][] = [
+const TEXT_DRAFT: Previous = {
+  q: 'Text Sam that the test is moved',
+  a: 'Text to Sam: The test is moved. Send it?',
+};
+const MAIL_DRAFT: Previous = {
+  q: 'Email Dana the test notes',
+  a: 'Email to Dana, subject Test notes: Here are the notes. Send it?',
+};
+const EVENT_DRAFT: Previous = {
+  q: 'Add a test review on Friday at 3',
+  a: 'Add Test review, Friday 25 December at 3:00 PM, to your calendar?',
+};
+const said = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
+const NEW_FEATURES: [string, string, Record<string, unknown>?, Previous?][] = [
+  // Voice edits of a waiting draft: change, with only the parts said.
+  ['draft', 'Actually send it to Priya instead', { do: 'change', to: /priya/i }, TEXT_DRAFT],
+  [
+    'draft',
+    'Change the subject to quarterly figures',
+    { do: 'change', subject: /quarterly figures/i },
+    MAIL_DRAFT,
+  ],
+  ['draft', 'Make it half past four', { do: 'change', time: said }, EVENT_DRAFT],
+  [
+    'draft',
+    "Change l'objet en réunion de lundi",
+    { do: 'change', subject: /r[ée]union/i },
+    MAIL_DRAFT,
+  ],
+  ['draft', 'Schick es lieber morgen früh', { do: 'change', day: said }, TEXT_DRAFT],
+  ['draft', 'Cámbialo a la sala 3', { do: 'change', place: /3/ }, EVENT_DRAFT],
+  ['draft', 'Send it', { do: 'send' }, TEXT_DRAFT],
+  // Read the screen in parts: the reading tool's action.
+  ['reading', 'Hold it there a moment', { do: 'pause' }],
+  ['reading', 'Skip to the next bit', { do: 'next' }],
+  ['reading', 'Go back, I missed that', { do: 'back' }],
+  ['reading', 'Arrête la lecture', { do: 'stop' }],
+  ['reading', 'Weiter vorlesen', { do: 'resume' }],
+  ['reading', 'Repite esa parte otra vez', { do: 'again' }],
   // When am I free (actions.ts readFreeTime): free true, a length or a part of the day when said.
   ['calendar', 'Have I got any free time on Thursday?', { free: true }],
   ['calendar', 'Find me an open hour next week', { free: true, minutes: 60 }],
@@ -879,7 +917,7 @@ function items(): Item[] {
   EXTRA.forEach(([t, q, want, previous], i) => add(`x${i}:${t}`, q, t, want, previous));
   CAN.forEach(([t, q], i) => add(`can${i}:${t}`, q, t, undefined, undefined, true));
   const counted = out.length;
-  NEW_FEATURES.forEach(([t, q, want], i) => add(`new${i}:${t}`, q, t, want));
+  NEW_FEATURES.forEach(([t, q, want, previous], i) => add(`new${i}:${t}`, q, t, want, previous));
   const all: Item[] = out.map((it, i) => (i >= counted ? { ...it, apart: true } : it));
   CLOCK.forEach(([q, want, at], i) => {
     const spec = toolByName('alarm');

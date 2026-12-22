@@ -4,6 +4,7 @@
  * run through the app's handlers (draft cards, read-back and countdowns). Words the model gives
  * a handler (times, places) are read by code that computes, never to guess what was meant.
  */
+import { readingDo } from './reading-now';
 import { currentRegion } from '@/engine/region';
 import { MONTH_FIRST_COUNTRIES } from '@/integrations/date-words';
 import { Linking } from 'react-native';
@@ -12,6 +13,7 @@ import {
   contactNumber,
   moveEventTo,
   planDeleteEvents,
+  changeOpenDraft,
   planIntent,
   planTelephony,
   readCalendar,
@@ -704,6 +706,13 @@ async function toolOutcome(
         return { kind: 'plan', plan: await runSaveAs(ask) };
       return { kind: 'make_file', ask };
     }
+    case 'reading': {
+      // The reading in parts the chat is doing now (reading-now.ts): done at once, nothing said
+      // over it; a line only when nothing is being read.
+      if (ctx.routine) return null;
+      const said = readingDo(str(a.do));
+      return said ? { kind: 'reply', text: said } : { kind: 'reply', text: '', quiet: true };
+    }
     case 'screen_text':
       return { kind: 'screen', do: str(a.do) as ScreenDo };
     case 'mailbox':
@@ -981,8 +990,24 @@ async function toolOutcome(
               seconds: typeof a.seconds === 'number' ? a.seconds : undefined,
             },
       );
-    case 'draft':
+    case 'draft': {
+      // A change to the waiting draft by voice or typed: only the parts the model filled. A send
+      // filled with a new person, subject, day, time, name or place is that change first (read
+      // back for an OK), never a send to someone or at a time the card does not show (fill bench,
+      // 21 Dec: a send with a new person). Words filled with a send are not a change: the model
+      // copies the request into them.
+      const change = Object.fromEntries(
+        (['to', 'subject', 'text', 'day', 'time', 'title', 'place'] as const)
+          .map((k) => [k, str(a[k]).trim()])
+          .filter(([k, v]) => v && (a.do === 'change' || k !== 'text')),
+      );
+      if (a.do === 'change' || (a.do === 'send' && Object.keys(change).length)) {
+        if (ctx.routine) return null;
+        const plan = await changeOpenDraft(change, now, a.do === 'send');
+        if (plan) return { kind: 'plan', plan };
+      }
       return intent(a.do === 'send' ? { type: 'sendIt' } : { type: 'cancelIt' });
+    }
     case 'card': {
       // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.
       if (ctx.routine) return null;

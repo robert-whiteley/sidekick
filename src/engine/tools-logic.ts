@@ -528,9 +528,20 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'draft',
-    desc: 'send or cancel the message/email draft waiting in the chat',
+    desc: 'send, cancel or change the draft waiting in the chat: its person, subject, words, day, time or place',
     kind: 'action',
-    args: { do: oneOf(['send', 'cancel'], true) },
+    // change (actions.ts changeOpenDraft): only the parts said; day and time apart, so "make it
+    // 4pm" keeps the day.
+    args: {
+      do: oneOf(['send', 'cancel', 'change'], true),
+      to: s('with change: the new person, if said'),
+      subject: s('with change: the new email subject, if said'),
+      text: s('with change: the new words of the message, written as me, if said'),
+      day: s('with change: the new day as said, if a day is said'),
+      time: s('with change: the new time of day as said, if a time is said'),
+      title: s('with change: the event’s new name, if said'),
+      place: s('with change: the event’s new place, if said'),
+    },
   },
   {
     // Acts only while a confirmation card waits, said in the request (decide-logic.ts
@@ -1536,6 +1547,8 @@ export const toolByName = (name: string) => TOOLS.find((t) => t.name === name);
  * message), so nothing that acts at once on the phone is allowed — only answers and draft cards.
  */
 export const NOT_IN_ROUTINES = new Set([
+  // The reading in parts the chat is doing now (reading-now.ts).
+  'reading',
   'edit_photo',
   'lens_search',
   'make_picture',
