@@ -4979,3 +4979,57 @@ hours, where the case wants minutes), and "the last half hour" filled as the las
 
 Emulator (workflow run 50987540346, 9eabb94), the chat group: first_run, interpreter_closed,
 pasted_table, settings_by_voice, delete_confirm, recording_play and qol all passed.
+
+## English-only audit: requests read with English words (22 Dec 2026, branch fix/english-only-audit)
+
+`docs/ENGLISH-ONLY-AUDIT.md` lists where code read the request with English words. The four that
+gave a wrong action outside English are fixed, and `bench/llm/neutral.ts` (by name: `bench=neutral`,
+not counted) runs each as the app does on requests of its own wording in nine languages. "Before"
+is the bench on the commit that adds it (e5ade23, main's code); "after" is b86fccf.
+
+| Group                                                     | Before | After | By language, after                                                     |
+| --------------------------------------------------------- | ------ | ----- | ---------------------------------------------------------------------- |
+| A week of plans: every proposed reminder on its day, hour | 0/9    | 9/9   | en, de, fr, es, it, ja, nl, pt, pl                                     |
+| ... seen as a list                                        | 1/9    | 9/9   | (before: English only)                                                 |
+| ... the evening thing said with a bare hour, at its hour  | 0/9    | 9/9   | (before: English put it at 07:00)                                      |
+| A phone setting's end: an end said                        | 2/16   | 16/16 | de 3/3, es 3/3, fr 2/2, ja 3/3, it 2/2, pt 2/2, nl 1/1, pl 1/1, en 3/3 |
+| ... no end said, none set                                 | 4/4    | 4/4   |                                                                        |
+| An app setting described without its name                 | 7/14   | 7/14  | en 1/2, de 0/2, fr 1/2, es 1/2, ja 1/2, it 1/1, nl 1/1, pt 1/1, pl 0/1 |
+
+Before, by language: an end was read for the two English requests only (the other fourteen
+switched the setting with no end); the week was a list in English only, and there its evening
+thing was set for the morning.
+
+Steps on the way, each a full run of the bench:
+
+- First version: week 7/9, end 17/20. The half-of-day pass put a Saturday errand "at 11" at 23:00
+  in Spanish and Portuguese: ten and eleven with nothing said are now the morning's and not asked
+  about (week 9/9).
+- The kind-of-end letter said "a part of a day" for a 24-hour time in Portuguese and Dutch: beside
+  a number the clock is now asked for all the same and must be the request's own number (end 18 →
+  19 or 20 of 20; one German run read "bis 20 Uhr" as a length of 120 minutes, which the digit
+  check refused, so no end was set).
+- Cutting the settings list by pairs of characters for Japanese lost the right setting ("erase
+  everything saved" got a list with no Delete everything, `setfill` delete-all 5/6): a request in
+  a script without spaces is shown the whole list, as before this change (6/6).
+
+The described-setting group does not move: the list is no longer cut by chance English
+look-alikes and holds every setting the request names in its language, but a setting described
+in another language's own words is still chosen by the model from English descriptions (audit
+M2: translate the descriptions). The misses are a wrong neighbour chosen (the app lock's "ask
+again" for the lock itself, read-back for speaking answers), not a missing list entry.
+
+Passes: a week's card costs one two-token pass per line with a bare hour under ten (0 to 2 of 6
+or 7 passes a case here), after the answer is shown. A setting's end read by the English patterns
+asks nothing (3/3 English cases, 0 passes); in another language it is 2 passes (a letter, then
+the clock or the minutes), and one letter when the request has a number and no end. Nothing was
+added to the sorter or to a request with no setting and no list.
+
+Counted benches on 1708d3c (first version; the later commits change only the list card's
+half-of-day rule, the end's part-of-day case and the settings list for scripts without spaces; fill run again on b86fccf: 537/601):
+decide 258/297 (held out 48/59; main about 259, 48/59), fill 539/601 after the retry and 529 on
+the first try, multi 46/53, expect 152/183 (held out 27/31), sheet 18/20, setfill 41/44 (main
+40/44: a stretch of time 12/14, everything 6/6, a switch 11/12, by name 12/12; no stretch of time
+came out as everything). The decide latency gate failed on one of its two processors (median
+first output 1.46 s against a 1.02 s baseline on the Xeon 8573C; 1.11 s on the other), as on main
+while the separate latency fix runs; nothing here is on the sorter's path.
