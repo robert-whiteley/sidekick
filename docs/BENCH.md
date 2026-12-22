@@ -50,8 +50,10 @@ here is made up. Local probes ran the blind runner on the 2B model (CPU) with ma
 - **Advice in words (f-005, f-021).** The sorter's own word "advice" (none of its words) with
   nothing else read by the look gets the practical note; a tool the message did not ask for, with
   a problem told, gets it too; a card that only opens a settings page says what is done there.
-  Still open: a route to a place told only roughly (the navigate card), and the volume as step 2
-  of 3 for a hearing need in one of three probes.
+  Still open: a route to a place told only roughly (the navigate card), and the volume named
+  before the hearing features for a hearing need in some answers. Saying in the practical note
+  that such a feature is "step 1" did not change that, and the note's own list of needs came back
+  as the answer to a request to rewrite a text (expect bench): the note is as it was.
 
 Model benches (decide, fill, multi, expect, sheet) against main are in the table that follows this
 section once run; until then the numbers are in the pull request.

@@ -111,12 +111,7 @@ describe('a problem told whose pick was taken back gets practical help (f-021)',
     expect(r.decision).toEqual({ kind: 'answer', care: 'advice' });
     expect(r.reply).toMatch(/> not asked > told: advice$/);
     // The note starts with the features made for the need.
-    expect(ADVICE_NOTE).toMatch(
-      /step 1 is an accessibility feature made for that need \(for hearing: flash/,
-    );
-    expect(ADVICE_NOTE).toMatch(
-      /the everyday settings \(volume, brightness\) come after it, never first/,
-    );
+    expect(ADVICE_NOTE).toMatch(/for hearing: flash and vibration alerts, live captions/);
   });
 
   it('something asked to be done, or no clear letter: a plain answer as before', async () => {

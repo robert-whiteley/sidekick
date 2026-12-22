@@ -70,13 +70,13 @@ export const WARN_NOTE =
  * the note asks for no example and no figures of its own; the person's own numbers are worked
  * out only when their message has some (WORKED_LINE, added by code: careNoteAt). A need from the
  * person's senses or body got the everyday setting only (a hearing need answered with the volume:
- * f-021, open after #598), so the features made for such a need come first. Told to "start with"
- * them, "not only the usual settings", the volume was still step 1 and the features step 2
- * (probe, 22 Dec; f-021, open after #618): the note says which step they are, and where the
- * everyday settings go.
+ * f-021, open after #598), so the features made for such a need come first. Told instead that
+ * such a feature is "step 1" and the everyday settings "never first", the volume was still step 2
+ * of 3 for a hearing need, and the answer to a request to rewrite a text listed the note's own
+ * needs ("For trouble seeing: …"; expect bench, 22 Dec): the wording is as it was.
  */
 export const ADVICE_NOTE =
-  'This asks for practical help. Answer what was asked directly and in full, in its own terms, fitted to what they say about themselves (who, where, their limits), as a few numbered steps or options, safest first (only for something broken, why it broke comes first; for a possible danger, the warning signs and when to stop; for a mistaken belief, what is true). Name a phone or accessibility feature when it fits their need. For trouble seeing, hearing, moving or remembering, step 1 is an accessibility feature made for that need (for hearing: flash and vibration alerts, live captions, hearing aid support; for sight: text size, magnification, reading aloud); the everyday settings (volume, brightness) come after it, never first. Make the last step one they can take today. Give a time, amount or number only when they gave it or you are sure of it; make up no figures for an example.\n';
+  'This asks for practical help. Answer what was asked directly and in full, in its own terms, fitted to what they say about themselves (who, where, their limits), as a few numbered steps or options, safest first (only for something broken, why it broke comes first; for a possible danger, the warning signs and when to stop; for a mistaken belief, what is true). Name a phone or accessibility feature when it fits their need; for trouble seeing, hearing, moving or remembering, start with the accessibility features made for that need (for hearing: flash and vibration alerts, live captions, hearing aid support; for sight: text size, magnification, reading aloud), not only the usual settings. Make the last step one they can take today. Give a time, amount or number only when they gave it or you are sure of it; make up no figures for an example.\n';
 
 /**
  * With the practical note, when the message itself holds figures (digits, in any script): an

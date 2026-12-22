@@ -214,7 +214,7 @@ describe('a read with a card is no help for a problem told with nothing asked (f
 
 describe('needs of the senses or body get the features made for them first (f-021)', () => {
   it('the practical note says so', () => {
-    expect(ADVICE_NOTE).toMatch(/step 1 is an accessibility feature made for that need/);
+    expect(ADVICE_NOTE).toMatch(/start with the accessibility features made for that need/);
   });
 });
 
