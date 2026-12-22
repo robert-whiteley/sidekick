@@ -7,7 +7,7 @@
  * Pure; tested in __tests__/blind-fixes-1214-test.ts and __tests__/blind-fixes-1216-test.ts.
  */
 
-import { detectLanguage, languageName } from './language-logic';
+import { detectLanguage, languageName, otherLanguageHinted } from './language-logic';
 
 type Script = { name: string; test: RegExp; language?: string };
 
@@ -85,12 +85,20 @@ export function namedLanguage(question: string): string | null {
 }
 
 /**
+ * The line for a question that may be in another language the app can't name (language-logic.ts
+ * otherLanguageHinted): the model, which reads it whole, answers in the question's own language,
+ * never in the language of the chat's earlier turns.
+ */
+export const OWN_LANGUAGE_LINE =
+  'Write the answer in the language this question is written in, even if earlier messages used another.\n';
+
+/**
  * A line for the answer prompt: reply in the language the person wrote in, with full content.
  * Empty for English and for text whose language cannot be told.
  */
 export function languageLine(question: string): string {
   const where = questionLanguage(question);
-  if (!where) return '';
+  if (!where) return otherLanguageHinted(question) ? OWN_LANGUAGE_LINE : '';
   const say = namedLanguage(question) ?? 'that language';
   return `The question is written in ${where}: write the whole answer in ${say}, not English, as full as an English answer would be.\n`;
 }

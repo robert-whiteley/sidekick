@@ -6,6 +6,7 @@ import {
   backgroundPassAllowed,
   backgroundPassRan,
   DEFERRABLE_KINDS,
+  memoryWorkAllowed,
   thermalLevel,
 } from './background-budget';
 import { batteryState } from './battery';
@@ -28,7 +29,7 @@ import {
   pickFastest,
   typicalMs,
 } from './backend-choice';
-import type { ChatStart } from './conversation';
+import { type ChatStart, chatReadEnds } from './conversation';
 import { llmCandidates } from './llm-candidates';
 import { modelsDir } from './paths';
 import { SYSTEM_PROMPT } from './prompts';
@@ -208,29 +209,109 @@ export function prepareKept() {
 
 /**
  * What a load leaves to read in, in the order a question needs it: the sorter's kept prompt
- * (the first pass of every request), the chat's start (an answer), then the reply pass's (only
- * after a recent exchange). The load itself waits for none of it. Before, a question sent while
- * the model loaded waited for the chat's prompt before it was even sorted, and then for all of
- * the sorter's, queued behind it (about 30 s on a Pixel 5: "[decide] … in 31030 ms", vc16).
+ * (the first pass of every request), the other kept side prompts (each loaded from its saved
+ * state, a fraction of a second), then the chat's start. The load itself waits for none of it.
+ * Before, a question sent while the model loaded waited for the chat's prompt before it was even
+ * sorted, and then for all of the sorter's, queued behind it (about 30 s on a Pixel 5: "[decide]
+ * … in 31030 ms", vc16). The chat's history is read a few exchanges at a time ([chatSteps]), so
+ * a request waits for one step at most, not for the whole history (phone, 21 Dec: a 24-turn
+ * history took 17.8 s and the first card after a start came at about 29 s).
  * While a question is about to be asked ([holdSideReads]) the side prompts wait and the chat's
  * start goes first: that question is sorted with a short prompt (decide.ts, sidePromptCold).
  */
 function warmUp() {
-  const chat: Step = {
+  void readInBackground([...keptSteps(), ...chatSteps(chatStartNow)]);
+}
+
+/** How much of the chat's start is read in now (since this load), as far as this side knows. */
+let chatRead: ChatStart | null = null;
+
+/** Whether [a]'s turns begin [b]'s, with the same system prompt. */
+const startsWith = (b: ChatStart, a: ChatStart) =>
+  a.system === b.system &&
+  a.turns.length <= b.turns.length &&
+  a.turns.every((t, i) => t.role === b.turns[i].role && t.text === b.turns[i].text);
+
+/** Turns of [start] already read in here (its system prompt alone counts as 0); -1 for none. */
+function chatReadOf(start: ChatStart): number {
+  return chatRead && startsWith(start, chatRead) ? chatRead.turns.length : -1;
+}
+
+/**
+ * The chat's start [start] read in as background steps: its system prompt first, then its
+ * earlier turns a few whole exchanges at a time (conversation.ts chatReadEnds), each growing the
+ * one before it (LlmEngine grows a kept start by the turns after it). A request goes ahead of
+ * every step not yet started: one for a tool never waits for the history, and an answer reads
+ * only what is left itself. A step already covered (an answer read the rest) or for a start
+ * that is no longer the chat's is skipped.
+ */
+function chatSteps(start: ChatStart): Step[] {
+  const load = loads;
+  const from = chatReadOf(start);
+  // Only Android grows a kept start by its new turns (LlmEngine); the iPhone keeps one prepared
+  // chat, so a step there would read every turn before it again: read in one step, as before.
+  const ends =
+    Platform.OS === 'android'
+      ? chatReadEnds(start.turns, Math.max(0, from))
+      : from >= start.turns.length
+        ? []
+        : [start.turns.length];
+  return ends.map((n) => ({
     side: false,
     run: async () => {
-      const ok = await SidekickNative.llmPrepare(chatStartNow.system, chatStartNow.turns);
-      if (ok) startTimes.mark('chat prompt ready');
+      if (load !== loads || start !== chatStartNow || chatReadOf(start) >= n) return false;
+      const turns = start.turns.slice(0, n);
+      const ok = await SidekickNative.llmPrepare(start.system, turns);
+      if (ok && load === loads) noteChatRead({ system: start.system, turns });
+      if (ok && n === start.turns.length) startTimes.mark('chat prompt ready');
       return ok;
     },
-  };
-  const [sorter, ...rest] = keptSteps();
-  void readInBackground([...(sorter ? [sorter] : []), chat, ...rest]);
+  }));
+}
+
+/** [start] is read in (a step above, or an answer that started the chat with it). */
+function noteChatRead(start: ChatStart) {
+  if (!chatRead || !startsWith(start, chatRead) || start.turns.length > chatRead.turns.length)
+    chatRead = start;
+}
+
+/** Whether the request being answered only waits for the person's tap on a card (approvals.ts). */
+let waitingOnTap: () => boolean = () => false;
+/** Prompt reads waiting for their turn ([readTurn]): woken when a card starts to wait. */
+const tapWaiters = new Set<() => void>();
+
+/**
+ * How the model's queue learns that a request only waits for a tap (set by the assistant:
+ * approvals.ts approvalWaiting). Returns what to call when a card starts to wait.
+ */
+export function setWaitingOnTap(probe: () => boolean): () => void {
+  waitingOnTap = probe;
+  return () => [...tapWaiters].forEach((wake) => wake());
+}
+
+/**
+ * Resolves when a prompt may be read in: nothing is being answered, or the request being
+ * answered only waits for the person's tap on its card. A request is not over until its card is
+ * tapped, so the chat's start was never read in while a card waited: a person who leaves cards
+ * up and writes the next message (which closes the card and starts at once) gave the reads no
+ * turn at all, and the first plain answer read the whole history itself (Pixel 5, 21 Dec:
+ * `pass=answer kept=miss prepare=3633ms` after a cold-start alarm whose card still waited).
+ */
+function readTurn(): Promise<void> {
+  if (!foreground.busy || waitingOnTap()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const wake = () => {
+      if (tapWaiters.delete(wake)) resolve();
+    };
+    tapWaiters.add(wake);
+    void foreground.idle().then(wake);
+  });
 }
 
 /**
  * Runs [steps] one after another as background model jobs, each only once nothing is being
- * answered (the foreground gate), so a question goes ahead of every step not yet started. A step
+ * answered (the foreground gate) or the request only waits for a tap ([readTurn]), so a question
+ * goes ahead of every step not yet started. A step
  * already started finishes first: reading a prompt in can't be stopped midway (and the question
  * would read the same prompt itself). While a question is about to be asked, the next step that
  * isn't a side prompt goes first, or none. Stops when the model is unloaded or loaded again.
@@ -239,7 +320,7 @@ async function readInBackground(steps: Step[]) {
   const load = loads;
   const left = [...steps];
   while (left.length) {
-    await foreground.idle();
+    await readTurn();
     if (load !== loads || !loaded || !SidekickNative.llmIsLoaded()) return;
     const i = left.findIndex((s) => !s.side || !SHORT_PROMPT_WHEN_COLD || !asking.busy);
     if (i < 0) {
@@ -294,6 +375,7 @@ export function ensureLlm(onStatus?: (s: string) => void): Promise<LlmLoadResult
         loads++;
         keptHere.clear();
         readingHere = null;
+        chatRead = null;
         try {
           if (chatStartSource) chatStartNow = chatStartSource();
         } catch (e) {
@@ -386,6 +468,7 @@ export async function reloadOnCpu(): Promise<boolean> {
   keptHere.clear();
   const r = await SidekickNative.llmLoad(options);
   loads++;
+  chatRead = null;
   loaded = r;
   console.log(`[llm] reloaded on ${r.backend} after a failure`);
   warmUp();
@@ -400,6 +483,7 @@ export function setLlmTuning(tuning: LlmTuning) {
 export async function unloadLlm() {
   loaded = null;
   keptHere.clear();
+  chatRead = null;
   await SidekickNative.llmUnload();
 }
 
@@ -611,9 +695,10 @@ export async function askLlmInBackground(
   await backgroundTurn();
   if (drops !== backgroundDrops) throw new BackgroundCancelled();
   if (kind && thermalLevel() === 'hot') throw new BackgroundDeferred();
-  // Memory work nobody waits for runs on the charger only (DEFERRABLE_KINDS): on the battery a
-  // model pass costs charge and, while it runs, the next request's first word.
-  if (kind && DEFERRABLE_KINDS.has(kind) && !(await batteryState()).charging)
+  // Memory work nobody waits for runs on the charger only, with the app put away (DEFERRABLE_KINDS):
+  // on the battery a model pass costs charge, and with the app open it is a pass no request asked
+  // for that the next request's first word waits behind.
+  if (kind && DEFERRABLE_KINDS.has(kind) && !memoryWorkAllowed((await batteryState()).charging))
     throw new BackgroundDeferred();
   // Its own throwaway chat: a spoken follow-up must never continue a background prompt's chat.
   // Counted against the budget and logged as it ends (askLlm), before the next job starts.
@@ -644,6 +729,9 @@ async function generate(
     // A side prompt asked to be kept is kept read in now (where the phone can't say so itself).
     if (opts?.scratch && opts.cacheSystem && opts.system && load === loads)
       keptHere.add(opts.system);
+    // A chat started again with its turns holds them all now: the steps reading them are done.
+    if (!opts?.scratch && !opts?.offRecord && opts?.turns && opts.system != null && load === loads)
+      noteChatRead({ system: opts.system, turns: opts.turns });
     // Android times the first text itself, from the same start as totalMs; elsewhere the time
     // measured here, never more than the pass took (setting up a fresh chat is not in totalMs).
     const own = stats.firstTextMs || Math.min(ttftMs, stats.totalMs || ttftMs);
@@ -689,15 +777,12 @@ export async function askLlmSide(
 
 /**
  * The next fresh chat starts with [start]: read it in now, in the background (after any answer),
- * so that question doesn't wait for it.
+ * a few exchanges a step, so that question doesn't wait for it and no request waits for all of it.
  */
 export function prepareChat(start: ChatStart) {
   chatStartNow = start;
   if (!loaded || !SidekickNative.llmIsLoaded()) return;
-  void foreground
-    .idle()
-    .then(() => queue.run(true, () => SidekickNative.llmPrepare(start.system, start.turns)))
-    .catch((e) => console.log(`[llm] prepare failed: ${errorLabel(e)}`));
+  void readInBackground(chatSteps(start));
 }
 
 /** Background passes stopped by a question so far. */

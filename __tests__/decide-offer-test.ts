@@ -37,7 +37,10 @@ jest.mock('@/engine/llm', () => ({
       ? mockChecked(...a)
       : (a[3] as { system?: string } | undefined)?.system?.startsWith('You read one message')
         ? mockLooked(...a)
-        : mockAsk(...a),
+        : // The narrow question whether anything is asked to be done (care-logic.ts TOLD_SYSTEM).
+          (a[3] as { system?: string } | undefined)?.system?.startsWith('You tell whether')
+          ? Promise.resolve({ text: 'A' })
+          : mockAsk(...a),
   sidePromptCold: () => mockCold.on,
   sidePromptState: () => (mockCold.on ? 'none' : 'kept'),
 }));

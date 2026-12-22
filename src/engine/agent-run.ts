@@ -59,6 +59,11 @@ export type StepInput = {
   /** 1-based number of the step and of the item within it. */
   n: number;
   at: number;
+  /**
+   * Called by the app when the step is now only waiting for the person's tap on its card: the
+   * run goes on with the steps that don't use it, and takes its outcome when the tap comes.
+   */
+  parked?: () => void;
 };
 
 export type AgentRun<R> = {
@@ -123,11 +128,26 @@ export async function runPlan<R>(first: PlanStep[], o: AgentRun<R>): Promise<Ste
     return undefined;
   };
   const skipped = new Set<number>();
+  /**
+   * Steps waiting for the person's tap on their card (StepInput.parked), by number: the steps
+   * after them that don't use them run meanwhile. A request in three parts waited on the first
+   * part's Allow card, and its other two parts (a message, a question) never came while it waited
+   * (Pixel 5, 20 and 21 Dec).
+   */
+  const parked = new Map<number, Promise<void>>();
+  const settleParked = async (which: number[] = [...parked.keys()]) => {
+    for (const p of which) {
+      await parked.get(p);
+      parked.delete(p);
+    }
+  };
   let calls = 0;
   let halted = false;
   for (let k = 0; ; k++) {
     if (k >= plan.length) {
       // The steps given ran out: one at a time, the model says the next, or that it is done.
+      // The planner reads what every step gave: the ones waiting on a tap end first.
+      if (o.next) await settleParked();
       if (!o.next || halted || o.stopped() || now() - t0 > MAX_MS || calls >= MAX_CALLS) break;
       if (plan.length >= MAX_STEPS) break;
       const more = await o.next(outcomes, plan).catch(() => null);
@@ -136,6 +156,9 @@ export async function runPlan<R>(first: PlanStep[], o: AgentRun<R>): Promise<Ste
     }
     const step: PlanStep = { ...plan[k] };
     const n = k + 1;
+    // A step that uses one still waiting on a tap waits for that one.
+    const waitsOn = usedSteps(step).filter((r) => parked.has(r));
+    if (waitsOn.length) await settleParked(waitsOn);
     const before = o.prior?.find((p) => p.n === n);
     if (before) {
       outcomes.push({ n, step, state: before.state, result: before.result });
@@ -281,38 +304,78 @@ export async function runPlan<R>(first: PlanStep[], o: AgentRun<R>): Promise<Ste
       const request = fillRequest(step, results);
       const errands =
         step.tool === 'links' && (o.parts ?? 0) > plan.length ? splitErrand(request) : [request];
-      const input = (at: number): StepInput => ({
+      const input = (at: number, onParked?: () => void): StepInput => ({
         items: shown,
         n,
         at,
         previous: textRefs.length ? undefined : earlier(k),
+        ...(onParked ? { parked: onParked } : {}),
       });
-      let r = await o.exec(step, errands[0], input(1));
-      const raws: R[] = r.raw === undefined ? [] : [r.raw];
-      // One step holding several errands of one kind: each runs, their links one after the other.
-      for (let e = 1; e < errands.length; e++) {
-        if (o.stopped() || now() - t0 > MAX_MS || calls >= MAX_CALLS) break;
-        calls++;
-        const more = await o.exec({ ...step, do: errands[e] }, errands[e], input(e + 1));
-        if (more.raw !== undefined) raws.push(more.raw);
-        r = {
-          result: {
-            text: [r.result.text, more.result.text].filter((t) => t.trim()).join('\n\n'),
-            items: [...r.result.items, ...more.result.items],
-          },
-        };
+      /** The step's own outcome, from its run ([waited]: a card of its own came up in it). */
+      const finish = async (first: { result: StepResult; raw?: R }, waited: () => boolean) => {
+        let r = first;
+        const raws: R[] = r.raw === undefined ? [] : [r.raw];
+        // One step holding several errands of one kind: each runs, their links one after the other.
+        for (let e = 1; e < errands.length; e++) {
+          if (o.stopped() || now() - t0 > MAX_MS || calls >= MAX_CALLS) break;
+          calls++;
+          const more = await o.exec({ ...step, do: errands[e] }, errands[e], input(e + 1));
+          if (more.raw !== undefined) raws.push(more.raw);
+          r = {
+            result: {
+              text: [r.result.text, more.result.text].filter((t) => t.trim()).join('\n\n'),
+              items: [...r.result.items, ...more.result.items],
+            },
+          };
+        }
+        const result =
+          step.list && step.tool === 'ask'
+            ? { text: r.result.text, items: r.result.items }
+            : r.result;
+        out(o.stopped() ? 'stopped' : waited() ? 'waiting' : 'done', result, raws);
+      };
+      // Only a step of one errand that no later step uses may wait for its tap on the side.
+      const mayPark =
+        errands.length === 1 && plan.slice(k + 1).every((s) => !usedSteps(s).includes(n));
+      let park = () => {};
+      const parkedNow = new Promise<null>((res) => (park = () => res(null)));
+      const running = o.exec(step, errands[0], input(1, mayPark ? park : undefined));
+      const first = mayPark ? await Promise.race([running, parkedNow]) : await running;
+      if (first === null) {
+        // Only the person's tap is awaited: its own cards are counted now, as later steps add
+        // theirs to the same count.
+        const own = waiting();
+        parked.set(
+          n,
+          running
+            .then((r) => finish(r, () => own))
+            .catch((e) => {
+              o.failed?.(step, e);
+              out(o.stopped() ? 'stopped' : 'failed');
+            }),
+        );
+        continue;
       }
-      const result =
-        step.list && step.tool === 'ask'
-          ? { text: r.result.text, items: r.result.items }
-          : r.result;
-      out(o.stopped() ? 'stopped' : waiting() ? 'waiting' : 'done', result, raws);
+      await finish(first, waiting);
     } catch (e) {
       o.failed?.(step, e);
       out(o.stopped() ? 'stopped' : 'failed');
     }
   }
-  return outcomes;
+  await settleParked();
+  // In step order: a step that waited on its tap ends after the ones that ran past it.
+  return outcomes.sort((a, b) => a.n - b.n);
+}
+
+/** The earlier steps [step] uses: what it goes through, sends, looks at, follows or quotes. */
+function usedSteps(step: PlanStep): number[] {
+  return [
+    step.each,
+    step.attach,
+    step.on,
+    step.after,
+    ...[...step.do.matchAll(/\{(\d+)\}/g)].map((m) => Number(m[1])),
+  ].filter((r): r is number => r !== undefined);
 }
 
 /** Where the plan ended early, said plainly ('' when it ran through). */

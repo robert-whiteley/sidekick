@@ -1743,6 +1743,7 @@ const table: Record<string, string> = {
   'Search the web': 'Buscar en la web',
   'Ask Sidekick about this page': 'Preguntar a Sidekick sobre esta página',
   'Tap a result and I will read it for you.': 'Toca un resultado y lo leeré por ti.',
+  'Reading this page for your question…': 'Leyendo esta página para tu pregunta…',
   'This page asks for a check. Go back and open another result.':
     'Esta página pide una comprobación. Vuelve y abre otro resultado.',
   'Your question about this page': 'Tu pregunta sobre esta página',
@@ -1758,6 +1759,25 @@ const table: Record<string, string> = {
   Reload: 'Recargar',
   Loading: 'Cargando',
   'Open in your browser': 'Abrir en tu navegador',
+  'Working hours': 'Horario laboral',
+  'Working hours start': 'Inicio del horario laboral',
+  'Working hours end': 'Fin del horario laboral',
+  'Free time in your calendar is looked for within these hours on weekdays.':
+    'El tiempo libre del calendario se busca dentro de este horario entre semana.',
+  'When your working day starts (24-hour time).':
+    'Cuándo empieza tu jornada laboral (formato de 24 horas).',
+  'When your working day ends (24-hour time).':
+    'Cuándo termina tu jornada laboral (formato de 24 horas).',
+  'Call from {name}': 'Llamada de {name}',
+  'Someone is calling': 'Alguien está llamando',
+  'Say who’s calling': 'Decir quién llama',
+  'Says the caller’s name aloud when the phone rings, never during another call.':
+    'Dice en voz alta el nombre de quien llama cuando suena el teléfono, nunca durante otra llamada.',
+  'Picture credit: {credit}. Opens its page': 'Crédito de la imagen: {credit}. Abre su página',
+  'Picture: {title}': 'Imagen: {title}',
+  'Pictures in answers': 'Imágenes en las respuestas',
+  'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
+    'Muestra la imagen del artículo de Wikipedia que usó una respuesta, con su autor y licencia (búsqueda en línea activada; desactivado ahorra datos).',
 };
 
 export default table;

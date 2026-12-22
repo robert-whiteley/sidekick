@@ -13,9 +13,23 @@
 
 import { ATTACH_CHOICES } from '@/integrations/share-logic';
 import { isWholeInstruction, WHOLE_TEXT_ERROR } from '@/integrations/translate';
-import { isStandInSubject, STAND_IN_ERROR, timeUnread, WHEN_ERROR } from './clarify-logic';
+import {
+  isStandInSubject,
+  STAND_IN_ERROR,
+  timeUnread,
+  UNTIL_ERROR,
+  untilUnread,
+  WHEN_ERROR,
+  withoutUnsaidRepeat,
+} from './clarify-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
-import { namesSeveralDays, parseWhen, splitWhen, timeRuns } from '@/memory/followup-logic';
+import {
+  namesSeveralDays,
+  parseReminderRequest,
+  parseWhen,
+  splitWhen,
+  timeRuns,
+} from '@/memory/followup-logic';
 import { parseTimeRangeRules } from '@/memory/time-range';
 import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
@@ -75,7 +89,27 @@ export type ToolSpec = {
    * more cases (496 against 504 of 580, 15 Dec); the other tools together gained.
    */
   requestFirst?: boolean;
+  /**
+   * The tool that acts when the request names no one for this tool (its argument pass declines,
+   * or leaves the required argument out): a call with nobody named is a call back to whoever
+   * called last. A request to ring back whoever rang was sorted to call, whose pass declined with
+   * no person, and fell to an answer that asked who, or said the call would be made (expect bench,
+   * every run from 15 to 20 Dec). The sibling's own card names who it acts on before it acts.
+   */
+  noTarget?: string;
 };
+
+/**
+ * What a send tool can't do: judge a message the person got. A pasted email asked about ("is this
+ * real?") was sorted to a send tool and declined as one the owner meant to send (comparison run
+ * 21 Dec, T28); the pick check reads this beside the tool's line and says C, and the request is
+ * answered in words, the model's own judgement. Writing to someone to ask them is still the tool's
+ * (an earlier wording took "email them and ask whether it was really them" for the judgement).
+ */
+const NOT_A_CHECK = {
+  cannot:
+    'judge a message, email, call or link I got (is it real, safe or a scam); writing to someone to ask them is what it does',
+} as const;
 
 const s = (desc?: string, required = false): ArgSpec => ({ type: 'string', desc, required });
 const req = (desc?: string): ArgSpec => s(desc, true);
@@ -450,6 +484,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'message',
     desc: 'send someone a text/WhatsApp/Telegram/Signal message',
+    limits: NOT_A_CHECK,
     kind: 'action',
     args: {
       to: req('who gets it: one person, not the contact whose number is sent'),
@@ -463,6 +498,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'email',
     desc: 'send an email',
+    limits: NOT_A_CHECK,
     kind: 'action',
     args: {
       to: req('person or address'),
@@ -480,6 +516,7 @@ export const TOOLS: ToolSpec[] = [
     desc: 'ring someone on the phone (a phone call)',
     kind: 'action',
     args: { to: req('person or number') },
+    noTarget: 'call_back',
   },
   {
     name: 'draft',
@@ -506,6 +543,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'reply_message',
     desc: 'reply to a chat message I got (just read out, or from someone), not reading or rewriting',
+    limits: NOT_A_CHECK,
     kind: 'action',
     args: { text: req('reply, written as me'), to: s('person, if said') },
   },
@@ -544,6 +582,18 @@ export const TOOLS: ToolSpec[] = [
         type: 'boolean',
         desc: 'true to prepare me for a meeting: what it is and what I have saved about it; left out to just list events',
       },
+      // "When am I free?" (actions.ts readFreeTime): the gaps, worked out in code.
+      free: bool(
+        false,
+        'true when I ask when I am free or for open, free time or a gap; left out to list events',
+      ),
+      minutes: num(5, 720, false, 'with free: how long the free time must be, in minutes, if said'),
+      after: s(
+        'with free: the earliest time of day, 24-hour like 13:00, only if a part of the day is said',
+      ),
+      before: s(
+        'with free: the latest time of day, 24-hour like 17:00, only if a part of the day is said',
+      ),
     },
   },
   {
@@ -563,7 +613,12 @@ export const TOOLS: ToolSpec[] = [
     desc: 'change one of my calendar events: move it to a new time, rename it, or change its place',
     kind: 'action',
     args: {
-      event: req('the event’s name as said, without words like event or meeting'),
+      // Optional: a move that names no event ("move it to Friday") is filled with none and asked
+      // which one (clarify-logic.ts guessedTarget); required, the request's own words were written
+      // as the event (blind round 14 Dec, f-002, open after #598).
+      event: s(
+        'the event’s own name as said, without words like event or meeting; empty when it names none',
+      ),
       to: s('the new time words, if it moves'),
       title: s('its new name, only if renamed'),
       place: s('its new place, only if that changes'),
@@ -630,6 +685,7 @@ export const TOOLS: ToolSpec[] = [
       what: req('what to do'),
       when: s('time words, or empty for a to-do'),
       repeat: oneOf(['daily', 'weekdays', 'weekly', 'monthly', 'yearly'], false, 'if it repeats'),
+      until: s('when it stops repeating, if said'),
     },
   },
   {
@@ -663,13 +719,21 @@ export const TOOLS: ToolSpec[] = [
     // delete them" after the line cost 3 of the 202 (30 Nov). Setting one up and deleting wait
     // for a card (routines-tool.ts).
     desc: 'my routines: you carry out an instruction for me later, again and again, or when something arrives or happens (e.g. tell me the weather every morning, a summary at 6, read out messages from someone, when a notification arrives, when I get somewhere), or show or delete them',
+    // Phone, 21 Dec: putting off notifications for an hour was sorted here, and the tool asked
+    // when and what. What is already there (an alarm, a reminder, notifications) is snoozed or
+    // cleared by its own tool: the check's C sorts the request again without this one.
+    limits: {
+      cannot:
+        'snooze, clear or stop an alarm, a reminder or notifications that are already there (it only sets up instructions for later)',
+    },
     kind: 'action',
     args: {
       do: oneOf(['add', 'show', 'delete'], true),
       when: s(
-        'to add: e.g. in 10 minutes, at 5pm, every day at 6pm, whenever Sam messages me, when a notification about my parcel arrives, when I get home',
+        'to add: e.g. in 10 minutes, at 5pm, every day at 6pm, on the 1st of every month at 9am, whenever Sam messages me, when a notification about my parcel arrives, when I get home (when it stops goes in until)',
       ),
       instruction: s('to add: what to do then; to delete: which routine'),
+      until: s('to add: when it stops repeating, if said'),
     },
   },
   {
@@ -1440,6 +1504,8 @@ export const toolByName = (name: string) => TOOLS.find((t) => t.name === name);
  * message), so nothing that acts at once on the phone is allowed — only answers and draft cards.
  */
 export const NOT_IN_ROUTINES = new Set([
+  // The reading in parts the chat is doing now (reading-now.ts).
+  'reading',
   'edit_photo',
   'lens_search',
   'make_picture',
@@ -1834,6 +1900,42 @@ export function requiredExample(tool: ToolSpec): string {
 }
 
 /**
+ * app_setting arguments the request's own words settle. A delete of everything when the request
+ * names a span ("Delete everything from the last hour") deletes that span: the fill wrote
+ * delete_everything on the emulator (21 Dec), and the DELETE sheet then wiped every memory,
+ * setting and model. A switch with no "do" when the request says "turn on" or "disable" (the fill
+ * left it out, 21 Dec, and "Turn on online lookup" only said the setting was off).
+ */
+export function settingArgsFromWords(
+  question: string,
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  const q = question.toLowerCase();
+  if (args.setting === 'delete_everything') {
+    if (args.minutes != null || args.from != null || args.to != null)
+      return { ...args, setting: 'delete_range' };
+    if (/\b(?:last|past|previous)\s+(?:hour|60\s+minutes)\b/.test(q))
+      return { ...args, setting: 'delete_last_hour' };
+    const span = q.match(/\b(?:last|past|previous)\s+(\d+)\s+(min(?:ute)?s?|hours?)\b/);
+    if (span)
+      return {
+        ...args,
+        setting: 'delete_range',
+        minutes: +span[1] * (span[2].startsWith('h') ? 60 : 1),
+      };
+    if (/\b(?:from|of)\s+today\b|\btoday['’]s\b/.test(q))
+      return { ...args, setting: 'delete_today' };
+  }
+  const d = typeof args.setting === 'string' ? settingById(args.setting) : undefined;
+  if (d?.type === 'boolean' && args.do === undefined && args.value === undefined) {
+    const on = /\b(?:turn|switch|put)\s+(?:\w+\s+){0,3}?on\b|\benable\b/.test(q);
+    const off = /\b(?:turn|switch)\s+(?:\w+\s+){0,3}?off\b|\bdisable\b/.test(q);
+    if (on !== off) return { ...args, do: on ? 'on' : 'off' };
+  }
+  return args;
+}
+
+/**
  * A checked call with what the model left out filled in by code, so a call is never refused (and
  * a whole second argument pass run) for an argument that code can settle: a look's `earlier`
  * (past or now) comes from its other arguments and the question's tense (recall-logic.ts). Used
@@ -1845,12 +1947,14 @@ export function repairArgs(
   args: Record<string, unknown>,
   now?: Date,
 ): Record<string, unknown> {
+  if (tool === 'app_setting') return settingArgsFromWords(question, args);
   if (tool === 'look' && args.earlier === undefined)
     return { ...args, earlier: defaultEarlier(args, question) };
   // The repeat the request's own words state is the rule, whatever the model wrote (a daily
   // reminder came back weekly, a one-off came back repeating): the readers' rule wins when the
   // request has one; with none stated in words they read, the model's stands.
   if (tool === 'reminder') {
+    args = withoutUnsaidRepeat(withoutAskWords(args, now), question, now ?? new Date());
     const said = parseRepeat(question)?.repeat;
     if (!said) return withSaidWhen(args, question, now);
     const [rule, day] = said.split(':');
@@ -1896,6 +2000,15 @@ function withSaidWhen(
 ): Record<string, unknown> {
   if (isLongInput(question)) return args;
   const at = now ?? new Date();
+  // An end was written for the repeat ("until June"): its words are the end, never the start, so
+  // the request's time words are read without them. Not found as written in the request, the
+  // model's own split of start and end stands.
+  const end = str(args.until).trim();
+  if (end) {
+    const i = question.toLowerCase().indexOf(end.toLowerCase());
+    if (i < 0) return withoutOwnWhen(args, at);
+    question = `${question.slice(0, i)} ${question.slice(i + end.length)}`;
+  }
   // More than one day named: the words do not say which is the reminder's, so the model's when
   // stands (none: the person is asked, clarify-logic.ts askBeforeCall), with its own time words
   // taken out of the thing (blind round 14 Dec, f-024: a month told as background became the
@@ -1911,6 +2024,23 @@ function withSaidWhen(
     own && !said.allDay && own.at !== said.at ? { ...args, when: whenText } : args,
     at,
   );
+}
+
+/**
+ * A reminder's thing written as the request itself ("remind me to renew the licence"): the thing
+ * the reminder reader finds in it ("Renew the licence"), so the request's words do not stay in the
+ * reminder's text (blind round 14 Dec, f-024, open after #598). Left as written when the reader
+ * finds no request in it.
+ */
+function withoutAskWords(
+  args: Record<string, unknown>,
+  now: Date | undefined,
+): Record<string, unknown> {
+  const what = str(args.what).trim();
+  const own = what ? parseReminderRequest(what, now ?? new Date()) : null;
+  return own?.title && own.title.length >= 3 && own.title.length < what.length
+    ? { ...args, what: own.title }
+    : args;
 }
 
 /**
@@ -1975,6 +2105,9 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 export function unreadWhen(tool: string, args: Record<string, unknown>, question: string) {
   if (isLongInput(question)) return null;
   if ((tool === 'reminder' || tool === 'todo_list') && timeUnread(args.when)) return WHEN_ERROR;
+  // An end the time reader cannot read: asked once more, as for a start, so a repeat is never set
+  // with an end shown on the card that nothing would keep to.
+  if ((tool === 'reminder' || tool === 'routine') && untilUnread(args.until)) return UNTIL_ERROR;
   // The whole instruction as the phrase to translate (translate.ts isWholeInstruction): asked
   // once more for only the phrase; still whole after that, the call goes on as given.
   if (tool === 'translate' && isWholeInstruction(question, args.text)) return WHOLE_TEXT_ERROR;

@@ -198,6 +198,7 @@ const REVIEWED: Record<string, string[]> = {
   'src/engine/save-as.ts': ['spec.kind'], // bar | line | pie | scatter
   // Counts: pages in the PDF, pages straightened, lines of words read.
   'src/engine/scan.ts': ['pdf.pages', 'photos.length - asTaken', 'words'],
+  'src/engine/approvals.ts': ['req.tool'], // a tool name, from the catalog
   'src/engine/assistant.ts': [
     'waited', // a time
     'task.estimateMs', // a time, from the phone's own measured step times
@@ -218,9 +219,11 @@ const REVIEWED: Record<string, string[]> = {
     'mem', // '' or ' memory'
     'ms',
     'decision.tool',
+    'spec.name', // the drafted tool's name, from the catalog
     'pending.tool', // a tool name (pending-question.ts)
     "fill?.error ?? fill?.tool ?? 'none'", // "<argument name> missing", a tool name
     'fill?.ms ?? 0', // the argument step's time
+    'again', // '' or why the arguments were asked twice: a fixed label (fill-call.ts retryLabel)
     "other ? (recall.mode === 'recall' ? 'now' : 'earlier') : 'none'", // which other view went with a look
     'stages.text(stats.ttftMs)', // fixed stage names and times (answer-stages.ts)
     // A long message's reply: lengths and times, no text (long-input.ts).

@@ -17,13 +17,19 @@ import { answerFromData, pickFromList, type Ask } from './data-answer';
 import { notices } from './notices';
 import { IPHONE } from './platform-text';
 import {
+  type ParseResult,
   type Routine,
   describeWhen,
   inReplyVoice,
   isSchedule,
+  nextTime,
   parseRoutine,
+  scheduleOf,
   type When,
 } from './routines-logic';
+import { reminderRequest } from '@/integrations/reminders-logic';
+import { parseReminderRequest, readUntil, untilText } from '@/memory/followup-logic';
+import { parseRepeat } from '@/memory/repeat-logic';
 import {
   addRoutine,
   deleteRoutine,
@@ -52,7 +58,62 @@ function locationAllowed(): boolean {
   }
 }
 
-export type RoutineCall = { do: string; when: string; instruction: string };
+export type RoutineCall = { do: string; when: string; instruction: string; until?: string };
+
+/** [text] with [words] taken out where it says them (any case); unchanged when it does not. */
+function withoutWords(text: string, words: string): string {
+  if (!words) return text;
+  const i = text.toLowerCase().indexOf(words.toLowerCase());
+  return i < 0
+    ? text
+    : `${text.slice(0, i)} ${text.slice(i + words.length)}`.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The schedule and action of a routine to set up, from the argument step's when and instruction,
+ * else the request. A repeat rule the routine reader does not read ("on the 1st of every month")
+ * is read as a reminder's is (repeat-logic.ts) and its first time by the reminder reader.
+ */
+function readRoutine(when: string, instruction: string, question: string, now: Date): ParseResult {
+  const action = instruction.trim();
+  const byRepeat = (): ParseResult => {
+    const rep = parseRepeat(when);
+    if (!rep || !action) return null;
+    const r = parseReminderRequest(reminderRequest(action, when), now);
+    const sched = r?.repeat && r.dueAt != null ? scheduleOf(r.repeat, r.dueAt) : null;
+    return sched ? { ok: true, when: sched, action } : null;
+  };
+  // A monthly rule first: the routine reader has no monthly schedule, so it would read the rest
+  // of the words as something else.
+  const rule = parseRepeat(when)?.repeat;
+  if (rule && (rule === 'monthly' || rule.startsWith('monthly:'))) {
+    const p = byRepeat();
+    if (p) return p;
+  }
+  const words = `${when} ${instruction}`.trim();
+  return (words ? parseRoutine(words, now) : null) ?? parseRoutine(question, now) ?? byRepeat();
+}
+
+/**
+ * An end the argument step left in when ("every morning at 7 until the end of March", until
+ * empty): the when words the schedule reader did not use, which came back in the action ahead of
+ * the instruction. Taken as the end only when they read as a time after the first run; else null
+ * and the routine is read as before, its card showing the action with those words.
+ */
+function endLeftInWhen(
+  p: { when: When; action: string },
+  a: RoutineCall,
+  first: number | null,
+  now: Date,
+): number | null {
+  const instruction = a.instruction.trim();
+  if (first == null || p.when.type === 'once' || !instruction) return null;
+  const left = withoutWords(p.action, instruction);
+  if (!left || left === p.action.trim() || !a.when.toLowerCase().includes(left.toLowerCase()))
+    return null;
+  const end = readUntil(left, now);
+  return end != null && end > first ? end : null;
+}
 
 /** One routine as the user knows it: "Weekdays at 08:00: tell me the weather (paused)". */
 export function routineLine(r: Pick<Routine, 'when' | 'action' | 'paused'>, now = new Date()) {
@@ -144,14 +205,36 @@ export async function routineTool(
     return reply(
       'Off the record nothing is saved, so I can’t set up a routine now. Leave Off the record and ask again.',
     );
-  const words = `${a.when} ${a.instruction}`.trim();
-  const p = (words ? parseRoutine(words, now) : null) ?? parseRoutine(question, now);
+  // An end ("until June"): read by the time reader; words it cannot read are asked about, never
+  // left off a routine that was asked to stop. Its words are the end, never the start, so the
+  // start is read without them.
+  const untilWords = (a.until ?? '').trim();
+  const until = untilWords ? readUntil(untilWords, now) : null;
+  if (untilWords && until == null)
+    return reply('When should the routine stop? Say a day, e.g. 31 March.');
+  const p = readRoutine(
+    withoutWords(a.when, untilWords),
+    a.instruction,
+    withoutWords(question, untilWords),
+    now,
+  );
   if (!p)
     return reply(
       'When should I do it, and what should I do? For example: “every weekday at 8am, tell me the weather”.',
     );
   if (!p.ok) return reply(p.reason);
-  const { when, action } = p;
+  const first = isSchedule(p.when)
+    ? nextTime({ when: p.when, lastRunAt: null, createdAt: now.getTime() }, now.getTime())
+    : null;
+  const leftEnd = untilWords ? null : endLeftInWhen(p, a, first, now);
+  const action = leftEnd ? a.instruction.trim() : p.action;
+  const end = until ?? leftEnd;
+  // A one-off has nothing to end.
+  const when: When = end != null && p.when.type !== 'once' ? { ...p.when, until: end } : p.when;
+  if (end != null && first != null && first > end)
+    return reply(
+      `The end you gave (${untilText(end, now)}) comes before the first time (${describeWhen(p.when, now)}). When should it stop?`,
+    );
   continueAfter({
     key: 'routine-add',
     text: setUpCard(when, action, now),

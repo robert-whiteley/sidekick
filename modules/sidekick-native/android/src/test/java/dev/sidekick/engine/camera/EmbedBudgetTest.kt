@@ -20,6 +20,16 @@ class EmbedBudgetTest {
     assertTrue(b.mayStart(t + 61_000, 6_500))
   }
 
+  @Test fun aFrameDearerThanTheWholeBudgetStillRunsOnceAMinute() {
+    // The emulator's CPU: about 16 s a frame, more than the 15 s a minute allows on its own.
+    val b = EmbedBudget(coreBudget = 1f, modelThreads = 4, maxFramesPerMinute = 12)
+    assertTrue(b.mayStart(0, 16_000))
+    b.record(16_000, 16_000)
+    assertFalse(b.mayStart(16_000, 16_000))
+    assertTrue(b.waitMs(16_000) >= 1_000)
+    assertTrue(b.mayStart(76_000, 16_000))
+  }
+
   @Test fun capsFramesPerMinuteEvenWhenFast() {
     val b = EmbedBudget(coreBudget = 4f, modelThreads = 4, maxFramesPerMinute = 3)
     repeat(3) { b.record(1_000L * it, 100) }

@@ -7,6 +7,7 @@ import { approvalWaiting, lapseApproval } from '@/engine/approvals';
 import { useCameraPermissions } from 'expo-camera';
 import { router, useFocusEffect } from 'expo-router';
 import { openSearchWindow } from './WebLookupUi';
+import { mayOpenSearchWindow, webOfferMove } from '@/web/browser-logic';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -26,6 +27,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { leadPictureFor } from '@/web/lead-picture';
 
 import {
   AppText,
@@ -283,6 +286,7 @@ import { watchCalls } from '@/engine/call-voice';
 import type { Box } from './screen-crop-logic';
 import { NO_WORDS, screenWords, setScreenNow } from '@/engine/screen-read';
 import { ReadAloud } from '@/engine/read-aloud';
+import { pauseReading, setReading as setReadingControl } from '@/engine/reading-now';
 import type { ReadState } from '@/engine/read-aloud-logic';
 import { ReadAloudBar } from './ReadAloudBar';
 import { DARK, LIGHT, OFF_RECORD } from './theme';
@@ -295,6 +299,7 @@ import {
   ENTRY_SILENT_CHECK_MS,
   ENTRY_SILENT_READINGS,
   micSilenced,
+  voiceLevel,
   whenInFront,
 } from './entry-listen-logic';
 import { useEntry } from './useEntry';
@@ -590,9 +595,17 @@ export function AskScreen({
     );
     reader.current = r;
     r.subscribe(setReading);
+    // Spoken or typed "pause", "next part", "go back" reach it through the reading tool.
+    setReadingControl(r);
     r.start();
   };
-  useEffect(() => () => reader.current?.stop(), []);
+  useEffect(
+    () => () => {
+      reader.current?.stop();
+      setReadingControl(null);
+    },
+    [],
+  );
   /** A spoken answer is still being said: background passes are held until the voice is idle. */
   const awaitingVoiceRef = useRef(false);
   const busyRef = useRef(true);
@@ -784,7 +797,13 @@ export function AskScreen({
    * The entry's microphone levels since it opened, watched once for silenced audio (Android gives
    * an app that opened the mic before it was in front only zeros): reopened at most once.
    */
-  const entryMicRef = useRef<{ since: number; levels: number[]; checked: boolean }>({
+  const entryMicRef = useRef<{
+    since: number;
+    levels: number[];
+    checked: boolean;
+    /** The quietest level since it opened: a voice is well above it (voiceLevel). */
+    floor?: number;
+  }>({
     since: 0,
     levels: [],
     checked: true,
@@ -810,6 +829,7 @@ export function AskScreen({
     lastWordAt: number | null;
     text: string;
     leadWords?: number;
+    lastVoiceAt?: number | null;
   }>({
     startedAt: 0,
     firstWordAt: null,
@@ -1184,10 +1204,14 @@ export function AskScreen({
       }),
       // The words so far, live while the user talks; the final text replaces them.
       // An entry's microphone: its levels for the first moment, to tell silenced audio (zeros).
+      // Its voice, too: the listening does not give up while someone is speaking (voiceLevel).
       SidekickNative.addListener('onMicLevel', (e: { level: number }) => {
         const watch = entryMicRef.current;
-        if (watch.checked || !entryListenRef.current || !pttOnRef.current) return;
-        watch.levels.push(e.level);
+        if (!entryListenRef.current || !pttOnRef.current) return;
+        if (!watch.checked) watch.levels.push(e.level);
+        watch.floor = Math.min(watch.floor ?? e.level, e.level);
+        if (voiceLevel(e.level, watch.floor))
+          heardRef.current = { ...heardRef.current, lastVoiceAt: Date.now() };
       }),
       SidekickNative.addListener('onPartialTranscript', (e) => {
         // The captions screen is hearing (its own words, or the iPhone's push-to-talk path).
@@ -1506,6 +1530,8 @@ export function AskScreen({
     };
     haptic('listen');
     listenCue('start');
+    // A reading in parts pauses (it can go on, or be told "next" by voice), not ends.
+    pauseReading();
     speaker.current?.stop();
     setSpeakingId(null);
     markAsk();
@@ -2422,6 +2448,8 @@ export function AskScreen({
       },
     ]);
     setPhase('thinking');
+    // A question while a screen is read in parts pauses it where it was (reading-now.ts).
+    pauseReading();
     speaker.current?.stop();
     const hf = handsFreeOn();
     const speak = shouldSpeak({
@@ -2477,6 +2505,10 @@ export function AskScreen({
       const imagePath: string | null = photoNow?.path ?? grab?.shot ?? null;
       let answered = false;
       let webOffered = false;
+      /** The lookup's words the check's offer came with (Online on, a lookup ran). */
+      let webOfferQuery: string | undefined;
+      /** The search window was opened by itself for this question (once per question). */
+      let windowOpened = false;
       let shownFinal = false;
       // A slow step counts its seconds; nothing new for STALL_MS and the chat stops waiting
       // (answer-watch.ts).
@@ -2529,14 +2561,14 @@ export function AskScreen({
         where,
         setting,
         heard,
-        // Lookup off and the answer couldn't give the facts: the browser link, under it.
-        // With lookup on (the sorter saw no need for one): "Look it up online", one tap.
-        onWebOffer: () => {
+        // The answer couldn't give the facts. Online off: the browser link, under it. Online on:
+        // the search window opens by itself on the question (docs/decisions/0018), the link
+        // stays to open it again.
+        onWebOffer: (o?: { query?: string }) => {
           webOffered = true;
+          webOfferQuery = o?.query;
           if (shownFinal && !imagePath && !grab) {
-            const patch: Partial<ChatMessage> = getSettings().webLookup
-              ? { lookupOffer: true }
-              : { webAsk: { question: q } };
+            const patch = webOfferPatch(q);
             recordOffers(patch);
             setMessages((m) => patchMessage(m, replyId, patch));
           }
@@ -2584,40 +2616,71 @@ export function AskScreen({
           setMessages((m) => patchMessage(m, partId(i), { webAsk: { question } }));
         },
       } as Parameters<typeof answerQuestion>[3];
-      // What a finished answer puts in its bubble. A search the person asked for opens the
-      // in-app browser on it at once (they drive it; the link under the reply opens it again).
+      /** Whether the search window may open by itself now (browser-logic.ts mayOpenSearchWindow). */
+      const mayOpen = () =>
+        mayOpenSearchWindow({
+          foreground: AppState.currentState !== 'background',
+          routine: !!routine,
+          attachment: !!imagePath || !!grab,
+          gaveUp,
+          stopped: !!stopReasonRef.current,
+          openedAlready: windowOpened,
+        });
+      const openWindow = (query: string, asked: string) => {
+        windowOpened = true;
+        console.log('[web] search window opened by itself');
+        void openSearchWindow(query, asked).catch(() => {});
+      };
+      /** The check said the answer needed the web: what the bubble gets, and the window opened. */
+      const webOfferPatch = (asked: string): Partial<ChatMessage> => {
+        const move = webOfferMove({
+          online: getSettings().webLookup,
+          mayOpen: mayOpen(),
+          query: webOfferQuery,
+        });
+        if (move === 'open') openWindow(webOfferQuery ?? '', asked);
+        return move === 'lookup'
+          ? { lookupOffer: true }
+          : { webAsk: { question: asked, ...(webOfferQuery ? { query: webOfferQuery } : {}) } };
+      };
+      // What a finished answer puts in its bubble. A search the person asked for, or one the open
+      // sources found nothing for, opens the in-app browser on it at once (they drive it; the
+      // link under the reply opens it again).
       const resultPatch = (x: Answer, asked: string): Partial<ChatMessage> => {
-        if (x.browserQuery && x.openBrowser && !gaveUp)
-          void openSearchWindow(x.browserQuery, asked).catch(() => {});
+        if (x.browserQuery && x.openBrowser && mayOpen()) openWindow(x.browserQuery, asked);
         return answerPatch(x, asked);
       };
-      const answerPatch = (x: Answer, asked: string): Partial<ChatMessage> => ({
-        text: x.text,
-        pending: false,
-        web: x.web ?? [],
-        webAsk: x.browserQuery
-          ? { question: asked, query: x.browserQuery }
-          : (x.webLink || (webOffered && asked === q && !getSettings().webLookup)) &&
-              !imagePath &&
-              !grab
-            ? { question: asked, query: x.webQuery }
-            : { question: '' },
-        lookupOffer:
-          (webOffered && asked === q && getSettings().webLookup && !imagePath && !grab) ||
-          undefined,
-        media: mediaForAnswer(x as Answer & { media?: ChatMedia[] }, [
-          ...postedPhotos(messagesRef.current),
-          ...(photoNow ? [{ path: photoNow.path, at: Date.now() }] : []),
-        ]),
-        draftId: x.draftId,
-        textResult: att?.kind === 'selection' || undefined,
-        momentId: x.momentId,
-        picture: x.picture,
-        link: x.link,
-        links: x.links,
-        card: x.card,
-        task: x.task ? { id: x.task.id } : undefined,
-      });
+      const answerPatch = (x: Answer, asked: string): Partial<ChatMessage> => {
+        // The check already answered (before the bubble was final): its offer goes in now.
+        const offer = webOffered && asked === q && !imagePath && !grab ? webOfferPatch(q) : null;
+        return {
+          text: x.text,
+          pending: false,
+          web: x.web ?? [],
+          webAsk: x.browserQuery
+            ? { question: asked, query: x.browserQuery }
+            : offer?.webAsk
+              ? x.webQuery && !offer.webAsk.query
+                ? { ...offer.webAsk, query: x.webQuery }
+                : offer.webAsk
+              : x.webLink && !imagePath && !grab
+                ? { question: asked, query: x.webQuery }
+                : { question: '' },
+          lookupOffer: offer?.lookupOffer || undefined,
+          media: mediaForAnswer(x as Answer & { media?: ChatMedia[] }, [
+            ...postedPhotos(messagesRef.current),
+            ...(photoNow ? [{ path: photoNow.path, at: Date.now() }] : []),
+          ]),
+          draftId: x.draftId,
+          textResult: att?.kind === 'selection' || undefined,
+          momentId: x.momentId,
+          picture: x.picture,
+          link: x.link,
+          links: x.links,
+          card: x.card,
+          task: x.task ? { id: x.task.id } : undefined,
+        };
+      };
       holdLiveCamera(true);
       // The screen asked about, for the screen_text tool (its exact words, on demand).
       setScreenNow(grab && !grab.shared ? grab : null);
@@ -2893,6 +2956,14 @@ export function AskScreen({
         );
       }
       shownFinal = true;
+      // Pictures in answers: the lead picture of the Wikipedia article the answer used, with its
+      // credit, under the answer once it is there (web/lead-picture.ts; Online and the setting on).
+      if (!stopped && !r.quiet && !r.picture && r.web?.length) {
+        const web = r.web;
+        void leadPictureFor(web).then((leadPicture) => {
+          if (leadPicture) setMessages((m) => patchMessage(m, replyId, { leadPicture }));
+        });
+      }
       // iPhone: the model chose the camera (look) and there is no live camera to look through
       // (ADR 0006): the chat opens its camera; the shutter puts the photo in the composer with the
       // question, and Send asks.

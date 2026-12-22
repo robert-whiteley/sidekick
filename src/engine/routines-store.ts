@@ -12,6 +12,7 @@ import {
   briefingRoutine,
   confirmation,
   describeWhen,
+  ended,
   isSchedule,
   newRoutine,
   parseRoutine,
@@ -116,9 +117,12 @@ export function editRoutine(id: string, said: string, now = new Date()): string 
   if (!p)
     return 'Start with when, e.g. "Every day at 6pm …", "Whenever Sam messages me, …" or "When a notification about my parcel arrives, …".';
   if (!p.ok) return p.reason;
+  // The text the user edits is the start and the action; an end set up with it stays (it is
+  // shown on the list, so it can be seen and the routine deleted to drop it).
+  const until = getRoutine(id)?.when.until;
   updateRoutine(id, {
     said,
-    when: p.when,
+    when: until != null && p.when.type !== 'once' ? { ...p.when, until } : p.when,
     action: p.action,
     lastRunAt: null,
     anchor: now.getTime(),
@@ -173,7 +177,8 @@ export function syncPlan(now = Date.now()): Promise<void> {
 
 async function plan(now: number) {
   const n = routinesNative();
-  const list = listRoutines().filter((r) => !r.paused);
+  // An ended routine ("until June", now past) wakes nothing: no alarm, rule or trigger for it.
+  const list = listRoutines().filter((r) => !r.paused && !ended(r.when, now));
   const alarms: { id: string; at: number }[] = upcoming(list, now);
   const eventRoutines = list.filter((r) => r.when.type === 'event');
   const eventAlarms: EventAlarm[] = [];

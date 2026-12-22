@@ -751,7 +751,8 @@ flow_pasted_table() {
   A shell "am start -a android.intent.action.SEND -t text/plain -n $PKG/.MainActivity \
     --es android.intent.extra.TEXT \"\$(cat $TEST/sk-test-table.txt)\"" >/dev/null
   wait_for 'What is the total cost for each team' 60 || return 1
-  local n=$(($(answers) + 1))
+  local n
+  n=$(($(answers) + 1))
   tap '^Send$' || return 1
   wait_answers "$n" || return 1
   sleep 3
@@ -1158,10 +1159,15 @@ flow_qol() {
   local fail=0
   # 1. A setting changed at once: a small line with Undo, and no answer in the chat.
   online_on || return 1
-  ask 'Turn off online lookup' || return 1
-  wait_for 'Online lookup: off' 30 || { note 'no status chip for the setting change'; fail=1; }
+  # The chip stays 10 s. Looked for from the send, not after the answer count and ask's pause: the
+  # emulator's screen reads made that 11 s on main (21 Dec) and the chip had gone.
+  local n
+  n=$(($(answers) + 1))
+  send 'Turn off online lookup' || return 1
+  wait_for 'Online lookup: off' "$SLOW" || { note 'no status chip for the setting change'; fail=1; }
   shot qol_chip
   has '^Undo$' || note 'the chip has no Undo'
+  wait_answers "$n" 60 || return 1
   has 'Online lookup is now|I turned off|has been turned off' && { note 'a chat answer came with the chip'; fail=1; }
   # 2. Online is off now: a request that needs it offers the one-off card; "Just this once"
   # answers it and leaves Online off.
@@ -2134,6 +2140,12 @@ live_start() {
 capture_answer() {
   local id=$1 q=$2 before=$3
   mkdir -p "$ANS"
+  # The keyboard stays up after Send. With Live camera on, its picture and the one-time "Seeing
+  # is on" note above the chat leave the chat a strip under 100 px high above the keyboard, the
+  # answer's words fall outside it and only its buttons are read (video_live, 15 to 21 Dec: every
+  # answer was logged but none was on the screen). Put away, as a person reading the answer
+  # would, the chat gets the screen and stays at its end.
+  keyboard_down
   # An answer with pictures can leave the chat short of its end (the jump button shows): go to
   # the latest message first, as a person would, or the words are below the screen (video_count
   # C3b/C3s/C3l, 8 Dec: only the picture labels were read).
@@ -2219,6 +2231,10 @@ video_ask() {
   # The video second the replay was at when the question was sent (for reading the log).
   grep -a '\[replay\] frame' "$VLOG" 2>/dev/null | tail -1 | sed -n 's/.*video=\([0-9.]*\).*/\1/p' >"$ANS/$id.video"
 }
+# rig_log <since ms> <tag>: the replay camera's own lines from that time on, to read a failed rig check by.
+rig_log() {
+  awk -v s="$1" '$1 * 1000 >= s - 2000' "$VLOG" | grep -aE '\[replay\]|camera source|lost|paused' | head -40 | cut -c1-220 | sed "s/^/  $2 log: /"
+}
 # rig_checks: the replay camera itself (feat-vid-rig G12, G15, G16, G17), from the replay's own log.
 rig_checks() {
   local fail=0 since
@@ -2227,13 +2243,13 @@ rig_checks() {
   # the frames of the one before (G17 "first frame video=8.9, wanted about 36", 13 and 14 Dec):
   # replay_wait waits for the new replay's own start line first.
   since=$(devms); replay SK-WALK-01 1.0 36; replay_wait "$since"; sleep 12
-  python3 "$EMU_SCORE" rig "$VLOG" start "$since" 36 | sed 's/^/G17 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  python3 "$EMU_SCORE" rig "$VLOG" start "$since" 36 | sed 's/^/G17 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { fail=1; rig_log "$since" G17; }
   since=$(devms); replay SK-WALK-01 2.0 0; replay_wait "$since"; sleep 25
-  python3 "$EMU_SCORE" rig "$VLOG" speed "$since" 2 | sed 's/^/G15 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  python3 "$EMU_SCORE" rig "$VLOG" speed "$since" 2 | sed 's/^/G15 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { fail=1; rig_log "$since" G15; }
   since=$(devms); replay SK-WALK-01 1.0 0; replay_wait "$since"; sleep 40
-  python3 "$EMU_SCORE" rig "$VLOG" lag "$since" | sed 's/^/G12 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  python3 "$EMU_SCORE" rig "$VLOG" lag "$since" | sed 's/^/G12 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { fail=1; rig_log "$since" G12; }
   since=$(devms); replay SK-WALK-01 1.0 80 noloop; replay_wait "$since"; sleep 16
-  python3 "$EMU_SCORE" rig "$VLOG" end "$since" 90 | sed 's/^/G16 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  python3 "$EMU_SCORE" rig "$VLOG" end "$since" 90 | sed 's/^/G16 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { fail=1; rig_log "$since" G16; }
   logged 'FATAL EXCEPTION' && fail=1
   grep -aq '\[replay\] failed' "$VLOG" && { note 'the replay camera failed'; fail=1; }
   return $fail
@@ -2347,6 +2363,51 @@ case "${1:-}" in
     sleep 3
     A shell am force-stop "$PKG"
     A shell cmd connectivity airplane-mode disable
+    # Out of airplane mode the emulator is not always back on the internet: on main (video_count,
+    # 21 Dec) Wi-Fi stayed off, mobile data had no internet, every first-run download failed with
+    # "Something went wrong" and first_run waited out its 10 minutes. Wi-Fi is switched on and
+    # joined to the emulator's own network (AndroidWifi), then the internet is waited for.
+    # Wi-Fi is touched only once airplane mode is off: Android remembers Wi-Fi turned on in airplane
+    # mode and keeps it on in the next one (wifi_apm_state), and offline_queue then never goes
+    # offline. A Wi-Fi switch that raced the airplane-mode change did just that (21 Dec).
+    end=$((SECONDS + 30))
+    until [ "$(A shell settings get global airplane_mode_on | tr -d '\r')" = 0 ] || [ $SECONDS -ge $end ]; do sleep 1; done
+    sleep 2
+    net_up() {
+      local end=$((SECONDS + $1))
+      # A connected network Android itself has checked reaches the internet (VALIDATED), or a ping does.
+      until A shell dumpsys connectivity 2>/dev/null | grep -qE '^ *NetworkAgentInfo.*INTERNET.*[ &]VALIDATED' ||
+        A shell ping -c 1 -W 2 8.8.8.8 >/dev/null 2>&1; do
+        [ $SECONDS -ge $end ] && return 1
+        sleep 2
+      done
+    }
+    wifi_on() {
+      local end=$((SECONDS + 30))
+      A shell cmd wifi set-wifi-enabled enabled >/dev/null 2>&1 || A shell svc wifi enable 2>/dev/null
+      until A shell cmd wifi status 2>/dev/null | grep -q 'Wifi is enabled' || [ $SECONDS -ge $end ]; do sleep 1; done
+      A shell cmd wifi connect-network AndroidWifi open >/dev/null 2>&1 || true
+    }
+    # What the network is, in the job log, when it will not come.
+    net_state() {
+      { A shell cmd wifi status 2>/dev/null | head -4
+        A shell dumpsys connectivity 2>/dev/null | grep -E '^ *NetworkAgentInfo' | cut -c1-200
+        echo "airplane_mode_on=$(A shell settings get global airplane_mode_on | tr -d '\r')"
+      } | sed 's/^/  net: /'
+    }
+    wifi_on
+    if ! net_up 90; then
+      note 'no internet 90 s after airplane mode: Wi-Fi off and on, mobile data off and on'
+      net_state
+      A shell cmd wifi set-wifi-enabled disabled >/dev/null 2>&1
+      A shell svc data disable 2>/dev/null || true
+      sleep 5
+      A shell svc data enable 2>/dev/null || true
+      wifi_on
+      net_up 120 || { note 'still no internet: the first-run downloads will fail'; net_state; }
+    fi
+    # Airplane mode in the flows must take Wi-Fi down with it, whatever was remembered.
+    A shell settings put secure wifi_apm_state 0 2>/dev/null || true
     A shell ls -ld "$EXT" || exit 1
     A shell mkdir -p "$EXT/models" "$TEST"
     # The chat model and memory search as a finished download leaves them; the rest of the

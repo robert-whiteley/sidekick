@@ -453,7 +453,12 @@ def cmd_score(group, adir, meta_path, out):
 
 # ---------- the replay camera itself (docs/retest/feat-vid-rig.md, G rows) ----------
 
-FRAME = re.compile(r'^(?P<t>\d{9,10}\.\d+)?.*\[replay\] frame at=(?P<at>\d+) video=(?P<v>[\d.]+)')
+# The phone's log as `logcat -v epoch` writes it pads the seconds on the left ("         1797816570.999
+# 4459 ..."), so a line's time comes after any spaces. Anchored at the very start, the start lines
+# never matched: each rig check then read every frame since its command, the replaced replay's late
+# ones too (G17 "first frame video=8.6, wanted about 36" on main, 15 to 21 Dec, whenever the grey
+# clip handed one more frame on after the new replay began).
+FRAME = re.compile(r'^\s*(?P<t>\d{9,10}\.\d+)?.*\[replay\] frame at=(?P<at>\d+) video=(?P<v>[\d.]+)')
 
 
 def frames(path, since_ms=0):
@@ -473,7 +478,7 @@ def last_run(f):
     return f
 
 
-STARTED = re.compile(r'^(?P<t>\d{9,10}\.\d+).*\[replay\] started file=')
+STARTED = re.compile(r'^\s*(?P<t>\d{9,10}\.\d+).*\[replay\] started file=')
 
 
 def last_start(path, since_ms):
@@ -487,7 +492,7 @@ def last_start(path, since_ms):
 
 
 STARTED_LINE = re.compile(
-    r'^(?P<t>\d{9,10}\.\d+).*\[replay\] started file=\S+ startedAt=(?P<at>-?\d+) durationMs=(?P<dur>\d+) speed=(?P<speed>[\d.]+) loop=(?P<loop>\w+)'
+    r'^\s*(?P<t>\d{9,10}\.\d+).*\[replay\] started file=\S+ startedAt=(?P<at>-?\d+) durationMs=(?P<dur>\d+) speed=(?P<speed>[\d.]+) loop=(?P<loop>\w+)'
 )
 
 
@@ -584,6 +589,19 @@ def selftest():
     check('own_frames wraps a loop', own_frames([(100000, 9.0)], sess) == [(100000, 9.0)])
     check('own_frames ends a replay without a loop', own_frames([(200000, 9.0)], (1000, 90.0, 1.0, False)) == [])
     check('own_frames keeps all with no start line', own_frames([(1, 2.0)], None) == [(1, 2.0)])
+    # As the log is written on the emulator: the seconds padded with spaces on the left.
+    with tempfile.NamedTemporaryFile('w', suffix='.log', delete=False) as t:
+        pad = '         '
+        t.write(pad + '1796603000.000  4459  5795 I SidekickReplay: [replay] started file=SK-BLANK.mp4 startedAt=1796603000000 durationMs=20000 speed=1.0 loop=true\n')
+        t.write(pad + '1796603008.600  4459  5796 I SidekickReplay: [replay] frame at=1796603008600 video=8.6\n')
+        t.write(pad + '1796603009.000  4459  5795 I SidekickReplay: [replay] started file=SK-WALK-01.mp4 startedAt=1796602973000 durationMs=90000 speed=1.0 loop=true\n')
+        t.write(pad + '1796603009.600  4459  5796 I SidekickReplay: [replay] frame at=1796603009600 video=9.6\n')
+        t.write(pad + '1796603010.100  4459  5797 I SidekickReplay: [replay] frame at=1796603010100 video=37.1\n')
+    since = 1796603008000
+    check('last_start reads a padded line', last_start(t.name, since) == 1796603009000)
+    check('last_session reads a padded line', last_session(t.name, since) == (1796602973000, 90.0, 1.0, True))
+    check('frames reads a padded line', len(frames(t.name)) == 3)
+    check('a padded log drops the replaced replay', own_frames(frames(t.name, last_start(t.name, since)), last_session(t.name, since)) == [(1796603010100, 37.1)])
     g = groups()
     check('fifteen groups', len(g) == 15)
     ids = [s['id'] for steps in g.values() for s in steps]

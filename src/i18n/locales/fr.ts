@@ -1759,6 +1759,7 @@ const table: Record<string, string> = {
   'Search the web': 'Chercher sur le web',
   'Ask Sidekick about this page': 'Demander à Sidekick à propos de cette page',
   'Tap a result and I will read it for you.': 'Touche un résultat et je le lirai pour toi.',
+  'Reading this page for your question…': 'Je lis cette page pour ta question…',
   'This page asks for a check. Go back and open another result.':
     'Cette page demande une vérification. Reviens en arrière et ouvre un autre résultat.',
   'Your question about this page': 'Ta question sur cette page',
@@ -1774,6 +1775,25 @@ const table: Record<string, string> = {
   Reload: 'Recharger',
   Loading: 'Chargement',
   'Open in your browser': 'Ouvrir dans ton navigateur',
+  'Working hours': 'Heures de travail',
+  'Working hours start': 'Début des heures de travail',
+  'Working hours end': 'Fin des heures de travail',
+  'Free time in your calendar is looked for within these hours on weekdays.':
+    'Le temps libre de votre agenda est cherché dans ces heures en semaine.',
+  'When your working day starts (24-hour time).':
+    'Quand votre journée de travail commence (format 24 heures).',
+  'When your working day ends (24-hour time).':
+    'Quand votre journée de travail se termine (format 24 heures).',
+  'Call from {name}': 'Appel de {name}',
+  'Someone is calling': 'Quelqu’un appelle',
+  'Say who’s calling': 'Annoncer qui appelle',
+  'Says the caller’s name aloud when the phone rings, never during another call.':
+    'Dit le nom de l’appelant à voix haute quand le téléphone sonne, jamais pendant un autre appel.',
+  'Picture credit: {credit}. Opens its page': 'Crédit de l’image : {credit}. Ouvre sa page',
+  'Picture: {title}': 'Image : {title}',
+  'Pictures in answers': 'Images dans les réponses',
+  'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
+    'Affiche l’image de l’article Wikipédia utilisé par une réponse, avec son auteur et sa licence (recherche en ligne activée ; désactivé, économise les données).',
 };
 
 export default table;

@@ -94,6 +94,7 @@ export type EffectId =
   | 'photos'
   | 'location'
   | 'phoneCalls'
+  | 'callerName'
   | 'wakeWord';
 
 /** The Recommended values for this phone that a setting can follow (device-profile.ts). */
@@ -698,6 +699,32 @@ const STATIC: SettingDef[] = [
     android: true,
     effect: 'pauseRules',
   }),
+  s('workHours', {
+    id: 'work_hours',
+    name: 'Working hours',
+    desc: 'free time in your calendar is looked for within these hours on weekdays',
+    section: 'assistant',
+    type: 'boolean',
+    risk: 'normal',
+  }),
+  s('workStart', {
+    id: 'work_hours_start',
+    name: 'Working hours start',
+    desc: 'when your working day starts (24-hour time)',
+    section: 'assistant',
+    type: 'time',
+    format: (v) => formatMinutes(Number(v)),
+    risk: 'normal',
+  }),
+  s('workEnd', {
+    id: 'work_hours_end',
+    name: 'Working hours end',
+    desc: 'when your working day ends (24-hour time)',
+    section: 'assistant',
+    type: 'time',
+    format: (v) => formatMinutes(Number(v)),
+    risk: 'normal',
+  }),
   {
     id: 'pause_places',
     name: 'Places where listening pauses',
@@ -731,6 +758,14 @@ const STATIC: SettingDef[] = [
     risk: 'critical',
     riskOf: whenOn('critical'),
     consequence: 'Your questions that need the internet are sent to Wikipedia and DuckDuckGo.',
+  }),
+  s('answerPictures', {
+    id: 'answer_pictures',
+    name: 'Pictures in answers',
+    desc: 'show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data)',
+    section: 'privacy',
+    type: 'boolean',
+    risk: 'normal',
   }),
   s('searxngUrl', {
     id: 'searxng_server',
@@ -844,6 +879,19 @@ const STATIC: SettingDef[] = [
     riskOf: (next) => (next === 'always' ? 'critical' : 'normal'),
     consequence: 'New messages are read out loud, where people nearby can hear them.',
     android: true,
+  }),
+  s('sayCaller', {
+    id: 'say_who_is_calling',
+    name: 'Say who’s calling',
+    desc: 'says the caller’s name aloud when the phone rings, never during another call',
+    section: 'connections',
+    type: 'boolean',
+    risk: 'critical',
+    riskOf: whenOn('critical'),
+    consequence:
+      'Callers’ names are said out loud when the phone rings, where people nearby can hear them.',
+    android: true,
+    effect: 'callerName',
   }),
   s('sourceNotes', {
     id: 'notes_source',
@@ -1732,6 +1780,31 @@ export { PAGES };
 export type { PageId } from './settings-detail';
 
 export const settingById = (id: string) => REGISTRY.find((d) => d.id === id);
+
+const words = (t: string) =>
+  ` ${t
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `;
+
+/**
+ * The one setting the request names whole by its name of two words or more ("Turn on online
+ * lookup"), the longest when names overlap; none when two as long are named or only a one-word
+ * name ("Camera", "Calendar": as often the thing as the setting). Never an action ("Delete
+ * everything" is in "delete everything from the last hour") or a setting whose change deletes.
+ */
+export function settingNamedIn(text: string): string | undefined {
+  const t = words(text);
+  const hits = REGISTRY.filter((d) => {
+    const n = words(d.name);
+    return (
+      d.type !== 'action' && d.risk !== 'destructive' && n.trim().includes(' ') && t.includes(n)
+    );
+  });
+  const longest = Math.max(0, ...hits.map((d) => d.name.length));
+  const top = hits.filter((d) => d.name.length === longest);
+  return top.length === 1 ? top[0].id : undefined;
+}
 
 /** The ids, for the app_setting tool's schema. */
 export const SETTING_IDS: string[] = REGISTRY.map((d) => d.id);

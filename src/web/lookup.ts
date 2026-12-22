@@ -19,6 +19,7 @@ import {
 } from './research-logic';
 import {
   langOfQuery,
+  questionWikiLang,
   gdeltSpan,
   searchFilters,
   parseWikidata,
@@ -81,9 +82,10 @@ import {
   parseGdelt,
   topicWords,
 } from './news-logic';
-import { type Fetch, type PrivateInit, privateFetch } from './net';
+import { type Fetch, type PrivateInit, privateFetch, readCapped } from './net';
 import { politeFetch, wikimedia } from './rate-limit';
 import {
+  fdaRelevant,
   parseReference,
   referenceAsk,
   type ReferenceLabel,
@@ -188,6 +190,37 @@ export async function fetchText(
   }
 }
 
+/**
+ * GET a file's bytes (a picture for an answer, lead-picture.ts) with a timeout; null on any
+ * failure, a final address off https, or a body over [maxBytes] (never downloaded past it).
+ */
+export async function fetchBytes(
+  url: string,
+  maxBytes: number,
+  accept: string,
+  timeoutMs = LOOKUP_TIMEOUT_MS,
+  doFetch?: Fetch,
+): Promise<Uint8Array | null> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await politeFetch(
+      (u, init: PrivateInit) => privateFetch(u, init, doFetch),
+      url,
+      { signal: ctl.signal, headers: { Accept: accept } },
+      { deadline: Date.now() + timeoutMs - REQUEST_ROOM_MS },
+    );
+    if (!res || !res.ok || (res.url && !res.url.startsWith('https://'))) return null;
+    if (Number(res.headers?.get?.('content-length') ?? 0) > maxBytes) return null;
+    const body = await readCapped(res, maxBytes);
+    return body.truncated ? null : body.bytes;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export type SearchOptions = {
   /** The user's SearXNG address ('' = none). */
   searx: string;
@@ -212,6 +245,12 @@ export type SearchOptions = {
    * (reference-logic.ts). Never decided from the question's words.
    */
   refer?: ReferenceLabel;
+  /**
+   * The phone's country (ISO code), or null when it can't be told. openFDA holds US labels and US
+   * recalls only, so it is asked only for a phone in the US or one whose country is not known
+   * (reference-logic.ts fdaRelevant). Undefined: not known.
+   */
+  country?: string | null;
 };
 
 /** Open Food Facts' search is slower than the encyclopedia's (1 to 3 s): a little more time. */
@@ -256,7 +295,19 @@ export async function searchWeb(
   // too (reference-logic.ts), news or not ("has it been recalled?" can read as news). The question
   // is only read here, for a typed product code; the search words, without the asking words, are
   // what is sent.
-  const ref = referenceAsk(opts.refer, opts.question ?? '', query);
+  const ref = referenceAsk(opts.refer, opts.question ?? '', query, {
+    fda: fdaRelevant(opts.country ?? null),
+  });
+  // A question written in another language: that language's Wikipedia too, beside the English
+  // one (questionWikiLang; only when the app is sure of the language, never for English).
+  const ownLang = general && lang === 'en' ? questionWikiLang(opts.question ?? '') : null;
+  const wikiIn = (l: string) =>
+    get
+      .json(wikipediaSearchUrl(query, WIKI_CANDIDATES, l))
+      .then((j) => rankCandidates(parseWikipediaSearch(j, l), opts.question ?? query, query))
+      .catch(() => [] as WebSource[]);
+  /** Wikidata's figures for the item DuckDuckGo named (quick lookup: asked as soon as it is known). */
+  let quickFigures: Promise<WebSource[]> = Promise.resolve([]);
   const [reference, wiki, ddg, sx, gd, events, feedItems] = await Promise.all([
     ref
       ? Promise.all(
@@ -266,23 +317,24 @@ export async function searchWeb(
           .catch(() => [] as WebSource[])
       : ([] as WebSource[]),
     general
-      ? get
-          .json(wikipediaSearchUrl(query, WIKI_CANDIDATES, lang))
-          .then((j) => {
-            const found = rankCandidates(
-              parseWikipediaSearch(j, lang),
-              opts.question ?? query,
-              query,
-            );
-            return found;
-          })
-          .catch(() => [])
+      ? ownLang
+        ? Promise.all([wikiIn(lang), wikiIn(ownLang)]).then(([en, own]) =>
+            interleave([en, own], WIKI_CANDIDATES),
+          )
+        : wikiIn(lang)
       : [],
     general
       ? get
           .json(duckDuckGoUrl(query))
           .then((j) => {
             ddgItem = wikidataIdOf(j);
+            // The item's figures (population, opening date, attendance) from Wikidata, one
+            // request, while Wikipedia is still being searched. Research asks for its own below.
+            if (ddgItem && !opts.deep && !opts.news && wikimedia.left() > MIN_WIKI_READS)
+              quickFigures = get
+                .json(wikidataIdsUrl([ddgItem]))
+                .then((w) => parseWikidata(w, 1))
+                .catch(() => [] as WebSource[]);
             return [parseDuckDuckGo(j), ...parseDuckDuckGoMore(j)].filter(
               (x): x is WebSource => !!x,
             );
@@ -317,7 +369,7 @@ export async function searchWeb(
     ).then((lists) => feedSources(lists.flat(), words)),
   ]);
   // Wikidata's figures (attendance, population, visitors) for the pages the search found.
-  const figures =
+  const figures: WebSource[] =
     opts.deep && !opts.news && wiki.length && wikimedia.left() > MIN_WIKI_READS
       ? await get
           .json(
@@ -331,13 +383,15 @@ export async function searchWeb(
           .then((j) => parseWikidata(j))
           .catch(() => [] as WebSource[])
       : [];
+  // The quick lookup's figures take no other source's place: they are one short line.
+  const quick = opts.deep ? [] : await quickFigures;
   // One Wikipedia page, then the other sources, then Wikipedia's next page: a second page never
   // pushes out a DuckDuckGo answer or the user's SearXNG.
   // A record of an open reference source comes first and takes no other source's place.
   if (!opts.news)
     return mergeSources(
-      [reference, wiki[0] ?? null, figures, ddg, sx, wiki.slice(1)],
-      (opts.deep ? MAX_SOURCES * 3 : MAX_SOURCES) + reference.length,
+      [reference, wiki[0] ?? null, figures, quick, ddg, sx, wiki.slice(1)],
+      (opts.deep ? MAX_SOURCES * 3 : MAX_SOURCES) + reference.length + quick.length,
     );
   const news = interleave([events, gd.slice(0, 2), feedItems]);
   // A news question is answered from the news. The encyclopedia and web hits for its words are
@@ -487,6 +541,17 @@ async function knownNames(): Promise<string[]> {
 
 let lastUnreachable = false;
 
+/** The phone's country for the open reference sources (engine/region.ts), or null. No network. */
+function phoneCountry(): string | null {
+  try {
+    // Loaded when first used: it reads the phone's network and location settings.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return (require('@/engine/region') as typeof import('@/engine/region')).currentRegion().country;
+  } catch {
+    return null;
+  }
+}
+
 const defaultDeps: LookupDeps = {
   enabled: () => onlineAllowed(),
   searxUrl: () => getSettings().searxngUrl,
@@ -497,7 +562,7 @@ const defaultDeps: LookupDeps = {
     // Never the last search's verdict: a search that throws says nothing about the network.
     lastUnreachable = false;
     const before = netCounts();
-    const found = await searchWeb(query, opts);
+    const found = await searchWeb(query, { country: phoneCountry(), ...opts });
     const after = netCounts();
     lastUnreachable =
       !found.length && after.reached === before.reached && after.failed > before.failed;
@@ -616,7 +681,10 @@ export async function askWithLookup<T extends Asked>(
    * mayLookup: a plain answer the model may turn into a lookup (LOOKUP_HINT). product: the
    * sorter said the question is about a food's or medicine's label or a recall, so the open
    * reference sources are asked too (reference-logic.ts); the search pass's own label, when it
-   * gives one in time, says which.
+   * gives one in time, says which. sorted: the sorter already chose a lookup (Online off, so it
+   * is answered on the phone first): with nothing on the phone to look in, the answer is asked
+   * once, told Online is off (LOOKUP_OFF_HINT), not first asked whether it is sure (LOOKUP_HINT)
+   * and then again.
    */
   opts: {
     force?: boolean;
@@ -624,6 +692,7 @@ export async function askWithLookup<T extends Asked>(
     follows?: boolean;
     mayLookup?: boolean;
     product?: boolean;
+    sorted?: boolean;
   } = {},
 ): Promise<T & { web: WebSource[]; webQuery?: string; offline?: boolean; offAsked?: boolean }> {
   const mayLookup = !!opts.mayLookup && !opts.force && !photo;
@@ -655,15 +724,21 @@ export async function askWithLookup<T extends Asked>(
   /** The reply that asked for a lookup (undone), kept for when there turns out to be none. */
   let unsure: T | undefined;
   if (mayLookup) {
-    const first = await ask(build(LOOKUP_HINT), holdBack(onText, CONTROL_WORDS), {
-      undoable: true,
-    });
-    if (!requestsLookup(first.text)) return clean(first);
-    deps.undoLast?.();
-    unsure = first;
-    console.log(
-      `[lookup] the model was not sure: ${deps.enabled() ? 'looking it up' : local ? 'reading the packs' : 'Online is off'}`,
-    );
+    // The sorter said the question needs a lookup and there is nothing to look in: asking first
+    // whether the model is sure was a whole answer pass before the first word, which a model
+    // unsure of a fact answered LOOKUP and was asked again (phone, 21 Dec: a lookup with Online
+    // off had its first word at about 13 s). Asked once, told Online is off.
+    if (!(opts.sorted && !canLook)) {
+      const first = await ask(build(LOOKUP_HINT), holdBack(onText, CONTROL_WORDS), {
+        undoable: true,
+      });
+      if (!requestsLookup(first.text)) return clean(first);
+      deps.undoLast?.();
+      unsure = first;
+      console.log(
+        `[lookup] the model was not sure: ${deps.enabled() ? 'looking it up' : local ? 'reading the packs' : 'Online is off'}`,
+      );
+    }
     if (!canLook) {
       // Nothing to look in: asked once more, told so, and what it can answer is answered (an
       // idea, advice); only a fact it can't give is said to need the internet.
@@ -674,7 +749,7 @@ export async function askWithLookup<T extends Asked>(
         return clean(again);
       deps.undoLast?.();
       onText(LOOKUP_OFF_REPLY);
-      return { ...first, text: LOOKUP_OFF_REPLY, web: [], offAsked: true };
+      return { ...again, text: LOOKUP_OFF_REPLY, web: [], offAsked: true };
     }
   }
   const names = await deps.knownNames().catch(() => [] as string[]);

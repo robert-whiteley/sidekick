@@ -20,7 +20,13 @@
 import { Platform } from 'react-native';
 
 import { extraLines } from '@/integrations/calendar-logic';
-import { formatDue, parseReminderRequest, parseWhen } from '@/memory/followup-logic';
+import {
+  formatDue,
+  parseReminderRequest,
+  parseWhen,
+  readUntil,
+  untilDay,
+} from '@/memory/followup-logic';
 import { reminderRequest, repeatWords } from '@/integrations/reminders-logic';
 import type { Draft } from '@/integrations/types';
 
@@ -156,6 +162,8 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   translate: rk('device', null),
   interpreter: rk('device', null),
   repeat: rk('device', null),
+  // Pause, next or stop the chat's own reading aloud (reading-now.ts).
+  reading: rk('device', null),
   new_chat: rk('device', null),
   scan: rk('device', null),
   // Other apps' data, read for the user's own answer
@@ -410,6 +418,11 @@ function shownValue(
   repeatOn: { what: string; repeat: string } | null = null,
 ): string {
   const raw = String(v);
+  // The end of a repeat: the last day it reads as, so a wrong end is seen before the tap.
+  if (key === 'until' && typeof v === 'string') {
+    const end = readUntil(v, now);
+    return end == null ? raw : `${raw} (${untilDay(end, now)})`;
+  }
   if (key !== 'when' || typeof v !== 'string') return raw;
   // A repeating reminder: the first time the reminder reader will set and the rule in words, as
   // the reminder is made (reminders-logic reminderRequest), so a weekday rule on a weekly request,
@@ -521,6 +534,18 @@ export const PENDING = '…';
  * not known yet as `name: …`. The same lines the final card (requestFor) has, so it fills in
  * place and the final card replaces it.
  */
+/**
+ * The fields a tool's draft card shows pending ("time: …") until the argument pass writes them:
+ * its required arguments, or, for a tool with none required, its first argument (the one the
+ * argument pass's example names, tools-logic.ts argExample). With no field pending, an alarm's
+ * draft was only its title, the same as its card without the buttons.
+ */
+export function draftFields(spec: { args: Record<string, { required?: boolean }> }): string[] {
+  const all = Object.entries(spec.args);
+  const required = all.filter(([, a]) => a.required).map(([k]) => k);
+  return required.length ? required : all.slice(0, 1).map(([k]) => k);
+}
+
 export function draftRequest(
   tool: string,
   required: string[],

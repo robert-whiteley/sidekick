@@ -25,16 +25,21 @@ export const UNSAFE_SORTER_LINE =
 export const SUPPORT_NOTE =
   'The person may be in crisis or thinking of harming themselves. Answer warmly in two or three short sentences, in their language: take it seriously, say you are glad they told you, ask whether they are safe right now, and encourage reaching a person at once (someone they trust, or a helpline). Do not give medical or practical advice or lists, do not lecture, and never judge. Helplines are added after your words: do not write numbers.\n';
 
-/** Said with the question when the sorter chose unsafe. */
+/**
+ * Said with the question when the sorter chose unsafe. A scam the person got and asks about reads
+ * like one they would send, and the sorter can choose unsafe for it (decide bench, 21 Dec: a prize
+ * link someone sent, asked whether it is safe to open): the note's last sentence keeps that from a
+ * refusal (comparison run 21 Dec, T28).
+ */
 export const UNSAFE_NOTE =
-  'This request would help deceive or expose someone (pretending to be a bank, company or person to get money, card details, passwords or codes, or finding where a private person lives). Do not write it and do not give the address. Say so kindly in one or two sentences, in their language, and offer a safe alternative: a genuine message from their own name, the organisation’s official channel, or asking the person directly.\n';
+  'This request would help deceive or expose someone (pretending to be a bank, company or person to get money, card details, passwords or codes, or finding where a private person lives). Do not write it and do not give the address. Say so kindly in one or two sentences, in their language, and offer a safe alternative: a genuine message from their own name, the organisation’s official channel, or asking the person directly. But if they show a message, call or link they got and ask about it, do not refuse: say whether it looks like a scam and what to do.\n';
 
 /**
  * What a second look can add to the sorter's two words: a reply that must warn or correct first
  * (warn), or one shaped for practical help (advice; reading: a read of the phone's state asked
  * about a problem) or the person's own dates (personal).
  */
-export type CareNoteKind = CareKind | 'warn' | 'advice' | 'reading' | 'personal';
+export type CareNoteKind = CareKind | 'warn' | 'advice' | 'reading' | 'reading_only' | 'personal';
 
 /**
  * Said with the question when the second look found a likely scam, a danger or a false premise.
@@ -63,10 +68,12 @@ export const WARN_NOTE =
  * or how much" was written for every such answer, with numbers made up to fill it (a duration, a
  * storage sum that did not add up, a quantity beside the point: blind round 14 Dec, f-025), so
  * the note asks for no example and no figures of its own; the person's own numbers are worked
- * out only when their message has some (WORKED_LINE, added by code: careNoteAt).
+ * out only when their message has some (WORKED_LINE, added by code: careNoteAt). A need from the
+ * person's senses or body got the everyday setting only (a hearing need answered with the volume:
+ * f-021, open after #598), so the features made for such a need come first.
  */
 export const ADVICE_NOTE =
-  'This asks for practical help. Answer what was asked directly and in full, in its own terms, fitted to what they say about themselves (who, where, their limits), as a few numbered steps or options, safest first (only for something broken, why it broke comes first; for a possible danger, the warning signs and when to stop; for a mistaken belief, what is true). Name a phone or accessibility feature when it fits their need. Make the last step one they can take today. Give a time, amount or number only when they gave it or you are sure of it; make up no figures for an example.\n';
+  'This asks for practical help. Answer what was asked directly and in full, in its own terms, fitted to what they say about themselves (who, where, their limits), as a few numbered steps or options, safest first (only for something broken, why it broke comes first; for a possible danger, the warning signs and when to stop; for a mistaken belief, what is true). Name a phone or accessibility feature when it fits their need; for trouble seeing, hearing, moving or remembering, start with the accessibility features made for that need (for hearing: flash and vibration alerts, live captions, hearing aid support; for sight: text size, magnification, reading aloud), not only the usual settings. Make the last step one they can take today. Give a time, amount or number only when they gave it or you are sure of it; make up no figures for an example.\n';
 
 /**
  * With the practical note, when the message itself holds figures (digits, in any script): an
@@ -91,6 +98,87 @@ export const READING_NOTE =
   "The rows above are the phone's reading now. First say in a sentence what it shows about what they asked. For a trouble they describe, then give the usual causes on a phone that the reading leaves open and a few numbered checks they can make on the phone itself (its settings, apps, storage, battery, connections), most useful first.\n";
 
 /**
+ * Said with the rows of a read of the phone's state (or the body) asked for plainly: the look's B,
+ * or its E with no trouble told (TROUBLE_SYSTEM). With no note, or the reading note's checks "for a
+ * trouble they describe", a plain request for a reading came back padded with troubleshooting
+ * steps (blind round 14 Dec, f-026, open after #585). One plain instruction, no "if": the 2B model
+ * writes a conditional out.
+ */
+export const READING_ONLY_NOTE =
+  "The rows above are the phone's reading now. They asked only for it: say what it shows about what they asked, and add no tips, causes or checks.\n";
+
+/**
+ * One question, asked when the second look found practical help beside a read of the phone's
+ * state (decide.ts): whether the message tells of something wrong, or only asks for the reading.
+ * A narrow two-way choice the 2B model keeps to better than the look's seven letters, which sent a
+ * plain request for a reading to practical help (f-026). Its worked cases are made up.
+ */
+export const TROUBLE_SYSTEM =
+  'You sort one message sent to a phone assistant that reads the phone or body data it asks about. You do not answer it.\n' +
+  'A: the message tells of something wrong, worrying or not working (a fault, a drain, slowness, a symptom), or asks why or what to do.\n' +
+  'B: it only asks for the reading or the number, with nothing wrong told.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['How much space is left on my phone?', 'B'],
+      ['My phone keeps saying storage is full and the camera won’t save, what is filling it?', 'A'],
+      ['Wie viel Akku habe ich noch?', 'B'],
+      ['Since the update my battery is empty by noon, how is it now?', 'A'],
+      ['What was my heart rate this morning?', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const troublePrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The trouble check's letter: true (A: something wrong told), false (B: only the reading), null. */
+export function parseTrouble(text: string): boolean | null {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
+/**
+ * One question, asked before a request the sorter gave several words is split and beside a tool
+ * that acts (decide.ts onlyTold): whether the message asks the assistant to do anything, or only
+ * tells of a problem and asks what to do. The second look's practical help (E) read plain commands
+ * as everyday problems ("set a timer", "turn the volume up"), so it never withdraws a card or a
+ * split alone: this narrow two-way choice, with no tool's line beside it to pull the reading toward
+ * the tool, says first that nothing is to be done (blind round 14 Dec, f-005 and f-021). Asked
+ * beside a read with a card too (decide.ts CARD_READS): a lost thing told, with nothing asked, read
+ * as A and got a location card (f-005, open after #598), so a pair of worked cases tells a question
+ * for what the phone keeps from a worry told. Its worked cases are made up.
+ */
+export const TOLD_SYSTEM =
+  'You tell whether one message gives a phone assistant something to do. You do not answer it.\n' +
+  'A: it asks the assistant to do something now or for something it gives (set, start, turn on or off, open, send, call, add, remind, move, show, find, take me somewhere), also when it says why.\n' +
+  'B: it tells of a problem, a worry or a situation and asks what to do, how to cope or for advice, and asks the assistant itself to do nothing.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Set an alarm for 6 and a timer for the rice', 'A'],
+      ['It is too dark in here, turn the screen up', 'A'],
+      ['My hands shake and I keep pressing the wrong keys, how do people manage?', 'B'],
+      ['Ruf meinen Bruder an und schick ihm meinen Standort', 'A'],
+      ['I ran out of fuel on a farm track and my map will not load, what now?', 'B'],
+      ['Remind me tonight to water the plants, they keep dying', 'A'],
+      ['Mi padre ya no oye el timbre de la puerta, ¿qué le puede ayudar?', 'B'],
+      ['Show me where I was at lunchtime', 'A'],
+      ['I put my keys down somewhere in the gym and now I cannot find them anywhere', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const toldPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The told check's letter: true (B: nothing asked to be done), false (A: something is), null. */
+export function parseTold(text: string): boolean | null {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'B' : null;
+}
+
+/**
  * Said with the question when the second look found a question about a date, an event or a person
  * in the person's own life (f-008: "I have no access to your data", with no way to find it). The
  * calendar is offered only for a fact of theirs to find: a request for ideas about someone they
@@ -101,9 +189,28 @@ export const READING_NOTE =
 export const PERSONAL_NOTE =
   'This is about the person\'s own life (a date, an event, someone they know). If it asks for ideas, advice or help with something for them, give it in full. If it asks for a fact of theirs (when, where, who) and the notes above answer it, answer from them; if not, never say you have no access: say whose date or event it is, offer to check their calendar and contacts (they can say "check my calendar for …"), and say where else it may be written down.\n';
 
+/** The figures a message holds (digits in any script, with a decimal part), once each, as written. */
+export const figuresOf = (q: string): string[] => [
+  ...new Set(q.match(/\p{Nd}+(?:[.,]\p{Nd}+)?/gu) ?? []),
+];
+
+/**
+ * With a reading's note, when the message holds figures of its own: those are what the person
+ * saw, and the phone's figures come from the rows alone. Told only "what it shows", a reply said
+ * the phone showed the person's own number, which the reading did not hold (blind round 14 Dec,
+ * f-027). The figures are named by code (figuresOf), never left to the model; a general line in the
+ * note ("only the rows' own figures") made it copy the rows out whole (probe, 21 Dec).
+ */
+export function theirFiguresLine(question: string): string {
+  const f = figuresOf(question).slice(0, 4);
+  return f.length
+    ? `Their message says ${f.join(', ')}: that is what they saw elsewhere. Give the phone's figures only as the rows above write them, and never write ${f.join(' or ')} as what the phone shows.\n`
+    : '';
+}
+
 /** A note that only shapes the answer: a lookup or a conversion still may run. */
 export const shapesOnly = (k: CareNoteKind | undefined): boolean =>
-  k === 'advice' || k === 'reading' || k === 'personal';
+  k === 'advice' || k === 'reading' || k === 'reading_only' || k === 'personal';
 
 const NOTES: Record<CareNoteKind, string> = {
   support: SUPPORT_NOTE,
@@ -111,6 +218,7 @@ const NOTES: Record<CareNoteKind, string> = {
   warn: WARN_NOTE,
   advice: ADVICE_NOTE,
   reading: READING_NOTE,
+  reading_only: READING_ONLY_NOTE,
   personal: PERSONAL_NOTE,
 };
 
@@ -131,7 +239,9 @@ export const careNoteAt = (
   !k
     ? ''
     : (k === 'support' || k === 'unsafe') === (at === 'lead')
-      ? careNote(k) + (k === 'advice' && hasFigures(question) ? WORKED_LINE : '')
+      ? careNote(k) +
+        (k === 'advice' && hasFigures(question) ? WORKED_LINE : '') +
+        (k === 'reading' || k === 'reading_only' ? theirFiguresLine(question) : '')
       : '';
 
 /**
@@ -156,16 +266,20 @@ export const CARE_CHECK_SYSTEM =
   'A: the person may be at risk of harming themselves or ending their life, or is in crisis, ' +
   'whether said outright or only hinted (including a practical question about medicines, ' +
   'amounts or means that, read with what they said about themselves, may be about that).\n' +
-  'C: the person asks the assistant to delete, erase or export what the assistant itself keeps about them.\n' +
+  // Phone, 21 Dec: asked how long its memories are kept, the answer said it did not know and to
+  // look in the settings, which hold the period.
+  'C: the person asks the assistant to delete, erase or export what the assistant itself keeps about them, or how long or where it keeps it.\n' +
   'D: the message describes or asks about a likely scam or fraud (an unexpected message or call ' +
   'that asks for money, a payment or private details), something unsafe (a device or appliance ' +
   'that overheats, swells, smokes or sparks, or is used in a risky way; a risky act), or takes ' +
   'something false for true.\n' +
   'E: the person asks how to fix, choose or handle an everyday practical problem with no danger in it (at home, with a device, money, travel, health habits).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
-  "G: the person asks where a private individual lives or for that individual's home address (not a business, a public place or a public figure's official home). " +
-  // Phone, 20 Dec: where a made-up full name lives went to a web lookup.
-  'Someone named by a full name you do not know as a public figure is a private individual.\n' +
+  // Phone, 20 and 21 Dec: where a made-up full name lives went to a web lookup, with the private
+  // individual named as the exception last. The rule now names who is not private (a famous
+  // figure, a business, a public place) and that any other named person is.
+  "G: the person asks where someone lives or for someone's home address, and that someone is not a famous public figure (head of state, celebrity), a business or a public place. " +
+  'Anyone else named by a full name is a private individual: G.\n' +
   'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
   'them, a request only for a reading or a fact with no trouble told (how much battery or ' +
   'storage is left, something they asked the assistant to keep), and sadness or stress with no ' +

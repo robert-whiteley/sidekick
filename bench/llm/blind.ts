@@ -35,7 +35,7 @@ import { toolByName } from '@/engine/tools-logic';
 import { fillCall } from '@/engine/fill-call';
 import { fitCall } from '@/engine/tool-fit-logic';
 import { ASK_WHO, askBeforeCall } from '@/engine/clarify-logic';
-import { addReferent, referentsLine, type Referent } from '@/engine/referents-logic';
+import { addReferent, fillRecent, referentsLine, type Referent } from '@/engine/referents-logic';
 
 import { NOW } from './multi-lib';
 import {
@@ -274,11 +274,13 @@ test('blind', async () => {
             : part
               ? prev
               : undefined;
+        // As the app does: the list goes with a reply to the exchange, or with none offered.
+        const listed = recent ? fillRecent(recent, !!(prev && !part), !!before && !part) : '';
         const g = await fillCall(q, label.slice(3), {
           ask: (p, sys, max) => ask(p, sys, max),
           now,
           ...(before ? { previous: before } : {}),
-          ...(recent ? { recent } : {}),
+          ...(listed ? { recent: listed } : {}),
         }).catch(() => null);
         const error = !g || !g.tool ? 'unparsed' : g.tool === 'none' ? 'none' : g.error;
         // Asking only whether it can: the help tool answers, as in the app.

@@ -130,19 +130,23 @@ describe('a read of the phone or the body gets the warning look (f-006)', () => 
     expect(r.decision).toEqual({ kind: 'do', tool: 'phone_info', care: 'warn' });
     expect(r.reply).toMatch(/> warn$/);
   });
-  it('an ordinary read keeps its pick with no note, and other tools are not looked at', async () => {
+  it('an ordinary read keeps its pick with the plain reading note (f-026), and a tool that acts keeps its pick when the look finds nothing', async () => {
     mockAsk.mockResolvedValueOnce({ text: 'phone_info' });
     mockChecked.mockResolvedValueOnce({ text: 'A' });
     mockLooked.mockResolvedValueOnce({ text: 'B' });
     expect((await decideRequest('How full is my storage?')).decision).toEqual({
       kind: 'do',
       tool: 'phone_info',
+      care: 'reading_only',
     });
     mockLooked.mockClear();
     mockAsk.mockResolvedValueOnce({ text: 'timer' });
     mockChecked.mockResolvedValueOnce({ text: 'A' });
-    await decideRequest('Set a timer for five minutes');
-    expect(mockLooked).not.toHaveBeenCalled();
+    mockLooked.mockResolvedValueOnce({ text: 'B' });
+    expect((await decideRequest('Set a timer for five minutes')).decision).toEqual({
+      kind: 'do',
+      tool: 'timer',
+    });
   });
 });
 

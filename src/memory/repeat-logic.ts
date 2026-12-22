@@ -125,6 +125,34 @@ export function nextOccurrence(repeat: Repeat, first: number, after: number): nu
   return after + 86_400_000; // unreachable for valid rules
 }
 
+/**
+ * Whether a repeat that ends at [until] (ms, inclusive; null: never) still has a time at [at].
+ */
+export function beforeEnd(at: number, until: number | null | undefined): boolean {
+  return until == null || at <= until;
+}
+
+/**
+ * The next times of [repeat] after [after] (at [first]'s time of day), at most [max], none after
+ * [until]: a repeat with an end is scheduled as dated alerts, since a repeating alert never stops.
+ */
+export function repeatDates(
+  repeat: Repeat,
+  first: number,
+  after: number,
+  until: number | null | undefined,
+  max: number,
+): number[] {
+  const out: number[] = [];
+  let t = after;
+  while (out.length < max) {
+    t = nextOccurrence(repeat, first, t);
+    if (!beforeEnd(t, until)) break;
+    out.push(t);
+  }
+  return out;
+}
+
 /** "every day", "every weekday", "every Monday" for the reminder list and spoken replies. */
 export function repeatLabel(r: Repeat): string {
   if (r === 'daily') return 'every day';

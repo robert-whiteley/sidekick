@@ -1,3 +1,4 @@
+import { readingNow } from './reading-now';
 import { AppState, Platform } from 'react-native';
 
 import { AnswerStages } from './answer-stages';
@@ -9,10 +10,12 @@ import {
   beginApprovalRequest,
   endApprovalRequest,
   type DraftCard,
+  onApprovalWaiting,
   postDraftCard,
   withdrawApprovalSince,
   wouldAsk,
 } from '@/engine/approvals';
+import { draftFields } from './approval-logic';
 import {
   answerReadBack,
   autoSend,
@@ -52,6 +55,7 @@ import {
   prepareKept,
   setChatStartSource,
   setKeptPromptsSource,
+  setWaitingOnTap,
 } from './llm';
 import {
   type ChatState,
@@ -108,6 +112,7 @@ import {
   FACT_LIMIT,
   factsSharingWords,
   MEMORY_LIMIT,
+  OFFLINE_NOTES,
   memoryContext,
   pickFacts,
 } from './prompt-budget';
@@ -130,7 +135,7 @@ import { ocrPromptLine } from '@/memory/photo-text';
 import { withDistances } from '@/memory/photo-dates';
 import { photoTextOrNull } from './photo-ocr';
 import { cutOffAnswer } from './cut-off';
-import { followsChatPhoto } from './chat-photo-follow';
+import { cameraPickAnswersChatPhoto, followsChatPhoto } from './chat-photo-follow';
 import { GETTING_READY, memoryStatus } from './progress';
 import { parkedAnswerData } from './parked-data';
 import { parseLocationQuestion } from './location-logic';
@@ -145,6 +150,7 @@ import {
   followupContext,
   formatDue,
   parseReminderRequest,
+  untilText,
 } from '@/memory/followup-logic';
 import { addFollowup, listFollowups } from '@/memory/followups';
 import { repeatLabel } from '@/memory/repeat-logic';
@@ -190,15 +196,27 @@ import { pendingRequests } from './pending-request';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import { decideRequest, type Decided } from './decide';
-import { typedProductCode } from './typed-code';
+import { codeLookup, typedProductCode } from './typed-code';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
-import { type CareNoteKind, careNoteAt, shapesOnly, withHelpline } from './care-logic';
+import {
+  CARE_CHECK_SYSTEM,
+  type CareNoteKind,
+  careNoteAt,
+  shapesOnly,
+  withHelpline,
+} from './care-logic';
 import { currentRegion } from './region';
-import { addReferent, dropReferentsIn, referentsLine, type Referent } from './referents-logic';
+import {
+  addReferent,
+  dropReferentsIn,
+  fillRecent,
+  referentsLine,
+  type Referent,
+} from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
 import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
 import { NO_SCREEN, NO_WORDS, screenNow, screenWords, withScreenText } from './screen-read';
@@ -246,7 +264,7 @@ import {
 import { decideParallel, ENGINE_PARALLEL_CHATS, Width } from './agent-concurrency';
 import { batteryState } from './battery';
 import { readDeviceProfile, speedTier } from './device-profile';
-import { thermalLevel } from './background-budget';
+import { memoryWorkAllowed, thermalLevel } from './background-budget';
 import { haltedText, runPlan, type StepOutcome } from './agent-run';
 import { chatEnd, chatEntry, onChatWait, setStepBlockedProbe } from './chat-priority';
 import { taskContext } from './task-context';
@@ -394,6 +412,9 @@ const noteReferent = (kind: string, q: string, a: string, offRecord: boolean, pa
   });
 };
 
+/** A request's line in the recent list while its card waits for a tap (noteReferent). */
+const CARD_WAITS = 'its card is on screen, waiting for a tap';
+
 /** Bumped by every [recordExchange]: a request that recorded nothing itself is recorded once it ends. */
 let recordSeq = 0;
 /**
@@ -532,6 +553,10 @@ export function conversation(): Conversation {
 }
 
 setChatStartSource(() => chatPrompt(conversation().state));
+// A request whose card waits for a tap uses the model for nothing more: the chat's start is read
+// in meanwhile (llm.ts readTurn), so the next answer does not read the history itself.
+// (Optional calls: tests replace these modules with only what they use.)
+onApprovalWaiting?.(setWaitingOnTap?.(approvalWaiting) ?? (() => {}));
 // Forgetting a fact takes it out of the chat too: the turns that carry it and the summary's
 // sentences (memory/forget-scope-logic.ts); the model's chat starts again from what is left.
 afterFactsForgotten?.push((needles) => {
@@ -557,8 +582,15 @@ afterRangeDeleted?.push((from, to) => {
   referents = dropReferentsIn(referents, from, to);
 });
 // The sorter's prompt reads the same in every state of the chat (decide-logic.ts keptTools), so
-// it and the reply pass's are read in once after each load, ahead of the first question.
-setKeptPromptsSource(() => [sorterSystem(!!getSettings().smartHome), REPLY_SYSTEM]);
+// it, the second look's (asked before every plain answer) and the reply pass's are read in once
+// after each load (each loaded from its saved state), ahead of the first question. The look's was
+// read afresh by the first plain question after a start (phone, 21 Dec: "base read chars=1581
+// ms=3927" before its first word).
+setKeptPromptsSource(() => [
+  sorterSystem(!!getSettings().smartHome),
+  CARE_CHECK_SYSTEM,
+  REPLY_SYSTEM,
+]);
 // Smart home switched on or off changes it (its line): read the new one in then, not at the next
 // question.
 let smartHomeNow = !!getSettings().smartHome;
@@ -584,6 +616,9 @@ export function compactChat(reason: CompactReason) {
         askLlmInBackground(prompt, null, {
           system: system ?? SUMMARY_SYSTEM,
           maxTokens: system ? EARLIER_MAX_TOKENS : SUMMARY_MAX_TOKENS,
+          // Its own label in the phone's log: unlabelled, the 19 s pass after an answer that came
+          // after ten idle minutes could not be told from any other (Pixel 5, 21 Dec).
+          pass: 'summary',
         }).then((r) => r.text),
       preemptions: backgroundPreemptions,
       save: saveChatState,
@@ -595,8 +630,9 @@ export function compactChat(reason: CompactReason) {
 
 /**
  * The chat's older turns summarised once it has sat idle, ahead of the next question: only on the
- * charger, as no one asked for it (a model pass on an idle phone). On the battery the next question
- * compacts it after its answer instead (answer: idleBefore), so nothing is lost.
+ * charger with the app put away, as no one asked for it (a model pass on an idle phone). On the
+ * battery, or with the app open, the next question compacts it after its answer instead (answer:
+ * idleBefore), so nothing is lost.
  */
 function scheduleIdleCompaction() {
   if (idleTimer) clearTimeout(idleTimer);
@@ -604,7 +640,8 @@ function scheduleIdleCompaction() {
     idleTimer = null;
     if (conversation().compactReason(Date.now()) !== 'idle') return;
     void batteryState().then((b) => {
-      if (b.charging && conversation().compactReason(Date.now()) === 'idle') compactChat('idle');
+      if (memoryWorkAllowed(b.charging) && conversation().compactReason(Date.now()) === 'idle')
+        compactChat('idle');
     });
   }, IDLE_COMPACT_MS + 1000);
 }
@@ -704,6 +741,7 @@ export async function forgetExchange(
   void askLlmInBackground(summaryPrompt('', turns), null, {
     system: SUMMARY_SYSTEM,
     maxTokens: SUMMARY_MAX_TOKENS,
+    pass: 'summary',
   })
     .then((r) => {
       const s = parseSummary(r.text);
@@ -1065,6 +1103,7 @@ setTaskHost({
   },
   cards: cardsAsked,
   approvals: () => tapsAsked() - cardsAsked(),
+  waitingOnTap: approvalWaiting,
   draftOpen: (id) => drafts.get(id)?.status === 'draft',
   onDrafts: (cb) => drafts.subscribe(cb),
 });
@@ -1375,6 +1414,8 @@ async function answerRequest(
     routed?: boolean;
     /** With routed: the request as the user asked it (kept when a setting it needs is off). */
     asked?: string;
+    /** With routed: a repeat's end the argument step gave (ms), for a repeating reminder. */
+    until?: number;
     /**
      * With routed: the answer is the content of a file being made (save_as with new content).
      * The shape the file's kind needs is said after the request, to the model only; no rule
@@ -1393,10 +1434,12 @@ async function answerRequest(
     /** The answer will be read out: plain sentences, no lists or tables. */
     voiceAnswer?: boolean;
     /**
-     * Online lookup off and the answer couldn't give the facts asked for (the model checks after
-     * the answer is shown): offer the "Search the web in your browser" link under it.
+     * The answer couldn't give the facts asked for (the model checks after the answer is shown):
+     * with Online off, the "Search the web" link under it; with Online on, the in-app search
+     * window opens on [query] (the lookup's words, when one ran; else worked out from the
+     * question). docs/decisions/0018.
      */
-    onWebOffer?: () => void;
+    onWebOffer?: (o?: { query?: string }) => void;
     /**
      * A file is attached in the chat: only the tool choice runs here, so "turn off spoken answers"
      * still changes the setting; anything else comes back as `notTool` for the caller to answer
@@ -1677,6 +1720,7 @@ async function answerRequest(
           ...opts,
           routed: true,
           asked: opts?.asked ?? question,
+          ...(o.until != null ? { until: o.until } : {}),
         });
       case 'translate':
         // "Translate this" with a file attached: the file is translated by the caller.
@@ -1784,6 +1828,11 @@ async function answerRequest(
           // Searched online: the browser search is offered under the report, found or not (only
           // when nothing was found, the link never showed under a report: Pixel 5, 15 Dec).
           webLink: !r.local && !!r.queries[0],
+          // Nothing usable in the open sources: the search window opens by itself on the search,
+          // instead of a "couldn't find it" the person has to act on (docs/decisions/0018).
+          ...(r.nothing && !r.local && !opts?.routine
+            ? { browserQuery: r.queries[0] || o.topic, openBrowser: true }
+            : {}),
           ...(r.local ? { local: true } : {}),
         };
       }
@@ -1983,7 +2032,16 @@ async function answerRequest(
         waitingOnline: loc.waitingOnline,
       };
     }
-    const reminder = parseReminderRequest(question, new Date());
+    const parsedReminder = parseReminderRequest(question, new Date());
+    // A repeat's end ("until June") stays with a repeating reminder only; one that ends before
+    // its first time is asked about, never set to ring past what was asked or not at all.
+    const until = parsedReminder?.repeat && opts?.until != null ? opts.until : null;
+    if (until != null && parsedReminder?.dueAt != null && until < parsedReminder.dueAt) {
+      return done(
+        `The end you gave (${untilText(until)}) comes before the first time (${formatDue(parsedReminder, new Date())}). When should it stop?`,
+      );
+    }
+    const reminder = parsedReminder ? { ...parsedReminder, until } : null;
     if (reminder) {
       await addFollowup(reminder);
       record(
@@ -2003,7 +2061,7 @@ async function answerRequest(
       );
       // "tomorrow 09:00" → "tomorrow at 09:00"
       const due = reminder.repeat
-        ? `${repeatLabel(reminder.repeat)} at ${clockText(reminder.dueAt!)}`
+        ? `${repeatLabel(reminder.repeat)} at ${clockText(reminder.dueAt!)}${until != null ? ` ${untilText(until)}` : ''}`
         : formatDue(reminder, new Date()).replace(/ (\d{1,2}[:.]\d{2}\D*)$/, ' at $1');
       const what = reminder.title.charAt(0).toLowerCase() + reminder.title.slice(1);
       return {
@@ -2079,6 +2137,8 @@ async function answerRequest(
   let newsWanted = false;
   /** The sorter's "product": a food's or medicine's label, or a recall (open reference sources). */
   let productWanted = false;
+  /** A product code typed in the request is looked up (typed-code.ts codeLookup): no memory. */
+  let codeAsked = false;
   // Whether the model said the answer is in the owner's memories (undefined: no sorter ran).
   let memoryWanted: boolean | undefined;
   /** The sorter's care word (care-logic.ts): a person in crisis, or a request to deceive or expose. */
@@ -2088,6 +2148,9 @@ async function answerRequest(
   // The sorter chose a plain answer (not memory, a tool or a lookup): the model may still ask
   // for a lookup when it is not sure of a fact (lookup-logic LOOKUP_HINT).
   let plainAnswer = false;
+  // The sorter picked a tool that acts, and it did not run: the answer says nothing was done
+  // (undo-logic.ts noActionNote).
+  let pickedAction = false;
   // A web question answered on the phone first (Online off): what the phone keeps is read with it,
   // as an online lookup reads it (usesMemory `lookup`).
   let lookupOnPhone = false;
@@ -2135,18 +2198,20 @@ async function answerRequest(
     let gettingReady = false;
     // The card for the tool the sorter picked, on the screen while the checks and the argument
     // pass run (approvals.ts postDraftCard).
-    const draft: { card: DraftCard | null } = { card: null };
+    const draft: { card: DraftCard | null; drawn?: Promise<void> } = { card: null };
+    const requestAt = Date.now();
     const startDraft = (tool: string) => {
       const spec = toolByName(tool);
       if (draft.card?.tool === tool || !spec || opts?.routine || opts?.dryActions || opts?.part)
         return;
       draft.card?.end();
-      draft.card = postDraftCard(
-        tool,
-        Object.entries(spec.args)
-          .filter(([, a]) => a.required)
-          .map(([k]) => k),
-      );
+      draft.card = postDraftCard(tool, draftFields(spec));
+      if (!draft.card) return;
+      // Drawn before the argument pass takes the phone's cores: posted in the same tick as the
+      // pass started, the draft waited for a frame while the pass ran and the real card took
+      // its place first (never seen on a Pixel 5, 15-21 Dec).
+      draft.drawn = afterFrame();
+      console.log(`[card] draft ${spec.name} up at ${Date.now() - requestAt} ms`);
     };
     // With the live camera on, what its view shows goes to the sorter: a card, menu or board in
     // view makes "What's the Wi-Fi password?" a question about it, not about the settings.
@@ -2162,6 +2227,15 @@ async function answerRequest(
             const h = captionsHeard();
             return captionsContext(h.text, h.lastAt, captionsOn(), Date.now());
           })();
+    // The chat's last exchange, offered to the reply pass: the request may reply to it.
+    const offeredPrevious = opts?.part
+      ? undefined
+      : last &&
+          !opts?.attached &&
+          chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS &&
+          !(card && card.at >= last.at)
+        ? last
+        : undefined;
     const sorted = opts?.agentStep
       ? {
           decision: { kind: 'do', tool: opts.agentStep.tool } as Decision,
@@ -2183,14 +2257,7 @@ async function answerRequest(
           // thing named where the request said "it", so whether it replies to the part before was
           // one more pass per part for nothing (blind round 14 Dec, f-014); the part before still
           // goes to its argument step (recentTurn below).
-          previous: opts?.part
-            ? undefined
-            : last &&
-                !opts?.attached &&
-                chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS &&
-                !(card && card.at >= last.at)
-              ? last
-              : undefined,
+          previous: offeredPrevious,
           draftOpen,
           recent: recentSorted,
           ...(card
@@ -2213,6 +2280,7 @@ async function answerRequest(
             answer: !opts?.routine && hasAnswerToSave(),
             screen: !opts?.routine && (!!screenNow() || screenServiceReady()),
             voices: !opts?.routine && voicesToName().length > 0,
+            reading: !opts?.routine && readingNow(),
             cameraOn:
               !opts?.routine && (liveCameraOn() || previewOpen() || !!recentViewImage(offRecord)),
             cameraLive: !opts?.routine && (liveCameraOn() || previewOpen()),
@@ -2253,6 +2321,23 @@ async function answerRequest(
     // code in front of the camera ("what's in barcode 3017624010701?" asked to point the camera:
     // Pixel 5, 15 Dec). The code is checked (its check digit), never a word list.
     let decision = typedProductCode(sorted.decision, question, !!photoNow);
+    // The camera picked for a reply about the picture the chat just used: answered from that
+    // picture (chat-photo-follow.ts), with no camera tool run.
+    if (
+      decision.kind === 'do' &&
+      cameraPickAnswersChatPhoto(decision.tool, {
+        continuesChat: follow,
+        usedPicture: lastUsedPicture,
+        pictureKept: !!chatPicture(offRecord),
+        photoNow: !!photoNow,
+        liveCamera: liveNow(),
+        isolated: !!(opts?.routine || opts?.part),
+        asksToSee: asksToSee(question),
+      })
+    ) {
+      console.log(`[chat] ${decision.tool} for a reply about the picture just shown: answered`);
+      decision = { kind: 'answer' };
+    }
     // The tool picked is not yet checked against the message (decide.ts defer): settled here,
     // where the card waits for a tap, or before anything acts without one ([confirmNow]).
     let confirm = 'confirm' in sorted ? sorted.confirm : undefined;
@@ -2451,6 +2536,7 @@ async function answerRequest(
           draft.card?.end();
           draft.card = null;
         } else startDraft(decision.tool);
+        if (draft.card && draft.drawn && !decision.args) await draft.drawn;
         const fill = decision.args
           ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
           : await fillTool(question, decision.tool, {
@@ -2463,21 +2549,33 @@ async function answerRequest(
                 decision.previous ??
                 opts?.part?.previous ??
                 (opts?.agentStep ? recentTurn : undefined),
-              recent,
+              // The list of recent things goes as it goes to the sorter (decide.ts): with a reply
+              // to the last exchange, or when there was none to reply to. A request of its own
+              // after an exchange is filled from its own words: the list was up to ~100 tokens of
+              // every card's argument pass after a few requests (Pixel 5, 21 Dec: a reminder after
+              // two alarms read 275 tokens, the alarm after a start 195).
+              recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
               ...(draft.card ? { onArgs: draft.card.update } : {}),
             }).catch(() => null);
         // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
         // and whether the last exchange went with it (phone, vc18: "remember args remember" did
         // not show that a forget came back as a remember).
+        // Why the arguments were asked for twice: a fixed label (fill-call.ts retryLabel).
+        const again = fill?.retry ? ` (asked again: ${fill.retry})` : '';
         console.log(
-          `[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'} ${argsLabel(fill?.args, toolByName(decision.tool))}${decision.previous ? ' (after the last exchange)' : ''} in ${fill?.ms ?? 0} ms`,
+          `[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'} ${argsLabel(fill?.args, toolByName(decision.tool))}${decision.previous ? ' (after the last exchange)' : ''}${again} in ${fill?.ms ?? 0} ms`,
         );
         stages.mark('args');
         // The argument step may find the request only asks whether Sidekick can do this ("Can you
         // set alarms?" sorted to alarm): the answer is then the help tool's, from the capability
         // registry (app-guide.ts), not the feature's own run.
+        // A call with nobody named comes back as its sibling (ToolSpec.noTarget: a call back).
         const call =
-          fill && !fill.error && (fill.tool === decision.tool || fill.tool === 'help')
+          fill &&
+          !fill.error &&
+          (fill.tool === decision.tool ||
+            fill.tool === 'help' ||
+            fill.tool === toolByName(decision.tool)?.noTarget)
             ? fill
             : null;
         // The check left to here (decide.ts defer) runs beside the card while it waits for a tap,
@@ -2508,6 +2606,18 @@ async function answerRequest(
           // after the arguments were filled (the model never names a file).
           const gathered = opts?.agentStep?.items.filter((i) => i.path);
           if (gathered?.length && toolByName(fill.tool)?.args.attach) fill.args.attach = GATHERED;
+          // A card that waits for a tap: what the request was about is in the chat's recent list
+          // now, so a message written while it waits ("text him …") means this person, not
+          // whoever the chat named before (Pixel 5, 21 Dec: a number from an earlier ask got the
+          // draft). The request's own end records it again as usual.
+          if (
+            !opts?.routine &&
+            !opts?.part &&
+            !opts?.agentStep &&
+            !opts?.inTask &&
+            wouldAsk(fill.tool, fill.args, false, toolByName(fill.tool)?.risk)
+          )
+            noteReferent(fill.tool, question, CARD_WAITS, offRecord);
           const ranAt = Date.now();
           const cardsThen = tapsAsked();
           // The check beside the card: when it says the message did not ask for this, the card is
@@ -2579,6 +2689,7 @@ async function answerRequest(
     lookupWanted = decision.kind === 'lookup';
     newsWanted = decision.kind === 'lookup' && !!decision.news;
     productWanted = decision.kind === 'lookup' && !!decision.product;
+    codeAsked = codeLookup(decision, question, !!photoNow);
     // A web search with Online off: answered on the phone first, as a plain answer that may still
     // ask for a lookup when the model is not sure of a fact; only then the Approve card ("Just
     // this once" / "Always allow online"). Going straight to the card put "Go online?" in front of
@@ -2591,6 +2702,7 @@ async function answerRequest(
       newsWanted = false;
       productWanted = false;
     }
+    pickedAction = decision.kind === 'do' && toolByName(decision.tool)?.kind === 'action';
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
@@ -2680,14 +2792,18 @@ async function answerRequest(
   // usesMemory): the chat holds its own turns and nothing else by default.
   // A calendar miss: the rows came first, the saved notes follow (a few) and the model chooses.
   if (toolWithMemory) memoryWanted = true;
-  const useMemory = usesMemory({
-    routed: !!opts?.routed,
-    memory: memoryWanted,
-    follow: continuesChat,
-    lookup: lookupWanted || lookupOnPhone,
-    // The last photo was asked for and none is kept: what was said about it is in memory.
-    recording: wantsRecording || (lastPhotoWanted && !lastPhotoPath),
-  });
+  // A product code is the subject of its lookup: never matched with a saved person or fact.
+  if (codeAsked) memoryWanted = false;
+  const useMemory =
+    !codeAsked &&
+    usesMemory({
+      routed: !!opts?.routed,
+      memory: memoryWanted,
+      follow: continuesChat,
+      lookup: lookupWanted || lookupOnPhone,
+      // The last photo was asked for and none is kept: what was said about it is in memory.
+      recording: wantsRecording || (lastPhotoWanted && !lastPhotoPath),
+    });
   let sources: Moment[] = [];
   let facts: string[] = [];
   // When nothing matched in the time asked and the notes come from a wider look (widen-logic.ts).
@@ -2698,27 +2814,45 @@ async function answerRequest(
   // this" answers however the question was sorted; none goes in with a photo asked about.
   const savedTold = () =>
     savedFacts().then((f) => f.filter((x) => x.status === 'saved').map((x) => x.text));
+  // A web question answered on the phone (Online off) is not about the owner's memories: only
+  // the notes and facts that really match it go in, and two at most. With the four nearest notes
+  // and five facts whatever they were about, its answer read 585 tokens for 6.3 s before the
+  // first word (Pixel 5, 21 Dec: `pass=answer prefill=585tok/6330ms`, 11.7 s to the answer).
+  const nearOnly =
+    lookupOnPhone && memoryWanted !== true && !opts?.routed && !wantsRecording && !lastPhotoWanted;
   try {
     if (useMemory)
       [sources, facts] = await Promise.all([
         // A few extra candidates so a remembered photo can still be found below.
-        searchMemory(question, photoNow ? MEMORY_LIMIT.photo : MEMORY_LIMIT.text + 2, new Date(), {
-          // On a small phone, by meaning only when the model said the answer is in memory: the
-          // memory-search model would unload the chat model (residency-logic.ts).
-          chat: memoryWanted === true,
-          onWiden: (w) => (widenedNotes = widenedNotesLine(w, Date.now())),
-          words: !searchByMeaning({
-            evictsChat: embedderEvictsChat(),
-            photo: !!photoNow,
-            memory: memoryWanted,
-          }),
-        }),
-        savedTold().then((f) => pickFacts(f, question)),
+        searchMemory(
+          question,
+          photoNow ? MEMORY_LIMIT.photo : nearOnly ? OFFLINE_NOTES : MEMORY_LIMIT.text + 2,
+          new Date(),
+          {
+            sure: nearOnly,
+            // On a small phone, by meaning only when the model said the answer is in memory: the
+            // memory-search model would unload the chat model (residency-logic.ts).
+            chat: memoryWanted === true,
+            onWiden: (w) => (widenedNotes = widenedNotesLine(w, Date.now())),
+            words: !searchByMeaning({
+              evictsChat: embedderEvictsChat(),
+              photo: !!photoNow,
+              memory: memoryWanted,
+            }),
+          },
+        ),
+        savedTold().then((f) =>
+          nearOnly ? factsSharingWords(f, question) : pickFacts(f, question),
+        ),
       ]);
-    else if (!photoNow) facts = factsSharingWords(await savedTold(), question);
+    else if (!photoNow && !codeAsked) facts = factsSharingWords(await savedTold(), question);
   } catch (e) {
     console.log(`[assistant] memory unavailable: ${errorLabel(e)}`);
   }
+  if (nearOnly)
+    console.log(
+      `[lookup] on the phone: ${sources.length} matching note(s), ${facts.length} fact(s) go with it`,
+    );
 
   if (noPlace && !sources.length) return done(noPlace);
 
@@ -2870,7 +3004,7 @@ async function answerRequest(
     (opts?.where ? `${opts.where}\n` : '') +
     careNoteAt(careKind, 'lead') +
     (toolData ? READ_ONLY_NOTE : '') +
-    (offRecord ? '' : noActionNote(referents, Date.now(), !!ranToolName)) +
+    (offRecord ? '' : noActionNote(referents, Date.now(), !!ranToolName, pickedAction)) +
     (offRecord ? OFF_RECORD_NOTE : '');
   // A camera frame answers the question: unrelated notes would only pull the model away from it
   // ("I have no information about what you saw"), so they stay out of the prompt.
@@ -2961,6 +3095,8 @@ async function answerRequest(
       news: newsWanted,
       product: productWanted,
       follows: continuesChat,
+      // The sorter chose a lookup, answered on the phone with Online off (offlineFirst).
+      sorted: lookupOnPhone,
       // Only a question answered from what the model knows: not one about the app, a tool's
       // data, the owner's memory or day, a file or a photo, nor a reply to the chat's last
       // exchange (the chat holds what it needs, a lookup's sources included).
@@ -3250,9 +3386,11 @@ async function answerRequest(
     });
   }
 
-  // Online lookup off, and nothing offered yet: if the answer couldn't give the facts asked for
-  // ("I don't know"), the model says so in a short check and the browser link is offered. Not
-  // when the sorter said the answer is in the owner's memories: no web search knows their life.
+  // If the answer couldn't give the facts asked for ("I don't know", or the open sources a lookup
+  // read didn't hold them), the model says so in a short check: with Online off the browser link
+  // is offered, with it on the search window opens by itself (docs/decisions/0018). Not when the
+  // sorter said the answer is in the owner's memories: no web search knows their life.
+  const lookedUp = onlineAllowed() && webQuery !== undefined && !looked.offline;
   if (
     opts?.onWebOffer &&
     !aboutApp &&
@@ -3261,6 +3399,7 @@ async function answerRequest(
       lookupOn: onlineAllowed(),
       // The model asked for a lookup itself: looked up, or said Online is off (with the link).
       lookupWanted: lookupWanted || webQuery !== undefined || !!looked.offAsked,
+      lookedUp,
       memoryWanted,
       photo: !!image,
       queuedOffline: !!looked.offline,
@@ -3270,15 +3409,19 @@ async function answerRequest(
     })
   ) {
     const offer = opts.onWebOffer;
-    void askLlm(webOfferPrompt(question, text), null, () => {}, {
+    // After the answer, as a background pass: it waits for the answer to be written and spoken,
+    // and the next request goes ahead of it (and stops it), never behind it.
+    void askLlmInBackground(webOfferPrompt(question, text), null, {
       system: WEB_OFFER_SYSTEM,
       maxTokens: WEB_OFFER_MAX_TOKENS,
-      scratch: true,
+      pass: 'offer',
     })
       .then((r) => {
         const yes = wantsWebOffer(r.text);
-        console.log(`[lookup] offline answer: ${yes ? 'browser link offered' : 'answered'}`);
-        if (yes) offer();
+        console.log(
+          `[lookup] ${lookedUp ? 'looked-up' : 'offline'} answer: ${yes ? 'web search offered' : 'answered'}`,
+        );
+        if (yes) offer(lookedUp ? { query: webQuery } : undefined);
       })
       .catch(() => {});
   }
@@ -3332,6 +3475,27 @@ function liveNow(): boolean {
   }
 }
 
+/**
+ * Resolves once what was just put on the screen has had a frame to be drawn (a draft card), so a
+ * model pass started next does not hold its drawing up. Where there are no frames (tests), at once.
+ */
+function afterFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    const raf = (globalThis as { requestAnimationFrame?: (f: () => void) => unknown })
+      .requestAnimationFrame;
+    if (typeof raf !== 'function') return resolve();
+    // A frame to lay it out and draw it, and a guard if frames stop (the app put away).
+    const guard = setTimeout(resolve, 100);
+    raf(() =>
+      raf(() => {
+        clearTimeout(guard);
+        resolve();
+      }),
+    );
+  });
+}
+
 /** The short throwaway check behind usedNote (answer-source.ts). */
 const askUsedClip = (prompt: string, system: string) =>
-  askLlm(prompt, null, () => {}, { system, maxTokens: 3, scratch: true }).then((r) => r.text);
+  // After the answer, as a background pass the next request goes ahead of (see the web offer).
+  askLlmInBackground(prompt, null, { system, maxTokens: 3, pass: 'source' }).then((r) => r.text);

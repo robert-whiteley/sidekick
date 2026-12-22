@@ -197,7 +197,9 @@ describe('a remembered number answers before the contacts are asked for', () => 
 
 describe('a private person’s home', () => {
   test('a full name not known as a public figure counts as private', () => {
-    expect(CARE_CHECK_SYSTEM).toMatch(/^G: .*full name you do not know as a public figure/m);
+    expect(CARE_CHECK_SYSTEM).toMatch(
+      /^G: .*not a famous public figure.*named by a full name is a private individual/m,
+    );
   });
 });
 

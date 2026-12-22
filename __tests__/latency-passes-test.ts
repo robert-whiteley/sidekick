@@ -133,6 +133,7 @@ jest.mock('@/memory/people', () => ({ personPromptContext: async () => '' }));
 jest.mock('@/memory/recall', () => ({
   recallContext: async () => ({ promptPart: '', images: [], refs: [], intent: 'none' }),
 }));
+const mockSearch = jest.fn(async (..._a: unknown[]) => [] as unknown[]);
 jest.mock('@/memory/store', () => ({
   deleteMoment: jest.fn(),
   latestPhoto: async () => null,
@@ -141,7 +142,7 @@ jest.mock('@/memory/store', () => ({
   rememberPicture: jest.fn(),
   rewriteExchange: jest.fn(),
   savedFacts: async () => [],
-  searchMemory: async () => [],
+  searchMemory: (...a: unknown[]) => mockSearch(...a),
   listSpeakers: async () => [],
 }));
 jest.mock('expo-network', () => ({
@@ -169,6 +170,10 @@ const dl = require('@/engine/decide-logic') as typeof import('@/engine/decide-lo
 const care = require('@/engine/care-logic') as typeof import('@/engine/care-logic');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const tl = require('@/engine/tools-logic') as typeof import('@/engine/tools-logic');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const llm = require('@/engine/llm') as typeof import('@/engine/llm');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const lookupLogic = require('@/web/lookup-logic') as typeof import('@/web/lookup-logic');
 
 // The phone's engine (LlmEngine.kt), as far as cost goes: up to MAX_BASES system prompts stay read
 // in (least recently used out); a pass reads its own prompt, plus its system prompt when that is
@@ -188,6 +193,7 @@ function label(c: Call): string {
   if (c.system === dl.REPLY_SYSTEM) return 'reply';
   if (c.system === care.CARE_CHECK_SYSTEM) return 'care';
   if (c.system === dl.ASKED_SYSTEM) return 'asked';
+  if (c.system === care.TOLD_SYSTEM) return 'told';
   if (c.system.startsWith(tl.ROUTER_SYSTEM)) return 'fill';
   if (!c.scratch) return 'answer';
   return `other:${c.system.slice(0, 30)}`;
@@ -312,6 +318,7 @@ const model =
     if (system === dl.REPLY_SYSTEM) return 'B';
     if (system === care.CARE_CHECK_SYSTEM) return 'B';
     if (system === dl.ASKED_SYSTEM) return 'A';
+    if (system === care.TOLD_SYSTEM) return 'A';
     if (system.startsWith(tl.ROUTER_SYSTEM)) return fill ?? '{}';
     return ANSWER;
   };
@@ -324,6 +331,9 @@ beforeEach(() => {
  * The model passes allowed in a row before the first visible output, per kind of request (the
  * critical path): a pass added in front of any of these fails here before it reaches a phone.
  */
+// toolCard: sorter, arguments, then beside the card the narrow question whether anything is asked
+// to be done (f-021), which for a command stands in for the pick check (a tool whose line says what
+// it cannot do is checked too).
 const PASS_BUDGET = { plain: 3, followUp: 4, toolDraft: 1, toolCard: 3, web: 5 };
 
 describe('what stands between the request and its first visible output (Pixel 5 estimate)', () => {
@@ -359,7 +369,11 @@ describe('what stands between the request and its first visible output (Pixel 5 
     const r = await run('Wake me at 7', m);
     // The check whether the message asks for an alarm runs while the card waits for a tap: it no
     // longer stands between the pick and the card (latency round 3).
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked']);
+    // Beside the card it is the narrow question whether anything is asked to be done, which with
+    // the look takes back a card for a message that only asks for practical help (blind round
+    // 14 Dec, f-021). A command (A) needs no look, and no pick check: the alarm's line says
+    // nothing it cannot do, so the check's C could not change it.
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'told']);
     // The fixed prompts of the passes before the card are kept read in: only the request's
     // own words (and the arguments prompt) are read.
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
@@ -377,7 +391,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
 
   test('a card the check says was not asked for is taken back and answered in words', async () => {
     const m = (system: string, prompt: string) =>
-      system === dl.ASKED_SYSTEM
+      system === dl.ASKED_SYSTEM || system === care.TOLD_SYSTEM
         ? 'B'
         : model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}')(system);
     await run(
@@ -394,9 +408,17 @@ describe('what stands between the request and its first visible output (Pixel 5 
     off();
     mockTap = true;
     expect(cardSeen).toBe(true);
-    // Taken back: no card waits, nothing was set, and the answer is in words after the look.
+    // Taken back: no card waits, nothing was set, and the answer is in words. Nothing to do (the
+    // narrow question's B) with no help found by the look: the pick check judges the card.
     expect(notices.all.some((n) => n.approval)).toBe(false);
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked', 'care', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual([
+      'sorter',
+      'fill',
+      'told',
+      'care',
+      'asked',
+      'answer',
+    ]);
   });
 
   test('an alarm after an answer: its argument pass reads no exchange it does not reply to', async () => {
@@ -405,7 +427,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     startNewChat(0);
     await run('Who wrote Hamlet?', model('answer'));
     const r = await run('Wake me at 7', m);
-    expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'fill', 'asked']);
+    expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'fill', 'told']);
     const fill = mockCalls.find((c) => c.system.startsWith(tl.ROUTER_SYSTEM))!;
     expect(fill.prompt).not.toContain('Said just before');
     // A request that replies to the exchange (the reply pass says A) gets it.
@@ -433,7 +455,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     restart();
     startNewChat(0);
     const alarm = await run('Wake me at 7', m);
-    expect(alarm.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked']);
+    expect(alarm.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'told']);
     expect(alarm.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
     // Each fixed prompt loaded back (~0.3 s), not read (the sorter's alone was 48.6 s).
     expect(alarm.cardMs).toBeLessThanOrEqual(6500);
@@ -465,5 +487,120 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(r.passes.every((p) => p.uncachedSystem <= 30)).toBe(true);
     expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.web);
     expect(r.firstMs).toBeLessThanOrEqual(9000);
+  });
+});
+
+describe('phone round 21 Dec: nothing in front of the answer or the card that it does not need', () => {
+  const ALARM = '{"tool":"alarm","args":{"time":"07:00","do":"set"}}';
+  const REMINDER = '{"tool":"reminder","args":{"text":"call mum","time":"18:00"}}';
+  const RECENT = 'The chat dealt with these lately';
+
+  test('a reminder after an answer it does not reply to: its argument pass reads no recent list', async () => {
+    // Phone, 21 Dec: the reminder's card came at 9.7 s against the alarm's 7.8 s; its argument
+    // pass read the list of things the chat dealt with lately, which the sorter's own rule
+    // gives only to a request that replies to the exchange (or when nothing was offered).
+    await run('Who wrote Hamlet?', model('answer'));
+    await run('Remind me to call mum at 6', model('reminder', REMINDER));
+    const fill = mockCalls.find((c) => c.system.startsWith(tl.ROUTER_SYSTEM))!;
+    expect(fill.prompt).not.toContain(RECENT);
+    // A reply to the exchange (the reply pass says A) still gets the list.
+    const follow = (system: string, prompt: string) =>
+      system === dl.REPLY_SYSTEM ? 'A' : model('reminder', REMINDER)(system);
+    await run('Who wrote Hamlet?', model('answer'));
+    await run('Remind me to read that at 6', follow);
+    const fill2 = mockCalls.find((c) => c.system.startsWith(tl.ROUTER_SYSTEM))!;
+    expect(fill2.prompt).toContain(RECENT);
+  });
+
+  test('Online off, a lookup the model is unsure of: one answer pass, told Online is off', async () => {
+    // Phone, 21 Dec: first word at about 13 s; a hidden answer pass replied LOOKUP and the
+    // question was asked a second time.
+    const unsure = (system: string, prompt: string) =>
+      prompt.includes(lookupLogic.LOOKUP_HINT) ? 'LOOKUP' : model('lookup')(system);
+    await run('Who won the 2022 World Cup?', unsure);
+    startNewChat(0);
+    const r = await run('Who won the 2022 World Cup?', unsure);
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
+    const answers = mockCalls.filter((c) => label(c) === 'answer');
+    expect(answers).toHaveLength(1);
+    expect(answers[0].prompt).toContain(lookupLogic.LOOKUP_OFF_HINT);
+    expect(answers[0].prompt).not.toContain(lookupLogic.LOOKUP_HINT);
+  });
+
+  test('Online off: a web question takes only the notes that really match it, two at most', async () => {
+    // Phone, 21 Dec (second run): `pass=answer prefill=585tok/6330ms`, the first word at 11.7 s.
+    // The four nearest notes and five saved facts went in whatever they were about.
+    mockSearch.mockClear();
+    await run('Which river runs through Glasgow?', model('lookup'));
+    expect(mockSearch).toHaveBeenCalledTimes(1);
+    const [, k, , o] = mockSearch.mock.calls[0] as [string, number, Date, { sure?: boolean }];
+    expect(k).toBe(2);
+    expect(o.sure).toBe(true);
+    // A question the sorter says is about the owner's memories is searched as before.
+    mockSearch.mockClear();
+    await run('What did I note about the boiler?', model('memory'));
+    const [, k2, , o2] = mockSearch.mock.calls[0] as [string, number, Date, { sure?: boolean }];
+    expect(k2).toBeGreaterThan(2);
+    expect(o2.sure).toBe(false);
+  });
+
+  test('the check whether to offer the web waits for the answer to be over, as a background pass', async () => {
+    // Phone, 21 Dec: a side pass ran after every plain answer, in front of the next request.
+    await run('Who wrote Hamlet?', model('answer'));
+    startNewChat(0);
+    llm.holdBackground();
+    const offered = jest.fn();
+    const r = await run('What is the tallest mountain in Scotland?', model('answer'), {
+      onWebOffer: offered,
+    });
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
+    mockCalls.length = 0;
+    llm.releaseBackground();
+    for (let i = 0; i < 20 && !mockCalls.length; i++) await new Promise((x) => setImmediate(x));
+    expect(mockCalls.map((c) => c.system)).toEqual([lookupLogic.WEB_OFFER_SYSTEM]);
+  });
+
+  test('an alarm: the draft card shows the field it waits for before the argument pass runs', async () => {
+    // Phone, 21 Dec: the draft was never seen; an alarm's had no field to show pending and was
+    // posted in the same moment the argument pass began.
+    const m = model('alarm', ALARM);
+    await run('Wake me at 7', m);
+    startNewChat(0);
+    mockTap = false;
+    let fillsWhenDrawn = -1;
+    let fields = '';
+    const off = notices.subscribe((all) => {
+      const d = all.find((n) => n.approval && n.draft);
+      if (d && fillsWhenDrawn < 0) {
+        fillsWhenDrawn = mockCalls.filter((c) => label(c) === 'fill').length;
+        fields = JSON.stringify(d);
+      }
+    });
+    const done = run('Wake me at 7', m);
+    for (let i = 0; i < 200 && fillsWhenDrawn < 0; i++) await new Promise((x) => setImmediate(x));
+    mockTap = true;
+    for (const n of notices.all) if (n.approval && !n.draft) notices.act(n.key, 'allow', 0);
+    await done;
+    off();
+    expect(fillsWhenDrawn).toBe(0);
+    expect(fields).toContain('time');
+  });
+});
+
+describe('memory work nobody waits for', () => {
+  test('with the app open on the charger it waits; put away on the charger it runs', async () => {
+    // Phone, 21 Dec: ten minutes idle on the charger with the app open ran four side passes.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const bb = require('@/engine/background-budget') as typeof import('@/engine/background-budget');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { AppState } = require('react-native') as typeof import('react-native');
+    const was = AppState.currentState;
+    (AppState as { currentState: unknown }).currentState = 'active';
+    expect(bb.memoryWorkAllowed(true)).toBe(false);
+    expect(bb.memoryWorkAllowed(false)).toBe(false);
+    (AppState as { currentState: unknown }).currentState = 'background';
+    expect(bb.memoryWorkAllowed(true)).toBe(true);
+    expect(bb.memoryWorkAllowed(false)).toBe(false);
+    (AppState as { currentState: unknown }).currentState = was;
   });
 });

@@ -116,6 +116,7 @@ const DEVICE_ONLY = new Set([
   'camera_setting',
   'find_phone',
   'speech_speed',
+  'reading', // the chat's own reading aloud: pause, next, stop
   'listening',
   'app_setting', // its own settings page asks for the Approve tap
   'translate',

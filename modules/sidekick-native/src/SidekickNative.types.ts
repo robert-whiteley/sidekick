@@ -48,8 +48,28 @@ export type GenerateOptions = {
   turns?: ChatTurn[];
   /** More photos for the same message, after the first (several photos, one question). */
   images?: string[];
-  /** Which step of a request this pass is: only labels its log line (Android). */
-  pass?: 'sorter' | 'arguments' | 'answer';
+  /**
+   * Which step of a request this pass is: only labels its log line (Android). The short checks
+   * before a route: reply (does it reply to the last exchange), look (the second look before a
+   * plain answer), asked (was the tool asked for), told, card, delete, trouble; after an answer:
+   * offer (the web offer's check), source (which note the answer drew from), summary (the chat's
+   * older turns folded into its running summary). A pass with none is "side" (a scratch pass) or
+   * "answer".
+   */
+  pass?:
+    | 'sorter'
+    | 'arguments'
+    | 'answer'
+    | 'reply'
+    | 'look'
+    | 'asked'
+    | 'told'
+    | 'card'
+    | 'delete'
+    | 'trouble'
+    | 'offer'
+    | 'source'
+    | 'summary';
   /**
    * With scratch: the system prompt is fixed but one of many (a tool's argument prompt): its
    * read-in state is kept on disk only, loaded for each pass, never kept in memory (Android).

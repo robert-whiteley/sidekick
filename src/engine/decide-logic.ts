@@ -43,6 +43,7 @@ export const TURN_TOOLS = new Set([
   'name_voice',
   'receipt_rows',
   'mailbox',
+  'reading',
 ]);
 
 /**
@@ -68,6 +69,14 @@ export function keptTools(smartHome = false): ToolSpec[] {
  * docs/BENCH.md "A card answered in words").
  */
 export const CARD_STATE = 'with a card waiting for my OK';
+
+/**
+ * Sidekick is reading a text aloud part by part (read-aloud.ts): said with the request, so a word
+ * about that reading (to stop, go on, skip or go back) goes to the reading tool. With only its line
+ * read with the request, the sorter sent such words to repeat, media, translate or an answer
+ * (decide bench, 21 Dec: 1 of 7).
+ */
+export const READING_STATE = 'while you read a text aloud to me';
 
 /**
  * The card waiting, as the card pass reads it: its words, the request that made it, and its two
@@ -440,10 +449,12 @@ const ASKED_MESSAGE_CHARS = 400;
 /**
  * Said before a long message (long-input.ts: a pasted list, a long email): its items read like
  * commands, but a list of things the person has to do is not a request for the phone to keep or
- * set them (decide bench b3-list and expect edge-long-list-read went to a to-do).
+ * set them (decide bench b3-list and expect edge-long-list-read went to a to-do). A question about
+ * the list after it read as a request to keep the list: ten jobs on one line with a question about
+ * them came back as a to-do card holding all ten (Pixel 5, 20 and 21 Dec).
  */
 export const ASKED_LONG_LINE =
-  'The message is a long pasted text or list: A only if a sentence in it asks the phone to do that with it; a list of what the person has to do is B.\n';
+  'The message is a long pasted text or list: A only if a sentence in it asks the phone to do that with it; a list of what the person has to do is B, also when a question about the list follows (which of them, what first): that question is answered in words.\n';
 
 /**
  * Said before a message sent with a screenshot of the screen (the assist key): "this" is what the
@@ -588,7 +599,7 @@ export type Decision =
        * A read of the phone's state or the body that the second look found unsafe, or about a
        * problem (decide.ts STATE_READS).
        */
-      care?: 'warn' | 'reading';
+      care?: 'warn' | 'reading' | 'reading_only';
     }
   /**
    * The line the microphone heard named Sidekick but was not said to it (offered only for such
@@ -953,6 +964,7 @@ const COLD_GLOSS: Record<string, string> = {
   mailbox: 'my own email inbox: read, search or draft mail',
   screen_text: "what is on my phone's screen: read it, what it shows or says, summarise this page",
   name_voice: 'say who an unnamed voice in the meeting notes is',
+  reading: 'pause, go on, skip or go back in what you are reading aloud now',
   smart_home: 'my smart home: lights, locks, heating, devices, scenes',
 };
 
@@ -1230,19 +1242,21 @@ export function decidePrompt(
   // 7 Dec 2026), while the same line typed was told "with the camera on".
   const state = card
     ? CARD_STATE
-    : screen
-      ? SCREENSHOT_STATE
-      : photo
-        ? 'with a photo'
-        : file
-          ? FILE_STATE
-          : screenReadable
-            ? camera && cameraLive
-              ? SCREEN_CAMERA_STATE
-              : SCREEN_STATE
-            : camera
-              ? CAMERA_STATE
-              : '';
+    : extra.some((t) => t.name === 'reading')
+      ? READING_STATE
+      : screen
+        ? SCREENSHOT_STATE
+        : photo
+          ? 'with a photo'
+          : file
+            ? FILE_STATE
+            : screenReadable
+              ? camera && cameraLive
+                ? SCREEN_CAMERA_STATE
+                : SCREEN_STATE
+              : camera
+                ? CAMERA_STATE
+                : '';
   const showView = camera && (!screenReadable || cameraLive);
   const line =
     also +

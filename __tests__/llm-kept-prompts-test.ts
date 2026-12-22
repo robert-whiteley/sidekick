@@ -61,14 +61,17 @@ beforeEach(async () => {
   mockNative.llmPrepareAside = asideMock;
 });
 
-test('after a load: the sorter prompt, then the chat and reply prompts, in the background', async () => {
+test('after a load: the sorter prompt, the other kept prompts (each loaded from disk), then the chat', async () => {
   Platform.OS = 'android';
   llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
   llm.setKeptPromptsSource(() => ['SORTER', 'REPLY']);
   await llm.ensureLlm();
   await flush();
-  // Every request is sorted before it is answered: the sorter's prompt is read first.
-  expect(prepared()).toEqual(['SORTER', 'CHAT', 'REPLY']);
+  // Every request is sorted before it is answered: the sorter's prompt is read first. The other
+  // kept prompts come back from their saved state in a fraction of a second each, so they go
+  // before the chat's history: a plain question's care look never reads its prompt fresh behind
+  // it (phone, 21 Dec: "base read chars=1581 … 3.9 s" before a first word).
+  expect(prepared()).toEqual(['SORTER', 'REPLY', 'CHAT']);
   // Asked again (Smart home switched): read again; the phone skips a prompt it already keeps.
   llm.prepareKept();
   await flush();
@@ -150,7 +153,7 @@ test('a question asked at once waits only for the sorter prompt being read, not 
   expect(order).toEqual(['SORTER', 'ask']);
   llm.releaseBackground();
   await flush();
-  expect(order).toEqual(['SORTER', 'ask', 'CHAT', 'REPLY']);
+  expect(order).toEqual(['SORTER', 'ask', 'REPLY', 'CHAT']);
   asideMock.mockImplementation(async () => true);
   mockNative.llmPrepare.mockImplementation(async () => true);
 });
@@ -178,7 +181,7 @@ test('a question about to be asked: the sorter is still read first (the short pr
   llm.holdSideReads();
   await llm.ensureLlm();
   await flush();
-  expect(prepared()).toEqual(['SORTER', 'CHAT', 'REPLY']);
+  expect(prepared()).toEqual(['SORTER', 'REPLY', 'CHAT']);
   llm.releaseSideReads();
 });
 
@@ -217,7 +220,7 @@ describe('the sorter prompt read in natively at the start (EarlyLoad), ahead of 
     llm.setKeptPromptsSource(() => ['SORTER', 'REPLY']);
     await llm.ensureLlm();
     await flush();
-    expect(prepared()).toEqual(['SORTER', 'CHAT', 'REPLY']);
+    expect(prepared()).toEqual(['SORTER', 'REPLY', 'CHAT']);
   });
 
   test('a question asked during the start read waits for it and never reads the sorter prompt again', async () => {
@@ -322,5 +325,101 @@ describe('sidePromptCold: asking with it now would read all of it in first', () 
     Platform.OS = 'android';
     mockNative.llmPrepareAside = undefined;
     expect(llm.sidePromptCold('SORTER')).toBe(false);
+  });
+});
+
+describe("the chat's history read in a few exchanges at a time", () => {
+  const turns = Array.from({ length: 24 }, (_, i) => ({
+    role: (i % 2 ? 'model' : 'user') as 'user' | 'model',
+    text: `turn ${i} `.padEnd(200, 'x'),
+  }));
+
+  test('a question asked while the history is read waits for one step, not for all of it', async () => {
+    // Phone, 21 Dec: a 24-turn history read as one native call took 17.8 s, and an alarm asked
+    // after a start had its card at about 29 s.
+    Platform.OS = 'android';
+    const order: string[] = [];
+    const first = deferred<boolean>();
+    mockNative.llmPrepare.mockImplementation(async (_s: unknown, t: unknown) => {
+      order.push(`read ${(t as unknown[]).length}`);
+      if (order.length === 1) await first.promise;
+      return true;
+    });
+    mockNative.llmGenerate.mockImplementation(async () => {
+      order.push('ask');
+      return STATS;
+    });
+    llm.setChatStartSource(() => ({ system: 'CHAT', turns }));
+    llm.setKeptPromptsSource(() => []);
+    await llm.ensureLlm();
+    await flush();
+    expect(order).toEqual(['read 0']);
+    llm.holdBackground();
+    const asked = llm.askLlm('q', null, () => {}, { system: 'SORTER', scratch: true });
+    first.resolve(true);
+    await asked;
+    // Asked straight after the step it found running; no more of the history before it.
+    expect(order).toEqual(['read 0', 'ask']);
+    llm.releaseBackground();
+    for (let i = 0; i < 20; i++) await flush();
+    const reads = order.slice(2).map((o) => Number(o.split(' ')[1]));
+    // The rest in growing steps, whole exchanges each, up to all 24 turns.
+    expect(reads.length).toBeGreaterThan(1);
+    expect(reads.every((n, i) => n % 2 === 0 && (i === 0 || n > reads[i - 1]))).toBe(true);
+    expect(reads.at(-1)).toBe(24);
+    mockNative.llmPrepare.mockImplementation(async () => true);
+    mockNative.llmGenerate.mockReset();
+  });
+  test('a request that only waits for a tap on its card lets the history be read', async () => {
+    // Phone, 21 Dec: an alarm after a cold start left its card up; the next question closed the
+    // card and started at once, so the history never had a turn and the answer read all of it
+    // (`pass=answer kept=miss prepare=3633ms`).
+    Platform.OS = 'android';
+    const reads: number[] = [];
+    mockNative.llmPrepare.mockImplementation(async (_s: unknown, t: unknown) => {
+      reads.push((t as unknown[]).length);
+      return true;
+    });
+    let waiting = false;
+    const cardUp = llm.setWaitingOnTap(() => waiting);
+    llm.setChatStartSource(() => ({ system: 'CHAT', turns }));
+    llm.setKeptPromptsSource(() => []);
+    llm.holdBackground();
+    await llm.ensureLlm();
+    for (let i = 0; i < 20; i++) await flush();
+    // The request is being worked on: nothing is read in front of it.
+    expect(reads).toEqual([]);
+    waiting = true;
+    cardUp();
+    for (let i = 0; i < 40; i++) await flush();
+    expect(reads.at(-1)).toBe(24);
+    llm.releaseBackground();
+    llm.setWaitingOnTap(() => false);
+    mockNative.llmPrepare.mockImplementation(async () => true);
+  });
+
+  test('the tap comes and the request works again: the next step waits for it to end', async () => {
+    Platform.OS = 'android';
+    const reads: number[] = [];
+    let waiting = true;
+    const cardUp = llm.setWaitingOnTap(() => waiting);
+    mockNative.llmPrepare.mockImplementation(async (_s: unknown, t: unknown) => {
+      reads.push((t as unknown[]).length);
+      // Tapped while the first step is read.
+      waiting = false;
+      return true;
+    });
+    llm.setChatStartSource(() => ({ system: 'CHAT', turns }));
+    llm.setKeptPromptsSource(() => []);
+    llm.holdBackground();
+    await llm.ensureLlm();
+    cardUp();
+    for (let i = 0; i < 40; i++) await flush();
+    expect(reads).toEqual([0]);
+    llm.releaseBackground();
+    for (let i = 0; i < 40; i++) await flush();
+    expect(reads.at(-1)).toBe(24);
+    llm.setWaitingOnTap(() => false);
+    mockNative.llmPrepare.mockImplementation(async () => true);
   });
 });

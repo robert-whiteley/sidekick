@@ -532,7 +532,18 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
   private fun baseFor(e: Engine, system: String?, turns: List<ChatTurn> = emptyList(), side: Boolean = false): Conversation {
     val want = KeptStart(system, turns)
     val key = want.key
-    bases[key]?.let { if (it.isAlive) return it else dropBase(key) }
+    bases[key]?.let {
+      if (it.isAlive) {
+        // Used again from memory: its saved state on disk is marked used too, so the prompts
+        // asked with every request (the sorter's, the checks') are never the least recently
+        // used files while the per-tool prompts read from disk keep touching theirs (phone,
+        // 21 Dec: the second look's prompt, kept in memory all session, had aged out of the
+        // saved files and was read afresh after a restart, 3.9 s before a first word).
+        touchSaved(system, turns, side)
+        return it
+      }
+      dropBase(key)
+    }
     // A chat's history grows from its newest kept start: only the turns after it are read.
     // (Iterated, never looked up: a lookup in the access-ordered map would count as a use.)
     val kept = bases.entries.filter { it.value.isAlive }.mapNotNull { starts[it.key] }
@@ -733,6 +744,11 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
       val dir = File(File(cacheDir).parentFile ?: return null, "kv-state").apply { mkdirs() }
       KvPersist.file(dir, KvPersist.key(model.name, model.length(), model.lastModified(), r.backend, tuning.maxTokens, system), kind)
     }.onFailure { Log.w(TAG, "saved prompt memory unavailable", it) }.getOrNull()
+  }
+
+  /** Marks the saved state of a kept prompt used now (no file: nothing to do). Never throws. */
+  private fun touchSaved(system: String?, turns: List<ChatTurn>, side: Boolean) {
+    runCatching { kvFile(system, turns, if (side) KvPersist.Kind.SIDE else KvPersist.Kind.CHAT)?.let { KvPersist.touch(it) } }
   }
 
   /**

@@ -324,6 +324,12 @@ export const MIGRATIONS: { table: string; column: string; ddl: string; after?: s
   { table: 'moments', column: 'audio_path', ddl: 'ALTER TABLE moments ADD COLUMN audio_path TEXT' },
   // Recurring reminders ("every Monday at 9"): repeat-logic.ts rule, null = once.
   { table: 'followups', column: 'repeat', ddl: 'ALTER TABLE followups ADD COLUMN repeat TEXT' },
+  // A recurring reminder's end ("until June"): no time after it (ms, inclusive); null = never.
+  {
+    table: 'followups',
+    column: 'until_at',
+    ddl: 'ALTER TABLE followups ADD COLUMN until_at INTEGER',
+  },
   // A conversation note (kind 'conversation_note', at = its end): when the conversation began.
   { table: 'moments', column: 'from_at', ddl: 'ALTER TABLE moments ADD COLUMN from_at INTEGER' },
   // "Understand other languages": the language a heard line is in once checked ('en' = English or

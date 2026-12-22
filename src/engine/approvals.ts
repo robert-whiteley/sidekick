@@ -118,6 +118,12 @@ export const LAPSED_MS = 2 * 60_000;
  * a tap ended as "that took too long on this phone" when nobody tapped within 2 minutes).
  */
 export const approvalWaiting = (): boolean => waiting > 0;
+/** Told each time a card starts to wait for a tap (llm.ts: the chat's start is read in meanwhile). */
+const waitListeners = new Set<() => void>();
+export function onApprovalWaiting(l: () => void): () => void {
+  waitListeners.add(l);
+  return () => waitListeners.delete(l);
+}
 const userNamed = new Set<string>();
 
 /** A request starts: nothing is allowed yet, and these attachments are the ones the user gave. */
@@ -169,6 +175,7 @@ export function requestApproval(
       resolve(d);
     };
     waiting++;
+    for (const l of waitListeners) l();
     const text = taskTagged(cardLines(req).join('\n'));
     const actions = cardActions(req);
     shown = {
@@ -183,6 +190,9 @@ export function requestApproval(
         done(d);
       },
     };
+    // With the draft's group: the card with its buttons takes the draft's place (for the phone's
+    // log: from the draft's line to this one is the argument pass).
+    console.log(`[card] ${req.tool} card with buttons up${group ? ' (draft replaced)' : ''}`);
     notices.post(
       {
         key,

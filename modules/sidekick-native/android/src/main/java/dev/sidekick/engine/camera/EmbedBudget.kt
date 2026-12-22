@@ -31,9 +31,16 @@ class EmbedBudget(
     trim(now)
   }
 
-  /** May another frame start at [now]? [estimateMs] is the expected time for it (recent average). */
+  /**
+   * May another frame start at [now]? [estimateMs] is the expected time for it (recent average).
+   * With nothing run in the last minute one frame always may, even when it alone costs more than
+   * the minute's budget: on a slow CPU (the emulator, about 16 s a frame) the estimate never fit,
+   * no frame was ever embedded, and the camera's embed loop asked again at once, hundreds of
+   * times a second, for as long as the camera ran. After such a frame the next waits a minute.
+   */
   fun mayStart(now: Long, estimateMs: Long): Boolean {
     trim(now)
+    if (runs.isEmpty()) return maxFramesPerMinute > 0
     return runs.size < maxFramesPerMinute && runs.sumOf { it.busyMs } + estimateMs <= busyMsPerMinute
   }
 

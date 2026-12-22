@@ -30,6 +30,8 @@ jest.mock('@/engine/llm', () => ({
     const system = (a[3] as { system?: string } | undefined)?.system ?? '';
     if (system.startsWith('You check the choice')) return mockChecked(...a);
     if (system.startsWith('You read one message')) return mockLooked(...a);
+    // The narrow question whether anything is asked to be done (care-logic.ts TOLD_SYSTEM).
+    if (system.startsWith('You tell whether')) return Promise.resolve({ text: 'A' });
     return mockSorter(...a);
   },
   sidePromptCold: () => false,
@@ -123,10 +125,10 @@ describe('a pick that cannot do what is asked', () => {
   });
 
   test('C for a tool that declares no limits (or a lookup) keeps the pick: C is read from limits', async () => {
-    sorts('routine');
+    sorts('event');
     checks('C');
-    const r = await decideRequest('Ping me every evening with tomorrow’s forecast');
-    expect(r.decision).toEqual({ kind: 'do', tool: 'routine' });
+    const r = await decideRequest('Put lunch with Ana in my calendar on Friday at one');
+    expect(r.decision).toEqual({ kind: 'do', tool: 'event' });
     expect(mockSorter).toHaveBeenCalledTimes(1);
   });
 

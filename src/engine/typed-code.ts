@@ -23,6 +23,27 @@ export function typedProductCode(d: Decision, question: string, photo = false): 
   if (d.kind === 'lookup') return d.news ? d : { ...d, product: true };
   if (d.kind === 'answer')
     return d.cannot || d.memory || d.care ? d : { kind: 'lookup', product: true };
-  if (d.kind === 'do' && PICTURE_TOOLS.has(d.tool)) return { kind: 'lookup', product: true };
+  if (d.kind === 'do' && (PICTURE_TOOLS.has(d.tool) || codeAlone(question)))
+    return { kind: 'lookup', product: true };
   return d;
+}
+
+/**
+ * The request is the product code and nothing else (no letter in any script beside it): it asks
+ * for no action, so no tool can be meant. A bare code went to the contacts tool as a name and
+ * an Allow card came up (Pixel 5, 21 Dec).
+ */
+export function codeAlone(question: string): boolean {
+  const code = productCodeIn(question);
+  return !!code && !/\p{L}/u.test(question.replace(code, ''));
+}
+
+/**
+ * A product lookup for a code typed in the request: the code is the subject, so nothing from the
+ * owner's memory goes with it (notes, saved facts). A saved fact that held a phone number came
+ * with the lookup's sources, and the answer said the code was the electrician's number (Pixel 5,
+ * 21 Dec). The check digit decides, never the words.
+ */
+export function codeLookup(d: Decision, question: string, photo = false): boolean {
+  return !photo && d.kind === 'lookup' && !!d.product && !!productCodeIn(question);
 }

@@ -146,6 +146,10 @@ export async function deepAnswer(
     pagesRead: r.pagesRead,
     webQuery: r.queries[0],
     webLink: !r.local && !!r.queries[0],
+    // Nothing usable found: the search window opens by itself on it (docs/decisions/0018).
+    ...(r.nothing && !r.local && !c.routine
+      ? { browserQuery: r.queries[0] || o.topic, openBrowser: true }
+      : {}),
     ...(link ? { link } : {}),
     ...(r.local ? { local: true } : {}),
   };

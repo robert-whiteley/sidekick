@@ -92,6 +92,12 @@ export const SETTING_DETAIL: Record<string, string> = {
     'share sheet) or deletes something shows a card with the person and the exact content and ' +
     'photos, and waits for your tap; a routine can never send or delete. Every answer to a ' +
     'card is in Memory → What Sidekick did.',
+  answer_pictures:
+    'With Online lookup on, an answer that Sidekick drew from a Wikipedia article shows that ' +
+    'article’s own lead picture under it, with the author and the licence; a tap on the credit ' +
+    'opens the picture’s page. Only freely licensed pictures are shown. The picture is ' +
+    'downloaded from Wikimedia (upload.wikimedia.org) with no question words, kept in the ' +
+    'app’s cache and removed with it. Off: no picture is downloaded, which saves mobile data.',
   suggest_follow_ups:
     'From what is said, Sidekick proposes to-dos, calendar events and reminders. Each one ' +
     'waits in Memory → To-dos until you approve, edit or dismiss it; nothing is added before ' +
@@ -172,6 +178,14 @@ export const SETTING_DETAIL: Record<string, string> = {
     'On: listening pauses every day between the start and end times. While paused Sidekick ' +
     'does not listen for the wake word or keep anything; holding the mic still works. Answers ' +
     'are still spoken. Saves battery at night.',
+  work_hours:
+    'On: when you ask when you are free, Monday to Friday is searched only between the start and ' +
+    'end times. Off: free time is looked for between 8:00 and 20:00 every day. Weekends always ' +
+    'use 8:00 to 20:00. Nothing leaves the phone.',
+  work_hours_start:
+    'The time your working day starts, in 24-hour time such as 09:00. Used by Working hours.',
+  work_hours_end:
+    'The time your working day ends, in 24-hour time such as 17:30. Used by Working hours.',
   quiet_hours_start:
     'The time of day quiet hours begin, in 24-hour time such as 22:00. Used by Quiet hours ' +
     '(listening pauses).',
@@ -211,6 +225,12 @@ export const SETTING_DETAIL: Record<string, string> = {
     'Reads new messages out as they arrive; say "reply …" to answer. With headphones or in ' +
     'the car: only then. Always: also through the speaker, where people nearby can hear, so it ' +
     'asks for approval. Needs Notification access. Android only.',
+  say_who_is_calling:
+    'When the phone rings, the name the phone app shows for the caller (or the number, digit by ' +
+    'digit) is said once, in the app’s language, even when Sidekick is closed. Never while ' +
+    'another call is going on, when the phone is on silent or vibrate, or when Do Not Disturb ' +
+    'hides the call. Uses Notification access, not the phone app’s role; nothing is kept. ' +
+    'Android only.',
   notes_source:
     'Lets you type notes for Sidekick to remember and search, under Settings → Connections → ' +
     'Your data sources. Notes stay on the phone, encrypted, and are in the export. Off: the ' +

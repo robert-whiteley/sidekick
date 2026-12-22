@@ -6,6 +6,9 @@
  * is offered in the visible in-app browser (browserSearchLink), where the person reads the
  * results. Tested in __tests__/sources-test.ts.
  */
+import { detectLanguage } from '@/engine/language-logic';
+import { writtenIn } from '@/engine/written-language';
+
 import { clipText, ddgWords, type WebSource } from './lookup-logic';
 import { searchUrl } from './search-engine';
 
@@ -226,15 +229,51 @@ export function langOfQuery(q: string): { lang: string; words: string } {
   return { lang: 'en', words: q };
 }
 
+/** Wikipedia's code for a language the script alone settles (written-language.ts names it). */
+const SCRIPT_WIKI: Record<string, string> = {
+  Japanese: 'ja',
+  Korean: 'ko',
+  Hebrew: 'he',
+  Greek: 'el',
+  Thai: 'th',
+};
+
+/**
+ * The Wikipedia to ask besides English for a question written in another language: the
+ * question's own language when the app can tell it surely (the script, or the app's language
+ * reader for Latin and Cyrillic script, as for answering in that language) and it has a large
+ * Wikipedia (LOCAL_LANGS). Null for English, and whenever the language is not sure: then only the
+ * English Wikipedia is asked, as before. Read on the phone; the question is never sent.
+ */
+export function questionWikiLang(question: string): string | null {
+  const q = question.trim();
+  if (!q) return null;
+  const w = writtenIn(q);
+  let code: string | null = null;
+  if (w) {
+    if (w.script === 'Han') code = 'zh';
+    else if (w.language && SCRIPT_WIKI[w.language]) code = SCRIPT_WIKI[w.language];
+    else if (w.script === 'Cyrillic') {
+      const d = detectLanguage(q);
+      code = d.confident ? d.code : null;
+    }
+  } else {
+    const d = detectLanguage(q);
+    code = d.confident && d.code !== 'en' ? d.code : null;
+  }
+  return code && (LOCAL_LANGS as readonly string[]).includes(code) ? code : null;
+}
+
 // ---------- nothing found: the browser ----------
 
 /**
  * What to say when no source gave anything usable: a link that opens the search in the user's
- * browser, and the plain fact that the app cannot read those results back.
+ * browser, and the plain fact that the app does not read those results: it reads a page the person
+ * opens from them in the app's own search window (which opens by itself, docs/decisions/0018).
  */
 export function browserSearchLink(query: string): string {
   return (
     `[Search Google in your browser](${searchUrl(query.replace(/^\s*[a-z]{2}\s*:\s*/, ''))}) ` +
-    "(I can't read those results back, so you would read them yourself.)"
+    "(I don't read Google's results page. In Search the web, open a result and I'll read that page for you.)"
   );
 }

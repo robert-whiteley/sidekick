@@ -1746,6 +1746,7 @@ const table: Record<string, string> = {
   'Search the web': 'Im Web suchen',
   'Ask Sidekick about this page': 'Sidekick zu dieser Seite fragen',
   'Tap a result and I will read it for you.': 'Tippe auf ein Ergebnis, dann lese ich es für dich.',
+  'Reading this page for your question…': 'Ich lese diese Seite für deine Frage…',
   'This page asks for a check. Go back and open another result.':
     'Diese Seite verlangt eine Prüfung. Gehe zurück und öffne ein anderes Ergebnis.',
   'Your question about this page': 'Deine Frage zu dieser Seite',
@@ -1761,6 +1762,24 @@ const table: Record<string, string> = {
   Reload: 'Neu laden',
   Loading: 'Lädt',
   'Open in your browser': 'In deinem Browser öffnen',
+  'Working hours': 'Arbeitszeiten',
+  'Working hours start': 'Beginn der Arbeitszeiten',
+  'Working hours end': 'Ende der Arbeitszeiten',
+  'Free time in your calendar is looked for within these hours on weekdays.':
+    'Freie Zeit im Kalender wird an Wochentagen innerhalb dieser Zeiten gesucht.',
+  'When your working day starts (24-hour time).':
+    'Wann dein Arbeitstag beginnt (24-Stunden-Format).',
+  'When your working day ends (24-hour time).': 'Wann dein Arbeitstag endet (24-Stunden-Format).',
+  'Call from {name}': 'Anruf von {name}',
+  'Someone is calling': 'Jemand ruft an',
+  'Say who’s calling': 'Sagen, wer anruft',
+  'Says the caller’s name aloud when the phone rings, never during another call.':
+    'Sagt den Namen des Anrufers laut, wenn das Telefon klingelt, nie während eines anderen Anrufs.',
+  'Picture credit: {credit}. Opens its page': 'Bildnachweis: {credit}. Öffnet seine Seite',
+  'Picture: {title}': 'Bild: {title}',
+  'Pictures in answers': 'Bilder in Antworten',
+  'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
+    'Zeigt das Bild des Wikipedia-Artikels, den eine Antwort genutzt hat, mit Urheber und Lizenz (Online-Suche an; aus spart Daten).',
 };
 
 export default table;

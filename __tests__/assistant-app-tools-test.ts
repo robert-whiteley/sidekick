@@ -197,7 +197,12 @@ jest.mock('@/web/lookup', () => ({
 jest.mock('@/web/research', () => ({ research: jest.fn() }));
 
 // The chat plans its idle tidy-up minutes ahead: with real timers the test run would wait for it.
-jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] });
+// The clock still moves on its own: a tool's draft card waits for a drawn frame (at most 0.1 s)
+// before the argument pass.
+jest.useFakeTimers({
+  doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'],
+  advanceTimers: true,
+});
 
 const sortedAs = (tool: string) =>
   mockDecide.mockResolvedValue({ decision: { kind: 'do', tool }, ms: 0, reply: tool });

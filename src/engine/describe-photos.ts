@@ -11,7 +11,7 @@ import {
 } from '@/memory/photo-text';
 import { nextUncaptionedFrame, nextUndescribedPhoto, savePhotoDescription } from '@/memory/store';
 import { batteryState, chargerFallingBehind } from './battery';
-import { backgroundPassAllowed } from './background-budget';
+import { backgroundPassAllowed, memoryWorkAllowed } from './background-budget';
 import { askLlmInBackground, cancelLlm, ensureLlm } from './llm';
 import { getSettings } from './settings';
 import { errorLabel } from './log';
@@ -30,8 +30,10 @@ export async function describeOnePhoto(busy: boolean): Promise<boolean> {
     busy,
     ...(await batteryState()),
   });
-  // Over the background budget, or the phone is hot: a later tick.
-  if (!ok || !backgroundPassAllowed('photos')) return false;
+  // Over the background budget, or the phone is hot: a later tick. With the app open or on the
+  // battery: the next time the phone charges put away (background-budget.ts memoryWorkAllowed).
+  if (!ok || !memoryWorkAllowed((await batteryState()).charging)) return false;
+  if (!backgroundPassAllowed('photos')) return false;
   const next = await nextUndescribedPhoto();
   if (!next) return false;
   cancelled = false;
@@ -96,7 +98,8 @@ export async function captionOneFrame(busy: boolean): Promise<boolean> {
     lowMemory: device.lowMemory,
     thermalStatus: device.thermalStatus,
   });
-  if (plan === 'skip') return false;
+  // Not while the app is open: no model pass (nor a load for one) runs with no request then.
+  if (plan === 'skip' || !memoryWorkAllowed(battery.charging)) return false;
   const next = await nextUncaptionedFrame();
   if (!next) return false;
   cancelled = false;
