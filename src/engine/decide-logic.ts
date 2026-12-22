@@ -1408,8 +1408,6 @@ export function decidePrompt(
   recent = '',
   /** The phone's screen can be read with no screenshot (the accessibility service is on). */
   screenReadable = false,
-  /** The live camera is open now (not only a view kept from it): said with the readable screen. */
-  cameraLive = true,
 ): string {
   const lines = [
     ...extra.map((t) => `${t.name}: ${t.desc}\n`),
@@ -1437,16 +1435,15 @@ export function decidePrompt(
             : file
               ? FILE_STATE
               : screenReadable
-                ? camera && cameraLive
+                ? camera
                   ? SCREEN_CAMERA_STATE
                   : SCREEN_STATE
                 : camera
                   ? CAMERA_STATE
                   : '';
-  const showView = camera && (!screenReadable || cameraLive);
   const line =
     also +
-    (showView && !card && !screen && !photo && !file ? view : '') +
+    (camera && !card && !screen && !photo && !file ? view : '') +
     (!card && !screen && !photo && !file ? captions : '') +
     (heard
       ? `Request (${how}${VOICE_WORDS[heard.voice]}${state ? `, ${state}` : ''}): ${heard.line}`

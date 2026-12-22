@@ -30,16 +30,16 @@ describe('the phone screen readable (accessibility service), no screenshot', () 
     const d = await pick('Tell me what the page I am on says', 'look_now', { device });
     expect(d).toEqual({ kind: 'do', tool: 'screen_text' });
   });
-  test('a view kept from an earlier look is not an open camera', async () => {
+  test('a picture kept from an earlier look is not an open camera', async () => {
     const d = await pick('Summarise what is shown here', 'look_now', {
-      device: { screen: true, cameraOn: true, cameraLive: false },
+      device: { screen: true, pictureChat: true },
     });
     expect(d).toEqual({ kind: 'do', tool: 'screen_text' });
     expect(request()).toContain('is screen_text');
   });
   test('with the live camera open the pick stands and the request names both', async () => {
     const d = await pick('What does the sign say?', 'look_now', {
-      device: { screen: true, cameraOn: true, cameraLive: true },
+      device: { screen: true, cameraOn: true },
     });
     expect(d).toEqual({ kind: 'do', tool: 'look_now' });
     expect(request()).toContain('in front of the camera is look');

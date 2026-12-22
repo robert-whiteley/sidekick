@@ -353,7 +353,7 @@ test('look (what the live camera sees now) is offered unless a photo or file com
   expect(plain).toMatch(/^look: .*saw earlier.*not now/m);
   expect(plain).toMatch(/^watch: .*not what it sees now/m);
   for (const tool of ['look_now', 'look']) {
-    expect(await pickFor(tool, {})).toMatchObject({ tool });
+    expect(await pickFor(tool, { device: { cameraOn: true } })).toMatchObject({ tool });
     expect(await pickFor(tool, { photo: true })).toEqual({ kind: 'answer' });
     expect(await pickFor(tool, { file: true })).toEqual({ kind: 'answer' });
   }
