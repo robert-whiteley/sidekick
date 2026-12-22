@@ -5,7 +5,8 @@
  * answer is told to pick out the few things worth acting on rather than echo it. Pure; tested in
  * __tests__/long-input-test.ts.
  */
-import { formatDue, parseReminderRequest, parseWhen, timeRuns } from '@/memory/followup-logic';
+import { formatDue } from '@/memory/followup-logic';
+import { type Half, hourIn, momentCount, momentOf, momentsIn } from '@/memory/moment-words';
 
 /** From this many characters a message is long: summarised, not repeated. */
 export const LONG_INPUT_CHARS = 1500;
@@ -24,6 +25,17 @@ export const LIST_ITEMS = 8;
  * to-do card and the question was never answered (phone, 20 Dec).
  */
 export const LIST_MIN_CHARS = 160;
+
+/**
+ * A text's length as letters of an alphabet would count it: a character of a script that writes
+ * a word or a syllable in each (Japanese, Chinese, Korean, Thai) stands for about two and a half
+ * letters. A week of plans in Japanese is some ninety characters, and was never long enough to
+ * be a list by LIST_MIN_CHARS, which was set on English lists.
+ */
+export function lengthAsLetters(q: string): number {
+  const dense = q.match(/[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g)?.length ?? 0;
+  return q.length + Math.round(dense * 1.5);
+}
 
 /** The longest a comma-separated part may be, on average, to be a list's item, not a clause. */
 export const LIST_ITEM_CHARS = 45;
@@ -60,19 +72,17 @@ export function listItems(q: string): number {
 export const LIST_MOMENTS = 4;
 
 /**
- * How many different moments [q] names: its runs of time words (followup-logic.ts timeRuns) that
- * the time reader reads, counted once each. A list of commitments run together with "and" or
- * with clauses too long for a list's items (listItems) was read as one request, and one routine
- * item became a reminder with every day and time jumbled into its when (blind round 14 Dec,
- * f-013, open after #585). The time reader decides, never the words between.
+ * How many different moments [q] names: each day, each clock time, or a day with its time, once,
+ * in any of the app's languages and the phone's own (moment-words.ts: the words for the days come
+ * from the platform's locale data, digits are read by shape; no word list here). A list of
+ * commitments run together with "and" or with clauses too long for a list's items (listItems)
+ * was read as one request, and one routine item became a reminder with every day and time
+ * jumbled into its when (blind round 14 Dec, f-013, open after #585); told in another language
+ * it was not seen as a list at all, while only English day words were read (docs/BENCH.md, 22
+ * Dec). The days and times decide, never the words between.
  */
 export function momentsNamed(q: string, ref: Date = new Date()): number {
-  const seen = new Set<number>();
-  for (const [a, b] of timeRuns(q)) {
-    const when = parseWhen(q.slice(a, b), ref);
-    if (when) seen.add(when.at);
-  }
-  return seen.size;
+  return momentCount(q, ref);
 }
 
 /**
@@ -80,7 +90,8 @@ export function momentsNamed(q: string, ref: Date = new Date()): number {
  * punctuation, or LIST_MOMENTS or more different days and times.
  */
 export const isListInput = (q: string): boolean =>
-  q.length >= LIST_MIN_CHARS && (listItems(q) >= LIST_ITEMS || momentsNamed(q) >= LIST_MOMENTS);
+  lengthAsLetters(q) >= LIST_MIN_CHARS &&
+  (listItems(q) >= LIST_ITEMS || momentsNamed(q) >= LIST_MOMENTS);
 
 /**
  * A long message: past LONG_INPUT_CHARS, or a list of LIST_ITEMS or more (blind round 14 Dec,
@@ -133,7 +144,7 @@ export function longInputLine(q: string): string {
   // A message that names days or times: reminders for the items the answer names are offered by
   // code after it (listReminderTail), on one card, so the model neither offers nor tells the
   // person to ask again for each one (f-013: a reminder was offered and none proposed). Each item
-  // is written with its day or time first, as the message says it, which the time reader reads.
+  // is written with its day or time first, as the message says it, which code reads (listedLines).
   if (listHasMoments(q))
     // What is done as usual or on a weekly pattern (training on set days, regular classes, work
     // hours) is routine. Told to leave it out, the model still listed it: one such item picked
@@ -249,66 +260,181 @@ export type ListedReminder = {
 const dayOf = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 
 /**
- * The reminders the answer to a list of commitments names: its numbered or bulleted lines whose
- * day or time the reminder reader reads to a moment still ahead, on a day the message itself
- * names (a day the model made up is never proposed). The model chose which items are worth one
- * (longInputLine); code only reads them, as it reads a typed "remind me to …", and never an item
- * the reader cannot date. At most SUMMARY_ITEMS, each thing once.
+ * Which half of the day one thing of a list's answer is in, when its hour is written with no am
+ * or pm, no 24-hour clock and no words for the part of the day that code can read ("Thursday at
+ * 7: dinner with Ana"). Read as a clock reads it, such an hour was the morning, and an evening
+ * thing got its reminder twelve hours early (blind round 14 Dec, f-013). The model reads the
+ * message, in any language; one letter. Asked a line at a time, as the regular things are, and
+ * only for lines the card would propose. The worked cases are made up.
  */
-export function listedReminders(answer: string, question: string, now: Date): ListedReminder[] {
-  const days = new Set<number>();
-  for (const [a, b] of timeRuns(question)) {
-    const when = parseWhen(question.slice(a, b), now);
-    if (when) days.add(dayOf(when.at));
-  }
-  const ahead = (at: number) => at > now.getTime() && days.has(dayOf(at));
-  // The message's own clock times. The answer may write "7pm" as "7:00", which reads as the
-  // morning: a time of the answer that is a time of the message on that day, twelve hours apart
-  // or none, is the message's.
-  const said: number[] = [];
-  for (const [a, b] of timeRuns(question)) {
-    const when = parseWhen(question.slice(a, b), now);
-    if (when && !when.allDay) said.push(when.at);
-  }
-  const HALF_DAY = 12 * 3_600_000;
-  const asSaid = (at: number) =>
-    said.includes(at)
-      ? at
-      : (said.find((s) => Math.abs(s - at) === HALF_DAY && dayOf(s) === dayOf(at)) ?? at);
-  const out: ListedReminder[] = [];
+export const HALF_SYSTEM =
+  'You read a message that lists things a person has on, and one thing from it with its hour. You do not answer the message.\n' +
+  'A: that thing is in the morning, before noon.\n' +
+  'B: that thing is in the afternoon, in the evening or at night.\n' +
+  'C: the message does not let you tell.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      [
+        'Friday is packed: the boiler check at 8, then I collect the cake at 4, and the quiz starts at 7.',
+        'Friday at 7: the quiz',
+        'B',
+      ],
+      [
+        'Friday is packed: the boiler check at 8, then I collect the cake at 4, and the quiz starts at 7.',
+        'Friday at 8: boiler check',
+        'A',
+      ],
+      [
+        'Samedi : le marché à 9, déjeuner chez Lucie à 1, et le concert à 8.',
+        'Samedi à 8 : le concert',
+        'B',
+      ],
+      ['Call the bank on Monday at 10 or so.', 'Monday at 10: call the bank', 'A'],
+    ] as const
+  )
+    .map(([m, t, x]) => `Message: ${JSON.stringify(m)}\nThing: ${JSON.stringify(t)}\nLetter: ${x}`)
+    .join('\n\n');
+
+export const halfPrompt = (question: string, thing: string) =>
+  `Message: ${JSON.stringify(question.slice(0, 2000))}\nThing: ${JSON.stringify(thing.slice(0, 200))}\nLetter:`;
+
+/** The reply's half of the day; null when it gave neither letter (asked, and not clear). */
+export function parseHalf(reply: string): Half | null {
+  const m = /^[\s"'`*([]*([AB])(?![a-z])/i.exec(reply.normalize('NFKC'));
+  return m ? (m[1].toUpperCase() === 'A' ? 'am' : 'pm') : null;
+}
+
+/** The halves of the day the model gave for a list's lines (listHalves), by the line's text. */
+export type ListHalves = ReadonlyMap<string, Half | null>;
+
+type ListedLine = {
+  /** The line's own text, without its number and marks. */
+  plain: string;
+  title: string;
+  whenText: string;
+  /** The start of its day. */
+  day: number;
+  clock: { h: number; m: number } | null;
+  /** The half of the day its own digits or words, or the message's, give; null: not said. */
+  half: Half | null;
+};
+
+/**
+ * The dated lines of a list's answer, as moment-words.ts reads them: each numbered or bulleted
+ * line with one day, and its clock time when written in digits. "Thursday at 9: the roofer
+ * comes", as the prompt asks for it: the part before the colon or dash is the when, the rest the
+ * thing. Written another way ("post the forms by Friday"), the line is the thing and its day is
+ * read from it. A line with two days or two times is left out: it is never guessed.
+ */
+function listedLines(answer: string, question: string, now: Date): ListedLine[] {
+  // The message's own times, for an hour the answer wrote without its half ("7pm" as "7:00"):
+  // the same hour on the same day, with the half the message says.
+  const said = momentsIn(question, now).filter((m) => m.clock && m.half);
+  const out: ListedLine[] = [];
   for (const line of answer.split('\n')) {
     const item = /^\s*(?:\p{Nd}{1,2}[.)]|[-*•])\s+(.+)$/u.exec(line)?.[1];
     if (!item) continue;
     // The answer's own marks (bold) are no part of the thing.
     const plain = item.replace(/[*_`]+/g, '').trim();
-    // "Thursday at 9: the roofer comes", as the prompt asks for it: the part before the colon or
-    // dash is the when, read whole or by its first time words; the rest is the thing.
-    const split = /^(.{2,48}?)\s*(?:[:：]|\s[–—-])\s+(.{3,})$/u.exec(plain);
-    const head = split?.[1] ?? '';
-    const run = timeRuns(head)[0];
-    const when = head
-      ? (parseWhen(head, now) ?? (run ? parseWhen(head.slice(run[0], run[1]), now) : null))
-      : null;
-    // Written another way ("post the forms by Friday"): the reminder reader reads it, as it
-    // reads a typed "remind me to …".
-    const read = when ? null : parseReminderRequest(`remind me to ${plain}`, now);
-    const f = when
-      ? { title: split![2], dueAt: when.at, allDay: when.allDay, whenText: head }
-      : read && read.dueAt != null
-        ? { title: read.title, dueAt: read.dueAt, allDay: read.allDay, whenText: read.whenText }
-        : null;
-    if (!f || !ahead(f.dueAt)) continue;
-    const title = f.title.replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, '');
+    const split = /^(.{2,48}?)\s*(?:[:：](?!\p{Nd})|\s[–—-])\s+(.{3,})$/u.exec(plain);
+    const head = split ? momentOf(split[1], now) : null;
+    const when = head ?? momentOf(plain, now);
+    if (!when) continue;
+    // A line with only a clock time is today's.
+    const day = when.day ?? dayOf(now.getTime());
+    // Written another way, a number standing alone is not known to be an hour: only a clock in
+    // digits is read ("at 15:30", "3pm").
+    const clock = head || when.clock?.half || when.clock?.m || when.half ? when.clock : null;
+    const mine = clock
+      ? said.find(
+          (m) =>
+            (m.day === null || m.day === day) &&
+            m.clock!.h % 12 === clock.h % 12 &&
+            m.clock!.m === clock.m,
+        )
+      : undefined;
+    out.push({
+      plain,
+      title: head ? split![2] : plain,
+      whenText: head ? split![1] : '',
+      day,
+      clock: clock && { h: clock.h, m: clock.m },
+      half: clock ? (when.half ?? mine?.half ?? null) : null,
+    });
+  }
+  return out;
+}
+
+/**
+ * An hour said with no half of the day and not asked about (no model at hand): in the day, 7:00
+ * to 18:59, as an appointment mostly is.
+ */
+const dayHalf = (h: number): Half => (h % 12 >= 7 ? 'am' : 'pm');
+
+/**
+ * The reminders the answer to a list of commitments names: its dated lines (listedLines) whose
+ * moment is still ahead, on a day the message itself names (a day the model made up is never
+ * proposed). The model chose which items are worth one (longInputLine); code only reads their
+ * days and digits, in any language, and never proposes an item it cannot date. An hour with no
+ * half of the day takes the one the model gave for that line ([halves], listHalves); asked and
+ * not clear, the reminder is for the day with no time, never a guessed half. At most
+ * SUMMARY_ITEMS, each thing once.
+ */
+export function listedReminders(
+  answer: string,
+  question: string,
+  now: Date,
+  halves?: ListHalves,
+): ListedReminder[] {
+  const days = new Set<number>();
+  for (const m of momentsIn(question, now)) days.add(m.day ?? dayOf(now.getTime()));
+  const out: ListedReminder[] = [];
+  for (const l of listedLines(answer, question, now)) {
+    if (!days.has(l.day)) continue;
+    const asked = halves?.has(l.plain) ? halves.get(l.plain) : undefined;
+    const half = l.clock ? (l.half ?? (asked === undefined ? dayHalf(l.clock.h) : asked)) : null;
+    const allDay = !l.clock || !half;
+    // A reminder for a day is for its morning, as the reminder reader has it (9:00).
+    const dueAt = allDay
+      ? new Date(l.day).setHours(9, 0, 0, 0)
+      : new Date(l.day).setHours(hourIn({ ...l.clock!, half: null }, half!), l.clock!.m, 0, 0);
+    if (dueAt <= now.getTime()) continue;
+    const title = l.title.replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, '');
     if (title.length < 3 || out.some((o) => o.title.toLowerCase() === title.toLowerCase()))
       continue;
     out.push({
       kind: 'reminder',
       title: title.charAt(0).toUpperCase() + title.slice(1),
-      dueAt: f.allDay ? f.dueAt : asSaid(f.dueAt),
-      allDay: f.allDay,
-      whenText: f.whenText,
+      dueAt,
+      allDay,
+      whenText: l.whenText,
     });
     if (out.length === SUMMARY_ITEMS) break;
+  }
+  return out;
+}
+
+/**
+ * The half of the day of each line of a list's answer whose hour does not say it (HALF_SYSTEM),
+ * asked of the model one line at a time: at most SUMMARY_ITEMS lines, only those the card would
+ * propose. A list whose hours all say their half is asked nothing.
+ */
+export async function listHalves(
+  answer: string,
+  question: string,
+  ask: (prompt: string, system: string, maxTokens: number) => Promise<string>,
+  now: Date = new Date(),
+): Promise<Map<string, Half | null>> {
+  const out = new Map<string, Half | null>();
+  if (!listHasMoments(question, now)) return out;
+  const days = new Set<number>();
+  for (const m of momentsIn(question, now)) days.add(m.day ?? dayOf(now.getTime()));
+  for (const l of listedLines(answer, question, now)) {
+    if (out.size === SUMMARY_ITEMS) break;
+    if (!l.clock || l.half || !days.has(l.day) || out.has(l.plain)) continue;
+    const reply = await ask(halfPrompt(question, l.plain), HALF_SYSTEM, 2).catch(() => '');
+    out.set(l.plain, parseHalf(reply));
   }
   return out;
 }
@@ -339,9 +465,10 @@ export function listReminderTail(
   answer: string,
   question: string,
   now: Date,
+  halves?: ListHalves,
 ): { text: string; reminders: ListedReminder[] } | null {
   if (!listHasMoments(question, now) || !answer.trim()) return null;
-  const reminders = listedReminders(answer, question, now);
+  const reminders = listedReminders(answer, question, now, halves);
   const line = reminders.length ? LIST_REMINDERS_LINE : LIST_REMINDERS_ASK;
   return { text: `${answer.trim()}\n\n${line}`, reminders };
 }

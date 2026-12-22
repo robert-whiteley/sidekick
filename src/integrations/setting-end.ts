@@ -7,6 +7,7 @@
  * those the reply says so and offers a reminder.
  */
 import { parseWhen } from '@/memory/followup-logic';
+import { mayNameTime, momentsIn } from '@/memory/moment-words';
 
 const NUMBER_WORDS: Record<string, number> = {
   a: 1, an: 1, one: 1, two: 2, couple: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
@@ -108,6 +109,180 @@ export function settingEnd(question: string, now: Date = new Date()): number | n
     return at.getTime();
   }
   return null;
+}
+
+// --- The end, asked of the model: a request in any language ---
+
+/**
+ * Where a setting's change ends when the patterns above (English wording) read no end: the model
+ * reads the request, in any language, and code reads only its letters and digits. Without this a
+ * "Do Not Disturb until 8" said in German, Spanish or Japanese switched it on with no end, and the
+ * phone stayed silent past the time asked (English-only audit, 22 Dec). Three short passes at
+ * most, each its own question (as for a settings delete, setting-fill-logic.ts):
+ * 1. one letter: a clock time, a length of time, a part of a day with no clock, or no end;
+ * 2. a clock time: the hour and minute as said and, apart, am or pm only when the request says
+ *    or means it (the alarm's way, clock-half-logic.ts), checked against the request's own digits;
+ *    a length: its minutes, checked against the request's own digits;
+ *    a part of a day: the day the request's own words name (moment-words.ts), its morning.
+ * An hour with no half of the day is the next time the clock shows it, as the patterns have it.
+ * Anything unsure reads as no end: the setting then stays until the person changes it, which the
+ * card shows, never an end that was guessed.
+ *
+ * Asked only when the request has a digit or a word for a day, a part of the day, hours or
+ * minutes (moment-words.ts mayNameTime, from the platform's locale data): a plain "torch on" is
+ * asked nothing.
+ */
+export type EndAsk = (prompt: string, system: string, maxTokens: number) => Promise<string>;
+
+export const END_KIND_SYSTEM =
+  'You read whether a request to change a phone setting says when the change should stop. Reply with one letter.';
+
+export const END_KIND_TOKENS = 2;
+
+export const endKindPrompt = (question: string) =>
+  `Request: ${JSON.stringify(question)}
+Does it say when the change should stop?
+A: at a clock time (until an hour, till a time)
+B: after a length of time (for some minutes or hours)
+C: at a part of a day with no clock time (until the morning, for the night, until tomorrow)
+D: it does not say when the change should stop
+The letter:`;
+
+export type EndKind = 'clock' | 'length' | 'part' | 'none';
+
+const END_KINDS: Record<string, EndKind> = { A: 'clock', B: 'length', C: 'part', D: 'none' };
+
+/** The reply's letter; null when it gave none of the four. */
+export function parseEndKind(reply: string): EndKind | null {
+  const m = /^[\s"'`*([]*([A-D])(?![a-z])/i.exec(reply.normalize('NFKC'));
+  return m ? END_KINDS[m[1].toUpperCase()] : null;
+}
+
+export const END_CLOCK_SYSTEM =
+  'You read the clock time at which a request says a change should stop. Reply with one JSON object and nothing else.';
+
+export const END_CLOCK_TOKENS = 24;
+
+export const endClockPrompt = (question: string) =>
+  `Request: ${JSON.stringify(question)}
+The clock time at which the change should stop, as {"hour": the hour as the request says it, "minute": the minute or 0, "ampm": "am" or "pm" only if the request says or means that half of the day}:`;
+
+/** Digits a request says, any script (full-width ones read as plain digits). */
+const numbersSaid = (q: string): number[] => (q.normalize('NFKC').match(/\d+/g) ?? []).map(Number);
+
+/**
+ * The clock the reply writes: the hour (0 to 23) and minute, and the half of the day when it or a
+ * 24-hour hour says it. Null when the reply is no such object, or its hour is none of the
+ * request's own numbers (on either half of the day); a request with no digits is not checked.
+ */
+export function parseEndClock(
+  reply: string,
+  question: string,
+): { h: number; m: number; half: 'am' | 'pm' | null } | null {
+  const text = reply.normalize('NFKC');
+  const num = (key: string) => {
+    const m = new RegExp(`"${key}"\\s*:\\s*"?(\\d{1,2})"?`).exec(text);
+    return m ? +m[1] : null;
+  };
+  const h = num('hour');
+  if (h === null || h > 24) return null;
+  const m = num('minute') ?? 0;
+  if (m > 59) return null;
+  const said = numbersSaid(question);
+  if (said.length && !said.some((n) => n <= 24 && n % 12 === h % 12)) return null;
+  if (said.length && m !== 0 && m % 15 !== 0 && !said.includes(m) && !said.includes(60 - m))
+    return null;
+  const half = /"ampm"\s*:\s*"\s*(am|pm|a\.m\.|p\.m\.)\s*"/i.exec(text)?.[1]?.toLowerCase();
+  if (h === 0 || h === 24) return { h: 0, m, half: 'am' };
+  if (h > 12) return { h, m, half: 'pm' };
+  if (half?.startsWith('p')) return { h: h === 12 ? 12 : h + 12, m, half: 'pm' };
+  if (half?.startsWith('a')) return { h: h === 12 ? 0 : h, m, half: 'am' };
+  return { h, m, half: null };
+}
+
+export const END_MINUTES_SYSTEM =
+  'You read the length of time a request names. Reply with digits only.';
+
+export const END_MINUTES_TOKENS = 6;
+
+export const endMinutesPrompt = (question: string) =>
+  `Request: ${JSON.stringify(question)}
+The length of time it says the change should last, in minutes, digits only:`;
+
+/** A week: no change of a phone setting is asked to last longer by a length of time. */
+const MAX_END_MINUTES = 7 * 24 * 60;
+
+/**
+ * The minutes the reply writes, or null when it is no length of time or is at odds with the
+ * request's own digits: with a number said, the minutes are that number, or that many hours or
+ * days. A request with no digits (a length in words) is not checked here.
+ */
+export function parseEndMinutes(reply: string, question: string): number | null {
+  const m = /^\D{0,3}(\d{1,5})(?![\d.,:])/.exec(reply.normalize('NFKC').trim());
+  const minutes = m ? +m[1] : 0;
+  if (minutes < 1 || minutes > MAX_END_MINUTES) return null;
+  const said = numbersSaid(question);
+  if (said.length && !said.some((n) => [n, n * 60, n * 1440].includes(minutes))) return null;
+  return minutes;
+}
+
+/**
+ * When the change ends, read by the model ([ask]) for a request the patterns read no end in:
+ * a time in ms after [now], or null (no end said, or none that is sure). Null with no question
+ * asked when the request has no digit and no word for a time.
+ */
+export async function settingEndAsked(
+  question: string,
+  now: Date,
+  ask: EndAsk,
+): Promise<number | null> {
+  const q = question.trim();
+  if (!q || !mayNameTime(q)) return null;
+  const kind = parseEndKind(await ask(endKindPrompt(q), END_KIND_SYSTEM, END_KIND_TOKENS).catch(() => '')); // prettier-ignore
+  if (!kind || kind === 'none') return null;
+  if (kind === 'length') {
+    const minutes = parseEndMinutes(
+      await ask(endMinutesPrompt(q), END_MINUTES_SYSTEM, END_MINUTES_TOKENS).catch(() => ''),
+      q,
+    );
+    return minutes ? now.getTime() + minutes * 60_000 : null;
+  }
+  // The day the request's own words name, if it names one that is not today.
+  const days = [...new Set(momentsIn(q, now).flatMap((m) => (m.day !== null ? [m.day] : [])))];
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const day = days.length === 1 && days[0] > today ? days[0] : null;
+  if (kind === 'part') {
+    // A part of a day with no clock time: the morning of the day named ("until tomorrow"), as
+    // the patterns have it. With no day named it is not read here.
+    return day === null ? null : new Date(day).setHours(9, 0, 0, 0);
+  }
+  const c = parseEndClock(
+    await ask(endClockPrompt(q), END_CLOCK_SYSTEM, END_CLOCK_TOKENS).catch(() => ''),
+    q,
+  );
+  if (!c) return null;
+  if (day !== null) {
+    // On a day named: an hour with no half said is the morning's up to 11, as a clock reads it.
+    return new Date(day).setHours(c.h, c.m, 0, 0);
+  }
+  if (c.half) {
+    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), c.h, c.m).getTime();
+    return at > now.getTime() ? at : at + 86_400_000;
+  }
+  return nextClock(c.h, c.m, now);
+}
+
+/**
+ * When the change ends: as the patterns read it, and for a request they read no end in (they
+ * know English wording), as the model reads it ([settingEndAsked]). One place for the app
+ * (tools.ts settingControlAsked) and the bench.
+ */
+export async function settingEndRead(
+  question: string,
+  now: Date,
+  ask: EndAsk,
+): Promise<number | null> {
+  return namesAnEnd(question) ? settingEnd(question, now) : settingEndAsked(question, now, ask);
 }
 
 /** True when the request says where the change ends (a time or a length), readable or not. */

@@ -154,9 +154,16 @@ describe('a pasted list sent to a tool that makes one thing is read (f-013)', ()
     const r = await decideRequest('Erinnere mich morgen um acht an den Zahnarzt');
     expect(r.decision.kind).toBe('do');
   });
-  it("the list's line says to set nothing and how to ask for each reminder", () => {
+  it("the list's line says to set nothing, and its reminders go on a card", () => {
+    // Its days and times are read in Spanish too (moment-words.ts), so the card proposes the
+    // reminders; a list with no day or time is told how to ask for each one.
     expect(longInputLine(list)).toMatch(/set nothing/);
-    expect(longInputLine(list)).toMatch(/remind me to/);
+    expect(longInputLine(list)).toMatch(/a card after your answer/);
+    expect(
+      longInputLine(
+        list.replace(/el jueves a las 9:15|antes del viernes|por la mañana|el martes/g, ''),
+      ),
+    ).toMatch(/remind me to/);
   });
 });
 
