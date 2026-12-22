@@ -170,6 +170,21 @@ describe('an hour with no half of the day is asked of the model, a line at a tim
     ]);
   });
 
+  it('ten and eleven with nothing said are the morning’s, and are not asked about', async () => {
+    const it2 =
+      'Settimana piena: mercoledì alle 10 ho il commercialista, giovedì alle 11 ritiro gli occhiali, venerdì alle 6 aperitivo con Dario e sabato si va al mercato. Cosa rischio di dimenticare?';
+    const lines =
+      '1. Mercoledì alle 10: commercialista\n2. Giovedì alle 11: ritiro occhiali\n3. Venerdì alle 6: aperitivo con Dario';
+    const m = scripted({ Dario: 'B' });
+    const halves = await listHalves(lines, it2, m.ask, NOW);
+    expect(m.asked).toEqual(['Dario']);
+    expect(listedReminders(lines, it2, NOW, halves).map((r) => at(r.dueAt))).toEqual([
+      [23, 10, 0],
+      [24, 11, 0],
+      [25, 18, 0],
+    ]);
+  });
+
   it('reads the letter only', () => {
     expect(parseHalf('A')).toBe('am');
     expect(parseHalf(' "B".')).toBe('pm');

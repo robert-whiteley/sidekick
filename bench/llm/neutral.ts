@@ -217,12 +217,21 @@ test('neutral', async () => {
     until: string | null;
     want: string | null;
     passes: number;
+    said: string[];
   }[] = [];
   for (const [i, [lang, q, want]] of ENDS.entries()) {
     const id = `end-${lang}-${i}`;
-    const ask = rp.ask(id);
+    const asked = rp.ask(id);
+    // What the model replied, for the log of a case that went wrong.
+    const said: string[] = [];
+    const ask: Ask = async (...a) => {
+      const r = await asked(...a);
+      said.push(r);
+      return r;
+    };
     const until = se.settingEndRead ? await se.settingEndRead(q, NOW, ask) : se.settingEnd(q, NOW);
     ends.push({
+      said,
       lang,
       q,
       ok: want === null ? until === null : until !== null && Math.abs(until - want) <= 60_000,
@@ -266,7 +275,7 @@ test('neutral', async () => {
         ),
         ...ends.map(
           (e) =>
-            `case end ${e.lang} ${JSON.stringify(e.q)}: ${e.ok ? 'right' : 'wrong'}; until ${e.until}, wanted ${e.want} (${e.passes} passes)`,
+            `case end ${e.lang} ${JSON.stringify(e.q)}: ${e.ok ? 'right' : 'wrong'}; until ${e.until}, wanted ${e.want} (${e.passes} passes)${e.ok ? '' : `; replies ${JSON.stringify(e.said)}`}`,
         ),
         ...narrow.map(
           (n) =>

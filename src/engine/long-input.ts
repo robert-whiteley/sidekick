@@ -433,11 +433,17 @@ export async function listHalves(
   for (const l of listedLines(answer, question, now)) {
     if (out.size === SUMMARY_ITEMS) break;
     if (!l.clock || l.half || !days.has(l.day) || out.has(l.plain)) continue;
+    // Ten and eleven with nothing said are the morning's: asked, the model put a Saturday errand
+    // "at 11" at night (neutral bench, 22 Dec), and a plan that late is said with its half.
+    if (l.clock.h >= LATE_MORNING) continue;
     const reply = await ask(halfPrompt(question, l.plain), HALF_SYSTEM, 2).catch(() => '');
     out.set(l.plain, parseHalf(reply));
   }
   return out;
 }
+
+/** From this hour a bare hour is not asked about: it is the morning's ([dayHalf]). */
+export const LATE_MORNING = 10;
 
 /** The buttons of the card that proposes a list's reminders. */
 export const LIST_REMINDERS_ADD = 'Set them';
