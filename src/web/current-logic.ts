@@ -330,7 +330,12 @@ export function currentCandidates(
     (h) => (h.size ?? MIN_PAGE_BYTES) >= MIN_PAGE_BYTES && !seen.has(h.url) && seen.add(h.url),
   );
   const initials = initialsOf(query);
-  const weight = wordWeights(fresh.flatMap((h) => [h.title, ...(h.alias ? [h.alias] : [])]));
+  // Among the titles that name a year: the encyclopedia's own hits are mostly not such pages.
+  const weight = wordWeights(
+    fresh
+      .flatMap((h) => [h.title, ...(h.alias ? [h.alias] : [])])
+      .filter((name) => lastYear(name) !== null),
+  );
   return fresh
     .flatMap((hit, rank) => {
       const scored = [hit.title, ...(hit.alias ? [hit.alias] : [])]
@@ -482,14 +487,15 @@ export function editedSections(edits: Edit[], now: Date): { heading: string; at:
  * ("standings", "results": the largest share of the heading's words; of two alike the one
  * edited lately, then the later in the page, where a season's account has got to), then those
  * edited most lately. A section inside one already taken is left out (it is read
- * with it). [at]: the time of the section's last edit, when the history names it.
+ * with it). [at]: the time of the section's last edit, when the history names it; [named]: the
+ * question names its heading.
  */
 export function pickSections(
   sections: Section[],
   edits: Edit[],
   question: string,
   now: Date,
-): (Section & { at?: string })[] {
+): (Section & { at?: string; named?: boolean })[] {
   const edited = editedSections(edits, now);
   const editOf = (s: Section) =>
     edited.find((e) => headingKey(e.heading) === headingKey(s.heading));
@@ -523,7 +529,11 @@ export function pickSections(
     if (out.some((o) => within(s, o) || within(o, s))) continue;
     out.push(s);
   }
-  return out.map((s) => ({ ...s, at: editOf(s)?.at }));
+  return out.map((s) => ({
+    ...s,
+    at: editOf(s)?.at,
+    ...(s === named[0] ? { named: true } : {}),
+  }));
 }
 
 // ---------------------------------------------------------------- a section's HTML as lines
@@ -841,44 +851,52 @@ export function sectionExcerpt(blocks: Block[], terms: string[], room: number): 
  * under its heading; [parts]: a section with its HTML, in pickSections' order); and the time
  * of the newest edit among the sections quoted (the page's last edit when none is dated). Null
  * when nothing readable is left.
+ *
+ * The opening's share: with a section the question names (a league's table), its first lines
+ * only, to say what the page is about. With sections that were merely edited lately, up to half
+ * the room: the opening of an event's or an election's page says how it ended, and the section
+ * edited last may be about anything. With no section, all of it.
  */
 export function currentExcerpt(
   lead: string,
-  parts: { heading: string; html: string; at?: string }[],
+  parts: { heading: string; html: string; at?: string; named?: boolean }[],
   edits: Edit[],
   question: string,
   room = CURRENT_CHARS,
 ): { text: string; at?: string } | null {
   const terms = termsOf(question);
-  const quoted: string[] = [];
-  let used = 0;
-  let at: string | undefined;
-  const leadRoom = Math.min(LEAD_CHARS, Math.floor(room / 4));
-  for (const p of parts) {
-    // The first section takes the room it needs; the next what is left, if that is worth it.
-    const left = room - leadRoom - used - p.heading.length - 4;
-    if (left < (quoted.length ? SECTION_MIN_CHARS : 80)) break;
-    const body = sectionExcerpt(htmlBlocks(p.html), terms, left);
-    if (!body) continue;
-    quoted.push(`## ${p.heading}\n${body}`);
-    used += p.heading.length + 4 + body.length;
-    if (p.at && (!at || p.at > at)) at = p.at;
-  }
-  // The article's opening first (it says what the page is about). With no section to quote the
-  // opening is all there is to read: its first paragraph, then of the others what fits, as of a
-  // section (an election's opening ends with its result).
+  const named = parts.some((p) => p.named);
   const [first, ...more] = lead
     .split(/\n+/)
     .map((l) => l.trim())
     .filter(Boolean);
-  const opening = clipText(first ?? '', quoted.length ? leadRoom : Math.floor(room / 2));
-  const rest = quoted.length
-    ? ''
-    : sectionExcerpt(
-        more.map((text): Block => ({ kind: 'text', text })),
-        terms,
-        room - opening.length - 1,
-      );
+  const opening = clipText(
+    first ?? '',
+    named ? Math.min(LEAD_CHARS, Math.floor(room / 4)) : Math.floor(room / (parts.length ? 4 : 2)),
+  );
+  // Of the opening's other paragraphs what fits, as of a section: the last and the best match.
+  const restRoom = named ? 0 : (parts.length ? Math.floor(room / 2) : room) - opening.length - 1;
+  const rest =
+    restRoom >= 80
+      ? sectionExcerpt(
+          more.map((text): Block => ({ kind: 'text', text })),
+          terms,
+          restRoom,
+        )
+      : '';
+  const quoted: string[] = [];
+  let used = opening.length + (rest ? rest.length + 1 : 0);
+  let at: string | undefined;
+  for (const p of parts) {
+    // The first section takes the room it needs; the next what is left, if that is worth it.
+    const left = room - used - p.heading.length - 5;
+    if (left < (quoted.length ? SECTION_MIN_CHARS : 80)) break;
+    const body = sectionExcerpt(htmlBlocks(p.html), terms, left);
+    if (!body) continue;
+    quoted.push(`## ${p.heading}\n${body}`);
+    used += p.heading.length + 5 + body.length;
+    if (p.at && (!at || p.at > at)) at = p.at;
+  }
   const text = [opening, rest, ...quoted].filter(Boolean).join('\n');
   if (!text) return null;
   return { text, at: at ?? edits[0]?.at };

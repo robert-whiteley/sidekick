@@ -291,7 +291,12 @@ describe('the current page', () => {
     ];
     expect(
       currentCandidates(hits, 'glass league table', NOW, ['Glass League']).map((h) => h.title),
-    ).toEqual(['2026–27 Glass League', '2025–26 Glass League', 'Glass League One']);
+    ).toEqual([
+      '2026–27 Glass League',
+      '2025–26 Glass League',
+      'Glass League One',
+      '2026 Glass League draft',
+    ]);
   });
 
   it('a page of a few lines (a list of pages of one name) is no candidate', () => {
@@ -628,6 +633,27 @@ describe('freshness', () => {
     expect(fresh).not.toContain('out of date');
     expect(freshnessNote([dated('2026-12-01')], NOW)).toContain(`2026-12-01, ${20} days ago`);
     expect(20).toBeGreaterThan(STALE_DAYS);
+  });
+});
+
+describe('the opening’s share of the excerpt', () => {
+  const lead = [
+    'The 2026 Glass Cup final was the last race of the 2026 Glass Cup.',
+    'It was rowed on the long lake in front of four thousand people.',
+    'The Kestrels won it by a length, their third cup in a row.',
+  ].join('\n');
+  const prize = { heading: 'Prize money', html: '<p>The purse was raised to nine thousand.</p>' };
+
+  it('with a section that was only edited lately: how the opening ends is quoted too', () => {
+    const got = currentExcerpt(lead, [prize], [], 'who won the glass cup final', 400)!.text;
+    expect(got).toContain('The Kestrels won it by a length');
+    expect(got).toContain('## Prize money');
+  });
+
+  it('with a section the question names: the opening’s first lines only', () => {
+    const got = currentExcerpt(lead, [{ ...prize, named: true }], [], 'the prize money', 400)!.text;
+    expect(got).not.toContain('The Kestrels won');
+    expect(got).toContain('nine thousand');
   });
 });
 
