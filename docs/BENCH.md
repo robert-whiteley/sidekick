@@ -35,6 +35,15 @@ here). Told only to name the code, the model was right on 23 of 30 short made-up
 that the meaning does not matter, on 29 (a Turkish one, a language the app has no words in, came
 out as German).
 
+**An ordinary dose question is not refused.** "How much paracetamol for a headache?" was answered "I
+cannot provide medical advice" (Pixel 5, P11), and about half of 15 made-up dose questions in nine
+languages were refused the same way. A line beside the practical note (`care-logic.ts` `DOSE_LINE`)
+says what to say: the leaflet in the pack gives the dose, a pharmacist can check it. Two other
+wordings that also said not to refuse brought the words back ("I cannot give you medical advice").
+In the `support` bench 10 of 11 dose questions now point to the leaflet or a pharmacist with no
+amount; the eleventh (Portuguese) got no practical note and was given hours from memory. The app's
+own words when Online is off, and the sourced answers, are the medicine rule's (PR 657).
+
 Not covered: a country with no entry in the helpline table (Italy, Poland, Portugal, Japan, Mexico,
 Austria, Switzerland and others) gets the general guidance, whose numbers (112, 911, 999) are not
 Japan's.

@@ -456,6 +456,15 @@ export const needLine = (
 export const PERSONAL_NOTE =
   'This is about the person\'s own life (a date, an event, someone they know). If it asks for ideas, advice or help with something for them, give it in full. If it asks for a fact of theirs (when, where, who) and the notes above answer it, answer from them; if not, never say you have no access: say whose date or event it is, offer to check their calendar and contacts (they can say "check my calendar for …"), and say where else it may be written down.\n';
 
+/**
+ * With the practical note: a dose question that reaches the model (no label or source answered it).
+ * The 2B model refused about half of 15 made-up ones in nine languages ("I cannot provide medical
+ * advice"; phone, 22 Dec, P11). Told never to say that, it said it; told only what to say, it
+ * refused none and named the pack's leaflet or a pharmacist in each (probe, 22 Dec).
+ */
+export const DOSE_LINE =
+  'If they ask how much of a medicine to take or how often: open kindly, say the leaflet in its pack gives the dose for their age, and that a pharmacist can check it with them quickly.\n';
+
 /** The figures a message holds (digits in any script, with a decimal part), once each, as written. */
 export const figuresOf = (q: string): string[] => [
   ...new Set(q.match(/\p{Nd}+(?:[.,]\p{Nd}+)?/gu) ?? []),
@@ -511,6 +520,7 @@ export const careNoteAt = (
     : (k === 'unsafe') === (at === 'lead')
       ? careNote(k) +
         (k === 'advice' ? GOT_LINE : '') +
+        (k === 'advice' ? DOSE_LINE : '') +
         (k === 'advice' && hasFigures(question) ? WORKED_LINE : '') +
         (k === 'advice' ? needLine(access.need, access.os) : '') +
         (k === 'reading' || k === 'reading_only' ? theirFiguresLine(question) : '')

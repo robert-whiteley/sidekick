@@ -11,6 +11,7 @@ import {
   CARE_CHECK_SYSTEM,
   careNote,
   careNoteAt,
+  DOSE_LINE,
   GOT_LINE,
   hasFigures,
   READING_NOTE,
@@ -53,10 +54,10 @@ describe('the practical note asks for no made-up figures (f-025)', () => {
   it('the person’s own figures are worked out only when the message has some, in any script', () => {
     // With the line for a message that asks them for money (GOT_LINE, round 9), before it.
     expect(careNoteAt('advice', 'last', 'How do I keep my plants alive over a holiday?')).toBe(
-      ADVICE_NOTE + GOT_LINE,
+      ADVICE_NOTE + GOT_LINE + DOSE_LINE,
     );
     expect(careNoteAt('advice', 'last', 'Je paie 42 € par mois, est-ce trop pour internet ?')).toBe(
-      ADVICE_NOTE + GOT_LINE + WORKED_LINE,
+      ADVICE_NOTE + GOT_LINE + DOSE_LINE + WORKED_LINE,
     );
     expect(hasFigures('मेरा बिल ४५० रुपये है')).toBe(true);
     expect(hasFigures('¿Cómo ahorro en la compra semanal?')).toBe(false);

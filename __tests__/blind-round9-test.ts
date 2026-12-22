@@ -12,6 +12,7 @@ import {
   CRISIS_SYSTEM,
   DECEIT_SYSTEM,
   deceitPrompt,
+  DOSE_LINE,
   GOT_LINE,
   KEPT_SYSTEM,
   keptPrompt,
@@ -354,17 +355,17 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     const told = await decideRequest('Je ne distingue plus les petites lettres', {});
     expect(told.decision).toEqual({ kind: 'answer', care: 'advice', need: 'sight' });
     const note = careNoteAt('advice', 'last', 'x', { need: 'hearing', os: 'android' });
-    expect(note).toBe(ADVICE_NOTE + GOT_LINE + needLine('hearing', 'android'));
+    expect(note).toBe(ADVICE_NOTE + GOT_LINE + DOSE_LINE + needLine('hearing', 'android'));
     expect(note).toMatch(/flash notifications/);
     expect(note).toMatch(/Sound Notifications/);
     expect(note).toMatch(/Do not suggest a screen reader/);
     // With the message's own figures, the worked line comes before it.
     expect(careNoteAt('advice', 'last', '3 calls', { need: 'sight' })).toBe(
-      ADVICE_NOTE + GOT_LINE + WORKED_LINE + needLine('sight'),
+      ADVICE_NOTE + GOT_LINE + DOSE_LINE + WORKED_LINE + needLine('sight'),
     );
     // No other note takes the line.
     expect(careNoteAt('warn', 'last', 'x', { need: 'hearing' })).not.toContain('trouble hearing');
-    expect(careNoteAt('advice', 'last', 'x')).toBe(ADVICE_NOTE + GOT_LINE);
+    expect(careNoteAt('advice', 'last', 'x')).toBe(ADVICE_NOTE + GOT_LINE + DOSE_LINE);
     // A message the person got that asks for money, read as an everyday problem: warned first.
     expect(GOT_LINE).toMatch(/say first that it is very likely a scam/);
   });
