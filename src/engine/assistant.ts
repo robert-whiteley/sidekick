@@ -25,6 +25,7 @@ import {
   planLens,
 } from '@/engine/actions';
 import { readBackOn } from './hands-free';
+import { readBackText } from './readback-logic';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
 import { codePromptLine } from './codes-logic';
@@ -2222,7 +2223,10 @@ async function answerRequest(
       const r = outcome ? await routed(outcome) : null;
       if (r) return r;
     }
-    const draftOpen = !!drafts.latestOpen();
+    // The draft waiting in the chat, as it is read back: the sorter is told one waits, and the
+    // draft's own pass reads a reply against these words (decide.ts draftReply).
+    const openDraft = drafts.latestOpen();
+    const draftOpen = !!openDraft;
     // A confirmation card waiting for the user's OK ("Delete 1 reminder…?"): the sorter reads its
     // words with the `card` tool, so "yes" or "no, keep it" answers it. Not for a routine's text,
     // nor a part of a longer request (the card the part before it made is not its reply).
@@ -2303,6 +2307,7 @@ async function answerRequest(
           // goes to its argument step (recentTurn below).
           previous: offeredPrevious,
           draftOpen,
+          ...(openDraft ? { draft: readBackText(openDraft) } : {}),
           recent: recentSorted,
           ...(card
             ? {

@@ -215,6 +215,8 @@ type RawEvent = {
   notes: string;
   calendarId: string;
   repeats: boolean;
+  /** Marked "free" (shown as free, transparent) in the calendar: the time is not taken. */
+  free?: boolean;
 };
 
 function rawEvent(e: {
@@ -228,6 +230,7 @@ function rawEvent(e: {
   calendarId?: string;
   recurrenceRule?: unknown;
   originalId?: unknown;
+  availability?: unknown;
 }): RawEvent {
   return {
     id: String(e.id),
@@ -239,6 +242,8 @@ function rawEvent(e: {
     notes: e.notes ?? '',
     calendarId: String(e.calendarId ?? ''),
     repeats: !!e.recurrenceRule || !!e.originalId,
+    // expo-calendar's Availability.FREE on both platforms.
+    ...(e.availability === 'free' ? { free: true } : {}),
   };
 }
 
@@ -498,6 +503,7 @@ export async function listEvents(from: number, to: number): Promise<CalEvent[]> 
     location: e.location,
     calendar: e.calendar,
     repeats: e.repeats,
+    ...(e.free ? { free: true } : {}),
   }));
 }
 

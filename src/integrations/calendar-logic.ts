@@ -20,6 +20,11 @@ export type CalEvent = {
   calendar: string;
   /** A repeating event: never deleted from the chat (see deletePlan). */
   repeats: boolean;
+  /**
+   * Marked "free" in the calendar (shown as free, a transparent event: a reminder to self, a
+   * colleague's day off): it is listed like any event, but its time is not taken.
+   */
+  free?: boolean;
 };
 
 export type Span = { from: number; to: number; label: string };
@@ -246,18 +251,18 @@ const weekday = (d: Date) => d.getDay() >= 1 && d.getDay() <= 5;
  * The free gaps in [span]: on each day, the day's hours (working hours on weekdays when known,
  * else FREE_DAY), narrowed to the part of the day asked for, minus every timed event. All-day
  * events (birthdays, holidays, "working from home") do not make a day busy, as in most calendar
- * apps. Time already past today is left out. Gaps shorter than the length asked (or
+ * apps, and neither does an event the calendar marks as free (CalEvent.free). Time already past today is left out. Gaps shorter than the length asked (or
  * MIN_FREE_MINUTES) are dropped. In time order.
  */
 export function freeSlots(
-  events: Pick<CalEvent, 'start' | 'end' | 'allDay'>[],
+  events: Pick<CalEvent, 'start' | 'end' | 'allDay' | 'free'>[],
   span: Span,
   now: Date,
   o: FreeOptions = {},
 ): FreeSlot[] {
   const need = Math.max(5, o.minutes && o.minutes > 0 ? o.minutes : MIN_FREE_MINUTES) * 60_000;
   const busy = events
-    .filter((e) => !e.allDay && e.end > e.start)
+    .filter((e) => !e.allDay && !e.free && e.end > e.start)
     .map((e) => ({ start: e.start, end: e.end }))
     .sort((a, b) => a.start - b.start);
   const earliest = Math.ceil(now.getTime() / QUARTER) * QUARTER;
