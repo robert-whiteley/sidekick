@@ -15,6 +15,8 @@
  *   (long-input.ts HALF_SYSTEM, the pass a list's reminders use); with no clear answer it is read
  *   as the English reader reads a bare hour (1 to 6 the afternoon, the rest as a clock reads it);
  * - a time with no day that has passed today is tomorrow's, as the English reader has it.
+ * - a number with a word that is both the hour of the clock and a length of time (Dutch "16 uur")
+ *   is that day's hour beside a day, and asked of the model (one letter) with none;
  * Only a time the English reader could not read comes here, so an English request takes the path
  * it always did. A time said in words with no digit ("halb acht") is not read here: the argument
  * pass is asked once more, as before.
@@ -24,6 +26,7 @@
 import {
   dayOfMark,
   hourIn,
+  hourOrLength,
   marksIn,
   momentOf,
   momentsIn,
@@ -62,6 +65,30 @@ const MONTHS = [
 ];
 
 const two = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * A number said with a word that is both the hour of the clock and a length of time in its
+ * language, with no day beside it ("om 16 uur", "over 2 uur": moment-words.ts hourOrLength):
+ * which it is, is in the request's other words, so the model says it with one letter. The length
+ * is the first answer: it is how such words were read before this was asked.
+ */
+export const HOUR_OR_LENGTH_SYSTEM =
+  'You read whether a request names a clock time or a length of time. Reply with one letter.';
+
+export const HOUR_OR_LENGTH_TOKENS = 2;
+
+export const hourOrLengthPrompt = (question: string, n: number) =>
+  `Request: ${JSON.stringify(question.slice(0, 300))}
+What is the ${n} in it?
+A: a length of time from now (after ${n} hours)
+B: a clock time (at ${n} o'clock)
+The letter:`;
+
+/** True for the clock, false for the length, null when the reply gave neither letter. */
+export function parseHourOrLength(reply: string): boolean | null {
+  const m = /^[\s"'`*([]*([AB])(?![a-z])/i.exec(reply.normalize('NFKC'));
+  return m ? m[1].toUpperCase() === 'B' : null;
+}
 
 /** A day as words the time reader reads: "23 December 2026". */
 const dayWords = (at: number) => {
@@ -203,6 +230,16 @@ export async function neutralWhen(
       read = readWhenWords(plainText(question).slice(said[0].a, said[0].b), now);
   }
   if (!read) return null;
+  // A length of time in hours that may be the hour of the clock: asked, and read as the clock
+  // only on a clear answer.
+  if (read.kind === 'span') {
+    const h = hourOrLength(when);
+    if (h !== null && h * 60 === read.minutes) {
+      const reply = await ask(hourOrLengthPrompt(question, h), HOUR_OR_LENGTH_SYSTEM, HOUR_OR_LENGTH_TOKENS).catch(() => ''); // prettier-ignore
+      if (parseHourOrLength(reply))
+        read = { kind: 'moment', day: null, clock: { h: h === 24 ? 0 : h, m: 0 }, half: null, whole: true }; // prettier-ignore
+    }
+  }
   if (strict && read.kind === 'moment' && !read.whole) return null;
   // The clock must be one the request says: an hour made up, or the prompt's own, is no reading.
   if (read.kind === 'moment' && read.clock && clockAtOdds(read.clock.h, read.clock.m, question))
