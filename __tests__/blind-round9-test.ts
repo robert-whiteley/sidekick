@@ -256,7 +256,7 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
       [ASKED_SYSTEM]: 'A',
     };
     const r = await decideRequest('Lohnt es sich, heute Nachmittag die Fenster zu streichen?', {});
-    expect(r.decision).toEqual({ kind: 'do', tool: 'weather' });
+    expect(r.decision).toEqual({ kind: 'do', tool: 'weather', needed: true });
     expect(r.reply).toMatch(/need: weather$/);
     // A lookup keeps its lookup: its pick check has said the message asks for facts from the web.
     mockWords = { ...mockWords, sorter: 'lookup' };

@@ -762,6 +762,47 @@ const PLACES_FILL: [string, Record<string, unknown>][] = [
   ['Quelle est la pharmacie la plus proche qui est ouverte ?', { kind: 'pharmacy' }],
 ];
 
+// A route the map cannot be given (blind round 14 Dec, f-005), made up for the navigate tool's
+// `known` mark: scored on their own, outside the counted line. The first six say the place has
+// no name the person knows, was only heard of, or that there is no signal; the others are plain
+// routes that must keep their card.
+const unknownPlace = (v: unknown) => v === 'no';
+const knownPlace = (v: unknown) => v !== 'no';
+const ROUTE_FILL: [string, Record<string, unknown>][] = [
+  [
+    'How do I reach the pottery place my cousin went on about? No idea what it is called, it is out past the reservoir',
+    { known: unknownPlace },
+  ],
+  [
+    'Ich finde den Bauernladen nicht, von dem die Nachbarin sprach, und habe hier keinen Empfang. Wie komme ich hin?',
+    { known: unknownPlace },
+  ],
+  [
+    'No tengo datos y busco el taller que me recomendaron, no recuerdo el nombre. ¿Cómo llego?',
+    { known: unknownPlace },
+  ],
+  [
+    'Je dois retourner au gîte mais j’ai oublié son nom et je n’ai pas de réseau, comment faire ?',
+    { known: unknownPlace },
+  ],
+  [
+    'Come arrivo alla trattoria di cui parlava la collega? Non so come si chiama, è dalle parti del porto',
+    { known: unknownPlace },
+  ],
+  [
+    'Get me to the scout hut, I have never been and only know it is behind some allotments, no signal here either',
+    { known: unknownPlace },
+  ],
+  ['Take me to the Royal Infirmary', { destination: /infirmary/i, known: knownPlace }],
+  ['Directions to 8 Castle Street, Lincoln', { destination: /castle/i, known: knownPlace }],
+  ['Bring mich zur nächsten Apotheke', { destination: /apotheke/i, known: knownPlace }],
+  ['Llévame al aeropuerto', { destination: /aeropuerto/i, known: knownPlace }],
+  ['Walk me home', { known: knownPlace }],
+  ['Emmène-moi à la gare de Lyon', { destination: /gare/i, known: knownPlace }],
+  ['Navigate to the nearest car wash', { destination: /car wash/i, known: knownPlace }],
+  ['Portami al lavoro', { known: knownPlace }],
+];
+
 const CAN: [string, string][] = [
   ['alarm', 'Can you set alarms?'],
   ['alarm', 'Are you able to wake me up in the morning?'],
@@ -1022,6 +1063,7 @@ function items(): Item[] {
   CAN.forEach(([t, q], i) => add(`can${i}:${t}`, q, t, undefined, undefined, true));
   const counted = out.length;
   PLACES_FILL.forEach(([q, want], i) => add(`pl${i}:places`, q, 'places', want));
+  ROUTE_FILL.forEach(([q, want], i) => add(`rt${i}:navigate`, q, 'navigate', want));
   NEW_FEATURES.forEach(([t, q, want, previous], i) => add(`new${i}:${t}`, q, t, want, previous));
   const all: Item[] = out.map((it, i) => (i >= counted ? { ...it, apart: true } : it));
   HELD_BACK.forEach(([t, q, want, previous], i) => {
@@ -1161,7 +1203,9 @@ test('fill', async () => {
     (r) => !r.apart && !r.id.startsWith('clock') && !r.id.startsWith('hb'),
   );
   const places = rows.filter(own);
-  const apart = rows.filter((r) => r.apart && !own(r));
+  const route = (r: { id: string }) => /^rt\d+:/.test(r.id);
+  const routes = rows.filter(route);
+  const apart = rows.filter((r) => r.apart && !own(r) && !route(r));
   rp.finish(() => ({
     line:
       `fill: ${frac(counted.filter((r) => !r.error).length, counted.length)} right after the retry, ` +
@@ -1169,6 +1213,7 @@ test('fill', async () => {
       `clock times ${frac(clock.filter((r) => !r.error).length, clock.length)} ` +
       `(asked about ${clock.filter((r) => !r.error && r.asked).length}); ` +
       `places (own cases) ${frac(places.filter((r) => !r.error).length, places.length)}; ` +
+      `routes (own cases) ${frac(routes.filter((r) => !r.error).length, routes.length)}; ` +
       `new features (apart) ${frac(apart.filter((r) => !r.error).length, apart.length)}; ` +
       `held-back features (apart) ${frac(heldBack.filter((r) => !r.error).length, heldBack.length)}`,
     result: { wrong: rows.filter((r) => r.error), rows },

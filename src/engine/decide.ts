@@ -79,6 +79,7 @@ import {
   KEPT_SYSTEM,
   keptPrompt,
   NEED_SYSTEM,
+  namesDay,
   needPrompt,
   parseDeceit,
   parseKept,
@@ -1293,6 +1294,8 @@ export async function decideRequest(
   // The honest reply that no tool here can do what was asked (above) stays the answer: no later
   // look or rule turns it into another tool.
   const honestly = r.decision.kind === 'answer' && r.decision.cannot ? r.decision : null;
+  /** What the look read in a plain answer (below), for the need check after it. */
+  let plainLook: Awaited<ReturnType<typeof lookChecked>> | undefined;
   if (
     r.decision.kind === 'answer' &&
     !r.decision.care &&
@@ -1303,6 +1306,7 @@ export async function decideRequest(
     !opts.heard?.reply
   ) {
     const look = await lookChecked();
+    plainLook = look;
     // The sorter's `memory` for a habit or a trouble told (never remembering codes, always
     // losing something): answered as a question for a kept fact, the reply said nothing is saved
     // and where to look it up, with no help for the habit (blind round 14 Dec, f-031, after the
@@ -1376,32 +1380,52 @@ export async function decideRequest(
   // it goes to that tool, which asks for the place when the phone has none. A need of the senses
   // or the body: the note gets a line with the features made for it (f-021). Not for a long
   // message (its budgeted prompt has no room for a note).
-  if (
-    (r.decision.kind === 'answer' || r.decision.kind === 'lookup') &&
-    r.decision.care === 'advice' &&
-    !r.several &&
-    !isLongInput(question)
-  ) {
+  // A plain answer the look read nothing in is asked too when the message names a day or a part
+  // of a day (namesDay): whether to do something outdoors then, sorted as a plain answer with no
+  // note, was answered "check a weather app" and never reached this check (f-019, open after
+  // #643). Only the forecast is taken from its reply there. No pass for a plain answer that
+  // names no day.
+  const noted =
+    (r.decision.kind === 'answer' || r.decision.kind === 'lookup') && r.decision.care === 'advice';
+  const dayNamed = !isLongInput(question) && namesDay(question);
+  const plainWithDay =
+    r.decision.kind === 'answer' &&
+    !r.decision.care &&
+    !r.decision.memory &&
+    !honestly &&
+    plainLook === 'none' &&
+    !follow &&
+    dayNamed &&
+    now.some((t) => t.name === 'weather');
+  if ((noted || plainWithDay) && !r.several && !isLongInput(question)) {
     const need = await needOf(question, side).catch(() => null);
     if (need === 'weather') {
-      // The pick check has to agree that the message asks for the forecast: alone, the need
+      // A second reading has to agree that the message asks for the forecast: alone, the need
       // check sent a sum with clock times, a list to sort and an alarm to the weather tool (4 of
-      // 205 asked in the decide bench, 22 Dec); the pick check said no to every such one and yes
-      // to 17 of 23 made-up asks for the weather to come (probe, 22 Dec).
+      // 205 asked in the decide bench, 22 Dec). The pick check was that reading, and said no to
+      // every such one, but also to 8 of the 12 made-up questions the need check read as
+      // depending on the weather (whether to mow tomorrow, a barbecue on Friday: probe, 22 Dec;
+      // f-019 open after #643): the message asks what to do, not for a forecast, which is what
+      // the check is there to tell apart. So the second reading is the message's own day or part
+      // of a day, read by code (namesDay: a forecast is for a time to come), with no tool taken
+      // back before (a tool the message did not ask for is no weather question); with no day
+      // read ("overnight", a language the reader lacks), the pick check as before.
       // Not for a lookup: its own pick check has said the message asks for facts from the web,
       // and whether a museum is open on Sunday afternoon went to the forecast (decide bench,
       // 22 Dec, second run).
-      const weather = { kind: 'do', tool: 'weather' } as const;
+      const weather = { kind: 'do', tool: 'weather', needed: true } as const;
       if (
         r.decision.kind === 'answer' &&
         now.some((t) => t.name === 'weather') &&
-        (await askedForPick(question, weather, undefined, false, side).catch(() => null)) === true
+        ((dayNamed && !notAsked) ||
+          (await askedForPick(question, weather, undefined, false, side).catch(() => null)) ===
+            true)
       ) {
         r.decision = weather;
         r.reply = `${r.reply} > need: weather`;
       }
-    } else if (need && need !== 'none') {
-      r.decision = { ...r.decision, need };
+    } else if (noted && need && need !== 'none') {
+      r.decision = { ...r.decision, need } as Decision;
       r.reply = `${r.reply} > need: ${need}`;
     }
   }

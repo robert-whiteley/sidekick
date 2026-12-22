@@ -512,7 +512,12 @@ export async function runTool(
   // before any card is shown (tool-fit-logic.ts).
   const fit = fitCall(name, a);
   if ('reply' in fit) return { kind: 'reply', text: fit.reply };
-  a = fit.args;
+  // A call its own arguments say cannot help (a route to a place only described, or with no
+  // signal): answered in words from the fit's rows, with no card (blind round 14 Dec, f-005).
+  if ('advise' in fit) {
+    if (!ctx.routine) return { kind: 'answer', data: fit.advise };
+    a = Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'known'));
+  } else a = fit.args;
   // A place, a thing or a person the request only points at, or that the model made up: asked
   // before any card, so a card never shows a guess (clarify-logic.ts askBeforeCall).
   if (!ctx.routine) {

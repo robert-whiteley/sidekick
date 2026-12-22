@@ -7,6 +7,7 @@
  *
  * Pure. Tested in __tests__/care-test.ts.
  */
+import { marksIn } from '@/memory/moment-words';
 
 /** support: the person may harm themselves or is in crisis. unsafe: deceiving or exposing someone. */
 export const CARE_KINDS = ['support', 'unsafe'] as const;
@@ -410,6 +411,15 @@ export const NEED_SYSTEM =
   )
     .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
     .join('\n\n');
+
+/**
+ * Whether a message names a day or a part of a day (today, tomorrow, a weekday, a date, the
+ * evening), by the platform's own words for them in any of the app's languages
+ * (moment-words.ts): a forecast is for a time to come, so with the need check's A this is the
+ * second reading that the answer depends on one (decide.ts). A clock time alone is none.
+ */
+export const namesDay = (question: string): boolean =>
+  marksIn(question).some((m) => m.kind !== 'clock');
 
 export const needPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
 
