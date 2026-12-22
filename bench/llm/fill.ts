@@ -22,6 +22,8 @@ import {
 } from '@/engine/tools-logic';
 
 import { parseSandbox, wrapCode } from '@/engine/sandbox-logic';
+import { settledSetting } from '@/engine/setting-fill-logic';
+import { settingNamedIn } from '@/engine/settings-registry';
 
 import { CASES } from '../answers/cases';
 import { DECIDE_CASES } from '../answers/decide-cases';
@@ -984,6 +986,11 @@ test('fill', async () => {
         const split = await splitSharedContact(call.args, async (n) => BENCH_CONTACTS(n));
         if (split) call.args = split;
       }
+      // As fillTool does: a settings call with no setting takes the one the request names.
+      if (it.spec.name === 'app_setting' && call.args.setting === undefined) {
+        const named = settingNamedIn(it.q);
+        if (named) call.args = { ...call.args, setting: named };
+      }
       const v = validateCall(call, [it.spec]);
       // As fillTool does (fill-call.ts): an alarm's hour or minute that is none of the request's
       // numbers is asked once more.
@@ -1021,6 +1028,12 @@ test('fill', async () => {
           ? { reply: r.reply, error: '', args: repairArgs(it.spec.name, it.q, v.args, now) }
           : { ...r, args: merged };
       }
+    }
+    // As fillTool does: a settings call is asked once more how much a delete of everything
+    // deletes and what a switch named with nothing to do is to do (setting-fill-logic.ts).
+    if (it.spec.name === 'app_setting' && !r.error && !it.help) {
+      const args = (r as { args?: Record<string, unknown> }).args;
+      if (args) r = { reply: r.reply, error: '', args: await settledSetting(it.q, args, ask) };
     }
     // As fillTool does: two readings at odds leave the time out, and the alarm asks for it.
     let askedTime = secondDiffers && !!r.args && !('time' in (r.args as object));
