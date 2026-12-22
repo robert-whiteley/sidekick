@@ -18,7 +18,8 @@ const PICTURE_TOOLS = new Set(['scan', 'look_now', 'look', 'last_photo', 'lens_s
  * scan, a look at the camera or a plain answer, and the answer then asked for a picture of the
  * barcode (Pixel 5, 15 and 20 Dec). The code is checked by its check digit, never by words.
  */
-export function typedProductCode(d: Decision, question: string, photo = false): Decision {
+export function typedProductCode(sorted: Decision, question: string, photo = false): Decision {
+  const d = numberUnwarned(sorted, question);
   if (photo || !productCodeIn(question)) return d;
   if (d.kind === 'lookup') return d.news ? d : { ...d, product: true };
   if (d.kind === 'answer')
@@ -26,6 +27,19 @@ export function typedProductCode(d: Decision, question: string, photo = false): 
   if (d.kind === 'do' && (PICTURE_TOOLS.has(d.tool) || codeAlone(question)))
     return { kind: 'lookup', product: true };
   return d;
+}
+
+/**
+ * [d] without a care note when the request is a number alone (no letter in any script): it tells
+ * of no message, call, danger or problem, but the second look read one into a barcode and the
+ * answer said it was very likely a scam (Pixel 5, 22 Dec). A person at risk (support) and a
+ * refusal (unsafe) stand: a bare number can be the reply to a question about that.
+ */
+export function numberUnwarned(d: Decision, question: string): Decision {
+  if (!('care' in d) || !d.care || d.care === 'support' || d.care === 'unsafe') return d;
+  if (!/\p{N}/u.test(question) || /\p{L}/u.test(question)) return d;
+  const { care: _care, ...rest } = d;
+  return rest as Decision;
 }
 
 /**

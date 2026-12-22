@@ -194,10 +194,15 @@ describe('answers from the replies', () => {
     expect(parseReference({ kind: 'food', words: 'oreo' }, [null])).toEqual([]);
   });
 
-  it('a barcode reply: the product, or nothing when not found', () => {
+  it('a barcode reply: the product with its number, or that the database has none', () => {
     const ask = { kind: 'barcode' as const, code: '3017624010701' };
     expect(parseReference(ask, [{ status: 1, product: NUTELLA }])[0]?.name).toBe('Open Food Facts');
-    expect(parseReference(ask, [{ status: 0, status_verbose: 'product not found' }])).toEqual([]);
+    const none = parseReference(ask, [{ status: 0, status_verbose: 'product not found' }]);
+    expect(none).toHaveLength(1);
+    expect(none[0].text).toContain('3017624010701 is not in the Open Food Facts database');
+    expect(none[0].record).toBe(true);
+    // No reply (a failure): nothing is claimed about the database.
+    expect(parseReference(ask, [null])).toEqual([]);
   });
 
   it("a medicine's label: its main sections, as the label says them", () => {

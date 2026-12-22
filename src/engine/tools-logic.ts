@@ -887,6 +887,18 @@ export const TOOLS: ToolSpec[] = [
     desc: 'start turn-by-turn directions (take me home, go to a place)',
     kind: 'action',
     args: {
+      // The request tells of a place the map cannot be given: a route card for "that café by the
+      // old bridge someone told me about", asked with no signal, waited for a tap and helped
+      // nobody (blind round 14 Dec, f-005). The model says so here, in any wording or language,
+      // and the call is answered in words before any card (tool-fit-logic.ts fitCall). Listed
+      // first and with both values: as a last, optional true-or-nothing it was written for 4 of
+      // 12 made-up requests that say so, this way for 9 of 12, and for none of 24 plain routes
+      // either way (probe, 22 Dec). Naming hearsay more widely ("someone mentioned or described
+      // it") marked 11 of 12, and "directions to the airport" with them: not kept.
+      known: {
+        ...oneOf(['yes', 'no']),
+        desc: 'no: the request says I do not know or cannot remember the place’s name or where it is, was only told about it, or have no signal or internet. yes: a named place, an address, my home or work, or the nearest of a kind',
+      },
       destination: req(),
       mode: oneOf(['driving', 'walking', 'transit', 'cycling']),
       home_of: s(

@@ -121,6 +121,7 @@ export const KV_THIS_PHONE: Record<string, string> = {
   'catchup.last.v1': 'where "catch me up" ended last time on this phone',
   'tasks.v1': 'tasks of this phone: one running when it closed cannot be resumed elsewhere',
   'task-timings.v1': 'step times measured on this phone',
+  'task-timings.v2': 'step times measured on this phone',
   'listen.intro.v1': 'a notice already shown',
   'voice.intro.v1': 'a notice already shown',
   'live.intro.v1': 'a notice already shown',
