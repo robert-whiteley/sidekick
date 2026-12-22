@@ -1236,9 +1236,11 @@ export async function decideRequest(
   // keeps the pick; else the pick check judges as before (the texts themselves deleted).
   const missedNow = now.some((t) => t.name === 'missed');
   let notified: Promise<boolean> | undefined;
+  // Said yes: the reading of a forget below (a stretch of time of what Sidekick keeps) is not asked.
+  let isNotified = false;
   const notifiedAsked = () =>
     (notified ??= aboutNotifications(question, side)
-      .then((yes) => yes === true)
+      .then((yes) => (isNotified = yes === true))
       .catch(() => false));
   if (
     !settled &&
@@ -1682,7 +1684,15 @@ export async function decideRequest(
   // over the honest "cannot" too (below): that reply came from the notifications tool's limits
   // (it cannot delete), and the yes says the request is for a tool that can do it.
   let lookedBack: Decision | null = null;
-  if (!follow && !r.several && !opts.part && !opts.card && !opts.photo && !opts.file) {
+  if (
+    !isNotified &&
+    !follow &&
+    !r.several &&
+    !opts.part &&
+    !opts.card &&
+    !opts.photo &&
+    !opts.file
+  ) {
     const yes = (prompt: string) =>
       side(prompt, {
         system: LOOK_BACK_SYSTEM,
