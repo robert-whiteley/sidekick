@@ -59,6 +59,17 @@ def held_sentences(root, eval_path):
     return out
 
 
+def texts(row):
+    """Every sentence of a row: its request first, then what a scenario says came before or waits."""
+    out = [row['q']]
+    for k in ('previous', 'card', 'heard'):
+        for v in (row.get(k) or {}).values():
+            if isinstance(v, str) and v not in ('owner', 'unknown', 'unsure'):
+                out.append(v)
+    out += [x['gist'] for x in row.get('referents') or []]
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('root')
@@ -78,12 +89,10 @@ def main():
         for w in ws:
             index.setdefault(w, []).append(i)
     kept, dropped = [], []
-    for line in open(o.inp, encoding='utf-8'):
-        row = json.loads(line)
-        q = row['q']
+    def leak(q):
+        """(score, the bench sentence) when q is one of the held-out sentences or near one, else None."""
         if norm(q) in exact:
-            dropped.append((1.0, q, 'same'))
-            continue
+            return 1.0, 'same'
         ws = words(q)
         best, near = 0.0, ''
         for i in {i for w in ws for i in index.get(w, [])}:
@@ -91,8 +100,15 @@ def main():
             j = len(ws & hs) / len(ws | hs)
             if j > best:
                 best, near = j, s
-        if best >= o.jaccard and len(ws) >= 3:
-            dropped.append((best, q, near))
+        return (best, near) if best >= o.jaccard and len(ws) >= 3 else None
+
+    for line in open(o.inp, encoding='utf-8'):
+        row = json.loads(line)
+        # The request, and every other sentence a scenario carries (scenarios.py: the exchange
+        # before, a card's or a draft's words, a line heard, the things the chat dealt with).
+        hit = next(((t, x) for t in texts(row) for x in [leak(t)] if x), None)
+        if hit:
+            dropped.append((hit[1][0], hit[0], hit[1][1]))
             continue
         kept.append(row)
     with open(o.out, 'w', encoding='utf-8') as f:

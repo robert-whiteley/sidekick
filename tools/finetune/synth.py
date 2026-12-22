@@ -452,11 +452,37 @@ def gen_call(r):
 
 def gen_draft(r):
     d = r.choice(['the draft', 'that email', 'the message', 'the draft email', 'the text you wrote', 'that message draft'])
-    if r.random() < 0.5:
+    k = r.random()
+    if k < 0.25:
         return r.choice(['Send {d}', 'Yes, send {d}', '{d} looks good, send it', 'Go ahead and send {d}', 'Perfect, send {d} off',
-                         'All fine, send {d} now']).format(d=d).capitalize(), {'do': 'send'}
-    return r.choice(['Cancel {d}', 'Don\'t send {d}, cancel it', 'Scrap {d}', 'Bin {d}', 'Actually, forget {d}',
-                     'I\'ve changed my mind, cancel {d}', 'Delete {d} without sending']).format(d=d).capitalize(), {'do': 'cancel'}
+                         'All fine, send {d} now', 'Send it', 'That\'s right, send it as it is']).format(d=d).capitalize(), {'do': 'send'}
+    if k < 0.45:
+        return r.choice(['Cancel {d}', 'Don\'t send {d}, cancel it', 'Scrap {d}', 'Bin {d}', 'Actually, forget {d}',
+                         'I\'ve changed my mind, cancel {d}', 'Delete {d} without sending']).format(d=d).capitalize(), {'do': 'cancel'}
+    n, body = r.choice(NAMES), r.choice(MSG)
+    day = r.choice(WEEKDAYS + ['tomorrow', 'today'])
+    said, hm, half = r.choice([('half past four', '4:30', None), ('3pm', '3:00', 'pm'), ('quarter to ten', '9:45', None),
+                               ('9 in the morning', '9:00', 'am'), ('7:15', '7:15', None), ('noon', '12:00', 'pm'),
+                               ('ten past six in the evening', '6:10', 'pm'), ('8:30 am', '8:30', 'am'), ('11', '11:00', None)])
+    tm = {'time': hm, **({'ampm': half} if half else {})}
+    subj = r.choice(['Invoice for March', 'Saturday plans', 'Quote for the fence', 'Minutes from Tuesday', 'Your booking'])
+    title = r.choice(['Team catch-up', 'Coffee with Wren', 'Budget review', 'Flat viewing', 'Physio'])
+    place = r.choice(['Room 4B', 'the Olive Tree', 'the community hall', 'Castle Park', 'the Graz office'])
+    t, a = pick(r, [
+        ('Send it to {n} instead', {'to': n}), ('Actually it should go to {n}', {'to': n}), ('Not them, {n}', {'to': n}),
+        ('Make it for {n}, not who you put', {'to': n}), ('Change who it goes to: {n}', {'to': n}),
+        ('Say "{b}" instead', {'text': body}), ('Change the wording to "{b}"', {'text': body}),
+        ('Make it say {b}', {'text': body}),
+        ('Make the subject {su}', {'subject': subj}), ('Change the subject line to {su}', {'subject': subj}),
+        ('Move it to {dy}', {'day': day.lower()}), ('Make it {dy} instead', {'day': day.lower()}),
+        ('Change the time to {tm}', tm), ('Make it {tm}', tm), ('No, at {tm}', tm), ('It should be {tm}, not then', tm),
+        ('Make it {dy} at {tm}', {'day': day.lower(), **tm}), ('Push it to {tm} on {dy}', {'day': day.lower(), **tm}),
+        ('Call it {ti}', {'title': title}), ('Rename it to {ti}', {'title': title}),
+        ('Hold it at {pl} instead', {'place': place}), ('The place should be {pl}', {'place': place}),
+        ('Call it {ti} and hold it at {pl}', {'title': title, 'place': place}),
+    ])
+    q = t.format(n=n, b=body, su=subj, dy=day if day in WEEKDAYS else day, tm=said, ti=title, pl=place)
+    return cap(q).replace('on today', 'today').replace('on tomorrow', 'tomorrow'), {'do': 'change', **a}
 
 
 def gen_card(r):
@@ -585,19 +611,57 @@ def gen_event(r):
     return cap(q.format(t=title, w=on(when))), a
 
 
+FREE_LEN = [('an hour', 60), ('half an hour', 30), ('two hours', 120), ('45 minutes', 45), ('90 minutes', 90),
+            ('20 minutes', 20), ('three hours', 180), ('an hour and a half', 90)]
+FREE_FOR = ['a run', 'a haircut', 'lunch with {n}', 'a call with {n}', 'the gym', 'a walk', 'a quick catch-up', 'a dentist visit']
+
+
 def gen_calendar(r):
     d = r.choice(['today', 'tomorrow', 'Friday', 'this week', 'next week', 'Monday', 'this afternoon', 'the weekend'])
     said = 'at ' + d if d == 'the weekend' else on(d)
     ev, ab = r.choice(EVENTS)
     t, a = pick(r, [
         ('What\'s on my calendar {d}?', {'when': d}), ('Do I have anything {d}?', {'when': d}),
-        ('What meetings have I got {d}', {'when': d}), ('Am I free {d}?', {'when': d}),
+        ('What meetings have I got {d}', {'when': d}),
         ('Show my schedule for {d0}', {'when': d}), ('Anything in the diary {d}?', {'when': d}),
+        ('What have I got on {d}?', {'when': d}), ('Which appointments do I have {d}?', {'when': d}),
         ('When is {ev}?', {'about': ab}), ('What time is {ev} {d}?', {'about': ab, 'when': d}),
         ('Brief me for {ev}', {'about': ab, 'brief': True}), ('Get me ready for {ev} {d}', {'about': ab, 'when': d, 'brief': True}),
         ('What do I need to know before {ev}?', {'about': ab, 'brief': True}),
     ])
-    return cap(t.format(d=said, d0=d, ev=ev)), a
+    return cap(t.format(d=said, d0=d, ev=ev)), {**a, 'want': 'events'}
+
+
+def gen_calendar_free(r):
+    """When I am free: the calendar's gaps, never a place's hours or a date sum."""
+    d = r.choice(['today', 'tomorrow', 'Friday', 'Monday', 'Thursday', 'Saturday', 'next Tuesday', 'Wednesday'])
+    ln, mins = r.choice(FREE_LEN)
+    part = r.choice(['morning', 'afternoon', 'evening'])
+    lo, lo24 = r.choice([('1pm', '13:00'), ('10', '10:00'), ('2:30', '14:30'), ('9am', '09:00'), ('noon', '12:00'), ('4pm', '16:00')])
+    hi, hi24 = r.choice([('5pm', '17:00'), ('6', '18:00'), ('7:30pm', '19:30'), ('8pm', '20:00'), ('9 at night', '21:00')])
+    f = r.choice(FREE_FOR).format(n=r.choice(NAMES))
+    t, a = pick(r, [
+        ('Am I free {d}?', {'when': d}), ('When am I free {d}?', {'when': d}), ('Have I got any free time {d}?', {'when': d}),
+        ('Do I have a gap {d}?', {'when': d}), ('Is there an open slot in my day {d}?', {'when': d}),
+        ('When do I have {ln} free {d}?', {'when': d, 'minutes': mins}),
+        ('Find me {ln} {d} for {f}', {'when': d, 'minutes': mins}),
+        ('Can I fit in {ln} for {f} {d}?', {'when': d, 'minutes': mins}),
+        ('Is there a window of {ln} {d}?', {'when': d, 'minutes': mins}),
+        ('Am I free {d0} {part}?', {'when': d, 'part': part}),
+        ('Any free time {d0} {part} for {f}?', {'when': d, 'part': part}),
+        ('Do I have {ln} spare {d0} {part}?', {'when': d, 'minutes': mins, 'part': part}),
+        ('When am I free {d} after {lo}?', {'when': d, 'after': lo24}),
+        ('Have I got a gap {d} before {hi}?', {'when': d, 'before': hi24}),
+        ('Am I free {d} between {lo} and {hi}?', {'when': d, 'after': lo24, 'before': hi24}),
+        ('Find me {ln} free {d} after {lo}', {'when': d, 'minutes': mins, 'after': lo24}),
+        ('When could I squeeze in {f} {d}?', {'when': d}), ('What\'s my next free slot {d}?', {'when': d}),
+        ('Do I have time for {f} {d}?', {'when': d}),
+    ])
+    if 'part' in a and d in ('today', 'tomorrow'):
+        d0 = {'today': 'this', 'tomorrow': 'tomorrow'}[d]
+    else:
+        d0 = on(d) if d not in ('today', 'tomorrow') else d
+    return cap(t.format(d=on(d), d0=d0, ln=ln, f=f, part=part, lo=lo, hi=hi)), {**a, 'want': 'free'}
 
 
 def gen_delete_event(r):
@@ -703,34 +767,78 @@ def gen_routine(r):
 
 # --- Alarms, timers, clocks ---
 
+# Alarm times as said, and as the alarm tool asks for them: the hour as said, the minutes past it,
+# and the half of the day only when the words give one. (said, hour, minute, ampm)
+ALARM_TIMES = [('7am', 7, None, 'am'), ('6:30', 6, 30, None), ('half past six', 6, 30, None),
+               ('quarter to eight', 7, 45, None), ('5:15 in the morning', 5, 15, 'am'), ('9 pm', 9, None, 'pm'),
+               ('ten past seven', 7, 10, None), ('6', 6, None, None), ('7:20', 7, 20, None),
+               ('quarter past five', 5, 15, None), ('8:45', 8, 45, None), ('6.30am', 6, 30, 'am'),
+               ('ten to seven', 6, 50, None), ('11pm', 11, None, 'pm'), ('5 am', 5, None, 'am'), ('7:05', 7, 5, None),
+               ('twenty past six', 6, 20, None), ('4:40 am', 4, 40, 'am'), ('quarter past nine', 9, 15, None),
+               ('2pm', 2, None, 'pm'), ('8 o\'clock', 8, None, None), ('5:50', 5, 50, None), ('14:20', 14, 20, None),
+               ('21:05', 21, 5, None), ('twenty to nine', 8, 40, None), ('five to six', 5, 55, None),
+               ('25 past 10', 10, 25, None), ('half past four in the afternoon', 4, 30, 'pm'),
+               ('8 in the evening', 8, None, 'pm'), ('quarter to seven tonight', 6, 45, 'pm'),
+               ('ten to eleven at night', 10, 50, 'pm'), ('3:10 pm', 3, 10, 'pm'), ('06:15', 6, 15, None),
+               ('23:40', 23, 40, None), ('quarter past six in the morning', 6, 15, 'am'), ('1:30 this afternoon', 1, 30, 'pm'),
+               ('five past eight', 8, 5, None), ('twenty-five to seven', 6, 35, None), ('9:55', 9, 55, None)]
+ALARM_SPANS = [('20 minutes', 20), ('an hour', 60), ('two hours', 120), ('45 minutes', 45), ('half an hour', 30),
+               ('ninety minutes', 90), ('three hours', 180), ('an hour and a half', 90), ('10 minutes', 10),
+               ('a quarter of an hour', 15), ('six hours', 360), ('35 minutes', 35)]
+
+
+def alarm_time(r, wake=False):
+    """A time as said and its arguments; a request to be woken means the morning unless it says otherwise."""
+    said, h, m, half = r.choice(ALARM_TIMES)
+    a = {'hour': h}
+    if m is not None:
+        a['minute'] = m
+    if half:
+        a['ampm'] = half
+    elif wake and h <= 12:
+        a['ampm'] = 'am'
+    return said, a
+
+
 def gen_alarm(r):
-    said, hhmm = r.choice(CLOCK)
-    k = r.randrange(4)
+    k = r.randrange(6)
     if k == 0:
-        lab = r.choice(['gym', 'meds', 'school run', 'flight', 'bins', 'pick up Wren'])
+        said, a = alarm_time(r)
+        lab = r.choice(['gym', 'meds', 'school run', 'flight', 'bins', 'pick up Wren', 'bread out of the oven', 'standup'])
         return r.choice(['Set an alarm for {t} called {l}', 'Alarm at {t} labelled {l}', 'Set a {t} alarm and name it {l}']
-                        ).format(t=said, l=lab), {'time': hhmm, 'label': lab, 'do': 'set'}
+                        ).format(t=said, l=lab), {**a, 'label': lab}
     if k == 1:
-        days = r.choice(['weekdays', 'every day', 'Mondays and Wednesdays', 'Saturdays', 'Tuesday and Thursday'])
-        return r.choice(['Set an alarm for {t} on {d}', 'Wake me at {t}, {d}', 'Alarm at {t}, repeat {d}']
-                        ).format(t=said, d=days).replace('on every day', 'every day'), {'time': hhmm, 'days': days, 'do': 'set'}
-    t = r.choice(['Wake me up at {t}', 'Set an alarm for {t}', 'Alarm at {t} please', 'I need to be up at {t}, set an alarm',
-                  'Get me up at {t} tomorrow', 'set alarm {t}', 'Wake me {t} tomorrow', 'I have to get up at {t}',
-                  'Set my alarm for {t} please', 'alarm for {t}', 'Could you wake me at {t}'])
-    return t.format(t=said), {'time': hhmm, 'do': 'set'}
+        said, a = alarm_time(r)
+        days = r.choice(['weekdays', 'every day', 'Mondays and Wednesdays', 'Saturdays', 'Tuesday and Thursday', 'weekends'])
+        return r.choice(['Set an alarm for {t} on {d}', 'Alarm at {t}, repeat {d}', 'I want an alarm at {t} {d}']
+                        ).format(t=said, d=days).replace('on every day', 'every day'), {**a, 'days': days}
+    if k == 2:
+        said, n = r.choice(ALARM_SPANS)
+        return r.choice(['Set an alarm for {s} from now', 'Alarm in {s}', 'Wake me in {s}', 'Ring an alarm {s} from now',
+                         'I\'m having a nap, alarm in {s}', 'Get me up in {s}']).format(s=said), {'in_minutes': n}
+    if k == 3:
+        said, a = alarm_time(r, wake=True)
+        return r.choice(['Wake me up at {t}', 'Get me up at {t} tomorrow', 'Wake me {t} tomorrow', 'Could you wake me at {t}',
+                         'I need waking at {t}', 'Wake me at {t}, I\'ve got an early start']).format(t=said), a
+    said, a = alarm_time(r)
+    t = r.choice(['Set an alarm for {t}', 'Alarm at {t} please', 'set alarm {t}', 'Set my alarm for {t} please', 'alarm for {t}',
+                  'Put an alarm on for {t}', 'I need an alarm at {t}', 'New alarm: {t}'])
+    return t.format(t=said), a
 
 
 def gen_alarm_other(r):
-    said, hhmm = r.choice(CLOCK)
+    said, at = alarm_time(r)
     t, a = pick(r, [
-        ('Turn off my alarm', {'do': 'cancel'}), ('Cancel the alarm for {t}', {'do': 'cancel', 'time': hhmm}),
+        ('Turn off my alarm', {'do': 'cancel'}), ('Cancel the alarm for {t}', {'do': 'cancel', **at}),
         ('Switch off all my alarms', {'do': 'cancel'}), ('Delete the alarm', {'do': 'cancel'}),
-        ('Get rid of tomorrow\'s alarm', {'do': 'cancel'}), ('Turn off the alarm I set for {t}', {'do': 'cancel', 'time': hhmm}),
+        ('Get rid of tomorrow\'s alarm', {'do': 'cancel'}), ('Turn off the alarm I set for {t}', {'do': 'cancel', **at}),
         ('Snooze', {'do': 'snooze'}), ('Snooze the alarm', {'do': 'snooze'}), ('Five more minutes, snooze it', {'do': 'snooze'}),
         ('hit snooze', {'do': 'snooze'}),
         ('When is my next alarm?', {'do': 'next'}), ('What time is my alarm set for tomorrow?', {'do': 'next'}),
         ('Have I got an alarm set?', {'do': 'next'}), ('When will my alarm go off?', {'do': 'next'}),
         ('Show me my alarms', {'do': 'show'}), ('Open my alarms', {'do': 'show'}), ('List all my alarms', {'do': 'show'}),
+        ('Move my alarm to {t}', {'do': 'set', **at}), ('Change the alarm to {t} instead', {'do': 'set', **at}),
+        ('Make my alarm {t}, not what it is now', {'do': 'set', **at}),
     ])
     return t.format(t=said), a
 
@@ -1434,6 +1542,13 @@ SET_ROWS = [
     (['Download the picture model'], {'setting': 'download_picture_model'}),
     (['Delete the picture model to free up space'], {'setting': 'delete_picture_model'}),
     (['Stop filming when the phone is locked'], {'do': 'off', 'setting': 'film_when_locked'}),
+    (['Announce who\'s calling', 'Say the caller\'s name out loud when my phone rings', 'Tell me who is ringing before I pick up',
+      'Read out who is calling me', 'When a call comes in, say who it is'], {'do': 'on', 'setting': 'say_who_is_calling'}),
+    (['Stop announcing who\'s calling', 'Don\'t say the caller\'s name any more'], {'do': 'off', 'setting': 'say_who_is_calling'}),
+    (['Do you announce callers at the moment?'], {'do': 'get', 'setting': 'say_who_is_calling'}),
+    (['Turn on work hours', 'Switch work hours on'], {'do': 'on', 'setting': 'work_hours'}),
+    (['My work hours start at {t}'], {'do': 'set', 'setting': 'work_hours_start', 'value': '{t}'}),
+    (['Work hours should finish at {t}'], {'do': 'set', 'setting': 'work_hours_end', 'value': '{t}'}),
 ]
 
 
@@ -1510,8 +1625,10 @@ def gen_feedback(r):
 
 
 def gen_missed(r):
-    app = r.choice(['Slack', 'WhatsApp', 'Teams', 'Instagram', 'the school app'])
+    app = r.choice(['Slack', 'WhatsApp', 'Teams', 'Instagram', 'the school app', 'Telegram', 'Outlook', 'Signal', 'Duolingo',
+                    'Strava', 'the banking app', 'LinkedIn', 'Messenger', 'Reddit', 'the news app'])
     n, m = r.choice(NAMES), r.choice([15, 20, 30, 45, 60, 90])
+    hs, hm = r.choice([('an hour', 60), ('two hours', 120), ('half an hour', 30), ('three hours', 180), ('an hour and a half', 90)])
     s, iso = r.choice(SINCE)
     x = r.choice(['my parcel', 'the dentist appointment', 'my flight', 'the refund', 'the school pickup'])
     t, a = pick(r, [
@@ -1524,8 +1641,17 @@ def gen_missed(r):
         ('Clear everything from {app}', {'do': 'clear', 'from': app}),
         ('Snooze my notifications for {m} minutes', {'do': 'snooze', 'minutes': m}),
         ('Snooze {app} notifications for {m} minutes', {'do': 'snooze', 'from': app, 'minutes': m}),
+        ('Mute {app} for {m} minutes', {'do': 'snooze', 'from': app, 'minutes': m}),
+        ('Quiet {app}\'s notifications for the next {m} minutes', {'do': 'snooze', 'from': app, 'minutes': m}),
+        ('Pause the pings from {app} for {m} minutes', {'do': 'snooze', 'from': app, 'minutes': m}),
+        ('No {app} alerts for {m} minutes please', {'do': 'snooze', 'from': app, 'minutes': m}),
+        ('Hold {app} notifications for {hs}', {'do': 'snooze', 'from': app, 'minutes': hm}),
+        ('Silence {app} for {hs}, leave the rest alone', {'do': 'snooze', 'from': app, 'minutes': hm}),
+        ('Snooze everything for {hs}', {'do': 'snooze', 'minutes': hm}),
+        ('Clear the {app} notifications', {'do': 'clear', 'from': app}),
+        ('What did I miss on {app}?', {'do': 'summary', 'from': app}),
     ])
-    return t.format(app=app, n=n, s=s, x=x, m=m), a
+    return t.format(app=app, n=n, s=s, x=x, m=m, hs=hs), a
 
 
 def gen_activity(r):
@@ -1861,10 +1987,69 @@ def gen_mailbox(r):
     return t.format(n=n, s=s, ab=ab, k=k, b=body, sj=subj), a
 
 
+PLACE_KINDS = [('pharmacy', 'pharmacy'), ('chemist', 'pharmacy'), ('supermarket', 'supermarket'), ('bakery', 'bakery'),
+               ('butcher', 'butcher'), ('café', 'cafe'), ('coffee shop', 'cafe'), ('cash machine', 'atm'), ('ATM', 'atm'),
+               ('petrol station', 'fuel'), ('post office', 'post_office'), ('bank', 'bank'), ('library', 'library'),
+               ('museum', 'museum'), ('art gallery', 'gallery'), ('cinema', 'cinema'), ('playground', 'playground'),
+               ('gym', 'gym'), ('swimming pool', 'swimming_pool'), ('vet', 'vet'), ('dentist', 'dentist'),
+               ('hairdresser', 'hairdresser'), ('hardware shop', 'hardware'), ('bookshop', 'books'), ('florist', 'florist'),
+               ('launderette', 'laundry'), ('bike shop', 'bicycle'), ('public toilet', 'toilets'), ('car park', 'parking'),
+               ('EV charger', 'ev_charging'), ('off-licence', 'alcohol'), ('police station', 'police'), ('garage', 'car_repair'),
+               ('ice cream place', 'ice_cream'), ('corner shop', 'convenience'), ('park', 'park'), ('theatre', 'theatre')]
+PLACE_NAMES = [('Hobson Hardware', 'hardware'), ('the Riverside Museum', 'museum'), ('Fenwick Books', 'books'),
+               ('the Lantern Cinema', 'cinema'), ('Marsh Lane Pharmacy', 'pharmacy'), ('the Kiln Gallery', 'gallery'),
+               ('Brindle Bakery', 'bakery'), ('the Tannery Pool', 'swimming_pool'), ('Castlegate Library', 'library'),
+               ('Otterburn Vets', 'vet')]
+# Opening hours asked for a day and time, from render.ts's clock (Wed 18 Nov 2026): (said, when).
+PLACE_WHEN = [('at 5pm today', '2026-11-18T17:00'), ('tomorrow at 9am', '2026-11-19T09:00'), ('on Sunday at 3pm', '2026-11-22T15:00'),
+              ('on Saturday at 8 in the morning', '2026-11-21T08:00'), ('at 10 tonight', '2026-11-18T22:00'),
+              ('on Friday at noon', '2026-11-20T12:00'), ('on Monday at 7pm', '2026-11-23T19:00')]
+
+
+def gen_places(r):
+    """A place near me or in a town, and its hours: not directions, not a booking, not my calendar."""
+    said, kind = r.choice(PLACE_KINDS)
+    town = r.choice(TOWNS)
+    nm, nk = r.choice(PLACE_NAMES)
+    w, iso = r.choice(PLACE_WHEN)
+    bare = nm[4:] if nm.startswith('the ') else nm
+    an = 'an' if said[0].lower() in 'aeiou' else 'a'
+    t, a = pick(r, [
+        ('Is there {an} {k} near me?', {'kind': kind}), ('Where\'s the nearest {k}?', {'kind': kind}),
+        ('Find {an} {k} nearby', {'kind': kind}), ('Any {k} around here?', {'kind': kind}),
+        ('Is there {an} {k} open near here {w}?', {'kind': kind, 'when': iso}),
+        ('Which {k} is closest to me?', {'kind': kind}), ('I need {an} {k}, what\'s close?', {'kind': kind}),
+        ('Is there {an} {k} in {town}?', {'kind': kind, 'near': town}), ('Find me {an} {k} in {town}', {'kind': kind, 'near': town}),
+        ('Is there {an} {k} in {town} that\'s open {w}?', {'kind': kind, 'near': town, 'when': iso}),
+        ('What are the opening hours of {nm}?', {'kind': nk, 'name': bare}), ('When does {nm} shut?', {'kind': nk, 'name': bare}),
+        ('Is {nm} open {w}?', {'kind': nk, 'name': bare, 'when': iso}), ('What time does {nm} open?', {'kind': nk, 'name': bare}),
+        ('Is {nm} in {town} open {w}?', {'kind': nk, 'name': bare, 'near': town, 'when': iso}),
+        ('How late is {nm} open?', {'kind': nk, 'name': bare}),
+    ])
+    return t.format(an=an, k=said, town=town, nm=nm, w=w), a
+
+
+def gen_reading(r):
+    """Words about the text being read aloud (the sorter offers this only while one is read)."""
+    return pick(r, [
+        ('Pause there', {'do': 'pause'}), ('Hold on a second', {'do': 'pause'}), ('Pause the reading', {'do': 'pause'}),
+        ('Wait, stop for a moment', {'do': 'pause'}),
+        ('Carry on', {'do': 'resume'}), ('Go on', {'do': 'resume'}), ('Keep reading', {'do': 'resume'}), ('Continue', {'do': 'resume'}),
+        ('OK, go on from where you were', {'do': 'resume'}),
+        ('Next part', {'do': 'next'}), ('Skip to the next section', {'do': 'next'}), ('Skip this bit', {'do': 'next'}),
+        ('Move on to the next one', {'do': 'next'}),
+        ('Go back a section', {'do': 'back'}), ('Previous part please', {'do': 'back'}), ('Back to the bit before', {'do': 'back'}),
+        ('Read that part again', {'do': 'again'}), ('Say that bit once more', {'do': 'again'}), ('Again please', {'do': 'again'}),
+        ('I missed that, same part again', {'do': 'again'}),
+        ('Stop reading', {'do': 'stop'}), ('That\'s enough, stop', {'do': 'stop'}), ('You can stop now', {'do': 'stop'}),
+        ('Stop, I\'ve heard enough', {'do': 'stop'}),
+    ])
+
+
 GENS = {
     'alarm': [gen_alarm, gen_alarm_other], 'timer': [gen_timer], 'reminder': [gen_reminder],
     'message': [gen_message], 'email': [gen_email], 'call': [gen_call], 'navigate': [gen_navigate, gen_navigate_home],
-    'event': [gen_event], 'calendar': [gen_calendar], 'play': [gen_play], 'media': [gen_media],
+    'event': [gen_event], 'calendar': [gen_calendar, gen_calendar_free], 'play': [gen_play], 'media': [gen_media],
     'phone_setting': [gen_phone_setting], 'convert': [gen_convert], 'calculate': [gen_calculate],
     'time_in': [gen_time_in], 'translate': [gen_translate], 'remember': [gen_remember],
     'weather': [gen_weather], 'contact_number': [gen_contact], 'open_app': [gen_open_app],
@@ -1882,7 +2067,7 @@ GENS = {
     'speech_speed': [gen_speech_speed], 'listening': [gen_listening], 'camera': [gen_camera],
     'camera_setting': [gen_camera_setting], 'app_setting': [gen_app_setting], 'missed': [gen_missed],
     'feedback': [gen_feedback], 'date': [gen_date], 'run_js': [gen_run_js], 'holidays': [gen_holidays],
-    'trending': [gen_trending],
+    'trending': [gen_trending], 'places': [gen_places], 'reading': [gen_reading],
     'alerts': [gen_alerts], 'interpreter': [gen_interpreter], 'repeat': [gen_repeat],
     'play_recording': [gen_play_recording], 'help': [gen_help], 'new_chat': [gen_new_chat], 'scan': [gen_scan],
     'list_watches': [gen_list_watches], 'add_contact': [gen_add_contact], 'change_contact': [gen_change_contact],
@@ -2016,11 +2201,6 @@ def l_scores(r):
                      'Where are {t} in the league table now?', 'When is {t}\'s next fixture?', 'Did {t} manage a draw on Saturday?']).format(t=tm)
 
 
-def l_hours(r):
-    return r.choice(['What time does {s} in {p} close today?', 'Is {s} open on Sunday?', 'Opening hours for {s} in {p}?',
-                     'Is {s} open late tonight?']).format(s=r.choice(SHOPS), p=r.choice(TOWNS))
-
-
 def l_recent(r):
     return r.choice(['Who won the {p} marathon on Sunday?', 'Who leads the government in {c} at the moment?',
                      'What did the {p} council decide about the bypass?', 'Is the ring road in {p} still closed?',
@@ -2106,7 +2286,7 @@ def multi(r):
     m = r.choice([5, 10, 15, 20, 25])
     shop, lang = r.choice(SHOPS), r.choice(LANGS)
     rows = [
-        ('Look up when {shop} closes and text it to {n}', 'lookup, message'),
+        ('Check when {shop} closes and text it to {n}', 'places, message'),
         ('Find out the price of a litre of petrol and message {n} with it', 'lookup, message'),
         ('Check the weather in {p} {d} and send it to {n}', 'weather, message'),
         ('What\'s the forecast {d}? Then WhatsApp it to {n}', 'weather, message'),
@@ -2127,7 +2307,7 @@ def multi(r):
         ('Pause the music and open Maps', 'media, open_app'),
         ('Translate "see you soon" into {lang} and send it to {n}', 'translate, message'),
         ('Flashlight on, a {m} minute countdown, then ring {n}', 'phone_setting, timer, call'),
-        ('Look up the opening times for {shop} and add a reminder to go {d}', 'lookup, reminder'),
+        ('Get the opening times for {shop} and add a reminder to go {d}', 'places, reminder'),
         ('Find out who won the {p} marathon and tell {n}', 'lookup, message'),
         ('Snap a picture of this and WhatsApp it over to {n}', 'camera, message'),
         ('What time is it in {p}? Then call {n}', 'time_in, call'),
@@ -2137,15 +2317,164 @@ def multi(r):
         ('Check my battery and turn on battery saver', 'phone_info, phone_setting'),
         ('Get the latest {t} news and save it as a PDF', 'news, save_as'),
     ]
-    t, label = r.choice(rows)
-    return t.format(n=n, p=p, s=s, d=on(d), m=m, shop=shop, lang=lang, f=r.choice(FILE_THINGS), pl=r.choice(PLACES),
-                    t=r.choice(['tech', 'science', 'business'])), label
+    t, label = r.choice(rows + MULTI_MORE)
+    n2 = r.choice([x for x in NAMES if x != n])
+    return t.format(n=n, n2=n2, p=p, s=s, d=on(d), m=m, shop=shop, lang=lang, f=r.choice(FILE_THINGS), pl=r.choice(PLACES),
+                    t=r.choice(['tech', 'science', 'business']), c=r.choice(COUNTRIES), w=r.choice(THINGS), a=r.choice(APPS),
+                    ph=r.choice(PHONES), k=r.choice(PLACE_KINDS)[0], nw=r.choice(NEWSY)), label
+
+
+# More requests that ask several things: two and three steps, a question with an action, a later step
+# that means the first one's result ("it", "that", "them"), and the same in Spanish, German, Japanese
+# and French; then requests with "and" in them that are still one thing (one word).
+MULTI_MORE = [
+    ('Put {n} in my contacts with {ph} and then ring them', 'add_contact, call'),
+    ('Take a photo and save it to my notes', 'camera, note'),
+    ('Set a timer for {m} minutes and tell me the weather', 'timer, weather'),
+    ('Mute my phone and start a {m} minute timer', 'phone_setting, timer'),
+    ('Open {a} and turn the brightness up', 'open_app, phone_setting'),
+    ('What\'s the weather {d} and what\'s in my calendar then?', 'weather, calendar'),
+    ('Call {n} and afterwards remind me to {w} tonight', 'call, reminder'),
+    ('Add a dentist appointment on Friday at 3 and text {n} about it', 'event, message'),
+    ('Check when sunset is and set an alarm for then', 'sun_moon, alarm'),
+    ('How many steps have I done today? Text {n} the number', 'health, message'),
+    ('Where am I? Send that to {n}', 'location, message'),
+    ('Play {s} and set the volume to half', 'play, phone_setting'),
+    ('Stop the music and set an alarm for 7', 'media, alarm'),
+    ('Email {n} the minutes and put a reminder in for Monday to chase them', 'email, reminder'),
+    ('Find {k} near me and start directions there', 'places, navigate'),
+    ('When am I free tomorrow? Then message {n} with the times', 'calendar, message'),
+    ('Note down that the boiler was serviced and remind me next year to book it again', 'note, reminder'),
+    ('Check the forecast {d} and put it in a note', 'weather, note'),
+    ('Look up the {p} rail strike dates and email them to {n}', 'lookup, email'),
+    ('What\'s my battery level? Text that to {n}', 'phone_info, message'),
+    ('See if {shop} is open and if so start directions', 'places, navigate'),
+    ('Remember that the spare key is with {n} and text {n2} to say so', 'remember, message'),
+    ('Ring {n}, and when I\'m done remind me to {w}', 'call, reminder'),
+    ('Clear my notifications and switch on do not disturb', 'missed, phone_setting'),
+    ('Scan this QR code and open {a}', 'scan, open_app'),
+    ('Work out 240 divided by 16 and convert that many miles to kilometres', 'calculate, convert'),
+    ('What\'s the date two weeks from today? Put a reminder on that day to {w}', 'date, reminder'),
+    # A question and an action.
+    ('What\'s the capital of {c}? Also set a {m} minute timer', 'answer, timer'),
+    ('Tell me a joke and then turn the torch off', 'answer, phone_setting'),
+    ('How do you spell necessary, and can you text {n} that I\'m on my way', 'answer, message'),
+    ('Who won the {p} derby last night, and remind me to {w}', 'lookup, reminder'),
+    ('Explain what a tariff is and then play {s}', 'answer, play'),
+    ('What\'s 15% of 240 and what\'s the time in {p}?', 'calculate, time_in'),
+    ('Any news on {nw}, and what\'s the weather like {d}?', 'news, weather'),
+    ('Why is the sky blue? And set an alarm for 6:45', 'answer, alarm'),
+    ('Give me a tip for sleeping better and turn on do not disturb', 'answer, phone_setting'),
+    ('Is a tomato a fruit? Oh, and add tomatoes to my to-do list', 'answer, todo_list'),
+    # Three things.
+    ('Turn on do not disturb, set an alarm for 6:30 and play {s}', 'phone_setting, alarm, play'),
+    ('Text {n} I\'m leaving, start directions to {pl} and play {s}', 'message, navigate, play'),
+    ('Set a {m} minute timer, add eggs to my to-do list and call {n}', 'timer, todo_list, call'),
+    ('Check the weather {d}, put a picnic in the calendar for then and message {n}', 'weather, event, message'),
+    ('Pause the music, turn the volume down and open {a}', 'media, phone_setting, open_app'),
+    ('Check when {shop} opens, remind me to go and text {n} the time', 'places, reminder, message'),
+    ('Take a photo, send it to {n} and then switch the camera off', 'camera, message, camera'),
+    ('Wifi off, bluetooth on, and start a {m} minute timer', 'phone_setting, phone_setting, timer'),
+    ('Call {n}, then text {n2} that I rang, and set an alarm for 7', 'call, message, alarm'),
+    # Spanish.
+    ('Pon una alarma a las 7 y mándale un mensaje a {n}', 'alarm, message'),
+    ('Sube el volumen y pon algo de jazz', 'phone_setting, play'),
+    ('Dime qué tiempo hará mañana y recuérdame llevar el paraguas', 'weather, reminder'),
+    ('Llama a {n} y luego abre Maps', 'call, open_app'),
+    ('Activa el modo no molestar y pon un temporizador de {m} minutos', 'phone_setting, timer'),
+    ('¿Cuál es la capital de {c}? Y pon un temporizador de {m} minutos', 'answer, timer'),
+    ('Busca la foto del recibo y envíasela a {n}', 'find_on_phone, message'),
+    ('Para la música, apaga el wifi y llama a {n}', 'media, phone_setting, call'),
+    # German.
+    ('Stell einen Wecker auf 6 Uhr und schreib {n}, dass ich früher komme', 'alarm, message'),
+    ('Mach die Taschenlampe an und ruf {n} an', 'phone_setting, call'),
+    ('Wie wird das Wetter morgen? Und erinnere mich an den Regenschirm', 'weather, reminder'),
+    ('Starte einen Timer für {m} Minuten und spiel etwas Jazz', 'timer, play'),
+    ('Pausiere die Musik und öffne Maps', 'media, open_app'),
+    ('Schalte das WLAN aus und stell den Wecker auf Viertel nach sechs', 'phone_setting, alarm'),
+    ('Was ist die Hauptstadt von {c}? Und ruf danach {n} an', 'answer, call'),
+    # Japanese.
+    ('{m}分のタイマーをセットして、{n}に電話して', 'timer, call'),
+    ('懐中電灯をつけて、7時にアラームをセットして', 'phone_setting, alarm'),
+    ('明日の天気を調べて、{n}にメッセージで送って', 'weather, message'),
+    ('音楽を止めて、マップを開いて', 'media, open_app'),
+    ('音量を上げて、ジャズをかけて', 'phone_setting, play'),
+    ('写真を撮って、{n}に送って', 'camera, message'),
+    # French.
+    ('Mets un minuteur de {m} minutes et appelle {n}', 'timer, call'),
+    ('Allume la lampe torche et mets une alarme à 7 heures', 'phone_setting, alarm'),
+    ('Quel temps fera-t-il demain ? Et rappelle-moi de prendre un parapluie', 'weather, reminder'),
+    # One thing, though it says "and" (or lists two things for one tool): one word.
+    ('Text {n} that {n2} and I are running late', 'message'),
+    ('Remind me to buy bread and milk', 'reminder'),
+    ('Add eggs and flour to my to-do list', 'todo_list'),
+    ('Play some rock and roll', 'play'),
+    ('Email {n} and {n2} the agenda for Thursday', 'email'),
+    ('Turn the wifi and bluetooth off', 'phone_setting'),
+    ('Put lunch with {n} and {n2} in my calendar for Friday at 1', 'event'),
+    ('Tell {n} I\'ll pick up the kids and the shopping', 'message'),
+    ('Make a note: paint, brushes and masking tape', 'note'),
+    ('Take me to the corner of Mill Lane and Harbour Street', 'navigate'),
+    ('Convert 3 feet and 4 inches to centimetres', 'convert'),
+    ('Recuérdame comprar pan y leche', 'reminder'),
+    ('Schreib {n}, dass {n2} und ich später kommen', 'message'),
+    ('パンと牛乳を買うことをリマインドして', 'reminder'),
+    ('Rappelle-moi d\'acheter du pain et du lait', 'reminder'),
+    ('Explain the difference between weather and climate', 'answer'),
+    ('What are the pros and cons of a heat pump?', 'answer'),
+]
+
+
+# Talk about a thing a tool does, with nothing to do now: advice, opinions, how-tos. The sorter's
+# word is answer ("Talking about a thing is answer").
+ADVICE_TOPICS = [
+    'Should I set two alarms or just trust myself to wake up?', 'Is it better to text or call someone after an interview?',
+    'How early should I set my alarm before a morning flight?', 'Is it rude to email my boss at the weekend?',
+    'How long should a timer be for soft-boiled eggs?', 'Do I need a reminder app or is a paper diary enough?',
+    'Would you turn notifications off at night if you were me?', 'What makes a good voicemail message?',
+    'Is it bad for the battery to leave the torch on?', 'How do people keep a tidy calendar?',
+    'What should I say in a message to my landlord about the damp?', 'Are alarms or sunrise lamps better for waking up?',
+    'How often should I back up my photos?', 'Is it worth keeping a to-do list or does it just add stress?',
+    'What\'s a polite way to cancel a meeting?', 'How loud should music be when I\'m working?',
+    'Do timers actually help with revision?', 'Is airplane mode any use for saving battery?',
+    'What do you think of sending voice notes instead of texts?', 'When is the best time of day to send an important email?',
+    'How do I stop checking my notifications so much?', 'Is it safer to navigate by phone or learn the route first?',
+    'Should I keep my contacts in one app or several?', 'How many reminders is too many?',
+    'Is dark mode really better for your eyes?', 'What\'s the etiquette for calling someone back late at night?',
+]
+
+
+def a_tool_talk(r):
+    return r.choice(ADVICE_TOPICS)
+
+
+# Requests that come with a state of the app (render.ts writes it into the request line): a photo
+# or a file sent with a question about it is answered. (request, sorter word, state)
+PHOTO_QS = ['What is this?', 'What does this say?', 'Describe this picture', 'What kind of plant is this?', 'Is this safe to eat?',
+            'How many people are in this photo?', 'What breed is this dog?', 'Can you read the label for me?',
+            'What\'s wrong with this rash?', 'What colour would you call this?', 'Explain this chart', 'What does the sign mean?',
+            'Which of these two would you pick?', 'Is this bill correct?', 'What is the total here?', 'Where might this be?',
+            'What\'s the model of this car?', 'Summarise what\'s written here', 'Does this look cooked through?',
+            'Who painted this, do you think?', 'What does the error on this screen mean?', 'Is this mushroom poisonous?',
+            'What time does it say on the ticket?', 'Translate what it says', 'What are the ingredients listed?']
+FILE_QS = ['Summarise this', 'What does it say about the notice period?', 'Who signed it?', 'What is the total amount due?',
+           'When is the deadline mentioned in here?', 'Give me the three main points', 'Is there anything about pets in this?',
+           'What are the dates in this document?', 'Explain the second section in simple words', 'What\'s the conclusion?',
+           'How much is the deposit according to this?', 'List the people it mentions', 'Does it say who pays for repairs?',
+           'What is this file about?', 'Pull out the key figures', 'Which clause covers cancellation?',
+           'What should I do next according to this letter?', 'Is the tone of this friendly or formal?']
+
+
+def ctx_rows(r):
+    if r.random() < 0.55:
+        return r.choice(PHOTO_QS), 'answer', {'photo': True}
+    return r.choice(FILE_QS), 'answer', {'file': True}
 
 
 # Sorter words and their generators; the number is the target in units of --per-template.
 ROUTES = {
-    'answer': ([a_write, a_rewrite, a_explain, a_advice, a_plan, a_maths, a_tool_q, a_facts, a_chat], 8),
-    'lookup': ([l_prices, l_scores, l_hours, l_recent, l_term], 4),
+    'answer': ([a_write, a_rewrite, a_explain, a_advice, a_plan, a_maths, a_tool_q, a_facts, a_chat, a_tool_talk], 8),
+    'lookup': ([l_prices, l_scores, l_recent, l_term], 4),
     'news': ([n_news], 2),
     'memory': ([m_memory], 4),
     'product': ([p_product], 1.5),
@@ -2266,6 +2595,12 @@ def restyle(r, q, args, spec):
     return q, args
 
 
+def not_english(q):
+    """Written in another language: a letter outside ASCII, or one of the few words these templates open with."""
+    return bool(re.search(r'[^\x00-\x7f]', q.replace('\u2019', "'"))) or \
+        bool(re.match(r'(Pon|Sube|Dime|Llama|Activa|Busca|Para|Stell|Mach|Wie|Starte|Pausiere|Schalte|Was|Schreib|Mets|Allume|Quel|Rappelle)\b', q))
+
+
 def norm(q):
     return ' '.join(re.findall(r"[a-z0-9']+|[^\x00-\x7f]+", q.lower()))
 
@@ -2282,7 +2617,7 @@ def main():
     rows, seen, skipped, styled = [], {}, {}, {}
     clashes = 0
 
-    def add(q, label, tool, args, kind, base=None):
+    def add(q, label, tool, args, kind, base=None, ctx=None):
         """One row per request: the same words twice (in any case or punctuation) are kept once, and a
         sentence at most three times with a different filler or tail, so a tool with few templates
         is not padded out with near copies."""
@@ -2296,7 +2631,8 @@ def main():
             return False
         styled[b] = styled.get(b, 0) + 1
         seen[key] = (label, tool)
-        rows.append({'id': f'syn-{len(rows):05d}', 'q': q, 'label': label, 'tool': tool, 'args': args, 'kind': kind})
+        rows.append({'id': f'syn-{len(rows):05d}', 'q': q, 'label': label, 'tool': tool, 'args': args, 'kind': kind,
+                     **({'ctx': ctx} if ctx else {})})
         return True
 
     def fill_rows(name, gens):
@@ -2334,14 +2670,20 @@ def main():
             q = (q0.lower().rstrip('.') if r.random() < 0.3 else q0) if word == 'support' else restyle(r, q0, None, None)[0]
             got += add(q, word, None, None, 'route', q0)
     # Several things at once: every word must be one the sorter offers.
-    got, target = 0, 5 * o.per_template
+    got, target = 0, 9 * o.per_template
     for _ in range(target * 25):
         if got >= target:
             break
         q, label = multi(r)
         if all(w in tools or w in ('answer', 'memory', 'lookup', 'news', 'product') for w in label.split(', ')):
-            q0, (q, _) = q, restyle(r, q, None, None)
+            # The English fillers and tails go on English requests only.
+            q0, (q, _) = q, (q, None) if not_english(q) else restyle(r, q, None, None)
             got += add(q, label, None, None, 'route', q0)
+    # A photo or a file sent with a question about it: the state goes with the row.
+    for _ in range(o.per_template * 3):
+        q, label, ctx = ctx_rows(r)
+        q0, (q, _) = q, restyle(r, q, None, None)
+        add(q, label, None, None, 'route', q0, ctx)
     for tool, t in NONE_ROWS:
         if tool in tools:
             for _ in range(4):

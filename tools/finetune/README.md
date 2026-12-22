@@ -49,6 +49,41 @@ python3 tools/finetune/eval_merged.py $O/eval.json system.txt --litertlm model.l
 
 Training needs the packages in `requirements-train.txt`, on the training machine only.
 
+## Replay rows: keeping the passes that are not tuned
+
+A run on sorter and argument rows alone made those passes better and every other pass worse
+(22 Dec 2026: the split of a request that asks several things, a plan read from a list, the
+premise check, requests that come with a photo). So a run also trains on **replay rows**: the
+app's own code is run on made-up requests in the states the app meets them, and each pass's
+prompt is kept with the stock model's own reply as the target.
+
+```bash
+# After steps 1 to 5. Scenarios (made up; the guard reads every sentence a scenario carries):
+python3 -I tools/finetune/scenarios.py $O/schemas.json $O/scen.jsonl
+python3 -I tools/finetune/leak_guard.py . $O/scen.jsonl $O/replay-in.jsonl --eval $O/eval.json
+# The app's passes under jest, answered by the stock model, until nothing is pending
+# (the benches' own loop: bench/llm/replay.ts and ask.py; about 20 rounds, an hour on 4 CPUs)
+mkdir -p $O/rp
+while :; do
+  BENCH_DIR=$O/rp FT_OUT=$O npx jest --ci --silent --testMatch '<rootDir>/tools/finetune/replay.ts'
+  [ "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["items"]))' $O/rp/pending.json)" = 0 ] && break
+  python3 -I bench/llm/ask.py STOCK.litertlm $O/rp
+done
+python3 -I tools/finetune/replay_rows.py $O/replay-in.jsonl $O/rp $O/replay.jsonl
+# Fewer sorter rows (each reads the whole kept prompt): the sorter's words, and 18 per tool
+python3 -I tools/finetune/select_rows.py $O/schemas.json $O/app-sorter.jsonl $O/sorter-sel.jsonl
+```
+
+`replay_rows.py` puts the right reply in place of the stock one where the scenario knows it by
+construction (the sorter's words for a request that asks several things, a tool's arguments),
+and drops what stock went on to ask after a wrong reply.
+
+A sorter row for a tool that the app offers only in a state (`draft`, `reading`, `edit_photo`,
+`lens_search`, `receipt_rows`, `mailbox`, `name_voice`; `smart_home` with Smart home on) is
+rendered in that state, with the tool's line read with the request as the app writes it
+(`render.ts` `sortAsk`). The first GPU run had such rows with no state, which taught the sorter
+words its prompt does not offer.
+
 ## What is in `data/`
 
 The rows from this folder's first run (21 Dec 2026): `synth.jsonl` (693 template rows over 25

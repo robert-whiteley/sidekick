@@ -19,7 +19,7 @@ import { readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 
 import { CARE_KINDS } from '@/engine/care-logic';
-import { DECIDE_TOOLS, decidePrompt, sorterSystem } from '@/engine/decide-logic';
+import { DECIDE_TOOLS, decidePrompt, sorterSystem, TURN_TOOLS } from '@/engine/decide-logic';
 import { fillAsk, toolByName, validateCall } from '@/engine/tools-logic';
 
 const OUT = process.env.FT_OUT ?? 'ft-out';
@@ -33,7 +33,53 @@ type Row = {
   tool: string | null;
   args: Record<string, unknown> | null;
   kind: 'route' | 'fill' | 'none' | 'can';
+  /** The state of the app the request comes in (synth.py: a photo or a file sent with it). */
+  ctx?: Ctx;
 };
+type Ctx = {
+  photo?: boolean;
+  file?: boolean;
+  draft?: boolean;
+  reading?: boolean;
+  mail?: boolean;
+  voices?: boolean;
+  smartHome?: boolean;
+};
+
+/**
+ * The state a tool is offered in. The sorter's kept prompt has no line for these tools: the app
+ * reads their lines with the request, and only in that state (decide.ts; smart_home is in the
+ * kept prompt only with Smart home switched on). A row that names one without its state would
+ * teach the sorter a word its prompt does not offer.
+ */
+const STATE_OF: Record<string, Ctx> = {
+  draft: { draft: true },
+  edit_photo: { photo: true },
+  lens_search: { photo: true },
+  receipt_rows: { photo: true },
+  mailbox: { mail: true },
+  reading: { reading: true },
+  name_voice: { voices: true },
+  smart_home: { smartHome: true },
+};
+const OFFERED: Record<string, keyof Ctx> = {
+  draft: 'draft',
+  edit_photo: 'photo',
+  lens_search: 'photo',
+  receipt_rows: 'photo',
+  mailbox: 'mail',
+  reading: 'reading',
+  name_voice: 'voices',
+};
+
+/** The sorter's system prompt and request line for a request in a state, as decide.ts builds them. */
+export function sortAsk(q: string, ctx: Ctx = {}): { system: string; prompt: string } {
+  const extra = DECIDE_TOOLS.filter((t) => TURN_TOOLS.has(t.name) && ctx[OFFERED[t.name]]);
+  return {
+    system: sorterSystem(!!ctx.smartHome),
+    prompt: decidePrompt(q, undefined, !!ctx.photo, !!ctx.file, false, extra),
+  };
+}
 type Example = { id: string; system: string; prompt: string; target: string };
 
 /** The one-pass system prompt: the sorter's words, then each tool with its argument names. */
@@ -60,12 +106,9 @@ test('render training rows', () => {
   const msys = mergedSystem();
   for (const r of rows) {
     if (r.label) {
-      sorter.push({
-        id: r.id,
-        system: sys,
-        prompt: decidePrompt(r.q),
-        target: r.label.replace(/^do:/, ''),
-      });
+      const word = r.label.replace(/^do:/, '');
+      const ask = sortAsk(r.q, { ...STATE_OF[word], ...r.ctx });
+      sorter.push({ id: r.id, ...ask, target: word });
     }
     if (r.tool && r.args) {
       const spec = toolByName(r.tool);
