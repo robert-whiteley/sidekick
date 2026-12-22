@@ -87,6 +87,7 @@ import { type Fetch, type PrivateInit, privateFetch, readCapped } from './net';
 import { politeFetch, wikimedia } from './rate-limit';
 import {
   fdaRelevant,
+  missingIsAnswer,
   parseReference,
   referenceAsk,
   type ReferenceLabel,
@@ -168,7 +169,7 @@ async function fetchJsonNow(url: string, timeoutMs: number, doFetch?: Fetch): Pr
       { deadline: Date.now() + timeoutMs - REQUEST_ROOM_MS },
     );
     if (!res) return null; // over the Wikimedia budget for now: no result, nothing sent
-    if (!res.ok) return null;
+    if (!res.ok && !(res.status === 404 && missingIsAnswer(url))) return null;
     return await res.json();
   } catch {
     return null;
@@ -341,7 +342,8 @@ export async function searchWeb(
           .then((replies) => parseReference(ref, replies))
           .catch(() => [] as WebSource[])
       : ([] as WebSource[]),
-    general
+    // A product code is in no article: its record is the answer, or that there is none.
+    general && ref?.kind !== 'barcode'
       ? ownLang
         ? Promise.all([wikiIn(lang), wikiIn(ownLang)]).then(([en, own]) =>
             interleave([en, own], WIKI_CANDIDATES),

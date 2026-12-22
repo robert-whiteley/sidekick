@@ -15,6 +15,7 @@ import {
   setTasksOn,
   startNewChat,
 } from '@/engine/assistant';
+import { setTasksStore } from '@/engine/tasks-store';
 
 const mockAskLlm = jest.fn(
   async (_prompt: string, _image: string | null, onText: (t: string) => void, _o?: unknown) => {
@@ -88,6 +89,8 @@ jest.mock('@/engine/llm', () => ({
 }));
 jest.mock('@/engine/location', () => ({ answerLocation: (...a: unknown[]) => mockLocation(...a) }));
 let mockSearchOn = false;
+let mockArgs: Record<string, unknown> = {};
+const mockFill = jest.fn();
 jest.mock('@/engine/phone-search', () => ({
   findOnPhone: jest.fn(async () => ({
     text: 'Phone search is off. Choose which photos and folders I may search, then ask again.',
@@ -122,7 +125,11 @@ jest.mock('@/engine/speech-clip', () => ({
   usedSpeechClip: async () => null,
 }));
 jest.mock('@/engine/tools', () => ({
-  fillTool: async (_q: string, tool: string) => ({ offered: [tool], tool, args: {}, ms: 0 }),
+  fillTool: async (_q: string, tool: string, ctx: unknown) => {
+    mockFill(ctx);
+    return { offered: [tool], tool, args: mockArgs, ms: 0 };
+  },
+  isContact: async (n: string) => n === 'Noor Haddad',
   resolveTimeWithModel: async () => null,
   runTool: (...a: unknown[]) => mockRunTool(...a),
 }));
@@ -214,6 +221,7 @@ beforeEach(() => {
   startNewChat(0);
   mockSaveChat.mockClear();
   mockPlan = null;
+  mockArgs = {};
   setTasksOn(false);
   mockSplit.mockImplementation(async (q: string) => ({ parts: [q], ms: 0, reply: '1' }));
 });
@@ -416,5 +424,44 @@ describe('the lists the next request reads', () => {
     expect(pickFacts(facts, 'is that gibson guitar from the shop the guitar', 2)).toContain(
       facts[0],
     );
+  });
+});
+
+// Phone run 1222 (Pixel 5, 22 Dec, F2, F2b, F3).
+describe('a request for one thing', () => {
+  it('runs in the chat, however slow this phone measured its tool', async () => {
+    setTasksOn(true);
+    const slow = [40_000, 42_000, 44_000];
+    for (const v of ['v1', 'v2'])
+      mockKv[`task-timings.${v}`] = JSON.stringify({ contact_number: slow, missed: slow });
+    setTasksStore(null);
+    for (const tool of ['contact_number', 'missed']) {
+      sorted({ kind: 'do', tool });
+      mockRunTool.mockResolvedValue({ kind: 'reply', text: 'Done here.' });
+      const r = await answer('one thing', null, () => {});
+      expect(r.task).toBeUndefined();
+      expect(r.text).toBe('Done here.');
+    }
+  });
+
+  it('that a task runs: who it is about is known to the next request while its card waits', async () => {
+    mockArgs = { name: 'Noor Haddad' };
+    // The card is never tapped.
+    mockRunTool.mockReturnValue(new Promise(() => {}));
+    sorted({ kind: 'do', tool: 'contact_number' });
+    void answer('Number of Noor Haddad', null, () => {}, {
+      part: {},
+      agentStep: { tool: 'contact_number', items: [] },
+    });
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    mockArgs = { to: 'Noor Haddad', text: 'on my way' };
+    mockRunTool.mockResolvedValue({ kind: 'reply', text: 'Draft' });
+    sorted({ kind: 'do', tool: 'message' });
+    await answer('Message her I am on my way', null, () => {});
+    expect(mockFill.mock.calls.at(-1)![0]).toMatchObject({ people: ['Noor Haddad'] });
+    const ctx = mockRunTool.mock.calls.at(-1)![3] as { chatEmpty: boolean; chatText: string };
+    // What the tool reads to tell a name the chat had from a made-up one (guessedRecipient).
+    expect(ctx.chatText).toContain('Noor Haddad');
+    expect(ctx.chatEmpty).toBe(false);
   });
 });

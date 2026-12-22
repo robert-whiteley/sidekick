@@ -1,5 +1,4 @@
 import { clearRecord, lastRecord, noteRecord, recordLines, recordOf } from '@/engine/answer-record';
-import { handOff } from '@/engine/tasks-logic';
 
 const web = [
   {
@@ -40,10 +39,5 @@ describe('the last answer record', () => {
     expect(lastRecord()?.question).toBe('first');
     clearRecord();
     expect(recordLines(lastRecord()).join(' ')).toMatch(/no answer here has searched/);
-  });
-
-  it('questions about the app or the chat are never handed to a task', () => {
-    expect(handOff(true, 'help', {})).toBe(false);
-    expect(handOff(true, 'lookup', {})).toBe(true);
   });
 });

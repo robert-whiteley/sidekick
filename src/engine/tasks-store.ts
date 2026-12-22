@@ -7,7 +7,8 @@ import { afterRestart, trimTasks, type Task, type Timings } from './tasks-logic'
 import type { KvStore } from '@/integrations/prefs';
 
 const TASKS_KEY = 'tasks.v1'; // gitleaks:allow (storage key name, not a secret)
-const TIMINGS_KEY = 'task-timings.v1'; // gitleaks:allow (storage key name, not a secret)
+// v1 held a tool's own time in the chat (no model pass) and a deep research's minutes as one kind.
+const TIMINGS_KEY = 'task-timings.v2'; // gitleaks:allow (storage key name, not a secret)
 
 let store: KvStore | null = null;
 let tasks: Task[] | null = null;

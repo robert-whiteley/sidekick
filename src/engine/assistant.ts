@@ -274,8 +274,8 @@ import { memoryWorkAllowed, thermalLevel } from './background-budget';
 import { haltedText, runPlan, type StepOutcome } from './agent-run';
 import { chatEnd, chatEntry, onChatWait, setStepBlockedProbe } from './chat-priority';
 import { taskContext } from './task-context';
-import { handOff, handoffLine, namePrompt, NAME_SYSTEM } from './tasks-logic';
-import { recordStep, setStepLabel, setTaskHost, startTask, taskById, timings } from './tasks';
+import { handoffLine, namePrompt, NAME_SYSTEM } from './tasks-logic';
+import { setStepLabel, setTaskHost, startTask, taskById } from './tasks';
 import { setNotifyDeps } from './tasks-notify';
 import { GATHERED } from '@/integrations/share-logic';
 import { partFailedText, type PartOutcome, partsText, runParts } from './multi-run';
@@ -482,8 +482,8 @@ const rememberKept = (q: string, a: string, photo?: string | null) =>
   photo ? rememberPhotoQuestion(photo, q, a) : rememberExchange(q, a);
 
 /**
- * Cards that waited for a person's tap so far (continue-request.ts and approvals.ts), so a tool's
- * time is recorded only when none came up in it (tasks-logic.ts handOff).
+ * Cards that waited for a person's tap so far (continue-request.ts and approvals.ts), so a task
+ * step's time is recorded only when none came up in it (tasks.ts).
  */
 const tapsAsked = () =>
   cardsAsked() + (typeof approvalsAsked === 'function' ? approvalsAsked() : 0);
@@ -1055,6 +1055,7 @@ async function handOffTask(
   guess: string[],
   opts: Parameters<typeof answerRequest>[3],
   onText: (full: string) => void,
+  /** Every step is in [plan]: no planner pass after them. */
   single = false,
 ): Promise<AnswerResult> {
   const task = await startTask({
@@ -2437,14 +2438,7 @@ async function answerRequest(
         !decision.args &&
         !ERRAND_TOOLS.has(decision.tool) &&
         !phoneLocked() &&
-        wouldAsk(decision.tool, {}, !!opts?.routine, toolByName(decision.tool)?.risk) &&
-        !(
-          onlyTasks &&
-          !opts?.part &&
-          !opts?.agentStep &&
-          !opts?.attached &&
-          handOff(false, decision.tool, timings())
-        );
+        wouldAsk(decision.tool, {}, !!opts?.routine, toolByName(decision.tool)?.risk);
       if (!cardWaits) {
         const final = await confirmNow(false);
         if (final) take(final);
@@ -2570,30 +2564,6 @@ async function answerRequest(
     // Run again (at most once more) when the check beside the card picked another tool.
     for (let round = 0; round < 2; round++) {
       if (decision.kind === 'do' && !(opts?.routine && NOT_IN_ROUTINES.has(decision.tool))) {
-        // A single tool this phone has measured to take over ~10 s goes to the background like a
-        // compound request; quick actions stay here (the handoff would cost more than it saves).
-        if (
-          onlyTasks &&
-          !decision.args &&
-          !locked &&
-          !opts?.part &&
-          !opts?.agentStep &&
-          !opts?.routine &&
-          !opts?.attached &&
-          !opts?.dryActions &&
-          handOff(false, decision.tool, timings())
-        ) {
-          draft.card?.end();
-          return handOffTask(
-            [{ tool: decision.tool, do: question }],
-            question,
-            photoNow,
-            [],
-            opts,
-            onText,
-            true,
-          );
-        }
         // The chat's last exchange, for what "it" or "there" may mean when the tool runs.
         const recentTurn =
           last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS
@@ -2608,6 +2578,7 @@ async function answerRequest(
           draft.card = null;
         } else startDraft(decision.tool);
         if (draft.card && draft.drawn && !decision.args) await draft.drawn;
+        const people = personNow();
         const fill = decision.args
           ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
           : await fillTool(question, decision.tool, {
@@ -2626,7 +2597,7 @@ async function answerRequest(
               // every card's argument pass after a few requests (Pixel 5, 21 Dec: a reminder after
               // two alarms read 275 tokens, the alarm after a start 195).
               recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
-              people: personNow(),
+              people,
               onWhoAsked: () =>
                 console.log('[decide] the recipient is no contact: asked once more'),
               ...(draft.card ? { onArgs: draft.card.update } : {}),
@@ -2694,8 +2665,6 @@ async function answerRequest(
             noteReferent(fill.tool, question, CARD_WAITS, offRecord);
           // Who the call is about, for a message that points at them next ("text him").
           if (!opts?.routine) notePerson(fill.tool, fill.args, offRecord);
-          const ranAt = Date.now();
-          const cardsThen = tapsAsked();
           // The check beside the card: when it says the message did not ask for this, the card is
           // taken back (or never shown) and nothing is done, unless a tap already answered it.
           const shownBefore = approvalsAsked();
@@ -2710,10 +2679,20 @@ async function answerRequest(
             offRecord,
             ...(draft.card ? { draftGroup: draft.card.group } : {}),
             // Nothing earlier in the chat for a "there" or an "it" to mean: asked, never guessed.
-            chatEmpty: !opts?.part && !opts?.agentStep && !opts?.inTask && !recentTurn && !recent,
+            chatEmpty:
+              !opts?.part && !opts?.agentStep && !opts?.inTask && !recentTurn && !recent && !people,
             // What "it" may mean in the chat's words: a thing to act on named nowhere is a guess.
             ...(!opts?.part && !opts?.agentStep && !opts?.inTask
-              ? { chatText: `${recentTurn ? `${recentTurn.q}\n${recentTurn.a}\n` : ''}${recent}` }
+              ? {
+                  // With the contact the chat was just about: a request a task runs is in neither
+                  // the last exchange nor the recent list, so the name the argument step was given
+                  // for "him" was taken for a guess and asked about (Pixel 5, 22 Dec, F2).
+                  chatText: [
+                    ...(recentTurn ? [recentTurn.q, recentTurn.a] : []),
+                    ...(people ?? []),
+                    recent,
+                  ].join('\n'),
+                }
               : {}),
             attach: {
               photo: photoNow,
@@ -2735,9 +2714,6 @@ async function answerRequest(
             break;
           }
           if (outcome) ranToolName = fill.tool;
-          // Timed for the handoff choice (tasks-logic.ts handOff), unless a person's tap was in it.
-          if (outcome && !opts?.agentStep && tapsAsked() === cardsThen)
-            recordStep(fill.tool, Date.now() - ranAt);
           const r = outcome ? await routed(outcome) : null;
           if (r) return r;
         }
