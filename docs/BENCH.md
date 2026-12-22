@@ -4998,7 +4998,7 @@ bench and 18/24 in the fill bench, and three requests to quiet one app's notific
 - **A word about the waiting draft.** After the read-back window three of seven went to message,
   event and move_event. While a draft waits, a pick of a tool that makes a draft of its own, or
   any other pick for a reply to the last exchange, is followed by one short pass (the draft as it
-  was read back, the message, A or B: about the draft or something else). Three passes in the
+  was read back, the message, A or B: about the draft or something else). Seven passes in the
   whole decide bench.
 - **What a routine pick sets up.** A length of time or a "when" pulls the sorter to `routine`
   whatever the thing is. Rewording the `missed` and `routine` lines, worked examples, and the
@@ -5024,20 +5024,69 @@ bench and 18/24 in the fill bench, and three requests to quiet one app's notific
   key, or left out beside a part, is read as a change; a "send" with a new person or time is a
   change that was said as a send.
 
-Local CPU (the runner's model; the decide scores of main are the same as the workflow's):
+- **One app's notifications.** Sent to the notifications tool, the app named was left out of the
+  arguments (three of three own cases), which snoozes all of them. The `from` line now says the
+  app or person is written whenever one is named: two of three. A choice between all and one
+  beside it lost two counted cases and was dropped.
 
-| Group (scored apart)                         | main | this branch |
-| -------------------------------------------- | ---- | ----------- |
-| decide: draft edits                          | 4/7  | 7/7         |
-| decide: reading aloud                        | 4/7  | 7/7         |
-| decide: free time                            | 5/7  | 6/7         |
-| decide: caller name                          | 1/5  | 4/5         |
-| decide: quiet an app (3 of PR 637, 1 main's) | 0/4  | 4/4         |
-| fill: draft edits                            | 5/7  | 7/7         |
-| fill: reading aloud                          | 6/6  | 6/6         |
-| fill: free time                              | 4/7  | 6/7         |
-| fill: caller name                            | 3/4  | 3/4         |
+Workflow runs on the runner, main at 21617d0 against the branch (the sorter's kept prompt the
+same, so the decide cases that differ are the routine pick's alone: 14 the branch's way, none
+main's):
 
-Left: "Find me an open hour next week" (to lookup; the fill leaves the 60 minutes out), a Spanish
-request to say who is calling (to listening), and "Announce the name of whoever rings me" in the
-fill (no on or off is written).
+| Bench                      | main            | this branch     |
+| -------------------------- | --------------- | --------------- |
+| decide (held out)          | 258/297 (48/59) | 261/297 (48/59) |
+| decide: own life and bugs  | 378/466         | 384/466         |
+| decide: expectations       | 215/230         | 215/230         |
+| decide: misfit (held out)  | 16/24           | 18/24           |
+| fill                       | 534/601         | 534/601         |
+| multi                      | 44/53           | 46/53           |
+| expect                     | 154/183         | 152/183         |
+| sheet                      | 18/20           | 18/20           |
+| decide passes a case       | 2.60            | 2.59            |
+| new features, decide (own) | 13/26           | 22/26           |
+| new features, fill (own)   | 18/24           | 24/27           |
+
+The decide latency gate failed on main's run (median first output 46% over the baseline on its
+processor) and did not on the branch's (other processors, 1.14 s and 1.24 s; one has no baseline).
+
+By group, cases tuned on (the runner; quiet an app is three of PR 637 and one of main's):
+
+| Group                 | main | this branch |
+| --------------------- | ---- | ----------- |
+| decide: draft edits   | 3/7  | 7/7         |
+| decide: reading aloud | 4/7  | 7/7         |
+| decide: free time     | 5/7  | 5/7         |
+| decide: caller name   | 1/5  | 3/5         |
+| decide: quiet an app  | 0/4  | 3/4         |
+| fill: draft edits     | 5/7  | 7/7         |
+| fill: reading aloud   | 6/6  | 6/6         |
+| fill: free time       | 4/7  | 6/7         |
+| fill: caller name     | 3/4  | 3/4         |
+| fill: quiet an app    | 0/3  | 2/3         |
+
+Held-back cases (27 decide, 23 fill; written before the tuning in other wording and languages,
+first read after it; main's column is main's code on the same cases, local CPU):
+
+| Group                 | main | this branch |
+| --------------------- | ---- | ----------- |
+| decide: draft edits   | 3/6  | 5/6         |
+| decide: reading aloud | 3/6  | 6/6         |
+| decide: free time     | 3/5  | 3/5         |
+| decide: caller name   | 0/5  | 1/5         |
+| decide: quiet an app  | 1/5  | 5/5         |
+| fill: draft edits     | 3/5  | 3/5         |
+| fill: reading aloud   | 4/5  | 4/5         |
+| fill: free time       | 3/5  | 3/5         |
+| fill: caller name     | 3/4  | 3/4         |
+| fill: quiet an app    | 1/4  | 2/4         |
+
+The held-back fill showed the app left out of a snooze; the `from` line was changed after that
+reading, so its last row is no longer blind.
+
+Not fixed, with the numbers: free time is sorted as before (5/7 and 3/5: "an open hour" goes to
+places, a French and a German question to the date or a plain answer) and the caller's name
+reaches the setting only when the sorter says routine (3/5 and 1/5). Both need the kept prompt,
+and the two examples tried there cost as much as they gave. In the held-back fill a new time said
+in French words and a new title in Spanish came back with no call, and a morning or afternoon
+was twice left in the day's words with no part written.
