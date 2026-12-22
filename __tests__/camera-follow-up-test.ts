@@ -84,6 +84,8 @@ jest.mock('@/engine/llm', () => ({
   setChatStartSource: jest.fn(),
   setKeptPromptsSource: jest.fn(),
   prepareKept: jest.fn(),
+  sidePromptCold: () => false,
+  sidePromptState: () => 'kept',
 }));
 jest.mock('@/engine/location', () => ({ answerLocation: (...a: unknown[]) => mockLocation(...a) }));
 let mockSearchOn = false;
@@ -423,5 +425,52 @@ describe('what is kept (recent-view-logic)', () => {
     expect(pickViewImage([f(1), f(2, 'answer'), f(3)])?.at).toBe(2);
     expect(pickViewImage([f(1), f(3)])?.at).toBe(3);
     expect(pickViewImage([])).toBeNull();
+  });
+});
+
+/**
+ * The sorter's prompts for one request as the app asks it, against the in-app and desktop decide
+ * benches' (decideRequest with the request alone): a difference is state the benches never have.
+ */
+describe('what the app sends the sorter, against the bench', () => {
+  type Real = typeof import('@/engine/decide');
+  const Q = 'The buttons on this kettle are stiff, what helps?';
+  const passes = async (opts?: Parameters<Real['decideRequest']>[1]) => {
+    const { decideRequest } = jest.requireActual<Real>('@/engine/decide');
+    mockAskLlm.mockClear();
+    await decideRequest(Q, opts);
+    return mockAskLlm.mock.calls.map(([prompt, , , o]) => ({
+      system: (o as { system: string }).system,
+      prompt,
+    }));
+  };
+  /** The request asked through the chat; what it handed the sorter. */
+  const live = async () => {
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+    await answer(Q, null, () => {});
+    const { onPick: _p, onGettingReady: _g, ...opts } = mockDecide.mock.calls.at(-1)![1];
+    return opts;
+  };
+
+  it('is the same, word for word, in a new chat with a picture still kept', async () => {
+    await firstAnswerFromFeed();
+    stopFeed();
+    startNewChat();
+    expect(recentViewImage()).not.toBeNull();
+    const opts = await live();
+    const app = await passes(opts);
+    expect(app).toEqual(await passes());
+  });
+
+  it('has only the last exchange and the recent things more, in the same chat', async () => {
+    await firstAnswerFromFeed();
+    stopFeed();
+    const opts = await live();
+    expect(opts.previous).toBeDefined();
+    if (process.env.PRINT_PROMPTS)
+      process.stderr.write(`PROMPTS ${JSON.stringify([opts, await passes(opts), await passes()])}`);
+    expect(await passes({ ...opts, previous: undefined, recent: undefined })).toEqual(
+      await passes(),
+    );
   });
 });
