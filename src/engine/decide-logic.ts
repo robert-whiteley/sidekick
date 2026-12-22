@@ -384,12 +384,13 @@ export const routinePrompt = (request: string) =>
  * Whether a request is about the phone's notifications (all, or one app's or person's), asked only
  * when the sorter picked their tool or another pass hinted at them (decide.ts notifiedAsked). The
  * pick check read such a request against the tool's line and said "it cannot" to 40 of 70 (it
- * "cannot delete the texts and emails themselves"), and a letter among several kinds took alarms
- * and the ringer too; this one question said A to all 70 in nine languages, and B to all 35 alarms,
- * timers, sound settings and messages deleted but two (probe, 22 Dec). It reads a routine about
- * notifications as A: those have their own pass (ROUTINE_SYSTEM), whose routine stands.
+ * "cannot delete the texts and emails themselves"). Sidekick's own things have a letter of their
+ * own: with two letters, "forget the last hour" and "stop looking things up" were notifications too
+ * (57 of 110 requests about settings, what is kept, drafts and reading aloud; 19 now). A is said to
+ * 69 of 70 requests in nine languages and to none of 27 alarms, timers, sound settings and messages
+ * deleted (probes, 22 Dec).
  */
-const NOTIFIED_QUESTION = 'Which is it about? Answer with one letter, A or B.';
+const NOTIFIED_QUESTION = 'Which is it about? Answer with one letter, A, B or C.';
 
 const notifiedCase = (request: string) => `Request: "${request}"\n${NOTIFIED_QUESTION}`;
 
@@ -399,24 +400,32 @@ export const NOTIFIED_SYSTEM =
   'A: the notifications apps and people send to my phone: to have none for a while from one app ' +
   'or from all (muted, quiet, snoozed, put off, held back), to clear them, or to hear what came ' +
   'in or what I missed; done now\n' +
-  'B: anything else: an alarm or a timer (also one put off or stopped), a reminder, a routine for ' +
-  'later or for each time, the ringer, the volume, do not disturb, music, calls; you, the assistant ' +
-  '(your voice, listening, reading aloud, a setting of yours); or texts, emails or the call list ' +
-  'deleted, read or written\n\n' +
+  'B: you, the assistant: what you keep, saved or remember, deleted or shown (also just ' +
+  '"everything" of a stretch of time); how you work (looking things up, your voice, listening, ' +
+  'reading aloud, buzzing, your lock, a setting of yours), changed or asked about\n' +
+  'C: anything else: an alarm or a timer (also one put off or stopped), a reminder, a routine for ' +
+  'later or for each time, the ringer, the volume, do not disturb, music, calls; or texts, emails ' +
+  'or the call list deleted, read or written\n\n' +
   [
     ['Silence Duolingo until the film is over', 'A'],
-    ['Give the alarm five more minutes', 'B'],
+    ['Give the alarm five more minutes', 'C'],
     ['Ne me montre rien de la banque ce matin', 'A'],
-    ['Silence the phone until noon', 'B'],
+    ['Throw out what you saved this week', 'B'],
     ['Anything new while I was out?', 'A'],
-    ['Each weekday at 7 read me what came in', 'B'],
+    ['Silence the phone until noon', 'C'],
     ['Schieb alles vom Fitnessclub um einen Tag auf', 'A'],
-    ['Delete my voicemails', 'B'],
+    ['Talk less when you answer', 'B'],
+    ['Each weekday at 7 read me what came in', 'C'],
     ['Quita todo lo que me ha llegado del banco', 'A'],
-    ['Weck mich zehn Minuten später', 'B'],
-    ['Pause the chapter you are reading me', 'B'],
+    ['¿Usas internet para contestarme?', 'B'],
+    ['Delete my voicemails', 'C'],
+    ['Alles von gestern Abend soll weg', 'B'],
+    ['Weck mich zehn Minuten später', 'C'],
     ['Hush the news app for a bit', 'A'],
-    ['Lower the ring volume', 'B'],
+    ['Halte zurück, was Marta mir schickt', 'A'],
+    ['Stop checking the web', 'B'],
+    ['Vergiss, was ich dir gestern gesagt habe', 'B'],
+    ['Lower the ring volume', 'C'],
   ]
     .map(([q, x]) => `${notifiedCase(q)}\n${x}`)
     .join('\n\n');
@@ -424,9 +433,9 @@ export const NOTIFIED_SYSTEM =
 export const notifiedPrompt = (request: string) =>
   notifiedCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
 
-/** True: about the notifications (A); false: anything else (B); null: no clear letter. */
+/** True: about the notifications (A); false: anything else (B, C); null: no clear letter. */
 export function parseNotified(text: string): boolean | null {
-  const m = /^\W*([AB])\b/.exec(text.trim());
+  const m = /^\W*([ABC])\b/.exec(text.trim());
   return m ? m[1] === 'A' : null;
 }
 

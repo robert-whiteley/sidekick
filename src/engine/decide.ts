@@ -1168,8 +1168,11 @@ export async function decideRequest(
   // thing is to go, and that kind's own tool takes it (a reminder: todo_list). Not for a reply to
   // the last exchange ("delete it": the words alone don't say what) or a request in several parts
   // (each part is sorted again alone).
+  // The delete pass said what Sidekick keeps is to go: never the notifications cleared instead.
+  let keptDeleted = false;
   if (!follow && !r.several && r.decision.kind === 'do' && r.decision.tool === 'delete_event') {
     const tool = await deletedKind(question, side).catch(() => null);
+    keptDeleted = tool === 'app_setting';
     if (tool && tool !== 'delete_event' && now.some((t) => t.name === tool)) {
       r.decision = { kind: 'do', tool };
       r.reply = `${r.reply} > ${tool}`;
@@ -1294,6 +1297,7 @@ export async function decideRequest(
       // the hint, which an alarm put off gets too, so the question about notifications has to
       // agree: one pass more, on the hint alone. Not after the routine pass, which has read it against both.
       !toldAsks &&
+      !keptDeleted &&
       missedNow &&
       (await toldOnce()) === 'notifications' &&
       (await notifiedAsked())

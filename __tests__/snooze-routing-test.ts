@@ -10,8 +10,18 @@ import { decideRequest } from '@/engine/decide';
 import { pickedLine } from '@/engine/decide-logic';
 
 /** The sorter's words in turn (the last one stays), and each narrow pass's letter. */
-const mock = { sorter: ['answer'], told: 'A', look: 'B', asked: 'A', routine: 'A', notified: 'B' };
+const mock = {
+  sorter: ['answer'],
+  told: 'A',
+  look: 'B',
+  asked: 'A',
+  routine: 'A',
+  notified: 'B',
+  deleted: 'A',
+};
 const mockSeen: string[] = [];
+const mockDeleteSystem = () =>
+  jest.requireActual<typeof import('@/engine/decide-logic')>('@/engine/decide-logic').DELETE_SYSTEM;
 jest.mock('@/engine/llm', () => ({
   askLlm: async (...a: unknown[]) => {
     const system = (a[3] as { system?: string } | undefined)?.system ?? '';
@@ -21,6 +31,7 @@ jest.mock('@/engine/llm', () => ({
     };
     if (system.includes('What does it ask for?')) return said('routine', mock.routine);
     if (system.includes('is about, with one letter')) return said('notified', mock.notified);
+    if (system === mockDeleteSystem()) return said('delete', mock.deleted);
     if (system.startsWith('You check the choice')) return said('asked', mock.asked);
     if (system.startsWith('You read one message')) return said('look', mock.look);
     if (system.startsWith('You tell whether')) return said('told', mock.told);
@@ -74,6 +85,13 @@ describe('a request about notifications the sorter gave another tool', () => {
     // The routine pass has read the request against both: its routine stands.
     Object.assign(mock, { sorter: ['routine'], told: 'C', notified: 'A' });
     expect(tool((await decideRequest('jeden Abend vorlesen', {})).decision)).toBe('routine');
+  });
+
+  it('never clears notifications for a delete of what Sidekick keeps', async () => {
+    Object.assign(mock, { sorter: ['delete_event'], deleted: 'G', told: 'C', notified: 'A' });
+    const r = await decideRequest('alles von gestern Abend löschen', {});
+    expect(tool(r.decision)).toBe('app_setting');
+    expect(mockSeen).not.toContain('notified');
   });
 
   it('is not turned into a smart-home command where there is no smart home', async () => {
