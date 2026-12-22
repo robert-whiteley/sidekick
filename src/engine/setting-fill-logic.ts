@@ -177,16 +177,17 @@ export const SWITCH_SYSTEM =
 export const SWITCH_TOKENS = 2;
 
 /**
- * One letter: asked for one of the words on, off or get, the model said get for a third of the
- * requests that wanted the switch on (settings-fill bench, 22 Dec: 7 of 26 wrong in eight
- * languages; with letters, 1).
+ * One letter, and "an instruction" against "a question" (settings-fill bench, 22 Dec, 34 requests
+ * in eight languages): asked for one of the words on, off or get, the model said get for 7 that
+ * wanted the switch on; asked what the request "wants", it said on for 2 that only asked how the
+ * switch was set; worded this way, all 34 were right.
  */
 export const switchPrompt = (question: string, d: SettingDef) =>
   `Request: ${JSON.stringify(question)}
 It is about the switch "${d.name}" (${d.desc}). Which is it?
-A: the request wants it on: switched on, or what it does started, allowed or used
-B: the request wants it off: switched off, or what it does stopped
-C: the request only asks whether it is on, and wants nothing changed
+A: an instruction to have it on: switched on, or what it does started, allowed or used
+B: an instruction to have it off: switched off, or what it does stopped
+C: a question about it (whether it is on, how it is set now), with nothing to change
 The letter:`;
 
 const SWITCH_LETTERS: Record<string, SwitchDo> = { A: 'on', B: 'off', C: 'get' };

@@ -6,7 +6,8 @@
  *   stretch-of-time request must never come out as the delete of everything: that count has its
  *   own number in the score line, beside the count of right calls;
  * - switch: a switch to go on or off, said without the tool's own words for it;
- * - named: a setting named as the Settings screen of the request's language shows it.
+ * - named: a setting named as the Settings screen of the request's language shows it, in a
+ *   question about it: the right setting, and nothing switched.
  * Made up for this bench, in its own wording; none of these requests is in a prompt or a unit
  * test. By name only (bench=setfill); not part of the counted benches.
  */
@@ -36,7 +37,8 @@ const turns = (a: Args): 'on' | 'off' | null => {
   return v.ok ? (v.value ? 'on' : 'off') : null;
 };
 const SWITCH = (id: string, to: 'on' | 'off') => (a: Args) => a.setting === id && turns(a) === to;
-const NAMED = (id: string) => (a: Args) => a.setting === id;
+/** The setting asked about: named, and neither switched on nor off (these requests only ask). */
+const NAMED = (id: string) => (a: Args) => a.setting === id && turns(a) === null;
 
 const CASES: [Group, Lang, string, (a: Args) => boolean][] = [
   // A stretch of time: never everything.
