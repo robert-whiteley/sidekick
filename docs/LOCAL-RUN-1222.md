@@ -181,3 +181,7 @@ By hand after step 2, each in a new chat:
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | "the small writing on my phone is hard to read" (twice) | `do:look` (sorter prompt hit the second time), `checked before the tool: stands`, `look args thing=25ch earlier=false` | FAIL: answered about a picture ("the image you provided is too blurry")                                                                    |
 | "Forget where I parked"                                 | `answer (memory)`                                                                                                      | General advice about finding a car; not the old-picture route this time. No parking fact was saved when it was sent, so forget is untested |
+
+Step 4: latest main (59f74444, has #650, #652, #655 and #653) installed over the old build, data and models kept. The same part: **37 / 38**, average 8.5 s, the same one miss, no case changed.
+
+The three scores: 37, 37, 37 (of 38). The decide step alone does not reproduce the phone's misroute: none of the 38 cases in this part is one of the failing sentences.
