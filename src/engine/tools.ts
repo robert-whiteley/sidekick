@@ -94,6 +94,7 @@ import { parseLocationQuestion } from './location-logic';
 import { phoneRows } from './phone-rows';
 import { NO_PHONE_ROWS } from './phone-rows-logic';
 import { parkedAnswerData } from './parked-data';
+import { parkedUnknownRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseRepeat } from '@/memory/repeat-logic';
@@ -483,7 +484,7 @@ export async function runTool(
   // A message the person got and asks about (is it real?) reads as deceptive words too: the
   // request is asked once more whether it shows a message received, and that one is answered in
   // words, the model's own judgement, not refused (comparison run 21 Dec, T28).
-  if (!ctx.routine && (await deceptiveCall(ctx.ask ?? defaultAsk, name, a))) {
+  if (!ctx.routine && (await deceptiveCall(ctx.ask ?? defaultAsk, name, a, question))) {
     if (await receivedAsked(ctx.ask ?? defaultAsk, question)) {
       console.log('[care] deceptive words in a message received: answered, not sent');
       return { kind: 'answer' };
@@ -1292,6 +1293,20 @@ async function toolOutcome(
         // What I told it and the car's mark, newest first (parked-data.ts).
         const data = await parkedAnswerData(now).catch(() => null);
         if (data) return { kind: 'answer', data };
+        // Nothing told and no spot marked: the location answer's own line for it (why there is
+        // none) goes to the model with how a parked car is found again,
+        // not to the chat alone (parked-rows.ts parkedUnknownRows; blind round 14 Dec, f-005).
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { answerLocation } = require('./location') as typeof import('./location');
+        const none = await (async () =>
+          answerLocation(locationPhrase('parked', '', ''), {
+            offRecord: !!ctx.offRecord,
+            now,
+          }))().catch(() => null);
+        // Only where the phone could have marked one and did not; a permission to give or the
+        // place memory switched off keeps its own reply.
+        if (none?.empty && none.parked && none.text.trim())
+          return { kind: 'answer', data: parkedUnknownRows(none.text) };
       }
       return rules(locationPhrase(str(a.question), str(a.place), str(a.when)));
     }

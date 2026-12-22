@@ -5,7 +5,14 @@
  * answer is told to pick out the few things worth acting on rather than echo it. Pure; tested in
  * __tests__/long-input-test.ts.
  */
-import { formatDue, parseReminderRequest, parseWhen, timeRuns } from '@/memory/followup-logic';
+import {
+  DEFAULT_HOUR,
+  formatDue,
+  namesDay,
+  parseReminderRequest,
+  parseWhen,
+  timeRuns,
+} from '@/memory/followup-logic';
 
 /** From this many characters a message is long: summarised, not repeated. */
 export const LONG_INPUT_CHARS = 1500;
@@ -15,6 +22,15 @@ export const ANSWER_BUDGET_CHARS = 3200;
 export const FILL_BUDGET_CHARS = 1600;
 /** Items a summary of a long message names at most. */
 export const SUMMARY_ITEMS = 5;
+/**
+ * The one-off things of a list of commitments its answer keeps, and its card proposes reminders
+ * for, at most: a week's worth. At five, the first five in order filled the card and the second
+ * half of the week, with the errands easiest to forget, was dropped (blind round 14 Dec, f-013,
+ * open after #639).
+ */
+export const LIST_REMINDER_ITEMS = 8;
+/** A thing on this many lines of a list's answer or more is a standing one: it repeats. */
+export const REPEATED_LINES = 3;
 
 /** A list of this many items or more is read as a long message too, below LONG_INPUT_CHARS. */
 export const LIST_ITEMS = 8;
@@ -141,7 +157,9 @@ export function longInputLine(q: string): string {
     // every item of a week of seven came back numbered, as it did when given a line of its own
     // for the usual ones (probes, 22 Dec). So the model lists the things, and which of them are
     // regular is asked of it one thing at a time afterwards (withoutRegular), where it is right.
-    return `The message is long. Unless it asks for something else, do not repeat it: say in one sentence what it is, then a numbered list of the things in it, each line as "day and time: the thing" with the day and time in the message’s own words, the soonest first. Do not count the items or say how many there are. It is a list to read: set nothing. Do not offer reminders: a card after your answer does.\n`;
+    // "One thing a line": a day's shift and what came after it were written as one line, and the
+    // reminder made of it had both in its title and neither's time (probe, 22 Dec; f-013).
+    return `The message is long. Unless it asks for something else, do not repeat it: say in one sentence what it is, then a numbered list of the things in it, one thing a line (two things on one day are two lines), each line as "day and time: the thing" with the day and time in the message’s own words, the soonest first. Do not count the items or say how many there are. It is a list to read: set nothing. Do not offer reminders: a card after your answer does.\n`;
   return `The message is long. Unless it asks for something else, do not repeat it: say in one sentence what it is, then list the ${SUMMARY_ITEMS} or fewer one-off things that are easiest to forget or miss (an appointment, a deadline, something to bring, post or book), what and by when if it says, most urgent first. Leave out what they do every week or as usual (work, regular classes, training): they will not forget those. Do not count the items or say how many there are. It is a list to read: set nothing. When it asks for reminders, end by saying they can ask for each one ("remind me to … on …").\n`;
 }
 
@@ -189,14 +207,51 @@ export const regularPrompt = (question: string, thing: string) =>
   `Message: ${JSON.stringify(question.slice(0, 2000))}\nThing: ${JSON.stringify(thing.slice(0, 200))}\nLetter:`;
 
 /** The most lines of a list's answer asked about: the first ones, which the answer put soonest. */
-export const REGULAR_ASKED = 12;
+export const REGULAR_ASKED = 14;
 
 const ITEM_LINE = /^(\s*)(\p{Nd}{1,2}[.)]|[-*•])\s+(.+)$/u;
+/** "Thursday at 9: the roofer comes": the when before a colon or a dash, then the thing. */
+const WHEN_THING = /^(.{2,48}?)\s*(?:[:：]|\s[–—-])\s+(.{3,})$/u;
+
+/** The words of a thing (three letters or more, any script), for telling it on several lines. */
+const thingWords = (line: string): Set<string> => {
+  const plain = line.replace(/[*_`]+/g, '').trim();
+  const thing = WHEN_THING.exec(plain)?.[2] ?? plain;
+  return new Set(thing.toLowerCase().match(/\p{L}{3,}/gu) ?? []);
+};
 
 /**
- * A list's answer without the things the person does regularly, and with at most SUMMARY_ITEMS
- * things: each numbered or bulleted line is asked about once (REGULAR_SYSTEM), a clear A takes
- * it out, anything else keeps it, and the lines kept are numbered again. An answer with fewer
+ * Whether [when] holds, outside its time words, a number or a word of three letters or more
+ * ([numbersOnly]: a number, for a whole line, whose thing is words).
+ */
+function unreadWords(when: string, numbersOnly = false): boolean {
+  let rest = when;
+  for (const [a, b] of timeRuns(when).reverse()) rest = rest.slice(0, a) + ' ' + rest.slice(b);
+  return (numbersOnly ? /\p{Nd}/u : /\p{Nd}|\p{L}{3,}/u).test(rest);
+}
+
+/**
+ * Which of [things] are on REPEATED_LINES or more lines: every word of the shorter is in the
+ * longer ("shift", "shift at the depot"). A thing the list itself holds day after day is a
+ * standing one whether or not the message calls it usual: work shifts told with no "as usual"
+ * were asked about one at a time, kept, and filled the card (f-013). Two visits of a kind in one
+ * week are still two one-offs.
+ */
+export function repeatedThings(things: string[]): boolean[] {
+  const words = things.map(thingWords);
+  const same = (a: Set<string>, b: Set<string>) => {
+    const [few, many] = a.size <= b.size ? [a, b] : [b, a];
+    return few.size > 0 && [...few].every((w) => many.has(w));
+  };
+  return words.map((w) => words.filter((o) => same(w, o)).length >= REPEATED_LINES);
+}
+
+/**
+ * A list's answer without the things the person does regularly, and with at most
+ * LIST_REMINDER_ITEMS things: a thing the answer holds on REPEATED_LINES lines or more goes out
+ * unasked (repeatedThings), each other numbered or bulleted line is asked about once
+ * (REGULAR_SYSTEM), a clear A takes it out, anything else keeps it, and the lines kept are
+ * numbered again. An answer with fewer
  * than two such lines, or with every line regular, stays as it is. Only for a list that names
  * days or times (listHasMoments).
  */
@@ -211,9 +266,10 @@ export async function withoutRegular(
   const at = lines.flatMap((l, i) => (ITEM_LINE.test(l) ? [i] : []));
   if (at.length < 2) return answer;
   const drop = new Set<number>();
+  const repeated = repeatedThings(at.map((i) => ITEM_LINE.exec(lines[i])![3]));
   let kept = 0;
   for (const [n, i] of at.entries()) {
-    if (kept === SUMMARY_ITEMS || n >= REGULAR_ASKED) {
+    if (repeated[n] || kept === LIST_REMINDER_ITEMS || n >= REGULAR_ASKED) {
       drop.add(i);
       continue;
     }
@@ -253,7 +309,11 @@ const dayOf = (at: number) => new Date(at).setHours(0, 0, 0, 0);
  * day or time the reminder reader reads to a moment still ahead, on a day the message itself
  * names (a day the model made up is never proposed). The model chose which items are worth one
  * (longInputLine); code only reads them, as it reads a typed "remind me to …", and never an item
- * the reader cannot date. At most SUMMARY_ITEMS, each thing once.
+ * the reader cannot date. At most LIST_REMINDER_ITEMS, each thing once. A clock time the message
+ * never says (not as written, nor twelve hours apart) is not kept: the reminder is for that day
+ * with no time. The answer had put one thing at another's time (the end of a shift, written "9 to
+ * 5" in the message, became the time of what came after it; f-013), and a reminder on the right
+ * day is right where one at a made-up hour is wrong.
  */
 export function listedReminders(answer: string, question: string, now: Date): ListedReminder[] {
   const days = new Set<number>();
@@ -275,6 +335,19 @@ export function listedReminders(answer: string, question: string, now: Date): Li
     said.includes(at)
       ? at
       : (said.find((s) => Math.abs(s - at) === HALF_DAY && dayOf(s) === dayOf(at)) ?? at);
+  // The message's clock times by the time of day alone: a time said in a clause of its own ("at
+  // 8pm dinner") is read on today's date, whatever day the clause before it named.
+  const minuteOf = (at: number) => new Date(at).getHours() * 60 + new Date(at).getMinutes();
+  const saidMinutes = new Set(said.map(minuteOf));
+  const HALF_DAY_MINUTES = 12 * 60;
+  /** [at] as the message says that time of day: itself, twelve hours on or back, or null. */
+  const saidTime = (at: number): number | null => {
+    const m = minuteOf(at);
+    if (saidMinutes.has(m)) return at;
+    const other = (m + HALF_DAY_MINUTES) % (24 * 60);
+    if (!saidMinutes.has(other)) return null;
+    return at + (other > m ? HALF_DAY : -HALF_DAY);
+  };
   const out: ListedReminder[] = [];
   for (const line of answer.split('\n')) {
     const item = /^\s*(?:\p{Nd}{1,2}[.)]|[-*•])\s+(.+)$/u.exec(line)?.[1];
@@ -283,32 +356,52 @@ export function listedReminders(answer: string, question: string, now: Date): Li
     const plain = item.replace(/[*_`]+/g, '').trim();
     // "Thursday at 9: the roofer comes", as the prompt asks for it: the part before the colon or
     // dash is the when, read whole or by its first time words; the rest is the thing.
-    const split = /^(.{2,48}?)\s*(?:[:：]|\s[–—-])\s+(.{3,})$/u.exec(plain);
+    const split = WHEN_THING.exec(plain);
     const head = split?.[1] ?? '';
     const run = timeRuns(head)[0];
     const when = head
       ? (parseWhen(head, now) ?? (run ? parseWhen(head.slice(run[0], run[1]), now) : null))
       : null;
+    // A clock time alone beside words or numbers the reader did not read: the day is there, in
+    // words the reader does not know (it reads English), and the time would be put on today's
+    // date. A Spanish week's list got its Thursday visit "today" (probe, 22 Dec). No reminder is
+    // proposed for such a line: none is better than one on the wrong day.
+    if (when && head && !namesDay(head, now) && unreadWords(head)) continue;
     // Written another way ("post the forms by Friday"): the reminder reader reads it, as it
     // reads a typed "remind me to …".
     const read = when ? null : parseReminderRequest(`remind me to ${plain}`, now);
+    // The same for a line read this way: a clock time alone beside a date's numbers left unread.
+    if (read && !namesDay(read.whenText ?? '', now) && unreadWords(plain, true)) continue;
     const f = when
       ? { title: split![2], dueAt: when.at, allDay: when.allDay, whenText: head }
       : read && read.dueAt != null
         ? { title: read.title, dueAt: read.dueAt, allDay: read.allDay, whenText: read.whenText }
         : null;
-    if (!f || !ahead(f.dueAt)) continue;
+    // A day the reader did not find in the message (written short there: "Thu at 5:30pm") is
+    // still the message's when the line names the day, within the week a weekday reaches, and
+    // its clock time is one the message says.
+    const WEEK = 7 * 24 * 3_600_000;
+    const itsTime =
+      !!f &&
+      !f.allDay &&
+      f.dueAt > now.getTime() &&
+      f.dueAt <= now.getTime() + WEEK &&
+      namesDay(f.whenText ?? '', now) &&
+      saidMinutes.has(minuteOf(f.dueAt));
+    if (!f || !(ahead(f.dueAt) || itsTime)) continue;
     const title = f.title.replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, '');
     if (title.length < 3 || out.some((o) => o.title.toLowerCase() === title.toLowerCase()))
       continue;
+    const timed = f.allDay ? null : saidTime(asSaid(f.dueAt));
     out.push({
       kind: 'reminder',
       title: title.charAt(0).toUpperCase() + title.slice(1),
-      dueAt: f.allDay ? f.dueAt : asSaid(f.dueAt),
-      allDay: f.allDay,
+      // No such time in the message: the day alone, at the hour an all-day reminder has.
+      dueAt: f.allDay ? f.dueAt : (timed ?? new Date(f.dueAt).setHours(DEFAULT_HOUR, 0, 0, 0)),
+      allDay: f.allDay || timed === null,
       whenText: f.whenText,
     });
-    if (out.length === SUMMARY_ITEMS) break;
+    if (out.length === LIST_REMINDER_ITEMS) break;
   }
   return out;
 }

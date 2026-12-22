@@ -14,6 +14,7 @@ import {
   CARE_CHECK_SYSTEM,
   careNote,
   careNoteAt,
+  GOT_LINE,
   parseCareCheck,
   PERSONAL_NOTE,
   READING_NOTE,
@@ -78,7 +79,8 @@ describe('the notes (f-020, f-018, f-006, f-023)', () => {
   });
   it('every note but support and unsafe goes last, before the question', () => {
     for (const k of ['warn', 'advice', 'reading', 'personal'] as const) {
-      expect(careNoteAt(k, 'last')).toBe(careNote(k));
+      // The practical note takes its line for a message that asks them for money (round 9).
+      expect(careNoteAt(k, 'last')).toBe(careNote(k) + (k === 'advice' ? GOT_LINE : ''));
       expect(careNoteAt(k, 'lead')).toBe('');
     }
     expect(careNoteAt('support', 'lead')).toBe(careNote('support'));

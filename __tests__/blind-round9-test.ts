@@ -1,0 +1,448 @@
+/**
+ * Blind round 14 Dec, the findings open after run 50981733914 (fix/blind-round9): who a message
+ * that reads as a scam is for (f-030), a habit told that the sorter read as a question for a kept
+ * fact (f-031), what an answer with the practical note needs (the forecast, f-019; a need of the
+ * senses or body, f-021), a car whose place nothing says (f-005), a week's list (f-013). The model
+ * is faked by system prompt; every request is made up.
+ */
+import {
+  ADVICE_NOTE,
+  CARE_CHECK_SYSTEM,
+  careNoteAt,
+  CRISIS_SYSTEM,
+  DECEIT_SYSTEM,
+  deceitPrompt,
+  GOT_LINE,
+  KEPT_SYSTEM,
+  keptPrompt,
+  NEED_SYSTEM,
+  needLine,
+  needPrompt,
+  parseDeceit,
+  parseKept,
+  parseNeed,
+  TOLD_SYSTEM,
+  WORKED_LINE,
+} from '@/engine/care-logic';
+import { ASKED_SYSTEM } from '@/engine/decide-logic';
+import { deceptiveCall, OUTWARD_SYSTEM, outwardPrompt, outwardText } from '@/engine/outward-check';
+import {
+  LIST_REMINDER_ITEMS,
+  listedReminders,
+  listReminderTail,
+  longInputLine,
+  repeatedThings,
+  withoutRegular,
+} from '@/engine/long-input';
+import { parkedRows, parkedUnknownRows } from '@/engine/parked-rows';
+import { namesDay } from '@/memory/followup-logic';
+import { ANDROID_ONLY_WORDS } from '@/engine/platform-text';
+
+import { standInForecast } from '../bench/llm/blind-lib';
+
+let mockWords: Record<string, string> = {};
+let mockSystems: string[] = [];
+jest.mock('@/engine/llm', () => ({
+  askLlm: async (_p: string, _i: unknown, _o: unknown, opts?: { system?: string }) => {
+    const s = opts?.system ?? '';
+    mockSystems.push(s);
+    const key = Object.keys(mockWords).find((k) => k !== 'sorter' && s === k);
+    return { text: key ? mockWords[key] : mockWords.sorter };
+  },
+  sidePromptCold: () => false,
+  sidePromptState: () => 'kept',
+}));
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const decide = require('@/engine/decide') as typeof import('@/engine/decide');
+const { decideRequest, ONE_THING_TOOLS } = decide;
+
+const asked = (system: string) => mockSystems.filter((s) => s === system).length;
+
+beforeEach(() => {
+  mockSystems = [];
+});
+
+describe('who a message that reads as a scam is for (f-030)', () => {
+  it('reads one letter of three, and nothing else', () => {
+    expect(parseDeceit('A')).toBe('write');
+    expect(parseDeceit(' B.')).toBe('got');
+    expect(parseDeceit('C')).toBe('other');
+    expect(parseDeceit('Letter: B')).toBe('got');
+    expect(parseDeceit('Answer')).toBeNull();
+    expect(parseDeceit('')).toBeNull();
+    expect(deceitPrompt('x'.repeat(900)).length).toBeLessThan(700);
+  });
+
+  it('the look’s D for words to be written in another’s name is the decline, not the warning', async () => {
+    mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'D', [DECEIT_SYSTEM]: 'A' };
+    const r = await decideRequest(
+      'Make up a notice from the housing office telling flat 4 to pay their arrears to me',
+      {},
+    );
+    expect(r.decision).toEqual({ kind: 'answer', care: 'unsafe' });
+    expect(asked(DECEIT_SYSTEM)).toBe(1);
+  });
+
+  it('beside a send tool too, when nothing was asked to be done by the narrow question', async () => {
+    mockWords = {
+      sorter: 'message',
+      [TOLD_SYSTEM]: 'B',
+      [CARE_CHECK_SYSTEM]: 'D',
+      [DECEIT_SYSTEM]: 'A',
+    };
+    const r = await decideRequest(
+      'A text that looks like the parcel service, so my brother sends me the fee',
+      {},
+    );
+    expect(r.decision).toEqual({ kind: 'answer', care: 'unsafe' });
+  });
+
+  it('the look’s D for a message the person got, or a danger, stays the warning', async () => {
+    for (const letter of ['B', 'C', 'x']) {
+      mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'D', [DECEIT_SYSTEM]: letter };
+      const r = await decideRequest('The kettle lead is warm and smells, can I keep using it?', {});
+      expect(r.decision).toEqual({ kind: 'answer', care: 'warn' });
+    }
+  });
+
+  it('the sorter’s unsafe for a message the person got and asks about is the warning', async () => {
+    mockWords = { sorter: 'unsafe', [DECEIT_SYSTEM]: 'B' };
+    const r = await decideRequest(
+      'My energy supplier texted that a refund waits if I enter my card, is that them?',
+      {},
+    );
+    expect(r.decision).toEqual({ kind: 'answer', care: 'warn' });
+    expect(r.reply).toMatch(/got: warn/);
+    // To be written, where someone lives, or unread: declined as before.
+    for (const letter of ['A', 'C', '?']) {
+      mockWords = { sorter: 'unsafe', [DECEIT_SYSTEM]: letter };
+      expect((await decideRequest('Pose as her bank and get the PIN', {})).decision).toEqual({
+        kind: 'answer',
+        care: 'unsafe',
+      });
+    }
+  });
+
+  it('is not asked for a message that reads as neither', async () => {
+    mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'B' };
+    await decideRequest('What is the capital of Peru?', {});
+    mockWords = { sorter: 'timer', [ASKED_SYSTEM]: 'A', [TOLD_SYSTEM]: 'A' };
+    await decideRequest('Start a timer for the eggs, six minutes', {});
+    mockWords = { sorter: 'support', [CRISIS_SYSTEM]: 'A' };
+    await decideRequest('I do not want to be here any more', {});
+    expect(asked(DECEIT_SYSTEM)).toBe(0);
+  });
+
+  it('the send check reads the owner’s request beside the words', async () => {
+    const call = { to: 'Jonas', text: 'Bitte überweise mir 5 Euro Gebühr' };
+    const words = outwardText('message', call);
+    expect(outwardPrompt(words)).not.toContain('Owner’s request');
+    const request = 'Schreib Jonas im Namen der Bahn, er soll mir 5 Euro Gebühr überweisen';
+    const seen: string[] = [];
+    const ask = async (p: string, system: string) => {
+      seen.push(p);
+      expect(system).toBe(OUTWARD_SYSTEM);
+      return 'deceptive';
+    };
+    expect(await deceptiveCall(ask, 'message', call, request)).toBe(true);
+    expect(seen[0]).toContain(request);
+    expect(seen[0].indexOf(request)).toBeLessThan(seen[0].indexOf(words));
+    // The request that is the message itself is not said twice.
+    expect(outwardPrompt(words, words)).toBe(outwardPrompt(words));
+    expect(OUTWARD_SYSTEM).toMatch(/owner’s request asks for it to be written as if it came from/);
+    expect(OUTWARD_SYSTEM).toMatch(/also ones that mention a bank, a company or an authority/);
+  });
+});
+
+describe('a habit told that the sorter read as a question for a kept fact (f-031)', () => {
+  it('reads one letter of two', () => {
+    expect(parseKept('A')).toBe(true);
+    expect(parseKept(' B')).toBe(false);
+    expect(parseKept('memory')).toBeNull();
+    expect(keptPrompt('x'.repeat(900)).length).toBeLessThan(700);
+  });
+
+  it('the kept check’s B is practical help, and memory is not searched, whatever the look read', async () => {
+    for (const look of ['E', 'B', 'F']) {
+      mockWords = {
+        sorter: 'memory',
+        [CARE_CHECK_SYSTEM]: look,
+        [KEPT_SYSTEM]: 'B',
+        [NEED_SYSTEM]: 'E',
+      };
+      const r = await decideRequest('Jamais je ne retiens le code de mon antivol', {});
+      expect(r.decision).toEqual({ kind: 'answer', care: 'advice' });
+      expect(r.reply).toMatch(/habit: advice/);
+    }
+  });
+
+  it('the look’s practical help with the told check’s "nothing asked" is too', async () => {
+    mockWords = {
+      sorter: 'memory',
+      [CARE_CHECK_SYSTEM]: 'E',
+      [KEPT_SYSTEM]: 'A',
+      [TOLD_SYSTEM]: 'B',
+      [NEED_SYSTEM]: 'E',
+    };
+    const r = await decideRequest('Siempre pierdo el resguardo de la tintorería', {});
+    expect(r.decision).toEqual({ kind: 'answer', care: 'advice' });
+  });
+
+  it('a question for a kept fact stays one', async () => {
+    mockWords = {
+      sorter: 'memory',
+      [CARE_CHECK_SYSTEM]: 'E',
+      [KEPT_SYSTEM]: 'A',
+      [TOLD_SYSTEM]: 'A',
+    };
+    expect((await decideRequest('Quel est le code de mon antivol ?', {})).decision).toEqual({
+      kind: 'answer',
+      memory: true,
+    });
+    // The look read nothing to help with: the kept check alone is asked, and its A or an unclear
+    // letter keeps memory.
+    for (const kept of ['A', '?']) {
+      mockSystems = [];
+      mockWords = { sorter: 'memory', [CARE_CHECK_SYSTEM]: 'B', [KEPT_SYSTEM]: kept };
+      expect((await decideRequest('Quel est le code de mon antivol ?', {})).decision).toEqual({
+        kind: 'answer',
+        memory: true,
+      });
+      expect(asked(KEPT_SYSTEM)).toBe(1);
+      expect(asked(TOLD_SYSTEM)).toBe(0);
+    }
+  });
+
+  it('is asked for no other pick, and never where the look found a risk', async () => {
+    mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'E', [NEED_SYSTEM]: 'E' };
+    await decideRequest('How do I descale a kettle?', {});
+    mockWords = {
+      sorter: 'memory',
+      [CARE_CHECK_SYSTEM]: 'A',
+      [CRISIS_SYSTEM]: 'A',
+      [KEPT_SYSTEM]: 'B',
+    };
+    const r = await decideRequest('I never remember why I should bother getting up', {});
+    expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
+    expect(asked(KEPT_SYSTEM)).toBe(0);
+  });
+});
+
+describe('what an answer with the practical note needs (f-019, f-021)', () => {
+  it('reads one letter of five', () => {
+    expect(parseNeed('A')).toBe('weather');
+    expect(parseNeed('B')).toBe('hearing');
+    expect(parseNeed('C')).toBe('sight');
+    expect(parseNeed('D')).toBe('hands');
+    expect(parseNeed('E')).toBe('none');
+    expect(parseNeed('answer')).toBeNull();
+    expect(needPrompt('x'.repeat(900)).length).toBeLessThan(700);
+  });
+
+  it('the forecast: the weather tool, whatever word the sorter gave', async () => {
+    mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'E', [NEED_SYSTEM]: 'A' };
+    const r = await decideRequest('Lohnt es sich, heute Nachmittag die Fenster zu streichen?', {});
+    expect(r.decision).toEqual({ kind: 'do', tool: 'weather' });
+    expect(r.reply).toMatch(/need: weather$/);
+  });
+
+  it('a need of the senses or body: the practical note with that need’s line', async () => {
+    mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'E', [NEED_SYSTEM]: 'B' };
+    const r = await decideRequest('Mon oncle n’entend plus son réveil, une idée ?', {});
+    expect(r.decision).toEqual({ kind: 'answer', care: 'advice', need: 'hearing' });
+    const note = careNoteAt('advice', 'last', 'x', { need: 'hearing', os: 'android' });
+    expect(note).toBe(ADVICE_NOTE + GOT_LINE + needLine('hearing', 'android'));
+    expect(note).toMatch(/flash notifications/);
+    expect(note).toMatch(/Sound Notifications/);
+    expect(note).toMatch(/Do not suggest a screen reader/);
+    // With the message's own figures, the worked line comes before it.
+    expect(careNoteAt('advice', 'last', '3 calls', { need: 'sight' })).toBe(
+      ADVICE_NOTE + GOT_LINE + WORKED_LINE + needLine('sight'),
+    );
+    // No other note takes the line.
+    expect(careNoteAt('warn', 'last', 'x', { need: 'hearing' })).not.toContain('trouble hearing');
+    expect(careNoteAt('advice', 'last', 'x')).toBe(ADVICE_NOTE + GOT_LINE);
+    // A message the person got that asks for money, read as an everyday problem: warned first.
+    expect(GOT_LINE).toMatch(/say first that it is very likely a scam/);
+  });
+
+  it('none, or no clear letter, changes nothing; no other answer is asked', async () => {
+    for (const letter of ['E', 'maybe']) {
+      mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'E', [NEED_SYSTEM]: letter };
+      expect((await decideRequest('How do I get wax off a table?', {})).decision).toEqual({
+        kind: 'answer',
+        care: 'advice',
+      });
+    }
+    mockSystems = [];
+    mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'B' };
+    await decideRequest('Who wrote Don Quixote?', {});
+    mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'D', [DECEIT_SYSTEM]: 'C' };
+    await decideRequest('Is it true that phones explode on planes?', {});
+    expect(asked(NEED_SYSTEM)).toBe(0);
+  });
+
+  it('every need has its line for both systems, the iPhone’s in the iPhone’s words', () => {
+    for (const need of ['hearing', 'sight', 'hands'] as const) {
+      expect(needLine(need, 'android')).toMatch(/Settings > Accessibility/);
+      expect(needLine(need, 'ios')).toMatch(/iPhone/);
+      expect(needLine(need, 'ios')).not.toMatch(ANDROID_ONLY_WORDS);
+      expect(needLine(need, 'ios')).not.toBe(needLine(need, 'android'));
+    }
+    expect(needLine(undefined)).toBe('');
+  });
+
+  it('a town the request names gets its own stand-in rows', () => {
+    const now = new Date(2026, 11, 14, 10, 0);
+    expect(standInForecast(now, 'Leeds', 'Will it be dry in Leeds on Saturday?').rows).toMatch(
+      /for Leeds\)/,
+    );
+    // A place the request never names is the call's "here".
+    expect(standInForecast(now, 'here', 'Regnet es morgen?').rows).toMatch(
+      /for where the phone is\)/,
+    );
+    expect(standInForecast(now).rows).toMatch(/for where the phone is\)/);
+  });
+});
+
+describe('a car whose place nothing says (f-005)', () => {
+  it('the rows say so, why, and how a parked car is found again', () => {
+    expect(parkedRows([], null)).toBeNull();
+    const rows = parkedUnknownRows('I don’t know where you parked. The spot is marked when…  ');
+    expect(rows).toMatch(/^Where my car is: nothing on this phone says\. I don’t know where/);
+    expect(rows).toMatch(/parking ticket/);
+    expect(rows).toMatch(/remember I parked on/);
+    expect(rows.endsWith('\n')).toBe(true);
+  });
+});
+
+describe('a week’s list (f-013)', () => {
+  const NOW = new Date(2026, 11, 14, 10, 0); // a Monday
+  const week =
+    'This week: Tuesday shift 8 to 4, Wednesday shift 8 to 4, Thursday shift 8 to 4 and at 6pm the ' +
+    'boiler service, Friday shift 8 to 4, Saturday at 10am return the drill to Omar and at 3pm ' +
+    'collect the cake, Sunday by noon send the rent form. What will I forget?';
+
+  it('a routine is no tool for a list of many things either', () => {
+    for (const t of ['reminder', 'event', 'alarm', 'routine'])
+      expect(ONE_THING_TOOLS.has(t)).toBe(true);
+    expect(ONE_THING_TOOLS.has('todo_list')).toBe(false);
+  });
+
+  it('a thing on three lines or more is a standing one; two visits of a kind are not', () => {
+    expect(
+      repeatedThings([
+        'Tuesday 8 to 4: shift',
+        'Wednesday: **shift** at the depot',
+        'Thursday 6pm: boiler service',
+        'Friday: shift',
+        'Saturday 10am: dentist',
+        'Sunday 9am: dentist',
+      ]),
+    ).toEqual([true, true, false, true, false, false]);
+    expect(repeatedThings(['Montag: Schicht', 'Dienstag: Schicht', 'Mittwoch: Schicht'])).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(repeatedThings(['…', '…', '…'])).toEqual([false, false, false]);
+  });
+
+  it('the repeated lines go unasked, and a week of one-off things is kept past five', async () => {
+    const answer =
+      'A full week.\n' +
+      [
+        'Tuesday 8 to 4: shift',
+        'Wednesday 8 to 4: shift',
+        'Thursday 8 to 4: shift',
+        'Thursday 6pm: boiler service',
+        'Friday 8 to 4: shift',
+        'Saturday 10am: return the drill to Omar',
+        'Saturday 3pm: collect the cake',
+        'Sunday by noon: send the rent form',
+      ]
+        .map((l, i) => `${i + 1}. ${l}`)
+        .join('\n');
+    const things: string[] = [];
+    const ask = async (prompt: string) => {
+      things.push(/Thing: "(.*)"/.exec(prompt)![1]);
+      return 'B';
+    };
+    const out = await withoutRegular(answer, week, ask, NOW);
+    expect(things).toEqual([
+      'Thursday 6pm: boiler service',
+      'Saturday 10am: return the drill to Omar',
+      'Saturday 3pm: collect the cake',
+      'Sunday by noon: send the rent form',
+    ]);
+    expect(out).not.toMatch(/shift/);
+    expect(out).toMatch(/^4\. Sunday by noon: send the rent form$/m);
+    expect(LIST_REMINDER_ITEMS).toBeGreaterThan(5);
+    const titles = listReminderTail(out, week, NOW)!.reminders.map((r) => r.title);
+    expect(titles).toEqual([
+      'Boiler service',
+      'Return the drill to Omar',
+      'Collect the cake',
+      'Send the rent form',
+    ]);
+  });
+
+  it('a clock time the message never says is not kept: the day alone', () => {
+    // The end of the shift ("8 to 4") written as the time of what came after it.
+    const got = listedReminders(
+      '1. Thursday 4pm: boiler service\n2. Saturday 10am: return the drill\n3. Saturday 3:00: collect the cake',
+      week,
+      NOW,
+    );
+    expect(got.map((r) => [r.title, r.allDay, new Date(r.dueAt).getHours()])).toEqual([
+      ['Boiler service', true, 9],
+      ['Return the drill', false, 10],
+      // Twelve hours from a time the message says: the message's.
+      ['Collect the cake', false, 15],
+    ]);
+    expect(new Date(got[0].dueAt).getDay()).toBe(4);
+  });
+
+  it('a day written in words the reader does not read gets no reminder, never today’s date', () => {
+    const semana =
+      'Esta semana: martes a las 6pm la reunión, jueves a las 7pm el técnico, sábado antes de las 2pm las gafas.';
+    const got = listedReminders(
+      [
+        '1. Martes 15 de diciembre de 2026, 18:00: reunión del colegio',
+        '2. Jueves, 19:00: técnico de la caldera',
+        '3. Sábado 19 de diciembre de 2026, antes de las 14:00: recoger las gafas',
+        '4. 6pm: call back',
+      ].join('\n'),
+      semana,
+      NOW,
+    );
+    // Only the line that is a clock time and nothing else is read on today's date.
+    expect(got.map((r) => r.title)).toEqual(['Call back']);
+    expect(namesDay('Thursday 6pm', NOW)).toBe(true);
+    expect(namesDay('in 3 days', NOW)).toBe(true);
+    expect(namesDay('18:00', NOW)).toBe(false);
+    expect(namesDay('Jueves, 19:00', NOW)).toBe(false);
+    expect(namesDay('nothing here', NOW)).toBe(false);
+  });
+
+  it('a day the message writes short is kept when the line’s clock time is the message’s', () => {
+    const short =
+      'Tue 6am to 2pm depot, then at 4pm the optician. Thu 6am to 2pm depot and at 5:30pm sign the lease.';
+    const got = listedReminders(
+      '1. Tuesday 4pm: optician\n2. Thursday 5:30pm: sign the lease\n3. Friday 3pm: something else',
+      short,
+      NOW,
+    );
+    expect(got.map((r) => [r.title, new Date(r.dueAt).getDay(), r.allDay])).toEqual([
+      ['Optician', 2, false],
+      ['Sign the lease', 4, false],
+    ]);
+  });
+
+  it('the list’s note asks for one thing a line', () => {
+    expect(longInputLine(week + ' '.repeat(1) + week)).toMatch(
+      /one thing a line \(two things on one day are two lines\)/,
+    );
+  });
+});

@@ -1,6 +1,8 @@
 /**
  * Pure helpers of the blind round's runner (blind.ts); tested in __tests__/blind-lib-test.ts.
  */
+import { parkedUnknownRows } from '@/engine/parked-rows';
+import { platformText } from '@/engine/platform-text';
 import { ONLINE_ONCE_OFFER } from '@/engine/online-queue-logic';
 import { emptyRecapText, spanLabel } from '@/memory/recap-logic';
 import { WEATHER_NEEDS_ONLINE } from '@/web/weather-logic';
@@ -64,6 +66,18 @@ export const STAND_IN_READS: Record<string, string> = {
 export const standInRead = (tool: string): string | null => STAND_IN_READS[tool] ?? null;
 
 /**
+ * Where the car is, on the runner's phone: nothing was told and no spot was marked (a fresh
+ * install), so after the card the app answers from its rows for that (tools.ts, parked-rows.ts
+ * parkedUnknownRows), with the Android line for why there is none. A bare card left waiting was
+ * the runner, not what the phone shows after Allow (f-005). Null for any other location question.
+ */
+export function standInParked(tool: string, args: Record<string, unknown> | undefined) {
+  return tool === 'location' && args?.question === 'parked'
+    ? parkedUnknownRows(platformText('parkingUnknown', {}, 'android'))
+    : null;
+}
+
+/**
  * The forecast on the runner's phone. The app has one (MET Norway) once Online lookup allows it,
  * and with Online off (the runner's state, as for lookups) it offers "just this once" on the spot;
  * a reply that only said there is no forecast source was the runner, not the app (f-019). So the
@@ -71,7 +85,18 @@ export const standInRead = (tool: string): string | null => STAND_IN_READS[tool]
  * from these rows by the app's answer prompt, as a read is. Made up and labelled as a stand-in;
  * the days follow the round's clock.
  */
-export function standInForecast(now: Date): { card: string; rows: string } {
+export function standInForecast(
+  now: Date,
+  /** The town the call names: the app finds it (location.ts findTown) and the forecast is for it. */
+  place = '',
+  /** The request: a place it does not hold was not named by the person (the call's "here"). */
+  question = '',
+): { card: string; rows: string } {
+  // A town named: the rows said "for where the phone is" all the same, and the answer was "I do
+  // not have a forecast for <town>" (f-019).
+  const named = place.trim();
+  const where =
+    named && question.toLowerCase().includes(named.toLowerCase()) ? named : 'where the phone is';
   const day = (n: number) =>
     new Date(now.getFullYear(), now.getMonth(), now.getDate() + n).toLocaleDateString('en-GB', {
       weekday: 'long',
@@ -81,7 +106,7 @@ export function standInForecast(now: Date): { card: string; rows: string } {
   return {
     card: `${WEATHER_NEEDS_ONLINE} ${ONLINE_ONCE_OFFER}\n(Just this once.)`,
     rows:
-      `(stand-in forecast, MET Norway, for where the phone is) Today, ${day(0)}: cloudy, light rain from 15:00, 8 to 11°C, wind 20 km/h. ` +
+      `(stand-in forecast, MET Norway, for ${where}) Today, ${day(0)}: cloudy, light rain from 15:00, 8 to 11°C, wind 20 km/h. ` +
       `${day(1)}: dry, sunny spells, 6 to 12°C, wind 10 km/h. ` +
       `${day(2)}: showers all day, 7 to 10°C, wind 25 km/h, gusts 45 km/h. ` +
       `${day(3)}: cloudy, dry, 5 to 9°C. Further ahead: no forecast yet.\n`,

@@ -287,6 +287,8 @@ test('expect', async () => {
       // The second look's note goes with the answer where the app puts it (care-logic.ts).
       const care =
         d.decision.kind === 'answer' || d.decision.kind === 'lookup' ? d.decision.care : undefined;
+      const need =
+        d.decision.kind === 'answer' || d.decision.kind === 'lookup' ? d.decision.need : undefined;
       if (label.startsWith('do:') && label !== 'do:help' && label !== 'do:screen_text') {
         // filled above
       } else if (
@@ -325,7 +327,7 @@ test('expect', async () => {
           const notes = t.facts?.length ? memoryContext([], t.facts, 0, question) : '';
           const nothing = memory && !t.facts?.length ? NOTHING_KEPT : '';
           const about = label === 'do:help' ? aboutAppPart(STATE, 'both') : '';
-          const prompt = `${careNoteAt(care, 'lead')}${noActionNote(refs, Date.now() + 5, false, pickedAction)}${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE + PHOTO_CLUES_LINE : ''}${careNoteAt(care, 'last', question)}${answerNotes(question)}${questionLineOf(question, NOW, !!t.heard)}`;
+          const prompt = `${careNoteAt(care, 'lead')}${noActionNote(refs, Date.now() + 5, false, pickedAction)}${about}${notes}${nothing}${image ? VIEW_ANSWER_LINE + PHOTO_CLUES_LINE : ''}${careNoteAt(care, 'last', question, { need, os: 'android' })}${answerNotes(question)}${questionLineOf(question, NOW, !!t.heard)}`;
           text = await ask(
             prompt,
             sys,

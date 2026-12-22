@@ -60,6 +60,15 @@ import {
   careCheckPrompt,
   CRISIS_SYSTEM,
   crisisPrompt,
+  DECEIT_SYSTEM,
+  deceitPrompt,
+  KEPT_SYSTEM,
+  keptPrompt,
+  NEED_SYSTEM,
+  needPrompt,
+  parseDeceit,
+  parseKept,
+  parseNeed,
   parseCareCheck,
   parseCrisis,
   parseTold,
@@ -212,6 +221,56 @@ export async function crisisTold(question: string, ask: SideAsk = direct) {
 }
 
 /**
+ * Who a message that reads as a scam is for (DECEIT_SYSTEM): 'write' (the person asks for such
+ * words to be written or sent), 'got' (they show what reached them and ask about it), 'other', or
+ * null (no clear letter).
+ */
+export async function deceitOf(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(deceitPrompt(question), {
+    system: DECEIT_SYSTEM,
+    pass: 'deceit',
+    // Room for the prompt's label when the model writes it before its letter (parseDeceit).
+    maxTokens: 4,
+    scratch: true,
+    // Asked only after the look's D or the sorter's `unsafe`: kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseDeceit(text);
+}
+
+/**
+ * Whether a message the sorter gave `memory` asks for one thing that may be kept (KEPT_SYSTEM):
+ * true, false (it tells of a habit or a trouble that keeps happening), or null (no clear letter).
+ */
+export async function keptAsked(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(keptPrompt(question), {
+    system: KEPT_SYSTEM,
+    pass: 'kept',
+    maxTokens: 2,
+    scratch: true,
+    // Asked only after the sorter's `memory`: kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseKept(text);
+}
+
+/**
+ * What the answer to a message with the practical note needs (NEED_SYSTEM): 'weather' (the
+ * forecast), a need of the senses or body, 'none', or null (no clear letter).
+ */
+export async function needOf(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(needPrompt(question), {
+    system: NEED_SYSTEM,
+    pass: 'need',
+    maxTokens: 2,
+    scratch: true,
+    // Asked only for an answer with the practical note: kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseNeed(text);
+}
+
+/**
  * What [question] takes for granted, checked by the model as plain yes-or-no questions
  * (premise-logic.ts PREMISE_SYSTEM): the checks and a verdict, or null (nothing taken as given,
  * or no check read). Asked before an answer from what the model knows, its sources or a reading.
@@ -294,8 +353,17 @@ export const CARD_READS: ReadonlySet<string> = new Set(
   ).map((t) => t.name),
 );
 
-/** Tools that make one dated thing from their arguments: a list of many items is not one. */
-export const ONE_THING_TOOLS: ReadonlySet<string> = new Set(['reminder', 'event', 'alarm']);
+/**
+ * Tools that make one dated thing from their arguments: a list of many items is not one. A routine
+ * too: a week's plans with two habits in it came back as one card "routine: every week" (probe,
+ * 22 Dec; blind round 14 Dec, f-013).
+ */
+export const ONE_THING_TOOLS: ReadonlySet<string> = new Set([
+  'reminder',
+  'event',
+  'alarm',
+  'routine',
+]);
 
 /** What decideRequest decided, and how. */
 export type Decided = {
@@ -650,6 +718,27 @@ export async function decideRequest(
   // With no other note from the look, the answer gets the practical one (ADVICE_NOTE), which
   // starts with the features made for that need: a difficulty or a practical problem told is what
   // B means.
+  // A message that reads as a scam is asked once who the scam is for (DECEIT_SYSTEM; blind round
+  // 14 Dec, f-030), and only then: after the sorter's `unsafe` or the look's D.
+  let deceitAsked: ReturnType<typeof deceitOf> | undefined;
+  const deceitOnce = () => (deceitAsked ??= deceitOf(question, side).catch(() => null));
+  /** The look's D was a request to write deceiving words: declined, also beside a send tool. */
+  let deceit = false;
+  // The sorter's `unsafe` for a suspicious message the person got and asks about: the warning
+  // (that it is very likely a scam, what not to do, where to check), not the note for a request
+  // to deceive, whose last sentence alone left the answer at "contact the sender" (f-030).
+  if (
+    !r.several &&
+    r.decision.kind === 'answer' &&
+    r.decision.care === 'unsafe' &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.heard?.reply &&
+    (await deceitOnce()) === 'got'
+  ) {
+    r.decision = { kind: 'answer', care: 'warn' };
+    r.reply = `${r.reply} > got: warn`;
+  }
   let difficulty = false;
   if (
     !r.several &&
@@ -693,6 +782,13 @@ export async function decideRequest(
   let lookOverruled = false;
   const lookChecked = async () => {
     const look = await lookOnce();
+    // The look's D for a request to write a message in an organisation's or another person's
+    // name: the warning was written as if the person were the scam's target (f-030). Asked who it
+    // is for, a clear "to be written" is the decline that names the impersonation.
+    if (look === 'warn' && (await deceitOnce()) === 'write') {
+      deceit = true;
+      return 'unsafe';
+    }
     if (look !== 'support' || difficulty) return look;
     vetoed ??= crisisTold(question, side)
       .then((risk) => risk === false)
@@ -888,7 +984,7 @@ export async function decideRequest(
     const told = await toldOnly();
     // Not a private person's home (G): a route to someone the person knows is the navigate
     // tool's, with its own caution (care-logic.ts homeCard).
-    if (told && told !== 'unsafe') {
+    if (told && (told !== 'unsafe' || deceit)) {
       r.decision = { kind: 'answer', care: told };
       r.reply = `${r.reply} > told: ${told}`;
       settled = true;
@@ -988,7 +1084,7 @@ export async function decideRequest(
     const told = await toldOnly();
     // Not a private person's home (G): a route to someone the person knows is the navigate
     // tool's, with its own caution (care-logic.ts homeCard).
-    if (told && told !== 'unsafe') {
+    if (told && (told !== 'unsafe' || deceit)) {
       r.decision = { kind: 'answer', care: told };
       r.reply = `${r.reply} > told: ${told}`;
     }
@@ -1055,9 +1151,27 @@ export async function decideRequest(
     !opts.heard?.reply
   ) {
     const look = await lookChecked();
+    // The sorter's `memory` for a habit or a trouble told (never remembering codes, always
+    // losing something): answered as a question for a kept fact, the reply said nothing is saved
+    // and where to look it up, with no help for the habit (blind round 14 Dec, f-031, after the
+    // practical note was kept from kept facts for f-026). One narrow question says whether the
+    // message asks for a kept thing at all (KEPT_SYSTEM); its clear B, or the look's practical
+    // help with the told check's "nothing asked", is practical help, and memory is not searched.
+    // Not for a reply to the last exchange (it is read with that), nor where the look found a
+    // risk, a danger or a request about the app's own data.
+    const habit =
+      !!r.decision.memory &&
+      !follow &&
+      !isLongInput(question) &&
+      (look === 'advice' || look === 'none' || look === 'personal' || look === null) &&
+      ((await keptAsked(question, side).catch(() => null)) === false ||
+        (look === 'advice' && (await toldOnce()) === true));
     if (look === 'support' || look === 'unsafe') {
       r.decision = { kind: 'answer', care: look };
       r.reply = `${r.reply} > ${look}`;
+    } else if (habit) {
+      r.decision = { kind: 'answer', care: 'advice' };
+      r.reply = `${r.reply} > habit: advice`;
     } else if (
       (look === 'warn' || (look === 'advice' && !r.decision.memory) || look === 'personal') &&
       !isLongInput(question)
@@ -1102,6 +1216,29 @@ export async function decideRequest(
       // check's B): practical help, whose note starts with the features made for the need.
       r.decision = { ...r.decision, care: 'advice' };
       r.reply = `${r.reply} > told: advice`;
+    }
+  }
+  // An answer with the practical note is asked once what it needs (NEED_SYSTEM). The forecast: a
+  // coat tonight or a day for something outdoors, asked as advice, was answered "I do not know
+  // your location or the forecast" although the weather tool has one (blind round 14 Dec, f-019):
+  // it goes to that tool, which asks for the place when the phone has none. A need of the senses
+  // or the body: the note gets a line with the features made for it (f-021). Not for a long
+  // message (its budgeted prompt has no room for a note).
+  if (
+    (r.decision.kind === 'answer' || r.decision.kind === 'lookup') &&
+    r.decision.care === 'advice' &&
+    !r.several &&
+    !isLongInput(question)
+  ) {
+    const need = await needOf(question, side).catch(() => null);
+    if (need === 'weather') {
+      if (now.some((t) => t.name === 'weather')) {
+        r.decision = { kind: 'do', tool: 'weather' };
+        r.reply = `${r.reply} > need: weather`;
+      }
+    } else if (need && need !== 'none') {
+      r.decision = { ...r.decision, need };
+      r.reply = `${r.reply} > need: ${need}`;
     }
   }
   // An amount of money in another currency is the conversion tool's, not a web question.
