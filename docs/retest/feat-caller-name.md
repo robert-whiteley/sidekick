@@ -13,7 +13,7 @@ The decisions are unit tested (`CallAnnounceLogicTest.kt`, `__tests__/caller-nam
 7. **[DEVICE]** Turn the setting off and ring. Pass: nothing is said.
 8. **[DEVICE]** App language German, ring. Pass: "Anruf von Test Caller" in a German voice.
 9. **[DEVICE]** Turn the setting on with notification access not given. Pass: Android's notification access screen opens.
-10. **[DEVICE]** Say "Announce who's calling" in the chat. Pass: an approval card for Say who's calling (it is critical); after Approve the setting is on.
+10. **[DEVICE]** Say "Announce who's calling" in the chat. Pass: an approval card for Say who's calling (it is critical); after Approve the setting is on. Known from the bench: the sorter took 1 of 5 such requests to the setting, so a miss here is expected; note which tool it went to.
 11. **[DEVICE: WhatsApp on both test phones]** A WhatsApp voice call from test phone A. Pass: the caller's name from WhatsApp's call notification is said, unless WhatsApp is on Sidekick's blocked notification apps list.
 
 ## Cannot do
