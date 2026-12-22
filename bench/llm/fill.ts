@@ -879,6 +879,69 @@ const NEW_FEATURES: [string, string, Record<string, unknown>?, Previous?][] = [
   ['app_setting', 'Quiero que digas en voz alta quién me llama', { setting: 'say_who_is_calling' }],
 ];
 
+/**
+ * Held back (22 Dec, fix/feature-routing): the same kinds of request in other wording of our own,
+ * written before the argument lines were tuned and not looked at while they were. Scored apart, as
+ * "held-back features".
+ */
+const HELD_BACK: [string, string, Record<string, unknown>?, Previous?][] = [
+  ['draft', 'Put Marta as the recipient, not Sam', { do: 'change', to: /marta/i }, TEXT_DRAFT],
+  ['draft', 'Verschieb das auf Samstag', { do: 'change', day: said }, EVENT_DRAFT],
+  ['draft', 'Mets plutôt dix-huit heures', { do: 'change', time: /18/ }, EVENT_DRAFT],
+  ['draft', 'Titúlalo presupuesto de enero', { do: 'change', subject: /presupuesto/i }, MAIL_DRAFT],
+  ['draft', 'Never mind, drop it', { do: 'cancel' }, TEXT_DRAFT],
+  ['reading', 'Pausa un momento', { do: 'pause' }],
+  ['reading', 'Nächster Abschnitt bitte', { do: 'next' }],
+  ['reading', 'Reviens un peu en arrière', { do: 'back' }],
+  ['reading', "That's enough, you can stop now", { do: 'stop' }],
+  ['reading', 'Carry on from where you were', { do: 'resume' }],
+  ['calendar', 'Do I have a gap on Wednesday morning?', { free: true, before: /^1[0-3]/ }],
+  [
+    'calendar',
+    "Quand est-ce que j'ai deux heures de libre cette semaine ?",
+    { free: true, minutes: 120 },
+  ],
+  ['calendar', 'Habe ich morgen Nachmittag noch etwas Luft?', { free: true, after: /^1[2-5]/ }],
+  ['calendar', '¿Tengo media hora libre hoy?', { free: true, minutes: 30 }],
+  ['calendar', 'When is my dentist appointment?', { free: (v: unknown) => v !== true }],
+  [
+    'app_setting',
+    'Tell me out loud who it is when someone phones',
+    { setting: 'say_who_is_calling' },
+  ],
+  [
+    'app_setting',
+    'Ne dis plus le nom de la personne qui appelle',
+    { setting: 'say_who_is_calling', value: /^(off|false|no)$/i },
+  ],
+  [
+    'app_setting',
+    'Lies mir den Namen des Anrufers vor, wenn es klingelt',
+    { setting: 'say_who_is_calling' },
+  ],
+  [
+    'app_setting',
+    'Activa el aviso de quién llama',
+    { setting: 'say_who_is_calling', value: /^(on|true|yes)$/i },
+  ],
+  [
+    'missed',
+    "Silence Discord's notifications for the next half hour",
+    { do: 'snooze', from: /discord/i, minutes: 30 },
+  ],
+  [
+    'missed',
+    'Pon en pausa los avisos de Gmail durante dos horas',
+    { do: 'snooze', from: /gmail/i, minutes: 120 },
+  ],
+  [
+    'missed',
+    'Mets les notifications de Signal en sourdine pendant dix minutes',
+    { do: 'snooze', from: /signal/i, minutes: 10 },
+  ],
+  ['missed', 'Alle Benachrichtigungen für 30 Minuten zurückstellen', { do: 'snooze', minutes: 30 }],
+];
+
 type Item = {
   /** Scored apart from the counted line (NEW_FEATURES). */
   apart?: boolean;
@@ -919,6 +982,10 @@ function items(): Item[] {
   const counted = out.length;
   NEW_FEATURES.forEach(([t, q, want, previous], i) => add(`new${i}:${t}`, q, t, want, previous));
   const all: Item[] = out.map((it, i) => (i >= counted ? { ...it, apart: true } : it));
+  HELD_BACK.forEach(([t, q, want, previous], i) => {
+    const spec = toolByName(t);
+    if (spec) all.push({ id: `hb${i}:${t}`, q, spec, want, previous });
+  });
   CLOCK.forEach(([q, want, at], i) => {
     const spec = toolByName('alarm');
     if (spec) all.push({ id: `clock${i}:alarm`, q, spec, want, clock: true, at });
@@ -1034,7 +1101,10 @@ test('fill', async () => {
     });
   }
   const clock = rows.filter((r) => r.id.startsWith('clock'));
-  const counted = rows.filter((r) => !r.apart && !r.id.startsWith('clock'));
+  const heldBack = rows.filter((r) => r.id.startsWith('hb'));
+  const counted = rows.filter(
+    (r) => !r.apart && !r.id.startsWith('clock') && !r.id.startsWith('hb'),
+  );
   const apart = rows.filter((r) => r.apart);
   rp.finish(() => ({
     line:
@@ -1042,7 +1112,8 @@ test('fill', async () => {
       `${counted.filter((r) => !r.first).length} on the first try; ` +
       `clock times ${frac(clock.filter((r) => !r.error).length, clock.length)} ` +
       `(asked about ${clock.filter((r) => !r.error && r.asked).length}); ` +
-      `new features (apart) ${frac(apart.filter((r) => !r.error).length, apart.length)}`,
+      `new features (apart) ${frac(apart.filter((r) => !r.error).length, apart.length)}; ` +
+      `held-back features (apart) ${frac(heldBack.filter((r) => !r.error).length, heldBack.length)}`,
     result: { wrong: rows.filter((r) => r.error), rows },
   }));
 });

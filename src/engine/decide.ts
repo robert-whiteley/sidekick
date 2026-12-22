@@ -22,6 +22,13 @@ import {
   DECIDE_TOOLS,
   DELETE_SYSTEM,
   deletePrompt,
+  DRAFT_MAKERS,
+  DRAFT_REPLY_SYSTEM,
+  draftReplyPrompt,
+  parseDraftReply,
+  parseRoutineKind,
+  ROUTINE_SYSTEM,
+  routinePrompt,
   keptTools,
   NOT_WITH_FILE,
   parseAsked,
@@ -123,6 +130,45 @@ export async function cardAnswer(
     diskSystem: true,
   });
   return parseCardAnswer(text);
+}
+
+/**
+ * What a request sorted to `routine` asks for (ROUTINE_SYSTEM): 'routine', the tool that does it
+ * instead, or null to leave the pick to the usual check.
+ */
+export async function routineKind(question: string, ask: SideAsk = direct): Promise<string | null> {
+  const { text } = await ask(routinePrompt(question), {
+    system: ROUTINE_SYSTEM,
+    // Logged with the delete pass: the same kind of short pass after one pick.
+    pass: 'delete',
+    maxTokens: 3,
+    scratch: true,
+    // Not kept read in memory: a routine is rare (LlmEngine MAX_BASES). Kept on disk.
+    diskSystem: true,
+  });
+  return parseRoutineKind(text);
+}
+
+/**
+ * Whether [question], sent while a draft waits, is about that draft (DRAFT_REPLY_SYSTEM); null
+ * when the reply is not one clear letter (the sorter's pick then stands).
+ */
+export async function draftReply(
+  question: string,
+  draft: string | undefined,
+  ask: SideAsk = direct,
+): Promise<boolean | null> {
+  const { text } = await ask(draftReplyPrompt(question, draft), {
+    system: DRAFT_REPLY_SYSTEM,
+    // Logged with the card's pass: the same kind of short pass about a thing that waits.
+    pass: 'card',
+    // One letter.
+    maxTokens: 2,
+    scratch: true,
+    // Not kept read in memory: a draft waits rarely (LlmEngine MAX_BASES). Kept on disk.
+    diskSystem: true,
+  });
+  return parseDraftReply(text);
 }
 
 /**
@@ -323,6 +369,8 @@ export async function decideRequest(
   question: string,
   opts: {
     draftOpen?: boolean;
+    /** The waiting draft as it was read back (readBackText): what the draft's own pass reads. */
+    draft?: string;
     /**
      * A confirmation card waiting for the user's OK ("Delete 1 reminder…?"; continue-request.ts):
      * its words, the request that made it and its two buttons. The card's own pass (cardAnswer) reads them first;
@@ -601,6 +649,43 @@ export async function decideRequest(
     follow ? opts.previous : undefined,
     follow && opts.heard?.reply ? undefined : opts.heard,
   );
+  // While Sidekick reads a text aloud, "again" is said of that reading: the reading tool has its
+  // own again (the same part once more), and the last answer is not what the person hears now.
+  // The sorter's word for it in any language is `repeat` (decide bench, 21 Dec: three of seven).
+  if (
+    !r.several &&
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'repeat' &&
+    extra.some((t) => t.name === 'reading')
+  ) {
+    r.decision = { kind: 'do', tool: 'reading' };
+    r.reply = `${r.reply} > reading`;
+  }
+  // A draft waits and the sorter picked something else: a tool that makes a draft of its own
+  // (DRAFT_MAKERS), or anything for a reply to the last exchange. The draft's own pass says
+  // whether the message is about the waiting draft (to send it, drop it or change a part of it);
+  // then the draft tool takes it, and its argument step reads what changes. One short pass, only
+  // in this state and only for such picks; a request of its own keeps the sorter's pick.
+  if (
+    opts.draftOpen &&
+    !opts.card &&
+    !r.several &&
+    !(r.decision.kind === 'do' && r.decision.tool === 'draft') &&
+    r.decision.kind !== 'ignore' &&
+    !(r.decision.kind === 'answer' && r.decision.care) &&
+    now.some((t) => t.name === 'draft') &&
+    (follow || (r.decision.kind === 'do' && DRAFT_MAKERS.has(r.decision.tool)))
+  ) {
+    const about = await draftReply(
+      question,
+      opts.draft ?? (follow ? opts.previous?.a : undefined),
+      side,
+    ).catch(() => null);
+    if (about) {
+      r.decision = { kind: 'do', tool: 'draft' };
+      r.reply = `${r.reply} > draft`;
+    }
+  }
   if (!r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
   // A heard line said to Sidekick that got a word for more than one thing: the name before the
   // request was sorted as a thing of its own ("Sidekick, what's the weather tomorrow?" came back
@@ -741,6 +826,23 @@ export async function decideRequest(
     if (tool && tool !== 'delete_event' && now.some((t) => t.name === tool)) {
       r.decision = { kind: 'do', tool };
       r.reply = `${r.reply} > ${tool}`;
+    }
+  }
+  // A length of time or a "when" pulls to routine whatever the thing is: the model then says what
+  // the request sets up, and the notifications' own tool or Sidekick's settings take what is
+  // theirs (ROUTINE_SYSTEM). Its letter is a reading of the request against that tool, so the pick
+  // check is not asked after it (toldAsks): the check read one app's notifications put off for an
+  // hour against the notifications line as "it cannot" (texts and emails in their own apps), and
+  // a question for my routines as not asked (decide bench, 22 Dec). A routine so takes as many
+  // passes as before, and what is not one takes fewer than the check's sort again did.
+  if (!follow && !r.several && r.decision.kind === 'do' && r.decision.tool === 'routine') {
+    const tool = await routineKind(question, side).catch(() => null);
+    if (tool && now.some((t) => t.name === tool)) {
+      if (tool !== 'routine') {
+        r.decision = { kind: 'do', tool };
+        r.reply = `${r.reply} > ${tool}`;
+      }
+      toldAsks = true;
     }
   }
   // A message the look can read for a note: not a part of several, a card, a draft, a photo, a

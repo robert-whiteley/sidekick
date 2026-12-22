@@ -4772,3 +4772,59 @@ The decide job failed its latency gate on one runner processor (AMD EPYC 7763: f
 median 2.43 s against a 1.69 s baseline); the sorter's prompt is unchanged here, and that gate is
 being fixed apart. The alarm's counted miss left on the workflow is the same declined question as
 locally.
+
+## Spoken requests for the new features, 22 Dec 2026 (branch fix/feature-routing)
+
+The four features merged on 21 Dec (free slots, caller name, reading aloud in parts, spoken draft
+edits) were weak when asked by voice: their own cases, scored apart, stood at 14/26 in the decide
+bench and 18/24 in the fill bench, and three requests to quiet one app's notifications for a while
+(PR 637) and one of main's went to `routine`. All cases are made up; nothing is matched by words.
+
+- **A word about the text being read aloud.** Three of seven went to `repeat` (stop, go on, the
+  part again, in French, German and Spanish). The state phrase that comes with the request now
+  says that a word about the reading is the reading's, and a pick of `repeat` while a text is read
+  aloud is the reading tool's (it has its own "again"). No pass added.
+- **A word about the waiting draft.** After the read-back window three of seven went to message,
+  event and move_event. While a draft waits, a pick of a tool that makes a draft of its own, or
+  any other pick for a reply to the last exchange, is followed by one short pass (the draft as it
+  was read back, the message, A or B: about the draft or something else). Three passes in the
+  whole decide bench.
+- **What a routine pick sets up.** A length of time or a "when" pulls the sorter to `routine`
+  whatever the thing is. Rewording the `missed` and `routine` lines, worked examples, and the
+  check's "Not possible: routine" sort again were each tried on the six notification requests:
+  none moved more than two. One short pass after a pick of `routine` now says what the request
+  sets up: an instruction for later (routine), notifications quieted or cleared (`missed`), saying
+  who is calling (`app_setting`), or something else. The pick check is not asked after a clear
+  letter, so a routine takes as many passes as before; it had also read "What routines do I
+  have?" as not asked.
+- **The caller's name and free time.** Two worked examples in the kept prompt and "saying who is
+  calling" in the app_setting line: +137 characters (15,033 to 15,170). The lines without the
+  example did nothing (routine); the example without the line left the stop request on
+  phone_setting.
+- **Free time as a choice.** The calendar's `free` yes/no was left out in two of seven; it is now
+  `want` (events or free) with `part` (morning, afternoon, evening) for the hours, read by code.
+  An event the calendar shows as free no longer takes time in the search (Android: the instance's
+  availability; iPhone: the event's).
+- **A draft's new day and time as values.** The English time reader is gone from the draft's
+  change: `day` is today, tomorrow, a weekday or a date; `time` a clock in digits; `ampm` a choice.
+  With no half said the time is the reading nearest the draft's own time. A choice written as the
+  key, or left out beside a part, is read as a change; a "send" with a new person or time is a
+  change that was said as a send.
+
+Local CPU (the runner's model; the decide scores of main are the same as the workflow's):
+
+| Group (scored apart)                         | main | this branch |
+| -------------------------------------------- | ---- | ----------- |
+| decide: draft edits                          | 4/7  | 7/7         |
+| decide: reading aloud                        | 4/7  | 7/7         |
+| decide: free time                            | 5/7  | 6/7         |
+| decide: caller name                          | 1/5  | 4/5         |
+| decide: quiet an app (3 of PR 637, 1 main's) | 0/4  | 4/4         |
+| fill: draft edits                            | 4/7  | 7/7         |
+| fill: reading aloud                          | 6/6  | 6/6         |
+| fill: free time                              | 5/7  | 6/7         |
+| fill: caller name                            | 3/4  | 3/4         |
+
+Left: "Find me an open hour next week" (to lookup; the fill leaves the 60 minutes out), a Spanish
+request to say who is calling (to listening), and "Announce the name of whoever rings me" in the
+fill (no on or off is written).
