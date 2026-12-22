@@ -1052,11 +1052,24 @@ export async function decideRequest(
       // (what Sidekick can't do, and where it is done), never a card for something else.
       const first = r.decision;
       const firstName = first.kind === 'do' ? first.tool : 'lookup';
-      // One tool does what this one cannot (ToolSpec.limits.instead): it is the pick, with no
-      // second sort.
-      const instead = DECIDE_TOOLS.find((t) => t.name === firstName)?.limits?.instead;
-      const again = await (instead && now.some((t) => t.name === instead)
-        ? Promise.resolve({ decision: { kind: 'do', tool: instead } as Decision, reply: instead, several: false }) // prettier-ignore
+      // One tool does what this one cannot (ToolSpec.limits.instead), or the request's English
+      // words already say which tool it is (a setting switched until a time, sent to a reminder
+      // or a routine: the repairs below, which cost nothing): that tool is the pick, with no
+      // second sort and no second check. The English request then takes as many passes as it
+      // did before the reminder's and the routine's lines named the switch (neutral bench,
+      // 22 Dec: "Turn on Do Not Disturb until 3pm" took six passes, three before).
+      const named = DECIDE_TOOLS.find((t) => t.name === firstName)?.limits?.instead;
+      const byWords = now.some((t) => t.name === 'phone_setting')
+        ? oneOffStateIsSetting(switchNotReminder(first, question), question)
+        : switchNotReminder(first, question);
+      const instead: Decision | null =
+        named && now.some((t) => t.name === named)
+          ? { kind: 'do', tool: named }
+          : byWords !== first
+            ? byWords
+            : null;
+      const again = await (instead
+        ? Promise.resolve({ decision: instead, reply: instead.kind === 'do' ? instead.tool : decisionLabel(instead), several: false }) // prettier-ignore
         : sortWith(follow ? opts.previous : undefined, undefined, firstName).catch(() => null));
       const next = again?.decision;
       const other =
