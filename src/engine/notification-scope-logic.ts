@@ -16,7 +16,7 @@
  * code finds none of the phone's names in the request either; it then waits on its own card
  * (approval-logic.ts `everything`). Anything else (unsure, at odds, a name from nowhere) asks
  * which app: never the wider call.
- * Tried (snooze bench, 22 Dec, 35 requests in ten languages): the letter alone said "all" for 15
+ * Tried (snooze bench, 22 Dec, 35 requests in ten languages): the letter alone said "all" for 16
  * of 23 requests that named an app, in three wordings, so it never decides for all by itself; the
  * name with the list was right for 22 of 23, and NONE for 11 of 12 that named none.
  *
