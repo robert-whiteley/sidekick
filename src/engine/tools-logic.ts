@@ -505,7 +505,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'recap',
-    desc: 'summary of what I saw, said or did over a time span or on a topic, from memory, or notes of a meeting heard; never what I missed or what came in',
+    desc: 'summary of what I saw, said or did over a time span or on a topic, from memory, or notes of a meeting heard; never the notifications that came in',
     kind: 'answer',
     // Phone, 22 Dec: asked what they had missed, the person got a recap of the chat.
     limits: {
@@ -1286,9 +1286,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'missed',
-    // Phone, 22 Dec: with "or clear, snooze them" at the end of the line about a catch-up, no
-    // request to quiet one app came here (an alarm, a reminder, the phone's settings, how-to text).
-    desc: 'my notifications: catch me up on what I missed or what came in while I was busy or away (not email); look in them for what I ask (a parcel); or clear them, or snooze (mute, put off) them for a while, all or one app’s',
+    desc: 'catch me up on what I missed: what came in during a meeting, a lunch or while I was busy or away (the unread notifications, not email), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
     limits: {
       // Phone, 20 Dec: with "texts or emails themselves (clearing notifications from anyone is
       // what it does)" the check said C to clearing one mail app's notifications.
