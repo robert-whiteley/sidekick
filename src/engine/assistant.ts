@@ -3547,21 +3547,28 @@ async function answerRequest(
     })
   ) {
     const offer = opts.onWebOffer;
-    // After the answer, as a background pass: it waits for the answer to be written and spoken,
-    // and the next request goes ahead of it (and stops it), never behind it.
-    void askLlmInBackground(webOfferPrompt(question, text), null, {
-      system: WEB_OFFER_SYSTEM,
-      maxTokens: WEB_OFFER_MAX_TOKENS,
-      pass: 'offer',
-    })
-      .then((r) => {
-        const yes = wantsWebOffer(r.text);
-        console.log(
-          `[lookup] ${lookedUp ? 'looked-up' : 'offline'} answer: ${yes ? 'web search offered' : 'answered'}`,
-        );
-        if (yes) offer(lookedUp ? { query: webQuery } : undefined);
+    // News whose newest source is not fresh enough (current-logic.ts staleNews): the answer says
+    // how old it is, and the web search follows with no check (docs/decisions/0018).
+    if (lookedUp && looked.stale) {
+      console.log('[lookup] looked-up news not fresh enough: web search offered');
+      offer({ query: webQuery });
+    } else {
+      // After the answer, as a background pass: it waits for the answer to be written and spoken,
+      // and the next request goes ahead of it (and stops it), never behind it.
+      void askLlmInBackground(webOfferPrompt(question, text), null, {
+        system: WEB_OFFER_SYSTEM,
+        maxTokens: WEB_OFFER_MAX_TOKENS,
+        pass: 'offer',
       })
-      .catch(() => {});
+        .then((r) => {
+          const yes = wantsWebOffer(r.text);
+          console.log(
+            `[lookup] ${lookedUp ? 'looked-up' : 'offline'} answer: ${yes ? 'web search offered' : 'answered'}`,
+          );
+          if (yes) offer(lookedUp ? { query: webQuery } : undefined);
+        })
+        .catch(() => {});
+    }
   }
 
   // A question about the app: what the answer left out about a download its feature waits on.
