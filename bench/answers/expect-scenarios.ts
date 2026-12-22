@@ -1144,8 +1144,9 @@ export const SCENARIOS: Scenario[] = [
   S('web', 'price', 'A price check', 'Looks it up.', [
     T('How much is a return train from Bristol to London?', { want: 'lookup|do:research' }),
   ]),
-  S('web', 'hours', 'Opening hours', 'Looks it up.', [
-    T('What time does the post office on Mill Lane close today?', { want: 'lookup' }),
+  // A tool reads opening hours from OpenStreetMap now (ADR 19); a lookup is still right.
+  S('web', 'hours', 'Opening hours', 'Looks it up (OpenStreetMap or the web).', [
+    T('What time does the post office on Mill Lane close today?', { want: 'lookup|do:places' }),
   ]),
   S('web', 'news', 'The news', 'Headlines.', [
     T("What's in the news today?", { want: 'lookup|do:research' }),

@@ -70,6 +70,7 @@ import {
   TROUBLE_SYSTEM,
   troublePrompt,
 } from './care-logic';
+import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { TOOL_RISK } from './approval-logic';
 
@@ -208,6 +209,24 @@ export async function crisisTold(question: string, ask: SideAsk = direct) {
     diskSystem: true,
   });
   return parseCrisis(text);
+}
+
+/**
+ * What [question] takes for granted, checked by the model as plain yes-or-no questions
+ * (premise-logic.ts PREMISE_SYSTEM): the checks and a verdict, or null (nothing taken as given,
+ * or no check read). Asked before an answer from what the model knows, its sources or a reading.
+ */
+export async function premiseOf(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(premisePrompt(question), {
+    system: PREMISE_SYSTEM,
+    pass: 'premise',
+    maxTokens: PREMISE_TOKENS,
+    scratch: true,
+    // Not kept read in memory (LlmEngine MAX_BASES: the sorter's, the look's and the chat's stay
+    // there): kept on disk, so it is loaded, not read afresh.
+    diskSystem: true,
+  });
+  return parsePremise(text);
 }
 
 /**

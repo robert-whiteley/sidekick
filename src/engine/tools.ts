@@ -42,6 +42,7 @@ import { cameraChangeFor, lowPowerSettingFor } from './camera-settings-logic';
 import { birthdayNamedIn, birthdayOfNamed, runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { alarmFromWords } from './alarm-words-logic';
+import { withAlarmHalf } from './clock-half-logic';
 import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
@@ -218,6 +219,11 @@ export type RouteOutcome =
       web?: WebSource[];
       /** Memory notes go in after the data, a few of them, and the model chooses (a calendar miss). */
       withMemory?: boolean;
+      /**
+       * The tool's own source could not answer (OpenStreetMap failed or holds nothing there): the
+       * question goes to the usual online lookup instead, and from there to the search window.
+       */
+      lookup?: boolean;
     }
   /**
    * A file with content still to be written (save_as with new content, or the attached file in
@@ -904,6 +910,8 @@ async function toolOutcome(
       });
     }
     case 'alarm': {
+      // The hour as said and am or pm apart (clock-half-logic.ts), for a call not repaired first.
+      a = withAlarmHalf(a, now);
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
       const bad = !m || +m[1] > 23 || +m[2] > 59;
       const asksNext =
@@ -1519,6 +1527,13 @@ async function toolOutcome(
         quakes ? await li.earthquakes(where, now) : await li.weatherAlerts(where),
         question,
       );
+    }
+    case 'places': {
+      // OpenStreetMap (osm-places.ts); when it can't answer, the usual online lookup does.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const op = require('./osm-places') as typeof import('./osm-places');
+      const r = await op.findPlaces(a, question, now);
+      return 'lookup' in r ? { kind: 'answer', lookup: true } : live(r, question);
     }
     case 'remember':
       // Forgetting: only after a card that says what (forget-tool.ts), never just said.
