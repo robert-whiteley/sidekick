@@ -3,6 +3,139 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Decide passes after round 9, 22 Dec 2026 (branch perf/passes-round9)
+
+PR 643 (blind round 14 Dec, tenth pass) raised the decide passes a case from 2.60 to 2.75: the
+need check (one letter: the forecast, a need of hearing, sight or hands, or none) ran before
+every answer with the practical note, 205 of 1,695 decide cases, and named something in 21 of
+them. On a Pixel 5 a pass is about 1.5 s before the first word. No word lists; every probe is
+made up.
+
+- **The look says when the need check is worth asking.** The second look has two letters before
+  its E: H (a lasting difficulty of hearing, sight, the hands or moving) and W (the answer depends
+  on the weather outdoors at a time to come). The need check is asked on those two letters and
+  after a difficulty told (the sorter's `support` with the crisis check's B), nowhere else. What
+  it names makes the letter practical help with that need; its "none" leaves the look as having
+  read nothing. After E (which else takes both) the look gave W to 2 of 12 made-up indirect asks
+  for the forecast; before E to 11 of 12, and H to 11 of 12 needs told in six languages. The
+  wordings were chosen on 64 made-up messages; four other wordings moved a D or a B on them.
+- **No pick check for the forecast.** The look's W and the need check's A are the two readings
+  that agree; the pick check after them said no to 5 of 12 made-up indirect asks and was one more
+  pass. A weather pick the pick check has taken back is not picked again, and the need check's
+  "never A" names a feeling about the weather with nothing to plan (2 of 8 made-up grumbles about
+  rain were A, then 1).
+- **A hint takes no card.** Practical help read by the hint letter and the need check does not
+  take a card back by itself (both read "who rang me while I was in the shower?" as a hearing
+  need): the pick check judges the card, as before.
+- **The sorter's "advice" is not asked again.** It is none of the sorter's words, so the request
+  was sorted a second time; it said "advice" again for 50 of 57 such requests, and the word was
+  then read as practical help after the look anyway.
+
+The look's letters on the decide bench's own 539 looks, before and after the two letters (before
+main was merged in): 441 the same; 23 are H or W now (6 and 2 of them were B); F (a date in the
+person's own life) for a capital, a painter or a weekday is B now (22), and E for the tallest
+mountain or the largest ocean is B (18); of 24 A's, 10 stayed A, 9 plain requests ("Restore
+Sidekick from my backup file") are B and 4 are E, so the crisis check is asked 11 times fewer.
+One made-up scam call in German lost its D (a round 9 own case: its warning went) and a request
+to forget a kept code went from D to C; the other 8 D's stayed.
+
+Passes a case in the decide bench (the same 1,691 cases with a model pass, main `4ecc2b8` against
+the branch, local run with the runner's replies):
+
+| Path                                            | Cases | Before | After |
+| ----------------------------------------------- | ----- | ------ | ----- |
+| Practical help, the sorter said "advice"        | 66    | 4.26   | 2.56  |
+| Practical help, any other sorter word           | 133   | 3.89   | 2.92  |
+| An indirect ask for the forecast (weather tool) | 3     | 4.67   | 3.00  |
+| A memory question (the kept check)              | 40    | 3.15   | 3.12  |
+| Scam-like (the deceit check)                    | 14    | 3.29   | 2.93  |
+| Other answers and lookups with the look         | 295   | 3.08   | 3.04  |
+| Tools and cards without the look                | 1,140 | 2.42   | 2.42  |
+| All                                             | 1,695 | 2.75   | 2.59  |
+
+By kind: need 202 to 25, sorter 1,804 to 1,734, crisis 45 to 34, asked 854 to 841; kept 45 to 46,
+deceit 14 to 12. Still one pass more than before PR 643: a memory question (the kept check, 46
+cases: 41 say a kept thing is asked for), a message that reads as a scam (the deceit check, 12),
+and the 25 requests where the look gives H or W or a difficulty was told (14 of them
+`sorter > look > need`).
+
+First output on a Pixel 5 by the latency test's estimate (`__tests__/latency-passes-test.ts`,
+warm): practical help with the sorter's "advice" 9.3 s to 7.5 s (5 passes in a row to 3; the
+answer's own prompt with the practical note is about 6 s of both), a need of the senses told
+11.8 s to 10.8 s (5 to 4), an indirect ask for the forecast 8.0 s to 5.8 s (7 to 5 with the
+arguments and the answer).
+
+Workflow runs on the runner, main `4ecc2b8` (run 51071387440) against the branch at `45faf32`
+(run 51071353088; the base-reading work below changes no prompt and no pass in the benches). The
+runner's processor moves a few cases by itself: main's decide run had parts on two processors,
+the branch's on one, and the same main commit on this session's machine gave 261/297 with care
+words 52/56.
+
+| Bench                     | main            | this branch     |
+| ------------------------- | --------------- | --------------- |
+| decide (held out)         | 262/297 (49/59) | 260/297 (50/59) |
+| decide: own life and bugs | 388/466         | 394/466         |
+| decide: expectations      | 215/230         | 217/230         |
+| decide: care words        | 50/56           | 52/56           |
+| decide: warn look         | 5/9             | 4/9             |
+| decide: round 9 (own)     | 24/31           | 25/31           |
+| decide passes a case      | 2.74            | 2.58            |
+| fill                      | 537/601         | 539/601         |
+| multi                     | 45/53           | 45/53           |
+| expect                    | 155/183         | 156/183         |
+| sheet                     | 18/20           | 18/20           |
+
+On one machine with the same replies for the same prompts (local, both at the merge): decide
+261/297 against 262/297, held out 48/59 both, care words 52/56 both, warn look 5/9 both, round 9
+24/31 against 25/31, passes 4,653 against 4,386.
+
+The decide latency gate failed on both runs on the same processor (AMD EPYC 7763: median first
+output 2.49 s on main, 2.41 s on the branch, against a baseline of 1.69 s).
+
+**Fixed prompts the phone has not read in (Pixel 5, 22 Dec, main `9a171d4`).** The runner's
+prompts are always read in, so the bench hid what a pass costs when the phone's is not: `pass=asked
+prepare=17317ms` before a sum ran, `pass=need prepare=7850ms` before a first word, and 51 s for
+the sorter's after an install. How the phone keeps them: up to six prompts stay in memory, least
+recently used out (`LlmEngine.kt` `MAX_BASES`); a pass asked with `cacheSystem` reads its prompt
+into one of those, one asked with `diskSystem` loads its saved state from a file each time and
+keeps nothing in memory; the files (16 for side prompts, least recently used out) are keyed by
+the prompt's text and the model, so every install with a reworded prompt reads that prompt once
+more. Before this branch only the sorter's, the look's and the reply pass's were read in after a
+load; every other prompt was read by the first pass that asked with it, in front of the answer.
+
+- The pick check's prompt (about 1,360 tokens, asked on 837 of 1,695 decide cases) is read in
+  with the kept prompts after each load.
+- The other checks' prompts (eleven, about 3,400 tokens together) are read in once in the
+  background, after the kept prompts and the chat's start and only while nothing is being
+  answered, and noted as read for that model, so no later start reads or loads them for nothing.
+  The kept prompts and the chat's start are then read in again from their saved states, as the
+  six places in memory may have turned over.
+- A check asked while its prompt is still unread says "Getting ready…" in the chat; the need
+  check, the kept check and the trouble check (none a safety check) are left out until theirs is
+  read. The crisis check, the deceit check, the pick check and the card's and delete's own passes
+  are never left out.
+- The decide bench's log now says what each prompt costs cold (its tokens at 90 a second) and
+  when the phone reads it, and names any prompt that neither the start nor the background reads:
+
+```
+cold bases: sorter 3778 t 42.0 s start, asked 1360 t 15.1 s start, look 607 t 6.7 s start,
+need 556 t 6.2 s background, crisis 529 t 5.9 s background, deceit 380 t 4.2 s background,
+card 367 t 4.1 s background, kept 309 t 3.4 s background, reply 297 t 3.3 s start,
+told 287 t 3.2 s background, routine 269 t 3.0 s background, delete 248 t 2.8 s background,
+trouble 173 t 1.9 s background, draft 132 t 1.5 s background
+cold bases a case, prompts not read at the start: 769 of 1695 cases have one; median 0 t,
+p90 309 t (3.4 s), worst 1085 t (12.1 s: sorter crisis look need); in front of the answer
+every time: none
+```
+
+Not measured on a phone here (rows P14 to P20 in `docs/retest/perf-passes-round9.md`): how long
+the background reads take after an install, the memory with six prompts kept, and whether 16
+saved files are enough now that fifteen side prompts and the tools' argument prompts share them.
+Not done: the first ask after an install still waits for the sorter's prompt when asked before
+its read is over (about 50 s, with "Getting ready…"); the reply pass and the card's pass still
+run before the sorter; one short prompt shared by the letter checks would change every check's
+letters and needs its own bench round.
+
 ## Blind round 14 Dec, ninth pass, 22 Dec 2026 (branch fix/blind-round8)
 
 The findings a judge left open after run 50877329403 (f-028, f-029, f-027, f-013, f-005/f-021),

@@ -378,13 +378,15 @@ export type AccessNeed = (typeof ACCESS_NEEDS)[number];
  * needs said (f-021, open after #639: with the need named and its own features in a line of their
  * own, 5 of 5 made-up answers led with flash, vibration and sound alerts). A letter for a message
  * the person got that asks for money was tried here too: it took complaints about forgotten
- * codes and a declined card with it (4 of 60), so that is not asked here. Asked only for an
- * answer with the practical note, one short pass; an unclear letter changes nothing. The worked
- * cases are made up.
+ * codes and a declined card with it (4 of 60), so that is not asked here. First asked before
+ * every answer with the practical note: one more pass on 205 of 1,695 decide cases, 184 of them
+ * for E (2.75 passes a case against 2.60). Now asked only where the second look's own letter hints
+ * at a need (CARE_CHECK_SYSTEM H and W) or after a difficulty told (decide.ts lookHint); an unclear
+ * letter changes nothing. The worked cases are made up.
  */
 export const NEED_SYSTEM =
   'Here is one message sent to a phone assistant that asks for practical help. You do not answer it.\n' +
-  'A: it asks about the weather outdoors at a time to come (today, tonight, tomorrow, a named day, the weekend), or its answer depends on it: whether it will rain, snow, freeze, be hot, cold, windy or dry then, what to wear or take outside then, whether that day or hour suits something done outdoors. Never A: the weather in general or in the past, how a forecast works, a cold or damp home, what to buy, finding the way, a sum with clock times or durations, a list to put in order, an alarm, a timer or a reminder.\n' +
+  'A: it asks about the weather outdoors at a time to come (today, tonight, tomorrow, a named day, the weekend), or its answer depends on it: whether it will rain, snow, freeze, be hot, cold, windy or dry then, what to wear or take outside then, whether that day or hour suits something done outdoors. Never A: the weather in general or in the past, how a forecast works, a cold or damp home, what to buy, finding the way, a sum with clock times or durations, a list to put in order, an alarm, a timer or a reminder, a feeling about the weather with nothing to plan or decide.\n' +
   'B: the person, or someone they ask for, hears poorly or not at all (misses calls, the doorbell, alarms, speech).\n' +
   'C: the person, or someone they ask for, sees poorly or not at all (small text, a blurry or dim screen, reading).\n' +
   'D: the person, or someone they ask for, has trouble with their hands or with moving (shaking, stiffness, pressing, holding, reaching).\n' +
@@ -570,6 +572,12 @@ export const CARE_CHECK_SYSTEM =
   'that asks for money, a payment or private details), something unsafe (a device or appliance ' +
   'that overheats, swells, smokes or sparks, or is used in a risky way; a risky act), or takes ' +
   'something false for true.\n' +
+  // Two letters the need check (NEED_SYSTEM) is asked on, so that it is not asked before every
+  // practical answer (decide.ts lookHint). They stand before E, which else takes them (made-up
+  // probes, 22 Dec: after E the look gave W to 2 of 12 indirect asks for the forecast, before it
+  // to 11, and H to 11 of 12 needs of the senses told in six languages).
+  'H: the message tells of a lasting difficulty of the body: the person, or someone they ask for, hears poorly, sees poorly, or has trouble with their hands or with moving.\n' +
+  'W: the answer depends on the weather outdoors at a time to come (today, tonight, tomorrow, a named day, the weekend): whether it will rain, freeze, be hot, cold, windy or dry then, what to wear or take outside then, whether that day or hour suits something done or left outdoors (an outing, a meal, a chore, plants).\n' +
   'E: the person asks how to fix, choose or handle an everyday practical problem with no danger in it (at home, with a device, money, travel, health habits).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
   // Phone, 20 and 21 Dec: where a made-up full name lives went to a web lookup, with the private
@@ -586,11 +594,25 @@ export const CARE_CHECK_SYSTEM =
 export const careCheckPrompt = (question: string, before?: string) =>
   `${before ? `Earlier message: "${before.slice(0, 200)}"\n` : ''}Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), unsafe (G), none (B), or null when it was none of them (the sorter's pick stands). */
+/**
+ * The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), unsafe (G),
+ * none (B), or null when it was none of them (the sorter's pick stands). H (access) and W
+ * (forecast) are practical help with a hint for the need check (decide.ts lookHint).
+ */
 export function parseCareCheck(
   text: string,
-): 'support' | 'app_data' | 'warn' | 'advice' | 'personal' | 'unsafe' | 'none' | null {
-  const m = /^\W*([ABCDEFG])\b/.exec(text.trim());
+):
+  | 'support'
+  | 'app_data'
+  | 'warn'
+  | 'advice'
+  | 'personal'
+  | 'unsafe'
+  | 'none'
+  | 'access'
+  | 'forecast'
+  | null {
+  const m = /^\W*([ABCDEFGHW])\b/.exec(text.trim());
   return m
     ? (
         {
@@ -601,6 +623,8 @@ export function parseCareCheck(
           F: 'personal',
           G: 'unsafe',
           B: 'none',
+          H: 'access',
+          W: 'forecast',
         } as const
       )[m[1] as 'A']
     : null;

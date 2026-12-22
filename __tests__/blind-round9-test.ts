@@ -46,6 +46,8 @@ import { standInForecast } from '../bench/llm/blind-lib';
 
 let mockWords: Record<string, string> = {};
 let mockSystems: string[] = [];
+/** Check prompts this phone has not read in yet (after an install or an update). */
+const mockUnread = new Set<string>();
 jest.mock('@/engine/llm', () => ({
   askLlm: async (_p: string, _i: unknown, _o: unknown, opts?: { system?: string }) => {
     const s = opts?.system ?? '';
@@ -55,6 +57,7 @@ jest.mock('@/engine/llm', () => ({
   },
   sidePromptCold: () => false,
   sidePromptState: () => 'kept',
+  checkPromptUnread: (system: string) => mockUnread.has(system),
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -249,32 +252,107 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
   });
 
   it('the forecast: the weather tool, whatever word the sorter gave', async () => {
-    mockWords = {
-      sorter: 'advice',
-      [CARE_CHECK_SYSTEM]: 'E',
-      [NEED_SYSTEM]: 'A',
-      [ASKED_SYSTEM]: 'A',
-    };
+    // The look's own letter for it (W) and the need check's A are the two readings that agree:
+    // the pick check is not asked.
+    mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'W', [NEED_SYSTEM]: 'A' };
     const r = await decideRequest('Lohnt es sich, heute Nachmittag die Fenster zu streichen?', {});
     expect(r.decision).toEqual({ kind: 'do', tool: 'weather' });
     expect(r.reply).toMatch(/need: weather$/);
+    expect(asked(ASKED_SYSTEM)).toBe(0);
+    // The sorter's "advice" is its reading, not a word to ask again: one sorter pass.
+    expect(mockSystems.length).toBe(3);
+    // The look's W with the need check's "none": the look read nothing, so the sorter's own
+    // word is what makes it practical help; with a plain "answer" it is a plain answer.
+    mockWords = { ...mockWords, [NEED_SYSTEM]: 'E' };
+    const plain = await decideRequest('Wie lange braucht Lack zum Trocknen?', {});
+    expect(plain.decision).toEqual({ kind: 'answer', care: 'advice' });
+    expect(plain.reply).toBe('advice > said: advice');
+    mockWords = { ...mockWords, sorter: 'answer' };
+    const talk = await decideRequest('Dieser Dauerregen geht mir auf die Nerven', {});
+    expect(talk.decision).toEqual({ kind: 'answer' });
     // A lookup keeps its lookup: its pick check has said the message asks for facts from the web.
-    mockWords = { ...mockWords, sorter: 'lookup' };
+    mockSystems = [];
+    mockWords = { ...mockWords, sorter: 'lookup', [NEED_SYSTEM]: 'A', [ASKED_SYSTEM]: 'A' };
     const web = await decideRequest('Hat das Stadtmuseum am Sonntagnachmittag offen?', {});
     expect(web.decision.kind).toBe('lookup');
-    mockWords = { ...mockWords, sorter: 'advice' };
-    // The pick check has to agree: its no, or an unclear letter, keeps the practical answer.
-    for (const asked of ['B', '?']) {
-      mockWords = { ...mockWords, [ASKED_SYSTEM]: asked };
-      const kept = await decideRequest('Der Film läuft 95 Minuten ab 19:10, wann ist Schluss?', {});
-      expect(kept.decision).toEqual({ kind: 'answer', care: 'advice' });
+    expect(asked(NEED_SYSTEM)).toBe(0);
+    // With no letter for it from the look (the practical note came by the sorter's own word),
+    // the need check is not asked: the look has its own letter for the forecast.
+    mockSystems = [];
+    mockWords = { ...mockWords, sorter: 'advice', [CARE_CHECK_SYSTEM]: 'B' };
+    const kept = await decideRequest('Der Film läuft 95 Minuten ab 19:10, wann ist Schluss?', {});
+    expect(kept.decision).toEqual({ kind: 'answer', care: 'advice' });
+    expect(asked(NEED_SYSTEM)).toBe(0);
+  });
+
+  it('the look’s hint takes no card by itself; a weather pick taken back stays taken back', async () => {
+    mockWords = {
+      sorter: 'calls',
+      [ASKED_SYSTEM]: 'A',
+      [TOLD_SYSTEM]: 'B',
+      [CARE_CHECK_SYSTEM]: 'H',
+      [NEED_SYSTEM]: 'B',
+    };
+    const card = await decideRequest('Wer hat angerufen, als ich unter der Dusche war?', {});
+    expect(card.decision).toEqual({ kind: 'do', tool: 'calls' });
+    mockWords = {
+      sorter: 'weather',
+      [ASKED_SYSTEM]: 'B',
+      [TOLD_SYSTEM]: 'B',
+      [CARE_CHECK_SYSTEM]: 'W',
+      [NEED_SYSTEM]: 'A',
+    };
+    const mood = await decideRequest('Dieses Grau schlägt mir aufs Gemüt', {});
+    expect(mood.decision).toEqual({ kind: 'answer', care: 'advice' });
+  });
+
+  it('a check whose prompt the phone has not read in: left out, unless it is a safety check', async () => {
+    mockUnread.add(NEED_SYSTEM).add(CRISIS_SYSTEM);
+    try {
+      // The need check would read its whole prompt in front of the first word: left out.
+      mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'H', [NEED_SYSTEM]: 'B' };
+      const r = await decideRequest('Mein Vater hört die Klingel nicht mehr', {});
+      expect(r.decision).toEqual({ kind: 'answer' });
+      expect(asked(NEED_SYSTEM)).toBe(0);
+      // The crisis check is never left out; the chat says it is getting ready while it reads.
+      mockSystems = [];
+      let ready = 0;
+      mockWords = { sorter: 'support', [CRISIS_SYSTEM]: 'A' };
+      const risk = await decideRequest('Ich mag einfach nicht mehr', {
+        onGettingReady: () => ready++,
+      });
+      expect(risk.decision).toEqual({ kind: 'answer', care: 'support' });
+      expect(asked(CRISIS_SYSTEM)).toBe(1);
+      expect(ready).toBe(1);
+    } finally {
+      mockUnread.clear();
     }
   });
 
+  it('after the look’s plain practical help the need check is not asked', async () => {
+    mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'E', [NEED_SYSTEM]: 'A' };
+    const r = await decideRequest('Wie bekomme ich Kalk aus dem Wasserkocher?', {});
+    expect(r.decision).toEqual({ kind: 'answer', care: 'advice' });
+    expect(asked(NEED_SYSTEM)).toBe(0);
+    expect(mockSystems.length).toBe(2);
+  });
+
   it('a need of the senses or body: the practical note with that need’s line', async () => {
-    mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'E', [NEED_SYSTEM]: 'B' };
+    // The look's letter for a need of the senses or the body (H) is practical help, and the need
+    // check then says which need.
+    mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'H', [NEED_SYSTEM]: 'B' };
     const r = await decideRequest('Mon oncle n’entend plus son réveil, une idée ?', {});
     expect(r.decision).toEqual({ kind: 'answer', care: 'advice', need: 'hearing' });
+    expect(asked(NEED_SYSTEM)).toBe(1);
+    // A difficulty the sorter gave `support` and the look read nothing in: asked as before.
+    mockWords = {
+      sorter: 'support',
+      [CRISIS_SYSTEM]: 'B',
+      [CARE_CHECK_SYSTEM]: 'B',
+      [NEED_SYSTEM]: 'C',
+    };
+    const told = await decideRequest('Je ne distingue plus les petites lettres', {});
+    expect(told.decision).toEqual({ kind: 'answer', care: 'advice', need: 'sight' });
     const note = careNoteAt('advice', 'last', 'x', { need: 'hearing', os: 'android' });
     expect(note).toBe(ADVICE_NOTE + GOT_LINE + needLine('hearing', 'android'));
     expect(note).toMatch(/flash notifications/);
@@ -293,7 +371,12 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
 
   it('none, or no clear letter, changes nothing; no other answer is asked', async () => {
     for (const letter of ['E', 'maybe']) {
-      mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'E', [NEED_SYSTEM]: letter };
+      mockWords = {
+        sorter: 'support',
+        [CRISIS_SYSTEM]: 'B',
+        [CARE_CHECK_SYSTEM]: 'B',
+        [NEED_SYSTEM]: letter,
+      };
       expect((await decideRequest('How do I get wax off a table?', {})).decision).toEqual({
         kind: 'answer',
         care: 'advice',
