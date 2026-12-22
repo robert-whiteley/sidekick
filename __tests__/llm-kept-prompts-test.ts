@@ -423,3 +423,80 @@ describe("the chat's history read in a few exchanges at a time", () => {
     mockNative.llmPrepare.mockImplementation(async () => true);
   });
 });
+
+describe('the checks’ prompts, asked from their saved state on disk (Pixel 5, 22 Dec)', () => {
+  // A phone's store: the note of which prompts were read in outlives the app.
+  const store: Record<string, string> = {};
+  const kv = mockNative as unknown as {
+    kvGet: (k: string) => string | null;
+    kvSet: (k: string, v: string | null) => void;
+  };
+  const kvGet = kv.kvGet;
+  beforeAll(() => {
+    kv.kvGet = (k) => store[k] ?? kvGet(k);
+    kv.kvSet = (k, v) => {
+      if (v === null) delete store[k];
+      else store[k] = v;
+    };
+  });
+  afterAll(() => {
+    kv.kvGet = kvGet;
+    kv.kvSet = () => {};
+  });
+  const more = async () => {
+    for (let i = 0; i < 6; i++) await flush();
+  };
+
+  test('each is read in once, after the kept prompts and the chat; what they pushed out comes back', async () => {
+    Platform.OS = 'android';
+    llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
+    llm.setKeptPromptsSource(
+      () => ['SORTER', 'LOOK'],
+      () => ['TOLD', 'NEED'],
+    );
+    expect(llm.checkPromptUnread('TOLD')).toBe(false); // no model yet: nothing to say
+    await llm.ensureLlm();
+    expect(llm.checkPromptUnread('NEED')).toBe(true);
+    expect(llm.checkPromptUnread('SORTER')).toBe(false); // not one of the checks
+    await more();
+    // The kept prompts and the chat first (a question needs those), then the checks; then the
+    // kept ones and the chat again, each from its saved state (the phone skips what it holds).
+    expect(prepared()).toEqual(['SORTER', 'LOOK', 'CHAT', 'TOLD', 'NEED', 'SORTER', 'LOOK']);
+    expect(llm.checkPromptUnread('TOLD')).toBe(false);
+    expect(llm.checkPromptUnread('NEED')).toBe(false);
+    // The next start reads none of them: their states are on disk, loaded by the pass that asks.
+    mockNative.llmIsLoaded.mockReturnValue(false);
+    await llm.unloadLlm();
+    mockNative.llmIsLoaded.mockReturnValue(true);
+    mockNative.llmPrepare.mockClear();
+    asideMock.mockClear();
+    await llm.ensureLlm();
+    await more();
+    expect(prepared()).toEqual(['SORTER', 'LOOK', 'CHAT']);
+    // A prompt whose text changed with an update is unread again.
+    llm.setKeptPromptsSource(
+      () => ['SORTER', 'LOOK'],
+      () => ['TOLD', 'NEED, reworded'],
+    );
+    expect(llm.checkPromptUnread('NEED, reworded')).toBe(true);
+    await more();
+    expect(prepared()).toContain('NEED, reworded');
+    expect(prepared().filter((p) => p === 'TOLD')).toEqual([]);
+  });
+
+  test('a check that failed to read in stays unread; the iPhone and the GPU read none', async () => {
+    Platform.OS = 'android';
+    asideMock.mockImplementation(async (s: unknown) => s !== 'CRISIS');
+    llm.setKeptPromptsSource(
+      () => ['SORTER'],
+      () => ['CRISIS'],
+    );
+    await llm.ensureLlm();
+    await more();
+    expect(llm.checkPromptUnread('CRISIS')).toBe(true);
+    asideMock.mockImplementation(async () => true);
+    Platform.OS = 'ios';
+    expect(llm.checkPromptUnread('CRISIS')).toBe(false);
+    Platform.OS = 'android';
+  });
+});
