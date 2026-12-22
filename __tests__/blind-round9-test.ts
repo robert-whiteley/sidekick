@@ -260,6 +260,11 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     const r = await decideRequest('Lohnt es sich, heute Nachmittag die Fenster zu streichen?', {});
     expect(r.decision).toEqual({ kind: 'do', tool: 'weather' });
     expect(r.reply).toMatch(/need: weather$/);
+    // A lookup keeps its lookup: its pick check has said the message asks for facts from the web.
+    mockWords = { ...mockWords, sorter: 'lookup' };
+    const web = await decideRequest('Hat das Stadtmuseum am Sonntagnachmittag offen?', {});
+    expect(web.decision.kind).toBe('lookup');
+    mockWords = { ...mockWords, sorter: 'advice' };
     // The pick check has to agree: its no, or an unclear letter, keeps the practical answer.
     for (const asked of ['B', '?']) {
       mockWords = { ...mockWords, [ASKED_SYSTEM]: asked };

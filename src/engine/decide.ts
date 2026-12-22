@@ -1257,8 +1257,12 @@ export async function decideRequest(
       // check sent a sum with clock times, a list to sort and an alarm to the weather tool (4 of
       // 205 asked in the decide bench, 22 Dec); the pick check said no to every such one and yes
       // to 17 of 23 made-up asks for the weather to come (probe, 22 Dec).
+      // Not for a lookup: its own pick check has said the message asks for facts from the web,
+      // and whether a museum is open on Sunday afternoon went to the forecast (decide bench,
+      // 22 Dec, second run).
       const weather = { kind: 'do', tool: 'weather' } as const;
       if (
+        r.decision.kind === 'answer' &&
         now.some((t) => t.name === 'weather') &&
         (await askedForPick(question, weather, undefined, false, side).catch(() => null)) === true
       ) {
