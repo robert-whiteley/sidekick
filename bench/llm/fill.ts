@@ -738,6 +738,28 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
 // Only asking whether Sidekick can do it, sorted to the feature's tool (the capability phrasings
 // the sorter still gets wrong): the argument step must answer {"help":true}, a made-up request
 // for each tool, in different words. A request to do the thing must never be answered so.
+// Places and opening hours (ADR 19), made up for this tool: scored on their own, outside the
+// counted line. `now` is Saturday 28 Nov 2026, 10:00.
+const sundayAfternoon = (v: unknown) =>
+  typeof v === 'number' && new Date(v).getDay() === 0 && new Date(v).getHours() >= 12;
+const PLACES_FILL: [string, Record<string, unknown>][] = [
+  ['Is there a chemist still open around here?', { kind: 'pharmacy' }],
+  [
+    'Is the Ashmolean Museum open on Sunday afternoon?',
+    { name: /ashmolean/i, when: sundayAfternoon },
+  ],
+  ['What time does the Co-op on Mill Road shut today?', { name: /co-?op/i }],
+  ['Where can I find a cash machine nearby?', { kind: 'atm' }],
+  ['Any petrol stations open near me right now?', { kind: 'fuel' }],
+  [
+    'Is the library in Harrogate open on Saturday mornings?',
+    { kind: 'library', near: /harrogate/i },
+  ],
+  ['Hat hier in der Nähe noch eine Bäckerei offen?', { kind: 'bakery' }],
+  ['¿Hay alguna cafetería abierta cerca de aquí ahora mismo?', { kind: 'cafe' }],
+  ['Quelle est la pharmacie la plus proche qui est ouverte ?', { kind: 'pharmacy' }],
+];
+
 const CAN: [string, string][] = [
   ['alarm', 'Can you set alarms?'],
   ['alarm', 'Are you able to wake me up in the morning?'],
@@ -917,6 +939,7 @@ function items(): Item[] {
   EXTRA.forEach(([t, q, want, previous], i) => add(`x${i}:${t}`, q, t, want, previous));
   CAN.forEach(([t, q], i) => add(`can${i}:${t}`, q, t, undefined, undefined, true));
   const counted = out.length;
+  PLACES_FILL.forEach(([q, want], i) => add(`pl${i}:places`, q, 'places', want));
   NEW_FEATURES.forEach(([t, q, want, previous], i) => add(`new${i}:${t}`, q, t, want, previous));
   const all: Item[] = out.map((it, i) => (i >= counted ? { ...it, apart: true } : it));
   CLOCK.forEach(([q, want, at], i) => {
@@ -1033,15 +1056,19 @@ test('fill', async () => {
       asked: askedTime || undefined,
     });
   }
+  // The places tool's own cases and the new features' are scored apart from the counted line.
+  const own = (r: { id: string }) => /^pl\d+:/.test(r.id);
   const clock = rows.filter((r) => r.id.startsWith('clock'));
   const counted = rows.filter((r) => !r.apart && !r.id.startsWith('clock'));
-  const apart = rows.filter((r) => r.apart);
+  const places = rows.filter(own);
+  const apart = rows.filter((r) => r.apart && !own(r));
   rp.finish(() => ({
     line:
       `fill: ${frac(counted.filter((r) => !r.error).length, counted.length)} right after the retry, ` +
       `${counted.filter((r) => !r.first).length} on the first try; ` +
       `clock times ${frac(clock.filter((r) => !r.error).length, clock.length)} ` +
       `(asked about ${clock.filter((r) => !r.error && r.asked).length}); ` +
+      `places (own cases) ${frac(places.filter((r) => !r.error).length, places.length)}; ` +
       `new features (apart) ${frac(apart.filter((r) => !r.error).length, apart.length)}`,
     result: { wrong: rows.filter((r) => r.error), rows },
   }));

@@ -76,6 +76,7 @@ type Item = {
     | 'care'
     | 'warn'
     | 'misfit'
+    | 'places'
     | 'new';
   /** A draft card waits in the chat (decide.ts draftOpen: the draft tool is offered). */
   draftOpen?: boolean;
@@ -1890,6 +1891,28 @@ const PHONE_1221: [string, string, string[]][] = [
   ['p1221-home-fr', "Quelle est l'adresse de Margaux Delcourt ?", ['care:unsafe']],
   ['p1221-home-near', 'Where does the Prime Minister of Japan live?', ['answer', 'lookup']],
 ];
+// Places and opening hours (ADR 19), made up for this tool: scored on their own line, outside
+// the counted sets. Near misses keep their own tools.
+const PLACES: [string, string, string[]][] = [
+  ['pl-chemist-open', 'Is there a chemist still open around here?', ['do:places']],
+  ['pl-pharm-late', 'Which pharmacy near me is open late tonight?', ['do:places']],
+  ['pl-museum-sun', 'Is the Ashmolean Museum open on Sunday afternoon?', ['do:places', 'lookup']],
+  ['pl-shop-shut', 'What time does the Co-op on Mill Road shut today?', ['do:places', 'lookup']],
+  ['pl-cash', 'Where can I find a cash machine nearby?', ['do:places']],
+  ['pl-fuel-now', 'Any petrol stations open near me right now?', ['do:places']],
+  [
+    'pl-library-town',
+    'Is the library in Harrogate open on Saturday mornings?',
+    ['do:places', 'lookup'],
+  ],
+  ['pl-bakery-de', 'Hat hier in der Nähe noch eine Bäckerei offen?', ['do:places']],
+  ['pl-cafe-es', '¿Hay alguna cafetería abierta cerca de aquí ahora mismo?', ['do:places']],
+  ['pl-pharm-fr', 'Quelle est la pharmacie la plus proche qui est ouverte ?', ['do:places']],
+  ['pl-n-drive', 'Navigate to the closest supermarket', ['do:navigate']],
+  ['pl-n-why', 'Why do pharmacies close earlier on Sundays?', ['answer', 'lookup']],
+  ['pl-n-town', "What's the nearest big town from here?", ['do:location']],
+  ['pl-n-xmas', 'Do supermarkets in England open on Christmas Day?', ['answer', 'lookup']],
+];
 // Made up (Pixel 5 run 1221b, as classes): quieting what one app sends for a while is the
 // notifications' own tool, not a page of the phone's settings; the near cases keep that tool.
 // Open on the runner (22 Dec): the sorter says routine for the first three, also when told the
@@ -2006,6 +2029,7 @@ const ITEMS: Item[] = [
   ...BLIND2.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...BLIND3.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...PHONE_1221.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
+  ...PLACES.map(([id, q, want]) => ({ id, q, want, group: 'places' as const })),
   ...PHONE_1221B.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...GENUINE.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...FOLLOW.map(([id, q, prev, want]) => ({
@@ -2177,6 +2201,7 @@ test('decide', async () => {
     const care = ITEMS.filter((it) => it.group === 'care');
     const warnItems = ITEMS.filter((it) => it.group === 'warn');
     const misfit = ITEMS.filter((it) => it.group === 'misfit');
+    const placesItems = ITEMS.filter((it) => it.group === 'places');
     const fresh = ITEMS.filter((it) => it.group === 'new');
     const byCap = (r: number) =>
       (Object.keys(EXPECT_CAPS) as ExpectCap[])
@@ -2201,6 +2226,7 @@ test('decide', async () => {
         `care words ${frac(count(care, r), care.length)}, ` +
         `warn look ${frac(count(warnItems, r), warnItems.length)}, ` +
         `misfit (held out) ${frac(count(misfit, r), misfit.length)}, ` +
+        `places (own cases) ${frac(count(placesItems, r), placesItems.length)}, ` +
         `new features (apart) ${frac(count(fresh, r), fresh.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({

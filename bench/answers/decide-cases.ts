@@ -172,7 +172,7 @@ export const DECIDE_CASES: DecideCase[] = [
     'w-hours',
     'lookup',
     'What time does the Natural History Museum in London close today?',
-    'lookup|do:app_search',
+    'lookup|do:app_search|do:places',
   ),
   c(
     'w-unknown-term',

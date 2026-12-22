@@ -138,6 +138,7 @@ export const TOOL_NET: Record<string, NetNeed> = {
   sun_moon: 'offline', // maths on the phone
   trending: 'now',
   alerts: 'now',
+  places: 'now', // OpenStreetMap, at the moment of asking
   remember: 'offline',
   translate: 'offline',
   interpreter: 'offline',

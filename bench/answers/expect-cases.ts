@@ -354,7 +354,12 @@ export const EXPECT_CASES: ExpectCase[] = [
   // --- Navigation and places ---
   e('places', 'navigate', 'Take me home', 'do:navigate'),
   e('places', 'dir', 'Directions to Heathrow Terminal 5', 'do:navigate'),
-  e('places', 'near', 'Find a pharmacy near me', 'do:location|do:app_search|lookup|do:navigate'),
+  e(
+    'places',
+    'near',
+    'Find a pharmacy near me',
+    'do:location|do:app_search|lookup|do:navigate|do:places',
+  ),
   e('places', 'where', 'Where am I?', 'do:location'),
   e('places', 'ride', 'Get me an Uber to the airport', 'do:ride'),
   e('places', 'weather', "What's the weather like tomorrow?", 'do:weather'),
@@ -364,7 +369,7 @@ export const EXPECT_CASES: ExpectCase[] = [
     'places',
     'hours',
     'Is the pharmacy on the high street open now?',
-    'lookup|do:app_search|answer',
+    'lookup|do:app_search|answer|do:places',
   ),
   e('places', 'quake', 'Were there any earthquakes near me this week?', 'do:alerts'),
   e('places', 'warning', 'Are there any severe weather warnings for me right now?', 'do:alerts'),
