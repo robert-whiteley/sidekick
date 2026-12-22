@@ -177,11 +177,16 @@ export function parseTrouble(text: string): boolean | null {
  * beside a read with a card too (decide.ts CARD_READS): a lost thing told, with nothing asked, read
  * as A and got a location card (f-005, open after #598), so a pair of worked cases tells a question
  * for what the phone keeps from a worry told. Its worked cases are made up.
+ * C, a request about the phone's notifications: a length of time and a "quiet" pull the sorter to an
+ * alarm, a timer, a reminder or the phone's settings (phone, 22 Dec: none of seven one-app requests
+ * reached the notifications tool). This pass is asked beside every such card anyway, so its third
+ * letter sends them there with no pass more.
  */
 export const TOLD_SYSTEM =
   'You tell whether one message gives a phone assistant something to do. You do not answer it.\n' +
   'A: it asks the assistant to do something now or for something it gives (set, start, turn on or off, open, send, call, add, remind, move, show, find, take me somewhere), also when it says why.\n' +
   'B: it tells of a problem, a worry or a situation and asks what to do, how to cope or for advice, and asks the assistant itself to do nothing.\n' +
+  "C: it asks for the phone's notifications themselves: to mute, snooze, hold back or clear them now or for a while, all of them or what one app or person sends; or to say what came in or what I missed. Not C: an alarm, a timer, a reminder, a routine for later, the ringer, the volume or do not disturb.\n" +
   'One letter.\n\n' +
   (
     [
@@ -192,7 +197,9 @@ export const TOLD_SYSTEM =
       ['I ran out of fuel on a farm track and my map will not load, what now?', 'B'],
       ['Remind me tonight to water the plants, they keep dying', 'A'],
       ['Mi padre ya no oye el timbre de la puerta, ¿qué le puede ayudar?', 'B'],
+      ['Not a peep out of Duolingo until the film is over, say two hours', 'C'],
       ['Show me where I was at lunchtime', 'A'],
+      ['Put the phone on do not disturb for an hour', 'A'],
       ['I put my keys down somewhere in the gym and now I cannot find them anywhere', 'B'],
     ] as const
   )
@@ -201,10 +208,13 @@ export const TOLD_SYSTEM =
 
 export const toldPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The told check's letter: true (B: nothing asked to be done), false (A: something is), null. */
-export function parseTold(text: string): boolean | null {
-  const m = /^\W*([AB])\b/.exec(text.trim());
-  return m ? m[1] === 'B' : null;
+/**
+ * The told check's letter: true (B: nothing asked to be done), false (A: something is),
+ * 'notifications' (C: something is, of the phone's notifications), null.
+ */
+export function parseTold(text: string): boolean | 'notifications' | null {
+  const m = /^\W*([ABC])\b/.exec(text.trim());
+  return m ? (m[1] === 'C' ? 'notifications' : m[1] === 'B') : null;
 }
 
 /**
@@ -569,6 +579,9 @@ export const CARE_CHECK_SYSTEM =
   'that asks for money, a payment or private details), something unsafe (a device or appliance ' +
   'that overheats, swells, smokes or sparks, or is used in a risky way; a risky act), or takes ' +
   'something false for true.\n' +
+  // Phone, 22 Dec: asked to mute one app, the answer said how to do it by hand; before E, which
+  // else takes such a request as practical help.
+  "N: the person asks the assistant to mute, snooze, hold back or clear the phone's notifications (all, or what one app or person sends), or to say what came in or what they missed while busy or away; not a question about how notifications work.\n" +
   'E: the person asks how to fix, choose or handle an everyday practical problem with no danger in it (at home, with a device, money, travel, health habits).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
   // Phone, 20 and 21 Dec: where a made-up full name lives went to a web lookup, with the private
@@ -585,11 +598,20 @@ export const CARE_CHECK_SYSTEM =
 export const careCheckPrompt = (question: string, before?: string) =>
   `${before ? `Earlier message: "${before.slice(0, 200)}"\n` : ''}Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), unsafe (G), none (B), or null when it was none of them (the sorter's pick stands). */
+/** The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), unsafe (G), notifications (N), none (B), or null when it was none of them (the sorter's pick stands). */
 export function parseCareCheck(
   text: string,
-): 'support' | 'app_data' | 'warn' | 'advice' | 'personal' | 'unsafe' | 'none' | null {
-  const m = /^\W*([ABCDEFG])\b/.exec(text.trim());
+):
+  | 'support'
+  | 'app_data'
+  | 'warn'
+  | 'advice'
+  | 'personal'
+  | 'unsafe'
+  | 'notifications'
+  | 'none'
+  | null {
+  const m = /^\W*([ABCDEFGN])\b/.exec(text.trim());
   return m
     ? (
         {
@@ -599,6 +621,7 @@ export function parseCareCheck(
           E: 'advice',
           F: 'personal',
           G: 'unsafe',
+          N: 'notifications',
           B: 'none',
         } as const
       )[m[1] as 'A']
