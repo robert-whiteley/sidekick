@@ -23,13 +23,7 @@
  * Pure but for the model call it is given, so the app (fill-call.ts) and the benches run the same
  * step; tested in __tests__/settings-registry-test.ts.
  */
-import {
-  parseValue,
-  plainWords,
-  settingById,
-  settingsNamedIn,
-  type SettingDef,
-} from './settings-registry';
+import { parseValue, plainWords, settingById, type SettingDef } from './settings-registry';
 
 export type SettingAsk = (prompt: string, system: string, maxTokens: number) => Promise<string>;
 
@@ -213,84 +207,6 @@ export function switchWithoutDo(args: Record<string, unknown>): SettingDef | und
   const d = typeof args.setting === 'string' ? settingById(args.setting) : undefined;
   if (d?.type !== 'boolean') return undefined;
   return args.value === undefined || !parseValue(d, args.value).ok ? d : undefined;
-}
-
-// --- A setting described, not named ---
-
-export const DESCRIBED_SYSTEM =
-  'You read which setting of an assistant app a request is about. Reply with one letter.';
-
-export const DESCRIBED_TOKENS = 2;
-
-/** The settings near a request, in its language, and each as Settings shows it (tools-logic.ts). */
-export type NearSettings = {
-  near: (question: string) => { lang: string; ids: string[] } | null;
-  shown: (id: string, lang: string) => string;
-};
-
-const LETTERS = 'ABCDE';
-
-/**
- * The choice among the setting the argument pass chose and the ones nearest the request, each
- * with its name and what it does, in the request's language, as Settings shows them. The one
- * chosen comes first; "none of these" comes last.
- */
-export const describedPrompt = (question: string, shown: string[]) =>
-  `Request: ${JSON.stringify(question)}
-Which setting does it ask to change or ask about?
-${shown.map((line, i) => `${LETTERS[i]}: ${line}`).join('\n')}
-${LETTERS[shown.length]}: none of these
-The letter:`;
-
-/** The place in the list the reply's letter names; null for none of them, or no clear letter. */
-export function parseDescribed(reply: string, count: number): number | null {
-  const m = /^[\s"'`*([]*([A-E])(?![a-z])/i.exec(reply.normalize('NFKC'));
-  const i = m ? LETTERS.indexOf(m[1].toUpperCase()) : -1;
-  return i >= 0 && i < count ? i : null;
-}
-
-/**
- * A setting the request describes without naming it. The argument pass chooses among ids
- * (English words), and for a request in another language it took a neighbour: the app lock's
- * "ask again" for the lock itself, read-back for speaking answers (neutral bench, 22 Dec: 7 of 14
- * right; docs/ENGLISH-ONLY-AUDIT.md M2). The names and one-line descriptions of the settings are
- * in the locale tables, but 20 of them do not fit the first prompt (its size is what a settings
- * request waits for: tools-logic.ts narrowedSpec). So the choice is read once more, one letter,
- * among the setting chosen and the few whose own text in the request's language is nearest the
- * request, each with its name and description in that language.
- * Asked for a request in another of the app's languages only (the near settings say which): an
- * English request reads the ids and descriptions as they are, and the pass moved none of them.
- * Not asked when the request names the setting chosen (its name as Settings shows it in any
- * language), for a delete or another action (those have their own readings above), for a group
- * of settings, or when no other setting is near. A reply that is no clear letter, or "none of
- * these", leaves the first choice.
- */
-export async function describedSetting(
-  question: string,
-  args: Record<string, unknown>,
-  ask: SettingAsk,
-  settings: NearSettings,
-): Promise<Record<string, unknown>> {
-  const d = typeof args.setting === 'string' ? settingById(args.setting) : undefined;
-  if (!d || d.type === 'action' || d.risk === 'destructive') return args;
-  if (settingsNamedIn(question).includes(d.id)) return args;
-  const near = settings.near(question);
-  const others = (near?.ids ?? []).filter((id) => {
-    const o = settingById(id);
-    return id !== d.id && !!o && o.type !== 'action' && o.risk !== 'destructive';
-  });
-  if (!near || near.lang === 'en' || !others.length) return args;
-  const ids = [d.id, ...others].slice(0, LETTERS.length - 1);
-  const reply = await ask(
-    describedPrompt(
-      question,
-      ids.map((id) => settings.shown(id, near.lang)),
-    ),
-    DESCRIBED_SYSTEM,
-    DESCRIBED_TOKENS,
-  ).catch(() => '');
-  const at = parseDescribed(reply, ids.length);
-  return at === null || at === 0 ? args : { ...args, setting: ids[at] };
 }
 
 // --- The step ---

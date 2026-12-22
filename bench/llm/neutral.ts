@@ -300,11 +300,8 @@ const se = settingEnd as unknown as {
 };
 
 const tl = toolsLogic as unknown as {
-  wantsModelRangeSorted?: (q: string, rules: unknown, memory: boolean) => boolean;
+  pastDayRange?: (q: string, rules: unknown, memory: boolean, now: Date) => { from: number } | null;
 };
-/** The span's prompt for a request sorted to memory (the days it names beside it, when there). */
-const sortedRangePrompt = (q: string) =>
-  (toolsLogic.rangePrompt as (q: string, now: Date, sorted?: boolean) => string)(q, NOW, true);
 const cs = consent as unknown as {
   isConsentQuestion: (t: string) => boolean;
   isAgreement: (t: string) => boolean;
@@ -484,16 +481,18 @@ test('neutral', async () => {
   for (const [i, [lang, q, day]] of SPANS.entries()) {
     const id = `span-${lang}-${i}`;
     const rules = parseTimeRangeRules(q, NOW);
-    // After the sorter, for a request sorted to memory (as each of these is): a day named in
-    // any language is asked about too (not on a commit from before the fix).
-    const asked =
-      toolsLogic.wantsModelRange(q, rules) || !!tl.wantsModelRangeSorted?.(q, rules, true);
-    const r = asked
-      ? toolsLogic.parseRangeReply(
-          await rp.ask(id)(sortedRangePrompt(q), 'You read time spans. Reply with JSON only.', 60), // prettier-ignore
-          NOW,
-        )
-      : rules;
+    // After the sorter, for a request sorted to memory (as each of these is): one past day named
+    // in any language is read by code (not on a commit from before the fix).
+    const byCode = tl.pastDayRange?.(q, rules, true, NOW) ?? null;
+    const asked = !byCode && toolsLogic.wantsModelRange(q, rules);
+    const r =
+      byCode ??
+      (asked
+        ? toolsLogic.parseRangeReply(
+            await rp.ask(id)(toolsLogic.rangePrompt(q, NOW), 'You read time spans. Reply with JSON only.', 60), // prettier-ignore
+            NOW,
+          )
+        : rules);
     const from = r ? new Date(r.from) : null;
     spans.push({
       lang,

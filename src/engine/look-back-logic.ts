@@ -1,21 +1,16 @@
 /**
- * A request about what has been, written in a language other than English, that the sorter gave
- * to a tool that looks back (a recap, what came in, the activity list, a memory search) or to an
- * answer from memory: which of three things is it? Told what I did or said, told what came in
- * while I was away, or asked to forget a stretch of time. The sorter mixes the three ("what did I
- * miss during the meeting" went to a recap of the chat, "forget the last ten minutes" to a recap
- * or to what came in), and the repairs read English words (decide-logic.ts
- * catchUpIsNotifications, forgetSpanIsSetting), so outside English a catch-up was answered from
- * the chat and a forget erased nothing (docs/ENGLISH-ONLY-AUDIT.md M13; neutral bench, 22 Dec:
- * 1 of 6 each, the English one).
+ * NOT USED (22 Dec 2026): kept because files are not deleted here; nothing imports it.
  *
- * The model reads the request, one letter. Asked only for a request the app can tell is not in
- * English (written-language.ts): an English request has the patterns, and pays no pass. It takes
- * the place of the pick check for these picks (a letter here says the request asks for that), so
- * a request in another language costs no more passes than before. No clear letter, or "something
- * else": the pick and its check stand as they were.
+ * A one-letter reading tried for a request about what has been, written in a language other than
+ * English, that the sorter gave to a tool that looks back (a recap, what came in, the activity
+ * list, a memory search) or to an answer from memory: told what I did, told what came in while I
+ * was away, or asked to forget a stretch of time. The repairs for these read English words
+ * (decide-logic.ts catchUpIsNotifications, forgetSpanIsSetting; docs/ENGLISH-ONLY-AUDIT.md M13).
  *
- * Pure; tested in __tests__/english-only-medium-test.ts.
+ * On the neutral bench (22 Dec) it made things worse: "what did I miss during the meeting" in
+ * German and French was read as a stretch of time to forget (letter C) and went to the delete
+ * setting, and no case was gained (catch-up 1/6, forget 1/6, as before). It was taken out of
+ * decide.ts the same day. A reading that works has to be found before this is used again.
  */
 
 export const LOOK_BACK_SYSTEM =

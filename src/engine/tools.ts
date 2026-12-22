@@ -34,7 +34,7 @@ import {
   ROUTER_SYSTEM,
   toolByName,
   wantsModelRange,
-  wantsModelRangeSorted,
+  pastDayRange,
 } from './tools-logic';
 import { runParsedCommand } from './quick-commands';
 import { editCall, type EditCall } from './photo-edit-logic';
@@ -1868,10 +1868,16 @@ export async function resolveTimeWithModel(
   const now = ctx.now ?? new Date();
   const q = questions[0];
   const rules = parseTimeRangeRules(q, now);
-  if (ctx.memory ? !wantsModelRangeSorted(q, rules, true) : !wantsModelRange(q, rules)) return null;
+  const day = pastDayRange(q, rules, !!ctx.memory, now);
+  if (day) {
+    rememberRange(questions, day);
+    return day;
+  }
+  // After the sorter only the day is read: the question itself was asked about before it.
+  if (ctx.memory || !wantsModelRange(q, rules)) return null;
   const ask = ctx.ask ?? defaultAsk;
   const reply = await ask(
-    rangePrompt(q, now, !!ctx.memory),
+    rangePrompt(q, now),
     'You read time spans. Reply with JSON only.',
     60,
   ).catch(() => '');

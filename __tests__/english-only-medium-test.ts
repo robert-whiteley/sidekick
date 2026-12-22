@@ -3,34 +3,19 @@
  * with the platform's locale data, the app's own tables or a one-letter reading by the model.
  * The sentences are made up for this test; none is in a prompt or a bench.
  */
-import { LOOK_BACK_TOOLS, lookBackPrompt, parseLookBack } from '@/engine/look-back-logic';
 import { parsePhotoPick, PHOTO_PICK_SYSTEM, photoPickPrompt } from '@/engine/photo-pick-logic';
 import { pickedLine } from '@/engine/decide-logic';
 import {
   englishMisses,
   halfUnsaid,
   neutralWhen,
+  saidWhen,
   readWhenWords,
   whenWords,
   type HalfPass,
 } from '@/engine/when-neutral-logic';
 import { HALF_SYSTEM, halfPrompt, parseHalf } from '@/engine/long-input';
-import {
-  describedSetting,
-  DESCRIBED_SYSTEM,
-  parseDescribed,
-  type NearSettings,
-} from '@/engine/setting-fill-logic';
-import {
-  fillPrompt,
-  rangePrompt,
-  settingHints,
-  settingShown,
-  SPAN_TOOLS,
-  toolByName,
-  wantsModelRange,
-  wantsModelRangeSorted,
-} from '@/engine/tools-logic';
+import { SPAN_TOOLS, toolByName, wantsModelRange, pastDayRange } from '@/engine/tools-logic';
 import {
   agreesNow,
   CONSENT_ASK_SYSTEM,
@@ -42,7 +27,7 @@ import {
   type OwnerLine,
 } from '@/memory/consent';
 import { parseWhen, withDatesBeside, withRealDates } from '@/memory/followup-logic';
-import { namesPastDay, pastDaysNamed, spanIn } from '@/memory/moment-words';
+import { pastDaysNamed, spanIn } from '@/memory/moment-words';
 
 /** Tuesday 22 December 2026, 10:00. */
 const NOW = new Date(2026, 11, 22, 10, 0);
@@ -265,92 +250,49 @@ describe('consent asked and given in any language (M11)', () => {
   });
 });
 
-describe('a setting described in the request’s language (M2)', () => {
-  const near: NearSettings = { near: settingHints, shown: (id, l) => settingShown(id, l as 'de') };
-
-  test('the settings near a request are found in its language, from the app’s own tables', () => {
-    const de = settingHints('Die Antworten sollst du nicht mehr laut aussprechen');
-    expect(de?.lang).toBe('de');
-    expect(de?.ids).toContain('speak_answers');
-    expect(settingShown('speak_answers', 'de')).toBe('Antworten sprechen (Antworten laut aussprechen)'); // prettier-ignore
-    expect(settingHints('送信のときに振動しないようにして')).toMatchObject({ lang: 'ja' });
-    expect(settingHints('送信のときに振動しないようにして')?.ids).toContain('vibrate');
-    expect(settingHints('Stop the light tick when I send something')).toMatchObject({ lang: 'en' });
-    expect(settingHints('Xyzzy qwrtp zzzkk')).toBeNull();
-  });
-
-  test('the first prompt names the settings it lists as Settings shows them, not for English', () => {
-    const tool = toolByName('app_setting')!;
-    const de = fillPrompt('Die Antworten sollst du nicht mehr laut aussprechen', NOW, tool);
-    expect(de).toContain('As Settings shows them in German: ');
-    expect(de).toContain('speak_answers = Antworten sprechen');
-    const en = fillPrompt('Stop saying the answers out loud', NOW, tool);
-    expect(en).not.toContain('As Settings shows them');
-  });
-
-  test('the choice is read once more among the near settings; the first choice is A', async () => {
-    const q = 'Die Antworten sollst du nicht mehr laut aussprechen';
-    const m = model('B');
-    const out = await describedSetting(q, { setting: 'read_back', do: 'off' }, m.ask, near);
-    expect(m.calls).toHaveLength(1);
-    expect(m.calls[0].system).toBe(DESCRIBED_SYSTEM);
-    expect(m.calls[0].prompt).toContain('A: Vor dem Senden vorlesen');
-    expect(m.calls[0].prompt).toContain('Antworten laut aussprechen');
-    const second = /B: ([^(]+) \(/.exec(m.calls[0].prompt)?.[1];
-    expect(out.do).toBe('off');
-    expect(out.setting).not.toBe('read_back');
-    expect(settingShown(String(out.setting), 'de')).toContain(second ?? '?');
-  });
-
-  test('no clear letter, A, or none of these: the first choice stands', async () => {
-    const q = 'Die Antworten sollst du nicht mehr laut aussprechen';
-    for (const reply of ['A', 'E', '', 'Hm', 'Z']) {
-      const out = await describedSetting(q, { setting: 'read_back' }, model(reply).ask, near);
-      expect([reply, out.setting]).toEqual([reply, 'read_back']);
-    }
-    expect(parseDescribed('C', 3)).toBe(2);
-    expect(parseDescribed('D', 3)).toBeNull();
-  });
-
-  test('not asked for a setting the request names, a delete, a group, or with nothing near', async () => {
-    const m = model('B');
-    await describedSetting('Schalte Antworten sprechen aus', { setting: 'speak_answers' }, m.ask, near); // prettier-ignore
-    await describedSetting('Lösche alles von heute', { setting: 'delete_today' }, m.ask, near);
-    await describedSetting('Wie lange wird was behalten?', { setting: 'keep_periods' }, m.ask, near); // prettier-ignore
-    await describedSetting('Xyzzy qwrtp zzzkk', { setting: 'vibrate' }, m.ask, near);
-    expect(m.calls).toHaveLength(0);
-    // A near setting that deletes is never offered as the other choice.
-    const all = model('B');
-    await describedSetting('Alles von heute behalten', { setting: 'remember_photos' }, all.ask, near); // prettier-ignore
-    for (const c of all.calls) expect(c.prompt).not.toMatch(/löschen/i);
-  });
-});
-
 describe('a past day named in any language (M9)', () => {
-  test('a weekday, a date, today or a part of the day; never tomorrow', () => {
+  const dayOf = (r: { from: number } | null) =>
+    r ? new Date(r.from).toString().slice(0, 15) : null;
+  const back = (days: number) =>
+    new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - days).toString().slice(0, 15);
+  // NOW is a Tuesday: the Thursday gone by is five days back, the Tuesday a week back.
+  test('one weekday, date or today, for a request sorted to memory: that day, by code', () => {
     for (const q of [
       'Was habe ich letzten Donnerstag gemacht?',
-      'Qu’est-ce qu’on a dit mardi dernier ?',
-      '¿Dónde estuve el 14 de diciembre?',
-      '先週の金曜日に誰と会いましたか？',
-      'Wat zei Anouk vandaag?',
-      'Co mówił Piotr dzisiaj?',
+      'Qu’est-ce qu’on a dit jeudi dernier ?',
+      '先週の木曜日に誰と会いましたか？',
+      'Co mówił Piotr w zeszły czwartek?',
     ])
-      expect([q, namesPastDay(q)]).toEqual([q, true]);
-    for (const q of ['Was steht morgen an?', 'Qui vient demain ?', 'What is the capital of Peru?'])
-      expect([q, namesPastDay(q)]).toEqual([q, false]);
+      expect([q, dayOf(pastDayRange(q, null, true, NOW))]).toEqual([q, back(5)]);
+    expect(dayOf(pastDayRange('Wat deed ik vorige week dinsdag?', null, true, NOW))).toBe(back(7));
+    expect(dayOf(pastDayRange('Wat zei Anouk vandaag?', null, true, NOW))).toBe(back(0));
+    const today = pastDayRange('Wat zei Anouk vandaag?', null, true, NOW)!;
+    expect(today.to).toBe(NOW.getTime());
+    const thu = pastDayRange('Was habe ich letzten Donnerstag gemacht?', null, true, NOW)!;
+    expect(thu.to - thu.from).toBe(86_400_000);
+    expect(thu.label).toMatch(/^Thu Dec 1\d$/);
   });
 
-  test('asked only for a request sorted to memory that the rules and the English words left', () => {
+  test('not for tomorrow, two days, a clock, a number beside the day, or no day', () => {
+    for (const q of [
+      'Was steht morgen an?',
+      'Was war am Montag und am Mittwoch?',
+      'Wer rief am Montag um 15:30 an?',
+      'Was war am Samstag vor 2 Wochen?',
+      'What is the capital of Peru?',
+    ])
+      expect([q, pastDayRange(q, null, true, NOW)]).toEqual([q, null]);
+  });
+
+  test('only after the sorter, and only what the rules and the English words left', () => {
     const q = 'Was habe ich letzten Donnerstag gemacht?';
     expect(wantsModelRange(q, null)).toBe(false);
-    expect(wantsModelRangeSorted(q, null, true)).toBe(true);
-    expect(wantsModelRangeSorted(q, null, false)).toBe(false);
-    expect(wantsModelRangeSorted(q, { from: 0, to: 1 }, true)).toBe(false);
-    // An English question the words above already ask about is not asked twice.
-    const en = 'What happened over the bank holiday?';
+    expect(pastDayRange(q, null, false, NOW)).toBeNull();
+    expect(pastDayRange(q, { from: 0, to: 1 }, true, NOW)).toBeNull();
+    // An English question the words above already ask the model about is left to it.
+    const en = 'What happened over the bank holiday on Monday?';
     expect(wantsModelRange(en, null)).toBe(true);
-    expect(wantsModelRangeSorted(en, null, true)).toBe(false);
+    expect(pastDayRange(en, null, true, NOW)).toBeNull();
     expect(SPAN_TOOLS.has('recap')).toBe(true);
   });
 });
@@ -432,42 +374,40 @@ describe('the sorter’s repairs in any language (M5, M13)', () => {
   });
 });
 
-describe('a request about what has been, not in English (M13)', () => {
-  test('one letter says which of the three it is; anything else leaves the pick', () => {
-    expect(parseLookBack('A')).toBe('told');
-    expect(parseLookBack('B.')).toBe('missed');
-    expect(parseLookBack(' c')).toBe('forget');
-    expect(parseLookBack('D')).toBeNull();
-    expect(parseLookBack('Because')).toBeNull();
-    expect(parseLookBack('')).toBeNull();
-    expect(lookBackPrompt('Was war los, als ich weg war?')).toContain('Was war los');
-    expect(LOOK_BACK_TOOLS.has('recap') && LOOK_BACK_TOOLS.has('missed')).toBe(true);
-    expect(LOOK_BACK_TOOLS.has('reminder')).toBe(false);
-  });
-
+describe('a chart asked of the picture maker (M13)', () => {
   test('the picture maker names the one tool that draws a chart', () => {
     expect(toolByName('make_picture')?.limits?.instead).toBe('save_as');
     expect(toolByName('save_as')).toBeDefined();
+    expect(pickedLine({ kind: 'do', tool: 'make_picture' })).toContain('it cannot draw a chart');
   });
 });
 
 describe('the days a question about the past names (M9)', () => {
   const day = (t: number) => new Date(t).toString().slice(0, 15);
   test('a weekday is the last one gone by, in any language; today is today', () => {
-    // NOW is a Tuesday.
-    for (const q of ['Was war letzten Sonntag los?', 'Qu’est-ce qui s’est passé dimanche dernier ?', '先週の日曜日に何がありましたか？', 'Co się działo w zeszłą niedzielę?']) // prettier-ignore
-      expect([q, pastDaysNamed(q, NOW).map((d) => day(d.day))]).toEqual([q, [day(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - ((NOW.getDay() + 7) % 7 || 7)).getTime())]]); // prettier-ignore
+    const sunday = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - (NOW.getDay() || 7));
+    for (const q of [
+      'Was war letzten Sonntag los?',
+      'Qu’est-ce qui s’est passé dimanche dernier ?',
+      '先週の日曜日に何がありましたか？',
+      'Co się działo w zeszłą niedzielę?',
+    ])
+      expect([q, pastDaysNamed(q, NOW).map((d) => day(d.day))]).toEqual([q, [day(sunday.getTime())]]); // prettier-ignore
     expect(pastDaysNamed('Wat heb ik vandaag gedaan?', NOW).map((d) => day(d.day))).toEqual([day(NOW.getTime())]); // prettier-ignore
     expect(pastDaysNamed('Was mache ich morgen?', NOW)).toEqual([]);
     expect(pastDaysNamed('How was it?', NOW)).toEqual([]);
   });
+});
 
-  test('the dates stand beside the question only for a request sorted to memory', () => {
-    const q = 'Was war letzten Sonntag los?';
-    expect(rangePrompt(q, NOW)).not.toContain('counted back');
-    const sorted = rangePrompt(q, NOW, true);
-    expect(sorted).toContain('In the past, counted back from now: "Sonntag" is ');
-    expect(sorted).toMatch(/is \d{4}-\d\d-\d\d \(a week before that: \d{4}-\d\d-\d\d\)/);
-    expect(rangePrompt('What did I do?', NOW, true)).toBe(rangePrompt('What did I do?', NOW));
+describe('a reminder filled with the day and not its time (M1)', () => {
+  test('the request’s one clock on that day is taken; another day, or no clock, is not', async () => {
+    const friday = new Date(2026, 11, 25).getTime();
+    const ask = model('B').ask;
+    const half = { system: 'x', prompt: () => '', parse: () => null, tokens: 2 };
+    const q = 'Erinnere mich am Freitag um 17:30 Uhr an den Elternabend';
+    const read = await saidWhen({ title: 'Elternabend' }, q, NOW, ask, half, friday);
+    expect(parseWhen(read ?? '', NOW)).toEqual({ at: new Date(2026, 11, 25, 17, 30).getTime(), allDay: false }); // prettier-ignore
+    expect(await saidWhen({}, q, NOW, ask, half, new Date(2026, 11, 26).getTime())).toBeNull();
+    expect(await saidWhen({}, 'Erinnere mich am Freitag an den Elternabend', NOW, ask, half, friday)).toBeNull(); // prettier-ignore
   });
 });

@@ -54,10 +54,8 @@ import {
   settingById,
   settingsNamedIn,
 } from './settings-registry';
-import { LANGUAGES, type Lang } from '@/i18n/language-logic';
-import { namedLanguage } from './written-language';
-import { namesPastDay, pastDaysNamed } from '@/memory/moment-words';
-import { inLanguage, namesInEveryLanguage } from '@/i18n/names';
+import { marksIn, pastDaysNamed, plainText } from '@/memory/moment-words';
+import { namesInEveryLanguage } from '@/i18n/names';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
 
@@ -1758,7 +1756,7 @@ export function fillPrompt(
 ): string {
   const tool = narrowedSpec(fullTool, question);
   return `${nowLine(fullTool, now)}${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
-Tool: ${catalogText([tool])}${tool === fullTool ? '' : settingNamesLine(tool, question)}
+Tool: ${catalogText([tool])}
 
 Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say.${previous ? ' When the request says "that" or "it", take what it means from the exchange said just before (its subject, or its wording as the message text) and write that out.' : ''} If this tool does not fit the request, reply {"none":true}. If I only ask whether you can do this, reply {"help":true}.`;
 }
@@ -1852,107 +1850,11 @@ export const NARROW_SCORE = 0.5;
  */
 export const NOT_LISTED = 'not_in_this_list';
 
-/** A setting's one-line description as the locale tables key it (a capital first). */
-const descKey = (desc: string) => desc.charAt(0).toUpperCase() + desc.slice(1);
-
-/** A setting's one-line description in [lang] (the tables key some with a full stop). */
-const descIn = (desc: string, lang: Lang) => {
-  const key = descKey(desc);
-  const said = inLanguage(key, lang);
-  return said === key ? inLanguage(`${key}.`, lang).replace(/^(.*)\.$/, '$1') : said;
-};
-
 /** A setting's own text for [narrowedSpec]: its id, its name in every language, its description. */
 const settingWords = (id: string) => {
   const d = settingById(id);
   return `${id.replace(/_/g, ' ')} ${d ? namesInEveryLanguage(d.name).join(' ') : ''} ${d?.desc ?? ''}`;
 };
-
-/** How many settings near the request are put beside the one chosen ([settingHints]). */
-export const HINT_SETTINGS = 3;
-
-/**
- * The parts of a text that can be matched against another: its words ([stems]) and, for writing
- * without spaces between words, each pair of characters that stand together.
- */
-const matchParts = (t: string): string[] => {
-  const out = new Set(stems(t));
-  for (const run of plainWords(t).match(
-    /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+/g,
-  ) ?? []) {
-    const chars = [...run];
-    for (let i = 0; i + 1 < chars.length; i++) out.add(chars[i] + chars[i + 1]);
-  }
-  return [...out];
-};
-
-let hintTexts: Map<Lang, { id: string; parts: string[]; df: Map<string, number> }[]> | null = null;
-
-/** Each setting's name and description in each language of the app, as parts to match, built once. */
-function settingTexts() {
-  if (hintTexts) return hintTexts;
-  hintTexts = new Map();
-  for (const { code } of LANGUAGES) {
-    const df = new Map<string, number>();
-    const rows = SETTING_IDS.map((id) => {
-      const d = settingById(id)!;
-      const parts = matchParts(`${inLanguage(d.name, code)} ${descIn(d.desc, code)}`);
-      for (const w of parts) df.set(w, (df.get(w) ?? 0) + 1);
-      return { id, parts, df };
-    });
-    hintTexts.set(code, rows);
-  }
-  return hintTexts;
-}
-
-/**
- * The settings whose name and description, in the request's language, are nearest a request that
- * describes a setting without naming it (their ids, nearest first), and that language: the ones
- * put beside the setting the argument pass chose, for the model to choose among by what each
- * does (setting-fill-logic.ts describedSetting). The language is the one the request is written
- * in when the app has it (written-language.ts; English when it cannot be told): no word of the
- * request is matched against a list, only against the app's own text in that language (the
- * locale tables hold each setting's name and one-line description), and a word many settings
- * have counts little. Null when nothing is near ([NARROW_SCORE]).
- */
-export function settingHints(question: string): { lang: Lang; ids: string[] } | null {
-  const asked = matchParts(question);
-  if (!asked.length) return null;
-  const named = namedLanguage(question);
-  const lang = LANGUAGES.find((l) => l.english === named)?.code ?? 'en';
-  const scored = (settingTexts().get(lang) ?? [])
-    .map((r) => ({
-      id: r.id,
-      score: asked.reduce((n, w) => (r.parts.includes(w) ? n + 1 / (r.df.get(w) ?? 1) : n), 0),
-    }))
-    .filter((r) => r.score > 0)
-    .sort((x, y) => y.score - x.score);
-  if ((scored[0]?.score ?? 0) < NARROW_SCORE) return null;
-  return { lang, ids: scored.slice(0, HINT_SETTINGS).map((r) => r.id) };
-}
-
-/**
- * For a request in another of the app's languages: the settings the first prompt lists
- * ([narrowedSpec]), each with its name as Settings shows it in that language. The ids are English
- * words, and a request that describes a setting in German or Polish was matched to a neighbour's
- * id (docs/ENGLISH-ONLY-AUDIT.md M2). Names only: the descriptions do not fit (the prompt's size
- * is the wait of a settings request). Nothing for English, whose prompt is as it was.
- */
-export function settingNamesLine(tool: ToolSpec, question: string): string {
-  const named = namedLanguage(question);
-  const lang = LANGUAGES.find((l) => l.english === named)?.code;
-  const ids = (tool.args.setting?.values ?? []).filter((v) => !!settingById(v));
-  if (!lang || lang === 'en' || !ids.length) return '';
-  return `\nAs Settings shows them in ${named}: ${ids
-    .map((id) => `${id} = ${inLanguage(settingById(id)!.name, lang)}`)
-    .join('; ')}`;
-}
-
-/** A setting as Settings shows it in [lang]: its name, and what it does in one line. */
-export function settingShown(id: string, lang: Lang): string {
-  const d = settingById(id);
-  return d ? `${inLanguage(d.name, lang)} (${descIn(d.desc, lang)})` : id;
-}
 
 /**
  * The first fill prompt of a tool whose argument has a very long list of allowed values (help and
@@ -2823,40 +2725,48 @@ export function wantsModelRange(q: string, ruleRange: unknown): boolean {
 export const SPAN_TOOLS: ReadonlySet<string> = new Set(['recap', 'memory_search', 'location']);
 
 /**
- * The same question for a request already sorted to memory (a recap, a memory search, where I
- * was, an answer from memory), in any language: the rules read no span, the English words above
- * found nothing to ask about, and the request names a day or a part of a day in words the
- * platform's locale data knows (moment-words.ts: "letzten Samstag", "samedi dernier", "先週の
- * 土曜日"). Before this "Was habe ich letzten Samstag gemacht" searched everything
- * (docs/ENGLISH-ONLY-AUDIT.md M9). Asked only after the sorter, so a reminder or an event that
- * names a day costs no pass.
+ * The span of a request already sorted to memory (a recap, a memory search, where I was, an
+ * answer from memory) that names one past day in any language, in words the platform's locale
+ * data knows (moment-words.ts: "letzten Samstag", "samedi dernier", "先週の土曜日"): that day,
+ * counted back by code. The rules read no span in such a request, the English words that send a
+ * span to the model found nothing, and "Was habe ich letzten Samstag gemacht" searched
+ * everything (docs/ENGLISH-ONLY-AUDIT.md M9). The model is not asked: asked for last Saturday's
+ * span on a Tuesday it wrote Monday's date five times of eight and none three times, and with
+ * the date beside the question none eight times (neutral bench, 22 Dec).
+ * Only for one day named and no number beside it: two days, a clock time, or a number ("two
+ * Saturdays ago" in digits, a date range) are left as they were. A weekday is the last one gone
+ * by, so a count in words ("vor zwei Wochen am Samstag") is read as the last one too: the
+ * label says the day, and the answer names it.
+ * Read only after the sorter, so a reminder or an event that names a day is untouched.
  */
-export function wantsModelRangeSorted(q: string, ruleRange: unknown, memory: boolean): boolean {
-  return memory && !ruleRange && !wantsModelRange(q, ruleRange) && namesPastDay(q);
+export function pastDayRange(
+  q: string,
+  ruleRange: unknown,
+  memory: boolean,
+  now: Date,
+): { from: number; to: number; label: string } | null {
+  if (!memory || ruleRange || wantsModelRange(q, ruleRange)) return null;
+  const marks = marksIn(q);
+  const days = pastDaysNamed(q, now);
+  if (days.length !== 1 || marks.some((m) => m.kind === 'clock')) return null;
+  const named = marks.filter(
+    (m) => m.kind === 'weekday' || m.kind === 'date' || m.kind === 'relative',
+  );
+  if (named.length !== 1) return null;
+  const t = plainText(q);
+  // A number outside the day's own words: another reading, not made here.
+  if (/\p{Nd}/u.test(t.slice(0, named[0].a) + t.slice(named[0].b))) return null;
+  const from = days[0].day;
+  return {
+    from,
+    to: Math.min(from + 86_400_000, now.getTime()),
+    label: new Date(from).toDateString().slice(0, 10),
+  };
 }
 
-/**
- * For a question sorted to memory ([wantsModelRangeSorted]): the days its words name, as dates
- * counted back from now by code, beside the question. The model reads which span is meant; the
- * calendar is not left to it (asked for last Saturday's span on a Tuesday it wrote Monday's date
- * five times of eight and no span three times: neutral bench, 22 Dec).
- */
-function pastDaysLine(question: string, now: Date): string {
-  const days = pastDaysNamed(question, now);
-  if (!days.length) return '';
-  const iso = (t: number) => localIso(new Date(t)).slice(0, 10);
-  const week = 7 * 86_400_000;
-  return `\nIn the past, counted back from now: ${days
-    .map(
-      (d) =>
-        `${JSON.stringify(d.words)} is ${iso(d.day)} (a week before that: ${iso(d.day - week)})`,
-    )
-    .join('; ')}.`;
-}
-
-export function rangePrompt(question: string, now: Date, sorted = false): string {
+export function rangePrompt(question: string, now: Date): string {
   return `Now: ${now.toDateString()}, ${localIso(now)}.
-Question: ${JSON.stringify(question)}${sorted ? pastDaysLine(question, now) : ''}
+Question: ${JSON.stringify(question)}
 
 Which past time span does the question mean? Reply with one JSON object only:
 {"from":"YYYY-MM-DDTHH:MM","to":"YYYY-MM-DDTHH:MM","label":"<the span in 2-5 words>"}

@@ -601,29 +601,10 @@ export function spanIn(
 }
 
 /**
- * Whether [text] names a day or a part of a day that a question about the past may be about: a
- * weekday, a date, today, or a part of the day, in any of the languages read here. Tomorrow and
- * the day after are not: nothing has been kept of them yet. A clock time alone is no day.
- */
-export function namesPastDay(text: string, extra?: string[]): boolean {
-  const marks = marksIn(text, extra);
-  if (marks.some((m) => m.kind === 'relative' && m.days > 0 && !m.hours)) return false;
-  return marks.some(
-    (m) =>
-      m.kind === 'weekday' ||
-      m.kind === 'date' ||
-      m.kind === 'period' ||
-      (m.kind === 'relative' && m.days === 0),
-  );
-}
-
-/**
  * The past days [text] names, each with its own words and the start of that day counted back
  * from [now]: a weekday is the last one before today, a date with no year the last such date,
- * today is today. For a question about the past, where "Saturday" is the one gone by (the small
- * model, asked for the span of "letzten Samstag" on a Tuesday, wrote yesterday's date or none:
- * neutral bench, 22 Dec). The words are the text's own, so the list can be shown to the model
- * beside the question in any language.
+ * today is today. For a question about the past, where "Saturday" is the one gone by. Tomorrow
+ * and the day after are not past days: nothing has been kept of them yet.
  */
 export function pastDaysNamed(
   text: string,

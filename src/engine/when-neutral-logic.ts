@@ -252,6 +252,9 @@ export function englishMisses(
  * The one time a request names, for a reminder filled with no time at all, when the English
  * reader finds none in the request either: its day, or its clock time in digits, as words the
  * time reader reads. Null when the request names no time, or more than one.
+ * [onDay]: for a reminder filled with a day and no time ("Friday" for "am Freitag um 17:30 Uhr":
+ * neutral bench, 22 Dec), the start of that day: the request's one moment is taken only when it
+ * has a clock time and is on that day, or names no day.
  */
 export async function saidWhen(
   args: Record<string, unknown>,
@@ -259,9 +262,12 @@ export async function saidWhen(
   now: Date,
   ask: WhenAsk,
   half: HalfPass,
+  onDay?: number,
 ): Promise<string | null> {
   const said = momentsIn(question, now);
   if (said.length !== 1) return null;
+  if (onDay !== undefined && (!said[0].clock || (said[0].day != null && said[0].day !== onDay)))
+    return null;
   const words = plainText(question).slice(said[0].a, said[0].b);
   return neutralWhen({ ...args, when: words }, question, now, ask, half, false);
 }

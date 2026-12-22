@@ -32,7 +32,6 @@ import { HALF_SYSTEM, halfPrompt, isLongInput, parseHalf } from './long-input';
 import { englishMisses, neutralWhen, saidWhen, type HalfPass } from './when-neutral-logic';
 import { namedDays, parseReminderRequest, parseWhen } from '@/memory/followup-logic';
 import { parseDays } from '@/integrations/alarm-logic';
-import type { Lang } from '@/i18n/language-logic';
 import {
   alarmAtOdds,
   CLOCK_AT_ODDS,
@@ -40,7 +39,7 @@ import {
   withAlarmHalf,
   withoutClock,
 } from './clock-half-logic';
-import { describedSetting, settledSetting, type NearSettings } from './setting-fill-logic';
+import { settledSetting } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
@@ -51,8 +50,6 @@ import {
   partialArgs,
   repairArgs,
   ROUTER_SYSTEM,
-  settingHints,
-  settingShown,
   splitSharedContact,
   toolByName,
   TO_USER,
@@ -60,12 +57,6 @@ import {
   validateCall,
   withFirstArgs,
 } from './tools-logic';
-
-/** The settings near a request and how each is shown, from the app's own tables (tools-logic.ts). */
-const NEAR_SETTINGS: NearSettings = {
-  near: settingHints,
-  shown: (id, lang) => settingShown(id, lang as Lang),
-};
 
 /** The tools whose `when` is one time: a reminder, a to-do, a calendar event. */
 const TIMED_TOOLS: ReadonlySet<string> = new Set(['reminder', 'todo_list', 'event']);
@@ -272,10 +263,15 @@ export async function fillCall(
       if (english && englishMisses(when, english, now, (w) => parseWhen(w, now))) {
         const read = await neutralWhen(v.args, question, now, ask, HALF_PASS, false);
         if (read) v.args = { ...v.args, when: read };
-      } else if (!when && tool === 'reminder' && !parseReminderRequest(question, now)?.dueAt) {
-        // Filled with no time, and the English reader finds none in the request: the one time
-        // the request names in its own language.
-        const read = await saidWhen(v.args, question, now, ask, HALF_PASS);
+      } else if (
+        (!when || english?.allDay) &&
+        tool === 'reminder' &&
+        !parseReminderRequest(question, now)?.dueAt
+      ) {
+        // Filled with no time, or with the day and not its time, and the English reader finds
+        // none in the request: the one time the request names in its own language.
+        const day = english ? new Date(english.at).setHours(0, 0, 0, 0) : undefined;
+        const read = await saidWhen(v.args, question, now, ask, HALF_PASS, day);
         if (read) v.args = { ...v.args, when: read };
       }
     }
@@ -401,12 +397,8 @@ export async function fillCall(
   // A settings call is asked once more for what a wrong reading would cost most: how much a
   // delete of everything deletes, and what a switch named with nothing to do is to do
   // (setting-fill-logic.ts). Any other settings call goes on as it is, with no pass.
-  if (tool === 'app_setting' && r.args && !r.error && !r.none && !r.asksCan) {
-    // A setting described without its name: chosen once more among the ones nearest the
-    // request, each with its name and description in the request's language.
-    const described = await describedSetting(question, r.args, ask, NEAR_SETTINGS);
-    r = { reply: r.reply, args: await settledSetting(question, described, ask) };
-  }
+  if (tool === 'app_setting' && r.args && !r.error && !r.none && !r.asksCan)
+    r = { reply: r.reply, args: await settledSetting(question, r.args, ask) };
   const again = retry ? { retry } : {};
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);
