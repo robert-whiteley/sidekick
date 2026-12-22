@@ -1,6 +1,7 @@
 /**
  * What a message is about while something of the app's own is going on: a text being read aloud, a
- * draft waiting, a voice without a name, captions just open, the person's mailbox connected.
+ * draft waiting, a voice without a name, captions just open, the person's mailbox
+ * connected, things the chat dealt with a while ago.
  *
  * These used to be told to the sorter with every request ("while you read a text aloud to me …",
  * "Also for this request: mailbox: …"). Said so, they pulled ordinary requests off: of 32, a
@@ -16,7 +17,7 @@
  */
 import type { Decision } from './decide-logic';
 
-export type Situation = 'mailbox' | 'reading' | 'name_voice' | 'draft' | 'captions';
+export type Situation = 'mailbox' | 'reading' | 'name_voice' | 'draft' | 'captions' | 'recent';
 
 export const SITUATION_TOKENS = 2;
 
@@ -26,6 +27,7 @@ const LETTER: Record<Situation, string> = {
   name_voice: 'V',
   draft: 'D',
   captions: 'H',
+  recent: 'T',
 };
 
 const LINE: Record<Situation, string> = {
@@ -39,9 +41,11 @@ const LINE: Record<Situation, string> = {
     'D: a message, email or event is written and waits to be sent or saved. The message is about it: send it, drop it, or change a part of it',
   captions:
     'H: captions of people talking were just open. The message asks what was just said or heard',
+  recent:
+    'T: a while ago the chat dealt with the things listed. The message points back to one of them without naming it, as "that" or "it" does',
 };
 
-const ORDER: Situation[] = ['draft', 'reading', 'name_voice', 'captions', 'mailbox'];
+const ORDER: Situation[] = ['draft', 'reading', 'name_voice', 'captions', 'recent', 'mailbox'];
 
 const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
 
@@ -50,7 +54,7 @@ export function situationPrompt(
   question: string,
   there: readonly Situation[],
   /** The waiting draft as it was read back, and the exchange the message replies to, if any. */
-  with_: { draft?: string; previous?: { q: string; a: string } } = {},
+  with_: { draft?: string; previous?: { q: string; a: string }; recent?: string } = {},
 ): string {
   return [
     ...(with_.previous
@@ -59,6 +63,7 @@ export function situationPrompt(
         ]
       : []),
     ...(with_.draft && there.includes('draft') ? [`The draft: "${clip(with_.draft, 240)}"`] : []),
+    ...(with_.recent && there.includes('recent') ? [with_.recent.trim()] : []),
     ...ORDER.filter((s) => there.includes(s)).map((s) => LINE[s]),
     'Z: anything else',
     `Message: "${clip(question, 300)}"`,
@@ -76,6 +81,21 @@ const CASES: [Situation[], string, string, Parameters<typeof situationPrompt>[2]
   [['mailbox', 'draft'], '¿Dónde queda la farmacia?', 'Z'],
   [['name_voice'], 'Person 4 heißt Olga', 'V'],
   [['mailbox', 'captions'], 'Wie spät ist es?', 'Z'],
+  [
+    ['recent'],
+    'Schick das an Omar',
+    'T',
+    { recent: 'Recent in this chat, newest first:\n1. photo found, 25 min ago: "ferry timetable"' },
+  ],
+  [
+    ['recent'],
+    'Will I need an umbrella on Sunday?',
+    'Z',
+    {
+      recent:
+        'Recent in this chat, newest first:\n1. answer, 40 min ago: asked "Who was Ada Lovelace?"',
+    },
+  ],
 ];
 
 export const SITUATION_SYSTEM =
@@ -122,6 +142,10 @@ export function worthAsking(there: readonly Situation[], d: Decision, follow = f
   );
 }
 
-/** Where a message about [s] goes: its tool, or for captions the memory they are kept in. */
-export const situationDecision = (s: Situation): Decision =>
+/**
+ * Where a message about [s] goes: its tool, or for captions the memory they are kept in. One that
+ * points back to a recent thing can want anything done with it: it is sorted again with the list
+ * (decide.ts).
+ */
+export const situationDecision = (s: Exclude<Situation, 'recent'>): Decision =>
   s === 'captions' ? { kind: 'answer', memory: true } : { kind: 'do', tool: s };

@@ -60,7 +60,7 @@ export const SEEN: Asked[] = [
   ['When did I last see the red bike?', ['answer', 'do:look', 'do:look_now']],
 ];
 
-export type About = 'mail' | 'reading' | 'voices' | 'draft' | 'captions';
+export type About = 'mail' | 'reading' | 'voices' | 'draft' | 'captions' | 'recent';
 
 const all = (right: string[], qs: string[]): Asked[] => qs.map((q) => [q, right]);
 
@@ -150,4 +150,18 @@ export const ABOUT: Record<About, Asked[]> = {
       'Wat werd er net gezegd?',
     ],
   ),
+  // The list holds a found photo, then an answer.
+  recent: [
+    ...all(
+      ['do:file_action', 'do:message', 'do:last_photo'],
+      [
+        'Send it to my sister',
+        'Schick das an Papa',
+        'Envoie ça à Claire',
+        'Mándaselo a mi jefe',
+        'Mandalo a Luca',
+      ],
+    ),
+    ...all(['do:file_action'], ['Delete that', 'Rename it to roof plan', 'Wis dat maar']),
+  ],
 };

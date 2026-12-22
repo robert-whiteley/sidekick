@@ -1,6 +1,7 @@
 /**
  * State lines bench: one thing going on in the app at a time (a mailbox connected, a text read
- * aloud, a voice without a name, a draft waiting, captions just open), and all of them at once.
+ * aloud, a voice without a name, a draft waiting, captions just open,
+ * things dealt with a while ago), and all of them at once.
  * Measured both ways, since a state must not pull ordinary requests off, nor lose its own:
  *   ordinary  the 32 requests of state-cases.ts that have nothing to do with it: held when the pick
  *             is right, or is the one the same request gets with nothing going on
@@ -33,19 +34,24 @@ const CAPTIONS = captionsContext(
   60_000,
 );
 
+const RECENT =
+  'Recent in this chat, newest first:\n1. photo found, 22 min ago: "IMG_2041.jpg", a drawing of a roof\n2. answer, 35 min ago: asked "How tall is a giraffe?", got "Up to 5.5 metres."\n';
+
 const STATES: Record<About, Opts> = {
   mail: { mail: true },
   reading: { device: { answer: true, reading: true } },
   voices: { device: { answer: true, voices: true } },
   draft: { draftOpen: true, draft: DRAFT },
   captions: { device: { captions: CAPTIONS } },
+  recent: { recent: RECENT, device: { found: true, answer: true } },
 };
 const ALL: Opts = {
   mail: true,
   smartHome: true,
   draftOpen: true,
   draft: DRAFT,
-  device: { answer: true, reading: true, voices: true, captions: CAPTIONS },
+  recent: RECENT,
+  device: { found: true, answer: true, reading: true, voices: true, captions: CAPTIONS },
 };
 
 /** Of the 32 ordinary requests, how many must hold with each thing going on. */

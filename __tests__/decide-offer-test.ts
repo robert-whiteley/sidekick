@@ -323,11 +323,16 @@ test('the list of recent things goes with a reply to the last exchange, not a re
   mockAsk.mockResolvedValueOnce({ text: 'A' }).mockResolvedValueOnce({ text: 'answer' });
   await decideRequest('and Chile?', { previous, recent });
   expect(mockAsk.mock.calls[1][0]).toContain('Recent in this chat');
-  // No exchange before it, so no reply pass: the list is all there is to read "that" against.
+  // No exchange before it, so no reply pass: the check after the pick says whether the message
+  // points back to the list (T), and only then is it sorted with it.
   mockAsk.mockClear();
-  mockAsk.mockResolvedValueOnce({ text: 'answer' });
+  mockAsk
+    .mockResolvedValueOnce({ text: 'answer' })
+    .mockResolvedValueOnce({ text: 'T' })
+    .mockResolvedValueOnce({ text: 'translate' });
   await decideRequest('translate that', { recent });
-  expect(mockAsk.mock.calls[0][0]).toContain('Recent in this chat');
+  expect(mockAsk.mock.calls[0][0]).not.toContain('Recent in this chat');
+  expect(mockAsk.mock.calls[2][0]).toContain('Recent in this chat');
 });
 
 test('with no recent exchange there is no reply pass', async () => {
@@ -566,6 +571,7 @@ test('a word that is no choice is asked again, naming it; a tool then picked sta
 test('a request that overflows the room left beside the kept prompt is sorted again, not answered', async () => {
   mockAsk.mockClear();
   mockAsk
+    .mockResolvedValueOnce({ text: 'A' })
     .mockRejectedValueOnce(
       new Error(
         'Status Code: 9. Message: Prefill input length exceeds available state entries (remaining capacity: 371).',
@@ -573,11 +579,12 @@ test('a request that overflows the room left beside the kept prompt is sorted ag
     )
     .mockResolvedValueOnce({ text: 'todo_list' });
   const r = await decideRequest('delete my to-do to water the test plants', {
+    previous: { q: 'my to-dos', a: 'One to-do.' },
     recent: 'a to-do: Water the test plants',
   });
-  expect(r.decision).toEqual({ kind: 'do', tool: 'todo_list' });
-  expect(mockAsk).toHaveBeenCalledTimes(2);
-  expect(mockAsk.mock.calls[1][0] as string).not.toMatch(/a to-do: Water the test plants/);
+  expect(r.decision).toMatchObject({ kind: 'do', tool: 'todo_list' });
+  expect(mockAsk.mock.calls[1][0] as string).toMatch(/a to-do: Water the test plants/);
+  expect(mockAsk.mock.calls[2][0] as string).not.toMatch(/a to-do: Water the test plants/);
 });
 
 // Phone, 14 Dec: "Hey Sidekick, what does the sign say?" with the camera on: "Not enough space left

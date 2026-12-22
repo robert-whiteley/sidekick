@@ -30,7 +30,7 @@ jest.mock('@/engine/llm', () => ({
 
 type Opts = NonNullable<Parameters<typeof decideRequest>[1]>;
 const DRAFT = 'Text to Ada: Lunch is off. Send it?';
-const STATES: Record<Situation, Opts> = {
+const STATES: Record<Exclude<Situation, 'recent'>, Opts> = {
   mailbox: { mail: true },
   reading: { device: { reading: true } },
   name_voice: { device: { voices: true } },
@@ -44,7 +44,7 @@ const ALL: Opts = {
   smartHome: true,
   device: { reading: true, voices: true, captions: 'Context: live captions.\n' },
 };
-const LETTERS: Record<Situation, string> = {
+const LETTERS: Record<keyof typeof STATES, string> = {
   mailbox: 'M',
   reading: 'R',
   name_voice: 'V',
@@ -69,7 +69,7 @@ test('the sorter reads the bare request whatever is going on', async () => {
   }
 });
 
-test.each(Object.keys(STATES) as Situation[])(
+test.each(Object.keys(STATES) as (keyof typeof STATES)[])(
   'a message about %s goes there, and any other keeps its pick',
   async (s) => {
     mock.letter = LETTERS[s];
@@ -85,6 +85,23 @@ test.each(Object.keys(STATES) as Situation[])(
     }
   },
 );
+
+test('the things from a while ago are told to the sorter only for a message that points back', async () => {
+  const recent = 'Recent in this chat, newest first:\n1. photo found, 20 min ago\n';
+  await decideRequest('x', { recent });
+  expect(sorts()).toHaveLength(1);
+  expect(sorts()[0].prompt).not.toContain('photo found');
+  expect(checks()[0].prompt).toContain('photo found');
+  mockSeen.length = 0;
+  mock.letter = 'T';
+  await decideRequest('x', { recent });
+  expect(sorts()).toHaveLength(2);
+  expect(sorts()[1].prompt).toContain('photo found');
+  // With an exchange before it, the reply pass has said it: no check for the list.
+  mockSeen.length = 0;
+  await decideRequest('x', { recent, previous: { q: 'a', a: 'b' } });
+  expect(checks()).toHaveLength(0);
+});
 
 test('one check whatever number is there, and none with nothing there', async () => {
   await decideRequest('x', ALL);

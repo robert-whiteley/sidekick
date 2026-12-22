@@ -688,7 +688,10 @@ export async function decideRequest(
   const there: Situation[] = [
     ...now.filter((t) => CHECKED_TOOLS.has(t.name)).map((t) => t.name as Situation),
     ...(opts.device?.captions && !opts.photo && !opts.file ? (['captions'] as const) : []),
+    ...(opts.recent && !opts.previous ? (['recent'] as const) : []),
   ];
+  /** The message points back to one of the things the chat dealt with a while ago. */
+  let pointsBack = false;
   /** A draft waits and the message may be about it. */
   let draftOpen = !!opts.draftOpen;
   // Right after a start the kept prompt may not be read in yet: reading it in first held the
@@ -772,9 +775,9 @@ export async function decideRequest(
       // exchange itself: the reply pass has said whether the request needs what came before. On a
       // request of its own the list pulled the sorter off ("Turn on online lookup" after an answer
       // went to lookup, "Delete everything from the last hour" to timer: the emulator flows
-      // settings_by_voice and delete_confirm, from 8 Dec on). A "that" with no exchange before it
-      // (the chat idle for long) is read with the list, as there is no reply pass then.
-      lvl.recent && (!opts.previous || previous) ? opts.recent : undefined,
+      // settings_by_voice and delete_confirm, from 8 Dec on). With no exchange before it (the chat
+      // idle for long) there is no reply pass: the check after the pick says it (pointsBack).
+      lvl.recent && (previous || pointsBack) ? opts.recent : undefined,
       !lvl.bare && screenReadable,
     );
   const sortWith = async (
@@ -896,8 +899,14 @@ export async function decideRequest(
       const with_ = {
         ...(opts.draft ? { draft: opts.draft } : {}),
         ...(follow && opts.previous ? { previous: opts.previous } : {}),
+        ...(opts.recent ? { recent: opts.recent } : {}),
       };
-      about = await situationOf(question, ask, with_, side).catch(() => null);
+      const said = await situationOf(question, ask, with_, side).catch(() => null);
+      if (said === 'recent') {
+        pointsBack = true;
+        const again = await sortWith(undefined, opts.heard).catch(() => null);
+        if (again) r = { ...again, reply: `${r.reply} > back > ${again.reply}` };
+      } else about = said;
       if (about) {
         r.decision = situationDecision(about);
         r.reply = `${r.reply} > ${about}`;
