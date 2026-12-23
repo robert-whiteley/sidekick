@@ -11,6 +11,8 @@ import { askOrGiveUp } from '@/ui/Dialog';
 
 import { needAccess } from '@/engine/access';
 import { batteryState } from '@/engine/battery';
+import { declinedReply } from '@/engine/declined-reply';
+import { mayGoOut } from '@/engine/outward-gate';
 import { getSettings } from '@/engine/settings';
 import {
   addSample,
@@ -129,6 +131,8 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
         ride(n, e.app, e.destination, await sidekickOnline()),
       );
     case 'search': {
+      // Words of a declined request open no search, in the browser or another app (outward-gate.ts).
+      if (!mayGoOut(e.query)) return reply(declinedReply(e.query));
       // The web search opens Sidekick's own browser window, not another app.
       if (e.app !== 'web' && !isOn('appLinks', 'search'))
         return off('Searching in other apps', 'Other apps');

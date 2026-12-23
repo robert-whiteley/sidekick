@@ -5,6 +5,9 @@
  */
 import { Linking } from 'react-native';
 
+import { declinedReply } from '@/engine/declined-reply';
+import { mayGoOut } from '@/engine/outward-gate';
+
 import { isOn } from './prefs';
 import type { PlannedAction } from './types';
 import type { Extra, RideApp } from './extras-logic';
@@ -78,6 +81,7 @@ export async function iosExtra(
 ): Promise<PlannedAction> {
   if (e.type === 'ride') return iosRide(e.app, e.destination, o);
   if (!isOn('appLinks', 'search')) return off('Searching in other apps', 'Other apps');
+  if (!mayGoOut(e.query)) return reply(declinedReply(e.query));
   const link = iosSearch(e.app, e.query, locale);
   if (!link) return reply('The Play Store is an Android app. On iPhone, search the App Store.');
   // A search that opens a web page waits for the user's tap while Sidekick is offline.
