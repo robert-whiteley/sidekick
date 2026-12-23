@@ -85,6 +85,7 @@ case "${1:-}" in
     app=$(app_path "$dir")
     xcrun simctl terminate booted "$BUNDLE" 2>/dev/null || true
     xcrun simctl install booted "$app"
+    xcrun simctl privacy booted grant calendar "$BUNDLE"
     data=$(xcrun simctl get_app_container booted "$BUNDLE" data)
     root="$data/Library/Application Support/sidekick"
     mkdir -p "$root/models"
@@ -130,7 +131,7 @@ case "${1:-}" in
     pkill -f 'expo start' 2>/dev/null || true
     wait 2>/dev/null || true
     # What the checks look for, in one place.
-    grep -hE '\[bench\]|entitlement|\[flows\]|\[db\]|op-sqlite|SQL|not a database|database is locked|\[ask\]|\[decide\]|\[picture\]' \
+    grep -hE '\[bench\]|\[calendar\]|entitlement|\[flows\]|\[db\]|op-sqlite|SQL|not a database|database is locked|\[ask\]|\[decide\]|\[picture\]' \
       "$LOGS/$tag-metro.log" "$LOGS/$tag-device.log" >"$LOGS/$tag-summary.log" || true
     cat "$LOGS/$tag-summary.log"
     ;;

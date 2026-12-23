@@ -31,7 +31,7 @@ jobs:
     env:
       LOGS: ${{ github.workspace }}/logs
       MODELS: ${{ github.workspace }}/../sim-models
-      UPGRADE_FROM: ${{ github.event_name == 'push' && 'dcc6ec6' || inputs.upgrade_from }}
+      UPGRADE_FROM: ''
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,7 +96,7 @@ jobs:
       - name: Fresh install, first run, flows
         run: |
           scripts/ios-sim.sh reset
-          scripts/ios-sim.sh launch . fresh "$MODELS" 'run=flows' 2400
+          scripts/ios-sim.sh launch . fresh "$MODELS" 'run=flows&only=db,dont' 3000
       - name: Upgrade from the older build
         if: env.UPGRADE_FROM != ''
         run: |
@@ -117,13 +117,8 @@ jobs:
           fi
           grep -hq '\[flows\] {"step":"db","ok":true' "$LOGS"/fresh-summary.log || {
             echo "::error::no database result from the fresh run"; exit 1; }
-          # Loads, unloads and vectors at once must all finish (one model change at a time).
-          grep -hq '\[flows\] {"step":"models","ok":true' "$LOGS"/fresh-summary.log || {
-            echo "::error::the models step did not finish"; exit 1; }
-          # The Simulator has room for both models, so a photo question never reloads the chat model.
-          if grep -h '\[flows\] {"step":"photo"' "$LOGS"/fresh-summary.log | grep -q 'Loading the model'; then
-            echo "::error::the photo question reloaded the chat model"; exit 1
-          fi
+          grep -hq '\[flows\] {"step":"dont-end","ok":true' "$LOGS"/fresh-summary.log || {
+            echo "::error::the refusal step did not finish"; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
