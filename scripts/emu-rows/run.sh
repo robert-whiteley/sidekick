@@ -135,6 +135,7 @@ rows_step() {
       ;;
     link:*) A shell "am start -a android.intent.action.VIEW -d '${s#link:}'" >/dev/null; sleep 5 ;;
     tap:*) rows_find "${s#tap:}" && sleep 1 && tap "${s#tap:}" ;;
+    find:*) rows_find "${s#find:}" ;;
     keep) ;; # the card of the case before stays up (rows_case)
     locked_start) # opened afresh behind the app lock: there is no question box to wait for
       A shell am force-stop "$PKG"

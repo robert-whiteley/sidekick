@@ -121,7 +121,8 @@ home() {
   local i
   for i in 1 2 3 4; do
     # The chat's own header button: other pages have an "Ask Sidekick" bar too.
-    has '^More$' && return 0
+    # Another app can have a "More" button as well (Messages): the question box must be there too.
+    has '^More$' && python3 "$UI" id "$DUMP" ask-box >/dev/null && return 0
     A shell input keyevent KEYCODE_BACK
     sleep 1.5
   done
