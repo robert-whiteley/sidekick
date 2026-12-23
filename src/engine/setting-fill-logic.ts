@@ -145,7 +145,8 @@ export function wholeDelete(args: Record<string, unknown>): SettingDef | undefin
 
 /**
  * The arguments of a delete of all there is, after the readings of the request ([ask]):
- * - no words for a day or a time, and everything asked: the delete of everything stands;
+ * - no words for a day or a time, everything asked, and the request read by itself as a delete:
+ *   the delete of everything stands;
  * - words for a time, and today asked: today's delete;
  * - words for a time, and a length of time asked: that length (the last hour, or its minutes),
  *   or asked how far back when the minutes cannot be read;
@@ -168,7 +169,12 @@ export async function confirmedDelete(
   const kind = parseDeleteKind(
     await read(deleteKindPrompt(question), DELETE_KIND_SYSTEM, DELETE_KIND_TOKENS),
   );
-  if (time === 'none') return kind === 'all' ? { setting: d.id } : askHowMuch(d.id);
+  // The two readings take for granted that something is to be erased: "no more web searches" came
+  // out as everything (e2e bench, 23 Dec). So the request must also read as a delete by itself.
+  if (time === 'none')
+    return kind === 'all' && (await readAccess(question, ask)) === 'remove'
+      ? { setting: d.id }
+      : askHowMuch(d.id);
   if (kind === 'today') return { setting: 'delete_today' };
   if (kind !== 'length') return ASK_HOW_FAR;
   const minutes = parseDeleteMinutes(
@@ -310,6 +316,9 @@ export function accessChange(args: Record<string, unknown>): 'on' | 'off' | unde
   return v?.ok && typeof v.value === 'boolean' ? (v.value ? 'on' : 'off') : undefined;
 }
 
+const readAccess = async (question: string, ask: SettingAsk) =>
+  parseAccess(await ask(accessPrompt(question), ACCESS_SYSTEM, ACCESS_TOKENS).catch(() => ''));
+
 /**
  * Such a change after the second reading: off, a question and a delete stand over the call (none
  * of them gives access). On against a call for off is at odds: the person is asked which. A
@@ -321,9 +330,7 @@ async function settledAccess(
   to: 'on' | 'off',
   ask: SettingAsk,
 ): Promise<Record<string, unknown>> {
-  const said = parseAccess(
-    await ask(accessPrompt(question), ACCESS_SYSTEM, ACCESS_TOKENS).catch(() => ''),
-  );
+  const said = await readAccess(question, ask);
   if (!said || said === to) return args;
   if (said === 'remove') return asRemoval(args);
   return said === 'on' ? { setting: args.setting } : { setting: args.setting, do: said };
@@ -348,9 +355,15 @@ export async function settledSetting(
   if (whole) return confirmedDelete(whole, question, ask);
   const sw = switchWithoutDo(args);
   if (sw) {
-    const said = parseSwitchDo(
-      await ask(switchPrompt(question, sw), SWITCH_SYSTEM, SWITCH_TOKENS).catch(() => ''),
-    );
+    // One that gives access is read without its name, which leaned to on (ACCESS_SYSTEM): "stop"
+    // with no accent came out as on here too (e2e bench, 23 Dec).
+    const access = sw.risk === 'critical';
+    const said = access
+      ? await readAccess(question, ask)
+      : parseSwitchDo(
+          await ask(switchPrompt(question, sw), SWITCH_SYSTEM, SWITCH_TOKENS).catch(() => ''),
+        );
+    if (said === 'remove') return asRemoval(args);
     // A value that was no on or off is left out: the operation says it, or the tool asks.
     const { value: _value, ...rest } = args;
     return said ? { ...rest, do: said } : rest;

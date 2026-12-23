@@ -3,6 +3,34 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## A delete changes no setting, and access is read twice, 23 Dec 2026 (branch fix/settings-routing)
+
+On the emulator a request to delete the call history switched Sidekick's access to it off: a change
+with no Undo, shown on a line that fades, so the chat had no reply. "Stop" in French typed without
+its accent was filled as on. `bench=e2e` (`E2E_SETS=access`, `E2E_HELD=1` for the held-back half),
+one local run. The held-back requests (`bench/llm/access-cases.ts`, 20 in ten languages) were
+written after the reading was made and before any was run; scored once, seen now.
+
+| Set                                                            | seen | held back |
+| -------------------------------------------------------------- | ---- | --------- |
+| a delete of what the phone or an app keeps: no setting changed | 6/6  | 8/8       |
+| online search off, the request to the setting                  | 0/7  | 1/8       |
+| online search on, the request to the setting                   | 1/3  | 1/4       |
+| the phone's own requests (22 Dec)                              | 7/7  |           |
+
+- **A delete only deletes.** What the delete pass has read as one carries that to the argument step:
+  a call that would change a setting becomes a removal, which changes nothing and says what can be
+  deleted. No pass more. A removal on what is no list never changes a setting, whoever asks.
+- **A switch that gives access** (online lookup, every connection) is read once more by one letter,
+  from the request alone: on, off, a question, a delete. 44 of 49 own requests; never off for on.
+  With the switch's name in the prompt, as before, 8 of 14 requests to stop came out as on.
+- **Everything.** "No more web searches" in French came out as the delete of everything (its sheet
+  still asks). That sheet is now proposed only for a request that reads as a delete by itself, one
+  pass more there; found by the held-back set and fixed after its score. `bench=setfill` after it:
+  12/14, 6/6, 11/12, 12/12, a stretch of time as everything 0 of 14.
+- **Still wrong.** Online search switched in free words mostly never gets to the setting: the sorter
+  picks `research` or `lookup`, or the argument step another setting. None came out as the opposite.
+
 ## Given the tool against end to end, 22 Dec 2026 (branch fix/settings-routing)
 
 Several benches with requests of our own wording give the argument step its tool, or stop at the

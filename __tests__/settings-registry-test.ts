@@ -789,9 +789,14 @@ describe('a delete of everything is proposed only when the readings of the reque
   });
   it('no words for a time and everything asked: the delete of everything stands', async () => {
     for (const q of ['Delete everything you know about me', 'Borra todo lo que sabes de mí']) {
-      const r = await settle(q, { fill: EVERYTHING, time: 'NONE', kind: 'D' });
+      // Unless the request does not read as a delete by itself: asked about, nothing proposed.
+      for (const access of ['A', 'B', 'C', ''])
+        expect(
+          (await settle(q, { fill: EVERYTHING, time: 'NONE', kind: 'D', access })).args,
+        ).toEqual({ setting: 'delete_everything', do: 'get' });
+      const r = await settle(q, { fill: EVERYTHING, time: 'NONE', kind: 'D', access: 'D' });
       expect(r.args).toEqual({ setting: 'delete_everything' });
-      expect(r.asked).toHaveLength(3);
+      expect(r.asked).toHaveLength(4);
     }
   });
   it('the minutes are checked against the digits the request says', () => {
@@ -871,33 +876,48 @@ describe('a delete of everything is proposed only when the readings of the reque
 });
 
 describe('a switch named with nothing to do is asked once more: on, off or only asked about', () => {
-  const SWITCH = '{"setting":"online_lookup"}';
+  const SWITCH = '{"setting":"speak_answers"}';
   it.each([
-    'Turn on online lookup',
-    'Die Online-Suche bitte einschalten',
-    'Pon la búsqueda en línea',
-    'オンライン検索をつけて',
+    'Read answers out loud',
+    'Das Vorlesen bitte einschalten',
+    'Pon la voz en las respuestas',
+    '読み上げをつけて',
   ])('takes what the second reading says: %s', async (q) => {
     const on = await settle(q, { fill: SWITCH, turn: 'A' });
-    expect(on.args).toEqual({ setting: 'online_lookup', do: 'on' });
+    expect(on.args).toEqual({ setting: 'speak_answers', do: 'on' });
     expect(on.asked.map((a) => a.system).slice(1)).toEqual([SWITCH_SYSTEM]);
     expect((await settle(q, { fill: SWITCH, turn: 'b.' })).args).toMatchObject({ do: 'off' });
     expect((await settle(q, { fill: SWITCH, turn: 'C' })).args).toMatchObject({ do: 'get' });
     // Still none: the call goes on with no `do`, and the tool asks which (app-settings.ts).
     expect((await settle(q, { fill: SWITCH, turn: 'perhaps' })).args).toEqual({
-      setting: 'online_lookup',
+      setting: 'speak_answers',
     });
     expect((await settle(q, { fill: SWITCH, turn: '' })).args).toEqual({
-      setting: 'online_lookup',
+      setting: 'speak_answers',
     });
   });
   it('a value that is no on or off is the same as none', async () => {
-    const copied = '{"setting":"online_lookup","value":"Active la recherche en ligne"}';
+    const copied = '{"setting":"speak_answers","value":"Active la lecture"}';
     expect((await settle('…', { fill: copied, turn: 'A' })).args).toEqual({
-      setting: 'online_lookup',
+      setting: 'speak_answers',
       do: 'on',
     });
     expect((await settle('…', { fill: copied, turn: '' })).args).toEqual({
+      setting: 'speak_answers',
+    });
+  });
+  it('one that gives access is read from the request alone, without its name', async () => {
+    const bare = '{"setting":"online_lookup"}';
+    for (const [access, to] of [
+      ['A', 'on'],
+      ['B', 'off'],
+      ['D', 'remove'],
+    ]) {
+      const r = await settle('…', { fill: bare, access, turn: 'A' });
+      expect(r.args).toEqual({ setting: 'online_lookup', do: to });
+      expect(r.asked.map((x) => x.system).slice(1)).toEqual([ACCESS_SYSTEM]);
+    }
+    expect((await settle('…', { fill: bare, access: '' })).args).toEqual({
       setting: 'online_lookup',
     });
   });
@@ -919,7 +939,7 @@ describe('a switch named with nothing to do is asked once more: on, off or only 
     expect(parseSwitchDo('D')).toBeNull();
   });
   it('the fill gets both from a reply with no setting and no do', async () => {
-    const r = await settle('Turn on online lookup', { fill: '{}', turn: 'A' });
+    const r = await settle('Turn on online lookup', { fill: '{}', access: 'A' });
     expect(r.args).toMatchObject({ setting: 'online_lookup', do: 'on' });
   });
 });
