@@ -109,6 +109,7 @@ import { parkedUnknownRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseRepeat } from '@/memory/repeat-logic';
+import { inFull, settledArgs, settledHere, SPOKEN_TIME_SYSTEM } from './spoken-when';
 import {
   namesSeveralDays,
   parseReminderRequest,
@@ -319,6 +320,7 @@ const defaultAsk = async (
         system === THINGS_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
+        system === SPOKEN_TIME_SYSTEM ||
         system === RECEIVED_SYSTEM,
     })
   ).text;
@@ -594,7 +596,7 @@ export async function runTool(
       now,
     });
     if (first && 'ask' in first)
-      return { kind: 'reply', text: first.ask, asks: { tool: name, args: a } };
+      return { kind: 'reply', text: first.ask, asks: { tool: name, args: settledArgs(a) } };
     // A person named neither in the request nor in the chat is asked about, also when a contact
     // has that name (phone, 15 Dec: "Which Sam…?" for a message to "him" with nothing before it).
     if (first && 'who' in first)
@@ -619,7 +621,7 @@ export async function runTool(
   const gate =
     home && !STAND_IN.test(home)
       ? ({ ok: true, request: null } as const)
-      : await gateTool(name, a, ctx, toolByName(name)?.risk);
+      : await gateTool(name, asSet(name, a, question, ctx, now), ctx, toolByName(name)?.risk);
   if (!gate.ok) return { kind: 'reply', text: gate.text };
   // Tapped before the request was read: a declined one does not go out (assistant.ts).
   if (ctx.cleared && !(await ctx.cleared())) return null;
@@ -668,6 +670,23 @@ function live(r: import('./live-info').LiveResult, question: string): RouteOutco
   /* eslint-enable @typescript-eslint/no-require-imports */
   const how = offerBlockedSetting('online_lookup', question);
   return { kind: 'reply', text: how ? `${r.text} ${how}` : r.text };
+}
+
+/**
+ * The arguments as the card shows them. A reminder whose time the handler takes from the request's
+ * own words (toolOutcome below): that time, so the card never shows another one than is set.
+ */
+function asSet(
+  name: string,
+  a: Record<string, unknown>,
+  question: string,
+  ctx: RouteContext,
+  now: Date,
+): Record<string, unknown> {
+  if (name !== 'reminder' || ctx.routine || a.until || a.repeat || settledHere(a)) return a;
+  const own = parseReminderRequest(question, now);
+  if (!own?.dueAt || own.repeat || namesSeveralDays(question, now)) return a;
+  return { ...a, when: inFull(own.dueAt, own.allDay) };
 }
 
 async function toolOutcome(
@@ -1117,7 +1136,8 @@ async function toolOutcome(
       // used (the fill pass already read the start from the request without the end).
       const withEnd = (text: string): RouteOutcome =>
         until != null ? { kind: 'rules', text: text.trim(), until } : rules(text);
-      if (!ctx.routine && own?.dueAt && !several && until == null) {
+      // A time settled from its words is read from the arguments (spoken-when.ts).
+      if (!ctx.routine && own?.dueAt && !several && until == null && !settledHere(a)) {
         // The request's own subject is a pronoun the model resolved from the chat ("remind me
         // about that tomorrow"): the resolved subject is kept, never the pronoun.
         if (STAND_IN.test(own.title.trim()))

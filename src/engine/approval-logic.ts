@@ -17,21 +17,23 @@
  * __tests__/approval-test.ts.
  */
 
+import { dateLocale, t } from '@/i18n';
+import { parseDays } from '@/integrations/alarm-logic';
+import type { Repeat } from '@/memory/repeat-logic';
+import { settledDay } from './spoken-when';
 import { withAlarmHalf } from './clock-half-logic';
 import { SNOOZE_DEFAULT_MIN, spanWords } from './missed-logic';
 import { Platform } from 'react-native';
 
 import { extraLines } from '@/integrations/calendar-logic';
 import {
-  formatDue,
   parseReminderRequest,
   parseWhen,
-  dateWords,
   dayDisagrees,
   readUntil,
   untilDay,
 } from '@/memory/followup-logic';
-import { reminderRequest, repeatWords, splitListItems } from '@/integrations/reminders-logic';
+import { reminderRequest, splitListItems } from '@/integrations/reminders-logic';
 import { PANEL_NAMES, type PanelKind, panelCardText } from '@/integrations/phone-controls-logic';
 import type { Draft } from '@/integrations/types';
 
@@ -457,11 +459,12 @@ function shownValue(
     return end == null ? raw : `${raw} (${untilDay(end, now)})`;
   }
   if (typeof v !== 'string') return raw;
+  if (key === 'days' && parseDays(v).length) return daysShown(parseDays(v));
   // A date said with another day's weekday: the date is kept, and shown in full with its own
   // weekday and year, so the person sees which day it is before the tap.
   if ((key === 'when' || key === 'to') && !repeatOn && dayDisagrees(v, now)) {
     const w = parseWhen(v, now);
-    if (w) return `${raw} (${dateWords(w.at, w.allDay)})`;
+    if (w) return `${raw} (${fullTime(w.at, w.allDay)})`;
   }
   if (key !== 'when') return raw;
   // A repeating reminder: the first time the reminder reader will set and the rule in words, as
@@ -470,12 +473,40 @@ function shownValue(
   if (repeatOn) {
     const r = parseReminderRequest(reminderRequest(repeatOn.what, v, repeatOn.repeat), now);
     if (r?.repeat && r.dueAt != null)
-      return `${raw} (${repeatWords(r.repeat)}, first ${formatDue({ dueAt: r.dueAt, allDay: false }, now)})`;
+      return `${raw} (${repeatShown(r.repeat)}; ${t('first {when}', { when: fullTime(r.dueAt, false) })})`;
   }
   const at = parseWhen(v, now);
   if (!at) return raw;
-  const due = formatDue({ dueAt: at.at, allDay: at.allDay }, now);
-  return due && due.toLowerCase() !== raw.trim().toLowerCase() ? `${raw} (${due})` : raw;
+  // Written by code from the words read (spoken-when.ts): only the day and time, in full.
+  if (settledDay(v)) return fullTime(at.at, at.allDay);
+  return `${raw} (${fullTime(at.at, at.allDay)})`;
+}
+
+/**
+ * A day and time in full, in the person's language ("Mittwoch, 23. Dezember 2026, 17:30"): the
+ * last look at a time that was read wrong is the card's, so nothing in it is short or relative.
+ */
+export function fullTime(at: number, allDay: boolean): string {
+  const d = new Date(at);
+  const day = d.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); // prettier-ignore
+  if (allDay) return day;
+  return `${day}, ${d.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}`;
+}
+
+const dayName = (d: number) =>
+  new Date(2026, 1, 1 + d).toLocaleDateString(dateLocale(), { weekday: 'long' });
+/** The days a repeating alarm rings on, by name. */
+const daysShown = (days: number[]) =>
+  days.length === 7 ? t('every day') : days.map(dayName).join(', ');
+
+/** A repeat's rule in the person's language. */
+export function repeatShown(r: Repeat): string {
+  if (r === 'daily') return t('every day');
+  if (r === 'weekdays') return t('Monday to Friday');
+  if (r === 'monthly') return t('every month');
+  if (r === 'yearly') return t('every year');
+  if (r.startsWith('monthly:')) return t('every month on day {n}', { n: r.slice(8) });
+  return t('every week: {day}', { day: dayName(+r.slice(7)) });
 }
 
 const SKIP_ARGS = new Set(['do', 'at', 'app']);
@@ -539,7 +570,9 @@ export function requestFor(
             ? `${thingsOf(v).length} items:\n${thingsOf(v)
                 .map((t) => `• ${t}`)
                 .join('\n')}`
-            : `${k.replace(/_/g, ' ')}: ${shownValue(k, v, now, repeatOn)}`,
+            : tool === 'alarm' && k === 'time' && doing !== 'cancel' && !str('days')
+              ? `${k}: ${nextRing(String(v), now)}`
+              : `${k.replace(/_/g, ' ')}: ${shownValue(k, v, now, repeatOn)}`,
         )
         .join('\n'));
   return {
@@ -576,6 +609,16 @@ const CALL_ACTION: Record<string, string> = {
   'missed:clear': 'Clear notifications',
   'missed:snooze': 'Snooze notifications',
 };
+
+/** A single alarm's time with the day it rings on: the next such time from [now]. */
+function nextRing(time: string, now: Date): string {
+  const m = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!m) return time;
+  const d = new Date(now);
+  d.setHours(+m[1], +m[2], 0, 0);
+  if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
+  return `${time} (${fullTime(d.getTime(), false)})`;
+}
 
 /** What a proposal card says it will do, for the tools that propose. */
 const PROPOSAL_ACTION: Record<string, string> = {
