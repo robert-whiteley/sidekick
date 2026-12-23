@@ -65,6 +65,15 @@ rows_step() {
       has '^Leave$' && tap '^Leave$'
       sleep 2
       ;;
+    calls_on) # the switch that reads who called: a row before may have turned it off
+      [ "$(rows_read call_log)" = on ] && return 0
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/connections/calls'" >/dev/null
+      wait_for '^Who called and missed calls' 30 && tap '^Who called and missed calls' || return 1
+      sleep 3
+      has '^(Allow|ALLOW)$' && tap '^(Allow|ALLOW)$'
+      sleep 2
+      [ "$(rows_read call_log)" = on ]
+      ;;
     airplane_off) A shell cmd connectivity airplane-mode disable; sleep 12 ;;
     no_alarms) for p in $CLOCK_PKGS; do A shell pm clear "$p" >/dev/null 2>&1; done; sleep 2 ;;
     ring) # an alarm that rings now: set for the next minute, waited for
