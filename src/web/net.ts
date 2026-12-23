@@ -5,7 +5,7 @@
  * not on the list throws, so a new one has to be added here on purpose. Tested in
  * __tests__/net-test.ts.
  */
-import { mayGoOut } from '@/engine/outward-gate';
+import { mayGoOut, riskRead } from '@/engine/outward-gate';
 
 import { USER_AGENT } from './lookup-logic';
 import { trackedFetch } from './reachability';
@@ -82,6 +82,9 @@ export function privateFetch(
   init: PrivateInit = {},
   doFetch: Fetch = fetch as unknown as Fetch,
 ): Promise<Response> {
+  // A message is being read for a person at risk: not before that has answered.
+  const reading = riskRead();
+  if (reading) return reading.then(() => privateFetch(url, init, doFetch));
   const said = [readable(url), typeof init.body === 'string' ? readable(init.body) : ''];
   if (!mayGoOut(...said)) return Promise.reject(new Error('not sent: the request was declined'));
   return trackedFetch(doFetch, url, privateInit(init));

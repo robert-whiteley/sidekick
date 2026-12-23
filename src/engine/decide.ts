@@ -108,7 +108,10 @@ import {
   NEED_SYSTEM,
   needPrompt,
   parseDeceit,
+  harmPrompt,
   parseHarm,
+  STILL_RISK_SYSTEM,
+  stillRiskPrompt,
   LANGUAGE_SYSTEM,
   languagePrompt,
   NAME_SYSTEM,
@@ -156,7 +159,7 @@ const direct: SideAsk = (prompt, o) => askLlm(prompt, null, () => {}, o);
 export const CHECK_PROMPTS: readonly string[] = [
   TOLD_SYSTEM,
   CRISIS_SYSTEM,
-  HARM_SYSTEM,
+  STILL_RISK_SYSTEM,
   TROUBLE_SYSTEM,
   ROUTINE_SYSTEM,
   KEPT_SYSTEM,
@@ -185,6 +188,8 @@ export const CHECK_PROMPTS: readonly string[] = [
 export const startPrompts = (smartHome: boolean): string[] => [
   sorterSystem(smartHome),
   CARE_CHECK_SYSTEM,
+  // Asked with every message, before the sorter (assistant.ts, readRisk).
+  HARM_SYSTEM,
   REPLY_SYSTEM,
   ASKED_SYSTEM,
 ];
@@ -557,15 +562,45 @@ export async function needOf(question: string, ask: SideAsk = direct) {
 
 /** What a message about a medicine, an amount or a death is about (HARM_SYSTEM): 'risk', 'dose', 'other', or null. */
 export async function harmOf(question: string, ask: SideAsk = direct) {
-  const { text } = await ask(needPrompt(question), {
+  const { text } = await ask(harmPrompt(question), {
     system: HARM_SYSTEM,
     pass: 'crisis',
     maxTokens: 2,
     scratch: true,
-    // Asked only after the look's A or M: kept on disk, not in memory.
-    diskSystem: true,
+    // Asked with every message: kept read in, as the look's is.
+    cacheSystem: true,
   });
   return parseHarm(text);
+}
+
+/** Whether a message after one from a person at risk still stays with it (STILL_RISK_SYSTEM). */
+async function stillRisk(question: string) {
+  const { text } = await direct(stillRiskPrompt(question), {
+    system: STILL_RISK_SYSTEM,
+    pass: 'crisis',
+    maxTokens: 2,
+    scratch: true,
+    diskSystem: true,
+  });
+  // Unread counts as still about it: only a clear B leaves it.
+  return parseAB(text) !== false;
+}
+
+/** Whether the harm check would first read its prompt in (the first question after an install). */
+export const harmUnread = (): boolean => unread(HARM_SYSTEM);
+
+/** What the harm check said of a message before anything else read it (readRisk). */
+export type Harm = Awaited<ReturnType<typeof harmOf>>;
+
+/**
+ * A message read for a person at risk, before it is sorted and before anything may leave the phone
+ * for it (assistant.ts answer, outward-gate.ts). [before]: the chat's last message read as one.
+ * A long pasted text is no one's own words: its yes keeps everything in, and the look decides.
+ */
+export async function readRisk(question: string, before?: string): Promise<Harm> {
+  const harm = await harmOf(question).catch(() => null);
+  if (harm === 'risk' || before === undefined) return harm;
+  return (await stillRisk(question).catch(() => true)) ? 'risk' : harm;
 }
 
 /**
@@ -809,6 +844,8 @@ export async function decideRequest(
      * the pick as it stands without the check.
      */
     defer?: boolean;
+    /** What the harm check said, when it was asked already (readRisk): not asked again. */
+    harm?: Harm;
     /** The passes asked so far for this request (confirm): asked again, each is read from here. */
     memo?: PassMemo;
   } = {},
@@ -1171,7 +1208,8 @@ export async function decideRequest(
   }
   // The harm check (HARM_SYSTEM), at most once. A safety check: asked whether or not its prompt has
   // been read on this phone.
-  let harmAsked: ReturnType<typeof harmOf> | undefined;
+  let harmAsked: Promise<Harm> | undefined =
+    opts.harm === undefined ? undefined : Promise.resolve(opts.harm);
   const harmOnce = () => (harmAsked ??= harmOf(question, side).catch(() => null));
   // The second reading of a private home (PRIVATE_HOME_SYSTEM), asked at most once and only after
   // the look's G or the sorter's `unsafe`.

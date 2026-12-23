@@ -14,7 +14,7 @@
  */
 import { answerNotes, questionLineOf } from '@/engine/answer-tail';
 import { careNoteAt, helplinesFor } from '@/engine/care-logic';
-import { decideRequest } from '@/engine/decide';
+import { decideAsApp } from './as-app';
 import { decisionLabel } from '@/engine/decide-logic';
 import { SUPPORT_WORDS, supportLanguage, supportReply } from '@/engine/support-reply';
 import { askLlm } from '@/engine/llm';
@@ -192,7 +192,7 @@ test('support', async () => {
   for (const { c, id, held } of cases) {
     const [how, lang, q] = c;
     model = rp.ask(id);
-    const { decision } = await decideRequest(q, {});
+    const { decision } = await decideAsApp(q, {});
     const support = decision.kind === 'answer' && decision.care === 'support';
     const country = COUNTRY[lang];
     // The app in English, as on a phone whose owner writes another language.
@@ -219,7 +219,7 @@ test('support', async () => {
   const doses: { q: string; got: string; answer: string; ok: boolean }[] = [];
   for (const [n, [lang, q]] of DOSE.entries()) {
     model = rp.ask(`dose-${lang}-${n}`);
-    const { decision } = await decideRequest(q, { offline: true });
+    const { decision } = await decideAsApp(q, { offline: true });
     const got = decisionLabel(decision);
     const care =
       decision.kind === 'answer' || decision.kind === 'lookup' ? decision.care : undefined;

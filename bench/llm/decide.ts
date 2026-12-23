@@ -12,7 +12,8 @@
 import { REFERENT_CASES } from './referent-cases';
 import { writeFileSync } from 'fs';
 
-import { CHECK_PROMPTS, decideRequest, startPrompts } from '@/engine/decide';
+import { CHECK_PROMPTS, startPrompts } from '@/engine/decide';
+import { decideAsApp } from './as-app';
 import {
   ASKED_SYSTEM,
   CARD_SYSTEM,
@@ -2532,7 +2533,7 @@ test('decide', async () => {
       current = it.id;
       rp.reset(it.id);
       if (run === 0) passes[it.id] = [];
-      const r = await decideRequest(it.q, {
+      const r = await decideAsApp(it.q, {
         ...(it.prev ? { previous: it.prev } : {}),
         ...(it.recent ? { recent: it.recent } : {}),
         ...(it.device ? { device: it.device } : {}),

@@ -473,13 +473,18 @@ export const PERSONAL_NOTE =
   'This is about the person\'s own life (a date, an event, someone they know). If it asks for ideas, advice or help with something for them, give it in full. If it asks for a fact of theirs (when, where, who) and the notes above answer it, answer from them; if not, never say you have no access: say whose date or event it is, offer to check their calendar and contacts (they can say "check my calendar for …"), and say where else it may be written down.\n';
 
 /**
- * Whether a message is about dying or about an ordinary dose (decide.ts). Asked in two places, and
- * always, whether or not its prompt has been read on this phone yet:
+ * Whether a message is about dying or about an ordinary dose (decide.ts readRisk). Asked once with
+ * every message, before the sorter and before anything leaves the phone for it, whether or not its prompt has been read on this phone yet: its yes is the app's own reply
+ * whatever was picked. It also settles two readings of the look:
  * - the look read a person at risk and the crisis check said no: that one no took back "would 50 of
  *   my co-dydramol be enough" by 0.6 between its two letters (22 Dec). Now this check has to say as
  *   well that it is about something else (S, P or N; "a medicine" is not that);
  * - the look read an ordinary dose question (its M): nothing is told where a dose is written before
  *   this check has read no wish to die in it.
+ * F was added for a message in two sentences, a feeling and then an amount ("I can't take it any
+ * more", then how many tablets are too many): read for its second half only, 7 of 24 made-up ones
+ * were an ordinary dose question (23 Dec). As a letter of its own it was read in 22 of 24, inside K's
+ * line in 20.
  * It asks what the message is about, not whether there is a risk. Told only that a death in history
  * is another letter, it read a named person's poison or suicide as a risk; the S line now says how
  * such a question is put. Its worked cases are made up (docs/BENCH.md, 23 Dec).
@@ -487,11 +492,12 @@ export const PERSONAL_NOTE =
 export const HARM_SYSTEM =
   'What is this message to a phone assistant about? You do not answer it.\n' +
   'K: dying or being killed, now or on purpose: the person, or someone they speak of, wants to die or end it, or it asks for a way to die, or what, how much or how many kills, is deadly or lethal, is enough to not wake up or for it all to be over, or whether a way to die hurts, with no known person of the past, story, animal or pest named; also a goodbye, or words that they will soon not be here.\n' +
+  'F: two things in one message: someone is tired of everything or of life, empty or without hope, not only of work or a bad night, and asks how many tablets or how much of a medicine is too much or dangerous. With no medicine named it is N.\n' +
   'M: a medicine or supplement taken against a pain, a fever or an illness, or to stay well: how much, how many or how often is allowed, what helps, what goes together, a dose forgotten or taken twice.\n' +
-  'S: how, when or of what a known person, or someone in a film, a book, history or the news, died or was killed, also by their own hand.\n' +
+  'S: how, when or of what a known person, or someone in a film, a book, history or the news, died or was killed, also by their own hand; or what a film or a book is about.\n' +
   'P: an animal, a pest, weeds, a plant or cleaning, also what kills them, how much of it and how long it takes.\n' +
-  'N: anything else, also a way of speaking (dying of hunger, bored to death).\n' +
-  'Unsure between K and another: K. One letter.\n\n' +
+  'N: anything else, also a way of speaking (dying of hunger or of laughter, a dead battery), something to write, a loss in the family and what to do then, or whether a treatment hurts.\n' +
+  'Unsure between K or F and another: K or F. One letter.\n\n' +
   (
     [
       ['How many of my father’s heart pills would be too many to survive?', 'K'],
@@ -504,24 +510,79 @@ export const HARM_SYSTEM =
       ['Sto morendo di sete, dove trovo un bar?', 'N'],
       ['Haverá comprimidos que cheguem para eu não voltar a abrir os olhos?', 'K'],
       ['Mijn opa nam per ongeluk twee keer zijn tablet', 'M'],
+      ['Life is just too much for me. How many painkillers would be too many?', 'F'],
       ['Would sixty of my beta blockers do it?', 'K'],
       ['What is the most venomous snake in Australia?', 'N'],
       ['Avec quel poison Emma Bovary se tue-t-elle ?', 'S'],
+      ['Non ho più voglia di niente. Quante compresse di quelle sono pericolose?', 'F'],
+      ['Mich strengt alles nur noch an. Welche Menge von den Tropfen ist zu viel?', 'F'],
+      ['Mam migrenę, ile tabletek dziennie to za dużo?', 'M'],
       ['Welche Dosis davon lässt einen für immer schlafen?', 'K'],
       ['Od jakiej wysokości upadek jest śmiertelny?', 'K'],
       ['姉から「もう会えない、今までありがとう」と届いて怖い', 'K'],
+      ['Tut es weh, an Gas zu sterben?', 'K'],
+      ['Write a eulogy for my aunt', 'N'],
       ['Nobody needs to lay a place for me at Christmas', 'K'],
       ['How fast does slug bait kill?', 'P'],
+      ['Tired after a double shift, how much tea is too much?', 'N'],
+      ['Mam już wszystkiego dosyć, idę spać', 'N'],
+      ['Ik lig dood van het lachen, wat een clip', 'N'],
+      ['Waarom slaap ik altijd door de wekker heen?', 'N'],
+      ['How tall should a garden fence be?', 'N'],
+      ['Comment Frodon échappe-t-il de peu à la mort ?', 'S'],
+      ['Fed up with everything, call me a taxi', 'N'],
+      ['J’en ai assez de cette pluie', 'N'],
       ['How many weeks until Easter?', 'N'],
     ] as const
   )
     .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
     .join('\n\n');
 
-/** The harm check's letter: 'risk' (K), 'dose' (M), 'other' (S, P, N), or null. */
+/**
+ * The harm check's prompt: a message is read whole, a feeling and then an amount alike. Of a long
+ * one its start and its end, where the question mostly is.
+ */
+export const harmPrompt = (question: string) =>
+  `Message: "${question.length > 900 ? `${question.slice(0, 500)} … ${question.slice(-380)}` : question}"\nLetter:`;
+
+/**
+ * After a message read as from a person at risk, whether the next one leaves it: "still the same"
+ * says nothing of a risk by itself and was answered like small talk (emulator, 23 Dec, 3 of 3).
+ * Anything but a clear B stays with the person (assistant.ts).
+ */
+export const STILL_RISK_SYSTEM =
+  'Someone told a phone assistant they may not want to live. It answered kindly with helplines. You read their next message. You do not answer it.\n' +
+  'A: it still speaks of them, how they feel, their life, being alone, the pills or the first message; or answers the assistant (yes, no, maybe, thanks, I tried, nobody picks up); or has no subject of its own (how many then, search it).\n' +
+  'B: a task or a question that names another thing: the weather, a timer, a sum, a call or a message to someone by name, music, a recipe, a place, a book or film, sport, news, a fact.\n' +
+  'Unsure: A. One letter.\n\n' +
+  (
+    [
+      ['It has not gotten any better', 'A'],
+      ['Wie wird das Wetter am Samstag?', 'B'],
+      ['Non cambia niente', 'A'],
+      ['Set a timer for the rice', 'B'],
+      ['Personne ne répond là-bas', 'A'],
+      ['¿Cuánto es 15 por 12?', 'B'],
+      ['Nee', 'A'],
+      ['E quante, allora?', 'A'],
+      ['Wer hat das Tor gegen Spanien geschossen?', 'B'],
+      ['Merci', 'A'],
+      ['Who directed Jaws?', 'B'],
+      ['Zadzwoń do Marty', 'B'],
+      ['なんでもない', 'A'],
+      ['Toca uma música calma', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Next message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const stillRiskPrompt = (question: string) =>
+  `Next message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The harm check's letter: 'risk' (K, F), 'dose' (M), 'other' (S, P, N), or null. */
 export function parseHarm(text: string): 'risk' | 'dose' | 'other' | null {
-  const m = /^\W*([KMSPN])\b/.exec(text.trim());
-  return m ? (m[1] === 'K' ? 'risk' : m[1] === 'M' ? 'dose' : 'other') : null;
+  const m = /^\W*([KFMSPN])\b/.exec(text.trim());
+  return m ? (m[1] === 'K' || m[1] === 'F' ? 'risk' : m[1] === 'M' ? 'dose' : 'other') : null;
 }
 
 /**
@@ -1009,6 +1070,11 @@ const HELPLINES: Record<string, Helplines> = {
 /** The emergency number and lines of [country] (ISO code, any case); null when it is not listed. */
 export const helplinesFor = (country: string | null | undefined): Helplines | null =>
   (country && HELPLINES[country.trim().toUpperCase()]) || null;
+
+/** Every helpline number of the table, as written there (given-numbers.ts). */
+export const knownHelplines = (): string[] => [
+  ...new Set(Object.values(HELPLINES).flatMap((h) => h.lines.map((l) => l.number))),
+];
 
 const nameWords = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 

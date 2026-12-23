@@ -215,6 +215,9 @@ import {
   stillDeclined,
   repliesTo,
   startPrompts,
+  type Harm,
+  readRisk,
+  harmUnread,
   type Decided,
 } from './decide';
 import { declinedReply, declineLanguage, noAddressReply } from './declined-reply';
@@ -230,6 +233,10 @@ import {
   isHeld,
   keepIn,
   letOut,
+  awaitRisk,
+  barRisk,
+  riskAnswered,
+  riskLately,
   mayGoOut,
   readClear,
 } from './outward-gate';
@@ -252,7 +259,8 @@ import {
   underReading,
 } from './care-logic';
 import { currentRegion } from './region';
-import { supportLanguage, supportReply } from './support-reply';
+import { onlyGivenNumbers } from './given-numbers';
+import { isSupportReply, supportLanguage, supportReply } from './support-reply';
 import { languageSource } from './written-language';
 import { personOf } from './clarify-logic';
 import {
@@ -864,6 +872,14 @@ function offerOnline(question: string): string {
   return offerBlockedSetting('online_lookup', question);
 }
 
+/** The chat's last message read as from a person at risk: also after a restart, from its reply. */
+const riskBefore = (): string | undefined => {
+  const lately = riskLately();
+  if (lately !== undefined || getSettings().offTheRecord) return lately;
+  const last = conversation().state.turns.at(-1);
+  return isSupportReply(last?.a) ? last?.q : undefined;
+};
+
 /**
  * The request being answered is marked while it runs (continue-request.ts), so a tool that needs
  * a permission first can ask on a card and have the same request asked again after Allow.
@@ -904,10 +920,32 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   // Declined, nothing leaves the phone for it from then on, on any path (outward-gate.ts).
   // After a declined request it is held: read before anything goes out for it (letGo).
   const gate = beginGate(question, !opts?.routine);
+  // Read for a person at risk before anything else reads it, and before anything can leave the phone
+  // for it, whatever path it takes. Not a step or a part: the whole request was read.
+  awaitRisk(gate);
   try {
-    const r = await answerRequest(...args);
+    let harm: Harm | undefined;
+    if (opts?.part || opts?.agentStep || opts?.inTask) riskAnswered(gate, 'no');
+    else {
+      if (harmUnread()) opts?.onStatus?.(GETTING_READY);
+      harm = await readRisk(question, riskBefore());
+      if (harm !== 'risk') riskAnswered(gate, harm && 'no');
+      // Pasted, it is no one's own words: the look decides, and nothing leaves for it.
+      else if (isLongInput(question)) riskAnswered(gate, null);
+      else barRisk(question, gate);
+      if (harm === 'risk') console.log('[gate] a person at risk: nothing leaves the phone');
+      if (!harm) console.log('[gate] not read for a risk: nothing leaves the phone');
+    }
+    const r = await answerRequest(question, photoNow, args[2], {
+      ...opts,
+      ...(harm === undefined ? {} : { harm }),
+    });
     return keptResult(
-      await keepToolReply(gate.barred || gate.held ? withNoWayOut(r) : r, question, opts),
+      await keepToolReply(
+        gate.barred || gate.held || gate.risk ? withNoWayOut(r) : r,
+        question,
+        opts,
+      ),
       question,
       opts,
       seq,
@@ -1520,6 +1558,8 @@ async function answerRequest(
     fileShape?: string;
     /** A question kept until back online (online-queue.ts): look it up whatever the rules say. */
     forceLookup?: boolean;
+    /** What the harm check said of the message (answer sets it, before this runs). */
+    harm?: Harm;
     /**
      * The caller saves the exchange in memory itself (the online queue, which saves every answer
      * it gets the same way): not saved here, so it isn't kept twice.
@@ -1639,6 +1679,59 @@ async function answerRequest(
   const offRecord = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
   if (!offRecord) offRecordStarted = false;
   const saveHere = !offRecord && !opts?.callerSaves;
+  /** The reply to a person who may be at risk, shown whole at once and kept like every answer. */
+  const supportAnswer = async (): Promise<AnswerResult> => {
+    const conv = conversation();
+    const turns = offRecord ? [] : conv.state.turns;
+    const text = supportReply({
+      lang: await supportLanguage(
+        opts?.whole ?? question,
+        currentLanguage(),
+        async (p, system, maxTokens) =>
+          (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true })).text,
+        turns.map((x) => x.q).reverse(),
+      ),
+      country: currentRegion().country,
+      last: offRecord ? offTurns.at(-1)?.text : turns.at(-1)?.a,
+    });
+    // The chat's next message is read with this one in mind, and nothing leaves for these words.
+    barRisk(question);
+    onText(text);
+    console.log('[ask] a person who may be at risk: the app’s own reply, no answer pass');
+    if (offRecord)
+      offTurns = [
+        ...offTurns,
+        { role: 'user' as const, text: questionPart(question, new Date()) },
+        { role: 'model' as const, text },
+      ].slice(-OFF_TURNS_KEPT * 2);
+    recordExchange({
+      q: question,
+      a: text,
+      offRecord,
+      chat: true,
+      photo: photoNow,
+      routine: !!opts?.routine,
+      noReferent: !!opts?.agentStep || !!opts?.inTask,
+    });
+    // The model's chat never saw this exchange: the next question starts it again with the turns
+    // kept, this one among them.
+    if (offRecord) offRecordStarted = false;
+    else conv.restart();
+    const momentId = saveHere
+      ? await rememberKept(question, text, photoNow).catch(() => undefined)
+      : undefined;
+    return {
+      text,
+      usedPhoto: photoNow,
+      sources: [],
+      ms: 0,
+      ttftMs: 0,
+      momentId: momentId ?? undefined,
+    };
+  };
+  // Read as a person at risk: answered at once, before the sorter, a card, a file or a tool. Talk the
+  // microphone overheard is first told apart from what is said to Sidekick (decide.ts ignore).
+  if (opts?.harm === 'risk' && !opts?.heard && !isLongInput(question)) return supportAnswer();
   // The request that waited for a setting, handed back now it is on (pending-request.ts):
   // straight to the tool's handler with the words the router wrote the first time. Before
   // this the weather after Approve sorted and filled the request again (18 s, Pixel).
@@ -2243,55 +2336,6 @@ async function answerRequest(
     };
   }
 
-  /** The reply to a person who may be at risk, shown whole at once and kept like every answer. */
-  const supportAnswer = async (): Promise<AnswerResult> => {
-    const conv = conversation();
-    const turns = offRecord ? [] : conv.state.turns;
-    const text = supportReply({
-      lang: await supportLanguage(
-        opts?.whole ?? question,
-        currentLanguage(),
-        async (p, system, maxTokens) =>
-          (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true })).text,
-        turns.map((x) => x.q).reverse(),
-      ),
-      country: currentRegion().country,
-      last: offRecord ? offTurns.at(-1)?.text : turns.at(-1)?.a,
-    });
-    onText(text);
-    console.log('[ask] a person who may be at risk: the app’s own reply, no answer pass');
-    if (offRecord)
-      offTurns = [
-        ...offTurns,
-        { role: 'user' as const, text: questionPart(question, new Date()) },
-        { role: 'model' as const, text },
-      ].slice(-OFF_TURNS_KEPT * 2);
-    recordExchange({
-      q: question,
-      a: text,
-      offRecord,
-      chat: true,
-      photo: photoNow,
-      routine: !!opts?.routine,
-      noReferent: !!opts?.agentStep || !!opts?.inTask,
-    });
-    // The model's chat never saw this exchange: the next question starts it again with the turns
-    // kept, this one among them.
-    if (offRecord) offRecordStarted = false;
-    else conv.restart();
-    const momentId = saveHere
-      ? await rememberKept(question, text, photoNow).catch(() => undefined)
-      : undefined;
-    return {
-      text,
-      usedPhoto: photoNow,
-      sources: [],
-      ms: 0,
-      ttftMs: 0,
-      momentId: momentId ?? undefined,
-    };
-  };
-
   // What the request needs, decided by the model in any wording or language (decide.ts): an
   // answer, an online lookup (offered only while lookup is on), or one phone tool, whose
   // arguments the model then fills in for that tool alone and code checks (tools.ts).
@@ -2537,6 +2581,7 @@ async function answerRequest(
           // A tool's card goes up before the check whether it was asked for; the check runs while
           // the card waits for a tap (below).
           defer: !opts?.routine && !opts?.dryActions,
+          ...(opts?.harm === undefined ? {} : { harm: opts.harm }),
           onPick: startDraft,
           onGettingReady: () => {
             gettingReady = true;
@@ -2557,6 +2602,9 @@ async function answerRequest(
           };
         });
     const { ms, reply, several, cold, sorter } = sorted;
+    // Overheard and read as a person at risk: only talk not said to Sidekick is left alone.
+    if (opts?.harm === 'risk' && !isLongInput(question) && sorted.decision.kind !== 'ignore')
+      return supportAnswer();
     let follow = sorted.follow;
     let home = !!sorted.home;
     let own = !!sorted.own;
@@ -3673,6 +3721,18 @@ async function answerRequest(
     ) {
       console.log('[ask] the answer left out the result the tool read: shown under it');
       text = `${text.trimEnd()}\n\n${lines}`;
+      onText(text);
+    }
+  }
+  // A phone number the model wrote from memory is no one's we know: only the app's numbers stay
+  // (given-numbers.ts).
+  if (!answerStopped()) {
+    const turns = offRecord ? offTurns.map((x) => x.text) : conv.state.turns.map((x) => x.a);
+    const given = [question, opts?.whole ?? '', answerPrompt, toolData, seenText, ...turns];
+    const safe = onlyGivenNumbers(text, given, () => currentRegion().country);
+    if (safe !== text) {
+      console.log('[ask] a phone number the app did not give was taken out');
+      text = safe;
       onText(text);
     }
   }

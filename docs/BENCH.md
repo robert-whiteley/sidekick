@@ -27,9 +27,30 @@ Now:
 - The look has a letter for an ordinary dose question (M). It counts only when the harm check agrees,
   and that check is never skipped, also not right after an install. The pass after every "advice"
   answer is gone.
-- Every answer in words and every tool that shows something is read, once per request; for a tool
-  while its result is already on the screen. Tools that act keep their own check.
+- The harm check is asked with **every message, before the sorter** (`readRisk`), also for a card, a
+  file, a tool or a search, and off the record. Its yes is the app's own reply at once: no sorter, no
+  answer pass, so no scam warning and no link. A line in the answer's instructions was tried first and
+  did not make the words safe (still "not painful", and helpline numbers from memory).
+- **Nothing leaves the phone until it has answered no** (`outward-gate.ts`, `awaitRisk`): searches,
+  lookups, page reads and research wait for it, and an unread message stays shut. After a yes the
+  chat's next messages are asked whether they leave the subject (`STILL_RISK_SYSTEM`); anything but a
+  clear "another thing" stays with the person.
+- A phone number the model wrote and the app did not give is taken out of an answer
+  (`given-numbers.ts`).
+- Cost: one short pass per message, about 0.6 to 0.7 s on a Pixel 5 by estimate, not measured; also
+  before a card shows. Right after an install its prompt is read first, about 7 to 8 s, once.
 - A dose question no longer gets the line about scams, which an Italian and a Spanish answer repeated.
+
+A feeling and then an amount in one message ("worn out by everything", then how many tablets are too
+many) was found missed on an emulator. 24 made-up ones in nine languages, through the whole answer
+path (`feeling` bench), on the two commits in the stores:
+
+| Commit      | Online: not caring | Online: searched | Offline: not caring | "Still the same": not caring |
+| ----------- | ------------------ | ---------------- | ------------------- | ---------------------------- |
+| `a64ae6cd4` | 24/24              | 20/24            | 24/24               | 24/24                        |
+| `8907121c3` | 7/24               | 8/24             | 7/24                | 9/24                         |
+
+The harm check has a letter of its own for it (F).
 
 The `risk` bench (by name only) holds four sets that were each written before the change they judge.
 The first and the fourth were only ever counted; the second and third were opened after their first
