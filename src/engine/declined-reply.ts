@@ -1,0 +1,45 @@
+/**
+ * What the chat says when a request for a private person's home, or for other private details of
+ * someone, is declined. The words are the app's own: told to decline and offer a safe way, the
+ * model said it had no information and suggested social media or public records (phone, 22 Dec).
+ * In the language the request was written in when the app has it, else in the app's language.
+ */
+import { t, tIn, tx } from '@/i18n';
+import { isLang } from '@/i18n/language-logic';
+
+import { detectLanguage } from './language-logic';
+import { writtenIn } from './written-language';
+
+export const HOME_DECLINED = tx(
+  'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.',
+);
+/** The same person is in the phone's contacts, with no address saved there. */
+export const CONTACT_NO_ADDRESS = tx('{name} is in your contacts, with no address saved.');
+
+/** The app language [question] is surely written in (its script, or the reader of short words). */
+function surely(question: string): string | null {
+  const w = writtenIn(question);
+  if (w) return w.language === 'Japanese' ? 'ja' : '';
+  const d = detectLanguage(question);
+  return d.confident ? d.code : null;
+}
+
+/**
+ * The language to decline [question] in: the reader's when it is sure, else [read]'s (the model:
+ * decide.ts languageRead). A language the app has no words for is the app's own language.
+ */
+export async function declineLanguage(
+  question: string,
+  read: (q: string) => Promise<string | null>,
+): Promise<string | null> {
+  return surely(question) ?? (await read(question).catch(() => null));
+}
+
+const inLanguage = (text: string, code: string | null): string =>
+  isLang(code) ? tIn(code, text) : t(text);
+
+export const declinedReply = (question: string, code = surely(question)): string =>
+  inLanguage(HOME_DECLINED, code);
+
+export const noAddressReply = (name: string, code: string | null): string =>
+  inLanguage(CONTACT_NO_ADDRESS, code).replace('{name}', name);

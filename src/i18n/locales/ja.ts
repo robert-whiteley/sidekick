@@ -1,5 +1,12 @@
 /** Japanese. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
+  'No alarm is set.': 'アラームは設定されていません。',
+  'To set one, say the time.': '設定するには時刻を言ってください。',
+  'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
+    '実行していません。何も設定、送信、変更していません。別の言い方で試してください。',
+  'Nothing was set, sent or changed.': '何も設定、送信、変更していません。',
+  'Correction: I didn’t do that. Nothing was set, sent or changed.':
+    '訂正：実行していません。何も設定、送信、変更していません。',
   '1. Here, send a backup straight to the new phone with Quick Share, AirDrop or a cable. Sidekick uploads nothing; the file only goes online if you pick an online app.':
     '1. ここで、Quick Share、AirDrop、またはケーブルでバックアップを新しいスマホに直接送ります。Sidekick は何もアップロードしません。オンラインのアプリを選んだ場合だけ、ファイルがオンラインを通ります。',
   '2. On the new phone, install Sidekick and finish its set-up.':
@@ -1742,6 +1749,10 @@ const table: Record<string, string> = {
   'Pictures in answers': '回答に画像を表示',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     '回答が使った Wikipedia 記事の画像を作者とライセンス付きで表示します（オンライン検索がオンのとき。オフでデータを節約）。',
+  'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
+    '個人の自宅の場所や、その人のほかの個人情報を探すお手伝いはできません。検索もしていません。',
+  '{name} is in your contacts, with no address saved.':
+    '{name}さんは連絡先にありますが、住所は保存されていません。',
 };
 
 export default table;

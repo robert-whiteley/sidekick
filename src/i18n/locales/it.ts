@@ -1,5 +1,12 @@
 /** Italian. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
+  'No alarm is set.': 'Non è impostata nessuna sveglia.',
+  'To set one, say the time.': 'Per impostarne una, di’ l’ora.',
+  'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
+    'Non l’ho fatto: niente è stato impostato, inviato o modificato. Prova a dirlo in un altro modo.',
+  'Nothing was set, sent or changed.': 'Niente è stato impostato, inviato o modificato.',
+  'Correction: I didn’t do that. Nothing was set, sent or changed.':
+    'Correzione: non l’ho fatto. Niente è stato impostato, inviato o modificato.',
   '1. Here, send a backup straight to the new phone with Quick Share, AirDrop or a cable. Sidekick uploads nothing; the file only goes online if you pick an online app.':
     '1. Qui, invia un backup direttamente al nuovo telefono con Quick Share, AirDrop o un cavo. Sidekick non carica nulla; il file va online solo se scegli un’app online.',
   '2. On the new phone, install Sidekick and finish its set-up.':
@@ -1779,6 +1786,10 @@ const table: Record<string, string> = {
   'Pictures in answers': 'Immagini nelle risposte',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     'Mostra l’immagine dell’articolo di Wikipedia usato da una risposta, con autore e licenza (ricerca online attiva; disattivato risparmia dati).',
+  'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
+    'Non aiuto a scoprire dove abita una persona privata né a trovare altri dati privati di qualcuno. Non ho cercato nulla.',
+  '{name} is in your contacts, with no address saved.':
+    '{name} è nei tuoi contatti, ma senza un indirizzo salvato.',
 };
 
 export default table;

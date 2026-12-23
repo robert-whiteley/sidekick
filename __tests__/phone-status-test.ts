@@ -127,7 +127,11 @@ describe('the phone’s state as lines', () => {
     expect(l[2]).toBe('Do Not Disturb: on (priority only)');
     expect(l[3]).toBe('Headphones or speakers connected: Buds Pro (Bluetooth)');
     expect(l[5]).toMatch(/^Next alarm: Sunday.* \(in 10 hours 30 min\)$/);
-    expect(lines('sound', { volumes: { media: 10 } }).pop()).toBe('Next alarm: none set');
+    expect(lines('sound', { volumes: { media: 10 }, nextAlarmAt: 0 }).pop()).toBe(
+      'Alarms: no alarm is set on this phone',
+    );
+    // A reading the phone left out is not "none".
+    expect(lines('sound', { volumes: { media: 10 } }).pop()).toBe('Next alarm: could not be read');
   });
 
   it('display: brightness, dark mode, rotation and the timeout', () => {
