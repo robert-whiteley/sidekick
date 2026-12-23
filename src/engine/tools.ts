@@ -102,10 +102,15 @@ import { tripText } from './trip-logic';
 import { linksText } from './links-logic';
 import { isOn } from '@/integrations/prefs';
 import {
+  nameInDoubt,
+  OWN_NAME_SYSTEM,
+  ownNamed,
+  ownNamePrompt,
   parseLocationQuestion,
   parsePlaceName,
   PLACE_NAME_SYSTEM,
   placeInDoubt,
+  placeLabel,
   placeNamePrompt,
 } from './location-logic';
 import { phoneRows } from './phone-rows';
@@ -126,7 +131,7 @@ import { phoneSettingByCode, settingEnd, settingEndRead } from '@/integrations/s
 import { currencyCode } from '@/web/currency-logic';
 import { weatherPhrase } from '@/web/weather-logic';
 import { geoPack } from './geo';
-import { packFindAll, popPeople } from './geo-pack';
+import { foldName, packFindAll, packFindIn, popPeople } from './geo-pack';
 import type { WebSource } from '@/web/lookup-logic';
 import {
   convertClock,
@@ -336,7 +341,8 @@ const defaultAsk = async (
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
         system === RECEIVED_SYSTEM ||
-        system === PLACE_NAME_SYSTEM,
+        system === PLACE_NAME_SYSTEM ||
+        system === OWN_NAME_SYSTEM,
     })
   ).text;
 
@@ -1388,6 +1394,22 @@ async function toolOutcome(
           if (parsePlaceName(letter) === false) {
             (ctx.log ?? console.log)(`[weather] place=${place.length}ch read as no name: here`);
             place = '';
+          } else if (pack && nameInDoubt(biggest, currentRegion().country, people ?? 0)) {
+            // A town by its name in the person's language ("Mailand"; "Londres", which the list
+            // has as a village abroad): one line more, only here (OWN_NAME_SYSTEM).
+            const line = await (ctx.ask ?? defaultAsk)(
+              ownNamePrompt(question, place),
+              OWN_NAME_SYSTEM,
+              40,
+            ).catch(() => '');
+            const town = ownNamed(
+              place,
+              line,
+              (n, country) => packFindIn(pack, n, country),
+              (p) => popPeople(p.pop),
+              (x, y) => foldName(x) === foldName(y),
+            );
+            if (town) place = placeLabel(town);
           }
         }
       }

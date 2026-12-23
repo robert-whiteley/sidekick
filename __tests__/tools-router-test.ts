@@ -108,6 +108,7 @@ const mockKv: Record<string, string | null> = {};
 jest.mock('../modules/sidekick-native', () => ({
   __esModule: true,
   default: {
+    countryCode: () => 'GB',
     kvGet: (k: string) => mockKv[k] ?? null,
     kvSet: (k: string, v: string | null) => {
       mockKv[k] = v;
@@ -1546,6 +1547,40 @@ describe('a place that may be an ordinary word of the request', () => {
       kind: 'rules',
       text: weatherPhrase('Park', 'tomorrow'),
     });
+  });
+
+  it('a town by its name in another language is that town, only when the list bears it out', async () => {
+    const named = async (place: string, line: string) => {
+      const asked: string[] = [];
+      const out = await runTool('weather', { place, day: 'tomorrow' }, `Rain in ${place}?`, {
+        log: () => {},
+        ask: async (_p: string, system: string) => {
+          asked.push(system);
+          return system === logic.OWN_NAME_SYSTEM ? line : 'A';
+        },
+      });
+      return {
+        text: (out as { text: string }).text,
+        asked: asked.includes(logic.OWN_NAME_SYSTEM),
+      };
+    };
+    const as = (place: string) => ({ text: weatherPhrase(place, 'tomorrow'), asked: true });
+    // Not in the list under that name, by its English or its own name.
+    expect(await named('Neapel', 'Neapel | Naples | Napoli | IT')).toEqual(as('Naples, IT'));
+    expect(await named('Colonia', 'Colonia | Cologne | Köln | DE')).toEqual(as('Köln, DE'));
+    // The list has it by its longer official name.
+    expect(await named('Francfort', 'Francfort | Frankfurt | Frankfurt | DE')).toEqual(
+      as('Frankfurt am Main, DE'),
+    );
+    // A slip, a town the list does not have in that country, a small one, no line: as said.
+    expect(await named('Sheffeld', 'Sheffield | Sheffield | Sheffield | GB')).toEqual(
+      as('Sheffeld'),
+    );
+    expect(await named('Zorbleton', 'Zorbleton | Naples | Napoli | GB')).toEqual(as('Zorbleton'));
+    expect(await named('Zorbleton', 'Zorbleton | Keswick | Keswick | GB')).toEqual(as('Zorbleton'));
+    expect(await named('Zorbleton', 'NONE')).toEqual(as('Zorbleton'));
+    // A big town is not asked about.
+    expect((await named('Leeds', 'Leeds | Naples | Napoli | IT')).asked).toBe(false);
   });
 
   it('the letter is one of two', () => {

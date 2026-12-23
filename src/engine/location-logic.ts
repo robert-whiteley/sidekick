@@ -640,3 +640,65 @@ export function placeInDoubt(place: string, question: string, people: number | n
     !!place.trim() && wordsIn(place, question) && (people === null || people < SURE_PLACE_PEOPLE)
   );
 }
+
+// --- A town by its name in the person's language ---
+
+/**
+ * The offline list has one name a town ("Milan", "Köln"), so a town said by its name in another
+ * language was not found ("Mailand"), or was a village abroad of that very name (the list has a
+ * Londres in Argentina and a Burdeos in the Philippines). The model knows these names: one line,
+ * asked only when the list has no such place or only a small one abroad (nameInDoubt). What it
+ * writes is only a hint: code takes a town the list has under it, in that country, and big
+ * enough to have a name in other languages (ownNamed). The worked cases are made up.
+ */
+export const OWN_NAME_SYSTEM =
+  'You read one message and the name of a place in it. The name may be the one people use in the language of the message. Write one line about that same place:\n' +
+  'its correct spelling in the language of the message | its English name | its name in its own country | its two-letter country code\n' +
+  'Write only NONE when it is not a town or city (a region, a mountain, a lake) or you do not know a town of that name. Never write another town that is near it or sounds like it.\n\n' +
+  (
+    [
+      ['Schneit es heute in Prag?', 'Prag', 'Prag | Prague | Praha | CZ'],
+      ['Is it dry in Thirsk on Friday?', 'Thirsk', 'Thirsk | Thirsk | Thirsk | GB'],
+      ['Che tempo fa a Zambrotta di Sopra?', 'Zambrotta di Sopra', 'NONE'],
+      ['¿Hace frío en Pekín?', 'Pekín', 'Pekín | Beijing | Beijing | CN'],
+      ['Fait-il beau en Toscane ?', 'Toscane', 'NONE'],
+      ['Will it rain in Manchestr?', 'Manchestr', 'Manchester | Manchester | Manchester | GB'],
+      ['Regent het in Wenen?', 'Wenen', 'Wenen | Vienna | Wien | AT'],
+      ['¿Hace viento en Nuremberg?', 'Nuremberg', 'Nuremberg | Nuremberg | Nürnberg | DE'],
+    ] as const
+  )
+    .map(([m, w, x]) => `Message: "${m}"\nName: "${w}"\nLine: ${x}`)
+    .join('\n\n');
+
+export const ownNamePrompt = (question: string, place: string) =>
+  `Message: "${question.slice(0, 400)}"\nName: "${place.slice(0, 80)}"\nLine:`;
+
+/** Whether OWN_NAME_SYSTEM is worth asking: no place of that name, or only a small one abroad. */
+export const nameInDoubt = (best: PlaceRow | undefined, home: string | null, people: number) =>
+  !best || (best.country !== home && people < SURE_PLACE_PEOPLE);
+
+/**
+ * The town the line (OWN_NAME_SYSTEM) names, when the list has it in that country with
+ * SURE_PLACE_PEOPLE or more; null keeps the place as the person said it. Also null when the line
+ * spells the said name differently: that is a slip, which is asked about ("Did you mean …"),
+ * never put right unasked (placeFor).
+ */
+export function ownNamed(
+  said: string,
+  line: string,
+  find: (name: string, country: string) => PlaceRow[],
+  peopleOf: (p: PlaceRow) => number,
+  same: (a: string, b: string) => boolean,
+): PlaceRow | null {
+  const [spelt, english, own, code] = line
+    .trim()
+    .split('\n')[0]
+    .split('|')
+    .map((x) => x.trim());
+  if (!code || !/^[A-Z]{2}$/.test(code) || !same(spelt, said)) return null;
+  for (const name of [english, own]) {
+    const p = find(name, code)[0];
+    if (p && peopleOf(p) >= SURE_PLACE_PEOPLE) return p;
+  }
+  return null;
+}

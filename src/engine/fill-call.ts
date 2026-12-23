@@ -52,7 +52,7 @@ import {
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
 import { settledSetting } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
-import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
+import { isWholeInstruction, WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
   fillAsk,
   fillRetryPrompt,
@@ -162,6 +162,11 @@ export type FillContext = {
    * and the call goes on with what code reads of the request (needArgs).
    */
   sure?: boolean;
+  /**
+   * No picture or file came with the request and the chat is about none: a translate call that
+   * still has no words to translate after they were asked for has nothing to translate.
+   */
+  noPicture?: boolean;
   /**
    * The apps and people with notifications waiting and the installed apps, read when a clear or
    * snooze came back with no app (notification-scope-logic.ts); nothing known by default.
@@ -524,6 +529,20 @@ export async function fillCall(
       reply: r.reply,
       args: await settledNotifications(question, r.args, ask, ctx.notifying, ctx.onScope),
     };
+  // Translate with the whole message as its text after the retry, or with no text once the words
+  // alone were asked for: the message is no request for a translation of something in it (a trouble written in German; "do you know any Greek?"), so it is answered in
+  // words. As it was, such a message was itself translated, or answered with a wish for a photo.
+  if (
+    tool === 'translate' &&
+    ctx.noPicture &&
+    r.args &&
+    (isWholeInstruction(question, r.args.text) ||
+      (retry === retryLabel(WHOLE_TEXT_ERROR, []) && !String(r.args.text ?? '').trim())) &&
+    !r.args.talk &&
+    !r.args.playing &&
+    !r.args.offline
+  )
+    r = { reply: r.reply, none: true };
   const again = retry ? { retry } : {};
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);

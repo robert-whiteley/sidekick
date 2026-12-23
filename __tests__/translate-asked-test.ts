@@ -83,3 +83,35 @@ it('another tool that acts is judged as before', async () => {
   expect(asked(TRANSLATE_SYSTEM)).toBe(0);
   expect(asked(ASKED_SYSTEM)).toBe(1);
 });
+
+describe('a translate call with no words to translate', () => {
+  const fill = async (question: string, replies: string[], noPicture = true) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { fillCall } = require('@/engine/fill-call') as typeof import('@/engine/fill-call');
+    const left = [...replies];
+    const r = await fillCall(question, 'translate', {
+      ask: async () => left.shift() ?? '',
+      ...(noPicture ? { noPicture } : {}),
+    });
+    return r?.tool;
+  };
+  const q = 'Mein Fahrrad quietscht beim Bremsen.';
+  const whole = JSON.stringify({ text: q, to: 'English' });
+
+  it('is declined once the words were asked for again, so the message is answered', async () => {
+    expect(await fill(q, [whole, '{"to":"German"}'])).toBe('none');
+    expect(await fill(q, [whole, whole])).toBe('none');
+    // The retry was for the language: the whole message is its text all the same.
+    expect(await fill(q, [JSON.stringify({ text: q }), '{"to":"German"}'])).toBe('none');
+  });
+
+  it('stays with a phrase, with a picture in the chat, and for a talk between two people', async () => {
+    const ask = 'Tell the vet in Spanish that the dog is limping';
+    const all = JSON.stringify({ text: ask, to: 'Spanish' });
+    expect(await fill(ask, [all, '{"text":"the dog is limping","to":"Spanish"}'])).toBe(
+      'translate',
+    );
+    expect(await fill(q, [whole, '{"to":"German"}'], false)).toBe('translate');
+    expect(await fill(ask, [all, '{"to":"Spanish","talk":true}'])).toBe('translate');
+  });
+});

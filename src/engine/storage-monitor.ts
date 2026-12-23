@@ -111,8 +111,18 @@ export function measureUsage(): Usage {
     audio: dirSize(dirs.audio),
     photos: dirSize(`${dataDir()}/photos`),
     text: dirSize(databasesDir()),
-    models: dirSize(modelsDir()),
+    // With the model's saved prompt states (Android: up to 768 MB beside the model, kept where
+    // the system does not back up; LlmEngine kv-state), so the figure shown is what the models take.
+    models: dirSize(modelsDir()) + savedStatesBytes(),
   };
+}
+
+function savedStatesBytes(): number {
+  try {
+    return SidekickNative.llmSavedStatesBytes?.() ?? 0;
+  } catch {
+    return 0;
+  }
 }
 
 /** As measureUsage, with the camera recorder's own numbers (includes files still being written). */

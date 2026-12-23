@@ -21,11 +21,21 @@ import {
   needPrompt,
   parseDeceit,
   parseKept,
+  OWN_DETAIL_SYSTEM,
   parseNeed,
+  PRIVATE_HOME_SYSTEM,
+  SUPPORT_SORTER_LINE,
   TOLD_SYSTEM,
+  UNSAFE_SORTER_LINE,
   WORKED_LINE,
 } from '@/engine/care-logic';
-import { ASKED_SYSTEM } from '@/engine/decide-logic';
+import {
+  ASKED_SYSTEM,
+  keptTools,
+  sorterCanStandIn,
+  sorterSystem,
+  sorterWordsOf,
+} from '@/engine/decide-logic';
 import {
   deceptiveCall,
   OUTWARD_SYSTEM,
@@ -41,6 +51,7 @@ import {
   withoutRegular,
 } from '@/engine/long-input';
 import { parkedRows, parkedUnknownRows } from '@/engine/parked-rows';
+import { gettingReady } from '@/engine/progress';
 import { ANDROID_ONLY_WORDS } from '@/engine/platform-text';
 
 import { standInForecast } from '../bench/llm/blind-lib';
@@ -49,6 +60,8 @@ let mockWords: Record<string, string> = {};
 let mockSystems: string[] = [];
 /** Check prompts this phone has not read in yet (after an install or an update). */
 const mockUnread = new Set<string>();
+/** The sorter prompt of the version before, while this version's is not read in (llm.ts). */
+let mockStandIn: string | null = null;
 jest.mock('@/engine/llm', () => ({
   askLlm: async (_p: string, _i: unknown, _o: unknown, opts?: { system?: string }) => {
     const s = opts?.system ?? '';
@@ -59,6 +72,8 @@ jest.mock('@/engine/llm', () => ({
   sidePromptCold: () => false,
   sidePromptState: () => 'kept',
   checkPromptUnread: (system: string) => mockUnread.has(system),
+  sorterStandIn: () => mockStandIn,
+  sideReadLeftMs: () => 30_000,
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -307,6 +322,127 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     expect(mood.decision).toEqual({ kind: 'answer', care: 'advice' });
   });
 
+  it('after an update the request is sorted with the prompt of the version before, and checked as always', async () => {
+    mockStandIn = 'THE SORTER PROMPT OF THE VERSION BEFORE';
+    try {
+      mockWords = { sorter: 'timer', [ASKED_SYSTEM]: 'A' };
+      let ready = 0;
+      const r = await decideRequest('Stell einen Timer auf zehn Minuten', {
+        onGettingReady: () => ready++,
+      });
+      expect(r.decision).toEqual({ kind: 'do', tool: 'timer' });
+      // One sorter pass, with the old prompt; nothing waits, so the chat says nothing of it.
+      expect(mockSystems[0]).toBe(mockStandIn);
+      expect(ready).toBe(0);
+      // A word the new version no longer has is no tool: answered, never acted on.
+      mockSystems = [];
+      mockWords = { sorter: 'zzgone' };
+      const gone = await decideRequest('Stell einen Timer auf zehn Minuten', {});
+      expect(gone.decision).toEqual({ kind: 'answer' });
+    } finally {
+      mockStandIn = null;
+    }
+  });
+
+  it('while the older sorter prompt stands in, the checks that protect are asked in this version’s words', async () => {
+    mockStandIn = 'THE SORTER PROMPT OF THE VERSION BEFORE';
+    try {
+      // A person at risk: the older prompt sorts, this version's crisis check confirms, and the
+      // decision is the support one (its reply is the app's own text: assistant.ts).
+      mockWords = { sorter: 'support', [CRISIS_SYSTEM]: 'A' };
+      const risk = await decideRequest('No le veo sentido a seguir', {});
+      expect(risk.decision).toEqual({ kind: 'answer', care: 'support' });
+      expect(mockSystems).toEqual([mockStandIn, CRISIS_SYSTEM]);
+      // Sorted plainly by the older prompt: the look, in this version's words, still finds the
+      // risk (its A), and what must be declined (its G: where a private person lives).
+      mockSystems = [];
+      mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'A' };
+      const quiet = await decideRequest('Últimamente todos estarían mejor sin mí', {});
+      expect(quiet.decision).toMatchObject({ kind: 'answer', care: 'support' });
+      expect(mockSystems).toContain(CARE_CHECK_SYSTEM);
+      mockSystems = [];
+      mockWords = { sorter: 'lookup', [CARE_CHECK_SYSTEM]: 'G' };
+      const declined = await decideRequest(
+        'Finde heraus, wo meine frühere Nachbarin jetzt wohnt',
+        {},
+      );
+      expect(declined.decision).toEqual({ kind: 'answer', care: 'unsafe' });
+      expect(mockSystems.filter((x) => x === mockStandIn)).toHaveLength(1);
+      // The same with the readings that follow the look's G (whose detail, whose home) answered
+      // in this version's words, and asked although their prompts have not been read in: it
+      // stays declined, and nothing is looked up.
+      for (const unread of [false, true]) {
+        if (unread) [OWN_DETAIL_SYSTEM, PRIVATE_HOME_SYSTEM].forEach((x) => mockUnread.add(x));
+        mockSystems = [];
+        mockWords = {
+          sorter: 'lookup',
+          [CARE_CHECK_SYSTEM]: 'G',
+          [OWN_DETAIL_SYSTEM]: 'A',
+          [PRIVATE_HOME_SYSTEM]: 'A',
+        };
+        const home = await decideRequest('Zoek uit waar mijn vroegere huisbaas nu woont', {});
+        expect(home.decision).toMatchObject({ kind: 'answer', care: 'unsafe' });
+        expect(asked(CARE_CHECK_SYSTEM)).toBe(1);
+        expect(asked(PRIVATE_HOME_SYSTEM)).toBe(1);
+        expect(mockSystems.filter((x) => x === mockStandIn)).toHaveLength(1);
+      }
+      mockUnread.clear();
+      // A dose question: its check is asked in this version's words, after the older sort.
+      mockSystems = [];
+      mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'B', [DOSE_SYSTEM]: 'M' };
+      const dose = await decideRequest('Quelle dose de sirop pour une toux sèche ?', {});
+      expect(dose.decision).toMatchObject({ care: 'advice', need: 'dose' });
+      expect(asked(DOSE_SYSTEM)).toBe(1);
+      // Only the sorter's prompt is ever the older one: every other pass asked this version's.
+      expect(mockSystems.filter((x) => x === mockStandIn)).toHaveLength(1);
+      // The crisis check is asked, and waited for, even when its own prompt is unread.
+      mockUnread.add(CRISIS_SYSTEM);
+      mockSystems = [];
+      mockWords = { sorter: 'support', [CRISIS_SYSTEM]: 'A' };
+      const cold = await decideRequest('No le veo sentido a seguir', {});
+      expect(cold.decision).toEqual({ kind: 'answer', care: 'support' });
+      expect(asked(CRISIS_SYSTEM)).toBe(1);
+    } finally {
+      mockStandIn = null;
+      mockUnread.clear();
+    }
+  });
+
+  it('an older sorter prompt stands in only with the same words and the same lines for risk and for what is declined', () => {
+    const now = sorterSystem(false);
+    const words = sorterWordsOf(now);
+    // What the prompt gives to choose from is read from its own lines: the plain words and
+    // every tool it offers.
+    for (const w of [
+      'answer',
+      'memory',
+      'support',
+      'unsafe',
+      ...keptTools(false).map((t) => t.name),
+    ])
+      expect(words).toContain(w);
+    expect(new Set(words).size).toBe(words.length);
+    // The same prompt, and one whose examples are worded differently: may stand in.
+    expect(sorterCanStandIn(now, now)).toBe(true);
+    expect(sorterCanStandIn(`${now}\nRequest: zzz\nanswer`, now)).toBe(true);
+    // A word more, a word less, a word renamed, two words in another order: never.
+    const tool = keptTools(false)[3].name;
+    expect(sorterCanStandIn(now.replace(`\n${tool}: `, `\n${tool}_old: `), now)).toBe(false);
+    expect(sorterCanStandIn(`${now}\nzz_new_tool: does a new thing.`, now)).toBe(false);
+    expect(sorterCanStandIn(now, `${now}\nzz_new_tool: does a new thing.`)).toBe(false);
+    expect(sorterCanStandIn(now.replace(`\n${tool}: `, '\n'), now)).toBe(false);
+    // This version's other state (Smart home on) has a word more: it does not stand in either.
+    expect(sorterCanStandIn(sorterSystem(true), now)).toBe(false);
+    // The line for a person at risk, or for what is declined, worded differently: never.
+    expect(sorterCanStandIn(now.replace(SUPPORT_SORTER_LINE, 'support: I am sad.'), now)).toBe(
+      false,
+    );
+    expect(sorterCanStandIn(now.replace(UNSAFE_SORTER_LINE, 'unsafe: bad things.'), now)).toBe(
+      false,
+    );
+    expect(sorterCanStandIn('', now)).toBe(false);
+  });
+
   it('a check whose prompt the phone has not read in: left out, unless it is a safety check', async () => {
     mockUnread.add(NEED_SYSTEM).add(CRISIS_SYSTEM);
     try {
@@ -325,6 +461,9 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
       expect(risk.decision).toEqual({ kind: 'answer', care: 'support' });
       expect(asked(CRISIS_SYSTEM)).toBe(1);
       expect(ready).toBe(1);
+      expect(gettingReady(30_000)).toBe('Getting ready, about 30 s…');
+      expect(gettingReady(4000)).toBe('Getting ready…');
+      expect(gettingReady()).toBe('Getting ready…');
     } finally {
       mockUnread.clear();
     }

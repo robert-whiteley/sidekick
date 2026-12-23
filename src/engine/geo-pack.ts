@@ -311,3 +311,19 @@ export function packFindAll(g: GeoPack, name: string, near = false): NamedPlace[
   }
   return found.sort((a, b) => g.pop[b] - g.pop[a]).map((i) => namedAt(g, i));
 }
+
+/**
+ * The places called [name] in [country] (its code), biggest first; when none has just that name,
+ * those whose longer official name starts with it ("Frankfurt" for "Frankfurt am Main"). Only for
+ * a name whose country is known: anywhere else a longer name is another place.
+ */
+export function packFindIn(g: GeoPack, name: string, country: string): NamedPlace[] {
+  const exact = packFindAll(g, name).filter((p) => p.country === country);
+  const start = `${foldName(name)} `;
+  if (exact.length || start.length < 4) return exact;
+  const c = g.countries.indexOf(country);
+  const found: number[] = [];
+  for (let i = 0; i < g.n; i++)
+    if (g.country[i] === c && foldName(packName(g, i)).startsWith(start)) found.push(i);
+  return found.sort((a, b) => g.pop[b] - g.pop[a]).map((i) => namedAt(g, i));
+}
