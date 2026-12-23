@@ -21,9 +21,14 @@ for a listed prompt that is asked afresh instead of from its kept state. Nine pr
 exceptions today because they are read afresh on paths with other work in front (a receipt, a
 picture, a call); none was changed.
 
-The phone keeps seven prompts in memory, not six (`LlmEngine.MAX_BASES`): six were in use every
-day, and a check asked of every message would push one out at each request. Not measured on a
-phone: the memory row is in `docs/retest/perf-read-ahead.md`.
+A phone with room keeps seven prompts in memory, not six (`KeptChats.room`): six were in use
+every day, and a check asked of every message would push one out at each request. Seven only
+where Android reports 7 GB or more (an 8 GB phone) and no memory pressure; a 6 GB phone keeps
+six as before, and any phone goes back to six while Android reports low memory and for ten
+minutes after it asked apps for memory back. From known sizes: the app holds about 1.1 GB with
+the chat model loaded on a Pixel 5 and up to 1.4 GB more with Listen on; the seventh prompt is
+25 MB for a 650-token check and 52 MB for the largest. Not measured on a phone: the memory row
+is in `docs/retest/perf-read-ahead.md`.
 
 No prompt and no pass changes, so no bench score can move; the pass budget page is
 `docs/perf/pass-budget-1223.md`.
