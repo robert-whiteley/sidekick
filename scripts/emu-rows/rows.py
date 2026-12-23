@@ -953,10 +953,33 @@ def score(group, d):
             print(f"   after the tap: {flat(from_question(after, asked) or after)[:300]}")
         for line in [x for x in log.split('\n') if x.strip() and 'pass=' not in x][:8]:
             print('   log: ' + re.sub(r'^.*?(\[|SidekickCall)', r'\1', line)[:200])
-    print(f"ROWS {group}: {n['PASS']} passed, {n['SOME']} failed some tries, {n['FAIL']} failed all, "
+    print(f"ROWS {group}: {sum(n.values())} rows: {n['PASS']} passed, {n['SOME']} failed some tries, {n['FAIL']} failed all, "
           f"{n['SETUP'] + n['SKIP'] + n['WAIT']} not tested ({n['SETUP']} set-up, {n['SKIP']} not reached, {n['WAIT']} waiting for a fix)"
           ' (behaviour only, never speed; a row that passes at once is asked once)')
     return 1 if n['PASS'] + n['SOME'] + n['WAIT'] < len(GROUPS[group]) else 0
+
+
+def totals(logs, *changes):
+    """The groups' job logs as one table, added up here and not by hand. changes: id=passed|some|all|none, for
+    a row that a look at its screenshot counts otherwise."""
+    changed, sums, bad = dict(x.split('=') for x in changes), [0] * 4, 0
+    kinds = ('passed', 'some', 'all', 'none')
+    print('| Group | Rows | Passed | Failed some | Failed all | Not tested |\n| --- | --- | --- | --- | --- | --- |')
+    for f in sorted(os.listdir(logs)):
+        text, found = read(os.path.join(logs, f)) if f.endswith('.log') else '', {}
+        if not re.search(r'^ROWS \w+:', text or '', re.M):
+            continue
+        for m in re.finditer(r'^ROW (\w+) (\S+) \[.*$', text, re.M):  # the last word on each row
+            tries = re.search(r'passed (\d) of', m[0])
+            found[m[2]] = 'passed' if m[1] == 'PASS' else 'none' if m[1] in ('SETUP', 'SKIP', 'WAIT') else 'some' if tries and int(tries[1]) else 'all'
+        found = {i: changed.pop(i, k) for i, k in found.items()}
+        row = [sum(k == x for k in found.values()) for x in kinds]
+        sums = [a + b for a, b in zip(sums, row)]
+        print(f"| {f[:-4]} | {len(found)} | " + ' | '.join(map(str, row)) + ' |')
+        bad += sum(row) != len(found)
+    print(f'| all | {sum(sums)} | ' + ' | '.join(map(str, sums)) + ' |')
+    if changed or bad:
+        raise SystemExit(f'does not add up: unknown rows {sorted(changed)}' if changed else 'does not add up: a result that is none of ' + ', '.join(kinds))
 
 
 def plan(cases, last=False):
@@ -1057,6 +1080,8 @@ if __name__ == '__main__':
         plan(again(sys.argv[2], sys.argv[3]))
     elif cmd == 'score':
         sys.exit(score(sys.argv[2], sys.argv[3]))
+    elif cmd == 'totals':
+        totals(*sys.argv[2:])
     elif cmd == 'one':
         one(*sys.argv[2:5])
     elif cmd == 'covers':
