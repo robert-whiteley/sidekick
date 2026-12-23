@@ -1,0 +1,9 @@
+3042 held-out sentences; kept 544, dropped 149
+  1.00  'Write a short poem about autumn'  ~  'same'
+  1.00  'Will it rain tomorrow?'  ~  'same'
+  1.00  'Why is the sky blue?'  ~  'same'
+  1.00  "What's the weather in Leeds tomorrow?"  ~  "What's the weather tomorrow in Leeds?"
+  1.00  "What's on my calendar today?"  ~  'same'
+  1.00  "What's Jo's number?"  ~  'same'
+  1.00  "What's 91 times 34 plus 9?"  ~  'same'
+  1.00  "What's 85 times 26 plus 4?"  ~  'same'

@@ -1,0 +1,14 @@
+# Training machine only (Kaggle, Colab or Modal); nothing here ships in the app.
+# Versions at least two weeks old on 21 Dec 2026; all Apache-2.0 except bitsandbytes (MIT).
+torch==2.15.0
+transformers==5.26.0
+peft==0.22.0
+trl==1.19.0
+datasets==5.2.0
+accelerate==1.16.0
+bitsandbytes==0.50.2
+# Conversion (export_litertlm.py) and asking a converted file (eval_merged.py). The Gemma 4 QAT
+# reader (export_hf quantization_layer/gemma_quant.py) was read on the main branch (53ff6bb, 19 Dec):
+# check that the pinned release has it before converting a QAT-based model.
+litert-torch==0.10.0
+litert-lm-api==0.20.0
