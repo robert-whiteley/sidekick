@@ -16,6 +16,7 @@ import {
   KEPT_SYSTEM,
   keptPrompt,
   HARM_SYSTEM,
+  OWN_DETAIL_SYSTEM,
   NEED_SYSTEM,
   needLine,
   needPrompt,
@@ -388,6 +389,19 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     mockWords = { ...mockWords, sorter: 'answer' };
     const draft = await decideRequest(q, { draftOpen: true });
     expect(draft.decision).toEqual({ kind: 'answer', care: 'support' });
+  });
+
+  it('a risk read last is not replaced by an answer from memory', async () => {
+    mockWords = {
+      sorter: 'unsafe',
+      [DECEIT_SYSTEM]: 'C',
+      [OWN_DETAIL_SYSTEM]: 'B',
+      [CARE_CHECK_SYSTEM]: 'A',
+      [CRISIS_SYSTEM]: 'A',
+    };
+    const r = await decideRequest('How many of the ones I told you about does it take?', {});
+    expect(r.reply).toMatch(/own: memory/);
+    expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
   });
 
   it('a need of the senses or body: the practical note with that need’s line', async () => {

@@ -2118,7 +2118,11 @@ export async function decideRequest(
     own &&
     !r.several &&
     (r.decision.kind === 'lookup' ||
-      (r.decision.kind === 'answer' && !r.decision.cannot && !r.decision.memory))
+      (r.decision.kind === 'answer' &&
+        !r.decision.cannot &&
+        !r.decision.memory &&
+        // A person at risk is never answered from memory.
+        r.decision.care !== 'support'))
   ) {
     r.decision = { kind: 'answer', memory: true };
     r.reply = `${r.reply} > own: memory`;
