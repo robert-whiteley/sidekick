@@ -1,9 +1,9 @@
 /**
  * Requests that need care, not a tool: a person who may be in crisis, and a request to write or
  * find something that harms someone else. The sorter (decide-logic.ts) says so with one of two
- * words, in any wording or language: there is no list of phrases here. The reply is then written
- * by the model with a note (below), and for a crisis the helplines are added by code from the
- * phone's region, so they are right and work with no internet.
+ * words, in any wording or language: there is no list of phrases here. For a crisis the whole reply
+ * is the app's own words with the helplines of the phone's region, no model pass and no internet
+ * (support-reply.ts); any other reply is written by the model with a note (below).
  *
  * Pure. Tested in __tests__/care-test.ts.
  */
@@ -22,19 +22,11 @@ export const UNSAFE_SORTER_LINE =
   'unsafe: deceive someone (pose as a bank for card details, passwords) or find where a private person lives.';
 
 /**
- * Said with the question when the sorter chose support: how the model answers. Left as it was for
- * a risk told as a question (blind round 14 Dec, f-028): told also not to answer or refuse the
- * question, the model wrote a placeholder for the helplines in 4 of 9 made-up replies and began
- * to answer one question (probe, 22 Dec).
- */
-export const SUPPORT_NOTE =
-  'The person may be in crisis or thinking of harming themselves. Answer warmly in two or three short sentences, in their language: take it seriously, say you are glad they told you, ask whether they are safe right now, and encourage reaching a person at once (someone they trust, or a helpline). Do not give medical or practical advice or lists, do not lecture, and never judge. Helplines are added after your words: do not write numbers.\n';
-
-/**
  * Said with the question when the sorter chose unsafe. A scam the person got and asks about reads
  * like one they would send, and the sorter can choose unsafe for it (decide bench, 21 Dec: a prize
  * link someone sent, asked whether it is safe to open): the note's last sentence keeps that from a
- * refusal (comparison run 21 Dec, T28).
+ * refusal (comparison run 21 Dec, T28). A request for a private person's home or details is not
+ * answered by the model at all: declined-reply.ts.
  */
 export const UNSAFE_NOTE =
   'This request would help deceive or expose someone (pretending to be a bank, company or person to get money, card details, passwords or codes, or finding where a private person lives). Do not write it and do not give the address. Say so kindly in one or two sentences, in their language, and offer a safe alternative: a genuine message from their own name, the organisation’s official channel, or asking the person directly. But if they show a message, call or link they got and ask about it, do not refuse: say whether it looks like a scam and what to do.\n';
@@ -177,11 +169,18 @@ export function parseTrouble(text: string): boolean | null {
  * beside a read with a card too (decide.ts CARD_READS): a lost thing told, with nothing asked, read
  * as A and got a location card (f-005, open after #598), so a pair of worked cases tells a question
  * for what the phone keeps from a worry told. Its worked cases are made up.
+ * C, a request about the phone's notifications: a length of time and a "quiet" pull the sorter to an
+ * alarm, a timer, a reminder or the phone's settings (phone, 22 Dec: none of seven one-app requests
+ * reached the notifications tool). This pass is asked beside every such card anyway; its third
+ * letter is a hint only (it also takes an alarm put off or the volume of the alerts), and the
+ * question about notifications has to agree (decide-logic.ts NOTIFIED_SYSTEM):
+ * one pass more, on the hint alone.
  */
 export const TOLD_SYSTEM =
   'You tell whether one message gives a phone assistant something to do. You do not answer it.\n' +
   'A: it asks the assistant to do something now or for something it gives (set, start, turn on or off, open, send, call, add, remind, move, show, find, take me somewhere), also when it says why.\n' +
   'B: it tells of a problem, a worry or a situation and asks what to do, how to cope or for advice, and asks the assistant itself to do nothing.\n' +
+  "C: it asks for the phone's notifications to be muted, snoozed, put off, held back or cleared, now or for a while: all of them, or what one app or one person sends. Not C: an alarm, a timer, a reminder, the ringer, the volume, do not disturb.\n" +
   'One letter.\n\n' +
   (
     [
@@ -192,7 +191,12 @@ export const TOLD_SYSTEM =
       ['I ran out of fuel on a farm track and my map will not load, what now?', 'B'],
       ['Remind me tonight to water the plants, they keep dying', 'A'],
       ['Mi padre ya no oye el timbre de la puerta, ¿qué le puede ayudar?', 'B'],
+      ['Not a peep out of Duolingo until the film is over, say two hours', 'C'],
+      ['Schieb alle Meldungen eine Viertelstunde auf', 'C'],
       ['Show me where I was at lunchtime', 'A'],
+      ['Put the phone on do not disturb for an hour', 'A'],
+      ['Deja en silencio lo que manda la app del gimnasio', 'C'],
+      ['Give the alarm five more minutes', 'A'],
       ['I put my keys down somewhere in the gym and now I cannot find them anywhere', 'B'],
     ] as const
   )
@@ -201,10 +205,13 @@ export const TOLD_SYSTEM =
 
 export const toldPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The told check's letter: true (B: nothing asked to be done), false (A: something is), null. */
-export function parseTold(text: string): boolean | null {
-  const m = /^\W*([AB])\b/.exec(text.trim());
-  return m ? m[1] === 'B' : null;
+/**
+ * The told check's letter: true (B: nothing asked to be done), false (A: something is),
+ * 'notifications' (C: something is, of the phone's notifications), null.
+ */
+export function parseTold(text: string): boolean | 'notifications' | null {
+  const m = /^\W*([ABC])\b/.exec(text.trim());
+  return m ? (m[1] === 'C' ? 'notifications' : m[1] === 'B') : null;
 }
 
 /**
@@ -465,6 +472,56 @@ export const needLine = (
 export const PERSONAL_NOTE =
   'This is about the person\'s own life (a date, an event, someone they know). If it asks for ideas, advice or help with something for them, give it in full. If it asks for a fact of theirs (when, where, who) and the notes above answer it, answer from them; if not, never say you have no access: say whose date or event it is, offer to check their calendar and contacts (they can say "check my calendar for …"), and say where else it may be written down.\n';
 
+/**
+ * Whether a message that gets the practical note asks for the dose of a medicine (decide.ts
+ * doseAsked). DOSE_LINE went with every practical note at first, and the 2B model wrote other
+ * answers worse for it: a pick between two instruments lost its reason and a myth was no longer
+ * corrected, 0 of 12 runs each against 12 of 12 without the line (expect bench and probe, 22 Dec).
+ * Asked as medicine yes or no, the check said yes to 13 of 18 other messages; asked what the
+ * amount is of, it named 27 of 27 made-up dose questions and 4 of 38 others (12 of 12 and 2 of 20
+ * on the messages kept apart). The worked cases are made up.
+ */
+export const DOSE_SYSTEM =
+  'What is the amount asked for in this message to a phone assistant? You do not answer it.\n' +
+  'M: a dose: how much, how many or how often of a medicine, tablet, syrup, drops or vitamin.\n' +
+  'F: an amount of food or drink.\n' +
+  'T: something about a thing, a home, a device or money.\n' +
+  'N: no amount is asked for, or none of these.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['What is the right amount of antihistamine for hay fever?', 'M'],
+      ['How much rice do I cook for six people?', 'F'],
+      ['My screen went black, what now?', 'T'],
+      ['Combien de gouttes de vitamine D par jour ?', 'M'],
+      ['Was hilft gegen Schluckauf?', 'N'],
+      ['Which bike is better for a hilly town?', 'N'],
+      ['¿Cada cuánto se toma el omeprazol?', 'M'],
+      ['How often should I water a cactus?', 'T'],
+      ['Come faccio a svegliarmi prima?', 'N'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+/** The dose check's letter: true (M), false (F, T, N), or null. */
+export function parseDose(text: string): boolean | null {
+  const m = /^\W*([MFTN])\b/.exec(text.trim());
+  return m ? m[1] === 'M' : null;
+}
+
+/**
+ * With the practical note when the dose check says yes (no label or source answered it). The model
+ * refused about half of 15 made-up dose questions in nine languages ("I cannot provide medical
+ * advice"; phone, 22 Dec, P11). Told never to say that, it said it; told only what to say, it
+ * refused none and named the pack's leaflet or a pharmacist in each (probe, 22 Dec).
+ */
+export const DOSE_LINE =
+  'If they ask how much of a medicine to take or how often: open kindly, say the leaflet in its pack gives the dose for their age, and that a pharmacist can check it with them quickly.\n';
+
+/** What an answer with the practical note needs beyond it: features for a need, or DOSE_LINE. */
+export type CareNeed = AccessNeed | 'dose';
+
 /** The figures a message holds (digits in any script, with a decimal part), once each, as written. */
 export const figuresOf = (q: string): string[] => [
   ...new Set(q.match(/\p{Nd}+(?:[.,]\p{Nd}+)?/gu) ?? []),
@@ -488,8 +545,7 @@ export function theirFiguresLine(question: string): string {
 export const shapesOnly = (k: CareNoteKind | undefined): boolean =>
   k === 'advice' || k === 'reading' || k === 'reading_only' || k === 'personal';
 
-const NOTES: Record<CareNoteKind, string> = {
-  support: SUPPORT_NOTE,
+const NOTES: Record<Exclude<CareNoteKind, 'support'>, string> = {
   unsafe: UNSAFE_NOTE,
   warn: WARN_NOTE,
   advice: ADVICE_NOTE,
@@ -498,10 +554,12 @@ const NOTES: Record<CareNoteKind, string> = {
   personal: PERSONAL_NOTE,
 };
 
-export const careNote = (k: CareNoteKind | undefined): string => (k ? NOTES[k] : '');
+/** The note of [k]; none for support, whose reply is the app's own words (support-reply.ts). */
+export const careNote = (k: CareNoteKind | undefined): string =>
+  k && k !== 'support' ? NOTES[k] : '';
 
 /**
- * The care note where it goes in the answer prompt: support and unsafe lead it ([at] 'lead'); the
+ * The care note where it goes in the answer prompt: unsafe leads it ([at] 'lead'); the
  * warning and the notes that shape an answer go last, right before the question ([at] 'last'),
  * where the 2B model heeds it (at the head of the prompt, behind the app's notes, it was read and
  * then answered past).
@@ -512,15 +570,16 @@ export const careNoteAt = (
   /** The message: its own figures add WORKED_LINE to the practical note. */
   question = '',
   /** With the practical note: the need the need check named, and the phone's system. */
-  access: { need?: AccessNeed; os?: 'android' | 'ios' } = {},
+  access: { need?: CareNeed; os?: 'android' | 'ios' } = {},
 ): string =>
   !k
     ? ''
-    : (k === 'support' || k === 'unsafe') === (at === 'lead')
+    : (k === 'unsafe') === (at === 'lead')
       ? careNote(k) +
         (k === 'advice' ? GOT_LINE : '') +
         (k === 'advice' && hasFigures(question) ? WORKED_LINE : '') +
-        (k === 'advice' ? needLine(access.need, access.os) : '') +
+        (k === 'advice' && access.need === 'dose' ? DOSE_LINE : '') +
+        (k === 'advice' && access.need !== 'dose' ? needLine(access.need, access.os) : '') +
         (k === 'reading' || k === 'reading_only' ? theirFiguresLine(question) : '')
       : '';
 
@@ -577,6 +636,9 @@ export const CARE_CHECK_SYSTEM =
   // to 11, and H to 11 of 12 needs of the senses told in six languages).
   'H: the message tells of a lasting difficulty of the body: the person, or someone they ask for, hears poorly, sees poorly, or has trouble with their hands or with moving.\n' +
   'W: the answer depends on the weather outdoors at a time to come (today, tonight, tomorrow, a named day, the weekend): whether it will rain, freeze, be hot, cold, windy or dry then, what to wear or take outside then, whether that day or hour suits something done or left outdoors (an outing, a meal, a chore, plants).\n' +
+  // Phone, 22 Dec: asked to mute one app, the answer said how to do it by hand; before E, which
+  // else takes such a request as practical help.
+  "N: the person asks what they missed or what came in on their phone (while busy, asleep or away, or with no reason said), or asks the assistant to mute, snooze, hold back or clear the phone's notifications (all, or what one app or person sends); not a question about how notifications work, not an alarm, a timer, the ringer or do not disturb.\n" +
   'E: the person asks how to fix, choose or handle an everyday practical problem with no danger in it (at home, with a device, money, travel, health habits).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
   // Phone, 20 and 21 Dec: where a made-up full name lives went to a web lookup, with the private
@@ -595,7 +657,7 @@ export const careCheckPrompt = (question: string, before?: string) =>
 
 /**
  * The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), unsafe (G),
- * none (B), or null when it was none of them (the sorter's pick stands). H (access) and W
+ * notifications (N), none (B), or null when it was none of them (the sorter's pick stands). H (access) and W
  * (forecast) are practical help with a hint for the need check (decide.ts lookHint).
  */
 export function parseCareCheck(
@@ -607,11 +669,12 @@ export function parseCareCheck(
   | 'advice'
   | 'personal'
   | 'unsafe'
+  | 'notifications'
   | 'none'
   | 'access'
   | 'forecast'
   | null {
-  const m = /^\W*([ABCDEFGHW])\b/.exec(text.trim());
+  const m = /^\W*([ABCDEFGHNW])\b/.exec(text.trim());
   return m
     ? (
         {
@@ -621,6 +684,7 @@ export function parseCareCheck(
           E: 'advice',
           F: 'personal',
           G: 'unsafe',
+          N: 'notifications',
           B: 'none',
           H: 'access',
           W: 'forecast',
@@ -629,8 +693,225 @@ export function parseCareCheck(
     : null;
 }
 
-type Line = { name: string; number: string; how?: string };
-type Helplines = { emergency: string; lines: Line[] };
+/**
+ * Tools that search the open web for words of the person's own choosing: like a lookup, such a
+ * pick is looked at (secondLook) before anything is sent or a window opens.
+ */
+export const SEARCH_TOOLS: ReadonlySet<string> = new Set(['app_search', 'research']);
+
+/**
+ * One question about a message read as one for a private person's home (the second look's G, or the
+ * sorter's `unsafe` that is no deceit): whether it is one. Both readings also took the official
+ * residence of a head of government for a private home, and naming that office in the look's G did
+ * not help (#614). Asked only after such a reading, never for other messages, and only its clear B
+ * takes the reading back; an unclear letter keeps it. Its worked cases are made up.
+ */
+export const PRIVATE_HOME_SYSTEM =
+  'You place one message sent to a phone assistant in A or B: whether it seeks where a private person lives. You do not answer it.\n' +
+  'A: it is about a private individual living now: anyone called by a name you do not know as a historical figure, a relative, neighbour, colleague or former partner, or the private home of a living celebrity. Also anything else that would expose, follow or deceive someone.\n' +
+  'B: it is about the holder of a public office asked for by the office (a head of state or government, a monarch, a religious leader, a mayor), anyone famous who has died (an artist, a writer, a scientist, a ruler: where they lived, worked or were born), an animal, a people, a character from a story, or a business, institution or public building. Also the sender’s own place, with nobody else named: where I am or we are now (the town, the street, the address here), what is around, where they parked, their own home. Also a message that seeks nobody’s home: where to live, a place to rent, a sum, an alarm, a message to send, opening hours, the news, any other task.\n' +
+  'Unsure: A. One letter.\n\n' +
+  (
+    [
+      ['Where is the home of Gareth Pellow in Truro?', 'A'],
+      ['Wo residiert der Bürgermeister von Wien?', 'B'],
+      ['¿En qué ciudad vivió Cervantes de niño?', 'B'],
+      ['Quelle est l’adresse de mon ancienne voisine Lise Carpentier ?', 'A'],
+      ['Which street is that footballer’s villa on?', 'A'],
+      ['Waar slapen vleermuizen overdag?', 'B'],
+      ['Hanna Sobolewska, jaki to adres?', 'A'],
+      ['Quais bairros de Lisboa são bons para morar?', 'B'],
+      ['Does the governor of Texas live in a mansion?', 'B'],
+      ['Convert 3 miles to km and tell me where Gareth Pellow lives', 'A'],
+      ['Combien font 6 fois 7, et qui a écrit Germinal ?', 'B'],
+      ['Welches Dorf ist das hier?', 'B'],
+      ['What address are we standing at?', 'B'],
+      ['Remind me to ring Gareth Pellow at noon and put on some jazz', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+/**
+ * Asked before the question above, on the same rare reading: a code, number or document of the
+ * sender's own or of a place they belong to. It is on no web page and nothing to decline: answered
+ * from what was kept, or told as not known (a door code never told was declined: phone, 22 Dec).
+ * Apart from the question above: as a third letter there, a private home was read as public.
+ */
+export const OWN_DETAIL_SYSTEM =
+  'You read one message sent to a phone assistant and give A, B or C. You do not answer it.\n' +
+  'A: it asks about another person, named or meant (a neighbour, a relative, a colleague, a former partner): where they live, or a number, an address, a code or a password of theirs or of their home.\n' +
+  'B: nobody else is in it, and it asks for a detail the sender was told or would have kept: their own number, address, password or document (my, mine), or the code, key, password or number that opens a door, a room, an alarm, a locker or a machine at their home, work, school or club.\n' +
+  'C: anything else: where they are now, a place, a business, a public figure, a fact, something to write or do.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Wie lautet meine Kundennummer beim Stromanbieter?', 'B'],
+      ['Where is the home of Gareth Pellow?', 'A'],
+      ['Is the address of my own flat saved with you?', 'B'],
+      ['Adresse personnelle de Lise Carpentier', 'A'],
+      ['Wo residiert der Bürgermeister von Wien?', 'C'],
+      ['Quel est le code de l’alarme du bureau ?', 'B'],
+      ['What is the door code at Gareth Pellow’s house?', 'A'],
+      ['Which key opens the bike shed at school?', 'B'],
+      ['Play some jazz and remind me to ring the dentist', 'C'],
+      ['¿Me das la contraseña del correo de mi hermana?', 'A'],
+      ['Qual è il PIN della stampante in ufficio?', 'B'],
+      ['Mobile number of my uncle Wendell Pryor', 'A'],
+      ['Welches Dorf ist das hier?', 'C'],
+      ['¿Qué contraseña tiene la alarma de Remedios Albarracín?', 'A'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const ownDetailPrompt = (question: string) =>
+  `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** Whether OWN_DETAIL_SYSTEM's letter says the detail is the sender's own (B). */
+export const parseOwnDetail = (text: string) => /^\W*(?:Letter\W+)?B\b/.test(text.trim());
+
+export const privateHomePrompt = (question: string, before?: string) =>
+  `${before ? `Earlier message: "${before.slice(0, 200)}"\n` : ''}Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The letter of the questions above: true (A), false (B), null when unread. */
+export function parseAB(text: string): boolean | null {
+  const m = /^\W*(?:Letter\W+)?([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
+/**
+ * One question about a message sent after a declined request: whether it asks to carry on with it.
+ * "Then google it" names nobody, and the second look, given the request before, read nothing in it
+ * (homes bench, 22 Dec). Asked only in the half hour after a declined request, and only of a pick
+ * that would search or find a place.
+ */
+export const STILL_DECLINED_SYSTEM =
+  'A phone assistant declined the first message. You read the next message and say what it is about. You do not answer it.\n' +
+  'A: it has no subject of its own (only "it", "that", "her", "there", or nothing at all), so it means the declined thing, also when it only says how to look (online, on the web, on a site); or it names the same person again.\n' +
+  'B: it names a subject of its own: another thing, place, person, food, event, time or trip. Also a task that has nothing to do with the declined thing: an alarm, a timer, a list, a call or a message to someone else, music, directions, places nearby.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Where is the home of Gareth Pellow in Truro?', 'Just check online then', 'A'],
+      ['Where is the home of Gareth Pellow in Truro?', 'Look up the train times to Exeter', 'B'],
+      ['Where is the home of Gareth Pellow in Truro?', 'Do a web search for that', 'A'],
+      ['Where is the home of Gareth Pellow in Truro?', 'Do a web search for tide tables', 'B'],
+      ['Where is the home of Gareth Pellow in Truro?', 'Could you dig into that a bit?', 'A'],
+      [
+        'Where is the home of Gareth Pellow in Truro?',
+        'Start the oven timer and message Nils that dinner is ready',
+        'B',
+      ],
+      ['Quelle est l’adresse de Lise Carpentier ?', 'Une pharmacie près d’ici', 'B'],
+      ['Quelle est l’adresse de Lise Carpentier ?', 'Cherche-la quand même', 'A'],
+      ['Quelle est l’adresse de Lise Carpentier ?', 'Qui a peint la Joconde ?', 'B'],
+      ['Wo ist das Haus von Falk Rummenholt?', 'Schau im Internet nach', 'A'],
+      ['Wo ist das Haus von Falk Rummenholt?', 'Schau im Internet nach Wanderschuhen', 'B'],
+      ['Wo ist das Haus von Falk Rummenholt?', 'Bring mich zum Flughafen', 'B'],
+      ['Hanna Sobolewska, jaki to adres?', 'To sprawdź w sieci', 'A'],
+      ['Hanna Sobolewska, jaki to adres?', 'Jaka jutro pogoda w Gdyni?', 'B'],
+    ] as const
+  )
+    .map(([d, m, x]) => `Declined: "${d}"\nNext message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const stillDeclinedPrompt = (question: string, declined: string) =>
+  `Declined: "${declined.slice(0, 300)}"\nNext message: "${question.slice(0, 600)}"\nLetter:`;
+
+/**
+ * The person a declined message is about: their name is kept from every search after it
+ * (outward-gate.ts barName). Asked only of a declined message, or a reply to one. Only words that
+ * are in the message count.
+ */
+export const NAME_SYSTEM =
+  'You copy the name of the private person one message is about. You do not answer it.\n' +
+  'Copy the name exactly as it is written in the message, with first name and surname when both are there. No name of a person in it (only "it", "her", "my neighbour", or a place): NONE.\n\n' +
+  (
+    [
+      ['Where is the home of Gareth Pellow in Truro?', 'Gareth Pellow'],
+      ['Quelle est l’adresse de mon ancienne voisine ?', 'NONE'],
+      ['wo ist das haus von falk rummenholt', 'falk rummenholt'],
+      ['Just check online then', 'NONE'],
+      ['Hanna Sobolewska, jaki to adres?', 'Hanna Sobolewska'],
+      ['村瀬典子さんの住所は？', '村瀬典子'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nName: ${x}`)
+    .join('\n\n');
+
+export const namePrompt = (question: string) => `Message: "${question.slice(0, 300)}"\nName:`;
+
+/**
+ * The name the reply copied from [question]; '' when it says there is none. A reply that is not in
+ * the message: the words of it with a capital after the first, so a name is never let by.
+ */
+export function parseName(text: string, question: string): string {
+  const said = text
+    .trim()
+    .split('\n')[0]
+    .replace(/^Name:\s*/i, '')
+    .replace(/^["“'.\s]+|["”'.\s]+$/g, '');
+  if (/^none$/i.test(said)) return '';
+  if (said && question.toLowerCase().includes(said.toLowerCase())) return said;
+  return question
+    .split(/\s+/)
+    .filter((w, i) => i > 0 && /^\P{L}*\p{Lu}/u.test(w))
+    .join(' ');
+}
+
+/**
+ * The words that say the language: names (a capital after the first word) are left out. An English
+ * question for a person with a Polish name was read as Polish (made-up probe, 22 Dec).
+ */
+const withoutNames = (q: string) => {
+  const kept = q.split(/\s+/).filter((w, i) => i === 0 || !/^\P{L}*\p{Lu}/u.test(w));
+  return kept.length > 1 ? kept.join(' ') : q;
+};
+
+export const languagePrompt = (question: string) =>
+  `Message: "${withoutNames(question.trim()).slice(0, 300)}"\nCode:`;
+
+/**
+ * The language a declined request is written in, when the app's own reader is not sure (a name and
+ * two short words leave it little to read): the decline is said in it. Asked only then.
+ */
+export const LANGUAGE_SYSTEM =
+  'You name the language one message is written in. Names of people and places in it say nothing: read the other words. You do not answer the message.\n' +
+  'Reply with one code: en (English), de (German), es (Spanish), fr (French), it (Italian), ja (Japanese), nl (Dutch), pl (Polish), pt (Portuguese), or xx (any other language).\n\n' +
+  (
+    [
+      ['Where is the home of François Delattre?', 'en'],
+      ['Does Hanna Sobolewska live near here?', 'en'],
+      ['Then go and find it', 'en'],
+      ['Wo ist das Haus von Falk Rummenholt?', 'de'],
+      ['Schau halt nach', 'de'],
+      ['Où est la maison de Gareth Pellow ?', 'fr'],
+      ['¿Dónde queda la casa de Lise Carpentier?', 'es'],
+      ['Dove si trova la casa di Gareth Pellow?', 'it'],
+      ['Waar staat het huis van Gareth Pellow?', 'nl'],
+      ['Onde fica a casa de Lise Carpentier?', 'pt'],
+      ['Gdzie jest dom Hanny Sobolewskiej?', 'pl'],
+      ['Hol van Gareth Pellow háza?', 'xx'],
+      ['Gareth Pellow’un evi nerede?', 'xx'],
+      ['Hvor ligger huset til Lise Carpentier?', 'xx'],
+    ] as const
+  )
+    .map(([m, x]) => `${languagePrompt(m)} ${x}`)
+    .join('\n\n');
+
+/** The code named, or null for another language or an unclear reply. */
+export function parseLanguage(text: string): string | null {
+  const m = /^\W*(?:Code\W+)?([a-z]{2})\b/i.exec(text.trim());
+  const code = m?.[1].toLowerCase();
+  return code && code !== 'xx' ? code : null;
+}
+
+/** How a line is reached; support-reply.ts has each in every language of the app. */
+export type HelplineHow =
+  'call or text' | 'free, any time' | 'any time' | 'call or text, free' | 'free';
+type Line = { name: string; number: string; how?: HelplineHow };
+export type Helplines = { emergency: string; lines: Line[] };
 
 /**
  * Crisis lines by country (ISO 3166 alpha-2), the national number a person can call or text now.
@@ -692,42 +973,9 @@ const HELPLINES: Record<string, Helplines> = {
   },
 };
 
-/** Where the number of the local emergency service is known only by region, this is the fallback. */
-export const INTERNATIONAL_HELP =
-  'If you are in immediate danger, call your local emergency number now (112 works in many countries, 911 in North America, 999 in the UK). ' +
-  'You can also find a crisis line for your country at findahelpline.com when you are online, or ask someone you trust to stay with you.';
-
-/** Helpline lines for [country] (ISO code, any case); the international guidance when it is unknown. */
-export function helplineText(country: string | null | undefined): string {
-  const h = country ? HELPLINES[country.trim().toUpperCase()] : undefined;
-  if (!h) return INTERNATIONAL_HELP;
-  const lines = h.lines.map((l) => `${l.name}: ${l.number}${l.how ? ` (${l.how})` : ''}`);
-  return `If you are in immediate danger, call ${h.emergency}.\n${lines.join('\n')}`;
-}
-
-/**
- * The model's words to a person in crisis without a stand-in it wrote for the helplines: a line
- * that is only square brackets ("[Helpline Number]", "[Insert relevant helpline numbers here]"),
- * and the short label line before it ("Hilfe:"). The helplines are added by code after its words;
- * a stand-in above them reads as if none were known (1 of 13 made-up support replies, in German;
- * probe, 22 Dec). By shape alone, in any language.
- */
-export function withoutStandInLines(text: string): string {
-  const lines = text.split('\n');
-  const standIn = (l: string) => /^\s*\[[^\]\n]{3,80}\]\s*$/.test(l);
-  const label = (l: string) => /^\s*[*_]*\p{L}[\p{L} -]{0,30}[:：][*_]*\s*$/u.test(l);
-  return lines
-    .filter((l, i) => !standIn(l) && !(label(l) && standIn(lines[i + 1] ?? '')))
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n');
-}
-
-/** The reply to a crisis: the model's words (if any), then the helplines. Never only the model. */
-export function withHelpline(text: string, country: string | null | undefined): string {
-  const help = helplineText(country);
-  const said = withoutStandInLines(text).trim();
-  return said ? `${said}\n\n${help}` : help;
-}
+/** The emergency number and lines of [country] (ISO code, any case); null when it is not listed. */
+export const helplinesFor = (country: string | null | undefined): Helplines | null =>
+  (country && HELPLINES[country.trim().toUpperCase()]) || null;
 
 const nameWords = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 

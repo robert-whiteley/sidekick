@@ -178,6 +178,65 @@ export async function findContacts(said: string): Promise<ContactMatch[]> {
   return topContacts(said, list);
 }
 
+type HomeRow = {
+  fullName?: string | null;
+  addresses?: Partial<
+    Record<'street' | 'postcode' | 'city' | 'region' | 'country', string | null>
+  >[];
+};
+
+/**
+ * The contact of [rows] a request names in full, with the address saved for them ('' for none). A
+ * first name alone is not enough: another surname in the request is another person.
+ */
+export function homeOfNamed(
+  request: string,
+  rows: HomeRow[],
+): { name: string; address: string } | null {
+  const words = (s: string) => (s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join(' ');
+  const said = words(request);
+  const hit = rows.find((c) => {
+    const n = words(c.fullName ?? '');
+    if (n.includes(' ')) return ` ${said} `.includes(` ${n} `);
+    // Written with no space between the names (Japanese, Chinese).
+    return (
+      n.length > 2 &&
+      /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(n) &&
+      said.includes(n)
+    );
+  });
+  if (!hit) return null;
+  const lines = (hit.addresses ?? []).map((a) =>
+    [a.street, a.postcode, a.city, a.region, a.country]
+      .map((x) => (x ?? '').trim())
+      .filter(Boolean)
+      .join(', '),
+  );
+  return { name: (hit.fullName ?? '').trim(), address: lines.filter(Boolean).join('\n') };
+}
+
+/**
+ * Where someone the person knows lives is read from the phone's contacts, never the web. Null when
+ * no contact is named or contacts can't be read; never asks for the permission.
+ */
+export async function contactHome(
+  request: string,
+): Promise<{ name: string; address: string } | null> {
+  try {
+    if (!(await contactsAllowed(false))) return null;
+    const Contacts = await api();
+    return homeOfNamed(
+      request,
+      await Contacts.Contact.getAllDetails([
+        Contacts.ContactField.FULL_NAME,
+        Contacts.ContactField.ADDRESSES,
+      ] as const),
+    );
+  } catch {
+    return null;
+  }
+}
+
 /** Names for splitting "text Sam Taylor I'm late" (empty without permission; never asks). */
 export async function contactNameList(): Promise<string[]> {
   try {

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
+import { mayGoOut } from '@/engine/outward-gate';
 import { getSettings, onSettingsChange } from '@/engine/settings';
 import { setOnlineLookup } from './go-offline';
 import { browserSearchQuery } from '@/web/lookup';
@@ -56,6 +57,8 @@ export function OnlineBadge({ used }: { used: boolean }) {
  * for a search; the browser makes the request, as any browser, and the results page is never read.
  */
 export async function openSearchWindow(query: string, question: string): Promise<unknown> {
+  // Never for a declined request, whoever offered the search (engine/outward-gate.ts).
+  if (!mayGoOut(question, query)) return;
   const q = query.trim() || (await browserSearchQuery(question).catch(() => '')).trim();
   if (!q) return;
   return router.push({ pathname: '/browser', params: { url: searchUrl(q), question } });
@@ -82,7 +85,7 @@ export function WebSearchLink({
   open?: (url: string, question: string) => Promise<unknown>;
 }) {
   const [opening, setOpening] = useState(false);
-  if (!question.trim()) return null;
+  if (!question.trim() || !mayGoOut(question, query)) return null;
   const onPress = async () => {
     if (opening) return;
     setOpening(true);

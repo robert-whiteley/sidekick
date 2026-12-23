@@ -256,6 +256,17 @@ export type ScopeNote =
   | 'asked which: no usable name';
 
 /**
+ * Only a snooze has a length of time. With one, a clear is to put them off for that long, and so is
+ * a call that says no operation, or a summary of one app's with no time it starts from (snooze
+ * bench, 22 Dec: "mute <app> for 30 minutes" came back as the app and the minutes alone).
+ */
+function withLength(call: Record<string, unknown>): Record<string, unknown> {
+  if (typeof call.minutes !== 'number' || call.do === 'snooze') return call;
+  const summary = call.do === 'summary' && (!text(call.from) || call.since !== undefined);
+  return summary ? call : { ...call, do: 'snooze' };
+}
+
+/**
  * A checked `missed` call with whose notifications settled. A summary comes back as it is, and so
  * does a clear or snooze whose app or person is one of the phone's, with no model call.
  */
@@ -266,10 +277,8 @@ export async function settledNotifications(
   notifying?: () => Promise<Notifying> | Notifying,
   note?: (how: ScopeNote, before: Record<string, unknown>) => void,
 ): Promise<Record<string, unknown>> {
-  if (!actsOn(call)) return call;
-  // A clear has no length of time: with one, the request is to put them off for that long.
-  const args: Record<string, unknown> =
-    call.do === 'clear' && typeof call.minutes === 'number' ? { ...call, do: 'snooze' } : call;
+  const args = withLength(call);
+  if (!actsOn(args)) return call;
   const about = text(args.about);
   const done = (how: ScopeNote, from?: string) => {
     note?.(how, call);

@@ -5,6 +5,8 @@
  * not on the list throws, so a new one has to be added here on purpose. Tested in
  * __tests__/net-test.ts.
  */
+import { mayGoOut } from '@/engine/outward-gate';
+
 import { USER_AGENT } from './lookup-logic';
 import { trackedFetch } from './reachability';
 
@@ -61,12 +63,27 @@ export function privateInit(init: PrivateInit = {}): RequestInit {
   return out;
 }
 
-/** A request with nothing about the user or the phone on it (see the top of this file). */
+/** [s] with its %-codes read, for the words in it. */
+const readable = (s: string) => {
+  try {
+    return decodeURIComponent(s.replace(/\+/g, ' '));
+  } catch {
+    return s;
+  }
+};
+
+/**
+ * A request with nothing about the user or the phone on it (see the top of this file). None is sent
+ * while the request being answered is a declined one, nor one whose address or body carries a
+ * declined person's name (outward-gate.ts).
+ */
 export function privateFetch(
   url: string,
   init: PrivateInit = {},
   doFetch: Fetch = fetch as unknown as Fetch,
 ): Promise<Response> {
+  const said = [readable(url), typeof init.body === 'string' ? readable(init.body) : ''];
+  if (!mayGoOut(...said)) return Promise.reject(new Error('not sent: the request was declined'));
   return trackedFetch(doFetch, url, privateInit(init));
 }
 
