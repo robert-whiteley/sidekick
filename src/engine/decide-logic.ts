@@ -388,9 +388,10 @@ export const routinePrompt = (request: string) =>
  * own: with two letters, "forget the last hour" and "stop looking things up" were notifications too
  * (57 of 110 requests about settings, what is kept, drafts and reading aloud; 19 now). A is said to
  * 69 of 70 requests in nine languages and to none of 27 alarms, timers, sound settings and messages
- * deleted (probes, 22 Dec).
+ * deleted (probes, 22 Dec). Poor sight or hearing told has a letter too, and what was just said near
+ * the person is named in C: without them A took 7 of 8 and 5 of 7 of those, now 3 and none.
  */
-const NOTIFIED_QUESTION = 'Which is it about? Answer with one letter, A, B or C.';
+const NOTIFIED_QUESTION = 'Which is it about? Answer with one letter, A, B, C or D.';
 
 const notifiedCase = (request: string) => `Request: "${request}"\n${NOTIFIED_QUESTION}`;
 
@@ -404,8 +405,10 @@ export const NOTIFIED_SYSTEM =
   '"everything" of a stretch of time); how you work (looking things up, your voice, listening, ' +
   'reading aloud, buzzing, your lock, a setting of yours), changed or asked about\n' +
   'C: anything else: an alarm or a timer (also one put off or stopped), a reminder, a routine for ' +
-  'later or for each time, the ringer, the volume, do not disturb, music, calls; or texts, emails ' +
-  'or the call list deleted, read or written\n\n' +
+  'later or for each time, what someone near me just said, the ringer, the volume, do not disturb, music, calls; or texts, emails ' +
+  'or the call list deleted, read or written\n' +
+  'D: nothing to be done: I tell that I see, hear or read poorly, or cannot use the phone well, ' +
+  'whatever part of the phone I name\n\n' +
   [
     ['Silence Duolingo until the film is over', 'A'],
     ['Give the alarm five more minutes', 'C'],
@@ -425,6 +428,7 @@ export const NOTIFIED_SYSTEM =
     ['Halte zurück, was Marta mir schickt', 'A'],
     ['Stop checking the web', 'B'],
     ['Vergiss, was ich dir gestern gesagt habe', 'B'],
+    ['Ohne Lupe entziffere ich gar nichts mehr', 'D'],
     ['Lower the ring volume', 'C'],
   ]
     .map(([q, x]) => `${notifiedCase(q)}\n${x}`)
@@ -433,9 +437,9 @@ export const NOTIFIED_SYSTEM =
 export const notifiedPrompt = (request: string) =>
   notifiedCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
 
-/** True: about the notifications (A); false: anything else (B, C); null: no clear letter. */
+/** True: about the notifications (A); false: anything else (B, C, D); null: no clear letter. */
 export function parseNotified(text: string): boolean | null {
-  const m = /^\W*([ABC])\b/.exec(text.trim());
+  const m = /^\W*([A-D])\b/.exec(text.trim());
   return m ? m[1] === 'A' : null;
 }
 

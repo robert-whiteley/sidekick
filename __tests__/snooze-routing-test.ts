@@ -135,6 +135,28 @@ describe('with the phone’s screen readable, or another tool that cannot', () =
   });
 });
 
+describe('what is not about notifications never gets there on a hint', () => {
+  it('a place, words just heard, poor sight: their own question says no, the pick stands', async () => {
+    // C: not the notifications; D: a difficulty told.
+    for (const notified of ['C', 'D']) {
+      for (const picked of ['location', 'recap', 'repeat']) {
+        Object.assign(mock, { sorter: [picked], told: 'C', notified });
+        expect(tool((await decideRequest('wo war das noch', {})).decision)).toBe(picked);
+      }
+      for (const word of ['answer', 'memory']) {
+        Object.assign(mock, { sorter: [word], look: 'N', notified });
+        expect((await decideRequest('was war das eben', {})).decision.kind).toBe('answer');
+      }
+    }
+  });
+  it('nor by the sort again, which the pick check no longer lets through', async () => {
+    Object.assign(mock, { sorter: ['read_messages', 'missed'], asked: 'C', notified: 'D' });
+    const r = await decideRequest('ich entziffere das alles nicht mehr', {});
+    expect(r.decision.kind).toBe('answer');
+    expect(mockSeen.slice(0, 4)).toEqual(['sorter', 'asked', 'sorter', 'notified']);
+  });
+});
+
 describe('what came in', () => {
   it('goes from a recap to the notifications, with no second sort', async () => {
     Object.assign(mock, { sorter: ['recap'], asked: 'C' });

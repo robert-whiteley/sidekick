@@ -63,6 +63,8 @@ class NotificationFilterTest {
     val dl = "com.android.providers.downloads"
     assertTrue(NotificationFilter.ownDownload(dl, "Sidekick: gemma.litertlm", own))
     assertTrue(NotificationFilter.ownDownload(dl, " Sidekick: gemma.litertlm ", own))
+    // The kept titles are gone (the app's data cleared) and the notice is still in the shade.
+    assertTrue(NotificationFilter.ownDownload(dl, "Sidekick: gemma.litertlm", emptySet()))
     // Someone else's download, or another app using the same words, is not Sidekick's.
     assertFalse(NotificationFilter.ownDownload(dl, "holiday.pdf", own))
     assertFalse(NotificationFilter.ownDownload("com.whatsapp", "Sidekick: gemma.litertlm", own))

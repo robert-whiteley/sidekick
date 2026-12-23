@@ -1378,7 +1378,12 @@ export async function decideRequest(
       r.decision = { kind: 'do', tool: 'missed' };
       r.reply = `${r.reply} > told: missed`;
       settled = true;
-    } else if ((await toldToDo()) && !cannotLine(r.decision)) {
+    } else if (
+      // Its hint of the notifications that their question did not bear out says nothing of this
+      // tool: the pick check judges ("the alarm rang in the middle of the meeting" kept a card).
+      (missedNow ? (await toldOnce()) === false : await toldToDo()) &&
+      !cannotLine(r.decision)
+    ) {
       toldAsks = true;
     }
   }
@@ -1458,8 +1463,9 @@ export async function decideRequest(
       const fits =
         instead && other
           ? true
-          : other && next.kind === 'do' && next.tool === 'missed' && (await notifiedAsked())
-            ? true
+          : other && next.kind === 'do' && next.tool === 'missed' && missedNow
+            ? // Its own question alone: the pick check read poor sight as a wish for a summary.
+              await notifiedAsked()
             : other
               ? await askedForPick(
                   question,

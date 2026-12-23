@@ -67,8 +67,12 @@ object NotificationFilter {
    * True for the system downloader's notice of a download Sidekick started itself (a model file):
    * the downloader posts it, not Sidekick, so the own-package rule misses it and "What did I miss"
    * listed "Download complete" for every model file. [ownTitles] are the titles Sidekick gave its
-   * downloads (Downloads.ownTitles).
+   * downloads (Downloads.ownTitles). Every one of them starts with [OWN_TITLE] (downloads.ts), which
+   * is enough by itself: the kept titles go when the app's data is cleared, the notice stays.
    */
   fun ownDownload(pkg: String, title: String?, ownTitles: Set<String>): Boolean =
-    pkg.startsWith(DOWNLOADS_PKG) && title != null && title.trim() in ownTitles
+    pkg.startsWith(DOWNLOADS_PKG) && title != null &&
+      (title.trim() in ownTitles || title.trim().startsWith(OWN_TITLE))
+
+  private const val OWN_TITLE = "Sidekick: "
 }
