@@ -6,6 +6,7 @@
  */
 import SidekickNative from '../../modules/sidekick-native';
 import { isDownloaded, modelPath } from './downloads';
+import { NOT_DONE_TEXTS } from './approvals';
 import { askLlm } from './llm';
 import { EMBEDDER_FILE } from './models';
 import { SYSTEM_PROMPT } from './prompts';
@@ -13,8 +14,11 @@ import { NOTE_KIND } from '@/memory/conversation-notes';
 import { EMBED_DIMS, getDb, vecParam } from '@/memory/db';
 import { speakerLabelSql } from '@/memory/people-logic';
 import { listFollowups } from '@/memory/followups';
+import { searchActivity } from '@/memory/activity';
 import {
+  askedNotDone,
   defaultRecapSpan,
+  didLines,
   distinctPlaces,
   emptyRecapText,
   findStretch,
@@ -41,7 +45,14 @@ const DAY = 86_400_000;
 const MAX_ROWS = 600;
 const RECAP_KINDS = `'speech', 'question', 'answer', 'note', 'photo', 'frame', '${NOTE_KIND}'`;
 
-type Row = { id: number; at: number; kind: string; text: string; who: string };
+type Row = {
+  id: number;
+  at: number;
+  kind: string;
+  text: string;
+  who: string;
+  shown?: string | null;
+};
 
 /** Moments in [from, to), at most [MAX_ROWS], spread evenly over the range, oldest first. */
 async function rowsBetween(from: number, to: number): Promise<Row[]> {
@@ -56,7 +67,7 @@ async function rowsBetween(from: number, to: number): Promise<Row[]> {
   const step = Math.max(1, Math.ceil(n / MAX_ROWS));
   const r = await db.execute(
     `SELECT * FROM (
-       SELECT m.id, m.at, m.kind, m.text, s.is_owner,
+       SELECT m.id, m.at, m.kind, m.text, m.shown, s.is_owner,
               ${speakerLabelSql('s')} AS name,
               ROW_NUMBER() OVER (ORDER BY m.at) AS rn
        FROM moments m LEFT JOIN speakers s ON s.id = m.speaker_id
@@ -69,6 +80,7 @@ async function rowsBetween(from: number, to: number): Promise<Row[]> {
     at: x.at as number,
     kind: x.kind as string,
     text: x.text as string,
+    shown: (x.shown as string | null) ?? null,
     who:
       x.kind === 'speech'
         ? x.is_owner === 1
@@ -284,6 +296,7 @@ export async function answerRecap(
   const notes = kept.filter((r) => r.kind === NOTE_KIND).map((r) => ({ at: r.at, text: r.text }));
   const lines: RecapLine[] = kept
     .filter((r) => ['speech', 'question', 'answer', 'note'].includes(r.kind))
+    .filter((r) => r.kind !== 'answer' || !askedNotDone(r, NOT_DONE_TEXTS))
     .map((r) => ({ at: r.at, who: r.who, text: r.text }));
   const seen: string[] = [];
   for (const r of kept.filter((x) => x.kind === 'photo' || x.kind === 'frame').reverse()) {
@@ -311,12 +324,20 @@ export async function answerRecap(
       : [];
   // A topic recap shows only what is about it; scenes are about the whole span.
   const scenes = req.topic ? [] : await scenesBetween(span.from, span.to).catch(() => []);
+  // What was done comes from the app's own record, not from the chat's words; a topic's recap has
+  // no such line, since the record is not searched by meaning.
+  const did = req.topic
+    ? undefined
+    : await searchActivity({ from: span.from, to: span.to, limit: 200 })
+        .then((a) => didLines(a.rows).slice(-20))
+        .catch(() => undefined);
   const prompt = recapPrompt(span.label, req.topic, span, notes, lines, {
     places,
     scenes: sceneLines(scenes),
     seen,
     done: done.slice(0, 10),
     due: due.slice(0, 10),
+    ...(did ? { did } : {}),
   });
   if (!prompt) {
     const text = emptyRecapText(

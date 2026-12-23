@@ -301,6 +301,15 @@ export const LAPSED_YES =
 export const LAPSED_NO = 'Cancelled. Nothing was done.';
 /** The request's reply when its card was cancelled, or lapsed when the person wrote again. */
 export const DENIED_TEXT = 'Okay, I didn’t do that.';
+/** The same when nobody answered the card. */
+export const NO_ANSWER_TEXT = 'No answer, so I didn’t do that.';
+/** The replies that say an action asked for was not carried out (a day's recap leaves them out). */
+export const NOT_DONE_TEXTS: readonly string[] = [
+  LAPSED_YES,
+  LAPSED_NO,
+  DENIED_TEXT,
+  NO_ANSWER_TEXT,
+];
 
 /**
  * The card pass's yes or no for an approval card (the waiting one, or one that just lapsed): no
@@ -457,7 +466,7 @@ export async function gateTool(
   if (d !== 'denied' && d !== 'expired') return { ok: true, request: req };
   return {
     ok: false,
-    text: d === 'denied' ? DENIED_TEXT : 'No answer, so I didn’t do that.',
+    text: d === 'denied' ? DENIED_TEXT : NO_ANSWER_TEXT,
   };
 }
 

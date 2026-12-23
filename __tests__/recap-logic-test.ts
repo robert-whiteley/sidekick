@@ -1,5 +1,8 @@
+import { NOT_DONE_TEXTS } from '@/engine/approvals';
 import {
+  askedNotDone,
   defaultRecapSpan,
+  didLines,
   findStretch,
   RECAP_BUDGET,
   recapPrompt,
@@ -140,5 +143,45 @@ describe('the span of a recap that named none (blind round f-016)', () => {
       const s = defaultRecapSpan(now, true, last);
       expect(s.from).toBeLessThan(s.to);
     }
+  });
+});
+
+describe('what a recap says was done comes from the app’s record (emulator, 23 Dec)', () => {
+  const span = { from: t - DAY_MS, to: t };
+  test('an exchange whose card was cancelled, never answered, or whose draft did not go is left out', () => {
+    for (const a of NOT_DONE_TEXTS)
+      expect(askedNotDone({ text: `Q: Rappelle-moi le pain\nA: ${a}` }, NOT_DONE_TEXTS)).toBe(true);
+    const draft = (status: string) => JSON.stringify({ draft: { status } });
+    const text = 'Q: Text Jo\nA: Your message to Jo';
+    expect(askedNotDone({ text, shown: draft('cancelled') }, NOT_DONE_TEXTS)).toBe(true);
+    expect(askedNotDone({ text, shown: draft('open') }, NOT_DONE_TEXTS)).toBe(true);
+    expect(askedNotDone({ text, shown: draft('sent') }, NOT_DONE_TEXTS)).toBe(false);
+    expect(askedNotDone({ text, shown: null }, NOT_DONE_TEXTS)).toBe(false);
+    expect(askedNotDone({ text, shown: 'not json' }, NOT_DONE_TEXTS)).toBe(false);
+  });
+
+  test('the record: what was carried out, oldest first, no approvals or permissions', () => {
+    const row = (at: number, tool: string, kind: string, item: string, status: string) => ({ at, tool, kind, app: 'Sidekick', item, status }); // prettier-ignore
+    expect(
+      didLines([
+        row(3, 'message', 'message', 'Jo: hi', 'waiting'),
+        row(2, 'reminder', 'reminder', 'buy bread', 'done'),
+        row(1, 'approval', 'reminder', 'Add a reminder', 'done'),
+        row(1, 'reminder', 'reminder', 'feed the cat', 'cancelled'),
+        row(1, 'permission', 'permission', 'Contacts', 'done'),
+      ]),
+    ).toEqual(['reminder (Sidekick): buy bread', 'message (Sidekick): Jo: hi (waiting to go)']);
+  });
+
+  test('an empty record is said beside something to tell, and is nothing to tell by itself', () => {
+    const line = [{ at: t - MIN, who: 'Me', text: 'The fence is painted.' }];
+    expect(recapPrompt('today', null, span, [], line, { did: [] })).toContain(
+      '(the whole record): nothing',
+    );
+    expect(recapPrompt('today', null, span, [], [], { did: [] })).toBeNull();
+    expect(recapPrompt('today', null, span, [], [], { did: ['alarm (Clock): 7:00'] })).toContain(
+      'alarm (Clock): 7:00',
+    );
+    expect(recapPrompt('today', null, span, [], line)).not.toContain('record');
   });
 });
