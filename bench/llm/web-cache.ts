@@ -8,6 +8,8 @@
  * Requests carry what the app's carry (net.ts privateFetch): the app's User-Agent and nothing
  * else about anyone. Wikimedia answers a busy shared address with 429: those wait and are asked
  * again a few times (a phone has its own address and the app's per-minute window, rate-limit.ts).
+ * What still failed is kept as failed, so every round sees the same web; LOOKUP_WEB_REPAIR=1 asks
+ * those again (run it before the answers are asked, never in the middle of a run).
  */
 import { execFile } from 'child_process';
 import { existsSync, readFileSync, writeFileSync } from 'fs';
@@ -107,6 +109,11 @@ export class WebCache {
   constructor(dir = benchDir(), file = process.env.LOOKUP_WEB_CACHE) {
     this.file = file || `${dir}/web.json`;
     this.kept = existsSync(this.file) ? JSON.parse(readFileSync(this.file, 'utf8')) : {};
+    // A page this machine's shared address was refused (429) or that did not answer in time is not
+    // what a phone gets: asked again on a run that only fills the kept web, never between rounds.
+    if (process.env.LOOKUP_WEB_REPAIR)
+      for (const [url, k] of Object.entries(this.kept))
+        if (k.status === 0 || k.status === 429) delete this.kept[url];
   }
 
   /** The addresses asked for inside the running [timed] call. */

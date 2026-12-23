@@ -7,6 +7,7 @@ import { mayGoOut } from '@/engine/outward-gate';
 import { premiseNote, type Premise } from '@/engine/premise-logic';
 import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
+import { pickSentences } from './answer-passages';
 import {
   cleanArticle,
   MIN_WIKI_READS,
@@ -748,7 +749,10 @@ export async function readPages(
     }),
   );
   if (!pages.some((p) => p.text)) return [...records, ...fitSources(rest, room)];
-  const picked = pickPassages(pages, `${question} ${query}`, room);
+  const design = process.env.PASSAGES_ROOM;
+  const picked = design
+    ? pickSentences(pages, question, Math.min(room, Number(design)))
+    : pickPassages(pages, `${question} ${query}`, room);
   return [
     ...records,
     ...fitSources(
