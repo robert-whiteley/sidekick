@@ -128,6 +128,9 @@ export function t(text: string, params?: Record<string, string | number>): strin
   return params ? fill(s, params) : s;
 }
 
+/** The text in [l], whatever language the app is in (a reply to words written in [l]). */
+export const tIn = (l: Lang, text: string): string => load(l)?.[text] ?? text;
+
 /**
  * Marks a piece of English that sits in a table or a constant and is shown later through t(value):
  * `{ title: tx('Your data') }`, shown as `t(item.title)`. It returns the text as it is; the mark is
