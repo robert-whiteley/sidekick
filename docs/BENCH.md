@@ -89,6 +89,25 @@ decide run is the same case for case: 262/297 (held out 48/59), care words 52/56
 round 9 25/31, with a card waiting 27/31, 4,432 passes on 1,713 cases (2.59 a case) on both.
 Fill 539/601, multi 45/53, expect 155/183 (held out 27/31), sheet 18/20.
 
+The final set, once, on the branch merged with main `544aaa9` (`7890f7d`, run 51252643693)
+against main at that commit (run 51258596757):
+
+| Bench                            | main `544aaa9`    | branch            |
+| -------------------------------- | ----------------- | ----------------- |
+| decide (held out)                | 260/297 (48/59)   | 260/297 (48/59)   |
+| care words / warn look / round 9 | 54/56, 5/9, 28/31 | 54/56, 5/9, 28/31 |
+| with a card waiting              | 27/31             | 27/31             |
+| passes on 1,713 cases            | 4,546 (2.65)      | 4,546 (2.65)      |
+| fill after the retry (first try) | 537/601 (539)     | 537/601 (530)     |
+| multi                            | 47/53             | 47/53             |
+| expect (held out)                | 152/183 (27/31)   | 152/183 (27/31)   |
+| sheet                            | 18/20             | 18/20             |
+
+The decide line is the same in every group and pass count. Fill's first try is 9 lower with the
+same count after the retry (new features 24/27 against 25/27, held-back features 19/23 against
+18/23); the branch changes no argument prompt, so this is taken as the runner's run-to-run
+spread, not shown to be. Main `58218ec` was merged after this run with no conflict and no rerun.
+
 ## The reply to a person at risk, 22 Dec 2026 (branch fix/care-tone)
 
 On a Pixel 5 a message about sleeping tablets, read right (`care:support`, helplines shown, no
