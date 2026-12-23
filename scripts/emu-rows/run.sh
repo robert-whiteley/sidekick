@@ -288,8 +288,23 @@ rows_case() {
     for r in "${rs[@]}"; do rows_read "$r" >"$dir/$id.state.$r" 2>&1; done
   fi
 }
+# rows_ask <folder> <plan>: asks each case of the plan. rows_group's own `stuck` and `stop` are used here.
+rows_ask() {
+  local id fresh pre taps wait readers q
+  stuck=0
+  while IFS=$'\t' read -r id fresh pre taps wait readers q <&5; do
+    [ $SECONDS -ge "$stop" ] && { note "rows: out of time, not asked from $id on"; break; }
+    note "row $id"
+    rows_case "$1" "$id" "$fresh" "$pre" "$taps" "$wait" "$readers" "$q"
+    if grep -qE '^came=(none|notsent)' "$1/$id.meta"; then stuck=$((stuck + 1)); else stuck=0; fi
+    [ "$stuck" -ge 3 ] && { note 'rows: stopping, three rows in a row got nothing'; break; }
+  done 5<"$2"
+  return 0
+}
 rows_group() {
-  local native try g=$1 dir="$LOGS/rows/$1" stuck=0 rc id fresh pre taps wait readers q
+  local native try g=$1 dir="$LOGS/rows/$1" stuck=0 stop rc q
+  # The job is stopped at 240 minutes: no case starts after 200.
+  stop=$((SECONDS + ${ROWS_MINUTES:-200} * 60))
   # shellcheck source=bench/h2h/emu-run.sh
   . "$HERE/../bench/h2h/emu-run.sh"
   mkdir -p "$dir"
@@ -310,23 +325,28 @@ rows_group() {
   # The app log holds the JavaScript side only: which model passes ran and what was said of a caller are
   # native lines.
   ROWS_NATIVE="$LOGS/rows/$g-native.log"
-  A logcat -T 1 -v time SidekickLlm:I SidekickHw:I SidekickPerf:I SidekickCallName:I '*:S' >"$ROWS_NATIVE" 2>&1 &
+  adb -s "$SERIAL" logcat -T 1 -v time SidekickLlm:I SidekickHw:I SidekickPerf:I SidekickCallName:I '*:S' \
+    </dev/null >"$ROWS_NATIVE" 2>&1 &
   native=$!
-  while IFS=$'\t' read -r id fresh pre taps wait readers q <&5; do
-    rows_case "$dir" "$id" "$fresh" "$pre" "$taps" "$wait" "$readers" "$q"
-    if grep -qE '^came=(none|notsent)' "$dir/$id.meta"; then stuck=$((stuck + 1)); else stuck=0; fi
-    [ $stuck -ge 3 ] && { note "rows: stopping $g, three rows in a row got nothing"; break; }
-  done 5< <(python3 "$ROWS_PY" plan "$g")
+  # From here one call that never comes back costs two minutes, not the whole job.
+  A() { timeout 120 adb -s "$SERIAL" "$@" </dev/null; }
+  python3 "$ROWS_PY" plan "$g" >"$dir/plan"
+  rows_ask "$dir" "$dir/plan"
   # A failed row is asked twice more, so a one-off is told from a real fault.
   if [ $stuck -lt 3 ]; then
+    # Said now too: a job stopped during the repeats would otherwise tell nothing.
+    note "rows: $g, the first try (the repeats follow)"
+    python3 "$ROWS_PY" score "$g" "$dir" || true
     python3 "$ROWS_PY" again "$g" "$dir" >"$dir/again"
     for try in 2 3; do
       mkdir -p "$dir/try$try"
-      while IFS=$'\t' read -r id fresh pre taps wait readers q <&5; do
-        rows_case "$dir/try$try" "$id" "$fresh" "$pre" "$taps" "$wait" "$readers" "$q"
-      done 5<"$dir/again"
+      rows_ask "$dir/try$try" "$dir/again"
     done
   fi
+  # What empties the app comes after the repeats, which need its data.
+  python3 "$ROWS_PY" plan "$g" last >"$dir/last"
+  stuck=0
+  rows_ask "$dir" "$dir/last"
   kill "$native" 2>/dev/null
   rows_dismiss
   python3 "$ROWS_PY" score "$g" "$dir" | tee -a "$LOGS/results.txt"

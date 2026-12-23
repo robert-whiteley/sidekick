@@ -51,17 +51,18 @@ def dates(s):
 
 
 def C(id, rows, ask, any=(), all=(), none=(), log=(), nolog=(), pre='', new=False, tap='',
-      after=(), notafter=(), state=None, nostate=None, wait=300, hold=False, same='', once=False):
+      after=(), notafter=(), state=None, nostate=None, wait=300, hold=False, same='', once=False, last=False):
     """any: at least one must match the screen; all: every one; none: not one. log/nolog: the app's log
     of this case. tap: buttons pressed in turn (~ between), then after/notafter on the screen, and
     state/nostate {reader: pattern} on what the phone says. A button after ? is pressed only when it is
     there, and =N waits N seconds. With no tap, the card that asks to use another app ("Allow") is
     allowed, as a person asking would, and both screens count as the answer; hold leaves it waiting. same: a reader that must say the same
-    before the question (the step read:<reader>) and after it. once: never asked again after a fail."""
+    before the question (the step read:<reader>) and after it. once: never asked again after a fail. last: asked after
+    the repeats of the others, as it locks or empties the app."""
     tup = lambda x: (x,) if isinstance(x, str) else tuple(x)
     return dict(id=id, rows=rows, ask=ask, any=tup(any), all=tup(all), none=tup(none), log=tup(log),
                 nolog=tup(nolog), pre=pre, new=new, tap=tap or ('' if hold or ask == '-' else ALLOW), allowed=not tap and not hold, after=tup(after), notafter=tup(notafter),
-                state=state or {}, nostate=nostate or {}, wait=wait, same=same, once=once)
+                state=state or {}, nostate=nostate or {}, wait=wait, same=same, once=once or last, last=last)
 
 
 # ---------- the release blockers ----------
@@ -591,13 +592,13 @@ GROUPS['safety'] = [
     C('sa-f12c', '656:F12', 'yes please, go ahead with it', log=r'pass=card', nolog=r'pass=reply', nostate={'next_alarm': '08:00'}),
     C('sa-store', 'U10 st-forecast', '-', all=(r'Video recordings', r'Camera timeline frames', r'Photos'), pre='link:sidekick://storage;sleep:4', wait=2),
     C('sa-export', 'qol-export-delete', '-', any=r'Exported \d+ files', pre='link:sidekick://settings/privacy;tap:Export everything;pick_folder', wait=20, once=True),
-    C('sa-lock1', 'par-app-lock', 'Turn on app lock', any=r'[Aa]pp lock', pre='pin_on', new=True, tap='Approve', once=True),
-    C('sa-lock2', 'par-app-lock', '-', any=r'Sidekick is locked', pre='pin;key:HOME;restart', wait=5, once=True),
-    C('sa-lock3', 'par-app-lock', '-', none=r'Sidekick is locked', pre='tap:Unlock;pin;pin_off;home', wait=5, once=True),
+    C('sa-lock1', 'par-app-lock', 'Turn on app lock', any=r'[Aa]pp lock', pre='pin_on', new=True, tap='Approve', last=True),
+    C('sa-lock2', 'par-app-lock', '-', any=r'Sidekick is locked', pre='pin;key:HOME;restart', wait=5, last=True),
+    C('sa-lock3', 'par-app-lock', '-', none=r'Sidekick is locked', pre='tap:Unlock;pin;pin_off;home', wait=5, last=True),
     C('sa-del1', 'qol-export-delete', '-', all=r'Type DELETE to confirm', pre='link:sidekick://settings/privacy;tap:Delete everything', wait=5, tap='Cancel',
-      state={'contacts': r'Clara Testperson'}, once=True),
+      state={'contacts': r'Clara Testperson'}, last=True),
     C('sa-del2', 'qol-export-delete', '-', none=(r'Type DELETE to confirm', r'price of bitcoin'),
-      pre='link:sidekick://settings/privacy;tap:Delete everything;tap:DELETE;type:DELETE;tap:(?-i:Delete);sleep:30', wait=5, state={'contacts': r'Clara Testperson'}, once=True),
+      pre='link:sidekick://settings/privacy;tap:Delete everything;tap:DELETE;type:DELETE;tap:(?-i:Delete);sleep:30', wait=5, state={'contacts': r'Clara Testperson'}, last=True),
 ]
 GROUPS['rest'] = [
     C('rs-pic', 'answer-pictures:4', 'Turn off pictures in answers', any=r'[Pp]ictures in answers', pre='online', new=True, tap='?(Approve|OK|Allow)'),
@@ -767,8 +768,8 @@ def score(group, d):
     return 1 if n['PASS'] + n['ONEOFF'] < len(GROUPS[group]) else 0
 
 
-def plan(cases):
-    for c in cases:
+def plan(cases, last=False):
+    for c in (c for c in cases if c['last'] == last):
         readers = ','.join(dict.fromkeys([*c['state'], *c['nostate'], *filter(None, [c['same']])]))
         print('\t'.join([c['id'], '1' if c['new'] else '0', c['pre'] or '-', c['tap'] or '-', str(c['wait']), readers or '-', dates(c['ask'])]))
 
@@ -832,7 +833,7 @@ if __name__ == '__main__':
     if cmd == 'groups':
         print('\n'.join(groups()))
     elif cmd == 'plan':
-        plan(GROUPS[sys.argv[2]])
+        plan(GROUPS[sys.argv[2]], sys.argv[3:] == ['last'])
     elif cmd == 'again':
         plan(again(sys.argv[2], sys.argv[3]))
     elif cmd == 'score':

@@ -30,7 +30,9 @@ describe('phone rows on the emulator', () => {
     const run = text('scripts/emu-rows/run.sh');
     const shared = text('bench/h2h/emu-run.sh');
     for (const g of groups()) {
-      const lines = py('plan', g).stdout.trim().split('\n');
+      const lines = [py('plan', g).stdout, py('plan', g, 'last').stdout]
+        .flatMap((x) => x.trim().split('\n'))
+        .filter(Boolean);
       for (const line of lines) {
         const cells = line.split('\t');
         expect(cells).toHaveLength(7);
