@@ -76,9 +76,18 @@ export const PHOTO_CLUES_LINE =
  * they said it: a relative's date asked in another language got "I have no access to personal
  * data", no offer to check, and was read as the person's own (blind round 14 Dec, f-023).
  */
+/**
+ * A request to forget something that reached the answer (no saved fact shares its words, or the
+ * forget question said no: decide.ts): the answer deletes nothing, and says so. Without it
+ * "Delete my shoe size from your memory" with nothing saved was answered "I have deleted your
+ * shoe size from my memory" (runner probe, 22 Dec); questions were answered as before.
+ */
+const NOTHING_FORGOTTEN =
+  'Asked to forget, delete or stop keeping something, say that nothing saved matches it, so nothing was forgotten.\n';
 export const NOTHING_KEPT =
   "Nothing kept on this phone is about this. If it asks about the user's own life, say you " +
-  "don't have that saved, in one sentence, naming whose it is as they said it; for a date or a person, offer to check their calendar or contacts (they can say “check my calendar for …”); say where it can be checked (the paper, card, account or app that holds it), and how to keep it: say “remember that …”.\n";
+  "don't have that saved, in one sentence, naming whose it is as they said it; for a date or a person, offer to check their calendar or contacts (they can say “check my calendar for …”); say where it can be checked (the paper, card, account or app that holds it), and how to keep it: say “remember that …”.\n" +
+  NOTHING_FORGOTTEN;
 /**
  * After the notes, when memory was wanted: notes were found, but maybe none about this (a fact
  * forgotten, never said). With unrelated notes in, the model answered "I do not have access to
@@ -86,7 +95,8 @@ export const NOTHING_KEPT =
  */
 export const NOTES_MAY_MISS =
   "If none of these notes answers a question about the user's own life, say you don't have " +
-  'that saved, in one sentence, naming whose it is as they said it; for a date or a person, offer to check their calendar or contacts (they can say “check my calendar for …”); say where it can be checked (the paper, card, account or app that holds it), and how to keep it: say “remember that …”.\n';
+  'that saved, in one sentence, naming whose it is as they said it; for a date or a person, offer to check their calendar or contacts (they can say “check my calendar for …”); say where it can be checked (the paper, card, account or app that holds it), and how to keep it: say “remember that …”.\n' +
+  NOTHING_FORGOTTEN;
 
 /** For the background listener's own answers (app closed): every question there is spoken. */
 export const ALL_SPOKEN = ' Every question here is spoken: plain spoken sentences only.';

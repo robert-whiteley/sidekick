@@ -1,9 +1,9 @@
-import { cancelOwnTimers, startOwnTimer } from '../src/engine/own-timer';
+import { cancelOwnTimers, ownTimersLeft, startOwnTimer } from '../src/engine/own-timer';
 import { eventDetails } from '../src/integrations/calendar';
 
 const mockSched = jest.fn(async (_: unknown) => 'id');
 const mockCancel = jest.fn(async (_: string) => {});
-let mockPending: { identifier: string; content: { data: { tag?: string } } }[] = [];
+let mockPending: { identifier: string; content: { data: { tag?: string; at?: number } } }[] = [];
 
 jest.mock('expo-notifications', () => ({
   getPermissionsAsync: async () => ({ granted: true }),
@@ -38,6 +38,20 @@ test('an iPhone timer is a local notification after the time, and can be cancell
   expect(await cancelOwnTimers()).toBe(1);
   expect(mockCancel).toHaveBeenCalledWith('a');
   expect(mockCancel).not.toHaveBeenCalledWith('b');
+});
+
+test('the time an iPhone timer has left is read from it, and none is none', async () => {
+  mockPending = [];
+  expect(await ownTimersLeft(Date.now())).toEqual([]);
+  await startOwnTimer(90, 'eggs');
+  const { data } = (mockSched.mock.calls.at(-1)![0] as { content: { data: { at: number } } })
+    .content;
+  mockPending = [
+    { identifier: 'a', content: { data } },
+    { identifier: 'b', content: { data: { tag: 'other' } } },
+  ];
+  expect(await ownTimersLeft(data.at - 30_000)).toEqual([{ label: 'eggs', seconds: 30 }]);
+  expect(await ownTimersLeft(data.at + 1)).toEqual([]);
 });
 
 test('a new event carries its repeat and reminder; a moved one keeps what it had', () => {
