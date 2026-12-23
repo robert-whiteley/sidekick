@@ -497,13 +497,18 @@ flow_blank_chat() {
   keyboard_down; sleep 3
   shot blank_chat_later
   has 'Madrid' || { note 'blank_chat: the answer after the photos is not on the screen'; fail=1; }
-  # Away from the end, then back with the arrow.
+  # A longer chat (all of it fitted on the screen), away from its end, then back with the arrow.
+  ask 'List twenty things to pack for a week of camping, one per line.' 900 || fail=1
+  ask 'What is the capital of Norway?' 900 || fail=1
+  keyboard_down; sleep 3
+  has 'Oslo' || { note 'blank_chat: the last answer is not on the screen'; fail=1; }
   for i in 1 2 3 4; do A shell input swipe 540 900 540 1500 300; sleep 1; done
-  if has 'Madrid'; then note 'blank_chat: could not scroll away from the last answer'; fail=1; fi
+  shot blank_chat_away
+  if has 'Oslo'; then note 'blank_chat: could not scroll away from the last answer'; fail=1; fi
   tap '^Scroll to the latest message$' || fail=1
   sleep 3
   shot blank_chat_arrow
-  has 'Madrid' || { note 'blank_chat: the arrow does not bring the last answer back'; fail=1; }
+  has 'Oslo' || { note 'blank_chat: the arrow does not bring the last answer back'; fail=1; }
   return $fail
 }
 
