@@ -1,6 +1,7 @@
 /** A repeat taken apart by the model and put together by code: right, or asked, never guessed. */
 import {
   endWords,
+  HABIT_SYSTEM,
   hourInPart,
   parseRepeatParts,
   parseSpacing,
@@ -8,10 +9,11 @@ import {
   settledRepeat,
   SPACING_SYSTEM,
 } from '@/engine/repeat-parts-logic';
+import { namesWeeks } from '@/memory/moment-words';
 
 // Tuesday 22 December 2026, 19:25.
 const NOW = new Date(2026, 11, 22, 19, 25);
-const model = (parts: string, spacing = 'every') =>
+const model = (parts: string, spacing = 'every day') =>
   jest.fn(async (_p: string, system: string, _n: number) =>
     system === REPEAT_PARTS_SYSTEM ? parts : system === SPACING_SYSTEM ? spacing : 'none',
   );
@@ -35,9 +37,19 @@ describe('the line of the parts pass', () => {
     expect(parseRepeatParts('fortnightly; 0; 0')).toBeNull();
     expect(parseRepeatParts('month 45; 0; 0')).toBeNull();
     expect(parseRepeatParts('every day')).toBeNull();
-    expect(parseSpacing('skips')).toBe('skips');
-    expect(parseSpacing('maybe')).toBeNull();
   });
+});
+
+test('the rhythm said in English: each one, some left out, or once', () => {
+  const every = 'every day|every Thursday night|daily|on the 12th of every month|every month on the 5th|on the last day of every month|Monday to Friday|every week on Monday|every Tuesday and Friday|every year on 4 May'; // prettier-ignore
+  for (const x of every.split('|')) expect([x, parseSpacing(x)]).toEqual([x, 'every']);
+  const skips = 'every other Tuesday|every 2nd day|every 3 weeks|every two weeks on Fridays|every fifteen days|twice a month on Tuesdays|every first Saturday of the month|one week in three|every day except Sunday|every second week on Mondays|once a week'; // prettier-ignore
+  for (const x of skips.split('|')) expect([x, parseSpacing(x)]).toEqual([x, 'skips']);
+  // A plural day alone may be a habit or a slip: looked at once more.
+  expect(parseSpacing('on Fridays')).toBe('habit');
+  for (const x of ['tomorrow morning', 'on Friday', 'tonight'])
+    expect([x, parseSpacing(x)]).toEqual([x, 'once']);
+  expect(parseSpacing('')).toBeNull();
 });
 
 test('an hour in a part of the day: its half, or none', () => {
@@ -69,8 +81,29 @@ describe('a wrong day or time is never set', () => {
     const q = 'Erinnere mich jeden zweiten Freitag um 9 Uhr an die Tonne';
     const args = { what: 'Tonne', when: 'Friday at 09:00', repeat: 'weekly' };
     expect((await settle('reminder', q, args, 'other; 0; clock')).unsure).toBe('repeat');
-    expect((await settle('reminder', q, args, 'Friday; 0; clock', 'skips')).unsure).toBe('repeat');
+    expect(
+      (await settle('reminder', q, args, 'Friday; 0; clock', 'every other Friday')).unsure,
+    ).toBe('repeat');
     expect((await settle('reminder', q, args, 'no idea')).unsure).toBe('repeat');
+  });
+
+  test('a plural day alone in the English is looked at once more', async () => {
+    const q = 'Przypomnij mi w piątek o 15:00 o prezencie';
+    const args = { what: 'prezent', when: 'Friday at 15:00', repeat: 'weekly' };
+    const look = (habit: string) =>
+      settledRepeat('reminder', q, args, NOW, async (_p, system) =>
+        system === REPEAT_PARTS_SYSTEM ? 'Friday; 0; clock' : system === SPACING_SYSTEM ? 'on Fridays' : system === HABIT_SYSTEM ? habit : 'none'); // prettier-ignore
+    expect((await look('once')).unsure).toBe('repeat');
+    expect((await look('every')).unsure).toBeUndefined();
+  });
+
+  test('a week named beside the day and in no reading is asked about', async () => {
+    // Dutch "om de week" is every other week; both passes read it as every Monday.
+    const q = 'Zet elke maandag om de week om 9:00 het glas klaar';
+    const args = { what: 'glas', when: 'Monday at 09:00', repeat: 'weekly' };
+    const r = await settle('reminder', q, args, 'Monday; 0; clock', 'every Monday');
+    expect(r.unsure).toBe('repeat');
+    expect(namesWeeks('毎週月曜の9時')).toBe(false);
   });
 
   test('an alarm has no end: it is said, not dropped', async () => {

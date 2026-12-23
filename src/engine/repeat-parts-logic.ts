@@ -20,6 +20,7 @@ import { parseWhen, readUntil, splitWhen } from '@/memory/followup-logic';
 import {
   dayOfMark,
   marksIn,
+  namesWeeks,
   partWeekdays,
   plainText,
   spanIn,
@@ -119,43 +120,95 @@ export function parseRepeatParts(reply: string): RepeatParts | null {
   return { often, days: set, date, part: named ? (part as Part) : null, clock: clock === 'clock' };
 }
 
-const spacingCase = (request: string) => `Request: ${JSON.stringify(request)}\nRepeats:`;
+const spacingCase = (request: string) => `Request: ${JSON.stringify(request)}\nEnglish:`;
 export const spacingPrompt = (question: string) => spacingCase(question.slice(0, 300));
 
-/** A second look at the rhythm alone: every one, or some left out. Made-up requests. */
+/**
+ * A second look at the rhythm alone: said again in English, which code then reads (parseSpacing).
+ * Asked for one word instead (every one, or some left out), it called "ogni sabato" and "toda
+ * sexta" something else 3 times of 3; said in English, both were right 3 times of 3 (23 Dec).
+ */
 export const SPACING_SYSTEM =
-  'You read how often a request repeats. Reply with one word.\n' +
-  'every: each one, none left out (each day, each week on a day, each month, workdays).\n' +
-  'skips: some are left out or it is counted another way (every second one, one in three, every two weeks, twice a day, only the first one of the month, all but one).\n' +
-  'once: it does not repeat.\n\n' +
+  'You say in English how often a request is to happen, word for word, and nothing else: its days, and every, every other, every second, every third, once or twice, first or last as it says them. Leave out the clock time and what to do.\n\n' +
   [
-    ['Erinnere mich jeden Mittwoch um 17 Uhr ans Training', 'every'],
-    ['Alle zwei Wochen freitags um 8 das Altpapier rausstellen', 'skips'],
-    ['Rappelle-moi demain matin d’appeler Luc', 'once'],
-    ['Rappelle-moi une semaine sur trois d’appeler Luc', 'skips'],
-    ['Recuérdame cada noche cerrar la puerta', 'every'],
-    ['Recuérdame cada tres días regar el jardín', 'skips'],
-    ['Lembra-me toda terça às 11h da reunião', 'every'],
-    ['Me lembra terça sim, terça não de ligar para a Ana', 'skips'],
-    ['Herinner me elke dinsdagochtend aan de vuilnis', 'every'],
-    ['Herinner me om de dag aan mijn oefeningen', 'skips'],
-    ['Przypominaj mi codziennie o 16:00 o spacerze', 'every'],
-    ['Co drugi czwartek o 10 przypomnij mi o raporcie', 'skips'],
-    ['Ricordami venerdì alle 4 di chiamare Sara', 'once'],
-    ['Ricordami ogni primo sabato del mese di pulire il forno', 'skips'],
-    ['毎週木曜の夜9時にゴミ出しをリマインドして', 'every'],
-    ['一日おきに10時に走るようリマインドして', 'skips'],
+    ['Erinnere mich jeden Mittwoch um 17 Uhr ans Training', 'every Wednesday'],
+    ['Alle zwei Wochen freitags um 8 das Altpapier rausstellen', 'every two weeks on Fridays'],
+    ['Rappelle-moi demain matin d’appeler Luc', 'tomorrow morning'],
+    ['Rappelle-moi une semaine sur trois d’appeler Luc', 'one week in three'],
+    ['Rappelle-moi tous les samedis à 15h de passer chez Léa', 'every Saturday'],
+    ['Recuérdame cada noche cerrar la puerta', 'every night'],
+    ['Me lembra terça sim, terça não de ligar para a Ana', 'every other Tuesday'],
+    ['Herinner me om de dag aan mijn oefeningen', 'every other day'],
+    ['Zet om de week donderdags de kliko buiten', 'every other week on Thursdays'],
+    ['Przypominaj mi codziennie o 16:00 o spacerze', 'every day'],
+    ['Ricordami il venerdì alle 4 di chiamare Sara', 'on Fridays'],
+    [
+      'Ricordami ogni primo sabato del mese di pulire il forno',
+      'every first Saturday of the month',
+    ],
+    ['Am 12. jeden Monats das Konto prüfen', 'on the 12th of every month'],
+    ['毎週木曜の夜9時にゴミ出しをリマインドして', 'every Thursday night'],
+    ['一日おきに10時に走るようリマインドして', 'every other day'],
   ]
     .map(([q, x]) => `${spacingCase(q)} ${x}`)
     .join('\n\n');
 
-export const SPACING_TOKENS = 4;
+export const SPACING_TOKENS = 20;
 
-/** The word of the second look, or null. */
-export function parseSpacing(reply: string): 'every' | 'skips' | 'once' | null {
-  const w = /^\W*(every|skips?|once)\b/i.exec(reply)?.[1].toLowerCase();
-  return w === 'every' || w === 'once' ? w : w ? 'skips' : null;
+/** The words of a rhythm that leaves none out; any other word in the reply is one that may. */
+const PLAIN = new RegExp(
+  `^(?:every|each|on|in|at|the|of|and|to|from|through|until|daily|weekly|monthly|yearly|(?:day|night|evening|morning|afternoon|noon|midday|week|month|year|weekday|workday|weekend|${DAYS.join('|')})s?|${MONTHS.join('|')}|\\d{1,2}(?:st|nd|rd|th)?)$`,
+  'i',
+);
+
+/**
+ * What the English of the second look says: each one, a plural day alone (HABIT_SYSTEM), some left
+ * out, or once; null for nothing.
+ */
+export function parseSpacing(reply: string): 'every' | 'habit' | 'skips' | 'once' | null {
+  const said = reply.trim().split('\n')[0].toLowerCase().replace(/^english:\s*/, '').replace(/[."”“]+/g, ''); // prettier-ignore
+  const words = said.split(/[\s,]+/).filter(Boolean);
+  if (!words.length) return null;
+  const again = /\b(?:every|each|daily|weekly|monthly|yearly|(?:mon|tues|wednes|thurs|fri|satur|sun|week|work)days|(?:weekend|morning|evening|night|afternoon)s)\b/; // prettier-ignore
+  const dated = said.replace(/\blast day\b(?= of)/, '1st');
+  // "every 2nd day", "every 3 weeks": a number that counts, not a day of the month.
+  if (new RegExp(`\\d+(?:st|nd|rd|th)? (?!of\\b|${MONTHS.join('|')})`, 'i').test(dated)) return 'skips'; // prettier-ignore
+  if (dated.split(/[\s,]+/).every((w) => PLAIN.test(w))) {
+    if (/\b(?:every|each|to|daily|weekly|monthly|yearly)\b/.test(said)) return 'every';
+    return again.test(said) ? 'habit' : 'once';
+  }
+  return again.test(said) || /\b(?:other|second|third|once|twice|one|two)\b/.test(said) ? 'skips' : 'once'; // prettier-ignore
 }
+
+const habitCase = (request: string) => `Request: ${JSON.stringify(request)}\nRepeats:`;
+export const habitPrompt = (question: string) => habitCase(question.slice(0, 300));
+
+/**
+ * A third look, only where the English of the second is a plural day alone ("on Fridays"): so it
+ * said a habit ("los domingos") and one Friday ("w piątek") alike.
+ */
+export const HABIT_SYSTEM =
+  'You read whether a request repeats. Reply with one word.\n' +
+  'every: each time the day comes round, a habit.\n' +
+  'once: only the next one.\n\n' +
+  [
+    ['Erinnere mich mittwochs um 17 Uhr ans Training', 'every'],
+    ['Erinnere mich am Mittwoch um 17 Uhr ans Training', 'once'],
+    ['Rappelle-moi le samedi à 9h le marché', 'every'],
+    ['Rappelle-moi samedi à 9h le marché', 'once'],
+    ['Los martes a las 8 avísame de la basura', 'every'],
+    ['El martes a las 8 avísame de la basura', 'once'],
+    ['Ricordami venerdì alle 4 di chiamare Sara', 'once'],
+    ['Às quintas às 10h me lembra da feira', 'every'],
+    ['Na quinta às 10h me lembra da feira', 'once'],
+    ['We wtorki o 10 przypomnij mi o raporcie', 'every'],
+    ['We wtorek o 10 przypomnij mi o raporcie', 'once'],
+    ['Zaterdag om 11 uur de markt niet vergeten', 'once'],
+    ['水曜日はいつも8時に知らせて', 'every'],
+    ['水曜日の8時に知らせて', 'once'],
+  ]
+    .map(([q, x]) => `${habitCase(q)} ${x}`)
+    .join('\n\n');
 
 /** A repeat rule, whoever read it. */
 type Rule = { often: Exclude<Often, 'once' | 'other'>; days: number[]; date: number | null };
@@ -445,8 +498,12 @@ export async function settledRepeat(
     );
     if (!parts) return unsure('repeat');
     if (parts.often === 'other') return unsure('repeat');
-    const spacing = async () =>
-      parseSpacing(await get(SPACING_SYSTEM, spacingPrompt(question), SPACING_TOKENS));
+    const spacing = async () => {
+      const said = parseSpacing(await get(SPACING_SYSTEM, spacingPrompt(question), SPACING_TOKENS));
+      if (said !== 'habit') return said;
+      const one = /^\W*(every|once)\b/i.exec(await get(HABIT_SYSTEM, habitPrompt(question), 4));
+      return one ? (one[1].toLowerCase() as 'every' | 'once') : null;
+    };
     if (parts.often === 'once') {
       if (written || en) return unsure('repeat');
       // The argument step wrote a repeat that the check then took out: a third reading settles it.
@@ -463,6 +520,9 @@ export async function settledRepeat(
       const byName = parts.often === 'week' && days.length > 0 && same(days, parts.days);
       const may = other?.often === parts.often || byName || (parts.often === 'day' && !days.length) || (parts.often === 'month' && !days.length && !written); // prettier-ignore
       if (!may) return unsure('repeat');
+      // A week named beside the day ("om de week op maandag", every other one) that neither
+      // reading speaks of, both of which are the model's.
+      if (parts.often === 'week' && !english && namesWeeks(rest)) return unsure('repeat');
       if ((await spacing()) !== 'every') return unsure('repeat');
       rule = { often: parts.often, days: [], date: null };
       if (parts.often === 'week') {
