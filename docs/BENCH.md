@@ -18,6 +18,21 @@ written before the work and scored once; they are seen now.
 | held back, new wordings: right                 | 15/34        | 17/34             |
 | one app came out as all (both held-back sets)  | 6            | 0                 |
 
+Against the code before PR 661 (ff4752a), same sentences, same machine, one run each. The 18 are
+fresh wordings of the three known faults (where the car is, what was just heard, poor sight or
+hearing told), written after the fix and scored once on each version:
+
+| Set                                | before PR 661 | main 5b7693b | this branch |
+| ---------------------------------- | ------------- | ------------ | ----------- |
+| near misses (28): right            | 13            | 12           | 13          |
+| near misses: sent to notifications | 0             | 4            | 1           |
+| the three known faults (18): right | 9             | 6            | 9           |
+| the three: sent to notifications   | 0             | 3            | 1           |
+| requests about notifications (34)  | 3             | 15           | 17          |
+
+So what PR 661 cost is won back. The rest of the near misses fail in all three versions, at the same
+wrong tool: they are the sorter's own.
+
 Seen sets, this branch: one app 29/33, all 13/17, what came in 7/9, near misses 14/16, the first
 round's wordings 8/16 (the branch of PR 661 on a runner: 27, 13, 6, 14, 7: another processor, so
 only roughly comparable).
@@ -34,6 +49,15 @@ only roughly comparable).
   own requests in ten languages right, one asked. Same number of passes.
 - **Still wrong.** Most near misses fail elsewhere: a question what was just said goes to
   `repeat`, `translate`, `reply_message` or `read_messages` (7 of 8 held back), which main does too.
+
+- **Poor sight that names the notifications.** "My eyes are too bad for these alerts" is read as
+  being about the notifications in 6 of 18 own sentences in ten languages; one to three more worked
+  cases left it at 12, 12 and 13 right. Where that reading is asked, such a message can still get a
+  summary (1 of 28 and 1 of 18 above). For the tuning session.
+- **The digest.** The phone's own notices about itself are left out. A one-time code is taken out
+  before the model reads the list (`code-shape.ts`, any language), and a summary that does not name
+  the app a code came from gets a line that does. Android 15 hides such a text from Sidekick
+  itself; its stand-in is recognised.
 
 What the model confuses in the held-back wordings, for a tuning session (17 of 34 wrong). More
 checks would not reach these: the wrong tool is the sorter's first pick.

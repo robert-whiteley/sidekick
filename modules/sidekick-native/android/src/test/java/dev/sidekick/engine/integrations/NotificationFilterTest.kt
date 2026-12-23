@@ -58,6 +58,15 @@ class NotificationFilterTest {
   }
 
   @Test
+  fun thePhonesNoticesAboutItselfAreNoNews() {
+    assertTrue(NotificationFilter.systemNotice("android", null))
+    assertTrue(NotificationFilter.systemNotice("com.android.systemui", "status"))
+    assertTrue(NotificationFilter.systemNotice("com.example.vendor", "sys"))
+    assertFalse(NotificationFilter.systemNotice("com.example.bank", "msg"))
+    assertFalse(NotificationFilter.systemNotice("com.android.providers.downloads", null))
+  }
+
+  @Test
   fun theSystemDownloadersNoticeOfOwnDownloadsIsNotRead() {
     val own = setOf("Sidekick: gemma.litertlm")
     val dl = "com.android.providers.downloads"

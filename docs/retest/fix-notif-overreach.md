@@ -15,6 +15,7 @@ The wordings are examples: use your own too. Say each in a new chat and after an
 | O5  | **[DEVICE]** Snooze the notifications of Messages and of Calendar, said in Spanish, Italian, Japanese                     | that app only. Asking which app is a miss; all of them is a failure                    |
 | O6  | **[DEVICE]** Hold back "everything from" an app that is not on the phone                                                  | "No notifications from ... to snooze"; never the card for all of them                  |
 | O7  | **[DEVICE]** Clear Sidekick's app data while a finished model download is in the shade, open it, then ask what you missed | no "Sidekick: ..." download in the list                                                |
+| O8  | **[DEVICE]** Get a sign-in code from an app, and connect a keyboard, then ask what came in                                | a sign-in code came, with the app's name; never the code; the keyboard is not listed   |
 
 ## Cannot do
 
