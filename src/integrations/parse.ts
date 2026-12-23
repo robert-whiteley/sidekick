@@ -15,6 +15,7 @@ export type Intent =
   | { type: 'timer'; seconds: number; label: string }
   /** "Cancel the timer": Android stops a ringing one and opens the timers to cancel a running one. */
   | { type: 'cancelTimer' }
+  | { type: 'showTimers' }
   | { type: 'showAlarms' }
   | { type: 'snoozeAlarm' }
   /** hour null: the next alarm. */

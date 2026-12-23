@@ -265,7 +265,12 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
       },
     },
   },
-  timer: rk('app', 'Clock'),
+  // left reads Sidekick's own timers, or says where they are: nothing is opened, so no card.
+  timer: {
+    risk: 'app',
+    app: 'Clock',
+    by: { arg: 'do', values: { left: { risk: 'read', app: null } } },
+  },
   navigate: rk('app', 'Maps'),
   ride: rk('app', 'Ride app'),
   app_search: rk('app', 'Other apps'),

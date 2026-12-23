@@ -161,6 +161,7 @@ import { GATHERED, isAttachChoice, type ShareItem } from '@/integrations/share-l
 import type { FileDo, SaveContent, SaveFormat, ScreenDo } from './device-tools-logic';
 import type { FileAsk } from './save-as';
 import type { HealthKind } from '@/integrations/health-logic';
+import { t } from '@/i18n';
 import type { HomeAction } from '@/integrations/home-assistant-logic';
 import { parseTimeRangeRules, rememberRange, type TimeRange } from '@/memory/time-range';
 
@@ -914,7 +915,16 @@ async function toolOutcome(
             withMemory: true,
           };
       }
-      return p ? { kind: 'plan', plan: p } : null;
+      // A named thing with no day that the calendar lacks: said to the answer, which may still
+      // find it in memory; with no word of it, the model made a date up from nothing.
+      // The next events go with it: "my next appointment" in another language came as a name.
+      if (p) return { kind: 'plan', plan: p };
+      const next = await readCalendar('', '', now).catch(() => null);
+      return {
+        kind: 'answer',
+        data: `Nothing in my calendar in the coming year matches \u201c${str(a.about).trim()}\u201d.\n${next?.kind === 'reply' ? `${next.text}\n` : ''}`,
+        withMemory: true,
+      };
     }
     case 'delete_event':
       // Never from a routine or off the record run by outside text: the card needs the user.
@@ -991,6 +1001,9 @@ async function toolOutcome(
         const status =
           require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
         /* eslint-enable @typescript-eslint/no-require-imports */
+        // None set: said by the app. With the row "Next alarm: none set" among the others, or no
+        // row at all, the model wrote a time (emulator run 51190399453, 22 Dec).
+        if (status.nextAlarmAt() === 0) return { kind: 'reply', text: t('No alarm is set.') };
         const r = await status.phoneStatusData('sound' as PhoneStatusKind, '', now.getTime());
         return 'data' in r ? { kind: 'answer', data: r.data } : { kind: 'reply', text: r.text };
       }
@@ -1013,6 +1026,9 @@ async function toolOutcome(
     }
     case 'timer': {
       if (a.do === 'cancel') return intent({ type: 'cancelTimer' });
+      // A length of 0 with no number in the request is a question about one that runs.
+      if (a.do === 'left' || (a.minutes === 0 && !/\p{N}/u.test(question)))
+        return intent({ type: 'showTimers' });
       const no = timerRefusal(a.minutes as number, question);
       if (no) return { kind: 'reply', text: no };
       return intent({
@@ -1615,7 +1631,9 @@ async function toolOutcome(
         if (ctx.routine) return null;
         return {
           kind: 'plan',
-          plan: await lazy.forget().forgetTool(str(a.fact), question, ctx.ask ?? defaultAsk),
+          plan: await lazy
+            .forget()
+            .forgetTool(str(a.fact), question, ctx.ask ?? defaultAsk, a.judged === true),
         };
       }
       if (ctx.offRecord)

@@ -242,6 +242,16 @@ describe('forgetting (phone, vc13: a plain answer said it had forgotten)', () =>
       'my test locker code',
       'Forget my test locker code',
       expect.any(Function),
+      false,
     ]);
+    // The sorter's step asked already whether the request forgets the fact (decide.ts).
+    await runTool(
+      'remember',
+      { do: 'forget', fact: 'Forget my test locker code', judged: true },
+      'Forget my test locker code',
+      ctx,
+      NOW,
+    );
+    expect((mockForget.mock.calls[1] as unknown[])[3]).toBe(true);
   });
 });

@@ -126,7 +126,22 @@ object NotificationHub {
     return n
   }
 
+  /**
+   * The words Android 15 and later put in place of a notification with a one-time code, for a
+   * listener that may not see it; null on an older phone. Looked up by name: they are in the
+   * phone's language.
+   */
+  private fun hiddenText(): String? =
+    try {
+      val res = android.content.res.Resources.getSystem()
+      val id = res.getIdentifier("redacted_notification_message", "string", "android")
+      if (id == 0) null else res.getString(id).ifBlank { null }
+    } catch (e: Exception) {
+      null
+    }
+
   fun threads(ctx: Context, onlyMessages: Boolean): String {
+    val hidden = hiddenText()
     val out = JSONArray()
     for (sbn in readableNotifications(ctx)) {
       val n = sbn.notification
@@ -156,7 +171,9 @@ object NotificationHub {
           .put("sender", sender)
           .put("text", text.take(1000))
           .put("at", sbn.postTime)
-          .put("canReply", replyAction(n) != null),
+          .put("canReply", replyAction(n) != null)
+          .put("system", NotificationFilter.systemNotice(sbn.packageName, n.category))
+          .put("hidden", hidden != null && text.trim() == hidden),
       )
     }
     return out.toString()

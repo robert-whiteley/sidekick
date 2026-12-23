@@ -58,11 +58,22 @@ class NotificationFilterTest {
   }
 
   @Test
+  fun thePhonesNoticesAboutItselfAreNoNews() {
+    assertTrue(NotificationFilter.systemNotice("android", null))
+    assertTrue(NotificationFilter.systemNotice("com.android.systemui", "status"))
+    assertTrue(NotificationFilter.systemNotice("com.example.vendor", "sys"))
+    assertFalse(NotificationFilter.systemNotice("com.example.bank", "msg"))
+    assertFalse(NotificationFilter.systemNotice("com.android.providers.downloads", null))
+  }
+
+  @Test
   fun theSystemDownloadersNoticeOfOwnDownloadsIsNotRead() {
     val own = setOf("Sidekick: gemma.litertlm")
     val dl = "com.android.providers.downloads"
     assertTrue(NotificationFilter.ownDownload(dl, "Sidekick: gemma.litertlm", own))
     assertTrue(NotificationFilter.ownDownload(dl, " Sidekick: gemma.litertlm ", own))
+    // The kept titles are gone (the app's data cleared) and the notice is still in the shade.
+    assertTrue(NotificationFilter.ownDownload(dl, "Sidekick: gemma.litertlm", emptySet()))
     // Someone else's download, or another app using the same words, is not Sidekick's.
     assertFalse(NotificationFilter.ownDownload(dl, "holiday.pdf", own))
     assertFalse(NotificationFilter.ownDownload("com.whatsapp", "Sidekick: gemma.litertlm", own))
