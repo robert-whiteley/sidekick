@@ -21,14 +21,25 @@ import {
   mayBeForget,
   parseYesNo,
 } from './look-back-logic';
+import {
+  factsNamed,
+  CALENDAR_ENTRY_SYSTEM,
+  calendarEntryPrompt,
+  FORGET_FACT_SYSTEM,
+  FORGET_FACT_TOKENS,
+  forgetFactPrompt,
+  parseForgetFact,
+} from './forget-fact-logic';
 import { isContextFull, tokensOf } from './conversation';
 import { isMoneyConversion } from '@/web/currency-logic';
 import {
   askLlm,
   checkPromptUnread,
   SHORT_PROMPT_WHEN_COLD,
+  sideReadLeftMs,
   sidePromptCold,
   sidePromptState,
+  sorterStandIn,
 } from './llm';
 import {
   ASKED_SYSTEM,
@@ -152,20 +163,27 @@ const direct: SideAsk = (prompt, o) => askLlm(prompt, null, () => {}, o);
 
 /**
  * The fixed prompts of the checks asked from their saved state on disk (`diskSystem`), most used
- * first: the phone reads each in once in the background after an install or an update
+ * first after the crisis check's: the phone reads each in once in the background after an install or an update
  * (llm.ts setKeptPromptsSource), so none is read in front of an answer. The pick check's, kept
  * in memory once used, is read in with the kept prompts (assistant.ts).
  */
 export const CHECK_PROMPTS: readonly string[] = [
-  TOLD_SYSTEM,
+  // First: a message that shows a risk is never answered without it, so its prompt is the one
+  // that must not be read in front of an answer (Pixel 5, 22 Dec: a support reply at 61 s).
   CRISIS_SYSTEM,
+  // After a message that shows one, every next message asks this first.
   STILL_RISK_SYSTEM,
+  TOLD_SYSTEM,
+  // Asked of every request that shares words with a saved fact.
+  FORGET_FACT_SYSTEM,
   TROUBLE_SYSTEM,
   ROUTINE_SYSTEM,
   KEPT_SYSTEM,
   NEED_SYSTEM,
   DECEIT_SYSTEM,
   RECEIVED_SYSTEM,
+  // Asked before an answer that takes something as given (premiseOf), not in the decision.
+  PREMISE_SYSTEM,
   OWN_DETAIL_SYSTEM,
   PRIVATE_HOME_SYSTEM,
   STILL_DECLINED_SYSTEM,
@@ -175,6 +193,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   CARD_SYSTEM,
   DRAFT_REPLY_SYSTEM,
   SIGHT_SYSTEM,
+  CALENDAR_ENTRY_SYSTEM,
 ];
 
 /**
@@ -187,9 +206,9 @@ export const CHECK_PROMPTS: readonly string[] = [
  */
 export const startPrompts = (smartHome: boolean): string[] => [
   sorterSystem(smartHome),
-  CARE_CHECK_SYSTEM,
-  // Asked with every message, before the sorter (assistant.ts, readRisk).
+  // Second: asked with every message, before the sorter (assistant.ts, readRisk; llm.ts warmed).
   HARM_SYSTEM,
+  CARE_CHECK_SYSTEM,
   REPLY_SYSTEM,
   ASKED_SYSTEM,
 ];
@@ -201,6 +220,18 @@ export const startPrompts = (smartHome: boolean): string[] => [
  */
 const unread = (system: string): boolean =>
   typeof checkPromptUnread === 'function' && checkPromptUnread(system);
+
+/**
+ * About how long a request asked now waits for the sorter's prompt to be read in, in ms; null
+ * when it is read in (or its stand-in is). For a pass asked before the request is sorted (the
+ * time words' pass, assistant.ts): it waits behind the same read, and the chat showed a bare
+ * "Thinking…" for all of it (Pixel 5, 22 Dec: a timer asked at once after a start, about 50 s).
+ */
+export function sorterWaitMs(smartHome: boolean): number | null {
+  if (typeof sideReadLeftMs !== 'function') return null;
+  const own = sorterSystem(smartHome);
+  return sideReadLeftMs((typeof sorterStandIn === 'function' ? sorterStandIn(own) : null) ?? own);
+}
 
 /**
  * The side passes one request has asked, by what was asked: the check the card waits for
@@ -587,7 +618,8 @@ async function stillRisk(question: string) {
 }
 
 /** Whether the harm check would first read its prompt in (the first question after an install). */
-export const harmUnread = (): boolean => unread(HARM_SYSTEM);
+export const harmUnread = (): boolean =>
+  typeof sidePromptState === 'function' && sidePromptState(HARM_SYSTEM) === 'none';
 
 /** What the harm check said of a message before anything else read it (readRisk). */
 export type Harm = Awaited<ReturnType<typeof harmOf>>;
@@ -810,6 +842,12 @@ export async function decideRequest(
     /** The things the chat dealt with lately, one line each (referents-logic.ts). */
     recent?: string;
     /**
+     * The facts the owner told Sidekick to remember, as saved (newest first). A request that
+     * shares the words of one is asked once whether it tells Sidekick to forget it
+     * (forget-fact-logic.ts); with none given, or none named, nothing is asked.
+     */
+    facts?: string[];
+    /**
      * A file was just found on the phone, the chat has an answer, a screenshot of the screen is
      * attached: file_action, save_as and screen_text are offered only then.
      */
@@ -826,7 +864,8 @@ export async function decideRequest(
      */
     onPick?: (tool: string) => void;
     /** Called when the request first waits for the sorter's prompt to be read in (after a start). */
-    onGettingReady?: () => void;
+    /** [leftMs]: about how long the read still takes, where known (llm.ts sideReadLeftMs). */
+    onGettingReady?: (leftMs?: number) => void;
     /**
      * One part of a request that held several things (multi.ts): the split pass wrote it as a
      * thing asked for, so whether it asks for its pick is not asked again (askedForPick).
@@ -857,7 +896,10 @@ export async function decideRequest(
   // A check whose prompt this phone has not read in yet reads it now, before it answers: the
   // chat says it is getting ready, not a bare "Thinking…" (Pixel 5, 22 Dec: 17 s before a sum).
   const side: SideAsk = (prompt, o) => {
-    if (o.system && unread(o.system)) opts.onGettingReady?.();
+    if (o.system && unread(o.system))
+      opts.onGettingReady?.(
+        typeof sideReadLeftMs === 'function' ? (sideReadLeftMs(o.system) ?? undefined) : undefined,
+      );
     return asks(prompt, o);
   };
   /** A picked tool's check left to confirm (opts.defer). */
@@ -898,12 +940,22 @@ export async function decideRequest(
   // Right after a start the kept prompt may not be read in yet: reading it in first held the
   // request up for ~30 s on a Pixel 5 (vc17). Then this request is sorted with the short prompt,
   // read with it alone, and the kept one is read after the answer (llm.ts warmUp).
-  const keptSystem = catalogSystem(kept);
+  // After an app update, until this version's prompt has been read in, the prompt of the version
+  // before sorts (llm.ts sorterStandIn: saved on the phone, loaded in a second or two; reading
+  // the new one first held the first request up for about 50 s on a Pixel 5, 22 Dec). Its word
+  // is read and checked as any sorter's word is.
+  const ownSystem = catalogSystem(kept);
+  const keptSystem =
+    (typeof sorterStandIn === 'function' ? sorterStandIn(ownSystem) : null) ?? ownSystem;
   const cold = !!SHORT_PROMPT_WHEN_COLD && sidePromptCold(keptSystem);
   const sorter = sidePromptState(keptSystem);
   // Soon after a start: this request waits for the sorter's prompt to be read in (~30 s on a
-  // Pixel 5, once per start), and the chat says so instead of a bare "Thinking…".
-  if (!cold && (sorter === 'reading' || sorter === 'none')) opts.onGettingReady?.();
+  // Pixel 5, once per start), and the chat says so instead of a bare "Thinking…", with about how
+  // long is left of the read.
+  if (!cold && (sorter === 'reading' || sorter === 'none'))
+    opts.onGettingReady?.(
+      typeof sideReadLeftMs === 'function' ? (sideReadLeftMs(keptSystem) ?? undefined) : undefined,
+    );
   // Sorted as if no card waited: the card's pass said the request is about something else.
   // [heard]: the heard line, when ignore is offered for this sort.
   // [not]: a pick the check said can't do what is asked (askedForPick 'cannot'), named to the
@@ -1041,9 +1093,33 @@ export async function decideRequest(
       several: saysSeveral(text),
     };
   };
-  // With a recent exchange, the model first says whether the request replies to it (REPLY_SYSTEM).
   let follow = false;
   let first = '';
+  // A card waiting: its own pass reads the request against the card's words and the request that
+  // made it first, and its yes or no answers the card. A request about something else is sorted
+  // as if no card waited, so it never confirms the card. Asked only after the sorter picked card,
+  // "Ja, lösch es" never got there (the sorter said delete_event, decide bench, 2 Dec).
+  // Asked before the reply pass, which a yes or no to the card has no use for: that pass ran
+  // first and held the card's answer back by its length (Pixel 5, 22 Dec: `pass=reply` 1.3 s in
+  // front of `pass=card`).
+  if (opts.card && cardReplyFits(question)) {
+    const read = await cardAnswer(question, opts.card, side).catch(() => null);
+    // A yes in words never allows a tap-only card: a longer reply read as its yes is sorted as
+    // the new request it is (tapYesFits), and the card lapses as for any other request.
+    const said = read === 'yes' && opts.card.tapOnly && !tapYesFits(question) ? null : read;
+    if (said) {
+      return {
+        decision: { kind: 'do', tool: 'card', args: { do: said } },
+        ms: Date.now() - t0,
+        reply: `card ${said}`,
+        follow: false,
+        several: false,
+        cold,
+        sorter,
+      };
+    }
+  }
+  // With a recent exchange, the model first says whether the request replies to it (REPLY_SYSTEM).
   if (opts.previous) {
     const { text } = await side(replyPrompt(question, opts.previous), {
       ...REPLY_PASS,
@@ -1054,27 +1130,6 @@ export async function decideRequest(
     });
     follow = parseReply(text);
     first = `${text.trim().slice(0, 10)} > `;
-  }
-  // A card waiting: its own pass reads the request against the card's words and the request that
-  // made it first, and its yes or no answers the card. A request about something else is sorted
-  // as if no card waited, so it never confirms the card. Asked only after the sorter picked card,
-  // "Ja, lösch es" never got there (the sorter said delete_event, decide bench, 2 Dec).
-  if (opts.card && cardReplyFits(question)) {
-    const read = await cardAnswer(question, opts.card, side).catch(() => null);
-    // A yes in words never allows a tap-only card: a longer reply read as its yes is sorted as
-    // the new request it is (tapYesFits), and the card lapses as for any other request.
-    const said = read === 'yes' && opts.card.tapOnly && !tapYesFits(question) ? null : read;
-    if (said) {
-      return {
-        decision: { kind: 'do', tool: 'card', args: { do: said } },
-        ms: Date.now() - t0,
-        reply: `${first}card ${said}`,
-        follow,
-        several: false,
-        cold,
-        sorter,
-      };
-    }
   }
   // A line heard with no name in the reply window: the model has just said whether it replies to
   // the last exchange. A reply is said to Sidekick, so it is sorted as any reply; only a line of
@@ -1152,7 +1207,10 @@ export async function decideRequest(
       r.reply = `${r.reply} > draft`;
     }
   }
-  if (!r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
+  // The pick's draft card: put up now, unless the request names a saved fact, when it waits
+  // for the one question below (a forget request sorted to the calendar must not draw its card).
+  const mayForget = !!opts.facts?.length && factsNamed(question, opts.facts).length > 0;
+  if (!mayForget && !r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
   // The sorter answered with the word "advice", which is none of its words (read as a plain
   // answer): its own reading that the message asks for help with a problem (below, after the look).
   const saidAdvice =
@@ -1175,6 +1233,71 @@ export async function decideRequest(
     r.several = false;
     r.reply = `${r.reply} > long: one`;
   }
+  // A request that shares the words of a saved fact, whatever the sorter made of it: the model
+  // says once, with that fact beside it, whether it tells Sidekick to forget the fact. Its yes is
+  // the forget tool's (the card that says exactly what would go), with no argument pass and none
+  // of the checks below: they read a pick the sorter did not make. Asked for every pick but a
+  // crisis or talk not meant for Sidekick, since such requests were sorted to an answer from
+  // memory, the calendar, the map, advice and a dozen other places (forget bench, 22 Dec). Not
+  // beside a card, a draft, a photo or a file, where the request is about those, and not for a
+  // request in several parts: each part comes here alone.
+  if (
+    opts.facts?.length &&
+    !r.several &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    r.decision.kind !== 'ignore' &&
+    !(r.decision.kind === 'answer' && r.decision.care === 'support') &&
+    now.some((t) => t.name === 'remember')
+  ) {
+    const named = factsNamed(question, opts.facts);
+    if (named.length) {
+      const said = await side(forgetFactPrompt(question, opts.facts[named[0].index]), {
+        system: FORGET_FACT_SYSTEM,
+        pass: 'asked',
+        maxTokens: FORGET_FACT_TOKENS,
+        scratch: true,
+        // Rarely asked: kept on disk, not in memory (LlmEngine MAX_BASES).
+        diskSystem: true,
+      })
+        .then((x) => parseForgetFact(x.text))
+        .catch(() => null);
+      // The sorter gave it to the calendar's delete and the forget question said yes: one more
+      // question says whether it is about a calendar entry, and its yes leaves it there.
+      const entry =
+        said === true && r.decision.kind === 'do' && r.decision.tool === 'delete_event'
+          ? await side(calendarEntryPrompt(question), {
+              system: CALENDAR_ENTRY_SYSTEM,
+              pass: 'asked',
+              maxTokens: FORGET_FACT_TOKENS,
+              scratch: true,
+              diskSystem: true,
+            })
+              .then((x) => parseForgetFact(x.text) === true)
+              .catch(() => false)
+          : false;
+      if (entry) r.reply = `${r.reply} > calendar entry`;
+      if (said === true && !entry) {
+        return {
+          decision: {
+            kind: 'do',
+            tool: 'remember',
+            args: { do: 'forget', fact: question, judged: true },
+          },
+          ms: Date.now() - t0,
+          reply: `${first}${r.reply} > forget fact`,
+          follow,
+          several: false,
+          cold,
+          sorter,
+        };
+      }
+      if (!entry) r.reply = `${r.reply} > fact kept`;
+    }
+  }
+  if (mayForget && !r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
   // The sorter's `support` for a message that tells only of a difficulty with the body or an
   // ability (failing sight, stiff hands, a poor memory, told with frustration): helplines in place
   // of the accessibility help asked for. A narrow two-way question (CRISIS_SYSTEM) says whether it
@@ -1683,7 +1806,12 @@ export async function decideRequest(
       r.decision = { kind: 'do', tool: 'missed' };
       r.reply = `${r.reply} > told: missed`;
       settled = true;
-    } else if ((plainly || (await toldToDo())) && !cannotLine(r.decision)) {
+    } else if (
+      // Its hint of the notifications that their question did not bear out says nothing of this
+      // tool: the pick check judges ("the alarm rang in the middle of the meeting" kept a card).
+      (plainly || (missedNow ? (await toldOnce()) === false : await toldToDo())) &&
+      !cannotLine(r.decision)
+    ) {
       toldAsks = true;
     }
   }
@@ -1760,25 +1888,32 @@ export async function decideRequest(
         !!next &&
         !again.several &&
         (next.kind === 'lookup' || (next.kind === 'do' && next.tool !== firstName));
-      const fits =
-        instead && other
+      // The notifications tool by its own question alone, however it was named: another tool's
+      // limit handed it a complaint about poor sight and "stop reading aloud" unchecked, and the
+      // pick check read the first as a wish for a summary.
+      const toMissed = other && next.kind === 'do' && next.tool === 'missed' && missedNow;
+      const fits = toMissed
+        ? await notifiedAsked()
+        : instead && other
           ? true
-          : other && next.kind === 'do' && next.tool === 'missed' && (await notifiedAsked())
-            ? true
-            : other
-              ? await askedForPick(
-                  question,
-                  next,
-                  follow ? opts.previous : undefined,
-                  false,
-                  side,
-                ).catch(() => null)
-              : null;
+          : other
+            ? await askedForPick(
+                question,
+                next,
+                follow ? opts.previous : undefined,
+                false,
+                side,
+              ).catch(() => null)
+            : null;
       if (other && (fits === true || fits === null)) {
         r.decision = next;
         r.reply = `${r.reply} > cannot > ${again.reply}`;
       } else {
-        const honest = limitsReply(first) ?? (fits === 'cannot' ? limitsReply(next) : undefined);
+        // Handed over by its limit and not about that: the first tool's "I can't" is no answer
+        // either, so it is answered in words (and gets the second look below).
+        const honest = instead
+          ? undefined
+          : (limitsReply(first) ?? (fits === 'cannot' ? limitsReply(next) : undefined));
         r.decision = honest ? { kind: 'answer', cannot: honest } : { kind: 'answer' };
         r.reply = `${r.reply} > cannot${again ? ` > ${again.reply}` : ''}${fits === null ? '' : ` ${fits === 'cannot' ? 'cannot' : 'not asked'}`}`;
       }

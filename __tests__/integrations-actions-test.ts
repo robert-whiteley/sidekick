@@ -189,6 +189,14 @@ describe('stop the timer (phone check, 30 Nov: the Firing notification stayed)',
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
+  it('a question about a timer: says Android cannot read them, and opens nothing by itself', async () => {
+    const n = withClock([0]);
+    const r = await planIntent({ type: 'showTimers' }, now);
+    expect(r).toMatchObject({ kind: 'reply' });
+    expect(r && 'text' in r && r.text).toMatch(/doesn’t let other apps read timers/);
+    expect(n.showClock).not.toHaveBeenCalled();
+  });
+
   it('presses Stop on the ringing notification and says so once it has stopped', async () => {
     const n = withClock([1, 1, 0], 1);
     const p = planIntent({ type: 'cancelTimer' }, now);

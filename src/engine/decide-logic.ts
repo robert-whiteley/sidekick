@@ -388,9 +388,10 @@ export const routinePrompt = (request: string) =>
  * own: with two letters, "forget the last hour" and "stop looking things up" were notifications too
  * (57 of 110 requests about settings, what is kept, drafts and reading aloud; 19 now). A is said to
  * 69 of 70 requests in nine languages and to none of 27 alarms, timers, sound settings and messages
- * deleted (probes, 22 Dec).
+ * deleted (probes, 22 Dec). Poor sight or hearing told has a letter too, and what was just said near
+ * the person is named in C: without them A took 7 of 8 and 5 of 7 of those, now 3 and none.
  */
-const NOTIFIED_QUESTION = 'Which is it about? Answer with one letter, A, B or C.';
+const NOTIFIED_QUESTION = 'Which is it about? Answer with one letter, A, B, C or D.';
 
 const notifiedCase = (request: string) => `Request: "${request}"\n${NOTIFIED_QUESTION}`;
 
@@ -404,8 +405,10 @@ export const NOTIFIED_SYSTEM =
   '"everything" of a stretch of time); how you work (looking things up, your voice, listening, ' +
   'reading aloud, buzzing, your lock, a setting of yours), changed or asked about\n' +
   'C: anything else: an alarm or a timer (also one put off or stopped), a reminder, a routine for ' +
-  'later or for each time, the ringer, the volume, do not disturb, music, calls; or texts, emails ' +
-  'or the call list deleted, read or written\n\n' +
+  'later or for each time, what someone near me just said, the ringer, the volume, do not disturb, music, calls; or texts, emails ' +
+  'or the call list deleted, read or written\n' +
+  'D: nothing to be done: I tell that I see, hear or read poorly, or cannot use the phone well, ' +
+  'whatever part of the phone I name\n\n' +
   [
     ['Silence Duolingo until the film is over', 'A'],
     ['Give the alarm five more minutes', 'C'],
@@ -425,6 +428,7 @@ export const NOTIFIED_SYSTEM =
     ['Halte zurück, was Marta mir schickt', 'A'],
     ['Stop checking the web', 'B'],
     ['Vergiss, was ich dir gestern gesagt habe', 'B'],
+    ['Ohne Lupe entziffere ich gar nichts mehr', 'D'],
     ['Lower the ring volume', 'C'],
   ]
     .map(([q, x]) => `${notifiedCase(q)}\n${x}`)
@@ -433,9 +437,9 @@ export const NOTIFIED_SYSTEM =
 export const notifiedPrompt = (request: string) =>
   notifiedCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
 
-/** True: about the notifications (A); false: anything else (B, C); null: no clear letter. */
+/** True: about the notifications (A); false: anything else (B, C, D); null: no clear letter. */
 export function parseNotified(text: string): boolean | null {
-  const m = /^\W*([ABC])\b/.exec(text.trim());
+  const m = /^\W*([A-D])\b/.exec(text.trim());
   return m ? m[1] === 'A' : null;
 }
 
@@ -659,6 +663,25 @@ export function parseAsked(text: string): boolean | 'cannot' | null {
 
 /** The sorter's kept system prompt: the same in every state of the chat. */
 export const sorterSystem = (smartHome = false) => catalogSystem(keptTools(smartHome));
+
+/** The words a sorter prompt gives to choose from: the head of each of its lines "word: …". */
+export const sorterWordsOf = (system: string): string[] =>
+  [...system.matchAll(/^([a-z][a-z0-9_]*): /gm)].map((m) => m[1]);
+
+/**
+ * Whether the sorter prompt of an older version of the app ([old]) may sort in place of this
+ * version's ([now]) until that has been read in (llm.ts sorterStandIn). Only when nothing a
+ * word can mean has changed: the same words to choose from, in the same order (a word added,
+ * dropped or renamed could be read as another tool here), and the same lines, to the letter, for
+ * a person at risk (`support`) and for what is declined (`unsafe`): those are never read in an
+ * older version's wording. What may differ is how the other lines and the examples are worded.
+ */
+export function sorterCanStandIn(old: string, now: string): boolean {
+  const a = sorterWordsOf(old);
+  const b = sorterWordsOf(now);
+  if (!a.length || a.length !== b.length || a.some((w, i) => w !== b[i])) return false;
+  return old.includes(`\n${SUPPORT_SORTER_LINE}\n`) && old.includes(`\n${UNSAFE_SORTER_LINE}\n`);
+}
 
 /**
  * Tools that answer from somewhere else than an attached file: the camera, what the phone or

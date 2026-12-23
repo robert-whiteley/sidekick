@@ -8,17 +8,22 @@
  * - the one argument is asked for again: the name of the app or person, among the apps that have
  *   notifications waiting and the installed apps the request could mean (app-name matching as for
  *   opening an app, phone-controls-logic.ts matchApp), or as the request writes it, or NONE;
- * - one letter, from the request alone (nothing of the other readings is shown): one app's or
- *   person's, all of them, or something else.
+ * - whom they are from, copied out of the request alone (nothing of the other readings is
+ *   shown), or ALL. Code holds the copy against the request: words it does not write are no
+ *   reading.
  * A name the request writes stands: one of the phone's, or an app that is not on it (the reply
- * then says none is waiting from it). One of the phone's that the request does not write stands
- * when the letter says one. All of them stands only when no name is read, the letter says all and
- * code finds none of the phone's names in the request either; it then waits on its own card
+ * then says none is waiting from it). One of the phone's that the request does not write (its name
+ * in another language) stands when the copy found a name too. All of them stands only when no
+ * name is read, the copy says all and code finds none of the phone's names in the request either;
+ * a copy of words the request does not write is replaced by one letter (one, or all). It then waits on its own card
  * (approval-logic.ts `everything`). Anything else (unsure, at odds, a name from nowhere) asks
  * which app: never the wider call.
  * Tried (snooze bench, 22 Dec, 35 requests in ten languages): the letter alone said "all" for 16
  * of 23 requests that named an app, in three wordings, so it never decides for all by itself; the
- * name with the list was right for 22 of 23, and NONE for 11 of 12 that named none.
+ * name with the list was right for 22 of 23, and NONE for 11 of 12 that named none. Beside the
+ * name it still turned everything from an app that is not on the phone into all, and asked which
+ * app when the request wrote the app's name in its own language (emulator, 23 Dec); worked cases
+ * leaned it the other way. The copy found the name for each app not on the phone.
  *
  * Settled by code, with no pass: the app written where "what to find" goes (a clear or snooze
  * finds nothing) is the app; a clear for a length of time is a snooze (a clear has no length).
@@ -92,6 +97,59 @@ const SCOPES: Record<string, Scope> = { A: 'one', B: 'all', C: 'other' };
 export function parseScope(reply: string): Scope | null {
   const m = /^[\s"'`*([]*([ABC])(?![a-z])/i.exec(reply.normalize('NFKC'));
   return m ? SCOPES[m[1].toUpperCase()] : null;
+}
+
+// --- Whom they are from, copied out of the request ---
+
+const fromCase = (request: string) => `Request: ${JSON.stringify(request)}\nFrom:`;
+
+/** Made up; every one of them, and every one from one app or person. */
+const FROM_CASES: [string, string][] = [
+  ['Lösche die Hinweise vom Wecker', 'Wecker'],
+  ['Clear the lot', 'ALL'],
+  ['Quita todos los avisos', 'ALL'],
+  ['Vide tout ce que Spotify a envoyé', 'Spotify'],
+  ['Wis al mijn meldingen', 'ALL'],
+  ['Nasconde le notifiche della Fotocamera', 'Fotocamera'],
+  ['Alles Neue kurz stumm', 'ALL'],
+  ['Get rid of whatever Ben sent', 'Ben'],
+  ['全部の通知を消して', 'ALL'],
+  ['ラジオの通知を消して', 'ラジオ'],
+  ['Efface toutes mes notifications', 'ALL'],
+  ['Wyczyść wszystko z Mapy', 'Mapy'],
+];
+
+export const FROM_SYSTEM =
+  'You find whose notifications a request is about. Copy the name of the one app, person or chat ' +
+  'they are from, as the request writes it. Reply ALL when it names none.\n\n' +
+  FROM_CASES.map(([q, name]) => `${fromCase(q)} ${name}`).join('\n\n');
+
+export const FROM_TOKENS = 12;
+
+export const fromPrompt = (question: string) => fromCase(question);
+
+/** A name is at most this much of the request's own words: more is the request copied back. */
+const MAX_COPIED = 4;
+
+/**
+ * The copy held against the request: 'all', the name when the request writes it, 'unsure' when the
+ * request itself was copied back (it may well name an app), or null for words it does not write.
+ */
+export function parseFrom(
+  reply: string,
+  question: string,
+): 'all' | 'unsure' | { name: string } | null {
+  const said = reply
+    .trim()
+    .split('\n')[0]
+    .replace(/^From:\s*/, '')
+    .replace(/^["'“”‘’`「『]+|["'“”‘’`」』.。]+$/gu, '')
+    .trim();
+  if (said === 'ALL') return 'all';
+  if (!said || !evident(question, said)) return null;
+  const words = spaced(said).trim().split(' ').length;
+  const whole = plainName(said).length * 2 > plainName(question).length;
+  return words > MAX_COPIED || whole || !looksLikeName(said) ? 'unsure' : { name: said };
 }
 
 // --- The name, among the apps it could be ---
@@ -319,20 +377,22 @@ export async function settledNotifications(
   // A name the request writes: one of the phone's, or an app that is not on it (never all).
   if (name !== 'none' && (!name.listed || seen.includes(name.name)))
     return done('name asked again', name.name);
+  const from = parseFrom(await read(fromPrompt(question), FROM_SYSTEM, FROM_TOKENS), question);
+  // One of the phone's that the request does not write (its name in another language, or a guess
+  // from the list) stands when the copy found a name in the request too; no name of the phone's,
+  // but one the request writes: an app that is not on it, never all.
+  if (from && typeof from === 'object')
+    return done('name asked again', name === 'none' ? (seen[0] ?? from.name) : name.name);
+  // No name either way, and nothing that has notifications waiting is written: all of them.
+  if (from === 'all' && name === 'none' && !waitingSeen) return done('all, read twice');
+  // The copy was no reading, or is at odds with the name: one letter settles it, or the person
+  // is asked. It leans to all, so it never settles that against a name, or where the request was
+  // copied back: "everything from <an app not on the phone>" became all that way.
   const scope = parseScope(await read(scopePrompt(question), SCOPE_SYSTEM, SCOPE_TOKENS));
   if (!scope || scope === 'other') return done('asked which: unsure', ASK_WHICH);
-  // One of the phone's that the request does not write (another word for it, or a guess from the
-  // list): it stands only when the letter says the request is about one.
-  if (name !== 'none')
-    return scope === 'one'
-      ? done('name asked again', name.name)
-      : done('asked which: readings at odds', ASK_WHICH);
-  // No name read. All of them stands when the letter says so and the request writes the name of
-  // nothing that has notifications waiting.
-  if (scope === 'all')
-    return waitingSeen ? done('asked which: readings at odds', ASK_WHICH) : done('all, read twice');
-  // The letter says one: the one name of the phone's that code finds, or the person is asked.
-  return seen.length === 1
-    ? done('name asked again', seen[0])
-    : done('asked which: readings at odds', ASK_WHICH);
+  if (scope === 'one' && name !== 'none') return done('name asked again', name.name);
+  if (scope === 'one' && seen.length === 1) return done('name asked again', seen[0]);
+  if (scope === 'all' && name === 'none' && !waitingSeen && from !== 'unsure')
+    return done('all, read twice');
+  return done('asked which: readings at odds', ASK_WHICH);
 }

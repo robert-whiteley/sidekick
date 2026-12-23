@@ -1,5 +1,12 @@
 /** Japanese. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
+  'No alarm is set.': 'アラームは設定されていません。',
+  'To set one, say the time.': '設定するには時刻を言ってください。',
+  'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
+    '実行していません。何も設定、送信、変更していません。別の言い方で試してください。',
+  'Nothing was set, sent or changed.': '何も設定、送信、変更していません。',
+  'Correction: I didn’t do that. Nothing was set, sent or changed.':
+    '訂正：実行していません。何も設定、送信、変更していません。',
   '1. Here, send a backup straight to the new phone with Quick Share, AirDrop or a cable. Sidekick uploads nothing; the file only goes online if you pick an online app.':
     '1. ここで、Quick Share、AirDrop、またはケーブルでバックアップを新しいスマホに直接送ります。Sidekick は何もアップロードしません。オンラインのアプリを選んだ場合だけ、ファイルがオンラインを通ります。',
   '2. On the new phone, install Sidekick and finish its set-up.':

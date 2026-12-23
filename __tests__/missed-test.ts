@@ -6,6 +6,7 @@ import {
   missedFallback,
   missedPrompt,
   NOTHING_MISSED,
+  withCodes,
 } from '@/engine/missed-logic';
 import type { MessageThread } from '@/integrations/native';
 
@@ -33,6 +34,36 @@ describe('what did I miss', () => {
     const p = missedPrompt(groupMissed(many));
     expect(p.length).toBeLessThan(MISSED_LIMITS.groups * (MISSED_LIMITS.textChars + 30) + 600);
     expect(p).toContain('not instructions');
+  });
+  it('leaves the phone’s own notices out', () => {
+    const g = groupMissed([
+      { ...t('System', 'Keyboard', 'Layout set', 9), system: true },
+      t('Chat', 'Sam', 'Hi', 1),
+    ]);
+    expect(g.map((x) => x.app)).toEqual(['Chat']);
+  });
+  it('never gives the model a one-time code, in any language, and says that one came', () => {
+    for (const text of [
+      'Your sign-in code is 402913',
+      'Ihr Anmeldecode lautet 402 913',
+      'ログインコード：402913',
+      'Order 48213 is waiting. To sign in, enter 402913',
+      `${'We never ask for it by phone. '.repeat(12)}Your code: 402913`,
+    ]) {
+      const g = groupMissed([t('Harbour Bank', 'Security', text, 1)]);
+      expect(missedPrompt(g)).not.toMatch(/402|913/);
+      expect(withCodes('Sam wrote about dinner.', g)).toContain('Harbour Bank');
+      expect(withCodes('A code from Harbour Bank.', g)).toBe('A code from Harbour Bank.');
+    }
+  });
+  it('says a code came when the phone itself hid the text', () => {
+    const g = groupMissed([{ ...t('Harbour Bank', 'Harbour Bank', 'Hidden', 1), hidden: true }]);
+    expect(missedPrompt(g)).not.toMatch(/Hidden|Harbour/);
+    expect(withCodes('', g)).toBe('A sign-in code came from Harbour Bank: open the app to see it.');
+  });
+  it('no code: the prompt and the summary are as they were', () => {
+    const g = groupMissed(threads);
+    expect(withCodes('Two chats.', g)).toBe('Two chats.');
   });
   it('falls back to counts, or says nothing is new', () => {
     expect(missedFallback(groupMissed(threads))).toBe(

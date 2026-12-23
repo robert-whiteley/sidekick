@@ -137,7 +137,7 @@ import { withDistances } from '@/memory/photo-dates';
 import { photoTextOrNull } from './photo-ocr';
 import { cutOffAnswer } from './cut-off';
 import { cameraPickAnswersChatPhoto, followsChatPhoto } from './chat-photo-follow';
-import { GETTING_READY, memoryStatus } from './progress';
+import { gettingReady as gettingReadyLine, memoryStatus } from './progress';
 import { parkedAnswerData } from './parked-data';
 import { parseLocationQuestion } from './location-logic';
 import { forgottenNote } from '@/integrations/forget-logic';
@@ -210,6 +210,7 @@ import {
   languageRead,
   nameIn,
   premiseOf,
+  sorterWaitMs,
   privateHome,
   seeksPrivateHome,
   stillDeclined,
@@ -258,6 +259,8 @@ import {
   shapesOnly,
   underReading,
 } from './care-logic';
+import { correction, plainClaim, settledAnswer } from './done-claim';
+import { keptState } from './kept-state';
 import { currentRegion } from './region';
 import { onlyGivenNumbers } from './given-numbers';
 import { isSupportReply, supportLanguage, supportReply } from './support-reply';
@@ -280,7 +283,9 @@ import {
   lockSafe,
   type Decision,
   type Heard,
+  sorterCanStandIn,
   sorterLabel,
+  sorterSystem,
   usesMemory,
 } from './decide-logic';
 import { NOT_IN_ROUTINES, SPAN_TOOLS, toolByName } from './tools-logic';
@@ -663,6 +668,10 @@ afterRangeDeleted?.push((from, to) => {
 setKeptPromptsSource(
   () => startPrompts(!!getSettings().smartHome),
   () => [...CHECK_PROMPTS],
+  {
+    may: sorterCanStandIn,
+    ours: (system) => system === sorterSystem(false) || system === sorterSystem(true),
+  },
 );
 // Smart home switched on or off changes it (its line): read the new one in then, not at the next
 // question.
@@ -927,7 +936,10 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
     let harm: Harm | undefined;
     if (opts?.part || opts?.agentStep || opts?.inTask) riskAnswered(gate, 'no');
     else {
-      if (harmUnread()) opts?.onStatus?.(GETTING_READY);
+      // It waits behind the sorter's prompt while that is read in: said, with how long.
+      const wait =
+        typeof sorterWaitMs === 'function' ? sorterWaitMs(!!getSettings().smartHome) : null;
+      if (wait != null || harmUnread()) opts?.onStatus?.(gettingReadyLine(wait ?? undefined));
       harm = await readRisk(question, riskBefore());
       if (harm !== 'risk') riskAnswered(gate, harm && 'no');
       // Pasted, it is no one's own words: the look decides, and nothing leaves for it.
@@ -1081,6 +1093,7 @@ async function answerParts(
       ...opts,
       part: { previous },
       onWebOffer: opts?.onPartWebOffer ? () => opts.onPartWebOffer?.(i, q) : undefined,
+      onCorrected: opts?.onPartCorrected ? (text) => opts.onPartCorrected?.(i, text) : undefined,
     });
   const outcomes = await runParts<AnswerResult>(parts, {
     before,
@@ -1577,6 +1590,11 @@ async function answerRequest(
      */
     onWebOffer?: (o?: { query?: string }) => void;
     /**
+     * An answer already shown claimed an action no tool made: the answer with the correction
+     * under it (done-claim.ts), for its bubble. Also stored in the chat and memory by then.
+     */
+    onCorrected?: (text: string) => void;
+    /**
      * A file is attached in the chat: only the tool choice runs here, so "turn off spoken answers"
      * still changes the setting; anything else comes back as `notTool` for the caller to answer
      * about the file.
@@ -1619,6 +1637,8 @@ async function answerRequest(
     onPartDone?: (index: number, outcome: PartOutcome<AnswerResult>) => void;
     /** [onWebOffer] for one part. */
     onPartWebOffer?: (index: number, question: string) => void;
+    /** [onCorrected] for one part. */
+    onPartCorrected?: (index: number, text: string) => void;
     /**
      * Where the user asked from, for the answer only (never shown, never sorted): "Asked in
      * Settings › Camera & audio, about the “Keep video for” setting." (the Ask about this sheet).
@@ -1640,6 +1660,15 @@ async function answerRequest(
   const stages = new AnswerStages();
   onText = trackAnswer(onText); // "repeat that"
   const status = opts?.onStatus ?? (() => {});
+  // The sorter's prompt is being read in (once after an install or an update, or soon after a
+  // start): every pass of this request waits behind that read, the ones before it is sorted too
+  // (the time words' pass), and the chat showed a bare "Thinking…" for all of it (Pixel 5,
+  // 22 Dec: a timer asked at once after a start, about 50 s). Said first, with about how long.
+  const waitAtStart =
+    opts?.routed || opts?.part || typeof sorterWaitMs !== 'function'
+      ? null
+      : sorterWaitMs(!!getSettings().smartHome);
+  if (waitAtStart != null) status(gettingReadyLine(waitAtStart));
   // The tool that ran for this request: its own name is what the recent list keeps for the
   // action, with the way back (undo-logic.ts), instead of a bare "result".
   let ranToolName: string | undefined;
@@ -2359,6 +2388,8 @@ async function answerRequest(
   // The sorter picked a tool that acts, and it did not run: the answer says nothing was done
   // (undo-logic.ts noActionNote).
   let pickedAction = false;
+  // That tool, when the check before or beside its card took it back.
+  let takenBack: string | undefined;
   // A web question answered on the phone first (Online off): what the phone keeps is read with it,
   // as an online lookup reads it (usesMemory `lookup`).
   let lookupOnPhone = false;
@@ -2543,6 +2574,16 @@ async function answerRequest(
           draftOpen,
           ...(openDraft ? { draft: readBackText(openDraft) } : {}),
           recent: recentSorted,
+          // The facts the owner told Sidekick to keep: a request that shares the words of one is
+          // asked whether it tells Sidekick to forget it (decide.ts, forget-fact-logic.ts). Not
+          // in a routine, which never forgets.
+          ...(opts?.routine
+            ? {}
+            : {
+                facts: await savedFacts()
+                  .then((f) => f.filter((x) => x.status === 'saved').map((x) => x.text))
+                  .catch(() => []),
+              }),
           ...(card
             ? {
                 card: {
@@ -2583,9 +2624,9 @@ async function answerRequest(
           defer: !opts?.routine && !opts?.dryActions,
           ...(opts?.harm === undefined ? {} : { harm: opts.harm }),
           onPick: startDraft,
-          onGettingReady: () => {
+          onGettingReady: (leftMs) => {
             gettingReady = true;
-            status(GETTING_READY);
+            status(gettingReadyLine(leftMs));
           },
         }).catch((e: unknown) => {
           // Answered plainly instead; the cause is logged (phone, 14 Dec: "delete my to-do" got
@@ -2670,6 +2711,8 @@ async function answerRequest(
       return changed ? final : null;
     };
     const take = (final: Decided) => {
+      if (decision.kind === 'do' && toolByName(decision.tool)?.kind === 'action')
+        takenBack = decision.tool;
       decision = typedProductCode(final.decision, question, !!photoNow);
       follow = final.follow;
       home = !!final.home;
@@ -2677,7 +2720,7 @@ async function answerRequest(
       wasRead ||= !!final.looked;
     };
     // Ready now: the line that said so gives way to the answer's own steps.
-    if (gettingReady) status('Thinking…');
+    if (gettingReady || waitAtStart != null) status('Thinking…');
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
     console.log(
       `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms${sorterLabel(sorter)}`,
@@ -3091,7 +3134,19 @@ async function answerRequest(
       newsWanted = false;
       productWanted = false;
     }
-    pickedAction = decision.kind === 'do' && toolByName(decision.tool)?.kind === 'action';
+    pickedAction =
+      !!takenBack || (decision.kind === 'do' && toolByName(decision.tool)?.kind === 'action');
+    // The pick stood and made no call ("When does my alarm go off?" with no alarm set was answered
+    // "Your alarm is set for not now", emulator run 51190399453): what the phone has of that kind
+    // is read, so the answer starts from the state, and with nothing set the app says so.
+    if (decision.kind === 'do' && !toolData && !ranToolName) {
+      const kept = await keptState(decision.tool, question).catch(() => null);
+      if (kept && 'text' in kept) return done(kept.text);
+      if (kept) {
+        toolData = kept.data;
+        toolWithMemory = true;
+      }
+    }
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
@@ -3479,6 +3534,13 @@ async function answerRequest(
     !continuesChat &&
     !isLongInput(question) &&
     (!careKind || careKind === 'warn');
+  // A tool that acts was picked and did nothing (its card taken back, no call, or only a read):
+  // no answer in words may say it was done. The answer is held until it has been read for such a
+  // claim (done-claim.ts settledAnswer), as the note above alone left a third of them in.
+  const ranAction = !!ranToolName && toolByName(ranToolName)?.kind === 'action';
+  const held = (ranToolName ? ranAction : pickedAction) && !opts?.agentStep && !opts?.inTask;
+  const show = onText;
+  if (held) onText = () => {};
   // Online lookup (when on) sends only the question text; the prompt itself stays on the phone.
   const looked = await askWithLookup(
     question,
@@ -3724,6 +3786,25 @@ async function answerRequest(
       onText(text);
     }
   }
+  if (held) {
+    onText = show;
+    // Stopped while it was held: nothing of it was read for a claim, so nothing of it is shown.
+    text = answerStopped()
+      ? ''
+      : await settledAnswer(question, text, {
+          told: !!toolData,
+          ask: async (p, system, maxTokens) =>
+            (
+              await askLlm(p, null, () => {}, {
+                system,
+                maxTokens,
+                scratch: true,
+                diskSystem: true,
+              })
+            ).text,
+        });
+    onText(text);
+  }
   // A phone number the model wrote from memory is no one's we know: only the app's numbers stay
   // (given-numbers.ts).
   if (!answerStopped()) {
@@ -3921,6 +4002,44 @@ async function answerRequest(
         })
         .catch(() => {});
     }
+  }
+
+  // An answer in words to a request the sorter gave no tool ("Hush the group chat"): it is on the
+  // screen already, so it is read for a claim in the background, and put right under it.
+  if (
+    opts?.onCorrected &&
+    plainAnswer &&
+    !held &&
+    !toolData &&
+    !aboutApp &&
+    !image &&
+    !web.length &&
+    !offRecord &&
+    !opts.routine &&
+    !opts.agentStep &&
+    !opts.inTask &&
+    text.trim() &&
+    text !== NO_ANSWER &&
+    !answerStopped()
+  ) {
+    const said = text;
+    const corrected = opts.onCorrected;
+    void plainClaim(question, said, (p, system, maxTokens) =>
+      askLlmInBackground(p, null, { system, maxTokens, pass: 'claim' }).then((r) => r.text),
+    )
+      .then(async (claims) => {
+        if (!claims) return;
+        console.log('[ask] the answer claimed an action no tool made: put right under it');
+        const to = `${said.trimEnd()}\n\n${correction()}`;
+        corrected(to);
+        await chooseAnswerVersion({
+          question,
+          at: Date.now(),
+          from: { text: said, momentId },
+          to,
+        });
+      })
+      .catch(() => {});
   }
 
   // A question about the app: what the answer left out about a download its feature waits on.

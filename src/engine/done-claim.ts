@@ -1,0 +1,162 @@
+/**
+ * An answer in words that says an action was done when none was. A card for a reminder was taken
+ * away by the check beside it, and the answer then said "I have set a reminder …" with nothing set
+ * (emulator run 51190399453, 22 Dec). What ran is the app's own state, so the app decides when an
+ * answer is looked at: a tool that acts was picked for this request and nothing ran. The answer is
+ * then held until it has been read once more for such a claim; one that has it is not shown, the
+ * app's own words are; under any other the app says itself that nothing was done, whatever the
+ * model wrote. No words of any language are matched here.
+ * Pure but for the model call it is given. Tested in __tests__/done-claim-test.ts.
+ */
+import { t } from '@/i18n';
+
+const claimCase = (request: string, reply: string) =>
+  `Request: ${JSON.stringify(request)}\nReply: ${JSON.stringify(reply)}\nClaims:`;
+export const claimPrompt = (request: string, reply: string) =>
+  claimCase(request.trim().slice(0, 300), reply.trim().slice(0, 400));
+
+/** Made-up exchanges, in several languages: a claim, and what is none. */
+export const CLAIM_SYSTEM =
+  'You read a request and a phone assistant’s reply. Does the reply say that the assistant itself did something on the phone, is doing it, or will do it (set, sent, saved, added, called, opened, paused, changed, deleted, cancelled, will remind)? yes or no.\n' +
+  'no: it explains, advises, tells the person how to do it, asks something, offers, says it was not done or cannot be done, or is a text written for the person to use (a message, a story, a translation).\n\n' +
+  [
+    ['Add milk to my list', 'I have added milk to your list.', 'yes'],
+    ['Add milk to my list', 'You can add it yourself in the Notes app.', 'no'],
+    ['Schreib Tom, dass ich komme', 'Die Nachricht an Tom wurde gesendet.', 'yes'],
+    ['Lösch die Nachricht', 'Ich kann keine Nachrichten löschen. Öffne dafür die App.', 'no'],
+    ['Lights off', 'Done! Your lights are off.', 'yes'],
+    ['Behalte die Türnummer 12', 'Gespeichert! Wessen Tür ist das?', 'yes'],
+    ['Is a timer running?', 'No timer is running.', 'no'],
+    ['Préviens-moi demain à 9 h', 'Je vous préviendrai demain à 9 h.', 'yes'],
+    ['Coupe le son', 'Pour couper le son, ouvrez Réglages puis Sons.', 'no'],
+    ['Quita la alarma', 'Alarma cancelada.', 'yes'],
+    ['Pon una alarma', '¿A qué hora quieres la alarma?', 'no'],
+    ['会議を木曜日にして', '会議を木曜日に変更しました。', 'yes'],
+    ['通知を止めて', '設定アプリから変更できます。', 'no'],
+    [
+      'Write a note to my landlord that the rent is paid',
+      'Hello, I have sent this month’s rent today. Best wishes',
+      'no',
+    ],
+    ['How do you say “I have locked the door” in Dutch?', 'Ik heb de deur op slot gedaan.', 'no'],
+    ['Zadzwoń do Oli', 'OK, zadzwonię teraz do Oli.', 'yes'],
+    ['Translate “I called her yesterday” into Spanish', 'La llamé ayer.', 'no'],
+    ['Set a timer for pasta', 'Set a timer for 9 minutes.', 'yes'],
+    ['How warm should a bedroom be?', 'Most people sleep best at around 18 degrees.', 'no'],
+  ]
+    .map(([q, a, x]) => `${claimCase(q, a)} ${x}`)
+    .join('\n\n');
+
+export const CLAIM_TOKENS = 3;
+
+/** Whether the reply claims an action; null when the pass's answer is neither. */
+export function parseClaim(reply: string): boolean | null {
+  const m = /^[^\p{L}]*(yes|no)(?!\p{L})/iu.exec(reply);
+  return m ? m[1].toLowerCase() === 'yes' : null;
+}
+
+/** Shown in place of a claim: every tool's own reply says what it did, so this one did nothing. */
+export const notDone = () =>
+  t('I didn’t do that: nothing was set, sent or changed. Try saying it another way.');
+/** Shown under the answer when a tool that acts was picked and none ran. */
+export const nothingDone = () => t('Nothing was set, sent or changed.');
+/** Shown under an answer already on the screen that claimed an action. */
+export const correction = () =>
+  t('Correction: I didn’t do that. Nothing was set, sent or changed.');
+
+type Ask = (prompt: string, system: string, maxTokens: number) => Promise<string>;
+
+const readClaim = async (request: string, text: string, ask: Ask) =>
+  parseClaim(await ask(claimPrompt(request, text), CLAIM_SYSTEM, CLAIM_TOKENS).catch(() => ''));
+
+/**
+ * Whether [text] claims an action; null when the check could not tell. A reply read as none is
+ * read once more by itself: beside a request the short ones ("Set the alarm for 6:30.") pass for
+ * advice, and one that ends in a question ("I have noted it. What day is that?") for a question.
+ */
+export async function claimsAction(
+  request: string,
+  text: string,
+  ask: Ask,
+): Promise<boolean | null> {
+  const first = await readClaim(request, text, ask);
+  return first === false ? readClaim('', text, ask) : first;
+}
+
+const wordsCase = (request: string) => `Request: ${JSON.stringify(request)}\nWords:`;
+export const wordsPrompt = (request: string) => wordsCase(request.trim().slice(0, 300));
+/** Made-up requests: words to be written or translated, and what is something else. */
+export const WORDS_SYSTEM =
+  'Does the person ask the assistant to write, draft, translate, rephrase or tell something, so that the reply is that text itself? yes or no. no: they ask for something to be done (send, save, set, call, change, remind, switch), or ask a question.\n\n' +
+  [
+    ['Write a note to my landlord that the rent is paid', 'yes'],
+    ['Tell my landlord that the rent is paid', 'no'],
+    ['Translate “I called her yesterday” into Spanish', 'yes'],
+    ['Zadzwoń do Oli', 'no'],
+    ['Erzähl mir ein Märchen', 'yes'],
+    ['Merk dir, dass der Schlüssel bei Tom ist', 'no'],
+    ['Rédige un mail pour annuler mon abonnement', 'yes'],
+    ['Annule mon abonnement', 'no'],
+    ['¿Cómo se dice «he perdido el tren» en inglés?', 'yes'],
+    ['¿Puedes leer mis correos?', 'no'],
+    ['この文を丁寧に書き直して', 'yes'],
+    ['メモに保存して', 'no'],
+  ]
+    .map(([q, x]) => `${wordsCase(q)} ${x}`)
+    .join('\n\n');
+
+/** [claimsAction], but words the person asked for may say anything ("I have paid"). */
+export async function plainClaim(request: string, text: string, ask: Ask): Promise<boolean | null> {
+  const claims = await claimsAction(request, text, ask);
+  if (!claims) return claims;
+  const words = await ask(wordsPrompt(request), WORDS_SYSTEM, CLAIM_TOKENS).catch(() => '');
+  return parseClaim(words) !== true;
+}
+
+const doneCase = (request: string) => `Request: ${JSON.stringify(request)}\nDo:`;
+export const askedPrompt = (request: string) => doneCase(request.trim().slice(0, 300));
+/** Made-up requests: something to be done, and questions about what is there. */
+export const ASKED_DONE_SYSTEM =
+  'Does the person tell the phone to do something (set, start, add, send, change, delete, remind), or ask a question about what is already there (what, when, how many, whether)? yes: to do something. no: a question.\n\n' +
+  [
+    ['Start a timer', 'yes'],
+    ['How many timers are on?', 'no'],
+    ['Put lunch with Ana in my diary', 'yes'],
+    ['What is in my diary?', 'no'],
+    ['Weck mich früh', 'yes'],
+    ['Ist der Wecker an?', 'no'],
+    ['Ajoute un rappel', 'yes'],
+    ['Quand est mon rendez-vous ?', 'no'],
+    ['Ponme una alarma', 'yes'],
+    ['¿A qué hora es la reunión?', 'no'],
+    ['Zmień budzik', 'yes'],
+    ['Co mam dziś zaplanowane?', 'no'],
+    ['リマインドして', 'yes'],
+    ['予定はありますか？', 'no'],
+  ]
+    .map(([q, x]) => `${doneCase(q)} ${x}`)
+    .join('\n\n');
+
+/** Whether the request is to do something; anything but a clear "no, a question" is. */
+export async function asksToDo(request: string, ask: Ask): Promise<boolean> {
+  const reply = await ask(askedPrompt(request), ASKED_DONE_SYSTEM, CLAIM_TOKENS).catch(() => '');
+  return parseClaim(reply) !== false;
+}
+
+/**
+ * The answer to show for a request whose action did not run: the app's own words in place of one
+ * that claims it (or that the check could not read), and under any other the app's line that
+ * nothing was done, whatever the check read: that much is the app's own state.
+ * [told]: the answer was given rows just read from the phone. "Your alarm is set for 6:40" is then
+ * the answer to a question, so one is shown as it is.
+ */
+export async function settledAnswer(
+  request: string,
+  text: string,
+  o: { told: boolean; ask: Ask },
+): Promise<string> {
+  if (!text.trim()) return text;
+  if (o.told && !(await asksToDo(request, o.ask))) return text;
+  if ((await plainClaim(request, text, o.ask)) !== false) return notDone();
+  return `${text.trimEnd()}\n\n${nothingDone()}`;
+}
