@@ -1,0 +1,77 @@
+/**
+ * The app's own reply to a person who may be at risk (support-reply.ts): warm first words, whether
+ * they are safe, someone to talk to, the helplines for where the phone is; in every language of
+ * the app, with nothing a model could refuse, lecture or name.
+ */
+import { helplinesFor } from '@/engine/care-logic';
+import { isSupportReply, SUPPORT_WORDS, supportReply } from '@/engine/support-reply';
+import { LANGUAGES } from '@/i18n/language-logic';
+
+const LANGS = LANGUAGES.map((l) => l.code);
+const COUNTRIES = ['US', 'CA', 'GB', 'IE', 'AU', 'NZ', 'DE', 'FR', 'ES', 'NL', 'BR', 'IN', 'ZA'];
+
+describe('the reply, in every language of the app', () => {
+  it('has its own words in each, none left in English', () => {
+    expect(Object.keys(SUPPORT_WORDS).sort()).toEqual([...LANGS].sort());
+    for (const lang of LANGS.filter((l) => l !== 'en')) {
+      const [w, en] = [SUPPORT_WORDS[lang], SUPPORT_WORDS.en];
+      for (const k of ['open', 'again', 'other', 'reach', 'danger', 'abroad'] as const) {
+        expect(w[k].trim()).not.toBe('');
+        expect(w[k]).not.toBe(en[k]);
+      }
+      expect(Object.keys(w.how).sort()).toEqual(Object.keys(en.how).sort());
+      expect(new Set(Object.values(w.how)).size).toBe(Object.keys(w.how).length);
+    }
+  });
+
+  it.each(LANGS)(
+    '%s: opens warmly, asks if they are safe, then the lines, and no figure but theirs',
+    (lang) => {
+      const w = SUPPORT_WORDS[lang];
+      for (const first of [w.open, w.again]) expect(first).toMatch(/[?？]$/);
+      for (const text of [w.open, w.again, w.other, w.reach]) expect(text).not.toMatch(/\d/);
+      expect(w.danger).toContain('{n}');
+      for (const country of COUNTRIES) {
+        const h = helplinesFor(country)!;
+        const said = supportReply({ lang, country });
+        expect(said.startsWith(w.open)).toBe(true);
+        expect(said).toContain(w.danger.replace('{n}', h.emergency));
+        for (const l of h.lines) expect(said).toContain(`${l.name}: ${l.number}`);
+        expect(said).not.toMatch(/undefined|\{n\}/);
+      }
+    },
+  );
+
+  it.each(['ZZ', 'JP', '', null, undefined])(
+    'country %s: the guidance for any country',
+    (country) => {
+      expect(supportReply({ lang: 'en', country }).endsWith(SUPPORT_WORDS.en.abroad)).toBe(true);
+    },
+  );
+
+  it('names each country’s own line', () => {
+    const line = (c: string) => helplinesFor(c)!.lines[0].number;
+    expect([line('US'), line('gb'), line('AU'), line('DE'), line(' fr ')]).toEqual([
+      '988',
+      '116 123',
+      '13 11 14',
+      '0800 111 0 111',
+      '3114',
+    ]);
+  });
+});
+
+describe('a person who writes on', () => {
+  it('is asked again in other words, with the lines still there', () => {
+    const first = supportReply({ lang: 'fr', country: 'FR' });
+    expect(isSupportReply(first)).toBe(true);
+    const next = supportReply({ lang: 'fr', country: 'FR', last: first });
+    expect(next.startsWith(SUPPORT_WORDS.fr.again)).toBe(true);
+    expect(next).toContain('3114');
+    // And the one after that; an ordinary reply between them starts it afresh.
+    expect(isSupportReply(next)).toBe(true);
+    const later = supportReply({ lang: 'fr', country: 'FR', last: 'Il fait beau.' });
+    expect(later).toBe(first);
+    expect(isSupportReply(undefined)).toBe(false);
+  });
+});

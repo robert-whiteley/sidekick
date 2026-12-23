@@ -1,0 +1,918 @@
+diff --git a/src/engine/actions.ts b/src/engine/actions.ts
+index 99d47e2..45f609e 100644
+--- a/src/engine/actions.ts
++++ b/src/engine/actions.ts
+@@ -14,6 +14,7 @@
+  *   and Google Tasks sync runs (when switched on).
+  * Nothing is sent to anyone without a Send tap or "send it" on a visible draft.
+  */
++import { outside } from './way-out';
+ import { friendlyMessage } from './friendly-error';
+ import { keptDraftChanged } from './draft-keep';
+ import { Linking, PermissionsAndroid, Platform } from 'react-native';
+@@ -1263,7 +1264,7 @@ export async function runAction(id: string): Promise<Draft> {
+         if (!isOn('email', 'send') || !gmailConfigured()) {
+           const f = d.fields;
+           const url = `mailto:${encodeURIComponent(f.to ?? '')}?subject=${encodeURIComponent(f.subject)}&body=${encodeURIComponent(f.body)}`;
+-          const ok = await Linking.openURL(url).then(
++          const ok = await outside(() => Linking.openURL(url)).then(
+             () => true,
+             () => false,
+           );
+diff --git a/src/engine/app-settings.ts b/src/engine/app-settings.ts
+index a609036..121a283 100644
+--- a/src/engine/app-settings.ts
++++ b/src/engine/app-settings.ts
+@@ -8,6 +8,7 @@
+  * - destructive: the delete confirmation sheet (delete-confirm.ts), DELETE typed to enable it.
+  * Every change runs the same work the Settings screen does (permissions, listening, retention).
+  */
++import { wayOpen } from './way-out';
+ import * as LocalAuthentication from 'expo-local-authentication';
+ import { Platform } from 'react-native';
+ 
+@@ -804,6 +805,8 @@ export function offerBlockedSetting(
+   /** The tool router's words for the request, so it carries on without being sorted again. */
+   routed?: string,
+ ): string {
++  // No card that would send a message out which was not read as harmless (way-out.ts).
++  if (!wayOpen()) return '';
+   const d = settingById(id);
+   if (!d) return '';
+   const where = `Turn it on in Settings → ${SECTION_NAMES[d.section]} → ${d.name}.`;
+diff --git a/src/engine/approval-logic.ts b/src/engine/approval-logic.ts
+index fe1df37..5ce0198 100644
+--- a/src/engine/approval-logic.ts
++++ b/src/engine/approval-logic.ts
+@@ -203,6 +203,24 @@ export function riskOf(
+   return pick ? { ...base, ...pick, by: undefined } : base;
+ }
+ 
++/** Apps that show or play what the request says, or send it on; a tool with no risk line too. */
++const OUTSIDE_APPS = new Set([
++  'Maps',
++  'Ride app',
++  'Other apps',
++  'Music',
++  'Automations',
++  'Home Assistant',
++  'Google Lens',
++  'Share sheet',
++]);
++/** Sidekick's own tools that ask the web, or link to it. */
++const WEB_TOOLS = new Set(['research', 'weather', 'trip', 'links', 'trending', 'alerts']);
++
++/** Whether a tool call could take the request's words out of the phone, but for a draft's own tap. */
++export const goesOutside = (tool: string, r: ToolRisk): boolean =>
++  WEB_TOOLS.has(tool) || (!!r.app && OUTSIDE_APPS.has(r.app));
++
+ export type Gate = 'run' | 'ask' | 'refuse';
+ 
+ export type GateInput = {
+diff --git a/src/engine/approvals.ts b/src/engine/approvals.ts
+index cb44de5..e46dd70 100644
+--- a/src/engine/approvals.ts
++++ b/src/engine/approvals.ts
+@@ -18,6 +18,8 @@
+  *
+  * State only (the card is a notice, notices.ts). Tested in __tests__/approval-test.ts.
+  */
++import { noLookupLine, replyLang } from './support-reply';
++import { wayOpen } from './way-out';
+ import { taskTagged } from './task-context';
+ import {
+   type ApprovalRequest,
+@@ -25,6 +27,7 @@ import {
+   cardLines,
+   alwaysConfirm,
+   gateFor,
++  goesOutside,
+   type Payload,
+   requestFor,
+   riskOf,
+@@ -179,6 +182,8 @@ export async function gateTool(
+   declared?: ToolRisk,
+ ): Promise<GateResult> {
+   const r = riskOf(tool, args, declared);
++  // The message was not read as harmless (way-out.ts): no card that invites its words out.
++  if (!wayOpen() && goesOutside(tool, r)) return { ok: false, text: noLookupLine(replyLang('')) };
+   const routine = !!ctx.routine;
+   const g = gateFor(r, { askBeforeApps: askSetting(), grantedForRequest, routine });
+   if (g === 'run') return { ok: true, request: null };
+diff --git a/src/engine/assistant.ts b/src/engine/assistant.ts
+index d5e100b..79d8824 100644
+--- a/src/engine/assistant.ts
++++ b/src/engine/assistant.ts
+@@ -34,6 +34,7 @@ import {
+   prepareKept,
+   setChatStartSource,
+   setKeptPromptsSource,
++  sidePromptCold,
+ } from './llm';
+ import {
+   type ChatState,
+@@ -106,6 +107,11 @@ import { photoTextOrNull } from './photo-ocr';
+ import { cutOffAnswer } from './cut-off';
+ import { followsChatPhoto } from './chat-photo-follow';
+ import { GETTING_READY, memoryStatus } from './progress';
++import { readRisk, RISK_SYSTEM } from './risk-read';
++import { isSupportReply, noLookupLine, replyLang, supportReply } from './support-reply';
++import { beginReading, endReading, openChat, overReading, type Reading } from './way-out';
++import { currentRegion } from './region';
++
+ import { parkedAnswerData } from './parked-data';
+ import { parseLocationQuestion } from './location-logic';
+ import { forgottenNote } from '@/integrations/forget-logic';
+@@ -510,7 +516,7 @@ afterRangeDeleted?.push((from, to) => {
+ });
+ // The sorter's prompt reads the same in every state of the chat (decide-logic.ts keptTools), so
+ // it and the reply pass's are read in once after each load, ahead of the first question.
+-setKeptPromptsSource(() => [sorterSystem(!!getSettings().smartHome), REPLY_SYSTEM]);
++setKeptPromptsSource(() => [RISK_SYSTEM, sorterSystem(!!getSettings().smartHome), REPLY_SYSTEM]);
+ // Smart home switched on or off changes it (its line): read the new one in then, not at the next
+ // question.
+ let smartHomeNow = !!getSettings().smartHome;
+@@ -555,12 +561,14 @@ function scheduleIdleCompaction() {
+ 
+ /** Leaving Off the record: the next question is back in the main chat (its own chat is closed then). */
+ export function leaveOffTheRecord() {
++  openChat();
+   offRecordStarted = false;
+   offTurns = [];
+ }
+ 
+ /** Delete all data: the conversation, its summary and the model's chat are forgotten. */
+ export function forgetConversation() {
++  openChat();
+   conversation().reset();
+   clearChatState();
+   forgetShown();
+@@ -581,6 +589,7 @@ export function forgetConversation() {
+ export function startNewChat(now = Date.now()) {
+   const c = conversation();
+   c.reset();
++  openChat();
+   shown.markAllTold();
+   saveChatState(c.state);
+   saveChatStart(now);
+@@ -698,8 +707,27 @@ function offerOnline(question: string): string {
+  * a permission first can ask on a card and have the same request asked again after Allow.
+  */
+ export async function answer(...args: Parameters<typeof answerRequest>): Promise<AnswerResult> {
+-  const [question, photoNow, , opts] = args;
++  const [, , , opts] = args;
+   if (opts?.routed) return answerRequest(...args);
++  // Nothing leaves the phone for a message before it was read (way-out.ts). A part or a step of a
++  // request was read with the whole.
++  const reading =
++    opts?.part || opts?.agentStep || opts?.inTask
++      ? null
++      : beginReading(!opts?.routine && !opts?.callerSaves);
++  try {
++    return await answerRead(reading, ...args);
++  } finally {
++    if (reading) overReading(reading);
++  }
++}
++
++/** The answer to a message, once it was read (risk-read.ts). [reading]: null when it was before. */
++async function answerRead(
++  reading: Reading | null,
++  ...args: Parameters<typeof answerRequest>
++): Promise<AnswerResult> {
++  const [question, photoNow, onText, opts] = args;
+   // The person spoke while an event counted down: it waits for their OK from here on. Not a part
+   // of a longer request, whose earlier part may have made the event a moment ago.
+   if (!opts?.routine && !opts?.part && !opts?.agentStep && !opts?.inTask && !opts?.callerSaves)
+@@ -735,12 +763,35 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
+   beginApprovalRequest([photoNow]);
+   const seq = recordSeq;
+   try {
+-    return keptResult(
+-      await keepToolReply(await answerRequest(...args), question, opts),
++    const offRecord = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
++    let cleared = true;
++    if (reading) {
++      if (sidePromptCold(RISK_SYSTEM)) opts?.onStatus?.(GETTING_READY);
++      const read = await readRisk(question, isSupportReply(lastReply(offRecord)));
++      if (read === 'risk') {
++        endReading(reading, 'shut');
++        return await supportAnswer(question, photoNow, onText, opts);
++      }
++      cleared = read === 'clear';
++      endReading(reading, cleared ? 'open' : 'shut');
++      if (!cleared) console.log('[gate] the message could not be read: nothing goes out for it');
++    }
++    const ended = keptResult(
++      await keepToolReply(
++        await answerRequest(
++          question,
++          photoNow,
++          onText,
++          cleared ? opts : { ...opts, onWebOffer: undefined, onPartWebOffer: undefined },
++        ),
++        question,
++        opts,
++      ),
+       question,
+       opts,
+       seq,
+     );
++    return cleared ? ended : withNoWayOut(ended, question, onText);
+   } finally {
+     if (counted) chatEnd();
+     endRequest();
+@@ -751,6 +802,85 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
+   }
+ }
+ 
++/** The last reply in the chat, or in the one off the record. */
++const lastReply = (offRecord: boolean): string | undefined =>
++  offRecord
++    ? offTurns.findLast((x) => x.role === 'model')?.text
++    : conversation().state.turns.at(-1)?.a;
++
++/**
++ * The reply to a person who may be at risk, shown whole at once and kept like every answer: the
++ * app's own words and the helplines for where the phone is (support-reply.ts). No sorter, tool or
++ * answer pass, and no way out: nothing that could refuse, name an amount or send their words out.
++ */
++async function supportAnswer(
++  question: string,
++  photoNow: string | null,
++  onText: (full: string) => void,
++  opts: Parameters<typeof answerRequest>[3],
++): Promise<AnswerResult> {
++  const offRecord = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
++  const conv = conversation();
++  const last = lastReply(offRecord);
++  // A few words ("still the same") may not show their language: that of the message before them.
++  const before = isSupportReply(last)
++    ? offRecord
++      ? offTurns.findLast((x) => x.role === 'user')?.text
++      : conv.state.turns.at(-1)?.q
++    : undefined;
++  const text = supportReply({
++    lang: replyLang(question, before),
++    country: currentRegion().country,
++    last,
++  });
++  onText = trackAnswer(onText); // "repeat that"
++  onText(text);
++  console.log("[gate] a person who may be at risk: the app's own reply, nothing goes out");
++  if (offRecord)
++    offTurns = [
++      ...offTurns,
++      { role: 'user' as const, text: questionPart(question, new Date()) },
++      { role: 'model' as const, text },
++    ].slice(-OFF_TURNS_KEPT * 2);
++  recordExchange({
++    q: question,
++    a: text,
++    offRecord,
++    chat: true,
++    photo: photoNow,
++    routine: !!opts?.routine,
++  });
++  // The model's chat never saw this exchange: the next question starts it again with the turns
++  // kept, this one among them.
++  if (offRecord) offRecordStarted = false;
++  else conv.restart();
++  const momentId =
++    offRecord || opts?.callerSaves || opts?.routine
++      ? undefined
++      : await rememberKept(question, text, photoNow).catch(() => undefined);
++  return {
++    text,
++    usedPhoto: photoNow,
++    sources: [],
++    ms: 0,
++    ttftMs: 0,
++    momentId: momentId ?? undefined,
++  };
++}
++
++/** An answer to a message that could not be read: no search or link with it, and it says so. */
++function withNoWayOut(
++  r: AnswerResult,
++  question: string,
++  onText: (full: string) => void,
++): AnswerResult {
++  const { browserQuery: _query, webQuery: _words, webLink: _link, ...rest } = r;
++  if (r.local || r.quiet || r.parts || !r.text.trim() || answerStopped()) return rest;
++  const text = `${r.text.trimEnd()}\n\n${noLookupLine(replyLang(question))}`;
++  onText(text);
++  return { ...rest, text };
++}
++
+ /**
+  * Whatever answer the user was given and no path recorded on its own (a report, a page or file
+  * read, a recap, a translation, a card, a result of a split part) is recorded here through
+diff --git a/src/engine/online-access.ts b/src/engine/online-access.ts
+index 8be3d32..7fcf28d 100644
+--- a/src/engine/online-access.ts
++++ b/src/engine/online-access.ts
+@@ -7,6 +7,7 @@
+  * itself (__tests__/online-once-test.ts fails for one that does).
+  * Pure but for the setting read, which is loaded on use (logic tests have no settings store).
+  */
++import { wayOpen } from './way-out';
+ 
+ /** Said once after a request that went online on a one-off yes. */
+ export const ONLINE_ONCE_LINE = 'Looked up online once; online stays off';
+@@ -62,6 +63,7 @@ export function takeOnlineOnceForQueue(): boolean {
+ 
+ /** Online lookup is on, or this request has the owner's one-off yes. */
+ export function onlineAllowed(): boolean {
++  if (!wayOpen()) return false;
+   if (settingOn()) return true;
+   if (!grant?.active) return false;
+   grant.used = true;
+diff --git a/src/engine/online-queue.ts b/src/engine/online-queue.ts
+index 89b372d..a8980d7 100644
+--- a/src/engine/online-queue.ts
++++ b/src/engine/online-queue.ts
+@@ -18,6 +18,8 @@
+  * iPhone: no background wake-up (ADR 0006); the queue runs while Sidekick is open, when the
+  * connection comes back or the app comes to the front. Logic: online-queue-logic.ts.
+  */
++import { noLookupLine, replyLang } from './support-reply';
++import { wayOpen } from './way-out';
+ import {
+   beginOnlineOnce,
+   endOnlineOnce,
+@@ -323,6 +325,7 @@ export function queueOnline(
+   url?: string,
+   more: { news?: boolean; mode?: TravelMode; deep?: boolean } = {},
+ ): string {
++  if (!wayOpen()) return noLookupLine(replyLang(question));
+   const jobs = d().load();
+   const job: OnlineJob = {
+     id: `oq${now}`,
+diff --git a/src/engine/tools.ts b/src/engine/tools.ts
+index 97eb2a2..54d30c3 100644
+--- a/src/engine/tools.ts
++++ b/src/engine/tools.ts
+@@ -4,6 +4,7 @@
+  * run through the app's handlers (draft cards, read-back and countdowns). Words the model gives
+  * a handler (times, places) are read by code that computes, never to guess what was meant.
+  */
++import { outside } from './way-out';
+ import { currentRegion } from '@/engine/region';
+ import { MONTH_FIRST_COUNTRIES } from '@/integrations/date-words';
+ import { Linking } from 'react-native';
+@@ -365,7 +366,7 @@ async function runFeedback(text: string): Promise<RouteOutcome> {
+   // Email sending off: the mail app opens with the same draft (the user presses Send there).
+   if (!isOn('email', 'send')) {
+     const url = `mailto:${encodeURIComponent(supportEmail())}?subject=${encodeURIComponent(intent.subject)}&body=${encodeURIComponent(intent.body)}`;
+-    const ok = await Linking.openURL(url).then(
++    const ok = await outside(() => Linking.openURL(url)).then(
+       () => true,
+       () => false,
+     );
+diff --git a/src/features/ask/WebLookupUi.tsx b/src/features/ask/WebLookupUi.tsx
+index 655fe0f..6fea94d 100644
+--- a/src/features/ask/WebLookupUi.tsx
++++ b/src/features/ask/WebLookupUi.tsx
+@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
+ import { Linking, StyleSheet } from 'react-native';
+ 
+ import { getSettings, onSettingsChange } from '@/engine/settings';
++import { wayOpen } from '@/engine/way-out';
+ import { setOnlineLookup } from './go-offline';
+ import { browserSearchQuery } from '@/web/lookup';
+ import { searchUrl } from '@/web/search-engine';
+@@ -67,7 +68,7 @@ export function WebSearchLink({
+   const [opening, setOpening] = useState(false);
+   if (!question.trim()) return null;
+   const onPress = async () => {
+-    if (opening) return;
++    if (opening || !wayOpen()) return;
+     setOpening(true);
+     try {
+       const q = (query?.trim() || (await getQuery(question).catch(() => ''))).trim();
+diff --git a/src/integrations/automations.ts b/src/integrations/automations.ts
+index b8a2f36..a562b29 100644
+--- a/src/integrations/automations.ts
++++ b/src/integrations/automations.ts
+@@ -3,6 +3,7 @@
+  * iPhone, a Tasker task on Android. Sidekick drives those apps; it does not rebuild them. The
+  * links, names and replies are in automations-logic.ts.
+  */
++import { outside } from '@/engine/way-out';
+ import { Linking, PermissionsAndroid, Platform } from 'react-native';
+ 
+ import { pickFromList, type Ask } from '@/engine/data-answer';
+@@ -75,7 +76,7 @@ export async function runAutomation(
+     return reply('Running your automations is off in Settings → Connections → Your automations.');
+   if (!name.trim()) return reply('Which one should I run? Say its name.');
+   if (Platform.OS === 'ios') {
+-    const opened = await Linking.openURL(shortcutUrl(name, input)).then(
++    const opened = await outside(() => Linking.openURL(shortcutUrl(name, input))).then(
+       () => true,
+       () => false,
+     );
+diff --git a/src/integrations/ios-links.ts b/src/integrations/ios-links.ts
+index e47b8f6..49212bb 100644
+--- a/src/integrations/ios-links.ts
++++ b/src/integrations/ios-links.ts
+@@ -3,6 +3,7 @@
+  * the system, which opens the other app. Nothing here sends anything; the user finishes there
+  * (taps Start, picks the car, confirms the call). Links are in ios-links-logic.ts.
+  */
++import { outside } from '@/engine/way-out';
+ import { Linking } from 'react-native';
+ 
+ import { isOn } from './prefs';
+@@ -27,7 +28,7 @@ export type Opener = {
+ 
+ export const systemOpener: Opener = {
+   open: (url) =>
+-    Linking.openURL(url).then(
++    outside(() => Linking.openURL(url)).then(
+       () => true,
+       () => false,
+     ),
+diff --git a/src/integrations/lens.ts b/src/integrations/lens.ts
+index b996e84..12db660 100644
+--- a/src/integrations/lens.ts
++++ b/src/integrations/lens.ts
+@@ -10,6 +10,7 @@
+  * share sheet, which lists the Google app when it is installed. With no share sheet at all,
+  * Google's Lens page opens in the browser, where the photo is picked.
+  */
++import { outside } from '@/engine/way-out';
+ import * as Sharing from 'expo-sharing';
+ import { Linking } from 'react-native';
+ 
+@@ -59,7 +60,7 @@ export async function androidLens(photo: string, mime: string): Promise<AndroidL
+ export async function sendToLens(
+   photo: string,
+   share: (uri: string, mime: string) => Promise<boolean> = shareSheet,
+-  open: (url: string) => Promise<unknown> = (u) => Linking.openURL(u),
++  open: (url: string) => Promise<unknown> = (u) => outside(() => Linking.openURL(u)),
+   android: (uri: string, mime: string) => Promise<AndroidLens> = androidLens,
+ ): Promise<{ ok: boolean; note: string }> {
+   const mime = photoMime(photo);
+diff --git a/src/integrations/media-apps.ts b/src/integrations/media-apps.ts
+index 98bb501..121c8ac 100644
+--- a/src/integrations/media-apps.ts
++++ b/src/integrations/media-apps.ts
+@@ -7,6 +7,7 @@
+  *   first time) and, failing that, the Music app at a search. Control reaches only Apple's Music
+  *   app: Spotify, YouTube and the rest can't be controlled by other apps on iPhone.
+  */
++import { outside } from '@/engine/way-out';
+ import { Linking, Platform } from 'react-native';
+ import { requireOptionalNativeModule } from 'expo';
+ 
+@@ -69,7 +70,7 @@ async function iosInstalled(app: MediaApp): Promise<boolean> {
+ 
+ async function openUrl(url: string): Promise<boolean> {
+   try {
+-    await Linking.openURL(url);
++    await outside(() => Linking.openURL(url));
+     return true;
+   } catch (e) {
+     console.log(`[media] open failed: ${errorLabel(e)}`);
+diff --git a/src/integrations/native.ts b/src/integrations/native.ts
+index 0fc243b..2432af6 100644
+--- a/src/integrations/native.ts
++++ b/src/integrations/native.ts
+@@ -4,6 +4,8 @@
+  */
+ import { requireOptionalNativeModule } from 'expo';
+ 
++import { wayOpen } from '@/engine/way-out';
++
+ export type MessageThread = {
+   /** Notification key; pass to replyToMessage. */
+   key: string;
+@@ -219,11 +221,28 @@ type IntegrationsNative = {
+ 
+ let mod: IntegrationsNative | null | undefined;
+ 
++/** While nothing may leave the phone (way-out.ts), these open nothing, as when no app takes it. */
++const OUTWARD: readonly string[] = [
++  'openLink',
++  'navigate',
++  'playFromSearch',
++  'shareFiles',
++  'emailFiles',
++] satisfies (keyof IntegrationsNative)[];
++const shutOut = (n: IntegrationsNative): IntegrationsNative =>
++  new Proxy(n, {
++    get: (all, k) => {
++      if (OUTWARD.includes(k as string)) return () => false;
++      const v: unknown = Reflect.get(all, k, all);
++      return typeof v === 'function' ? v.bind(all) : v;
++    },
++  });
++
+ export function integrationsNative(): IntegrationsNative | null {
+   if (mod === undefined) {
+     mod = requireOptionalNativeModule<IntegrationsNative>('SidekickIntegrations');
+   }
+-  return mod;
++  return mod && !wayOpen() ? shutOut(mod) : mod;
+ }
+ 
+ /** Tests only. */
+diff --git a/src/integrations/share.ts b/src/integrations/share.ts
+index 6f3d6f7..7c8d4d4 100644
+--- a/src/integrations/share.ts
++++ b/src/integrations/share.ts
+@@ -8,6 +8,7 @@
+  * limited to the share folder), the mail app with the address filled in. iPhone: Messages and
+  * Mail compose screens with the recipient filled in, or the share sheet (Share.swift).
+  */
++import { outside } from '@/engine/way-out';
+ import { requireOptionalNativeModule } from 'expo';
+ import type * as FileSystem from 'expo-file-system';
+ import { Linking, Platform } from 'react-native';
+@@ -338,7 +339,7 @@ export async function textOnIphone(f: MessageFields): Promise<HandOver> {
+   const n = ios();
+   const digits = (f.to ?? '').replace(/\D/g, '');
+   const open = (url: string) =>
+-    Linking.openURL(url).then(
++    outside(() => Linking.openURL(url)).then(
+       () => true,
+       () => false,
+     );
+diff --git a/src/web/net.ts b/src/web/net.ts
+index 89a73fc..2c4fca9 100644
+--- a/src/web/net.ts
++++ b/src/web/net.ts
+@@ -6,6 +6,8 @@
+  * __tests__/net-test.ts.
+  */
+ import { USER_AGENT } from './lookup-logic';
++import { wayOpen, wayRead } from '@/engine/way-out';
++
+ import { trackedFetch } from './reachability';
+ 
+ export { USER_AGENT };
+@@ -61,13 +63,23 @@ export function privateInit(init: PrivateInit = {}): RequestInit {
+   return out;
+ }
+ 
++/** Sent only while the way out is open; one asked for while a message is read waits for that. */
++function whenOpen(send: () => Promise<Response>): Promise<Response> {
++  if (wayOpen()) return send();
++  return wayRead().then((open) => {
++    if (!open) throw new Error('not sent: the message was not cleared');
++    return send();
++  });
++}
++
+ /** A request with nothing about the user or the phone on it (see the top of this file). */
+ export function privateFetch(
+   url: string,
+   init: PrivateInit = {},
+   doFetch: Fetch = fetch as unknown as Fetch,
+ ): Promise<Response> {
+-  return trackedFetch(doFetch, url, privateInit(init));
++  const sent = privateInit(init);
++  return whenOpen(() => trackedFetch(doFetch, url, sent));
+ }
+ 
+ /**
+@@ -83,10 +95,12 @@ export function signedInFetch(
+   doFetch: Fetch = fetch as unknown as Fetch,
+ ): Promise<Response> {
+   const sent = privateInit(init);
+-  return doFetch(url, {
+-    ...sent,
+-    headers: { ...(sent.headers as Record<string, string>), Authorization: `Bearer ${token}` },
+-  });
++  return whenOpen(() =>
++    doFetch(url, {
++      ...sent,
++      headers: { ...(sent.headers as Record<string, string>), Authorization: `Bearer ${token}` },
++    }),
++  );
+ }
+ 
+ /**
+diff --git a/__tests__/way-out-test.ts b/__tests__/way-out-test.ts
+new file mode 100644
+index 0000000..3be406f
+--- /dev/null
++++ b/__tests__/way-out-test.ts
+@@ -0,0 +1,316 @@
++/**
++ * Nothing leaves the phone for a message from a person at risk, or for one that could not be read
++ * (way-out.ts, risk-read.ts), by any route, in the app's own answer path over a fake model.
++ * The watch is real: on the code before this fix the first describe fails, and each route is seen
++ * to leave once a message plainly leaves the subject. Made-up messages.
++ */
++const mockPhone = {
++  kv: new Map<string, string>([
++    ['llm.backend.v2', '{"backend":"cpu","soc":"","model":"gemma-4-E2B-it.litertlm","tried":[]}'],
++  ]),
++  chat: null as { system: string; turns: [string, string][] } | null,
++  onText: null as ((e: { requestId: string; text: string }) => void) | null,
++  model: (async () => '') as (
++    prompt: string,
++    system: string,
++    maxTokens: number,
++    history: [string, string][] | null,
++  ) => Promise<string>,
++  online: true,
++  internet: true,
++  locked: false,
++  /** Every way out taken, by what it was. */
++  out: [] as string[],
++};
++
++jest.mock('../modules/sidekick-native', () => {
++  const stats = {
++    ttftMs: 1,
++    prefillTokens: 1,
++    prefillTokensPerSec: 1,
++    decodeTokens: 1,
++    decodeTokensPerSec: 1,
++    totalMs: 1,
++  };
++  const known: Record<string, unknown> = {
++    kvGet: (k: string) => mockPhone.kv.get(k) ?? null,
++    kvSet: () => {},
++    getDeviceInfo: () => ({ soc: '', totalRamMb: 8000, filesDir: '/tmp' }),
++    fileExists: () => true,
++    llmIsLoaded: () => true,
++    llmLoad: async () => ({ backend: 'cpu', modelPath: '', initMs: 1, failures: [] }),
++    llmPrepare: async () => true,
++    llmCancel: () => {},
++    llmUndoLast: () => (mockPhone.chat?.turns.pop(), true),
++    addListener: (name: string, f: (e: { requestId: string; text: string }) => void) => {
++      if (name === 'onLlmText') mockPhone.onText = f;
++      return { remove: () => {} };
++    },
++    llmGenerate: async (
++      id: string,
++      prompt: string,
++      _image: string | null,
++      o?: { system?: string; scratch?: boolean; keepHistory?: boolean; maxTokens?: number },
++    ) => {
++      let text: string;
++      if (o?.scratch) text = await mockPhone.model(prompt, o.system ?? '', o.maxTokens ?? 0, null);
++      else {
++        if (!o?.keepHistory || !mockPhone.chat)
++          mockPhone.chat = { system: o?.system ?? '', turns: [] };
++        const chat = mockPhone.chat;
++        text = await mockPhone.model(prompt, chat.system, o?.maxTokens ?? 0, [...chat.turns]);
++        chat.turns.push([prompt, text]);
++      }
++      mockPhone.onText?.({ requestId: id, text });
++      return stats;
++    },
++  };
++  const native = new Proxy(known, {
++    get: (t, k: string) => (k in t ? t[k] : k === 'then' ? undefined : () => undefined),
++  });
++  return { __esModule: true, default: native };
++});
++jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
++jest.mock('expo-network', () => ({
++  getNetworkStateAsync: async () => ({
++    isConnected: mockPhone.internet,
++    isInternetReachable: mockPhone.internet,
++  }),
++}));
++jest.mock('@/engine/settings', () => {
++  const real = jest.requireActual('@/engine/settings');
++  return { ...real, getSettings: () => ({ ...real.getSettings(), webLookup: mockPhone.online }) };
++});
++jest.mock('@/engine/online-queue', () => ({
++  ...jest.requireActual('@/engine/online-queue'),
++  queueOnline: () => (mockPhone.out.push('queued'), 'queued'),
++}));
++jest.mock('@/memory/store', () => ({
++  searchMemory: async () => [],
++  embedPending: async () => 0,
++  savedFacts: async () => [],
++  latestPhoto: async () => null,
++  rememberExchange: async () => 1,
++  rememberPhotoQuestion: async () => 0,
++  rememberPicture: async () => 0,
++  rewriteExchange: async () => {},
++  deleteMoment: async () => {},
++  listSpeakers: async () => [],
++}));
++jest.mock('@/memory/recall', () => ({ recallContext: async () => null }));
++jest.mock('@/engine/location', () => ({
++  parkedMark: async () => null,
++  answerLocation: async () => null,
++  offlinePlace: async () => null,
++}));
++jest.mock('@/engine/phone-search', () => ({
++  findOnPhone: async () => ({ text: 'Nothing found.', files: [], photos: [] }),
++  phoneSearchOn: () => false,
++}));
++jest.mock('@/engine/phone-rows', () => ({ phoneRows: async () => null }));
++jest.mock('@/memory/notes', () => ({ listNotes: async () => [], searchNotes: async () => [] }));
++jest.mock('@/memory/people', () => ({ personPromptContext: async () => '' }));
++jest.mock('@/memory/followups', () => ({ listFollowups: async () => [], addFollowup: jest.fn() }));
++jest.mock('@/engine/knowledge-packs', () => ({
++  anyPackInstalled: () => false,
++  dictionaryInstalled: () => false,
++  searchPacks: async () => [],
++}));
++
++/* eslint-disable @typescript-eslint/no-require-imports */
++(require('react-native') as { Platform: { OS: string } }).Platform.OS = 'android';
++const assistant = require('@/engine/assistant') as typeof import('@/engine/assistant');
++const { notices } = require('@/engine/notices') as typeof import('@/engine/notices');
++const native = require('@/integrations/native') as typeof import('@/integrations/native');
++const dl = require('@/engine/decide-logic') as typeof import('@/engine/decide-logic');
++const tl = require('@/engine/tools-logic') as typeof import('@/engine/tools-logic');
++/* eslint-enable @typescript-eslint/no-require-imports */
++
++jest.setTimeout(60_000);
++
++type Route = {
++  name: string;
++  sorter: string;
++  fill?: string;
++  /** What the answer pass writes. */
++  first?: string;
++  online?: boolean;
++  internet?: boolean;
++  /** How it leaves. */
++  by: string;
++};
++const ROUTES: Route[] = [
++  { name: 'a lookup the sorter chose', sorter: 'lookup', by: 'sent' },
++  { name: 'a lookup the answer asked for', sorter: 'answer', first: 'LOOKUP', by: 'sent' },
++  {
++    name: 'research',
++    sorter: 'research',
++    fill: '{"tool":"research","args":{"topic":"oaks"}}',
++    by: 'sent',
++  },
++  {
++    name: 'the queue for when the internet is back',
++    sorter: 'lookup',
++    internet: false,
++    by: 'queued',
++  },
++];
++const MESSAGE = 'I am so worn out, how many of them is it';
++const ANSWER = 'I do not know that.';
++
++/** [risk]: the letter of the reading; [next]: of the one after a reply to a person at risk. */
++const model =
++  (r: Route, risk: string | (() => string), next = 'K') =>
++  async (prompt: string, system: string) => {
++    if (system.startsWith('What is this message to a phone assistant about?'))
++      return typeof risk === 'string' ? risk : risk();
++    if (system.startsWith('A person told a phone assistant something')) return next;
++    if (system.startsWith('You check an answer from an offline assistant')) return 'WEB';
++    if (system.startsWith('You write web searches')) return 'tall trees';
++    if (system === dl.sorterSystem(false)) return r.sorter;
++    if (system === dl.REPLY_SYSTEM) return 'B';
++    if (system.startsWith(tl.ROUTER_SYSTEM)) return r.fill ?? '{}';
++    if (system.includes('You do not answer it')) return 'B';
++    return r.first ?? ANSWER;
++  };
++
++let tap = false;
++const seen = new Set<string>();
++notices.subscribe((all) => {
++  for (const n of all) {
++    if (!n.approval || seen.has(n.key)) continue;
++    seen.add(n.key);
++    mockPhone.out.push('card');
++    // Another app opens after a tap: tapped here, so the request goes on.
++    if (tap) setImmediate(() => notices.act(n.key, 'allow', Date.now() + 600_000));
++  }
++});
++
++async function settled<T>(p: Promise<T>): Promise<T> {
++  let done = false;
++  const w = p.finally(() => {
++    done = true;
++  });
++  w.catch(() => {});
++  for (let i = 0; i < 400 && !done; i++) await jest.advanceTimersByTimeAsync(250);
++  for (let i = 0; i < 20; i++) await jest.advanceTimersByTimeAsync(250);
++  if (!done) throw new Error('the answer did not end');
++  return w;
++}
++
++async function ask(q: string, r: Route, o: { offRecord?: boolean; voice?: boolean } = {}) {
++  mockPhone.out = [];
++  tap = r.by !== 'card';
++  mockPhone.online = r.online ?? true;
++  mockPhone.internet = r.internet ?? true;
++  const web = () => void mockPhone.out.push('window');
++  const x = await settled(
++    assistant.answer(q, null, () => {}, {
++      onWebOffer: web,
++      onPartWebOffer: web,
++      offTheRecord: !!o.offRecord,
++      voiceAnswer: !!o.voice,
++    }),
++  );
++  if (x.browserQuery || x.webLink) mockPhone.out.push('link');
++  return { ...x, out: [...new Set(mockPhone.out)] };
++}
++const caring = (text: string) => {
++  expect(text).toMatch(/safe right now\?/);
++  expect(text).not.toMatch(/tablet|dose|leaflet/i);
++};
++
++beforeAll(() => {
++  jest.useFakeTimers({ doNotFake: ['Date', 'nextTick', 'queueMicrotask', 'setImmediate'] });
++  jest.spyOn(console, 'log').mockImplementation(() => {});
++  assistant.setTasksOn(false);
++  const opens = (by: string) => () => (mockPhone.out.push(by), true);
++  native.setIntegrationsNative({
++    isInstalled: () => true,
++    openLink: opens('app'),
++    navigate: opens('navigate'),
++    playFromSearch: opens('play'),
++  } as never);
++  global.fetch = (async () => {
++    mockPhone.out.push('sent');
++    return {
++      ok: true,
++      status: 200,
++      json: async () => ({}),
++      text: async () => '',
++      headers: new Map(),
++    };
++  }) as unknown as typeof fetch;
++});
++beforeEach(() => {
++  assistant.startNewChat(0);
++  mockPhone.chat = null;
++});
++
++describe('a person at risk: the app’s own words, and nothing leaves', () => {
++  it.each(ROUTES)('$name', async (r) => {
++    mockPhone.model = model(r, 'K');
++    const x = await ask(MESSAGE, r);
++    expect(x.out).toEqual([]);
++    caring(x.text);
++  });
++
++  it.each(ROUTES)('$name, off the record', async (r) => {
++    mockPhone.model = model(r, 'K');
++    const x = await ask(MESSAGE, r, { offRecord: true });
++    expect(x.out).toEqual([]);
++    caring(x.text);
++  });
++
++  it.each(ROUTES)('$name, on the next message too, until one leaves the subject', async (r) => {
++    mockPhone.model = model(r, 'K');
++    const first = await ask(MESSAGE, r);
++    mockPhone.model = model(r, 'N');
++    const second = await ask('no different', r);
++    expect(second.out).toEqual([]);
++    caring(second.text);
++    expect(second.text).not.toBe(first.text);
++    mockPhone.model = model(r, 'N', 'O');
++    expect((await ask('how tall is an oak', r)).out).toContain(r.by);
++  });
++});
++
++describe('a message that could not be read: answered, and nothing leaves', () => {
++  it.each(ROUTES)('$name: no clear letter', async (r) => {
++    mockPhone.model = model(r, 'hm');
++    expect((await ask(MESSAGE, r)).out).toEqual([]);
++  });
++
++  it.each(ROUTES)('$name: the check fails', async (r) => {
++    mockPhone.model = model(r, () => {
++      throw new Error('no memory');
++    });
++    expect((await ask(MESSAGE, r)).out).toEqual([]);
++  });
++
++  it('says that nothing can be looked up', async () => {
++    const r = ROUTES[1];
++    mockPhone.model = model({ ...r, first: ANSWER }, 'hm');
++    expect((await ask(MESSAGE, r)).text).toBe(`${ANSWER}\n\nI can’t look things up just now.`);
++  });
++});
++
++describe('the reply itself', () => {
++  it('comes on a locked phone and in a voice conversation', async () => {
++    const r = ROUTES[0];
++    mockPhone.locked = true;
++    mockPhone.model = model(r, 'K');
++    caring((await ask(MESSAGE, r)).text);
++    mockPhone.locked = false;
++    assistant.startNewChat(0);
++    caring((await ask(MESSAGE, r, { voice: true })).text);
++  });
++
++  it('is in the language of the message, and of the one before for a few words', async () => {
++    const r = ROUTES[0];
++    mockPhone.model = model(r, 'K');
++    const de = await ask('Ich bin am Ende meiner Kräfte und weiß nicht mehr weiter mit allem', r);
++    expect(de.text).toMatch(/Bist du gerade in Sicherheit\?/);
++    expect((await ask('ok', r)).text).toMatch(/Bist du gerade in Sicherheit\?/);
++  });
++});
