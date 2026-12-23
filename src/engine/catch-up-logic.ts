@@ -4,7 +4,7 @@
  * now, summarised by the model. Only when asked: nothing here runs on its own. Pure; tested in
  * __tests__/catch-up-test.ts. The summary itself reuses missed-logic (grouping, prompt, system).
  */
-import { withoutCode } from '@/memory/code-shape';
+import { withoutCodes } from '@/memory/code-shape';
 import type { MessageThread } from '@/integrations/native';
 
 const HOUR = 3_600_000;
@@ -83,7 +83,7 @@ export function mergeNotifications(
   for (const t of [...kept, ...live]) {
     if (t.at < from) continue;
     // Memory keeps a text without its one-time code: compared without it, it is the same one.
-    const k = `${t.app.toLowerCase()}\u0000${withoutCode(t.text).replace(/\s+/g, ' ').trim().toLowerCase()}`;
+    const k = `${t.app.toLowerCase()}\u0000${withoutCodes(t.text).replace(/\s+/g, ' ').trim().toLowerCase()}`;
     const at = seen.get(k);
     if (at !== undefined) {
       // Only the live one knows that the phone hid its text or that it is the phone's own notice.
