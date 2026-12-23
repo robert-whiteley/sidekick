@@ -217,7 +217,7 @@ share() {
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
-  language_packs sandbox knowledge_packs)
+  language_packs sandbox knowledge_packs blank_chat)
 # language_packs is in the default list (the search group): no model needed.
 # Only by name (not in the default list): chat_polish, screens_large, media_edit, backup, interp_turns,
 # photo_referent, kept_picture, expect_chat, expect_tick, expect_home, expect_textsize, live_info, new_features, screen_text, agent,
@@ -474,6 +474,23 @@ flow_media_edit() {
   shot media_edit_picture
   # The emulator's processor can't make pictures (it says so); a phone that can is offered the download.
   has "download|terms|picture model|processor can.t make pictures" || { note 'picture: no download offer'; fail=1; }
+  return $fail
+}
+
+# blank_chat: two photos in one message, then a second question: its answer must be on the screen. A
+# row of photos that grew with the chat pushed everything after it out of reach (src/ui/SideScroll.tsx).
+flow_blank_chat() {
+  local fail=0
+  share sk-test-skyline.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || { shot blank_no_first; return 1; }
+  share sk-test-house.jpg image/jpeg
+  sleep 6
+  ask 'What is in these two pictures?' 900 || fail=1
+  ask 'What is the capital of Spain?' 900 || fail=1
+  keyboard_down; sleep 3
+  shot blank_chat
+  has 'Photo 2 of 2|2 photos' || note 'blank_chat: the photos are out of sight or were not sent as one message'
+  has 'Madrid' || { note 'blank_chat: the answer after the photos is not on the screen'; fail=1; }
   return $fail
 }
 
