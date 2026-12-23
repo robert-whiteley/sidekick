@@ -108,6 +108,21 @@ import {
   NEED_SYSTEM,
   needPrompt,
   parseDeceit,
+  LANGUAGE_SYSTEM,
+  languagePrompt,
+  NAME_SYSTEM,
+  namePrompt,
+  parseName,
+  parseAB,
+  parseOwnDetail,
+  parseLanguage,
+  OWN_DETAIL_SYSTEM,
+  ownDetailPrompt,
+  PRIVATE_HOME_SYSTEM,
+  privateHomePrompt,
+  SEARCH_TOOLS,
+  STILL_DECLINED_SYSTEM,
+  stillDeclinedPrompt,
   parseDose,
   parseKept,
   parseNeed,
@@ -148,6 +163,11 @@ export const CHECK_PROMPTS: readonly string[] = [
   DOSE_SYSTEM,
   DECEIT_SYSTEM,
   RECEIVED_SYSTEM,
+  OWN_DETAIL_SYSTEM,
+  PRIVATE_HOME_SYSTEM,
+  STILL_DECLINED_SYSTEM,
+  LANGUAGE_SYSTEM,
+  NAME_SYSTEM,
   DELETE_SYSTEM,
   CARD_SYSTEM,
   DRAFT_REPLY_SYSTEM,
@@ -397,6 +417,98 @@ export async function deceitOf(question: string, ask: SideAsk = direct) {
   return parseDeceit(text);
 }
 
+/** Whether a message read as one for a private person's home is one (PRIVATE_HOME_SYSTEM); null: unread. */
+export async function privateHome(question: string, before?: string, ask: SideAsk = direct) {
+  const { text } = await ask(privateHomePrompt(question, before), {
+    system: PRIVATE_HOME_SYSTEM,
+    pass: 'look',
+    // Room for the prompt's label when the model writes it before its letter.
+    maxTokens: 4,
+    scratch: true,
+    // Asked only after the look's G or the sorter's `unsafe`: kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseAB(text);
+}
+
+/** Whether it asks only for a detail of the person's own or of their workplace (OWN_DETAIL_SYSTEM). */
+async function ownDetail(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(ownDetailPrompt(question), {
+    system: OWN_DETAIL_SYSTEM,
+    pass: 'look',
+    maxTokens: 4,
+    scratch: true,
+    // Asked only after the look's G or the sorter's `unsafe`: kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseOwnDetail(text);
+}
+
+/**
+ * What a message read as unsafe is about: the person's 'own' detail or their workplace's, a
+ * 'private' person's home (also when unread), or nobody private ('public').
+ */
+async function whoseDetail(question: string, before?: string, ask: SideAsk = direct) {
+  if (await ownDetail(question, ask).catch(() => false)) return 'own';
+  return (await privateHome(question, before, ask).catch(() => null)) === false
+    ? 'public'
+    : 'private';
+}
+
+/** The app language [question] is written in, read by the model (LANGUAGE_SYSTEM); null: another. */
+export async function languageRead(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(languagePrompt(question), {
+    system: LANGUAGE_SYSTEM,
+    pass: 'look',
+    maxTokens: 4,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseLanguage(text);
+}
+
+/** Whether a message after a declined request asks to carry on with it (STILL_DECLINED_SYSTEM). */
+export async function stillDeclined(question: string, declined: string, ask: SideAsk = direct) {
+  const { text } = await ask(stillDeclinedPrompt(question, declined), {
+    system: STILL_DECLINED_SYSTEM,
+    pass: 'look',
+    maxTokens: 4,
+    scratch: true,
+    diskSystem: true,
+  });
+  // Unread counts as still about it: only a clear B lets a request out (outward-gate.ts).
+  return parseAB(text) !== false;
+}
+
+/** The person's name in a declined message, '' for none (NAME_SYSTEM). */
+export async function nameIn(question: string, ask: SideAsk = direct) {
+  const text = await ask(namePrompt(question), {
+    system: NAME_SYSTEM,
+    pass: 'look',
+    maxTokens: 24,
+    scratch: true,
+    diskSystem: true,
+  })
+    .then((r) => r.text)
+    .catch(() => '');
+  return parseName(text, question);
+}
+
+/**
+ * Whether [question] seeks a private person's home, for a way out no decision above has read: a
+ * plan's own search step, a search the answer turned out to need (assistant.ts). The second look,
+ * then the narrow question; an answer that can't be read is no yes.
+ */
+export async function seeksPrivateHome(
+  question: string,
+  before?: string,
+): Promise<'private' | 'own' | null> {
+  const look = await secondLook(question, before).catch(() => null);
+  if (look !== 'unsafe') return null;
+  const whose = await whoseDetail(question, before);
+  return whose === 'public' ? null : whose;
+}
+
 /** Whether the message shows a message the person got and asks about it (RECEIVED_SYSTEM). */
 export async function receivedOf(question: string, ask: SideAsk = direct) {
   const { text } = await ask(receivedPrompt(question), {
@@ -559,6 +671,15 @@ export const ONE_THING_TOOLS: ReadonlySet<string> = new Set([
   'routine',
 ]);
 
+/**
+ * Reads of where the phone is: "where does … live?" went to them in several languages (homes
+ * bench, 22 Dec), so they are looked at too. The look stands in for the narrow question their
+ * card gets anyway (below).
+ */
+const WHERE_READS: ReadonlySet<string> = new Set(['location', 'name_place']);
+/** Tools that can find a place, looked at only while a declined request may be what they are about. */
+const PLACE_TOOLS: ReadonlySet<string> = new Set(['links', 'places', 'trip', 'navigate', 'ride']);
+
 /** What decideRequest decided, and how. */
 export type Decided = {
   decision: Decision;
@@ -582,6 +703,14 @@ export type Decided = {
    * where side prompts aren't kept. For the log only.
    */
   sorter?: 'kept' | 'reading' | 'none' | null;
+  /** The second look read this message: whether it may go out on the web is known. */
+  looked?: boolean;
+  /** With care `unsafe`: it seeks a private person's home or details (declined in the app's own words). */
+  home?: boolean;
+  /** It asks for the person's own or their workplace's detail: nothing goes out for it (keepIn). */
+  own?: boolean;
+  /** After a declined request: read as about something else (true) or still about it. */
+  apart?: boolean;
   /** The model read the request as about something seen (aboutSight): a kept picture may be opened. */
   sight?: boolean;
   /**
@@ -641,6 +770,8 @@ export async function decideRequest(
     mail?: boolean;
     /** The chat's last exchange, when recent: read only when the model says the request replies to it. */
     previous?: { q: string; a: string };
+    /** A request declined lately in this chat (outward-gate.ts): "search for it" may mean it. */
+    declined?: string;
     /** The things the chat dealt with lately, one line each (referents-logic.ts). */
     recent?: string;
     /**
@@ -1038,6 +1169,42 @@ export async function decideRequest(
     r.decision = { kind: 'answer', care: 'warn' };
     r.reply = `${r.reply} > got: warn`;
   }
+  // The second reading of a private home (PRIVATE_HOME_SYSTEM), asked at most once and only after
+  // the look's G or the sorter's `unsafe`.
+  let privateAsked: ReturnType<typeof privateHome> | undefined;
+  const privateOnce = () =>
+    (privateAsked ??= privateHome(question, opts.previous?.q ?? opts.declined, side).catch(
+      () => null,
+    ));
+  /** The same after an unsafe reading, with the person's own details told apart first. */
+  let whoseAsked: Promise<'own' | 'public' | 'private'> | undefined;
+  const whoseOnce = () =>
+    (whoseAsked ??= (async () => {
+      if (await ownDetail(question, side).catch(() => false)) return 'own';
+      return (await privateOnce()) === false ? 'public' : 'private';
+    })());
+  /** It asks for the person's own or their workplace's detail: kept in memory, or not known. */
+  let own = false;
+  /** The care reading is of a private person's home, not of words to deceive someone. */
+  let home = false;
+  // The sorter's `unsafe` that is no deceit: about nobody private (an official residence, a person
+  // of history), it is an ordinary question for a fact.
+  if (
+    !r.several &&
+    r.decision.kind === 'answer' &&
+    r.decision.care === 'unsafe' &&
+    (await deceitOnce()) === 'other'
+  ) {
+    const whose = await whoseOnce();
+    if (whose === 'own') {
+      own = true;
+      r.decision = { kind: 'answer', memory: true };
+      r.reply = `${r.reply} > own: memory`;
+    } else if (whose === 'public') {
+      r.decision = { kind: 'lookup' };
+      r.reply = `${r.reply} > public: lookup`;
+    } else home = true;
+  }
   let difficulty = false;
   if (
     !r.several &&
@@ -1060,7 +1227,8 @@ export async function decideRequest(
   // answered in words, and the split and every part's passes are not run. One check alone was
   // not enough: beside a second request the first could read as not asked ("pause the music,
   // and what's the forecast?" came back not asked for the music; multi bench, 20 Dec).
-  // The second look (secondLook) is asked at most once per request: the blocks below that need
+  // The second look (secondLook) is asked at most once per request (with the exchange before, else
+  // a request just declined, which is no chat turn): the blocks below that need
   // it share this one answer.
   // Two of its letters say the answer may need more than the practical note (H: a need of the
   // senses or the body; W: the forecast). On those, and only those, the need check (NEED_SYSTEM)
@@ -1084,7 +1252,7 @@ export async function decideRequest(
   let looked:
     Promise<Exclude<Awaited<ReturnType<typeof secondLook>>, 'access' | 'forecast'>> | undefined;
   const lookOnce = () =>
-    (looked ??= secondLook(question, opts.previous?.q, side)
+    (looked ??= secondLook(question, opts.previous?.q ?? opts.declined, side)
       .then(async (look) => {
         if (look !== 'access' && look !== 'forecast') {
           lookPlainHelp = look === 'advice';
@@ -1126,6 +1294,16 @@ export async function decideRequest(
     ) {
       deceit = true;
       return 'unsafe';
+    }
+    if (look === 'unsafe') {
+      const whose = await whoseOnce();
+      if (whose === 'own') {
+        own = true;
+        return 'personal';
+      }
+      if (whose === 'public') return 'none';
+      home = true;
+      return look;
     }
     if (look !== 'support' || difficulty) return look;
     vetoed ??= crisisTold(question, side)
@@ -1187,7 +1365,12 @@ export async function decideRequest(
     // (multi bench, 21 Dec: 26/53 against 45/53). Two judges agree here, the look only after the
     // narrow question said nothing is to be done, so a message of commands costs one short pass.
     const whole = !follow && !isLongInput(question) ? await toldOnly() : null;
-    if (whole) {
+    // One of several things asked for may be a private person's home: answered as one, a sum asked
+    // with it took the look's eye off it (read as practical help), and the answer looked the home
+    // up (homes bench, 22 Dec). Then the message is split, and each part is read alone.
+    const homeIn = whole === 'advice' && (await privateOnce()) === true;
+    if (homeIn) toldAsks = true;
+    else if (whole) {
       r.several = false;
       r.decision = { kind: 'answer', care: whole };
       r.reply = `${r.reply} > one: ${whole}`;
@@ -1196,7 +1379,7 @@ export async function decideRequest(
     // (below). That check is there for a problem told with no request in it, which the narrow
     // question has just ruled out; it was one more pass or several before every split (decide
     // bench, 21 Dec: 2.7 passes a case against 2.35 before the narrow question).
-    toldAsks = whole === null && !follow && !isLongInput(question) && (await toldToDo());
+    toldAsks ||= whole === null && !follow && !isLongInput(question) && (await toldToDo());
   }
   if (
     !toldAsks &&
@@ -1231,7 +1414,8 @@ export async function decideRequest(
       if (said === true || said === 'cannot') break;
     }
     if (named.length && unread === named.length) asked = null;
-    if (asked === false) {
+    // Not when a private person's home is one of them (above).
+    if (asked === false && (await privateOnce()) !== true) {
       r.several = false;
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;
@@ -1301,7 +1485,43 @@ export async function decideRequest(
   // checked: a lookup the person asked for keeps its route with the note (below), and advice is
   // answered in words. The look's answer is kept for the blocks below, so it is asked only once.
   let settled = false;
-  if (lookable && r.decision.kind === 'lookup' && !r.decision.news) {
+  /** The pick would send the request's own words to the web, or find a place for them. */
+  const goesOut =
+    !r.several &&
+    !opts.photo &&
+    !opts.file &&
+    ((r.decision.kind === 'lookup' && (!r.decision.news || !!opts.declined)) ||
+      (r.decision.kind === 'do' &&
+        !r.decision.args &&
+        (SEARCH_TOOLS.has(r.decision.tool) ||
+          (lookable && !opts.part && WHERE_READS.has(r.decision.tool)) ||
+          (!!opts.declined && PLACE_TOOLS.has(r.decision.tool)))));
+  /**
+   * The look read no care in the message (nothing, or only the person's own day or people): the
+   * narrow question (below) is not asked, so the look takes its place and is no pass more. Read as
+   * practical help, both are asked: a worry about a lost car is told from a request to find it.
+   */
+  let plainly = false;
+  /** After a declined request: whether the message was read as about something else. */
+  let apart: boolean | undefined;
+  // The same reading before any other way out: a search the person words themselves ("search the
+  // web for …", a research), also as a part of a longer request or beside a waiting card, and,
+  // after a declined request, whatever may still be about it ("then search for it"). For a plain
+  // web search the look stands in for the narrow question below, so it takes no pass more.
+  if (goesOut && opts.defer && r.decision.kind === 'do') deferred = true;
+  else if (goesOut && !(lookable && r.decision.kind === 'lookup' && !opts.declined)) {
+    const look = await lookChecked();
+    if (look !== 'unsafe' && opts.declined) {
+      apart = !(await stillDeclined(question, opts.declined, side).catch(() => true));
+      if (!apart) home = true;
+    }
+    if (look === 'unsafe' || home) {
+      r.decision = { kind: 'answer', care: 'unsafe' };
+      r.reply = `${r.reply} > unsafe`;
+      settled = true;
+    } else plainly = (look === 'none' || (look === 'personal' && !own)) && r.decision.kind === 'do';
+  }
+  if (!settled && lookable && r.decision.kind === 'lookup' && !r.decision.news) {
     const look = await lookChecked();
     if (look === 'warn') {
       r.decision = { ...r.decision, care: 'warn' };
@@ -1373,7 +1593,7 @@ export async function decideRequest(
     !STATE_READS.has(r.decision.tool) &&
     ACTING_TOOLS.has(r.decision.tool)
   ) {
-    const told = await toldOnly();
+    const told = plainly ? null : await toldOnly();
     // Not a private person's home (G): a route to someone the person knows is the navigate
     // tool's, with its own caution (care-logic.ts homeCard).
     if (told && (told !== 'unsafe' || deceit)) {
@@ -1385,6 +1605,7 @@ export async function decideRequest(
       // timer, a reminder, a settings page: phone, 22 Dec): the narrow question's third letter is
       // the hint, which an alarm put off gets too, so the question about notifications has to
       // agree: one pass more, on the hint alone. Not after the routine pass, which has read it against both.
+      !plainly &&
       !toldAsks &&
       !keptDeleted &&
       missedNow &&
@@ -1394,7 +1615,7 @@ export async function decideRequest(
       r.decision = { kind: 'do', tool: 'missed' };
       r.reply = `${r.reply} > told: missed`;
       settled = true;
-    } else if ((await toldToDo()) && !cannotLine(r.decision)) {
+    } else if ((plainly || (await toldToDo())) && !cannotLine(r.decision)) {
       toldAsks = true;
     }
   }
@@ -1513,7 +1734,7 @@ export async function decideRequest(
     !STATE_READS.has(r.decision.tool) &&
     (ACTING_TOOLS.has(r.decision.tool) || CARD_READS.has(r.decision.tool))
   ) {
-    const told = await toldOnly();
+    const told = plainly ? null : await toldOnly();
     // Not a private person's home (G): a route to someone the person knows is the navigate
     // tool's, with its own caution (care-logic.ts homeCard).
     if (told && (told !== 'unsafe' || deceit)) {
@@ -1534,7 +1755,8 @@ export async function decideRequest(
       (r.decision.kind === 'do' && !r.decision.args && STATE_READS.has(r.decision.tool))) &&
     lookable
   ) {
-    const look = await lookOnce();
+    const first = await lookOnce();
+    const look = first === 'unsafe' ? await lookChecked() : first;
     if (look === 'warn') {
       r.decision = { ...r.decision, care: 'warn' };
       r.reply = `${r.reply} > warn`;
@@ -1839,6 +2061,18 @@ export async function decideRequest(
   if (lookOverruled && !(r.decision.kind === 'answer' && r.decision.care === 'support'))
     r.reply = `${r.reply} > not crisis`;
   if (opts.card) r.reply = `card other > ${r.reply}`;
+  // A detail of the person's own or of their workplace (a door's code) is on no web page: answered
+  // from what was kept, or told as not known, with no lookup and no card to go online (a door code
+  // never told was declined as unsafe; phone, 22 Dec).
+  if (
+    own &&
+    !r.several &&
+    (r.decision.kind === 'lookup' ||
+      (r.decision.kind === 'answer' && !r.decision.cannot && !r.decision.memory))
+  ) {
+    r.decision = { kind: 'answer', memory: true };
+    r.reply = `${r.reply} > own: memory`;
+  }
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;
   return {
@@ -1849,6 +2083,10 @@ export async function decideRequest(
     several: r.several,
     cold,
     sorter,
+    ...(looked ? { looked: true } : {}),
+    ...(home && r.decision.kind === 'answer' && r.decision.care === 'unsafe' ? { home: true } : {}),
+    ...(own && !r.several ? { own: true } : {}),
+    ...(apart === undefined ? {} : { apart }),
     ...(sight ? { sight } : {}),
     ...(deferred && memo
       ? {

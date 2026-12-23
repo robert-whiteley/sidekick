@@ -93,6 +93,35 @@ them. Nothing in this change needs a host the app did not already use.
 
 Both are also listed in ADR 0006 (left out): check there and here before proposing either again.
 
+## Never after a declined request (22 December 2026)
+
+The window opened on a private person's name right after the app had read the question as unsafe
+(phone, 22 Dec): the check after the answer saw only that the answer lacked public facts. Each path
+decided for itself whether it may go online, and none asked how the request had been read. So:
+
+1. **One gate** (`src/engine/outward-gate.ts`). A request declined for someone's safety is barred
+   there. While it is answered nothing at all is sent (`privateFetch`, `onlineAllowed`); afterwards
+   its words open, offer, send, research or queue nothing (the window, the link, "Look it up
+   online", a kept question, a search in another app). In memory only, never logged. A new feature
+   that fetches or opens a search asks it; `__tests__/outward-gate-test.ts` fails for a file that
+   builds a search page without asking.
+2. **Read before going out.** The second look that lookups already had is also asked for a web
+   search or a research picked by name, a step of a plan, "where am I" picks, and, when nothing has
+   read the request yet, before the window opens by itself. For a search it takes the place of the
+   narrow question asked before, so a plain search takes no pass more; a place or an app search
+   read as practical help is asked both, one pass more.
+3. **Closed by default after it.** From a declined request until a new chat, every later request of
+   the chat starts held at the gate: nothing leaves for it until one more question reads it as about
+   something else. A path that never asks sends nothing. And no words or address with a part of the
+   declined person's name leave at all, in any chat, until the app starts again.
+4. **Whose home.** A reading of "a private person's home" is asked once more, narrowly
+   (`PRIVATE_HOME_SYSTEM`): an official residence, a person of history, an animal or a business is
+   looked up as usual. Only a clear answer takes the reading back.
+5. **The words are the app's own** (`declined-reply.ts`), in its languages: told to decline, the
+   model suggested other ways to find the person. A question too short for the app's own language
+   reader is read by the model for its language only. A saved contact's address comes from the
+   phone. No search window opens over a helpline either.
+
 ## Tests and benches
 
 - `__tests__/auto-search-test.ts`: when the window may open, what the strip shows, the check after
