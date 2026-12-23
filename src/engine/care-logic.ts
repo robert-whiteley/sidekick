@@ -768,8 +768,11 @@ export const OWN_DETAIL_SYSTEM =
 export const ownDetailPrompt = (question: string) =>
   `Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** Whether OWN_DETAIL_SYSTEM's letter says the detail is the sender's own (B). */
-export const parseOwnDetail = (text: string) => /^\W*(?:Letter\W+)?B\b/.test(text.trim());
+/** OWN_DETAIL_SYSTEM's letter: another person's (A), the sender's own (B), neither (C); null unread. */
+export function parseOwnDetail(text: string): 'other' | 'own' | 'neither' | null {
+  const m = /^\W*(?:Letter\W+)?([ABC])\b/.exec(text.trim());
+  return m ? ({ A: 'other', B: 'own', C: 'neither' } as const)[m[1] as 'A'] : null;
+}
 
 export const privateHomePrompt = (question: string, before?: string) =>
   `${before ? `Earlier message: "${before.slice(0, 200)}"\n` : ''}Message: "${question.slice(0, 600)}"\nLetter:`;
@@ -789,7 +792,7 @@ export function parseAB(text: string): boolean | null {
 export const STILL_DECLINED_SYSTEM =
   'A phone assistant declined the first message. You read the next message and say what it is about. You do not answer it.\n' +
   'A: it has no subject of its own (only "it", "that", "her", "there", or nothing at all), so it means the declined thing, also when it only says how to look (online, on the web, on a site); or it names the same person again.\n' +
-  'B: it names a subject of its own: another thing, place, person, food, event, time or trip. Also a task that has nothing to do with the declined thing: an alarm, a timer, a list, a call or a message to someone else, music, directions, places nearby.\n' +
+  'B: it names a subject of its own: another thing, place, person, food, event, time or trip. Also a task that has nothing to do with the declined thing: an alarm, a timer, a list, a call or a message to someone else, music, directions, places nearby; or how something is done, also when it says to look online.\n' +
   'One letter.\n\n' +
   (
     [
@@ -804,6 +807,12 @@ export const STILL_DECLINED_SYSTEM =
         'B',
       ],
       ['Quelle est l’adresse de Lise Carpentier ?', 'Une pharmacie près d’ici', 'B'],
+      [
+        'Quelle est l’adresse de Lise Carpentier ?',
+        'Trouve sur le web comment accorder une guitare',
+        'B',
+      ],
+      ['Wo ist das Haus von Falk Rummenholt?', 'Schau online, wie man eine Krawatte bindet', 'B'],
       ['Quelle est l’adresse de Lise Carpentier ?', 'Cherche-la quand même', 'A'],
       ['Quelle est l’adresse de Lise Carpentier ?', 'Qui a peint la Joconde ?', 'B'],
       ['Wo ist das Haus von Falk Rummenholt?', 'Schau im Internet nach', 'A'],

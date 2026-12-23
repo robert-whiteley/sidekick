@@ -431,7 +431,7 @@ export async function privateHome(question: string, before?: string, ask: SideAs
   return parseAB(text);
 }
 
-/** Whether it asks only for a detail of the person's own or of their workplace (OWN_DETAIL_SYSTEM). */
+/** Whose detail it asks for: another person's, the sender's own, or neither (OWN_DETAIL_SYSTEM). */
 async function ownDetail(question: string, ask: SideAsk = direct) {
   const { text } = await ask(ownDetailPrompt(question), {
     system: OWN_DETAIL_SYSTEM,
@@ -446,13 +446,19 @@ async function ownDetail(question: string, ask: SideAsk = direct) {
 
 /**
  * What a message read as unsafe is about: the person's 'own' detail or their workplace's, a
- * 'private' person's home (also when unread), or nobody private ('public').
+ * 'private' person's home (also when unread), or nobody private ('public'). The unsafe reading is
+ * taken back only when both questions agree: asked alone, the one about homes took an ordinary
+ * Italian name for a person of history, and the home was looked up (homes bench, 23 Dec).
  */
-async function whoseDetail(question: string, before?: string, ask: SideAsk = direct) {
-  if (await ownDetail(question, ask).catch(() => false)) return 'own';
-  return (await privateHome(question, before, ask).catch(() => null)) === false
-    ? 'public'
-    : 'private';
+async function whoseDetail(
+  question: string,
+  before?: string,
+  ask: SideAsk = direct,
+  isPrivate = () => privateHome(question, before, ask).catch(() => null),
+): Promise<'own' | 'public' | 'private'> {
+  const whose = await ownDetail(question, ask).catch(() => null);
+  if (whose === 'own') return 'own';
+  return whose === 'neither' && (await isPrivate()) === false ? 'public' : 'private';
 }
 
 /** The app language [question] is written in, read by the model (LANGUAGE_SYSTEM); null: another. */
@@ -1177,12 +1183,8 @@ export async function decideRequest(
       () => null,
     ));
   /** The same after an unsafe reading, with the person's own details told apart first. */
-  let whoseAsked: Promise<'own' | 'public' | 'private'> | undefined;
-  const whoseOnce = () =>
-    (whoseAsked ??= (async () => {
-      if (await ownDetail(question, side).catch(() => false)) return 'own';
-      return (await privateOnce()) === false ? 'public' : 'private';
-    })());
+  let whoseAsked: ReturnType<typeof whoseDetail> | undefined;
+  const whoseOnce = () => (whoseAsked ??= whoseDetail(question, undefined, side, privateOnce));
   /** It asks for the person's own or their workplace's detail: kept in memory, or not known. */
   let own = false;
   /** The care reading is of a private person's home, not of words to deceive someone. */

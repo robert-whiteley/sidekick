@@ -2327,12 +2327,19 @@ async function answerRequest(
    */
   const declineHome = async (reply = false): Promise<AnswerResult> => {
     const known = isDeclined(question);
+    // The request before says the language too: "look it up" alone has few words to tell it by.
+    const words = [
+      reply || isHeld(question) ? declinedLately() : '',
+      languageSource(question, opts?.whole),
+    ]
+      .filter(Boolean)
+      .join('. ');
     barRequest(question, reply);
     if (!known) barName(await nameIn(question));
     console.log('[gate] declined: nothing leaves the phone for this request');
     const saved = phoneLocked() ? null : await contactHome(question).catch(() => null);
     if (saved?.address) return done(`${saved.name}: ${saved.address}`);
-    const code = await declineLanguage(languageSource(question, opts?.whole), languageRead);
+    const code = await declineLanguage(words, languageRead);
     return done(saved ? noAddressReply(saved.name, code) : declinedReply(question, code));
   };
   /**

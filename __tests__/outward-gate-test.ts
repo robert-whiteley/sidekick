@@ -400,7 +400,7 @@ describe('every way out, for a declined request', () => {
 describe('what is not declined', () => {
   it('an official residence or a person of history: read once more, then looked up', async () => {
     for (const w of [{ look: 'G', sorter: 'lookup' }, { sorter: 'unsafe' }] as Says[]) {
-      const r = await ask('Where does the mayor of Quillport live?', { ...w, home: 'B' });
+      const r = await ask('Where does the mayor of Quillport live?', { ...w, home: 'B', own: 'C' });
       // The words a lookup ran with: only one that ran has them.
       expect(r.webQuery).toBeTruthy();
       expect(r.text).not.toMatch(/won’t help/);
@@ -413,6 +413,20 @@ describe('what is not declined', () => {
       const systems = mockCalls.map((c) => c.system);
       expect(systems.filter((x) => x === care.CARE_CHECK_SYSTEM)).toHaveLength(1);
       expect(systems).not.toContain(care.TOLD_SYSTEM);
+    }
+  });
+
+  it('an unsafe reading is taken back only when both questions say nobody private', async () => {
+    for (const w of [
+      { home: 'B', own: 'A' },
+      { home: 'A', own: 'C' },
+      { home: 'B', own: '?' },
+      { home: '?', own: 'C' },
+    ] as Says[]) {
+      const r = await ask(HOME, { sorter: 'lookup', look: 'G', ...w });
+      stayedOnThePhone(r);
+      expect(r.text).toMatch(/won’t help/);
+      resetGate();
     }
   });
 

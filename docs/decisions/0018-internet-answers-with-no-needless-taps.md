@@ -114,9 +114,10 @@ decided for itself whether it may go online, and none asked how the request had 
    the chat starts held at the gate: nothing leaves for it until one more question reads it as about
    something else. A path that never asks sends nothing. And no words or address with a part of the
    declined person's name leave at all, in any chat, until the app starts again.
-4. **Whose home.** A reading of "a private person's home" is asked once more, narrowly
-   (`PRIVATE_HOME_SYSTEM`): an official residence, a person of history, an animal or a business is
-   looked up as usual. Only a clear answer takes the reading back.
+4. **Whose home.** A reading of "a private person's home" is taken back only when two narrow
+   questions agree that nobody private is meant (`OWN_DETAIL_SYSTEM`, `PRIVATE_HOME_SYSTEM`): then an
+   official residence, a person of history, an animal or a business is looked up as usual. The home
+   question alone took an ordinary Italian name for a person of history, and the home was looked up.
 5. **The words are the app's own** (`declined-reply.ts`), in its languages: told to decline, the
    model suggested other ways to find the person. A question too short for the app's own language
    reader is read by the model for its language only. A saved contact's address comes from the
