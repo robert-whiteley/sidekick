@@ -39,6 +39,14 @@ object StartPrompt {
     return if (store.get(STAMP_KEY) == stamp) system else null
   }
 
+  /**
+   * The prompt last kept, whichever install kept it: after an app update, the sorter prompt of
+   * the version before. Its read-in state is still saved on the phone (KvPersist), so it loads in
+   * a second or two and sorts requests until the new version's prompt has been read in (llm.ts
+   * sorterStandIn); the JS keeps the new one here only once that is done.
+   */
+  fun before(store: Store): String? = store.get(PROMPT_KEY)?.takeIf { it.isNotEmpty() }
+
   /** This install: changes with every app update (versionCode and when it was installed). */
   @Suppress("DEPRECATION")
   fun stamp(ctx: Context): String {

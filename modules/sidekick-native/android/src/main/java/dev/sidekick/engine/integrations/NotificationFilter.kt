@@ -60,6 +60,17 @@ object NotificationFilter {
       category == CATEGORY_PROGRESS ||
       progressMax > 0
 
+  private val SYSTEM_PKGS = setOf("android", "com.android.systemui")
+  private const val CATEGORY_SYSTEM = "sys"
+
+  /**
+   * True for the phone's own notice about itself (a keyboard layout set, a cable plugged in): it can
+   * still be cleared or snoozed, but it is not something that came in, so the "what did I miss"
+   * digest and the notifications memory leave it out.
+   */
+  fun systemNotice(pkg: String, category: String?): Boolean =
+    pkg in SYSTEM_PKGS || category == CATEGORY_SYSTEM
+
   /** The system downloader's package: it posts "Download complete" for every app's downloads. */
   private const val DOWNLOADS_PKG = "com.android.providers.downloads"
 
@@ -67,8 +78,12 @@ object NotificationFilter {
    * True for the system downloader's notice of a download Sidekick started itself (a model file):
    * the downloader posts it, not Sidekick, so the own-package rule misses it and "What did I miss"
    * listed "Download complete" for every model file. [ownTitles] are the titles Sidekick gave its
-   * downloads (Downloads.ownTitles).
+   * downloads (Downloads.ownTitles). Every one of them starts with [OWN_TITLE] (downloads.ts), which
+   * is enough by itself: the kept titles go when the app's data is cleared, the notice stays.
    */
   fun ownDownload(pkg: String, title: String?, ownTitles: Set<String>): Boolean =
-    pkg.startsWith(DOWNLOADS_PKG) && title != null && title.trim() in ownTitles
+    pkg.startsWith(DOWNLOADS_PKG) && title != null &&
+      (title.trim() in ownTitles || title.trim().startsWith(OWN_TITLE))
+
+  private const val OWN_TITLE = "Sidekick: "
 }

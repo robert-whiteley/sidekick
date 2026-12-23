@@ -28,7 +28,7 @@ export function span(ms: number): string {
   const h = Math.floor(min / 60);
   if (h < 48) return `${h} hour${h === 1 ? '' : 's'}${min % 60 ? ` ${min % 60} min` : ''}`;
   const d = Math.floor(h / 24);
-  return `${d} days${h % 24 ? ` ${h % 24} hours` : ''}`;
+  return `${d} days${h % 24 ? ` ${h % 24} hour${h % 24 === 1 ? '' : 's'}` : ''}`;
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);

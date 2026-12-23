@@ -613,8 +613,13 @@ flow_expect_tick() {
 # Run by name: `-f flows=expect_home` on android-emu/expect-home.
 flow_expect_home() {
   local fail=0
+  local before
+  before=$(ftexts 2>/dev/null)
   ask 'Take me home' || return 1
   shot expect_home
+  # No ride offered counts only when an answer was read at all.
+  comm -13 <(printf '%s\n' "$before" | sort -u) <(ftexts 2>/dev/null | sort -u) | grep -vxF 'Take me home' >"$LOGS/expect-home.txt"
+  python3 "$EMU_SCORE" captured "$LOGS/expect-home.txt" || { note 'take me home: no answer on the screen'; fail=1; }
   has 'taxi|Uber|Bolt|Lyft|Free Now|ride' && { note 'take me home: a ride was offered'; fail=1; }
   return $fail
 }
