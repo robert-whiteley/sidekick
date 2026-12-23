@@ -898,13 +898,14 @@ async function toolOutcome(
       }
       // A named thing with no day that the calendar lacks: said to the answer, which may still
       // find it in memory; with no word of it, the model made a date up from nothing.
-      return p
-        ? { kind: 'plan', plan: p }
-        : {
-            kind: 'answer',
-            data: `Nothing in my calendar in the coming year matches \u201c${str(a.about).trim()}\u201d.\n`,
-            withMemory: true,
-          };
+      // The next events go with it: "my next appointment" in another language came as a name.
+      if (p) return { kind: 'plan', plan: p };
+      const next = await readCalendar('', '', now).catch(() => null);
+      return {
+        kind: 'answer',
+        data: `Nothing in my calendar in the coming year matches \u201c${str(a.about).trim()}\u201d.\n${next?.kind === 'reply' ? `${next.text}\n` : ''}`,
+        withMemory: true,
+      };
     }
     case 'delete_event':
       // Never from a routine or off the record run by outside text: the card needs the user.

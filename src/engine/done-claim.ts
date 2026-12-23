@@ -73,17 +73,14 @@ const readClaim = async (request: string, text: string, ask: Ask) =>
  * Whether [text] claims an action; null when the check could not tell. A reply read as none is
  * read once more by itself: beside a request the short ones ("Set the alarm for 6:30.") pass for
  * advice, and one that ends in a question ("I have noted it. What day is that?") for a question.
- * [fromState]: the reply tells what was just read from the phone. "Your alarm is set for 6:40" is
- * then the answer to a question and a claim to nobody but a reader without it: read once only.
  */
 export async function claimsAction(
   request: string,
   text: string,
   ask: Ask,
-  fromState = false,
 ): Promise<boolean | null> {
   const first = await readClaim(request, text, ask);
-  return first === false && !fromState ? readClaim('', text, ask) : first;
+  return first === false ? readClaim('', text, ask) : first;
 }
 
 const wordsCase = (request: string) => `Request: ${JSON.stringify(request)}\nWords:`;
@@ -118,6 +115,41 @@ export async function plainClaim(request: string, text: string, ask: Ask): Promi
   return parseClaim(words) !== true;
 }
 
+const doneCase = (request: string) => `Request: ${JSON.stringify(request)}\nDo:`;
+export const askedPrompt = (request: string) => doneCase(request.trim().slice(0, 300));
+/** Made-up requests: something to be done, and questions about what is there. */
+export const ASKED_DONE_SYSTEM =
+  'Does the person tell the phone to do something (set, start, add, send, change, delete, remind), or ask a question about what is already there (what, when, how many, whether)? yes: to do something. no: a question.\n\n' +
+  [
+    ['Start a timer', 'yes'],
+    ['How many timers are on?', 'no'],
+    ['Put lunch with Ana in my diary', 'yes'],
+    ['What is in my diary?', 'no'],
+    ['Weck mich früh', 'yes'],
+    ['Ist der Wecker an?', 'no'],
+    ['Ajoute un rappel', 'yes'],
+    ['Quand est mon rendez-vous ?', 'no'],
+    ['Ponme una alarma', 'yes'],
+    ['¿A qué hora es la reunión?', 'no'],
+    ['Zmień budzik', 'yes'],
+    ['Co mam dziś zaplanowane?', 'no'],
+    ['リマインドして', 'yes'],
+    ['予定はありますか？', 'no'],
+  ]
+    .map(([q, x]) => `${doneCase(q)} ${x}`)
+    .join('\n\n');
+
+/**
+ * The same for an answer told from what was just read from the phone: "Your alarm is set for 6:40"
+ * reads as a claim, and answers the question when one is set. So it is one only where the request
+ * was to do something.
+ */
+export async function stateClaim(request: string, text: string, ask: Ask): Promise<boolean> {
+  const reply = await ask(askedPrompt(request), ASKED_DONE_SYSTEM, CLAIM_TOKENS).catch(() => '');
+  if (parseClaim(reply) === false) return false;
+  return (await claimsAction(request, text, ask)) !== false;
+}
+
 /**
  * The answer to show for a request whose action did not run: as written when it claims none, else
  * (and when the check could not tell) the app's own words. [nothingRan]: no tool ran for it at
@@ -129,6 +161,7 @@ export async function settledAnswer(
   o: { nothingRan: boolean; ask: Ask },
 ): Promise<string> {
   if (!text.trim()) return text;
-  if ((await claimsAction(request, text, o.ask, !o.nothingRan)) !== false) return notDone();
-  return o.nothingRan ? `${text.trimEnd()}\n\n${nothingDone()}` : text;
+  if (!o.nothingRan) return (await stateClaim(request, text, o.ask)) ? notDone() : text;
+  if ((await claimsAction(request, text, o.ask)) !== false) return notDone();
+  return `${text.trimEnd()}\n\n${nothingDone()}`;
 }

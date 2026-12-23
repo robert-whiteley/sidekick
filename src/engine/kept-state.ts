@@ -2,8 +2,8 @@
  * What the phone has of the kind a tool sets (alarms, reminders, events), for a request whose pick
  * stood and made no call: the tool's own reading, so the answer starts from the state and never
  * from the model's guess. `text`: said by the app as it is (nothing is set); `data`: rows for the
- * answer. Null: nothing of that kind can be read (timers run in the Clock app, which lets no app
- * read them). Tested in __tests__/kept-state-test.ts.
+ * answer (for timers, that Android's Clock lets no app read them, and what a new one needs).
+ * Null: nothing of that kind can be read. Tested in __tests__/kept-state-test.ts.
  */
 import { t } from '@/i18n';
 
@@ -14,6 +14,7 @@ const READS: Record<string, { tool: string; args: Record<string, unknown> }> = {
   reminder: { tool: 'todo_list', args: { do: 'show' } },
   todo_list: { tool: 'todo_list', args: { do: 'show' } },
   event: { tool: 'calendar', args: {} },
+  timer: { tool: 'timer', args: { do: 'left' } },
 };
 
 export async function keptState(
@@ -33,6 +34,8 @@ export async function keptState(
     };
   if (o?.kind === 'reply') return null;
   if (o?.kind === 'plan' && o.plan.kind === 'reply' && o.plan.text)
-    return { data: `Read from the phone just now:\n${o.plan.text}\n` };
+    return {
+      data: `Read from the phone just now:\n${o.plan.text}\n${tool === 'timer' ? 'A new timer needs its length.\n' : ''}`,
+    };
   return null;
 }

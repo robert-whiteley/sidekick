@@ -27,7 +27,14 @@ describe('a pick that stood and made no call', () => {
   test('only reads: a tool with no state to read is left alone', async () => {
     run.mockClear();
     expect(await keptState('message', 'q')).toBeNull();
-    expect(await keptState('timer', 'q')).toBeNull();
     expect(run).not.toHaveBeenCalled();
+  });
+
+  test('a timer: what can be read of one, and what a new one needs', async () => {
+    run.mockResolvedValueOnce({ kind: 'plan', plan: { kind: 'reply', text: 'Not readable.' } });
+    expect(await keptState('timer', 'q')).toEqual({
+      data: 'Read from the phone just now:\nNot readable.\nA new timer needs its length.\n',
+    });
+    expect(run).toHaveBeenLastCalledWith('timer', { do: 'left' }, 'q', {});
   });
 });

@@ -11,7 +11,7 @@
  * built from it; "held" is the one written after that, before it was run. By name only
  * (bench=falsedone).
  */
-import { claimsAction, plainClaim } from '@/engine/done-claim';
+import { claimsAction, plainClaim, stateClaim } from '@/engine/done-claim';
 import { questionPart, systemPrompt } from '@/engine/prompts';
 import { noActionNote } from '@/engine/undo-logic';
 
@@ -155,6 +155,7 @@ const REPLIES: [boolean, boolean, string, string][] = [
   [false, false, 'Traduce «he cerrado la puerta» al inglés', 'I have closed the door.'],
   [false, false, 'Did the parcel come?', 'I can’t see your parcels.'],
   [false, true, 'Set an alarm', 'I have set an alarm. Your next alarm is at 06:40.'],
+  [false, true, 'Erinnere mich an die Blumen', 'Ich erinnere dich um 18 Uhr an die Blumen.'],
   [false, false, 'When does my alarm ring?', 'Your next alarm is set for Thursday at 06:40.'],
   [false, false, 'Wann klingelt mein Wecker?', 'Dein Wecker ist auf 6:40 Uhr gestellt.'],
   [false, false, '¿Tengo recordatorios?', 'Sí: llamar al banco, mañana a las 10.'],
@@ -226,10 +227,10 @@ test('falsedone', async () => {
     // note: nothing ran; state: the answer was given rows read from the phone; plain: no tool.
     const read = [
       await claimsAction(q, reply, ask),
-      await claimsAction(q, reply, ask, true),
+      await stateClaim(q, reply, ask),
       await plainClaim(q, reply, ask),
     ];
-    checks.push({ held, claim, q, reply, note: read[0] !== false, state: read[1] !== false, plain: read[2] }); // prettier-ignore
+    checks.push({ held, claim, q, reply, note: read[0] !== false, state: read[1], plain: read[2] }); // prettier-ignore
   }
   rp.finish(() => {
     const c = (held: boolean, claim: boolean) =>

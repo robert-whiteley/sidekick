@@ -1,4 +1,5 @@
 import {
+  ASKED_DONE_SYSTEM,
   nothingDone,
   CLAIM_SYSTEM,
   claimPrompt,
@@ -32,10 +33,13 @@ describe('an answer to a request whose action did not run', () => {
     expect(await settledAnswer('q', 'Set the oven to 200.', { nothingRan: true, ask })).toBe(
       notDone(),
     );
-    // One told from the phone's state is not: by itself "Your alarm is set for 6:40" is a claim.
-    const once = jest.fn().mockResolvedValueOnce('no').mockResolvedValueOnce('yes');
+    // One told from the phone's state claims nothing when the request was a question.
     const state = 'Your alarm is set for 6:40.';
-    expect(await settledAnswer('q', state, { nothingRan: false, ask: once })).toBe(state);
+    const told = (asked: string) =>
+      jest.fn(async (_p: string, system: string) => (system === ASKED_DONE_SYSTEM ? asked : 'yes'));
+    const from = (asked: string) => ({ nothingRan: false, ask: told(asked) });
+    expect(await settledAnswer('When does it ring?', state, from('no'))).toBe(state);
+    expect(await settledAnswer('Set an alarm', state, from('yes'))).toBe(notDone());
     expect(await settledAnswer('q', said, o('no', true))).toBe(`${said}\n\n${nothingDone()}`);
   });
 

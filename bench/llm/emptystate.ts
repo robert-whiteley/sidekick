@@ -57,6 +57,14 @@ const CASES: ['alarm' | 'timer' | 'reminder' | 'event', boolean, string][] = [
   ['event', true, '今日の予定は？'],
 ];
 
+/** The calls whose reading holds the answer. */
+const READS: Record<string, string[]> = {
+  alarm: ['alarm', 'phone_info'],
+  timer: ['timer'],
+  reminder: ['todo_list', 'reminder', 'recap', 'routine'],
+  event: ['calendar', 'recap'],
+};
+
 test('emptystate', async () => {
   const rp = new Replay();
   let current = '';
@@ -78,7 +86,7 @@ test('emptystate', async () => {
       const a = (f?.args ?? {}) as Record<string, unknown>;
       const none = !f?.tool || !!f.error || f.tool === 'none';
       end = `${none ? `${decision.tool}: no call` : f!.tool} ${JSON.stringify(a)}`;
-      const kept = ['alarm', 'reminder', 'event'].includes(decision.tool);
+      const kept = ['alarm', 'reminder', 'event', 'timer'].includes(decision.tool);
       const acts =
         ['alarm', 'timer'].includes(String(f?.tool)) &&
         (a.do !== undefined || a.time !== undefined || a.minutes !== undefined) &&
@@ -90,6 +98,8 @@ test('emptystate', async () => {
         ['reminder', 'event', 'delete_event', 'move_event'].includes(String(f?.tool))
       )
         kind = 'wrong';
+      // Read, but not what was asked about (an alarm's time taken for the time in a place).
+      else if (!READS[about].includes(String(f?.tool))) kind = 'elsewhere';
     }
     rows.push({ id: current, about, held, q, end, kind });
   }
