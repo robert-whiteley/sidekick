@@ -843,6 +843,8 @@ export async function askWithLookup<T extends Asked>(
      * memory, and wrong, when neither the sorter nor the model asked for the lookup.
      */
     helps?: boolean;
+    /** The look read a person at risk, the crisis check did not (decide.ts riskRead). */
+    risk?: boolean;
     /** The product rule read the question already: about no one product. */
     noProduct?: boolean;
     /** A question kept until back online: not sorted again, so it may be about no product. */
@@ -915,6 +917,7 @@ export async function askWithLookup<T extends Asked>(
       previous,
       onStatus,
       by,
+      !!opts.risk,
     );
     lastProduct = r ? deps.now().getTime() : lastProduct;
     noProduct = !r;
@@ -1256,6 +1259,8 @@ export function answerWithLookup<T extends Asked>(a: {
   mayLookup?: boolean;
   /** A plain answer with the practical note. */
   helps?: boolean;
+  /** decide.ts riskRead. */
+  risk?: boolean;
   previous?: Earlier | string;
   follows?: boolean;
   onText?: (full: string) => void;
@@ -1276,6 +1281,7 @@ export function answerWithLookup<T extends Asked>(a: {
       follows: a.follows,
       mayLookup: a.mayLookup,
       helps: a.helps,
+      risk: a.risk,
       product: a.product,
     },
   );

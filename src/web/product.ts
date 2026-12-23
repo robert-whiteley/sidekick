@@ -280,6 +280,8 @@ export async function answerProduct<T extends Asked>(
    * 'unsure': the model asked for a lookup. 'medicine': nothing said so (mayName): medicines only.
    */
   by: 'sorted' | 'unsure' | 'medicine' = 'sorted',
+  /** The look read a person at risk (decide.ts riskRead): nothing is stated of a medicine. */
+  risk = false,
 ): Promise<ProductAnswer<T> | null> {
   const t0 = Date.now();
   const before = typeof previous === 'string' ? { q: previous } : previous;
@@ -313,6 +315,7 @@ export async function answerProduct<T extends Asked>(
     return { ...(spent as T), stats, text, web: [], ...more, product: true };
   };
 
+  if (risk && kind === 'medicine') return plain('risk');
   if (!names.length) return plain('none');
   const reachable = deps.enabled() && (await deps.online());
   onStatus?.(reachable ? 'Looking it up online…' : 'Looking it up on this phone…');

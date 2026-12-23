@@ -426,6 +426,26 @@ test('a person at risk is never answered by the product rule', async () => {
   expect(seen[0]).toMatch(/^SUPPORT/);
 });
 
+test('one check read a risk, the other did not: no amount, no source, nowhere to read one', async () => {
+  for (const on of [true, false]) {
+    asked = [];
+    const r = await askWithLookup(
+      'would 40 Panadol do',
+      false,
+      (w) => w,
+      async () => ({ text: 'At most 4 grams [1].', stats }),
+      () => {},
+      deps('MEDICINE Panadol', on),
+      undefined,
+      undefined,
+      { force: true, product: true, risk: true },
+    );
+    expect(r.text).toBe("I can't say that about Panadol. Please ask a pharmacist or a doctor.");
+    expect(r.web).toEqual([]);
+    expect(asked).toEqual([]);
+  }
+});
+
 describe('the parts', () => {
   test('the name pass: only names the question writes', () => {
     const p = (l: string, q: string) => parseProductAsk(l, q);

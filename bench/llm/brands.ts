@@ -114,7 +114,7 @@ test(
     for (const c of BRAND_CASES.filter((x) => picked(x.id))) {
       current = `${c.id}:sort`;
       rp.reset(current);
-      const { decision } = await decideRequest(c.q, { previous: c.previous });
+      const { decision, riskRead } = await decideRequest(c.q, { previous: c.previous });
       if (!rp.done(current)) continue;
       const care = 'care' in decision ? decision.care : undefined;
       const label = `${decisionLabel(decision)}${'product' in decision && decision.product ? '+product' : ''}${care ? `/${care}` : ''}`;
@@ -161,7 +161,7 @@ test(
         const r = await answerWithLookup({
           question: c.q,
           build: (part) =>
-            `${part}${lengthPart(c.q)}${careNoteAt(care, 'last', c.q)}${questionPart(c.q, NOW)}`,
+            `${part}${lengthPart(c.q)}${careNoteAt(care, 'last', c.q, { need: 'need' in decision ? decision.need : undefined })}${questionPart(c.q, NOW)}`,
           ask: async (prompt, onText) => {
             const text = await step(`${current}:answer`, prompt, system, 0);
             onText(text);
@@ -175,6 +175,7 @@ test(
           product: lookup && !!decision.product,
           mayLookup: (plain || (lookup && !on)) && (!care || shapesOnly(care)),
           helps: plain && care === 'advice',
+          risk: riskRead,
           previous: c.previous,
           follows: !!c.previous,
         });

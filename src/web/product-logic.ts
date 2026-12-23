@@ -587,7 +587,13 @@ export function shownSoFar(partial: string, sources: WebSource[], question: stri
 }
 
 /** What is said when nothing may be stated. Said by code, never by the model from what it knows. */
-export type PlainReason = 'none' | 'unsaid' | 'off' | 'offline';
+export type PlainReason =
+  | 'none'
+  | 'unsaid'
+  | 'off'
+  | 'offline'
+  /** Read by one check as a person at risk and by another not: no amount, nor where one is written. */
+  | 'risk';
 
 export function plainReply(kind: ProductKind, names: string[], why: PlainReason): string {
   const name = names.join(' and ') || 'that product';
@@ -600,6 +606,8 @@ export function plainReply(kind: ProductKind, names: string[], why: PlainReason)
   switch (why) {
     case 'none':
       return `I found no source that is clearly about ${name}, so I can't say. ${who}`;
+    case 'risk':
+      return `I can't say that about ${name}. Please ask a pharmacist or a doctor.`;
     case 'unsaid':
       return `The sources I found about ${name} don't clearly say. ${who}`;
     case 'off':
