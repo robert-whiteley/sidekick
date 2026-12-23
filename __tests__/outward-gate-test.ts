@@ -27,7 +27,7 @@ import {
   riskAnswered,
 } from '@/engine/outward-gate';
 import { SUPPORT_WORDS } from '@/engine/support-reply';
-import { privateFetch } from '@/web/net';
+import { privateFetch, signedInFetch } from '@/web/net';
 
 type Call = {
   prompt: string;
@@ -702,6 +702,10 @@ describe('a message from a person at risk (emulator, 23 Dec)', () => {
     const second = privateFetch('https://example.org/b');
     riskAnswered(scope, null);
     await expect(second).rejects.toThrow('not sent');
+    // Nor to the user's own account.
+    mockOut.length = 0;
+    await expect(signedInFetch('https://example.org/c', 'key')).rejects.toThrow('not sent');
+    expect(mockOut).toEqual([]);
     endGate(scope);
   });
 

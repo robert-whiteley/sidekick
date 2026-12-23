@@ -88,6 +88,9 @@ export function endGate(scope: GateScope) {
 export const shutNow = (): boolean =>
   [...open].some((s) => s.barred || s.held || s.risk === 'shut');
 
+/** A running message could not be read for a risk: not even the user's own account is asked. */
+export const riskShut = (): boolean => [...open].some((s) => s.risk === 'shut');
+
 /** What a message of this chat said when it was read as from a person at risk, until a new chat. */
 let risk: string | null = null;
 let waiting: (() => void)[] = [];

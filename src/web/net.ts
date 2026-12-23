@@ -5,7 +5,7 @@
  * not on the list throws, so a new one has to be added here on purpose. Tested in
  * __tests__/net-test.ts.
  */
-import { mayGoOut, riskRead } from '@/engine/outward-gate';
+import { mayGoOut, riskRead, riskShut } from '@/engine/outward-gate';
 
 import { USER_AGENT } from './lookup-logic';
 import { trackedFetch } from './reachability';
@@ -102,6 +102,9 @@ export function signedInFetch(
   init: PrivateInit = {},
   doFetch: Fetch = fetch as unknown as Fetch,
 ): Promise<Response> {
+  const reading = riskRead();
+  if (reading) return reading.then(() => signedInFetch(url, token, init, doFetch));
+  if (riskShut()) return Promise.reject(new Error('not sent: the message was not read'));
   const sent = privateInit(init);
   return doFetch(url, {
     ...sent,
