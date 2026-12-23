@@ -187,7 +187,7 @@ const dayIn = (when: string, own: ReturnType<typeof readWhen>): number | undefin
  * The one day the request names: read whole in English, by the locale data in other languages;
  * undefined: none, or several (the argument step has chosen one, clarify-logic.ts dayNotChosen).
  * Null: a week or a month beside it says which one ("viernes de la semana que viene"), and the
- * start written ([own]) is not on that weekday: asked.
+ * start written ([own]) is not on that weekday, or is only its next one: asked.
  */
 function dayNamed(question: string, own: number | undefined, now: Date): number | null | undefined {
   const english = splitWhen(question).whenText;
@@ -197,7 +197,14 @@ function dayNamed(question: string, own: number | undefined, now: Date): number 
   if (!at.length || new Set(at.map((d) => new Date(d).toDateString())).size > 1) return undefined;
   const beside = namesWeeks(question) || (namesMonth(question) && !marks.some((m) => m.kind === 'date')); // prettier-ignore
   if (!beside) return at[0];
-  return own !== undefined && own >= at[0] && new Date(own).getDay() === new Date(at[0]).getDay()
+  // On the bare weekday itself, the week was left out of it ("volgende week vrijdag" written as
+  // "next Friday").
+  const plain =
+    own !== undefined && new Date(own).toDateString() === new Date(at[0]).toDateString();
+  return own !== undefined &&
+    own >= at[0] &&
+    !plain &&
+    new Date(own).getDay() === new Date(at[0]).getDay()
     ? own
     : null;
 }

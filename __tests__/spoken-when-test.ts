@@ -3,7 +3,7 @@ import { askedField, finishAsked } from '@/engine/asked-back';
 import { ASK_REMIND_TIME, askBeforeCall } from '@/engine/clarify-logic';
 import { CLOCK_CHECK_SYSTEM, CLOCK_PARTS_SYSTEM } from '@/engine/clock-half-logic';
 import { parseSpokenTime, settledWhen, SPOKEN_TIME_SYSTEM } from '@/engine/spoken-when';
-import { requestFor } from '@/engine/approval-logic';
+import { gateFor, requestFor, riskOf } from '@/engine/approval-logic';
 import { reminderRequest } from '@/integrations/reminders-logic';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
 
@@ -121,6 +121,8 @@ test('a day said with more than its own word is not cut short', async () => {
   expect(two.when).toBe('Thursday 24 December 2026 at 5:10pm');
   const week = await settle('Erinnere mich nächste Woche am Donnerstag ans Rad', { what: 'Rad', when: 'next week' }, 'none'); // prettier-ignore
   expect(week.unsure).toBe('when');
+  const next = await settle('Herinner me volgende week zaterdag aan de taart', { what: 'taart', when: 'next Saturday' }, 'none'); // prettier-ignore
+  expect(next.unsure).toBe('when');
   // Two readings of the half of the day that differ.
   const half = await settle('Påminn mig imorgon bitti klockan åtta om nyckeln', { what: 'nyckeln', when: 'tomorrow at 8' }, 'eight in the evening', 'sv; 8; 0', 'Swedish; whole hour'); // prettier-ignore
   expect(half.unsure).toBe('time');
@@ -144,6 +146,13 @@ test('the card says the day and time in full', () => {
   expect(card('reminder', { what: 'x', when: 'at 9:00am', repeat: 'daily' })).toMatch(/every day; first Wednesday, December 23, 2026, 9:00/); // prettier-ignore
   expect(card('alarm', { do: 'set', hour: 6, minute: 30 })).toMatch(/Wednesday, December 23, 2026, 6:30/); // prettier-ignore
   expect(card('alarm', { do: 'set', hour: 6, minute: 30, days: 'weekends' })).toMatch(/days: S\w+day, S\w+day/); // prettier-ignore
+});
+
+test('a time to be set is on a card of its own, also in a request already allowed', () => {
+  const o = { askBeforeApps: true, grantedForRequest: true, routine: false };
+  expect(gateFor(riskOf('reminder', { what: 'x' }), o)).toBe('ask');
+  expect(gateFor(riskOf('alarm', { do: 'set' }), o)).toBe('ask');
+  expect(gateFor(riskOf('note', { do: 'add' }), o)).toBe('run');
 });
 
 test('minutes beside an English hour', () => {

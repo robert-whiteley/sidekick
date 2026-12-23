@@ -1753,6 +1753,7 @@ const table: Record<string, string> = {
   'every month on day {n}': '毎月{n}日',
   'every week: {day}': '毎週：{day}',
   'first {when}': '初回 {when}',
+  'Sends {when}': '送信日時: {when}',
 };
 
 export default table;

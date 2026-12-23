@@ -733,6 +733,17 @@ export function formatDueShown(f: Pick<Followup, 'dueAt' | 'allDay'>, now: Date)
   return `${dayName} ${d.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}`;
 }
 
+/**
+ * A day and time in full, in the person's language ("Mittwoch, 23. Dezember 2026, 17:30"): the
+ * last look at a time that was read wrong is the card's, so nothing in it is short or relative.
+ */
+export function fullTime(at: number, allDay: boolean): string {
+  const d = new Date(at);
+  const day = d.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); // prettier-ignore
+  if (allDay) return day;
+  return `${day}, ${d.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}`;
+}
+
 const isOpen = (f: Followup) => f.status === 'approved';
 const onDay = (f: Followup, day: Date) =>
   f.dueAt != null && f.dueAt >= atDay(day, 0).getTime() && f.dueAt < atDay(day, 1).getTime();
@@ -903,8 +914,8 @@ export const OFFERS_PER_DAY = 3;
  * The card that offers a follow-up the model found in what was said or typed: what, when, and
  * what the tap does. Code writes it from the row; the model chose what is worth offering.
  */
-export function offerText(f: Pick<Followup, 'kind' | 'title' | 'dueAt' | 'allDay'>, now: Date) {
-  const due = formatDue(f, now);
+export function offerText(f: Pick<Followup, 'kind' | 'title' | 'dueAt' | 'allDay'>) {
+  const due = f.dueAt == null ? '' : fullTime(f.dueAt, f.allDay);
   const what =
     f.kind === 'event'
       ? 'an event'

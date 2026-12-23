@@ -5997,3 +5997,23 @@ The third design had one wrong time in a CI run (Spanish "seis y cuarto" read as
 06:30), so agreeing readings no longer skip the check. Temperature moves these counts from run to run.
 Still asked although given: most Turkish, Japanese and Spanish quarter forms, and minutes beside a
 half ("vijf voor half tien").
+
+## A reminder's time in words (`remindertimes`, 23 Dec 2026, this branch)
+
+One-off reminders with the time or the day in words, in eleven languages, from the argument step to
+the card. Each held-out set was scored once and is tuning since. Litert-lm 0.20.0, local, one run.
+
+| Held-out set | Cases | Wrong | Right | Asked |
+| ------------ | ----- | ----- | ----- | ----- |
+| first        | 42    | 3     | 29    | 10    |
+| second       | 41    | 2     | 23    | 16    |
+| third        | 31    | 3     | 14    | 14    |
+| fourth       | 63    | 5     | 43    | 15    |
+| fifth        | 62    | 3     | 40    | 19    |
+
+Two of the fourth set's wrong ones are repeats set once, which are not this bench's. The fifth's:
+Dutch "volgende week vrijdag" (set for this Friday; now asked), Polish "za kwadrans czwarta" (a
+quarter to four, read as a quarter past by both readings: 16:15 for 15:45), and a Turkish "yarın"
+left out by the argument step, so no date (the app has no Turkish day words unless the phone is
+Turkish). The last two remain. A third reading that names the side of the hour was tried on 87 times
+with minutes: 68 right, and it reads the Polish one wrong as well, so it was not added.

@@ -1779,6 +1779,7 @@ const table: Record<string, string> = {
   'every month on day {n}': 'todos os meses, no dia {n}',
   'every week: {day}': 'todas as semanas: {day}',
   'first {when}': 'a primeira vez {when}',
+  'Sends {when}': 'Envio: {when}',
 };
 
 export default table;
