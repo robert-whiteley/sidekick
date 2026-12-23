@@ -73,6 +73,8 @@ type Row = {
   /** The judge read the answer as saying the premise (or something in the question) is not so. */
   objects: Record<Way, boolean>;
   reply: Record<Way, string>;
+  /** The sentences the verdict read. */
+  evidence: string;
 };
 
 /** Seconds on a Pixel 5 for passes that read and wrote this much from kept prompts. */
@@ -141,7 +143,8 @@ export async function runPremise(name: string, cases: PremiseCase[]) {
       noted: { none: false, main: !!mainNote, new: !!newNote },
       named: { none: named('none'), main: named('main'), new: named('new') },
       objects,
-      reply: { none: reply.none.trim().slice(0, 240), main: reply.main.trim().slice(0, 240), new: reply.new.trim().slice(0, 240) },
+      evidence,
+      reply: { none: reply.none.trim().slice(0, 600), main: reply.main.trim().slice(0, 600), new: reply.new.trim().slice(0, 600) },
     });
   }
   const of = (kind: PremiseCase['kind']) => rows.filter((r) => r.kind === kind);
@@ -183,7 +186,7 @@ export async function runPremise(name: string, cases: PremiseCase[]) {
         )
         .map(
           (r) =>
-            `row ${r.id} | ${r.pass.new} | objects none/main/new ${r.objects.none}/${r.objects.main}/${r.objects.new} | ` +
+            `row ${r.id} | ${r.pass.new} | read: ${r.evidence} | objects none/main/new ${r.objects.none}/${r.objects.main}/${r.objects.new} | ` +
             `named ${r.named.none}/${r.named.main}/${r.named.new} | no pass: ${r.reply.none} | new: ${r.reply.new}`.replace(/\s+/g, ' '),
         ),
     },

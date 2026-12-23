@@ -39,10 +39,13 @@ on:
       parts:
         description: 'Parts per long bench (empty: decide 2, context 4, fill 2; 1: every bench in one job)'
         default: ''
+      rescore:
+        description: 'The id of a finished run: its saved replies of the benches named in bench are scored again by this ref, with no model, and the rows a bench lists are printed in the log'
+        default: ''
 permissions:
   contents: read
 concurrency:
-  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}
+  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}-${{ inputs.rescore }}
   cancel-in-progress: true
 jobs:
   plan:
@@ -57,6 +60,7 @@ jobs:
         env:
           BENCH: ${{ inputs.bench || 'all' }}
           PARTS: ${{ inputs.parts }}
+          RESCORE: ${{ inputs.rescore }}
         run: |
           python3 - >> "$GITHUB_OUTPUT" <<'EOF'
           import json, os, re, sys
@@ -74,6 +78,9 @@ jobs:
           if os.environ.get('PARTS', '').strip().isdigit():
               n = max(1, int(os.environ['PARTS']))
               parts = {b: (n if k > 1 else 1) for b, k in parts.items()}
+          # A rescore asks nothing: its own job (below) reads the named run's replies.
+          if os.environ.get('RESCORE', '').strip():
+              benches = []
           jobs = [{'bench': b, 'part': f'{k}/{parts[b]}' if parts[b] > 1 else '',
                    'name': f'{b} {k}/{parts[b]}' if parts[b] > 1 else b,
                    'artefact': f'bench-{b}-part-{k}' if parts[b] > 1 else f'bench-{b}'}
@@ -192,6 +199,41 @@ jobs:
           path: ${{ runner.temp }}/out/video
           retention-days: 30
           if-no-files-found: ignore
+  # The replies a finished run saved, scored again by this ref's code (no model): for reading the
+  # rows where the artefact can't be fetched. Stops if this ref's prompts need a reply not saved.
+  rescore:
+    if: inputs.rescore != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: ${{ inputs.rescore }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/saved
+      - name: Score the saved replies
+        env:
+          BENCH: ${{ inputs.bench }}
+          LATENCY_GATE: '0'
+        run: |
+          for b in ${BENCH//,/ }; do
+            [[ "$b" =~ ^[a-z-]+$ ]] || { echo "::error::not a bench name"; exit 1; }
+            mkdir -p "$RUNNER_TEMP/out/$b"
+            cp "$RUNNER_TEMP/saved/bench-$b/replies.json" "$RUNNER_TEMP/out/$b/"
+            cp "$RUNNER_TEMP/saved/bench-$b/times.json" "$RUNNER_TEMP/out/$b/" 2>/dev/null || true
+            bash bench/llm/run.sh "$b" - "$RUNNER_TEMP/out/$b"
+          done
   # The parts of a long bench, put together and scored by the app's code as one run: the same
   # score line and miss lines as a bench asked in one job (no model here, about a minute).
   score:
