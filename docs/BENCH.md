@@ -6055,6 +6055,10 @@ run: no refusal or change read as a send (105 of 105); 52 of 56 ways to say yes 
 a tap. An event's countdown (only with "Ask before using other apps" off) stops as soon as the person
 says anything.
 
+Follow-up, not fixed here: in the two store builds only 4 (1.1) and 5 (1.1.1) of 45 typed ways to say
+yes reached the waiting draft; the sorter took the rest for something else, so the person has to tap
+(held-back set, local, 23 Dec). Not measured on this branch yet.
+
 ### The set seen while building
 
 `lines` bench: 32 ordinary requests (22 about nothing seen, 10 about something seen) with one thing
