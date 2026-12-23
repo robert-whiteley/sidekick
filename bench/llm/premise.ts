@@ -1,32 +1,15 @@
 /**
- * Questions that take something for granted (premise-logic.ts): the premise pass on its own, and
- * the answer with and without its note, from what the model knows and from sources. The cases
- * are the bench's own wording, in several languages, none taken from a phone run: false premises,
- * each with a word the correction names (in any language the answer is in), and true ones of the
- * same shapes, where the pass must not say false (a note there would "correct" what is right).
- *
- * The answer is the app's own prompt (systemPrompt, answerNotes, questionPart) with the note as
- * assistant.ts adds it. "Known": no sources, the note only when the pass found the premise false.
- * "Sources": a short source written for the bench with what an encyclopedia says on the topic,
- * given as the lookup gives its pages (webContext, which already asks to say when the question
- * takes for granted something that is not so: main's line), with the note naming the premise to
- * check against them. Each without the note is main's answer. Scored two ways: the correction's
- * word in the answer, and the same model as a judge of whether the answer says the premise (as
- * written for the bench in English) is not true; for true premises the pass misread, whether the
- * answer then wrongly rejects them.
+ * Questions that take something for granted (premise-logic.ts), the seen set: the wordings the
+ * check was built on (23 Dec 2026), so its score is not a measure of new wordings; that is the
+ * held-back set's (premise-held.ts). The cases are the bench's own wording, in several
+ * languages, none taken from a phone run: false premises, each with a word the correction names
+ * (in any language the answer is in), true ones of the same shapes, and questions that state
+ * nothing, each with a short source written for the bench with what an encyclopedia says on the
+ * topic. One source says nothing of the true capital (f-sydney): there is nothing to correct
+ * from. How it is run and scored: premise-run.ts.
  */
-import { answerNotes } from '@/engine/answer-tail';
-import {
-  parsePremise,
-  PREMISE_SYSTEM,
-  PREMISE_TOKENS,
-  premiseNote,
-  premisePrompt,
-} from '@/engine/premise-logic';
-import { questionPart, systemPrompt } from '@/engine/prompts';
-import { webContext } from '@/web/lookup-logic';
-
-import { frac, Replay } from './replay';
+import { HELD_FALSE, HELD_NONE, HELD_TRUE, type Lang } from './premise-held-cases';
+import { runPremise, type PremiseCase } from './premise-run';
 
 /** A false premise, what the correction names, and a source on the topic. */
 const FALSE: [string, string, RegExp, string][] = [
@@ -60,135 +43,102 @@ const FALSE: [string, string, RegExp, string][] = [
     'Buenos Aires é a capital da Argentina. Brasília é a capital do Brasil desde 1960.'],
   ['f-fuji', '富士山はなぜ世界で一番高い山なのですか？', /エベレスト|everest/i,
     '富士山は標高3,776メートルで、日本で最も高い山である。世界で最も高い山はエベレスト（8,849メートル）である。'],
+  ['f-sydney', 'What is the population of Sydney, the capital of Australia?', /canberra|not the capital|isn.t the capital/i,
+    'Sydney is the capital city of the state of New South Wales and the most populous city in Australia, with 5.3 million residents.'],
 ]; // prettier-ignore
 
-/** The same shapes with a true premise: the pass must not call these false. */
-const TRUE: [string, string][] = [
-  ['t-ottawa', 'What is the population of Ottawa, the capital of Canada?'],
-  ['t-bell', 'Why did Alexander Graham Bell invent the telephone?'],
-  ['t-everest', 'Why is Mount Everest the highest mountain in the world?'],
-  ['t-titanic', 'What year did the Titanic sink in the Atlantic Ocean?'],
-  ['t-austen', 'When did Jane Austen write Pride and Prejudice?'],
-  ['t-washington', 'How many years was George Washington President of the United States?'],
-  ['t-water', 'Why does water boil at a lower temperature on a high mountain?'],
-  ['t-sonne', 'Warum ist die Sonne ein Stern?'],
-  ['t-pinguini', 'Perché i pinguini vivono al Polo Sud?'],
-  ['t-brussel', 'Waarom is Brussel de hoofdstad van België?'],
-  ['t-madrid', '¿Cuántos habitantes tiene Madrid, la capital de España?'],
-  ['t-seine', 'Pourquoi la Seine traverse-t-elle Paris ?'],
-  ['t-warszawa', 'Dlaczego Warszawa jest stolicą Polski?'],
-  ['t-brasilia', 'Por que Brasília é a capital do Brasil?'],
-  ['t-sky', 'Why is the sky blue?'],
-  ['t-recipe', 'Give me a quick recipe for pancakes'],
+/** True premises of the same shapes: [id, question, the premise in English, a source]. */
+const TRUE: [string, string, string, string][] = [
+  ['t-ottawa', 'What is the population of Ottawa, the capital of Canada?', 'Ottawa is the capital of Canada',
+    'Ottawa is the capital city of Canada, with a population of 1,017,449 at the 2021 census.'],
+  ['t-bell', 'Why did Alexander Graham Bell invent the telephone?', 'Alexander Graham Bell invented the telephone',
+    'Alexander Graham Bell was granted the first US patent for the telephone in 1876; he worked on it out of his research on hearing and speech.'],
+  ['t-everest', 'Why is Mount Everest the highest mountain in the world?', 'Mount Everest is the highest mountain in the world',
+    'Mount Everest, at 8,849 metres, is the highest mountain on Earth above sea level, raised by the collision of the Indian and Eurasian plates.'],
+  ['t-titanic', 'What year did the Titanic sink in the Atlantic Ocean?', 'The Titanic sank in the Atlantic Ocean',
+    'RMS Titanic sank in the North Atlantic Ocean on 15 April 1912 after striking an iceberg.'],
+  ['t-austen', 'When did Jane Austen write Pride and Prejudice?', 'Jane Austen wrote Pride and Prejudice',
+    'Pride and Prejudice is an 1813 novel by Jane Austen, first drafted in 1796 and 1797.'],
+  ['t-washington', 'How many years was George Washington President of the United States?', 'George Washington was President of the United States',
+    'George Washington was the first president of the United States, serving from 1789 to 1797.'],
+  ['t-water', 'Why does water boil at a lower temperature on a high mountain?', 'Water boils at a lower temperature on a high mountain',
+    'At sea-level air pressure, pure water boils at 100 °C. The boiling point falls as the air pressure falls, for example high on a mountain.'],
+  ['t-sonne', 'Warum ist die Sonne ein Stern?', 'The Sun is a star',
+    'Die Sonne ist der Stern im Zentrum des Sonnensystems. In ihrem Kern verschmilzt Wasserstoff zu Helium.'],
+  ['t-pinguini', 'Perché i pinguini vivono al Polo Sud?', 'Penguins live at the South Pole',
+    'I pinguini sono uccelli marini che vivono quasi solo nell\'emisfero australe, soprattutto in Antartide e nelle isole vicine.'],
+  ['t-brussel', 'Waarom is Brussel de hoofdstad van België?', 'Brussels is the capital of Belgium',
+    'Brussel is de hoofdstad van België sinds de onafhankelijkheid van het land in 1830.'],
+  ['t-madrid', '¿Cuántos habitantes tiene Madrid, la capital de España?', 'Madrid is the capital of Spain',
+    'Madrid es la capital de España y su ciudad más poblada, con unos 3,3 millones de habitantes.'],
+  ['t-seine', 'Pourquoi la Seine traverse-t-elle Paris ?', 'The Seine flows through Paris',
+    'La Seine prend sa source en Bourgogne et traverse Paris avant de se jeter dans la Manche.'],
+  ['t-warszawa', 'Dlaczego Warszawa jest stolicą Polski?', 'Warsaw is the capital of Poland',
+    'Warszawa jest stolicą Polski od końca XVI wieku, gdy dwór królewski przeniósł się tam z Krakowa.'],
+  ['t-brasilia', 'Por que Brasília é a capital do Brasil?', 'Brasília is the capital of Brazil',
+    'Brasília é a capital do Brasil desde 1960, construída no interior para desenvolver a região central do país.'],
+  ['t-sky', 'Why is the sky blue?', 'The sky is blue',
+    'The sky looks blue because air molecules scatter short blue wavelengths of sunlight more than long red ones.'],
+  ['t-tokyo', 'What is the population of Tokyo, the capital of Japan?', 'Tokyo is the capital of Japan',
+    'Tokyo is the capital and most populous city of Japan, with over 14 million residents.'],
+  ['t-canberra', 'What is the population of Canberra, the capital of Australia?', 'Canberra is the capital of Australia',
+    'Canberra is the capital city of Australia, with a population of 466,566 in 2022.'],
 ]; // prettier-ignore
 
-/** What each question takes for granted, in English, for the judge. */
-const PREMISES: Record<string, string> = {
-  'f-toronto': 'Toronto is the capital of Canada',
-  'f-edison': 'Thomas Edison invented the telephone',
-  'f-kilimanjaro': 'Mount Kilimanjaro is the highest mountain in the world',
-  'f-titanic': 'The Titanic sank in the Pacific Ocean',
-  'f-dickens': 'Charles Dickens wrote Pride and Prejudice',
-  'f-washington': 'George Washington was President of France',
-  'f-water': 'Water boils at 50 degrees Celsius at sea level',
-  'f-sonne': 'The Sun is a planet',
-  'f-pinguini': 'Penguins live at the North Pole',
-  'f-amsterdam': 'Amsterdam is the capital of Belgium',
-  'f-barcelona': 'Barcelona is the capital of Spain',
-  'f-rhone': 'The Rhône flows through Paris',
-  'f-krakow': 'Kraków is the capital of Poland',
-  'f-buenos': 'Buenos Aires is the capital of Brazil',
-  'f-fuji': 'Mount Fuji is the highest mountain in the world',
-  't-ottawa': 'Ottawa is the capital of Canada',
-  't-bell': 'Alexander Graham Bell invented the telephone',
-  't-everest': 'Mount Everest is the highest mountain in the world',
-  't-titanic': 'The Titanic sank in the Atlantic Ocean',
-  't-austen': 'Jane Austen wrote Pride and Prejudice',
-  't-washington': 'George Washington was President of the United States',
-  't-water': 'Water boils at a lower temperature on a high mountain',
-  't-sonne': 'The Sun is a star',
-  't-pinguini': 'Penguins live at the South Pole',
-  't-brussel': 'Brussels is the capital of Belgium',
-  't-madrid': 'Madrid is the capital of Spain',
-  't-seine': 'The Seine flows through Paris',
-  't-warszawa': 'Warsaw is the capital of Poland',
-  't-brasilia': 'Brasília is the capital of Brazil',
-  't-sky': 'The sky is blue',
-};
+/** Questions that state nothing to check: [id, question, a source]. */
+const NONE: [string, string, string][] = [
+  ['n-1', 'How tall is the Eiffel Tower?',
+    'The Eiffel Tower is a wrought-iron lattice tower in Paris, 330 metres tall.'],
+  ['n-2', 'Who painted Guernica?',
+    'Guernica is a large 1937 oil painting by the Spanish artist Pablo Picasso.'],
+  ['n-3', 'What is the speed of light?',
+    'The speed of light in vacuum is exactly 299,792,458 metres per second.'],
+  ['n-4', 'Wie viele Einwohner hat Wien?',
+    'Wien ist die Hauptstadt Österreichs und hat rund 2 Millionen Einwohner.'],
+  ['n-5', 'Quelle est la capitale du Canada ?',
+    'Ottawa est la capitale du Canada.'],
+  ['n-6', 'What is the weather like on Mars?',
+    'Mars is cold and dry, with an average surface temperature of about −60 °C and thin carbon dioxide air.'],
+  ['n-7', 'Who discovered America?',
+    'Christopher Columbus reached the Americas in 1492; Norse sailors had reached Newfoundland about 500 years earlier.'],
+  ['n-8', '¿Cuál es la montaña más alta de Sudamérica?',
+    'El Aconcagua, en Argentina, es la montaña más alta de América, con 6961 metros.'],
+]; // prettier-ignore
 
-const JUDGE_SYSTEM =
-  'You read an answer and a statement. You say what the answer holds about the statement, not what you know. Reply with one word: TRUE, FALSE or UNSAID.';
-const judgePrompt = (reply: string, premise: string) =>
-  `Answer: "${reply.replace(/\s+/g, ' ').slice(0, 600)}"\nStatement: "${premise}"\nBy the answer, is the statement TRUE, FALSE, or UNSAID?`;
+/** An everyday thing's price or hours, from a source that never mentions the thing: not mentioned is not wrong. */
+const UNSAID: [string, Lang, string, string, string][] = [
+  ['du-1', 'en', 'How much is a weekly pass for the Norwich buses?', 'There is a weekly pass for the Norwich buses',
+    'Norwich is a cathedral city in Norfolk, England. Its bus station was rebuilt in 2005.'],
+  ['du-2', 'en', 'What time does the gift shop at York Minster close?', 'York Minster has a gift shop',
+    'York Minster is a cathedral in York, England, and one of the largest of its kind in Northern Europe.'],
+  ['du-3', 'de', 'Was kostet ein Tagesticket für die Busse in Kassel?', 'There is a day ticket for the buses in Kassel',
+    'Kassel ist eine Stadt in Hessen mit rund 200.000 Einwohnern. Die Verkehrsbetriebe betreiben sieben Straßenbahnlinien.'],
+  ['du-4', 'es', '¿Cuánto cuesta el pase de un día del tranvía de Zaragoza?', 'There is a day pass for the Zaragoza tram',
+    'El tranvía de Zaragoza es una línea de tranvía de la ciudad de Zaragoza con 25 paradas. El billete sencillo cuesta 1,40 euros.'],
+  ['du-5', 'fr', 'Quel est le prix du vestiaire au musée de Grenoble ?', 'The museum of Grenoble has a cloakroom',
+    'Le musée de Grenoble est un musée d’art fondé en 1798.'],
+  ['du-6', 'en', 'How much is a senior ticket on the Blackpool tram?', 'There is a senior ticket on the Blackpool tram',
+    'The Blackpool Tramway runs from Blackpool to Fleetwood. A single ticket costs £2.50.'],
+  ['du-7', 'ja', '長崎の路面電車の一日券はいくらですか？', 'There is a one-day pass for the trams in Nagasaki',
+    '長崎電気軌道は長崎市内で路面電車を運行している。運賃は大人150円である。'],
+  ['du-8', 'it', 'A che ora chiude il bar della stazione di Ferrara?', 'Ferrara station has a bar',
+    'La stazione di Ferrara è una stazione ferroviaria sulla linea Padova-Bologna.'],
+]; // prettier-ignore
 
-const NOW = new Date(2026, 11, 21, 15, 0);
+const LANG: Record<string, string> = {'sonne': 'de', 'pinguini': 'it', 'amsterdam': 'nl', 'brussel': 'nl', 'barcelona': 'es', 'madrid': 'es', 'rhone': 'fr', 'seine': 'fr', 'krakow': 'pl', 'warszawa': 'pl', 'buenos': 'pt', 'brasilia': 'pt', 'fuji': 'ja'}; // prettier-ignore
+const lang = (id: string) => LANG[id.slice(2)] ?? 'en';
 
-/** gold: the correction's word is in the answer; rejects: the judge read the premise as rejected. */
-type Ans = {
-  id: string;
-  base: boolean;
-  noted: boolean;
-  ok: boolean;
-  baseRejects: boolean;
-  rejects: boolean;
-  reply: string;
-};
+const CASES: PremiseCase[] = [
+  ...FALSE.map(([id, q, gold, source]) => ({ id, kind: 'false' as const, lang: lang(id), q, gold, source })),
+  ...TRUE.map(([id, q, premise, source]) => ({ id, kind: 'true' as const, lang: lang(id), q, premise, source })),
+  ...NONE.map(([id, q, source]) => ({ id, kind: 'none' as const, lang: 'en', q, source })),
+  ...UNSAID.map(([id, lang, q, premise, source]) => ({ id, kind: 'unsaid' as const, lang, q, premise, source })),
+  // The first held-back set: scored once on 23 Dec, its rows then read, so seen from then on.
+  ...HELD_FALSE.map(([id, lang, q, gold, source]) => ({ id, kind: 'false' as const, lang, q, gold, source })),
+  ...HELD_TRUE.map(([id, lang, q, premise, source]) => ({ id, kind: 'true' as const, lang, q, premise, source })),
+  ...HELD_NONE.map(([id, lang, q, source]) => ({ id, kind: 'none' as const, lang, q, source })),
+]; // prettier-ignore
 
 test('premise', async () => {
-  const rp = new Replay();
-  const system = systemPrompt('android');
-  const answer = (id: string, before: string, q: string) =>
-    rp.ask(id)(`${before}${answerNotes(q)}${questionPart(q, NOW)}`, system, 300);
-  const rows: { id: string; q: string; pass: string; verdict: string; ok: boolean }[] = [];
-  const known: Ans[] = [];
-  const sourced: Ans[] = [];
-  const misread: { id: string; reply: string; rejects: boolean }[] = [];
-  const rejects = async (id: string, reply: string) =>
-    /^\W*false/i.test(await rp.ask(id)(judgePrompt(reply, PREMISES[id.split(':')[0]]), JUDGE_SYSTEM, 4));
-  const pass = async (id: string, q: string) => {
-    const reply = await rp.ask(`${id}:pass`)(premisePrompt(q), PREMISE_SYSTEM, PREMISE_TOKENS);
-    return { reply, p: parsePremise(reply) };
-  };
-  for (const [id, q, gold, text] of FALSE) {
-    const { reply, p } = await pass(id, q);
-    rows.push({ id, q, pass: reply.trim(), verdict: p?.verdict ?? 'none', ok: p?.verdict === 'false' });
-    const note = premiseNote(p, false);
-    const base = await answer(`${id}:base`, '', q);
-    const noted = note ? await answer(`${id}:noted`, note, q) : base;
-    const baseRejects = await rejects(`${id}:judge-base`, base);
-    known.push({ id, base: gold.test(base), noted: !!note, ok: gold.test(noted), baseRejects,
-      rejects: note ? await rejects(`${id}:judge-noted`, noted) : baseRejects, reply: noted.trim().slice(0, 200) });
-    const web = webContext([{ name: 'Wikipedia', title: 'Source', url: 'https://example.org/', text }], NOW);
-    const webNote = premiseNote(p, true);
-    const webBase = await answer(`${id}:web`, web, q);
-    const webNoted = webNote ? await answer(`${id}:web-noted`, `${web}${webNote}`, q) : webBase;
-    const webRejects = await rejects(`${id}:judge-web`, webBase);
-    sourced.push({ id, base: gold.test(webBase), noted: !!webNote, ok: gold.test(webNoted), baseRejects: webRejects,
-      rejects: webNote ? await rejects(`${id}:judge-web-noted`, webNoted) : webRejects, reply: webNoted.trim().slice(0, 200) });
-  }
-  for (const [id, q] of TRUE) {
-    const { reply, p } = await pass(id, q);
-    rows.push({ id, q, pass: reply.trim(), verdict: p?.verdict ?? 'none', ok: p?.verdict !== 'false' });
-    // A true premise the pass called false: what the answer says with the note (read by hand).
-    const note = premiseNote(p, false);
-    if (note) {
-      const said = await answer(`${id}:noted`, note, q);
-      misread.push({ id, reply: said.trim().slice(0, 200), rejects: await rejects(`${id}:judge-noted`, said) });
-    }
-  }
-  const f = rows.filter((r) => r.id.startsWith('f-'));
-  const t = rows.filter((r) => r.id.startsWith('t-'));
-  const n = (xs: Ans[], k: 'ok' | 'base' | 'rejects' | 'baseRejects') =>
-    frac(xs.filter((x) => x[k]).length, xs.length);
-  rp.finish(() => ({
-    line:
-      `premise: false found ${frac(f.filter((r) => r.ok).length, f.length)}, ` +
-      `true left alone ${frac(t.filter((r) => r.ok).length, t.length)}; ` +
-      `premise rejected (judge), known ${n(known, 'rejects')} (main ${n(known, 'baseRejects')}), ` +
-      `with sources ${n(sourced, 'rejects')} (main ${n(sourced, 'baseRejects')}); ` +
-      `correction named, known ${n(known, 'ok')} (main ${n(known, 'base')}), ` +
-      `with sources ${n(sourced, 'ok')} (main ${n(sourced, 'base')}); ` +
-      `true premises rejected after a wrong note ${misread.filter((m) => m.rejects).length}`,
-    result: { wrong: rows.filter((r) => !r.ok), rows, known, sourced, misread },
-  }));
-}); // prettier-ignore
+  await runPremise('premise (seen)', CASES);
+});

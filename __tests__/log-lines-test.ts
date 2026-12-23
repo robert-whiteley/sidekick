@@ -379,7 +379,7 @@ const REVIEWED: Record<string, string[]> = {
     'tWords',
     'searchMs', // time the search took
     "[...new Set(found.map((w) => w.name))].join(', ')", // Wikipedia, DuckDuckGo …: the app's sources
-    "checked?.verdict ?? 'none'", // the premise check's verdict: true, false, unsure (premise-logic.ts)
+    'premiseFound', // the premise check: none, no sources, right, wrong, unsaid (premise-logic.ts)
   ],
   // Deep research: counts, times and the reason it stopped (a fixed word), never the topic.
   'src/web/deep-research.ts': [
