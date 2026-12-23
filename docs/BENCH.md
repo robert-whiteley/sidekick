@@ -3,6 +3,31 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Every check prompt read ahead, 23 Dec 2026 (branch perf/read-ahead)
+
+Several checks were asked from a prompt the phone had never read: the check of words sent to
+someone (in front of every message's card), the two readings of an alarm's time in words, the
+things of a list, the split of a request in parts, the notifications check. Each was read in
+front of its first use after every update, at about 58 tokens a second (140 to 690 tokens: 2 to
+12 s). They are now in the one list the phone reads in the background (`CHECK_PROMPTS`,
+`src/engine/decide.ts`): 27 prompts, about 10,400 tokens, some 3 minutes of background reading
+after an update (it was 21 prompts and about 2.4 minutes) and about 80 MB more of saved state
+where the phone has room. The order is what protects a person first, then by how often a check
+is asked.
+
+`__tests__/read-ahead-test.ts` reads the source and fails for a fixed prompt asked as a side pass
+that is not in the list, not read at the start, and not named as an exception with a reason; and
+for a listed prompt that is asked afresh instead of from its kept state. Nine prompts are
+exceptions today because they are read afresh on paths with other work in front (a receipt, a
+picture, a call); none was changed.
+
+The phone keeps seven prompts in memory, not six (`LlmEngine.MAX_BASES`): six were in use every
+day, and a check asked of every message would push one out at each request. Not measured on a
+phone: the memory row is in `docs/retest/perf-read-ahead.md`.
+
+No prompt and no pass changes, so no bench score can move; the pass budget page is
+`docs/perf/pass-budget-1223.md`.
+
 ## The first ask after an update, 22 Dec 2026 (branch perf/first-ask)
 
 On a Pixel 5 (22 Dec) the first ask after an install over an older build waited 51 s for the

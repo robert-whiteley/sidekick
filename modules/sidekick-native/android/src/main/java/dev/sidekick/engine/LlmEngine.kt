@@ -928,8 +928,14 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
      * System prompts kept read in at once (see [bases]): the chat's, the request sorter's and the
      * short reply pass's (decide-logic.ts REPLY_SYSTEM). With two, the reply pass was read fresh
      * on every request: about 6 s of the 8 s the sorter took on a Pixel 5 (store build, 29 Nov).
+     * Seven since 23 Dec: the chat's, the sorter's, the reply pass's, the look's, the pick
+     * check's and the argument pass's filled six, and a check asked of every message (the harm
+     * check) would push one of them out at each request, to be loaded back from its file (0.3 s
+     * for a short one, about a second for the sorter's). A kept prompt holds about 38 KB a token
+     * in memory: 25 MB for a check of 650 tokens. Not measured on a phone yet
+     * (docs/retest/perf-read-ahead.md).
      */
-    private const val MAX_BASES = 6
+    private const val MAX_BASES = 7
     /** How long a new question or an unload waits for the running answer to stop. */
     private const val STOP_WAIT_MS = 60_000L
     /** How long a pass waits for a running side pass (a task step) to end before it stops it. */
