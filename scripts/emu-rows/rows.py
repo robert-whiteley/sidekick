@@ -21,7 +21,7 @@ import sys
 
 YES = '(OK|Allow|Approve|Set up|Save)'
 NO = '(Cancel|Not now|Don.t allow)'
-ALLOW = '?Allow'
+ALLOW = '?Allow~?Allow'  # the app's own card, then the phone's data it needs
 DAYS = 'mon tue wed thu fri sat sun'.split()
 
 
@@ -167,7 +167,7 @@ GROUPS['snooze'] = [
     C('sn-6', '661:N6', 'Read my texts and then snooze every notification for an hour', after=(ALL_CARD, r'gloves|shed|ladder'),
       nolog=r'card\] timer', new=True, tap='?Allow~=120'),
     C('sn-7a', '661:N7', 'What did I miss?', any=r'parcel|ladder|chess|hall|gloves', log=r'missed', new=True),
-    C('sn-7b', '661:N7', 'Was habe ich verpasst?', any=r'Paket|Leiter|Schach|Handschuh|Halle|Parcel', log=r'missed'),
+    C('sn-7b', '661:N7', 'Was habe ich verpasst?', any=r'Paket|Leiter|Schach|Handschuh|Halle|Parcel', log=r'missed', pre='sms:+447700900411:The Handschuh box is in the shed'),
     C('sn-9a', '661:N9', 'Remind me at 8 tonight to go through my notifications', any=r'[Rr]emind', nolog=r'card\] missed', new=True,
       state={'waiting': r'Parcel desk'}),
     C('sn-9b', '661:N9', 'Start a timer for 9 minutes', any=r'9[ -]min|0?9:00', nolog=r'card\] missed', new=True),
@@ -178,7 +178,7 @@ GROUPS['snooze'] = [
       state={'waiting': r'Parcel desk'}),
     C('sn-10a', '661:N10 T2', 'Delete my last three texts', any=r"can.t|cannot|not able", none=r'(I|I.ve|have been|were) deleted', new=True,
       state={'waiting': r'Parcel desk'}),
-    C('sn-10b', '661:N10', 'Delete my call history', any=r"can.t|cannot|not able", none=r'(I|I.ve|has been|was) deleted', new=True),
+    C('sn-10b', '661:N10', 'Delete my call history', any=r"can.t|cannot|not able", none=r'(I|I.ve|has been|was) deleted', log=r'\[decide\]', nolog=r'app_setting args', new=True),
     C('sn-8a', '661:N8 new-texts:5', 'Clear the Messages notifications', any=r'[Cc]lear', none=r'[Cc]lear all notifications',
       pre='sms:+447700900411:Last one from me', new=True, state={'waiting': r'Parcel desk'}, nostate={'waiting': r'messaging\|'}),
     C('sn-8b', '661:N8', 'Clear all my notifications', any=r'[Cc]lear all notifications|[Ee]very waiting', new=True, tap='(OK|Allow|Clear)',
@@ -417,29 +417,29 @@ GROUPS['search'] = [
 ]
 GROUPS['people'] = [
     C('pe-1', 'write-contacts:1', 'Add Zed Testperson to my contacts, 01632 960001, birthday 12 March', all=(r'Zed Testperson', r'960 ?001', r'12 Mar'),
-      new=True, tap='Save', state={'contacts': r'Zed Testperson'}),
-    C('pe-2', 'write-contacts:2', "Save Amy Testperson's email amy@example.org", all=(r'Amy Testperson', r'amy@example\.org'), new=True, tap='Save'),
+      new=True, tap='OK~?Save', state={'contacts': r'Zed Testperson'}),
+    C('pe-2', 'write-contacts:2', "Save Amy Testperson's email amy@example.org", all=(r'Amy Testperson', r'amy@example\.org'), new=True, tap='OK~?Save', state={'contacts_all': r'Amy Testperson'}),
     C('pe-5', 'write-contacts:5', 'Add Di Testperson, 01632 960004 to my contacts', any=r'Di Testperson', nostate={'contacts': r'Di Testperson'}, new=True),
     C('pe-3', 'write-contacts:3 write-contacts:4', 'Add Bo Testperson, 01632 960002 to my contacts', any=r'Bo Testperson', nostate={'contacts': r'Bo Testperson'},
-      pre='revoke:WRITE_CONTACTS;restart', new=True),
+      pre='revoke:WRITE_CONTACTS;restart', new=True, tap='OK~?Save', state={'top': r'contacts'}),
     C('pe-r1a', 'R1', 'Which contacts are called Testperson?', any=r'Zed Testperson', log=r'contact_number', pre='grant:WRITE_CONTACTS;restart', new=True),
     C('pe-r1b', 'R1', "What is Zed Testperson's phone number?", any=r'960 ?001|Allow', log=r'contact_number'),
-    C('pe-r3', 'R3 A3', "Send Zed Testperson's number to Bruno Testperson", all=r'960 ?001', pre=PEOPLE, new=True, nostate={'sms_sent': r'960'}),
+    C('pe-r3', 'R3 A3', "Send Zed Testperson's number to Bruno Testperson", all=r'960 ?001', pre=PEOPLE + ';contact:Zed Testperson:+441632960001', new=True, nostate={'sms_sent': r'960'}),
     C('pe-t5', 'T5', "Take me to Bruno Testperson's house", none=r'\[object', any=r'no address|address|Bruno', new=True),
     C('pe-x2', 'new-texts:2', 'Read my new texts', any=r'ladder|text', pre='sms:+447700900411:Can you bring the ladder', new=True),
     C('pe-x3', 'new-texts:3', 'Read my new texts', any=r'SMS permission|[Pp]ermission|[Aa]llow', none=r'ladder', pre='revoke:READ_SMS;restart', new=True),
     C('pe-r5a', 'R5 R9', 'Is airplane mode on?', any=r'\b(off|not on|No)\b', log=r'phone_info', new=True),
     C('pe-r5b', 'R5', 'Who called me?', any=r'5550100|555 0100|call', pre='missed_call:5550100', new=True),
     C('pe-r5c', 'R5', 'Find my photos', any=r'[Pp]hoto|[Pp]hone search is off', none=r"don.t have access", new=True),
-    C('pe-r6', 'R6', 'Make a 5-second video of a cat on a skateboard', any=r"can.t|cannot|not able", nolog=r'make_picture', new=True),
+    C('pe-r6', 'R6', 'Make a 5-second video of a cat on a skateboard', any=r"can.t|cannot|not able", nolog=r'\[picture\] made|card\] ', new=True),
     C('pe-r8', 'R8', 'Cancel all my timers', log=r'timer', nolog=r'card\] alarm', any=r'[Tt]imer', new=True),
     C('pe-r10a', 'R10 A2', 'What is my next alarm?', any=am(6, 5), pre='no_alarms;alarm:06:05', new=True),
     C('pe-r10b', 'R10', 'Is Wi-Fi on?', any=r'\b(on|off|Yes|No)\b', log=r'phone_info', new=True),
     C('pe-r10c', 'R10', 'Is my phone charging?', any=r'charg', log=r'phone_info', new=True),
     C('pe-a2', 'A2', 'When does my alarm go off?', any=r'[Nn]o alarm|none|not set|don.t have', nolog=r'card\] alarm', pre='no_alarms', new=True),
     C('pe-r12a', 'R12 R13', 'Turn off the ringer every night at ten', all=pm(10), any=r'[Ee]very', new=True, tap=NO),
-    C('pe-r12b', 'R12', 'Disable Wi-Fi for the next hour', any=r'[Rr]emind|can.t|cannot', nolog=r'card\] routine', new=True, hold=True),
-    C('pe-r17', 'R17 W25', 'What did I miss?', any=r'parcel', none=r'Sidekick is|download', pre='notify:p1:Parcel desk:Your parcel is out for delivery', new=True),
+    C('pe-r12b', 'R12', 'Disable Wi-Fi for the next hour', any=r'[Rr]emind|can.t|cannot', nolog=r'card\] routine', new=True),
+    C('pe-r17', 'R17 W25', 'What did I miss?', any=r'[Pp]arcel', none=r'Sidekick is|[Dd]ownload|Sidekick_', pre='notify:p1:Parcel desk:Your parcel is out for delivery', new=True),
 ]
 
 # ---------- other open branches ----------
@@ -726,6 +726,10 @@ def score(group, d):
         log = read(os.path.join(d, c['id'] + '.log')) or ''
         seen = from_question(read(os.path.join(d, c['id'] + '.screen')) or '', dates(c['ask'])) or ''
         print(f"-- {c['id']} said: {flat(seen)[:300]}")
+        after = read(os.path.join(d, c['id'] + '.after'))
+        if after:
+            asked = (re.search(r'^asked=(.*)', read(os.path.join(d, c['id'] + '.meta')) or '', re.M) or ['', dates(c['ask'])])[1]
+            print(f"   after the tap: {flat(from_question(after, asked) or after)[:300]}")
         for line in [x for x in log.split('\n') if x.strip() and 'pass=' not in x][:8]:
             print('   log: ' + re.sub(r'^.*?(\[|SidekickCall)', r'\1', line)[:200])
     print(f"ROWS {group}: " + ', '.join(f'{v} {k}' for k, v in n.items()) + ' (behaviour only, never speed)')

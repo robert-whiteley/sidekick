@@ -176,6 +176,7 @@ for block in re.split(r"\n\s+NotificationRecord\(", head)[1:]:
       ftexts
       home >/dev/null
       ;;
+    contacts_all) A shell content query --uri content://com.android.contacts/raw_contacts --projection display_name:deleted | tr -d '\r' ;;
     ringer) A shell dumpsys audio | tr -d '\r' | grep -m1 -i 'ringer mode' ;;
     files) A shell ls /sdcard/Download /sdcard/Documents | tr -d '\r' ;;
     *) h2h_read "$1" ;;
