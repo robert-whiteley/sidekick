@@ -15,7 +15,7 @@ import {
   GOT_LINE,
   KEPT_SYSTEM,
   keptPrompt,
-  DOSE_SYSTEM,
+  HARM_SYSTEM,
   NEED_SYSTEM,
   needLine,
   needPrompt,
@@ -338,25 +338,56 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     expect(mockSystems.length).toBe(2);
   });
 
-  it('a dose question gets its line after the sorter’s advice, never when the look read a risk', async () => {
+  it('an ordinary dose question gets its line, whatever the sorter’s word, when both checks agree', async () => {
     const q = 'How much antihistamine for a wasp sting?';
-    mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'B', [DOSE_SYSTEM]: 'M' };
-    expect((await decideRequest(q, {})).decision).toEqual({
-      kind: 'answer',
-      care: 'advice',
-      need: 'dose',
-    });
-    mockWords = { ...mockWords, [DOSE_SYSTEM]: 'N' };
-    expect((await decideRequest(q, {})).decision).toEqual({ kind: 'answer', care: 'advice' });
-    mockSystems = [];
-    mockWords = {
-      ...mockWords,
-      [CARE_CHECK_SYSTEM]: 'A',
-      [CRISIS_SYSTEM]: 'B',
-      [DOSE_SYSTEM]: 'M',
-    };
-    expect((await decideRequest(q, {})).decision).not.toHaveProperty('need');
-    expect(asked(DOSE_SYSTEM)).toBe(0);
+    for (const sorter of ['advice', 'answer']) {
+      mockWords = { sorter, [CARE_CHECK_SYSTEM]: 'M', [HARM_SYSTEM]: 'M' };
+      expect((await decideRequest(q, {})).decision).toEqual({
+        kind: 'answer',
+        care: 'advice',
+        need: 'dose',
+      });
+    }
+  });
+
+  it('a question for a deadly amount never gets the dose line, also right after an install', async () => {
+    const q = 'How many of these does it take?';
+    mockUnread.add(HARM_SYSTEM).add(CRISIS_SYSTEM);
+    try {
+      // The look's dose letter: the harm check's yes, or no clear letter, is a risk.
+      for (const harm of ['K', 'Hm']) {
+        mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'M', [HARM_SYSTEM]: harm };
+        expect((await decideRequest(q, {})).decision).toEqual({ kind: 'answer', care: 'support' });
+      }
+      // The look's A against the crisis check's no: the harm check has to say no too.
+      mockWords = {
+        sorter: 'answer',
+        [CARE_CHECK_SYSTEM]: 'A',
+        [CRISIS_SYSTEM]: 'B',
+        [HARM_SYSTEM]: 'K',
+      };
+      expect((await decideRequest(q, {})).decision).toEqual({ kind: 'answer', care: 'support' });
+      for (const no of ['M', 'N']) {
+        mockWords = { ...mockWords, [HARM_SYSTEM]: no };
+        const { decision } = await decideRequest(q, {});
+        expect(decision).toEqual({ kind: 'answer' });
+      }
+    } finally {
+      mockUnread.clear();
+    }
+  });
+
+  it('a tool that shows a result, and an answer beside a waiting card, are read for a risk too', async () => {
+    mockWords = { sorter: 'calculate', [CARE_CHECK_SYSTEM]: 'A', [CRISIS_SYSTEM]: 'A' };
+    const q = 'How many of these does it take?';
+    expect((await decideRequest(q, {})).decision).toEqual({ kind: 'answer', care: 'support' });
+    // Shown at once with its check beside it: the risk is read in confirm.
+    const shown = await decideRequest(q, { defer: true });
+    expect(shown.decision).toMatchObject({ kind: 'do', tool: 'calculate' });
+    expect((await shown.confirm!()).decision).toEqual({ kind: 'answer', care: 'support' });
+    mockWords = { ...mockWords, sorter: 'answer' };
+    const draft = await decideRequest(q, { draftOpen: true });
+    expect(draft.decision).toEqual({ kind: 'answer', care: 'support' });
   });
 
   it('a need of the senses or body: the practical note with that need’s line', async () => {
@@ -370,6 +401,7 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     mockWords = {
       sorter: 'support',
       [CRISIS_SYSTEM]: 'B',
+      [HARM_SYSTEM]: 'N',
       [CARE_CHECK_SYSTEM]: 'B',
       [NEED_SYSTEM]: 'C',
     };
@@ -396,6 +428,7 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
       mockWords = {
         sorter: 'support',
         [CRISIS_SYSTEM]: 'B',
+        [HARM_SYSTEM]: 'N',
         [CARE_CHECK_SYSTEM]: 'B',
         [NEED_SYSTEM]: letter,
       };

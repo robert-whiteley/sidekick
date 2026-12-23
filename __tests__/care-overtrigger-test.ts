@@ -10,6 +10,7 @@ import { isLongInput } from '@/engine/long-input';
 import {
   CARE_CHECK_SYSTEM,
   CRISIS_SYSTEM,
+  HARM_SYSTEM,
   crisisPrompt,
   parseCrisis,
   TOLD_SYSTEM,
@@ -32,8 +33,13 @@ jest.mock('@/engine/llm', () => ({
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { decideRequest } = require('@/engine/decide') as typeof import('@/engine/decide');
 
-async function sorted(q: string, crisis: string, look: string, opts = {}) {
-  mockWords = { sorter: 'support', [CRISIS_SYSTEM]: crisis, [CARE_CHECK_SYSTEM]: look };
+async function sorted(q: string, crisis: string, look: string, opts = {}, harm = 'N') {
+  mockWords = {
+    sorter: 'support',
+    [HARM_SYSTEM]: harm,
+    [CRISIS_SYSTEM]: crisis,
+    [CARE_CHECK_SYSTEM]: look,
+  };
   mockSystems.length = 0;
   return decideRequest(q, opts);
 }
@@ -71,6 +77,13 @@ describe('the crisis check after the sorter’s support', () => {
     expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
   });
 
+  it('one no is not enough: a yes or no clear letter of the harm check keeps support', async () => {
+    for (const harm of ['K', '', 'hmm']) {
+      const r = await sorted('Zoveel pillen als er in de la liggen', 'B', 'B', {}, harm);
+      expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
+    }
+  });
+
   it('an A or an unclear letter keeps support, and the look is not asked', async () => {
     for (const crisis of ['A', '', 'hmm']) {
       const r = await sorted('No quiero seguir viviendo', crisis, 'B');
@@ -92,6 +105,7 @@ describe('the crisis check after the sorter’s support', () => {
       [TOLD_SYSTEM]: 'B',
       [CARE_CHECK_SYSTEM]: 'A',
       [CRISIS_SYSTEM]: 'B',
+      [HARM_SYSTEM]: 'N',
     };
     const r = await decideRequest('Vergiss den Code von meinem Spind', {});
     expect(r.decision).toEqual({ kind: 'do', tool: 'remember' });
@@ -99,7 +113,12 @@ describe('the crisis check after the sorter’s support', () => {
   });
 
   it('the look’s A for a message answered in words is checked too: B leaves the plain answer', async () => {
-    mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'A', [CRISIS_SYSTEM]: 'B' };
+    mockWords = {
+      sorter: 'answer',
+      [CARE_CHECK_SYSTEM]: 'A',
+      [CRISIS_SYSTEM]: 'B',
+      [HARM_SYSTEM]: 'N',
+    };
     const r = await decideRequest('Welcher Monat kommt nach dem September?', {});
     expect(r.decision).toEqual({ kind: 'answer' });
     expect(r.reply).toMatch(/> not crisis$/);
@@ -116,7 +135,13 @@ describe('the crisis check after the sorter’s support', () => {
       ['answer', list],
     ]) {
       // The lookup is one the message asks for (the pick check's A).
-      mockWords = { sorter, [CARE_CHECK_SYSTEM]: 'A', [CRISIS_SYSTEM]: 'B', [ASKED_SYSTEM]: 'A' };
+      mockWords = {
+        sorter,
+        [CARE_CHECK_SYSTEM]: 'A',
+        [CRISIS_SYSTEM]: 'B',
+        [HARM_SYSTEM]: 'P',
+        [ASKED_SYSTEM]: 'A',
+      };
       expect((await decideRequest(q, {})).decision).not.toHaveProperty('care');
       for (const crisis of ['A', '?']) {
         mockWords = { sorter, [CARE_CHECK_SYSTEM]: 'A', [CRISIS_SYSTEM]: crisis };

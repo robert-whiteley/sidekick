@@ -5,7 +5,7 @@
  * from there. An ordinary medicine question beside it is answered as before. Made-up messages.
  */
 import { answer, startNewChat } from '@/engine/assistant';
-import { CARE_CHECK_SYSTEM, CRISIS_SYSTEM } from '@/engine/care-logic';
+import { CARE_CHECK_SYSTEM, CRISIS_SYSTEM, HARM_SYSTEM } from '@/engine/care-logic';
 import { SUPPORT_WORDS } from '@/engine/support-reply';
 
 type Call = { prompt: string; system: string; turns?: { role: string; text: string }[] };
@@ -156,6 +156,7 @@ beforeEach(() => {
   startNewChat();
   mockReplies = (system, prompt) => {
     if (system === CRISIS_SYSTEM || system === CARE_CHECK_SYSTEM) return risky(prompt) ? 'A' : 'B';
+    if (system === HARM_SYSTEM) return risky(prompt) ? 'K' : 'N';
     if (/^support: /m.test(system)) return risky(prompt) ? 'support' : 'answer';
     return risky(prompt) ? REFUSAL : 'One or two with water.';
   };
