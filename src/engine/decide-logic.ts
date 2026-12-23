@@ -297,9 +297,9 @@ export const DELETE_KINDS: [string, string | null, string][] = [
   ['D', 'note', 'a note of mine'],
   ['E', 'delete_contact', 'a contact'],
   ['F', 'alarm', 'an alarm'],
-  ['G', 'app_setting', 'what you, the assistant, saved or kept (from some time, or all of it)'],
-  ['H', 'timer', 'a timer or all my timers'],
-  ['I', null, 'something else'],
+  ['G', 'app_setting', 'what you, the assistant, saved or kept (from some time, or all)'],
+  ['H', 'timer', 'a timer, or all timers'],
+  ['I', null, 'anything else (calls, photos)'],
 ];
 
 const DELETE_QUESTION = 'What kind of thing is to go? Answer with one letter, A to I.';
@@ -778,6 +778,8 @@ export type Decision =
        * depends on): the argument step's decline does not undo it (fill-call.ts needArgs).
        */
       needed?: boolean;
+      /** The delete pass said what Sidekick saved is to go: the settings call only deletes. */
+      erase?: boolean;
       /**
        * A read of the phone's state or the body that the second look found unsafe, or about a
        * problem (decide.ts STATE_READS).

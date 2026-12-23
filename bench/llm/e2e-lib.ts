@@ -62,12 +62,18 @@ export function endToEnd({ ask, now, phone }: EndToEnd) {
     }) === 'ask';
 
   /** The argument step for [tool], as tools.ts fillTool runs it, and what the call comes to. */
-  const filled = async (q: string, tool: string, previous?: State['previous']): Promise<End> => {
+  const filled = async (
+    q: string,
+    tool: string,
+    previous?: State['previous'],
+    erase?: boolean,
+  ): Promise<End> => {
     const g = await fillCall(q, tool, {
       ask: (p, system, max) => ask()(p, system, max),
       now,
       notifying: () => phone,
       ...(previous ? { previous } : {}),
+      ...(erase ? { erase } : {}),
     }).catch(() => null);
     if (!g?.tool || g.tool === 'none' || (g.error && tool === 'missed'))
       return { tool, args: g?.args ?? {}, how: 'words' };
@@ -162,7 +168,12 @@ export function endToEnd({ ask, now, phone }: EndToEnd) {
     }
     for (let round = 0; round < 2; round++) {
       if (decision.kind !== 'do') return end(words());
-      const e = await filled(q, decision.tool, decision.previous ?? part ?? undefined);
+      const e = await filled(
+        q,
+        decision.tool,
+        decision.previous ?? part ?? undefined,
+        decision.erase,
+      );
       const tool = decision.tool;
       // The check left to the card's wait: it takes the card back when it says otherwise.
       if (confirm && (await checked())) continue;

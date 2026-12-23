@@ -8,6 +8,7 @@ import { join } from 'path';
 import { INTEGRATIONS } from '@/integrations/registry';
 import type { Settings } from '@/engine/settings';
 import {
+  cannotRemove,
   changeRisk,
   INTERNAL_KEYS,
   parseValue,
@@ -27,10 +28,12 @@ import {
 import { fillCall } from '@/engine/fill-call';
 import { namesInEveryLanguage } from '@/i18n/names';
 import {
+  ACCESS_SYSTEM,
   DELETE_KIND_SYSTEM,
   DELETE_MINUTES_SYSTEM,
   deleteKindPrompt,
   deleteMinutesPrompt,
+  deleteOnly,
   parseDeleteKind,
   parseDeleteMinutes,
   parseSwitchDo,
@@ -611,8 +614,9 @@ describe('a setting named in the request', () => {
     });
     expect(g?.error).toBeUndefined();
     expect(g?.args).toMatchObject({ do: 'on', setting: 'online_lookup' });
-    // Settled from the first reply: no second pass.
-    expect(prompts).toHaveLength(1);
+    // Settled from the first reply: the arguments are not asked for again. The one more pass is
+    // the reading of a switch that gives access (settledSetting).
+    expect(prompts).toHaveLength(2);
   });
   it('leaves the model’s own setting alone', async () => {
     const g = await fillCall('Turn on online lookup', 'app_setting', {
@@ -629,7 +633,14 @@ describe('a setting named in the request', () => {
  * minutes, and a switch's on or off. The code under test matches no words of the request.
  */
 const NOW = new Date(2026, 11, 21, 14, 0);
-type Replies = { fill: string; time?: string; kind?: string; minutes?: string; turn?: string };
+type Replies = {
+  fill: string;
+  time?: string;
+  kind?: string;
+  minutes?: string;
+  turn?: string;
+  access?: string;
+};
 const settle = async (q: string, r: Replies) => {
   const asked: { system: string; prompt: string }[] = [];
   const g = await fillCall(q, 'app_setting', {
@@ -640,6 +651,7 @@ const settle = async (q: string, r: Replies) => {
       if (system === DELETE_KIND_SYSTEM) return r.kind ?? '';
       if (system === DELETE_MINUTES_SYSTEM) return r.minutes ?? '';
       if (system === SWITCH_SYSTEM) return r.turn ?? '';
+      if (system === ACCESS_SYSTEM) return r.access ?? '';
       return r.fill;
     },
   });
@@ -654,6 +666,77 @@ const HOUR: [string, string][] = [
   ['Quita todo lo de la última hora', 'última hora'],
   ['この1時間のぶんを全部消しておいて', 'この1時間'],
 ];
+
+describe('a switch that gives access is read once more, from the request alone', () => {
+  const call = (id: string, to: string) => `{"setting":"${id}","do":"${to}"}`;
+  it.each([
+    ['online_lookup', 'on', 'A', { setting: 'online_lookup', do: 'on' }],
+    // Filled as on, the opposite of what was asked.
+    ['online_lookup', 'on', 'B', { setting: 'online_lookup', do: 'off' }],
+    ['online_lookup', 'on', 'C', { setting: 'online_lookup', do: 'get' }],
+    // A delete is no change of a connection.
+    ['calls_log', 'off', 'D', { setting: 'calls_log', do: 'remove' }],
+    ['calls_log', 'off', 'B', { setting: 'calls_log', do: 'off' }],
+    // At odds, and access would be given: the person is asked which.
+    ['calls_log', 'off', 'A', { setting: 'calls_log' }],
+    // No letter: the call stands (a switch on waits for Approve).
+    ['calls_log', 'off', '', { setting: 'calls_log', do: 'off' }],
+  ])('%s %s, read as %s', async (id, to, access, want) => {
+    const r = await settle('…', { fill: call(id, to), access });
+    expect(r.args).toEqual(want);
+    expect(r.asked.map((a) => a.system).slice(1)).toEqual([ACCESS_SYSTEM]);
+    expect(r.asked[1].prompt).not.toMatch(/online_lookup|calls_log|Online lookup/);
+  });
+  it('is not asked for a switch that gives none, or for a question', async () => {
+    for (const fill of [call('pause_phone_search', 'on'), call('calls_log', 'get')])
+      expect((await settle('…', { fill })).asked).toHaveLength(1);
+  });
+});
+
+describe('a request read as a delete never changes a setting', () => {
+  const erased = async (fill: string, q = '…') => {
+    const asked: string[] = [];
+    const g = await fillCall(q, 'app_setting', {
+      erase: true,
+      ask: async (_p, system) => {
+        asked.push(system ?? '');
+        return asked.length === 1 ? fill : '';
+      },
+    });
+    return { args: g?.args, passes: asked.length };
+  };
+  it('a call that would change one is a removal, with no pass more', async () => {
+    for (const [id, more] of [
+      ['calls_log', '"do":"off"'],
+      ['calls_log', '"value":"off"'],
+      ['pause_phone_search', '"do":"on"'],
+      ['keep_memories', '"do":"off"'],
+      ['choose_allowed_photos', '"do":"set"'],
+    ])
+      expect(await erased(`{"setting":"${id}",${more}}`)).toEqual({
+        args: { setting: id, do: 'remove' },
+        passes: 1,
+      });
+  });
+  it('a delete, a time to keep and a setting named by its name stand', () => {
+    for (const args of [
+      { setting: 'delete_last_hour' },
+      { setting: 'keep_memories', value: '30 days' },
+      { setting: 'online_lookup', do: 'get' },
+    ])
+      expect(deleteOnly('…', args)).toEqual(args);
+    const off = { setting: 'online_lookup', do: 'off' };
+    expect(deleteOnly('Schaff die Onlinesuche ab', off)).not.toEqual(off);
+    expect(deleteOnly('Do away with online lookup', off)).toEqual(off);
+  });
+  it('a removal on what is no list changes nothing and says so', () => {
+    for (const d of REGISTRY.filter((x) => x.type !== 'list' && x.risk !== 'destructive'))
+      for (const raw of [undefined, 'off', true]) {
+        const plan = planSetting(d, 'remove', raw, d.type === 'boolean' ? true : 1, ctx());
+        expect(plan).toEqual({ kind: 'say', text: cannotRemove(d) });
+      }
+  });
+});
 
 describe('a delete of everything is proposed only when the readings of the request agree', () => {
   it.each(HOUR)('words for a time make it the narrower delete: %s', async (q, time) => {
@@ -767,7 +850,6 @@ describe('a delete of everything is proposed only when the readings of the reque
       '{"setting":"delete_today"}',
       '{"do":"delete_today"}',
       '{"setting":"keep_memories","value":"30 days"}',
-      '{"do":"on","setting":"online_lookup"}',
       '{"do":"get","setting":"delete_everything"}',
     ])
       expect((await settle('…', { fill })).asked).toHaveLength(1);
@@ -822,8 +904,7 @@ describe('a switch named with nothing to do is asked once more: on, off or only 
   it('is not asked when the argument pass said what to do, or for a setting that is no switch', async () => {
     for (const fill of [
       '{"setting":"online_lookup","do":"get"}',
-      '{"setting":"online_lookup","do":"off"}',
-      '{"setting":"online_lookup","value":"on"}',
+      '{"setting":"pause_phone_search","do":"off"}',
       '{"setting":"consent_mode"}',
     ])
       expect((await settle('…', { fill })).asked).toHaveLength(1);

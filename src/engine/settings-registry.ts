@@ -2122,6 +2122,11 @@ export function findItem(list: string[], said: string): string | null {
   return list.find((x) => norm(x) === t) ?? list.find((x) => norm(x).includes(t)) ?? null;
 }
 
+/** What is said to a delete that is no list entry and nothing Sidekick saved: nothing changed. */
+export const cannotRemove = (d: SettingDef) =>
+  'I can’t delete that, and I changed nothing. I can delete what I saved myself: the last hour, ' +
+  `today, or everything. If you meant my setting “${d.name}”, tell me to turn it on or off.`;
+
 const upperFirst = (t: string) => t[0].toUpperCase() + t.slice(1);
 
 /**
@@ -2157,6 +2162,12 @@ export function planSetting(
       text: risk === 'normal' ? done : approvalLine(risk, phrase),
     };
   };
+
+  // Only a list's entries and what Sidekick saved are removed. Asked to remove anything else, no
+  // setting changes in its place (emulator, 23 Dec: a delete of the call history switched the
+  // connection to it off).
+  if (op === 'remove' && d.type !== 'list' && !(d.type === 'action' && d.risk === 'destructive'))
+    return say(cannotRemove(d));
 
   if (op === 'get' || op === 'list') {
     if (d.type === 'action') return say(`${d.name}: ${d.desc}.`);

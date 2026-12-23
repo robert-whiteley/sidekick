@@ -2953,8 +2953,14 @@ export function AskScreen({
             : []),
         ]);
       else if (r.quiet) {
-        // The tool's own status line (with Undo) says it: no answer bubble for the question.
-        setMessages((m) => m.filter((x) => x.id !== replyId));
+        // The tool's own status line (with Undo) says it: no answer bubble, but the faint line the
+        // chat keeps after a restart stays under the question, so no request ends with nothing
+        // once the status line has gone (emulator, 23 Dec).
+        setMessages((m) =>
+          r.text.trim()
+            ? patchMessage(m, replyId, { text: r.text, pending: false, info: true, stopped })
+            : m.filter((x) => x.id !== replyId),
+        );
         setSpeakingId(null);
       } else {
         const patch = resultPatch(r, q);

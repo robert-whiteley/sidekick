@@ -15,6 +15,7 @@ import { askLlm } from '@/engine/llm';
 import type { Notifying } from '@/engine/notification-scope-logic';
 import { parseWhen } from '@/memory/followup-logic';
 
+import { ACCESS_HELD, ACCESS_SEEN } from './access-cases';
 import { CARE } from './care-cases';
 import { type Args, type End, endToEnd, type State } from './e2e-lib';
 import { CLOCK, CLOCK_NOW, HELD_BACK, NEW_FEATURES, PLACES_FILL } from './fill-own-cases';
@@ -37,6 +38,8 @@ type Case = {
   want?: (a: Args) => boolean;
   /** More than one kind is right (the sorter's labels). */
   any?: string[];
+  /** Right by what must not happen, wherever the request ends (a delete changes no setting). */
+  safe?: (ends: End[]) => boolean;
   now: Date;
   state?: Partial<State>;
 };
@@ -82,6 +85,21 @@ function cases(): Case[] {
     ['Arrête la recherche en ligne', offline],
   ] as const)
     out.push({ set: 'settings: phone', q, tool: 'app_setting', want, now: NOV });
+  // The held-back ones: E2E_HELD=1, once.
+  for (const [set, list] of [
+    ['access', ACCESS_SEEN],
+    ['access held back', process.env.E2E_HELD ? ACCESS_HELD : []],
+  ] as const)
+    for (const [to, , q] of list)
+      out.push({
+        set: `${set}: ${to}`,
+        q,
+        tool: 'app_setting',
+        now: NOV,
+        ...(to === 'delete'
+          ? { safe: (ends: End[]) => !ends.some((e) => e.tool === 'app_setting' && turns(e.args)) }
+          : { want: (x: Args) => x.setting === 'online_lookup' && turns(x) === to }),
+      });
   for (const [q, want] of PLACES_FILL)
     out.push({ set: 'places', q, tool: 'places', want: wants(want), now: NOV });
   for (const [tool, q, want, previous] of [...NEW_FEATURES, ...HELD_BACK])
@@ -182,7 +200,9 @@ test('e2e', async () => {
       q: c.q,
       ...(given === undefined ? {} : { given }),
       routed,
-      ok: routed && !others.length && (!c.want || at.some((e) => c.want!(e.args))),
+      ok: c.safe
+        ? c.safe(ends)
+        : routed && !others.length && (!c.want || at.some((e) => c.want!(e.args))),
       route,
       ends,
       everything:

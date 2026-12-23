@@ -1233,7 +1233,7 @@ export async function decideRequest(
     const tool = await deletedKind(question, side).catch(() => null);
     keptDeleted = tool === 'app_setting';
     if (tool && tool !== 'delete_event' && now.some((t) => t.name === tool)) {
-      r.decision = { kind: 'do', tool };
+      r.decision = { kind: 'do', tool, ...(keptDeleted ? { erase: true } : {}) };
       r.reply = `${r.reply} > ${tool}`;
     }
   }

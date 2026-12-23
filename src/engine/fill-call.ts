@@ -162,6 +162,8 @@ export type FillContext = {
    * and the call goes on with what code reads of the request (needArgs).
    */
   sure?: boolean;
+  /** The request was read as a delete (decide.ts): a settings call then only deletes. */
+  erase?: boolean;
   /**
    * The apps and people with notifications waiting and the installed apps, read when a clear or
    * snooze came back with no app (notification-scope-logic.ts); nothing known by default.
@@ -472,7 +474,7 @@ export async function fillCall(
   // delete of everything deletes, and what a switch named with nothing to do is to do
   // (setting-fill-logic.ts). Any other settings call goes on as it is, with no pass.
   if (tool === 'app_setting' && r.args && !r.error && !r.none && !r.asksCan)
-    r = { reply: r.reply, args: await settledSetting(question, r.args, ask) };
+    r = { reply: r.reply, args: await settledSetting(question, r.args, ask, ctx.erase) };
   // A clear or snooze of notifications with no app or person is every one waiting: the request
   // is read twice more before that stands, and an app it names is asked for once more
   // (notification-scope-logic.ts). A call that names one goes on as it is, with no pass.
