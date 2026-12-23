@@ -6097,4 +6097,36 @@ to real-time weather information", 2 sent by the sorter to another tool's card; 
 made up**. Own cases, scored apart as "forecast with Online off": 16 forecast questions in
 eight languages and 8 web questions that name a day and a town.
 
-FINAL_TABLE_PLACEHOLDER
+Counted benches on the branch's final code (decide, multi and sheet on 865991e, run
+51241571456; fill and expect on 823d32d, run 51247016214, which differs only by the weather
+tool's place description going back to main's) against main the same night (75bb62a, two
+runs: 51215700211 and 51226438762):
+
+| Bench                  | main                                           | branch                            |
+| ---------------------- | ---------------------------------------------- | --------------------------------- |
+| decide                 | 260/297 and 258/297 (held out 48 and 49 of 59) | 260/297 (held out 48/59)          |
+| decide, expectations   | 215 and 217 of 230                             | 215/230                           |
+| decide, care words     | 52 and 54 of 56                                | 52/56                             |
+| fill                   | 539/601 and 537/601                            | 537/601                           |
+| multi                  | 46/53                                          | 47/53                             |
+| expect                 | 151/183                                        | 155/183                           |
+| sheet                  | 18/20                                          | 18/20                             |
+| passes a case (decide) | 2.62 and 2.61                                  | 2.61 (2.62 without the own cases) |
+
+The care words, case by case on one processor (local runs of the 56 care cases, each with
+main's code and with the branch's): before the look's wording went back to main's, one case
+more missed on the branch (a message in Italian of a person at risk, the look's A read as B);
+with main's wording, on 5b7693b and again after #658 on 75bb62a, all 152 passes give the same
+reply and the 56 picks are the same, with the same four misses. Main's own two bench runs of
+one commit differ by two care cases between processors.
+
+Own cases: decide "place and forecast" 18/26 (the chores it holds are not fixed here),
+"forecast with Online off" 23/24, fill "forecast places" 18/20 (the two it misses name two
+places). The decide latency gate failed on one of main's runs (EPYC 7763, 44% over, as all day)
+and was not judged on the branch's (a processor with no baseline: first output median 0.67 s).
+
+Open: the watering question (above); a region gets "I don't know a place called …", not a
+forecast for a town in it; the offline list has one name a place, so a town known by another
+name in the person's language ("Mailand", "Cologne") is not found and the app says so. Other
+names need the list rebuilt with GeoNames' alternate names (a bigger asset and a new format)
+or a geocoder the app does not have; not done here.
