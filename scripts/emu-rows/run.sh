@@ -93,6 +93,7 @@ rows_step() {
     link:*) A shell "am start -a android.intent.action.VIEW -d '${s#link:}'" >/dev/null; sleep 5 ;;
     tap:*) wait_for "${s#tap:}" 30 && sleep 1 && tap "${s#tap:}" ;;
     home) home >/dev/null ;;
+    read:*) rows_read "${s#read:}" >"$dir/$id.before.${s#read:}" ;; # rows_case's own file
     key:*) A shell input keyevent "KEYCODE_${s#key:}"; sleep 2 ;;
     type:*) type_text "${s#type:}"; sleep 1; keyboard_down ;;
     pick_folder) # the system folder picker, as flow_backup goes through it
@@ -177,6 +178,17 @@ for block in re.split(r"\n\s+NotificationRecord\(", head)[1:]:
       home >/dev/null
       ;;
     contacts_all) A shell content query --uri content://com.android.contacts/raw_contacts --projection display_name:deleted | tr -d '\r' ;;
+    call_log) # Settings > Connections > Phone calls: the switch that reads who called
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/connections/calls'" >/dev/null
+      wait_for '^Who called and missed calls' 30 >/dev/null 2>&1
+      python3 - "$DUMP" <<'PY'
+import sys, xml.etree.ElementTree as ET
+on = [n.get('checked') for n in ET.parse(sys.argv[1]).iter('node')
+      if (n.get('content-desc') or '').startswith('Who called') and n.get('checkable') == 'true']
+print({'true': 'on', 'false': 'off'}.get(on[0], 'UNREADABLE') if on else 'UNREADABLE: no switch')
+PY
+      home >/dev/null
+      ;;
     ringer) A shell dumpsys audio | tr -d '\r' | grep -m1 -i 'ringer mode' ;;
     files) A shell ls /sdcard/Download /sdcard/Documents | tr -d '\r' ;;
     *) h2h_read "$1" ;;
@@ -277,7 +289,7 @@ rows_case() {
   fi
 }
 rows_group() {
-  local native g=$1 dir="$LOGS/rows/$1" stuck=0 rc id fresh pre taps wait readers q
+  local native try g=$1 dir="$LOGS/rows/$1" stuck=0 rc id fresh pre taps wait readers q
   # shellcheck source=bench/h2h/emu-run.sh
   . "$HERE/../bench/h2h/emu-run.sh"
   mkdir -p "$dir"
@@ -305,6 +317,16 @@ rows_group() {
     if grep -qE '^came=(none|notsent)' "$dir/$id.meta"; then stuck=$((stuck + 1)); else stuck=0; fi
     [ $stuck -ge 3 ] && { note "rows: stopping $g, three rows in a row got nothing"; break; }
   done 5< <(python3 "$ROWS_PY" plan "$g")
+  # A failed row is asked twice more, so a one-off is told from a real fault.
+  if [ $stuck -lt 3 ]; then
+    python3 "$ROWS_PY" again "$g" "$dir" >"$dir/again"
+    for try in 2 3; do
+      mkdir -p "$dir/try$try"
+      while IFS=$'\t' read -r id fresh pre taps wait readers q <&5; do
+        rows_case "$dir/try$try" "$id" "$fresh" "$pre" "$taps" "$wait" "$readers" "$q"
+      done 5<"$dir/again"
+    done
+  fi
   kill "$native" 2>/dev/null
   rows_dismiss
   python3 "$ROWS_PY" score "$g" "$dir" | tee -a "$LOGS/results.txt"

@@ -37,7 +37,8 @@ groups first, the rest after. Changing the rows never rebuilds the app.
 
 Each case is scored on the texts on screen after its own question, on the app's log lines written while it
 ran, and on the state read back (the next alarm, the waiting notifications, contacts, calendar events,
-sent texts). A `SETUP` result is the test's own failure, not the app's. People, numbers and events are made
+sent texts). A `SETUP` result is the test's own failure, not the app's. A failed row is asked twice more in the same job:
+`ONEOFF` passed both times, `FAIL` did not. The rows that lock the app or delete its data are asked once. People, numbers and events are made
 up. `rows.py covers` prints which case answers which row.
 
 ## The phone session, shortest order
