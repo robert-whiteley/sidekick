@@ -8,6 +8,8 @@ import {
   missedFallback,
   missedPrompt,
   NOTHING_MISSED,
+  toSummarise,
+  withCodes,
 } from './missed-logic';
 import { errorLabel } from './log';
 
@@ -18,15 +20,16 @@ export async function summariseMissed(
 ): Promise<string> {
   const groups = groupMissed(threads);
   if (!groups.length) return scope?.none ?? NOTHING_MISSED;
+  if (!groups.some(toSummarise)) return withCodes('', groups);
   try {
     const { text } = await askLlm(missedPrompt(groups, scope?.header), null, () => {}, {
       system: MISSED_SYSTEM,
       maxTokens: MISSED_LIMITS.answerTokens,
       scratch: true,
     });
-    return text.trim() || missedFallback(groups);
+    return withCodes(text.trim() || missedFallback(groups), groups);
   } catch (e) {
     console.log(`[missed] model failed: ${errorLabel(e)}`);
-    return missedFallback(groups);
+    return withCodes(missedFallback(groups), groups);
   }
 }
