@@ -48,6 +48,10 @@ on:
         description: Make the APK again even when this commit's is in the cache
         type: boolean
         default: false
+      ram:
+        description: The emulator's memory for the flows, such as 6144M for a 6 GB phone (empty is 8192M)
+        type: string
+        default: ''
 permissions:
   contents: read
   actions: read
@@ -131,7 +135,7 @@ jobs:
               vsel = video
               groups = [{'name': n, 'flows': f, 'part': ''} for n, f in [
                   ('chat', 'interpreter_closed pasted_table settings_by_voice delete_confirm recording_play qol'),
-                  ('files', 'file_types'),
+                  ('files', 'file_types blank_chat'),
                   ('online', 'web_no offline_queue'),
                   ('search', 'folder_search send_queue language_packs'),
                   ('phone', 'chat_phone chat_control'),
@@ -294,7 +298,8 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: emu-avd-35-google_apis-x86_64-pixel_6-v1
+          # Another size is another phone: not the kept one, and not kept itself.
+          key: emu-avd-35-google_apis-x86_64-pixel_6-v1${{ inputs.ram && format('-{0}', inputs.ram) || '' }}
       - name: Emulator snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -304,14 +309,14 @@ jobs:
           arch: x86_64
           profile: pixel_6
           cores: 4
-          ram-size: 8192M
+          ram-size: ${{ inputs.ram || '8192M' }}
           heap-size: 512M
           disk-size: 16G
           force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
           script: echo "Booted once for the snapshot."
-      - if: steps.avd-cache.outputs.cache-hit != 'true' && (matrix.name == 'chat' || matrix.name == 'chosen')
+      - if: steps.avd-cache.outputs.cache-hit != 'true' && !inputs.ram && (matrix.name == 'chat' || matrix.name == 'chosen')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -326,7 +331,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           cores: 4
-          ram-size: 8192M
+          ram-size: ${{ inputs.ram || '8192M' }}
           heap-size: 512M
           disk-size: 16G
           force-avd-creation: false
