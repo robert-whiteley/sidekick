@@ -19,10 +19,12 @@ rows_menu_fresh() { # a new chat by the app's own button: More > New chat
   tap '^More$' >/dev/null && wait_for '^New chat$' 20 && tap '^New chat$' >/dev/null || { note 'rows: no new chat from the menu'; return 1; }
   sleep 4
 }
-rows_fresh() { # a new chat, asked for as a person does and confirmed on its card
+rows_fresh() { # a new chat: by the button, or else asked for as a person does and confirmed on its card
   local n end
-  # After a declined request the app may decline this one too (23 Dec), which has a row of its own.
-  [ "${g:-}" = home ] && { rows_menu_fresh; return; }
+  # The button first: after a declined request the app may decline the words too (23 Dec), and that one
+  # fault hid the rows after it. The words have a row of their own (home-15).
+  rows_menu_fresh && return
+  home >/dev/null 2>&1 || true
   n=$(($(answers) + 1))
   send 'Start a new chat' || return 1
   end=$((SECONDS + 240))
@@ -134,6 +136,7 @@ rows_step() {
       ;;
     geo:*) # geo:<latitude>,<longitude>
       a=${s#geo:}
+      echo "$a" >"$LOGS/rows/where"
       A emu geo fix "${a#*,}" "${a%,*}" >/dev/null
       A shell cmd location set-location-enabled true >/dev/null 2>&1
       sleep 3
@@ -473,6 +476,14 @@ rows_case() {
     for r in "${rs[@]}"; do rows_read "$r" >"$dir/$id.state.$r" 2>&1; done
   fi
 }
+# rows_here: the place, given again every 5 s. One fix is lost when nothing listens at that moment, and then the
+# app cannot say where it is.
+rows_here() {
+  local a
+  while sleep 5; do
+    a=$(cat "$LOGS/rows/where" 2>/dev/null) && [ -n "$a" ] && A emu geo fix "${a#*,}" "${a%,*}"
+  done
+}
 # rows_alive: the emulator still answers. It can die in the middle of a group, and every wait after that is for nothing.
 rows_alive() {
   local _
@@ -499,7 +510,7 @@ rows_ask() {
   return 0
 }
 rows_group() {
-  local native try g=$1 dir="$LOGS/rows/$1" stuck=0 stop rc q
+  local native here try g=$1 dir="$LOGS/rows/$1" stuck=0 stop rc q
   # The job is stopped at 240 minutes: no case starts after 200.
   stop=$((SECONDS + ${ROWS_MINUTES:-200} * 60))
   # shellcheck source=bench/h2h/emu-run.sh
@@ -514,7 +525,11 @@ rows_group() {
   A shell cmd notification allow_dnd "$PKG" || true
   # A phone in the UK, in English: the made-up numbers and the helplines are British.
   rows_step locale:en-GB
+  rows_step grant:ACCESS_COARSE_LOCATION
+  rows_step grant:ACCESS_FINE_LOCATION
   rows_step geo:52.2920,-1.5360
+  rows_here >/dev/null 2>&1 &
+  here=$!
   # One day for the whole group: the questions with a date in them and their scoring agree.
   ROWS_TODAY=$(A shell date +%Y-%m-%d | tr -d '\r')
   export ROWS_TODAY
@@ -543,7 +558,7 @@ rows_group() {
   # What empties the app comes after the repeats, which need its data.
   python3 "$ROWS_PY" plan "$g" last >"$dir/last"
   rows_ask "$dir" "$dir/last"
-  kill "$native" 2>/dev/null
+  kill "$native" "$here" 2>/dev/null
   rows_dismiss
   python3 "$ROWS_PY" score "$g" "$dir" | tee -a "$LOGS/results.txt"
   rc=${PIPESTATUS[0]}
