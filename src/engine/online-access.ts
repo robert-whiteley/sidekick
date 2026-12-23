@@ -7,6 +7,7 @@
  * itself (__tests__/online-once-test.ts fails for one that does).
  * Pure but for the setting read, which is loaded on use (logic tests have no settings store).
  */
+import { wayOpen } from './way-out';
 
 /** Said once after a request that went online on a one-off yes. */
 export const ONLINE_ONCE_LINE = 'Looked up online once; online stays off';
@@ -62,6 +63,7 @@ export function takeOnlineOnceForQueue(): boolean {
 
 /** Online lookup is on, or this request has the owner's one-off yes. */
 export function onlineAllowed(): boolean {
+  if (!wayOpen()) return false;
   if (settingOn()) return true;
   if (!grant?.active) return false;
   grant.used = true;

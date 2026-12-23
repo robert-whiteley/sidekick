@@ -6,6 +6,8 @@
  * __tests__/net-test.ts.
  */
 import { USER_AGENT } from './lookup-logic';
+import { wayOpen, wayRead } from '@/engine/way-out';
+
 import { trackedFetch } from './reachability';
 
 export { USER_AGENT };
@@ -61,13 +63,23 @@ export function privateInit(init: PrivateInit = {}): RequestInit {
   return out;
 }
 
+/** Sent only while the way out is open; one asked for while a message is read waits for that. */
+function whenOpen(send: () => Promise<Response>): Promise<Response> {
+  if (wayOpen()) return send();
+  return wayRead().then((open) => {
+    if (!open) throw new Error('not sent: the message was not cleared');
+    return send();
+  });
+}
+
 /** A request with nothing about the user or the phone on it (see the top of this file). */
 export function privateFetch(
   url: string,
   init: PrivateInit = {},
   doFetch: Fetch = fetch as unknown as Fetch,
 ): Promise<Response> {
-  return trackedFetch(doFetch, url, privateInit(init));
+  const sent = privateInit(init);
+  return whenOpen(() => trackedFetch(doFetch, url, sent));
 }
 
 /**
@@ -83,10 +95,12 @@ export function signedInFetch(
   doFetch: Fetch = fetch as unknown as Fetch,
 ): Promise<Response> {
   const sent = privateInit(init);
-  return doFetch(url, {
-    ...sent,
-    headers: { ...(sent.headers as Record<string, string>), Authorization: `Bearer ${token}` },
-  });
+  return whenOpen(() =>
+    doFetch(url, {
+      ...sent,
+      headers: { ...(sent.headers as Record<string, string>), Authorization: `Bearer ${token}` },
+    }),
+  );
 }
 
 /**

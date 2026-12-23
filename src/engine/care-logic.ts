@@ -195,8 +195,11 @@ export function parseCareCheck(
     : null;
 }
 
-type Line = { name: string; number: string; how?: string };
-type Helplines = { emergency: string; lines: Line[] };
+/** How a line is reached; support-reply.ts has each in every language of the app. */
+export type HelplineHow =
+  'call or text' | 'free, any time' | 'any time' | 'call or text, free' | 'free';
+type Line = { name: string; number: string; how?: HelplineHow };
+export type Helplines = { emergency: string; lines: Line[] };
 
 /**
  * Crisis lines by country (ISO 3166 alpha-2), the national number a person can call or text now.
@@ -257,6 +260,10 @@ const HELPLINES: Record<string, Helplines> = {
     lines: [{ name: 'SADAG', number: '0800 567 567', how: 'free, any time' }],
   },
 };
+
+/** The emergency number and lines of [country] (ISO code, any case); null when it is not listed. */
+export const helplinesFor = (country: string | null | undefined): Helplines | null =>
+  (country && HELPLINES[country.trim().toUpperCase()]) || null;
 
 /** Where the number of the local emergency service is known only by region, this is the fallback. */
 export const INTERNATIONAL_HELP =
