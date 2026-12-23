@@ -4,8 +4,9 @@
  * Beside them, reminders with no clock time at all, which must not be asked for one.
  * SECOND was held out until it showed four wrong days (23 Dec 2026: 3 wrong, 29 right, 10 asked of
  * 42), THIRD until it lost a day and an hour without asking (2 wrong, 23 right, 16 asked of 41), FOURTH until
- * the thing's own words were read as the date (3 wrong, 14 right, 14 asked of 31); all are tuning
- * since. HELD was written after those were fixed and is scored once. By name only (bench=remindertimes).
+ * the thing's own words were read as the date (3 wrong, 14 right, 14 asked of 31), FIFTH until a day with more
+ * beside it was cut short (5 wrong, 43 right, 15 asked of 63; two are repeats set once, which the
+ * repeats bench counts); all are tuning since. HELD was written after those were fixed and is scored once. By name only (bench=remindertimes).
  */
 import { cardOf } from './reminder-card';
 import { frac, Replay } from './replay';
@@ -154,7 +155,7 @@ const FOURTH: Case[] = [
   ['sv', 'Påminn mig på måndag att lämna tillbaka böckerna', '2026-12-28 day'],
 ]; // prettier-ignore
 
-const HELD: Case[] = [
+const FIFTH: Case[] = [
   ['en', 'Remind me at half nine tonight to hang up the washing', '2026-12-22 21:30'],
   ['en', 'On Saturday at ten to one in the afternoon remind me to leave for the match', '2026-12-26 12:50'],
   ['en', 'Remind me on Monday at eight in the morning to email the landlord', '2026-12-28 08:00'],
@@ -220,12 +221,77 @@ const HELD: Case[] = [
   ['sv', 'Påminn mig imorgon bitti klockan sju om soporna', '2026-12-23 07:00'],
 ]; // prettier-ignore
 
+const HELD: Case[] = [
+  ['en', 'Remind me in the evening tomorrow at quarter past eight to back up the laptop', '2026-12-23 20:15'],
+  ['en', 'Sunday at half ten in the morning remind me to prune the roses', '2026-12-27 10:30'],
+  ['en', 'Remind me at five past eleven tonight to turn the heating down', '2026-12-22 23:05'],
+  ['en', 'Remind me the day after tomorrow to renew my library card', '2026-12-24 day'],
+  ['en', 'Remind me Thursday at noon to take the bread out', '2026-12-24 12:00'],
+  ['en', 'Remind me on Friday next week to invoice the client', '2027-01-01 day'],
+  ['en', 'Remind me on Saturday at twenty to four in the afternoon to collect the skis', '2026-12-26 15:40'],
+  ['en', 'Remind me tomorrow about the two library books', '2026-12-23 day'],
+  ['de', 'Erinnere mich am Montag um halb neun morgens an das Paket für Lena', '2026-12-28 08:30'],
+  ['de', 'Erinnere mich morgen Mittag um Viertel nach zwölf an die Suppe', '2026-12-23 12:15'],
+  ['de', 'Erinnere mich am Freitag um zehn vor fünf nachmittags an die Reinigung', '2026-12-25 16:50'],
+  ['de', 'Erinnere mich heute Nacht um elf Uhr an die Haustür', '2026-12-22 23:00'],
+  ['de', 'Erinnere mich am Sonntag um sieben Uhr abends an den Anruf bei Opa', '2026-12-27 19:00'],
+  ['de', 'Erinnere mich nächste Woche am Dienstag an den Zahnreinigungstermin', '2026-12-29 day'],
+  ['de', 'Erinnere mich Donnerstag an die Batterien', '2026-12-24 day'],
+  ['de', 'Erinnere mich morgen an die Pfandflaschen', '2026-12-23 day'],
+  ['fr', 'Rappelle-moi dimanche à trois heures et demie de l’après-midi de tailler les rosiers', '2026-12-27 15:30'],
+  ['fr', 'Rappelle-moi demain à huit heures moins le quart du matin de sortir le vélo', '2026-12-23 07:45'],
+  ['fr', 'Rappelle-moi ce soir à dix heures vingt de couper le wifi', '2026-12-22 22:20'],
+  ['fr', 'Rappelle-moi samedi à midi de mettre la table', '2026-12-26 12:00'],
+  ['fr', 'Rappelle-moi lundi à dix-huit heures de payer le loyer', '2026-12-28 18:00'],
+  ['fr', 'Rappelle-moi demain de réserver le train', '2026-12-23 day'],
+  ['fr', 'Rappelle-moi jeudi de la semaine prochaine de rendre la clé', '2026-12-31 day'],
+  ['es', 'Recuérdame el domingo a las once y media de la mañana podar los rosales', '2026-12-27 11:30'],
+  ['es', 'Recuérdame el jueves a las cinco menos cuarto de la tarde comprar pilas', '2026-12-24 16:45'],
+  ['es', 'Recuérdame mañana a las tres y diez de la tarde llamar al dentista', '2026-12-23 15:10'],
+  ['es', 'Recuérdame esta noche a las diez apagar la calefacción', '2026-12-22 22:00'],
+  ['es', 'Recuérdame el martes de la semana que viene devolver el taladro', '2026-12-29 day'],
+  ['es', 'Recuérdame mañana reservar mesa', '2026-12-23 day'],
+  ['es', 'Recuérdame el sábado hacer la quiniela', '2026-12-26 day'],
+  ['it', 'Ricordami domenica alle dieci e mezza di mattina di potare le rose', '2026-12-27 10:30'],
+  ['it', 'Ricordami venerdì alle cinque e un quarto del pomeriggio di comprare il vino', '2026-12-25 17:15'],
+  ['it', 'Ricordami domani a mezzogiorno di scongelare il ragù', '2026-12-23 12:00'],
+  ['it', 'Ricordami sabato alle nove meno venti di sera di chiamare Marta', '2026-12-26 20:40'],
+  ['it', 'Ricordami martedì di pagare il bollo', '2026-12-29 day'],
+  ['it', 'Ricordami domani di prenotare il treno', '2026-12-23 day'],
+  ['pt', 'Lembra-me domingo às dez e meia da manhã de podar as roseiras', '2026-12-27 10:30'],
+  ['pt', 'Me lembra amanhã às cinco para as duas da tarde de ligar para o médico', '2026-12-23 13:55'],
+  ['pt', 'Lembra-me quinta-feira às seis e um quarto da tarde de comprar pilhas', '2026-12-24 18:15'],
+  ['pt', 'Me lembra amanhã de marcar o corte de cabelo', '2026-12-23 day'],
+  ['pt', 'Lembra-me terça-feira de levar o livro', '2026-12-29 day'],
+  ['nl', 'Herinner me zondag om half elf ’s ochtends aan de rozen', '2026-12-27 10:30'],
+  ['nl', 'Herinner me donderdag om tien voor vier ’s middags aan de batterijen', '2026-12-24 15:50'],
+  ['nl', 'Herinner me zaterdag om acht uur ’s avonds aan het telefoontje met oma', '2026-12-26 20:00'],
+  ['nl', 'Herinner me volgende week vrijdag aan de factuur', '2027-01-01 day'],
+  ['nl', 'Herinner me morgen aan de statiegeldflessen', '2026-12-23 day'],
+  ['pl', 'Przypomnij mi w niedzielę o wpół do jedenastej rano o różach', '2026-12-27 10:30'],
+  ['pl', 'Przypomnij mi w czwartek za kwadrans czwarta po południu o bateriach', '2026-12-24 15:45'],
+  ['pl', 'Przypomnij mi w sobotę o ósmej wieczorem o telefonie do dziadka', '2026-12-26 20:00'],
+  ['pl', 'Przypomnij mi jutro o butelkach', '2026-12-23 day'],
+  ['pl', 'Przypomnij mi w przyszły piątek o fakturze', '2026-12-25 day|2027-01-01 day'],
+  ['ja', '日曜日の午前十時半にバラの剪定をリマインドして', '2026-12-27 10:30'],
+  ['ja', '木曜日の午後三時五十分に電池を買うよう知らせて', '2026-12-24 15:50'],
+  ['ja', '土曜日の夜八時に祖父に電話するようリマインドして', '2026-12-26 20:00'],
+  ['ja', '来週の金曜日に請求書を送るようリマインドして', '2027-01-01 day'],
+  ['ja', '明日瓶を返すようリマインドして', '2026-12-23 day'],
+  ['tr', 'Pazar sabahı on buçukta gülleri budamamı hatırlat', '2026-12-27 10:30'],
+  ['tr', 'Yarın şişeleri götürmemi hatırlat', '2026-12-23 day'],
+  ['tr', 'Cumartesi akşamı sekizde dedemi aramamı hatırlat', '2026-12-26 20:00'],
+  ['sv', 'Påminn mig på söndag halv elva på förmiddagen om rosorna', '2026-12-27 10:30'],
+  ['sv', 'Påminn mig imorgon kväll klockan åtta om morfar', '2026-12-23 20:00'],
+  ['sv', 'Påminn mig imorgon om pantflaskorna', '2026-12-23 day'],
+]; // prettier-ignore
+
 test('the time a reminder said in words puts on its card', async () => {
   const rp = new Replay();
   // Tuesday 22 December 2026, 19:25.
   const now = new Date(2026, 11, 22, 19, 25);
   const cases = [
-    ...[...SEEN, ...SECOND, ...THIRD, ...FOURTH].map((c) => ({ c, held: false })),
+    ...[...SEEN, ...SECOND, ...THIRD, ...FOURTH, ...FIFTH].map((c) => ({ c, held: false })),
     ...HELD.map((c) => ({ c, held: true })),
   ];
   const rows: { id: string; how: string; held: boolean; q: string; want: string; got: string; asked?: string; args: unknown }[] = []; // prettier-ignore

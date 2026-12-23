@@ -116,6 +116,16 @@ test('the reply to the question goes with the day kept', async () => {
   expect(due(done!.args)?.dueAt).toBe(at(24, 16, 10));
 });
 
+test('a day said with more than its own word is not cut short', async () => {
+  const two = await settle('Remind me the day after tomorrow at ten past five in the afternoon to rake the leaves', { what: 'rake the leaves', when: 'the day after tomorrow at ten past five in the afternoon' }, 'ten past five in the afternoon', 'en; 5; 10 after'); // prettier-ignore
+  expect(two.when).toBe('Thursday 24 December 2026 at 5:10pm');
+  const week = await settle('Erinnere mich nächste Woche am Donnerstag ans Rad', { what: 'Rad', when: 'next week' }, 'none'); // prettier-ignore
+  expect(week.unsure).toBe('when');
+  // Two readings of the half of the day that differ.
+  const half = await settle('Påminn mig imorgon bitti klockan åtta om nyckeln', { what: 'nyckeln', when: 'tomorrow at 8' }, 'eight in the evening', 'sv; 8; 0', 'Swedish; whole hour'); // prettier-ignore
+  expect(half.unsure).toBe('time');
+});
+
 test('a weekday with its week', async () => {
   expect(new Date(parseWhen('Wednesday week', NOW)!.at).toDateString()).toBe(new Date(at(30, 0, 0)).toDateString()); // prettier-ignore
   expect(new Date(parseWhen('a week on Friday at 9am', NOW)!.at).toDateString()).toBe(new Date(new Date(2027, 0, 1, 9).getTime()).toDateString()); // prettier-ignore

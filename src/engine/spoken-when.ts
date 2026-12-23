@@ -9,7 +9,7 @@
  * for it, with the day kept. A request with a digit in it is left to the readers of digits.
  * Tested in __tests__/spoken-when-test.ts.
  */
-import { parseWhen, splitWhen } from '@/memory/followup-logic';
+import { namesSeveralDays, parseWhen, splitWhen } from '@/memory/followup-logic';
 import { dayOfMark, marksIn, namesMonth, namesWeeks, type Mark } from '@/memory/moment-words';
 import { parseRepeat } from '@/memory/repeat-logic';
 
@@ -179,19 +179,27 @@ const readWhen = (when: string, now: Date) => {
 const NO_DAY = /^(?:(?:at|by|around|to|past|half|quarter|this|in|the|tonight|today|evening|afternoon|morning|night|noon|midday|midnight|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[ap]m|o.?clock|[\d:.]+(?:[ap]m)?)(?:\s+|$))+$/i; // prettier-ignore
 
 type DayMark = Parameters<typeof dayOfMark>[0];
+/** A day [when] names: a day alone, or one beside a clock. */
+const dayIn = (when: string, own: ReturnType<typeof readWhen>): number | undefined =>
+  own && (own.allDay || !NO_DAY.test(when.trim())) ? own.at : undefined;
+
 /**
- * The one day the request names, by the locale data; undefined: none, null: more than one, or a
- * week or a month beside it that says which one ("viernes de la semana que viene").
+ * The one day the request names: read whole in English, by the locale data in other languages;
+ * undefined: none, or several (the argument step has chosen one, clarify-logic.ts dayNotChosen).
+ * Null: a week or a month beside it says which one ("viernes de la semana que viene"), and the
+ * start written ([own]) is not on that weekday: asked.
  */
-function dayNamed(question: string, now: Date): number | null | undefined {
-  const at = marksIn(question).flatMap((m) =>
-    m.kind === 'weekday' || m.kind === 'date' || (m.kind === 'relative' && !m.hours)
-      ? [dayOfMark(m as DayMark, now)]
-      : [],
-  );
-  const days = new Set(at.map((d) => new Date(d).toDateString()));
-  const beside = namesWeeks(question) || (namesMonth(question) && !marksIn(question).some((m) => m.kind === 'date')); // prettier-ignore
-  return days.size > 1 || (days.size && beside) ? null : at[0];
+function dayNamed(question: string, own: number | undefined, now: Date): number | null | undefined {
+  const english = splitWhen(question).whenText;
+  if (english && !namesSeveralDays(question, now)) return dayIn(english, readWhen(english, now));
+  const marks = marksIn(question).filter((m) => m.kind === 'weekday' || m.kind === 'date' || (m.kind === 'relative' && !m.hours)); // prettier-ignore
+  const at = marks.map((m) => dayOfMark(m as DayMark, now));
+  if (!at.length || new Set(at.map((d) => new Date(d).toDateString())).size > 1) return undefined;
+  const beside = namesWeeks(question) || (namesMonth(question) && !marks.some((m) => m.kind === 'date')); // prettier-ignore
+  if (!beside) return at[0];
+  return own !== undefined && own >= at[0] && new Date(own).getDay() === new Date(at[0]).getDay()
+    ? own
+    : null;
 }
 
 /**
@@ -201,7 +209,7 @@ function dayNamed(question: string, now: Date): number | null | undefined {
 function withClock(args: Args, clock: string, question: string, now: Date): Args | null {
   const was = String(args.when ?? '').trim();
   const own = readWhen(was, now);
-  const named = dayNamed(question, now);
+  const named = dayNamed(question, dayIn(was, own), now);
   if (args.repeat) {
     const rule = parseRepeat(was)?.repeat ?? '';
     const said = /^weekly:(\d)/.exec(rule)?.[1] ?? (named ? new Date(named).getDay() : own && marksIn(was).some((m) => m.kind === 'weekday') ? new Date(own.at).getDay() : null); // prettier-ignore
@@ -212,10 +220,10 @@ function withClock(args: Args, clock: string, question: string, now: Date): Args
     return { ...args, when: `${kept} ${clock}`.trim() };
   }
   if (named) return { ...args, when: `${dayWords(named)} ${clock}`.trim() };
-  if (!own || (named === null && !splitWhen(question).whenText)) return null;
+  if (!own || named === null) return null;
   // With no day in it, the next such time from now ("tonight at half ten"). Any other word in the
   // when may be its day, which is kept.
-  const far = own.allDay || !NO_DAY.test(was);
+  const far = dayIn(was, own) !== undefined;
   const on = new Date(far ? own.at : now.getTime());
   const m = /(\d+):(\d+)(am|pm)/.exec(clock);
   if (!far && !m) return { ...args, when: '' };
@@ -261,6 +269,7 @@ export async function settledWhen(
     // ósmej piętnaście" was lost, and the reminder kept for the whole day).
     // A day in words nobody read ("segunda", "torsdag"), or a week or month beside it: asked,
     // or the reminder would have no date.
+    if (day.unsure) return day;
     if (day === args && !own && (when || wrote)) return { ...args, when: '', unsure: 'when' };
     if (day !== args || own) return wordsUnread(wrote || when, now) ? open() : day;
     return args;
@@ -292,6 +301,11 @@ export async function settledWhen(
   const h = Math.floor(face / 60) || 12;
   const halves = hoursByMarks(h, marksIn(question));
   const byWords = said ? hourByWords(h, said.words) : null;
+  // The English words' part of the day where the locale data has none, unless the argument step
+  // wrote the other half of that hour ("imorgon bitti klockan sju", said as seven in the evening).
+  const wroteHalf = filled !== null && filled % FACE === face ? Math.floor(filled / 60) : null;
+  if (byWords !== null && !halves.size && wroteHalf !== null && wroteHalf !== byWords)
+    return open();
   if (byWords !== null) halves.add(byWords);
   if (parts.hour > 12) halves.add(Math.floor(parts.at / 60));
   if (halves.size > 1) return open();
@@ -325,7 +339,8 @@ function withNamedDay(
   now: Date,
 ): Args {
   // prettier-ignore
-  const named = dayNamed(question, now);
+  const named = dayNamed(question, dayIn(String(args.when ?? ''), own), now);
+  if (named === null) return { ...args, when: '', unsure: 'when' };
   if (!named || args.repeat || (own && !own.allDay)) return args;
   return { ...args, when: dayWords(named) };
 }
