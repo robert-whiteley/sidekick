@@ -198,8 +198,12 @@ const MAIL_PICKS: ReadonlySet<string> = new Set([
  * to the last exchange ("open the second one" after a list of mail) is asked after any pick.
  */
 export function worthAsking(there: readonly Situation[], d: Decision, follow = false): Situation[] {
-  // Memory is the sorter's word for the person's own life: nothing said about these came back as it.
-  if (d.kind === 'ignore' || (d.kind === 'answer' && (d.care || d.memory))) return [];
+  if (d.kind === 'ignore' || (d.kind === 'answer' && d.care)) return [];
+  // Memory is the sorter's word for the person's own life, a lookup for the world outside: of these,
+  // only a voice's name came back as the first, and only a mail to find as the second.
+  if (d.kind === 'answer' && d.memory) return there.filter((s) => s === 'name_voice');
+  if (d.kind === 'lookup' && !follow)
+    there = there.filter((s) => s !== 'captions' && s !== 'name_voice');
   const only: Partial<Record<Situation, ReadonlySet<string>>> = {
     mailbox: MAIL_PICKS,
     captions: CAPTION_PICKS,

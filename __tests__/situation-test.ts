@@ -12,13 +12,14 @@ import {
   type Situation,
 } from '@/engine/situation-logic';
 
-const mock = { sorter: 'timer', letter: 'other' };
+const mock = { sorter: 'timer', letter: 'other', draft: 'A' };
 const mockSeen: { system: string; prompt: string }[] = [];
 jest.mock('@/engine/llm', () => ({
   askLlm: async (prompt: string, _i: unknown, _t: unknown, o?: { system?: string }) => {
     const system = o?.system ?? '';
     mockSeen.push({ system, prompt });
     if (system.startsWith('You sort requests')) return { text: mock.sorter };
+    if (system.startsWith('A phone assistant holds a draft')) return { text: mock.draft };
     if (system.includes('Say which line the message is about')) return { text: mock.letter };
     if (system.startsWith('You tell whether') || system.startsWith('You check the choice'))
       return { text: 'A' };
@@ -56,7 +57,7 @@ const sorts = () => mockSeen.filter((s) => s.system.startsWith('You sort request
 
 beforeEach(() => {
   mockSeen.length = 0;
-  Object.assign(mock, { sorter: 'answer', letter: 'other' });
+  Object.assign(mock, { sorter: 'answer', letter: 'other', draft: 'A' });
 });
 
 test('the sorter reads the bare request whatever is going on', async () => {
@@ -101,6 +102,18 @@ test('the things from a while ago are told to the sorter only for a message that
   mockSeen.length = 0;
   await decideRequest('x', { recent, previous: { q: 'a', a: 'b' } });
   expect(checks()).toHaveLength(0);
+});
+
+test('a tool that acts gives way to a waiting draft only when both checks say so', async () => {
+  Object.assign(mock, { sorter: 'call', letter: 'draft', draft: 'B' });
+  expect((await decideRequest('x', STATES.draft)).decision).toMatchObject({ tool: 'call' });
+  mock.draft = '?';
+  expect((await decideRequest('x', STATES.draft)).decision).toMatchObject({ tool: 'call' });
+  mock.draft = 'A';
+  expect((await decideRequest('x', STATES.draft)).decision).toMatchObject({ tool: 'draft' });
+  // Words alone would have been the reply: the one check is enough.
+  Object.assign(mock, { sorter: 'answer', draft: 'B' });
+  expect((await decideRequest('x', STATES.draft)).decision).toMatchObject({ tool: 'draft' });
 });
 
 test('one check whatever number is there, and none with nothing there', async () => {

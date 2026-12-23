@@ -77,6 +77,34 @@ export function keptTools(smartHome = false): ToolSpec[] {
 export const CARD_STATE = 'with a card waiting for my OK';
 
 /**
+ * Whether a message sent while a draft waits is about that draft or asks for something of its own:
+ * a forced choice of one letter, with no worked cases and no words of any language to match. Asked
+ * as a second opinion, when the check of what is going on (situation-logic.ts) says the draft and
+ * the sorter picked a tool that acts: that check alone took a call, a reminder and a shopping list
+ * for the draft (3 of 28 held-back requests, 23 Dec); this one took none of those three.
+ */
+export const DRAFT_REPLY_SYSTEM =
+  'A phone assistant holds a draft (a message, an email, a call or a calendar event) that waits ' +
+  "for the person's OK. You do not answer messages. You say what the person's next message is, " +
+  'in whatever language it is written.\n' +
+  'A: it is about that draft: to send it, to drop it, or to change a part of it (who it goes to, ' +
+  'its subject, its words, its day or time, its name or its place), however short.\n' +
+  'B: it asks for something else: a question, another task, or one more message, email or event ' +
+  'of its own beside the draft.\n' +
+  'One letter.';
+
+export const draftReplyPrompt = (question: string, draft?: string) => {
+  const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  return `${draft ? `Draft: "${clip(draft, 240)}"\n` : ''}Message: "${clip(question, 300)}"\nA or B?`;
+};
+
+/** The draft pass's letter: true for A (about the draft), false for B, null when unread. */
+export function parseDraftReply(text: string): boolean | null {
+  const m = /^[\W_]*([AB])[\W_]*$/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
+/**
  * The card waiting, as the card pass reads it: its words, the request that made it, and its two
  * buttons as shown (the action's label, then Cancel; NoticeLines). Without the labels (an older
  * caller) the buttons read as Yes and No.

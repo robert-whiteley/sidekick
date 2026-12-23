@@ -44,6 +44,9 @@ import {
   DECIDE_TOOLS,
   DELETE_SYSTEM,
   deletePrompt,
+  DRAFT_REPLY_SYSTEM,
+  draftReplyPrompt,
+  parseDraftReply,
   NOTIFIED_SYSTEM,
   notifiedPrompt,
   parseNotified,
@@ -157,6 +160,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   DELETE_SYSTEM,
   CARD_SYSTEM,
   SITUATION_SYSTEM,
+  DRAFT_REPLY_SYSTEM,
   SIGHT_SYSTEM,
 ];
 
@@ -298,6 +302,23 @@ export async function situationOf(
     diskSystem: true,
   });
   return parseSituation(text, there);
+}
+
+/** Whether [question] is about the draft that waits (DRAFT_REPLY_SYSTEM); null: no clear letter. */
+export async function draftReply(
+  question: string,
+  draft: string | undefined,
+  ask: SideAsk = direct,
+): Promise<boolean | null> {
+  const { text } = await ask(draftReplyPrompt(question, draft), {
+    system: DRAFT_REPLY_SYSTEM,
+    // Logged with the card's pass: the same kind of short pass about a thing that waits.
+    pass: 'card',
+    maxTokens: 2,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseDraftReply(text);
 }
 
 /**
@@ -956,7 +977,14 @@ export async function decideRequest(
         pointsBack = true;
         const again = await sortWith(undefined, opts.heard).catch(() => null);
         if (again) r = { ...again, reply: `${r.reply} > back > ${again.reply}` };
-      } else about = said;
+      } else if (
+        said === 'draft' &&
+        r.decision.kind === 'do' &&
+        (await draftReply(question, opts.draft, side).catch(() => null)) !== true
+      )
+        // Two opinions before a tool that acts gives way: what goes to the draft changes or sends it.
+        r.reply = `${r.reply} > draft: no`;
+      else about = said;
       if (about) {
         r.decision = situationDecision(about);
         r.reply = `${r.reply} > ${about}`;

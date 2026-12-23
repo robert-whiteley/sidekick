@@ -19,6 +19,7 @@ import { askLlm } from '@/engine/llm';
 import { frac, Replay } from './replay';
 import { type About, ABOUT, OTHER, SEEN } from './state-cases';
 import { HELD_ABOUT, HELD_ORDINARY } from './state-held';
+import { HELD2_ABOUT, HELD2_ORDINARY } from './state-held2';
 
 jest.mock('@/engine/llm', () => ({
   askLlm: jest.fn(),
@@ -28,22 +29,31 @@ jest.mock('@/engine/llm', () => ({
 
 type Opts = NonNullable<Parameters<typeof decideRequest>[1]>;
 
-const HELD = process.env.LINES_SET === 'held';
-const DRAFT = HELD
-  ? 'Email to Simone, subject Dinner: We will be there on Friday at 8. Send it?'
-  : 'Text to Marek: See you at the pool on Thursday at 4. Send it?';
+/** The set asked: the first (seen while building), or a held-back one with other things going on. */
+const SET = process.env.LINES_SET ?? '';
+const HELD = SET === 'held';
+const HELD2 = SET === 'held2';
+const DRAFT = HELD2
+  ? 'Text to Wim: The car is ready, I will pick you up on Saturday at 7. Send it?'
+  : HELD
+    ? 'Email to Simone, subject Dinner: We will be there on Friday at 8. Send it?'
+    : 'Text to Marek: See you at the pool on Thursday at 4. Send it?';
 const CAPTIONS = captionsContext(
-  HELD
-    ? 'Good evening everyone. The concert starts at half past seven. Please use the side door.'
-    : 'The next train leaves from platform four. Please keep your bags with you.',
+  HELD2
+    ? 'Tickets are checked on board today. The boat to the island leaves from pier two.'
+    : HELD
+      ? 'Good evening everyone. The concert starts at half past seven. Please use the side door.'
+      : 'The next train leaves from platform four. Please keep your bags with you.',
   0,
   false,
   60_000,
 );
 
-const RECENT = HELD
-  ? 'Recent in this chat, newest first:\n1. file found, 18 min ago: "insurance-2026.pdf"\n2. note, 41 min ago: asked "Note the paint code", got "Noted: RAL 9010."\n'
-  : 'Recent in this chat, newest first:\n1. photo found, 22 min ago: "IMG_2041.jpg", a drawing of a roof\n2. answer, 35 min ago: asked "How tall is a giraffe?", got "Up to 5.5 metres."\n';
+const RECENT = HELD2
+  ? 'Recent in this chat, newest first:\n1. photo found, 15 min ago: "IMG_0933.jpg", a boat at sunset\n2. file found, 50 min ago: "timetable.pdf"\n'
+  : HELD
+    ? 'Recent in this chat, newest first:\n1. file found, 18 min ago: "insurance-2026.pdf"\n2. note, 41 min ago: asked "Note the paint code", got "Noted: RAL 9010."\n'
+    : 'Recent in this chat, newest first:\n1. photo found, 22 min ago: "IMG_2041.jpg", a drawing of a roof\n2. answer, 35 min ago: asked "How tall is a giraffe?", got "Up to 5.5 metres."\n';
 
 const STATES: Record<About, Opts> = {
   mail: { mail: true },
@@ -86,8 +96,8 @@ it('lines', async () => {
     const d = await decideRequest(q, opts);
     return { got: decisionLabel(d.decision), reply: d.reply };
   };
-  const ordinary = HELD ? HELD_ORDINARY : [...OTHER, ...SEEN];
-  const about = HELD ? HELD_ABOUT : ABOUT;
+  const ordinary = HELD2 ? HELD2_ORDINARY : HELD ? HELD_ORDINARY : [...OTHER, ...SEEN];
+  const about = HELD2 ? HELD2_ABOUT : HELD ? HELD_ABOUT : ABOUT;
   const alone: string[] = [];
   for (const [i, [q]] of ordinary.entries()) alone.push((await pick(`none-${i}`, q, {})).got);
   type Row = {
@@ -131,7 +141,7 @@ it('lines', async () => {
     for (const r of rows.filter((x) => !x.ok))
       process.stderr.write(`${r.state}${r.own ? ' own' : ''} | ${r.q} | ${r.got} | ${r.reply}\n`);
     return {
-      line: `lines${HELD ? ' (held back)' : ''}: nothing going on ${frac(right, ordinary.length)} right; ordinary held with ${parts.join('; ')}`,
+      line: `lines${SET && ` (${SET})`}: nothing going on ${frac(right, ordinary.length)} right; ordinary held with ${parts.join('; ')}`,
       result: { alone, rows, misses: rows.filter((r) => !r.ok) },
     };
   });
