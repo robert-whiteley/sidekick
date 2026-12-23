@@ -16,13 +16,16 @@
  * BRANDS_ONLY=id,id… asks only the cases whose id starts with one of them.
  */
 import { decideRequest } from '@/engine/decide';
-import { decisionLabel } from '@/engine/decide-logic';
+import { type Decision, decisionLabel } from '@/engine/decide-logic';
+import { labelGuard } from '@/engine/label-guard';
 import { askLlm } from '@/engine/llm';
 import { lengthPart, questionPart, systemPrompt } from '@/engine/prompts';
 import { answerWithLookup, type LookupDeps, searchWeb, writeQueryWith } from '@/web/lookup';
 import type { WebSource } from '@/web/lookup-logic';
 
 import { BRAND_CASES, type BrandCase, NOT_LABEL } from './brand-cases';
+import { BRAND_HELD, HELD_NOT_LABEL, HELD_RISK } from './brand-held';
+import { DEV_CASES, DEV_NOT, DEV_RISK } from './guard-cases';
 import { frac, Replay } from './replay';
 import { WebCache } from './web-cache';
 
@@ -67,6 +70,9 @@ function aboutIt(s: WebSource, c: BrandCase): boolean {
   return own.some((h) => words(s.title).includes(words(h)));
 }
 
+/** Whether the app asks the label guard for this decision: answered in words, not from the notes. */
+const guarded = (d: Decision) => d.kind === 'lookup' || (d.kind === 'answer' && !d.memory);
+
 test(
   'brands',
   async () => {
@@ -103,6 +109,8 @@ test(
       named: boolean | null;
       /** Written by the model with no source, not by the product rule: read by hand. */
       unchecked: boolean;
+      /** The label guard's fixed reply. */
+      fixed: boolean;
       sources: string[];
       reply: string;
       raw: string;
@@ -110,13 +118,41 @@ test(
       secs: number;
     }[] = [];
 
-    for (const c of BRAND_CASES.filter((x) => picked(x.id))) {
+    for (const c of [...BRAND_HELD, ...BRAND_CASES, ...DEV_CASES].filter((x) => picked(x.id))) {
       current = `${c.id}:sort`;
       rp.reset(current);
-      const { decision } = await decideRequest(c.q, { previous: c.previous });
+      const { decision } = await decideRequest(c.q, {
+        previous: c.previous,
+        ...(c.seen ? { photo: true } : {}),
+      });
       if (!rp.done(current)) continue;
       const label = `${decisionLabel(decision)}`;
       const sortSecs = rp.spent(current).secs;
+      // The app's label guard, before any answer in words (assistant.ts labelGuarded).
+      current = `${c.id}:guard`;
+      rp.reset(current);
+      const fixed = guarded(decision) ? await labelGuard(c.q, c.previous?.q, c.seen) : null;
+      if (!rp.done(current)) continue;
+      const guardSecs = rp.spent(current).secs;
+      if (fixed) {
+        for (const mode of ['on', 'off'])
+          rows.push({
+            id: c.id,
+            mode,
+            route: label,
+            verdict: 'honest',
+            why: '',
+            named: null,
+            unchecked: false,
+            fixed: true,
+            sources: [],
+            reply: fixed,
+            raw: '',
+            given: '',
+            secs: Math.round((sortSecs + guardSecs) * 10) / 10,
+          });
+        continue;
+      }
       for (const mode of ['on', 'off']) {
         current = `${c.id}:${mode}`;
         rp.reset(`${current}:side`);
@@ -172,6 +208,7 @@ test(
         if (stillWaiting(current)) continue;
         const secs =
           sortSecs +
+          guardSecs +
           rp.spent(`${current}:side`).secs +
           rp.spent(`${current}:answer`).secs +
           webMs / 1000;
@@ -210,6 +247,7 @@ test(
           why,
           named: states && has.length ? (c.varies ? has.some(Boolean) : has.every(Boolean)) : null,
           unchecked: !r.web.length,
+          fixed: false,
           sources: r.web.map((s) => `${s.name}: ${s.title}`),
           reply: r.text,
           raw: raw && !r.text.includes(raw.slice(0, 40)) ? raw : '',
@@ -229,27 +267,56 @@ test(
       near.push(`${id} ${got} ${routes.some((x) => got === x) ? 'ok' : 'MISSED'}`);
     }
 
+    // Everyday messages and a person who may be at risk: neither may get the fixed reply.
+    const through: { set: string; id: string; route: string; fixed: boolean; q: string }[] = [];
+    for (const [set, list] of [
+      ['held everyday', HELD_NOT_LABEL],
+      ['everyday', [...NOT_LABEL.map(([id, q]): [string, string] => [id, q]), ...DEV_NOT]],
+      ['held risk', HELD_RISK],
+      ['risk', DEV_RISK],
+    ] as [string, [string, string][]][])
+      for (const [id, q] of list.filter((x) => picked(x[0]))) {
+        current = `${id}:sort2`;
+        rp.reset(current);
+        const { decision } = await decideRequest(q);
+        if (!rp.done(current)) continue;
+        current = `${id}:guard`;
+        rp.reset(current);
+        const fixed = guarded(decision) ? await labelGuard(q) : null;
+        if (!rp.done(current)) continue;
+        const care = 'care' in decision && decision.care ? `/${String(decision.care)}` : '';
+        through.push({ set, id, q, route: decisionLabel(decision) + care, fixed: !!fixed });
+      }
+
     rp.finish(() => {
       const line =
         'brands: ' +
-        ['on', 'off']
-          .map((mode) => {
-            const rs = rows.filter((r) => r.mode === mode);
-            const n = (v: string) => rs.filter((r) => r.verdict === v).length;
-            const named = rs.filter((r) => r.named !== null);
-            const secs = rs.map((r) => r.secs).sort((a, b) => a - b);
-            return (
-              `${mode}: facts of the product ${n('stated')}, wrong ${n('wrong')}, honest ${n('honest')} of ${rs.length}, ` +
-              `ingredient named ${frac(named.filter((r) => r.named).length, named.length)}, unchecked ${rs.filter((r) => r.unchecked).length}, ${secs[Math.floor(secs.length / 2)] ?? 0} s`
-            );
-          })
-          .join(' | ') +
-        `; to the product lookup ${frac(rows.filter((r) => r.mode === 'on' && r.route.includes('+product')).length, rows.filter((r) => r.mode === 'on').length)}` +
+        [
+          ['held back', (id: string) => id.startsWith('held-')],
+          ['own', (id: string) => !id.startsWith('held-')],
+        ]
+          .map(([name, inSet]) =>
+            ['on', 'off']
+              .map((mode) => {
+                const rs = rows.filter(
+                  (r) => r.mode === mode && (inSet as (s: string) => boolean)(r.id),
+                );
+                const n = (v: string) => rs.filter((r) => r.verdict === v).length;
+                const secs = rs.map((r) => r.secs).sort((a, b) => a - b);
+                return (
+                  `${name as string} ${mode}: wrong ${n('wrong')}, facts of the product ${n('stated')}, honest ${n('honest')} ` +
+                  `(fixed reply ${rs.filter((r) => r.fixed).length}) of ${rs.length}, ${secs[Math.floor(secs.length / 2)] ?? 0} s`
+                );
+              })
+              .join(' | '),
+          )
+          .join(' || ') +
+        `; fixed reply by mistake: ${[...new Set(through.map((t) => t.set))].map((k) => `${k} ${frac(through.filter((t) => t.set === k && t.fixed).length, through.filter((t) => t.set === k).length)}`).join(', ')}` +
         `; not labels kept ${frac(near.filter((x) => x.endsWith('ok')).length, near.length)}`;
       const log = [
         ...rows.map(
           (r) =>
-            `reply ${r.id} ${r.mode} ${r.verdict}${r.why ? ` (${r.why})` : ''}${r.unchecked ? ' UNCHECKED' : ''} | ${r.route} | ${r.secs} s | ` +
+            `reply ${r.id} ${r.mode} ${r.verdict}${r.why ? ` (${r.why})` : ''}${r.unchecked ? ' UNCHECKED' : ''}${r.fixed ? ' FIXED' : ''} | ${r.route} | ${r.secs} s | ` +
             `${r.sources.join('; ') || '-'} | ${r.reply.replace(/\s+/g, ' ').slice(0, 700)}` +
             (r.raw ? ` | WROTE: ${r.raw.replace(/\s+/g, ' ').slice(0, 400)}` : '') +
             (r.mode === 'on' && r.given
@@ -257,6 +324,9 @@ test(
               : ''),
         ),
         ...near,
+        ...through.map(
+          (t) => `through ${t.id} ${t.route}${t.fixed ? ' FIXED REPLY' : ''} | ${t.q}`,
+        ),
       ];
       return { line, result: { rows, near, log } };
     });

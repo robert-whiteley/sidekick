@@ -160,6 +160,7 @@ import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
+import { labelGuard } from './label-guard';
 import { decideRequest } from './decide';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
@@ -419,6 +420,8 @@ const chatPicture = (offRecord = false) => (lastUsedPicture ? recentViewImage(of
  * it is newer than the chat's own (lastTurnForFollowUp).
  */
 let lastAction: { q: string; a: string; at: number } | undefined;
+/** The last question the label guard answered, with the questions it followed (label-guard.ts). */
+let labelAsked: { last: string; all: string } | undefined;
 
 /** The newest of the chat's last turn and the last tool reply, for the follow-up passes. */
 function lastTurnForFollowUp(
@@ -1516,6 +1519,25 @@ async function answerRequest(
   let toolData = '';
   let toolWeb: WebSource[] = [];
   let toolWithMemory = false;
+  /**
+   * A question about a medicine, or what is in a packaged food: the fixed reply (label-guard.ts),
+   * never the model's own words or an article about another product. Null: neither, answered as
+   * usual (a person at risk too: that path is untouched).
+   */
+  const labelGuarded = async (seen?: string | null): Promise<AnswerResult | null> => {
+    // What it may lean on ("and with alcohol?"): the question before it, and the ones that one
+    // leaned on, so the product's name is not lost on the second follow-up.
+    const turn = lastTurnForFollowUp(conversation().state.turns.at(-1));
+    const last = opts?.part
+      ? opts.part.previous?.q
+      : turn && Date.now() - turn.at < IDLE_COMPACT_MS
+        ? turn.q
+        : undefined;
+    const before = last && labelAsked?.last === last ? labelAsked.all : last;
+    const reply = await labelGuard(question, before, seen);
+    if (reply) labelAsked = { last: question, all: before ? `${before} / ${question}` : question };
+    return reply && !answerStopped() ? done(reply) : null;
+  };
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
@@ -1630,6 +1652,8 @@ async function answerRequest(
         toolWithMemory = !!o.withMemory;
         return null;
       case 'research': {
+        const label = await labelGuarded();
+        if (label) return label;
         // The model chose depth (the tool's `deep`): rounds of searches and notes, in the
         // background when the task system is there (deep-answer.ts).
         if (o.deep || deepHandoff()?.mine?.())
@@ -2605,6 +2629,11 @@ async function answerRequest(
     new Date(),
     !!opts?.voiceAnswer,
   );
+  // Not for the app's own help, what a tool read, or the owner's notes (they may name a medicine).
+  if (!aboutApp && !toolData && !memoryWanted) {
+    const label = await labelGuarded(ocrText);
+    if (label) return { ...label, usedPhoto: image };
+  }
   // Online lookup (when on) sends only the question text; the prompt itself stays on the phone.
   const looked = await askWithLookup(
     question,
