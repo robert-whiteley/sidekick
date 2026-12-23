@@ -119,7 +119,7 @@ describe('the notifications tool, once picked', () => {
 describe('with the phone’s screen readable, or another tool that cannot', () => {
   it('goes from the screen tool by its limit, with no second sort', async () => {
     expect(pickedLine({ kind: 'do', tool: 'screen_text' })).toMatch(/it cannot mute, put off/);
-    Object.assign(mock, { sorter: ['screen_text'], asked: 'C' });
+    Object.assign(mock, { sorter: ['screen_text'], asked: 'C', notified: 'A' });
     const r = await decideRequest('nichts von der App bis morgen', {
       device: { screen: true } as never,
     });
@@ -149,6 +149,16 @@ describe('what is not about notifications never gets there on a hint', () => {
       }
     }
   });
+  it("nor by another tool's limit, which names it", async () => {
+    for (const picked of ['recap', 'screen_text']) {
+      Object.assign(mock, { sorter: [picked], asked: 'C', notified: 'D' });
+      const r = await decideRequest('ich entziffere das alles nicht mehr', {
+        device: { screen: true } as never,
+      });
+      expect(r.decision.kind).toBe('answer');
+      expect(r.decision).not.toHaveProperty('cannot');
+    }
+  });
   it('nor by the sort again, which the pick check no longer lets through', async () => {
     Object.assign(mock, { sorter: ['read_messages', 'missed'], asked: 'C', notified: 'D' });
     const r = await decideRequest('ich entziffere das alles nicht mehr', {});
@@ -159,10 +169,10 @@ describe('what is not about notifications never gets there on a hint', () => {
 
 describe('what came in', () => {
   it('goes from a recap to the notifications, with no second sort', async () => {
-    Object.assign(mock, { sorter: ['recap'], asked: 'C' });
+    Object.assign(mock, { sorter: ['recap'], asked: 'C', notified: 'A' });
     expect(pickedLine({ kind: 'do', tool: 'recap' })).toMatch(/it cannot say what came in/);
     expect(tool((await decideRequest('was war los?', {})).decision)).toBe('missed');
-    expect(mockSeen).toEqual(['sorter', 'asked']);
+    expect(mockSeen).toEqual(['sorter', 'asked', 'notified']);
   });
 
   it('goes from a plain answer or memory by the second look', async () => {

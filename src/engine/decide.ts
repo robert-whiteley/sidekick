@@ -1476,26 +1476,32 @@ export async function decideRequest(
         !!next &&
         !again.several &&
         (next.kind === 'lookup' || (next.kind === 'do' && next.tool !== firstName));
-      const fits =
-        instead && other
+      // The notifications tool by its own question alone, however it was named: another tool's
+      // limit handed it a complaint about poor sight and "stop reading aloud" unchecked, and the
+      // pick check read the first as a wish for a summary.
+      const toMissed = other && next.kind === 'do' && next.tool === 'missed' && missedNow;
+      const fits = toMissed
+        ? await notifiedAsked()
+        : instead && other
           ? true
-          : other && next.kind === 'do' && next.tool === 'missed' && missedNow
-            ? // Its own question alone: the pick check read poor sight as a wish for a summary.
-              await notifiedAsked()
-            : other
-              ? await askedForPick(
-                  question,
-                  next,
-                  follow ? opts.previous : undefined,
-                  false,
-                  side,
-                ).catch(() => null)
-              : null;
+          : other
+            ? await askedForPick(
+                question,
+                next,
+                follow ? opts.previous : undefined,
+                false,
+                side,
+              ).catch(() => null)
+            : null;
       if (other && (fits === true || fits === null)) {
         r.decision = next;
         r.reply = `${r.reply} > cannot > ${again.reply}`;
       } else {
-        const honest = limitsReply(first) ?? (fits === 'cannot' ? limitsReply(next) : undefined);
+        // Handed over by its limit and not about that: the first tool's "I can't" is no answer
+        // either, so it is answered in words (and gets the second look below).
+        const honest = instead
+          ? undefined
+          : (limitsReply(first) ?? (fits === 'cannot' ? limitsReply(next) : undefined));
         r.decision = honest ? { kind: 'answer', cannot: honest } : { kind: 'answer' };
         r.reply = `${r.reply} > cannot${again ? ` > ${again.reply}` : ''}${fits === null ? '' : ` ${fits === 'cannot' ? 'cannot' : 'not asked'}`}`;
       }

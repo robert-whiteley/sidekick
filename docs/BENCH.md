@@ -3,6 +3,57 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Notifications only when asked about, 23 Dec 2026 (branch fix/notif-overreach)
+
+PR 661 sent more requests about notifications to their tool, and some that were not about them:
+a question where the car is, words just heard, poor sight told. On the emulator a snooze of all
+asked which app in German and French. `bench=snooze`, one local run each on the same machine, the
+app's path from the request to the card. The held-back sets (`bench/llm/snooze-held.ts`) were
+written before the work and scored once; they are seen now.
+
+| Set                                            | main 5b7693b | this branch       |
+| ---------------------------------------------- | ------------ | ----------------- |
+| held back, near misses: right                  | 12/28        | 13/28             |
+| held back, near misses: ended at notifications | 4            | 2, then 1 (below) |
+| held back, new wordings: right                 | 15/34        | 17/34             |
+| one app came out as all (both held-back sets)  | 6            | 0                 |
+
+Seen sets, this branch: one app 29/33, all 13/17, what came in 7/9, near misses 14/16, the first
+round's wordings 8/16 (the branch of PR 661 on a runner: 27, 13, 6, 14, 7: another processor, so
+only roughly comparable).
+
+- **Two hints narrowed.** The narrow question's A now names what the phone can look up or keeps and
+  its B a difficulty of the body; the question about notifications has a letter (D) for that
+  difficulty, and C names what someone near just said. A hint its question does not bear out goes
+  on to the pick check.
+- **No way in unchecked.** Another tool's limit handed requests over with no reading: "stop
+  reading aloud" became a card to clear everything. That was fixed after the held-back score.
+- **Whose notifications.** The letter for one or all leaned to all: it said so for 14 of 22 one-app
+  requests, and an app not on the phone became all of them. Worked cases leaned it the other way.
+  Copying the name out of the request, checked by code against its words, takes its place: 39 of 40
+  own requests in ten languages right, one asked. Same number of passes.
+- **Still wrong.** Most near misses fail elsewhere: a question what was just said goes to
+  `repeat`, `translate`, `reply_message` or `read_messages` (7 of 10 held back), which main does too.
+
+What the model confuses in the held-back wordings, for a tuning session (17 of 34 wrong). More
+checks would not reach these: the wrong tool is the sorter's first pick.
+
+| Request about notifications                  | Picked instead                                                 | Wrong |
+| -------------------------------------------- | -------------------------------------------------------------- | ----- |
+| back, or shown again, "in two hours"         | `routine` (de, es twice, fr)                                   | 4     |
+| the same, tool right                         | a summary in place of a snooze (it, nl)                        | 2     |
+| an app told to be quiet, named like a person | `message`, `reply_message`, `chat`, `media` (de twice, nl, fr) | 4     |
+| quiet for a while, the tool right            | a summary or a clear in place of a snooze (en, it, pt)         | 3     |
+| nobody is to disturb, no app named           | `reminder`, `alarm` (en, fr)                                   | 2     |
+| an app told to stop, as a question           | `app_setting` (en)                                             | 1     |
+| what came in while asleep                    | `memory` (es)                                                  | 1     |
+
+The drop from 261 to 258 of 297 on main (ff4752a to 5b7693b), case by case: 13 of the 16 newly wrong
+sit in the half that ran on an EPYC 7763; PR 661's own run on that processor had the same 13 wrong
+and its run on a Xeon none, so they are the processor's. `cap-after1` is PR 661's (wrong in both its
+runs, right in the four before). `n-alarm-statement` (counted twice, plain and mid-chat) was wrong
+on a 9V45 only; that half has no earlier run on one, so its cause is open. None follows PR 664.
+
 ## The reply to a person at risk, 22 Dec 2026 (branch fix/care-tone)
 
 On a Pixel 5 a message about sleeping tablets, read right (`care:support`, helplines shown, no
