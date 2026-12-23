@@ -1131,6 +1131,8 @@ export function answerWithLookup<T extends Asked>(a: {
   product?: boolean;
   /** The sorter chose a plain answer: the model may still ask for a lookup (LOOKUP_HINT). */
   mayLookup?: boolean;
+  /** The premise check's two passes, as askWithLookup's opts.premise. */
+  premise?: NonNullable<Parameters<typeof askWithLookup>[8]>['premise'];
   previous?: Earlier | string;
   follows?: boolean;
   onText?: (full: string) => void;
@@ -1151,6 +1153,7 @@ export function answerWithLookup<T extends Asked>(a: {
       follows: a.follows,
       mayLookup: a.mayLookup,
       product: a.product,
+      premise: a.premise,
     },
   );
 }

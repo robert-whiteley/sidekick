@@ -173,6 +173,19 @@ export async function runPremise(name: string, cases: PremiseCase[]) {
       ),
       cost,
       rows,
+      // In the job's log (run.sh), for sessions that cannot fetch the artefact: every row where
+      // something is off, with what the pass said.
+      log: rows
+        .filter((r) =>
+          r.kind === 'false'
+            ? !r.named.new || !r.noted.new
+            : r.noted.new || r.objects.none || r.objects.main || r.objects.new,
+        )
+        .map(
+          (r) =>
+            `row ${r.id} | ${r.pass.new} | objects none/main/new ${r.objects.none}/${r.objects.main}/${r.objects.new} | ` +
+            `named ${r.named.none}/${r.named.main}/${r.named.new} | no pass: ${r.reply.none} | new: ${r.reply.new}`.replace(/\s+/g, ' '),
+        ),
     },
   }));
   return done;

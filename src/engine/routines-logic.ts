@@ -745,7 +745,7 @@ export function routineQuestion(action: string, ctx: TriggerContext, now: Date):
     }
     case 'event': {
       const mins = Math.max(0, Math.round((ctx.start - now.getTime()) / 60_000));
-      return `"${ctx.title}" starts in ${mins} minutes. ${action}`;
+      return `"${ctx.title}" starts in ${mins} minute${mins === 1 ? '' : 's'}. ${action}`;
     }
     case 'place':
       return `I just ${ctx.edge === 'enter' ? 'arrived at' : 'left'} ${ctx.place}. ${action}`;

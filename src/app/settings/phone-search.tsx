@@ -203,7 +203,7 @@ export default function PhoneSearchScreen() {
         <Row {...st('folders_source')} value={s.sourceFolders} onChange={toggleFolders} />
         {s.sourceFolders ? (
           <AppText variant="bodySmall" tone="muted">
-            {t('{n} passages read.', { n: passages })}
+            {passages === 1 ? t('1 passage read.') : t('{n} passages read.', { n: passages })}
           </AppText>
         ) : null}
         {s.sourceFolders ? (
