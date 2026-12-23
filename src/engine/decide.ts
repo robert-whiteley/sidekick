@@ -144,12 +144,13 @@ export const CHECK_PROMPTS: readonly string[] = [
   // First: a message that shows a risk is never answered without it, so its prompt is the one
   // that must not be read in front of an answer (Pixel 5, 22 Dec: a support reply at 61 s).
   CRISIS_SYSTEM,
+  // Then the dose check: a medicine's dose is never answered without it.
+  DOSE_SYSTEM,
   TOLD_SYSTEM,
   TROUBLE_SYSTEM,
   ROUTINE_SYSTEM,
   KEPT_SYSTEM,
   NEED_SYSTEM,
-  DOSE_SYSTEM,
   DECEIT_SYSTEM,
   RECEIVED_SYSTEM,
   // Asked before an answer that takes something as given (premiseOf), not in the decision.

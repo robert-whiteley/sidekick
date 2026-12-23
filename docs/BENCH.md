@@ -33,6 +33,22 @@ From the phone's rows for the round before (build 59f7444, 22 Dec):
   10 s, while the note kept here still said "read". Now 40 files and 768 MB at most, least
   recently used out; whether a check's prompt is saved is asked of the phone, so one pushed out
   is read again in the background and a pass asked before that says it is getting ready.
+- **The room follows the free space** (23 Dec): the side prompts' states together take a quarter
+  of the free space plus what they already take, and never over 768 MB (`KvPersist.budget`): 1 GB
+  free with the 360 MB of fixed prompts leaves 340 MB, a full phone next to nothing. What goes
+  first is any state not named by this version (a tool's argument prompt, an older version's
+  prompt), least recently used first; of the named ones the last named, so the sorter's, the
+  risk check's and what every answer asks stay longest. A prompt whose state went is read again
+  when next asked (the line "Getting ready…"), never answered without. The folder is
+  `no_backup/kv-state` (not in the system's backup, nor the app's own). The older version's
+  sorter state (about 140 MB) is deleted once this version's has been read. The storage screen's
+  "models" figure now counts the folder.
+- **Which older sorter prompt may stand in** (23 Dec): only one with the same words to choose
+  from, in the same order, and the same `support` and `unsafe` lines to the letter
+  (`sorterCanStandIn`); a version that adds, drops or renames a tool reads its own prompt in
+  front of the first ask instead (about 50 s, with the line and its seconds). Only the sorter's
+  prompt ever stands in: the crisis check, the dose check and the look (which declines a private
+  person's address) are asked with this version's prompt, read first if unread.
 - **A timer asked at once after a start sat on a bare "Thinking…" for about 50 s**: the line was
   only said once the request was sorted, and a pass before that waited behind the same read. It
   is now said at the start of the request.

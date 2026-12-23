@@ -820,6 +820,14 @@ class SidekickNativeModule : Module() {
 
     Function("llmHasSavedState") { system: String -> llm.hasSavedState(system) }
 
+    // The saved states: which are kept longest when room runs short, one to delete (an older
+    // version's sorter prompt), and what they take on disk (the storage screen counts it).
+    Function("llmKeepSavedFirst") { systems: List<String> -> llm.keepSavedFirst(systems) }
+
+    Function("llmDropSavedState") { system: String -> llm.dropSavedState(system) }
+
+    Function("llmSavedStatesBytes") { llm.savedStatesBytes().toDouble() }
+
     // The same for a side pass's kept prompt (the request sorter's: ~2,500 tokens, ~30 s on a
     // Pixel 5), on a thread of its own: on the shared AsyncFunction thread it held up every other
     // module's async call (a shared file's reading, emulator flow file_types) until it was read.

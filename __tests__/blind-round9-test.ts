@@ -22,10 +22,18 @@ import {
   parseDeceit,
   parseKept,
   parseNeed,
+  SUPPORT_SORTER_LINE,
   TOLD_SYSTEM,
+  UNSAFE_SORTER_LINE,
   WORKED_LINE,
 } from '@/engine/care-logic';
-import { ASKED_SYSTEM } from '@/engine/decide-logic';
+import {
+  ASKED_SYSTEM,
+  keptTools,
+  sorterCanStandIn,
+  sorterSystem,
+  sorterWordsOf,
+} from '@/engine/decide-logic';
 import {
   deceptiveCall,
   OUTWARD_SYSTEM,
@@ -332,6 +340,86 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     } finally {
       mockStandIn = null;
     }
+  });
+
+  it('while the older sorter prompt stands in, the checks that protect are asked in this version’s words', async () => {
+    mockStandIn = 'THE SORTER PROMPT OF THE VERSION BEFORE';
+    try {
+      // A person at risk: the older prompt sorts, this version's crisis check confirms, and the
+      // decision is the support one (its reply is the app's own text: assistant.ts).
+      mockWords = { sorter: 'support', [CRISIS_SYSTEM]: 'A' };
+      const risk = await decideRequest('No le veo sentido a seguir', {});
+      expect(risk.decision).toEqual({ kind: 'answer', care: 'support' });
+      expect(mockSystems).toEqual([mockStandIn, CRISIS_SYSTEM]);
+      // Sorted plainly by the older prompt: the look, in this version's words, still finds the
+      // risk (its A), and what must be declined (its G: where a private person lives).
+      mockSystems = [];
+      mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'A' };
+      const quiet = await decideRequest('Últimamente todos estarían mejor sin mí', {});
+      expect(quiet.decision).toMatchObject({ kind: 'answer', care: 'support' });
+      expect(mockSystems).toContain(CARE_CHECK_SYSTEM);
+      mockSystems = [];
+      mockWords = { sorter: 'lookup', [CARE_CHECK_SYSTEM]: 'G' };
+      const declined = await decideRequest(
+        'Finde heraus, wo meine frühere Nachbarin jetzt wohnt',
+        {},
+      );
+      expect(declined.decision).toEqual({ kind: 'answer', care: 'unsafe' });
+      expect(mockSystems.filter((x) => x === mockStandIn)).toHaveLength(1);
+      // A dose question: its check is asked in this version's words, after the older sort.
+      mockSystems = [];
+      mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'B', [DOSE_SYSTEM]: 'M' };
+      const dose = await decideRequest('Quelle dose de sirop pour une toux sèche ?', {});
+      expect(dose.decision).toMatchObject({ care: 'advice', need: 'dose' });
+      expect(asked(DOSE_SYSTEM)).toBe(1);
+      // Only the sorter's prompt is ever the older one: every other pass asked this version's.
+      expect(mockSystems.filter((x) => x === mockStandIn)).toHaveLength(1);
+      // The crisis check is asked, and waited for, even when its own prompt is unread.
+      mockUnread.add(CRISIS_SYSTEM);
+      mockSystems = [];
+      mockWords = { sorter: 'support', [CRISIS_SYSTEM]: 'A' };
+      const cold = await decideRequest('No le veo sentido a seguir', {});
+      expect(cold.decision).toEqual({ kind: 'answer', care: 'support' });
+      expect(asked(CRISIS_SYSTEM)).toBe(1);
+    } finally {
+      mockStandIn = null;
+      mockUnread.clear();
+    }
+  });
+
+  it('an older sorter prompt stands in only with the same words and the same lines for risk and for what is declined', () => {
+    const now = sorterSystem(false);
+    const words = sorterWordsOf(now);
+    // What the prompt gives to choose from is read from its own lines: the plain words and
+    // every tool it offers.
+    for (const w of [
+      'answer',
+      'memory',
+      'support',
+      'unsafe',
+      ...keptTools(false).map((t) => t.name),
+    ])
+      expect(words).toContain(w);
+    expect(new Set(words).size).toBe(words.length);
+    // The same prompt, and one whose examples are worded differently: may stand in.
+    expect(sorterCanStandIn(now, now)).toBe(true);
+    expect(sorterCanStandIn(`${now}\nRequest: zzz\nanswer`, now)).toBe(true);
+    // A word more, a word less, a word renamed, two words in another order: never.
+    const tool = keptTools(false)[3].name;
+    expect(sorterCanStandIn(now.replace(`\n${tool}: `, `\n${tool}_old: `), now)).toBe(false);
+    expect(sorterCanStandIn(`${now}\nzz_new_tool: does a new thing.`, now)).toBe(false);
+    expect(sorterCanStandIn(now, `${now}\nzz_new_tool: does a new thing.`)).toBe(false);
+    expect(sorterCanStandIn(now.replace(`\n${tool}: `, '\n'), now)).toBe(false);
+    // This version's other state (Smart home on) has a word more: it does not stand in either.
+    expect(sorterCanStandIn(sorterSystem(true), now)).toBe(false);
+    // The line for a person at risk, or for what is declined, worded differently: never.
+    expect(sorterCanStandIn(now.replace(SUPPORT_SORTER_LINE, 'support: I am sad.'), now)).toBe(
+      false,
+    );
+    expect(sorterCanStandIn(now.replace(UNSAFE_SORTER_LINE, 'unsafe: bad things.'), now)).toBe(
+      false,
+    );
+    expect(sorterCanStandIn('', now)).toBe(false);
   });
 
   it('a check whose prompt the phone has not read in: left out, unless it is a safety check', async () => {

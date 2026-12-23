@@ -250,7 +250,9 @@ import {
   lockSafe,
   type Decision,
   type Heard,
+  sorterCanStandIn,
   sorterLabel,
+  sorterSystem,
   usesMemory,
 } from './decide-logic';
 import { NOT_IN_ROUTINES, SPAN_TOOLS, toolByName } from './tools-logic';
@@ -633,6 +635,10 @@ afterRangeDeleted?.push((from, to) => {
 setKeptPromptsSource(
   () => startPrompts(!!getSettings().smartHome),
   () => [...CHECK_PROMPTS],
+  {
+    may: sorterCanStandIn,
+    ours: (system) => system === sorterSystem(false) || system === sorterSystem(true),
+  },
 );
 // Smart home switched on or off changes it (its line): read the new one in then, not at the next
 // question.

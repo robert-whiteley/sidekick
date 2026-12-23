@@ -72,6 +72,15 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    */
   llmHasSavedState?(system: string): boolean;
   /**
+   * Names the side prompts whose saved states are kept longest when the phone's room runs short,
+   * the first longest; any other state goes before them. Android only.
+   */
+  llmKeepSavedFirst?(systems: string[]): void;
+  /** Deletes one side prompt's saved state; true when there was one. Android only. */
+  llmDropSavedState?(system: string): boolean;
+  /** What the saved prompt states take on disk, in bytes. Android only. */
+  llmSavedStatesBytes?(): number;
+  /**
    * How hot the phone is, from the thermal service (not the battery): "warm" from moderate,
    * "hot" from severe. Android builds after vc18 only; absent before, and on iPhone.
    */

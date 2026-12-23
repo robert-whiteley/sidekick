@@ -544,6 +544,13 @@ describe('after an app update: the sorter prompt of the version before sorts unt
     llmStartPromptBefore?: () => string | null;
     llmHasSavedState?: (s: string) => boolean;
     llmKeepAtStart?: jest.Mock;
+    llmDropSavedState?: jest.Mock;
+    llmKeepSavedFirst?: jest.Mock;
+  };
+  /** The assistant's rules: which older prompt may stand in, which prompts are this version's. */
+  const rules = {
+    may: (_old: string, _now: string) => true,
+    ours: (s: string) => s === 'SORTER v2' || s === 'SORTER v2 home',
   };
   const saved = new Set<string>();
   beforeEach(() => {
@@ -553,6 +560,8 @@ describe('after an app update: the sorter prompt of the version before sorts unt
     native.llmStartPromptBefore = () => 'SORTER v1';
     native.llmHasSavedState = (s) => saved.has(s);
     native.llmKeepAtStart = jest.fn(() => true);
+    native.llmDropSavedState = jest.fn((s: string) => saved.delete(s));
+    rules.may = () => true;
     asideMock.mockImplementation(async () => true);
     llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
   });
@@ -564,6 +573,8 @@ describe('after an app update: the sorter prompt of the version before sorts unt
     delete native.llmStartPromptBefore;
     delete native.llmHasSavedState;
     delete native.llmKeepAtStart;
+    delete native.llmDropSavedState;
+    delete native.llmKeepSavedFirst;
   });
   const settle = async () => {
     for (let i = 0; i < 12; i++) await jest.advanceTimersByTimeAsync(0);
@@ -574,6 +585,7 @@ describe('after an app update: the sorter prompt of the version before sorts unt
     llm.setKeptPromptsSource(
       () => ['SORTER v2', 'LOOK'],
       () => [],
+      rules,
     );
     await llm.ensureLlm();
     await settle();
@@ -598,12 +610,64 @@ describe('after an app update: the sorter prompt of the version before sorts unt
     expect(prepared().filter((p) => p === 'SORTER v1')).toHaveLength(1);
     expect(llm.sorterStandIn('SORTER v2')).toBeNull();
     expect(native.llmKeepAtStart).toHaveBeenCalledWith('SORTER v2');
+    // The older version's saved state is cleared once it sorts no more.
+    expect(native.llmDropSavedState).toHaveBeenCalledWith('SORTER v1');
+    expect(saved.has('SORTER v1')).toBe(false);
+  });
+
+  test('an older prompt with other words to choose from never stands in; with no rule none does', async () => {
+    for (const may of [() => false, null]) {
+      mockNative.llmIsLoaded.mockReturnValue(false);
+      await llm.unloadLlm();
+      mockNative.llmIsLoaded.mockReturnValue(true);
+      asideMock.mockClear();
+      mockNative.llmPrepare.mockClear();
+      if (may) rules.may = may;
+      llm.setKeptPromptsSource(
+        () => ['SORTER v2', 'LOOK'],
+        () => [],
+        may ? rules : { may: () => false, ours: rules.ours },
+      );
+      await llm.ensureLlm();
+      for (let i = 0; i < 6; i++) await flush();
+      // This version's prompt is read at once, in front of whatever is asked: slower, never wrong.
+      expect(prepared().slice(0, 3)).toEqual(['SORTER v2', 'LOOK', 'CHAT']);
+      expect(prepared()).not.toContain('SORTER v1');
+      expect(llm.sorterStandIn('SORTER v2')).toBeNull();
+    }
+  });
+
+  test('the saved states kept longest are named: the sorter, the risk check, what answers ask, the rest', async () => {
+    native.llmKeepSavedFirst = jest.fn();
+    native.llmStartPromptBefore = () => null;
+    llm.setKeptPromptsSource(
+      () => ['SORTER v2', 'LOOK', 'REPLY'],
+      () => ['RISK', 'DOSE', 'TOLD'],
+      rules,
+    );
+    await llm.ensureLlm();
+    for (let i = 0; i < 6; i++) await flush();
+    expect(native.llmKeepSavedFirst).toHaveBeenLastCalledWith([
+      'SORTER v2',
+      'RISK',
+      'LOOK',
+      'REPLY',
+      'DOSE',
+      'TOLD',
+    ]);
+    // This version's other sorter prompt (Smart home) is never cleared as an older one.
+    native.llmStartPromptBefore = () => 'SORTER v2 home';
+    saved.add('SORTER v2 home').add('SORTER v2');
+    llm.prepareKept();
+    for (let i = 0; i < 6; i++) await flush();
+    expect(native.llmDropSavedState).not.toHaveBeenCalledWith('SORTER v2 home');
   });
 
   test('the task after an update reads the new prompt at once', async () => {
     llm.setKeptPromptsSource(
       () => ['SORTER v3', 'LOOK'],
       () => [],
+      rules,
     );
     await llm.warmAfterUpdate();
     expect(prepared()).toContain('SORTER v3');

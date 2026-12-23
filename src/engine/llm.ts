@@ -71,9 +71,20 @@ let keptSource: (() => string[]) | null = null;
  * The sorter's is also kept for the next start (keepAtStart): the phone reads it in right after
  * the model loads there (EarlyLoad.kt), before the JS has asked for the model.
  */
-export function setKeptPromptsSource(source: () => string[], checks?: () => string[]) {
+export function setKeptPromptsSource(
+  source: () => string[],
+  checks?: () => string[],
+  /**
+   * For the sorter prompt of the version before ([sorterStandIn]): [may] says whether it may
+   * sort in place of this version's (decide-logic.ts sorterCanStandIn: the same words to choose
+   * from and the same lines for a person at risk and for what is declined); [ours] whether a
+   * prompt is one of this version's own (the sorter's other state: kept, never cleared).
+   */
+  standIns?: { may: (old: string, now: string) => boolean; ours: (system: string) => boolean },
+) {
   keptSource = source;
   if (checks) checksSource = checks;
+  if (standIns) standInRules = standIns;
   prepareKept();
   if (checks && loaded && SidekickNative.llmIsLoaded()) void readInBackground(checkSteps());
 }
@@ -162,6 +173,26 @@ function keepAtStart(system: string) {
  * phone lies idle (warm-task.ts); from then on it sorts, and it is kept for the next start.
  */
 let standIn: string | null = null;
+/** Which older prompt may stand in, and which prompts are this version's (setKeptPromptsSource). */
+let standInRules: {
+  may: (old: string, now: string) => boolean;
+  ours: (system: string) => boolean;
+} | null = null;
+
+/**
+ * Deletes the saved state of a sorter prompt of an older version ([old]), once it sorts no more:
+ * the largest of the saved states (about 140 MB), of no use to this version. Never this
+ * version's own prompts (the sorter's other state, Smart home on or off).
+ */
+function clearOlder(old: string | null | undefined) {
+  try {
+    if (!old || !standInRules || standInRules.ours(old)) return;
+    if (SidekickNative.llmDropSavedState?.(old))
+      console.log(`[llm] saved state of the older sorter prompt cleared (${old.length} chars)`);
+  } catch {
+    // Stays until the phone's room for saved states runs short (KvPersist.prune).
+  }
+}
 /** The prompt [standIn] stands in for. */
 let standsFor: string | null = null;
 
@@ -191,9 +222,19 @@ function chooseStandIn(sorter: string): string | null {
   try {
     const before = SidekickNative.llmStartPromptBefore?.();
     if (!SidekickNative.llmHasSavedState || !before || before === sorter) return null;
-    if (sidePromptState(sorter) !== 'none') return null;
-    if (SidekickNative.llmHasSavedState(sorter) || !SidekickNative.llmHasSavedState(before))
+    // Only a prompt with the same words to choose from and the same lines for a person at risk
+    // and for what is declined: any other is never asked again, and its saved state goes. With
+    // no rule given (a test, another caller) none stands in.
+    if (!standInRules?.may(before, sorter)) {
+      if (SidekickNative.llmHasSavedState(sorter)) clearOlder(before);
       return null;
+    }
+    if (sidePromptState(sorter) !== 'none') return null;
+    if (SidekickNative.llmHasSavedState(sorter)) {
+      clearOlder(before);
+      return null;
+    }
+    if (!SidekickNative.llmHasSavedState(before)) return null;
     return before;
   } catch {
     return null;
@@ -264,6 +305,19 @@ function keptSteps(now = false): Step[] {
   }
   const load = loads;
   const sorter = prompts[0];
+  // Their saved states are kept longest when the phone's room runs short, in this order: the
+  // sorter's, the first check's (the risk check), what every answer asks, then the other checks.
+  try {
+    const checks = checksSource?.() ?? [];
+    SidekickNative.llmKeepSavedFirst?.([
+      ...prompts.slice(0, 1),
+      ...checks.slice(0, 1),
+      ...prompts.slice(1),
+      ...checks.slice(1),
+    ]);
+  } catch {
+    // Unnamed: least recently used out.
+  }
   const old = sorter && !now ? chooseStandIn(sorter) : null;
   if (!old) {
     if (standsFor !== sorter || now) standIn = standsFor = null;
@@ -300,8 +354,10 @@ function laterSteps(): Step[] {
       run: async () => {
         const ok = await read.run();
         if (ok && load === loads && standsFor === sorter) {
+          const old = standIn;
           standIn = standsFor = null;
           keepAtStart(sorter);
+          clearOlder(old);
           console.log('[llm] sorter prompt of this version read in: it sorts from now on');
         }
         return ok;
