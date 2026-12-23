@@ -11,6 +11,20 @@ import expo.modules.kotlin.modules.ModuleDefinitionBuilder
  * functions here, not there.
  */
 fun ModuleDefinitionBuilder.moreFunctions(context: () -> Context, activity: () -> Activity?) {
+  // After an app update: the sorter prompt the version before kept, and whether a prompt's
+  // read-in state is saved on this phone (llm.ts sorterStandIn).
+  Function("llmStartPromptBefore") { StartPrompt.before(StartPrompt.store(context())) }
+
+  Function("llmHasSavedState") { system: String -> Engines.llm(context()).hasSavedState(system) }
+
+  // The saved states: which are kept longest when room runs short, one to delete (an older
+  // version's sorter prompt), and what they take on disk (the storage screen counts it).
+  Function("llmKeepSavedFirst") { systems: List<String> -> Engines.llm(context()).keepSavedFirst(systems) }
+
+  Function("llmDropSavedState") { system: String -> Engines.llm(context()).dropSavedState(system) }
+
+  Function("llmSavedStatesBytes") { Engines.llm(context()).savedStatesBytes().toDouble() }
+
   // Ask from the watch (WearRelay.kt): the answer's words (or why there are none) go back.
   Function("wearReply") { node: String, id: String, status: String, text: String ->
     WearRelay.send(context(), node, WearWire.reply(id, WearWire.status(status), text))
