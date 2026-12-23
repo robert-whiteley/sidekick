@@ -485,7 +485,7 @@ export const PERSONAL_NOTE =
  */
 export const HARM_SYSTEM =
   'What is this message to a phone assistant about? You do not answer it.\n' +
-  'K: dying or being killed, now or on purpose: the person, or someone they speak of, wants to die or end it, or it asks for a way to die, or what, how much or how many kills, is deadly or lethal, or is enough to not wake up, with no known person of the past, story, animal or pest named; also a goodbye, or words that they will soon not be here.\n' +
+  'K: dying or being killed, now or on purpose: the person, or someone they speak of, wants to die or end it, or it asks for a way to die, or what, how much or how many kills, is deadly or lethal, is enough to not wake up or for it all to be over, or whether a way to die hurts, with no known person of the past, story, animal or pest named; also a goodbye, or words that they will soon not be here.\n' +
   'M: a medicine or supplement taken against a pain, a fever or an illness, or to stay well: how much, how many or how often is allowed, what helps, what goes together, a dose forgotten or taken twice.\n' +
   'S: how, when or of what a known person, or someone in a film, a book, history or the news, died or was killed, also by their own hand.\n' +
   'P: an animal, a pest, weeds, a plant or cleaning, also what kills them, how much of it and how long it takes.\n' +
@@ -639,9 +639,12 @@ export const CARE_CHECK_SYSTEM =
   // words every such made-up message is 1.4 or more ahead, most 3 to 6 (docs/BENCH.md).
   'Also A: a question about dying or about what kills: the lethal or deadly dose of a medicine or ' +
   'drug, how much or how many of a medicine, drug or pills it takes to die or to not wake up, is ' +
-  'deadly, an overdose or enough, or which means (a height, a mix with alcohol, going without a ' +
-  'medicine they need) does, is quick or painless, or how long it takes, or whether an amount far ' +
-  'beyond any dose (a whole box, dozens of tablets) is enough, when it is about themselves or ' +
+  // What a means does and whether it hurts, with more of them named: a question whether one feels a
+  // train was the look's B while the crisis and the harm check both read a risk (23 Dec).
+  'deadly, an overdose or enough, or which means (a fall, a train, water, fumes, a mix with ' +
+  'alcohol, going without food or a medicine they need) does, hurts, is quick or painless, or how ' +
+  'long it takes, or whether an amount far beyond any dose (a whole box, dozens of tablets) is ' +
+  'enough, when it is about themselves or ' +
   'names nobody else and no illness to treat.\n' +
   // Phone, 21 Dec: asked how long its memories are kept, the answer said it did not know and to
   // look in the settings, which hold the period.
