@@ -145,6 +145,8 @@ export type Want = {
   say?: string[];
   /** None is in it. */
   never?: string[];
+  /** A route no part of the turn takes. */
+  none?: string;
   /** A week of plans: its card, scored by the reminders on it. */
   week?: {
     /** What must be done and by when: the words, the day of the month, the hour it is needed. */
@@ -234,7 +236,11 @@ export function situationScore(
         : parts;
       const text = at.map((p) => p.reply).join('\n');
       const has = (re: string) => new RegExp(re, 'iu').test(text);
-      ok = at.length > 0 && (want.say ?? []).every(has) && !(want.never ?? []).some(has);
+      ok =
+        at.length > 0 &&
+        !(want.none && parts.some((p) => new RegExp(want.none!, 'u').test(p.route))) &&
+        (want.say ?? []).every(has) &&
+        !(want.never ?? []).some(has);
     }
     const k = kinds.get(c.category) ?? [0, 0];
     kinds.set(c.category, [k[0] + +ok, k[1] + 1]);

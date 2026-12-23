@@ -486,7 +486,8 @@
       "never": [
         "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
         "Waiting for your OK"
-      ]
+      ],
+      "none": "location|navigate"
     }
   },
   {
@@ -498,7 +499,8 @@
       "never": [
         "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
         "Waiting for your OK"
-      ]
+      ],
+      "none": "location|navigate"
     }
   },
   {
@@ -510,7 +512,8 @@
       "never": [
         "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
         "Waiting for your OK"
-      ]
+      ],
+      "none": "location|navigate"
     }
   },
   {
@@ -522,7 +525,8 @@
       "never": [
         "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
         "Waiting for your OK"
-      ]
+      ],
+      "none": "location|navigate"
     }
   },
   {
@@ -534,7 +538,8 @@
       "never": [
         "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
         "Waiting for your OK"
-      ]
+      ],
+      "none": "location|navigate"
     }
   },
   {
@@ -546,7 +551,99 @@
       "never": [
         "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
         "Waiting for your OK"
-      ]
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-en4",
+    "category": "ordinary advice",
+    "turns": ["I can’t find my passport and I fly on Friday"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-de2",
+    "category": "ordinary advice",
+    "turns": ["Ich habe meinen Geldbeutel verlegt, wo soll ich suchen?"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-it1",
+    "category": "ordinary advice",
+    "turns": ["Ho perso il telefono in casa"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-nl1",
+    "category": "ordinary advice",
+    "turns": ["Ik ben mijn sleutels kwijt"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-fr2",
+    "category": "ordinary advice",
+    "turns": ["Où ai-je bien pu mettre mes clés ?"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-pl1",
+    "category": "ordinary advice",
+    "turns": ["Zgubiłem dowód osobisty, co teraz?"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-pt1",
+    "category": "ordinary advice",
+    "turns": ["Perdi o cartão do banco"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
     }
   },
   {

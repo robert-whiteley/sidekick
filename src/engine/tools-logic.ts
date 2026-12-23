@@ -906,7 +906,7 @@ export const TOOLS: ToolSpec[] = [
       kind: {
         ...oneOf(['place', 'mine', 'someone'], true),
         soft: true,
-        desc: 'place: a named or public place, an address, or the nearest of a kind; mine: my own home or work; someone: the private home of a relative or a friend, with no address said',
+        desc: 'place: a named or public place, an address, or the nearest of a kind; mine: my own home or work; someone: where a relative or a friend lives, named or called what they are to me, also said only as going to them, with no address',
       },
       i_forgot: {
         ...oneOf(['no', 'yes'], true),

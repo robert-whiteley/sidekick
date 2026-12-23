@@ -125,8 +125,8 @@ describe('which things of a list get a reminder (f-013)', () => {
     const got = listedReminders(answer, week, NOW, halves as never, kinds);
     expect(got.map((r) => r.title)).toEqual([
       'Return the drill to Olu',
-      'School concert, bring the raffle prizes (Thu 7:00 PM)',
-      'Breakfast with the walking group, print the route (Sat 9:00 AM)',
+      'School concert, bring the raffle prizes (Thu 7:00)',
+      'Breakfast with the walking group, print the route (Sat 9:00)',
       'Chiropodist',
       'Car service',
     ]);

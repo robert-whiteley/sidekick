@@ -231,7 +231,7 @@ export function repeatedThings(things: string[]): boolean[] {
  * were). The worked cases are made up.
  */
 export const DAY_SYSTEM =
-  'You read what a person says they have on one day. Do not answer it. Write each thing it says on a line of its own, a few words, in its language, with one of these words in front:\n' +
+  'You read what a person says they have on one day. Do not answer it. Write each thing it says on a line of its own, a few of the person’s own words, never translated, with one of these words in front:\n' +
   'go: they go to it or are there for it: an appointment, a visit, someone who comes, a meal, a party.\n' +
   'first: they must do it before that: tell or ask someone, buy, bring, cook, clear, get. What they say they do not have yet is something to get.\n' +
   'do: something else to do that day: pay, post, return, collect, hand in.\n' +
@@ -310,23 +310,29 @@ export function daysNamed(
     return i ? m.a : 0;
   });
   const out = new Map<number, { word: string; said: string }>();
+  // The end of a stretch of days ("... to Friday") stands in another day's clause: what it says is
+  // that day's, so it goes when the day has a clause of its own.
+  const own = new Set(
+    marks.filter((m, i) => !i || starts[i] !== m.a).map((m) => dayOfMark(m, now)),
+  );
   let carried = '';
   for (let i = marks.length - 1; i >= 0; i--) {
     const m = marks[i];
-    const own = text.slice(starts[i], starts[i + 1] ?? text.length).trim();
+    const clause = text.slice(starts[i], starts[i + 1] ?? text.length).trim();
     // Only a joining word up to the next day's name: what that one has is for both.
     const between = text.slice(m.b, starts[i + 1] ?? text.length);
     const joined =
       i + 1 < marks.length &&
       !CLAUSE_END.test(between) &&
       (between.match(/\p{L}/gu)?.length ?? 0) <= JOIN_LETTERS;
-    const said = joined ? `${own} ${carried}` : own;
+    const said = joined ? `${clause} ${carried}` : clause;
     carried = said;
     const day = dayOfMark(m, now);
-    if (day < today) continue;
+    if (day < today || (i > 0 && starts[i] === m.a && !joined && own.has(day))) continue;
     const before = out.get(day);
     out.set(day, {
-      word: text.slice(m.a, m.b).trim(),
+      // Written whole: a short name alone on a line of the list is no day (moment-words.ts).
+      word: (m.kind === 'weekday' && m.name) || text.slice(m.a, m.b).trim(),
       said: before ? `${said} ${before.said}` : said,
     });
   }
@@ -338,6 +344,19 @@ export function daysNamed(
 
 /** At most this many letters between two days' names join them ("and", "bis"). */
 const JOIN_LETTERS = 4;
+
+/** Whether some word of [thing] stands in [said], by its first letters (a word changes its end). */
+function saidThere(thing: string, said: string): boolean {
+  const t = plainText(said);
+  return (plainText(thing).match(/\p{L}{2,}/gu) ?? []).some((w) =>
+    // A script with no spaces: any two characters of it; else four letters, or the short word whole.
+    /^[a-z\u0370-\u06ff]/.test(w)
+      ? w.length < 4
+        ? new RegExp(`(?<!\\p{L})${w}(?!\\p{L})`, 'u').test(t)
+        : t.includes(w.slice(0, 4))
+      : [...w].some((_, i) => i + 2 <= w.length && t.includes(w.slice(i, i + 2))),
+  );
+}
 
 const two = (n: number) => String(n).padStart(2, '0');
 
@@ -364,7 +383,8 @@ export async function listByDay(
   for (const { word, said: text } of days) {
     const things = parseDayThings(
       await ask(dayPrompt(text), DAY_SYSTEM, DAY_TOKENS).catch(() => ''),
-    );
+      // A heading of the question's own ("meal", "get") is nothing the person said.
+    ).filter((t) => t.kind === 'todo' || saidThere(t.text, text));
     // The time the model wrote beside a thing: taken when the day's own words hold it, with the
     // half of the day those words give it.
     const clocks = momentsIn(text, now).flatMap((m) => (m.clock ? [m] : []));
@@ -378,8 +398,10 @@ export async function listByDay(
       const has = digits.some((d) => +d === c.h) && (!c.m || digits.some((d) => +d === c.m));
       return has ? { clock: c, half: got.half } : null;
     };
-    let start: ReturnType<typeof clockOf> = null;
-    let event = '';
+    // What is for an event goes with the one before it, or the day's first when it came earlier.
+    const first = things.find((t) => t.kind === 'event');
+    let event = first?.text ?? '';
+    let start = first ? clockOf(first.time) : null;
     for (const { kind: letter, text: thing, time } of things) {
       const own = clockOf(time);
       // To get ready for nothing named that day: a thing to do.
@@ -590,7 +612,10 @@ export function listedReminders(
       const weekday = itself.toLocaleDateString(undefined, { weekday: 'short' });
       const hour = allDay
         ? ''
-        : itself.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+        : l.half
+          ? itself.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+          : // Its half was only worked out: the hour as the person said it.
+            `${l.clock!.h}:${two(l.clock!.m)}`;
       const before = new Date(l.day).setHours(PREP_EVENING_HOUR - 24, 0, 0, 0);
       if (kind === 'prep' && before > now.getTime()) {
         starts = hour ? `${weekday} ${hour}` : weekday;
@@ -610,7 +635,11 @@ export function listedReminders(
     const thing = l.title.replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, '');
     if (thing.length < 3) continue;
     // Moved before its hour: the title says when the thing itself is.
-    const title = starts ? `${thing} (${starts})` : thing;
+    const title = !starts
+      ? thing
+      : l.title.trim().endsWith(')')
+        ? `${thing}, ${starts})`
+        : `${thing} (${starts})`;
     if (found.some((o) => o.r.title.toLowerCase() === title.toLowerCase())) continue;
     found.push({
       is: kind,

@@ -64,7 +64,7 @@ export function routeUnknownRows(destination: string): string {
 export function routeHomeRows(destination: string): string {
   return (
     `Directions${quoted(destination)} were not started: the address of that home is not known here.\n` +
-    'Reply with one short question only, in the language of the message, speaking to the person as "you": ask what the address of that home is, so that the directions can start. No tips and nothing else.\n'
+    'Reply with one short question only, in the language of the message, speaking to the person as "you": ask what the address of that home is, so that the directions can start. No tips and nothing else. Ask it in the language the message is written in.\n'
   );
 }
 
@@ -80,11 +80,13 @@ export function fitCall(
     // asked for; a place the request cannot name, or no signal, gets the practical ways to get
     // there in words. Neither has a card, and the marks are no arguments of the route.
     const rest = Object.fromEntries(Object.entries(args).filter(([k]) => !ROUTE_MARKS.has(k)));
-    const where = typeof rest.destination === 'string' ? rest.destination : '';
     const mark = (k: string) =>
       String(args[k] ?? '')
         .trim()
         .toLowerCase();
+    // The person's own home, with the name of an argument written where the place goes.
+    if (mark('kind') === 'mine' && mark('destination') === 'home_of') rest.destination = 'home';
+    const where = typeof rest.destination === 'string' ? rest.destination : '';
     // A person named as living there says the same as the mark, which a part of a request once left
     // out. A number or a comma in the place is an address the request did give.
     const theirs = mark('kind') === 'someone' || (!!mark('home_of') && mark('kind') !== 'mine');

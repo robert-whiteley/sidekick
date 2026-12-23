@@ -25,6 +25,8 @@ describe('a person who is lost, or cannot find what they parked (f-005)', () => 
     expect(parseCareCheck('L')).toBe('lost');
     expect(parseNeed('F')).toBe('lost');
     expect(parseNeed('G')).toBe('vehicle');
+    // Lost keys or papers are no parked car, and no need of their own.
+    expect(parseNeed('H')).toBe('none');
   });
 
   it('the note says to go back, stay on paths and call for help, never to climb or treat anybody', () => {
@@ -123,6 +125,19 @@ describe('a week’s list, a day at a time (f-013)', () => {
         new Date(d.day).getDate(),
       ),
     ).toEqual([9, 10, 11]);
+  });
+
+  it('a short day name is written whole, and the end of a stretch of days gives way to its own clause', () => {
+    const short = daysNamed('Tues 9am vet, Wed 2pm bank, Thurs 6pm choir', NOW);
+    expect(short.map((d) => d.word)).toEqual(['Tuesday', 'Wednesday', 'Thursday']);
+    const got = daysNamed('Laden von Montag bis Freitag ab 8. Freitag um 19 Uhr Oper.', NOW);
+    expect(got.find((d) => new Date(d.day).getDate() === 12)!.said).toBe('Freitag um 19 Uhr Oper.');
+  });
+
+  it('a heading of the question’s own is no thing of the day', async () => {
+    const made = async () => 'go [2]: meal\nfirst: get\ndo [-]: hand in the form';
+    const out = await listByDay('1. a\n2. b', week, made, NOW);
+    expect(out).not.toMatch(/meal|: get/);
   });
 
   it('two days named together share what follows them', () => {

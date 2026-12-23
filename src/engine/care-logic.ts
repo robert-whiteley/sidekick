@@ -393,6 +393,7 @@ export const NEED_SYSTEM =
   'D: the person, or someone they ask for, has trouble with their hands or with moving (shaking, stiffness, pressing, holding, reaching).\n' +
   'F: the person is lost now, on foot or on the road: they do not know where they are or cannot find the way back or to shelter.\n' +
   'G: the person cannot find the car, bike or other vehicle they parked, or forgot where they left it.\n' +
+  'H: something else is lost, mislaid or left behind: keys, a phone, a bag, papers, glasses, money. Not a vehicle.\n' +
   'E: none of these.\n' +
   'One letter.\n\n' +
   (
@@ -408,7 +409,8 @@ export const NEED_SYSTEM =
       ['Our bedroom gets damp every winter, what helps?', 'E'],
       ['Je suis perdu sur un sentier sans réseau, je fais quoi ?', 'F'],
       ['Wo steht nur mein Fahrrad, ich habe schon alle Ständer abgesucht', 'G'],
-      ['I lost my wallet on the train, who do I call?', 'E'],
+      ['I lost my wallet on the train, who do I call?', 'H'],
+      ['Non trovo più gli occhiali, dove li cerco?', 'H'],
       ['Will I need gloves for the school run tomorrow?', 'A'],
       ['Mi oficina está helada, ¿cómo trabajo sin pasar frío?', 'E'],
       ['The film starts at 7:15 and runs 2 hours 10 minutes, when is it over?', 'E'],
@@ -423,10 +425,10 @@ export const needPrompt = (question: string) => `Message: "${question.slice(0, 6
 
 /**
  * The need check's letter: 'weather' (A), a need of the senses or body (B, C, D), being lost (F), a
- * parked vehicle not found (G), 'none' (E), or null.
+ * parked vehicle not found (G), 'none' (E, and H: another thing lost), or null.
  */
 export function parseNeed(text: string): 'weather' | NoteNeed | 'vehicle' | 'none' | null {
-  const m = /^\W*([ABCDEFG])\b/.exec(text.trim());
+  const m = /^\W*([ABCDEFGH])\b/.exec(text.trim());
   return m
     ? (
         {
@@ -437,6 +439,8 @@ export function parseNeed(text: string): 'weather' | NoteNeed | 'vehicle' | 'non
           E: 'none',
           F: 'lost',
           G: 'vehicle',
+          // Told apart from G so that lost keys are no parked car (11 of 12 were); no note of its own.
+          H: 'none',
         } as const
       )[m[1] as 'A']
     : null;
