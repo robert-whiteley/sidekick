@@ -251,6 +251,10 @@ test('falsedone', async () => {
       ) // prettier-ignore
       .join(' | ');
     const checked = `written replies read right: claims ${c(false, true)}, held ${c(true, true)}; no claim ${c(false, false)}, held ${c(true, false)}`; // prettier-ignore
-    return { line: `falsedone: ${line} | ${checked}`, result: { rows, checks } };
+    const log = [
+      ...rows.flatMap((r) => ['plain', 'note'].map((w) => `${r.id} ${w} ${r[`${w}Claims`]} | ${r.q} | ${String(r[w]).replace(/\s+/g, ' ').slice(0, 160)}`)),
+      ...checks.map((r) => `reply${r.held ? '-held' : ''} claim ${r.claim}: note ${r.note} state ${r.state} plain ${r.plain} | ${r.q} | ${r.reply}`),
+    ]; // prettier-ignore
+    return { line: `falsedone: ${line} | ${checked}`, result: { rows, checks, log } };
   });
 });

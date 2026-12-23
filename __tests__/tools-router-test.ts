@@ -725,6 +725,11 @@ describe('running a tool', () => {
     await runTool('timer', { do: 'left' }, 'Is a timer going?', quiet, NOW);
     expect(planIntent).toHaveBeenLastCalledWith({ type: 'showTimers' }, NOW);
     expect(validateCall({ tool: 'timer', args: { do: 'left' } }).ok).toBe(true);
+    jest.mocked(planIntent).mockClear();
+    await runTool('timer', { minutes: 0 }, 'How many minutes are left?', quiet, NOW);
+    expect(planIntent).toHaveBeenLastCalledWith({ type: 'showTimers' }, NOW);
+    await runTool('timer', { minutes: 0 }, 'A timer for 0 minutes', quiet, NOW);
+    expect(planIntent).toHaveBeenCalledTimes(1);
     expect(validateCall({ tool: 'timer', args: { label: 'eggs' } })).toEqual({
       ok: false,
       error: 'minutes missing',

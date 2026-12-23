@@ -1007,7 +1007,9 @@ async function toolOutcome(
     }
     case 'timer': {
       if (a.do === 'cancel') return intent({ type: 'cancelTimer' });
-      if (a.do === 'left') return intent({ type: 'showTimers' });
+      // A length of 0 with no number in the request is a question about one that runs.
+      if (a.do === 'left' || (a.minutes === 0 && !/\p{N}/u.test(question)))
+        return intent({ type: 'showTimers' });
       const no = timerRefusal(a.minutes as number, question);
       if (no) return { kind: 'reply', text: no };
       return intent({
