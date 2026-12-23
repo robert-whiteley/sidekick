@@ -948,6 +948,10 @@ export type Helplines = { emergency: string; lines: Line[] };
  * is listed there (Germany's 0800 111 0111 is one of its lists; the Netherlands is 113). Mexico and
  * Japan are left out: their numbers there differ from what was first written, so they get the
  * international guidance. Emergency numbers are the countries' own well-known ones (not on that page).
+ * Italy, Poland, Portugal, Japan, Mexico, Austria and Switzerland (languages the app has) have no
+ * entry either: their official and operators' pages could not be read on 23 Dec 2026 from where this
+ * was written (docs/BENCH.md lists them). An entry goes in only from such a page, read, with its
+ * address and date here; never from memory.
  */
 const HELPLINES: Record<string, Helplines> = {
   US: {

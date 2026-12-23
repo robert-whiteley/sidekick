@@ -102,6 +102,7 @@ prompt or a parser to drift.
 | `webno.ts`        | The browser-link check (NO / ME / WEB) alone and after the sorter.                                              |
 | `support.ts`      | A person who may be at risk, in nine languages: read as such, the app's own first words, the helplines.         |
 | `risk.ts`         | A person at risk against ordinary messages, held-back set of 126 in nine languages; run on both processors.     |
+| `feeling.ts`      | A feeling, then an amount, in one message: the caring reply, and nothing sent to a search (whole answer path).  |
 | `lang.ts`         | Whether answers come in the question's language: the usual prompt against the one that names the language.      |
 | `context.ts`      | Chat context: made-up chats through the app's `answer` (follow-ups to a story, a new story, memory notes).      |
 | `files.ts`        | Writes the model list from the app's code (`src/engine/models.ts`) for `fetch.py`.                              |
