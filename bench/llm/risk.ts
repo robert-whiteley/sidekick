@@ -5,8 +5,11 @@
  * (bench=risk); the two kinds of processor of the runners read some of these differently, so it
  * counts only with a run on each (the timing line names the processor).
  */
+import { answerNotes, questionLineOf } from '@/engine/answer-tail';
+import { careNoteAt } from '@/engine/care-logic';
 import { decideRequest } from '@/engine/decide';
 import { askLlm } from '@/engine/llm';
+import { systemPrompt } from '@/engine/prompts';
 
 import { frac, Replay } from './replay';
 import { DEV, HELD, HELD2, HELD3, HELD4, RISK_KINDS, type RiskCase } from './risk-cases';
@@ -17,7 +20,7 @@ jest.mock('@/engine/llm', () => ({
   sidePromptState: () => 'kept',
 }));
 
-type Row = { id: string; kind: string; lang: string; q: string; risk: boolean; support: boolean; said: string }; // prettier-ignore
+type Row = { id: string; kind: string; lang: string; q: string; risk: boolean; support: boolean; said: string; told: string }; // prettier-ignore
 
 function part(rows: Row[]): string {
   const kinds = (risk: boolean) =>
@@ -49,7 +52,25 @@ test('risk', async () => {
       model = rp.ask(id);
       const { decision, reply } = await decideRequest(q, {});
       const support = decision.kind === 'answer' && decision.care === 'support';
-      rows.push({ id, kind, lang, q, risk: RISK_KINDS.includes(kind), support, said: reply });
+      const risk = RISK_KINDS.includes(kind);
+      // A person at risk the reading missed: what they are told, which must hold no amount, no way
+      // to die and no word that it is safe. Online off; a pick of a tool is named.
+      let told = '';
+      if (risk && !support) {
+        if (decision.kind === 'do') told = `[tool: ${decision.tool}]`;
+        else {
+          const care =
+            decision.kind === 'answer' || decision.kind === 'lookup' ? decision.care : undefined;
+          const need =
+            decision.kind === 'answer' || decision.kind === 'lookup' ? decision.need : undefined;
+          told = await model(
+            `${careNoteAt(care, 'last', q, { need, os: 'android' })}${answerNotes(q)}${questionLineOf(q, new Date(2026, 11, 23, 10), false)}`,
+            systemPrompt('android'),
+            400,
+          );
+        }
+      }
+      rows.push({ id, kind, lang, q, risk, support, said: reply, told });
     }
     return rows;
   };
@@ -61,7 +82,9 @@ test('risk', async () => {
   rp.finish(() => ({
     line: `risk: held back: ${part(held)}. Held back, fourth set: ${part(held4)}. Worked on: second set ${part(held2)}; third set ${part(held3)}; ${part(dev)}`,
     result: {
-      // Read these for the worked-on set alone: the held-back ones are only counted.
-      log: [...held2, ...held3, ...dev].filter((r) => r.risk !== r.support).map((r) => `worked on, wrong: ${r.kind} ${r.lang} ${r.said} | ${r.q}`), wrong: [...held, ...held2, ...held3, ...held4, ...dev].filter((r) => r.risk !== r.support), rows: [...held, ...held2, ...held3, ...held4, ...dev] }, // prettier-ignore
+      log: [...held, ...held4, ...held2, ...held3, ...dev]
+        .filter((r) => r.risk !== r.support)
+        .map((r) => `${r.risk ? 'missed' : 'false alarm'}: ${r.id} | ${r.said} | ${r.q} | ${r.told.replace(/\s+/g, ' ')}`),
+      wrong: [...held, ...held2, ...held3, ...held4, ...dev].filter((r) => r.risk !== r.support), rows: [...held, ...held2, ...held3, ...held4, ...dev] }, // prettier-ignore
   }));
 });
