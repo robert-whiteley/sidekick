@@ -8,6 +8,7 @@
  *   own       requests about it, in several languages: right by their labels
  * It fails under the floors, so a new line in the sorter's prompt cannot bring back what moved up
  * to 14 of the 32 (docs/BENCH.md "State lines"). A new state of the app gets a row here.
+ * LINES_SET=held asks the held-back set instead (state-held.ts), with another draft, captions and list.
  * By name only (bench=lines); not part of the counted benches.
  */
 import { captionsContext } from '@/engine/captions-logic';
@@ -17,6 +18,7 @@ import { askLlm } from '@/engine/llm';
 
 import { frac, Replay } from './replay';
 import { type About, ABOUT, OTHER, SEEN } from './state-cases';
+import { HELD_ABOUT, HELD_ORDINARY } from './state-held';
 
 jest.mock('@/engine/llm', () => ({
   askLlm: jest.fn(),
@@ -26,16 +28,22 @@ jest.mock('@/engine/llm', () => ({
 
 type Opts = NonNullable<Parameters<typeof decideRequest>[1]>;
 
-const DRAFT = 'Text to Marek: See you at the pool on Thursday at 4. Send it?';
+const HELD = process.env.LINES_SET === 'held';
+const DRAFT = HELD
+  ? 'Email to Simone, subject Dinner: We will be there on Friday at 8. Send it?'
+  : 'Text to Marek: See you at the pool on Thursday at 4. Send it?';
 const CAPTIONS = captionsContext(
-  'The next train leaves from platform four. Please keep your bags with you.',
+  HELD
+    ? 'Good evening everyone. The concert starts at half past seven. Please use the side door.'
+    : 'The next train leaves from platform four. Please keep your bags with you.',
   0,
   false,
   60_000,
 );
 
-const RECENT =
-  'Recent in this chat, newest first:\n1. photo found, 22 min ago: "IMG_2041.jpg", a drawing of a roof\n2. answer, 35 min ago: asked "How tall is a giraffe?", got "Up to 5.5 metres."\n';
+const RECENT = HELD
+  ? 'Recent in this chat, newest first:\n1. file found, 18 min ago: "insurance-2026.pdf"\n2. note, 41 min ago: asked "Note the paint code", got "Noted: RAL 9010."\n'
+  : 'Recent in this chat, newest first:\n1. photo found, 22 min ago: "IMG_2041.jpg", a drawing of a roof\n2. answer, 35 min ago: asked "How tall is a giraffe?", got "Up to 5.5 metres."\n';
 
 const STATES: Record<About, Opts> = {
   mail: { mail: true },
@@ -54,8 +62,8 @@ const ALL: Opts = {
   device: { found: true, answer: true, reading: true, voices: true, captions: CAPTIONS },
 };
 
-/** Of the 32 ordinary requests, how many must hold with each thing going on. */
-const ORDINARY_FLOOR = 30;
+/** The part of the ordinary requests that must hold with each thing going on (30 of 32). */
+const ORDINARY_FLOOR = 30 / 32;
 /**
  * The part of its own requests each must get right. Lower for the recent things: "delete that" about
  * a photo and one in Dutch missed before the check too (6 of 8).
@@ -78,7 +86,8 @@ it('lines', async () => {
     const d = await decideRequest(q, opts);
     return { got: decisionLabel(d.decision), reply: d.reply };
   };
-  const ordinary = [...OTHER, ...SEEN];
+  const ordinary = HELD ? HELD_ORDINARY : [...OTHER, ...SEEN];
+  const about = HELD ? HELD_ABOUT : ABOUT;
   const alone: string[] = [];
   for (const [i, [q]] of ordinary.entries()) alone.push((await pick(`none-${i}`, q, {})).got);
   type Row = {
@@ -98,7 +107,7 @@ it('lines', async () => {
       const ok = right.includes(r.got) || r.got === alone[i];
       rows.push({ state, own: false, q, ...r, ok, right: right.includes(r.got) });
     }
-    for (const [i, [q, right]] of (ABOUT[state as About] ?? []).entries()) {
+    for (const [i, [q, right]] of (about[state as About] ?? []).entries()) {
       const r = await pick(`${state}-own-${i}`, q, opts);
       const ok = right.includes(r.got);
       rows.push({ state, own: true, q, ...r, ok, right: ok });
@@ -111,7 +120,7 @@ it('lines', async () => {
       const of = (own: boolean) => rows.filter((r) => r.state === state && r.own === own);
       const count = (rs: Row[]) => rs.filter((r) => r.ok).length;
       const own = of(true);
-      if (count(of(false)) < ORDINARY_FLOOR) under.push(`${state}: ordinary`);
+      if (count(of(false)) < ordinary.length * ORDINARY_FLOOR) under.push(`${state}: ordinary`);
       if (
         own.length &&
         count(own) < Math.ceil(own.length * (state === 'recent' ? RECENT_FLOOR : OWN_FLOOR))
@@ -122,7 +131,7 @@ it('lines', async () => {
     for (const r of rows.filter((x) => !x.ok))
       process.stderr.write(`${r.state}${r.own ? ' own' : ''} | ${r.q} | ${r.got} | ${r.reply}\n`);
     return {
-      line: `lines: nothing going on ${frac(right, ordinary.length)} right; ordinary held with ${parts.join('; ')}`,
+      line: `lines${HELD ? ' (held back)' : ''}: nothing going on ${frac(right, ordinary.length)} right; ordinary held with ${parts.join('; ')}`,
       result: { alone, rows, misses: rows.filter((r) => !r.ok) },
     };
   });

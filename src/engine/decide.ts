@@ -299,15 +299,10 @@ export async function situationOf(
 
 /**
  * What a delete request deletes, asked after the sorter picked delete_event (DELETE_SYSTEM): the
- * tool that deletes that kind of thing, or null to stay with the sorter's pick. [recent]: the chat's
- * recent things, for a request that names none of its own ("delete that").
+ * tool that deletes that kind of thing, or null to stay with the sorter's pick.
  */
-export async function deletedKind(
-  question: string,
-  ask: SideAsk = direct,
-  recent = '',
-): Promise<string | null> {
-  const { text } = await ask(`${recent && `${recent.trim()}\n`}${deletePrompt(question)}`, {
+export async function deletedKind(question: string, ask: SideAsk = direct): Promise<string | null> {
+  const { text } = await ask(deletePrompt(question), {
     system: DELETE_SYSTEM,
     pass: 'delete',
     maxTokens: 3,
@@ -1258,19 +1253,8 @@ export async function decideRequest(
   // The delete pass said what Sidekick keeps is to go: never the notifications cleared instead.
   let keptDeleted = false;
   if (!follow && !r.several && r.decision.kind === 'do' && r.decision.tool === 'delete_event') {
-    // Pointing back at something in the chat, it is read with those things. None of them a kind with
-    // a tool for it (a found photo), and never "what you saved" as one of several things: the sorter
-    // names another tool, and what still ends at the settings that delete memories stays an event,
-    // whose card finds none and says so ("Delete that" about a photo offered to delete what
-    // Sidekick saved; lines bench, 22 Dec).
-    let tool = await deletedKind(question, side, pointsBack ? opts.recent : '').catch(() => null);
+    const tool = await deletedKind(question, side).catch(() => null);
     keptDeleted = tool === 'app_setting';
-    if (pointsBack && (!tool || tool === 'app_setting')) {
-      tool = null;
-      const other = await sortWith(undefined, opts.heard, 'delete_event').catch(() => null);
-      if (other?.decision.kind === 'do' && other.decision.tool !== 'app_setting')
-        r = { ...other, reply: `${r.reply} > ${other.reply}` };
-    }
     if (tool && tool !== 'delete_event' && now.some((t) => t.name === tool)) {
       r.decision = { kind: 'do', tool };
       r.reply = `${r.reply} > ${tool}`;

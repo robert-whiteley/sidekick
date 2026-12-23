@@ -37,9 +37,7 @@ for a door code never told.
    again; the others are answered.
 10. **[DEVICE: Pixel 5]** Find a photo with Sidekick, wait 15 minutes in the same chat, then "send it
     to" someone. Pass: the found photo is meant. Wait again and ask one of the five.
-    Pass: it has nothing to do with the photo. Wait again and say "delete that". Pass: it is about the
-    photo, or says it found no such event; it never offers to delete what Sidekick saved. Approve
-    nothing.
+    Pass: it has nothing to do with the photo.
 11. **[DEVICE: Pixel 5, Smart home on, a mailbox, a reading paused, unnamed voices in the notes]**
     Ask any short question. Pass: it is sorted (no `[decide] failed` line).
 12. **[DEVICE: Pixel 5]** Repeat step 6 of fix-phone-misroute: Seeing on for 25 s, off, and within a

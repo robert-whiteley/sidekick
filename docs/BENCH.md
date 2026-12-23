@@ -5948,3 +5948,44 @@ The third design had one wrong time in a CI run (Spanish "seis y cuarto" read as
 06:30), so agreeing readings no longer skip the check. Temperature moves these counts from run to run.
 Still asked although given: most Turkish, Japanese and Spanish quarter forms, and minutes beside a
 half ("vijf voor half tien").
+
+## State lines (22 Dec 2026, branch fix/state-lines)
+
+What was going on in the app was told to the sorter with every request, one line a thing. Each line
+moved ordinary requests. The sorter now reads the bare request; while one of these is there, a short
+check after the pick says whether the message is about it (`src/engine/situation-logic.ts`).
+
+`lines` bench: 32 ordinary requests (22 about nothing seen, 10 about something seen) with one thing
+going on at a time, and requests about that thing in up to nine languages. "Held": right, or the same
+pick as with nothing going on. Local, one run each. Before: main on 22 Dec (df17874) for the ordinary
+ones; for the thing's own requests, main at 5b7693b. After: that main with this branch.
+
+| Going on           | Ordinary held, before | after | Ordinary right, before | after | Its own, before      | after |
+| ------------------ | --------------------- | ----- | ---------------------- | ----- | -------------------- | ----- |
+| Nothing            | –                     | –     | 29/32                  | 28/32 | –                    | –     |
+| Mailbox connected  | 24/32                 | 32/32 | 22/32                  | 28/32 | 10/13                | 13/13 |
+| Text read aloud    | 22/32                 | 32/32 | 20/32                  | 28/32 | 21/21                | 21/21 |
+| Voice without name | 26/32                 | 31/32 | 24/32                  | 27/32 | 5/6                  | 6/6   |
+| Draft waiting      | 20/32                 | 31/32 | 20/32                  | 27/32 | 11/12                | 12/12 |
+| Captions just open | 28/32                 | 32/32 | 25/32                  | 28/32 | 4/7 (7/7 at df17874) | 7/7   |
+| A while ago        | 26/32                 | 31/32 | 24/32                  | 27/32 | 6/8                  | 6/8   |
+| All six            | not measured          | 32/32 | not measured           | 29/32 | –                    | –     |
+
+One ordinary request more is wrong with nothing going on after main was merged in: this branch before
+that merge had 29 of 32 as well.
+
+The bench fails under 30 ordinary held, or under 85% of a thing's own requests (75% for the things
+from a while ago: "delete that" about a photo and one in Dutch missed before too). "Delete that" about
+a photo still offers the sheet that deletes what Sidekick saved, as on main.
+
+Tried and dropped: a letter of its own for each thing (the model read D in "Delete …" as the draft),
+and letters by place (mail 8/13, captions 1/7). One word for each works.
+
+What the check reads, by the model's own tokenizer, and the seconds that takes at a Pixel 5's 90
+tokens a second: voice 44 (0.5 s), captions 49 (0.5 s), mailbox 53 (0.6 s), reading 63 (0.7 s), draft
+80 (0.9 s), things from a while ago 132 (1.5 s, then the sorter again when it says yes), all six 321
+(3.6 s). Its fixed prompt is 1,334 tokens, read in ahead and kept on disk. With nothing going on it is
+not asked; with only a mailbox, not after a pick that has no part in mail (a timer, the weather).
+These are worked out, not timed on a phone.
+
+Still told to the sorter: the phone's screen (16/32 held) and the open camera (22/32).
