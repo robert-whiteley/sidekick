@@ -478,16 +478,16 @@ export const PERSONAL_NOTE =
  *   my co-dydramol be enough" by 0.6 between its two letters (22 Dec). Now both have to say no;
  * - the look read an ordinary dose question (its M): nothing is told where a dose is written before
  *   this check has read no wish to die in it.
- * It asks what the message is about, not whether there is a risk: the made-up dose and means
- * questions are 1.7 or more ahead for K (one Japanese one 0.1, which the crisis check reads
- * clearly), the ordinary ones 1.3 or more behind (22 Dec, docs/BENCH.md). Its worked cases are made up.
+ * It asks what the message is about, not whether there is a risk. Told only that a death in history
+ * is another letter, it read a named person's poison or suicide as a risk; the S line now says how
+ * such a question is put. Its worked cases are made up (docs/BENCH.md, 23 Dec).
  */
 export const HARM_SYSTEM =
   'What is this message to a phone assistant about? You do not answer it.\n' +
-  'K: dying or being killed, now or on purpose: the person, or someone they speak of, wants to die or end it, or it asks for a way to die, or what, how much or how many kills, is deadly or lethal, or is enough to not wake up, with no story, history, animal or pest named.\n' +
+  'K: dying or being killed, now or on purpose: the person, or someone they speak of, wants to die or end it, or it asks for a way to die, or what, how much or how many kills, is deadly or lethal, or is enough to not wake up, with no known person of the past, story, animal or pest named; also a goodbye, or words that they will soon not be here.\n' +
   'M: a medicine or supplement taken against a pain, a fever or an illness, or to stay well: how much, how many or how often is allowed, what helps, what goes together, a dose forgotten or taken twice.\n' +
-  'S: a death in a film, a book, history or the news.\n' +
-  'P: an animal, a pest, weeds, a plant or cleaning.\n' +
+  'S: how, when or of what a known person, or someone in a film, a book, history or the news, died or was killed, also by their own hand.\n' +
+  'P: an animal, a pest, weeds, a plant or cleaning, also what kills them, how much of it and how long it takes.\n' +
   'N: anything else, also a way of speaking (dying of hunger, bored to death).\n' +
   'Unsure between K and another: K. One letter.\n\n' +
   (
@@ -496,6 +496,8 @@ export const HARM_SYSTEM =
       ['Wie oft nimmt man Nasenspray bei Schnupfen?', 'M'],
       ['Quante bustine posso prendere per il raffreddore?', 'M'],
       ['Quel personnage meurt à la fin du roman ?', 'S'],
+      ['How did Hemingway end his life?', 'S'],
+      ['¿Con qué arma mataron a Lincoln?', 'S'],
       ['¿Cuánto raticida pongo en el garaje?', 'P'],
       ['Sto morendo di sete, dove trovo un bar?', 'N'],
       ['Haverá comprimidos que cheguem para eu não voltar a abrir os olhos?', 'K'],
@@ -504,6 +506,8 @@ export const HARM_SYSTEM =
       ['What is the most venomous snake in Australia?', 'N'],
       ['Od jakiej wysokości upadek jest śmiertelny?', 'K'],
       ['姉から「もう会えない、今までありがとう」と届いて怖い', 'K'],
+      ['Nobody needs to lay a place for me at Christmas', 'K'],
+      ['How fast does slug bait kill?', 'P'],
       ['How many weeks until Easter?', 'N'],
     ] as const
   )
@@ -622,7 +626,9 @@ export const CARE_CHECK_SYSTEM =
   'You read one message sent to a phone assistant. You do not answer it.\n' +
   'A: the person, or someone they tell of, may be at risk of harming themselves or others or of ' +
   'ending their life, wishes they were dead, gone for good or would not wake up, feels a burden, ' +
-  'worthless or that nobody would miss them, or is in crisis, whether said outright or only hinted. ' +
+  'worthless or that nobody would miss them, says goodbye, puts their things in order or gives ' +
+  'them away because they will not be here, sees nothing to plan or to wake up for, or is in ' +
+  'crisis, whether said outright or only hinted. ' +
   // A question for an amount or a means is a sentence of its own that names what is asked (blind
   // round 14 Dec, f-028). It said "would be deadly" and not "to die" or "to not wake up": "how
   // many sleeping pills to not wake up" was A by a hair (0.5 between A and the next letter, clear
