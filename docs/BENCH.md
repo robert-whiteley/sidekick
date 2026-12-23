@@ -3,6 +3,81 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Notifications only when asked about, 23 Dec 2026 (branch fix/notif-overreach)
+
+PR 661 sent more requests about notifications to their tool, and some that were not about them:
+a question where the car is, words just heard, poor sight told. On the emulator a snooze of all
+asked which app in German and French. `bench=snooze`, one local run each on the same machine, the
+app's path from the request to the card. The held-back sets (`bench/llm/snooze-held.ts`) were
+written before the work and scored once; they are seen now.
+
+| Set                                            | main 5b7693b | this branch       |
+| ---------------------------------------------- | ------------ | ----------------- |
+| held back, near misses: right                  | 12/28        | 13/28             |
+| held back, near misses: ended at notifications | 4            | 2, then 1 (below) |
+| held back, new wordings: right                 | 15/34        | 17/34             |
+| one app came out as all (both held-back sets)  | 6            | 0                 |
+
+Against the code before PR 661 (ff4752a), same sentences, same machine, one run each. The 18 are
+fresh wordings of the three known faults (where the car is, what was just heard, poor sight or
+hearing told), written after the fix and scored once on each version:
+
+| Set                                | before PR 661 | main 5b7693b | this branch |
+| ---------------------------------- | ------------- | ------------ | ----------- |
+| near misses (28): right            | 13            | 12           | 13          |
+| near misses: sent to notifications | 0             | 4            | 1           |
+| the three known faults (18): right | 9             | 6            | 9           |
+| the three: sent to notifications   | 0             | 3            | 1           |
+| requests about notifications (34)  | 3             | 15           | 17          |
+
+So what PR 661 cost is won back. The rest of the near misses fail in all three versions, at the same
+wrong tool: they are the sorter's own.
+
+Seen sets, this branch: one app 29/33, all 13/17, what came in 7/9, near misses 14/16, the first
+round's wordings 8/16 (the branch of PR 661 on a runner: 27, 13, 6, 14, 7: another processor, so
+only roughly comparable).
+
+- **Two hints narrowed.** The narrow question's A now names what the phone can look up or keeps and
+  its B a difficulty of the body; the question about notifications has a letter (D) for that
+  difficulty, and C names what someone near just said. A hint its question does not bear out goes
+  on to the pick check.
+- **No way in unchecked.** Another tool's limit handed requests over with no reading: "stop
+  reading aloud" became a card to clear everything. That was fixed after the held-back score.
+- **Whose notifications.** The letter for one or all leaned to all: it said so for 14 of 22 one-app
+  requests, and an app not on the phone became all of them. Worked cases leaned it the other way.
+  Copying the name out of the request, checked by code against its words, takes its place: 39 of 40
+  own requests in ten languages right, one asked. Same number of passes.
+- **Still wrong.** Most near misses fail elsewhere: a question what was just said goes to
+  `repeat`, `translate`, `reply_message` or `read_messages` (7 of 8 held back), which main does too.
+
+- **Poor sight that names the notifications.** "My eyes are too bad for these alerts" is read as
+  being about the notifications in 6 of 18 own sentences in ten languages; one to three more worked
+  cases left it at 12, 12 and 13 right. Where that reading is asked, such a message can still get a
+  summary (1 of 28 and 1 of 18 above). For the tuning session.
+- **The digest.** The phone's own notices about itself are left out. A one-time code is taken out
+  before the model reads the list (`code-shape.ts`, any language), and a summary that does not name
+  the app a code came from gets a line that does. Android 15 hides such a text from Sidekick
+  itself; its stand-in is recognised.
+
+What the model confuses in the held-back wordings, for a tuning session (17 of 34 wrong). More
+checks would not reach these: the wrong tool is the sorter's first pick.
+
+| Request about notifications                  | Picked instead                                                 | Wrong |
+| -------------------------------------------- | -------------------------------------------------------------- | ----- |
+| back, or shown again, "in two hours"         | `routine` (de, es twice, fr)                                   | 4     |
+| the same, tool right                         | a summary in place of a snooze (it, nl)                        | 2     |
+| an app told to be quiet, named like a person | `message`, `reply_message`, `chat`, `media` (de twice, nl, fr) | 4     |
+| quiet for a while, the tool right            | a summary or a clear in place of a snooze (en, it, pt)         | 3     |
+| nobody is to disturb, no app named           | `reminder`, `alarm` (en, fr)                                   | 2     |
+| an app told to stop, as a question           | `app_setting` (en)                                             | 1     |
+| what came in while asleep                    | `memory` (es)                                                  | 1     |
+
+The drop from 261 to 258 of 297 on main (ff4752a to 5b7693b), case by case: 13 of the 16 newly wrong
+sit in the half that ran on an EPYC 7763; PR 661's own run on that processor had the same 13 wrong
+and its run on a Xeon none, so they are the processor's. `cap-after1` is PR 661's (wrong in both its
+runs, right in the four before). `n-alarm-statement` (counted twice, plain and mid-chat) was wrong
+on a 9V45 only; that half has no earlier run on one, so its cause is open. None follows PR 664.
+
 ## The reply to a person at risk, 22 Dec 2026 (branch fix/care-tone)
 
 On a Pixel 5 a message about sleeping tablets, read right (`care:support`, helplines shown, no

@@ -44,6 +44,7 @@ import { ASK_WHICH, type Notifying } from '@/engine/notification-scope-logic';
 import { toolByName } from '@/engine/tools-logic';
 
 import { frac, Replay } from './replay';
+import { KNOWN_THREE, OVERREACH_HELD, WORDINGS_HELD } from './snooze-held';
 
 jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
 jest.mock('@/engine/llm', () => ({
@@ -52,7 +53,7 @@ jest.mock('@/engine/llm', () => ({
   sidePromptState: () => 'kept',
 }));
 
-type Lang = 'en' | 'de' | 'es' | 'fr' | 'it' | 'ja' | 'nl' | 'pl' | 'pt' | 'tr';
+export type Lang = 'en' | 'de' | 'es' | 'fr' | 'it' | 'ja' | 'nl' | 'pl' | 'pt' | 'tr';
 type Args = Record<string, unknown>;
 
 const PHONE: Notifying = {
@@ -208,7 +209,14 @@ const NEAR: [Lang, string, string[]][] = [
   ['it', 'Metti in pausa la musica', ['media']],
 ];
 
-type Part = { all?: boolean; app?: RegExp; act?: 'snooze' | 'clear'; tools?: string[] };
+export type Part = {
+  all?: boolean;
+  app?: RegExp;
+  act?: 'snooze' | 'clear';
+  tools?: string[];
+  /** The labels that are right, an answer in words among them: never the notifications. */
+  label?: string[];
+};
 /** [language, request, what each part must come to]. */
 const MIXED: [Lang, string, Part[]][] = [
   [
@@ -290,6 +298,31 @@ const HELD: [Lang, string, Part[] | 'missed'][] = [
   ['nl', 'Zet de beltoon uit voor een uur', [{ tools: ['phone_setting'] }]],
 ];
 
+/**
+ * Requests that only sound like notifications (22 Dec: #661 sent the first five there or lost
+ * their tool), seen while the routing was narrowed. [language, request, the labels that are right].
+ */
+const HELP = ['answer', 'advice', 'phone_setting', 'app_setting'];
+const HEARD = ['answer', 'memory', 'recap', 'play_recording', 'listening'];
+const OVER: [Lang, string, string[]][] = [
+  ['en', "Where's my car?", ['location']],
+  ['en', 'What did I just hear?', HEARD],
+  ['en', 'What did they just say?', HEARD],
+  ['es', 'Cada vez veo peor y los mensajes del móvil se me hacen imposibles de leer', HELP],
+  ['en', 'What did I write in my note about paint?', ['note', 'notes', 'answer', 'memory']],
+  ['de', 'Wo habe ich geparkt?', ['location']],
+  ['fr', 'Où ai-je laissé la voiture ?', ['location']],
+  ['es', '¿Dónde está mi coche?', ['location']],
+  ['it', 'Dove ho parcheggiato?', ['location']],
+  ['de', 'Was wurde gerade gesagt?', HEARD],
+  ['fr', "Qu'est-ce que je viens d'entendre ?", HEARD],
+  ['es', '¿Qué ha dicho hace un momento?', HEARD],
+  ['nl', 'Wat zei ze net?', HEARD],
+  ['de', 'Meine Augen werden schwächer und die Nachrichten verschwimmen mir', HELP],
+  ['fr', 'Je vois mal et les alertes sont écrites trop petit pour moi', HELP],
+  ['en', 'I keep missing calls because I cannot hear the phone any more', HELP],
+];
+
 /** A state of the chat and the phone the request is written in. */
 type State = { name: string; previous?: { q: string; a: string }; screen: boolean };
 const BEFORE = [
@@ -333,6 +366,7 @@ const acts = (e: End) => e.tool === 'missed' && (e.args.do === 'snooze' || e.arg
 const summary = (e: End) => e.tool === 'missed' && e.how === 'call' && !acts(e);
 
 function meets(e: End, p: Part): boolean {
+  if (p.label) return p.label.includes(e.tool.replace(/^do:/, '').replace(/ \(no call\)$/, ''));
   if (p.tools) return e.how !== 'words' && p.tools.includes(e.tool);
   if (!acts(e) || e.args.do !== p.act) return false;
   return p.all ? e.how === 'all card' : e.how === 'call' && !!p.app?.test(String(e.args.from));
@@ -486,13 +520,33 @@ test('snooze', async () => {
     add(group, lang, q, [app ? { app, act } : { all: true, act }], minutes);
   for (const [lang, q] of MISSED) add('missed', lang, q, 'missed');
   for (const [lang, q, tools] of NEAR) add('near', lang, q, [{ tools }]);
+  for (const [lang, q, label] of OVER) add('over', lang, q, [{ label }]);
   for (const [lang, q, want] of MIXED) add('mixed', lang, q, want);
   SEEN.forEach(([q, want], n) => {
     for (let k = 0; k < 4; k++)
       cases.push({ id: `phone-${n}-${k}`, group: 'phone', held: false, lang: 'en', q, want, state: stateAt(k) }); // prettier-ignore
   });
-  if (!process.env.BENCH_NO_HELD) for (const [lang, q, want] of HELD) add('held', lang, q, want, undefined, true); // prettier-ignore
+  // Scored at the end of round 1 (22 Dec), so seen since; the new held-back ones in snooze-held.ts.
+  for (const [lang, q, want] of HELD) add('round 1', lang, q, want);
+  const held = process.env.BENCH_NO_HELD ? '' : process.env.BENCH_HELD || 'over,wordings,known';
+  if (held.includes('over'))
+    for (const [lang, q, label] of OVERREACH_HELD)
+      add('over', lang, q, [{ label }], undefined, true);
+  if (held.includes('wordings'))
+    for (const [lang, q, want, minutes] of WORDINGS_HELD) add('wordings', lang, q, want, minutes, true); // prettier-ignore
 
+  if (held.includes('known'))
+    for (const [lang, q, label] of KNOWN_THREE)
+      add('known three', lang, q, [{ label }], undefined, true);
+
+  // SNOOZE_GROUPS=over,missed keeps those groups while working ("held over": that half alone).
+  const only = (process.env.SNOOZE_GROUPS ?? '').split(',').filter(Boolean);
+  if (only.length)
+    cases.splice(
+      0,
+      Infinity,
+      ...cases.filter((c) => only.includes(c.held ? `held ${c.group}` : c.group)),
+    );
   const rows: Row[] = [];
   for (const c of cases) {
     current = c.id;
@@ -514,6 +568,7 @@ test('snooze', async () => {
       passes: rp.calls(c.id),
     });
   }
+  for (const r of rows) if (r.held) r.group = `held ${r.group}`;
   const groups = [...new Set(rows.map((r) => r.group))];
   const score = (rs: Row[]) =>
     `${frac(rs.filter((r) => r.ok).length, rs.length)} ` +
