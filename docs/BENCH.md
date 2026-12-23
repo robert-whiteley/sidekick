@@ -3,6 +3,111 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## The first ask after an update, 22 Dec 2026 (branch perf/first-ask)
+
+On a Pixel 5 (22 Dec) the first ask after an install over an older build waited 51 s for the
+sorter's prompt to be read in (`base read chars=15110`), the card at 58 s. The prompt's read-in
+state is saved per prompt text and model file, so every update that rewords it reads it once
+more, and a read can't be cut short: started at the app's open, the first question waited behind
+it.
+
+- **The prompt of the version before sorts meanwhile.** Its text is still kept on the phone and
+  its state still saved, so it loads in a second or two (natively at the app's start, then by the
+  JS). Requests are sorted with it until this version's has been read in; every pick is checked
+  as always, and a word this version does not know is answered, not acted on.
+- **This version's prompt is read when nobody waits**: by a job after the update that runs with
+  the phone idle and the battery not low (it loads the model, reads every prompt, unloads), or in
+  the open app once no question has been asked for two minutes. Only then is it kept for the
+  next start.
+- **What still waits says how long**: "Getting ready, about 40 s…", from the prompt's size, this
+  phone's own reading speed and the time the read has run. A fresh install has no older prompt:
+  its prompts are read after the model's first load during setup, as before.
+- **A card's yes or no** is read by the card's pass before the reply pass, which it has no use
+  for (the reply pass ran first, 1.3 s in front of the card's 2.9 s).
+
+From the phone's rows for the round before (build 59f7444, 22 Dec):
+
+- **The saved states had no room.** The phone kept 16 side prompts' files, and the fixed prompts
+  alone are 16 (about 360 MB), so each tool's argument prompt saved after them pushed one out:
+  the crisis check's was read again for 6.9 s in front of a first word, an argument prompt for
+  10 s, while the note kept here still said "read". Now 40 files and 768 MB at most, least
+  recently used out; whether a check's prompt is saved is asked of the phone, so one pushed out
+  is read again in the background and a pass asked before that says it is getting ready.
+- **The room follows the free space** (23 Dec): the side prompts' states together take a quarter
+  of the free space plus what they already take, and never over 768 MB (`KvPersist.budget`): 1 GB
+  free with the 360 MB of fixed prompts leaves 340 MB, a full phone next to nothing. What goes
+  first is any state not named by this version (a tool's argument prompt, an older version's
+  prompt), least recently used first; of the named ones the last named, so the sorter's, the
+  risk check's and what every answer asks stay longest. A prompt whose state went is read again
+  when next asked (the line "Getting ready…"), never answered without. The folder is
+  `no_backup/kv-state` (not in the system's backup, nor the app's own). The older version's
+  sorter state (about 140 MB) is deleted once this version's has been read. The storage screen's
+  "models" figure now counts the folder.
+- **Which older sorter prompt may stand in** (23 Dec): only one with the same words to choose
+  from, in the same order, and the same `support` and `unsafe` lines to the letter
+  (`sorterCanStandIn`); a version that adds, drops or renames a tool reads its own prompt in
+  front of the first ask instead (about 50 s, with the line and its seconds). Only the sorter's
+  prompt ever stands in: the crisis check, the dose check and the look (which declines a private
+  person's address) are asked with this version's prompt, read first if unread.
+- **A timer asked at once after a start sat on a bare "Thinking…" for about 50 s**: the line was
+  only said once the request was sorted, and a pass before that waited behind the same read. It
+  is now said at the start of the request.
+- **The crisis check's prompt is read in right behind the sorter's**, before the look's, the reply pass's and the chat's start: a message from a person at risk asks the sorter and then that check (29 of 42 made-up risk messages in nine languages; the other 13 the look between them, fix/care-tone).
+- **Arguments** (a sum 12.4 s, an alarm 6 to 8 s): each tool's argument prompt is loaded from its
+  file (about 1.5 s), the request is read (about 100 tokens) and the arguments are written at
+  some 7 tokens a second. With room for the files none is read afresh after its first use; kept
+  in memory instead, a tool's prompt would push the sorter's or the chat's out of the six
+  places, and as part of the request it would be read every time (about 800 tokens, 10 s). The
+  writing is what is left.
+
+Looked at and left as they are:
+
+- **The reply pass in front of the sorter.** The sorter needs its answer (whether the last
+  exchange goes into the sorter's prompt), so it cannot run after; under the sorter's own prompt
+  its examples moved the sorter's picks (the note at the reply pass in `decide.ts`). No sign in
+  the message that code could read in every language says a message is no reply.
+- **The line for a received message on every practical answer** (229 characters, about 57
+  tokens). Two shorter wordings on twelve made-up messages in four languages: the one 30
+  characters shorter lost the warning on one of five scam-like messages; the one 53 characters
+  shorter kept all five but told a person with a parking ticket not to pay anyone. At most 13
+  tokens (about 0.2 s) for a warning less sure. It cannot move into the kept part: the chat's
+  kept prompt is every answer's, and at the head of the prompt the 2B model reads a note and
+  answers past it (`careNoteAt`).
+- **One short prompt shared by the letter checks.** Each check's instructions are its prompt;
+  shared, they would be read with every pass (170 to 560 tokens, 2 to 6 s) where a saved state
+  now loads in a second or two, and the same instructions in another place give other letters.
+  Keeping `told` or the card's prompt in memory (a copy in 150 ms where the file takes about
+  1.5 s) is the gain to look for, on a phone: the six places in memory are shared with the
+  chat's own start.
+
+The decide bench reads the same prompts and takes the same passes as on main (local, same
+replies: 262/297, 4,386 passes, with a card waiting 27/31 before and after).
+
+Workflow runs on the runner: main `ce088ad` (run 51133904254, decide) against the branch merged
+with it at `e3e2ef2` (run 51140375154). No prompt and no pass of the benches changes, and the
+decide run is the same case for case: 262/297 (held out 48/59), care words 52/56, warn look 5/9,
+round 9 25/31, with a card waiting 27/31, 4,432 passes on 1,713 cases (2.59 a case) on both.
+Fill 539/601, multi 45/53, expect 155/183 (held out 27/31), sheet 18/20.
+
+The final set, once, on the branch merged with main `544aaa9` (`7890f7d`, run 51252643693)
+against main at that commit (run 51258596757):
+
+| Bench                            | main `544aaa9`    | branch            |
+| -------------------------------- | ----------------- | ----------------- |
+| decide (held out)                | 260/297 (48/59)   | 260/297 (48/59)   |
+| care words / warn look / round 9 | 54/56, 5/9, 28/31 | 54/56, 5/9, 28/31 |
+| with a card waiting              | 27/31             | 27/31             |
+| passes on 1,713 cases            | 4,546 (2.65)      | 4,546 (2.65)      |
+| fill after the retry (first try) | 537/601 (539)     | 537/601 (530)     |
+| multi                            | 47/53             | 47/53             |
+| expect (held out)                | 152/183 (27/31)   | 152/183 (27/31)   |
+| sheet                            | 18/20             | 18/20             |
+
+The decide line is the same in every group and pass count. Fill's first try is 9 lower with the
+same count after the retry (new features 24/27 against 25/27, held-back features 19/23 against
+18/23); the branch changes no argument prompt, so this is taken as the runner's run-to-run
+spread, not shown to be. Main `58218ec` was merged after this run with no conflict and no rerun.
+
 ## Notifications only when asked about, 23 Dec 2026 (branch fix/notif-overreach)
 
 PR 661 sent more requests about notifications to their tool, and some that were not about them:
