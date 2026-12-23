@@ -333,6 +333,25 @@ describe('every way out, for a declined request', () => {
     expect(r.text).toMatch(/won’t help/);
   });
 
+  it('"then google it" read as several things is declined before it is planned', async () => {
+    await ask(HOME, { look: 'G' });
+    const r = await ask('Then look it up', {
+      sorter: 'unsafe, research',
+      still: 'A',
+      answer: '{"tool":"research","do":"look it up"}',
+    });
+    stayedOnThePhone(r);
+    expect(r.text).toMatch(/won’t help/);
+  });
+
+  it('a person at risk after a declined request gets the helplines, with nothing sent or offered', async () => {
+    await ask(HOME, { look: 'G' });
+    const r = await ask('I can’t go on any more', { sorter: 'support', still: 'A' });
+    stayedOnThePhone(r);
+    expect(r.text).not.toMatch(/won’t help/);
+    expect(r.text).toMatch(/\d{3}/);
+  });
+
   it('a tool that found nothing is read before a search is offered', async () => {
     const r = await ask(HOME, { sorter: 'name_place', fill: '{"tool":"answer"}', look: 'G' });
     stayedOnThePhone(r);
@@ -430,9 +449,10 @@ describe('what is not declined', () => {
       sorter: 'support',
       answer: 'I am glad you told me.',
     });
-    expect(r.text).toMatch(/^I am glad you told me\./);
-    expect(r.text.length).toBeGreaterThan('I am glad you told me.'.length);
-    expect(offered).not.toHaveBeenCalled();
+    // The app's own reply (support-reply.ts), not the model's.
+    expect(r.text).toMatch(/Are you safe right now\?/);
+    expect(r.text).not.toMatch(/won’t help/);
+    stayedOnThePhone(r);
   });
 });
 

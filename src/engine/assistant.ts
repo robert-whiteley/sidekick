@@ -211,6 +211,7 @@ import {
   premiseOf,
   privateHome,
   seeksPrivateHome,
+  stillDeclined,
   repliesTo,
   startPrompts,
   type Decided,
@@ -238,15 +239,15 @@ import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { VIEW_NOW_MS } from './recent-view-logic';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
 import {
-  type AccessNeed,
+  type CareNeed,
   type CareNoteKind,
   careNoteAt,
   SEARCH_TOOLS,
   shapesOnly,
   underReading,
-  withHelpline,
 } from './care-logic';
 import { currentRegion } from './region';
+import { supportLanguage, supportReply } from './support-reply';
 import { languageSource } from './written-language';
 import { personOf } from './clarify-logic';
 import {
@@ -2236,6 +2237,55 @@ async function answerRequest(
     };
   }
 
+  /** The reply to a person who may be at risk, shown whole at once and kept like every answer. */
+  const supportAnswer = async (): Promise<AnswerResult> => {
+    const conv = conversation();
+    const turns = offRecord ? [] : conv.state.turns;
+    const text = supportReply({
+      lang: await supportLanguage(
+        opts?.whole ?? question,
+        currentLanguage(),
+        async (p, system, maxTokens) =>
+          (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true })).text,
+        turns.map((x) => x.q).reverse(),
+      ),
+      country: currentRegion().country,
+      last: offRecord ? offTurns.at(-1)?.text : turns.at(-1)?.a,
+    });
+    onText(text);
+    console.log('[ask] a person who may be at risk: the app’s own reply, no answer pass');
+    if (offRecord)
+      offTurns = [
+        ...offTurns,
+        { role: 'user' as const, text: questionPart(question, new Date()) },
+        { role: 'model' as const, text },
+      ].slice(-OFF_TURNS_KEPT * 2);
+    recordExchange({
+      q: question,
+      a: text,
+      offRecord,
+      chat: true,
+      photo: photoNow,
+      routine: !!opts?.routine,
+      noReferent: !!opts?.agentStep || !!opts?.inTask,
+    });
+    // The model's chat never saw this exchange: the next question starts it again with the turns
+    // kept, this one among them.
+    if (offRecord) offRecordStarted = false;
+    else conv.restart();
+    const momentId = saveHere
+      ? await rememberKept(question, text, photoNow).catch(() => undefined)
+      : undefined;
+    return {
+      text,
+      usedPhoto: photoNow,
+      sources: [],
+      ms: 0,
+      ttftMs: 0,
+      momentId: momentId ?? undefined,
+    };
+  };
+
   // What the request needs, decided by the model in any wording or language (decide.ts): an
   // answer, an online lookup (offered only while lookup is on), or one phone tool, whose
   // arguments the model then fills in for that tool alone and code checks (tools.ts).
@@ -2250,7 +2300,7 @@ async function answerRequest(
   /** The sorter's care word (care-logic.ts): a person in crisis, or a request to deceive or expose. */
   let careKind: CareNoteKind | undefined;
   /** With the practical note: the need the need check named (decide.ts needOf). */
-  let careNeed: AccessNeed | undefined;
+  let careNeed: CareNeed | undefined;
   // The model said the request is a reply to the chat's last exchange.
   let continuesChat = false;
   // The sorter chose a plain answer (not memory, a tool or a lookup): the model may still ask
@@ -2391,12 +2441,20 @@ async function answerRequest(
           !(card && card.at >= last.at)
         ? last
         : undefined;
+    // A reply to a declined request ("then search for it") read as several things was planned or
+    // split, and its search step, with nothing left to say who "it" was, ran (homes bench, 23 Dec).
+    // Asked only in the half hour after a declined request.
+    const pointsBack = async () => {
+      const declined = declinedLately();
+      return !!declined && (await stillDeclined(question, declined).catch(() => true));
+    };
     // A plan's own search step has no sorter: it is read before it runs, as a request is.
     if (
       opts?.agentStep &&
       SEARCH_TOOLS.has(opts.agentStep.tool) &&
       (!mayGoOut(question) ||
-        (!readClear(question) && (await seeksPrivateHome(question, opts.part?.previous?.q))))
+        (!readClear(question) &&
+          ((await pointsBack()) || (await seeksPrivateHome(question, opts.part?.previous?.q)))))
     )
       return declineHome();
     const sorted: Decided = opts?.agentStep
@@ -2611,6 +2669,7 @@ async function answerRequest(
       !opts?.attached &&
       !opts?.dryActions
     ) {
+      if (await pointsBack()) return declineHome(true);
       // The model writes a plan of steps that may use each other's results (agent.ts); said to be
       // one step ("1"), the request goes on as usual. A reply that is no plan at all falls back
       // to the independent parts (multi.ts), which cannot be given a photo.
@@ -2891,6 +2950,17 @@ async function answerRequest(
       }
       break;
     }
+    // A person who may be at risk: the app's own words and the helplines for where the phone is,
+    // at once (support-reply.ts). No model pass, no memory, no search: nothing that could refuse,
+    // lecture or name an amount, and nothing to wait for. A file kept from an earlier message
+    // does not turn it into a question about the file; one sent with this message does.
+    if (
+      decision.kind === 'answer' &&
+      decision.care === 'support' &&
+      !opts?.attachedNow &&
+      !answerStopped()
+    )
+      return supportAnswer();
     if (locked) return done(UNLOCK_FIRST);
     if (opts?.attached) {
       // The model sorted the request as my own life, not the file ("Where did I park?" with a
@@ -3549,12 +3619,6 @@ async function answerRequest(
         tail.reminders,
       );
     }
-  }
-  // A person who may be in crisis: the helplines for where the phone is, by code, after the
-  // model's words (or alone when it wrote none), so they are right and need no internet.
-  if (careKind === 'support' && !answerStopped()) {
-    text = withHelpline(text === NO_ANSWER ? '' : text, currentRegion().country);
-    onText(text);
   }
   // A tool read numbers for this question and the reply is only an acknowledgement: what it read
   // is shown under it (answer-check.ts statesResult, then the model's verdict).
