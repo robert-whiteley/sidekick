@@ -171,6 +171,7 @@ import { GATHERED, isAttachChoice, type ShareItem } from '@/integrations/share-l
 import type { FileDo, SaveContent, SaveFormat, ScreenDo } from './device-tools-logic';
 import type { FileAsk } from './save-as';
 import type { HealthKind } from '@/integrations/health-logic';
+import { t } from '@/i18n';
 import type { HomeAction } from '@/integrations/home-assistant-logic';
 import { parseTimeRangeRules, rememberRange, type TimeRange } from '@/memory/time-range';
 
@@ -895,7 +896,15 @@ async function toolOutcome(
             withMemory: true,
           };
       }
-      return p ? { kind: 'plan', plan: p } : null;
+      // A named thing with no day that the calendar lacks: said to the answer, which may still
+      // find it in memory; with no word of it, the model made a date up from nothing.
+      return p
+        ? { kind: 'plan', plan: p }
+        : {
+            kind: 'answer',
+            data: `Nothing in my calendar in the coming year matches \u201c${str(a.about).trim()}\u201d.\n`,
+            withMemory: true,
+          };
     }
     case 'delete_event':
       // Never from a routine or off the record run by outside text: the card needs the user.
@@ -972,6 +981,9 @@ async function toolOutcome(
         const status =
           require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
         /* eslint-enable @typescript-eslint/no-require-imports */
+        // None set: said by the app. With the row "Next alarm: none set" among the others, or no
+        // row at all, the model wrote a time (emulator run 51190399453, 22 Dec).
+        if (status.nextAlarmAt() === 0) return { kind: 'reply', text: t('No alarm is set.') };
         const r = await status.phoneStatusData('sound' as PhoneStatusKind, '', now.getTime());
         return 'data' in r ? { kind: 'answer', data: r.data } : { kind: 'reply', text: r.text };
       }

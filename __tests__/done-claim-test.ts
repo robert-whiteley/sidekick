@@ -1,0 +1,57 @@
+import {
+  nothingDone,
+  CLAIM_SYSTEM,
+  claimPrompt,
+  claimsAction,
+  notDone,
+  parseClaim,
+  settledAnswer,
+} from '@/engine/done-claim';
+
+const says = (reply: string) => jest.fn(async (..._a: [string, string, number]) => reply);
+const o = (reply: string, gone = false) => ({ nothingRan: gone, ask: says(reply) }); // prettier-ignore
+
+describe('an answer to a request whose action did not run', () => {
+  test('one that claims the action is not shown', async () => {
+    const said = 'Der Wecker ist auf 6 Uhr gestellt.';
+    expect(await settledAnswer('Weck mich um 6', said, o('yes'))).toBe(notDone());
+  });
+
+  test('a check that fails or cannot tell counts as a claim: the safe side is the app’s words', async () => {
+    expect(await settledAnswer('q', 'Listo.', o(''))).toBe(notDone());
+    const ask = jest.fn(async () => Promise.reject(new Error('stopped')));
+    expect(await settledAnswer('q', 'Listo.', { ...o(''), ask })).toBe(notDone());
+  });
+
+  test('one that claims nothing is shown, and a card that went is said by the app, whatever was read', async () => {
+    const said = 'Most people need about eight hours.';
+    expect(await settledAnswer('q', said, o('no'))).toBe(said);
+    // A no is read once more without the request beside it.
+    const ask = jest.fn().mockResolvedValueOnce('no').mockResolvedValueOnce('yes');
+    expect(await settledAnswer('q', 'Set the oven to 200.', { nothingRan: true, ask })).toBe(
+      notDone(),
+    );
+    expect(await settledAnswer('q', said, o('no', true))).toBe(`${said}\n\n${nothingDone()}`);
+  });
+
+  test('nothing written is left for the app’s own words for it', async () => {
+    const x = o('yes');
+    expect(await settledAnswer('q', ' ', x)).toBe(' ');
+    expect(x.ask).not.toHaveBeenCalled();
+  });
+
+  test('the check reads the request too, so a text written for the person is no claim', async () => {
+    const ask = says('no');
+    expect(await claimsAction('Write that I sent it', 'I have sent it.', ask)).toBe(false);
+    expect(ask.mock.calls[0][0]).toBe(claimPrompt('Write that I sent it', 'I have sent it.'));
+    expect(ask.mock.calls[0][1]).toBe(CLAIM_SYSTEM);
+    expect(ask.mock.calls[0][0]).toContain('Write that I sent it');
+  });
+
+  test('the reply is read strictly', () => {
+    expect(parseClaim(' Yes.')).toBe(true);
+    expect(parseClaim('no')).toBe(false);
+    expect(parseClaim('nothing')).toBeNull();
+    expect(parseClaim('')).toBeNull();
+  });
+});

@@ -681,9 +681,16 @@ describe('running a tool', () => {
   it('alarms: a question about the next one is read from the phone, not set', async () => {
     jest.mocked(planIntent).mockClear();
     const phoneStatusData = jest.fn(async () => ({ data: { title: 'Next alarm', rows: [] } }));
-    jest.doMock('@/integrations/phone-status', () => ({ phoneStatusData }));
+    const nextAlarmAt = jest.fn(() => NOW.getTime() + 3_600_000);
+    jest.doMock('@/integrations/phone-status', () => ({ phoneStatusData, nextAlarmAt }));
     const a = await runTool('alarm', { do: 'next' }, 'which alarm rings first?', quiet, NOW);
     const b = await runTool('alarm', {}, 'when is my next alarm due', quiet, NOW);
+    // None set: said by the app, with no model between the state and the words.
+    nextAlarmAt.mockReturnValue(0);
+    expect(await runTool('alarm', { do: 'next' }, 'Wann klingelt es?', quiet, NOW)).toEqual({
+      kind: 'reply',
+      text: 'No alarm is set.',
+    });
     jest.dontMock('@/integrations/phone-status');
     expect(phoneStatusData).toHaveBeenCalledTimes(2);
     expect(phoneStatusData).toHaveBeenCalledWith('sound', '', NOW.getTime());

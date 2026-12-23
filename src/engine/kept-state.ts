@@ -1,0 +1,30 @@
+/**
+ * What the phone has of the kind a tool sets (alarms, reminders, events), for a request whose pick
+ * stood and made no call: the tool's own reading, so the answer starts from the state and never
+ * from the model's guess. `text`: said by the app as it is (nothing is set); `data`: rows for the
+ * answer. Null: nothing of that kind can be read (timers run in the Clock app, which lets no app
+ * read them). Tested in __tests__/kept-state-test.ts.
+ */
+import { runTool } from './tools';
+
+const READS: Record<string, { tool: string; args: Record<string, unknown> }> = {
+  alarm: { tool: 'alarm', args: { do: 'next' } },
+  reminder: { tool: 'todo_list', args: { do: 'show' } },
+  todo_list: { tool: 'todo_list', args: { do: 'show' } },
+  event: { tool: 'calendar', args: {} },
+};
+
+export async function keptState(
+  tool: string,
+  question: string,
+): Promise<{ text: string } | { data: string } | null> {
+  const read = READS[tool];
+  if (!read) return null;
+  const o = await runTool(read.tool, read.args, question, {});
+  if (o?.kind === 'answer' && o.data) return { data: o.data };
+  // Alarms: with none set, that is the whole answer.
+  if (o?.kind === 'reply') return tool === 'alarm' ? { text: o.text } : null;
+  if (o?.kind === 'plan' && o.plan.kind === 'reply' && o.plan.text)
+    return { data: `Read from the phone just now:\n${o.plan.text}\n` };
+  return null;
+}

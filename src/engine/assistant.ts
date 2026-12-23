@@ -229,6 +229,8 @@ import {
   underReading,
   withHelpline,
 } from './care-logic';
+import { claimsAction, correction, settledAnswer } from './done-claim';
+import { keptState } from './kept-state';
 import { currentRegion } from './region';
 import { languageSource } from './written-language';
 import { personOf } from './clarify-logic';
@@ -1003,6 +1005,7 @@ async function answerParts(
       ...opts,
       part: { previous },
       onWebOffer: opts?.onPartWebOffer ? () => opts.onPartWebOffer?.(i, q) : undefined,
+      onCorrected: opts?.onPartCorrected ? (text) => opts.onPartCorrected?.(i, text) : undefined,
     });
   const outcomes = await runParts<AnswerResult>(parts, {
     before,
@@ -1497,6 +1500,11 @@ async function answerRequest(
      */
     onWebOffer?: (o?: { query?: string }) => void;
     /**
+     * An answer already shown claimed an action no tool made: the answer with the correction
+     * under it (done-claim.ts), for its bubble. Also stored in the chat and memory by then.
+     */
+    onCorrected?: (text: string) => void;
+    /**
      * A file is attached in the chat: only the tool choice runs here, so "turn off spoken answers"
      * still changes the setting; anything else comes back as `notTool` for the caller to answer
      * about the file.
@@ -1539,6 +1547,8 @@ async function answerRequest(
     onPartDone?: (index: number, outcome: PartOutcome<AnswerResult>) => void;
     /** [onWebOffer] for one part. */
     onPartWebOffer?: (index: number, question: string) => void;
+    /** [onCorrected] for one part. */
+    onPartCorrected?: (index: number, text: string) => void;
     /**
      * Where the user asked from, for the answer only (never shown, never sorted): "Asked in
      * Settings › Camera & audio, about the “Keep video for” setting." (the Ask about this sheet).
@@ -2226,6 +2236,8 @@ async function answerRequest(
   // The sorter picked a tool that acts, and it did not run: the answer says nothing was done
   // (undo-logic.ts noActionNote).
   let pickedAction = false;
+  // That tool, when the check before or beside its card took it back.
+  let takenBack: string | undefined;
   // A web question answered on the phone first (Online off): what the phone keeps is read with it,
   // as an online lookup reads it (usesMemory `lookup`).
   let lookupOnPhone = false;
@@ -2469,6 +2481,8 @@ async function answerRequest(
       return changed ? final : null;
     };
     const take = (final: Decided) => {
+      if (decision.kind === 'do' && toolByName(decision.tool)?.kind === 'action')
+        takenBack = decision.tool;
       decision = typedProductCode(final.decision, question, !!photoNow);
       follow = final.follow;
     };
@@ -2846,7 +2860,19 @@ async function answerRequest(
       newsWanted = false;
       productWanted = false;
     }
-    pickedAction = decision.kind === 'do' && toolByName(decision.tool)?.kind === 'action';
+    pickedAction =
+      !!takenBack || (decision.kind === 'do' && toolByName(decision.tool)?.kind === 'action');
+    // The pick stood and made no call ("When does my alarm go off?" with no alarm set was answered
+    // "Your alarm is set for not now", emulator run 51190399453): what the phone has of that kind
+    // is read, so the answer starts from the state, and with nothing set the app says so.
+    if (decision.kind === 'do' && !toolData && !ranToolName) {
+      const kept = await keptState(decision.tool, question).catch(() => null);
+      if (kept && 'text' in kept) return done(kept.text);
+      if (kept) {
+        toolData = kept.data;
+        toolWithMemory = true;
+      }
+    }
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
@@ -3234,6 +3260,13 @@ async function answerRequest(
     !continuesChat &&
     !isLongInput(question) &&
     (!careKind || careKind === 'warn');
+  // A tool that acts was picked and did nothing (its card taken back, no call, or only a read):
+  // no answer in words may say it was done. The answer is held until it has been read for such a
+  // claim (done-claim.ts settledAnswer), as the note above alone left a third of them in.
+  const ranAction = !!ranToolName && toolByName(ranToolName)?.kind === 'action';
+  const held = (ranToolName ? ranAction : pickedAction) && !opts?.agentStep && !opts?.inTask;
+  const show = onText;
+  if (held) onText = () => {};
   // Online lookup (when on) sends only the question text; the prompt itself stays on the phone.
   const looked = await askWithLookup(
     question,
@@ -3485,6 +3518,25 @@ async function answerRequest(
       onText(text);
     }
   }
+  if (held) {
+    onText = show;
+    // Stopped while it was held: nothing of it was read for a claim, so nothing of it is shown.
+    text = answerStopped()
+      ? ''
+      : await settledAnswer(question, text, {
+          nothingRan: !ranToolName && !toolData,
+          ask: async (p, system, maxTokens) =>
+            (
+              await askLlm(p, null, () => {}, {
+                system,
+                maxTokens,
+                scratch: true,
+                diskSystem: true,
+              })
+            ).text,
+        });
+    onText(text);
+  }
   // Written as if it kept something: no tool did (a tool's reply never comes through here).
   if (!toolData && !agenda && claimsSave(text)) {
     console.log('[ask] the answer claimed a save no tool made');
@@ -3653,6 +3705,44 @@ async function answerRequest(
         })
         .catch(() => {});
     }
+  }
+
+  // An answer in words to a request the sorter gave no tool ("Hush the group chat"): it is on the
+  // screen already, so it is read for a claim in the background, and put right under it.
+  if (
+    opts?.onCorrected &&
+    plainAnswer &&
+    !held &&
+    !toolData &&
+    !aboutApp &&
+    !image &&
+    !web.length &&
+    !offRecord &&
+    !opts.routine &&
+    !opts.agentStep &&
+    !opts.inTask &&
+    text.trim() &&
+    text !== NO_ANSWER &&
+    !answerStopped()
+  ) {
+    const said = text;
+    const corrected = opts.onCorrected;
+    void claimsAction(question, said, (p, system, maxTokens) =>
+      askLlmInBackground(p, null, { system, maxTokens, pass: 'claim' }).then((r) => r.text),
+    )
+      .then(async (claims) => {
+        if (!claims) return;
+        console.log('[ask] the answer claimed an action no tool made: put right under it');
+        const to = `${said.trimEnd()}\n\n${correction()}`;
+        corrected(to);
+        await chooseAnswerVersion({
+          question,
+          at: Date.now(),
+          from: { text: said, momentId },
+          to,
+        });
+      })
+      .catch(() => {});
   }
 
   // A question about the app: what the answer left out about a download its feature waits on.

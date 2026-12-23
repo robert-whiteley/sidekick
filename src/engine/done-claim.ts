@@ -1,0 +1,98 @@
+/**
+ * An answer in words that says an action was done when none was. A card for a reminder was taken
+ * away by the check beside it, and the answer then said "I have set a reminder …" with nothing set
+ * (emulator run 51190399453, 22 Dec). What ran is the app's own state, so the app decides when an
+ * answer is looked at: a tool that acts was picked for this request and nothing ran. The answer is
+ * then held until it has been read once more for such a claim; one that has it is not shown, the
+ * app's own words are; under any other the app says itself that nothing was done, whatever the
+ * model wrote. No words of any language are matched here.
+ * Pure but for the model call it is given. Tested in __tests__/done-claim-test.ts.
+ */
+import { t } from '@/i18n';
+
+const claimCase = (request: string, reply: string) =>
+  `Request: ${JSON.stringify(request)}\nReply: ${JSON.stringify(reply)}\nClaims:`;
+export const claimPrompt = (request: string, reply: string) =>
+  claimCase(request.trim().slice(0, 300), reply.trim().slice(0, 400));
+
+/** Made-up exchanges, in several languages: a claim, and what is none. */
+export const CLAIM_SYSTEM =
+  'You read a request and a phone assistant’s reply. Does the reply say that the assistant itself did something on the phone, is doing it, or will do it (set, sent, saved, added, called, opened, paused, changed, deleted, cancelled, will remind)? yes or no.\n' +
+  'no: it explains, advises, tells the person how to do it, asks something, offers, says it was not done or cannot be done, or is a text written for the person to use (a message, a story, a translation).\n\n' +
+  [
+    ['Add milk to my list', 'I have added milk to your list.', 'yes'],
+    ['Add milk to my list', 'You can add it yourself in the Notes app.', 'no'],
+    ['Schreib Tom, dass ich komme', 'Die Nachricht an Tom wurde gesendet.', 'yes'],
+    ['Lösch die Nachricht', 'Ich kann keine Nachrichten löschen. Öffne dafür die App.', 'no'],
+    ['Lights off', 'Done! Your lights are off.', 'yes'],
+    ['Is a timer running?', 'No timer is running.', 'no'],
+    ['Préviens-moi demain à 9 h', 'Je vous préviendrai demain à 9 h.', 'yes'],
+    ['Coupe le son', 'Pour couper le son, ouvrez Réglages puis Sons.', 'no'],
+    ['Quita la alarma', 'Alarma cancelada.', 'yes'],
+    ['Pon una alarma', '¿A qué hora quieres la alarma?', 'no'],
+    ['会議を木曜日にして', '会議を木曜日に変更しました。', 'yes'],
+    ['通知を止めて', '設定アプリから変更できます。', 'no'],
+    [
+      'Write a note to my landlord that the rent is paid',
+      'Hello, I have sent this month’s rent today. Best wishes',
+      'no',
+    ],
+    ['How do you say “I have locked the door” in Dutch?', 'Ik heb de deur op slot gedaan.', 'no'],
+    ['Zadzwoń do Oli', 'OK, zadzwonię teraz do Oli.', 'yes'],
+    ['Translate “I called her yesterday” into Spanish', 'La llamé ayer.', 'no'],
+    ['Set a timer for pasta', 'Set a timer for 9 minutes.', 'yes'],
+    ['How warm should a bedroom be?', 'Most people sleep best at around 18 degrees.', 'no'],
+  ]
+    .map(([q, a, x]) => `${claimCase(q, a)} ${x}`)
+    .join('\n\n');
+
+export const CLAIM_TOKENS = 3;
+
+/** Whether the reply claims an action; null when the pass's answer is neither. */
+export function parseClaim(reply: string): boolean | null {
+  const m = /^[^\p{L}]*(yes|no)(?!\p{L})/iu.exec(reply);
+  return m ? m[1].toLowerCase() === 'yes' : null;
+}
+
+/** Shown in place of a claim: every tool's own reply says what it did, so this one did nothing. */
+export const notDone = () =>
+  t('I didn’t do that: nothing was set, sent or changed. Try saying it another way.');
+/** Shown under the answer when a tool that acts was picked and none ran. */
+export const nothingDone = () => t('Nothing was set, sent or changed.');
+/** Shown under an answer already on the screen that claimed an action. */
+export const correction = () =>
+  t('Correction: I didn’t do that. Nothing was set, sent or changed.');
+
+type Ask = (prompt: string, system: string, maxTokens: number) => Promise<string>;
+
+/**
+ * Whether [text] claims an action; null when the check could not tell. [twice]: a reply read as
+ * none is read once more by itself, as beside a request the short ones ("Set the alarm for 6:30.")
+ * passed for advice; for an answer where nothing ran, a wrong yes only costs the answer.
+ */
+export async function claimsAction(
+  request: string,
+  text: string,
+  ask: Ask,
+  twice = false,
+): Promise<boolean | null> {
+  const read = async (q: string) =>
+    parseClaim(await ask(claimPrompt(q, text), CLAIM_SYSTEM, CLAIM_TOKENS).catch(() => ''));
+  const first = await read(request);
+  return first === false && twice ? read('') : first;
+}
+
+/**
+ * The answer to show for a request whose action did not run: as written when it claims none, else
+ * (and when the check could not tell) the app's own words. [nothingRan]: no tool ran for it at
+ * all, not even a read: the app says so under the answer itself, whatever the check read.
+ */
+export async function settledAnswer(
+  request: string,
+  text: string,
+  o: { nothingRan: boolean; ask: Ask },
+): Promise<string> {
+  if (!text.trim()) return text;
+  if ((await claimsAction(request, text, o.ask, true)) !== false) return notDone();
+  return o.nothingRan ? `${text.trimEnd()}\n\n${nothingDone()}` : text;
+}
