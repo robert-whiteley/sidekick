@@ -188,7 +188,8 @@ send() {
   # One look when its place is already known (each failed look costs seconds of the answer).
   for i in 1 ${SEND_AT:+stop} 2 3 4 5 6; do
     [ "$i" = stop ] && break
-    c=$(where '^Send$') && break
+    # The last one: the box's own, never the Send of a draft card above it.
+    c=$(dump && python3 "$UI" findlast "$DUMP" '^Send$') && { c=${c% *}; break; }
     c=''
     sleep 1
   done

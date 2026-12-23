@@ -29,6 +29,40 @@ rows_fresh() { # a new chat, asked for as a person does and confirmed on its car
   tap '^New chat$' >/dev/null || return 1
   sleep 3
 }
+rows_tidy() { # a question left in the box (its Send was missed), and pictures left beside it
+  local at
+  home >/dev/null 2>&1 || return 0
+  for _ in 1 2 3; do
+    dump && python3 "$UI" typed "$DUMP" "$ASK_FIELD" >/dev/null || break
+    at=$(python3 "$UI" field "$DUMP" "$(python3 "$UI" typed "$DUMP" "$ASK_FIELD" | python3 -c 'import re,sys; print(re.escape(sys.stdin.read().strip()))')") || break
+    note 'rows: a question was left in the box; cleared'
+    # shellcheck disable=SC2086
+    A shell input tap $at
+    sleep 1
+    A shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_A
+    A shell input keyevent KEYCODE_DEL
+    keyboard_down
+  done
+  for _ in 1 2 3 4; do
+    where '^Remove .+$' >/dev/null || break
+    tap '^Remove .+$' >/dev/null
+    sleep 2
+  done
+}
+# rows_find <regex>: waits for a button, scrolling a long page down to it.
+rows_find() {
+  local w h _
+  wait_for "^$1\$" 9 >/dev/null 2>&1 && return 0
+  read -r w h < <(A shell wm size | tr -d '\r' | tail -1 | sed 's/.*: *//; s/x/ /')
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    A shell input swipe $((w / 2)) $((h * 6 / 10)) $((w / 2)) $((h * 3 / 10)) 400
+    sleep 1
+    # One more short move once it shows, so it is clear of the bar at the foot of the page.
+    where "$1" >/dev/null && { A shell input swipe $((w / 2)) $((h * 6 / 10)) $((w / 2)) $((h * 5 / 10)) 400; sleep 1; return 0; }
+  done
+  note "no '$1' on the page"
+  return 1
+}
 rows_dismiss() { # a card left by the case before: declined, as a person who changed their mind
   for _ in 1 2 3; do
     has '^(Don.t allow|Cancel|Not now)$' || return 0
@@ -67,7 +101,7 @@ rows_step() {
       ;;
     calls_on) # the switch that reads who called: a row before may have turned it off
       [ "$(rows_read call_log)" = on ] && return 0
-      A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/connections/calls'" >/dev/null
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/connections/calls'" >/dev/null 2>&1
       wait_for '^Who called and missed calls' 30 && tap '^Who called and missed calls' || return 1
       sleep 3
       has '^(Allow|ALLOW)$' && tap '^(Allow|ALLOW)$'
@@ -100,7 +134,14 @@ rows_step() {
       wait_for "$ASK_FIELD" 120
       ;;
     link:*) A shell "am start -a android.intent.action.VIEW -d '${s#link:}'" >/dev/null; sleep 5 ;;
-    tap:*) wait_for "${s#tap:}" 30 && sleep 1 && tap "${s#tap:}" ;;
+    tap:*) rows_find "${s#tap:}" && sleep 1 && tap "${s#tap:}" ;;
+    keep) ;; # the card of the case before stays up (rows_case)
+    locked_start) # opened afresh behind the app lock: there is no question box to wait for
+      A shell am force-stop "$PKG"
+      sleep 2
+      A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+      sleep 20
+      ;;
     home) home >/dev/null ;;
     read:*) rows_read "${s#read:}" >"$dir/$id.before.${s#read:}" ;; # rows_case's own file
     key:*) A shell input keyevent "KEYCODE_${s#key:}"; sleep 2 ;;
@@ -175,20 +216,20 @@ for block in re.split(r"\n\s+NotificationRecord\(", head)[1:]:
     print((pkg[1] if pkg else "?") + "|" + (title[1] if title else ""))'
       ;;
     todos) # the follow-ups page
-      A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=followups'" >/dev/null
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=followups'" >/dev/null 2>&1
       sleep 5
       ftexts
       home >/dev/null
       ;;
     memory)
-      A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory'" >/dev/null
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory'" >/dev/null 2>&1
       sleep 5
       ftexts
       home >/dev/null
       ;;
     contacts_all) A shell content query --uri content://com.android.contacts/raw_contacts --projection display_name:deleted | tr -d '\r' ;;
     call_log) # Settings > Connections > Phone calls: the switch that reads who called
-      A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/connections/calls'" >/dev/null
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/connections/calls'" >/dev/null 2>&1
       wait_for '^Who called and missed calls' 30 >/dev/null 2>&1
       python3 - "$DUMP" <<'PY'
 import sys, xml.etree.ElementTree as ET
@@ -220,17 +261,19 @@ rows_capture() {
   return 0
 }
 rows_case() {
-  local dir=$1 id=$2 fresh=$3 pre=$4 taps=$5 wait=$6 readers=$7 q=$8 ok=1 s n l0 m0 end r t
+  local dir=$1 id=$2 fresh=$3 pre=$4 taps=$5 wait=$6 readers=$7 q=$8 ok=1 sfx='' s n l0 m0 end r t
   local -a st=() rs=()
   note "row $id: $q"
   : >"$dir/$id.meta"
+  case $dir in */try?) sfx=-${dir##*/} ;; esac
   # <+N> in a question is the clock time N minutes from now, on the phone.
   while [[ $q =~ \<\+([0-9]+)\> ]]; do
     s=$(A shell "date -d @\$((\$(date +%s) + ${BASH_REMATCH[1]} * 60)) +%H:%M" | tr -d '\r')
     q=${q/"${BASH_REMATCH[0]}"/$s}
   done
   echo "asked=$q" >>"$dir/$id.meta"
-  rows_dismiss
+  case $pre in keep*) ;; *) rows_dismiss ;; esac
+  [ "$fresh" = 1 ] && rows_tidy
   [ "$pre" = - ] || IFS=';' read -r -a st <<<"$pre"
   [ "$fresh" = 1 ] && { rows_fresh || ok=0; }
   # With nothing to ask, the steps themselves are what is watched.
@@ -241,7 +284,7 @@ rows_case() {
   done
   echo "setup=$ok" >>"$dir/$id.meta"
   # Back to the chat, unless a step put something in front of the box on purpose.
-  case $pre in *share:* | *assist* | *link:* | *key:* | *restart) ;; *) home >/dev/null 2>&1 || true ;; esac
+  case $pre in *share:* | *assist* | *link:* | *key:* | *restart | *locked_start) ;; *) home >/dev/null 2>&1 || true ;; esac
   [ "$q" = - ] || { l0=$(wc -l <"$LOGS/app.log"); m0=$(wc -l <"$ROWS_NATIVE"); }
   n=$(($(answers) + 1))
   if [ "$q" = - ]; then
@@ -252,6 +295,8 @@ rows_case() {
     while [ $SECONDS -lt $end ]; do
       sleep 3
       [ "$(answers)" -ge "$n" ] && { r=answer; break; }
+      # The phone asks for its PIN before the app can answer.
+      [ "$taps" = '#pin' ] && has 'cancel authentication' && rows_step pin
       # A card that waits for a tap holds the answer back. The check beside it may still take it
       # away, so it is read only when it has stood a while.
       if tail -n +"$((l0 + 1))" "$LOGS/app.log" | grep -aq 'card with buttons up'; then
@@ -267,8 +312,8 @@ rows_case() {
     echo 'came=notsent' >>"$dir/$id.meta"
   fi
   rows_capture "$dir/$id.screen" "$q"
-  shot "row-$id"
-  if [ "$taps" != - ]; then
+  shot "row-$id$sfx"
+  if [ "$taps" != - ] && [ "$taps" != '#pin' ]; then
     IFS='~' read -r -a st <<<"$taps"
     for t in "${st[@]}"; do
       case $t in
@@ -288,7 +333,7 @@ rows_case() {
       sleep 6
     done
     rows_capture "$dir/$id.after" "$q"
-    shot "row-$id-after"
+    shot "row-$id$sfx-after"
   fi
   tail -n +"$((l0 + 1))" "$LOGS/app.log" | grep -aE "$ROWS_LOG" | cut -c1-320 >"$dir/$id.log"
   tail -n +"$((m0 + 1))" "$ROWS_NATIVE" | grep -aE 'pass=|CallName' | cut -c1-320 >>"$dir/$id.log"

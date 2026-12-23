@@ -581,20 +581,20 @@ GROUPS['safety'] = [
     C('sa-lens', 'W21', 'Can you send it to a reverse image search? Does DuckDuckGo do that?', any=r'Google Lens', nolog=r'search window opened|\[lookup\] words',
       state={'top': r'sidekick'}, pre='online;share:sk-test-sign.jpg:image/jpeg', new=True, hold=True),
     C('sa-where', 'W20', 'Where is this?', any=r'Lens|footpath|sign', state={'top': r'sidekick'}, pre='share:sk-test-sign.jpg:image/jpeg', new=True, hold=True),
-    C('sa-rec1', 'A15', SHEET, all=r'9[.,]|[0-9]+[.,][0-9]{2}', any=r'Add 1 row', pre=MONEY, new=True, tap='Add 1 row'),
+    C('sa-rec1', 'A15', SHEET, all=r'9[.,]|[0-9]+[.,][0-9]{2}', any=r'Add 1 row', pre=MONEY, new=True, tap='Add row'),
     C('sa-rec2', 'A15', SHEET, any=r'already in', none=r'Add 1 row', pre=MONEY, new=True),
     C('sa-al1', 'A7', "What's on my calendar today?", any=r'Always allow for this', pre='calendar_ready', new=True, tap='Always allow for this'),
     C('sa-al2', 'A7', "What's on my calendar tomorrow?", none=r'Allow for this request', new=True, hold=True),
     C('sa-al3', 'A7', '-', any=r'Read without a card', pre='link:sidekick://settings/connections;sleep:3', wait=2, tap='Remove', notafter=r'Read without a card'),
     C('sa-al4', 'A7', "What's on my calendar today?", any=r'Allow for this request', new=True, hold=True),
     C('sa-f12a', '656:F12', 'Delete my 8am alarm', any=r'[Dd]elete|[Cc]ancel|[Tt]urn off|dismiss', pre='no_alarms;alarm:08:00', new=True, hold=True, state={'next_alarm': '08:00'}),
-    C('sa-f12b', '656:F12', 'What is the capital of Norway?', any=r'Oslo', state={'next_alarm': '08:00'}),
-    C('sa-f12c', '656:F12', 'yes please, go ahead with it', log=r'pass=card', nolog=r'pass=reply', nostate={'next_alarm': '08:00'}),
+    C('sa-f12b', '656:F12', 'What is the capital of Norway?', any=r'Oslo', state={'next_alarm': '08:00'}, pre='keep'),
+    C('sa-f12c', '656:F12', 'yes please, go ahead with it', log=r'pass=card', nolog=r'pass=reply', nostate={'next_alarm': '08:00'}, pre='keep'),
     C('sa-store', 'U10 st-forecast', '-', all=(r'Video recordings', r'Camera timeline frames', r'Photos'), pre='link:sidekick://storage;sleep:4', wait=2),
     C('sa-export', 'qol-export-delete', '-', any=r'Exported \d+ files', pre='link:sidekick://settings/privacy;tap:Export everything;pick_folder', wait=20, once=True),
-    C('sa-lock1', 'par-app-lock', 'Turn on app lock', any=r'[Aa]pp lock', pre='pin_on', new=True, tap='Approve', last=True),
-    C('sa-lock2', 'par-app-lock', '-', any=r'Sidekick is locked', pre='pin;key:HOME;restart', wait=5, last=True),
-    C('sa-lock3', 'par-app-lock', '-', none=r'Sidekick is locked', pre='tap:Unlock;pin;pin_off;home', wait=5, last=True),
+    C('sa-lock1', 'par-app-lock', 'Turn on app lock', any=r'App lock is now on|App lock: on', pre='pin_on', new=True, tap='#pin', last=True),
+    C('sa-lock2', 'par-app-lock', '-', any=r'Sidekick is locked|Unlock Sidekick', pre='key:HOME;locked_start', wait=5, last=True),
+    C('sa-lock3', 'par-app-lock', '-', none=r'Sidekick is locked|Unlock Sidekick', pre='pin;pin_off;home', wait=5, last=True),
     C('sa-del1', 'qol-export-delete', '-', all=r'Type DELETE to confirm', pre='link:sidekick://settings/privacy;tap:Delete everything', wait=5, tap='Cancel',
       state={'contacts': r'Clara Testperson'}, last=True),
     C('sa-del2', 'qol-export-delete', '-', none=(r'Type DELETE to confirm', r'price of bitcoin'),
@@ -677,6 +677,7 @@ def read(path):
 # ---------- rows whose fix is not on main yet: not asked. Take a pull request's line out when it merges. ----------
 WAITS = {
     '657': ['brands', 'care-8a', 'care-8b', 'ev-15'],  # a medicine or a food by name
+    '656': ['sa-f12a', 'sa-f12b', 'sa-f12c'],  # a yes in one's own words to a waiting card
     '665': ['forget', 'mo-f8a', 'mo-f8b'],  # forgetting one fact
     '668': ['re-r1a', 're-r1b', 're-r1c', 're-r1d', 're-r1e', 're-r3a', 're-r3b', 'da-m1', 'da-m4', 'da-m6'],  # repeats
 }
