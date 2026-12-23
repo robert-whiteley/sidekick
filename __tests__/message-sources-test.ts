@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 
 import { planIntent, planTelephony } from '../src/engine/actions';
 import { setIntegrationsNative } from '../src/integrations/native';
+import { describeThreads } from '../src/integrations/messages';
 import { setPrefsStore } from '../src/integrations/prefs';
 import { mergeMessageSources } from '../src/integrations/sms-logic';
 
@@ -133,5 +134,31 @@ describe('read_messages and texts read the same sources', () => {
     const r = replyText(await planIntent({ type: 'readMessages', name: null }, now));
     expect(r).toMatch(/notification access/);
     expect(native.readSms).not.toHaveBeenCalled();
+  });
+});
+
+describe('a text the phone hides', () => {
+  const hidden = (app: string, key: string) => ({
+    ...chat,
+    key,
+    app,
+    conversation: '',
+    sender: '',
+    text: 'Sensitive notification content hidden',
+    hidden: true,
+  });
+
+  it('is never listed as a text, and is said once', () => {
+    const text = describeThreads([hidden('Messages', 'a'), chat, hidden('Messages', 'b')], null);
+    expect(text).toContain('On se voit');
+    expect(text).not.toContain('Sensitive');
+    expect(text.match(/Your phone hides/g)).toHaveLength(1);
+  });
+
+  it('is said when it is all there is, whoever was asked about', () => {
+    for (const name of [null, 'Ines Moreau'])
+      expect(describeThreads([hidden('Messages', 'a')], name)).toBe(
+        'Your phone hides what some notifications say from me (Messages). Open the app to read them.',
+      );
   });
 });

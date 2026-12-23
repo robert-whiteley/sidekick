@@ -1813,6 +1813,8 @@ const table: Record<string, string> = {
     'Je n’aide pas à trouver où habite une personne privée, ni d’autres informations privées sur quelqu’un. Je n’ai fait aucune recherche.',
   '{name} is in your contacts, with no address saved.':
     '{name} est dans vos contacts, mais sans adresse enregistrée.',
+  'Your phone hides what some notifications say from me ({apps}). Open the app to read them.':
+    'Votre téléphone me cache le contenu de certaines notifications ({apps}). Ouvrez l’application pour les lire.',
   'every day': 'tous les jours',
   'Monday to Friday': 'du lundi au vendredi',
   'every month': 'tous les mois',

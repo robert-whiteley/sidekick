@@ -66,17 +66,40 @@ class NotificationFilterTest {
     assertFalse(NotificationFilter.systemNotice("com.android.providers.downloads", null))
   }
 
+  private val dl = "com.android.providers.downloads"
+
+  private fun ownDl(pkg: String = dl, tag: String? = null, title: String? = null) =
+    NotificationFilter.ownDownload(pkg, tag, title, own, { setOf(41L) }, { setOf("Sidekick: gemma.litertlm") })
+
   @Test
-  fun theSystemDownloadersNoticeOfOwnDownloadsIsNotRead() {
-    val own = setOf("Sidekick: gemma.litertlm")
-    val dl = "com.android.providers.downloads"
-    assertTrue(NotificationFilter.ownDownload(dl, "Sidekick: gemma.litertlm", own))
-    assertTrue(NotificationFilter.ownDownload(dl, " Sidekick: gemma.litertlm ", own))
-    // The kept titles are gone (the app's data cleared) and the notice is still in the shade.
-    assertTrue(NotificationFilter.ownDownload(dl, "Sidekick: gemma.litertlm", emptySet()))
-    // Someone else's download, or another app using the same words, is not Sidekick's.
-    assertFalse(NotificationFilter.ownDownload(dl, "holiday.pdf", own))
-    assertFalse(NotificationFilter.ownDownload("com.whatsapp", "Sidekick: gemma.litertlm", own))
+  fun aDownloadIsOwnByItsOwnerNeverByItsName() {
+    assertTrue(ownDl(tag = "1:$own", title = "anything"))
+    assertTrue(ownDl(tag = "2:$own"))
+    assertTrue(ownDl(tag = "3:41", title = "anything"))
+    // Another app's download, also one named as Sidekick names its own.
+    assertFalse(ownDl(tag = "1:com.example.browser", title = "Sidekick: gemma.litertlm"))
+    assertFalse(ownDl(tag = "3:42", title = "Sidekick: gemma.litertlm"))
+    assertFalse(ownDl(pkg = "com.whatsapp", tag = "1:$own"))
     assertFalse(ok(ownDownload = true))
+  }
+
+  @Test
+  fun aDownloaderWithOtherTagsIsReadByTheTitlesSidekickGave() {
+    assertTrue(ownDl(title = " Sidekick: gemma.litertlm "))
+    assertTrue(ownDl(tag = "odd", title = "Sidekick: other.bin"))
+    assertFalse(ownDl(title = "holiday.pdf"))
+    assertFalse(ownDl())
+  }
+
+  @Test
+  fun thePhoneAppsNoticesAreNoTexts() {
+    val dialer = "com.example.dialer"
+    assertFalse(NotificationFilter.message(dialer, dialer, true, "msg", false))
+    assertFalse(NotificationFilter.message("com.android.phone", null, false, "msg", false))
+    assertFalse(NotificationFilter.message("com.example.shop", dialer, false, "promo", false))
+    assertTrue(NotificationFilter.message("com.example.chat", dialer, true, null, false))
+    assertTrue(NotificationFilter.message("com.example.sms", dialer, false, "msg", false))
+    // One app for calls and texts: its texts stay.
+    assertTrue(NotificationFilter.message("com.android.mms", "com.android.mms", true, "msg", true))
   }
 }
