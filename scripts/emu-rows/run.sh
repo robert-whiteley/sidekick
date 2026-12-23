@@ -15,6 +15,7 @@ CLOCK_PKGS='com.google.android.deskclock com.android.deskclock'
 # The lines of the app's log that say what was decided and done.
 ROWS_LOG='\[(hw|latency|receipts|outbox|net|erase|export|decide|ask|card|care|gate|lookup|web|research|places|picture|calendar|task|agent|multi|routines|reminder|save-as|look|view|memory|long|recap|entry|call|source|packs)\]|SidekickCall|not said'
 
+TYPE_MAX=90
 rows_menu_fresh() { # a new chat by the app's own button: More > New chat
   tap '^More$' >/dev/null && wait_for '^New chat$' 20 && tap '^New chat$' >/dev/null || { note 'rows: no new chat from the menu'; return 1; }
   sleep 4
@@ -298,8 +299,8 @@ for block in re.split(r"\n\s+NotificationRecord\(", head)[1:]:
     title = re.search(r"android\.title=\w+ \((.*?)\)\s*$", block, re.M)
     print((pkg[1] if pkg else "?") + "|" + (title[1] if title else ""))'
       ;;
-    todos) # the follow-ups page
-      A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=followups'" >/dev/null 2>&1
+    todos) # Memory, the To-dos tab
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://memory?tab=todos'" >/dev/null 2>&1
       sleep 5
       ftexts
       home >/dev/null
@@ -373,7 +374,8 @@ PY
 # question is on screen; rows.py cuts what stood before it.
 rows_capture() {
   local out=$1
-  keyboard_down
+  # Putting the keyboard away is a press of Back, which would close the delete sheet.
+  has '^Type DELETE to confirm' || keyboard_down
   has '^Scroll to the latest message$' && { tap '^Scroll to the latest message$' >/dev/null; sleep 2; }
   ftexts 2>/dev/null >"$out"
   for _ in 1 2 3; do

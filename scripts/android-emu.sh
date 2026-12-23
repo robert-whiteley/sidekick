@@ -102,7 +102,8 @@ type_text() {
   # scripts/phone-input.sh does). That command throws a NullPointerException on anything outside
   # ASCII, so such text goes the way a shared text does: pushed as a UTF-8 file and handed to the
   # app by the share intent, which puts it in the chat box as it is (flow_pasted_table's path).
-  if printf '%s' "$1" | LC_ALL=C grep -q '[^ -~]'; then
+  # A long one can be sent before its last letters are typed: TYPE_MAX sends it the same way.
+  if printf '%s' "$1" | LC_ALL=C grep -q '[^ -~]' || [ ${#1} -gt "${TYPE_MAX:-100000}" ]; then
     printf '%s' "$1" >"$LOGS/typed.txt"
     A push "$LOGS/typed.txt" "$TEST/sk-typed.txt" >/dev/null || return 1
     A shell "am start -a android.intent.action.SEND -t text/plain -n $PKG/.MainActivity \
