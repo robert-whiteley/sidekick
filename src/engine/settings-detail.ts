@@ -417,14 +417,18 @@ export const SETTING_DETAIL: Record<string, string> = {
 
   // Your data
   export_data:
-    'Copies everything Sidekick holds (text, photos, video and audio) to a folder you choose, ' +
-    'as ordinary files. The copy is not encrypted, so it asks for approval and you should ' +
-    'keep it somewhere safe. Nothing is sent online.',
+    'Copies everything Sidekick holds (chats, memories, people, reminders, settings, routines, ' +
+    'messages waiting to send, named places, where the phone has been, photos, video and audio) ' +
+    'to a folder you choose, as ordinary files. Sign-ins, keys and voiceprints are not in it. ' +
+    'The copy is not encrypted, so it asks for approval and you should keep it somewhere safe. ' +
+    'Nothing is sent online.',
   backup:
     'Opens the Backup page (Settings, Privacy, Backup and restore). A backup is one file ' +
     'encrypted with a passphrase the user chooses: the chat, memories, people and their ' +
-    'voiceprints, facts, notes, reminders, routines, settings, photos and speech audio. Not ' +
-    'in it: the AI models (they download again), video, and sign-ins. The file is saved to a ' +
+    'voiceprints, facts, notes, reminders, routines, settings, photos, speech audio and the ' +
+    'messages waiting to send, which come back as drafts and are never sent by the restore. Not ' +
+    'in it: the AI models (they download again), video, sign-ins, and the location history and ' +
+    'named places, which stay on this phone. The file is saved to a ' +
     'folder the user picks and needs no account; nothing is sent online. Restore replaces ' +
     'what is on the phone with a backup file, from a folder or, on Android, from Google ' +
     'Drive, and needs the passphrase. A forgotten passphrase cannot be recovered. The ' +
@@ -433,7 +437,7 @@ export const SETTING_DETAIL: Record<string, string> = {
     'Uploads a backup to your own Google Drive now. Needs "Back up to Google Drive" on under ' +
     'Connections and a Google sign-in. With a backup passphrase set (Settings, Privacy, ' +
     'Backup and restore) it is the encrypted backup file, which Sidekick can restore on this ' +
-    'or a new phone; without one it is the same unencrypted zip as Export everything, which ' +
+    'or a new phone; without one it is an unencrypted zip of the memories and photos, which ' +
     'can only be opened on a computer. The file goes to Google, under your account; the last ' +
     'two backups are kept. Otherwise it backs up weekly on Wi-Fi while charging.',
   delete_last_hour:

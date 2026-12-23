@@ -1511,7 +1511,8 @@ const STATIC: SettingDef[] = [
     store: 'runtime',
     risk: 'critical',
     verb: 'export everything to a folder you choose',
-    consequence: 'A full unencrypted copy of your memories, photos and audio leaves the app.',
+    consequence:
+      'An unencrypted copy of everything but voiceprints, passwords, keys and sign-ins leaves the app, where you have been included.',
   },
   {
     id: 'backup',

@@ -183,6 +183,7 @@ import {
   relativePath,
   restoredPath,
   restoredSettings,
+  ROWS_PER_PART,
   staleBackups,
   TABLES,
 } from '@/backup/backup-logic';
@@ -195,7 +196,11 @@ const SCHEMA = (extra = '') => `
   CREATE TABLE moments (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, at INTEGER NOT NULL,
     text TEXT NOT NULL DEFAULT '', speaker_id INTEGER REFERENCES speakers(id) ON DELETE SET NULL,
     photo_path TEXT, audio_path TEXT, embedded INTEGER NOT NULL DEFAULT 0,
-    image_embedded INTEGER NOT NULL DEFAULT 0 ${extra});
+    image_embedded INTEGER NOT NULL DEFAULT 0, shown TEXT ${extra});
+  CREATE TABLE outbox (id TEXT PRIMARY KEY, draft TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL, last_error TEXT);
+  CREATE TABLE named_places (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+  CREATE TABLE location_track (id INTEGER PRIMARY KEY, at INTEGER NOT NULL);
   CREATE TABLE moments_vec (id INTEGER PRIMARY KEY, embedding BLOB);
   CREATE TABLE photos_vec (id INTEGER PRIMARY KEY, embedding BLOB);
   CREATE TABLE facts (id INTEGER PRIMARY KEY, text TEXT NOT NULL, status TEXT NOT NULL,
@@ -235,6 +240,19 @@ function phone(extraColumn = ''): typeof mockState {
 const use = (p: typeof mockState) => Object.assign(mockState, p);
 const all = (p: typeof mockState, sql: string) => p.db.prepare(sql).all();
 
+/** A message scheduled on the old phone, with its card in the chat. */
+const WAITING = {
+  id: 'd1',
+  kind: 'message',
+  title: 'Message to Wren',
+  fields: { name: 'Wren', to: '+15555550100', text: 'Running late', app: 'sms' },
+  integration: 'messages',
+  status: 'queued',
+  note: 'Sends at 18:00',
+  at: 1,
+  scheduledAt: 2_000,
+};
+
 function fillOld(p: typeof mockState) {
   fs.mkdirSync(`${p.root}/data/photos`, { recursive: true });
   fs.mkdirSync(`${p.root}/data/audio`, { recursive: true });
@@ -262,6 +280,10 @@ function fillOld(p: typeof mockState) {
       (1, 'reminder', 'Call the bank', 9000, 'approved', 1, NULL);
     INSERT INTO moment_people (moment_id, speaker_id) VALUES (11, 2);
     INSERT INTO photo_descriptions (moment_id, at) VALUES (11, 2500);
+    INSERT INTO outbox (id, draft, tries, created_at, last_error) VALUES
+      ('d1', '${JSON.stringify(WAITING)}', 2, 100, 'offline');
+    INSERT INTO named_places (id, name) VALUES (1, 'Old boathouse');
+    INSERT INTO location_track (id, at) VALUES (1, 7);
     INSERT INTO activity (id, at, tool, kind, status) VALUES (1, 5, 'alarm', 'alarm', 'done');
     INSERT INTO meta (key, value) VALUES ('conversationNotes.until', '2900'), ('embedder', 'old.bin');
   `);
@@ -290,7 +312,7 @@ describe('a backup restored on another phone', () => {
     use(old);
     const made = await makeBackup(' horse battery ');
     expect(made.name).toMatch(/^Sidekick backup \d{4}-\d\d-\d\d\.sidekick$/);
-    expect(made.rows).toBe(19);
+    expect(made.rows).toBe(20);
     expect(made.files).toBe(2);
     const bytes = fs.readFileSync(made.path);
     // Nothing readable in the file.
@@ -316,7 +338,7 @@ describe('a backup restored on another phone', () => {
     use(fresh);
     const steps: string[] = [];
     const r = await restoreBackup(copy, 'horse battery', (s) => steps.push(s));
-    expect(r).toMatchObject({ rows: 19, files: 2, platform: 'ios' });
+    expect(r).toMatchObject({ rows: 20, files: 2, platform: 'ios' });
     expect(steps[0]).toBe('opening');
     expect(steps).toContain('restoring');
 
@@ -387,6 +409,56 @@ describe('a backup restored on another phone', () => {
     // The backup had no "chat started at": the new phone's own is not kept.
     expect(fresh.kv.has('chat.start.v1')).toBe(false);
     expect(fs.existsSync(`${fresh.root}/backup-work/restore`)).toBe(false);
+  });
+
+  test('a message that was waiting to send comes back as a draft held for a new yes', async () => {
+    const old = phone();
+    fillOld(old);
+    const shown = JSON.stringify({ draft: WAITING, links: [] });
+    old.db.prepare('UPDATE moments SET shown = ? WHERE id = 10').run(shown);
+    old.db
+      .prepare('UPDATE moments SET shown = ? WHERE id = 12')
+      .run(JSON.stringify({ draft: { ...WAITING, id: 'd0', status: 'sent' } }));
+    old.db.exec("INSERT INTO outbox (id, draft, created_at) VALUES ('bad', 'not json', 1)");
+    use(old);
+    const made = await makeBackup('passphrase one');
+    const fresh = phone();
+    // Something waiting on the phone that is replaced goes with the rest of what it held.
+    fresh.db.exec("INSERT INTO outbox (id, draft, created_at) VALUES ('mine', '{}', 1)");
+    fs.copyFileSync(made.path, `${fresh.root}/in.sidekick`);
+    use(fresh);
+    await restoreBackup(`${fresh.root}/in.sidekick`, 'passphrase one');
+    const rows = all(fresh, 'SELECT * FROM outbox');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: 'd1', tries: 0, last_error: null });
+    const { note: _, ...rest } = WAITING;
+    const held = { ...rest, status: 'draft', held: true };
+    expect(JSON.parse(rows[0].draft as string)).toEqual(held);
+    // Its card in the chat no longer says it goes by itself; one that was sent stays as it ended.
+    const cards = all(fresh, 'SELECT shown FROM moments WHERE shown IS NOT NULL ORDER BY id').map(
+      (r) => JSON.parse(r.shown as string).draft,
+    );
+    expect(cards[0]).toEqual(held);
+    expect(cards[1].status).toBe('sent');
+    // Where the phone has been and the places named there are not in a backup (the page says so).
+    expect(all(fresh, 'SELECT * FROM named_places')).toEqual([]);
+    expect(all(fresh, 'SELECT * FROM location_track')).toEqual([]);
+  });
+
+  test('a table without a number of its own is backed up past its first page', async () => {
+    const old = phone();
+    old.db.exec("INSERT INTO speakers (id, centroid) VALUES (1, '[]')");
+    const n = 2 * ROWS_PER_PART + 7;
+    old.db.exec(`WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < ${n})
+      INSERT INTO moments (id, kind, at) SELECT i, 'photo', i FROM c;
+      INSERT INTO moment_people (moment_id, speaker_id) SELECT id, 1 FROM moments;`);
+    use(old);
+    const made = await makeBackup('passphrase one');
+    const fresh = phone();
+    fs.copyFileSync(made.path, `${fresh.root}/in.sidekick`);
+    use(fresh);
+    await restoreBackup(`${fresh.root}/in.sidekick`, 'passphrase one');
+    expect(all(fresh, 'SELECT count(*) AS n FROM moment_people')[0].n).toBe(n);
   });
 
   test('a backup from a newer app with a column this app lacks still restores', async () => {

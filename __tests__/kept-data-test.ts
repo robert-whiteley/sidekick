@@ -1,0 +1,391 @@
+/**
+ * Everything the app keeps is either in "Export everything" or on a short list with the reason it
+ * is not (src/memory/kept-data.ts), and "Delete everything" empties all of it. The lists are held
+ * against the code: every table, settings entry, keystore entry, Android preference and folder the
+ * code names must be on one of them, so a new store fails here until someone decides.
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+
+type Sqlite = {
+  DatabaseSync: new (p: string) => {
+    exec(sql: string): void;
+    prepare(sql: string): {
+      all(...p: unknown[]): Record<string, unknown>[];
+      run(...p: unknown[]): unknown;
+    };
+  };
+};
+const { DatabaseSync } = (
+  process as unknown as { getBuiltinModule(id: string): Sqlite }
+).getBuiltinModule('node:sqlite');
+const mockSqlite = new DatabaseSync(':memory:');
+const mockKv = new Map<string, string>();
+const mockDeleted: string[] = [];
+const mockZip: { json: string; photos: string[] }[] = [];
+let mockPassphrase: string | null = 'kept';
+
+jest.mock('../modules/sidekick-native', () => ({
+  __esModule: true,
+  default: new Proxy(
+    {
+      getDeviceInfo: () => ({ filesDir: '/app/files', externalFilesDir: '/ext' }),
+      kvGet: (k: string) => mockKv.get(k) ?? null,
+      kvSet: (k: string, v: string | null) => (v === null ? mockKv.delete(k) : mockKv.set(k, v)),
+      deleteFile: (p: string) => mockDeleted.push(p) > 0,
+      exportZip: async (json: string, photos: string[], dest: string) => {
+        mockZip.push({ json, photos });
+        return dest;
+      },
+      journalDrain: () => '[]',
+      wipeAllData: () => false,
+    } as Record<string, unknown>,
+    { get: (o, k: string) => o[k] ?? (() => Promise.resolve(null)) },
+  ),
+}));
+jest.mock('@/memory/db', () => {
+  const real = jest.requireActual<typeof import('@/memory/db')>('@/memory/db');
+  const run = async (sql: string, params: unknown[] = []) => {
+    const st = mockSqlite.prepare(sql);
+    if (/^\s*(SELECT|PRAGMA|WITH)/i.test(sql)) return { rows: st.all(...params) };
+    st.run(...params);
+    return { rows: [] };
+  };
+  return {
+    SCHEMA: real.SCHEMA,
+    MIGRATIONS: real.MIGRATIONS,
+    vecTableSql: real.vecTableSql,
+    closeDb: () => {},
+    getDb: async () => ({ execute: run }),
+  };
+});
+jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
+jest.mock('expo-secure-store', () => ({}));
+jest.mock('expo-crypto', () => ({}));
+jest.mock('@/memory/reclaim', () => ({ reclaimSpace: async () => {}, scheduleReclaim: () => {} }));
+jest.mock('@/engine/assistant', () => ({ forgetConversation: () => {} }));
+jest.mock('@/engine/activity', () => ({ record: () => {} }));
+jest.mock('@/integrations/home-assistant', () => ({ forgetHomeAssistant: async () => {} }));
+jest.mock('@/integrations/mail', () => ({ forgetMail: async () => {} }));
+jest.mock('@/integrations/native', () => ({
+  notificationApps: () => [
+    { pkg: 'a', app: 'Bank', blocked: true },
+    { pkg: 'b', app: 'Mail', blocked: false },
+  ],
+}));
+jest.mock('@/backup/backup', () => ({
+  setPassphrase: async (p: string | null) => {
+    mockPassphrase = p;
+  },
+}));
+
+// eslint-disable-next-line import/first
+import { BackHandler, Platform } from 'react-native';
+// eslint-disable-next-line import/first
+import { KV_BACKED_UP, TABLES, TABLES_THIS_PHONE } from '@/backup/backup-logic';
+// eslint-disable-next-line import/first
+import { deleteAllData } from '@/engine/data-export';
+// eslint-disable-next-line import/first
+import { MIGRATIONS, SCHEMA } from '@/memory/db';
+// eslint-disable-next-line import/first
+import { exportedPath, settingsToExport } from '@/memory/export-json';
+// eslint-disable-next-line import/first
+import {
+  addressWithoutSecrets,
+  EXPORTED_FOLDERS,
+  EXPORTED_KV,
+  EXPORTED_TABLES,
+  FOLDERS_NOT_EXPORTED,
+  KV_NOT_EXPORTED,
+  KV_PREFIXES_NOT_EXPORTED,
+  NATIVE_PREFS_EXPORTED,
+  NATIVE_PREFS_NOT_EXPORTED,
+  SECRETS,
+  TABLES_NOT_EXPORTED,
+} from '@/memory/kept-data';
+// eslint-disable-next-line import/first
+import { exportEverything } from '@/memory/store';
+
+const ROOT = path.join(__dirname, '..');
+const NATIVE = path.join(ROOT, 'modules/sidekick-native/android/src/main/java');
+
+function sources(dir: string, ext: RegExp): { file: string; text: string }[] {
+  return fs.readdirSync(dir).flatMap((f) => {
+    const p = path.join(dir, f);
+    if (fs.statSync(p).isDirectory()) return sources(p, ext);
+    return ext.test(f) ? [{ file: path.relative(ROOT, p), text: fs.readFileSync(p, 'utf8') }] : [];
+  });
+}
+// The benches write test files only when one is run on a development phone.
+const TS = sources(path.join(ROOT, 'src'), /\.tsx?$/).filter((s) => !/bench\.tsx?$/.test(s.file));
+const KT = sources(NATIVE, /\.kt$/);
+
+/** The names in [found] that neither list has, with where each was seen. */
+const unlisted = (found: Map<string, string>, ...lists: Record<string, unknown>[]) =>
+  [...found].filter(([k]) => !lists.some((l) => k in l)).map(([k, file]) => `${k} (${file})`);
+
+const all = (sql: string) => mockSqlite.prepare(sql).all();
+const count = (t: string) => all(`SELECT count(*) AS n FROM ${t}`)[0].n;
+const VEC = ['moments_vec', 'photos_vec', 'gallery_vec'];
+/** Tables that hold rows of their own (the search tables are made from them). */
+const PLAIN = [...Object.keys(EXPORTED_TABLES), 'contacts', 'gallery', 'google_task_links'];
+
+beforeAll(() => {
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  mockSqlite.exec('PRAGMA foreign_keys = ON');
+  for (const sql of SCHEMA) if (!/USING vec0/.test(sql)) mockSqlite.exec(sql);
+  for (const m of MIGRATIONS) mockSqlite.exec(m.ddl);
+  for (const t of VEC) mockSqlite.exec(`CREATE TABLE ${t} (id INTEGER PRIMARY KEY, embedding)`);
+});
+afterAll(() => jest.restoreAllMocks());
+
+function fill() {
+  mockSqlite.exec(`
+    INSERT INTO speakers (id, name, centroid, notes) VALUES (1, 'Wren', '[0.25,0.75]', 'Keeps bees');
+    INSERT INTO moments (id, kind, at, text, speaker_id, photo_path, audio_path, lat, lon, place, source_key) VALUES
+      (1, 'photo', 10, 'Seen: a blue kayak', 1, '/app/files/data/photos/1.jpg', NULL, 1.5, 2.5, 'Quay', NULL),
+      (2, 'answer', 11, 'Q: what is it', NULL, '/app/files/data/photos/1.jpg', NULL, NULL, NULL, NULL, NULL),
+      (3, 'speech', 12, 'Mind the step', 1, NULL, '/app/files/data/audio/2026-01-01-10/3.opus', NULL, NULL, NULL, NULL),
+      (4, 'screen', 13, 'Screen words', NULL, NULL, NULL, NULL, NULL, NULL, NULL),
+      (5, 'file', 14, 'A talk', NULL, NULL, NULL, NULL, NULL, NULL, 'video:abc');
+    INSERT INTO moment_people (moment_id, speaker_id) VALUES (1, 1);
+    INSERT INTO photo_descriptions (moment_id, at) VALUES (1, 20);
+    INSERT INTO video_sources (id, kind, url, ingested_at) VALUES (1, 'link', 'u', 1);
+    INSERT INTO scenes (id, start_at, end_at) VALUES (1, 1, 2);
+    INSERT INTO frame_meta (moment_id, thumb_path) VALUES (1, '/app/files/camera/thumbs/h/1.jpg');
+    INSERT INTO video_segments (moment_id, source_id, t_start_ms, t_end_ms) VALUES (5, 1, 0, 9);
+    INSERT INTO facts (id, text, status, at) VALUES (1, 'Likes plums', 'saved', 1);
+    INSERT INTO followups (id, kind, title, status, created_at, repeat) VALUES (1, 'reminder', 'Oil the gate', 'approved', 1, '{"every":"week"}');
+    INSERT INTO activity (id, at, tool, kind, status) VALUES (1, 1, 'alarm', 'alarm', 'done');
+    INSERT INTO named_places (id, name, lat, lon, radius_m, created_at) VALUES (1, 'Boathouse', 3.5, 4.5, 50, 1);
+    INSERT INTO location_track (id, at, lat, lon) VALUES (1, 30, 5.5, 6.5);
+    INSERT INTO outbox (id, draft, created_at) VALUES ('d1', '{"id":"d1","kind":"message","fields":{"text":"Running late"}}', 1);
+    INSERT INTO contacts (id, name) VALUES ('c', 'Someone');
+    INSERT INTO gallery (id, key, origin, at) VALUES (1, 'k', 'o', 1);
+    INSERT INTO google_task_links (local_id, remote_id, local_hash, remote_updated) VALUES (1, 'r', 'h', 'u');
+    INSERT INTO meta (key, value) VALUES ('conversationNotes.live', '{"title":"x"}'), ('embedder', 'e'), ('sync.notes', '5');
+  `);
+  for (const t of VEC) mockSqlite.exec(`INSERT INTO ${t} (id) VALUES (1)`);
+  for (const k of [...Object.keys(EXPORTED_KV), ...Object.keys(KV_NOT_EXPORTED)])
+    mockKv.set(k, JSON.stringify({ of: k }));
+  mockKv.set('video-saved.abc', '1');
+  mockKv.set(
+    'settings.v1',
+    JSON.stringify({
+      wakePhrase: 'hello boat',
+      searxngUrl: 'https://me:pw@search.example/q?key=abc',
+      newsFeeds: ['https://news.example/feed.xml?token=abc'],
+    }),
+  );
+}
+
+describe('the lists name everything the code keeps', () => {
+  test('every table', () => {
+    const found = new Map<string, string>();
+    for (const { file, text } of TS) {
+      for (const m of text.matchAll(/CREATE (?:VIRTUAL )?TABLE (?:IF NOT EXISTS )?([a-z_0-9]+)/g))
+        found.set(m[1], file);
+      for (const m of text.matchAll(/vecTableSql\(\s*'([a-z_0-9]+)'/g)) found.set(m[1], file);
+    }
+    expect(found.size).toBeGreaterThan(20);
+    expect(unlisted(found, EXPORTED_TABLES, TABLES_NOT_EXPORTED)).toEqual([]);
+    // The database makes them all, so an export never asks for one that is not there.
+    for (const t of Object.keys(EXPORTED_TABLES))
+      expect(SCHEMA.some((s) => s.includes(`TABLE IF NOT EXISTS ${t} (`))).toBe(true);
+  });
+
+  test('every column left out of the export is one the table has', () => {
+    for (const [t, { omit = {}, drive = [] }] of Object.entries(EXPORTED_TABLES)) {
+      const cols = all(`PRAGMA table_info(${t})`).map((r) => r.name);
+      expect(cols).toEqual(expect.arrayContaining([...Object.keys(omit), ...drive]));
+    }
+  });
+
+  test('every entry of the settings store and the keystore', () => {
+    const found = new Map<string, string>();
+    const unread: string[] = [];
+    for (const { file, text } of TS) {
+      // Constants that name an entry, and lists of them.
+      for (const m of text.matchAll(
+        /const\s+[A-Z_0-9]*(?:KEY|KV)[A-Z_0-9]*\s*=\s*(\[[^\]]*\]|'[^']*'|`[^`$]*`)/g,
+      ))
+        for (const k of m[1].matchAll(/['`]([A-Za-z-]+(?:\.[A-Za-z0-9.-]+)?)['`]/g))
+          // One word is an entry only when this file hands it to the store ("recentView").
+          if (k[1].includes('.') || /kv[GS]et\(\s*KEY\b/.test(text)) found.set(k[1], file);
+      for (const m of text.matchAll(/kv[GS]et\(\s*'([^']+)'/g)) found.set(m[1], file);
+      // An entry whose name is made up as it goes must start with a listed prefix.
+      for (const m of text.matchAll(/=> `([a-z-]+\.)[a-z]*\$\{/g))
+        if (/kvSet\(/.test(text)) found.set(m[1], file);
+      // Nothing is saved under a name this test can't read: a constant, a function or a parameter.
+      for (const m of text.matchAll(/kvSet\(\s*([^,'\s]+)\s*,/g))
+        if (
+          !/^(?:[A-Z_0-9]*(?:KEY|KV)[A-Z_0-9]*|[a-zA-Z]*Key\([a-z.A-Z]*\)|k|key|kind)$/.test(m[1])
+        )
+          unread.push(`${file}: ${m[1]}`);
+    }
+    expect(unread).toEqual([]);
+    expect(found.size).toBeGreaterThan(50);
+    expect(
+      unlisted(found, EXPORTED_KV, KV_NOT_EXPORTED, KV_PREFIXES_NOT_EXPORTED, SECRETS, {
+        // Rows of the `meta` table.
+        'conversationNotes.until': 1,
+        'conversationNotes.live': 1,
+      }),
+    ).toEqual([]);
+  });
+
+  test('every Android preference', () => {
+    const found = new Map<string, string>();
+    for (const { file, text } of KT) {
+      if (!/getSharedPreferences/.test(text)) continue;
+      const named = new Map(
+        [...text.matchAll(/const val ([A-Z_]+) *= *"([^"]+)"/g)].map((m) => [m[1], m[2]]),
+      );
+      for (const m of text.matchAll(
+        /\.?put(?:String|Boolean|Int|Long|Float|StringSet)\(\s*("([^"]+)"|[A-Z_]+)/g,
+      )) {
+        const key = m[2] ?? named.get(m[1]);
+        if (key && (m[2]?.includes('.') || named.has(m[1]) || /pref|edit\(\)/i.test(text)))
+          found.set(key, file);
+      }
+    }
+    expect(found.size).toBeGreaterThan(15);
+    expect(unlisted(found, NATIVE_PREFS_EXPORTED, NATIVE_PREFS_NOT_EXPORTED)).toEqual([]);
+  });
+
+  test('every folder', () => {
+    const found = new Map<string, string>();
+    const add = (dir: string, file: string) => {
+      if (!/^\.|\$/.test(dir)) found.set(dir.replace(/\/.*\$.*$/, ''), file);
+    };
+    for (const { file, text } of TS) {
+      for (const m of text.matchAll(/dataDir\(\)\}\/([a-z-]+)/g)) add(`data/${m[1]}`, file);
+      for (const m of text.matchAll(/filesDir(?:\(\))?\}\/([a-z-]+(?:\/[a-z-]+)?)[`/]/g))
+        add(m[1], file);
+      for (const m of text.matchAll(/Paths\.document, '([^']+)'/g)) add(m[1], file);
+      for (const m of text.matchAll(/\$\{files\}\/([a-z/]+)/g)) add(m[1], file);
+    }
+    for (const { file, text } of KT) {
+      for (const m of text.matchAll(/filesDir, *"([^"]+)"/g)) add(m[1], file);
+      for (const m of text.matchAll(/File\(root\(ctx\), *"([^"]+)"/g)) add(`camera/${m[1]}`, file);
+    }
+    expect(found.size).toBeGreaterThan(12);
+    expect(
+      unlisted(
+        found,
+        Object.fromEntries(Object.values(EXPORTED_FOLDERS).map((d) => [d, 1])),
+        FOLDERS_NOT_EXPORTED,
+      ),
+    ).toEqual([]);
+  });
+
+  test('nothing is on both lists, and every exception has its reason', () => {
+    for (const [a, b] of [
+      [EXPORTED_TABLES, TABLES_NOT_EXPORTED],
+      [EXPORTED_KV, KV_NOT_EXPORTED],
+    ])
+      expect(Object.keys(a).filter((k) => k in b)).toEqual([]);
+    for (const l of [
+      TABLES_NOT_EXPORTED,
+      KV_NOT_EXPORTED,
+      KV_PREFIXES_NOT_EXPORTED,
+      SECRETS,
+      NATIVE_PREFS_NOT_EXPORTED,
+      FOLDERS_NOT_EXPORTED,
+    ])
+      for (const why of Object.values(l)) expect(why.length).toBeGreaterThan(15);
+  });
+
+  test('a backup holds what an export holds, or says why not', () => {
+    expect(
+      Object.keys(EXPORTED_TABLES).filter(
+        (t) => !(TABLES as readonly string[]).includes(t) && !(t in TABLES_THIS_PHONE),
+      ),
+    ).toEqual([]);
+    for (const k of KV_BACKED_UP) expect(k in EXPORTED_KV).toBe(true);
+  });
+});
+
+describe('what the export holds', () => {
+  const read = async (opts?: { forDrive?: boolean }) => {
+    await exportEverything(opts);
+    const { json, photos } = mockZip.pop()!;
+    return { json, photos, data: JSON.parse(json) as Record<string, any> };
+  };
+  beforeEach(() => {
+    for (const t of [...PLAIN].reverse()) mockSqlite.exec(`DELETE FROM ${t}`);
+    for (const t of [...VEC, 'meta']) mockSqlite.exec(`DELETE FROM ${t}`);
+    mockKv.clear();
+    fill();
+  });
+
+  test('all of it, with files where the export puts them', async () => {
+    const { data, photos, json } = await read();
+    for (const { as } of Object.values(EXPORTED_TABLES)) expect(data[as].length).toBeGreaterThan(0);
+    for (const as of Object.values(EXPORTED_KV)) expect(data[as]).toBeDefined();
+    expect(data.namedPlaces[0]).toMatchObject({ name: 'Boathouse', lat: 3.5 });
+    expect(data.locationTrack[0]).toMatchObject({ at: 30, lat: 5.5, lon: 6.5 });
+    expect(data.waitingToSend[0].draft.fields.text).toBe('Running late');
+    expect(data.moments[0]).toMatchObject({
+      text: 'Seen: a blue kayak',
+      place: 'Quay',
+      photo_path: 'photos/1.jpg',
+    });
+    expect(data.moments[2].audio_path).toBe('audio/2026-01-01-10/3.opus');
+    expect(data.frames[0].thumb_path).toBe('thumbs/h/1.jpg');
+    expect(data.followups[0].repeat).toBe('{"every":"week"}');
+    expect(data.settings).toMatchObject({ wakePhrase: 'hello boat' });
+    expect(data.notificationAppsNotRead).toEqual(['Bank']);
+    // A photo in memory twice is in the zip once (a second entry of one name fails the zip).
+    expect(photos).toEqual(['/app/files/data/photos/1.jpg']);
+    // Never: screen text (off), voice patterns, passwords in an address, where the app's files are.
+    for (const no of ['Screen words', '0.75', 'pw@', 'token=', 'key=', '/app/files'])
+      expect(json).not.toContain(no);
+  });
+
+  test('the plain zip for Google Drive holds no positions, places, settings or waiting messages', async () => {
+    const { data, json } = await read({ forDrive: true });
+    expect(data.moments).toHaveLength(4);
+    expect(Object.keys(data.moments[0])).toEqual([
+      'id',
+      'kind',
+      'at',
+      'text',
+      'speaker_id',
+      'photo_path',
+    ]);
+    for (const k of ['namedPlaces', 'locationTrack', 'waitingToSend', 'settings', 'routines'])
+      expect(data[k]).toBeUndefined();
+    for (const no of ['Boathouse', 'Running late', 'hello boat', 'Bank'])
+      expect(json).not.toContain(no);
+  });
+
+  test('"Delete everything" leaves nothing of it', async () => {
+    // The way that does not lean on the system's own wipe (it reports it could not).
+    const os = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
+    const exit = jest.spyOn(BackHandler, 'exitApp').mockImplementation(() => {});
+    mockSqlite.exec('CREATE TABLE IF NOT EXISTS frames_vec2 (id INTEGER PRIMARY KEY, embedding)');
+    await deleteAllData();
+    Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+    for (const t of [...PLAIN, ...VEC]) expect(`${t}: ${count(t)}`).toBe(`${t}: 0`);
+    expect(all("SELECT rowid FROM moments_fts WHERE moments_fts MATCH 'kayak'")).toEqual([]);
+    expect(all('SELECT key FROM meta')).toEqual([{ key: 'embedder' }]);
+    expect([...mockKv.keys()]).toEqual([]);
+    expect(mockPassphrase).toBeNull();
+    // Every folder is gone, or is inside one that is.
+    const gone = mockDeleted.map((p) => p.replace('/app/files/', '').replace('/ext/', ''));
+    const kept = [...Object.values(EXPORTED_FOLDERS), ...Object.keys(FOLDERS_NOT_EXPORTED)];
+    expect(kept.filter((d) => !gone.some((g) => d === g || d.startsWith(`${g}/`)))).toEqual([]);
+    expect(exit).toHaveBeenCalled();
+  });
+
+  test('addresses the person typed lose a password or key; paths stay readable', () => {
+    expect(addressWithoutSecrets('https://a:b@x.example/feed?t=1#z')).toBe(
+      'https://x.example/feed',
+    );
+    expect(addressWithoutSecrets('')).toBe('');
+    expect(settingsToExport({ offTheRecord: true, fps: 2 })).toEqual({ fps: 2 });
+    expect(exportedPath('/app/files/data/pictures/9.png', '/app/files/')).toBe('photos/9.png');
+  });
+});

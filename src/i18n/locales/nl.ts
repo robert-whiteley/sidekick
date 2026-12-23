@@ -15,8 +15,12 @@ const table: Record<string, string> = {
     '3. Bewaar daar het ontvangen bestand in Bestanden, gebruik hieronder ‘Herstellen uit een bestand’ en typ je wachtwoordzin. Het werkt tussen Android en iPhone.',
   '3. There, share the received file to Sidekick, or use “Restore from a file” below, and type your passphrase. It works between Android and iPhone.':
     '3. Deel daar het ontvangen bestand met Sidekick, of gebruik hieronder ‘Herstellen uit een bestand’, en typ je wachtwoordzin. Het werkt tussen Android en iPhone.',
-  'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. It needs no account.':
-    'Een back-up is één versleuteld bestand met je chat, herinneringen, personen en hun stemmen, feiten, notities, reminders, routines, instellingen, foto’s en audio. Er is geen account nodig.',
+  'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. Messages waiting to send are in it too: after a restore each one is a draft, sent only if you tap Send. It needs no account.':
+    'Een back-up is één versleuteld bestand met je chat, herinneringen, personen en hun stemmen, feiten, notities, reminders, routines, instellingen, foto’s en audio. Berichten die nog verstuurd moeten worden zitten er ook in: na het herstellen is elk bericht een concept, dat alleen wordt verstuurd als je op Versturen tikt. Er is geen account nodig.',
+  'The export is not encrypted. Voiceprints, passwords, keys and sign-ins are not in it.':
+    'De export is niet versleuteld. Stemafdrukken, wachtwoorden, sleutels en aanmeldingen zitten er niet in.',
+  'This was waiting to send when your backup was made. It has not been sent.':
+    'Dit bericht moest nog verstuurd worden toen je back-up werd gemaakt. Het is niet verstuurd.',
   'A passphrase is set. It is kept in this phone’s secure keystore so backups can be made without typing it; a restore always asks for it.':
     'Er is een wachtwoordzin ingesteld. Die staat in de beveiligde sleutelopslag van deze telefoon, zodat back-ups kunnen zonder hem te typen; bij herstellen wordt er altijd om gevraagd.',
   'AI model': 'AI-model',
@@ -172,8 +176,8 @@ const table: Record<string, string> = {
   'Next version': 'Volgende versie',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Nog geen versleutelde back-ups in Google Drive. Back-ups van voordat er een wachtwoordzin was, kunnen niet in de app worden hersteld.',
-  'Not in it: the AI models (they download again), video, sign-ins and the folders you picked for Phone search (pick them again after a restore).':
-    'Zit er niet in: de AI-modellen (die worden opnieuw gedownload), video, aanmeldingen en de mappen die je koos voor Zoeken op de telefoon (kies ze opnieuw na het herstellen).',
+  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    'Zit er niet in: de AI-modellen (die worden opnieuw gedownload), video, aanmeldingen, de locatiegeschiedenis en de plaatsen die je een naam gaf (een herinnering vermeldt nog wel waar die is gemaakt), en de mappen die je koos voor Zoeken op de telefoon (kies ze opnieuw na het herstellen).',
   'Not now': 'Niet nu',
   'Not on iPhone yet.': 'Nog niet op iPhone.',
   Note: 'Notitie',

@@ -90,6 +90,11 @@ export type Draft<K extends DraftKind = DraftKind> = {
     sendAt?: number;
     /** Scheduled send ("text Sam at 6pm …"): kept in the outbox and sent at this time. */
     scheduledAt?: number;
+    /**
+     * It was waiting to send when a backup was made and came back with it: a draft that only the
+     * person's own tap on its card sends, never a timer, the network or "send it".
+     */
+    held?: boolean;
   };
 }[K];
 

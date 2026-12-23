@@ -20,6 +20,7 @@
  * so the chat can be asked about it and must show that recording's play button. Bench data:
  * `run=recall-clear` removes it and its recording.
  */
+import { deleteAllData } from './data-export';
 import SidekickNative from '../../modules/sidekick-native';
 import { answer } from './assistant';
 import { downloadFile, isDownloaded, modelPath } from './downloads';
@@ -288,6 +289,17 @@ export async function runFlowsBench(log: Log, photo: string | null, only?: strin
     } catch (e) {
       line(log, name, { ok: false, details: errorLabel(e) });
     }
+  }
+  // "Delete everything" as Settings runs it (scripts/ios-sim.sh wipe looks at what is left after).
+  if (only?.split(',').includes('wipe')) {
+    const db = await getDb();
+    await db.execute("INSERT INTO moments (kind, at, text) VALUES ('note', ?, 'a made-up note')", [
+      Date.now(),
+    ]);
+    const n = (await db.execute('SELECT count(*) AS n FROM moments')).rows[0]?.n;
+    line(log, 'wipe', { ok: true, moments: n });
+    await deleteAllData();
+    return;
   }
   if (want('db')) {
     try {

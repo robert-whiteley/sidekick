@@ -15,8 +15,12 @@ const table: Record<string, string> = {
     '3. Tam zapisz otrzymany plik w aplikacji Pliki, użyj poniżej „Przywróć z pliku” i wpisz hasło. Działa między Androidem a iPhone’em.',
   '3. There, share the received file to Sidekick, or use “Restore from a file” below, and type your passphrase. It works between Android and iPhone.':
     '3. Tam udostępnij otrzymany plik aplikacji Sidekick albo użyj poniżej „Przywróć z pliku” i wpisz hasło. Działa między Androidem a iPhone’em.',
-  'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. It needs no account.':
-    'Kopia zapasowa to jeden zaszyfrowany plik z czatem, wspomnieniami, osobami i ich głosami, faktami, notatkami, przypomnieniami, rutynami, ustawieniami, zdjęciami i dźwiękiem. Nie wymaga konta.',
+  'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. Messages waiting to send are in it too: after a restore each one is a draft, sent only if you tap Send. It needs no account.':
+    'Kopia zapasowa to jeden zaszyfrowany plik z czatem, wspomnieniami, osobami i ich głosami, faktami, notatkami, przypomnieniami, rutynami, ustawieniami, zdjęciami i dźwiękiem. Są w niej też wiadomości czekające na wysłanie: po przywróceniu każda jest wersją roboczą i zostanie wysłana tylko, gdy stukniesz Wyślij. Nie wymaga konta.',
+  'The export is not encrypted. Voiceprints, passwords, keys and sign-ins are not in it.':
+    'Eksport nie jest zaszyfrowany. Nie zawiera wzorców głosu, haseł, kluczy ani logowań.',
+  'This was waiting to send when your backup was made. It has not been sent.':
+    'Ta wiadomość czekała na wysłanie, gdy powstała kopia zapasowa. Nie została wysłana.',
   'A passphrase is set. It is kept in this phone’s secure keystore so backups can be made without typing it; a restore always asks for it.':
     'Hasło jest ustawione. Jest trzymane w bezpiecznym magazynie kluczy tego telefonu, żeby kopie można było robić bez wpisywania; przy przywracaniu zawsze trzeba je podać.',
   'AI model': 'Model AI',
@@ -171,8 +175,8 @@ const table: Record<string, string> = {
   'Next version': 'Następna wersja',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Na Dysku Google nie ma jeszcze zaszyfrowanych kopii. Kopii zrobionych przed ustawieniem hasła nie da się przywrócić w aplikacji.',
-  'Not in it: the AI models (they download again), video, sign-ins and the folders you picked for Phone search (pick them again after a restore).':
-    'Nie zawiera: modeli AI (pobiorą się ponownie), wideo, logowań ani folderów wybranych do wyszukiwania w telefonie (wybierz je ponownie po przywróceniu).',
+  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    'Nie zawiera: modeli AI (pobiorą się ponownie), wideo, logowań, historii lokalizacji ani nazwanych przez Ciebie miejsc (wspomnienie nadal mówi, gdzie powstało), ani folderów wybranych do wyszukiwania w telefonie (wybierz je ponownie po przywróceniu).',
   'Not now': 'Nie teraz',
   'Not on iPhone yet.': 'Jeszcze nie na iPhonie.',
   Note: 'Notatka',

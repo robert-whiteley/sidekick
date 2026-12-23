@@ -34,6 +34,9 @@ export function DataSection({ onChanged }: { onChanged: () => void }) {
     <Section title="Your data">
       <Button title={st('backup').label} onPress={() => router.push('/settings/backup')} />
       <Button title={st('export_data').label} onPress={() => void exportAll()} />
+      <AppText variant="bodySmall" tone="muted">
+        {t('The export is not encrypted. Voiceprints, passwords, keys and sign-ins are not in it.')}
+      </AppText>
       <Button
         danger
         title={st('delete_last_hour').label}

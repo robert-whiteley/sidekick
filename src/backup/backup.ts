@@ -31,6 +31,7 @@ import {
   readManifest,
   relativePath,
   restoredPath,
+  restoredRow,
   restoredSettings,
   rowForBackup,
   ROWS_PER_PART,
@@ -129,22 +130,18 @@ function screenInBackup(): boolean {
   }
 }
 
-async function pageOf(table: Table, after: number, offset: number) {
+/** The column that carries the place in the table, when that is not one of its own (rowid). */
+const PAGE = 'page_rowid';
+
+async function pageOf(table: Table, after: number) {
   const db = await getDb();
   const by = PAGE_BY[table];
-  return by
-    ? (
-        await db.execute(
-          `SELECT * FROM ${table} WHERE ${by} > ?${backupRowFilter(table, screenInBackup())} ORDER BY ${by} LIMIT ?`,
-          [after, ROWS_PER_PART],
-        )
-      ).rows
-    : (
-        await db.execute(`SELECT * FROM ${table} ORDER BY rowid LIMIT ? OFFSET ?`, [
-          ROWS_PER_PART,
-          offset,
-        ])
-      ).rows;
+  return (
+    await db.execute(
+      `SELECT ${by === 'rowid' ? `rowid AS ${PAGE}, ` : ''}* FROM ${table} WHERE ${by} > ?${backupRowFilter(table, screenInBackup())} ORDER BY ${by} LIMIT ?`,
+      [after, ROWS_PER_PART],
+    )
+  ).rows as Record<string, unknown>[];
 }
 
 export type MadeBackup = { path: string; name: string; bytes: number; files: number; rows: number };
@@ -192,18 +189,16 @@ export async function makeBackup(
     let textBytes = 0;
     for (const table of TABLES) {
       let after = -1;
-      let offset = 0;
       let part = 0;
       let count = 0;
       for (;;) {
-        const page = await pageOf(table, after, offset);
+        const page = await pageOf(table, after);
         if (!page.length) break;
         const by = PAGE_BY[table];
-        if (by) after = Number(page[page.length - 1][by]);
-        offset += page.length;
+        after = Number(page[page.length - 1][by === 'rowid' ? PAGE : by]);
         count += page.length;
         const text = JSON.stringify(
-          page.map((r) => rowForBackup(table, r as Record<string, unknown>, keep)),
+          page.map(({ [PAGE]: _, ...r }) => rowForBackup(table, r, keep)),
         );
         textBytes += text.length;
         add(`db/${table}.${part++}.json`, text);
@@ -349,7 +344,7 @@ export async function restoreBackup(
           const page = readJson(`${work}/db/${table}.${part}.json`);
           if (!Array.isArray(page)) throw new BackupError('damaged');
           for (const row of page) {
-            const ins = insertFor(table, row, columns, target);
+            const ins = insertFor(table, restoredRow(table, row), columns, target);
             if (!ins) continue;
             await tx.execute(ins.sql, ins.params);
             rows++;

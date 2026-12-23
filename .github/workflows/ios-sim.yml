@@ -19,6 +19,15 @@ on:
         description: Older commit installed first for the upgrade check (empty skips it)
         type: string
         default: dcc6ec6
+      check:
+        description: flows (first run and upgrade), or wipe ("Delete everything" leaves nothing)
+        type: choice
+        options: [flows, wipe]
+        default: flows
+      wipe_before:
+        description: wipe only - a commit whose "Delete everything" is run first, to compare
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -31,7 +40,8 @@ jobs:
     env:
       LOGS: ${{ github.workspace }}/logs
       MODELS: ${{ github.workspace }}/../sim-models
-      UPGRADE_FROM: ${{ github.event_name == 'push' && 'dcc6ec6' || inputs.upgrade_from }}
+      CHECK: ${{ inputs.check || 'flows' }}
+      UPGRADE_FROM: ${{ inputs.check != 'wipe' && (github.event_name == 'push' && 'dcc6ec6' || inputs.upgrade_from) || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,10 +101,23 @@ jobs:
           path: ${{ runner.temp }}/old/ios/build/Build/Products/Debug-iphonesimulator/Sidekick.app
           key: ios-sim-old-app-${{ env.UPGRADE_FROM }}
       - name: Models
+        if: env.CHECK == 'flows'
         run: scripts/ios-sim.sh models "$MODELS"
       - name: Boot a simulator
         run: scripts/ios-sim.sh boot
+      - name: Delete everything
+        if: env.CHECK == 'wipe'
+        env:
+          BEFORE: ${{ inputs.wipe_before }}
+        run: |
+          if [ -n "$BEFORE" ]; then
+            git show "$BEFORE:src/engine/data-export.ts" >src/engine/data-export.ts
+            scripts/ios-sim.sh wipe . before || true
+            git checkout src/engine/data-export.ts
+          fi
+          scripts/ios-sim.sh wipe . after
       - name: Fresh install, first run, flows
+        if: env.CHECK == 'flows'
         run: |
           scripts/ios-sim.sh reset
           scripts/ios-sim.sh launch . fresh "$MODELS" 'run=flows' 2400
@@ -105,7 +128,7 @@ jobs:
           scripts/ios-sim.sh launch "$RUNNER_TEMP/old" old "$MODELS" '' 120
           scripts/ios-sim.sh launch . upgraded "$MODELS" 'run=flows&only=db' 300
       - name: Results
-        if: always()
+        if: always() && env.CHECK == 'flows'
         run: |
           cat "$LOGS"/*-summary.log 2>/dev/null || true
           # The older build's own errors are what the upgrade check starts from (build 4 made an

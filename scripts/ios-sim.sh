@@ -11,6 +11,9 @@
 #       install that build over what is there (data kept, like an App Store update), start its
 #       Metro, launch, optionally run the speed test with <query> (a launch argument), wait for "[bench] ... done" or
 #       <wait s>, then save logs/<tag>-*.log and a screenshot.
+#   scripts/ios-sim.sh wipe <repo dir> <tag>
+#       "Delete everything" on a phone with a marked file in each folder the app keeps things in:
+#       lists the marked files left ("left: ..."), and fails when there is one.
 set -euo pipefail
 
 BUNDLE=app.ondevice.sidekick
@@ -90,6 +93,7 @@ case "${1:-}" in
     mkdir -p "$root/models"
     # The models as a finished download would leave them (hard links: no second copy on disk).
     for f in "$models"/*.litertlm; do
+      [ -e "$f" ] || continue
       ln -f "$f" "$root/models/$(basename "$f")" 2>/dev/null || cp "$f" "$root/models/"
     done
     # Bench links run only with this file (src/app/bench.tsx).
@@ -134,8 +138,27 @@ case "${1:-}" in
       "$LOGS/$tag-metro.log" "$LOGS/$tag-device.log" >"$LOGS/$tag-summary.log" || true
     cat "$LOGS/$tag-summary.log"
     ;;
+  wipe)
+    dir=$2 tag=$3 mark=marked-by-the-wipe-check
+    "$0" reset
+    xcrun simctl install booted "$(app_path "$dir")"
+    data=$(xcrun simctl get_app_container booted "$BUNDLE" data)
+    for f in 'Library/Application Support/sidekick/data/photos' 'Library/Application Support/camera/frames' \
+      'Library/Application Support/camera/thumbs' 'Documents/sheets' 'Library/Caches/shared'; do
+      mkdir -p "$data/$f"
+      echo "$mark" >"$data/$f/marked.jpg"
+    done
+    echo "$tag before: $(grep -rl "$mark" "$data" | wc -l | tr -d ' ') marked files"
+    "$0" launch "$dir" "wipe-$tag" /nonexistent 'run=flows&only=wipe' 120
+    # The step must have run, or files left say nothing.
+    grep -q '\[flows\] {"step":"wipe","ok":true' "$LOGS/wipe-$tag-summary.log" || { echo "the wipe step did not run"; exit 2; }
+    left=$(grep -rl "$mark" "$data" | sed "s|^$data/|$tag left: |" || true)
+    echo "${left:-$tag left: nothing}"
+    "$0" launch "$dir" "wiped-$tag" /nonexistent 'run=flows&only=db' 200 | grep '\[flows\]' | sort -u || true
+    [ -z "$left" ]
+    ;;
   *)
-    sed -n '2,14p' "$0"
+    sed -n '2,17p' "$0"
     exit 2
     ;;
 esac

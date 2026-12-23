@@ -34,7 +34,8 @@ export function backupNow(): Promise<boolean> {
         zip = made.path;
         await backupToDrive(zip, made.name, undefined, undefined, BACKUP_MIME);
       } else {
-        zip = await exportEverything();
+        // Not encrypted, so without where the phone was, the places or the messages waiting.
+        zip = await exportEverything({ forDrive: true });
         await backupToDrive(zip);
       }
       updateSettings({ lastDriveBackupAt: Date.now() });

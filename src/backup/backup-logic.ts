@@ -10,9 +10,11 @@
  *   db/<table>.<n>.json    the rows of each table, ROWS_PER_PART to a part
  *   db/files.json          the path of each kept file, relative to the app's files folder
  *   f/<n>                  the n-th of those files (photos, speech audio, camera stills)
+ * A message that was waiting to send comes back as a draft (restoredRow): only a tap sends it.
  * Not in it: the models (they download again), search vectors (made again on the phone, so a
  * different embedder is no problem), the phone's own contacts and photo index, video, sign-ins
- * and the smart-home token.
+ * and the smart-home token, and where the phone has been with the places named there (the privacy
+ * policy says those points are kept on the phone; Settings, Backup says they are not in it).
  */
 
 /** Raised when the layout above changes in a way an older app can't read. */
@@ -51,7 +53,13 @@ export const TABLES = [
   'moment_people',
   'photo_descriptions',
   'activity',
+  'outbox',
 ] as const;
+/** Tables a backup leaves out though an export has them; the Backup page says so. */
+export const TABLES_THIS_PHONE: Record<string, string> = {
+  location_track: 'where the phone has been: the privacy policy says it is kept on the phone',
+  named_places: 'places named on this phone, exact positions such as home: as location_track',
+};
 export type Table = (typeof TABLES)[number];
 
 /** The column a table's parts are paged by. */
@@ -67,6 +75,7 @@ export const PAGE_BY: Record<Table, string> = {
   moment_people: 'rowid',
   photo_descriptions: 'moment_id',
   activity: 'id',
+  outbox: 'rowid',
 };
 
 /** Columns that hold the path of a file kept beside the row. */
@@ -147,7 +156,8 @@ export const KV_THIS_PHONE: Record<string, string> = {
   'online-queue.net': 'this phone’s connection state',
   'shared-recordings.v1': 'jobs running on this phone',
   'app.memory.days': 'this phone’s memory readings',
-  'ask.waiting.v1': 'messages waiting on this phone',
+  'ask.waiting.v1':
+    'questions to Sidekick waiting on this phone, asked by themselves at the next open',
   'ask.draft.v1': 'words typed on this phone',
 };
 
@@ -240,6 +250,42 @@ export function rowForBackup(
     out[c] = n === null ? null : `${FILE_REF}${n}`;
   }
   return out;
+}
+
+/** A draft still on its way out when the backup was made, as one that waits for a new yes. */
+function asHeld(draft: unknown): Record<string, unknown> | null {
+  if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return null;
+  const { sendAt: _, note: __, ...d } = draft as Record<string, unknown>;
+  return { ...d, status: 'draft', held: true };
+}
+
+const parsedJson = (raw: unknown): unknown => {
+  try {
+    return typeof raw === 'string' ? (JSON.parse(raw) as unknown) : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * A backed-up row as it may come back. A message or email that was waiting (for its time, or for
+ * the internet) is a draft again, held until the person taps Send on its card: a restore, perhaps
+ * weeks later or on a second phone, never sends anything. Its card in the chat says the same.
+ * Null: the row can't be read and is left out.
+ */
+export function restoredRow(table: Table, row: unknown): unknown {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return row;
+  const r = row as Record<string, unknown>;
+  if (table === 'outbox') {
+    const d = asHeld(parsedJson(r.draft));
+    return d && { ...r, draft: JSON.stringify(d), tries: 0, last_error: null };
+  }
+  if (table === 'moments' && typeof r.shown === 'string') {
+    const shown = parsedJson(r.shown) as { draft?: { status?: unknown } } | null;
+    if (shown?.draft?.status !== 'queued') return row;
+    return { ...r, shown: JSON.stringify({ ...shown, draft: asHeld(shown.draft) }) };
+  }
+  return row;
 }
 
 export type Insert = { sql: string; params: (string | number | null)[] };

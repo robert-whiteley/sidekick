@@ -1,6 +1,9 @@
-import { drafts } from '@/engine/actions';
+import { drafts, heldDraft } from '@/engine/actions';
+import { t } from '@/i18n';
+import type { Draft } from '@/integrations/types';
 import { loadChatStart } from '@/memory/chat-state';
 import { getDb } from '@/memory/db';
+import { pending } from '@/memory/outbox';
 import { ftsQuery } from '@/memory/search-logic';
 import {
   type ChatMessage,
@@ -44,6 +47,37 @@ export async function loadChatHistory(
     if (d && !drafts.get(d.id)) drafts.put(restoredDraft(d));
   }
   return historyToMessages(rows);
+}
+
+/**
+ * Messages that were waiting to send when a backup was made and came back with it, for the end of
+ * the chat: each with its card, unless the exchange it belongs to is on screen ([shown]). Nothing
+ * sends one but a tap on its card, so it is shown at every open until it is sent or cancelled.
+ */
+export async function heldMessages(
+  shown: readonly ChatMessage[],
+  now = Date.now(),
+): Promise<ChatMessage[]> {
+  const out: ChatMessage[] = [];
+  for (const row of await pending()) {
+    let d: Draft;
+    try {
+      d = JSON.parse(row.draft) as Draft;
+    } catch {
+      continue;
+    }
+    if (!d.held) continue;
+    if (!drafts.get(d.id)) drafts.put(heldDraft(d, now));
+    if (shown.some((m) => m.draftId === d.id)) continue;
+    out.push({
+      id: `held-${d.id}`,
+      role: 'assistant',
+      text: t('This was waiting to send when your backup was made. It has not been sent.'),
+      at: now,
+      draftId: d.id,
+    });
+  }
+  return out;
 }
 
 /**
