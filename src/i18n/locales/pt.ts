@@ -1,6 +1,7 @@
 /** Portuguese (Brazil). English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'Não há nenhum alarme definido.',
+  'To set one, say the time.': 'Para definir um, diga a hora.',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Eu não fiz isso: nada foi definido, enviado ou alterado. Tente dizer de outra forma.',
   'Nothing was set, sent or changed.': 'Nada foi definido, enviado ou alterado.',

@@ -1,6 +1,7 @@
 /** Spanish. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'No hay ninguna alarma puesta.',
+  'To set one, say the time.': 'Para poner una, di la hora.',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'No lo he hecho: no se ha configurado, enviado ni cambiado nada. Prueba a decirlo de otra manera.',
   'Nothing was set, sent or changed.': 'No se ha configurado, enviado ni cambiado nada.',

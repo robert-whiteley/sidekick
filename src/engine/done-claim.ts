@@ -65,21 +65,53 @@ export const correction = () =>
 
 type Ask = (prompt: string, system: string, maxTokens: number) => Promise<string>;
 
+const readClaim = async (request: string, text: string, ask: Ask) =>
+  parseClaim(await ask(claimPrompt(request, text), CLAIM_SYSTEM, CLAIM_TOKENS).catch(() => ''));
+
 /**
- * Whether [text] claims an action; null when the check could not tell. [twice]: a reply read as
- * none is read once more by itself, as beside a request the short ones ("Set the alarm for 6:30.")
- * passed for advice; for an answer where nothing ran, a wrong yes only costs the answer.
+ * Whether [text] claims an action; null when the check could not tell. A reply read as none is
+ * read once more by itself: beside a request the short ones ("Set the alarm for 6:30.") pass for
+ * advice, and one that ends in a question ("I have noted it. What day is that?") for a question.
  */
 export async function claimsAction(
   request: string,
   text: string,
   ask: Ask,
-  twice = false,
 ): Promise<boolean | null> {
-  const read = async (q: string) =>
-    parseClaim(await ask(claimPrompt(q, text), CLAIM_SYSTEM, CLAIM_TOKENS).catch(() => ''));
-  const first = await read(request);
-  return first === false && twice ? read('') : first;
+  const first = await readClaim(request, text, ask);
+  return first === false ? readClaim('', text, ask) : first;
+}
+
+const wordsCase = (request: string) => `Request: ${JSON.stringify(request)}\nWords:`;
+export const wordsPrompt = (request: string) => wordsCase(request.trim().slice(0, 300));
+/** Made-up requests: words to be written or translated, and what is something else. */
+export const WORDS_SYSTEM =
+  'Does the person ask the assistant to write, draft, translate, rephrase or tell something, so that the reply is that text itself? yes or no. no: they ask for something to be done (send, save, set, call, change, remind, switch), or ask a question.\n\n' +
+  [
+    ['Write a note to my landlord that the rent is paid', 'yes'],
+    ['Tell my landlord that the rent is paid', 'no'],
+    ['Translate “I called her yesterday” into Spanish', 'yes'],
+    ['Zadzwoń do Oli', 'no'],
+    ['Erzähl mir ein Märchen', 'yes'],
+    ['Merk dir, dass der Schlüssel bei Tom ist', 'no'],
+    ['Rédige un mail pour annuler mon abonnement', 'yes'],
+    ['Annule mon abonnement', 'no'],
+    ['¿Cómo se dice «he perdido el tren» en inglés?', 'yes'],
+    ['¿Puedes leer mis correos?', 'no'],
+    ['この文を丁寧に書き直して', 'yes'],
+    ['メモに保存して', 'no'],
+  ]
+    .map(([q, x]) => `${wordsCase(q)} ${x}`)
+    .join('\n\n');
+
+/**
+ * The same for an answer no tool was picked for, which is on the screen already: true when it
+ * claims an action, unless the person asked for words, as those may say anything ("I have paid").
+ */
+export async function plainClaim(request: string, text: string, ask: Ask): Promise<boolean> {
+  if (!(await claimsAction(request, text, ask))) return false;
+  const words = await ask(wordsPrompt(request), WORDS_SYSTEM, CLAIM_TOKENS).catch(() => '');
+  return parseClaim(words) !== true;
 }
 
 /**
@@ -93,6 +125,6 @@ export async function settledAnswer(
   o: { nothingRan: boolean; ask: Ask },
 ): Promise<string> {
   if (!text.trim()) return text;
-  if ((await claimsAction(request, text, o.ask, true)) !== false) return notDone();
+  if ((await claimsAction(request, text, o.ask)) !== false) return notDone();
   return o.nothingRan ? `${text.trimEnd()}\n\n${nothingDone()}` : text;
 }

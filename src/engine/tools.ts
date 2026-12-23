@@ -1006,6 +1006,7 @@ async function toolOutcome(
     }
     case 'timer': {
       if (a.do === 'cancel') return intent({ type: 'cancelTimer' });
+      if (a.do === 'left') return intent({ type: 'showTimers' });
       const no = timerRefusal(a.minutes as number, question);
       if (no) return { kind: 'reply', text: no };
       return intent({

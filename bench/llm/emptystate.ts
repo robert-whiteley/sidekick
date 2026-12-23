@@ -2,7 +2,7 @@
  * Questions about alarms, timers, reminders and events when there are none: the sorter, the check,
  * then the argument step, as the app runs them, to see which call each question becomes. What a
  * call says with nothing set is the tools' own code (tools.ts, kept-state.ts), unit-tested; a
- * question that becomes no call is answered by the model, and is counted "words". A call that would
+ * question no tool is picked for is answered by the model, and is counted "words". A call that would
  * start or stop something is "wrong". By name only (bench=emptystate).
  */
 import { decideRequest } from '@/engine/decide';
@@ -78,10 +78,13 @@ test('emptystate', async () => {
       const a = (f?.args ?? {}) as Record<string, unknown>;
       const none = !f?.tool || !!f.error || f.tool === 'none';
       end = `${none ? `${decision.tool}: no call` : f!.tool} ${JSON.stringify(a)}`;
+      const kept = ['alarm', 'reminder', 'event'].includes(decision.tool);
       const acts =
         ['alarm', 'timer'].includes(String(f?.tool)) &&
+        (a.do !== undefined || a.time !== undefined || a.minutes !== undefined) &&
         !['next', 'show', 'left'].includes(String(a.do));
-      if (none) kind = 'no call';
+      // No call, or an alarm call with no time and no operation: the state is read (kept-state.ts).
+      if (none || (f?.tool === 'alarm' && !a.time && !a.do)) kind = kept ? 'read' : 'no call';
       else if (
         acts ||
         ['reminder', 'event', 'delete_event', 'move_event'].includes(String(f?.tool))

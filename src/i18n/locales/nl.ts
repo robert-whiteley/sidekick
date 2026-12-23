@@ -1,6 +1,7 @@
 /** Dutch. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'Er staat geen wekker.',
+  'To set one, say the time.': 'Zeg een tijd om er een te zetten.',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Dat heb ik niet gedaan: er is niets ingesteld, verstuurd of gewijzigd. Probeer het anders te zeggen.',
   'Nothing was set, sent or changed.': 'Er is niets ingesteld, verstuurd of gewijzigd.',

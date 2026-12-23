@@ -215,6 +215,7 @@ function label(c: Call): string {
   if (c.system === clockHalf.CLOCK_PARTS_SYSTEM) return 'clock read';
   if (c.system === clockHalf.CLOCK_CHECK_SYSTEM) return 'clock check';
   if (c.system === claims.CLAIM_SYSTEM) return 'claim';
+  if (c.system === claims.WORDS_SYSTEM) return 'words';
   if (!c.scratch) return 'answer';
   return `other:${c.system.slice(0, 30)}`;
 }
@@ -490,9 +491,11 @@ describe('what stands between the request and its first visible output (Pixel 5 
     const m = (system: string) =>
       system === claims.CLAIM_SYSTEM
         ? 'yes'
-        : system === dl.sorterSystem(false)
-          ? 'answer'
-          : 'I have muted the group.';
+        : system === claims.WORDS_SYSTEM
+          ? 'no'
+          : system === dl.sorterSystem(false)
+            ? 'answer'
+            : 'I have muted the group.';
     mockReplies = m;
     const corrected = new Promise<string>((res) => {
       void answer('Hush the group', null, () => {}, { onCorrected: res });

@@ -1,6 +1,7 @@
 /** German. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'Es ist kein Wecker gestellt.',
+  'To set one, say the time.': 'Nenne eine Uhrzeit, um einen zu stellen.',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Das habe ich nicht getan: Es wurde nichts eingestellt, gesendet oder geändert. Versuch es mit anderen Worten.',
   'Nothing was set, sent or changed.': 'Es wurde nichts eingestellt, gesendet oder geändert.',

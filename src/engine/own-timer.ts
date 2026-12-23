@@ -20,16 +20,17 @@ async function allowed(): Promise<boolean> {
 /** Starts the timer; false when notifications are not allowed. */
 export async function startOwnTimer(seconds: number, label: string): Promise<boolean> {
   if (!(await allowed())) return false;
+  const secs = Math.max(1, Math.round(seconds));
   await Notifications.scheduleNotificationAsync({
     content: {
       title: label ? `Timer: ${label}` : 'Timer',
       body: 'Your timer is done.',
       sound: true,
-      data: { tag: TAG },
+      data: { tag: TAG, label, at: Date.now() + secs * 1000 },
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-      seconds: Math.max(1, Math.round(seconds)),
+      seconds: secs,
     },
   });
   return true;
@@ -41,4 +42,17 @@ export async function cancelOwnTimers(): Promise<number> {
   const mine = pending.filter((n) => n.content.data?.tag === TAG);
   for (const n of mine) await Notifications.cancelScheduledNotificationAsync(n.identifier);
   return mine.length;
+}
+
+/** Sidekick's running timers and the seconds each has left, the soonest first. */
+export async function ownTimersLeft(now: number): Promise<{ label: string; seconds: number }[]> {
+  const pending = await Notifications.getAllScheduledNotificationsAsync();
+  return pending
+    .map((n) => n.content.data)
+    .filter((d) => d?.tag === TAG && Number(d.at) > now)
+    .map((d) => ({
+      label: String(d!.label ?? ''),
+      seconds: Math.ceil((Number(d!.at) - now) / 1000),
+    })) // prettier-ignore
+    .sort((a, b) => a.seconds - b.seconds);
 }

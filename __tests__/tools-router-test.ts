@@ -721,6 +721,10 @@ describe('running a tool', () => {
       { type: 'cancelTimer' },
     ]);
     expect(validateCall({ tool: 'timer', args: { do: 'cancel' } }).ok).toBe(true);
+    // A question about a timer has no length to give: it was "A timer needs some time to run".
+    await runTool('timer', { do: 'left' }, 'Is a timer going?', quiet, NOW);
+    expect(planIntent).toHaveBeenLastCalledWith({ type: 'showTimers' }, NOW);
+    expect(validateCall({ tool: 'timer', args: { do: 'left' } }).ok).toBe(true);
     expect(validateCall({ tool: 'timer', args: { label: 'eggs' } })).toEqual({
       ok: false,
       error: 'minutes missing',

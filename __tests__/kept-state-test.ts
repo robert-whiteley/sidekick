@@ -8,7 +8,9 @@ const run = jest.mocked(runTool);
 describe('a pick that stood and made no call', () => {
   test('alarms: none set is the whole answer; one set is a row for it', async () => {
     run.mockResolvedValueOnce({ kind: 'reply', text: 'No alarm is set.' });
-    expect(await keptState('alarm', 'q')).toEqual({ text: 'No alarm is set.' });
+    expect(await keptState('alarm', 'q')).toEqual({
+      text: 'No alarm is set. To set one, say the time.',
+    });
     expect(run).toHaveBeenLastCalledWith('alarm', { do: 'next' }, 'q', {});
     run.mockResolvedValueOnce({ kind: 'answer', data: 'Next alarm: Monday 07:00\n' });
     expect(await keptState('alarm', 'q')).toEqual({ data: 'Next alarm: Monday 07:00\n' });

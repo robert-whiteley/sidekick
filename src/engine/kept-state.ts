@@ -5,6 +5,8 @@
  * answer. Null: nothing of that kind can be read (timers run in the Clock app, which lets no app
  * read them). Tested in __tests__/kept-state-test.ts.
  */
+import { t } from '@/i18n';
+
 import { runTool } from './tools';
 
 const READS: Record<string, { tool: string; args: Record<string, unknown> }> = {
@@ -22,8 +24,14 @@ export async function keptState(
   if (!read) return null;
   const o = await runTool(read.tool, read.args, question, {});
   if (o?.kind === 'answer' && o.data) return { data: o.data };
-  // Alarms: with none set, that is the whole answer.
-  if (o?.kind === 'reply') return tool === 'alarm' ? { text: o.text } : null;
+  // Alarms: with none set, that is the whole answer; a request for one that named no time gets
+  // what it needs with it.
+  if (o?.kind === 'reply' && tool === 'alarm')
+    return {
+      text:
+        o.text === t('No alarm is set.') ? `${o.text} ${t('To set one, say the time.')}` : o.text,
+    };
+  if (o?.kind === 'reply') return null;
   if (o?.kind === 'plan' && o.plan.kind === 'reply' && o.plan.text)
     return { data: `Read from the phone just now:\n${o.plan.text}\n` };
   return null;

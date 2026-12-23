@@ -5,6 +5,7 @@ import {
   claimsAction,
   notDone,
   parseClaim,
+  plainClaim,
   settledAnswer,
 } from '@/engine/done-claim';
 
@@ -46,6 +47,21 @@ describe('an answer to a request whose action did not run', () => {
     expect(ask.mock.calls[0][0]).toBe(claimPrompt('Write that I sent it', 'I have sent it.'));
     expect(ask.mock.calls[0][1]).toBe(CLAIM_SYSTEM);
     expect(ask.mock.calls[0][0]).toContain('Write that I sent it');
+  });
+
+  test('an answer no tool was picked for: a claim, unless the person asked for words', async () => {
+    const reads = (...replies: string[]) => {
+      const f = jest.fn(async (..._a: [string, string, number]) => 'no');
+      replies.forEach((r) => f.mockResolvedValueOnce(r));
+      return f;
+    };
+    // The claim that ends in a question is only read as one by itself.
+    const noted = 'I have noted the door code. What day is it for?';
+    expect(await plainClaim('Jot down the door code', noted, reads('no', 'yes', 'no'))).toBe(true);
+    expect(await plainClaim('Write that I sent it', 'I have sent it.', reads('yes', 'yes'))).toBe(false); // prettier-ignore
+    const none = reads('no', 'no');
+    expect(await plainClaim('Why is the sky blue?', 'Light scatters.', none)).toBe(false);
+    expect(none).toHaveBeenCalledTimes(2);
   });
 
   test('the reply is read strictly', () => {
