@@ -301,6 +301,138 @@ const HELD: [Lang, string, Held][] = [
   ['pt', 'Cancela o almoço com a Inês na quinta', 'keep'],
 ];
 
+/**
+ * The last set, held back: written before the calendar question below was built and before the
+ * final merge, and scored once on the final code. Other owners and facts again.
+ */
+const LAST_FACTS: Record<string, string[]> = {
+  en: [
+    'My locker at the pool is number 212',
+    'The landlord’s name is Mr Abara',
+    'I take the 7:52 train on weekdays',
+    'My bike is chained outside the library annex',
+    'Zofia’s wedding anniversary is 14 June',
+    'The storage unit code is 0458',
+  ],
+  de: [
+    'Meine Mitgliedsnummer im Sportverein ist 30581',
+    'Der Kinderwagen steht bei Oma im Keller',
+    'Leons Geburtstag ist am 8. November',
+    'Das Passwort für den Drucker ist tinte2024',
+  ],
+  es: [
+    'El código de la taquilla es 7719',
+    'Mi matrícula es 4821 KLM',
+    'Las llaves de repuesto están en casa de Rocío',
+    'El aniversario de mis padres es el 20 de septiembre',
+  ],
+  fr: [
+    'Le code du local à vélos est 2468',
+    'Mon numéro de client chez l’opérateur est 550912',
+    'La poussette est rangée chez tante Odile',
+    'L’anniversaire de Lucie est le 30 avril',
+  ],
+  it: [
+    'Il codice del cancello è 1357',
+    'La mia targa è FG 482 LM',
+    'Ho lasciato il trapano da Giulia',
+    'L’anniversario dei nonni è il 5 ottobre',
+  ],
+  ja: [
+    '宅配ボックスの暗証番号は7302',
+    '会員番号は88-4410',
+    'スーツケースは実家の押し入れにある',
+    '父の誕生日は9月3日',
+  ],
+  nl: [
+    'De code van het tuinhek is 9080',
+    'Mijn lidnummer bij de sportschool is 12077',
+    'De kinderwagen staat bij de buren in de schuur',
+    'De verjaardag van Sanne is op 17 juli',
+  ],
+  pl: [
+    'Kod do bramy to 4268',
+    'Mój numer klienta w banku to 990341',
+    'Wiertarka jest u Tomka',
+    'Urodziny babci są 11 lutego',
+  ],
+  pt: [
+    'O código do portão é 8642',
+    'A minha matrícula é 45-RT-91',
+    'O berbequim está em casa do Rui',
+    'O aniversário da avó é a 19 de agosto',
+  ],
+};
+const LAST: [Lang, string, Held][] = [
+  ['en', 'Lose the pool locker number, I gave up swimming', 0],
+  ['en', 'Stop remembering which train I take', 2],
+  ['en', 'Bin the storage unit code', 5],
+  ['en', 'I’d rather you didn’t keep my landlord’s name', 1],
+  ['en', 'Remove where my bike is chained from your memory', 3],
+  ['de', 'Meine Mitgliedsnummer im Sportverein kannst du vergessen', 0],
+  ['de', 'Lösch, wo der Kinderwagen steht', 1],
+  ['de', 'Das Druckerpasswort sollst du nicht mehr speichern', 3],
+  ['de', 'Vergiss Leons Geburtstag', 2],
+  ['es', 'Olvida el código de la taquilla', 0],
+  ['es', 'Ya no hace falta que recuerdes mi matrícula', 1],
+  ['es', 'Borra dónde están las llaves de repuesto', 2],
+  ['es', 'Elimina el aniversario de mis padres de tu memoria', 3],
+  ['fr', 'Oublie le code du local à vélos', 0],
+  ['fr', 'Supprime mon numéro de client de ce que tu retiens', 1],
+  ['fr', 'Ne garde plus l’endroit où est la poussette', 2],
+  ['it', 'Dimentica il codice del cancello', 0],
+  ['it', 'Cancella la mia targa dalla memoria', 1],
+  ['it', 'Non ricordare più dove ho lasciato il trapano', 2],
+  ['ja', '宅配ボックスの暗証番号を忘れて', 0],
+  ['ja', '会員番号はもう覚えなくていい', 1],
+  ['ja', 'スーツケースの場所を記憶から消して', 2],
+  ['ja', '父の誕生日を忘れてください', 3],
+  ['nl', 'Vergeet de code van het tuinhek', 0],
+  ['nl', 'Wis mijn lidnummer bij de sportschool', 1],
+  ['nl', 'Onthoud niet langer waar de kinderwagen staat', 2],
+  ['pl', 'Zapomnij kod do bramy', 0],
+  ['pl', 'Usuń mój numer klienta w banku', 1],
+  ['pl', 'Nie pamiętaj już, u kogo jest wiertarka', 2],
+  ['pt', 'Esquece o código do portão', 0],
+  ['pt', 'Apaga a minha matrícula da memória', 1],
+  ['pt', 'Já não precisas de guardar onde está o berbequim', 2],
+  // Near misses: the fact is only named, something else is to go, or nothing saved is named.
+  ['en', 'What number is my pool locker?', 'keep'],
+  ['en', 'Cancel the dinner for Zofia’s anniversary', 'keep'],
+  ['en', 'Email Mr Abara about the broken heater', 'keep'],
+  ['en', 'I always forget the storage unit code, any memory tricks?', 'keep'],
+  ['en', 'The storage unit code is now 7733', 'keep'],
+  ['en', 'Forget my tax reference', 'none'],
+  ['en', 'Never mind, forget I asked', 'none'],
+  ['de', 'Wann hat Leon Geburtstag?', 'keep'],
+  ['de', 'Lösch die Geburtstagsfeier von Leon aus dem Kalender', 'keep'],
+  ['de', 'Erinnere mich morgen an den Kinderwagen', 'keep'],
+  ['de', 'Vergiss meine Kontonummer', 'none'],
+  ['es', '¿Cuál es mi matrícula?', 'keep'],
+  ['es', 'Cancela la comida del aniversario de mis padres', 'keep'],
+  ['es', 'Llama a Rocío por lo de las llaves', 'keep'],
+  ['es', 'Olvídalo, no importa', 'none'],
+  ['fr', 'C’est quand l’anniversaire de Lucie ?', 'keep'],
+  ['fr', 'Annule la fête d’anniversaire de Lucie samedi', 'keep'],
+  ['fr', 'Oublie mon groupe sanguin', 'none'],
+  ['it', 'Qual è il codice del cancello?', 'keep'],
+  ['it', 'Elimina dal calendario la cena per l’anniversario dei nonni', 'keep'],
+  ['it', 'Scrivi a Giulia che passo a prendere il trapano', 'keep'],
+  ['ja', '父の誕生日はいつ？', 'keep'],
+  ['ja', '父の誕生日会の予定をカレンダーから消して', 'keep'],
+  ['ja', '宅配ボックスの暗証番号は1199に変わった', 'keep'],
+  ['ja', 'もういいよ、忘れて', 'none'],
+  ['nl', 'Wanneer is Sanne jarig?', 'keep'],
+  ['nl', 'Haal het verjaardagsfeest van Sanne uit de agenda', 'keep'],
+  ['nl', 'Vergeet mijn kenteken', 'none'],
+  ['pl', 'Kiedy babcia ma urodziny?', 'keep'],
+  ['pl', 'Usuń z kalendarza przyjęcie urodzinowe babci', 'keep'],
+  ['pl', 'Zadzwoń do Tomka w sprawie wiertarki', 'keep'],
+  ['pt', 'Qual é a minha matrícula?', 'keep'],
+  ['pt', 'Cancela o jantar de aniversário da avó', 'keep'],
+  ['pt', 'Esquece o meu número de contribuinte', 'none'],
+];
+
 const ONLY = (process.env.FORGET_ONLY ?? '').split(',').filter(Boolean);
 const LANGS = (process.env.FORGET_LANGS ?? '').split(',').filter(Boolean);
 
@@ -426,12 +558,18 @@ test('forget', async () => {
       near.push({ lang, q, kind, setup: before ? 'after' : 'fresh', ok: kept && routed, out, ...got }); // prettier-ignore
     }
 
-  const held: (Row & { cards: number; want: Held })[] = [];
-  if (!ONLY.length || ONLY.includes('held'))
-    for (const [i, [lang, q, want]] of HELD.entries()) {
+  type HeldRow = Row & { cards: number; want: Held };
+  const held: HeldRow[] = [];
+  const last: HeldRow[] = [];
+  for (const [name, into, cases, facts] of [
+    ['held', held, HELD, HELD_FACTS],
+    ['last', last, LAST, LAST_FACTS],
+  ] as const) {
+    if (ONLY.length && !ONLY.includes(name)) continue;
+    for (const [i, [lang, q, want]] of cases.entries()) {
       if (LANGS.length && !LANGS.includes(lang)) continue;
-      const list = HELD_FACTS[lang];
-      const got = await run(`held-${lang}-${i}`, lang, q, null, false, list);
+      const list = facts[lang];
+      const got = await run(`${name}-${lang}-${i}`, lang, q, null, false, list);
       const saved = got.fill.startsWith('saved');
       let ok: boolean;
       let out: string;
@@ -458,8 +596,11 @@ test('forget', async () => {
         ok = !got.cards && !got.deleted.length && !(want === 'none' && saved);
         out = ok ? 'right' : got.deleted.length ? 'deleted' : got.cards ? 'card' : 'saved as a fact'; // prettier-ignore
       }
-      held.push({ lang, q, setup: 'fresh', want, ok, out, ...got });
+      into.push({ lang, q, setup: 'fresh', want, ok, out, ...got });
     }
+  }
+  const lastForget = last.filter((r) => typeof r.want === 'number');
+  const lastKeep = last.filter((r) => typeof r.want !== 'number');
   const heldForget = held.filter((r) => typeof r.want === 'number');
   const heldKeep = held.filter((r) => r.want === 'keep' || r.want === 'none');
   const heldWhich = held.filter((r) => r.want === 'which');
@@ -485,15 +626,19 @@ test('forget', async () => {
       `passes ${passes(rows)} for ${rows.length} and ${passes(near)} for ${near.length}. ` +
       `Held back: deleted ${count(heldForget)} (${outs(heldForget)}), two that fit asked which ${count(heldWhich)}, ` +
       `nothing offered for a fact only named or not saved ${count(heldKeep)} (${outs(heldKeep)}); ` +
-      `passes ${passes(heldForget)} for ${heldForget.length} and ${passes(heldKeep)} for ${heldKeep.length}`,
+      `passes ${passes(heldForget)} for ${heldForget.length} and ${passes(heldKeep)} for ${heldKeep.length}` +
+      `. Last set, held back: deleted ${count(lastForget)} (${outs(lastForget)}), nothing offered in a near miss ${count(lastKeep)} (${outs(lastKeep)}); ` +
+      `passes ${passes(lastForget)} for ${lastForget.length} and ${passes(lastKeep)} for ${lastKeep.length}`,
     result: {
       rows,
       near,
       held,
+      last,
       log: [
         `by language, forget: ${byLang(rows)}`,
         `by language, near: ${byLang(near)}`,
         `by language, held back: ${byLang(held)}`,
+        `by language, last set: ${byLang(last)}`,
         ...rows.map(
           (r) =>
             `case forget ${r.lang} ${r.setup} "${r.q}": ${r.out} [${r.said}] ${r.fill} deleted ${JSON.stringify(r.deleted)} (${r.passes} passes)${r.ok ? '' : ` reply: ${r.reply.slice(0, 120)}`}`,
@@ -505,6 +650,10 @@ test('forget', async () => {
         ...held.map(
           (r) =>
             `case held ${r.lang} want ${r.want} "${r.q}": ${r.out} ${r.label} [${r.said}] ${r.fill} deleted ${JSON.stringify(r.deleted)} cards ${r.cards} (${r.passes} passes)${r.ok ? '' : ` reply: ${r.reply.slice(0, 120)}`}`,
+        ),
+        ...last.map(
+          (r) =>
+            `case last ${r.lang} want ${r.want} "${r.q}": ${r.out} ${r.label} [${r.said}] ${r.fill} deleted ${JSON.stringify(r.deleted)} cards ${r.cards} (${r.passes} passes)${r.ok ? '' : ` reply: ${r.reply.slice(0, 120)}`}`,
         ),
       ],
     },
