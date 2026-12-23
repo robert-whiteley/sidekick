@@ -6018,10 +6018,13 @@ whole name, and is asked about when it is not found.
 | asked which, or said the place is not known (a region, a misspelling, a made-up place, two places) | 0      | 6     |
 | the phone's own town, unsaid                                                                       | 13     | 0     |
 
-- The argument step's place on 42 made-up weather questions: right 38 with the old description
-  of the argument, 40 with the new one. A settled forecast pick that the step declines is asked
-  once more for its arguments (place right 22 of 22 on that prompt, none declined); before, the
-  day was read by code and the place was dropped.
+- The argument step's place on 42 made-up weather questions: right 38 with main's description
+  of the argument. A description that asked for both of two named places in the one value got
+  40, and made the step decline two counted questions that name no place ("when will it next
+  rain?"), so main's wording stays: two places are asked about when the step writes both, and
+  written as the first alone that one is shown, by name. A settled forecast pick that the step
+  declines is asked once more for its arguments (place right 22 of 22 on that prompt, none
+  declined); before, the day was read by code and the place was dropped.
 - A spot with no name (24 made-up questions: garden, park, beach, terrace, in six languages):
   the argument step writes the word as the place for 6 to 8 of them, whatever the description
   says (three wordings tried: 56, 56 and 58 of 66 right overall). The list has a village for

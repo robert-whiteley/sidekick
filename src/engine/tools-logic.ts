@@ -1116,10 +1116,12 @@ export const TOOLS: ToolSpec[] = [
     desc: 'weather forecast',
     kind: 'info',
     args: {
-      // Two places asked about in one question were written as the first alone, or as two calls
-      // (2 and 2 of 4 made-up ones; probe, 22 Dec): with both in the one value the app asks
-      // which (location-logic.ts placeFor).
-      place: s('the place as the request names it (two named: "A or B"), or empty for here'),
+      // Main's wording, kept: one that asked for both of two named places in the one value
+      // ("A or B", for the app to ask which) made the step decline two questions that name no
+      // place and no weather word ("when will it next rain?", "what time does the sun go down
+      // tonight?": fill bench, 23 Dec). Two places are still asked about when the step writes
+      // both (location-logic.ts placeFor); written as the first alone, that one is shown.
+      place: s('town, or empty for here'),
       day: s('e.g. today, tomorrow, Saturday'),
     },
   },
