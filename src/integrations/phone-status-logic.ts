@@ -221,7 +221,9 @@ function soundLines(r: Raw, os: Os, now: number): string[] {
     out.push(
       alarm && alarm > now
         ? `Next alarm: ${new Date(alarm).toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' })} (in ${span(alarm - now)})`
-        : 'Next alarm: none set',
+        : alarm === null
+          ? 'Next alarm: could not be read'
+          : 'Alarms: no alarm is set on this phone',
     );
   return out;
 }
