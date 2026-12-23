@@ -6408,15 +6408,29 @@ wish for help talking to someone who speaks another
 A translate pick now has its own narrow question, whether the message is about another language
 at all, asked in the place of both: one pass where they took one or two.
 
-| 58 made-up messages a sorter could send to translate                                              | this letter   | "told to do something?" |
+| 52 made-up messages a sorter could send to translate                                              | this letter   | "told to do something?" |
 | ------------------------------------------------------------------------------------------------- | ------------- | ----------------------- |
-| 26 about another language (put into, how to say, what it means, help talking to someone, can you) | 26 kept       | 17 kept                 |
-| 32 only written in another language (troubles, wishes, remarks)                                   | 31 taken back | 25 taken back           |
+| 26 about another language (put into, how to say, what it means, help talking to someone, can you) | 26 kept       | 16 kept                 |
+| 26 only written in another language (troubles, wishes, remarks)                                   | 23 taken back | 20 taken back           |
 
-The one it keeps is print that is too small, in German. A first version kept three (23 of 26),
-among them a trouble hearing people on the phone; in one bench run the sorter sent such a
-message in Italian (a care case) to translate and the letter kept the card, so a worked case of
-a hearing trouble was added.
+Those messages were seen while the letter was written. On two sets written afterwards (23 Dec) it
+kept 22 of 22 requests and took back only 16 of 24 and 14 of 20 of the rest. A worked case of
+a hearing trouble, added after a bench case failed, was that case's meaning in the prompt: it is
+out. One of another kind of trouble did not help (15 and 16 of 24), nor did two other ways to
+ask (11 and 2 of 24).
+
+**No words to translate.** For a message that is no request the argument step writes the whole
+message as the text (24 of 24). A translate call that still has the whole message, or no text once
+only the words were asked for, and no picture to read, is now declined, and the message is answered
+in words; no pass is added. On the second fresh set all 20 messages were declined and 8 of 10
+requests kept. The two answered in words: whether the phone knows a language, and a wish for
+help talking to a tourist, which used to open nothing better than a wish for a photo.
+
+**A town by its name in another language.** The list has one name a town, so "Mailand" was not
+found and "Londres", "Burdeos" and "Rom" were villages in Argentina, the Philippines and France.
+Only when the list has no such place, or only a small one abroad, one line asks the model for the
+town's English and own names and its country (`OWN_NAME_SYSTEM`). A town is taken only when the
+list has it in that country with 50,000 people or more; a name spelt wrong is still asked about.
 
 **Storage, hearing.** A storage trouble (the look's reading letter) gets the reading as rows
 for the written answer, with where the phone lists what takes the space; a plain "how much
@@ -6483,10 +6497,9 @@ places). The decide latency gate failed on one of main's runs (EPYC 7763, 44% ov
 and was not judged on the last runs of either (processors with no baseline).
 
 Open: the watering question (above); a region gets "I don't know a place called …", not a
-forecast for a town in it; the offline list has one name a place, so a town known by another
-name in the person's language ("Mailand", "Cologne") is not found and the app says so. Other
-names need the list rebuilt with GeoNames' alternate names (a bigger asset and a new format)
-or a geocoder the app does not have; not done here.
+forecast for a town in it; a smaller town known by another name in the person's
+language is still not found, and the app says so; "Newcastle" alone is the one in Australia, the only
+big place of just that name.
 
 ## Floors for the scored emulator groups, 23 Dec (branch fix/emu-floors)
 
