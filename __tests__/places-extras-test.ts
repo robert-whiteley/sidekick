@@ -3,9 +3,16 @@
  * app, the offline places pack answers with the nearest matches; with signal and a maps app the
  * hand-off opens as before; with no pack and no signal the reply still names an offline maps app.
  */
+// The words of a search are read by the model before they leave (query-check-test.ts): not here.
 import { Platform } from 'react-native';
 
 import { runExtra } from '@/integrations/extras';
+
+jest.mock('@/engine/query-check', () => ({
+  mayAsk: async () => true,
+  mayFind: async () => true,
+  stoppedReply: () => '',
+}));
 
 const mockNative = { isInstalled: jest.fn(), openLink: jest.fn() };
 const mockPacks = { placesInstalled: jest.fn(), placesAnswer: jest.fn() };

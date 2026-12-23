@@ -6,11 +6,18 @@
  * the answer prompt the model is given is checked. Only the model, the phone's stores and the
  * network are fakes, so a break anywhere between the sorter's word and the answer shows here.
  */
+// The words of a search are read by the model before they leave (query-check-test.ts): not here.
 import { Platform } from 'react-native';
 
 import { answer, startNewChat } from '@/engine/assistant';
 import { clearJsonCache } from '@/web/lookup';
 import { wikimedia, duckduckgoApi } from '@/web/rate-limit';
+
+jest.mock('@/engine/query-check', () => ({
+  mayAsk: async () => true,
+  mayFind: async () => true,
+  stoppedReply: () => '',
+}));
 
 // ---------------------------------------------------------------- the fake model
 

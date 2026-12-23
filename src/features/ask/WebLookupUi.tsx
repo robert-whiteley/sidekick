@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { mayGoOut } from '@/engine/outward-gate';
+import { mayAsk } from '@/engine/query-check';
 import { getSettings, onSettingsChange } from '@/engine/settings';
 import { setOnlineLookup } from './go-offline';
 import { browserSearchQuery } from '@/web/lookup';
@@ -60,7 +61,7 @@ export async function openSearchWindow(query: string, question: string): Promise
   // Never for a declined request, whoever offered the search (engine/outward-gate.ts).
   if (!mayGoOut(question, query)) return;
   const q = query.trim() || (await browserSearchQuery(question).catch(() => '')).trim();
-  if (!q) return;
+  if (!q || !(await mayAsk(q, question))) return;
   return router.push({ pathname: '/browser', params: { url: searchUrl(q), question } });
 }
 
@@ -91,7 +92,7 @@ export function WebSearchLink({
     setOpening(true);
     try {
       const q = (query?.trim() || (await getQuery(question).catch(() => ''))).trim();
-      if (q) await open(searchUrl(q), question).catch(() => {});
+      if (q && (await mayAsk(q, question))) await open(searchUrl(q), question).catch(() => {});
     } finally {
       setOpening(false);
     }

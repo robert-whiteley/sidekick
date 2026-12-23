@@ -1780,6 +1780,8 @@ const table: Record<string, string> = {
     'Muestra la imagen del artículo de Wikipedia que usó una respuesta, con su autor y licencia (búsqueda en línea activada; desactivado ahorra datos).',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'No ayudo a averiguar dónde vive una persona particular ni otros datos privados de nadie. No he buscado nada.',
+  'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
+    'Sobre personas conocidas, podría responder con la descarga de Wikipedia en Ajustes → Conocimiento sin conexión.',
   '{name} is in your contacts, with no address saved.':
     '{name} está en tus contactos, pero sin dirección guardada.',
 };

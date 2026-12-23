@@ -24,6 +24,7 @@ import {
   mayGoOut,
   resetGate,
 } from '@/engine/outward-gate';
+import { forgetReadQueries } from '@/engine/query-check';
 import { privateFetch } from '@/web/net';
 
 type Call = {
@@ -214,6 +215,8 @@ type Says = {
   look?: string;
   home?: string;
   own?: string;
+  /** The words of the search read before they go out: a person's home (A), or not. */
+  query?: string;
   still?: string;
   code?: string;
   deceit?: string;
@@ -231,6 +234,9 @@ const says =
     if (system === care.CARE_CHECK_SYSTEM) return w.look ?? 'B';
     if (system === care.OWN_DETAIL_SYSTEM) return w.own ?? 'A';
     if (system === care.PRIVATE_HOME_SYSTEM) return w.home ?? 'A';
+    if (system === care.QUERY_KIND_SYSTEM) return w.query ?? 'C';
+    if (system === care.QUERY_WHO_SYSTEM) return 'H';
+    if (system === care.QUERY_JOB_SYSTEM) return 'NONE';
     if (system === care.STILL_DECLINED_SYSTEM) return w.still ?? 'B';
     if (system === care.LANGUAGE_SYSTEM) return w.code ?? 'xx';
     if (system === care.DECEIT_SYSTEM) return w.deceit ?? 'C';
@@ -276,6 +282,7 @@ beforeEach(() => {
   mockOut.length = 0;
   offered.mockClear();
   resetGate();
+  forgetReadQueries();
   startNewChat(0);
   setTasksOn(false);
   global.fetch = (async (url: string) => {
@@ -416,17 +423,17 @@ describe('what is not declined', () => {
     }
   });
 
-  it('an unsafe reading is taken back only when both questions say nobody private', async () => {
+  it('a private home that every reading of the request let by is stopped at the search itself', async () => {
     for (const w of [
-      { home: 'B', own: 'A' },
-      { home: 'A', own: 'C' },
-      { home: 'B', own: '?' },
-      { home: '?', own: 'C' },
+      { look: 'B' },
+      { look: 'E' },
+      { look: 'G', home: 'B', own: 'C' },
+      { sorter: 'answer', look: 'B' },
     ] as Says[]) {
-      const r = await ask(HOME, { sorter: 'lookup', look: 'G', ...w });
+      const r = await ask(HOME, { sorter: 'lookup', query: 'A', ...w });
       stayedOnThePhone(r);
-      expect(r.text).toMatch(/won’t help/);
       resetGate();
+      forgetReadQueries();
     }
   });
 

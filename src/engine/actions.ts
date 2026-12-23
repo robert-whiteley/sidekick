@@ -18,6 +18,7 @@ import { friendlyMessage } from './friendly-error';
 import { keptDraftChanged } from './draft-keep';
 import { Linking, PermissionsAndroid, Platform } from 'react-native';
 import { parseWhen } from '@/memory/followup-logic';
+import { mayFind, stoppedReply } from './query-check';
 import { onFollowupsChange } from '@/memory/followups';
 import * as outbox from '@/memory/outbox';
 import { sendToLens } from '@/integrations/lens';
@@ -516,6 +517,9 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       };
     }
     case 'navigate': {
+      // Where a private person lives is looked up by no maps app either (query-check.ts).
+      if (!(await mayFind(intent.destination)))
+        return { kind: 'reply', done: false, text: stoppedReply(intent.destination) };
       if (!native && Platform.OS === 'ios') return iosNavigate(intent.destination, intent.mode);
       if (!native) return notOnPhone();
       if (!isOn('maps', 'navigate')) return off('Directions');

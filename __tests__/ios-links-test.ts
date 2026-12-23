@@ -1,3 +1,4 @@
+// The words of a search are read by the model before they leave (query-check-test.ts): not here.
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -12,6 +13,12 @@ import {
   rideUrl,
 } from '@/integrations/ios-links-logic';
 import { iosCall, iosExtra, iosNavigate, iosOpenApp, type Opener } from '@/integrations/ios-links';
+
+jest.mock('@/engine/query-check', () => ({
+  mayAsk: async () => true,
+  mayFind: async () => true,
+  stoppedReply: () => '',
+}));
 
 declare const __dirname: string;
 

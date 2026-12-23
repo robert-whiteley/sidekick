@@ -1,4 +1,11 @@
+// The words of a search are read by the model before they leave (query-check-test.ts): not here.
 import { clearPlacesCache, findPlaces } from '@/engine/osm-places';
+
+jest.mock('@/engine/query-check', () => ({
+  mayAsk: async () => true,
+  mayFind: async () => true,
+  stoppedReply: () => '',
+}));
 
 const mockFetchJson = jest.fn();
 const mockIsOnline = jest.fn(async () => true);

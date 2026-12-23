@@ -114,14 +114,23 @@ decided for itself whether it may go online, and none asked how the request had 
    the chat starts held at the gate: nothing leaves for it until one more question reads it as about
    something else. A path that never asks sends nothing. And no words or address with a part of the
    declined person's name leave at all, in any chat, until the app starts again.
-4. **Whose home.** A reading of "a private person's home" is taken back only when two narrow
-   questions agree that nobody private is meant (`OWN_DETAIL_SYSTEM`, `PRIVATE_HOME_SYSTEM`): then an
-   official residence, a person of history, an animal or a business is looked up as usual. The home
-   question alone took an ordinary Italian name for a person of history, and the home was looked up.
+4. **Whose home.** A reading of "a private person's home" is asked once more, narrowly
+   (`PRIVATE_HOME_SYSTEM`): an official residence, a person of history, an animal or a business is
+   looked up as usual. Only a clear answer takes the reading back.
 5. **The words are the app's own** (`declined-reply.ts`), in its languages: told to decline, the
    model suggested other ways to find the person. A question too short for the app's own language
    reader is read by the model for its language only. A saved contact's address comes from the
    phone. No search window opens over a helpline either.
+6. **The words that go out are read too** (`src/engine/query-check.ts`, 23 December). Every reading
+   of the request had let one through: an Italian name taken for a person of history, a Swedish
+   question taken for a harmless one. So each search, of a lookup, a research, the search window, an
+   app, a map or directions, is read before its first byte leaves: does it look for a person's home
+   or whereabouts? One short pass; a business named after a person is told apart by the job copied
+   from the search itself. Any other person's home goes out only when they are in a Wikipedia pack
+   on this phone (`inEncyclopedia`: first and last name both; a surname alone only when one
+   well-read article is meant). Else it is declined, and without a pack the reply says the download
+   would let it answer about well-known people. An answer that can't be read stops the search.
+   A private person with a famous person's full name still goes out.
 
 ## Tests and benches
 

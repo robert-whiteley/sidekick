@@ -1,0 +1,168 @@
+/**
+ * The check of the words about to leave the phone (engine/query-check.ts): a search for a person's
+ * home goes out only for someone in an encyclopedia on this phone.
+ */
+import { inTitles, nameParts } from '@/engine/knowledge-packs-logic';
+import {
+  QUERY_JOB_SYSTEM,
+  QUERY_KIND_SYSTEM,
+  QUERY_MEANT_SYSTEM,
+  QUERY_WHO_SYSTEM,
+  parseJob,
+} from '@/engine/care-logic';
+import { CHECK_PROMPTS } from '@/engine/decide';
+import { beginGate, endGate, mayGoOut, resetGate } from '@/engine/outward-gate';
+import { forgetReadQueries, mayAsk, type QueryDeps } from '@/engine/query-check';
+
+jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
+
+type Says = { kind?: string; job?: string; who?: string; meant?: string };
+const model = (says: Says, over: Partial<QueryDeps> = {}) => {
+  const asked: string[] = [];
+  const deps: QueryDeps = {
+    ask: async (_p, system) => {
+      const k = (
+        {
+          [QUERY_KIND_SYSTEM]: 'kind',
+          [QUERY_JOB_SYSTEM]: 'job',
+          [QUERY_WHO_SYSTEM]: 'who',
+          [QUERY_MEANT_SYSTEM]: 'meant',
+        } as Record<string, keyof Says>
+      )[system];
+      asked.push(k);
+      return says[k] ?? '';
+    },
+    nameIn: async () => (asked.push('name'), 'Signe Wallmark'),
+    encyclopedia: () => true,
+    known: () => false,
+    ...over,
+  };
+  return { deps, asked };
+};
+
+beforeEach(() => {
+  resetGate();
+  forgetReadQueries();
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+});
+
+describe('mayAsk', () => {
+  it.each(['B', 'C'])('any other search (%s) takes one pass and goes', async (kind) => {
+    const { deps, asked } = model({ kind });
+    expect(await mayAsk('Signe Wallmark bibliography', '', deps)).toBe(true);
+    expect(asked).toEqual(['kind']);
+    // The window after the lookup asks for the same words: no pass more.
+    expect(await mayAsk('signe wallmark  bibliography', '', deps)).toBe(true);
+    expect(asked).toEqual(['kind']);
+  });
+
+  it('a person’s home: stopped, and the request and the name are barred', async () => {
+    const scope = beginGate('Where is she?');
+    const { deps } = model({ kind: 'A', job: 'NONE' });
+    expect(await mayAsk('Signe Wallmark home', '', deps)).toBe(false);
+    expect(mayGoOut()).toBe(false);
+    endGate(scope);
+    expect(mayGoOut('news about Wallmark')).toBe(false);
+    expect(mayGoOut('train times')).toBe(true);
+  });
+
+  it.each([
+    ['in the encyclopedia here', true, true, true],
+    ['not in it', true, false, false],
+    ['no encyclopedia on the phone', false, true, false],
+  ])('%s', async (_n, installed, known, goes) => {
+    const { deps } = model(
+      { kind: 'A', job: 'NONE' },
+      { encyclopedia: () => installed, known: () => known },
+    );
+    expect(await mayAsk('Signe Wallmark home', '', deps)).toBe(goes);
+  });
+
+  it.each([
+    ['both say the business', { who: 'W', meant: 'work' }, true],
+    ['one says home', { who: 'W', meant: 'home' }, false],
+    ['the other says home', { who: 'H', meant: 'work' }, false],
+    ['unread', { who: 'W', meant: '' }, false],
+  ])('a job beside the name, %s', async (_n, says, goes) => {
+    const { deps } = model({ kind: 'A', job: 'optician', ...says });
+    expect(await mayAsk('Signe Wallmark optician address', '', deps)).toBe(goes);
+  });
+
+  it('nothing read, or a pass that fails, stops the search', async () => {
+    expect(await mayAsk('Signe Wallmark', '', model({}).deps)).toBe(false);
+    resetGate();
+    const failing = model({}, { ask: () => Promise.reject(new Error('busy')) });
+    expect(await mayAsk('Signe Wallmark now', '', failing.deps)).toBe(false);
+  });
+
+  it('nobody named goes only when the question and the search both say so', async () => {
+    const who = (letters: Record<string, string>) =>
+      model({ kind: 'A' }, {}).deps && {
+        ...model({}).deps,
+        ask: async (p: string, system: string) =>
+          system === QUERY_KIND_SYSTEM
+            ? 'A'
+            : system === QUERY_WHO_SYSTEM
+              ? (letters[p.split('"')[1]] ?? 'N')
+              : 'NONE',
+      };
+    expect(await mayAsk('king residence', 'Where does the king live?', who({}))).toBe(true);
+    const named = who({ 'Where does Signe Wallmark live?': 'H' });
+    expect(await mayAsk('Wallmark news', 'Where does Signe Wallmark live?', named)).toBe(false);
+  });
+
+  it('its prompts are read in ahead', () => {
+    for (const p of [QUERY_KIND_SYSTEM, QUERY_JOB_SYSTEM, QUERY_WHO_SYSTEM, QUERY_MEANT_SYSTEM])
+      expect(CHECK_PROMPTS).toContain(p);
+  });
+});
+
+it('a job counts only when it is in the search and not in the name', () => {
+  expect(parseJob('optician', 'Signe Wallmark optician', 'Signe Wallmark')).toBe('optician');
+  expect(parseJob('dentist', 'Signe Wallmark optician', 'Signe Wallmark')).toBe('');
+  expect(parseJob('Wallmark', 'Signe Wallmark home', 'Signe Wallmark')).toBe('');
+  expect(parseJob('NONE', 'Signe Wallmark home', 'Signe Wallmark')).toBe('');
+});
+
+it('a name is known by its first and last parts; a surname alone only when one person is meant', () => {
+  const has = (name: string, titles: [string, number][], most = 100) =>
+    inTitles(
+      nameParts(name),
+      titles.map(([title, views]) => ({ title, views })),
+      () => most,
+    );
+  expect(has('Édith Piaf', [['Edith Piaf', 5]])).toBe(true);
+  expect(has('Ludwig Beethoven', [['Ludwig van Beethoven', 5]])).toBe(true);
+  expect(has('Ada Lovelock', [['Ada Lovelock Primary School', 900]])).toBe(false);
+  expect(has('Chopin', [['Frédéric Chopin', 900]])).toBe(true);
+  expect(has('Chopin', [['Frédéric Chopin', 90]])).toBe(false);
+  expect(
+    has('Martin', [
+      ['Steve Martin', 900],
+      ['Dean Martin', 700],
+    ]),
+  ).toBe(false);
+  expect(
+    has('Martin', [
+      ['Steve Martin', 900],
+      ['Martin Short', 7],
+      ['Martin Sheen', 7],
+    ]),
+  ).toBe(false);
+});
+
+it('every file that opens or builds a search asks for its words first', () => {
+  const fs = jest.requireActual('fs') as typeof import('fs');
+  for (const f of [
+    'src/web/lookup.ts',
+    'src/web/research.ts',
+    'src/features/ask/WebLookupUi.tsx',
+    'src/integrations/extras.ts',
+    'src/integrations/ios-links.ts',
+    'src/engine/actions.ts',
+    'src/engine/tools.ts',
+    'src/engine/osm-places.ts',
+    'src/engine/online-queue.ts',
+  ])
+    expect([f, /\bmay(?:Ask|Find)\(/.test(fs.readFileSync(f, 'utf8'))]).toEqual([f, true]);
+});

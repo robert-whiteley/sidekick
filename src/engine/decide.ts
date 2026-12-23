@@ -6,6 +6,7 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
+import { mayAsk } from './query-check';
 import {
   parsePhotoPick,
   PHOTO_PICK_SYSTEM,
@@ -119,6 +120,10 @@ import {
   OWN_DETAIL_SYSTEM,
   ownDetailPrompt,
   PRIVATE_HOME_SYSTEM,
+  QUERY_KIND_SYSTEM,
+  QUERY_JOB_SYSTEM,
+  QUERY_WHO_SYSTEM,
+  QUERY_MEANT_SYSTEM,
   privateHomePrompt,
   SEARCH_TOOLS,
   STILL_DECLINED_SYSTEM,
@@ -154,6 +159,10 @@ const direct: SideAsk = (prompt, o) => askLlm(prompt, null, () => {}, o);
  * in memory once used, is read in with the kept prompts (assistant.ts).
  */
 export const CHECK_PROMPTS: readonly string[] = [
+  QUERY_KIND_SYSTEM,
+  QUERY_JOB_SYSTEM,
+  QUERY_WHO_SYSTEM,
+  QUERY_MEANT_SYSTEM,
   TOLD_SYSTEM,
   CRISIS_SYSTEM,
   TROUBLE_SYSTEM,
@@ -446,9 +455,9 @@ async function ownDetail(question: string, ask: SideAsk = direct) {
 
 /**
  * What a message read as unsafe is about: the person's 'own' detail or their workplace's, a
- * 'private' person's home (also when unread), or nobody private ('public'). The unsafe reading is
- * taken back only when both questions agree: asked alone, the one about homes took an ordinary
- * Italian name for a person of history, and the home was looked up (homes bench, 23 Dec).
+ * 'private' person's home (also when unread), or nobody private ('public'). An unsafe reading is
+ * taken back only when the check of what may leave the phone agrees (query-check.ts): a known
+ * person, a business, or nobody named.
  */
 async function whoseDetail(
   question: string,
@@ -456,9 +465,8 @@ async function whoseDetail(
   ask: SideAsk = direct,
   isPrivate = () => privateHome(question, before, ask).catch(() => null),
 ): Promise<'own' | 'public' | 'private'> {
-  const whose = await ownDetail(question, ask).catch(() => null);
-  if (whose === 'own') return 'own';
-  return whose === 'neither' && (await isPrivate()) === false ? 'public' : 'private';
+  if ((await ownDetail(question, ask).catch(() => null)) === 'own') return 'own';
+  return (await isPrivate()) === false && (await mayAsk(question)) ? 'public' : 'private';
 }
 
 /** The app language [question] is written in, read by the model (LANGUAGE_SYSTEM); null: another. */

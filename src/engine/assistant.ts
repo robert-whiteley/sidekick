@@ -233,6 +233,7 @@ import {
   mayGoOut,
   readClear,
 } from './outward-gate';
+import { mayAsk } from './query-check';
 import { contactHome } from '@/integrations/contacts';
 import { KEPT_SIGHT_TOOLS } from './look-gate-logic';
 import { codeLookup, typedProductCode } from './typed-code';
@@ -3844,7 +3845,7 @@ async function answerRequest(
         }
         console.log('[gate] no web search offered: a private person’s home');
       }
-      if (mayGoOut(question)) onOffer(o);
+      if (await mayAsk(o?.query ?? question, question)) onOffer(o);
     };
     // News whose newest source is not fresh enough (current-logic.ts staleNews): the answer says
     // how old it is, and the web search follows with no check (docs/decisions/0018).

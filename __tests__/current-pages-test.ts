@@ -4,6 +4,7 @@
  * lately as the page shows them (tables read as rows), the date of what was found, and the web
  * search when nothing is fresh enough. Pages here are made up for the tests.
  */
+
 import {
   askedNames,
   ageDays,
@@ -52,6 +53,13 @@ jest.mock('@/engine/llm', () => ({
 
 // eslint-disable-next-line import/first
 import { askWithLookup, type LookupDeps, searchWeb } from '@/web/lookup';
+
+// The words of a search are read by the model before they leave (query-check-test.ts): not here.
+jest.mock('@/engine/query-check', () => ({
+  mayAsk: async () => true,
+  mayFind: async () => true,
+  stoppedReply: () => '',
+}));
 
 const NOW = new Date('2026-12-21T10:00:00Z');
 

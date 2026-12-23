@@ -13,6 +13,10 @@ import { writtenIn } from './written-language';
 export const HOME_DECLINED = tx(
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.',
 );
+/** Added when no encyclopedia is on the phone: a well-known person can't be told apart without one. */
+export const ENCYCLOPEDIA_HELPS = tx(
+  'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.',
+);
 /** The same person is in the phone's contacts, with no address saved there. */
 export const CONTACT_NO_ADDRESS = tx('{name} is in your contacts, with no address saved.');
 
@@ -38,8 +42,14 @@ export async function declineLanguage(
 const inLanguage = (text: string, code: string | null): string =>
   isLang(code) ? tIn(code, text) : t(text);
 
-export const declinedReply = (question: string, code = surely(question)): string =>
-  inLanguage(HOME_DECLINED, code);
+export const declinedReply = (
+  question: string,
+  code: string | null | undefined = surely(question),
+  /** No encyclopedia is on the phone, and the person may be a known one. */
+  download = false,
+): string =>
+  inLanguage(HOME_DECLINED, code ?? null) +
+  (download ? ` ${inLanguage(ENCYCLOPEDIA_HELPS, code ?? null)}` : '');
 
 export const noAddressReply = (name: string, code: string | null): string =>
   inLanguage(CONTACT_NO_ADDRESS, code).replace('{name}', name);

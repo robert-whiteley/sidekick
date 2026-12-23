@@ -1744,6 +1744,8 @@ const table: Record<string, string> = {
     '回答が使った Wikipedia 記事の画像を作者とライセンス付きで表示します（オンライン検索がオンのとき。オフでデータを節約）。',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     '個人の自宅の場所や、その人のほかの個人情報を探すお手伝いはできません。検索もしていません。',
+  'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
+    '有名な人については、設定 → オフラインの知識 で Wikipedia をダウンロードすれば答えられます。',
   '{name} is in your contacts, with no address saved.':
     '{name}さんは連絡先にありますが、住所は保存されていません。',
 };

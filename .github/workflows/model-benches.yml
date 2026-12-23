@@ -61,7 +61,7 @@ jobs:
           python3 - >> "$GITHUB_OUTPUT" <<'EOF'
           import json, os, re, sys
           parts = {'decide': 2, 'decide-cold': 2, 'context': 4, 'webno': 1, 'fill': 2, 'sheet': 1, 'multi': 1, 'agent': 1, 'subagents': 1, 'honest': 1, 'honest-designs': 1,
-                   'multi-sorter': 1, 'multi-steps': 1, 'multi-shared': 1, 'multi-designs': 1, 'gate': 1, 'submodel': 1, 'facts': 1, 'followups': 1, 'vision': 4, 'twophotos': 1, 'lang': 1, 'lookup': 1, 'expect': 3, 'expect-route': 2, 'widen': 1, 'deep': 1, 'limits': 1, 'premise': 1, 'setfill': 1, 'neutral': 1, 'snooze': 1, 'state': 1, 'spokentimes': 1, 'support': 1, 'homes': 3}
+                   'multi-sorter': 1, 'multi-steps': 1, 'multi-shared': 1, 'multi-designs': 1, 'gate': 1, 'submodel': 1, 'facts': 1, 'followups': 1, 'vision': 4, 'twophotos': 1, 'lang': 1, 'lookup': 1, 'expect': 3, 'expect-route': 2, 'widen': 1, 'deep': 1, 'limits': 1, 'premise': 1, 'setfill': 1, 'neutral': 1, 'snooze': 1, 'state': 1, 'spokentimes': 1, 'support': 1, 'homes': 6}
           # "all": the benches of the app as built; the multi designs tried run only by name.
           every = ['decide', 'context', 'webno', 'fill', 'sheet', 'multi', 'honest', 'facts']
           raw = [b for b in re.split(r'[,\s]+', os.environ['BENCH'].strip()) if b]
@@ -110,9 +110,15 @@ jobs:
           [ "$BENCH" != vision ] && [ "$BENCH" != limits ] && [ "$BENCH" != twophotos ] && [ "$BENCH" != expect ] || "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow==12.0.0
         env:
           BENCH: ${{ matrix.bench }}
+      - name: The app's own Wikipedia packs, for the homes bench
+        if: matrix.bench == 'homes'
+        run: bash bench/llm/packs.sh "$RUNNER_TEMP/packs"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Bench
         env:
           BENCH: ${{ matrix.bench }}
+          PACKS_DIR: ${{ runner.temp }}/packs
           PART: ${{ matrix.part }}
           ROUNDS: ${{ matrix.bench == 'deep' && '70' || matrix.bench == 'limits' && '100' || (matrix.bench == 'expect' || matrix.bench == 'homes') && '40' || '24' }}
           RUNS: ${{ inputs.runs || '1' }}
@@ -217,9 +223,15 @@ jobs:
         with:
           pattern: bench-${{ matrix.bench }}-part-*
           path: ${{ runner.temp }}/parts
+      - name: The app's own Wikipedia packs, for the homes bench
+        if: matrix.bench == 'homes'
+        run: bash bench/llm/packs.sh "$RUNNER_TEMP/packs"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Score
         env:
           BENCH: ${{ matrix.bench }}
+          PACKS_DIR: ${{ runner.temp }}/packs
         run: |
           python3 -I bench/llm/merge.py "$RUNNER_TEMP/out/$BENCH" "$RUNNER_TEMP"/parts/*
           bash bench/llm/run.sh "$BENCH" - "$RUNNER_TEMP/out/$BENCH"

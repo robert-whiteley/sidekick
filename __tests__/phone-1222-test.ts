@@ -3,6 +3,7 @@
  * sentences, names and numbers here are made up for these tests. (A request for one thing kept in
  * the chat, and who the chat was about: answer-paths-test.ts.)
  */
+// The words of a search are read by the model before they leave (query-check-test.ts): not here.
 import { requestForDraft } from '@/engine/approval-logic';
 import type { Draft } from '@/engine/actions';
 import type { Decision } from '@/engine/decide-logic';
@@ -18,6 +19,12 @@ import {
   searchWeb,
 } from '@/web/lookup';
 import { webContext } from '@/web/lookup-logic';
+
+jest.mock('@/engine/query-check', () => ({
+  mayAsk: async () => true,
+  mayFind: async () => true,
+  stoppedReply: () => '',
+}));
 
 type Fetch = NonNullable<Parameters<typeof fetchJson>[2]>;
 

@@ -446,6 +446,66 @@ export function dictionaryKey(word: string): string | null {
   return w && w.length > 0 ? w.replace(/’/g, "'") : null;
 }
 
+/** The words of a name or a title as the packs index them: lower case, no accents, no "(…)". */
+export const nameParts = (s: string): string[] =>
+  s
+    .replace(/\(.*$/, '')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * Whether [titles] (articles with every part of a name in them) hold a person of that name: the
+ * first and last names both as they stand in the title ("Frida Kahlo", "Ludwig Beethoven"). A
+ * surname alone fits many people: only one article that nearly everyone means by it, among the
+ * most read ([wellRead]), and no first name ("Chopin", not "Martin").
+ */
+export function inTitles(
+  parts: string[],
+  titles: { title: string; views: number }[],
+  wellRead: () => number,
+): boolean {
+  const all = titles.map((t) => ({ words: nameParts(t.title), views: t.views }));
+  const first = parts[0];
+  const last = parts[parts.length - 1];
+  if (parts.length > 1)
+    return all.some((t) => t.words[0] === first && t.words[t.words.length - 1] === last);
+  if (all.some((t) => t.words.length === 1)) return true;
+  const surname = all.filter((t) => t.words[t.words.length - 1] === last);
+  if (!surname.length || all.filter((t) => t.words[0] === last).length > surname.length)
+    return false;
+  const views = surname.map((t) => t.views);
+  const top = Math.max(...views);
+  return top >= 0.8 * views.reduce((n, v) => n + v, 0) && top >= wellRead();
+}
+
+/** [inTitles] over one Wikipedia pack, asked by [rows]. [cjk]: indexed by character (Japanese). */
+export function inPack(
+  rows: (sql: string, args: (string | number)[]) => Record<string, unknown>[],
+  name: string,
+  cjk: boolean,
+): boolean {
+  if (rows('SELECT 1 FROM article WHERE title = ? LIMIT 1', [name.trim()]).length) return true;
+  // Indexed by character, only a whole title counts.
+  const parts = cjk ? [] : nameParts(name);
+  if (!parts.length) return false;
+  const titles = rows(
+    'SELECT a.title AS title, a.views AS views FROM find JOIN article a ON a.id = find.rowid ' +
+      'WHERE find MATCH ? ORDER BY a.views DESC LIMIT 200',
+    [`title : (${parts.map((p) => `"${p}"`).join(' AND ')})`],
+  ).map((r) => ({ title: String(r.title), views: Number(r.views) }));
+  // The readers of the most-read tenth of the pack.
+  const wellRead = () =>
+    Number(
+      rows(
+        'SELECT views FROM article ORDER BY views DESC LIMIT 1 OFFSET (SELECT count(*) / 10 FROM article)',
+        [],
+      )[0]?.views ?? Infinity,
+    );
+  return titles.length > 0 && inTitles(parts, titles, wellRead);
+}
+
 export type ArticleRow = { title: string; text: string; views: number; rank: number };
 
 /**
