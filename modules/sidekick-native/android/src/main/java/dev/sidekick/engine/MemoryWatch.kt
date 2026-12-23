@@ -35,6 +35,8 @@ object MemoryWatch : ComponentCallbacks2 {
 
   override fun onTrimMemory(level: Int) {
     val free = MemoryPressure.forTrim(level, lowMemoryNow())
+    // Any real signal: the chat model keeps one prompt fewer in memory for a while (KeptChats.room).
+    if (free != MemoryPressure.Free.NONE) app?.let { runCatching { Engines.llm(it).memoryPressed() } }
     if (free != MemoryPressure.Free.NONE) worker.execute { release(free, "trim level $level") }
   }
 
@@ -50,6 +52,7 @@ object MemoryWatch : ComponentCallbacks2 {
 
   @Deprecated("Deprecated in Java")
   override fun onLowMemory() {
+    app?.let { runCatching { Engines.llm(it).memoryPressed() } }
     worker.execute { release(MemoryPressure.Free.ALL, "low memory") }
   }
 

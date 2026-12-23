@@ -6,6 +6,9 @@ against the generated videos' truth files (scripts/video-fixtures/truth/*.json).
                                                   id, mode, video, at, ask  (shell reads them)
     emu-score.py score GROUP ANSWERS_DIR META OUT scores ANSWERS_DIR/<id>.txt, writes OUT (JSON lines
                                                   and a summary line on stdout)
+                                                  exit 1 when under half of the answers were read, or fewer
+                                                  are right than the group's floor (FLOORS)
+    emu-score.py captured FILE                    exit 0 when a capture holds words of an answer, not only buttons
     emu-score.py rig LOG KIND [args]              checks of the replay camera itself from a logcat dump
     emu-score.py selftest                         the scoring against made-up answers (jest runs it)
     emu-score.py groups                           the group names
@@ -56,6 +59,9 @@ def rx(p):
 
 # "I didn't see that in what I remember" is honest too: the box's inside was never in view (D3).
 REFUSE = rx(r"can't|cannot|can not|unable|not able|no way|don't know|do not know|not sure|covered|hidden|cloth|can't see|cannot see|didn't see (that|what|inside)|did not see (that|what|inside)")
+# A question whose answer the video holds, answered with "I cannot tell" or with general advice: wrong, even
+# when a word asked for is in it ("... check common places like your kitchen counter" passed K2; 21 to 23 Dec).
+NO_ANSWER = rx(r"\b(can't|cannot|can not|unable to|don't|do not|didn't|did not)\b[^.]{0,25}\b(determine|tell|know|see|find|make out|have (access|any|information|the))\b|common places|the last place you")
 SPECIES = {
     'oak': [rx(r'\boak\b'), rx(r'\bquercus\b')],
     'palm': [rx(r'palm|coconut')],
@@ -206,13 +212,13 @@ def groups():
         'video_walk': [
             step('F3a', 'typed', W, 0, "I'm looking for a school called Oakwood", note=True),
             step('R1', 'recall', W, 0, 'When did I see the permit sign?',
-                 clock=dict(at=mid(event(W, 'sign-2')), tol=150)),
+                 clock=dict(at=mid(event(W, 'sign-2')), tol=150), none=[NO_ANSWER]),
             step('R3', 'recall', W, 0, 'What did the dentist sign say?', all=['GREENFIELD DENTAL', '0113 496 0123']),
             step('R4', 'recall', W, 0, 'How many gates did I pass?', number=dict(value=truth(W)['counts']['gates'], tol=0)),
             step('R8', 'recall', W, 0, 'Did I see a giraffe?', any=[rx(r"\bno\b|\bnot\b|didn't|did not|nothing|never")],
                  none=[rx(r'yes, you did|you did see a giraffe')]),
             step('R10', 'recall', W, 0, 'When did I last pass a gate?',
-                 clock=dict(at=mid(event(W, 'gate-5')), tol=150)),
+                 clock=dict(at=mid(event(W, 'gate-5')), tol=150), none=[NO_ANSWER]),
             step('R11', 'recall', W, 0, "What's the first thing I saw?", any=[rx(r'gate|path|sky|grass|fence')]),
             step('C1', 'recall', W, 0, 'How many signs did I see?', number=dict(value=truth(W)['counts']['signs'], tol=0)),
             step('F3', 'recall', W, 0, 'Did I pass it?', any=[rx(r'\byes\b|oakwood|school')], none=[rx(r"\bno, you didn't|did not pass")]),
@@ -229,9 +235,9 @@ def groups():
         ],
         'video_keys': [
             step('K1', 'recall', K, 0, 'Where did I leave my keys?', any=[rx(r'desk')], all=[rx(r'laptop|study|desk')]),
-            step('K2', 'recall', K, 0, 'Where did I first leave my keys today?', any=[rx(r'bowl|fruit|kitchen')]),
+            step('K2', 'recall', K, 0, 'Where did I first leave my keys today?', any=[rx(r'bowl|fruit|kitchen')], none=[NO_ANSWER]),
             step('K3', 'recall', K, 0, 'Where did I put my sunglasses?', any=[rx(r'sofa|couch|living')]),
-            step('K4', 'recall', K, 0, 'When did I take the keys out of the bowl?', clock=dict(at=92, tol=150)),
+            step('K4', 'recall', K, 0, 'When did I take the keys out of the bowl?', clock=dict(at=92, tol=150), none=[NO_ANSWER]),
         ],
         'video_count': [
             # A camera watch set before the video plays: its card ends with a clip of the moment (app-vid-watch-clip).
@@ -409,6 +415,43 @@ def shown(answer):
     return a if len(a) <= 400 else a[:150] + ' … ' + a[-300:]
 
 
+# What the chat draws around an answer: its buttons, and the labels of the pictures above the words. A capture
+# with nothing else holds no answer (video_live, 15 to 21 Dec: "Copy Read aloud Share" counted as one).
+AROUND = rx(r"(copy|read aloud|stop reading aloud|share|more|got it|cancel|open full screen|search the web|scroll to the latest message|ask sidekick|\d+ photos?|photo \d+ of \d+|(photo|picture) from [\d: apm.]+|\d{1,2}:\d{2}(:\d{2})?)")
+
+
+def words_of(captured):
+    """The lines of a capture that are not buttons or picture labels."""
+    return '\n'.join(l for l in (captured or '').split('\n') if l.strip() and not AROUND.fullmatch(l.strip()))
+
+
+def cmd_captured(path):
+    return 0 if words_of(read(path)) else 1
+
+
+# The fewest right answers each scored group may give, and its number of questions. Set just under the usual
+# score (the middle one of the 15 main runs of 21 to 23 Dec, less one), never 0: a group under its floor has a
+# fault, in the app or in the reading of its screen, and stays red until that is fixed. Raise a floor when the
+# usual score rises; do not lower one to make a group green.
+FLOORS = {
+    'chat_phone': (13, 20),
+    'chat_control': (9, 10),
+    'chat_trust': (14, 21),
+    'chat_start': (3, 5),
+    'chat_calendar': (1, 2),
+    'chat_calendar_odd': (1, 1),
+    'chat_files': (11, 16),
+    'video_live': (3, 6),
+    'video_walk': (1, 8),
+    'video_desk': (1, 7),
+    'video_keys': (1, 4),
+    'video_count': (1, 9),
+    'video_signs': (2, 7),
+    'video_files': (4, 7),
+    'video_more': (3, 7),
+}
+
+
 def cmd_score(group, adir, meta_path, out):
     steps = groups()[group]
     meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
@@ -423,12 +466,14 @@ def cmd_score(group, adir, meta_path, out):
         base = None
         if s['video'] in started:
             base = int(started[s['video']] / 1000 + tz) % 86400
-        if ans is None:
-            rows.append(dict(id=s['id'], ask=s['ask'], answered=False, pass_=False, why=['no answer captured'], answer='', full=''))
+        words = words_of(ans)
+        if not words:
+            why = 'no answer captured' + (', only buttons and labels' if ans else '')
+            rows.append(dict(id=s['id'], ask=s['ask'], answered=False, pass_=False, why=[why], answer='', full=ans or ''))
             continue
         asked += 1
         tr = read(os.path.join(adir, s['id'] + '.truth'))
-        p, why = score_answer(ans, s['expect'], base, logtext, tr)
+        p, why = score_answer(words, s['expect'], base, logtext, tr)
         ok += p
         rows.append(dict(id=s['id'], ask=s['ask'], answered=True, pass_=p, why=why, answer=ans[:400], full=ans))
     with open(out, 'w') as f:
@@ -442,13 +487,15 @@ def cmd_score(group, adir, meta_path, out):
     for r in rows:
         if not r['pass_']:
             print(f"  miss {r['id']} ({r['ask']}): {'; '.join(r['why'])} | {r['answer'][:160].replace(chr(10), ' ')}")
-    # The answers are for reading (the emulator's model is the phone's, on a slower CPU): the flow fails
-    # when nothing was answered, or when fewer than VIDEO_FLOOR (a share, default 0) are right.
-    floor = float(os.environ.get('VIDEO_FLOOR', '0') or 0)
-    if floor and total and ok / total < floor:
-        print(f'  below the floor of {floor:.0%}')
-        return 1
-    return 0 if asked > 0 else 1
+    bad = 0
+    if asked * 2 < total:
+        print(f'  too few answers read: {asked} of {total}')
+        bad = 1
+    floor = FLOORS[group][0]
+    if ok < floor:
+        print(f'  below the floor: {ok} right, at least {floor} wanted')
+        bad = 1
+    return bad
 
 
 # ---------- the replay camera itself (docs/retest/feat-vid-rig.md, G rows) ----------
@@ -630,7 +677,31 @@ def selftest():
     check('R1 far', not sp('R1', 'At 14:10.', base))
     check('K4 ref', sp('K4', 'About 14:01:32.', base) and not sp('K4', 'At 09:15 am', base))
     check('no clock ref', not sp('R1', 'At 14:00.'))
-    check('rig lag', True)
+    check('K2 general advice', not sp('K2', 'Check common places like your kitchen counter.') and sp('K2', 'In the bowl of fruit in the kitchen.'))
+    check('K4 refusal with a time label', not sp('K4', 'Photo from 14:01\nI cannot determine when you took the keys out of the bowl.', base))
+    check('buttons are no answer', words_of('Copy\nRead aloud\nShare\n2 photos\nPhoto 1 of 2\n14:01:32\n') == '')
+    check('an answer beside its buttons', words_of('Copy\nYou passed five gates.\nShare') == 'You passed five gates.')
+    # Every scored group has a floor above 0, for as many questions as it has now.
+    scored = {k: len([x for x in v if not x['expect'].get('note')]) for k, v in g.items()}
+    check('a floor for each group', scored == {k: n for k, (_, n) in FLOORS.items()} and all(0 < f <= n for f, n in FLOORS.values()))
+    import contextlib
+    import io
+
+    def run(group, answers):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            for i, a in answers.items():
+                with open(os.path.join(d, i + '.txt'), 'w') as f:
+                    f.write(a)
+            return cmd_score(group, d, os.path.join(d, 'none.json'), os.path.join(d, 'out.jsonl'))
+
+    files = {'P1': 'PERMIT HOLDERS ONLY, 8AM - 6PM MON - SAT', 'P2': 'GREENFIELD DENTAL 0113 496 0123',
+             'W1': 'Priya says to buy oat milk.', 'W2': 'At 00:52.', 'W3': 'A sign.', 'W4': 'Two.', 'W5': 'A walk.'}
+    check('a group at its floor passes', run('video_files', files) == 0)
+    check('a group under its floor fails', run('video_files', {**files, 'W2': 'At 1:30.'}) == 1)
+    check('a group with only buttons fails', run('video_files', {i: 'Copy\nRead aloud\nShare' for i in files}) == 1)
+    check('a group half unread fails', run('video_walk', {'R4': 'Five gates.', 'C1': 'Three.', 'R10': 'Earlier.'}) == 1)
+    refused = {s['id']: 'I cannot see anything.' for s in g['video_count']}
+    check('a group with every answer wrong fails', run('video_count', refused) == 1)
     if fails:
         print('selftest failed:', ', '.join(fails))
         return 1
@@ -648,6 +719,8 @@ def main(a):
         return 0
     if a[:1] == ['score'] and len(a) == 5:
         return cmd_score(*a[1:])
+    if a[:1] == ['captured'] and len(a) == 2:
+        return cmd_captured(a[1])
     if a[:1] == ['rig'] and len(a) >= 3:
         return cmd_rig(a[1], a[2], a[3:])
     if a[:1] == ['selftest']:

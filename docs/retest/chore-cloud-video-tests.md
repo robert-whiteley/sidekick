@@ -14,6 +14,6 @@
 3. **[CLOUD: model-benches.yml]** `gh workflow run model-benches.yml --ref <branch> -f bench=video` (or `all`, which now includes it): the answer pass on
    frames of the same videos, one line `video N/M (L .., R .., ...)`.
 
-The scores are the emulator's CPU on the same model, one run per question: read them as a measurement (a miss line says
-why), not as a pass mark; `VIDEO_FLOOR` (a share, in the workflow's environment) turns one into a gate once a baseline is
-known. Nothing here was tried on a real phone.
+The scores are the emulator's CPU on the same model, one run per question (a miss line says why). A group
+fails when under half of its answers were read or when fewer are right than its floor (`FLOORS` in
+`scripts/video-fixtures/emu-score.py`). Nothing here was tried on a real phone.
