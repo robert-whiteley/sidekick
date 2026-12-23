@@ -3453,7 +3453,9 @@ async function answerRequest(
   // verdict was wrong both ways: phone, 22 Dec). Not in front of a plain answer
   // (the pass budget: latency-passes-test.ts), nor for a question about the app, the owner's
   // memory, day or people, a photo, a file, a reply to the last exchange, a part of a longer
-  // request, a routine, a long message, or one given a care note other than a warning.
+  // request, a routine, a long message, or one given a care note that is more than a warning or a
+  // note that shapes the answer. A plain answer with such a note may still be turned into a lookup
+  // by the model (mayLookup below), and that lookup had no check (phone, 22 Dec).
   const premiseWanted =
     !image &&
     !chosenImage &&
@@ -3468,7 +3470,7 @@ async function answerRequest(
     !opts?.part &&
     !continuesChat &&
     !isLongInput(question) &&
-    (!careKind || careKind === 'warn');
+    (!careKind || careKind === 'warn' || shapesOnly(careKind));
   // A tool that acts was picked and did nothing (its card taken back, no call, or only a read):
   // no answer in words may say it was done. The answer is held until it has been read for such a
   // claim (done-claim.ts settledAnswer), as the note above alone left a third of them in.

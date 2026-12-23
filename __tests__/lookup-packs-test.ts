@@ -173,8 +173,8 @@ describe('lookup with offline packs', () => {
     expect(r.web.map((s) => s.title)).toEqual(['Paris']);
   });
   describe("the premise check reads the sources, never the model's memory (23 Dec)", () => {
-    const porto: WebSource = { ...wikiPack, title: 'Porto', text: 'Porto is a city on the Douro with about 230,000 residents.' }; // prettier-ignore
-    const country: WebSource = { ...wikiPack, title: 'Portugal', text: 'The capital of Portugal is Lisbon.' }; // prettier-ignore
+    const porto: WebSource = { ...wikiPack, title: 'Porto', url: 'https://en.wikipedia.org/wiki/Porto', text: 'Porto is a city on the Douro with about 230,000 residents.' }; // prettier-ignore
+    const country: WebSource = { ...wikiPack, title: 'Portugal', url: 'https://en.wikipedia.org/wiki/Portugal', text: 'The capital of Portugal is Lisbon.' }; // prettier-ignore
     const claim = 'Porto is the capital of Portugal.';
     const check = (said: string | null, verdict: 'right' | 'wrong' | 'unsaid' | null = 'wrong') => ({
       claim: jest.fn(async () => said),
@@ -200,6 +200,19 @@ describe('lookup with offline packs', () => {
       expect(ask.mock.calls[0][0]).toContain('The capital of Portugal is Lisbon.');
       // The statement's page is evidence only: the answer's sources are the question's own.
       expect(r.web.map((s) => s.title)).toEqual(['Porto']);
+    });
+
+    test('a page the question already found takes no place from the statement\u2019s own page', async () => {
+      // Both searches start with the city; its country came third and was never read.
+      const other = (title: string): WebSource => ({ ...wikiPack, title, url: `https://en.wikipedia.org/wiki/${title}`, text: `${title} is a town on the Douro.` }); // prettier-ignore
+      const shown = [porto, other('Gaia'), other('Peso')];
+      const premise = check(claim);
+      const p = packs(shown);
+      p.search.mockImplementation(async (words: string) =>
+        words === claim ? [porto, other('Gaia'), country] : shown,
+      );
+      await run(deps({ enabled: () => false, packs: p }), reply('answer'), { premise });
+      expect(premise.verdict.mock.calls[0][1]).toContain('The capital of Portugal is Lisbon.');
     });
 
     test('right, unsaid or an unread verdict: nothing is corrected', async () => {

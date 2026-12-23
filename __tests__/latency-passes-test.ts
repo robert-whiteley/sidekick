@@ -664,6 +664,33 @@ describe('phone round 21 Dec: nothing in front of the answer or the card that it
     expect(answers[0].prompt).not.toContain(lookupLogic.LOOKUP_HINT);
   });
 
+  test('a plain answer the model turns into a lookup: its statement is checked, also with a note that only shapes the answer', async () => {
+    // Phone, 22 Dec: "the model was not sure", then no `[lookup] premise` line.
+    global.fetch = jest.fn(async () => {
+      throw new Error('offline');
+    }) as never;
+    for (const [note, look] of [
+      ['none', 'B'],
+      ['advice', 'E'],
+      ['personal', 'F'],
+    ] as const) {
+      mockWeb = true;
+      startNewChat(0);
+      const r = await run('Who won the 2022 World Cup?', (system, prompt) =>
+        prompt.includes(lookupLogic.LOOKUP_HINT)
+          ? 'LOOKUP'
+          : system === care.CARE_CHECK_SYSTEM
+            ? look
+            : model('answer')(system),
+      );
+      mockWeb = false;
+      expect([note, r.passes.map((p) => p.name)]).toEqual([
+        note,
+        expect.arrayContaining(['premise']),
+      ]);
+    }
+  });
+
   test('Online off: a web question takes only the notes that really match it, two at most', async () => {
     // Phone, 21 Dec (second run): `pass=answer prefill=585tok/6330ms`, the first word at 11.7 s.
     // The four nearest notes and five saved facts went in whatever they were about.

@@ -1012,7 +1012,11 @@ export async function askWithLookup<T extends Asked>(
     const more = local
       ? await deps.packs!.search(claim).catch(() => [] as WebSource[])
       : ([] as WebSource[]);
-    const texts = [...shown, ...more.slice(0, 2)].map((x) => x.text);
+    // A page the question's search found already is not read twice, and takes no place from
+    // another (the city comes first in both searches).
+    const seen = new Set(shown.map((x) => x.url));
+    const other = more.filter((x) => !seen.has(x.url)).slice(0, 2);
+    const texts = [...shown.slice(0, 4 - other.length), ...other].map((x) => x.text);
     const evidence = evidenceFor(claim, question, texts);
     const verdict = evidence
       ? await opts.premise!.verdict(claim, evidence).catch(() => null)
