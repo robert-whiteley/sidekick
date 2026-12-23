@@ -90,6 +90,9 @@ const SHORT: Record<string, string> = {
   note: 'write, read, search or change my notes (gives text)',
   texts: 'read my text messages (gives text)',
   calendar: 'what is in my calendar (gives text)',
+  // Its catalog line's first words name only the catch-up: "snooze every notification for an hour"
+  // was planned as a timer of an hour (phone, 22 Dec).
+  missed: 'notifications: read, clear, snooze',
   message: 'text someone (a draft I confirm)',
   email: 'email someone (a draft I confirm)',
   reminder: 'remind me at a time',

@@ -465,7 +465,7 @@ export const PRODUCT_AGAIN_HINT =
  * (LOOKUP_OFF_REPLY) in place of a guess.
  */
 export const LOOKUP_HINT =
-  'If a medicine or food product is named, or it needs a fact you are not sure of (a name, ' +
+  'If a medicine or food product is named, or it needs a fact you are not sure of (name, ' +
   'date, number, anything recent), reply with only LOOKUP: never answer on a named medicine. ' +
   'Ideas, writing, opinions and other advice need no looking up: answer those.\n';
 

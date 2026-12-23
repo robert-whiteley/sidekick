@@ -381,6 +381,65 @@ export const routinePrompt = (request: string) =>
   routineCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
 
 /**
+ * Whether a request is about the phone's notifications (all, or one app's or person's), asked only
+ * when the sorter picked their tool or another pass hinted at them (decide.ts notifiedAsked). The
+ * pick check read such a request against the tool's line and said "it cannot" to 40 of 70 (it
+ * "cannot delete the texts and emails themselves"). Sidekick's own things have a letter of their
+ * own: with two letters, "forget the last hour" and "stop looking things up" were notifications too
+ * (57 of 110 requests about settings, what is kept, drafts and reading aloud; 19 now). A is said to
+ * 69 of 70 requests in nine languages and to none of 27 alarms, timers, sound settings and messages
+ * deleted (probes, 22 Dec).
+ */
+const NOTIFIED_QUESTION = 'Which is it about? Answer with one letter, A, B or C.';
+
+const notifiedCase = (request: string) => `Request: "${request}"\n${NOTIFIED_QUESTION}`;
+
+export const NOTIFIED_SYSTEM =
+  'You do not answer requests. You only say what a request to a phone assistant is about, with ' +
+  'one letter. The request may be in any language.\n' +
+  'A: the notifications apps and people send to my phone: to have none for a while from one app ' +
+  'or from all (muted, quiet, snoozed, put off, held back), to clear them, or to hear what came ' +
+  'in or what I missed; done now\n' +
+  'B: you, the assistant: what you keep, saved or remember, deleted or shown (also just ' +
+  '"everything" of a stretch of time); how you work (looking things up, your voice, listening, ' +
+  'reading aloud, buzzing, your lock, a setting of yours), changed or asked about\n' +
+  'C: anything else: an alarm or a timer (also one put off or stopped), a reminder, a routine for ' +
+  'later or for each time, the ringer, the volume, do not disturb, music, calls; or texts, emails ' +
+  'or the call list deleted, read or written\n\n' +
+  [
+    ['Silence Duolingo until the film is over', 'A'],
+    ['Give the alarm five more minutes', 'C'],
+    ['Ne me montre rien de la banque ce matin', 'A'],
+    ['Throw out what you saved this week', 'B'],
+    ['Anything new while I was out?', 'A'],
+    ['Silence the phone until noon', 'C'],
+    ['Schieb alles vom Fitnessclub um einen Tag auf', 'A'],
+    ['Talk less when you answer', 'B'],
+    ['Each weekday at 7 read me what came in', 'C'],
+    ['Quita todo lo que me ha llegado del banco', 'A'],
+    ['¿Usas internet para contestarme?', 'B'],
+    ['Delete my voicemails', 'C'],
+    ['Alles von gestern Abend soll weg', 'B'],
+    ['Weck mich zehn Minuten später', 'C'],
+    ['Hush the news app for a bit', 'A'],
+    ['Halte zurück, was Marta mir schickt', 'A'],
+    ['Stop checking the web', 'B'],
+    ['Vergiss, was ich dir gestern gesagt habe', 'B'],
+    ['Lower the ring volume', 'C'],
+  ]
+    .map(([q, x]) => `${notifiedCase(q)}\n${x}`)
+    .join('\n\n');
+
+export const notifiedPrompt = (request: string) =>
+  notifiedCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
+
+/** True: about the notifications (A); false: anything else (B, C); null: no clear letter. */
+export function parseNotified(text: string): boolean | null {
+  const m = /^\W*([ABC])\b/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
+/**
  * The routine pass's letter as the tool that does that: 'routine' for A, another tool's name for
  * B or C; null for something else or a reply that is no clear letter.
  */
@@ -1218,6 +1277,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Get me a taxi to the station', 'ride'],
   ['Text me a short poem', 'answer'],
   ['How does a timer app work?', 'answer'],
+  ['Give me a fun fact about otters', 'answer'],
   ["What's 15% of 80?", 'calculate'],
   // The weekday of a date is the phone's sum: the sorter wrote "Thursday" for "What day of the
   // week was 29 February 2025?" (a date that doesn't exist) and the answer was a day off for 25
@@ -1229,13 +1289,11 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Make a 10 second dragon video', 'make_picture'],
   ['What is the price of gold right now?', 'lookup'],
   ["What's in the news about AI today?", 'news'],
-  // Made-up names: with no worked case the word was never picked, so a medicine's or a food's label
-  // was answered from what the model knows (43 made-up brand questions, 0 product; 22 Dec). They
-  // took the place of three that repeated their neighbours (a fact about an animal, a second wake
-  // time, a tradesman): with 38 to 70 tokens more in the kept prompt, a request with a screenshot,
-  // a card or a photo's last answer no longer fitted beside it (docs/BENCH.md).
+  // A made-up name: with no worked case the word was never picked, so a medicine's or a food's
+  // label was answered from what the model knows (43 made-up brand questions, 0 product; 22 Dec).
+  // One only: the kept prompt has little room left beside a request with a screenshot, and taking
+  // other examples out for a second one moved their neighbours (docs/BENCH.md).
   ['Can my dad have Tamvorel with a beer?', 'product'],
-  ['Does Tamvorel dry your mouth?', 'product'],
   ['When does my insurance renew?', 'memory'],
   // Files read earlier or on the phone are not the web (emulator h2h F08, F13: both went to lookup).
   ['Which of my two Acme invoices is bigger?', 'find_on_phone'],
@@ -1244,6 +1302,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Close the interpreter', 'interpreter'],
   ['Delete everything from today', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
+  ['Wake me at quarter past six', 'alarm'],
   ['Get Italian ready to use offline', 'translate'],
   ['Have I got anything on this Thursday?', 'calendar'],
   // Near pairs the first bench of the tool lines left wrong (14 Dec): a catch-up on what came in is
@@ -1263,6 +1322,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What should I see in Lisbon in two days?', 'answer'],
   ['Book me a table for two near Rugby tonight', 'links'],
   ['I need a hotel in Porto for Friday', 'links'],
+  ['Find an electrician in Warwick', 'links'],
   ['Any tickets for the Bath Christmas concert?', 'links'],
   ['List the people you have saved', 'show_saved'],
   ['What was in the picture I sent a minute ago?', 'last_photo'],
