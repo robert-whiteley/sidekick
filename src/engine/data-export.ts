@@ -5,6 +5,7 @@ import { BackHandler, Platform } from 'react-native';
 import SidekickNative from '../../modules/sidekick-native';
 import { closeDb, getDb } from '@/memory/db';
 import { setPassphrase } from '@/backup/backup';
+import { t } from '@/i18n';
 import { deleteEverything, exportEverything } from '@/memory/store';
 import { forgetConversation } from './assistant';
 import { modelsDir } from './paths';
@@ -45,6 +46,12 @@ function keptFolder(rel: string): string {
 }
 
 export type ExportResult = { folder: string; files: number } | null;
+
+/** What the export did, in the app's language. */
+export const exportedText = (r: { folder: string; files: number }): string =>
+  r.files === 1
+    ? t('Exported 1 file to “{folder}”.', { folder: r.folder })
+    : t('Exported {n} files to “{folder}”.', { n: r.files, folder: r.folder });
 
 /**
  * Asks for a folder (the system picker), then writes into a new "Sidekick export <date>" folder
