@@ -32,6 +32,8 @@ import { namesInEveryLanguage } from '@/i18n/names';
 import {
   ACCESS_SYSTEM,
   WHOSE_SYSTEM,
+  settledSetting,
+  STOP_SYSTEM,
   STRAY_SYSTEM,
   actsUnnamed,
   DELETE_KIND_SYSTEM,
@@ -646,6 +648,8 @@ type Replies = {
   minutes?: string;
   turn?: string;
   access?: string;
+  /** To stop something (A) or to have things gone (B). */
+  stop?: string;
 };
 const settle = async (q: string, r: Replies) => {
   const asked: { system: string; prompt: string }[] = [];
@@ -658,6 +662,7 @@ const settle = async (q: string, r: Replies) => {
       if (system === DELETE_MINUTES_SYSTEM) return r.minutes ?? '';
       if (system === SWITCH_SYSTEM) return r.turn ?? '';
       if (system === ACCESS_SYSTEM) return r.access ?? '';
+      if (system === STOP_SYSTEM) return r.stop ?? 'A';
       if (system === WHOSE_SYSTEM) return r.whose ?? 'A';
       return r.fill;
     },
@@ -672,6 +677,64 @@ const settle = async (q: string, r: Replies) => {
   };
 };
 const EVERYTHING = '{"setting":"delete_everything"}';
+
+describe('a permission put to the person for a request to delete', () => {
+  const settle = async (args: Record<string, unknown>, access: string) => {
+    const asked: string[] = [];
+    const got = await settledSetting('q', args, async (_p, system) => {
+      asked.push(system);
+      return system === WHOSE_SYSTEM ? 'B' : access;
+    });
+    return { got, passes: asked.length };
+  };
+  it('says it cannot delete that, and offers no permission', async () => {
+    for (const args of [
+      { setting: 'phone_calls_access' },
+      { setting: 'phone_calls_access', do: 'on' },
+      { setting: 'contacts_write_access', do: 'set', value: 'on' },
+    ]) {
+      const { got } = await settle(args, 'D');
+      expect(got).toEqual({ setting: args.setting, do: 'remove', value: 'elsewhere:calls' });
+    }
+  });
+  it('stands when the request is no delete; a question takes no pass', async () => {
+    const args = { setting: 'phone_calls_access', do: 'on' };
+    for (const letter of ['A', 'B', 'C', ''])
+      expect(await settle(args, letter)).toEqual({ got: args, passes: 1 });
+    // Another act that needs Approve is not read ("export all my data" had the delete's letter).
+    const acts = { setting: 'export_data' };
+    expect(await settle(acts, 'D')).toEqual({ got: acts, passes: 0 });
+    const asks = { setting: 'phone_calls_access', do: 'get' };
+    expect(await settle(asks, 'D')).toEqual({ got: asks, passes: 0 });
+  });
+});
+
+describe('a switch turned off for a request to delete', () => {
+  const settle = async (q: string, args: Record<string, unknown>, access: string) => {
+    let passes = 0;
+    const got = await settledSetting(q, args, async (_p, system) => {
+      passes++;
+      return system === WHOSE_SYSTEM ? 'D' : access;
+    });
+    return { got, passes };
+  };
+  const off = { setting: 'search_photos', do: 'off' };
+  it('changes nothing when it reads as a delete, else stands', async () => {
+    expect((await settle('q', off, 'B')).got).toEqual({
+      setting: 'search_photos',
+      do: 'remove',
+      value: 'elsewhere:photos',
+    });
+    expect((await settle('q', { setting: 'vibrate', value: 'off' }, 'B')).got.do).toBe('remove');
+    for (const letter of ['A', ''])
+      expect(await settle('q', off, letter)).toEqual({ got: off, passes: 1 });
+  });
+  it('is not read again when named, or when switched on', async () => {
+    const pictures = { setting: 'answer_pictures', do: 'off' };
+    expect((await settle('Pictures in answers: off', pictures, 'B')).passes).toBe(0);
+    expect((await settle('q', { setting: 'vibrate', do: 'on' }, 'B')).passes).toBe(0);
+  });
+});
 
 describe('a delete of the phone’s data that ended at an unrelated act', () => {
   const run = async (tool: string, fill: string, letter: string) => {
@@ -782,8 +845,8 @@ describe('a switch that gives access is read once more, from the request alone',
     // Filled as on, the opposite of what was asked.
     ['online_lookup', 'on', 'B', { setting: 'online_lookup', do: 'off' }],
     ['online_lookup', 'on', 'C', { setting: 'online_lookup', do: 'get' }],
-    // A delete is no change of a connection.
-    ['calls_log', 'off', 'D', { setting: 'calls_log', do: 'remove' }],
+    // The two readings at odds: nothing changes and the person is asked which.
+    ['calls_log', 'off', 'D', { setting: 'calls_log' }],
     ['calls_log', 'off', 'B', { setting: 'calls_log', do: 'off' }],
     // At odds, and access would be given: the person is asked which.
     ['calls_log', 'off', 'A', { setting: 'calls_log' }],
@@ -792,8 +855,16 @@ describe('a switch that gives access is read once more, from the request alone',
   ])('%s %s, read as %s', async (id, to, access, want) => {
     const r = await settle('…', { fill: call(id, to), access });
     expect(r.args).toEqual(want);
-    expect(r.asked.map((a) => a.system).slice(1)).toEqual([ACCESS_SYSTEM]);
+    expect(r.asked.map((a) => a.system).slice(1)).toEqual(
+      access === 'B' || access === 'D' ? [ACCESS_SYSTEM, STOP_SYSTEM] : [ACCESS_SYSTEM],
+    );
     expect(r.asked[1].prompt).not.toMatch(/online_lookup|calls_log|Online lookup/);
+  });
+  it('a delete turns no connection off, whichever letter the first reading gave', async () => {
+    for (const access of ['B', 'D'])
+      expect(
+        (await settle('…', { fill: call('calls_log', 'off'), access, stop: 'B', whose: 'B' })).args,
+      ).toEqual({ setting: 'calls_log', do: 'remove', value: 'elsewhere:calls' });
   });
   it('is not asked for a switch that gives none, or for a question', async () => {
     for (const fill of [call('pause_phone_search', 'on'), call('calls_log', 'get')])
@@ -1040,7 +1111,7 @@ describe('a switch named with nothing to do is asked once more: on, off or only 
   it('is not asked when the argument pass said what to do, or for a setting that is no switch', async () => {
     for (const fill of [
       '{"setting":"online_lookup","do":"get"}',
-      '{"setting":"pause_phone_search","do":"off"}',
+      '{"setting":"pause_phone_search","do":"on"}',
       '{"setting":"consent_mode"}',
     ])
       expect((await settle('…', { fill })).asked).toHaveLength(1);

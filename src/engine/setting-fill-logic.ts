@@ -238,6 +238,9 @@ export function switchWithoutDo(args: Record<string, unknown>): SettingDef | und
 /** Operations that change what a setting is, whatever its value. */
 const CHANGES = new Set(['on', 'off', 'toggle', 'up', 'down', 'reset']);
 
+/** Operations that open and change nothing. */
+const SAYS_ONLY = new Set(['get', 'list', 'remove']);
+
 /** The call as a removal: on what is no list nothing is removed or changed (planSetting says so). */
 const asRemoval = (args: Record<string, unknown>) => ({ setting: args.setting, do: 'remove' });
 
@@ -322,6 +325,89 @@ export function accessChange(args: Record<string, unknown>): 'on' | 'off' | unde
   return v?.ok && typeof v.value === 'boolean' ? (v.value ? 'on' : 'off') : undefined;
 }
 
+/**
+ * Whether the call puts a permission to the person ("delete my call history" came out as the
+ * permission to start calls; emulator, 23 Dec): no switch, so [accessChange] does not see it. Only
+ * a delete stands over it; the card asks about the rest. Not the other acts that need Approve:
+ * "export all my data" had the delete's letter.
+ */
+export function opensPermission(args: Record<string, unknown>): boolean {
+  const d = typeof args.setting === 'string' ? settingById(args.setting) : undefined;
+  if (d?.type !== 'action' || SAYS_ONLY.has(String(args.do))) return false;
+  return d.risk === 'critical' && d.section === 'connections';
+}
+
+/** A switch the call turns off and the request does not name, or undefined. */
+export function turnedOff(question: string, args: Record<string, unknown>): SettingDef | undefined {
+  const d = typeof args.setting === 'string' ? settingById(args.setting) : undefined;
+  if (d?.type !== 'boolean' || settingNamedIn(question) === d.id) return undefined;
+  if (args.do === 'off') return d;
+  if (args.do !== undefined && args.do !== 'set') return undefined;
+  const v = args.value === undefined ? null : parseValue(d, args.value);
+  return v?.ok && v.value === false ? d : undefined;
+}
+
+/** Made up, none about a setting of Sidekick: something to stop, and things to be gone. */
+const STOP_CASES: [string, 'A' | 'B'][] = [
+  ['Svuota il cestino', 'B'],
+  ['Keine Witze mehr am Morgen', 'A'],
+  ['Ne montre plus les dessins', 'A'],
+  ['Usuń rysunki', 'B'],
+  ['No more pictures of cats', 'A'],
+  ['Quit going through my songs', 'A'],
+  ['Cancella i disegni', 'B'],
+  ['No uses mi coche', 'A'],
+  ['Schalte das Radio aus', 'A'],
+  ['音を鳴らさないで', 'A'],
+  ['Borra la pizarra', 'B'],
+  ['Hör auf, meine Lieder abzuspielen', 'A'],
+  ['Vide le tiroir', 'B'],
+  ['Smetti di guardare i miei disegni', 'A'],
+  ['Não leias os desenhos', 'A'],
+  ['Wis de lijst', 'B'],
+  ['Cancella gli appunti', 'B'],
+  ['Non toccare più i miei disegni', 'A'],
+  ['Forget about the music from now on', 'A'],
+  ['Zet de lamp uit', 'A'],
+  ['Nie pokazuj rysunków', 'A'],
+  ['Keine Töne mehr', 'A'],
+  ['Vide la poubelle', 'B'],
+  ['Get rid of the sketches', 'B'],
+  ['Não me fales das notícias', 'A'],
+  ['Coupe la musique', 'A'],
+  ['メモを消して', 'B'],
+  ['Deja de mirar mis dibujos', 'A'],
+  ['Clear the whiteboard', 'B'],
+  ['Räum die Tafel leer', 'B'],
+  ['Toon de tekst niet meer groot', 'A'],
+  ['Turn the radio off', 'A'],
+  ['Lees mijn schetsen niet meer', 'A'],
+  ['Basta suoni', 'A'],
+  ['Leer den Papierkorb', 'B'],
+  ['Arrete de lire mes poemes', 'A'],
+  ['Non usare più la mia bici', 'A'],
+  ['Apaga os desenhos', 'B'],
+  ['Wirf die alten Skizzen weg', 'B'],
+  ['N’ouvre plus mes dossiers', 'A'],
+];
+
+/**
+ * To stop something, or to have things gone: turning off changes at once, with no card. The
+ * access letter alone had 6 of 28 requests to stop as deletes, and 2 of 28 deletes as off
+ * (probe, 23 Dec); this one had every request to stop right and 23 of 28 deletes.
+ */
+export const STOP_SYSTEM =
+  'You read one request to an assistant, in any language. One letter.\n' +
+  'A: the assistant is to stop, not do or no longer use something from now on, or to switch something off\n' +
+  'B: things that exist now are to be deleted, erased, emptied or thrown away\n\n' +
+  STOP_CASES.map(([q, letter]) => `${accessCase(q)} ${letter}`).join('\n\n');
+
+const readStop = async (question: string, ask: SettingAsk): Promise<'stop' | 'gone' | null> => {
+  const said = await ask(accessPrompt(question), STOP_SYSTEM, ACCESS_TOKENS).catch(() => '');
+  const m = /^[\s"'`*([]*([AB])(?![a-z])/i.exec(said.normalize('NFKC'));
+  return m ? (m[1].toUpperCase() === 'A' ? 'stop' : 'gone') : null;
+};
+
 const readAccess = async (question: string, ask: SettingAsk) =>
   parseAccess(await ask(accessPrompt(question), ACCESS_SYSTEM, ACCESS_TOKENS).catch(() => ''));
 
@@ -337,6 +423,13 @@ async function settledAccess(
   ask: SettingAsk,
 ): Promise<Record<string, unknown>> {
   const said = await readAccess(question, ask);
+  // Off, by the call or the letter, is read against a delete too: gone is a delete, and a delete
+  // that only the first letter read is at odds: which it is is asked, and nothing changes.
+  if ((said === 'off' || said === 'remove') && turnedOff(question, { ...args, do: 'off' })) {
+    const stop = await readStop(question, ask);
+    if (stop === 'gone') return asRemoval(args);
+    if (stop === 'stop' && said === 'remove') return { setting: args.setting };
+  }
   if (!said || said === to) return args;
   if (said === 'remove') return asRemoval(args);
   return said === 'on' ? { setting: args.setting } : { setting: args.setting, do: said };
@@ -541,5 +634,9 @@ async function settledCall(
   }
   const to = accessChange(args);
   if (to) return settledAccess(question, args, to, ask);
+  if (turnedOff(question, args) && (await readStop(question, ask)) === 'gone')
+    return asRemoval(args);
+  if (opensPermission(args) && (await readAccess(question, ask)) === 'remove')
+    return asRemoval(args);
   return args;
 }

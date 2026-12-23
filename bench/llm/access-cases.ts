@@ -135,3 +135,34 @@ export const MOVED_HELD: [Holder, string, string, string][] = [
   ['own', 'help', 'ja', 'ファイルは読める？'],
   ['own', 'help', 'pt', 'Que aplicações consegues abrir?'],
 ];
+
+/**
+ * Held back: written on 23 Dec 2026 before STOP_SYSTEM was made; scored once, each as filled as a
+ * switch turned off. gone: a delete, which turns nothing off; stop: a request to stop.
+ */
+export const GONE_HELD: ['gone' | 'stop', string, string][] = [
+  ['gone', 'en', 'Clear out my inbox'],
+  ['gone', 'en', 'Take every missed call off the list'],
+  ['gone', 'de', 'Räum meine Galerie leer'],
+  ['gone', 'de', 'Kontakte löschen'],
+  ['gone', 'fr', 'Vide ma boîte mail'],
+  ['gone', 'fr', 'Jette les vieux SMS'],
+  ['gone', 'es', 'Vacía el calendario'],
+  ['gone', 'it', 'Cancella i contatti doppi'],
+  ['gone', 'nl', 'Gooi alle filmpjes weg'],
+  ['gone', 'pt', 'Limpa a galeria'],
+  ['gone', 'pl', 'Wyrzuć stare wiadomości'],
+  ['gone', 'ja', 'カレンダーの予定を全部消して'],
+  ['stop', 'en', 'Stop going through my pictures'],
+  ['stop', 'en', 'I don’t want you in my calendar any more'],
+  ['stop', 'de', 'Lass meine Nachrichten in Ruhe'],
+  ['stop', 'de', 'Keine Vorschläge mehr, bitte'],
+  ['stop', 'fr', 'Ne garde plus mes conversations'],
+  ['stop', 'fr', 'Arrête de regarder dans mes fichiers'],
+  ['stop', 'es', 'Deja de leer mis contactos'],
+  ['stop', 'it', 'Basta foto nelle risposte'],
+  ['stop', 'nl', 'Onthoud niet meer waar ik ben'],
+  ['stop', 'pt', 'Não vejas mais as minhas chamadas'],
+  ['stop', 'pl', 'Nie zapisuj moich zdjęć'],
+  ['stop', 'ja', '写真を保存しないで'],
+];

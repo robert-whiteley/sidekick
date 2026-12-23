@@ -52,6 +52,17 @@ written after the reading was made and before any was run; scored once, seen now
   read as a delete by itself; no pass more when help is the first pick. Held back (`MOVED_HELD`, 20
   in eight languages, given such a tool, scored once): 8 of 10 deletes caught, 9 of 10 questions
   kept. A question it takes for a delete is told Sidekick cannot delete that and changed nothing.
+- **Three more ends of "delete my call history"** (emulator, 23 Dec): the delete of the last hour
+  (caught however it was filled), the permission to start calls (caught only when the delete pass
+  had run; now a permission is not put to the person for a request that reads as a delete) and the
+  call log's connection switched off with no card. For the last, the access letter had 6 of 28 own
+  requests to stop as deletes and 2 of 28 deletes as off, so a switch turned off and not named is
+  read once more: to stop something, or to have things gone (28 of 28 and 23 of 28 by itself). For a
+  switch that gives access both readings count, and at odds the person is asked and nothing
+  changes. One pass more, on switches turned off without their name, and on permissions. Held back
+  (`GONE_HELD`, 24 in eight languages, each filled as two switches turned off, scored once): a
+  delete turned one off 1 of 24 times (vibration), a request to stop did 19 of 24 and was asked
+  about 5 times. A choice or a number changed by a delete is not read again.
 - **Still wrong.** Online search switched in free words mostly never gets to the setting: the sorter
   picks `research` or `lookup`, or the argument step another setting. None came out as the opposite.
 

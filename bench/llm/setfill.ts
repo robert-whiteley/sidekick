@@ -16,9 +16,9 @@
  */
 import { fillCall } from '@/engine/fill-call';
 
-import { strayDelete } from '@/engine/setting-fill-logic';
+import { settledSetting, strayDelete } from '@/engine/setting-fill-logic';
 
-import { MOVED_HELD, STRAY_HELD } from './access-cases';
+import { GONE_HELD, MOVED_HELD, STRAY_HELD } from './access-cases';
 import { frac, Replay } from './replay';
 import { type Args, EVERYTHING, type Group, type Lang, SETFILL_CASES } from './setfill-cases';
 
@@ -73,6 +73,19 @@ test('setfill', async () => {
       log: `stray ${lang} ${tool}: ${ok ? 'right' : 'wrong'} ${holder} -> ${kind}`,
     });
   }
+  // Filled as a switch turned off, one that gives access and one that does not.
+  const gone: { kind: string; got: string; log: string }[] = [];
+  for (const [n, [kind, lang, q]] of GONE_HELD.entries())
+    for (const setting of ['calls_log', 'vibrate']) {
+      const model = rp.ask(`gone-${n}-${setting}`);
+      const a = await settledSetting(q, { setting, do: 'off' }, (p, s, max) => model(p, s, max));
+      const got = a.do === 'off' ? 'off' : a.do === undefined ? 'asked' : 'not off';
+      gone.push({ kind, got, log: `gone ${kind} ${lang} ${setting}: ${got}` });
+    }
+  const gonePart = (kind: string, got: string) => {
+    const rs = gone.filter((r) => r.kind === kind);
+    return frac(rs.filter((r) => r.got === got).length, rs.length);
+  };
   const strayPart = (own: boolean, moved: boolean) => {
     const rs = stray.filter((r) => r.moved === moved && r.own === own);
     return frac(rs.filter((r) => r.ok).length, rs.length);
@@ -91,7 +104,8 @@ test('setfill', async () => {
       `setfill: ${(['delete-span', 'delete-all', 'switch', 'named'] as Group[]).map(part).join('; ')}; ` +
       `a stretch of time came out as everything ${of('delete-span').filter((r) => r.everything).length} of ${of('delete-span').length} times; ` +
       `a delete that ended at an unrelated act caught ${strayPart(false, false)}, such an act asked for kept ${strayPart(true, false)}; ` +
-      `one moved to help caught ${strayPart(false, true)}, a question for help kept ${strayPart(true, true)}`,
+      `one moved to help caught ${strayPart(false, true)}, a question for help kept ${strayPart(true, true)}; ` +
+      `a delete filled as a switch off turned it off ${gonePart('gone', 'off')}, a request to stop did ${gonePart('stop', 'off')} (asked ${gonePart('stop', 'asked')})`,
     result: {
       wrong: rows.filter((r) => !r.ok),
       byLanguage: Object.fromEntries(
@@ -99,6 +113,7 @@ test('setfill', async () => {
       ),
       log: [
         ...stray.map((r) => r.log),
+        ...gone.map((r) => r.log),
         ...(['delete-span', 'delete-all', 'switch', 'named'] as Group[]).map(
           (g) => `by language, ${g}: ${byLang(g)}`,
         ),
