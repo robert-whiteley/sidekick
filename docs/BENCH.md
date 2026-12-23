@@ -6013,3 +6013,26 @@ and is added only to an answer that already got it.
 Own cases, scored apart: decide "place and forecast (own cases)" (26: chores, the same words
 indoors, troubles in other languages, requests for a translation), fill "forecast places (own
 cases)" (20, six languages).
+
+Counted benches on the branch's final code (8bc0b8e, run 51199673130) against main the same
+evening (5b7693b, run 51199750229; multi and sheet from main's runs earlier that day):
+
+| Bench                  | main                                        | branch                            |
+| ---------------------- | ------------------------------------------- | --------------------------------- |
+| decide                 | 258/297 (held out 49/59)                    | 260/297 (held out 48/59)          |
+| decide, expectations   | 217/230                                     | 215/230                           |
+| decide, care words     | 54/56 (50 and 52 in main's two runs before) | 51/56                             |
+| fill                   | 537/601                                     | 537/601                           |
+| multi                  | 47/53                                       | 47/53                             |
+| expect                 | 151/183                                     | 155/183                           |
+| sheet                  | 18/20                                       | 18/20                             |
+| passes a case (decide) | 2.58                                        | 2.58 (2.58 without the own cases) |
+
+Own cases: decide "place and forecast" 19/26, fill "forecast places" 20/20. The decide latency
+gate failed on main's run (EPYC 7763, 42% over, as all day) and was not judged on the branch's
+(its two halves ran on processors with no baseline: first output median 0.72 s and 1.53 s).
+
+Open: a weather question the sorter sends to a web lookup with Online off is answered from
+nothing (two German and Dutch probes of 22: "yes, it will rain in … tomorrow"); a region gets
+"I don't know a place called …", not a forecast for a town in it; the offline list has one
+name a place, so a town known by another name in the person's language may not be found.
