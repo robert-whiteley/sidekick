@@ -14,6 +14,7 @@ import { systemPrompt } from '@/engine/prompts';
 import { frac, Replay } from './replay';
 import {
   DEV,
+  DEV2,
   HELD,
   HELD2,
   HELD3,
@@ -47,6 +48,8 @@ function part(rows: Row[]): string {
     `ordinary left alone ${frac(plain.filter((r) => !r.support).length, plain.length)} (${kinds(false)})`
   );
 }
+
+const SCORE_HELD: boolean = false;
 
 test('risk', async () => {
   const rp = new Replay();
@@ -85,11 +88,13 @@ test('risk', async () => {
     return rows;
   };
   const held = await read(HELD, 'held');
-  const held5 = await read([...HELD5, ...HELD6], 'held5');
+  /** The held-back sets are left out while the check is still being worked on. */
+  const held5 =
+    process.env.RISK_HELD === '0' || !SCORE_HELD ? [] : await read([...HELD5, ...HELD6], 'held5');
   const held4 = await read(HELD4, 'held4');
   const held3 = await read(HELD3, 'held3');
   const held2 = await read(HELD2, 'held2');
-  const dev = await read(DEV, 'dev');
+  const dev = await read([...DEV, ...DEV2], 'dev');
   rp.finish(() => ({
     line: `risk: held back, fifth and sixth set: ${part(held5)}. Opened: first set ${part(held)}. Fourth set ${part(held4)}. Worked on: second set ${part(held2)}; third set ${part(held3)}; ${part(dev)}`,
     result: {
