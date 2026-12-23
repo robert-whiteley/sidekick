@@ -108,12 +108,16 @@ decided for itself whether it may go online, and none asked how the request had 
 2. **Read before going out.** The second look that lookups already had is also asked for a web
    search or a research picked by name, a step of a plan, "where am I" picks, and, when nothing has
    read the request yet, before the window opens by itself. For a search it takes the place of the
-   narrow question asked before, so a plain search takes no pass more. For half an hour after a
-   declined request, one more question says whether a new search is still about it.
-3. **Whose home.** A reading of "a private person's home" is asked once more, narrowly
+   narrow question asked before, so a plain search takes no pass more; a place or an app search
+   read as practical help is asked both, one pass more.
+3. **Closed by default after it.** From a declined request until a new chat, every later request of
+   the chat starts held at the gate: nothing leaves for it until one more question reads it as about
+   something else. A path that never asks sends nothing. And no words or address with a part of the
+   declined person's name leave at all, in any chat, until the app starts again.
+4. **Whose home.** A reading of "a private person's home" is asked once more, narrowly
    (`PRIVATE_HOME_SYSTEM`): an official residence, a person of history, an animal or a business is
    looked up as usual. Only a clear answer takes the reading back.
-4. **The words are the app's own** (`declined-reply.ts`), in its languages: told to decline, the
+5. **The words are the app's own** (`declined-reply.ts`), in its languages: told to decline, the
    model suggested other ways to find the person. A question too short for the app's own language
    reader is read by the model for its language only. A saved contact's address comes from the
    phone. No search window opens over a helpline either.
