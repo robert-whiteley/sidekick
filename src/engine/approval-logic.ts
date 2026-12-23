@@ -34,6 +34,8 @@ import {
 import { reminderRequest, repeatWords, splitListItems } from '@/integrations/reminders-logic';
 import { PANEL_NAMES, type PanelKind, panelCardText } from '@/integrations/phone-controls-logic';
 import type { Draft } from '@/integrations/types';
+import { withoutSpecWords } from './spec-words';
+import { toolByName } from './tools-logic';
 
 export const RISKS = ['read', 'device', 'app', 'send', 'delete'] as const;
 export type Risk = (typeof RISKS)[number];
@@ -504,6 +506,8 @@ export function requestFor(
   // An alarm's card while its arguments are still being written: the time as the handler reads
   // it, never "ampm" as a line of its own (clock-half-logic.ts).
   if (tool === 'alarm') args = withAlarmHalf(args, now);
+  // Never an argument's own description or type, whatever filled it (spec-words.ts).
+  args = withoutSpecWords(toolByName(tool), args);
   const r = riskOf(tool, args, declared);
   const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string).trim() : '');
   const repeatOn =

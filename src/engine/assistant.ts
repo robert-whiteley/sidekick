@@ -201,6 +201,7 @@ import { askedBack, finishAsked } from './asked-back';
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
+import type { ToolPick } from './fill-call';
 import { fillTool, isContact, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import {
@@ -2863,7 +2864,7 @@ async function answerRequest(
         } else startDraft(decision.tool);
         if (draft.card && draft.drawn && !decision.args) await draft.drawn;
         const people = personNow();
-        const fill = decision.args
+        const fill: ToolPick | null = decision.args
           ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
           : await fillTool(question, decision.tool, {
               // The exchange just before goes with it when the reply pass said the request replies
@@ -2887,6 +2888,15 @@ async function answerRequest(
                 console.log('[decide] the recipient is no contact: asked once more'),
               ...(draft.card ? { onArgs: draft.card.update } : {}),
             }).catch(() => null);
+        // Read as Sidekick's own setting (caller-pick-logic.ts), not the picked tool: it is the
+        // decision now, and the check of the pick has nothing left to say.
+        if (fill?.settled && fill.tool) {
+          console.log(`[decide] ${decision.tool} > ${fill.tool} (settled)`);
+          draft.card?.end();
+          draft.card = null;
+          decision = { kind: 'do', tool: fill.tool, args: fill.args };
+          confirm = undefined;
+        }
         // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
         // and whether the last exchange went with it (phone, vc18: "remember args remember" did
         // not show that a forget came back as a remember).

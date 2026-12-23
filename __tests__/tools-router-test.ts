@@ -899,7 +899,8 @@ describe('running a tool', () => {
       tool: 'phone_setting',
       args: { setting: 'ringer', change: 'silent' },
     });
-    expect(ask).toHaveBeenCalledTimes(2);
+    // Twice for its arguments, then whether it is about callers' names (caller-pick-logic.ts).
+    expect(ask).toHaveBeenCalledTimes(3);
   });
   it('the clipboard is added to a normal answer', async () => {
     expect(await runTool('clipboard', {}, 'what did I copy?', quiet, NOW)).toEqual({

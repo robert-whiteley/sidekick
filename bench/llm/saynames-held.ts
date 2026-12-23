@@ -1,9 +1,9 @@
 /**
- * Held back for bench/llm/callername.ts: written on 23 Dec 2026 before any of the fix, scored once
+ * Held back for bench/llm/saynames.ts: written on 23 Dec 2026 before any of the fix, scored once
  * when the code was settled, and not used to change it. [what is asked, language, request].
  * on / off: Sidekick says callers' names, or stops. near: another tool's or another setting's.
  */
-import type { CallerCase } from './callername';
+import type { CallerCase } from './saynames';
 
 export const CALLER_HELD: CallerCase[] = [
   ['off', 'en', "Don't read out the caller's name any more"],

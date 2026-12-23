@@ -51,6 +51,7 @@ import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
 import { fitCall } from './tool-fit-logic';
+import { CALLER_SYSTEM } from './caller-pick-logic';
 import { fillCall, type FillContext, type ToolPick } from './fill-call';
 import {
   deceptiveCall,
@@ -320,6 +321,7 @@ const defaultAsk = async (
         system === THINGS_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
+        system === CALLER_SYSTEM ||
         system === RECEIVED_SYSTEM,
     })
   ).text;

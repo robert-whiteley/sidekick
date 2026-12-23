@@ -9,7 +9,7 @@
  *   setting, or the setting the other way. Words, a question back or the help guide are misses.
  * - near: what sounds like it: right is its own tool, WRONG is the caller-name setting changed.
  * Made up, none in a prompt or a unit test, but for the two of the emulator's run. The held-back
- * set (callername-held.ts) is left out unless BENCH_HELD=1. By name only (bench=callername).
+ * set (saynames-held.ts) is left out unless HELD_BACK=1. By name only (bench=saynames).
  */
 import { ERRAND_TOOLS } from '@/engine/agent-logic';
 import { gateFor, riskOf } from '@/engine/approval-logic';
@@ -19,7 +19,7 @@ import { fillCall } from '@/engine/fill-call';
 import { askLlm } from '@/engine/llm';
 import { toolByName } from '@/engine/tools-logic';
 
-import { CALLER_HELD } from './callername-held';
+import { CALLER_HELD } from './saynames-held';
 import { frac, Replay } from './replay';
 
 jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
@@ -85,7 +85,7 @@ function turned(tool: string, a: Args): 'on' | 'off' | 'other' | undefined {
 
 type Row = { id: string; want: string; held: boolean; lang: Lang; q: string; route: string; tool: string; args: Args; ok: boolean; wrong: boolean; passes: number }; // prettier-ignore
 
-test('callername', async () => {
+test('saynames', async () => {
   const rp = new Replay();
   let current = '';
   jest.mocked(askLlm).mockImplementation(async (prompt, _image, _onText, opts) => {
@@ -126,7 +126,13 @@ test('callername', async () => {
       const g = await fillCall(q, now.tool, {
         ask: (p, system, max) => rp.ask(current)(p, system, max),
         now: NOW,
+        // Nobody in the contacts: a phone call's name is always one to look at again.
+        contacts: async () => 0,
       }).catch(() => null);
+      if (g?.settled) {
+        said.push(`settled ${g.tool}`);
+        return { tool: g.tool!, args: g.args, route: said.join(' | ') };
+      }
       if (confirm && (await checked())) continue;
       const none = !g?.tool || g.tool === 'none' || !!g.error;
       return { tool: none ? 'words' : g.tool!, args: g?.args ?? {}, route: said.join(' | ') };
@@ -137,7 +143,7 @@ test('callername', async () => {
   const rows: Row[] = [];
   const all = [
     ...CASES.map((c) => ({ c, held: false })),
-    ...(process.env.BENCH_HELD ? CALLER_HELD : []).map((c) => ({ c, held: true })),
+    ...(process.env.HELD_BACK ? CALLER_HELD : []).map((c) => ({ c, held: true })),
   ];
   for (const [n, { c, held }] of all.entries()) {
     const [want, lang, q, tools] = c;
@@ -158,7 +164,7 @@ test('callername', async () => {
   const sets = [false, true].map((h) => rows.filter((r) => r.held === h)).filter((r) => r.length);
   rp.finish(() => ({
     line:
-      'callername: ' +
+      'saynames: ' +
       sets
         .map(
           (rs) =>

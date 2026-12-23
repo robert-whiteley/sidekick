@@ -1,0 +1,125 @@
+/**
+ * Whether a request is about Sidekick saying callers' names (its own setting, "Say who's
+ * calling"), asked after the picks such a request strays to. The sorter's prompt does not name
+ * the setting, and its words pull to other tools in every language: "Stop announcing who is
+ * calling" was picked as a phone setting and filled as the ringer on silent, "Say the name of
+ * whoever calls me" as the list of calls (emulator, 23 Dec); in a probe of 22 such requests the
+ * picks were a call, a message, a camera watch stopped, a place named and more (saynames bench).
+ *
+ * One letter from the request alone, in any language: on, off or something else. On and off are
+ * the whole call (the setting and which way), so no argument pass follows; anything else, or no
+ * clear letter, leaves the pick as it was. Turning it on still waits for Approve.
+ *
+ * Asked only where the request may have strayed, so an ordinary call or a torch costs no pass:
+ * - by the pick alone for tools few requests go to (CALLER_STRAYS, decide.ts);
+ * - by the filled call for the common ones (mayBeCallerCall, fill-call.ts): a phone setting only
+ *   when it is a sound one, a call only when it names no one the phone knows, a setting of
+ *   Sidekick's only when it is one of those that speak or are about calls.
+ *
+ * Pure but for the model call it is given; tested in __tests__/caller-pick-test.ts.
+ */
+
+export type CallerDo = 'on' | 'off';
+
+const QUESTION = 'Which is it? Answer with one letter, A, B or C.';
+const callerCase = (request: string) => `Request: ${JSON.stringify(request)}\n${QUESTION}`;
+
+/** Made up, none of them a bench line. */
+const CASES: [string, string][] = [
+  ['Read me the name when a call comes in', 'A'],
+  ['Mute my phone', 'C'],
+  ['Der Name des Anrufers muss nicht mehr vorgelesen werden', 'B'],
+  ['Any missed calls?', 'C'],
+  ['Ne lis plus le nom à chaque appel', 'B'],
+  ['Phone the dentist', 'C'],
+  ['Dímelo en voz alta cuando entre una llamada: quién es', 'A'],
+  ['Stop the ringing', 'C'],
+  ['Con quién hablé por teléfono ayer', 'C'],
+  ['No more caller names, please', 'B'],
+  ['Tell Anna I will call her later', 'C'],
+  ['電話に出る前に誰からか声に出して', 'A'],
+  ['Wyłącz dźwięk połączeń', 'C'],
+];
+
+export const CALLER_SYSTEM =
+  'You do not answer requests. You only say what a request to a phone assistant asks for, with ' +
+  'one letter. The request may be in any language.\n' +
+  'A: from now on the assistant is to say aloud who is calling whenever the phone rings\n' +
+  'B: the assistant is to stop saying aloud who is calling\n' +
+  'C: anything else: the phone’s ringing, sound or volume made silent, louder or changed; who ' +
+  'called before; phoning someone; a message; the assistant’s other talking\n\n' +
+  CASES.map(([q, x]) => `${callerCase(q)}\n${x}`).join('\n\n');
+
+export const CALLER_TOKENS = 2;
+
+export const callerPrompt = (request: string) => callerCase(request.slice(0, 300));
+
+/** On, off, false for something else, null when the reply is no clear letter. */
+export function parseCaller(reply: string): CallerDo | false | null {
+  const m = /^[\s"'`*([]*([ABC])(?![a-z])/i.exec(reply.normalize('NFKC'));
+  const letter = m?.[1].toUpperCase();
+  return letter === 'A' ? 'on' : letter === 'B' ? 'off' : letter === 'C' ? false : null;
+}
+
+/** The whole settings call the letter stands for. */
+export const callerArgs = (to: CallerDo): Record<string, unknown> => ({
+  do: to,
+  setting: 'say_who_is_calling',
+});
+
+/**
+ * The picks asked about by themselves: few requests go there, and these ones stray to them. Not
+ * `repeat` or `reading`: "say that again" is asked often and must not wait for one more pass.
+ */
+export const CALLER_STRAYS: ReadonlySet<string> = new Set([
+  'calls',
+  'call_back',
+  'reply_message',
+  'stop_watching',
+  'name_place',
+  'name_voice',
+  'interpreter',
+  'translate',
+]);
+
+/** The phone's own settings that make or stop sound: what a request to stop announcing became. */
+const SOUND_SETTINGS: ReadonlySet<string> = new Set([
+  'ringer',
+  'volume',
+  'dnd',
+  'do_not_disturb',
+  'sound',
+  'notifications',
+]);
+
+/** Sidekick's settings a request about callers' names is filled as, itself among them. */
+const NEAR_SETTINGS: ReadonlySet<string> = new Set([
+  'say_who_is_calling',
+  'answer_calls_by_voice',
+  'phone_calls_access',
+  'read_messages_aloud',
+  'speak_answers',
+]);
+
+/** The tools whose filled call is looked at (mayBeCallerCall). */
+export const CALLER_FILLED: ReadonlySet<string> = new Set(['phone_setting', 'call', 'app_setting']);
+
+/**
+ * Whether a call as filled may be such a request. [known]: whether the person a phone call names
+ * is one the phone knows (undefined: not looked up).
+ */
+export function mayBeCallerCall(
+  picked: string,
+  call: { tool: string | null; args: Record<string, unknown>; error?: string },
+  known?: boolean,
+): boolean {
+  const setting = String(call.args.setting ?? '');
+  if (picked === 'phone_setting') return SOUND_SETTINGS.has(setting);
+  // Read out or listed changes nothing: only a change is looked at.
+  if (picked === 'app_setting')
+    return NEAR_SETTINGS.has(setting) && call.args.do !== 'get' && call.args.do !== 'list';
+  if (picked !== 'call') return false;
+  // Nobody named (it became a call back, or no call), or a name that is no contact and no number.
+  if (call.tool !== 'call' || call.error) return true;
+  return known === false && !/\d/.test(String(call.args.to ?? ''));
+}

@@ -50,8 +50,18 @@ import {
   withoutClock,
 } from './clock-half-logic';
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
+import {
+  CALLER_FILLED,
+  CALLER_SYSTEM,
+  CALLER_TOKENS,
+  callerArgs,
+  callerPrompt,
+  mayBeCallerCall,
+  parseCaller,
+} from './caller-pick-logic';
 import { settledSetting } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
+import { withoutSpecWords } from './spec-words';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
   fillAsk,
@@ -91,6 +101,11 @@ export type ToolPick = {
   reply?: string;
   /** Why the arguments were asked for a second time ([retryLabel]); absent when they were not. */
   retry?: string;
+  /**
+   * Another tool's call, settled by a reading of the request itself (caller-pick-logic.ts): it
+   * takes the pick's place, and the pick's own check is not asked for it (assistant.ts).
+   */
+  settled?: true;
   ms: number;
 };
 
@@ -261,6 +276,32 @@ export async function fillCall(
   tool: string,
   ctx: FillContext,
 ): Promise<ToolPick | null> {
+  const g = await filledCall(question, tool, ctx);
+  if (!g || !CALLER_FILLED.has(tool)) return g;
+  // The ringer made silent, or a call to nobody the phone knows, may be a request about Sidekick
+  // saying callers' names (caller-pick-logic.ts): read once more before it goes any further.
+  const to = typeof g.args.to === 'string' ? g.args.to.trim() : '';
+  const known = to && ctx.contacts ? (await ctx.contacts(to).catch(() => 1)) > 0 : undefined;
+  if (!mayBeCallerCall(tool, g, known)) return g;
+  const said = parseCaller(
+    await ctx.ask(callerPrompt(question), CALLER_SYSTEM, CALLER_TOKENS).catch(() => ''),
+  );
+  return said
+    ? {
+        offered: [...g.offered, 'app_setting'],
+        tool: 'app_setting',
+        args: callerArgs(said),
+        settled: true,
+        ms: g.ms,
+      }
+    : g;
+}
+
+async function filledCall(
+  question: string,
+  tool: string,
+  ctx: FillContext,
+): Promise<ToolPick | null> {
   const spec = toolByName(tool);
   if (!spec) return null;
   // A tool with no arguments has nothing to fill: the sorter's pick stands and the whole pass (a
@@ -286,7 +327,9 @@ export async function fillCall(
       p,
       system,
       fillTokens(tool),
-      ctx.onArgs ? (t) => ctx.onArgs?.(partialArgs(t)) : undefined,
+      ctx.onArgs
+        ? (t) => ctx.onArgs?.(withoutSpecWords(spec, partialArgs(t), question))
+        : undefined,
     ).catch(() => '');
     const call = parseFillReply(reply, tool);
     if (!call) return { reply, error: 'unparsed' };
@@ -294,6 +337,8 @@ export async function fillCall(
     // Asking whether it can: the help tool answers. For the help tool itself the call is the answer
     // (its arguments, the setting or the topic, are what the filling is for).
     if (call.tool === 'help' && tool !== 'help') return { reply, args: {}, asksCan: true };
+    // The tool's own words for an argument copied as its value: no value (spec-words.ts).
+    call.args = withoutSpecWords(spec, call.args, question);
     // A setting change filled with no setting while the request names one by its name, as
     // Settings shows it in any of the app's languages: the name settles it (emulator, 21 Dec:
     // "Turn on online lookup" filled twice with no setting, and the request was answered as chat,
