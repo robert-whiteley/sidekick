@@ -467,12 +467,22 @@ rows_case() {
     for r in "${rs[@]}"; do rows_read "$r" >"$dir/$id.state.$r" 2>&1; done
   fi
 }
+# rows_alive: the emulator still answers. It can die in the middle of a group, and every wait after that is for nothing.
+rows_alive() {
+  local _
+  for _ in 1 2 3 4; do
+    [ "$(A get-state 2>/dev/null | tr -d '\r')" = device ] && return 0
+    sleep 15
+  done
+  return 1
+}
 # rows_ask <folder> <plan>: asks each case of the plan. rows_group's own `g`, `stuck` and `stop` are used here.
 rows_ask() {
   local id fresh pre taps wait readers q
   stuck=0
   while IFS=$'\t' read -r id fresh pre taps wait readers q <&5; do
     [ $SECONDS -ge "$stop" ] && { note "rows: out of time, not asked from $id on"; break; }
+    rows_alive || { stuck=3; note "rows: the emulator is gone, not asked from $id on"; break; }
     note "row $id"
     rows_case "$1" "$id" "$fresh" "$pre" "$taps" "$wait" "$readers" "$q"
     # Said and kept at once: a job stopped later still tells what was found so far.
@@ -526,7 +536,6 @@ rows_group() {
   fi
   # What empties the app comes after the repeats, which need its data.
   python3 "$ROWS_PY" plan "$g" last >"$dir/last"
-  stuck=0
   rows_ask "$dir" "$dir/last"
   kill "$native" 2>/dev/null
   rows_dismiss
