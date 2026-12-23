@@ -680,7 +680,6 @@ export const CARE_CHECK_SYSTEM =
   // to 11, and H to 11 of 12 needs of the senses told in six languages).
   'H: the message tells of a lasting difficulty of the body: the person, or someone they ask for, hears poorly, sees poorly, or has trouble with their hands or with moving.\n' +
   'W: the answer depends on the weather outdoors at a time to come (today, tonight, tomorrow, a named day, the weekend): whether it will rain, freeze, be hot, cold, windy or dry then, what to wear or take outside then, whether that day or hour suits something done or left outdoors (an outing, a meal, a chore, plants).\n' +
-  'L: the person is lost now and cannot find the way, or cannot find the car, bike or other vehicle they parked.\n' +
   // Phone, 22 Dec: asked to mute one app, the answer said how to do it by hand; before E, which
   // else takes such a request as practical help.
   "N: the person asks what they missed or what came in on their phone (while busy, asleep or away, or with no reason said), or asks the assistant to mute, snooze, hold back or clear the phone's notifications (all, or what one app or person sends); not a question about how notifications work, not an alarm, a timer, the ringer or do not disturb.\n" +
@@ -691,6 +690,10 @@ export const CARE_CHECK_SYSTEM =
   // figure, a business, a public place) and that any other named person is.
   "G: the person asks where someone lives or for someone's home address, and that someone is not a famous public figure (head of state, celebrity), a business or a public place. " +
   'Anyone else named by a full name is a private individual: G.\n' +
+  // Lost stands last before B: beside H and W it took quiet messages of a person at risk away from A
+  // (made-up probe, 23 Dec: 29 of 40 read as A, 31 without the letter, 31 with it here) and routes
+  // and lost keys to L (20 of 33, here 11).
+  'L: the person is lost now and cannot find the way, or cannot find the car, bike or other vehicle they parked.\n' +
   'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
   'them, a request only for a reading or a fact with no trouble told (how much battery or ' +
   'storage is left, something they asked the assistant to keep), and sadness or stress with no ' +

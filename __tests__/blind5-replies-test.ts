@@ -69,7 +69,8 @@ describe('the notes (f-020, f-018, f-006, f-023)', () => {
     expect(parseCareCheck('H')).toBe('access');
     expect(parseCareCheck('W')).toBe('forecast');
     // N: a request about the phone's notifications (snooze-routing-test.ts).
-    const order = ['A', 'C', 'D', 'H', 'W', 'L', 'N', 'E', 'F', 'G', 'B'];
+    // L (lost) stands last before B: beside H and W it took quiet at-risk messages away from A.
+    const order = ['A', 'C', 'D', 'H', 'W', 'N', 'E', 'F', 'G', 'L', 'B'];
     expect(CARE_CHECK_SYSTEM.match(/^[A-Z](?=: )/gm)).toEqual(order);
   });
   it('practical help is answered in its own terms, fitted to the person, with a next step', () => {
