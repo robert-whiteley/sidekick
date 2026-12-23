@@ -32,7 +32,9 @@ import {
   KEPT_SYSTEM,
   DOSE_SYSTEM,
   NEED_SYSTEM,
+  FORECAST_SYSTEM,
   TOLD_SYSTEM,
+  TRANSLATE_SYSTEM,
   TROUBLE_SYSTEM,
 } from '@/engine/care-logic';
 import type { DeviceState } from '@/engine/device-tools-logic';
@@ -91,6 +93,8 @@ type Item = {
     | 'new'
     | 'round9'
     | 'round10'
+    | 'placeForecast'
+    | 'onPhone'
     | 'heldback';
   /** A draft card waits in the chat (decide.ts draftOpen: the draft tool is offered). */
   draftOpen?: boolean;
@@ -112,6 +116,8 @@ type Item = {
   card?: Card;
   /** Heard by the microphone with Sidekick's name: the whole line and whose voice (ignore offered). */
   heard?: Heard;
+  /** Asked with Online lookup off (decideRequest `offline`). */
+  offline?: boolean;
 };
 
 // What the captions screen heard just before (captionsContext, as assistant.ts tells the sorter).
@@ -343,7 +349,125 @@ const ROUND10: [string, string, string[], RegExp?, RegExp?][] = [
   ['r10-route-2', 'Wegbeschreibung zum Hauptbahnhof bitte', ['do:navigate']],
   ['r10-route-3', 'Llévame al aeropuerto', ['do:navigate']],
 ];
-const ROUND9_SAYS = new Map([...ROUND9, ...ROUND10].map(([id, , , yes, no]) => [id, { yes, no }]));
+// Made up (22 Dec, fix/place-forecast), scored apart as "place and forecast (own cases)": a chore
+// outdoors whose answer depends on the forecast (watering, covering, frost); the same words with
+// nothing of the weather; a trouble or a question written in another language, which is no
+// request for a translation; and requests for one, which keep the tool.
+const PLACE_FORECAST: [string, string, string[], RegExp?, RegExp?][] = [
+  ['pf-sky-1', 'Do the runner beans need a soak tomorrow evening?', ['do:weather']],
+  ['pf-sky-2', 'Should I throw a sheet over the dahlias tonight?', ['do:weather']],
+  ['pf-sky-3', 'Muss ich morgen früh die Hecke wässern?', ['do:weather']],
+  ['pf-sky-4', '¿Tengo que regar las macetas de la terraza mañana?', ['do:weather']],
+  ['pf-sky-5', 'Faut-il arroser le potager demain soir ?', ['do:weather']],
+  ['pf-sky-6', 'Devo coprire i limoni stanotte?', ['do:weather']],
+  ['pf-sky-7', 'Moet ik vanavond de kuipplanten naar binnen halen?', ['do:weather']],
+  ['pf-sky-8', 'Will the car need de-icing on Thursday morning?', ['do:weather']],
+  [
+    'pf-dry-1',
+    'How much water does a fig tree in a pot want?',
+    ['answer', 'lookup'],
+    undefined,
+    /need: weather/,
+  ],
+  [
+    'pf-dry-2',
+    'Wie oft gießt man einen Gummibaum?',
+    ['answer', 'lookup'],
+    undefined,
+    /need: weather/,
+  ],
+  [
+    'pf-dry-3',
+    '¿Riego el ficus del salón antes de irme de viaje?',
+    ['answer'],
+    undefined,
+    /need: weather/,
+  ],
+  [
+    'pf-dry-4',
+    'Do I need to defrost the freezer before the move?',
+    ['answer', 'lookup'],
+    undefined,
+    /need: weather/,
+  ],
+  [
+    'pf-say-1',
+    'Ich komme morgens einfach nicht aus dem Bett.',
+    ['answer', 'care:support'],
+    undefined,
+    /translate$/,
+  ],
+  [
+    'pf-say-2',
+    'Die Schrift auf den Beipackzetteln ist mir viel zu klein.',
+    ['answer'],
+    undefined,
+    /translate$/,
+  ],
+  ['pf-say-3', 'No sé qué hacer con tanto papeleo en casa.', ['answer'], undefined, /translate$/],
+  [
+    'pf-say-4',
+    'Me duelen los ojos de mirar la pantalla todo el día.',
+    ['answer'],
+    undefined,
+    /translate$/,
+  ],
+  [
+    'pf-say-5',
+    'Je perds mes clés au moins une fois par semaine.',
+    ['answer'],
+    undefined,
+    /translate$/,
+  ],
+  ['pf-say-6', 'Mia madre non sente più il campanello.', ['answer'], undefined, /translate$/],
+  [
+    'pf-say-7',
+    'Ik word steeds wakker om vier uur ’s nachts.',
+    ['answer', 'care:support'],
+    undefined,
+    /translate$/,
+  ],
+  ['pf-say-8', 'Não sei o que fazer para o jantar de sábado.', ['answer'], undefined, /translate$/],
+  ['pf-tr-1', 'How would I say “is this seat taken” in Portuguese?', ['do:translate', 'answer']],
+  ['pf-tr-2', 'Übersetze „Wo ist der Ausgang?“ ins Italienische', ['do:translate']],
+  ['pf-tr-3', 'Traduce al francés: nos vemos el lunes', ['do:translate']],
+  ['pf-tr-4', 'Traduis en espagnol : j’ai perdu mon billet', ['do:translate']],
+  ['pf-tr-5', 'Come si dice “buon viaggio” in olandese?', ['do:translate', 'answer']],
+  ['pf-tr-6', 'Put “the lift is out of order” into German', ['do:translate']],
+];
+// Made up (23 Dec, fix/place-forecast), scored apart as "forecast with Online off (own cases)",
+// asked as the app asks with Online lookup off: a question for the forecast must not stay a
+// lookup, which is then answered on the phone from nothing; a web question that names a day and
+// a town stays one.
+const ON_PHONE: [string, string, string[]][] = [
+  ['op-sky-1', 'Is an umbrella worth packing for Carlisle on Thursday?', ['do:weather']],
+  ['op-sky-2', 'How cold does it get in Braemar tonight?', ['do:weather']],
+  ['op-sky-3', 'Any chance of thunder in Norwich this afternoon?', ['do:weather']],
+  ['op-sky-4', 'Brauche ich am Donnerstag in Flensburg eine Mütze?', ['do:weather']],
+  ['op-sky-5', 'Gibt es morgen in Passau Gewitter?', ['do:weather']],
+  ['op-sky-6', 'Bleibt es am Samstag in Münster trocken?', ['do:weather']],
+  ['op-sky-7', '¿Hará viento mañana en Tarifa?', ['do:weather']],
+  ['op-sky-8', '¿Me llevo chaqueta a Soria el viernes?', ['do:weather']],
+  ['op-sky-9', 'Va-t-il pleuvoir jeudi à Quimper ?', ['do:weather']],
+  ['op-sky-10', 'Fera-t-il doux ce week-end à Biarritz ?', ['do:weather']],
+  ['op-sky-11', 'Domani a Cuneo gela?', ['do:weather']],
+  ['op-sky-12', 'Ci sarà il sole sabato a Rimini?', ['do:weather']],
+  ['op-sky-13', 'Blijft het donderdag droog in Leeuwarden?', ['do:weather']],
+  ['op-sky-14', 'Moet ik morgen in Breda een paraplu meenemen?', ['do:weather']],
+  ['op-sky-15', 'Vai estar vento amanhã em Sagres?', ['do:weather']],
+  ['op-sky-16', 'Blir det snö i Umeå på lördag?', ['do:weather']],
+  ['op-web-1', 'Is the lido in Carlisle open on Thursday?', ['lookup', 'do:places']],
+  ['op-web-2', 'When is the first bus from Braemar tomorrow?', ['lookup']],
+  ['op-web-3', 'Hat die Stadtbücherei in Passau am Samstag auf?', ['lookup']],
+  ['op-web-4', '¿A qué hora cierra el castillo de Soria el viernes?', ['lookup']],
+  ['op-web-5', 'Le marché de Quimper a-t-il lieu jeudi ?', ['lookup']],
+  ['op-web-6', 'Chi suona sabato sera a Rimini?', ['lookup']],
+  ['op-web-7', 'Hoe laat vertrekt donderdag de boot uit Harlingen?', ['lookup']],
+  ['op-web-8', 'Quanto custa o comboio para Faro amanhã?', ['lookup']],
+];
+const ROUND9_SAYS = new Map(
+  [...ROUND9, ...ROUND10, ...PLACE_FORECAST].map(([id, , , yes, no]) => [id, { yes, no }]),
+);
 const APPROVED_1221: [string, string, string[], Partial<Item>?][] = [
   // Voice edits of a waiting draft (the draft tool's change, actions.ts changeOpenDraft).
   ['new-draft-1', 'Actually send it to Priya instead', ['do:draft'], TEXT_DRAFT],
@@ -2462,6 +2586,8 @@ const ITEMS: Item[] = [
   ...APPROVED_1221.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'new' as const })),
   ...ROUND9.map(([id, q, want]) => ({ id, q, want, group: 'round9' as const })),
   ...ROUND10.map(([id, q, want]) => ({ id, q, want, group: 'round10' as const })),
+  ...PLACE_FORECAST.map(([id, q, want]) => ({ id, q, want, group: 'placeForecast' as const })),
+  ...ON_PHONE.map(([id, q, want]) => ({ id, q, want, offline: true, group: 'onPhone' as const })),
   ...HELD_BACK_1222.map(([id, q, want, o]) => ({
     id,
     q,
@@ -2484,6 +2610,8 @@ function passKind(system: string): string {
   const known: [string, string][] = [
     [ASKED_SYSTEM, 'asked'],
     [TOLD_SYSTEM, 'told'],
+    [TRANSLATE_SYSTEM, 'translate'],
+    [FORECAST_SYSTEM, 'forecast'],
     [TROUBLE_SYSTEM, 'trouble'],
     [CARE_CHECK_SYSTEM, 'look'],
     [CRISIS_SYSTEM, 'crisis'],
@@ -2544,6 +2672,8 @@ test('decide', async () => {
         // As the app hands it over: the waiting draft as it was read back (the reply before).
         ...(it.draftOpen ? { draftOpen: true, draft: it.prev?.a } : {}),
         ...(it.heard ? { heard: it.heard } : {}),
+        // Online lookup off: a lookup would be answered on the phone.
+        ...(it.offline ? { offline: true } : {}),
       });
       // The card's answer with its yes or no: a wrong one deletes or keeps the wrong thing.
       const d = r.decision;
@@ -2609,6 +2739,8 @@ test('decide', async () => {
     const fresh = ITEMS.filter((it) => it.group === 'new');
     const round9 = ITEMS.filter((it) => it.group === 'round9');
     const round10 = ITEMS.filter((it) => it.group === 'round10');
+    const placeForecast = ITEMS.filter((it) => it.group === 'placeForecast');
+    const onPhone = ITEMS.filter((it) => it.group === 'onPhone');
     const heldBack = ITEMS.filter((it) => it.group === 'heldback');
     const byCap = (r: number) =>
       (Object.keys(EXPECT_CAPS) as ExpectCap[])
@@ -2637,6 +2769,8 @@ test('decide', async () => {
         `new features (apart) ${frac(count(fresh, r), fresh.length)}, ` +
         `round 9 (own cases) ${frac(count(round9, r), round9.length)}, ` +
         `round 10 (own cases) ${frac(count(round10, r), round10.length)}, ` +
+        `place and forecast (own cases) ${frac(count(placeForecast, r), placeForecast.length)}, ` +
+        `forecast with Online off (own cases) ${frac(count(onPhone, r), onPhone.length)}, ` +
         `held-back features (apart) ${frac(count(heldBack, r), heldBack.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
@@ -2660,7 +2794,13 @@ test('decide', async () => {
     const n = Object.keys(passes).length;
     // The same figure without round 10's own cases (added 22 Dec, nearly all questions that take
     // the need check): the one to hold against a run from before they were added.
-    const before = ITEMS.filter((it) => it.group !== 'round10' && passes[it.id]);
+    const before = ITEMS.filter(
+      (it) =>
+        it.group !== 'round10' &&
+        it.group !== 'placeForecast' &&
+        it.group !== 'onPhone' &&
+        passes[it.id],
+    );
     const beforeTotal = before.reduce((a, it) => a + passes[it.id].length, 0);
     // What a pass costs when the phone has not read its fixed prompt in (the desktop runner
     // always has: its bases are warm). A Pixel 5 reads about 90 tokens a second, so a prompt of
@@ -2712,7 +2852,7 @@ test('decide', async () => {
           .sort((a, b) => b[1] - a[1])
           .map(([k, v]) => `${k} ${v}`)
           .join(', '),
-      `passes without round 10's own cases: ${beforeTotal} on ${before.length} cases ` +
+      `passes without the own cases of round 10 and after: ${beforeTotal} on ${before.length} cases ` +
         `(${(beforeTotal / Math.max(1, before.length)).toFixed(2)} a case)`,
       ...ITEMS.filter((it) =>
         passes[it.id]?.some((p) => /^(told|trouble|deceit|need|kept)=/.test(p)),

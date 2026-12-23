@@ -53,7 +53,7 @@ import { type Notifying, type ScopeNote, settledNotifications } from './notifica
 import { settledWhen } from './spoken-when';
 import { settledSetting } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
-import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
+import { isWholeInstruction, WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
   fillAsk,
   fillRetryPrompt,
@@ -164,6 +164,11 @@ export type FillContext = {
    */
   sure?: boolean;
   /**
+   * No picture or file came with the request and the chat is about none: a translate call that
+   * still has no words to translate after they were asked for has nothing to translate.
+   */
+  noPicture?: boolean;
+  /**
    * The apps and people with notifications waiting and the installed apps, read when a clear or
    * snooze came back with no app (notification-scope-logic.ts); nothing known by default.
    */
@@ -171,6 +176,10 @@ export type FillContext = {
   /** Told how whose notifications were settled, with the arguments as the pass wrote them. */
   onScope?: (how: ScopeNote, before: Record<string, unknown>) => void;
 };
+
+/** Said to the argument step asked again after it declined a settled pick (FillContext.sure). */
+export const SETTLED_NOTE =
+  'this tool is the right one: the answer to the request depends on what it reads';
 
 /**
  * The arguments of a call the argument step declined although the pick is settled
@@ -524,6 +533,20 @@ export async function fillCall(
       reply: r.reply,
       args: await settledNotifications(question, r.args, ask, ctx.notifying, ctx.onScope),
     };
+  // Translate with the whole message as its text after the retry, or with no text once the words
+  // alone were asked for: the message is no request for a translation of something in it (a trouble written in German; "do you know any Greek?"), so it is answered in
+  // words. As it was, such a message was itself translated, or answered with a wish for a photo.
+  if (
+    tool === 'translate' &&
+    ctx.noPicture &&
+    r.args &&
+    (isWholeInstruction(question, r.args.text) ||
+      (retry === retryLabel(WHOLE_TEXT_ERROR, []) && !String(r.args.text ?? '').trim())) &&
+    !r.args.talk &&
+    !r.args.playing &&
+    !r.args.offline
+  )
+    r = { reply: r.reply, none: true };
   const again = retry ? { retry } : {};
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);
@@ -570,7 +593,28 @@ export async function fillCall(
   if (spec.noTarget && (r.none || missing(r.error)))
     return { offered: [tool, spec.noTarget], tool: spec.noTarget, args: {}, reply, ms, ...again };
   const needed = r.none && ctx.sure ? needArgs(spec, question, now) : null;
-  if (needed) return { offered: [tool], tool, args: needed, ms, ...again };
+  if (needed) {
+    // The arguments the request does name are asked for once more, told the tool is settled: read
+    // by code alone the call had the day and never the place, so a question about a named town
+    // would get the forecast for where the phone is. One more argument pass, only after a
+    // decline of a settled pick; what it writes is kept over what code read, and its second
+    // decline leaves the call as code read it.
+    const told = parseFillReply(
+      await ask(
+        fillRetryPrompt(question, now, spec, SETTLED_NOTE, ctx.previous, ctx.recent),
+        ROUTER_SYSTEM,
+        fillTokens(tool),
+      ).catch(() => ''),
+      tool,
+    );
+    // Only the tool's own arguments are read from it (it wrote the tool's name beside them).
+    const own = Object.fromEntries(
+      Object.entries(told?.tool === tool ? told.args : {}).filter(([k]) => k in spec.args),
+    );
+    const v = Object.keys(own).length ? validateCall({ tool, args: own }, [spec]) : null;
+    const args = v?.ok ? { ...needed, ...repairArgs(tool, question, v.args, now) } : needed;
+    return { offered: [tool], tool, args, ms: Date.now() - t0, ...again };
+  }
   if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms, ...again };
   if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms, ...again };
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms, ...again };

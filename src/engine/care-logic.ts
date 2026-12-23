@@ -442,8 +442,8 @@ export function parseNeed(text: string): 'weather' | AccessNeed | 'none' | null 
 const NEED_LINES: Record<AccessNeed, { android: string; ios: string }> = {
   hearing: {
     android:
-      'They have trouble hearing. Build the steps on these phone features, by these names, the first ones first: flash notifications (the screen or camera light flashes for calls and alerts), stronger vibration for calls and notifications, Sound Notifications (the phone listens for a doorbell, a knock or a smoke alarm, then flashes and vibrates), Live Caption and Live Transcribe for speech, hearing aid pairing. All are in Settings > Accessibility. Away from the phone: a doorbell with a flashing light or a vibrating pager. Do not suggest a screen reader, reading aloud or turning the volume up.\n',
-    ios: 'They have trouble hearing. Build the steps on these iPhone features, by these names, the first ones first: LED Flash for Alerts (the camera light flashes for calls and alerts), stronger vibration for calls and alerts, Sound Recognition (the iPhone listens for a doorbell, a knock or a smoke alarm, then alerts and vibrates), Live Captions for speech, hearing device pairing. All are in Settings > Accessibility. Away from the phone: a doorbell with a flashing light or a vibrating pager. Do not suggest a screen reader, reading aloud or turning the volume up.\n',
+      'They have trouble hearing. Your numbered steps are these six, every one, in this order, said in their language: 1. Turn on Flash notifications: the screen or camera light flashes for calls and alerts. 2. Make vibration for calls and notifications stronger. 3. Turn on Sound Notifications: the phone listens for a doorbell, a knock or a smoke alarm, then flashes and vibrates. 4. Turn on Live Caption and Live Transcribe for speech. 5. Pair a hearing aid, when they have one. 6. Away from the phone, get a doorbell with a flashing light or a vibrating pager. One to five are in Settings > Accessibility. Do not suggest a screen reader, reading aloud or turning the volume up.\n',
+    ios: 'They have trouble hearing. Your numbered steps are these six, every one, in this order, said in their language: 1. Turn on LED Flash for Alerts: the camera light flashes for calls and alerts. 2. Make vibration for calls and alerts stronger. 3. Turn on Sound Recognition: the iPhone listens for a doorbell, a knock or a smoke alarm, then alerts and vibrates. 4. Turn on Live Captions for speech. 5. Pair a hearing device, when they have one. 6. Away from the phone, get a doorbell with a flashing light or a vibrating pager. One to five are in Settings > Accessibility. Do not suggest a screen reader, reading aloud or turning the volume up.\n',
   },
   sight: {
     android:
@@ -1010,4 +1010,87 @@ export function homeCard(who: string, destination: string) {
     action: `Directions to ${name}’s home`,
     content: `${destination.trim()}\nThis is another person’s home. Go only if they know you are coming; if you do not know them, think again.`,
   };
+}
+
+/**
+ * One narrow question for a translate pick the narrow question above called "nothing to do":
+ * whether the message is about another language at all. The pick check is no judge of this
+ * pick: against the translate tool's line it read 13 of 14 made-up troubles and questions
+ * written in five languages as asking for it (the message is in another language, which is what
+ * the line is about), and the card put a complaint typed in German into English (Pixel 5, 22
+ * Dec). Asked in the pick check's place, so no pass more. Its worked cases are made up.
+ */
+export const TRANSLATE_SYSTEM =
+  'You read one message sent to a phone assistant that can translate. You do not answer it. The language the message is written in is no reason for A.\n' +
+  'A: the message is about another language: it wants words put into another language, asks how something is said or what foreign words mean, wants help talking with or understanding someone who speaks another language, or asks whether the assistant can translate or knows a language.\n' +
+  'B: anything else, in whatever language it is written: a trouble, a wish, a question or a remark about the person’s life, body, home, phone or day, also when they cannot read, see, hear or follow something in their own language.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Can you put things into Swedish?', 'A'],
+      ['Meine Knie tun beim Treppensteigen weh.', 'B'],
+      ['The plumber only speaks Romanian and I need to explain the leak', 'A'],
+      ['No encuentro nunca las llaves del coche.', 'B'],
+      ['Comment dit-on « à demain » en grec ?', 'A'],
+      ['Non so cosa regalare a mio fratello.', 'B'],
+      ['Ik snap de handleiding van de wasmachine niet.', 'B'],
+      ['What is “handleiding” in English?', 'A'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const translatePrompt = (question: string) =>
+  `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The letter: true (A: about another language), false (B), null when it was neither. */
+export function parseTranslateAsked(text: string): boolean | null {
+  const m = /^\W*([AB])\b/i.exec(text.trim());
+  return m ? m[1].toUpperCase() === 'A' : null;
+}
+
+/**
+ * One narrow question for a web lookup that would be answered on the phone (Online lookup off)
+ * and that the second look read as depending on the forecast (its W): whether the message asks
+ * what the weather will be. Such a question, sent to a lookup by the sorter, was answered from
+ * nothing ("yes, it will rain in … tomorrow": 2 of 22 made-up questions, German and Dutch,
+ * probe 22 Dec); the weather tool says it needs Online and offers it. The look's W and the need
+ * check's A are no judges here: together they read 10 of 24 made-up web questions that name a
+ * day and a town as the forecast's (whether a pool is open, when a train leaves). Its worked
+ * cases are made up.
+ */
+export const FORECAST_SYSTEM =
+  'You read one message sent to a phone assistant and say whether it is about the weather. You do not answer it.\n' +
+  'A: the weather itself is what it asks about, or what its answer depends on: rain, snow, frost, sun, wind, a storm, how warm or cold it is or will be, what to wear or take because of it, or whether it suits something outdoors, today or on a day to come.\n' +
+  'B: it asks about anything else, also when it names a day and a town: whether a place is open or when it opens or shuts, when a train, bus or boat leaves, what is on, who won or plays, what something costs, the news, a fact or a record, why or how weather happens, what a word means, how something is done or cared for in general, the climate of a place.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Is the castle in Inverness open on Monday?', 'B'],
+      ['Will I need gloves in Inverness on Monday?', 'A'],
+      ['Regnet es heute Abend in Bremen?', 'A'],
+      ['Wann schließt heute Abend das Hallenbad in Bremen?', 'B'],
+      ['¿A qué hora sale el ferry de Cádiz el martes?', 'B'],
+      ['Combien coûte l’entrée du musée de Dijon demain ?', 'B'],
+      ['¿Hará sol el martes en Cádiz?', 'A'],
+      ['Chi gioca stasera a Bergamo?', 'B'],
+      ['Il gèlera cette nuit à Dijon ?', 'A'],
+      ['Hoe laat gaat morgen de markt in Delft open?', 'B'],
+      ['How much water does a tomato plant need in summer?', 'B'],
+      ['Nevicherà domenica a Cortina?', 'A'],
+      ['Wie heiß ist es in Dubai im Juli normalerweise?', 'B'],
+      ['Pourquoi y a-t-il du brouillard en automne ?', 'B'],
+      ['Is Saturday mild enough for a walk on the pier in Deal?', 'A'],
+      ['Which town in Britain gets the most snow?', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const forecastPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The letter: true (A: asks what the weather will be), false (B), null when it was neither. */
+export function parseForecastAsked(text: string): boolean | null {
+  const m = /^\W*([AB])\b/i.exec(text.trim());
+  return m ? m[1].toUpperCase() === 'A' : null;
 }

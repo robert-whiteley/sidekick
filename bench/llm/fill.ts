@@ -785,6 +785,34 @@ const PLACES_FILL: [string, Record<string, unknown>][] = [
 // routes that must keep their card.
 const unknownPlace = (v: unknown) => v === 'no';
 const knownPlace = (v: unknown) => v !== 'no';
+// Made up (22 Dec, fix/place-forecast), scored apart as "forecast places (own cases)": the place a
+// forecast is asked for is the argument, whole, as the request names it (a town, a region, a
+// name misspelt or made up: what it is, is the app's to find or to ask about, location.ts
+// namedPlace), both when two are named, and none when the request names none.
+const noPlace = (v: unknown) =>
+  typeof v !== 'string' || !/\p{L}{4,}/u.test(v) || /here|current|my /i.test(v);
+const FORECAST_FILL: [string, Record<string, unknown>][] = [
+  ['Is it dry enough on Sunday for a bike ride in Ludlow?', { place: /ludlow/i }],
+  ['Will I want gloves in Aviemore tomorrow morning?', { place: /aviemore/i }],
+  ['What is the weather doing in the Cotswolds this Saturday?', { place: /cotswolds/i }],
+  ['Is it going to pour in Nottingam tonight?', { place: /nottingam/i }],
+  ['Is Friday warm enough to swim at Quorvenby?', { place: /quorvenby/i }],
+  ['Which will be sunnier on Sunday, Brighton or Margate?', { place: /brighton[^]*margate/i }],
+  ['Is this evening any good for cutting the hedge?', { place: noPlace }],
+  ['¿Hará sol el domingo en Salamanca para comer fuera?', { place: /salamanca/i }],
+  ['¿Llueve mañana en Gijón?', { place: /gij[oó]n/i }],
+  ['¿Necesito abrigo esta noche?', { place: noPlace }],
+  ['Ist es am Sonntag in Regensburg trocken genug für eine Radtour?', { place: /regensburg/i }],
+  ['Wie wird das Wetter morgen im Allgäu?', { place: /allg[aä]u/i }],
+  ['Regnet es am Freitag in Kiel oder in Rostock mehr?', { place: /kiel[^]*rostock/i }],
+  ['Fera-t-il assez doux samedi à Quimper pour pique-niquer ?', { place: /quimper/i }],
+  ['Quel temps demain en Bretagne ?', { place: /bretagne|brittany/i }],
+  ['Sabato a Lecce farà abbastanza caldo per il mare?', { place: /lecce/i }],
+  ['Domani piove?', { place: noPlace }],
+  ['Is het zondag in Deventer droog genoeg voor de markt?', { place: /deventer/i }],
+  ['Vai fazer sol amanhã em Évora?', { place: /[eé]vora/i }],
+  ['Heb ik vanavond een paraplu nodig?', { place: noPlace }],
+];
 const ROUTE_FILL: [string, Record<string, unknown>][] = [
   [
     'How do I reach the pottery place my cousin went on about? No idea what it is called, it is out past the reservoir',
@@ -1081,6 +1109,7 @@ function items(): Item[] {
   const counted = out.length;
   PLACES_FILL.forEach(([q, want], i) => add(`pl${i}:places`, q, 'places', want));
   ROUTE_FILL.forEach(([q, want], i) => add(`rt${i}:navigate`, q, 'navigate', want));
+  FORECAST_FILL.forEach(([q, want], i) => add(`fc${i}:weather`, q, 'weather', want));
   NEW_FEATURES.forEach(([t, q, want, previous], i) => add(`new${i}:${t}`, q, t, want, previous));
   const all: Item[] = out.map((it, i) => (i >= counted ? { ...it, apart: true } : it));
   HELD_BACK.forEach(([t, q, want, previous], i) => {
@@ -1246,7 +1275,9 @@ test('fill', async () => {
   const places = rows.filter(own);
   const route = (r: { id: string }) => /^rt\d+:/.test(r.id);
   const routes = rows.filter(route);
-  const apart = rows.filter((r) => r.apart && !own(r) && !route(r));
+  const forecast = (r: { id: string }) => /^fc\d+:/.test(r.id);
+  const forecasts = rows.filter(forecast);
+  const apart = rows.filter((r) => r.apart && !own(r) && !route(r) && !forecast(r));
   rp.finish(() => ({
     line:
       `fill: ${frac(counted.filter((r) => !r.error).length, counted.length)} right after the retry, ` +
@@ -1255,6 +1286,7 @@ test('fill', async () => {
       `(asked about ${clock.filter((r) => !r.error && r.asked).length}); ` +
       `places (own cases) ${frac(places.filter((r) => !r.error).length, places.length)}; ` +
       `routes (own cases) ${frac(routes.filter((r) => !r.error).length, routes.length)}; ` +
+      `forecast places (own cases) ${frac(forecasts.filter((r) => !r.error).length, forecasts.length)}; ` +
       `new features (apart) ${frac(apart.filter((r) => !r.error).length, apart.length)}; ` +
       `held-back features (apart) ${frac(heldBack.filter((r) => !r.error).length, heldBack.length)}`,
     result: { wrong: rows.filter((r) => r.error), rows },

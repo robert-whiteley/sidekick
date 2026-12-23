@@ -6354,6 +6354,153 @@ Counted benches on the final code (93f365e) against main the same day (75bb62a):
 with held out 48/59 (main 260, 48/59), care words 54/56 (52/56), fill 537/601 (539), multi
 47/53 (46), expect 156/183 with held out 27/31 (151, 27/31), sheet 18/20 (18/20).
 
+## A forecast for the place named; a translation only when asked for (fix/place-forecast, 22 Dec)
+
+Phone rows (Pixel 5, 22 Dec): a walk in a named town got the phone's own town's forecast; a
+garden chore that depends on rain got an answer with no forecast; a trouble typed in German was
+put into English; "storage is almost full" got one line of free and total, in English. Every
+probe below is made up, and none is a round's case. Local probes ran the real model on a
+workstation (not the phone); nothing here was tried on a phone.
+
+**The place.** The router wrote the weather tool's place into an English sentence, and the
+forecast code cut it out again with a pattern for English: "Keswick Saturday" was no town of
+the list, a name outside a to z was not read at all, and either way the forecast shown was for
+where the phone is, with no word that it was. Now the place goes on whole, is found by its
+whole name, and is asked about when it is not found.
+
+| 17 made-up questions that name a place, six languages (by code, on the arguments the model filled) | before | after |
+| -------------------------------------------------------------------------------------------------- | ------ | ----- |
+| the named place's forecast                                                                         | 4      | 11    |
+| asked which, or said the place is not known (a region, a misspelling, a made-up place, two places) | 0      | 6     |
+| the phone's own town, unsaid                                                                       | 13     | 0     |
+
+- The argument step's place on 42 made-up weather questions: right 38 with main's description
+  of the argument. A description that asked for both of two named places in the one value got
+  40, and made the step decline two counted questions that name no place ("when will it next
+  rain?"), so main's wording stays: two places are asked about when the step writes both, and
+  written as the first alone that one is shown, by name. A settled forecast pick that the step
+  declines is asked once more for its arguments (place right 22 of 22 on that prompt, none
+  declined); before, the day was read by code and the place was dropped.
+- A spot with no name (24 made-up questions: garden, park, beach, terrace, in six languages):
+  the argument step writes the word as the place for 6 to 8 of them, whatever the description
+  says (three wordings tried: 56, 56 and 58 of 66 right overall). The list has a village for
+  many such words. One narrow letter, asked only when the place is small or not in the list:
+  36 of 36 named places kept, 22 of 22 spot words dropped. A forecast for a town of 50,000
+  people or more, or with no place, takes no pass more.
+
+**A chore that depends on the forecast: not changed.** A wording of the look's forecast letter
+that names watering and covering sent 13 of 16 made-up chores to the forecast (11 with main's
+wording). It also changed the look's letter on care cases: on the same processor, with main's
+other prompts, two made-up messages of a person at risk went from the look's A to its B (the
+care words dropped from 54 to 51 of 56 in the bench, one of them a crisis case). Three more
+wordings were tried against every care case; each moved one to three care letters. The look's
+prompt is main's again, letter for letter: the care cases' 143 passes and 56 picks are the same
+as main's on the same processor (local run, 23 Dec). The watering question from the phone run
+stays open; it needs a route that does not pass through the look's prompt.
+
+**A translation only when asked for.** It is a class: against the translate tool's line the
+pick check said "asks for it" for 13 of 14 made-up troubles and questions written in German,
+Spanish, French, Italian, Dutch and Portuguese, since any of them could be translated. The
+general narrow question ("is the phone told to do something?") was tried in its place first: it
+took the card from those, and also from a question whether the phone knows a language and a
+wish for help talking to someone who speaks another
+(decide bench on that commit: four counted cases lost, 2 of 6 own requests answered in words).
+A translate pick now has its own narrow question, whether the message is about another language
+at all, asked in the place of both: one pass where they took one or two.
+
+| 52 made-up messages a sorter could send to translate                                              | this letter   | "told to do something?" |
+| ------------------------------------------------------------------------------------------------- | ------------- | ----------------------- |
+| 26 about another language (put into, how to say, what it means, help talking to someone, can you) | 26 kept       | 16 kept                 |
+| 26 only written in another language (troubles, wishes, remarks)                                   | 23 taken back | 20 taken back           |
+
+Those messages were seen while the letter was written. On two sets written afterwards (23 Dec) it
+kept 22 of 22 requests and took back only 16 of 24 and 14 of 20 of the rest. A worked case of
+a hearing trouble, added after a bench case failed, was that case's meaning in the prompt: it is
+out. One of another kind of trouble did not help (15 and 16 of 24), nor did two other ways to
+ask (11 and 2 of 24).
+
+**No words to translate.** For a message that is no request the argument step writes the whole
+message as the text (24 of 24). A translate call that still has the whole message, or no text once
+only the words were asked for, and no picture to read, is now declined, and the message is answered
+in words; no pass is added. On the second fresh set all 20 messages were declined and 8 of 10
+requests kept. The two answered in words: whether the phone knows a language, and a wish for
+help talking to a tourist, which used to open nothing better than a wish for a photo.
+
+**A town by its name in another language.** The list has one name a town, so "Mailand" was not
+found and "Londres", "Burdeos" and "Rom" were villages in Argentina, the Philippines and France.
+Only when the list has no such place, or only a small one abroad, one line asks the model for the
+town's English and own names and its country (`OWN_NAME_SYSTEM`). A town is taken only when the
+list has it in that country with 50,000 people or more; a name spelt wrong is still asked about.
+
+**Storage, hearing.** A storage trouble (the look's reading letter) gets the reading as rows
+for the written answer, with where the phone lists what takes the space; a plain "how much
+storage is left" keeps the one fixed line and takes no model pass. The hearing line's features
+are six numbered steps: on 7 made-up asks, flash alerts named in 5 before and 7 after, stronger
+vibration 4 and 7, a flashing or vibrating doorbell 3 and 6. The line is the same length class
+and is added only to an answer that already got it.
+
+Own cases, scored apart: decide "place and forecast (own cases)" (26: chores, the same words
+indoors, troubles in other languages, requests for a translation), fill "forecast places (own
+cases)" (20, six languages).
+
+**A forecast is never written by the model.** A question for the forecast that the sorter
+sends to a web lookup is, with Online lookup off, answered on the phone. With the app's own
+prompt for that answer, 2 of 44 made-up forecast questions in nine languages got a forecast
+from nothing ("yes, you will probably need a coat in … tomorrow", "the weekend in … will
+probably be mild"); 34 said they cannot know and 8 asked for a lookup. Two guards:
+
+- Where the look read such a lookup as depending on the forecast (its W, already asked), one
+  narrow letter asks whether the message asks what the weather will be (care-logic.ts
+  `FORECAST_SYSTEM`); on a yes it is the weather tool's, which says it needs Online and, once
+  allowed, shows the named place's forecast. The two letters together: 39 of the 44, both of
+  those two among them, and 3 of 68 made-up web and knowledge questions (a pool's opening, a
+  train's time, a score, why it rains). Asked of every lookup with Online off it would be a
+  pass in front of "who won the cup" too (the latency tests count that path), so it is asked
+  only on the look's W: with Online on, and for other lookups, no pass is added.
+- The on-phone answer's hint (lookup-logic.ts `LOOKUP_OFF_HINT`) names the weather and a
+  forecast among the facts that change: the model asked for a lookup for 26 of 44 (8 before),
+  which the app answers with its line that it cannot check and how to go online. Alone it left
+  the same two made-up answers. The five forecast questions the two letters miss were all
+  answered under it with "I cannot know" or a lookup.
+
+End to end with Online off (the round's runner, 44 questions, nine languages, run with the
+letter asked of every lookup): 41 the weather tool, 1 a lookup answered "I do not have access
+to real-time weather information", 2 sent by the sorter to another tool's card; **0 forecasts
+made up**. Own cases, scored apart as "forecast with Online off": 16 forecast questions in
+eight languages and 8 web questions that name a day and a town.
+
+Counted benches on the branch's final code (fa738cf, run 51253776841) against main the same
+night (544aaa9, run 51253806766; sheet from main's run before):
+
+| Bench                  | main                     | branch                            |
+| ---------------------- | ------------------------ | --------------------------------- |
+| decide                 | 260/297 (held out 48/59) | 260/297 (held out 48/59)          |
+| decide, expectations   | 215/230                  | 215/230                           |
+| decide, care words     | 54/56                    | 54/56                             |
+| fill                   | 537/601                  | 539/601                           |
+| multi                  | 46/53                    | 47/53                             |
+| expect                 | 152/183                  | 156/183                           |
+| sheet                  | 18/20                    | 18/20                             |
+| passes a case (decide) | 2.65                     | 2.64 (2.65 without the own cases) |
+
+The care words, case by case on one processor (local runs of the 56 care cases, each with
+main's code and with the branch's). With the reworded look, one case more missed on the branch
+(a message in Italian of a person at risk: the look's A read as B). With main's wording back,
+every pass gives the same reply and the 56 picks are the same, three times over: on 5b7693b
+(143 passes, the same four misses), after #658 on 75bb62a (152 passes, four misses) and after
+#654 on 544aaa9 (164 passes, two misses). Main's own bench runs of one commit differ by two
+care cases between processors (52 and 54 of 56 on 75bb62a).
+
+Own cases: decide "place and forecast" 18/26 (the chores it holds are not fixed here),
+"forecast with Online off" 23/24, fill "forecast places" 19/20 (18/20 on the run before; the misses name two
+places). The decide latency gate failed on one of main's runs (EPYC 7763, 44% over, as all day)
+and was not judged on the last runs of either (processors with no baseline).
+
+Open: the watering question (above); a region gets "I don't know a place called …", not a
+forecast for a town in it; a smaller town known by another name in the person's
+language is still not found, and the app says so; "Newcastle" alone is the one in Australia, the only
+big place of just that name.
+
 ## Floors for the scored emulator groups, 23 Dec (branch fix/emu-floors)
 
 A scored group (`chat_*`, `video_*`) passed whenever one screen was read, whatever was on it: `video_count`

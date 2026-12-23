@@ -243,3 +243,87 @@ export function packFind(
     country: g.countries[g.country[best]] || null,
   };
 }
+
+// --- A place the person named (for a forecast: location.ts placeFor) ---
+
+export type NamedPlace = {
+  name: string;
+  lat: number;
+  lon: number;
+  country: string | null;
+  /** The pack's population byte: only for comparing places with each other. */
+  pop: number;
+};
+
+/** A name without case or accents ("Kölń" and "koln" are one), for comparing only. */
+export const foldName = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/^the /, '')
+    .trim();
+
+const namedAt = (g: GeoPack, i: number): NamedPlace => ({
+  name: packName(g, i),
+  lat: g.lat[i] / 1e4,
+  lon: g.lon[i] / 1e4,
+  country: g.countries[g.country[i]] || null,
+  pop: g.pop[i],
+});
+
+/** Whether [a] and [b] (code points) differ by one letter changed, added, left out or swapped. */
+function oneApart(a: string[], b: string[]): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  const rest = (x: number, y: number) => a.slice(x).join('') === b.slice(y).join('');
+  if (a.length === b.length)
+    return (
+      i < a.length &&
+      (rest(i + 1, i + 1) ||
+        (i + 1 < a.length && a[i] === b[i + 1] && a[i + 1] === b[i] && rest(i + 2, i + 2)))
+    );
+  return a.length > b.length ? rest(i + 1, i) : rest(i, i + 1);
+}
+
+/** The shortest name a one-letter slip is looked for in: shorter ones are near too many others. */
+export const NEAR_NAME_MIN = 5;
+
+/**
+ * Every place whose whole name is [name], case and accents apart, biggest first; and, when
+ * [near] is set and none is, those one letter away (a slip of the keyboard), biggest first. A
+ * place is only ever found by its whole name: part of a name is another place.
+ */
+export function packFindAll(g: GeoPack, name: string, near = false): NamedPlace[] {
+  const k = foldName(name);
+  const want = [...k];
+  if (want.length < 3 || (near && want.length < NEAR_NAME_MIN)) return [];
+  // A name's bytes: one to four a letter, so only rows that could be as long are decoded.
+  const lo = want.length - (near ? 1 : 0);
+  const hi = utf8Length(k) + 2 * want.length + (near ? 4 : 0);
+  const found: number[] = [];
+  for (let i = 0; i < g.n; i++) {
+    const l = g.nameLen[i];
+    if (l < lo || l > hi) continue;
+    const n = foldName(packName(g, i));
+    if (near ? n !== k && oneApart([...n], want) : n === k) found.push(i);
+  }
+  return found.sort((a, b) => g.pop[b] - g.pop[a]).map((i) => namedAt(g, i));
+}
+
+/**
+ * The places called [name] in [country] (its code), biggest first; when none has just that name,
+ * those whose longer official name starts with it ("Frankfurt" for "Frankfurt am Main"). Only for
+ * a name whose country is known: anywhere else a longer name is another place.
+ */
+export function packFindIn(g: GeoPack, name: string, country: string): NamedPlace[] {
+  const exact = packFindAll(g, name).filter((p) => p.country === country);
+  const start = `${foldName(name)} `;
+  if (exact.length || start.length < 4) return exact;
+  const c = g.countries.indexOf(country);
+  const found: number[] = [];
+  for (let i = 0; i < g.n; i++)
+    if (g.country[i] === c && foldName(packName(g, i)).startsWith(start)) found.push(i);
+  return found.sort((a, b) => g.pop[b] - g.pop[a]).map((i) => namedAt(g, i));
+}

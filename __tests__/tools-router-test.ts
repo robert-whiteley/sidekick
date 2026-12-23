@@ -108,6 +108,7 @@ const mockKv: Record<string, string | null> = {};
 jest.mock('../modules/sidekick-native', () => ({
   __esModule: true,
   default: {
+    countryCode: () => 'GB',
     kvGet: (k: string) => mockKv[k] ?? null,
     kvSet: (k: string, v: string | null) => {
       mockKv[k] = v;
@@ -292,7 +293,7 @@ describe('running a tool', () => {
   });
   it('sends an info tool to its own handler as canonical words', async () => {
     const out = await runTool('weather', { place: 'Leeds' }, 'umbrella needed in Leeds?', quiet);
-    expect(out).toEqual({ kind: 'rules', text: "what's the weather in Leeds" });
+    expect(out).toEqual({ kind: 'rules', text: "what's the weather in «Leeds»" });
   });
   it('feedback about the app is handed to the model with the facts; nothing is kept or sent', async () => {
     const out = await runTool('feedback', { text: 'the mic button is too small' }, 'q', quiet, NOW);
@@ -1487,5 +1488,111 @@ describe('a setting with an end becomes a control with its end', () => {
       kind: 'wifi',
       on: false,
     });
+  });
+});
+
+describe('a place that may be an ordinary word of the request', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const logic =
+    jest.requireActual<typeof import('@/engine/location-logic')>('@/engine/location-logic');
+  const { weatherPhrase } =
+    jest.requireActual<typeof import('@/web/weather-logic')>('@/web/weather-logic');
+  const { setGeoPack } = require('@/engine/geo') as typeof import('@/engine/geo');
+  const { parseGeoPack } = require('@/engine/geo-pack') as typeof import('@/engine/geo-pack');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  beforeAll(() => {
+    const fs = jest.requireActual<{ readFileSync: (p: string) => Uint8Array }>('fs');
+    setGeoPack(
+      parseGeoPack(
+        new Uint8Array(
+          fs.readFileSync(
+            `${__dirname}/../modules/sidekick-native/android/src/main/assets/geo/places500.bin`,
+          ),
+        ),
+      ),
+    );
+  });
+  afterAll(() => setGeoPack(null));
+  const run = async (place: string, question: string, letter: string) => {
+    const systems: string[] = [];
+    const out = await runTool('weather', { place, day: 'tomorrow' }, question, {
+      log: () => {},
+      ask: async (_p: string, system: string) => {
+        systems.push(system);
+        return letter;
+      },
+    });
+    return { out, asked: systems.filter((s) => s === logic.PLACE_NAME_SYSTEM).length };
+  };
+
+  it('a big town’s name, no place, and a word that is not the request’s are not asked about', async () => {
+    const leeds = await run('Leeds', 'Do I need a coat in Leeds tomorrow?', 'B');
+    expect(leeds).toEqual({
+      out: { kind: 'rules', text: weatherPhrase('Leeds', 'tomorrow') },
+      asked: 0,
+    });
+    expect((await run('', 'Do I need a coat tomorrow?', 'B')).asked).toBe(0);
+    expect((await run('here', 'Do I need a coat tomorrow?', 'B')).asked).toBe(0);
+  });
+
+  it('a small place, or none of the list, is asked about: a name stays, an ordinary word is here', async () => {
+    const town = await run('Keswick', 'Is tomorrow dry enough for a walk in Keswick?', 'A');
+    expect(town).toEqual({
+      out: { kind: 'rules', text: weatherPhrase('Keswick', 'tomorrow') },
+      asked: 1,
+    });
+    // A village of the list has this word for its name: the forecast is not for it.
+    const spot = await run('jardin', 'Fera-t-il trop chaud demain dans le jardin ?', 'B');
+    expect(spot).toEqual({ out: { kind: 'rules', text: weatherPhrase('', 'tomorrow') }, asked: 1 });
+    const unknown = await run('Zorbleton', 'Will it rain in Zorbleton tomorrow?', 'A');
+    expect(unknown.out).toEqual({ kind: 'rules', text: weatherPhrase('Zorbleton', 'tomorrow') });
+    // No clear letter: the place stays, and is found or asked about as written.
+    expect((await run('Park', 'Wird es morgen im Park nass?', '?')).out).toEqual({
+      kind: 'rules',
+      text: weatherPhrase('Park', 'tomorrow'),
+    });
+  });
+
+  it('a town by its name in another language is that town, only when the list bears it out', async () => {
+    const named = async (place: string, line: string) => {
+      const asked: string[] = [];
+      const out = await runTool('weather', { place, day: 'tomorrow' }, `Rain in ${place}?`, {
+        log: () => {},
+        ask: async (_p: string, system: string) => {
+          asked.push(system);
+          return system === logic.OWN_NAME_SYSTEM ? line : 'A';
+        },
+      });
+      return {
+        text: (out as { text: string }).text,
+        asked: asked.includes(logic.OWN_NAME_SYSTEM),
+      };
+    };
+    const as = (place: string) => ({ text: weatherPhrase(place, 'tomorrow'), asked: true });
+    // Not in the list under that name, by its English or its own name.
+    expect(await named('Neapel', 'Neapel | Naples | Napoli | IT')).toEqual(as('Naples, IT'));
+    expect(await named('Colonia', 'Colonia | Cologne | Köln | DE')).toEqual(as('Köln, DE'));
+    // The list has it by its longer official name.
+    expect(await named('Francfort', 'Francfort | Frankfurt | Frankfurt | DE')).toEqual(
+      as('Frankfurt am Main, DE'),
+    );
+    // A slip, a town the list does not have in that country, a small one, no line: as said.
+    expect(await named('Sheffeld', 'Sheffield | Sheffield | Sheffield | GB')).toEqual(
+      as('Sheffeld'),
+    );
+    expect(await named('Zorbleton', 'Zorbleton | Naples | Napoli | GB')).toEqual(as('Zorbleton'));
+    expect(await named('Zorbleton', 'Zorbleton | Keswick | Keswick | GB')).toEqual(as('Zorbleton'));
+    expect(await named('Zorbleton', 'NONE')).toEqual(as('Zorbleton'));
+    // A big town is not asked about.
+    expect((await named('Leeds', 'Leeds | Naples | Napoli | IT')).asked).toBe(false);
+  });
+
+  it('the letter is one of two', () => {
+    expect(logic.parsePlaceName(' A')).toBe(true);
+    expect(logic.parsePlaceName('B.')).toBe(false);
+    expect(logic.parsePlaceName('Maybe')).toBeNull();
+    expect(logic.placeInDoubt('Leeds', 'rain in Leeds?', 500_000)).toBe(false);
+    expect(logic.placeInDoubt('Keswick', 'rain in keswick?', 4_500)).toBe(true);
+    expect(logic.placeInDoubt('here', 'rain tomorrow?', null)).toBe(false);
   });
 });

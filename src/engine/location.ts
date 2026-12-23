@@ -12,7 +12,6 @@
  * Online lookup on: the position rounded to ~1 km for a weather question (MET Norway), and a
  * street-name lookup through Android's Geocoder for "where am I" / "where did I park".
  */
-import { wordsIn } from './location-logic';
 import { AppState } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
@@ -32,9 +31,12 @@ import {
   parkedSpot,
   parseLocationQuestion,
   placeAt,
+  type PlaceFor,
+  placeFor,
   timeAt,
   visitsFrom,
   whenText,
+  wordsIn,
 } from './location-logic';
 import {
   allPlaces,
@@ -46,7 +48,8 @@ import {
 import { geoPack } from './geo';
 import { maybeOfferPlaceName } from './place-naming';
 import { queueOnline } from './online-queue';
-import { type NearPlace, packFind, placesNear } from './geo-pack';
+import { foldName, type NearPlace, packFind, packFindAll, placesNear } from './geo-pack';
+import { LANGUAGES } from '@/i18n/language-logic';
 import { haversineM, type LatLon } from './place-logic';
 import { askLocationPermission, currentRegion, placeName } from './places';
 import { platformText } from './platform-text';
@@ -234,12 +237,18 @@ export async function parkedMark(now: Date): Promise<{ at: number; place: string
 /** Answers a location or weather question, or null when it isn't one. */
 export async function answerLocation(
   question: string,
-  opts: { offRecord?: boolean; now?: Date } = {},
+  opts: {
+    offRecord?: boolean;
+    now?: Date;
+    /** The person's own words, when [question] is the tool router's (weatherPhrase). */
+    asked?: string;
+  } = {},
 ): Promise<LocationAnswer | null> {
   const now = opts.now ?? new Date();
   const weather = parseWeatherQuestion(question);
   // Off the record nothing is kept, so an offline forecast isn't queued either.
-  if (weather) return weatherAnswer(weather, now, opts.offRecord ? null : question);
+  if (weather)
+    return weatherAnswer(weather, now, opts.offRecord ? null : question, opts.asked ?? null);
   const q = parseLocationQuestion(question, now);
   if (!q) return null;
 
@@ -472,10 +481,48 @@ async function alertLine(pos: LatLon): Promise<string | null> {
   }
 }
 
+/**
+ * A country said after a place's name ("Perth, Australia", "Perth, AU"): its code, by the
+ * platform's own names for the countries in each of the app's languages. Null for anything else.
+ */
+let countryNames: Map<string, string> | undefined;
+export function countryOf(words: string): string | null {
+  const g = geoPack();
+  const w = foldName(words);
+  if (!g || !w) return null;
+  if (!countryNames) {
+    countryNames = new Map();
+    const codes = g.countries.filter(Boolean);
+    for (const code of codes) countryNames.set(code.toLowerCase(), code);
+    for (const lang of LANGUAGES)
+      for (const style of ['long', 'short'] as const) {
+        try {
+          const names = new Intl.DisplayNames([lang.code], { type: 'region', style });
+          for (const code of codes) {
+            const n = names.of(code);
+            if (n && n !== code && !countryNames.has(foldName(n)))
+              countryNames.set(foldName(n), code);
+          }
+        } catch {
+          // A platform without the names: only the codes are read.
+        }
+      }
+  }
+  return countryNames.get(w) ?? null;
+}
+
+/** The place a person named, by its whole name in the offline list (location-logic.ts placeFor). */
+export function namedPlace(said: string): PlaceFor {
+  const g = geoPack();
+  if (!g) return { ask: `I can’t look up places on this phone, so I can’t find ${said.trim()}.` };
+  return placeFor(said, (n, near) => packFindAll(g, n, near), currentRegion().country, countryOf);
+}
+
 async function weatherAnswer(
   q: NonNullable<ReturnType<typeof parseWeatherQuestion>>,
   now: Date,
   question: string | null,
+  asked: string | null = null,
 ): Promise<LocationAnswer> {
   if (!onlineAllowed())
     return {
@@ -485,9 +532,17 @@ async function weatherAnswer(
   const t0 = Date.now();
   let pos: LatLon | null = null;
   let placeLabel: string | null = null;
+  let also: string | null = null;
+  // A place the person named is the place the forecast is for, or the reply says why there is
+  // none: never the phone's own town in its stead (phone, 22 Dec: a walk in a named town got
+  // the forecast for where the phone was). Only a place the argument step wrote that the
+  // person's own words do not hold ("here", "my location") means where the phone is.
   if (q.town) {
-    const t = findTown(q.town);
-    if (t) [pos, placeLabel] = [t, t.name];
+    const found = namedPlace(q.town);
+    if ('place' in found) [pos, placeLabel, also] = [found.place, found.label, found.also ?? null];
+    // Words the sentence pattern cut out with no argument behind them (a day written "in two
+    // days") are no place the person named.
+    else if (q.named && (!asked || wordsIn(q.town, asked))) return { text: found.ask };
   }
   if (!pos) {
     if (!hasPermission()) {
@@ -523,7 +578,7 @@ async function weatherAnswer(
   // A US position: an official alert in force is said with the forecast (one request, only now).
   const alert = await alertLine(pos);
   const stale = staleNote(f, now.getTime());
-  const text = [stale, parts.text, alert].filter(Boolean).join(' ');
+  const text = [stale, parts.text, alert, also].filter(Boolean).join(' ');
   const note = parts.note;
   const card = weatherCard(f, q, now, { place: placeLabel, fahrenheit: units.fahrenheit, note });
   return {

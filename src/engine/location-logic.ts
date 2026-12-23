@@ -487,3 +487,218 @@ export function wordsIn(name: string, text: string): boolean {
   const want = words(name);
   return want.length > 0 && want.every((w) => have.has(w));
 }
+
+// --- A place the person named ---
+
+/** A place as the pack has it (geo-pack.ts NamedPlace), kept apart so this file stays pure. */
+export type PlaceRow = {
+  name: string;
+  lat: number;
+  lon: number;
+  country: string | null;
+  pop: number;
+};
+
+export type PlaceFor =
+  | {
+      place: PlaceRow;
+      label: string;
+      /** Said with the answer: a bigger place of the same name abroad, and how to ask for it. */
+      also?: string;
+    }
+  | { ask: string };
+
+/** "Keswick, GB": a named place is always shown with its country, so which one is never a guess. */
+export const placeLabel = (p: PlaceRow) => (p.country ? `${p.name}, ${p.country}` : p.name);
+
+/** The most words of a longer text that are tried as one place's name. */
+const NAME_WORDS = 3;
+/** The shortest stretch of a longer text tried as a place's name (shorter ones are joining words). */
+const PART_MIN = 4;
+
+/**
+ * The place a forecast (or another answer about a place) is for, when the person named one: the
+ * place whose whole name they said, or words that say why none is shown. A place the person
+ * named is never answered with another one: not the phone's own town, not a place whose name is
+ * only close, not one of two (phone, 22 Dec: a walk in a named town got the forecast for the
+ * town the phone was in). So:
+ * - one place has that whole name, or the biggest of several in one country: that place;
+ * - "Name, country" (a country's code, or its name in any of [countryOf]'s languages): the one
+ *   there;
+ * - the same name in the phone's own country ([home]) and, bigger, abroad: the one at home (a
+ *   town named with no country is mostly one's own country's), shown with its country like every
+ *   named place, and the answer says there is the other and how to ask for it;
+ * - no place of that name: asked, naming what the words may mean (a name one letter away, or
+ *   the places named inside a longer text: two places, a town with its county), never guessed.
+ * [find] is the pack's whole-name search (packFindAll); nothing here knows any language's words.
+ */
+export function placeFor(
+  said: string,
+  find: (name: string, near?: boolean) => PlaceRow[],
+  home: string | null,
+  countryOf: (words: string) => string | null = () => null,
+): PlaceFor {
+  const name = said.replace(/\s+/g, ' ').trim();
+  const comma = name.lastIndexOf(',');
+  const cc = comma > 0 ? countryOf(name.slice(comma + 1).trim()) : null;
+  const there = cc ? find(name.slice(0, comma).trim()).filter((p) => p.country === cc) : [];
+  if (there.length) return { place: there[0], label: placeLabel(there[0]) };
+  const all = find(name);
+  if (all.length) {
+    const best = all[0];
+    const mine = home ? all.find((p) => p.country === home) : undefined;
+    if (mine && mine.country !== best.country)
+      return {
+        place: mine,
+        label: placeLabel(mine),
+        also: `There is also ${placeLabel(best)}: say “${placeLabel(best)}” for that one.`,
+      };
+    return { place: best, label: placeLabel(best) };
+  }
+  // No place has the whole text as its name: the places named inside it, longest stretch first.
+  const words = name.split(/[^\p{L}\p{N}'’.-]+/u).filter(Boolean);
+  const inside: PlaceRow[] = [];
+  for (let i = 0; i < words.length;) {
+    let took = 0;
+    for (let n = Math.min(NAME_WORDS, words.length - i); n >= 1 && !took; n--) {
+      const part = words.slice(i, i + n).join(' ');
+      if (n === words.length || part.length < PART_MIN) continue;
+      const hit = find(part);
+      const p = hit.find((x) => x.country === home) ?? hit[0];
+      if (p && !inside.some((x) => placeLabel(x) === placeLabel(p))) inside.push(p);
+      if (p) took = n;
+    }
+    i += took || 1;
+  }
+  const unknown = `I don’t know a place called ${name}.`;
+  if (inside.length > 1)
+    return {
+      ask: `I can show the forecast for one place at a time: ${inside
+        .slice(0, 3)
+        .map(placeLabel)
+        .join(' or ')}?`,
+    };
+  const close = inside[0] ?? find(name, true)[0];
+  return {
+    ask: close
+      ? `${unknown} Did you mean ${placeLabel(close)}?`
+      : `${unknown} Say a town there or near it.`,
+  };
+}
+
+// --- A place the argument step wrote: a name, or an ordinary word ---
+
+/**
+ * One narrow question about the place a forecast call was filled with: whether, in the message,
+ * it is the name of a place on a map or an ordinary word for a kind of spot. The argument step
+ * writes "garden", "Park", "terraza" or "spiaggia" as the place for about a quarter of made-up
+ * questions that name a spot and no town (6 of 24, in six languages; probe, 22 Dec), and the
+ * offline list has a village for many such words (Jardin, Tuin, Strand, Wald, Berg, Home): a
+ * forecast for one of those is another place's, and "I don't know a place called garden" is no
+ * answer. Code cannot tell them apart in any language (German writes every noun with a capital),
+ * so the model reads it: one letter. Asked only where it can change the answer (placeInDoubt).
+ * The worked cases are made up.
+ */
+export const PLACE_NAME_SYSTEM =
+  'You read one message sent to a phone assistant and one word or phrase taken from it. You do not answer the message.\n' +
+  'A: in the message it is the name of a place on a map: a town, city, village, island, region or country, also one you have never heard of or one that is misspelt.\n' +
+  'B: it is an ordinary word for a kind of spot or for where the person is (a garden, a balcony, a park, the beach, the woods, the office, home, outside, here), or no place at all.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Is it dry enough to cut the grass in Thirsk on Friday?', 'Thirsk', 'A'],
+      ['Can we eat in the yard this evening?', 'yard', 'B'],
+      ['Wird es morgen am See windig?', 'See', 'B'],
+      ['¿Lloverá el domingo en Ribadeo?', 'Ribadeo', 'A'],
+      ['Fera-t-il beau demain à la campagne ?', 'campagne', 'B'],
+      ['Che tempo fa domani a Zambrotta di Sopra?', 'Zambrotta di Sopra', 'A'],
+    ] as const
+  )
+    .map(([m, w, x]) => `Message: "${m}"\nWords: "${w}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const placeNamePrompt = (question: string, place: string) =>
+  `Message: "${question.slice(0, 400)}"\nWords: "${place.slice(0, 80)}"\nLetter:`;
+
+/** The letter: true (A: a name), false (B: an ordinary word), null when it was neither. */
+export function parsePlaceName(text: string): boolean | null {
+  const m = /^\W*([AB])\b/i.exec(text.trim());
+  return m ? m[1].toUpperCase() === 'A' : null;
+}
+
+/** A place of this many people or more is taken as named without asking (placeInDoubt). */
+export const SURE_PLACE_PEOPLE = 50_000;
+
+/**
+ * Whether the narrow question (PLACE_NAME_SYSTEM) is worth asking about a filled place: its words
+ * are the request's own (a word the argument step made up for "here" is settled by code), and it
+ * is either no place of the list or a small one (a big town's name is seldom an everyday word,
+ * and asking about every named city would be a pass on the common path).
+ */
+export function placeInDoubt(place: string, question: string, people: number | null): boolean {
+  return (
+    !!place.trim() && wordsIn(place, question) && (people === null || people < SURE_PLACE_PEOPLE)
+  );
+}
+
+// --- A town by its name in the person's language ---
+
+/**
+ * The offline list has one name a town ("Milan", "Köln"), so a town said by its name in another
+ * language was not found ("Mailand"), or was a village abroad of that very name (the list has a
+ * Londres in Argentina and a Burdeos in the Philippines). The model knows these names: one line,
+ * asked only when the list has no such place or only a small one abroad (nameInDoubt). What it
+ * writes is only a hint: code takes a town the list has under it, in that country, and big
+ * enough to have a name in other languages (ownNamed). The worked cases are made up.
+ */
+export const OWN_NAME_SYSTEM =
+  'You read one message and the name of a place in it. The name may be the one people use in the language of the message. Write one line about that same place:\n' +
+  'its correct spelling in the language of the message | its English name | its name in its own country | its two-letter country code\n' +
+  'Write only NONE when it is not a town or city (a region, a mountain, a lake) or you do not know a town of that name. Never write another town that is near it or sounds like it.\n\n' +
+  (
+    [
+      ['Schneit es heute in Prag?', 'Prag', 'Prag | Prague | Praha | CZ'],
+      ['Is it dry in Thirsk on Friday?', 'Thirsk', 'Thirsk | Thirsk | Thirsk | GB'],
+      ['Che tempo fa a Zambrotta di Sopra?', 'Zambrotta di Sopra', 'NONE'],
+      ['¿Hace frío en Pekín?', 'Pekín', 'Pekín | Beijing | Beijing | CN'],
+      ['Fait-il beau en Toscane ?', 'Toscane', 'NONE'],
+      ['Will it rain in Manchestr?', 'Manchestr', 'Manchester | Manchester | Manchester | GB'],
+      ['Regent het in Wenen?', 'Wenen', 'Wenen | Vienna | Wien | AT'],
+      ['¿Hace viento en Nuremberg?', 'Nuremberg', 'Nuremberg | Nuremberg | Nürnberg | DE'],
+    ] as const
+  )
+    .map(([m, w, x]) => `Message: "${m}"\nName: "${w}"\nLine: ${x}`)
+    .join('\n\n');
+
+export const ownNamePrompt = (question: string, place: string) =>
+  `Message: "${question.slice(0, 400)}"\nName: "${place.slice(0, 80)}"\nLine:`;
+
+/** Whether OWN_NAME_SYSTEM is worth asking: no place of that name, or only a small one abroad. */
+export const nameInDoubt = (best: PlaceRow | undefined, home: string | null, people: number) =>
+  !best || (best.country !== home && people < SURE_PLACE_PEOPLE);
+
+/**
+ * The town the line (OWN_NAME_SYSTEM) names, when the list has it in that country with
+ * SURE_PLACE_PEOPLE or more; null keeps the place as the person said it. Also null when the line
+ * spells the said name differently: that is a slip, which is asked about ("Did you mean …"),
+ * never put right unasked (placeFor).
+ */
+export function ownNamed(
+  said: string,
+  line: string,
+  find: (name: string, country: string) => PlaceRow[],
+  peopleOf: (p: PlaceRow) => number,
+  same: (a: string, b: string) => boolean,
+): PlaceRow | null {
+  const [spelt, english, own, code] = line
+    .trim()
+    .split('\n')[0]
+    .split('|')
+    .map((x) => x.trim());
+  if (!code || !/^[A-Z]{2}$/.test(code) || !same(spelt, said)) return null;
+  for (const name of [english, own]) {
+    const p = find(name, code)[0];
+    if (p && peopleOf(p) >= SURE_PLACE_PEOPLE) return p;
+  }
+  return null;
+}
