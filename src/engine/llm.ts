@@ -1090,8 +1090,15 @@ export async function askLlmSide(
   prompt: string,
   system: string,
   maxTokens: number,
+  /** The system prompt's read-in state is kept on disk (a long one that never changes). */
+  diskSystem = false,
 ): Promise<string> {
-  const { text } = await askLlm(prompt, null, () => {}, { system, maxTokens, scratch: true });
+  const { text } = await askLlm(prompt, null, () => {}, {
+    system,
+    maxTokens,
+    scratch: true,
+    ...(diskSystem ? { diskSystem } : {}),
+  });
   return text;
 }
 

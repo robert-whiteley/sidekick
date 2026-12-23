@@ -451,23 +451,15 @@ export function beforeWords(text: string, words: string[]): string {
 }
 
 /**
- * After an answer about a product (product.ts): a reply about the same one is looked up by its
- * name too, never answered from what the model knows.
- */
-export const PRODUCT_AGAIN_HINT =
-  'If this asks about that medicine or food again, reply with only the word LOOKUP.\n';
-
-/**
  * With the sorter's plain answer, the model may still ask for a lookup when it is not sure of a
- * fact the request needs (a niche or recent one), or the request names a medicine or a food
- * product (the reply then goes to the product lookup, product.ts): one sentence in the answer prompt, and the
+ * fact the request needs (a niche or recent one): one sentence in the answer prompt, and the
  * reply LOOKUP. With Online off the app then says it can't check and how to go online
  * (LOOKUP_OFF_REPLY) in place of a guess.
  */
 export const LOOKUP_HINT =
-  'If a medicine or food product is named, or it needs a fact you are not sure of (name, ' +
-  'date, number, anything recent), reply with only LOOKUP: never answer on a named medicine. ' +
-  'Ideas, writing, opinions and other advice need no looking up: answer those.\n';
+  'If you are not sure of a fact this needs (a name, date, number or anything recent), reply ' +
+  'with only the word LOOKUP. Ideas, suggestions, writing, opinions and advice need no ' +
+  'looking up: answer those yourself.\n';
 
 /**
  * Said instead of LOOKUP_HINT when the model asked for a lookup with Online lookup off and nothing
@@ -478,7 +470,7 @@ export const LOOKUP_HINT =
 export const LOOKUP_OFF_HINT =
   'Online lookup is off, so nothing can be looked up now. Ideas, suggestions, writing, opinions, ' +
   'advice and facts that stay the same: answer them yourself. Only if it needs a fact that ' +
-  'changes (a price, a score, the news) or one you do not know, or names a medicine, reply with only the word LOOKUP.\n';
+  'changes (a price, a score, the news) or one you do not know, reply with only the word LOOKUP.\n';
 
 /**
  * The words in capitals an answer prompt lets the model reply with to ask the app for something

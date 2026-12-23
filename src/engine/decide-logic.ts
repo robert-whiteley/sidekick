@@ -1045,8 +1045,7 @@ export const REFERENTS_NOTE =
  * answered from memory as a plain question and "calories in Nutella" from a generic page (Pixel
  * 5, 15 Dec).
  */
-export const PRODUCT_LINE =
-  'product: any question or advice on a medicine or packaged food by name: contents, effects, dose, who may have it, a recall\n';
+export const PRODUCT_LINE = 'product: what a food or medicine label says, or a recall\n';
 
 export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): string {
   return (
@@ -1300,6 +1299,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Get me a taxi to the station', 'ride'],
   ['Text me a short poem', 'answer'],
   ['How does a timer app work?', 'answer'],
+  ['Give me a fun fact about otters', 'answer'],
   ["What's 15% of 80?", 'calculate'],
   // The weekday of a date is the phone's sum: the sorter wrote "Thursday" for "What day of the
   // week was 29 February 2025?" (a date that doesn't exist) and the answer was a day off for 25
@@ -1311,12 +1311,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Make a 10 second dragon video', 'make_picture'],
   ['What is the price of gold right now?', 'lookup'],
   ["What's in the news about AI today?", 'news'],
-  // A made-up name: with no worked case the word was never picked, so a medicine's or a food's
-  // label was answered from what the model knows (43 made-up brand questions, 0 product; 22 Dec).
-  // One only, in the place of two (a fact about an animal, a second wake time) whose requests
-  // are sorted the same without them: the kept prompt can grow by about 10 tokens before a
-  // follow-up with a photo or a sheet no longer fits beside it (docs/BENCH.md).
-  ['Can my dad have Tamvorel with a beer?', 'product'],
   ['When does my insurance renew?', 'memory'],
   // Files read earlier or on the phone are not the web (emulator h2h F08, F13: both went to lookup).
   ['Which of my two Acme invoices is bigger?', 'find_on_phone'],
@@ -1325,6 +1319,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Close the interpreter', 'interpreter'],
   ['Delete everything from today', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
+  ['Wake me at quarter past six', 'alarm'],
   ['Get Italian ready to use offline', 'translate'],
   ['Have I got anything on this Thursday?', 'calendar'],
   // Near pairs the first bench of the tool lines left wrong (14 Dec): a catch-up on what came in is

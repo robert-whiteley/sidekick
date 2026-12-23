@@ -166,6 +166,7 @@ import { queueOnline } from '@/engine/online-queue';
 import { answerAboutLinks, answerPastedTable } from './shared-doc';
 import { type Attachment, pastedTable } from './shared-doc-logic';
 import { urlsIn } from '@/web/link-logic';
+import { LABEL_HINT, SAFE_HINT } from '@/web/label-check';
 import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
 import { RESEARCH_OFF_CARD } from '@/web/research-logic';
@@ -3530,13 +3531,8 @@ async function answerRequest(
       requeued: !!opts?.forceLookup,
       careful: careKind === 'support' || careKind === 'unsafe',
       risk: riskRead,
-      helps:
-        careKind === 'advice' &&
-        plainAnswer &&
-        !aboutApp &&
-        !toolData &&
-        !opts?.attachedFile &&
-        !opts?.fileShape,
+      // Not an answer from the owner's notes: they may name a medicine.
+      label: !aboutApp && !toolData && !memoryWanted && !opts?.attachedFile && !opts?.fileShape,
       follows: continuesChat,
       // The sorter chose a lookup, answered on the phone with Online off (offlineFirst).
       sorted: lookupOnPhone,
@@ -3558,6 +3554,7 @@ async function answerRequest(
         !opts?.fileShape,
     },
   );
+  if (looked.danger) return supportAnswer();
   /** One turn of the model's chat: the prompt, with a picture or none. */
   async function askChat(
     prompt: string,
@@ -3567,7 +3564,8 @@ async function answerRequest(
     /** More pictures for the same turn: the other parts of a closer look. */
     parts: string[] = [],
   ) {
-    answerPrompt = prompt;
+    // Repeated for the language only: nothing reads a LABEL there.
+    answerPrompt = prompt.replace(LABEL_HINT, () => SAFE_HINT);
     {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.

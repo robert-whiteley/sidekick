@@ -855,6 +855,8 @@ describe('finding the right page', () => {
       new Date(),
     );
     expect(p).toMatch(/takes for granted something .* is not so/);
-    expect(LOOKUP_HINT).toMatch(/Ideas, writing, opinions and other advice need no looking up/);
+    expect(LOOKUP_HINT).toMatch(
+      /Ideas, suggestions, writing, opinions and advice need no looking up/,
+    );
   });
 });

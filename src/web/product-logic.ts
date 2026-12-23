@@ -143,15 +143,6 @@ export function parseProductAsk(
 }
 
 /**
- * Whether [question] writes a word with a capital inside a sentence: it may name something. Only
- * a reason to ask the product pass, never a reading by itself; false in a language that writes
- * every noun so ([lang] "de": it would say nothing there).
- */
-export const mayName = (question: string, lang: string): boolean =>
-  lang !== 'de' &&
-  /[\p{L}\p{N}][,;:'’"“)]*\s+["“(]*(?:\p{Ll}['’])?\p{Lu}[\p{L}\p{N}]/u.test(question);
-
-/**
  * Whether one of [sources] is titled by something [question] names: a word written with a capital
  * inside a sentence, or with none, any word but the short ones.
  */

@@ -1,6 +1,5 @@
 import { getNetworkStateAsync } from 'expo-network';
 
-import { detectLanguage } from '@/engine/language-logic';
 import { askLlmAside, askLlmSide, cancelLlm, ensureLlm, undoLastTurn } from '@/engine/llm';
 import { isDictionarySource } from '@/engine/knowledge-packs-logic';
 import { onlineAllowed } from '@/engine/online-access';
@@ -39,7 +38,6 @@ import {
   LOOKUP_HINT,
   LOOKUP_OFF_HINT,
   LOOKUP_OFF_REPLY,
-  PRODUCT_AGAIN_HINT,
   requestsLookup,
   searchAgainWords,
   CONTROL_WORDS,
@@ -87,6 +85,16 @@ import {
   topicWords,
 } from './news-logic';
 import { type Fetch, type PrivateInit, privateFetch, readCapped } from './net';
+import {
+  LABEL_CHECK_SYSTEM,
+  LABEL_GUARD_SYSTEM,
+  LABEL_HINT,
+  labelCheck,
+  type LabelKind,
+  type LabelVerdict,
+  requestsLabel,
+  SAFE_HINT,
+} from './label-check';
 import { answerProduct } from './product';
 import { politeFetch, wikimedia } from './rate-limit';
 import {
@@ -100,7 +108,6 @@ import {
 } from './reference-logic';
 import { netCounts, onServerReachedAgain } from './reachability';
 import {
-  mayName,
   parseProductAsk,
   PRODUCT_BUDGET_MS,
   PRODUCT_MAX_TOKENS,
@@ -685,6 +692,8 @@ function phoneCountry(): string | null {
   }
 }
 
+const CHECK_SYSTEMS = [LABEL_CHECK_SYSTEM, LABEL_GUARD_SYSTEM];
+
 const defaultDeps: LookupDeps = {
   enabled: () => onlineAllowed(),
   searxUrl: () => getSettings().searxngUrl,
@@ -729,7 +738,12 @@ const defaultDeps: LookupDeps = {
   read: (url, timeoutMs) => fetchJson(url, timeoutMs),
   side: async (prompt, system, maxTokens) => {
     await ensureLlm();
-    return sideWithin(() => askLlmSide(prompt, system, maxTokens), cancelLlm, PRODUCT_BUDGET_MS);
+    return sideWithin(
+      // The label check's prompts are long, and kept read in on disk (decide.ts CHECK_PROMPTS).
+      () => askLlmSide(prompt, system, maxTokens, CHECK_SYSTEMS.includes(system)),
+      cancelLlm,
+      PRODUCT_BUDGET_MS,
+    );
   },
   usLabels: () => fdaRelevant(phoneCountry()),
   undoLast: () => {
@@ -781,6 +795,23 @@ export async function readPages(
     ),
   ];
 }
+
+/** An answer, with what a lookup found for it. */
+type LookedUp<T> = T & {
+  web: WebSource[];
+  webQuery?: string;
+  offline?: boolean;
+  offAsked?: boolean;
+  /**
+   * A news lookup whose newest source is older than STALE_DAYS, or not dated at all
+   * (current-logic.ts): the web search opens after the answer.
+   */
+  stale?: boolean;
+  /** Answered by the product rule (product.ts): no later pass may write it again. */
+  product?: boolean;
+  /** The label check read a danger to life: nothing was answered, the app's own words follow. */
+  danger?: boolean;
+};
 
 /**
  * Asks the model, looking things up online first when [opts.force] (the model chose a lookup,
@@ -839,11 +870,10 @@ export async function askWithLookup<T extends Asked>(
      */
     careful?: boolean;
     /**
-     * A plain answer to a question for practical help. One that names something is first asked
-     * whether that is a medicine: such a question was answered with a medicine's ingredients from
-     * memory, and wrong, when neither the sorter nor the model asked for the lookup.
+     * An answer in words that may be about a medicine or a packaged food: the model may ask for
+     * the label check (label-check.ts), and one that is about it goes to the product rule.
      */
-    helps?: boolean;
+    label?: boolean;
     /** The look read a person at risk, the crisis check did not (decide.ts riskRead). */
     risk?: boolean;
     /** The product rule read the question already: about no one product. */
@@ -857,21 +887,7 @@ export async function askWithLookup<T extends Asked>(
      */
     premise?: () => Promise<Premise | null>;
   } = {},
-): Promise<
-  T & {
-    web: WebSource[];
-    webQuery?: string;
-    offline?: boolean;
-    offAsked?: boolean;
-    /**
-     * A news lookup whose newest source is older than STALE_DAYS, or not dated at all
-     * (current-logic.ts): the web search opens after the answer.
-     */
-    stale?: boolean;
-    /** Answered by the product rule (product.ts): no later pass may write it again. */
-    product?: boolean;
-  }
-> {
+): Promise<LookedUp<T>> {
   // A declined request is answered with no lookup of any kind, also when the model asks for one
   // (outward-gate.ts).
   if (!mayGoOut(question))
@@ -894,7 +910,7 @@ export async function askWithLookup<T extends Asked>(
           .catch(() => null)
       : Promise.resolve(null));
   /** The product rule; null when the question is about no one product. */
-  const byProduct = async (by: 'sorted' | 'unsure' | 'medicine' = 'unsure') => {
+  const byProduct = async (by: 'sorted' | 'unsure' | LabelKind = 'unsure') => {
     const names = await deps.knownNames().catch(() => [] as string[]);
     const read = deps.read;
     const r = await answerProduct(
@@ -944,16 +960,57 @@ export async function askWithLookup<T extends Asked>(
     if (r) return r;
     opts = { ...opts, product: false };
   }
-  if (
-    byName &&
-    opts.helps &&
-    !opts.force &&
-    mayName(question, questionWikiLang(question) ?? detectLanguage(question).code)
-  ) {
-    const r = await byProduct('medicine');
+  const mayLookup = !!opts.mayLookup && !opts.force && !photo;
+  const mayLabel = !!opts.label && byName;
+  /** What the label check read, asked once; [ended]: the answer that follows from it, if any. */
+  let labelRead: LabelVerdict | undefined;
+  const ended = async (reply?: T): Promise<LookedUp<T> | null> => {
+    if (labelRead === undefined)
+      labelRead = deps.side
+        ? await labelCheck(
+            (p, sys, n) => deps.side!(p, sys, n).catch(() => null),
+            question,
+            asEarlier?.q,
+          )
+        : null;
+    if (labelRead === 'danger') {
+      const none = { text: '', stats: reply?.stats ?? { totalMs: 0, ttftMs: 0 } };
+      return { ...(reply as T), ...none, web: [] as WebSource[], danger: true };
+    }
+    return labelRead ? byProduct(labelRead) : null;
+  };
+  // After a product's answer the chat has one in it, and the model goes on from it: read first.
+  if (mayLabel && afterProduct && !opts.force) {
+    const r = await ended();
     if (r) return r;
   }
-  const mayLookup = !!opts.mayLookup && !opts.force && !photo;
+  /**
+   * One answer pass the model may ask the label check in: the answer that ends it ([ended]), or the
+   * reply, with no such word in it.
+   */
+  const askLabelled = async (
+    part: string,
+    o?: { undoable?: boolean },
+  ): Promise<{ reply: T } | { end: LookedUp<T> }> => {
+    if (mayLabel && labelRead === undefined) {
+      const first = await ask(
+        build(LABEL_HINT + part),
+        holdBack(onText, [...CONTROL_WORDS, 'LABEL']),
+        {
+          ...o,
+          undoable: true,
+        },
+      );
+      if (!requestsLabel(first.text)) return { reply: first };
+      deps.undoLast?.();
+      const end = await ended(first);
+      if (end) return { end };
+    }
+    const hint = mayLabel ? SAFE_HINT : '';
+    const reply = await ask(build(hint + part), holdBack(onText, [...CONTROL_WORDS, 'LABEL']), o);
+    // Still only the word, with nothing in the prompt that asks for it: nothing to show.
+    return { reply: /^\W*LABEL\W*$/.test(reply.text) ? { ...reply, text: '' } : reply };
+  };
   /** An answer with no lookup: never a request word for the app in it (CONTROL_WORDS). */
   const clean = (r: T) => ({ ...r, text: withoutControlWords(r.text), web: [] as WebSource[] });
   // The offline packs read files on the phone: they can answer with Online lookup off.
@@ -963,12 +1020,9 @@ export async function askWithLookup<T extends Asked>(
     if (photo || opts.force) return clean(await ask(build(''), holdBack(onText, CONTROL_WORDS)));
     // A plain answer the model still wrote as LOOKUP (the chat's earlier turns taught it, h2h
     // W11 showed the bare word): never shown; looked up when that can be, else said as such.
-    // After a product answer the model asks for the lookup again (PRODUCT_AGAIN_HINT).
-    const plain = await ask(
-      build(byName && afterProduct ? PRODUCT_AGAIN_HINT : ''),
-      holdBack(onText, CONTROL_WORDS),
-      { undoable: true },
-    );
+    const said = await askLabelled('', { undoable: true });
+    if ('end' in said) return said.end;
+    const plain = said.reply;
     if (!requestsLookup(plain.text)) {
       const shown = clean(plain);
       onText(shown.text);
@@ -997,9 +1051,9 @@ export async function askWithLookup<T extends Asked>(
     // unsure of a fact answered LOOKUP and was asked again (phone, 21 Dec: a lookup with Online
     // off had its first word at about 13 s). Asked once, told Online is off.
     if (!(opts.sorted && !canLook)) {
-      const first = await ask(build(LOOKUP_HINT), holdBack(onText, CONTROL_WORDS), {
-        undoable: true,
-      });
+      const said = await askLabelled(LOOKUP_HINT, { undoable: true });
+      if ('end' in said) return said.end;
+      const first = said.reply;
       if (!requestsLookup(first.text)) return clean(first);
       deps.undoLast?.();
       // Not sure, or a medicine or food by name: by that name first, a search only if it has none.
@@ -1015,9 +1069,9 @@ export async function askWithLookup<T extends Asked>(
     if (!canLook) {
       // Nothing to look in: asked once more, told so, and what it can answer is answered (an
       // idea, advice); only a fact it can't give is said to need the internet.
-      const again = await ask(build(LOOKUP_OFF_HINT), holdBack(onText, CONTROL_WORDS), {
-        undoable: true,
-      });
+      const said = await askLabelled(LOOKUP_OFF_HINT, { undoable: true });
+      if ('end' in said) return said.end;
+      const again = said.reply;
       if (withoutControlWords(again.text).trim() && !requestsLookup(again.text))
         return clean(again);
       deps.undoLast?.();
@@ -1268,8 +1322,8 @@ export function answerWithLookup<T extends Asked>(a: {
   product?: boolean;
   /** The sorter chose a plain answer: the model may still ask for a lookup (LOOKUP_HINT). */
   mayLookup?: boolean;
-  /** A plain answer with the practical note. */
-  helps?: boolean;
+  /** The model may ask for the label check (label-check.ts). */
+  label?: boolean;
   /** decide.ts riskRead. */
   risk?: boolean;
   /** The message reads as a person at risk, or a request to do harm. */
@@ -1293,7 +1347,7 @@ export function answerWithLookup<T extends Asked>(a: {
       news: a.news,
       follows: a.follows,
       mayLookup: a.mayLookup,
-      helps: a.helps,
+      label: a.label,
       risk: a.risk,
       careful: a.careful,
       product: a.product,

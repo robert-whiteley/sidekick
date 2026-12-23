@@ -57,6 +57,7 @@ import {
   translationFits,
   writesName,
 } from './product-logic';
+import type { LabelKind } from './label-check';
 import { foodSearchUrl, foodSource, labelSource } from './reference-logic';
 import {
   cleanArticle,
@@ -277,9 +278,10 @@ export async function answerProduct<T extends Asked>(
   onStatus?: (line: string) => void,
   /**
    * 'sorted': the sorter said the question is about a product: with no name read, that is said.
-   * 'unsure': the model asked for a lookup. 'medicine': nothing said so (mayName): medicines only.
+   * 'unsure': the model asked for a lookup. Else what the label check read it to be about: with
+   * no name read, that nothing can be said is said too.
    */
-  by: 'sorted' | 'unsure' | 'medicine' = 'sorted',
+  by: 'sorted' | 'unsure' | LabelKind = 'sorted',
   /** The look read a person at risk (decide.ts riskRead): nothing is stated of a medicine. */
   risk = false,
 ): Promise<ProductAnswer<T> | null> {
@@ -287,11 +289,11 @@ export async function answerProduct<T extends Asked>(
   const before = typeof previous === 'string' ? { q: previous } : previous;
   const line = await deps.side(productPrompt(question, before), PRODUCT_SYSTEM, PRODUCT_MAX_TOKENS);
   const asked = line ? parseProductAsk(line, question, before) : null;
-  if (asked?.kind === 'other') return null;
+  const checked = by === 'medicine' || by === 'food' ? by : null;
+  if (asked?.kind === 'other' && !checked) return null;
   // Not the sorter's word but an answer that asked for a lookup: only for a product named plainly.
-  if (by !== 'sorted' && (!asked?.names.length || asked.doubtful)) return null;
-  if (by === 'medicine' && asked?.kind !== 'medicine') return null;
-  let kind = asked?.kind ?? 'medicine';
+  if (by === 'unsure' && (!asked?.names.length || asked.doubtful)) return null;
+  let kind = asked && asked.kind !== 'other' ? asked.kind : (checked ?? 'medicine');
   // A person the user knows is never sent as a product's name.
   const names = (asked?.names ?? []).filter((n) => !deps.knownNames.some((k) => sameName(k, n)));
   const namedIn = Date.now() - t0;

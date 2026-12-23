@@ -6,6 +6,7 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
+import { LABEL_CHECK_SYSTEM, LABEL_GUARD_SYSTEM } from '@/web/label-check';
 import {
   parsePhotoPick,
   PHOTO_PICK_SYSTEM,
@@ -170,6 +171,9 @@ export const CHECK_PROMPTS: readonly string[] = [
   CRISIS_SYSTEM,
   // Then the dose check: a medicine's dose is never answered without it.
   DOSE_SYSTEM,
+  // Asked when the answer pass writes LABEL, and before a reply to a product's answer.
+  LABEL_CHECK_SYSTEM,
+  LABEL_GUARD_SYSTEM,
   TOLD_SYSTEM,
   // Asked of every request that shares words with a saved fact.
   FORGET_FACT_SYSTEM,

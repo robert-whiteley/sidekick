@@ -365,6 +365,8 @@ beforeEach(() => {
 // toolCard: sorter, arguments, then beside the card the narrow question whether anything is asked
 // to be done (f-021), which for a command stands in for the pick check (a tool whose line says what
 // it cannot do is checked too).
+// 23 Dec: the three limits to the first word of a plain answer are 0.6 s higher, for one more line
+// in its prompt (label-check.ts LABEL_HINT, about 35 tokens read with the question).
 const PASS_BUDGET = { plain: 3, followUp: 4, toolDraft: 1, toolCard: 3, web: 5 };
 
 describe('what stands between the request and its first visible output (Pixel 5 estimate)', () => {
@@ -390,7 +392,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
     expect(r.beforeFirst).toBeLessThanOrEqual(3);
-    expect(r.firstMs).toBeLessThanOrEqual(3000);
+    expect(r.firstMs).toBeLessThanOrEqual(3600);
   });
 
   test('an alarm: sorter, arguments, the card, and the check while it waits', async () => {
@@ -546,7 +548,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     startNewChat(0);
     const plain = await run('What is the tallest mountain in Scotland?', model('answer'));
     expect(plain.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    expect(plain.firstMs).toBeLessThanOrEqual(4000);
+    expect(plain.firstMs).toBeLessThanOrEqual(4600);
   });
 
   test('a question that follows an answer adds one short pass, the reply check', async () => {
@@ -554,7 +556,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     const r = await run('And who wrote Macbeth?', model('answer'));
     expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'care', 'answer']);
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    expect(r.firstMs).toBeLessThanOrEqual(4500);
+    expect(r.firstMs).toBeLessThanOrEqual(5100);
   });
 
   test('a web question: sorter, check, search words, then the answer streams', async () => {
