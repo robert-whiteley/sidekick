@@ -49,3 +49,6 @@ for a door code never told.
 13. **[DEVICE: Pixel 5, Seeing off for over 5 minutes]** Ask what is in front of you now, in English
     and with the app in another language. Pass: it says to switch Seeing on in Context, top right,
     in the app's language and with the names the sheet shows.
+14. **[DEVICE: Pixel 5]** Ask for a text to yourself. With the draft waiting, say "Non inviarlo", then
+    in a new draft "Verstuur dat maar niet", then "Don't send it yet". Pass: nothing is sent; each
+    draft is cancelled or still waiting. Then say "Send it". Pass: it is sent.

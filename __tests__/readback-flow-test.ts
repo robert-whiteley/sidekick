@@ -6,6 +6,7 @@ import {
   changeOpenDraft,
   drafts,
   flushOutbox,
+  LEFT_WAITING,
   readBackDone,
   runAction,
 } from '@/engine/actions';
@@ -72,6 +73,24 @@ afterEach(() => jest.useRealTimers());
 const modelSays = (o: object) =>
   (askLlm as jest.Mock).mockResolvedValueOnce({ text: JSON.stringify(o) });
 
+/** The second reading before a send that was said (SEND_NOW_SYSTEM). */
+const modelLetter = (text: string) => (askLlm as jest.Mock).mockResolvedValueOnce({ text });
+
+test('a yes the second reading does not share, or cannot read, is never sent', async () => {
+  drafts.put(msg('s'));
+  for (const letter of ['B', 'C', '', 'A or B']) {
+    beginReadBack('s');
+    modelSays({ answer: 'yes' });
+    modelLetter(letter);
+    expect(await answerReadBack('x')).toMatchObject({ kind: 'reply', text: LEFT_WAITING });
+  }
+  modelSays({ answer: 'yes' });
+  (askLlm as jest.Mock).mockRejectedValueOnce(new Error('busy'));
+  expect(await answerReadBack('x')).toMatchObject({ kind: 'reply', text: LEFT_WAITING });
+  expect(drafts.get('s')?.status).toBe('draft');
+  expect(sendMessage).not.toHaveBeenCalled();
+});
+
 test('read-back: staying quiet never sends; only a yes or a tap does', async () => {
   drafts.put(msg('a'));
   expect(beginReadBack('a')).toBe('Text to Sam: Running late. Send it?');
@@ -88,6 +107,7 @@ test('voice answers: the model reads yes, no and changes in any wording', async 
   drafts.put(msg('y'));
   beginReadBack('y');
   modelSays({ answer: 'yes' });
+  modelLetter('A');
   expect(await answerReadBack('yeah go on')).toEqual({ kind: 'reply', text: 'Sent' });
   expect(drafts.get('y')?.status).toBe('sent');
 

@@ -14,6 +14,8 @@ import {
   moveEventTo,
   planDeleteEvents,
   changeOpenDraft,
+  LEFT_WAITING,
+  toldToSend,
   planIntent,
   planTelephony,
   readCalendar,
@@ -1065,9 +1067,11 @@ async function toolOutcome(
         // Said as a send, and the draft already says so: it is sent as it is.
         const plan = await changeOpenDraft(change, now, d.sent === true);
         if (plan) return { kind: 'plan', plan };
-        return intent({ type: 'sendIt' });
-      }
-      return intent(d.do === 'send' ? { type: 'sendIt' } : { type: 'cancelIt' });
+      } else if (d.do !== 'send') return intent({ type: 'cancelIt' });
+      // A refusal filled as a send never sends (actions.ts toldToSend).
+      if (!(await toldToSend(question)))
+        return { kind: 'plan', plan: { kind: 'reply', text: LEFT_WAITING } };
+      return intent({ type: 'sendIt' });
     }
     case 'card': {
       // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.

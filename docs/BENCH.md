@@ -6004,6 +6004,59 @@ What was going on in the app was told to the sorter with every request, one line
 moved ordinary requests. The sorter now reads the bare request; while one of these is there, a short
 check after the pick says whether the message is about it (`src/engine/situation-logic.ts`).
 
+### Held-back requests
+
+The 32 ordinary requests and the ones about a state further down were seen while this was built, so
+two sets were held back. The first was scored once, showed a call, a reminder and a shopping list
+taken for a waiting draft, and led to one more rule (a pick that acts gives way to the draft only when
+the draft's own question agrees). The second was written before that rule was finished and scored
+once, on the finished code. "Held": right, or the same pick as with nothing going on. Local, one run,
+main at 75bb62a. With all six at once main's request does not fit the model and fails.
+
+Second set (33 ordinary, 49 about a state, nine languages or more; nothing going on: 31/33 right on both):
+
+| Going on           | Ordinary held, main | branch | Ordinary right, main | branch | Its own, main | branch |
+| ------------------ | ------------------- | ------ | -------------------- | ------ | ------------- | ------ |
+| Mailbox connected  | 27/33               | 31/33  | 26/33                | 29/33  | 4/6           | 5/6    |
+| Text read aloud    | 20/33               | 31/33  | 19/33                | 29/33  | 6/6           | 6/6    |
+| Voice without name | 27/33               | 31/33  | 26/33                | 30/33  | 12/13         | 11/13  |
+| Draft waiting      | 22/33               | 33/33  | 22/33                | 31/33  | 10/14         | 11/14  |
+| Captions just open | 32/33               | 33/33  | 31/33                | 31/33  | 4/5           | 4/5    |
+| A while ago        | 32/33               | 33/33  | 31/33                | 31/33  | 3/5           | 3/5    |
+| All six            | fails               | 30/33  | fails                | 29/33  | –             | –      |
+
+First set (28 ordinary, 32 about a state), the branch before that rule:
+
+| Going on           | Ordinary held, main | branch | Its own, main | branch |
+| ------------------ | ------------------- | ------ | ------------- | ------ |
+| Mailbox connected  | 25/28               | 27/28  | 4/6           | 6/6    |
+| Text read aloud    | 22/28               | 27/28  | 6/6           | 6/6    |
+| Voice without name | 25/28               | 26/28  | 4/4           | 2/4    |
+| Draft waiting      | 19/28               | 25/28  | 5/6           | 5/6    |
+| Captions just open | 25/28               | 27/28  | 5/5           | 5/5    |
+| A while ago        | 25/28               | 28/28  | 5/5           | 5/5    |
+| All six            | fails               | 26/28  | –             | –      |
+
+Naming a voice is one below main in the second set. Neither set clears all of the bench's floors.
+
+Tried on the seen sets and dropped: more worked cases (6 of 25 requests went to the draft, from 3), the
+sorter's pick told to the check (4 of 25), and the pick check in place of the draft's question (it
+says yes to nearly every pick, so changes to the draft were lost: 3/6).
+
+### A refusal never sends
+
+"Forget it, don't send that" missed the draft in the second set (the sorter said memory, the memory
+check advice): it was answered in words and the draft stayed. Asked of the draft tool itself, 9 of the
+first 78 refusals (26 wordings, three drafts) were filled as a send, in Italian, Dutch, French and
+Portuguese. The tool's prompt is main's, so main can do the same. Now a send that was said and not
+tapped is read once more (one letter, readback-logic.ts `SEND_NOW_SYSTEM`) and only a clear "send it
+now" sends; anything else leaves the draft waiting and says so. `sendnow` bench and probe, local, one
+run: no refusal or change read as a send (105 of 105); 52 of 56 ways to say yes sent, the others cost
+a tap. An event's countdown (only with "Ask before using other apps" off) stops as soon as the person
+says anything.
+
+### The set seen while building
+
 `lines` bench: 32 ordinary requests (22 about nothing seen, 10 about something seen) with one thing
 going on at a time, and requests about that thing in up to nine languages. "Held": right, or the same
 pick as with nothing going on. Local, one run each. Before: main on 22 Dec (df17874) for the ordinary
