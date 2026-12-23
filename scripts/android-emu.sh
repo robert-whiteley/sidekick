@@ -163,10 +163,12 @@ wait_log() {
 # ask <question>: types it into the chat and sends it; then waits for its answer to finish.
 # The question box: its placeholder follows what is attached (nothing, a file, a picture, the screen).
 ASK_FIELD="^(Ask Sidekick|Ask about it|What's on my screen\\?|What's in this picture\\?|What am I looking at\\?)\$"
-# tap_field: the question box itself (a chip or a bubble with the same words is not it).
+# tap_field, send_at: the question box itself and its own Send, by their ids in the app (a chip, a
+# bubble or a draft card with the same words is not it: tapping a card's Send sends the draft).
+send_at() { dump && python3 "$UI" id "$DUMP" ask-send; }
 tap_field() {
   local c
-  c=$(dump && python3 "$UI" field "$DUMP" "$ASK_FIELD") || { note "no question box on screen"; return 1; }
+  c=$(dump && python3 "$UI" id "$DUMP" ask-box) || { note "no question box on screen"; return 1; }
   # shellcheck disable=SC2086
   A shell input tap $c
 }
@@ -183,17 +185,19 @@ send() {
   # A flow's own step between the typing and the Send tap (the video flows start their replay here).
   [ -z "${BEFORE_SEND:-}" ] || "$BEFORE_SEND"
   # Return is a new line in the field, so only the Send button sends: read a few times (a
-  # streaming answer can hide the screen from uiautomator), else tap where Send was last seen.
-  local c='' i
+  # streaming answer can hide the screen from uiautomator), else tap where Send was last seen with
+  # the keyboard as it is now (elsewhere a draft card's own Send could be under the finger).
+  local c='' i kb
+  kb=$(A shell dumpsys input_method | grep -c 'mInputShown=true')
+  [ "${SEND_KB:-}" = "$kb" ] || SEND_AT=''
   # One look when its place is already known (each failed look costs seconds of the answer).
   for i in 1 ${SEND_AT:+stop} 2 3 4 5 6; do
     [ "$i" = stop ] && break
-    # The last one: the box's own, never the Send of a draft card above it.
-    c=$(dump && python3 "$UI" findlast "$DUMP" '^Send$') && { c=${c% *}; break; }
+    c=$(send_at) && break
     c=''
     sleep 1
   done
-  [ -n "$c" ] && SEND_AT=$c
+  [ -n "$c" ] && { SEND_AT=$c; SEND_KB=$kb; }
   [ -n "${SEND_AT:-}" ] || { note 'no Send button found'; return 1; }
   # shellcheck disable=SC2086
   A shell input tap $SEND_AT
@@ -779,7 +783,10 @@ flow_pasted_table() {
   wait_for 'What is the total cost for each team' 60 || return 1
   local n
   n=$(($(answers) + 1))
-  tap '^Send$' || return 1
+  local at
+  at=$(send_at) || return 1
+  # shellcheck disable=SC2086
+  A shell input tap $at
   wait_answers "$n" || return 1
   sleep 3
   local t
@@ -1746,7 +1753,7 @@ send_double() {
   sleep 1
   type_text "$1"
   sleep 2
-  c=$(where '^Send$') || { note 'no Send button found'; return 1; }
+  c=$(send_at) || { note 'no Send button found'; return 1; }
   # shellcheck disable=SC2086
   A shell "input tap $c; input tap $c"
   wait_answers "$n" || return 1

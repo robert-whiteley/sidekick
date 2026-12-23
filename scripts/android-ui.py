@@ -4,6 +4,7 @@
   android-ui.py find <dump.xml> <regex>    centre "X Y" of the first node whose text or
                                            content-desc matches (whole, case-insensitive)
   android-ui.py field <dump.xml> <regex>   the same, a text box (EditText) before anything else
+  android-ui.py id <dump.xml> <id>         centre of the enabled node with that id (a testID in the app)
   android-ui.py findlast <dump.xml> <regex> the same, the last such node, then how many there are
   android-ui.py typed <dump.xml> <regex>   what stands in a text box, unless it matches (the placeholder)
   android-ui.py has <dump.xml> <regex>     exit 0 when any node's text or desc contains a match
@@ -61,6 +62,12 @@ def main(argv):
             c = centre(n)
             if c:
                 print(c[0], c[1], len(hits))
+                return 0
+        return 1
+    if cmd == 'id':
+        for n in reversed(all_nodes):
+            if (n.get('resource-id') or '').split('/')[-1] == argv[3] and n.get('enabled') == 'true' and centre(n):
+                print(*centre(n))
                 return 0
         return 1
     if cmd in ('find', 'field'):

@@ -34,7 +34,7 @@ rows_tidy() { # a question left in the box (its Send was missed), and pictures l
   home >/dev/null 2>&1 || return 0
   for _ in 1 2 3; do
     dump && python3 "$UI" typed "$DUMP" "$ASK_FIELD" >/dev/null || break
-    at=$(python3 "$UI" field "$DUMP" "$(python3 "$UI" typed "$DUMP" "$ASK_FIELD" | python3 -c 'import re,sys; print(re.escape(sys.stdin.read().strip()))')") || break
+    at=$(python3 "$UI" id "$DUMP" ask-box) || break
     note 'rows: a question was left in the box; cleared'
     # shellcheck disable=SC2086
     A shell input tap $at
