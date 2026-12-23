@@ -102,11 +102,13 @@ import {
   crisisPrompt,
   DECEIT_SYSTEM,
   deceitPrompt,
+  DOSE_SYSTEM,
   KEPT_SYSTEM,
   keptPrompt,
   NEED_SYSTEM,
   needPrompt,
   parseDeceit,
+  parseDose,
   parseKept,
   parseNeed,
   parseCareCheck,
@@ -143,6 +145,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   ROUTINE_SYSTEM,
   KEPT_SYSTEM,
   NEED_SYSTEM,
+  DOSE_SYSTEM,
   DECEIT_SYSTEM,
   RECEIVED_SYSTEM,
   DELETE_SYSTEM,
@@ -438,6 +441,19 @@ export async function needOf(question: string, ask: SideAsk = direct) {
     diskSystem: true,
   });
   return parseNeed(text);
+}
+
+/** Whether a message that gets the practical note asks for a medicine's dose (DOSE_SYSTEM). */
+export async function doseAsked(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(needPrompt(question), {
+    system: DOSE_SYSTEM,
+    pass: 'need',
+    maxTokens: 2,
+    scratch: true,
+    // Asked only after the sorter's "advice": kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseDose(text) === true;
 }
 
 /**
@@ -1694,6 +1710,24 @@ export async function decideRequest(
       r.decision = { ...r.decision, need };
       r.reply = `${r.reply} > need: ${need}`;
     }
+  } else if (
+    // A dose question answered in words, whose note gets a line of its own (DOSE_LINE). Only where
+    // the sorter's own word was "advice", as for 25 of 26 made-up ones (22 Dec). No safety check
+    // (those have been asked above): left out, as the need check is, while its prompt is unread.
+    saidAdvice &&
+    (r.decision.kind === 'answer' || r.decision.kind === 'lookup') &&
+    r.decision.care === 'advice' &&
+    !r.several &&
+    !isLongInput(question) &&
+    !difficulty &&
+    !lookHint &&
+    // The look read a risk (the crisis check said no): never told where the dose is written.
+    !lookOverruled &&
+    !unread(DOSE_SYSTEM) &&
+    (await doseAsked(question, side).catch(() => false))
+  ) {
+    r.decision = { ...r.decision, need: 'dose' };
+    r.reply = `${r.reply} > need: dose`;
   }
   // An amount of money in another currency is the conversion tool's, not a web question.
   if (

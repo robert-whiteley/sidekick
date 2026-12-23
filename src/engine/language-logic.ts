@@ -190,6 +190,15 @@ export function otherLanguageHinted(text: string): boolean {
   return score.en === 0 && other >= 2;
 }
 
+/**
+ * Whether [text] is surely English: two or more of English's short words, and more than any other
+ * language has. [detectLanguage] calls one shared word enough ("me" in "Je vais me suicider").
+ */
+export function surelyEnglish(text: string): boolean {
+  const { en, ...others } = latinScores(text.toLowerCase()).score;
+  return en >= 2 && en > Math.max(...Object.values(others));
+}
+
 /** Each language's count of its short words and letters in [t] (lower case), and its own share. */
 function latinScores(t: string): { score: Record<string, number>; own: Record<string, number> } {
   const words = t.split(/[^\p{L}]+/u).filter(Boolean);
