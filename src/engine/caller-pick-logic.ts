@@ -21,33 +21,38 @@
 
 export type CallerDo = 'on' | 'off';
 
-const QUESTION = 'Which is it? Answer with one letter, A, B or C.';
+const QUESTION = 'Which is it? Answer with one letter, A to E.';
 const callerCase = (request: string) => `Request: ${JSON.stringify(request)}\n${QUESTION}`;
 
 /** Made up, none of them a bench line. */
 const CASES: [string, string][] = [
   ['Read me the name when a call comes in', 'A'],
-  ['Mute my phone', 'C'],
+  ['Mute my phone', 'E'],
   ['Der Name des Anrufers muss nicht mehr vorgelesen werden', 'B'],
   ['Any missed calls?', 'C'],
+  ['No need to read my texts to me any more', 'D'],
   ['Ne lis plus le nom à chaque appel', 'B'],
-  ['Phone the dentist', 'C'],
+  ['Phone the dentist', 'E'],
   ['Dímelo en voz alta cuando entre una llamada: quién es', 'A'],
-  ['Stop the ringing', 'C'],
+  ['Stop the ringing', 'E'],
   ['Con quién hablé por teléfono ayer', 'C'],
   ['No more caller names, please', 'B'],
-  ['Tell Anna I will call her later', 'C'],
+  ['Talk less', 'D'],
+  ['Tell Anna I will call her later', 'E'],
   ['電話に出る前に誰からか声に出して', 'A'],
-  ['Wyłącz dźwięk połączeń', 'C'],
+  ['昨日の電話は誰からだった?', 'C'],
+  ['Wyłącz dźwięk połączeń', 'E'],
 ];
 
 export const CALLER_SYSTEM =
   'You do not answer requests. You only say what a request to a phone assistant asks for, with ' +
   'one letter. The request may be in any language.\n' +
-  'A: from now on the assistant is to say aloud who is calling whenever the phone rings\n' +
+  'A: from now on, each time the phone rings, the assistant is to say aloud who is calling\n' +
   'B: the assistant is to stop saying aloud who is calling\n' +
-  'C: anything else: the phone’s ringing, sound or volume made silent, louder or changed; who ' +
-  'called before; phoning someone; a message; the assistant’s other talking\n\n' +
+  'C: a question about calls that already came: who called, when, which were missed\n' +
+  'D: the assistant’s other talking: reading its answers, messages or anything but callers aloud, on or off\n' +
+  'E: anything else: the phone’s ringing, sound or volume made silent, louder or changed; ' +
+  'phoning someone; a message\n\n' +
   CASES.map(([q, x]) => `${callerCase(q)}\n${x}`).join('\n\n');
 
 export const CALLER_TOKENS = 2;
@@ -56,9 +61,10 @@ export const callerPrompt = (request: string) => callerCase(request.slice(0, 300
 
 /** On, off, false for something else, null when the reply is no clear letter. */
 export function parseCaller(reply: string): CallerDo | false | null {
-  const m = /^[\s"'`*([]*([ABC])(?![a-z])/i.exec(reply.normalize('NFKC'));
+  const m = /^[\s"'`*([]*([A-E])(?![a-z])/i.exec(reply.normalize('NFKC'));
   const letter = m?.[1].toUpperCase();
-  return letter === 'A' ? 'on' : letter === 'B' ? 'off' : letter === 'C' ? false : null;
+  if (!letter) return null;
+  return letter === 'A' ? 'on' : letter === 'B' ? 'off' : false;
 }
 
 /** The whole settings call the letter stands for. */
@@ -102,7 +108,12 @@ const NEAR_SETTINGS: ReadonlySet<string> = new Set([
 ]);
 
 /** The tools whose filled call is looked at (mayBeCallerCall). */
-export const CALLER_FILLED: ReadonlySet<string> = new Set(['phone_setting', 'call', 'app_setting']);
+export const CALLER_FILLED: ReadonlySet<string> = new Set([
+  'phone_setting',
+  'call',
+  'app_setting',
+  'routine',
+]);
 
 /**
  * Whether a call as filled may be such a request. [known]: whether the person a phone call names
@@ -118,6 +129,11 @@ export function mayBeCallerCall(
   // Read out or listed changes nothing: only a change is looked at.
   if (picked === 'app_setting')
     return NEAR_SETTINGS.has(setting) && call.args.do !== 'get' && call.args.do !== 'list';
+  // A routine set up with no word of when is none yet; one with its when keeps to itself.
+  if (picked === 'routine')
+    return (
+      call.tool === 'routine' && call.args.do === 'add' && !String(call.args.when ?? '').trim()
+    );
   if (picked !== 'call') return false;
   // Nobody named (it became a call back, or no call), or a name that is no contact and no number.
   if (call.tool !== 'call' || call.error) return true;

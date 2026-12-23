@@ -2894,8 +2894,13 @@ async function answerRequest(
           console.log(`[decide] ${decision.tool} > ${fill.tool} (settled)`);
           draft.card?.end();
           draft.card = null;
+          // Its one thing left to say: a person who may be at risk is answered as such.
+          const checked = await confirmNow(false);
+          if (checked?.decision.kind === 'answer' && checked.decision.care) {
+            take(checked);
+            break;
+          }
           decision = { kind: 'do', tool: fill.tool, args: fill.args };
-          confirm = undefined;
         }
         // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
         // and whether the last exchange went with it (phone, vc18: "remember args remember" did

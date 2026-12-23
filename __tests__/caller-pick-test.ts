@@ -28,7 +28,7 @@ const run = (tool: string, filled: string, letter: string, contacts = 0) => {
 it('reads one letter, and nothing else', () => {
   expect(parseCaller('A')).toBe('on');
   expect(parseCaller(' "B"')).toBe('off');
-  expect(parseCaller('C.')).toBe(false);
+  for (const r of ['C.', 'D', 'E']) expect(parseCaller(r)).toBe(false);
   expect(parseCaller('Announce')).toBeNull();
   expect(parseCaller('')).toBeNull();
 });
@@ -88,4 +88,13 @@ it('a setting that makes no sound and a call to someone known take no pass', asy
   expect(mayBeCallerCall('call', { tool: 'call', args: { to: '01632 960001' } }, false)).toBe(
     false,
   );
+});
+
+it('looks again at a routine only when it says no when', () => {
+  const add = { do: 'add', instruction: 'x' };
+  expect(mayBeCallerCall('routine', { tool: 'routine', args: add })).toBe(true);
+  expect(mayBeCallerCall('routine', { tool: 'routine', args: { ...add, when: 'at 6pm' } })).toBe(
+    false,
+  );
+  expect(mayBeCallerCall('routine', { tool: 'routine', args: { do: 'list' } })).toBe(false);
 });

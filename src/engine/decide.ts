@@ -1612,10 +1612,10 @@ export async function decideRequest(
   // hour against the notifications line as "it cannot" (texts and emails in their own apps), and
   // a question for my routines as not asked (decide bench, 22 Dec). A routine so takes as many
   // passes as before, and what is not one takes fewer than the check's sort again did.
-  let ownSetting = false;
+  let named = false;
   if (!follow && !r.several && r.decision.kind === 'do' && r.decision.tool === 'routine') {
     const tool = await routineKind(question, side).catch(() => null);
-    ownSetting = tool === 'app_setting';
+    named = tool === 'app_setting';
     if (tool && now.some((t) => t.name === tool)) {
       if (tool !== 'routine') {
         r.decision = { kind: 'do', tool };
@@ -1632,7 +1632,7 @@ export async function decideRequest(
     !r.several &&
     r.decision.kind === 'do' &&
     !r.decision.args &&
-    (ownSetting || CALLER_STRAYS.has(r.decision.tool)) &&
+    (named || CALLER_STRAYS.has(r.decision.tool)) &&
     now.some((t) => t.name === 'app_setting')
   ) {
     const to = await side(callerPrompt(question), {
