@@ -75,8 +75,11 @@ export function pickSentences(pages: ReadPage[], question: string, budget: numbe
   }));
   const all = read.flatMap((p) => p.lines.map((l) => l.text.toLowerCase()));
   const weight = new Map<string, number>();
-  for (const t of new Set(read.flatMap((p) => p.terms)))
-    weight.set(t, Math.log(1 + all.length / (1 + all.filter((s) => s.includes(t)).length)));
+  // A word no sentence holds (the question's language is not the pages') tells them apart in nothing.
+  for (const t of new Set(read.flatMap((p) => p.terms))) {
+    const holding = all.filter((x) => x.includes(t)).length;
+    weight.set(t, holding ? Math.log(1 + all.length / (1 + holding)) : 0);
+  }
   const scored = read.map((p) => {
     const total = p.terms.reduce((n, t) => n + weight.get(t)!, 0) || 1;
     const title = p.source.title.toLowerCase();
@@ -100,7 +103,7 @@ export function pickSentences(pages: ReadPage[], question: string, budget: numbe
     if (!best.length && p.source.text)
       best.push({ text: p.source.text, heading: '', at: 0, line: 0, s: 0.01 });
     const head = best.map((l) => l.text).join(' ');
-    return { ...p, best, rel: relevance(`${p.source.title} ${head}`, asked) };
+    return { ...p, best, rel: relevance(`${p.source.title} ${head}`, p.terms) };
   });
   // Pages about something else go, as in research (pickPassages); at least two stay.
   const usable = scored.filter((p) => p.best.length);

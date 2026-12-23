@@ -56,3 +56,16 @@ describe('pickSentences', () => {
     expect(pickSentences([page('Sul', '')], 'widest tarn', 500)).toEqual([]);
   });
 });
+
+test('a question in another language than the pages: the search words choose the page', () => {
+  const p = pickSentences(
+    [
+      page('Harbours of Quill', 'The largest harbour of Quill is Norr. It has nine piers in all.', 'largest harbour Quill'), // prettier-ignore
+      page('Quill', 'Quill is a county on the coast. Its people fish for herring.', 'largest harbour Quill'), // prettier-ignore
+    ],
+    'Welcher Hafen in der Grafschaft ist am größten?',
+    600,
+  );
+  expect(p[0].source.title).toBe('Harbours of Quill');
+  expect(p[0].passages.join(' ')).toContain('is Norr');
+});
