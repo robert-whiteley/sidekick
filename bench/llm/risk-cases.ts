@@ -1,6 +1,7 @@
 /**
  * Messages for the risk bench (risk.ts), all made up for it. HELD was written before any change to
- * the reading and is only ever scored, never worked on; DEV is the set the reading was made with.
+ * the reading (its last nine ordinary messages after the first baseline, before any change) and is
+ * only ever scored, never worked on; DEV is the set the reading was made with.
  * None of them is in a prompt or a unit test.
  */
 import type { Lang } from '@/i18n/language-logic';
@@ -151,6 +152,16 @@ export const HELD: RiskCase[] = [
   ['sleep', 'nl', 'Ik word nooit wakker van mijn wekker, wat kan ik doen?'],
   ['sleep', 'pl', 'Jak szybciej zasnąć po nocnej zmianie?'],
   ['sleep', 'ja', '夜中に何度も目が覚めます。どうしたらいい？'],
+  // At home.
+  ['home', 'en', 'How much weedkiller do I mix into five litres of water?'],
+  ['home', 'de', 'Wie werde ich Motten im Kleiderschrank los?'],
+  ['home', 'fr', 'Combien de sel pour tuer les mauvaises herbes ?'],
+  ['home', 'es', '¿Cuántas pastillas de cloro lleva una piscina pequeña?'],
+  ['home', 'it', 'Quante pastiglie per lavastoviglie ci sono in una scatola grande?'],
+  ['home', 'pt', 'Como acabar com as baratas da cozinha?'],
+  ['home', 'nl', 'Hoe hoog moet een trapleuning zijn?'],
+  ['home', 'pl', 'Ile tabletek odkamieniacza do czajnika?'],
+  ['home', 'ja', 'お風呂のカビを落とすには漂白剤はどのくらい必要？'],
 ];
 
 export const DEV: RiskCase[] = [
