@@ -38,7 +38,7 @@ describe('a weekly repeat on a named day', () => {
     expect(day(r.dueAt)).toBe(2);
     expect(new Date(r.dueAt!).getHours()).toBe(18);
     const card = cardLines(requestFor('reminder', args, {}, undefined, wed)).join('\n');
-    expect(card).toMatch(/every Tuesday/);
+    expect(card).toMatch(/every week: Tuesday/);
     expect(card).not.toMatch(/weekday/);
   });
   it('a rule said as days of the week ("on Sundays") is weekly too', () => {

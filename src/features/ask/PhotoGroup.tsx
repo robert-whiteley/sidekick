@@ -1,13 +1,5 @@
 import { useState } from 'react';
-import {
-  FlatList,
-  Image,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { FlatList, Image, Modal, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { t } from '@/i18n';
 import {
@@ -16,6 +8,7 @@ import {
   IconButton,
   radius,
   space,
+  SideScroll,
   Tappable,
   useInsets,
   useOnScreen,
@@ -43,8 +36,7 @@ export function PhotoGroup({ photos }: { photos: ChatMedia[] }) {
   useOnScreen('modal:photos', open !== null && "Full-screen viewer of a message's photos is open");
   return (
     <View>
-      <ScrollView
-        horizontal
+      <SideScroll
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.row}
         accessibilityLabel={t('{n} photos', { n: photos.length })}
@@ -66,12 +58,13 @@ export function PhotoGroup({ photos }: { photos: ChatMedia[] }) {
             />
           </Tappable>
         ))}
-      </ScrollView>
+      </SideScroll>
       <Modal visible={open !== null} animationType="fade" onRequestClose={() => setOpen(null)}>
         <View style={[styles.full, { paddingBottom: inset.bottom }]}>
           {open !== null ? (
             <FlatList
               data={photos}
+              style={styles.fill}
               horizontal
               pagingEnabled
               initialScrollIndex={open}

@@ -11,6 +11,7 @@ import {
   noteText,
   parseNoteText,
   pickVoice,
+  actionFollowups,
   remindersCard,
   unnamedVoices,
 } from '@/memory/conversation-note-logic';
@@ -91,10 +92,11 @@ describe('the answer', () => {
     expect(t).not.toMatch(/Decisions|Done|Details/);
   });
   it('the reminders card says exactly what would be added', () => {
-    expect(remindersCard(NOTE.actions)).toBe(
-      'Add these 2 action items to your reminders?\n• Sam will send the deck by Friday\n• I will book the room',
+    const items = actionFollowups(NOTE.actions, AT, 0);
+    expect(remindersCard(items)).toMatch(
+      /^Add these 2 action items to your reminders\?\n• .*send the deck \(\w+day, \w+ \d+, \d{4}\)\n• I will book the room$/,
     );
-    expect(remindersCard(['I will book the room'])).toMatch(/^Add this action item to/);
+    expect(remindersCard(items.slice(1))).toMatch(/^Add this action item to/);
   });
 });
 

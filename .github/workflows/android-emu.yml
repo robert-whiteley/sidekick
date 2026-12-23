@@ -125,7 +125,7 @@ jobs:
               vsel = video
               groups = [{'name': n, 'flows': f, 'part': ''} for n, f in [
                   ('chat', 'interpreter_closed pasted_table settings_by_voice delete_confirm recording_play qol'),
-                  ('files', 'file_types'),
+                  ('files', 'file_types blank_chat'),
                   ('online', 'web_no offline_queue'),
                   ('search', 'folder_search send_queue language_packs'),
                   ('phone', 'chat_phone chat_control'),

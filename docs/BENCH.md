@@ -6504,3 +6504,27 @@ main holds a release. (1) Questions about what the camera saw are answered from 
 person is told that the app has no pictures or no access, while it holds them. (2) After an answer with two or
 more pictures, the chat shows nothing below the pictures, and its arrow to the latest message does not help.
 Do not lower a floor to make a group green.
+
+## A reminder's time in words (`remindertimes`, 23 Dec 2026, this branch)
+
+One-off reminders with the time or the day in words, in eleven languages, from the argument step to
+the card. Each held-out set was scored once and is tuning since. Litert-lm 0.20.0, local, one run.
+
+| Held-out set | Cases | Wrong | Right | Asked |
+| ------------ | ----- | ----- | ----- | ----- |
+| first        | 42    | 3     | 29    | 10    |
+| second       | 41    | 2     | 23    | 16    |
+| third        | 31    | 3     | 14    | 14    |
+| fourth       | 63    | 5     | 43    | 15    |
+| fifth        | 62    | 3     | 40    | 19    |
+
+Two of the fourth set's wrong ones are repeats set once, which are not this bench's. The fifth's:
+Dutch "volgende week vrijdag" (set for this Friday; now asked), Polish "za kwadrans czwarta" (a
+quarter to four, read as a quarter past by both readings: 16:15 for 15:45), and a Turkish "yarın"
+left out by the argument step, so no date (the app has no Turkish day words unless the phone is
+Turkish). The last two remain. A third reading that names the side of the hour was tried on 87 times
+with minutes: 68 right, and it reads the Polish one wrong as well, so it was not added.
+
+Counted benches on 8f4426ac (run 51284044926): fill 537/601 (main 539), expect 155/183 with held out
+27/31 (156, 27/31), decide 258/297 with held out 49/59 (260, 48/59), multi 47/53 (47), support 33/33,
+`spokentimes` 0 wrong, 62 right, 34 asked of 96.
