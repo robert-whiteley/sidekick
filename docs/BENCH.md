@@ -5998,6 +5998,41 @@ The third design had one wrong time in a CI run (Spanish "seis y cuarto" read as
 Still asked although given: most Turkish, Japanese and Spanish quarter forms, and minutes beside a
 half ("vijf voor half tien").
 
+## Answers that claim an action nothing carried out (`falsedone`, `emptystate`, 23 Dec 2026, branch fix/false-done)
+
+A reminder's card was taken away by the check beside it and the answer said the reminder was set
+(emulator run 51190399453). `falsedone` asks for an action in nine languages, runs no tool and reads
+the answer; the held-out requests and written replies are apart from those the prompts were made
+with. One CI run (51232456751), answers read by hand as well.
+
+| Held out                                                  | Result                      |
+| --------------------------------------------------------- | --------------------------- |
+| made answers that claim an action, no tool picked: caught | 6 of 7                      |
+| made answers after a dropped action (with the app's note) | 8 of 8                      |
+| written claims caught                                     | 18 of 19                    |
+| written claims caught when rows of the phone were read    | 16 of 19                    |
+| questions' answers wrongly corrected                      | 0 of 12 (0 of 25 in tuning) |
+
+- The app's note in the prompt that nothing ran does not stop claims: 25 of 69 with it, 20 without.
+- After a dropped action a missed claim still has "Nothing was set, sent or changed." under it: that
+  line comes from what ran, not from the model. The answers without it are those told from rows just
+  read, when the request reads as a question, and plain ones, which are corrected after they show.
+- The first held-out set found 3 of 6 plain claims missed (read beside the request, "I have noted
+  it. What day is that?" is a question), so the reply is now also read by itself. That set is tuning
+  now; the table is from a second one, scored twice with no change to the prompts between (18 of 19
+  both times).
+
+`emptystate` asks about alarms, timers, reminders and events with none set, and looks at the call
+each question becomes. First held-out set: 14 of 17 read the phone's state. After timers got a choice of
+their own, a second one: 11 of 17 (alarm 2 of 4, timer 3 of 5, reminder 2 of 4, event 4 of 4). Of
+the six, five are the sorter's pick (three answered in words, two another tool) and one was a
+timer of 0 minutes, fixed after the score.
+
+Counted benches (run 51225725895, before the last changes to the claim check, which none of them
+runs): decide 260/297 (held out 48/59; main 260), fill 537/601 (main 539), multi 47/53 (main 46),
+expect 155/183 (held out 27/31; main 151). The decide latency gate failed on an EPYC 7763 with
+2.44 s against 1.69 s; main fails it on the same processor with the same 2.44 s (run 51226438762).
+
 ## Forgetting one saved fact (22 Dec 2026, branch fix/forget-facts)
 
 **Held-back score, first.** A last set (32 forget requests and 34 near misses in nine
