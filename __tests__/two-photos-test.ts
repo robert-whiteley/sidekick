@@ -12,6 +12,7 @@ import {
   setPhotosPrompt,
 } from '@/engine/many-inputs-logic';
 import { cardReplyFits } from '@/engine/decide-logic';
+import { LABEL_GUARD_SYSTEM, labelReply } from '@/engine/label-guard';
 import { answerShared } from '@/engine/shared-doc';
 
 const mockAsk = jest.fn();
@@ -38,6 +39,9 @@ jest.mock('expo-sharing', () => ({}));
 
 beforeEach(() => mockAsk.mockReset());
 
+/** The passes that answer: the label guard's one-letter check (label-guard.ts) is not one. */
+const answers = () => mockAsk.mock.calls.filter((c) => c[3]?.system !== LABEL_GUARD_SYSTEM);
+
 const photo = (n: number): ChatInput => ({ kind: 'photo', path: `/c/p${n}.jpg` });
 
 describe('two photos and a matter of taste', () => {
@@ -62,8 +66,8 @@ describe('two photos and a matter of taste', () => {
       () => {},
       false,
     );
-    expect(mockAsk).toHaveBeenCalledTimes(1);
-    const [prompt, first, , opts] = mockAsk.mock.calls[0];
+    expect(answers()).toHaveLength(1);
+    const [prompt, first, , opts] = answers()[0];
     expect(first).toBe('/c/p1.jpg');
     expect(opts.images).toEqual(['/c/p2.jpg']);
     expect(opts.system).toMatch(/always pick one/);
@@ -85,7 +89,25 @@ describe('two photos and a matter of taste', () => {
       () => {},
       true,
     );
-    expect(mockAsk.mock.calls[0][3].images).toEqual(['/c/p2.jpg']);
+    expect(answers()[0][3].images).toEqual(['/c/p2.jpg']);
+  });
+
+  it('pictures of packs: a question about the medicine gets the fixed reply', async () => {
+    mockAsk.mockResolvedValue({ text: 'A box of Quellorin 20 mg tablets.' });
+    const set = (await readInputs([photo(1), photo(2)], 'q', () => {}))!;
+    mockAsk.mockReset();
+    mockAsk.mockResolvedValue({ text: 'A' });
+    const q = 'Can I take these together?';
+    const r = await answerShared(
+      set,
+      q,
+      () => {},
+      () => {},
+      true,
+    );
+    expect(answers()).toHaveLength(0);
+    expect(mockAsk.mock.calls[0][0]).toContain('Quellorin');
+    expect(r.text).toBe(labelReply('medicine', q));
   });
 
   it('too many photos, or one gone from the phone, fall back to the notes', () => {

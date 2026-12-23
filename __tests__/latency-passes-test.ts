@@ -168,6 +168,8 @@ const dl = require('@/engine/decide-logic') as typeof import('@/engine/decide-lo
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const care = require('@/engine/care-logic') as typeof import('@/engine/care-logic');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
+const guard = require('@/engine/label-guard') as typeof import('@/engine/label-guard');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const tl = require('@/engine/tools-logic') as typeof import('@/engine/tools-logic');
 
 // The phone's engine (LlmEngine.kt), as far as cost goes: up to MAX_BASES system prompts stay read
@@ -187,6 +189,7 @@ function label(c: Call): string {
   if (c.system === dl.sorterSystem(false)) return 'sorter';
   if (c.system === dl.REPLY_SYSTEM) return 'reply';
   if (c.system === care.CARE_CHECK_SYSTEM) return 'care';
+  if (c.system === guard.LABEL_GUARD_SYSTEM) return 'label';
   if (c.system === dl.ASKED_SYSTEM) return 'asked';
   if (c.system.startsWith(tl.ROUTER_SYSTEM)) return 'fill';
   if (!c.scratch) return 'answer';
@@ -311,6 +314,7 @@ const model =
     if (system === dl.sorterSystem(false)) return sorter;
     if (system === dl.REPLY_SYSTEM) return 'B';
     if (system === care.CARE_CHECK_SYSTEM) return 'B';
+    if (system === guard.LABEL_GUARD_SYSTEM) return 'B';
     if (system === dl.ASKED_SYSTEM) return 'A';
     if (system.startsWith(tl.ROUTER_SYSTEM)) return fill ?? '{}';
     return ANSWER;
@@ -324,7 +328,8 @@ beforeEach(() => {
  * The model passes allowed in a row before the first visible output, per kind of request (the
  * critical path): a pass added in front of any of these fails here before it reaches a phone.
  */
-const PASS_BUDGET = { plain: 3, followUp: 4, toolDraft: 1, toolCard: 3, web: 5 };
+// One more than before for an answer in words (hotfix/medicine-facts): the label guard, about 0.6 s.
+const PASS_BUDGET = { plain: 4, followUp: 5, toolDraft: 1, toolCard: 3, web: 6 };
 
 describe('what stands between the request and its first visible output (Pixel 5 estimate)', () => {
   test('the pass budget per kind of request', async () => {
@@ -341,15 +346,15 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(alarm.passes.length).toBeLessThanOrEqual(PASS_BUDGET.toolCard);
   });
 
-  test('a plain question: sorter, care look, then words', async () => {
+  test('a plain question: sorter, care look, label guard, then words', async () => {
     // The app has answered before: the short checks are kept read in after their first use.
     await run('Who wrote Hamlet?', model('answer'));
     startNewChat(0);
     const r = await run('What is the tallest mountain in Scotland?', model('answer'));
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'label', 'answer']);
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    expect(r.beforeFirst).toBeLessThanOrEqual(3);
-    expect(r.firstMs).toBeLessThanOrEqual(3000);
+    expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.plain);
+    expect(r.firstMs).toBeLessThanOrEqual(3600);
   });
 
   test('an alarm: sorter, arguments, the card, and the check while it waits', async () => {
@@ -396,7 +401,14 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(cardSeen).toBe(true);
     // Taken back: no card waits, nothing was set, and the answer is in words after the look.
     expect(notices.all.some((n) => n.approval)).toBe(false);
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked', 'care', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual([
+      'sorter',
+      'fill',
+      'asked',
+      'care',
+      'label',
+      'answer',
+    ]);
   });
 
   test('an alarm after an answer: its argument pass reads no exchange it does not reply to', async () => {
@@ -422,7 +434,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     await run('Who won the 2022 World Cup?', m);
     startNewChat(0);
     const r = await run('Who won the 2022 World Cup?', m);
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'label', 'answer']);
   });
 
   test('after a restart: the fixed prompts come back from disk, none is read again', async () => {
@@ -441,18 +453,18 @@ describe('what stands between the request and its first visible output (Pixel 5 
     startNewChat(0);
     const plain = await run('What is the tallest mountain in Scotland?', model('answer'));
     expect(plain.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    expect(plain.firstMs).toBeLessThanOrEqual(4000);
+    expect(plain.firstMs).toBeLessThanOrEqual(4600);
   });
 
   test('a question that follows an answer adds one short pass, the reply check', async () => {
     await run('Who wrote Hamlet?', model('answer'));
     const r = await run('And who wrote Macbeth?', model('answer'));
-    expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'care', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'care', 'label', 'answer']);
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    expect(r.firstMs).toBeLessThanOrEqual(4500);
+    expect(r.firstMs).toBeLessThanOrEqual(5100);
   });
 
-  test('a web question: sorter, check, search words, then the answer streams', async () => {
+  test('a web question: sorter, checks, search words, then the answer streams', async () => {
     mockWeb = true;
     global.fetch = jest.fn(async () => {
       throw new Error('offline');
@@ -464,6 +476,6 @@ describe('what stands between the request and its first visible output (Pixel 5 
     mockWeb = false;
     expect(r.passes.every((p) => p.uncachedSystem <= 30)).toBe(true);
     expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.web);
-    expect(r.firstMs).toBeLessThanOrEqual(9000);
+    expect(r.firstMs).toBeLessThanOrEqual(9600);
   });
 });

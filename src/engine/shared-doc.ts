@@ -45,6 +45,7 @@ import { countReply } from '@/memory/recall-logic';
 import { canReadVideo, readVideoLink, rememberVideo } from './video-link';
 import { LONG_VIDEO_NOTE, thumbnailAt, videoPlan, videoSummary } from './video-attach-logic';
 import { videoReading } from './video-reading';
+import { labelGuard } from './label-guard';
 import { answerStopped, askLlm } from './llm';
 import { queueOnline } from './online-queue';
 import { onlineAllowed } from './online-access';
@@ -1012,6 +1013,15 @@ export async function answerShared(
   if (a.error) {
     onText(a.error);
     return { text: a.error, ms: 0 };
+  }
+  // Pictures (of a pack): a question about a medicine or what a food holds gets the fixed reply.
+  if (a.kind === 'image' || a.kind === 'set') {
+    const seen = a.text ?? (a.sections ?? []).map((x) => x.text).join(' ');
+    const reply = await labelGuard(q, undefined, seen);
+    if (reply) {
+      onText(reply);
+      return { text: reply, ms: 0 };
+    }
   }
   if (a.kind === 'sheet' && a.sheets?.length)
     return answerSheet(a, a.sheets, q, onText, onStatus, offRecord);
