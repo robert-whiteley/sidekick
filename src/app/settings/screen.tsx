@@ -230,9 +230,11 @@ export default function ScreenTextScreen() {
               onPress={() =>
                 showDialog(
                   t('Delete all screen memories?'),
-                  t('{n} kept screens will be deleted from this phone. This can’t be undone.', {
-                    n: count,
-                  }),
+                  count === 1
+                    ? t('1 kept screen will be deleted from this phone. This can’t be undone.')
+                    : t('{n} kept screens will be deleted from this phone. This can’t be undone.', {
+                        n: count,
+                      }),
                   [
                     { text: 'Cancel', style: 'cancel' },
                     {

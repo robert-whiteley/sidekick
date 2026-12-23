@@ -132,10 +132,33 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
   /** The chat as it was before the last undoable turn (see [undoLast]); dropped at the next chat turn. */
   @Volatile private var before: Conversation? = null
   /** A conversation with only the system prompt read in; fresh questions start from a clone of it. */
-  // Up to [MAX_BASES] system prompts stay read in (the chat's, the request sorter's and its
+  // Up to [maxBases] system prompts stay read in (the chat's, the request sorter's and its
   // reply pass's in decide-logic.ts, and the interpreter's two sides', each only a few hundred
   // tokens), most recently used kept, so switching re-reads none.
   private val bases = LinkedHashMap<String, Conversation>(4, 0.75f, true)
+  /**
+   * The phone's memory as Android reports it (total MB, its low-memory flag), set where the
+   * engine is made; null in tests and before: six prompts are kept then.
+   */
+  @Volatile var memory: (() -> Pair<Long, Boolean>)? = null
+  /** When Android last asked apps to give memory back (MemoryWatch), by the clock since boot. */
+  @Volatile private var pressedAt: Long? = null
+
+  /** Android asked for memory back: one kept prompt fewer for a while (KeptChats.room). */
+  fun memoryPressed() {
+    pressedAt = android.os.SystemClock.elapsedRealtime()
+  }
+
+  /**
+   * How many system prompts stay read in now (KeptChats.room; notes elsewhere call it MAX_BASES): the chat's, the request sorter's
+   * and the short reply pass's at least (with two, the reply pass was read fresh on every
+   * request: about 6 s of the 8 s the sorter took on a Pixel 5, store build, 29 Nov).
+   */
+  private val maxBases: Int
+    get() {
+      val (totalMb, low) = runCatching { memory?.invoke() }.getOrNull() ?: return KeptChats.FEWER
+      return KeptChats.room(totalMb, low, pressedAt?.let { android.os.SystemClock.elapsedRealtime() - it })
+    }
   /**
    * What each kept base holds (its system prompt and turns), by its key: a chat that starts again
    * grows from its newest kept start, reading only the turns after it (see [KeptChats]).
@@ -522,11 +545,12 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     val kept = bases.entries.filter { it.value.isAlive }.mapNotNull { starts[it.key] }
     val from = if (appendWorks) KeptChats.growFrom(kept, want) else null
     val freed = if (from != null && from.turns.isNotEmpty()) 1 else 0
-    for (k in KeptChats.toDrop(bases.keys.mapNotNull { starts[it] }, MAX_BASES, setOfNotNull(from?.key), freed)) dropBase(k.key)
+    val max = maxBases
+    for (k in KeptChats.toDrop(bases.keys.mapNotNull { starts[it] }, max, setOfNotNull(from?.key), freed)) dropBase(k.key)
     // A base whose start was not recorded (none should be) goes first, as before.
-    while (bases.size - freed >= MAX_BASES) dropBase(bases.keys.firstOrNull { it != from?.key } ?: break)
+    while (bases.size - freed >= max) dropBase(bases.keys.firstOrNull { it != from?.key } ?: break)
     if (from != null) grow(from, want)?.let { return it }
-    while (bases.size >= MAX_BASES) dropBase(bases.keys.first())
+    while (bases.size >= max) dropBase(bases.keys.first())
     // A chat that starts again with earlier turns and nothing of it kept (after a start): its system
     // prompt is loaded from its saved state (or read and saved) and only the turns are read after
     // it, so the next start loads the system prompt instead of reading it again.
@@ -720,6 +744,40 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
   }
 
   /**
+   * Whether [system] (a side pass's prompt, no earlier turns) has its read-in state saved in a
+   * file for the model as loaded: a pass with it loads the file and does not read the prompt.
+   * False with no model loaded or on another backend than the CPU. Never waits for the engine's
+   * lock, never throws.
+   */
+  fun hasSavedState(system: String): Boolean =
+    runCatching { kvFile(system, emptyList(), KvPersist.Kind.SIDE)?.isFile == true }.getOrDefault(false)
+
+  /** The saved states kept longest when room runs short, by file name, the first longest. */
+  @Volatile private var savedFirst: List<String> = emptyList()
+
+  /**
+   * Names the prompts whose saved states are kept longest ([systems], the first longest: the
+   * sorter's, the risk check's, then what every answer asks; llm.ts). Any other state, a tool's
+   * argument prompt or a prompt of an older version of the app, goes before them. Never throws.
+   */
+  fun keepSavedFirst(systems: List<String>) {
+    savedFirst = runCatching { systems.mapNotNull { kvFile(it, emptyList(), KvPersist.Kind.SIDE)?.name } }.getOrDefault(emptyList())
+  }
+
+  /** Deletes the saved state of [system] (a prompt of an older version, no longer asked). Never throws. */
+  fun dropSavedState(system: String): Boolean =
+    runCatching {
+      val f = kvFile(system, emptyList(), KvPersist.Kind.SIDE) ?: return false
+      val was = f.isFile
+      KvPersist.discard(f)
+      was
+    }.getOrDefault(false)
+
+  /** What the saved states take on disk now, with or without a model loaded. */
+  fun savedStatesBytes(): Long =
+    runCatching { KvPersist.dirBytes(File(File(cacheDir).parentFile ?: return 0L, "kv-state")) }.getOrDefault(0L)
+
+  /**
    * [kvFile], its saved state checked against its note first: one that no longer matches is deleted,
    * said in the log, and the prompt is read in again (KvPersist.check). Numbers only.
    */
@@ -751,7 +809,9 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
       // Written now, or loaded and never sealed (a file from an older build): sealed as it is.
       if (file.isFile && (saved == "saved" || !KvPersist.note(file).isFile)) KvPersist.seal(file)
       KvPersist.touch(file)
-      val gone = KvPersist.prune(file.parentFile ?: return, keep = file)
+      val dir = file.parentFile ?: return
+      // As much as this phone has room for (KvPersist.budget), the prompts the JS named first.
+      val gone = KvPersist.prune(dir, keep = file, maxSideBytes = KvPersist.budget(dir.usableSpace, KvPersist.sideBytes(dir)), first = savedFirst)
       Log.i(
         TAG,
         "saved prompt memory: $what ${if (saved == "restored") "loaded" else saved} in $ms ms, ${file.length() / 1_000_000} MB" +
@@ -888,12 +948,6 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
 
   companion object {
     private const val TAG = "SidekickLlm"
-    /**
-     * System prompts kept read in at once (see [bases]): the chat's, the request sorter's and the
-     * short reply pass's (decide-logic.ts REPLY_SYSTEM). With two, the reply pass was read fresh
-     * on every request: about 6 s of the 8 s the sorter took on a Pixel 5 (store build, 29 Nov).
-     */
-    private const val MAX_BASES = 6
     /** How long a new question or an unload waits for the running answer to stop. */
     private const val STOP_WAIT_MS = 60_000L
     /** How long a pass waits for a running side pass (a task step) to end before it stops it. */
@@ -908,7 +962,16 @@ object Engines {
 
   @Synchronized
   fun llm(ctx: Context): LlmEngine =
-    llm ?: LlmEngine(modelCacheDir(ctx), ctx.applicationInfo.nativeLibraryDir, BackendGuard.forContext(ctx)).also { llm = it }
+    llm
+      ?: LlmEngine(modelCacheDir(ctx), ctx.applicationInfo.nativeLibraryDir, BackendGuard.forContext(ctx)).also {
+        val app = ctx.applicationContext
+        it.memory = {
+          val mem = android.app.ActivityManager.MemoryInfo()
+          (app.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(mem)
+          (mem.totalMem / (1024 * 1024)) to mem.lowMemory
+        }
+        llm = it
+      }
 }
 
 /**

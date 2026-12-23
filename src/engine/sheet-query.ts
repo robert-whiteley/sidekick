@@ -574,7 +574,7 @@ export async function answerSheetQuestion(
               ? ` Total: ${formatValue(Math.round(nums.reduce((a, b) => a + b, 0) * 1e6) / 1e6)}.`
               : '';
           const text = sheetAnswerText(
-            `Added the column "${column}" (${r.values.length} rows: ${shown}${more}).${total} Save the sheet to keep it.`,
+            `Added the column "${column}" (${r.values.length} row${r.values.length === 1 ? '' : 's'}: ${shown}${more}).${total} Save the sheet to keep it.`,
             formula,
           );
           return { kind: 'answer', text, formula: asFormula(formula), sheets: changed };
