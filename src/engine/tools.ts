@@ -63,7 +63,8 @@ import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { nameFromModel } from '@/integrations/name-filter';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
-import { type Notifying, whichNotifications } from './notification-scope-logic';
+import { FROM_SYSTEM, type Notifying, whichNotifications } from './notification-scope-logic';
+import { ACCESS_SYSTEM, STOP_SYSTEM, STRAY_SYSTEM, WHOSE_SYSTEM } from './setting-fill-logic';
 import {
   type Control,
   type PanelKind,
@@ -320,7 +321,13 @@ const defaultAsk = async (
         system === THINGS_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
-        system === RECEIVED_SYSTEM,
+        system === RECEIVED_SYSTEM ||
+        // Whose notifications, and what a settings request asks for, on the way to their cards.
+        system === FROM_SYSTEM ||
+        system === ACCESS_SYSTEM ||
+        system === STOP_SYSTEM ||
+        system === WHOSE_SYSTEM ||
+        system === STRAY_SYSTEM,
     })
   ).text;
 
@@ -1435,7 +1442,7 @@ async function toolOutcome(
       // Loaded on use: it reaches every part of the app the settings touch.
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { appSettingResult } = require('./app-settings') as typeof import('./app-settings');
-      const r = await appSettingResult(a);
+      const r = await appSettingResult(a, question);
       return { kind: 'reply', text: r.text, ...(r.quiet ? { quiet: true } : {}) };
     }
     case 'feedback':

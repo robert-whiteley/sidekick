@@ -46,6 +46,8 @@ import { pendingRequests } from './pending-request';
 import { grantOnlineOnce } from './online-access';
 import { DEFAULTS, getSettings, onSettingsChange, updateSettings } from './settings';
 import {
+  approvalLine,
+  asksToTurnOff,
   changeRisk,
   type Choice,
   ASK_HOW_MUCH,
@@ -565,10 +567,18 @@ function postUndo(d: SettingDef, plan: Extract<SettingPlan, { kind: 'change' }>,
         ? [...plan.next, undoItem ?? '']
         : (prev as string[])
       : prev;
-  // No one-tap Undo when going back would delete something or need Approve.
-  if (changeRisk(d, back, plan.next) !== 'normal') return quiet ? void chip() : undefined;
+  // No Undo when going back would delete something. Where it needs Approve (a switch that gives
+  // access, turned off), Undo opens that card: with none the change could not be taken back from
+  // the chat (emulator, 23 Dec).
+  const risk = changeRisk(d, back, plan.next);
+  if (risk === 'destructive') return quiet ? void chip() : undefined;
   const key = cardKey(d.id);
   const undo = () => {
+    if (risk === 'critical') {
+      const again = planSetting(d, 'set', back, plan.next, ctx(), runtimeChoices(d));
+      if (again.kind === 'change') postApproval(d, again);
+      return;
+    }
     void apply(d, back, undoItem).then((why) =>
       report(key, why, `Undone: ${describeLine(d, back)}.`),
     );
@@ -773,7 +783,12 @@ const spanLabel = (r: { from: number; to: number }) =>
 async function deleteRangeTool(a: Record<string, unknown>): Promise<string> {
   const r = rangeFromArgs(a);
   if (!r) return 'Say how far back, or from when to when.';
-  const label = typeof a.minutes === 'number' ? `the last ${a.minutes} minutes` : spanLabel(r);
+  const label =
+    typeof a.minutes === 'number'
+      ? a.minutes === 1
+        ? 'the last minute'
+        : `the last ${a.minutes} minutes`
+      : spanLabel(r);
   const l = await deleteLines({ kind: 'range', from: r.from, to: r.to, label });
   requestDelete({
     ...l,
@@ -949,15 +964,18 @@ export async function appSettingTool(a: Record<string, unknown>): Promise<string
  */
 export async function appSettingResult(
   a: Record<string, unknown>,
+  /** The request, where a person's words made the call (asksToTurnOff). */
+  question?: string,
 ): Promise<{ text: string; quiet?: boolean }> {
   const out: { quiet?: boolean } = {};
-  const text = await runSettingTool(a, out);
+  const text = await runSettingTool(a, out, question);
   return { text, ...(out.quiet ? { quiet: true } : {}) };
 }
 
 async function runSettingTool(
   a: Record<string, unknown>,
   out: { quiet?: boolean },
+  question?: string,
 ): Promise<string> {
   const id = typeof a.setting === 'string' ? a.setting : '';
   const platform = iphone() ? 'ios' : 'android';
@@ -1042,6 +1060,11 @@ async function runSettingTool(
       ? `${plan.text} ${ASK_ON_OFF}`
       : plan.text;
   plan.consequence = withEstimate(d.id, plan.next, plan.consequence);
+  if (question !== undefined && plan.risk === 'normal' && asksToTurnOff(d, plan.next, question)) {
+    plan.risk = 'critical';
+    plan.consequence = 'Sidekick then can’t use it until you turn it on again.';
+    plan.text = approvalLine(plan.risk, plan.phrase);
+  }
   switch (plan.risk) {
     case 'normal': {
       const why = await apply(d, plan.next, plan.item);

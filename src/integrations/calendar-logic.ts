@@ -518,7 +518,7 @@ export function remindText(min: number): string {
   if (min === 0) return 'at the start';
   if (min % 1440 === 0) return `${min / 1440} day${min === 1440 ? '' : 's'} before`;
   if (min % 60 === 0) return `${min / 60} hour${min === 60 ? '' : 's'} before`;
-  return `${min} minutes before`;
+  return `${min} minute${min === 1 ? '' : 's'} before`;
 }
 
 /** The people an invitation goes to, exactly as the card says: "Sam Taylor <their address>, ...". */

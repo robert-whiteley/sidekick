@@ -172,6 +172,8 @@ export type SettingDef = {
   /** With android: said on an iPhone instead of "X isn't on iPhone" (the truth, and what there is). */
   ios?: string;
   effect?: EffectId;
+  /** Only what Sidekick says aloud: nothing is read or done with it, so off loses nothing. */
+  spoken?: true;
 };
 
 // --- Helpers for the definitions ---
@@ -899,6 +901,7 @@ const STATIC: SettingDef[] = [
       'Callers’ names are said out loud when the phone rings, where people nearby can hear them.',
     android: true,
     effect: 'callerName',
+    spoken: true,
   }),
   s('sourceNotes', {
     id: 'notes_source',
@@ -2015,6 +2018,21 @@ const lowerName = (n: string) => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n
 export function changeRisk(d: SettingDef, next: SettingValue, cur: SettingValue): Risk {
   return d.riskOf ? d.riskOf(next, cur) : d.risk;
 }
+
+/**
+ * Whether turning [d] off is asked about first though it needs no Approve by itself: a switch of
+ * Connections is what Sidekick reads or does for the person (their calls, notifications,
+ * calendar; not one that only speaks), and a request that did not name it may have meant something else
+ * ("delete my call history" turned the call log off; emulator, 23 Dec). What protects the person
+ * (the app lock, quiet hours) needs Approve to go off already; what only stops something being
+ * looked up or kept goes off at once.
+ */
+export const asksToTurnOff = (d: SettingDef, next: SettingValue, question: string): boolean =>
+  d.type === 'boolean' &&
+  next === false &&
+  d.section === 'connections' &&
+  !d.spoken &&
+  settingNamedIn(question) !== d.id;
 
 /** What the change does, as words after "Tap Approve to …". */
 export function changePhrase(

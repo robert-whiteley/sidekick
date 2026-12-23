@@ -62,7 +62,10 @@ written after the reading was made and before any was run; scored once, seen now
   changes. One pass more, on switches turned off without their name, and on permissions. Held back
   (`GONE_HELD`, 24 in eight languages, each filled as two switches turned off, scored once): a
   delete turned one off 1 of 24 times (vibration), a request to stop did 19 of 24 and was asked
-  about 5 times. A choice or a number changed by a delete is not read again.
+  about 5 times. A choice or a number changed by a delete is not read again
+  (next change). By code, on top of the readings: a switch of Connections (calls, notifications,
+  calendar; not saying who calls, which only speaks) turned off by a request that does not name it waits for Approve, and
+  a switch that gives access, turned off, now has an Undo, which opens the Approve card.
 - **Still wrong.** Online search switched in free words mostly never gets to the setting: the sorter
   picks `research` or `lookup`, or the argument step another setting. None came out as the opposite.
 
@@ -115,6 +118,36 @@ Scored on the pick alone, now to the end:
   recherche en ligne" typed with no accent reaches the settings but is filled as on, the opposite; on
   comes with an Approve card, so nothing is switched without the person. How a setting is set mostly
   gets a lookup or help. "Stop reading the answers aloud" in German goes to the notifications.
+
+## Every check prompt read ahead, 23 Dec 2026 (branch perf/read-ahead)
+
+Several checks were asked from a prompt the phone had never read: the check of words sent to
+someone (in front of every message's card), the two readings of an alarm's time in words, the
+things of a list, the split of a request in parts, the notifications check. Each was read in
+front of its first use after every update, at about 58 tokens a second (140 to 690 tokens: 2 to
+12 s). They are now in the one list the phone reads in the background (`CHECK_PROMPTS`,
+`src/engine/decide.ts`): 27 prompts, about 10,400 tokens, some 3 minutes of background reading
+after an update (it was 21 prompts and about 2.4 minutes) and about 80 MB more of saved state
+where the phone has room. The order is what protects a person first, then by how often a check
+is asked.
+
+`__tests__/read-ahead-test.ts` reads the source and fails for a fixed prompt asked as a side pass
+that is not in the list, not read at the start, and not named as an exception with a reason; and
+for a listed prompt that is asked afresh instead of from its kept state. Nine prompts are
+exceptions today because they are read afresh on paths with other work in front (a receipt, a
+picture, a call); none was changed.
+
+A phone with room keeps seven prompts in memory, not six (`KeptChats.room`): six were in use
+every day, and a check asked of every message would push one out at each request. Seven only
+where Android reports 7 GB or more (an 8 GB phone) and no memory pressure; a 6 GB phone keeps
+six as before, and any phone goes back to six while Android reports low memory and for ten
+minutes after it asked apps for memory back. From known sizes: the app holds about 1.1 GB with
+the chat model loaded on a Pixel 5 and up to 1.4 GB more with Listen on; the seventh prompt is
+25 MB for a 650-token check and 52 MB for the largest. Not measured on a phone: the memory row
+is in `docs/retest/perf-read-ahead.md`.
+
+No prompt and no pass changes, so no bench score can move; the pass budget page is
+`docs/perf/pass-budget-1223.md`.
 
 ## The first ask after an update, 22 Dec 2026 (branch perf/first-ask)
 
@@ -5336,7 +5369,8 @@ Three causes, none of them a skipped or disabled check:
   on 13 and 14 Dec: p50 0.7 to 1.3 s, p95 2.5 to 3.2 s), the replay clock's 1 s unchanged, and 300 s for index
   lag p95 (the index sustains 0.2 to 0.4 frames a second there, so a question that holds the CPU grows
   the lag to minutes; on the phone it must stay under 5 s). The table is a reading aid, as before:
-  the flows fail on the rig checks, an unanswered group and `VIDEO_FLOOR`.
+  the flows fail on the rig checks, a group with under half its answers read, and a group under its
+  floor (`FLOORS` in `scripts/video-fixtures/emu-score.py`).
 
 ## Receipts, mail and notification triggers, 14 Dec (branch claude/new-features-1214)
 
@@ -6435,3 +6469,38 @@ after: the failure was that nothing was forgotten while the answer could say it 
 Counted benches on the final code (93f365e) against main the same day (75bb62a): decide 260/297
 with held out 48/59 (main 260, 48/59), care words 54/56 (52/56), fill 537/601 (539), multi
 47/53 (46), expect 156/183 with held out 27/31 (151, 27/31), sheet 18/20 (18/20).
+
+## Floors for the scored emulator groups, 23 Dec (branch fix/emu-floors)
+
+A scored group (`chat_*`, `video_*`) passed whenever one screen was read, whatever was on it: `video_count`
+passed nine main runs with 0 of 9 right and `video_keys` eleven with 0 of 4. Now a group fails when under half
+of its answers were read or when fewer are right than its floor. A floor is the usual score (the middle of the
+15 main runs of 21 to 23 Dec) less one, and never 0. Button names, picture labels and clock times alone are no
+answer, and "I cannot determine when" no longer passes K2, K4, R1 or R10 for a word or a time label beside it.
+
+Those 15 runs scored again from the answers in their logs. An answer cut short in the log may score differently
+on the full text.
+
+| Group             | Right, 15 runs | Floor | Runs that would now fail                                                                              |
+| ----------------- | -------------- | ----- | ----------------------------------------------------------------------------------------------------- |
+| chat_phone        | 14 to 17 of 20 | 13    | none                                                                                                  |
+| chat_control      | 10 of 10       | 9     | none                                                                                                  |
+| chat_trust        | 13 to 15 of 21 | 14    | 1 (3630c9cc8: 13)                                                                                     |
+| chat_start        | 3 to 4 of 5    | 3     | none                                                                                                  |
+| chat_calendar     | 2 of 2         | 1     | none                                                                                                  |
+| chat_calendar_odd | 1 of 1         | 1     | none                                                                                                  |
+| chat_files        | 11 to 14 of 16 | 11    | none                                                                                                  |
+| video_live        | 2 to 6 of 6    | 3     | 1 (b51e41e60: 2)                                                                                      |
+| video_walk        | 0 to 3 of 8    | 1     | 2 (b51e41e60: 0; 9c1f0577f: 3 of 8 read)                                                              |
+| video_desk        | 1 to 2 of 7    | 1     | none                                                                                                  |
+| video_keys        | 0 to 1 of 4    | 1     | 14 (all but 9ff501823)                                                                                |
+| video_count       | 0 to 2 of 9    | 1     | 9 (d38986fa5, 7fe901a02, 66cbd0cba, 90ee14d90, 21617d0e1, 9c1f0577f, 3630c9cc8, b51e41e60, 75bb62a1c) |
+| video_signs       | 1 to 4 of 7    | 2     | 1 (66cbd0cba: 1)                                                                                      |
+| video_files       | 4 to 6 of 7    | 4     | none                                                                                                  |
+| video_more        | 3 to 5 of 7    | 3     | none                                                                                                  |
+
+`video_keys` and `video_count` are red on main until two faults in the app are fixed; that is meant, and a red
+main holds a release. (1) Questions about what the camera saw are answered from general knowledge, and the
+person is told that the app has no pictures or no access, while it holds them. (2) After an answer with two or
+more pictures, the chat shows nothing below the pictures, and its arrow to the latest message does not help.
+Do not lower a floor to make a group green.
