@@ -33,7 +33,7 @@ only roughly comparable).
   Copying the name out of the request, checked by code against its words, takes its place: 39 of 40
   own requests in ten languages right, one asked. Same number of passes.
 - **Still wrong.** Most near misses fail elsewhere: a question what was just said goes to
-  `repeat`, `translate`, `reply_message` or `read_messages` (7 of 10 held back), which main does too.
+  `repeat`, `translate`, `reply_message` or `read_messages` (7 of 8 held back), which main does too.
 
 What the model confuses in the held-back wordings, for a tuning session (17 of 34 wrong). More
 checks would not reach these: the wrong tool is the sorter's first pick.

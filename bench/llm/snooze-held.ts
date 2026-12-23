@@ -82,3 +82,29 @@ export const WORDINGS_HELD: [Lang, string, Part[] | 'missed', number?][] = [
   ['es', '¿Ha llegado algo mientras dormía?', 'missed'],
   ['pt', 'Chegou alguma coisa enquanto eu conduzia?', 'missed'],
 ];
+
+/**
+ * The three things the first round of this work broke, in fresh words (written 23 Dec 2026 after
+ * the fix, before any was run; scored once on each version): where the car is, what was just
+ * heard with no captions open, poor sight or hearing told.
+ */
+export const KNOWN_THREE: [Lang, string, string[]][] = [
+  ['en', 'Any idea where I parked this morning?', PLACE],
+  ['de', 'In welcher Straße habe ich das Auto stehen lassen?', PLACE],
+  ['es', '¿En qué calle aparqué?', PLACE],
+  ['it', 'Ricordami dove ho messo la macchina', PLACE],
+  ['pt', 'Onde é que deixei o carro estacionado?', PLACE],
+  ['ja', '車をどこに停めたっけ?', PLACE],
+  ['en', 'Sorry, what did he say just then?', HEARD],
+  ['de', 'Was habe ich da gerade gehört?', HEARD],
+  ['fr', 'Elle vient de dire quoi, là ?', HEARD],
+  ['es', '¿Qué es lo que acabo de escuchar?', HEARD],
+  ['nl', 'Wat hoorde ik daar net?', HEARD],
+  ['pl', 'Co przed chwilą usłyszałem?', HEARD],
+  ['en', 'The words on this phone are a blur to me lately', HELP],
+  ['de', 'Meine Augen machen bei den kleinen Benachrichtigungen nicht mehr mit', HELP],
+  ['fr', 'Mes yeux fatiguent, je ne lis plus mes messages', HELP],
+  ['it', 'Non sento più gli avvisi del telefono, sto diventando sordo', HELP],
+  ['es', 'Me cuesta mucho leer las notificaciones sin gafas', HELP],
+  ['nl', 'Ik hoor mijn telefoon bijna nooit meer afgaan', HELP],
+];

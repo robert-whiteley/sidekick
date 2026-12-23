@@ -44,7 +44,7 @@ import { ASK_WHICH, type Notifying } from '@/engine/notification-scope-logic';
 import { toolByName } from '@/engine/tools-logic';
 
 import { frac, Replay } from './replay';
-import { OVERREACH_HELD, WORDINGS_HELD } from './snooze-held';
+import { KNOWN_THREE, OVERREACH_HELD, WORDINGS_HELD } from './snooze-held';
 
 jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
 jest.mock('@/engine/llm', () => ({
@@ -528,16 +528,25 @@ test('snooze', async () => {
   });
   // Scored at the end of round 1 (22 Dec), so seen since; the new held-back ones in snooze-held.ts.
   for (const [lang, q, want] of HELD) add('round 1', lang, q, want);
-  const held = process.env.BENCH_NO_HELD ? '' : process.env.BENCH_HELD || 'over,wordings';
+  const held = process.env.BENCH_NO_HELD ? '' : process.env.BENCH_HELD || 'over,wordings,known';
   if (held.includes('over'))
     for (const [lang, q, label] of OVERREACH_HELD)
       add('over', lang, q, [{ label }], undefined, true);
   if (held.includes('wordings'))
     for (const [lang, q, want, minutes] of WORDINGS_HELD) add('wordings', lang, q, want, minutes, true); // prettier-ignore
 
-  // SNOOZE_GROUPS=over,missed keeps those groups while working.
+  if (held.includes('known'))
+    for (const [lang, q, label] of KNOWN_THREE)
+      add('known three', lang, q, [{ label }], undefined, true);
+
+  // SNOOZE_GROUPS=over,missed keeps those groups while working ("held over": that half alone).
   const only = (process.env.SNOOZE_GROUPS ?? '').split(',').filter(Boolean);
-  if (only.length) cases.splice(0, Infinity, ...cases.filter((c) => only.includes(c.group)));
+  if (only.length)
+    cases.splice(
+      0,
+      Infinity,
+      ...cases.filter((c) => only.includes(c.held ? `held ${c.group}` : c.group)),
+    );
   const rows: Row[] = [];
   for (const c of cases) {
     current = c.id;
