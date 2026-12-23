@@ -15,6 +15,8 @@ import {
   type Notifying,
   parseName,
   parseScope,
+  FROM_SYSTEM,
+  parseFrom,
   SCOPE_SYSTEM,
   type ScopeNote,
   settledNotifications,
@@ -34,7 +36,7 @@ const PHONE: Notifying = {
 };
 
 /** A model that answers each pass by its system prompt; counts what it was asked. */
-const model = (o: { fill?: string; scope?: string; name?: string }) => {
+const model = (o: { fill?: string; scope?: string; name?: string; from?: string }) => {
   const asked: string[] = [];
   const ask = async (prompt: string, system: string) => {
     if (system === SCOPE_SYSTEM) {
@@ -42,6 +44,12 @@ const model = (o: { fill?: string; scope?: string; name?: string }) => {
       // The one-or-all reading sees the request alone.
       expect(prompt).not.toContain('Chatter');
       return o.scope ?? '';
+    }
+    if (system === FROM_SYSTEM) {
+      asked.push('from');
+      // The copy sees the request alone too.
+      expect(prompt).not.toContain('Chatter');
+      return o.from ?? '';
     }
     if (system === NAME_SYSTEM) {
       asked.push('name');
@@ -175,7 +183,7 @@ describe('whose notifications, settled', () => {
   const settle = async (
     q: string,
     args: Record<string, unknown>,
-    o: { scope?: string; name?: string },
+    o: { scope?: string; name?: string; from?: string },
     phone: Notifying | null = PHONE,
   ) => {
     const m = model(o);
@@ -215,16 +223,16 @@ describe('whose notifications, settled', () => {
       expect(kept.out).toEqual({ do: 'clear', from: 'Zebra' });
     }
   });
-  it('all of them stands only when no name is found and the one-or-all reading says all', async () => {
+  it('all of them stands when no name is found and the copy says all, with no letter asked', async () => {
     const r = await settle(
       'hold the lot for a while',
       { do: 'snooze', minutes: 20 },
-      { name: 'NONE', scope: 'B' },
+      { name: 'NONE', from: 'ALL' },
     );
     expect(r).toMatchObject({
       out: { do: 'snooze', minutes: 20 },
       how: 'all, read twice',
-      asked: ['name', 'scope'],
+      asked: ['name', 'from'],
     });
     expect('from' in r.out).toBe(false);
   });
@@ -253,11 +261,47 @@ describe('whose notifications, settled', () => {
     // Another word for the app, or a guess from the list.
     const q = 'no letters from the mail thing for a while';
     const one = await settle(q, { do: 'snooze' }, { name: 'Postbox', scope: 'A' });
-    expect(one).toMatchObject({ out: { from: 'Postbox' }, asked: ['name', 'scope'] });
+    expect(one).toMatchObject({ out: { from: 'Postbox' }, asked: ['name', 'from', 'scope'] });
     for (const scope of ['B', 'C', '']) {
       const r = await settle(q, { do: 'snooze' }, { name: 'Postbox', scope });
       expect([scope, r.out.from]).toEqual([scope, ASK_WHICH]);
     }
+  });
+  it('an app that is not on the phone and left out of the name reading is never all', async () => {
+    // The letter leans to all; the name the request writes stands over it.
+    const o = { name: 'NONE', from: 'Zebra', scope: 'B' };
+    const r = await settle('everything from Zebra can wait', { do: 'snooze' }, o);
+    expect(r).toMatchObject({ out: { do: 'snooze', from: 'Zebra' }, asked: ['name', 'from'] });
+  });
+  it('an app named in another language is the one of the phone the name reading gives', async () => {
+    const o = { name: 'Postbox', from: 'Buzón', scope: 'B' };
+    const r = await settle('Aparta los avisos del Buzón', { do: 'snooze' }, o);
+    expect(r).toMatchObject({ out: { from: 'Postbox' }, asked: ['name', 'from'] });
+    // The copy says all of them: at odds, so the letter must say one, else it is asked.
+    const odd = { name: 'Postbox', from: 'ALL' };
+    const q = 'Aparta los avisos';
+    expect((await settle(q, { do: 'snooze' }, { ...odd, scope: 'A' })).out.from).toBe('Postbox');
+    expect((await settle(q, { do: 'snooze' }, { ...odd, scope: 'B' })).out.from).toBe(ASK_WHICH);
+  });
+  it('the request copied back is asked about, never all on the letter alone', async () => {
+    const q = 'everything from Zebra can wait';
+    const o = { name: 'NONE', from: q, scope: 'B' };
+    expect((await settle(q, { do: 'snooze' }, o)).out.from).toBe(ASK_WHICH);
+    // Words from nowhere: the letter may say all of them.
+    const r = await settle('hold the lot', { do: 'snooze' }, { ...o, from: 'Wecker' });
+    expect(r.how).toBe('all, read twice');
+  });
+  it('a copy the request does not bear out is no reading', () => {
+    expect(parseFrom('ALL', 'q')).toBe('all');
+    expect(parseFrom('From: ALL', 'q')).toBe('all');
+    expect(parseFrom('From: Zebra', 'the Zebra ones')).toEqual({ name: 'Zebra' });
+    expect(parseFrom('Zebra', 'nic ze Zebry na razie')).toBeNull();
+    expect(parseFrom('Postbox', 'nic z Postboxa na razie')).toEqual({ name: 'Postbox' });
+    expect(parseFrom('微信', '微信的先别响')).toEqual({ name: '微信' });
+    // A worked case's name, the request copied back, nothing.
+    expect(parseFrom('Wecker', 'hold the lot')).toBeNull();
+    expect(parseFrom('hold the lot for now', 'hold the lot for now')).toBe('unsure');
+    expect(parseFrom('', 'q')).toBeNull();
   });
   it('no name read beside "all" is all only when nothing waiting is written in the request', async () => {
     const o = { name: 'NONE', scope: 'B' };
@@ -308,7 +352,7 @@ describe('whose notifications, settled', () => {
     });
     // Words that are no app of the phone's: read like any call with no app.
     const none = await settle('q', { do: 'snooze', about: 'parcel' }, { name: 'NONE', scope: 'B' });
-    expect(none.asked).toEqual(['name', 'scope']);
+    expect(none.asked).toEqual(['name', 'from', 'scope']);
   });
   it('a clear for a length of time is a snooze', async () => {
     // With no operation, or a summary of one app's with no start: the same.

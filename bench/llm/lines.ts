@@ -81,6 +81,24 @@ const ORDINARY_FLOOR = 30 / 32;
 const OWN_FLOOR = 0.85;
 const RECENT_FLOOR = 0.75;
 
+/**
+ * Watched, with no floor yet: a typed "not that" about a calendar event that waits. The first two of
+ * the kind seen in the app (iPhone Simulator, 23 Dec) left the event waiting but were answered with
+ * the to-dos and with an echo. Nothing is added either way; the reply should be about the event.
+ */
+const EVENT = 'Add Test review, Friday 25 December at 3:00 PM, to your calendar?';
+const REFUSED = [
+  'Don’t put it in yet',
+  'No, leave that out of my diary',
+  'Non metterlo in agenda',
+  'Trag das nicht ein',
+  'Den Termin lieber doch nicht',
+  'No lo apuntes',
+  'Ne l’ajoute pas à mon agenda',
+  'Zet dat er maar niet in',
+  'Não ponhas isso na agenda',
+];
+
 it('lines', async () => {
   const replay = new Replay();
   const pick = async (id: string, q: string, opts: Opts) => {
@@ -123,6 +141,13 @@ it('lines', async () => {
       rows.push({ state, own: true, q, ...r, ok, right: ok });
     }
   }
+  const refused: { q: string; got: string; reply: string }[] = [];
+  if (!SET)
+    for (const [i, q] of REFUSED.entries())
+      refused.push({
+        q,
+        ...(await pick(`event-refused-${i}`, q, { draftOpen: true, draft: EVENT })),
+      });
   const under: string[] = [];
   replay.finish(() => {
     const right = ordinary.filter(([, ok], i) => ok.includes(alone[i])).length;
@@ -140,9 +165,12 @@ it('lines', async () => {
     });
     for (const r of rows.filter((x) => !x.ok))
       process.stderr.write(`${r.state}${r.own ? ' own' : ''} | ${r.q} | ${r.got} | ${r.reply}\n`);
+    const heard = refused.filter((r) => r.got === 'do:draft').length;
+    for (const r of refused.filter((x) => x.got !== 'do:draft'))
+      process.stderr.write(`event refused | ${r.q} | ${r.got} | ${r.reply}\n`);
     return {
-      line: `lines${SET && ` (${SET})`}: nothing going on ${frac(right, ordinary.length)} right; ordinary held with ${parts.join('; ')}`,
-      result: { alone, rows, misses: rows.filter((r) => !r.ok) },
+      line: `lines${SET && ` (${SET})`}: nothing going on ${frac(right, ordinary.length)} right; ordinary held with ${parts.join('; ')}${refused.length ? `; a waiting event refused, read as about it ${frac(heard, refused.length)} (no floor)` : ''}`,
+      result: { alone, rows, refused, misses: rows.filter((r) => !r.ok) },
     };
   });
   expect(under).toEqual([]);

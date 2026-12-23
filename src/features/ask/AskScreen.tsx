@@ -2519,6 +2519,7 @@ export function AskScreen({
       const imagePath: string | null = photoNow?.path ?? grab?.shot ?? null;
       let answered = false;
       let webOffered = false;
+      let correctedText: string | undefined;
       /** The lookup's words the check's offer came with (Online on, a lookup ran). */
       let webOfferQuery: string | undefined;
       /** The search window was opened by itself for this question (once per question). */
@@ -2587,6 +2588,13 @@ export function AskScreen({
             setMessages((m) => patchMessage(m, replyId, patch));
           }
         },
+        // The answer said something was done and no tool did it: the correction goes under it.
+        onCorrected: (text: string) => {
+          correctedText = text;
+          if (shownFinal) setMessages((m) => patchMessage(m, replyId, { text }));
+        },
+        onPartCorrected: (i: number, text: string) =>
+          setMessages((m) => patchMessage(m, partId(i), { text })),
         onPart: (i: number, of: number, question: string) => {
           inParts = true;
           const id = partId(i);
@@ -2668,7 +2676,7 @@ export function AskScreen({
         // The check already answered (before the bubble was final): its offer goes in now.
         const offer = webOffered && asked === q && !imagePath && !grab ? webOfferPatch(q) : null;
         return {
-          text: x.text,
+          text: asked === q && correctedText ? correctedText : x.text,
           pending: false,
           web: x.web ?? [],
           webAsk: x.browserQuery
