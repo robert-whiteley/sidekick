@@ -451,6 +451,8 @@ function askUnsure(tool: string, unsure: unknown): string | null {
   switch (unsure) {
     case 'time':
       return tool === 'reminder' ? ASK_REMIND_TIME : tool === 'routine' ? ASK_ROUTINE_TIME : 'What time should the alarm ring?'; // prettier-ignore
+    case 'when':
+      return ASK_REMIND_WHEN;
     case 'repeat':
       return tool === 'alarm' ? ASK_ALARM_DAYS : ASK_REPEAT;
     case 'day':

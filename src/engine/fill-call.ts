@@ -52,6 +52,7 @@ import {
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
 import { settledRepeat } from './repeat-parts-logic';
 import { settledEnd } from './repeat-end-logic';
+import { settledWhen } from './spoken-when';
 import { settledSetting } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
@@ -291,6 +292,8 @@ export async function fillCall(
     repeatDropped = !!before.repeat && !after.repeat;
     return after;
   };
+  // A reminder's start as first written, before it is read or asked for again.
+  let wroteWhen: string | undefined;
   const tryOnce = async (p: string, system = ROUTER_SYSTEM): Promise<Try> => {
     const reply = await ask(
       p,
@@ -317,6 +320,7 @@ export async function fillCall(
       const split = await splitSharedContact(call.args, ctx.contacts ?? (async () => 0));
       if (split) call.args = split;
     }
+    if (typeof call.args.when === 'string') wroteWhen ??= call.args.when;
     const checked = validateCall(call, [spec]);
     // A repeat no words of the request state, beside several days named: no rule, a choice.
     // A repeat written as the time words is the repeat; one the request's words may not ask for
@@ -549,12 +553,23 @@ export async function fillCall(
   // A list add's title still not the things alone: the call goes on, and the card shows it.
   // Time words still unread after the retry: what the locale data reads of them (a day with
   // other words beside it), or the one time the request itself names; else the words as written.
+  // Its clock time in words is read twice, or asked for (spoken-when.ts).
   if (r.error === WHEN_ERROR && r.args) {
     const read = await neutralWhen(r.args, question, now, ask, HALF_PASS, false);
     if (read) {
       const v = validateCall({ tool, args: { ...r.args, when: read } }, [spec]);
       if (v.ok) r = { reply: r.reply, args: repairArgs(tool, question, v.args, now) };
     }
+  }
+  if (
+    tool === 'reminder' &&
+    r.args &&
+    !r.none &&
+    !r.asksCan &&
+    (!r.error || r.error === WHEN_ERROR)
+  ) {
+    const args = await settledWhen(tool, question, r.args, now, ask, wroteWhen);
+    if (args !== r.args) r = { reply: r.reply, args };
   }
   if (
     (r.error === WHEN_ERROR ||

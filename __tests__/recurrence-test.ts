@@ -44,7 +44,7 @@ describe('the card of a repeating reminder', () => {
   test('keeps the clock time and the day of the month the request says', () => {
     expect(card('Remind me every day at 8am to take my pills', { what: 'take my pills', when: 'daily', repeat: 'daily' })).toMatch(/8:00/); // prettier-ignore
     const c = card('Remind me to pay rent on the first of every month at 9am', { what: 'pay rent', when: '9am', repeat: 'monthly' }); // prettier-ignore
-    expect(c).toMatch(/Jan 1.*9:00/);
+    expect(c).toMatch(/January 1, 2027, 9:00/);
   });
 
   test('says the repeat once', () => {
@@ -60,7 +60,9 @@ describe('the card of a repeating reminder', () => {
 
   test('a routine’s rule shows its own first time', () => {
     const args = { do: 'add', when: 'on the fifteenth of each month at noon', instruction: 'x' };
-    expect(requestFor('routine', args, {}, undefined, NOW).content).toMatch(/Jan 15.*12:00/);
+    expect(requestFor('routine', args, {}, undefined, NOW).content).toMatch(
+      /January 15, 2027, 12:00/,
+    );
   });
 
   test('a month alone ends with its last day', () => {

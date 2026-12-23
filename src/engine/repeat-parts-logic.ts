@@ -21,7 +21,6 @@ import {
   dayOfMark,
   marksIn,
   namesDays,
-  namesHour,
   namesWeeks,
   partWeekdays,
   plainText,
@@ -32,6 +31,7 @@ import {
 import { namesEvery, nextOccurrence, parseRepeat, type Repeat } from '@/memory/repeat-logic';
 
 import { settledClock } from './clock-half-logic';
+import { clockWords, hoursByMarks, timeAnswered } from './spoken-when';
 import { endLookedFor, parseRepeatEnd, REPEAT_END_SYSTEM, REPEAT_END_TOKENS, repeatEndPrompt, withEnd, wordsLeftOut } from './repeat-end-logic'; // prettier-ignore
 
 type Args = Record<string, unknown>;
@@ -268,37 +268,7 @@ export function hourInPart(h: number, part: Part): number | null {
   return h === 12 ? 0 : h <= 4 ? h : h >= 7 ? h + 12 : null;
 }
 
-/** The parts of the day the locale data finds in [marks], as the half they put hour [h] in. */
-function hoursByMarks(h: number, marks: Mark[]): Set<number> {
-  const out = new Set<number>();
-  for (const m of marks) {
-    if (m.kind !== 'period') continue;
-    const at = [h % 12, (h % 12) + 12].filter((x) => m.hours.has(x));
-    if (at.length === 1) out.add(at[0]);
-    // An hour just outside the part's own ("every night at 8"): the nearest half.
-    else if (!at.length) {
-      const near = (x: number) => Math.min(...[...m.hours].map((y) => Math.min(Math.abs(x - y), 24 - Math.abs(x - y)))); // prettier-ignore
-      const [am, pm] = [near(h % 12), near((h % 12) + 12)];
-      if (Math.abs(am - pm) >= 4) out.add(am < pm ? h % 12 : (h % 12) + 12);
-    }
-  }
-  return out;
-}
-
 const two = (n: number) => String(n).padStart(2, '0');
-const clockWords = (min: number) => {
-  const h = Math.floor(min / 60);
-  return `at ${h % 12 || 12}:${two(min % 60)}${h < 12 ? 'am' : 'pm'}`;
-};
-
-/** Whether [when] is one this file wrote: the handler takes it before the request's own words. */
-export const isSettledWhen = (when: string): boolean => /(?:^| )at \d{1,2}:\d{2}(?:am|pm)$/.test(when); // prettier-ignore
-
-/** Whether the handler reads the reminder from its arguments, settled here, not the request. */
-export const settledHere = (args: Args): boolean => {
-  const when = typeof args.when === 'string' ? args.when.trim() : '';
-  return isSettledWhen(when) && (!!args.repeat || / \d{4} at /.test(when));
-};
 
 /** The hour a part of the day stands for when no clock is said, as the English reader has it. */
 const PART_HOUR: Record<Part, number> = { morning: 9, noon: 12, afternoon: 15, evening: 19, night: 20 }; // prettier-ignore
@@ -416,12 +386,6 @@ export function hoursInDigits(text: string): string {
 /** What is left open, for askBeforeCall. */
 export type Unsure = 'time' | 'repeat' | 'day' | 'until' | 'alarm_end' | 'alarm_day';
 
-/** [args] without the mark for what was open: the question is asked, the rest is kept. */
-export function settledArgs(args: Args): Args {
-  const { unsure: _unsure, once: _once, ...rest } = args;
-  return rest;
-}
-
 /** The clock in a when's words as this file writes it, or '' when they have none. */
 const clockIn = (when: string, now: Date): string => {
   const said = parseRepeat(when);
@@ -444,11 +408,7 @@ export function repeatAnswered(
   const str = (a: Args, k: string) => (typeof a[k] === 'string' ? (a[k] as string).trim() : '');
   const had = str(kept, 'when');
   const says = str(got, 'when');
-  if (field === 'clock') {
-    if (got.unsure === 'time') return null;
-    const clock = clockIn(says, now);
-    return clock ? { ...kept, when: `${had} ${clock}`.trim() } : null;
-  }
+  if (field === 'clock') return timeAnswered(kept, got, now);
   if (got.unsure) return null;
   // "Just once": the time that was given stands, with no repeat.
   if (got.once) {
@@ -596,6 +556,8 @@ export async function settledRepeat(
     return unsure('alarm_day');
 
   // --- The clock ---
+  // A one-off reminder's time in words is settled by its own readings (spoken-when.ts).
+  if (tool === 'reminder' && !rule && !/\p{Nd}/u.test(question)) return args;
   const bare = rule?.date ? start.replace(new RegExp(`(?<!\\d)0?${rule.date}(?!\\d)`), ' ') : start;
   const digits = digitClock(bare, english);
   if (digits.at.length > 1 && rule) return unsure('time');
@@ -648,10 +610,6 @@ export async function settledRepeat(
 
   // --- The half of the day ---
   const oneOff = !rule;
-  // A one-off whose day was read and whose hour was not: an hour's word ("六時半"), or a part of the
-  // day, that no when holds. Asked, not kept for the whole day.
-  if (oneOff && at === null && tool !== 'alarm' && !english && (parts?.part || namesHour(rest)))
-    return unsure('time', open(tool, args, rule));
   if (at !== null && !digits.half && (!oneOff || reread)) {
     const h = Math.floor(at / 60) % 12 || 12;
     const found = hoursByMarks(h, marks);

@@ -1,12 +1,11 @@
 /** What a repeat or a reminder came to on its card, the way the tools' handlers read it. */
 import { askBeforeCall } from '@/engine/clarify-logic';
 import { fillCall } from '@/engine/fill-call';
-import { settledHere } from '@/engine/repeat-parts-logic';
+import { remindersToSet } from '@/engine/reminder-set';
 import { readRoutine } from '@/engine/routine-read';
 import { fitCall } from '@/engine/tool-fit-logic';
 import { parseDays } from '@/integrations/alarm-logic';
-import { reminderRequest } from '@/integrations/reminders-logic';
-import { parseReminderRequest, readUntil } from '@/memory/followup-logic';
+import { readUntil } from '@/memory/followup-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
 
 import { frac, Replay } from './replay';
@@ -55,9 +54,8 @@ export async function cardOf(
     const on = w.type === 'weekly' ? (w.days.join() === '1,2,3,4,5' ? 'weekdays' : w.days.join() === '0,6' ? 'weekend' : w.days.map((x) => DAY[x]).join('+')) : w.type === 'monthly' ? `monthly:${w.day}` : w.type; // prettier-ignore
     return { got: w.type === 'once' ? `${ymd(new Date(w.at))} ${hm(new Date(w.at))}` : `${on} ${at}${end}`, args: a }; // prettier-ignore
   }
-  const own = parseReminderRequest(q, now);
-  const settled = settledHere(a);
-  const r = own?.dueAt && !str('until') && !settled ? own : parseReminderRequest(reminderRequest(str('what'), str('when'), str('repeat')), now); // prettier-ignore
+  // The app's own: what the card shows and the handler keeps.
+  const [r] = remindersToSet(tool, a, q, now);
   if (!r?.dueAt) return { got: 'no time', args: a };
   const at = new Date(r.dueAt);
   if (r.repeat) return { got: `${rule(r.repeat, at)}${end}`, args: a };

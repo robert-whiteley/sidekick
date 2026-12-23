@@ -243,8 +243,16 @@ function readWhen(
     const r = withTime(stated.day, others, ref, false);
     return r && { ...r, wholeMonth: false };
   }
+  const beside = day ? null : WEEKDAY_WEEK.exec(s);
   if (day) {
     // Today or tomorrow, said: the day.
+  } else if (beside) {
+    // "Wednesday week", "a week on Wednesday": a week after the next one. "Wednesday next week":
+    // the one in the week that starts on Monday.
+    const wd = WEEKDAYS.indexOf(beside[2] ?? beside[3] ?? beside[1] ?? beside[4]);
+    const next = (wd - ref.getDay() + 7) % 7 || 7;
+    const monday = (1 - ref.getDay() + 7) % 7 || 7;
+    day = atDay(ref, (beside[2] ?? beside[3]) ? next + 7 : monday + ((wd + 6) % 7));
   } else if (/\bnext week\b/.test(s))
     day = atDay(ref, (1 - ref.getDay() + 7) % 7 || 7); // Monday
   else if (/\b(this |at the )?weekend\b/.test(s))
@@ -319,6 +327,12 @@ function withTime(
   if (!day && !dayIsExplicitOffset && at <= ref.getTime()) at += DAY; // time only, already past
   return { at, allDay: false };
 }
+
+const WD = 'sunday|monday|tuesday|wednesday|thursday|friday|saturday';
+/** A weekday with the week it is in: 1 and 4 of next week, 2 and 3 a week after the next one. */
+const WEEKDAY_WEEK = new RegExp(
+  `\\b(?:(${WD}) (?:of )?next week|(${WD}) week|a week (?:on|from) (${WD})|next week,? (?:on )?(${WD}))\\b`,
+);
 
 /** Minutes beside an hour, both as numbers ("ten past six", "5 minutes to 9"). */
 const HOUR_SAID = '\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve';
@@ -719,6 +733,17 @@ export function formatDueShown(f: Pick<Followup, 'dueAt' | 'allDay'>, now: Date)
   return `${dayName} ${d.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}`;
 }
 
+/**
+ * A day and time in full, in the person's language ("Mittwoch, 23. Dezember 2026, 17:30"): the
+ * last look at a time that was read wrong is the card's, so nothing in it is short or relative.
+ */
+export function fullTime(at: number, allDay: boolean): string {
+  const d = new Date(at);
+  const day = d.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); // prettier-ignore
+  if (allDay) return day;
+  return `${day}, ${d.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}`;
+}
+
 const isOpen = (f: Followup) => f.status === 'approved';
 const onDay = (f: Followup, day: Date) =>
   f.dueAt != null && f.dueAt >= atDay(day, 0).getTime() && f.dueAt < atDay(day, 1).getTime();
@@ -781,6 +806,8 @@ export const TIME_WORDS = [
   /\bthis (morning|afternoon|evening|weekend)\b/g,
   // A weekday with its date in digits or an ordinal ("Friday the 14th", "Fri 14/05"), read as one.
   /\b(on )?((sun|mon|tues|wednes|thurs|fri|satur)day|sun|mon|tues?|wed|thur?s?|fri|sat),? ((the )?\d{1,2}(st|nd|rd|th)|\d{1,2}\/\d{1,2}(\/\d{4})?|\d{4}-\d{2}-\d{2})\b(?! (of )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))/g,
+  /\b(on )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday) (of |next )?week\b/g,
+  /\b(a week (on|from)|next week,? (on )?)(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/g,
   /\b(next|this|on) (week|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/g,
   /\b(on )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b/g,
   /\b(on )?\d{4}-\d{2}-\d{2}\b/g,
@@ -892,8 +919,8 @@ export const OFFERS_PER_DAY = 3;
  * The card that offers a follow-up the model found in what was said or typed: what, when, and
  * what the tap does. Code writes it from the row; the model chose what is worth offering.
  */
-export function offerText(f: Pick<Followup, 'kind' | 'title' | 'dueAt' | 'allDay'>, now: Date) {
-  const due = formatDue(f, now);
+export function offerText(f: Pick<Followup, 'kind' | 'title' | 'dueAt' | 'allDay'>) {
+  const due = f.dueAt == null ? '' : fullTime(f.dueAt, f.allDay);
   const what =
     f.kind === 'event'
       ? 'an event'

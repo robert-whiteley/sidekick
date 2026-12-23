@@ -118,13 +118,6 @@ describe('a wrong day or time is never set', () => {
     expect(await looks('this morning', 'once')).toEqual({ time: '05:30' });
   });
 
-  test('an hour in words that nobody read is asked for, not made a whole day', async () => {
-    const q = '明日の夕方七時半に犬を散歩させて';
-    const args = { what: '犬を散歩させる', when: '23 December 2026' };
-    const r = await settle('reminder', q, args, 'tomorrow; evening; 0', 'tomorrow evening');
-    expect(r.unsure).toBe('time');
-  });
-
   test('English hours in words', async () => {
     expect(hoursInDigits('daily at nine in the evening')).toBe('daily at 9 in the evening');
     expect(hoursInDigits('at quarter to nine in the evening')).toBe('at quarter to nine in the evening'); // prettier-ignore

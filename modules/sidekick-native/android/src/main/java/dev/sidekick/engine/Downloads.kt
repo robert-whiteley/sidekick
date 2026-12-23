@@ -24,12 +24,14 @@ class Downloads(private val context: Context) {
   private val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 
   fun start(url: String, destPath: String, title: String, wifiOnly: Boolean): Long {
+    // Noted for a job that is followed too: one begun before its title was kept (an older build,
+    // or cleared app data) was listed as news in "What did I miss" when it finished.
+    noteOwnTitle(title)
     // The app may have been closed mid-download: keep following that job instead of restarting.
     existing(destPath)?.let { return it }
     val dest = File(destPath)
     dest.parentFile?.let { openToDownloader(it) }
     File("$destPath.part").delete()
-    noteOwnTitle(title)
     val req =
       DownloadManager.Request(Uri.parse(url))
         .setTitle(title)

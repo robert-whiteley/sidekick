@@ -178,7 +178,7 @@ describe('every tool call passes the approval gate', () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
     jest.mocked(gateTool).mockResolvedValueOnce({ ok: false, text: 'Okay, I didn’t do that.' });
     const out = await runTool('alarm', { time: '07:00' }, 'wake me', {});
-    expect(gateTool).toHaveBeenLastCalledWith('alarm', { time: '07:00' }, {}, undefined);
+    expect(gateTool).toHaveBeenLastCalledWith('alarm', { time: '07:00' }, {}, undefined, []);
     expect(out).toEqual({ kind: 'reply', text: 'Okay, I didn’t do that.' });
     expect(planIntent).not.toHaveBeenCalled();
     await runTool('alarm', { time: '07:00' }, 'wake me', { routine: true });
@@ -187,6 +187,7 @@ describe('every tool call passes the approval gate', () => {
       { time: '07:00' },
       { routine: true },
       undefined,
+      [],
     );
   });
 });

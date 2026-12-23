@@ -108,16 +108,11 @@ import { parkedAnswerData } from './parked-data';
 import { parkedUnknownRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
-import { parseRepeat } from '@/memory/repeat-logic';
-import { settledHere, REPEAT_PARTS_SYSTEM, settledArgs } from './repeat-parts-logic';
+import { REPEAT_PARTS_SYSTEM } from './repeat-parts-logic';
 import { REPEAT_END_SYSTEM } from './repeat-end-logic';
-import {
-  namesSeveralDays,
-  parseReminderRequest,
-  parseWhen,
-  readUntil,
-  splitWhen,
-} from '@/memory/followup-logic';
+import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
+import { type ReminderSet, remindersToSet, textToRead } from './reminder-set';
+import { parseReminderRequest, parseWhen, readUntil } from '@/memory/followup-logic';
 import { phoneSettingByCode, settingEnd, settingEndRead } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
 import type { WebSource } from '@/web/lookup-logic';
@@ -159,12 +154,7 @@ import { SANDBOX_MISSING, sandboxReply } from './sandbox-logic';
 import { numbersFromRequest } from './answer-check';
 import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
 import { translateCallArgs, translateRefusal } from '@/integrations/translate';
-import {
-  thingsToAdd,
-  namedList,
-  reminderRequest,
-  withListMark,
-} from '@/integrations/reminders-logic';
+import { thingsToAdd, namedList, withListMark } from '@/integrations/reminders-logic';
 import type { FindRequest } from './phone-search';
 import { lookArgs, type LookArgs } from '@/memory/recall-logic';
 import type { Measure } from '@/memory/ambient-logic';
@@ -204,7 +194,7 @@ export type RouteOutcome =
   | { kind: 'plan'; plan: PlannedAction }
   /** Run this canonical request through the rules (reminders, routines, location, weather). */
   /** [until]: a repeat's end the argument step gave (a reminder "until June"), ms. */
-  | { kind: 'rules'; text: string; until?: number }
+  | { kind: 'rules'; text: string; until?: number; set?: ReminderSet }
   /** The normal answer path (memory search, recaps), with any time span already remembered. */
   /**
    * Answer normally; clipboard: with the copied text added (extras.ts); recording: the saved
@@ -324,6 +314,7 @@ const defaultAsk = async (
         system === REPEAT_PARTS_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
+        system === SPOKEN_TIME_SYSTEM ||
         system === RECEIVED_SYSTEM,
     })
   ).text;
@@ -620,16 +611,33 @@ export async function runTool(
     if (told.length)
       return { kind: 'answer', data: `What I was told to remember:\n${told.join('\n')}\n` };
   }
+  // An alarm's clock time and a reminder's day and time, worked out once: the card and the handler
+  // below both have these.
+  if (name === 'alarm') a = withAlarmHalf(a, now);
+  const sets = remindersToSet(name, a, question, now, !!ctx.routine);
+  const asked = Date.now();
   // The one approval gate: every tool call passes it before its handler runs (approvals.ts).
   const gate =
     home && !STAND_IN.test(home)
       ? ({ ok: true, request: null } as const)
-      : await gateTool(name, a, ctx, toolByName(name)?.risk);
+      : await gateTool(name, a, ctx, toolByName(name)?.risk, sets);
   if (!gate.ok) return { kind: 'reply', text: gate.text };
   // Tapped before the request was read: a declined one does not go out (assistant.ts).
   if (ctx.cleared && !(await ctx.cleared())) return null;
   noteToolStarting(name, a, toolByName(name)?.risk);
-  const outcome = groundedOutcome(name, a, await toolOutcome(name, a, question, ctx, now));
+  const outcome = groundedOutcome(
+    name,
+    a,
+    await toolOutcome(
+      name,
+      a,
+      question,
+      ctx,
+      now,
+      sets,
+      (at) => at <= now.getTime() + Date.now() - asked,
+    ),
+  );
   noteToolResult(name, a, outcome, ctx, now.getTime());
   return outcome;
 }
@@ -675,12 +683,19 @@ function live(r: import('./live-info').LiveResult, question: string): RouteOutco
   return { kind: 'reply', text: how ? `${r.text} ${how}` : r.text };
 }
 
+/** The time on a reminder's card went by before the tap. */
+const TIME_PASSED = 'That time has passed. When should I remind you?';
+
 async function toolOutcome(
   name: string,
   a: Record<string, unknown>,
   question: string,
   ctx: RouteContext,
   now: Date,
+  /** What a reminder call sets, as its card showed it. */
+  sets: ReminderSet[] = [],
+  /** Whether a time has gone by since the request, while its card waited. */
+  late: (at: number) => boolean = () => false,
 ): Promise<RouteOutcome | null> {
   const intent = (i: Intent) =>
     planIntent(i, now).then((p): RouteOutcome | null => (p ? { kind: 'plan', plan: p } : null));
@@ -1121,43 +1136,28 @@ async function toolOutcome(
         !parseReminderRequest(question, now)?.dueAt
       )
         return toolOutcome('todo_list', { do: 'show' }, question, ctx, now);
-      // "Remind me in 2 minutes to stretch" came with the time inside the thing and no when, so
-      // it was an undated to-do (h2h D04): the request's own words say when.
-      // More than one day named: the request's own words don't say which is the reminder's (the
-      // first one won, blind round 14 Dec, f-024), so the arguments the card showed stand.
-      const several = !ctx.routine && namesSeveralDays(question, now);
       // An end for the repeat ("until June"): read by the time reader; words it cannot read are
       // asked about, never left off a reminder that was asked to stop.
       const untilWords = str(a.until).trim();
       const until = untilWords ? readUntil(untilWords, now) : null;
       if (untilWords && until == null)
         return { kind: 'reply', text: ASK_REMINDER_STOP, asks: { tool: 'reminder', args: a } };
-      // With an end, the request's own words hold it as well as the start, and the reminder
-      // reader would take the end for the first time: the arguments, which keep them apart, are
-      // used (the fill pass already read the start from the request without the end).
-      const withEnd = (text: string): RouteOutcome =>
-        until != null ? { kind: 'rules', text: text.trim(), until } : rules(text);
-      // A repeat settled part by part is read from its arguments (repeat-parts-logic.ts).
-      const settled = settledHere(a);
-      if (!ctx.routine && own?.dueAt && !several && until == null && !settled) {
-        // The request's own subject is a pronoun the model resolved from the chat ("remind me
-        // about that tomorrow"): the resolved subject is kept, never the pronoun.
-        if (STAND_IN.test(own.title.trim()))
-          return rules(reminderRequest(str(a.what), str(a.when) || own.whenText, str(a.repeat)));
-        return rules(question);
-      }
+      const text = textToRead(a, question, now, !!ctx.routine, until);
+      // What the card showed is what is kept (reminder-set.ts).
+      const set = sets[0];
+      if (!set) return rules(text);
+      // The card waited for the tap until its time had gone: asked, never set in the past.
+      if (set.dueAt != null && !set.repeat && set.dueAt > now.getTime() && late(set.dueAt))
+        return { kind: 'reply', text: TIME_PASSED, asks: { tool: 'reminder', args: a } };
       // iPhone with Apple Reminders chosen: added there; else Sidekick's own list, as before.
-      // The time is the when's alone: other day words in the thing ("before the March renewal")
-      // were read first by the reminder reader, which then takes them all out of the title anyway.
-      const what =
-        parseWhen(str(a.when), now) && !parseRepeat(str(a.what))
-          ? splitWhen(str(a.what)).rest || str(a.what)
-          : str(a.what);
-      const apple = await lazy
-        .reminders()
-        .addToAppleReminders(str(a.what), str(a.when), now, str(a.repeat), until);
+      const apple =
+        text === question.trim()
+          ? null
+          : await lazy
+              .reminders()
+              .addToAppleReminders(str(a.what), str(a.when), now, str(a.repeat), until, set);
       if (apple) return { kind: 'plan', plan: apple };
-      return withEnd(reminderRequest(what, str(a.when), str(a.repeat)));
+      return { kind: 'rules', text, set, ...(until != null ? { until } : {}) };
     }
     case 'todo_list':
       if (ctx.routine) return null;
@@ -1177,10 +1177,12 @@ async function toolOutcome(
         if (things.length > 1)
           return {
             kind: 'plan',
-            plan: await lazy.reminders().addItems(things, list, str(a.when), now, ctx.offRecord),
+            plan: await lazy
+              .reminders()
+              .addItems(things, list, str(a.when), now, ctx.offRecord, sets),
           };
         const what = list ? withListMark(things[0] ?? thing, list) : (things[0] ?? thing);
-        return toolOutcome('reminder', { what, when: str(a.when) }, question, ctx, now);
+        return toolOutcome('reminder', { what, when: str(a.when) }, question, ctx, now, sets, late);
       }
       return {
         kind: 'plan',
