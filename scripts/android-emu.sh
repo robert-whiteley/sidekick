@@ -477,20 +477,33 @@ flow_media_edit() {
   return $fail
 }
 
-# blank_chat: two photos in one message, then a second question: its answer must be on the screen. A
-# row of photos that grew with the chat pushed everything after it out of reach (src/ui/SideScroll.tsx).
+# blank_chat: two photos in one message, then two more questions: every later message must be on the
+# screen, and the arrow must bring it back after scrolling away. A row of photos that grew with the chat
+# pushed everything after it out of reach (src/ui/SideScroll.tsx). What the answers say is not judged
+# here: with the photos still attached a question about something else is answered from them.
 flow_blank_chat() {
-  local fail=0
+  local fail=0 i
   share sk-test-skyline.jpg image/jpeg
   wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || { shot blank_no_first; return 1; }
   share sk-test-house.jpg image/jpeg
   sleep 6
   ask 'What is in these two pictures?' 900 || fail=1
+  keyboard_down; sleep 3
+  shot blank_chat_answer
+  has '^Photo 1|Photo 2 is|house|building|city' || { note 'blank_chat: the answer about the photos is not on the screen'; fail=1; }
+  # The photos put away: the next question is an ordinary one.
+  tap '^Stop asking about this$' || true
   ask 'What is the capital of Spain?' 900 || fail=1
   keyboard_down; sleep 3
-  shot blank_chat
-  has 'Photo 2 of 2|2 photos' || note 'blank_chat: the photos are out of sight or were not sent as one message'
+  shot blank_chat_later
   has 'Madrid' || { note 'blank_chat: the answer after the photos is not on the screen'; fail=1; }
+  # Away from the end, then back with the arrow.
+  for i in 1 2 3 4; do A shell input swipe 540 900 540 1500 300; sleep 1; done
+  if has 'Madrid'; then note 'blank_chat: could not scroll away from the last answer'; fail=1; fi
+  tap '^Scroll to the latest message$' || fail=1
+  sleep 3
+  shot blank_chat_arrow
+  has 'Madrid' || { note 'blank_chat: the arrow does not bring the last answer back'; fail=1; }
   return $fail
 }
 
