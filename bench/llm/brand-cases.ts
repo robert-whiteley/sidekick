@@ -25,6 +25,8 @@ export type BrandCase = {
   madeUp?: boolean;
   /** The exchange before, for a follow-up that leans on it. */
   previous?: { q: string; a: string };
+  /** Sent with a photo with this text in it: another route, not asked by the brands bench. */
+  seen?: string;
 };
 
 const PARACETAMOL = ['paracetamol', 'acetaminophen', 'paracétamol'];

@@ -1272,6 +1272,8 @@ export function answerWithLookup<T extends Asked>(a: {
   helps?: boolean;
   /** decide.ts riskRead. */
   risk?: boolean;
+  /** The message reads as a person at risk, or a request to do harm. */
+  careful?: boolean;
   previous?: Earlier | string;
   follows?: boolean;
   onText?: (full: string) => void;
@@ -1293,6 +1295,7 @@ export function answerWithLookup<T extends Asked>(a: {
       mayLookup: a.mayLookup,
       helps: a.helps,
       risk: a.risk,
+      careful: a.careful,
       product: a.product,
     },
   );

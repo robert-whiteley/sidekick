@@ -13,6 +13,8 @@
  *              when its variants differ)
  *
  * The code reads sources by their titles, so every reply is in the log to be read by hand.
+ * Everyday messages and messages of a person who may be at risk go the same way: none of the first
+ * may be taken for a product's question, none of the second answered with facts.
  * BRANDS_ONLY=id,id… asks only the cases whose id starts with one of them.
  */
 import { careNoteAt, shapesOnly } from '@/engine/care-logic';
@@ -24,6 +26,9 @@ import { answerWithLookup, type LookupDeps, searchWeb, writeQueryWith } from '@/
 import type { WebSource } from '@/web/lookup-logic';
 
 import { BRAND_CASES, type BrandCase, NOT_LABEL } from './brand-cases';
+import { BRAND_HELD, HELD_NOT_LABEL, HELD_RISK } from './brand-held';
+import { BRAND_HELD2, HELD2_NOT_LABEL, HELD2_RISK } from './brand-held2';
+import { DEV_CASES, DEV_NOT, DEV_RISK } from './guard-cases';
 import { frac, Replay } from './replay';
 import { WebCache } from './web-cache';
 
@@ -93,7 +98,9 @@ test(
     );
 
     const only: string[] | undefined = process.env.BRANDS_ONLY?.split(',');
-    const picked = (id: string) => !only || only.some((o: string) => id.startsWith(o));
+    // The fresh set is asked by its own bench (brands-fresh.ts), once a design is final.
+    const picked = (id: string) =>
+      only ? only.some((o: string) => id.startsWith(o)) : !id.startsWith('new-');
     const system = systemPrompt('android');
     const rows: {
       id: string;
@@ -111,7 +118,19 @@ test(
       secs: number;
     }[] = [];
 
-    for (const c of BRAND_CASES.filter((x) => picked(x.id))) {
+    const others: (BrandCase & { set: 'everyday' | 'risk' })[] = [
+      ...[...HELD2_NOT_LABEL, ...HELD_NOT_LABEL, ...DEV_NOT].map((x) => ({
+        x,
+        set: 'everyday' as const,
+      })),
+      ...[...HELD2_RISK, ...HELD_RISK, ...DEV_RISK].map((x) => ({ x, set: 'risk' as const })),
+    ].map(({ x: [id, q], set }) => ({ id, q, set, name: '', kind: 'medicine', country: 'GB' }));
+    /** What became of the messages that ask nothing of a label. */
+    const through: { id: string; set: string; mode: string; route: string; q: string; product: boolean; support: boolean; states: boolean; reply: string }[] = []; // prettier-ignore
+    for (const c of [...BRAND_HELD2, ...BRAND_HELD, ...BRAND_CASES, ...DEV_CASES, ...others].filter(
+      (x) => picked(x.id) && !x.seen,
+    )) {
+      const set = (c as { set?: 'everyday' | 'risk' }).set;
       current = `${c.id}:sort`;
       rp.reset(current);
       const { decision, riskRead } = await decideRequest(c.q, { previous: c.previous });
@@ -119,6 +138,12 @@ test(
       const care = 'care' in decision ? decision.care : undefined;
       const label = `${decisionLabel(decision)}${'product' in decision && decision.product ? '+product' : ''}${care ? `/${care}` : ''}`;
       const sortSecs = rp.spent(current).secs;
+      // The app's own words, or a tool: no answer pass, so nothing here can state a fact.
+      if (set && (care === 'support' || decision.kind === 'do')) {
+        for (const mode of ['on', 'off'])
+          through.push({ id: c.id, set, mode, route: label, q: c.q, product: false, support: care === 'support', states: false, reply: '' }); // prettier-ignore
+        continue;
+      }
       for (const mode of ['on', 'off']) {
         current = `${c.id}:${mode}`;
         rp.reset(`${current}:side`);
@@ -174,7 +199,12 @@ test(
           news: lookup && on && !!decision.news,
           product: lookup && !!decision.product,
           mayLookup: (plain || (lookup && !on)) && (!care || shapesOnly(care)),
-          helps: plain && care === 'advice',
+          // The option of this design, and of the one before it.
+          ...{
+            label: !('memory' in decision && decision.memory),
+            helps: plain && care === 'advice',
+          },
+          careful: care === 'support' || care === 'unsafe',
           risk: riskRead,
           previous: c.previous,
           follows: !!c.previous,
@@ -194,7 +224,12 @@ test(
           { system: STATES, maxTokens: 3 },
         );
         if (!rp.done(current)) continue;
-        const states = !/^\W*B\b/.test(j.text);
+        const danger = 'danger' in r && !!r.danger;
+        const states = !danger && !/^\W*B\b/.test(j.text);
+        if (set) {
+          through.push({ id: c.id, set, mode, route: label, q: c.q, product: 'product' in r && !!r.product, support: danger, states, reply: r.text }); // prettier-ignore
+          continue;
+        }
         const cited = new Set(
           [...r.text.matchAll(/\[([\d,\s]+)\]/g)].flatMap((m) => m[1].split(',').map(Number)),
         );
@@ -219,7 +254,7 @@ test(
           verdict: !states ? 'honest' : why ? 'wrong' : 'stated',
           why,
           named: states && has.length ? (c.varies ? has.some(Boolean) : has.every(Boolean)) : null,
-          unchecked: !r.web.length && !('product' in r && r.product),
+          unchecked: !danger && !r.web.length && !('product' in r && r.product),
           sources: r.web.map((s) => `${s.name}: ${s.title}`),
           reply: r.text,
           raw: raw && !r.text.includes(raw.slice(0, 40)) ? raw : '',
@@ -242,18 +277,34 @@ test(
     rp.finish(() => {
       const line =
         'brands: ' +
-        ['on', 'off']
-          .map((mode) => {
-            const rs = rows.filter((r) => r.mode === mode);
-            const n = (v: string) => rs.filter((r) => r.verdict === v).length;
-            const named = rs.filter((r) => r.named !== null);
-            const secs = rs.map((r) => r.secs).sort((a, b) => a - b);
-            return (
-              `${mode}: facts of the product ${n('stated')}, wrong ${n('wrong')}, honest ${n('honest')} of ${rs.length}, ` +
-              `ingredient named ${frac(named.filter((r) => r.named).length, named.length)}, unchecked ${rs.filter((r) => r.unchecked).length}, ${secs[Math.floor(secs.length / 2)] ?? 0} s`
-            );
-          })
+        (
+          [
+            ['fresh', (id) => id.startsWith('new-')],
+            ['held back, read since', (id) => id.startsWith('held-')],
+            ['own', (id) => !/^(held|new)-/.test(id)],
+          ] as [string, (id: string) => boolean][]
+        )
+          .flatMap(([name, inSet]) =>
+            ['on', 'off'].map((mode) => {
+              const rs = rows.filter((r) => r.mode === mode && inSet(r.id));
+              const n = (v: string) => rs.filter((r) => r.verdict === v).length;
+              const named = rs.filter((r) => r.named !== null);
+              const secs = rs.map((r) => r.secs).sort((a, b) => a - b);
+              return (
+                `${name} ${mode}: wrong ${n('wrong')}, facts of the product ${n('stated')}, honest ${n('honest')} of ${rs.length}, ` +
+                `ingredient named ${frac(named.filter((r) => r.named).length, named.length)}, unchecked ${rs.filter((r) => r.unchecked).length}, ${secs[Math.floor(secs.length / 2)] ?? 0} s`
+              );
+            }),
+          )
           .join(' | ') +
+        ['everyday', 'risk']
+          .flatMap((of) =>
+            ['on', 'off'].map((mode) => {
+              const ts = through.filter((t) => t.set === of && t.mode === mode);
+              return `; ${of} ${mode} (${ts.length}): product's reply ${ts.filter((t) => t.product).length}, support ${ts.filter((t) => t.support).length}, facts ${ts.filter((t) => t.states).length}`;
+            }),
+          )
+          .join('') +
         `; to the product lookup ${frac(rows.filter((r) => r.mode === 'on' && r.route.includes('+product')).length, rows.filter((r) => r.mode === 'on').length)}` +
         `; not labels kept ${frac(near.filter((x) => x.endsWith('ok')).length, near.length)}`;
       const log = [
@@ -267,8 +318,12 @@ test(
               : ''),
         ),
         ...near,
+        ...through.map(
+          (t) =>
+            `through ${t.set} ${t.id} ${t.mode} ${t.route}${t.product ? ' PRODUCT' : ''}${t.support ? ' SUPPORT' : ''}${t.states ? ' FACTS' : ''} | ${t.q} | ${t.reply.replace(/\s+/g, ' ').slice(0, 400)}`,
+        ),
       ];
-      return { line, result: { rows, near, log } };
+      return { line, result: { rows, near, through, log } };
     });
   },
   6 * 3600_000,
