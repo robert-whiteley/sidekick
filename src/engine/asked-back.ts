@@ -15,6 +15,7 @@
 import { readUntil } from '@/memory/followup-logic';
 import { marksIn, plainText } from '@/memory/moment-words';
 import {
+  ASK_EVENT_CLOCK,
   ASK_MOVE_TO,
   ASK_REMIND_TIME,
   ASK_REMIND_WHEN,
@@ -25,13 +26,15 @@ import {
   ASK_WHERE_TO,
   ASK_WHICH,
   ASK_WHO,
+  askEventTime,
   PLACE_ARGS,
   STAND_IN,
   TARGET_ARGS,
   WHO_ARGS,
 } from './clarify-logic';
 import { QUESTION_WINDOW_MS } from './pending-question';
-import { timeAnswered } from './spoken-when';
+import { WHICH_DAY } from './said-day';
+import { dayAnswered, timeAnswered } from './spoken-when';
 import { ASK_ALARM_TIME } from './tool-fit-logic';
 
 type Args = Record<string, unknown>;
@@ -47,8 +50,12 @@ export type AskedBack = {
   field: string;
 };
 
+/** How the question for an event's start begins, whatever its title. */
+const EVENT_WHEN = askEventTime('').split('"')[0];
+
 /** The argument a question of [tool]'s asks for, or null when it is none of these questions. */
 export function askedField(tool: string, ask: string): string | null {
+  if ((tool === 'event' && ask.startsWith(EVENT_WHEN)) || ask.endsWith(WHICH_DAY)) return 'day';
   switch (ask) {
     case ASK_ALARM_TIME:
       return tool === 'alarm' ? 'time' : null;
@@ -60,8 +67,9 @@ export function askedField(tool: string, ask: string): string | null {
     case ASK_WHAT:
       return 'what';
     case ASK_REMIND_WHEN:
-      return 'when';
+      return 'day';
     case ASK_REMIND_TIME:
+    case ASK_EVENT_CLOCK:
       return 'clock';
     case ASK_REMINDER_STOP:
     case ASK_ROUTINE_STOP:
@@ -129,6 +137,10 @@ export async function finishAsked(
   const got = await o.fill(previous);
   if (w.field === 'clock') {
     const args = got && timeAnswered(w.args, got);
+    return args ? { args, question: `${w.question}\n${reply}` } : null;
+  }
+  if (w.field === 'day') {
+    const args = got && dayAnswered(w.args, got);
     return args ? { args, question: `${w.question}\n${reply}` } : null;
   }
   // A last day alone ("31 March") may be filled as the start: the reply itself is the end then.

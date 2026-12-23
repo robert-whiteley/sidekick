@@ -405,6 +405,12 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   countryCode(): string | null;
   /** Android: the country of the mobile network the phone is on (no permission, no location), or null. */
   networkCountry?(): string | null;
+  /** The words for tomorrow, the parts of the day and the units of time, as JSON. */
+  localeWords?(locale: string): string | null;
+  /** Every unit of measure's word in a language, as a JSON list. */
+  measureWords?(locale: string): string | null;
+  /** The currencies' ISO codes, as a JSON list. */
+  currencyCodes?(): string | null;
   /** Android: the country of the SIM card, or null. */
   simCountry?(): string | null;
   /** Android: the connection in use is unmetered (not mobile data, not a metered hotspot). */

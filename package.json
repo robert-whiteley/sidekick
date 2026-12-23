@@ -87,6 +87,9 @@
   "private": true,
   "jest": {
     "preset": "jest-expo",
+    "setupFiles": [
+      "<rootDir>/jest/phone-engine.js"
+    ],
     "testTimeout": 30000,
     "testPathIgnorePatterns": [
       "/node_modules/",

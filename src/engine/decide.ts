@@ -152,6 +152,7 @@ import {
 } from './care-logic';
 import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import { SAID_DAY_SYSTEM } from './said-day';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { TOOL_RISK } from './approval-logic';
 
@@ -203,6 +204,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   CLOCK_CHECK_SYSTEM,
   // A reminder's, the same way.
   SPOKEN_TIME_SYSTEM,
+  SAID_DAY_SYSTEM,
   // The things of a list add, on the way to its card (tools.ts).
   THINGS_SYSTEM,
   // A request in several parts (multi.ts).

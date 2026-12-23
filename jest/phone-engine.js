@@ -1,4 +1,4 @@
-/* global jest, __dirname */
+/* global jest */
 /**
  * The tests and benches run on Node, whose Intl has more than Hermes, the engine on the phone: what
  * only Node has was read well in every test and by nobody on a phone (emulator, 23 Dec 2026: a
@@ -47,9 +47,7 @@ if (!globalThis.__realIntl) {
       .join('');
 }
 
-const mock = (f, make) =>
-  require('fs').existsSync(require('path').join(__dirname, `${f}.ts`)) && jest.mock(f, make);
-mock('../src/memory/phone-words', () => {
+jest.mock('../src/memory/phone-words', () => {
   const real = globalThis.__realIntl;
   const none = () => !!globalThis.NO_PHONE_WORDS || !!process.env.NO_PHONE_WORDS;
   return {

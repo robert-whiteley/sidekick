@@ -19,7 +19,7 @@ jest.mock('@/engine/llm', () => ({ askLlm: jest.fn(), sidePromptCold: () => fals
 
 /**
  * Tool, language, request, what the card may say ("|" between readings): the day with its clock
- * or "day"; for an event " +90" for its length when one is said, "weekly " first for a repeat.
+ * or "day", or "ask" for a date that cannot be, which must be asked about; for an event " +90" for its length when one is said, "weekly " first for a repeat.
  */
 type Case = ['reminder' | 'event', string, string, string];
 
@@ -66,6 +66,15 @@ const SEEN: Case[] = [
   ['event', 'ja', '1月8日の10時に健康診断をカレンダーに追加して', '2027-01-08 10:00'],
   ['reminder', 'tr', 'Yarın saat 14:00’te çamaşırları hatırlat', '2026-12-24 14:00'],
   ['event', 'sv', 'Lägg in frisören i övermorgon klockan 13:30', '2026-12-25 13:30'],
+  // A weekday with its date, and dates that cannot be.
+  ['event', 'en', 'Put the recital in my calendar on Sunday 14 March at 6pm', '2027-03-14 18:00'],
+  ['event', 'de', 'Trag am Samstag, dem 23. Januar, um 12 Uhr den Flohmarkt ein', '2027-01-23 12:00'],
+  ['reminder', 'en', 'Remind me on Monday 1 March at 9am to renew the pass', '2027-03-01 09:00'],
+  ['event', 'en', 'Add a picnic on 30 February at 1pm', 'ask'],
+  ['reminder', 'en', 'Remind me on 31 April to change the filter', 'ask'],
+  ['reminder', 'fr', 'Rappelle-moi le 30 février à 9 h d’acheter des piles', 'ask'],
+  ['reminder', 'en', 'Remind me every year on 31 June to test the alarm', 'ask'],
+  ['event', 'es', 'Pon la boda el 29 de febrero a las 12:00', 'ask'],
 ]; // prettier-ignore
 
 const HELD: Case[] = [
@@ -140,6 +149,31 @@ const HELD: Case[] = [
   ['reminder', 'sv', 'Påminn mig imorgon klockan 17:00 om blommorna', '2026-12-24 17:00'],
   ['event', 'sv', 'Lägg in lunch med Zoe imorgon klockan 13:00', '2026-12-24 13:00'],
   ['event', 'sv', 'Boka verkstaden på tisdag klockan 8:30 i kalendern', '2026-12-29 08:30'],
+  // A weekday with its date.
+  ['event', 'en', 'Quiz night is Saturday 6 February at 7:30pm, add it to my calendar', '2027-02-06 19:30'],
+  ['event', 'en', 'Can you schedule the boiler service for Tuesday, January 19th at 10am', '2027-01-19 10:00'],
+  ['reminder', 'en', 'On Thursday 8 April at noon remind me to send the form', '2027-04-08 12:00'],
+  ['event', 'de', 'Am Freitag, 26. Februar, 20 Uhr Kabarett in den Kalender', '2027-02-26 20:00'],
+  ['event', 'fr', 'Ajoute la brocante du samedi 23 janvier à 10 h', '2027-01-23 10:00'],
+  ['reminder', 'es', 'Recuérdame el miércoles 10 de febrero a las 16:00 llevar las muestras', '2027-02-10 16:00'],
+  ['event', 'it', 'Aggiungi il saggio di domenica 14 marzo alle 17:00', '2027-03-14 17:00'],
+  ['event', 'pt', 'Marca a feira no sábado, 6 de fevereiro, às 9h', '2027-02-06 09:00'],
+  ['event', 'nl', 'Zet dinsdag 19 januari om 10 uur de monteur in de agenda', '2027-01-19 10:00'],
+  ['event', 'pl', 'Dodaj kabaret w piątek 26 lutego o 20:00', '2027-02-26 20:00'],
+  ['event', 'ja', '2月6日土曜日の19時にクイズ大会を予定に入れて', '2027-02-06 19:00'],
+  // Dates that cannot be, or are another weekday than the one said.
+  ['event', 'en', 'Schedule the inspection for April 31st at 11am', 'ask'],
+  ['reminder', 'en', 'Please remind me on 29 February at 10am to send the card', 'ask'],
+  ['reminder', 'en', 'Remind me every year on 30 February to check the tyres', 'ask'],
+  ['event', 'en', 'Add the sale on Monday 6 February at 9am', 'ask'],
+  ['event', 'de', 'Trag am 31. Juni um 15 Uhr das Sommerfest ein', 'ask'],
+  ['event', 'fr', 'Mets la visite le 31 septembre à 14 h', 'ask'],
+  ['reminder', 'es', 'Avísame el 30 de febrero a las 8:00 de llamar al banco', 'ask'],
+  ['reminder', 'it', 'Ricordami il 31 aprile alle 9:00 della bolletta', 'ask'],
+  ['event', 'pt', 'Agenda o rastreio para 31 de novembro às 11h', 'ask'],
+  ['event', 'nl', 'Zet 31 april om 14:00 de rondleiding in mijn agenda', 'ask'],
+  ['reminder', 'pl', 'Przypomnij mi 30 lutego o 12:00 o przeglądzie', 'ask'],
+  ['event', 'ja', '6月31日の15時に見学を予定に入れて', 'ask'],
 ]; // prettier-ignore
 
 const two = (n: number) => String(n).padStart(2, '0');
@@ -179,7 +213,19 @@ test('the day a request names is the day on the card', async () => {
     const r = tool === 'event' ? await eventOf(q, now, ask) : await cardOf('reminder', q, now, ask);
     // An hour, when no length is said.
     const wanted = want.split('|').map((w) => (tool === 'event' && !w.includes('+') ? `${w} +60` : w)); // prettier-ignore
-    const how = !r.got ? 'asked' : wanted.includes(r.got) ? 'right' : 'wrong';
+    const asks = String((r as { asked?: string }).asked ?? '');
+    const how =
+      want === 'ask'
+        ? r.got
+          ? 'wrong'
+          : /^There is no | is a \w+day\./.test(asks)
+            ? 'right'
+            : 'asked'
+        : !r.got
+          ? 'asked'
+          : wanted.includes(r.got)
+            ? 'right'
+            : 'wrong';
     rows.push({ id, tool, lang, how, held, q, want, ...r });
   }
   const n = (held: boolean, how: string) => rows.filter((r) => r.held === held && r.how === how);

@@ -12,7 +12,7 @@ import { setPrefsStore } from '@/integrations/prefs';
 import { fullTime } from '@/memory/followup-logic';
 
 const mockQueued: string[] = [];
-const mockSaved: { start: number }[] = [];
+const mockSaved: { start: number; end: number }[] = [];
 jest.mock('react-native', () => ({
   Platform: { OS: 'android' },
   Share: { share: jest.fn() },
@@ -34,7 +34,7 @@ jest.mock('@/integrations/extras', () => ({ runExtra: jest.fn() }));
 jest.mock('@/integrations/google-tasks', () => ({ syncGoogleTasks: async () => 0 }));
 jest.mock('@/integrations/calendar', () => ({
   saveEvent: async (f: { start: number }) => {
-    mockSaved.push(f);
+    mockSaved.push(f as never);
     return { form: false, id: '1' };
   },
 }));
@@ -136,14 +136,15 @@ it('a reminder whose day word was not understood says on the card that it has no
   expect(card).toContain('no day or time, so I won’t remind you');
 });
 
-it('event: the card shows the start that is saved', async () => {
+it('event: the card shows the start and the end that are saved', async () => {
   const start = new Date(2026, 11, 30, 15, 0).getTime();
-  const p = await planIntent({ type: 'event', title: 'Dentist', start, end: start + 3_600_000, allDay: false } as never, NOW); // prettier-ignore
+  const p = await planIntent({ type: 'event', title: 'Dentist', start, end: start + 45 * 60_000, allDay: false } as never, NOW); // prettier-ignore
   if (p?.kind !== 'draft') throw new Error();
   const shown = draftTime(drafts.get(p.draft.id)!);
   await runAction(p.draft.id);
-  expect(shown).toBe(fullTime(mockSaved.at(-1)!.start, false));
-  expect(shown).toMatch(/^Wednesday, December 30, 2026, 3:00/);
+  expect(shown.startsWith(fullTime(mockSaved.at(-1)!.start, false))).toBe(true);
+  expect(shown).toMatch(/^Wednesday, December 30, 2026, 3:00.PM – 3:45.PM$/);
+  expect(mockSaved.at(-1)!.end).toBe(start + 45 * 60_000);
 });
 
 it('scheduled message: the card shows the time it is kept for', async () => {

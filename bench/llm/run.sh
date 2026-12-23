@@ -39,7 +39,7 @@ fi
 # A chat's question takes several passes in turn (reply, sorter, answer): one round each.
 # The deep bench's report takes some twenty passes in turn (ROUNDS=60).
 for round in $(seq 1 "${ROUNDS:-24}"); do
-  BENCH_DIR="$OUT" npx jest --ci --silent --setupFiles "<rootDir>/jest/phone-engine.js" --testMatch "<rootDir>/bench/llm/$BENCH.ts" >"$OUT/jest-$round.log" 2>&1 ||
+  BENCH_DIR="$OUT" npx jest --ci --silent --testMatch "<rootDir>/bench/llm/$BENCH.ts" >"$OUT/jest-$round.log" 2>&1 ||
     { cat "$OUT/jest-$round.log"; exit 1; }
   n=$("$PY" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["items"]))' "$OUT/pending.json")
   [ "$n" = 0 ] && break
