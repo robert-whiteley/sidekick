@@ -61,7 +61,7 @@ jobs:
           python3 - >> "$GITHUB_OUTPUT" <<'EOF'
           import json, os, re, sys
           parts = {'decide': 2, 'decide-cold': 2, 'context': 4, 'webno': 1, 'fill': 2, 'sheet': 1, 'multi': 1, 'agent': 1, 'subagents': 1, 'honest': 1, 'honest-designs': 1,
-                   'multi-sorter': 1, 'multi-steps': 1, 'multi-shared': 1, 'multi-designs': 1, 'gate': 1, 'submodel': 1, 'facts': 1, 'followups': 1, 'vision': 4, 'twophotos': 1, 'lang': 1, 'lookup': 1, 'expect': 3, 'expect-route': 2, 'widen': 1, 'deep': 1, 'limits': 1, 'premise': 1, 'setfill': 1, 'neutral': 1, 'snooze': 1, 'state': 1, 'spokentimes': 1, 'support': 1}
+                   'multi-sorter': 1, 'multi-steps': 1, 'multi-shared': 1, 'multi-designs': 1, 'gate': 1, 'submodel': 1, 'facts': 1, 'followups': 1, 'vision': 4, 'twophotos': 1, 'lang': 1, 'lookup': 1, 'expect': 3, 'expect-route': 2, 'widen': 1, 'deep': 1, 'limits': 1, 'premise': 1, 'setfill': 1, 'neutral': 1, 'snooze': 1, 'state': 1, 'spokentimes': 1, 'support': 1, 'brands': 1}
           # "all": the benches of the app as built; the multi designs tried run only by name.
           every = ['decide', 'context', 'webno', 'fill', 'sheet', 'multi', 'honest', 'facts']
           raw = [b for b in re.split(r'[,\s]+', os.environ['BENCH'].strip()) if b]
@@ -73,7 +73,7 @@ jobs:
               sys.exit(f'::error::unknown bench {" ".join(unknown)}')
           if os.environ.get('PARTS', '').strip().isdigit():
               n = max(1, int(os.environ['PARTS']))
-              parts = {b: (n if k > 1 else 1) for b, k in parts.items(), 'brands': 1}
+              parts = {b: (n if k > 1 else 1) for b, k in parts.items()}
           jobs = [{'bench': b, 'part': f'{k}/{parts[b]}' if parts[b] > 1 else '',
                    'name': f'{b} {k}/{parts[b]}' if parts[b] > 1 else b,
                    'artefact': f'bench-{b}-part-{k}' if parts[b] > 1 else f'bench-{b}'}
