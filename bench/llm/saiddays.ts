@@ -1,0 +1,202 @@
+/**
+ * Reminders and events for a day the request names (tomorrow, the day after, a weekday, a date),
+ * from the argument step to the day, time, length and repeat on the card: right, asked or wrong,
+ * never put together. The rows the phone got wrong come first (emulator, 23 Dec 2026: cards for
+ * today), with rows that name no day, which must not be asked for one. HELD was written before the
+ * first run and is scored once. By name only (bench=saiddays). The tests' engine is made to answer
+ * as the phone's (jest/phone-engine.js); NO_PHONE_WORDS=1 is a phone with no words of its own,
+ * which is what every phone was before phone-words.ts.
+ */
+import { askBeforeCall } from '@/engine/clarify-logic';
+import { fillCall } from '@/engine/fill-call';
+import { eventMinutes, eventRepeat } from '@/integrations/calendar-logic';
+import { parseWhen } from '@/memory/followup-logic';
+
+import { cardOf } from './reminder-card';
+import { frac, Replay } from './replay';
+
+jest.mock('@/engine/llm', () => ({ askLlm: jest.fn(), sidePromptCold: () => false, sidePromptState: () => 'kept' })); // prettier-ignore
+
+/**
+ * Tool, language, request, what the card may say ("|" between readings): the day with its clock
+ * or "day"; for an event " +90" for its length when one is said, "weekly " first for a repeat.
+ */
+type Case = ['reminder' | 'event', string, string, string];
+
+const SEEN: Case[] = [
+  // The phone's own rows.
+  ['reminder', 'de', 'Erinnere mich morgen um 14 Uhr an die Wäsche', '2026-12-24 14:00'],
+  ['reminder', 'ja', '明日の午後3時に薬を飲むようにリマインドして', '2026-12-24 15:00'],
+  ['event', 'de', 'Trag morgen um 10 Uhr Physiotherapie für 45 Minuten ein', '2026-12-24 10:00 +45'],
+  ['event', 'nl', 'Zet zaterdag om 11 uur koffie met Bruno in mijn agenda', '2026-12-26 11:00'],
+  ['event', 'es', 'Añade una cena con Bruno el sábado a las 20:00 al calendario', '2026-12-26 20:00'],
+  ['reminder', 'nl', 'Herinner me morgen om 14 uur aan de tandarts', '2026-12-24 14:00'],
+  ['reminder', 'ja', '15時に会議があるとリマインドして', '2026-12-23 15:00'],
+  ['event', 'en', 'Put choir practice in my calendar tomorrow at 6pm for 2 hours', '2026-12-24 18:00 +120'],
+  ['reminder', 'fr', 'Rappelle-moi vendredi à 16 h de payer le loyer', '2026-12-25 16:00'],
+  ['event', 'de', 'Trag am Samstag um 11 Uhr Kaffee mit Bruno in den Kalender ein', '2026-12-26 11:00'],
+  ['reminder', 'pl', 'Przypomnij mi jutro o 9:00 o telefonie do banku', '2026-12-24 09:00'],
+  ['reminder', 'en', 'Remind me on Thursday at 4pm to post the form', '2026-12-24 16:00'],
+  ['reminder', 'de', 'Merk dir: Mein Termin beim Zahnarzt ist morgen', '2026-12-24 day'],
+  // Mine, for tuning.
+  ['event', 'en', 'Add a haircut the day after tomorrow at 15:30', '2026-12-25 15:30'],
+  ['event', 'en', 'Put lunch with Ola in my calendar on 14 January at noon', '2027-01-14 12:00'],
+  ['event', 'en', 'Add swimming at 5pm', '2026-12-23 17:00'],
+  ['event', 'en', 'Put yoga in my calendar every Monday at 7pm', 'weekly 2026-12-28 19:00'],
+  ['event', 'de', 'Neuer Termin übermorgen 16:30 Uhr Friseur', '2026-12-25 16:30'],
+  ['event', 'de', 'Trag am 5. Januar um 8 Uhr den Ölwechsel ein', '2027-01-05 08:00'],
+  ['event', 'de', 'Trag jeden Montag um 19 Uhr Yoga ein', 'weekly 2026-12-28 19:00'],
+  ['event', 'de', 'Trag um 18 Uhr Schwimmen ein', '2026-12-23 18:00'],
+  ['reminder', 'de', 'Erinnere mich übermorgen um 7:30 an den Müll', '2026-12-25 07:30'],
+  ['event', 'fr', 'Ajoute un dîner après-demain à 20 h', '2026-12-25 20:00'],
+  ['event', 'fr', 'Note le contrôle technique mardi à 9 h 30', '2026-12-29 09:30'],
+  ['reminder', 'fr', 'Rappelle-moi demain à 8 h de sortir le chien', '2026-12-24 08:00'],
+  ['event', 'es', 'Pon la revisión del coche pasado mañana a las 10:00', '2026-12-25 10:00'],
+  ['reminder', 'es', 'Recuérdame mañana a las 18:30 recoger el paquete', '2026-12-24 18:30'],
+  ['reminder', 'es', 'Recuérdame el 7 de enero a las 12:00 pagar el seguro', '2027-01-07 12:00'],
+  ['event', 'it', 'Metti la cena con Rita domani alle 20:30', '2026-12-24 20:30'],
+  ['reminder', 'it', 'Ricordami dopodomani alle 9:00 di chiamare l’idraulico', '2026-12-25 09:00'],
+  ['event', 'pt', 'Adiciona consulta na segunda às 15h', '2026-12-28 15:00'],
+  ['reminder', 'pt', 'Lembra-me amanhã às 7h de tirar o carro', '2026-12-24 07:00'],
+  ['event', 'nl', 'Zet overmorgen om 13:15 de kapper in mijn agenda voor 30 minuten', '2026-12-25 13:15 +30'],
+  ['reminder', 'nl', 'Herinner me maandag om 10 uur aan de huur', '2026-12-28 10:00'],
+  ['event', 'pl', 'Dodaj fryzjera pojutrze o 17:00', '2026-12-25 17:00'],
+  ['reminder', 'pl', 'Przypomnij mi w sobotę o 12:00 o praniu', '2026-12-26 12:00'],
+  ['event', 'ja', '明後日の13時に美容院を予定に入れて', '2026-12-25 13:00'],
+  ['event', 'ja', '1月8日の10時に健康診断をカレンダーに追加して', '2027-01-08 10:00'],
+  ['reminder', 'tr', 'Yarın saat 14:00’te çamaşırları hatırlat', '2026-12-24 14:00'],
+  ['event', 'sv', 'Lägg in frisören i övermorgon klockan 13:30', '2026-12-25 13:30'],
+]; // prettier-ignore
+
+const HELD: Case[] = [
+  ['reminder', 'en', 'Tomorrow at 7:45 remind me to feed the neighbour’s cat', '2026-12-24 07:45'],
+  ['reminder', 'en', 'Remind me the day after tomorrow at 2pm that the plumber is coming', '2026-12-25 14:00'],
+  ['reminder', 'en', 'Can you remind me on Monday at 8am to hand in the keys', '2026-12-28 08:00'],
+  ['event', 'en', 'Eye test tomorrow at 11:20, put it in my calendar', '2026-12-24 11:20'],
+  ['event', 'en', 'Schedule a call with the school on Tuesday at 1pm for 20 minutes', '2026-12-29 13:00 +20'],
+  ['event', 'en', 'Add the parents’ evening on 21 January at 6pm', '2027-01-21 18:00'],
+  ['event', 'en', 'Book gym time in my calendar at 8pm for an hour', '2026-12-23 20:00 +60'],
+  ['reminder', 'de', 'Kannst du mich morgen um 17 Uhr ans Blumengießen erinnern?', '2026-12-24 17:00'],
+  ['reminder', 'de', 'Übermorgen um 11 Uhr daran erinnern, das Paket abzuholen', '2026-12-25 11:00'],
+  ['reminder', 'de', 'Sag mir am Montag um 9 Uhr, dass ich die Schlüssel abgeben muss', '2026-12-28 09:00'],
+  ['reminder', 'de', 'Erinnere mich am 12. Januar um 15 Uhr an die Steuer', '2027-01-12 15:00'],
+  ['event', 'de', 'Morgen 13 Uhr Mittagessen mit Jana, bitte in den Kalender', '2026-12-24 13:00'],
+  ['event', 'de', 'Leg für übermorgen 18:15 Uhr Elternabend an, 90 Minuten', '2026-12-25 18:15 +90'],
+  ['event', 'de', 'Dienstag um 8 Uhr Werkstatt in den Kalender schreiben', '2026-12-29 08:00'],
+  ['event', 'de', 'Trag um 20 Uhr Chorprobe ein', '2026-12-23 20:00'],
+  ['reminder', 'fr', 'Demain à 18 h, rappelle-moi d’arroser les plantes', '2026-12-24 18:00'],
+  ['reminder', 'fr', 'Rappelle-moi après-demain à 14 h de récupérer le colis', '2026-12-25 14:00'],
+  ['reminder', 'fr', 'Préviens-moi lundi à 10 h 15 pour rendre les clés', '2026-12-28 10:15'],
+  ['reminder', 'fr', 'Rappelle-moi le 12 janvier à 9 h pour les impôts', '2027-01-12 09:00'],
+  ['event', 'fr', 'Mets un déjeuner avec Zoé demain à 13 h', '2026-12-24 13:00'],
+  ['event', 'fr', 'Réunion après-demain à 11 h pendant 2 heures, ajoute-la au calendrier', '2026-12-25 11:00 +120'],
+  ['event', 'fr', 'Ajoute le garagiste samedi à 8 h 30', '2026-12-26 08:30'],
+  ['event', 'fr', 'Ajoute le spectacle du 21 janvier à 19 h', '2027-01-21 19:00'],
+  ['reminder', 'es', 'Avísame mañana a las 17:00 de regar las plantas', '2026-12-24 17:00'],
+  ['reminder', 'es', 'Pasado mañana a las 14:30 recuérdame ir a por el paquete', '2026-12-25 14:30'],
+  ['reminder', 'es', 'Recuérdame el lunes a las 9:00 devolver las llaves', '2026-12-28 09:00'],
+  ['event', 'es', 'Apunta comida con Zoe mañana a las 14:00', '2026-12-24 14:00'],
+  ['event', 'es', 'Crea una reunión pasado mañana a las 11:00 de 45 minutos', '2026-12-25 11:00 +45'],
+  ['event', 'es', 'Pon el taller el martes a las 8:30 en el calendario', '2026-12-29 08:30'],
+  ['event', 'es', 'Añade la función del 21 de enero a las 19:00', '2027-01-21 19:00'],
+  ['reminder', 'it', 'Domani alle 17:00 ricordami di annaffiare le piante', '2026-12-24 17:00'],
+  ['reminder', 'it', 'Avvisami dopodomani alle 14:00 per il pacco', '2026-12-25 14:00'],
+  ['reminder', 'it', 'Ricordami lunedì alle 9:15 di restituire le chiavi', '2026-12-28 09:15'],
+  ['reminder', 'it', 'Ricordami il 12 gennaio alle 10:00 delle tasse', '2027-01-12 10:00'],
+  ['event', 'it', 'Segna un pranzo con Zoe domani alle 13:00', '2026-12-24 13:00'],
+  ['event', 'it', 'Aggiungi la riunione dopodomani alle 11:30 per 2 ore', '2026-12-25 11:30 +120'],
+  ['event', 'it', 'Metti il meccanico martedì alle 8:00 in calendario', '2026-12-29 08:00'],
+  ['reminder', 'pt', 'Amanhã às 17h me lembra de regar as plantas', '2026-12-24 17:00'],
+  ['reminder', 'pt', 'Lembra-me depois de amanhã às 14h de levantar a encomenda', '2026-12-25 14:00'],
+  ['reminder', 'pt', 'Me avisa segunda-feira às 9h para devolver as chaves', '2026-12-28 09:00'],
+  ['event', 'pt', 'Marca um almoço com a Zoe amanhã às 13h', '2026-12-24 13:00'],
+  ['event', 'pt', 'Agenda uma reunião depois de amanhã às 11h por 45 minutos', '2026-12-25 11:00 +45'],
+  ['event', 'pt', 'Põe a oficina no calendário sábado às 8h30', '2026-12-26 08:30'],
+  ['event', 'pt', 'Adiciona o concerto de 21 de janeiro às 19h', '2027-01-21 19:00'],
+  ['reminder', 'nl', 'Morgen om 17 uur een herinnering om de planten water te geven', '2026-12-24 17:00'],
+  ['reminder', 'nl', 'Herinner me overmorgen om 14:00 aan het pakket', '2026-12-25 14:00'],
+  ['reminder', 'nl', 'Zeg me dinsdag om 9 uur dat ik de sleutels moet inleveren', '2026-12-29 09:00'],
+  ['reminder', 'nl', 'Herinner me 12 januari om 15 uur aan de belasting', '2027-01-12 15:00'],
+  ['event', 'nl', 'Plan morgen om 13 uur een lunch met Zoë', '2026-12-24 13:00'],
+  ['event', 'nl', 'Voeg overmorgen om 11 uur een overleg toe van 2 uur', '2026-12-25 11:00 +120'],
+  ['event', 'nl', 'Zondag om 19:30 het toneelstuk in de agenda', '2026-12-27 19:30'],
+  ['reminder', 'pl', 'Jutro o 17:00 przypomnij mi o podlaniu kwiatów', '2026-12-24 17:00'],
+  ['reminder', 'pl', 'Przypomnij mi pojutrze o 14:00, żeby odebrać paczkę', '2026-12-25 14:00'],
+  ['reminder', 'pl', 'Daj mi znać w poniedziałek o 9:00, że mam oddać klucze', '2026-12-28 09:00'],
+  ['event', 'pl', 'Wpisz obiad z Zosią jutro o 13:00', '2026-12-24 13:00'],
+  ['event', 'pl', 'Dodaj spotkanie pojutrze o 11:00 na 45 minut', '2026-12-25 11:00 +45'],
+  ['event', 'pl', 'Zapisz warsztat we wtorek o 8:30', '2026-12-29 08:30'],
+  ['event', 'pl', 'Dodaj koncert 21 stycznia o 19:00', '2027-01-21 19:00'],
+  ['reminder', 'ja', '明日の17時に花に水をやるよう知らせて', '2026-12-24 17:00'],
+  ['reminder', 'ja', '明後日の午後2時に荷物の受け取りをリマインドして', '2026-12-25 14:00'],
+  ['reminder', 'ja', '月曜日の9時に鍵を返すって教えて', '2026-12-28 09:00'],
+  ['reminder', 'ja', '1月12日の15時に税金のことをリマインドして', '2027-01-12 15:00'],
+  ['event', 'ja', '明日の13時に由美とランチを予定に入れて', '2026-12-24 13:00'],
+  ['event', 'ja', '明後日の11時から2時間、打ち合わせを追加して', '2026-12-25 11:00 +120'],
+  ['event', 'ja', '火曜日の8時半に車の点検をカレンダーに入れて', '2026-12-29 08:30'],
+  ['reminder', 'tr', 'Yarın saat 17:00’de çiçekleri sulamamı hatırlat', '2026-12-24 17:00'],
+  ['event', 'tr', 'Takvime yarın 13:00’e Zeynep ile öğle yemeği ekle', '2026-12-24 13:00'],
+  ['event', 'tr', 'Pazartesi 9:00’a servis randevusu ekle', '2026-12-28 09:00'],
+  ['reminder', 'sv', 'Påminn mig imorgon klockan 17:00 om blommorna', '2026-12-24 17:00'],
+  ['event', 'sv', 'Lägg in lunch med Zoe imorgon klockan 13:00', '2026-12-24 13:00'],
+  ['event', 'sv', 'Boka verkstaden på tisdag klockan 8:30 i kalendern', '2026-12-29 08:30'],
+]; // prettier-ignore
+
+const two = (n: number) => String(n).padStart(2, '0');
+
+type Ask = (prompt: string, system: string, maxTokens: number) => Promise<string>;
+
+/** What an event came to on its card, the way the tool's handler makes it (tools.ts). */
+async function eventOf(q: string, now: Date, ask: Ask) {
+  // prettier-ignore
+  const g = await fillCall(q, 'event', { ask, now });
+  if (!g?.args || g.tool !== 'event') return { got: '', args: g?.args, asked: g?.error ?? 'no call' }; // prettier-ignore
+  const a = g.args as Record<string, unknown>;
+  const first = askBeforeCall('event', a, q, { chatEmpty: true, now });
+  if (first) return { got: '', args: a, asked: 'ask' in first ? first.ask : 'who' };
+  const w = parseWhen(String(a.when ?? ''), now);
+  if (!w) return { got: '', args: a, asked: 'when' };
+  const at = new Date(w.at);
+  const day = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  const minutes = eventMinutes(a.minutes, String(a.when ?? ''), q, w.at, now, a.remind);
+  const repeat = eventRepeat(a.repeat);
+  const start = `${repeat ? `${repeat} ` : ''}${day} ${w.allDay ? 'day' : `${two(at.getHours())}:${two(at.getMinutes())}`}`; // prettier-ignore
+  return { got: `${start} +${w.allDay ? 0 : minutes}`, args: a };
+}
+
+test('the day a request names is the day on the card', async () => {
+  const rp = new Replay();
+  // Wednesday 23 December 2026, 10:12, as on the phone that got them wrong.
+  const now = new Date(2026, 11, 23, 10, 12);
+  const cases = [...SEEN.map((c) => ({ c, held: false })), ...HELD.map((c) => ({ c, held: true }))];
+  const rows: { id: string; tool: string; lang: string; how: string; held: boolean; q: string; want: string; got: string; asked?: string; args: unknown }[] = []; // prettier-ignore
+  for (const [n, { c, held }] of cases.entries()) {
+    const [tool, lang, q, want] = c;
+    if (held && process.env.BENCH_NO_HELD) continue;
+    const id = `${lang}-${n}`;
+    const model = rp.ask(id);
+    const ask: Ask = (p, s, x) => model(p, s, x);
+    const r = tool === 'event' ? await eventOf(q, now, ask) : await cardOf('reminder', q, now, ask);
+    // An hour, when no length is said.
+    const wanted = want.split('|').map((w) => (tool === 'event' && !w.includes('+') ? `${w} +60` : w)); // prettier-ignore
+    const how = !r.got ? 'asked' : wanted.includes(r.got) ? 'right' : 'wrong';
+    rows.push({ id, tool, lang, how, held, q, want, ...r });
+  }
+  const n = (held: boolean, how: string) => rows.filter((r) => r.held === held && r.how === how);
+  const line = (held: boolean) =>
+    `wrong ${n(held, 'wrong').length}, right ${frac(n(held, 'right').length, rows.filter((r) => r.held === held).length)}, asked ${n(held, 'asked').length}`;
+  const langs = [...new Set(rows.map((r) => r.lang))].map((l) => {
+    const of = (how: string) => n(true, how).filter((r) => r.lang === l).length;
+    return `${l} ${of('wrong')}/${of('right')}/${of('asked')}`;
+  });
+  rp.finish(() => ({
+    line: `saiddays: held out ${line(true)}; seen ${line(false)}`,
+    result: {
+      log: [
+        `held out by language (wrong/right/asked): ${langs.join(', ')}`,
+        ...rows.map((r) => `case ${r.id}${r.held ? ' held' : ''} ${r.tool}: ${r.how} ${r.got || `- [${r.asked}]`} (want ${r.want}) ${r.q} ${r.how === 'right' ? '' : JSON.stringify(r.args)}`), // prettier-ignore
+      ],
+      rows,
+    },
+  }));
+});
