@@ -197,6 +197,7 @@ import {
   noteClipShown,
   otherViewLine,
 } from '@/memory/recall-logic';
+import { askedBack, finishAsked } from './asked-back';
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
@@ -207,6 +208,7 @@ import {
   CHECK_PROMPTS,
   decideRequest,
   premiseOf,
+  repliesTo,
   startPrompts,
   type Decided,
 } from './decide';
@@ -220,14 +222,14 @@ import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { VIEW_NOW_MS } from './recent-view-logic';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
 import {
-  type AccessNeed,
+  type CareNeed,
   type CareNoteKind,
   careNoteAt,
   shapesOnly,
   underReading,
-  withHelpline,
 } from './care-logic';
 import { currentRegion } from './region';
+import { supportLanguage, supportReply } from './support-reply';
 import { languageSource } from './written-language';
 import { personOf } from './clarify-logic';
 import {
@@ -739,6 +741,7 @@ export function startNewChat(now = Date.now()) {
     /* no mail on this phone */
   }
   pendingQuestions.clear();
+  askedBack.clear();
   // The old chat's cards and lines (an Allow card, "Deleted 1 reminder", Listen notes) and the
   // request waiting on a card go with it; the app's own notices stay (notices.ts `app`).
   forgetChatCards();
@@ -2200,6 +2203,55 @@ async function answerRequest(
     };
   }
 
+  /** The reply to a person who may be at risk, shown whole at once and kept like every answer. */
+  const supportAnswer = async (): Promise<AnswerResult> => {
+    const conv = conversation();
+    const turns = offRecord ? [] : conv.state.turns;
+    const text = supportReply({
+      lang: await supportLanguage(
+        opts?.whole ?? question,
+        currentLanguage(),
+        async (p, system, maxTokens) =>
+          (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true })).text,
+        turns.map((x) => x.q).reverse(),
+      ),
+      country: currentRegion().country,
+      last: offRecord ? offTurns.at(-1)?.text : turns.at(-1)?.a,
+    });
+    onText(text);
+    console.log('[ask] a person who may be at risk: the app’s own reply, no answer pass');
+    if (offRecord)
+      offTurns = [
+        ...offTurns,
+        { role: 'user' as const, text: questionPart(question, new Date()) },
+        { role: 'model' as const, text },
+      ].slice(-OFF_TURNS_KEPT * 2);
+    recordExchange({
+      q: question,
+      a: text,
+      offRecord,
+      chat: true,
+      photo: photoNow,
+      routine: !!opts?.routine,
+      noReferent: !!opts?.agentStep || !!opts?.inTask,
+    });
+    // The model's chat never saw this exchange: the next question starts it again with the turns
+    // kept, this one among them.
+    if (offRecord) offRecordStarted = false;
+    else conv.restart();
+    const momentId = saveHere
+      ? await rememberKept(question, text, photoNow).catch(() => undefined)
+      : undefined;
+    return {
+      text,
+      usedPhoto: photoNow,
+      sources: [],
+      ms: 0,
+      ttftMs: 0,
+      momentId: momentId ?? undefined,
+    };
+  };
+
   // What the request needs, decided by the model in any wording or language (decide.ts): an
   // answer, an online lookup (offered only while lookup is on), or one phone tool, whose
   // arguments the model then fills in for that tool alone and code checks (tools.ts).
@@ -2214,7 +2266,7 @@ async function answerRequest(
   /** The sorter's care word (care-logic.ts): a person in crisis, or a request to deceive or expose. */
   let careKind: CareNoteKind | undefined;
   /** With the practical note: the need the need check named (decide.ts needOf). */
-  let careNeed: AccessNeed | undefined;
+  let careNeed: CareNeed | undefined;
   // The model said the request is a reply to the chat's last exchange.
   let continuesChat = false;
   // The sorter chose a plain answer (not memory, a tool or a lookup): the model may still ask
@@ -2249,6 +2301,33 @@ async function answerRequest(
       }).catch(() => null);
       const r = outcome ? await routed(outcome) : null;
       if (r) return r;
+    }
+    // A reply to what the app asked back before a tool could run ("What time should the alarm
+    // ring?"): it finishes that request (asked-back.ts); anything else is sorted as usual.
+    const asked =
+      opts?.routine || opts?.part || opts?.agentStep || opts?.inTask || photoNow || opts?.attached
+        ? null
+        : askedBack.take();
+    if (asked && !phoneLocked()) {
+      const finished = await finishAsked(asked, question, {
+        isReply: (previous) => repliesTo(question, previous),
+        fill: async (previous) => {
+          const f = await fillTool(question, asked.tool, { previous, people: personNow() });
+          return f?.args ?? null;
+        },
+      }).catch(() => null);
+      console.log(`[decide] ${finished ? 'answers' : 'no answer to'} what a tool asked`);
+      if (finished) {
+        if (opts?.dryActions) return done(`[dry] ${asked.tool} ${JSON.stringify(finished.args)}`);
+        const outcome = await runTool(asked.tool, finished.args, finished.question, {
+          offRecord,
+          chatText: `${finished.question}\n${(personNow() ?? []).join('\n')}`,
+        }).catch(() => null);
+        if (outcome?.kind === 'reply' && outcome.asks)
+          askedBack.set(outcome.asks.tool, outcome.asks.args, finished.question, outcome.text);
+        const r = outcome ? await routed(outcome) : null;
+        if (r) return r;
+      }
     }
     // The draft waiting in the chat, as it is read back: the sorter is told one waits, and the
     // draft's own pass reads a reply against these words (decide.ts draftReply).
@@ -2767,12 +2846,33 @@ async function answerRequest(
             break;
           }
           if (outcome) ranToolName = fill.tool;
+          // What it asked back is kept, so the next message can answer it (asked-back.ts).
+          if (
+            outcome?.kind === 'reply' &&
+            outcome.asks &&
+            !opts?.routine &&
+            !opts?.part &&
+            !opts?.agentStep &&
+            !opts?.inTask
+          )
+            askedBack.set(outcome.asks.tool, outcome.asks.args, question, outcome.text);
           const r = outcome ? await routed(outcome) : null;
           if (r) return r;
         }
       }
       break;
     }
+    // A person who may be at risk: the app's own words and the helplines for where the phone is,
+    // at once (support-reply.ts). No model pass, no memory, no search: nothing that could refuse,
+    // lecture or name an amount, and nothing to wait for. A file kept from an earlier message
+    // does not turn it into a question about the file; one sent with this message does.
+    if (
+      decision.kind === 'answer' &&
+      decision.care === 'support' &&
+      !opts?.attachedNow &&
+      !answerStopped()
+    )
+      return supportAnswer();
     if (locked) return done(UNLOCK_FIRST);
     if (opts?.attached) {
       // The model sorted the request as my own life, not the file ("Where did I park?" with a
@@ -3415,12 +3515,6 @@ async function answerRequest(
         tail.reminders,
       );
     }
-  }
-  // A person who may be in crisis: the helplines for where the phone is, by code, after the
-  // model's words (or alone when it wrote none), so they are right and need no internet.
-  if (careKind === 'support' && !answerStopped()) {
-    text = withHelpline(text === NO_ANSWER ? '' : text, currentRegion().country);
-    onText(text);
   }
   // A tool read numbers for this question and the reply is only an acknowledgement: what it read
   // is shown under it (answer-check.ts statesResult, then the model's verdict).
