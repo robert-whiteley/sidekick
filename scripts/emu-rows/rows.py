@@ -455,6 +455,10 @@ GROUPS['events'] = [
 ]
 WINDOW = r'search window opened by itself'
 GROUPS['search'] = [
+    # Straight after setup, while the model still reads its prompts in (its log line says so, or the row shows nothing).
+    # 23 Dec: "that took too long, so I stopped" on screen, and the lookup carried on unseen.
+    C('se-first', '680:setup', 'How much is a return ticket from Leeds to York?', none=r'took too long|Please try again', any=r'Leeds|York|£|find',
+      log=(r'sorter prompt: waited', r'\[lookup\]'), pre='online', once=True),
     C('se-2a', 'auto-search:2', 'What is the capital of Australia?', any=r'Canberra', nolog=WINDOW, pre='online', new=True),
     C('se-2b', 'auto-search:2', 'How many legs does a spider have?', any=r'eight|8', nolog=WINDOW),
     C('se-3', 'auto-search:3 auto-search:1', 'How much is a return ticket from Leeds to York?', log=r'search window opened|\[lookup\]', new=True),
