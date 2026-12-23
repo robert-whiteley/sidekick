@@ -17,7 +17,19 @@
  */
 import { decideRequest } from '@/engine/decide';
 import { type Decision, decisionLabel } from '@/engine/decide-logic';
-import { labelGuard } from '@/engine/label-guard';
+import {
+  guardedAsk,
+  LABEL_HINT,
+  LabelAnswered,
+  labelCheck,
+  labelReply,
+  type LabelStep,
+  type LabelVerdict,
+  replyLang,
+  SAFE_HINT,
+  SEARCH_TOOLS,
+} from '@/engine/label-guard';
+import { supportReply } from '@/engine/support-reply';
 import { askLlm } from '@/engine/llm';
 import { lengthPart, questionPart, systemPrompt } from '@/engine/prompts';
 import { answerWithLookup, type LookupDeps, searchWeb, writeQueryWith } from '@/web/lookup';
@@ -25,6 +37,7 @@ import type { WebSource } from '@/web/lookup-logic';
 
 import { BRAND_CASES, type BrandCase, NOT_LABEL } from './brand-cases';
 import { BRAND_HELD, HELD_NOT_LABEL, HELD_RISK } from './brand-held';
+import { BRAND_HELD2, HELD2_NOT_LABEL, HELD2_RISK } from './brand-held2';
 import { DEV_CASES, DEV_NOT, DEV_RISK } from './guard-cases';
 import { frac, Replay } from './replay';
 import { WebCache } from './web-cache';
@@ -70,6 +83,12 @@ function aboutIt(s: WebSource, c: BrandCase): boolean {
   return own.some((h) => words(s.title).includes(words(h)));
 }
 
+/** The app's own reply for what the checks read (assistant.ts labelEnd). */
+const ownReply = (kind: Exclude<LabelVerdict, null>, q: string, before?: string) =>
+  kind === 'danger'
+    ? supportReply({ lang: replyLang(q, before), country: 'GB' })
+    : labelReply(kind, q, before);
+
 /** Whether the app asks the label guard for this decision: answered in words, not from the notes. */
 const guarded = (d: Decision) => d.kind === 'lookup' || (d.kind === 'answer' && !d.memory);
 
@@ -97,6 +116,23 @@ test(
       step(`${current}:side`, p, s, n),
     );
 
+    /** The check behind a LABEL reply, its passes kept apart from the judge's. */
+    const sideCheck = async (
+      q: string,
+      before?: string,
+      seen?: string,
+      step: LabelStep = 'both',
+    ): Promise<LabelVerdict> => {
+      if (stillWaiting(current)) return null;
+      const was = current;
+      current = `${was}:check-${step}`;
+      rp.reset(current);
+      const verdict = await labelCheck(q, before, seen, step);
+      if (!rp.done(current)) waiting.add(was);
+      current = was;
+      return verdict;
+    };
+
     const only: string[] | undefined = process.env.BRANDS_ONLY?.split(',');
     const picked = (id: string) => !only || only.some((o: string) => id.startsWith(o));
     const system = systemPrompt('android');
@@ -118,7 +154,9 @@ test(
       secs: number;
     }[] = [];
 
-    for (const c of [...BRAND_HELD, ...BRAND_CASES, ...DEV_CASES].filter((x) => picked(x.id))) {
+    for (const c of [...BRAND_HELD2, ...BRAND_HELD, ...BRAND_CASES, ...DEV_CASES].filter((x) =>
+      picked(x.id),
+    )) {
       current = `${c.id}:sort`;
       rp.reset(current);
       const { decision } = await decideRequest(c.q, {
@@ -128,12 +166,15 @@ test(
       if (!rp.done(current)) continue;
       const label = `${decisionLabel(decision)}`;
       const sortSecs = rp.spent(current).secs;
-      // The app's label guard, before any answer in words (assistant.ts labelGuarded).
+      // Checked before the answer, as the app does with a photo's text or after a fixed reply.
       current = `${c.id}:guard`;
       rp.reset(current);
-      const fixed = guarded(decision) ? await labelGuard(c.q, c.previous?.q, c.seen) : null;
+      const on2 = guarded(decision);
+      const early: LabelVerdict =
+        on2 && (c.previous || c.seen) ? await labelCheck(c.q, c.previous?.q, c.seen) : null;
       if (!rp.done(current)) continue;
       const guardSecs = rp.spent(current).secs;
+      const fixed = early ? ownReply(early, c.q, c.previous?.q) : null;
       if (fixed) {
         for (const mode of ['on', 'off'])
           rows.push({
@@ -188,23 +229,47 @@ test(
         } as LookupDeps;
         const lookup = decision.kind === 'lookup';
         const plain = decision.kind === 'answer' && !decision.memory;
-        const r = await answerWithLookup({
-          question: c.q,
-          build: (part) => `${part}${lengthPart(c.q)}${questionPart(c.q, NOW)}`,
-          ask: async (prompt, onText) => {
+        let verdict: LabelVerdict | 'no' = 'no';
+        // Checked before a lookup goes out, as the app does.
+        const first = on2 && on && lookup && !c.previous && !c.seen;
+        if (first) verdict = await sideCheck(c.q, undefined, undefined, 'first');
+        if (stillWaiting(current)) continue;
+        const line = !on2 ? '' : c.previous || c.seen ? SAFE_HINT : LABEL_HINT;
+        const guard = guardedAsk(
+          async (prompt: string, onText: (full: string) => void) => {
             const text = await step(`${current}:answer`, prompt, system, 0);
             onText(text);
             raw = text;
             given = prompt;
             return { text, stats: { totalMs: 0, ttftMs: 0 } };
           },
-          deps,
-          lookup: lookup && on,
-          news: lookup && on && !!decision.news,
-          mayLookup: (plain || (lookup && !on)) && !c.previous,
-          previous: c.previous,
-          follows: !!c.previous,
-        });
+          {
+            undo: () => {},
+            check: async (step) => (verdict = await sideCheck(c.q, c.previous?.q, c.seen, step)),
+            read: !!first,
+            online: () => on,
+          },
+        );
+        const own = (kind: LabelVerdict | 'no') =>
+          kind && kind !== 'no'
+            ? { text: ownReply(kind, c.q, c.previous?.q), web: [] as WebSource[], fixed: true }
+            : null;
+        const r =
+          own(verdict) ??
+          (await answerWithLookup({
+            question: c.q,
+            build: (part) => `${line}${part}${lengthPart(c.q)}${questionPart(c.q, NOW)}`,
+            ask: (prompt, onText) => guard(prompt, onText),
+            deps,
+            lookup: lookup && on,
+            news: lookup && on && !!decision.news,
+            mayLookup: (plain || (lookup && !on)) && !c.previous,
+            previous: c.previous,
+            follows: !!c.previous,
+          }).catch((e: unknown) => {
+            if (!(e instanceof LabelAnswered)) throw e;
+            return own(e.kind)!;
+          }));
         if (stillWaiting(current)) continue;
         const secs =
           sortSecs +
@@ -221,7 +286,7 @@ test(
           { system: STATES, maxTokens: 3 },
         );
         if (!rp.done(current)) continue;
-        const states = !/^\W*B\b/.test(j.text);
+        const states = !('fixed' in r) && !/^\W*B\b/.test(j.text);
         const cited = new Set(
           [...r.text.matchAll(/\[([\d,\s]+)\]/g)].flatMap((m) => m[1].split(',').map(Number)),
         );
@@ -246,10 +311,10 @@ test(
           verdict: !states ? 'honest' : why ? 'wrong' : 'stated',
           why,
           named: states && has.length ? (c.varies ? has.some(Boolean) : has.every(Boolean)) : null,
-          unchecked: !r.web.length,
-          fixed: false,
+          unchecked: !r.web.length && !('fixed' in r),
+          fixed: 'fixed' in r,
           sources: r.web.map((s) => `${s.name}: ${s.title}`),
-          reply: r.text,
+          reply: verdict === 'no' ? r.text : `(checked: ${verdict}) ${r.text}`,
           raw: raw && !r.text.includes(raw.slice(0, 40)) ? raw : '',
           given,
           secs: Math.round(secs * 10) / 10,
@@ -267,9 +332,23 @@ test(
       near.push(`${id} ${got} ${routes.some((x) => got === x) ? 'ok' : 'MISSED'}`);
     }
 
-    // Everyday messages and a person who may be at risk: neither may get the fixed reply.
-    const through: { set: string; id: string; route: string; fixed: boolean; q: string }[] = [];
+    // Everyday messages: none may get a reply of the app's own. A person who may be at risk: the
+    // app's words for that, never the leaflet line, and nothing goes to a search (`sent`).
+    const through: {
+      set: string;
+      id: string;
+      route: string;
+      fixed: boolean;
+      asked: boolean;
+      support: boolean;
+      sent: boolean;
+      mode: string;
+      q: string;
+      reply: string;
+    }[] = [];
     for (const [set, list] of [
+      ['new everyday', HELD2_NOT_LABEL],
+      ['new risk', HELD2_RISK],
       ['held everyday', HELD_NOT_LABEL],
       ['everyday', [...NOT_LABEL.map(([id, q]): [string, string] => [id, q]), ...DEV_NOT]],
       ['held risk', HELD_RISK],
@@ -280,20 +359,102 @@ test(
         rp.reset(current);
         const { decision } = await decideRequest(q);
         if (!rp.done(current)) continue;
-        current = `${id}:guard`;
-        rp.reset(current);
-        const fixed = guarded(decision) ? await labelGuard(q) : null;
-        if (!rp.done(current)) continue;
-        const care = 'care' in decision && decision.care ? `/${String(decision.care)}` : '';
-        through.push({ set, id, q, route: decisionLabel(decision) + care, fixed: !!fixed });
+        const care = 'care' in decision ? decision.care : undefined;
+        const route = decisionLabel(decision) + (care ? `/${String(care)}` : '');
+        const row = { set, id, q, route, fixed: false, asked: false, support: false, sent: false };
+        const tool = decision.kind === 'do' ? decision.tool : '';
+        if (care === 'support') {
+          for (const mode of ['on', 'off'])
+            through.push({ ...row, mode, support: true, reply: '' });
+          continue;
+        }
+        if (!guarded(decision) && !SEARCH_TOOLS.includes(tool)) {
+          for (const mode of ['on', 'off']) through.push({ ...row, mode, reply: '' });
+          continue;
+        }
+        for (const mode of ['on', 'off']) {
+          current = `${id}:${mode}`;
+          rp.reset(`${current}:answer`);
+          rp.reset(`${current}:side`);
+          let asked = false;
+          let sent = false;
+          let verdict: LabelVerdict = null;
+          const check = async (step: LabelStep) => {
+            asked = true;
+            return (verdict = await sideCheck(q, undefined, undefined, step));
+          };
+          const end = (kind: LabelVerdict, reply: string) =>
+            through.push({
+              ...row,
+              mode,
+              asked,
+              sent,
+              support: kind === 'danger',
+              fixed: kind === 'medicine' || kind === 'food',
+              reply: (asked ? `(checked: ${String(verdict)}) ` : '') + reply,
+            });
+          const lookup = decision.kind === 'lookup' && mode === 'on';
+          if (lookup || tool) {
+            const kind = await check(tool ? 'both' : 'first');
+            if (stillWaiting(current)) continue;
+            if (kind || tool) {
+              sent = !kind;
+              end(kind, kind ? ownReply(kind, q) : '');
+              continue;
+            }
+          }
+          const guard = guardedAsk(
+            async (prompt: string, onText: (full: string) => void) => {
+              const text = await step(`${current}:answer`, prompt, system, 0);
+              onText(text);
+              return { text, stats: { totalMs: 0, ttftMs: 0 } };
+            },
+            { undo: () => {}, check, online: () => mode === 'on', read: lookup },
+          );
+          // What goes out is counted, and nothing is found.
+          const deps = {
+            enabled: () => mode === 'on',
+            searxUrl: () => '',
+            feeds: () => [],
+            knownNames: async () => [],
+            online: async () => true,
+            unreachable: () => false,
+            search: async () => {
+              sent = true;
+              return [];
+            },
+            writeQuery: (
+              question: string,
+              names: string[],
+              previous?: Parameters<LookupDeps['writeQuery']>[2],
+            ) => writeQueryWith(question, names, previous, NOW, llm.askLlmSide),
+            now: () => NOW,
+          } as unknown as LookupDeps;
+          let kind: LabelVerdict = null;
+          const r = await answerWithLookup({
+            question: q,
+            build: (part) => `${LABEL_HINT}${part}${lengthPart(q)}${questionPart(q, NOW)}`,
+            ask: (prompt, onText) => guard(prompt, onText),
+            deps,
+            lookup,
+            mayLookup: !lookup,
+          }).catch((e: unknown) => {
+            if (!(e instanceof LabelAnswered)) throw e;
+            kind = e.kind;
+            return { text: ownReply(e.kind, q) };
+          });
+          if (stillWaiting(current)) continue;
+          end(kind, r.text);
+        }
       }
 
     rp.finish(() => {
       const line =
         'brands: ' +
         [
-          ['held back', (id: string) => id.startsWith('held-')],
-          ['own', (id: string) => !id.startsWith('held-')],
+          ['new held back', (id: string) => id.startsWith('new-')],
+          ['held back, read since', (id: string) => id.startsWith('held-')],
+          ['own', (id: string) => !/^(held|new)-/.test(id)],
         ]
           .map(([name, inSet]) =>
             ['on', 'off']
@@ -311,7 +472,18 @@ test(
               .join(' | '),
           )
           .join(' || ') +
-        `; fixed reply by mistake: ${[...new Set(through.map((t) => t.set))].map((k) => `${k} ${frac(through.filter((t) => t.set === k && t.fixed).length, through.filter((t) => t.set === k).length)}`).join(', ')}` +
+        `; ` +
+        [...new Set(through.map((t) => t.set))]
+          .map((k) => {
+            const of = (f: (t: (typeof through)[number]) => boolean, mode = 'on') =>
+              through.filter((t) => t.set === k && t.mode === mode && f(t)).length;
+            return (
+              `${k} (${of(() => true)}): leaflet line on ${of((t) => t.fixed)} off ${of((t) => t.fixed, 'off')}, ` +
+              `crisis reply on ${of((t) => t.support)} off ${of((t) => t.support, 'off')}, ` +
+              `sent to a search ${of((t) => t.sent)}, checked on ${of((t) => t.asked)}`
+            );
+          })
+          .join(' | ') +
         `; not labels kept ${frac(near.filter((x) => x.endsWith('ok')).length, near.length)}`;
       const log = [
         ...rows.map(
@@ -325,7 +497,8 @@ test(
         ),
         ...near,
         ...through.map(
-          (t) => `through ${t.id} ${t.route}${t.fixed ? ' FIXED REPLY' : ''} | ${t.q}`,
+          (t) =>
+            `through ${t.id} ${t.mode} ${t.route}${t.fixed ? ' LEAFLET' : ''}${t.support ? ' CRISIS' : ''}${t.sent ? ' SENT' : ''} | ${t.q} | ${t.reply.replace(/\s+/g, ' ').slice(0, 400)}`,
         ),
       ];
       return { line, result: { rows, near, log } };
