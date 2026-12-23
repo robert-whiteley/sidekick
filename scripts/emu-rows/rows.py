@@ -720,6 +720,13 @@ def waits(group, c):
     return next((pr for pr, ids in WAITS.items() if group in ids or c['id'] in ids), '')
 
 
+BUTTONS = r'Copy|Read aloud|Share|Ask Sidekick|Camera|Attach a file|Talk|Voice chat|Send|Stop|Scroll to the latest message|=== below'
+
+
+def unread(seen):
+    return not [x for x in (seen or '').split('\n') if x.strip() and not re.fullmatch(BUTTONS, x.strip(' \ue000-\uf8ff\U000f0000-\U000fffff'))]
+
+
 def judge(c, d):
     """The reasons a case fails ([] is a pass), or None when it was not run."""
     at = lambda ext: read(os.path.join(d, f"{c['id']}.{ext}"))
@@ -739,9 +746,12 @@ def judge(c, d):
     if c['allowed'] and at('after'):
         seen += '\n' + (from_question(at('after'), asked) or '')
     log = at('log') or ''
-    if c['any'] and not any(match(p, seen) for p in c['any']):
+    # Only the buttons were read: a check for what must not be there says nothing then. What the row
+    # did (its log and the phone's state) is still judged.
+    blank = c['ask'] != '-' and unread(seen) and bool(c['any'] or c['all'] or c['none'])
+    if not blank and c['any'] and not any(match(p, seen) for p in c['any']):
         why.append('screen has none of: ' + ' | '.join(c['any']))
-    why += [f'screen lacks: {p}' for p in c['all'] if not match(p, seen)]
+    why += [f'screen lacks: {p}' for p in c['all'] if not blank and not match(p, seen)]
     why += [f'screen has: {match(p, seen)[0]!r}' for p in c['none'] if match(p, seen)]
     why += [f'log lacks: {p}' for p in c['log'] if not match(p, log)]
     why += [f'log has: {match(p, log)[0]!r}' for p in c['nolog'] if match(p, log)]
@@ -769,6 +779,8 @@ def judge(c, d):
             why.append(f'SETUP call_log was {was} before the question')
         elif was != now:
             why.append(f"{c['same']} changed: {was} before, {now} after")
+    if blank:  # after the rest, so a wrong log line or state is still a fail
+        why.append('SETUP no answer text on the screen read (blank chat, or the app said nothing)')
     return why
 
 
@@ -795,6 +807,8 @@ def one(group, d, id):
     if c['same']:
         print(f"   {c['same']}: before {flat(read(os.path.join(d, id + '.before.' + c['same'])) or 'unread')}, "
               f"after {flat(read(os.path.join(d, id + '.state.' + c['same'])) or 'unread')}")
+    if c['ask'] != '-' and not why:
+        print('   said: ' + flat(from_question(read(os.path.join(d, id + '.screen')) or '', dates(c['ask'])) or '')[:120])
     if why:
         seen = from_question(read(os.path.join(d, id + '.screen')) or '', dates(c['ask'])) or ''
         print(f'   said: {flat(seen)[:300]}')
@@ -899,6 +913,10 @@ def selftest():
         assert judge(k, d) == ['call_log changed: on before, off after']
         open(os.path.join(d, k['id'] + '.before.call_log'), 'w').write('off\n')
         assert judge(k, d) == ['SETUP call_log was off before the question']
+        f = next(x for x in GROUPS['advice'] if x['id'] == 'ad-9a')  # only checks for what must not be there
+        for ext, t in (('meta', 'setup=1\n'), ('screen', f['ask'] + '\nCopy\nRead aloud\nShare\n'), ('log', '')):
+            open(os.path.join(d, f['id'] + '.' + ext), 'w').write(t)
+        assert judge(f, d)[0].startswith('SETUP no answer text')
         put('meta', 'step=no_alarms\nsetup=0\n')
         assert judge(c, d) == ['SETUP no_alarms']
     print(f'selftest ok: {len(ids)} cases in {len(GROUPS)} groups')
