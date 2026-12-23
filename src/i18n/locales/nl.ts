@@ -266,6 +266,8 @@ const table: Record<string, string> = {
   'Restore this backup': 'Deze back-up herstellen',
   'Restored {rows} items and {files} files. Restarting Sidekick…':
     '{rows} items en {files} bestanden hersteld. Sidekick start opnieuw…',
+  'Restored {rows} items and 1 file. Restarting Sidekick…':
+    '{rows} items en 1 bestand hersteld. Sidekick start opnieuw…',
   'Restored. Close Sidekick and open it again to see your data.':
     'Hersteld. Sluit Sidekick en open het opnieuw om je gegevens te zien.',
   'Restoring replaces the chat, memories, people, notes, reminders and settings Sidekick holds on this phone with the backup. This can’t be undone.':
@@ -654,6 +656,7 @@ const table: Record<string, string> = {
   'Export everything first': 'Eerst alles exporteren',
   'Export failed.': 'Exporteren mislukt.',
   'Exported {n} files to “{folder}”.': '{n} bestanden geëxporteerd naar ‘{folder}’.',
+  'Exported 1 file to “{folder}”.': '1 bestand geëxporteerd naar ‘{folder}’.',
   'Filling it in…': 'Wordt opgevuld…',
   'Find Sidekick under Downloaded apps or Installed apps and switch it on. If the switch is greyed out because Sidekick was installed from a file, open Sidekick’s App info, tap the three dots and choose Allow restricted settings, then try again.':
     'Zoek Sidekick onder Gedownloade apps of Geïnstalleerde apps en zet het aan. Is de schakelaar grijs omdat Sidekick vanuit een bestand is geïnstalleerd, open dan de app-info van Sidekick, tik op de drie puntjes, kies Beperkte instellingen toestaan en probeer het opnieuw.',
@@ -1026,10 +1029,15 @@ const table: Record<string, string> = {
     '{n} downloads nemen ongeveer {size} in beslag op deze telefoon. {free} is vrij.',
   '{n} kept screens will be deleted from this phone. This can’t be undone.':
     '{n} bewaarde schermen worden van deze telefoon verwijderd. Dit kan niet ongedaan worden gemaakt.',
+  '1 kept screen will be deleted from this phone. This can’t be undone.':
+    '1 bewaard scherm wordt van deze telefoon verwijderd. Dit kan niet ongedaan worden gemaakt.',
   '{n} lines': '{n} regels',
+  '1 line': '1 regel',
   '{n} memories': '{n} herinneringen',
   '{n} passages read.': '{n} passages gelezen.',
+  '1 passage read.': '1 passage gelezen.',
   '{n} positions kept.': '{n} locaties bewaard.',
+  '1 position kept.': '1 locatie bewaard.',
   '{n} screens kept.': '{n} schermen bewaard.',
   '{phone} · {speed} for AI': '{phone} · {speed} voor AI',
   '"{word}" can\'t be used as a wake word (unsupported letters). Keeping "{kept}".':
@@ -1798,6 +1806,15 @@ const table: Record<string, string> = {
     'Ik help niet om uit te zoeken waar een privépersoon woont, of om andere privégegevens van iemand te vinden. Ik heb er niet naar gezocht.',
   '{name} is in your contacts, with no address saved.':
     '{name} staat in je contacten, maar zonder opgeslagen adres.',
+  'every day': 'elke dag',
+  'Monday to Friday': 'maandag tot en met vrijdag',
+  'every month': 'elke maand',
+  'every year': 'elk jaar',
+  'every month on day {n}': 'elke maand op dag {n}',
+  'every week: {day}': 'elke week: {day}',
+  'first {when}': 'eerste keer {when}',
+  'Sends {when}': 'Wordt verzonden: {when}',
+  'no day or time, so I won’t remind you': 'geen dag of tijd, dus ik herinner je er niet aan',
 };
 
 export default table;
