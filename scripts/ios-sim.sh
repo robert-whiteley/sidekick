@@ -56,7 +56,7 @@ case "${1:-}" in
     mkdir -p "$out"
     node -e '
       const s = require("fs").readFileSync("src/engine/models.ts", "utf8");
-      const hf = /const HF = .(.+?).;/.exec(s)[1];
+      const hf = /const HF =\s*.(.+?).;/.exec(s)[1];
       const pick = (start) => {
         const b = s.slice(s.indexOf(start));
         const name = /name: .(.+?).,/.exec(b)[1];
