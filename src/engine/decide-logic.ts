@@ -774,6 +774,11 @@ export type Decision =
        * fits): this honest reply, from the tool's own limits (ToolSpec.limits), is the answer.
        */
       cannot?: string;
+      /**
+       * It told Sidekick to do something and is answered in words (act-logic.ts): nothing of the
+       * answer is shown or spoken before it has been read for a claim of having done it.
+       */
+      acts?: boolean;
     }
   /** news: headlines (news feeds are searched too). */
   | {

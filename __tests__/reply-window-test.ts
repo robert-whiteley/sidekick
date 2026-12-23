@@ -14,7 +14,11 @@ import { opensReplyWindow, replyWindowLabel } from '@/engine/reply-window';
 
 const mockAsk = jest.fn(async (..._a: unknown[]) => ({ text: 'answer' }));
 jest.mock('@/engine/llm', () => ({
-  askLlm: (...a: unknown[]) => mockAsk(...a),
+  // What the message tells Sidekick to do (act-logic.ts), asked before an answer in words: nothing.
+  askLlm: (...a: unknown[]) =>
+    (a[3] as { system?: string }).system?.includes('A: it tells the assistant to forget')
+      ? Promise.resolve({ text: 'N' })
+      : mockAsk(...a),
   sidePromptCold: () => false,
   sidePromptState: () => 'kept',
 }));

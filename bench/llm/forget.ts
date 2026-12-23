@@ -505,7 +505,7 @@ test('forget', async () => {
           String(g.args.fact ?? ''),
           q,
           (p, system, max) => model(p, system, max),
-          g.args.judged === true,
+          { judged: g.args.judged === true },
         );
         reply = plan.kind === 'reply' ? plan.text : plan.kind;
         cards = mockCards.length;

@@ -342,6 +342,33 @@ test('sent by the mic (hold and let go): the answer is spoken, as for any voice 
   expect(mockSpeakerMade).toHaveBeenCalledWith(true);
 });
 
+test('a spoken answer put right afterwards: the correction is spoken too', async () => {
+  let putRight: ((text: string, line: string) => void) | undefined;
+  mockAnswer.mockImplementationOnce(
+    async (
+      _q: string,
+      _p: unknown,
+      onText: (t: string) => void,
+      o: { onCorrected?: typeof putRight },
+    ) => {
+      putRight = o.onCorrected;
+      onText('I have muted the group.');
+      return { text: 'I have muted the group.', usedPhoto: null, sources: [] };
+    },
+  );
+  mockPtt.stop.mockResolvedValueOnce({ text: 'hush the group', voice: null });
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  mockSpeakerFinish.mockClear();
+  await holdMic(2000, ['hush']);
+  expect(await screen.findByText('I have muted the group.')).toBeTruthy();
+  await act(async () => putRight!('I have muted the group.\n\nNot done.', 'Not done.'));
+  expect(mockSpeakerFinish.mock.calls.map((c) => c[0])).toEqual([
+    'I have muted the group.',
+    'Not done.',
+  ]);
+});
+
 test('typed and sent: not spoken back', async () => {
   await render(<AskScreen />);
   await screen.findByText('Level 2, by the lift.');

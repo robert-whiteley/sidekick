@@ -2045,7 +2045,7 @@ export function consequenceOf(d: SettingDef, next: SettingValue, cur: SettingVal
 /** The spoken line for a change waiting on the card or the sheet. */
 export function approvalLine(risk: Risk, phrase: string): string {
   return risk === 'destructive'
-    ? `To ${phrase}, check what is deleted and type DELETE on the screen that opened.`
+    ? `Nothing is deleted yet. To ${phrase}, check what is deleted and type DELETE on the screen that opened.`
     : `Tap Approve to ${phrase}.`;
 }
 

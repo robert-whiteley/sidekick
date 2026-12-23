@@ -153,9 +153,16 @@ export async function asksToDo(request: string, ask: Ask): Promise<boolean> {
 export async function settledAnswer(
   request: string,
   text: string,
-  o: { told: boolean; ask: Ask },
+  o: {
+    told: boolean;
+    /** False: no tool was picked, the message only read as told to act. Its answer needs no line. */
+    picked?: boolean;
+    ask: Ask;
+  },
 ): Promise<string> {
   if (!text.trim()) return text;
+  if (o.picked === false)
+    return (await plainClaim(request, text, o.ask)) === false ? text : notDone();
   if (o.told && !(await asksToDo(request, o.ask))) return text;
   if ((await plainClaim(request, text, o.ask)) !== false) return notDone();
   return `${text.trimEnd()}\n\n${nothingDone()}`;

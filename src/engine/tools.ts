@@ -277,6 +277,8 @@ export type RouteContext = {
    * when known: a thing to act on that neither they nor the request name is a guess.
    */
   chatText?: string;
+  /** The chat's last exchange, for a "forget that" right after an answer from a saved fact. */
+  last?: { q: string; a: string };
   now?: Date;
   /** The model call; replaceable in tests. */
   ask?: (
@@ -1627,9 +1629,11 @@ async function toolOutcome(
         if (ctx.routine) return null;
         return {
           kind: 'plan',
-          plan: await lazy
-            .forget()
-            .forgetTool(str(a.fact), question, ctx.ask ?? defaultAsk, a.judged === true),
+          plan: await lazy.forget().forgetTool(str(a.fact), question, ctx.ask ?? defaultAsk, {
+            judged: a.judged === true,
+            pointed: a.last === true,
+            last: ctx.last,
+          }),
         };
       }
       if (ctx.offRecord)

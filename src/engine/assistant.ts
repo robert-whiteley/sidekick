@@ -252,6 +252,7 @@ import {
   shapesOnly,
   underReading,
 } from './care-logic';
+import { AnswerHold } from './answer-hold';
 import { correction, plainClaim, settledAnswer } from './done-claim';
 import { keptState } from './kept-state';
 import { currentRegion } from './region';
@@ -1052,7 +1053,9 @@ async function answerParts(
       ...opts,
       part: { previous },
       onWebOffer: opts?.onPartWebOffer ? () => opts.onPartWebOffer?.(i, q) : undefined,
-      onCorrected: opts?.onPartCorrected ? (text) => opts.onPartCorrected?.(i, text) : undefined,
+      onCorrected: opts?.onPartCorrected
+        ? (text, line) => opts.onPartCorrected?.(i, text, line)
+        : undefined,
     });
   const outcomes = await runParts<AnswerResult>(parts, {
     before,
@@ -1548,9 +1551,9 @@ async function answerRequest(
     onWebOffer?: (o?: { query?: string }) => void;
     /**
      * An answer already shown claimed an action no tool made: the answer with the correction
-     * under it (done-claim.ts), for its bubble. Also stored in the chat and memory by then.
+     * under it (done-claim.ts), for its bubble, and that correction alone, for the voice. Also stored in the chat and memory by then.
      */
-    onCorrected?: (text: string) => void;
+    onCorrected?: (text: string, line: string) => void;
     /**
      * A file is attached in the chat: only the tool choice runs here, so "turn off spoken answers"
      * still changes the setting; anything else comes back as `notTool` for the caller to answer
@@ -1595,7 +1598,7 @@ async function answerRequest(
     /** [onWebOffer] for one part. */
     onPartWebOffer?: (index: number, question: string) => void;
     /** [onCorrected] for one part. */
-    onPartCorrected?: (index: number, text: string) => void;
+    onPartCorrected?: (index: number, text: string, line: string) => void;
     /**
      * Where the user asked from, for the answer only (never shown, never sorted): "Asked in
      * Settings › Camera & audio, about the “Keep video for” setting." (the Ask about this sheet).
@@ -2341,6 +2344,8 @@ async function answerRequest(
   // The sorter picked a tool that acts, and it did not run: the answer says nothing was done
   // (undo-logic.ts noActionNote).
   let pickedAction = false;
+  // The message told Sidekick to do something and is answered in words (decide.ts, act-logic.ts).
+  let toldToAct = false;
   // That tool, when the check before or beside its card took it back.
   let takenBack: string | undefined;
   // A web question answered on the phone first (Online off): what the phone keeps is read with it,
@@ -2970,6 +2975,7 @@ async function answerRequest(
               ? { cleared: () => checking.then(() => !vetoed) }
               : {}),
             ...(draft.card ? { draftGroup: draft.card.group } : {}),
+            ...(recentTurn ? { last: recentTurn } : {}),
             // Nothing earlier in the chat for a "there" or an "it" to mean: asked, never guessed.
             chatEmpty:
               !opts?.part && !opts?.agentStep && !opts?.inTask && !recentTurn && !recent && !people,
@@ -3100,6 +3106,7 @@ async function answerRequest(
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
     // A read of the phone's state may carry the warning too (decide.ts STATE_READS).
+    toldToAct = decision.kind === 'answer' && !!decision.acts;
     careKind = decision.care;
     careNeed = decision.kind === 'do' ? undefined : decision.need;
     plainAnswer = (decision.kind === 'answer' && !decision.memory) || offlineFirst;
@@ -3483,13 +3490,33 @@ async function answerRequest(
     !continuesChat &&
     !isLongInput(question) &&
     (!careKind || careKind === 'warn');
-  // A tool that acts was picked and did nothing (its card taken back, no call, or only a read):
-  // no answer in words may say it was done. The answer is held until it has been read for such a
-  // claim (done-claim.ts settledAnswer), as the note above alone left a third of them in.
+  // Answers held until read, on the screen and so from the voice too (answer-hold.ts).
+  const hold = new AnswerHold();
+  // A tool that acts was picked and did nothing (its card taken back, no call, or only a read), or
+  // the message told Sidekick to do something and no tool was picked (act-logic.ts): no answer in
+  // words may say it was done (done-claim.ts settledAnswer). The note above alone left a third of
+  // such claims in, and a correction after the answer came once the claim had been read.
   const ranAction = !!ranToolName && toolByName(ranToolName)?.kind === 'action';
-  const held = (ranToolName ? ranAction : pickedAction) && !opts?.agentStep && !opts?.inTask;
+  const picked = ranToolName ? ranAction : pickedAction;
+  const claimHeld = (picked || toldToAct) && !opts?.agentStep && !opts?.inTask;
+  hold.add(claimHeld, async (said) => {
+    const to = await settledAnswer(question, said, {
+      told: !!toolData,
+      picked,
+      ask: async (p, system, maxTokens) =>
+        (
+          await askLlm(p, null, () => {}, {
+            system,
+            maxTokens,
+            scratch: true,
+            diskSystem: true,
+          })
+        ).text,
+    });
+    return to === said ? null : to;
+  });
   const show = onText;
-  if (held) onText = () => {};
+  if (hold.on) onText = () => {};
   // Online lookup (when on) sends only the question text; the prompt itself stays on the phone.
   const looked = await askWithLookup(
     question,
@@ -3735,23 +3762,9 @@ async function answerRequest(
       onText(text);
     }
   }
-  if (held) {
+  if (hold.on) {
     onText = show;
-    // Stopped while it was held: nothing of it was read for a claim, so nothing of it is shown.
-    text = answerStopped()
-      ? ''
-      : await settledAnswer(question, text, {
-          told: !!toolData,
-          ask: async (p, system, maxTokens) =>
-            (
-              await askLlm(p, null, () => {}, {
-                system,
-                maxTokens,
-                scratch: true,
-                diskSystem: true,
-              })
-            ).text,
-        });
+    text = await hold.settle(text, answerStopped);
     onText(text);
   }
   // Written as if it kept something: no tool did (a tool's reply never comes through here).
@@ -3946,7 +3959,7 @@ async function answerRequest(
   if (
     opts?.onCorrected &&
     plainAnswer &&
-    !held &&
+    !claimHeld &&
     !toolData &&
     !aboutApp &&
     !image &&
@@ -3967,8 +3980,9 @@ async function answerRequest(
       .then(async (claims) => {
         if (!claims) return;
         console.log('[ask] the answer claimed an action no tool made: put right under it');
-        const to = `${said.trimEnd()}\n\n${correction()}`;
-        corrected(to);
+        const line = correction();
+        const to = `${said.trimEnd()}\n\n${line}`;
+        corrected(to, line);
         await chooseAnswerVersion({
           question,
           at: Date.now(),
