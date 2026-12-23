@@ -210,6 +210,7 @@ function label(c: Call): string {
   if (c.system === dl.ASKED_SYSTEM) return 'asked';
   if (c.system === care.TOLD_SYSTEM) return 'told';
   if (c.system === care.NEED_SYSTEM) return 'need';
+  if (c.system === care.DOSE_SYSTEM) return 'dose';
   if (c.system.startsWith(tl.ROUTER_SYSTEM)) return 'fill';
   if (c.system === premiseLogic.PREMISE_SYSTEM) return 'premise';
   if (c.system === clockHalf.CLOCK_PARTS_SYSTEM) return 'clock read';
@@ -595,14 +596,17 @@ describe('practical help: the need check only where the look gives its hint (22 
     startNewChat(0);
   });
 
-  test('practical help: sorter, look, then words, whichever word the sorter gave', async () => {
+  test('practical help: sorter, look, words; the dose check only after the sorter’s "advice"', async () => {
     // "advice" is the sorter's own reading, not a word to ask again; the look's E is practical
     // help with nothing more to ask. Before: sorter, sorter, look, need, answer.
     for (const word of ['advice', 'answer']) {
       startNewChat(0);
       const r = await run('How do I get limescale off a shower screen?', help(word, 'E'));
-      expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
-      expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.plain);
+      expect(r.passes.map((p) => p.name)).toEqual(
+        word === 'advice' ? ['sorter', 'care', 'dose', 'answer'] : ['sorter', 'care', 'answer'],
+      );
+      // The dose check is one letter from a short prompt kept on disk (22 Dec, P11).
+      expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.plain + (word === 'advice' ? 1 : 0));
     }
   });
 
