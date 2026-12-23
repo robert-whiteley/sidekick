@@ -12,7 +12,9 @@ import {
   contactNumber,
   moveEventTo,
   planDeleteEvents,
+  LEFT_WAITING,
   planIntent,
+  toldToSend,
   planTelephony,
   readCalendar,
   scheduleDraft,
@@ -839,6 +841,9 @@ async function toolOutcome(
             },
       );
     case 'draft':
+      // A refusal filled as a send never sends (actions.ts toldToSend).
+      if (a.do === 'send' && !(await toldToSend(question)))
+        return { kind: 'plan', plan: { kind: 'reply', text: LEFT_WAITING } };
       return intent(a.do === 'send' ? { type: 'sendIt' } : { type: 'cancelIt' });
     case 'card': {
       // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.

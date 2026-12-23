@@ -8,6 +8,7 @@ import {
   beginReadBack,
   draftSummary,
   drafts,
+  holdWaitingDraft,
   planLens,
 } from '@/engine/actions';
 import { readBackOn } from './hands-free';
@@ -699,6 +700,10 @@ function offerOnline(question: string): string {
 export async function answer(...args: Parameters<typeof answerRequest>): Promise<AnswerResult> {
   const [question, photoNow, , opts] = args;
   if (opts?.routed) return answerRequest(...args);
+  // The person spoke while an event counted down: it waits for their OK from here on. Not a part
+  // of a longer request, whose earlier part may have made the event a moment ago.
+  if (!opts?.routine && !opts?.part && !opts?.agentStep && !opts?.inTask && !opts?.callerSaves)
+    holdWaitingDraft();
   // The chat comes first: a task step running now ends before this starts (chat-priority.ts), and
   // the wait says so when it is more than a second. A step of a request is never made to wait.
   // A step of a task (a part run as a request of its own) holds a step slot: it never waits for

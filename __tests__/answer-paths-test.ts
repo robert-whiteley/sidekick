@@ -142,6 +142,7 @@ jest.mock('@/engine/multi', () => ({
 jest.mock('@/engine/actions', () => ({
   answerReadBack: async () => null,
   autoSend: jest.fn(),
+  holdWaitingDraft: jest.fn(),
   beginReadBack: jest.fn(),
   draftSummary: () => '',
   drafts: { latestOpen: () => null },

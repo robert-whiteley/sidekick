@@ -97,6 +97,9 @@ import {
   READ_BACK_REPLY_MS,
   READ_BACK_TTL_MS,
   readBackText,
+  saysSendNow,
+  SEND_NOW_SYSTEM,
+  sendNowPrompt,
 } from './readback-logic';
 import { askLlm } from './llm';
 import { checkThenRequest } from './permission-guard';
@@ -1046,6 +1049,29 @@ export function readBackDone(id: string, now = Date.now()) {
   autoSend(id, 'countdown', now, READ_BACK_REPLY_MS + (mode === 'instant' ? 0 : AUTO_SEND_MS));
 }
 
+/** What is said when words did not clearly say to send: the draft stays for a tap. */
+export const LEFT_WAITING =
+  'Not sent. The draft is still here: tap the button on it when you’re ready, or Cancel.';
+
+/**
+ * Whether [said] tells the app to send the waiting draft now (SEND_NOW_SYSTEM). A second reading
+ * before any send that was said and not tapped; a failed or unclear reading is a no.
+ */
+export async function toldToSend(said: string): Promise<boolean> {
+  const d = drafts.latestOpen();
+  if (!d) return true; // Nothing waits: nothing is sent, and the reply says so.
+  try {
+    const r = await askLlm(sendNowPrompt(readBackText(d), said), null, () => {}, {
+      system: SEND_NOW_SYSTEM,
+      maxTokens: 2,
+      scratch: true,
+    });
+    return saysSendNow(r.text);
+  } catch {
+    return false;
+  }
+}
+
 async function confirmFromLlm(text: string, heard: string): Promise<ConfirmReply | null> {
   try {
     const r = await askLlm(confirmPrompt(text, heard), null, () => {}, {
@@ -1073,6 +1099,7 @@ export async function answerReadBack(
   const r = await confirmFromLlm(awaiting.text, heard);
   if (!r) return null;
   if (r.kind === 'yes') {
+    if (!(await toldToSend(heard))) return { kind: 'reply', text: LEFT_WAITING };
     awaiting = null;
     const done = await runAction(id);
     return {
@@ -1169,6 +1196,17 @@ export function autoSend(
       if (cur?.status === 'draft' && cur.sendAt) void runAction(id);
     }, delayMs),
   );
+}
+
+/**
+ * The person said something while a draft waits: an event's countdown stops before the words are
+ * read, so a "don't" the model takes for something else, or reads after the countdown's end, is
+ * never followed by the event being added. The draft then waits for a tap or a yes.
+ */
+export function holdWaitingDraft() {
+  if (readBackFallback) clearTimeout(readBackFallback);
+  readBackFallback = null;
+  for (const id of [...timers.keys()]) holdDraft(id);
 }
 
 /** Editing a draft stops its countdown: the user is taking over. */
