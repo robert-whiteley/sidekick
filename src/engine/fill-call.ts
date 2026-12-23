@@ -50,6 +50,7 @@ import {
   withoutClock,
 } from './clock-half-logic';
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
+import { settledSend } from './send-when';
 import { settledSetting } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
@@ -539,6 +540,11 @@ export async function fillCall(
       const v = validateCall({ tool, args: { ...r.args, when: read } }, [spec]);
       if (v.ok) r = { reply: r.reply, args: repairArgs(tool, question, v.args, now) };
     }
+  }
+  // A message whose time to send was left out is asked about, never sent now (send-when.ts).
+  if (r.args && !r.error && !r.none && !r.asksCan) {
+    const args = await settledSend(tool, question, r.args, ask);
+    if (args !== r.args) r = { reply: r.reply, args };
   }
   if (
     (r.error === WHEN_ERROR ||

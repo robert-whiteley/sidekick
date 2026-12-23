@@ -214,6 +214,8 @@ export const TARGET_ARGS: Record<string, string> = {
 const ON_EXISTING = new Set(['done', 'change', 'delete']);
 
 export const ASK_WHICH = 'Which one do you mean?';
+export const ASK_SEND_WHEN = 'When should it go? Say a time later today or after.';
+export const FILES_GO_NOW = "I can't schedule a photo or file to send later.";
 
 /** The words of [s] of two letters or more, in any script, lower-cased. */
 const wordsOf = (s: string) =>
@@ -629,6 +631,8 @@ export function askBeforeCall(
 ): { ask: string } | { who: string } | null {
   const where = askWhere(tool, args, question, o.chatEmpty);
   if (where) return { ask: where };
+  // A time to send that the call lost (send-when.ts): asked, never sent or opened now.
+  if (args.unsure === 'send') return { ask: args.attach ? FILES_GO_NOW : ASK_SEND_WHEN };
   if (tool === 'reminder') {
     const own = parseReminderRequest(question, o.now);
     const what = typeof args.what === 'string' ? args.what : '';

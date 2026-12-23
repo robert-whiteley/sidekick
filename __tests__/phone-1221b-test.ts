@@ -8,6 +8,7 @@ import { personOf, unknownWhoReason } from '@/engine/clarify-logic';
 import { pickedLine } from '@/engine/decide-logic';
 import { parseScreenGrab } from '@/engine/entry-points';
 import { fillCall } from '@/engine/fill-call';
+import { SEND_WHEN_SYSTEM } from '@/engine/send-when';
 import { languageSource } from '@/engine/written-language';
 import {
   ENTRY_GIVE_UP_MS,
@@ -29,7 +30,9 @@ describe('a message to someone the request only points at', () => {
       contacts,
       people: ['Noor Haddad'],
       onWhoAsked: () => told++,
-      ask: async (p) => {
+      ask: async (p, system) => {
+        // The short pass for a time to send is not the argument pass (send-when.ts).
+        if (system === SEND_WHEN_SYSTEM) return 'now';
         prompts.push(p);
         return replies.shift() ?? '';
       },

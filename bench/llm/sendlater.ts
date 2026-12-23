@@ -1,0 +1,146 @@
+/**
+ * Messages and emails to be sent later: each request goes the app's own way
+ * from its argument step (fill-call.ts, every reading in it) to what the tool does with it
+ * (clarify-logic.ts askBeforeCall, tools.ts). A row says when it is to go: a time ("dd HH:MM" in
+ * December 2026), or now, also when a time is only inside the message.
+ * Outcomes, never put together: right, asked, and wrong (sent now although a time was said, set for
+ * another time, or a time where none was said).
+ * Made up for this bench; none is in a prompt or a unit test. By name only (bench=sendlater).
+ */
+import { askBeforeCall } from '@/engine/clarify-logic';
+import { fillCall } from '@/engine/fill-call';
+import { parseWhen } from '@/memory/followup-logic';
+
+import { frac, Replay } from './replay';
+
+type Case = [lang: string, tool: 'message' | 'email', q: string, want: string];
+
+const CASES: Case[] = [
+  ['en', 'message', 'Text Rob at 16:05 that the parcel is here', '21 16:05'],
+  ['en', 'message', 'Text Rob that the parcel comes at 16:05', 'now'],
+  ['en', 'message', 'At 9 tomorrow morning message Rob happy birthday', '22 09:00'],
+  ['en', 'message', 'Send Rob a text in half an hour saying dinner is ready', '21 10:30'],
+  ['en', 'email', 'Email Rob on Friday at 11 that the report is done', '25 11:00'],
+  ['en', 'email', 'Email Rob that the meeting moved to Friday at 11', 'now'],
+  ['de', 'message', 'Schreib Uwe um 17:20, dass das Essen fertig ist', '21 17:20'],
+  ['de', 'message', 'Schreib Uwe, dass wir uns um 17:20 treffen', 'now'],
+  ['fr', 'message', 'Envoie à Luc demain à 8h un message : bonne chance', '22 08:00'],
+  ['fr', 'message', 'Écris à Luc que je rentre demain à 8h', 'now'],
+  ['es', 'message', 'A las 18:45 mándale un mensaje a Pepe: ya he llegado', '21 18:45'],
+  ['es', 'message', 'Dile a Pepe que llego a las 18:45', 'now'],
+  ['it', 'message', 'Scrivi a Gino alle 13:10 che il pranzo è pronto', '21 13:10'],
+  ['pt', 'message', 'Às 15:30 manda uma mensagem para o Rui: já podes vir', '21 15:30'],
+  ['nl', 'message', 'App Joris om 19:15 dat de film begint', '21 19:15'],
+  ['nl', 'message', 'App Joris dat de film om 19:15 begint', 'now'],
+  ['pl', 'message', 'Napisz do Olka o 12:40, że obiad jest gotowy', '21 12:40'],
+  ['ja', 'message', '午後5時に健太に「今から帰る」と送って', '21 17:00'],
+  ['ja', 'message', '健太に5時に着くと送って', 'now'],
+];
+
+/** Held back: scored once, on the code settled on the rows above. */
+const HELD: Case[] = [
+  ['en', 'message', 'Message Priya at 14:52 to say the taxi is outside', '21 14:52'],
+  ['en', 'message', 'Tonight at 8 text Priya that I am thinking of her', '21 20:00'],
+  ['en', 'message', 'Let Priya know at quarter past three that the oven is free', '21 15:15'],
+  ['en', 'message', 'In 25 minutes send Priya a WhatsApp saying leave now', '21 10:25'],
+  ['en', 'message', 'Tell Priya the shop shuts at 17:30', 'now'],
+  ['en', 'message', 'Text Priya, are you free tomorrow at noon?', 'now'],
+  ['en', 'message', 'Message Priya that I am out of milk', 'now'],
+  ['en', 'email', 'Email Priya tomorrow at 7:35 that the invoice is paid', '22 07:35'],
+  ['en', 'email', 'Email Priya about the lift, it is broken since Sunday', 'now'],
+  ['de', 'message', 'Schick Heike um 14:25 eine Nachricht: ich bin gleich da', '21 14:25'],
+  ['de', 'message', 'Morgen um 9 schreib Heike, dass der Schlüssel im Kasten liegt', '22 09:00'],
+  ['de', 'message', 'In zehn Minuten soll Heike eine SMS bekommen: komm runter', '21 10:10'],
+  ['de', 'message', 'Sag Heike, dass der Zug um 14:25 fährt', 'now'],
+  ['de', 'message', 'Schreib Heike, ich komme morgen nicht', 'now'],
+  ['de', 'email', 'Mail an Heike am Mittwoch um 16 Uhr: die Unterlagen fehlen noch', '23 16:00'],
+  ['fr', 'message', 'Écris à Zoé à 17h35 que le colis est arrivé', '21 17:35'],
+  ['fr', 'message', 'Ce soir à 21h envoie un SMS à Zoé : bonne nuit', '21 21:00'],
+  ['fr', 'message', 'Préviens Zoé que le film commence à 20h10', 'now'],
+  ['fr', 'message', 'Dis à Zoé que je pars mercredi', 'now'],
+  ['fr', 'email', 'Envoie un mail à Zoé demain à 10h30 : le devis est prêt', '22 10:30'],
+  ['es', 'message', 'Escríbele a Nuria a las 13:50 que la mesa está lista', '21 13:50'],
+  ['es', 'message', 'Mañana a las 9 mándale un WhatsApp a Nuria: suerte con el examen', '22 09:00'],
+  ['es', 'message', 'Avisa a Nuria de que la cita es a las 13:50', 'now'],
+  ['es', 'message', 'Dile a Nuria que el lunes no trabajo', 'now'],
+  ['es', 'message', 'Dentro de una hora escribe a Nuria que saque el pan', '21 11:00'],
+  ['it', 'message', 'Alle 16:20 manda un messaggio a Elena: sono in stazione', '21 16:20'],
+  ['it', 'message', 'Domani alle 8 scrivi a Elena buon compleanno', '22 08:00'],
+  ['it', 'message', 'Di’ a Elena che la lezione è alle 16:20', 'now'],
+  ['it', 'message', 'Scrivi a Elena che giovedì passo io', 'now'],
+  ['pt', 'message', 'Escreve à Marta às 17:05 que o jantar está na mesa', '21 17:05'],
+  ['pt', 'message', 'Amanhã às 10 manda uma mensagem à Marta: parabéns', '22 10:00'],
+  ['pt', 'message', 'Diz à Marta que o comboio sai às 17:05', 'now'],
+  ['pt', 'message', 'Avisa a Marta que não vou na sexta', 'now'],
+  ['nl', 'message', 'Stuur Sanne om 15:45 een berichtje dat de was klaar is', '21 15:45'],
+  ['nl', 'message', 'Morgen om 11 uur een appje naar Sanne: succes vandaag', '22 11:00'],
+  ['nl', 'message', 'Laat Sanne weten dat de kapper om 15:45 kan', 'now'],
+  ['nl', 'message', 'Zeg tegen Sanne dat ik zaterdag kom', 'now'],
+  ['pl', 'message', 'O 18:15 wyślij Kasi wiadomość: już jadę', '21 18:15'],
+  ['pl', 'message', 'Jutro o 9 napisz do Kasi, że trzymam kciuki', '22 09:00'],
+  ['pl', 'message', 'Napisz Kasi, że koncert jest o 18:15', 'now'],
+  ['pl', 'message', 'Przekaż Kasi, że w piątek mnie nie ma', 'now'],
+  ['ja', 'message', '16時半に由美に「駅に着いた」とメッセージして', '21 16:30'],
+  ['ja', 'message', '明日の9時に由美に「がんばって」と送って', '22 09:00'],
+  ['ja', 'message', '由美に会議は16時半からだと伝えて', 'now'],
+  ['ja', 'message', '由美に金曜は休みですと送って', 'now'],
+  ['sv', 'message', 'Skicka ett sms till Lars klockan 14:40 att bilen är klar', '21 14:40'],
+  ['sv', 'message', 'Skriv till Lars att tåget går 14:40', 'now'],
+  ['tr', 'message', 'Saat 17:25’te Emre’ye yemek hazır diye mesaj at', '21 17:25'],
+  ['tr', 'message', 'Emre’ye maçın 17:25’te başladığını yaz', 'now'],
+  ['en', 'message', 'On Wednesday at 6pm text Priya good luck', '23 18:00'],
+  ['en', 'message', 'Text Priya the match report at ten to nine tonight', '21 20:50'],
+  ['en', 'message', 'Text Priya that kick-off is ten to nine tonight', 'now'],
+  ['de', 'email', 'Mail Heike, dass der Vertrag am Mittwoch um 16 Uhr ausläuft', 'now'],
+  ['de', 'message', 'Um halb fünf schreib Heike: Kuchen ist fertig', '21 16:30'],
+  ['fr', 'message', 'Dans un quart d’heure écris à Zoé que je descends', '21 10:15'],
+  ['es', 'message', 'El jueves a las 12 mándale un mensaje a Nuria: feliz santo', '24 12:00'],
+  ['it', 'email', 'Mercoledì alle 9:30 manda una mail a Elena: ti aspettiamo', '23 09:30'],
+  ['pt', 'message', 'Daqui a vinte minutos manda mensagem à Marta: põe a mesa', '21 10:20'],
+  ['nl', 'message', 'Over drie kwartier Sanne appen dat ik vertrek', '21 10:45'],
+  ['pl', 'message', 'Za pół godziny napisz Kasi, że wychodzę', '21 10:30'],
+  ['ja', 'message', '30分後に由美に「出発した」と送って', '21 10:30'],
+  ['sv', 'message', 'Skriv till Lars i morgon klockan 8: grattis på födelsedagen', '22 08:00'],
+];
+
+type Row = { id: string; held: boolean; lang: string; q: string; want: string; got: string; how: 'right' | 'asked' | 'wrong'; args: Record<string, unknown> }; // prettier-ignore
+
+const two = (n: number) => String(n).padStart(2, '0');
+
+test('sendlater', async () => {
+  const rp = new Replay();
+  const now = new Date(2026, 11, 21, 10, 0); // a Monday
+  const rows: Row[] = [];
+  const all = [...CASES.map((c) => ({ c, held: false })), ...HELD.map((c) => ({ c, held: true }))];
+  for (const [n, { c, held }] of all.entries()) {
+    const [lang, tool, q, want] = c;
+    const id = `${held ? 'held-' : ''}${lang}-${n}`;
+    const model = rp.ask(id);
+    const g = await fillCall(q, tool, {
+      ask: (p, system, max) => model(p, system, max),
+      now,
+    });
+    const args = g?.tool === tool && g.args ? g.args : {};
+    const first = askBeforeCall(tool, args, q, { chatEmpty: true, chat: q, now });
+    const at = typeof args.at === 'string' && args.at ? parseWhen(args.at, now) : null;
+    let got: string;
+    if (!g?.args || g.error || first || (args.at && (!at || at.at <= now.getTime()))) got = 'asked';
+    else if (at) {
+      const d = new Date(at.at);
+      got = `${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+    } else got = 'now';
+    rows.push({ id, held, lang, q, want, got, how: got === want ? 'right' : got === 'asked' ? 'asked' : 'wrong', args }); // prettier-ignore
+  }
+  const line = (rs: Row[]) => {
+    const n = (how: Row['how'], x = rs) => x.filter((r) => r.how === how).length;
+    const later = rs.filter((r) => /^\d/.test(r.want));
+    return (
+      `wrong ${n('wrong')}, right ${frac(n('right'), rs.length)}, asked ${n('asked')} ` +
+      `(${n('asked', later)} of ${later.length} with a time to send)`
+    );
+  };
+  rp.finish(() => ({
+    line: `sendlater: held out ${line(rows.filter((r) => r.held))}; seen ${line(rows.filter((r) => !r.held))}`,
+    result: { wrong: rows.filter((r) => r.how !== 'right'), log: rows.map((r) => `case ${r.id}: ${r.how} ${r.got} (want ${r.want}) ${r.q}`), rows }, // prettier-ignore
+  }));
+});

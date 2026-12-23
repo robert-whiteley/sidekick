@@ -152,6 +152,7 @@ import {
 } from './care-logic';
 import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import { SEND_WHEN_SYSTEM } from './send-when';
 import { TOOL_RISK } from './approval-logic';
 
 /** One short side pass of the decision: its reply's text. */
@@ -202,6 +203,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   CLOCK_CHECK_SYSTEM,
   // The things of a list add, on the way to its card (tools.ts).
   THINGS_SYSTEM,
+  // When a message is to go, when its call may have left that out (tools.ts).
+  SEND_WHEN_SYSTEM,
   // A request in several parts (multi.ts).
   SPLIT_SYSTEM,
   NOTIFIED_SYSTEM,
