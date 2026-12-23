@@ -1,5 +1,12 @@
 /** German. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
+  'No alarm is set.': 'Es ist kein Wecker gestellt.',
+  'To set one, say the time.': 'Nenne eine Uhrzeit, um einen zu stellen.',
+  'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
+    'Das habe ich nicht getan: Es wurde nichts eingestellt, gesendet oder geändert. Versuch es mit anderen Worten.',
+  'Nothing was set, sent or changed.': 'Es wurde nichts eingestellt, gesendet oder geändert.',
+  'Correction: I didn’t do that. Nothing was set, sent or changed.':
+    'Korrektur: Das habe ich nicht getan. Es wurde nichts eingestellt, gesendet oder geändert.',
   '1. Here, send a backup straight to the new phone with Quick Share, AirDrop or a cable. Sidekick uploads nothing; the file only goes online if you pick an online app.':
     '1. Sende hier ein Backup direkt an das neue Handy, mit Quick Share, AirDrop oder einem Kabel. Sidekick lädt nichts hoch; die Datei geht nur online, wenn du eine Online-App wählst.',
   '2. On the new phone, install Sidekick and finish its set-up.':

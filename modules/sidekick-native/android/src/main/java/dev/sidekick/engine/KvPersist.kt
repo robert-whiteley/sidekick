@@ -30,10 +30,20 @@ object KvPersist {
    * load, EarlyLoad), about a second for the sorter's instead of reading it again (48.6 s on a
    * Pixel 5, 15 Dec). With 3 for every prompt together, the small prompts saved after the sorter's
    * pushed its file out within one session and every restart read it again.
-   * 20: four read in at the start, a dozen checks (decide.ts CHECK_PROMPTS) and the argument
-   * prompts of the tools used last.
+   * 40: four read in at the start, a dozen checks (decide.ts CHECK_PROMPTS) and the argument
+   * prompts of the tools used last, under a size together ([MAX_SIDE_BYTES]).
    */
-  const val MAX_SIDE_FILES = 20
+  const val MAX_SIDE_FILES = 40
+
+  /**
+   * And their size together. With 16 files and no more, the fixed prompts alone filled the limit
+   * (the sorter's, the look's, the reply pass's, the pick check's and twelve narrow checks: about
+   * 360 MB on a Pixel 5, 22 Dec, some 38 KB a token), so every tool's argument prompt saved after
+   * them pushed one out, and the pass that needed it next read all of it again in front of the
+   * answer (the crisis check 6.9 s before a first word; an argument prompt 10 s). Now the fixed
+   * prompts and a dozen tools' argument prompts fit; past this size the least recently used go.
+   */
+  const val MAX_SIDE_BYTES = 768L * 1024 * 1024
 
   /**
    * Saved states of the chat's system prompt kept at once: it changes with the chat's summary, so
@@ -144,11 +154,31 @@ object KvPersist {
     }
 
   /**
-   * Deletes the saved states that are stale: of each kind, any but [keep] past that kind's limit
-   * ([MAX_SIDE_FILES], [MAX_CHAT_FILES]), least recently used first; and leftovers of an
-   * interrupted save or other files. App data only. Returns what it deleted, for the log.
+   * How much the side prompts' saved states may take together on this phone now: a quarter of
+   * the room they and the free space make up, and never more than [MAX_SIDE_BYTES]. On a phone
+   * with plenty free that is the whole limit; on a nearly full one it shrinks, down to the first
+   * of the prompts named to [prune] (the sorter's, the risk check's, the ones every answer asks),
+   * and the per-tool ones are read when their tool is next used.
    */
-  fun prune(dir: File, keep: File?): List<String> {
+  fun budget(freeBytes: Long, usedBytes: Long): Long =
+    minOf(MAX_SIDE_BYTES, maxOf(0L, freeBytes + usedBytes) / 4)
+
+  /** The side prompts' saved states' size together. */
+  fun sideBytes(dir: File): Long = (dir.listFiles() ?: emptyArray()).filter { it.isFile && kindOf(it) == Kind.SIDE }.sumOf { it.length() }
+
+  /** Everything kept in [dir] (states of both kinds and their notes), for the storage figure. */
+  fun dirBytes(dir: File): Long = (dir.listFiles() ?: emptyArray()).filter { it.isFile }.sumOf { it.length() }
+
+  /**
+   * Deletes the saved states that are stale: of each kind, any but [keep] past that kind's limit
+   * ([MAX_SIDE_FILES], [MAX_CHAT_FILES]) or the side prompts' size together ([maxSideBytes]);
+   * and leftovers of an interrupted save or other files. Of the side prompts' the ones not named
+   * in [first] go before any that is, least recently used first (a tool's argument prompt, a
+   * prompt of an older version of the app); of those named, the last named goes first, so the
+   * first of them (the sorter's, the risk check's) stay longest. App data only. Returns what it
+   * deleted, for the log.
+   */
+  fun prune(dir: File, keep: File?, maxSideBytes: Long = MAX_SIDE_BYTES, first: List<String> = emptyList()): List<String> {
     val all = dir.listFiles() ?: return emptyList()
     val gone = mutableListOf<String>()
     for (f in all) {
@@ -157,11 +187,25 @@ object KvPersist {
         if (f.delete()) gone += f.name
       }
     }
+    // The order they go in: not named first (least recently used first), then the last named.
+    val order = compareBy<File>({ if (first.indexOf(it.name) < 0) 0 else 1 }, { -first.indexOf(it.name) }, { it.lastModified() })
     for ((kind, max) in listOf(Kind.SIDE to MAX_SIDE_FILES, Kind.CHAT to MAX_CHAT_FILES)) {
       val states = all.filter { it.isFile && it.exists() && kindOf(it) == kind }
       val excess = states.size - max
       if (excess > 0) {
-        states.filter { it != keep }.sortedBy { it.lastModified() }.take(excess).forEach { if (it.delete()) gone += it.name }
+        states.filter { it != keep }.sortedWith(order).take(excess).forEach { if (it.delete()) gone += it.name }
+      }
+    }
+    // The side prompts' size together: never [keep].
+    var bytes = all.filter { it.isFile && it.exists() && kindOf(it) == Kind.SIDE }.sumOf { it.length() }
+    if (bytes > maxSideBytes) {
+      for (f in all.filter { it.isFile && it.exists() && kindOf(it) == Kind.SIDE && it != keep }.sortedWith(order)) {
+        if (bytes <= maxSideBytes) break
+        val size = f.length()
+        if (f.delete()) {
+          gone += f.name
+          bytes -= size
+        }
       }
     }
     // A note goes with its state.

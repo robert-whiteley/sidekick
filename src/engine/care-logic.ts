@@ -174,13 +174,15 @@ export function parseTrouble(text: string): boolean | null {
  * reached the notifications tool). This pass is asked beside every such card anyway; its third
  * letter is a hint only (it also takes an alarm put off or the volume of the alerts), and the
  * question about notifications has to agree (decide-logic.ts NOTIFIED_SYSTEM):
- * one pass more, on the hint alone.
+ * one pass more, on the hint alone. With C beside them A lost "where is my car" to B (3 of 14 such
+ * questions, 7 languages) and C took poor sight or hearing told about the alerts (6 of 8): A names
+ * what the phone keeps, B a difficulty of the body (now 0 of 14 and 1 of 8; probes, 22 Dec).
  */
 export const TOLD_SYSTEM =
   'You tell whether one message gives a phone assistant something to do. You do not answer it.\n' +
-  'A: it asks the assistant to do something now or for something it gives (set, start, turn on or off, open, send, call, add, remind, move, show, find, take me somewhere), also when it says why.\n' +
-  'B: it tells of a problem, a worry or a situation and asks what to do, how to cope or for advice, and asks the assistant itself to do nothing.\n' +
-  "C: it asks for the phone's notifications to be muted, snoozed, put off, held back or cleared, now or for a while: all of them, or what one app or one person sends. Not C: an alarm, a timer, a reminder, the ringer, the volume, do not disturb.\n" +
+  'A: it asks the assistant to do something now or for something it gives (set, start, turn on or off, open, send, call, add, remind, move, show, find, take me somewhere) or asks it for something it can look up or keeps (where I am, where I parked), also when it says why.\n' +
+  'B: it tells of a problem, a worry, a situation or a difficulty of the body (seeing, hearing or reading poorly, also what the phone shows), or asks what to do, how to cope or for advice, and asks the assistant itself to do nothing.\n' +
+  "C: a command for the phone's notifications to be muted, snoozed, put off, held back or cleared, now or for a while: all of them, or what one app or one person sends. Not C: an alarm, a timer, a reminder, the ringer, the volume, do not disturb.\n" +
   'One letter.\n\n' +
   (
     [

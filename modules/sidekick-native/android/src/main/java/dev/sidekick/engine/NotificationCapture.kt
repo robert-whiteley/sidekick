@@ -114,6 +114,7 @@ class SidekickNotificationListener : NotificationListenerService() {
         ),
       )
     ) return
+    if (NotificationFilter.systemNotice(sbn.packageName, n.category)) return
     val extras = n.extras ?: return
     val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
     val text =

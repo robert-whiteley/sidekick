@@ -16,6 +16,10 @@ export type MessageThread = {
   text: string;
   at: number;
   canReply: boolean;
+  /** The phone's own notice about itself (a keyboard layout set): nothing that came in. */
+  system?: boolean;
+  /** The phone put its own words in place of the text (a one-time code, Android 15 and later). */
+  hidden?: boolean;
 };
 
 export type NowPlaying = {

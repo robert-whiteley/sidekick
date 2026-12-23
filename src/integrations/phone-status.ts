@@ -74,8 +74,9 @@ export function batteryHealthText(): string {
 
 /** The next alarm's time (epoch ms), 0 for none, undefined when it cannot be read. */
 export function nextAlarmAt(): number | undefined {
+  if (Platform.OS === 'ios' || !isOn('phoneInfo', 'battery')) return undefined;
   const json = readRaw('sound');
   if (json === null) return undefined;
-  const n = Number(parseStatus(json).nextAlarmAt);
-  return Number.isFinite(n) ? n : 0;
+  const at = parseStatus(json).nextAlarmAt;
+  return typeof at === 'number' && Number.isFinite(at) ? at : undefined;
 }

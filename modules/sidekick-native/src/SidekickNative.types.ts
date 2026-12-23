@@ -52,7 +52,7 @@ export type GenerateOptions = {
    * Which step of a request this pass is: only labels its log line (Android). The short checks
    * before a route: reply (does it reply to the last exchange), look (the second look before a
    * plain answer), asked (was the tool asked for), told, card, delete, trouble, crisis (after the
-   * sorter's support), deceit (who a message that reads as a scam is for), need (what an
+   * sorter's support), claim (whether an answer says it did something), deceit (who a message that reads as a scam is for), need (what an
    * answer with the practical note needs), kept (after the sorter's memory: a kept thing asked
    * for, or a habit told), premise (what a question takes for granted, checked
    * before its answer);
@@ -73,6 +73,7 @@ export type GenerateOptions = {
     | 'trouble'
     | 'crisis'
     | 'deceit'
+    | 'claim'
     | 'need'
     | 'kept'
     | 'premise'

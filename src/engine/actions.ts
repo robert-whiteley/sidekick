@@ -45,7 +45,7 @@ import {
   savedLine,
   type Span,
 } from '@/integrations/calendar-logic';
-import { cancelOwnTimers, startOwnTimer } from './own-timer';
+import { cancelOwnTimers, ownTimersLeft, startOwnTimer } from './own-timer';
 import { daysText } from '@/integrations/alarm-logic';
 import { clockLink, conversationLink, eventLink } from '@/integrations/open-item';
 import { findContact } from '@/integrations/contacts';
@@ -370,6 +370,26 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
         text: native.showClock('alarms')
           ? 'Your alarms are open in the Clock app. Android doesn’t let other apps read them, so I can’t list them here.'
           : 'Your phone has no alarm app I can use.',
+      };
+    }
+    case 'showTimers': {
+      if (!native && Platform.OS === 'ios') {
+        const left = await ownTimersLeft(t).catch(() => null);
+        return {
+          kind: 'reply',
+          text: !left
+            ? 'I couldn’t read the timers just now.'
+            : left.length
+              ? left.map((x) => `${x.label || 'Timer'}: ${timerLength(x.seconds)} left.`).join('\n')
+              : 'Sidekick has no timer running. A timer in the Clock app is shown there.',
+        };
+      }
+      // Android has no way to read the Clock app's timers: said, with the timers a tap away.
+      const link = clockLink('timers');
+      return {
+        kind: 'reply',
+        text: 'Android doesn’t let other apps read timers, so I can’t say if one is running or how long is left. The Clock app shows them.',
+        links: link ? [link] : undefined,
       };
     }
     case 'snoozeAlarm': {
