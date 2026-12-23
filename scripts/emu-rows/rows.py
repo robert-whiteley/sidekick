@@ -754,8 +754,8 @@ def selftest():
                 assert not match(p, ''), f"{c['id']}: {p} matches nothing at all"
             for f in (c['ask'], c['pre'], c['tap']):
                 assert '\t' not in f and '\n' not in f and '<<' not in dates(f), c['id']
-            for b in filter(None, c['tap'].lstrip('?=').split('~')):
-                re.compile(b)
+            for b in filter(None, c['tap'].split('~')):
+                re.compile(b.lstrip('?='))
             assert c['any'] or c['all'] or c['none'] or c['log'] or c['nolog'] or c['state'] or c['rows'].endswith('setup'), c['id'] + ' checks nothing'
     os.environ['ROWS_TODAY'] = '2026-12-22'  # a Tuesday
     assert dates('<<fri:%-d %B>>') == '25 December' and dates('<<tue:%-d>>') == '29' and dates('<<60:%A %-d %B>>') == 'Saturday 20 February'
