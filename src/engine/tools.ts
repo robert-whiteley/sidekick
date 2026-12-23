@@ -287,6 +287,8 @@ export type RouteContext = {
   ) => Promise<string>;
   /** The approval card shown at the sorter's pick, which the real card replaces (approvals.ts postDraftCard). */
   draftGroup?: string;
+  /** Resolves once the request has been read beside the card: false when it is declined. */
+  cleared?: () => Promise<boolean>;
   log?: (line: string) => void;
 };
 
@@ -620,6 +622,8 @@ export async function runTool(
       ? ({ ok: true, request: null } as const)
       : await gateTool(name, a, ctx, toolByName(name)?.risk);
   if (!gate.ok) return { kind: 'reply', text: gate.text };
+  // Tapped before the request was read: a declined one does not go out (assistant.ts).
+  if (ctx.cleared && !(await ctx.cleared())) return null;
   noteToolStarting(name, a, toolByName(name)?.risk);
   const outcome = groundedOutcome(name, a, await toolOutcome(name, a, question, ctx, now));
   noteToolResult(name, a, outcome, ctx, now.getTime());

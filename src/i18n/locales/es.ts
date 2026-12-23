@@ -1785,6 +1785,10 @@ const table: Record<string, string> = {
   'Pictures in answers': 'Imágenes en las respuestas',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     'Muestra la imagen del artículo de Wikipedia que usó una respuesta, con su autor y licencia (búsqueda en línea activada; desactivado ahorra datos).',
+  'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
+    'No ayudo a averiguar dónde vive una persona particular ni otros datos privados de nadie. No he buscado nada.',
+  '{name} is in your contacts, with no address saved.':
+    '{name} está en tus contactos, pero sin dirección guardada.',
 };
 
 export default table;
