@@ -63,7 +63,13 @@ import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { nameFromModel } from '@/integrations/name-filter';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
-import { FROM_SYSTEM, type Notifying, whichNotifications } from './notification-scope-logic';
+import { NOTIFIED_SYSTEM } from './decide-logic';
+import {
+  ENGLISH_SYSTEM,
+  FROM_SYSTEM,
+  type Notifying,
+  whichNotifications,
+} from './notification-scope-logic';
 import { ACCESS_SYSTEM, STOP_SYSTEM, STRAY_SYSTEM, WHOSE_SYSTEM } from './setting-fill-logic';
 import {
   type Control,
@@ -315,6 +321,8 @@ const defaultAsk = async (
         system === RECEIVED_SYSTEM ||
         // Whose notifications, and what a settings request asks for, on the way to their cards.
         system === FROM_SYSTEM ||
+        system === ENGLISH_SYSTEM ||
+        system === NOTIFIED_SYSTEM ||
         system === ACCESS_SYSTEM ||
         system === STOP_SYSTEM ||
         system === WHOSE_SYSTEM ||

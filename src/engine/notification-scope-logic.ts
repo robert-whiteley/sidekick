@@ -70,7 +70,73 @@ export function whichNotifications(
 ): string | null {
   const act = tool === 'missed' ? actsOn(args) : null;
   if (!act || !text(args.from) || nameFromModel(text(args.from), question)) return null;
+  if (act === 'snooze' && typeof args.minutes !== 'number')
+    return 'Which notifications should I snooze, and for how long? Name an app or a person, or say all.';
   return `Which notifications should I ${act}? Name an app or a person.`;
+}
+
+// --- A snooze that became something else ---
+
+const letters = (v: string) =>
+  v
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** From this share of the request on, what a reminder or routine is to say is the request itself. */
+const WHOLE_SHARE = 0.7;
+
+const wholeRequest = (question: string, said: unknown) => {
+  const q = letters(question);
+  const t = letters(text(said));
+  return !!t && q.includes(t) && t.length >= q.length * WHOLE_SHARE;
+};
+
+/**
+ * Whether a timer's request names one of the phone's apps: "snooze the Clock app for 10 minutes"
+ * was a timer of 10 minutes, with nothing odd in the call itself (probe, 23 Dec).
+ */
+export const namesAnApp = (question: string, phone: Notifying) =>
+  [...phone.waiting, ...phone.installed].some((label) => evident(question, label));
+
+/** The hour of an alarm's filled time is a number the request says ("7", "19:30"). */
+const hourSaid = (question: string, time: unknown) => {
+  const h = Number(/^(\d{1,2})/.exec(text(time))?.[1] ?? NaN);
+  const said = (question.normalize('NFKC').match(/\d+/g) ?? []).map(Number);
+  return !said.length || said.some((n) => n === h || n % 12 === h % 12);
+};
+
+/**
+ * Whether a filled call has the look of a request to put notifications off that was taken for
+ * something else to do later: a reminder or a routine whose text is the request itself ("Alle
+ * Hinweise 10 Minuten weg"), an alarm snoozed, with no time, or at an hour the request does not
+ * say (now and the length added up), a timer with no length, an event moved to no time (probes,
+ * 23 Dec). By the call alone, in any language, so an ordinary alarm, timer or reminder takes no
+ * pass more; what it asks of the model is whether the request is about notifications (fillCall).
+ */
+export function mayBeSnooze(
+  tool: string,
+  args: Record<string, unknown>,
+  question: string,
+): boolean {
+  const does = text(args.do);
+  switch (tool) {
+    case 'reminder':
+      return wholeRequest(question, args.what);
+    case 'todo_list':
+      return does === 'add' && wholeRequest(question, args.title);
+    case 'routine':
+      return (!does || does === 'add') && wholeRequest(question, args.instruction);
+    case 'alarm':
+      if (does === 'snooze') return true;
+      return (!does || does === 'set') && (!text(args.time) || !hourSaid(question, args.time));
+    case 'timer':
+      return (!does || does === 'set') && typeof args.minutes !== 'number';
+    case 'move_event':
+      return !text(args.title) && !text(args.place);
+    default:
+      return false;
+  }
 }
 
 // --- One or all, from the request alone ---
@@ -300,12 +366,67 @@ export function parseName(
   return writtenIn(question, said) ? { name: said, listed: false } : null;
 }
 
+// --- One app under two names ---
+
+const englishCase = (name: string) => `Name: ${name}\nEnglish:`;
+
+/** Made up: plain words that are apps, and names that stay as they are. */
+const ENGLISH_CASES: [string, string][] = [
+  ['Taschenlampe', 'Flashlight'],
+  ['Skype', 'Skype'],
+  ['Notizen', 'Notes'],
+  ['Evernote', 'Evernote'],
+  ['天気', 'Weather'],
+  ['Deezer', 'Deezer'],
+  ['Dateien', 'Files'],
+  ['Tomek', 'Tomek'],
+  ['Correo', 'Mail'],
+  ['Pinterest', 'Pinterest'],
+  ['Horloge', 'Clock'],
+  ['Threema', 'Threema'],
+];
+
+/**
+ * An app's name in English: code then holds two names against each other. Asked outright whether
+ * two names are one app, the model said so of 11 of 14 pairs that were not (WhatsApp and Messages);
+ * this way 32 of 35 pairs were right, and none that were two apps came out as one (probe, 23 Dec).
+ */
+export const ENGLISH_SYSTEM =
+  'You give the name of a phone app in English. A plain word is translated (calculator, messages, clock). A brand name or a person’s name stays as it is.\n\n' +
+  ENGLISH_CASES.map(([name, english]) => `${englishCase(name)} ${english}`).join('\n\n');
+
+export const ENGLISH_TOKENS = 8;
+
+/** The reply without the words it repeats in front ("English: Camera"), a plural as one. */
+const englishName = (reply: string) =>
+  plainName(reply.trim().split('\n')[0].split(/[:：]/).pop() ?? '').replace(/s$/, '');
+
+/**
+ * The app of the phone's ([labels]) that [written] is by its name in English, or [guess] when both
+ * have one name in English (a phone that shows its apps in another language); else undefined.
+ */
+async function sameApp(
+  written: string,
+  guess: string | undefined,
+  labels: string[],
+  read: (prompt: string, system: string, tokens: number) => Promise<string>,
+): Promise<string | undefined> {
+  const english = async (name: string) =>
+    englishName(await read(englishCase(name), ENGLISH_SYSTEM, ENGLISH_TOKENS));
+  const name = await english(written);
+  if (!name) return undefined;
+  const shown = labels.find((l) => englishName(l) === name);
+  if (shown) return shown;
+  return guess && (await english(guess)) === name ? guess : undefined;
+}
+
 // --- The step ---
 
 /** What the step did, for the log and the benches: never a word of the request. */
 export type ScopeNote =
   | 'named by the fill'
   | 'named by the fill, asked again'
+  | 'named by the fill, in another language'
   | 'name found where "what to find" goes'
   | 'all, read twice'
   | 'name asked again'
@@ -358,9 +479,18 @@ export async function settledNotifications(
     const known = listed(given, names);
     if (known || !names.length) return done('named by the fill', known ?? given);
     const again = await readName();
-    return again && again !== 'none' && again.listed
-      ? done('named by the fill, asked again', again.name)
-      : done('named by the fill', given);
+    const other = again && again !== 'none' && again.listed ? again.name : undefined;
+    // The pass wrote another word of the request where the app goes: the name is in it too.
+    if (other && (evident(question, other) || !evident(question, given)))
+      return done('named by the fill, asked again', other);
+    // The request writes the app the pass gave, and it is none of the phone's: the same app under
+    // its name in another language, or one that is not here, which it stays (a snooze of WhatsApp,
+    // not installed, would have been one of Messages; probe, 23 Dec).
+    const same = await sameApp(given, other, [...phone.waiting, ...phone.installed], read);
+    return done(
+      same ? 'named by the fill, in another language' : 'named by the fill',
+      same ?? given,
+    );
   }
   // The app written as what to find: the one name of the phone's it holds.
   const inAbout = about ? names.filter((n) => writtenIn(about, n) || listed(about, [n])) : [];

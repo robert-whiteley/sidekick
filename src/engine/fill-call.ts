@@ -49,7 +49,15 @@ import {
   withAlarmHalf,
   withoutClock,
 } from './clock-half-logic';
-import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
+import { NOTIFIED_SYSTEM, notifiedPrompt, parseNotified } from './decide-logic';
+import {
+  ASK_WHICH,
+  mayBeSnooze,
+  namesAnApp,
+  type Notifying,
+  type ScopeNote,
+  settledNotifications,
+} from './notification-scope-logic';
 import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
 import { settledWhen } from './spoken-when';
 import { settingNamedIn } from './settings-registry';
@@ -267,6 +275,31 @@ export async function fillCall(
   ctx: FillContext,
 ): Promise<ToolPick | null> {
   const g = await filledCall(question, tool, ctx);
+  const odd =
+    !!g?.tool &&
+    !ctx.previous &&
+    (mayBeSnooze(g.tool, g.args ?? {}, question) ||
+      (g.tool === 'timer' && !!ctx.notifying && (await timesAnApp(question, ctx.notifying))));
+  if (g && odd) {
+    // Notifications put off that would have become a reminder, a routine or an alarm
+    // (notification-scope-logic.ts): read once more, and theirs is the call. No clear reading, or
+    // no usable call: the person is asked which, and for how long; nothing else is set up.
+    const about = parseNotified(
+      await ctx.ask(notifiedPrompt(question), NOTIFIED_SYSTEM, 2).catch(() => ''),
+    );
+    // An alarm with no time sets nothing: it asks for the time, unless the request reads as theirs.
+    const asksItself = g.tool === 'alarm' && !g.args.time;
+    if (about || (about === null && !asksItself)) {
+      const m = about ? await filledCall(question, 'missed', ctx) : null;
+      const usable = m?.tool === 'missed' && !m.error && Object.keys(m.args).length > 0;
+      return {
+        offered: [...g.offered, 'missed'],
+        tool: 'missed',
+        args: usable ? m.args : { do: 'snooze', from: ASK_WHICH },
+        ms: g.ms + (m?.ms ?? 0),
+      };
+    }
+  }
   if (!g?.tool || g.error) return g;
   // A delete of the phone's own data that ended at an unrelated act (setting-fill-logic.ts).
   const said = await strayDelete(question, g.tool, g.args ?? {}, ctx.ask, ctx.moved);
@@ -274,6 +307,14 @@ export async function fillCall(
     ? { ...g, offered: [...g.offered, 'app_setting'], tool: 'app_setting', args: said }
     : g;
 }
+
+const timesAnApp = async (question: string, notifying: NonNullable<FillContext['notifying']>) => {
+  try {
+    return namesAnApp(question, await notifying());
+  } catch {
+    return false;
+  }
+};
 
 async function filledCall(
   question: string,

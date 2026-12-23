@@ -15,6 +15,8 @@ import {
   type Notifying,
   parseName,
   parseScope,
+  ENGLISH_SYSTEM,
+  mayBeSnooze,
   FROM_SYSTEM,
   parseFrom,
   SCOPE_SYSTEM,
@@ -24,6 +26,7 @@ import {
   writtenIn,
 } from '@/engine/notification-scope-logic';
 import type { MessageThread } from '@/integrations/native';
+import { NOTIFIED_SYSTEM } from '@/engine/decide-logic';
 import { matchApp } from '@/integrations/phone-controls-logic';
 
 const on = { askBeforeApps: true, grantedForRequest: false, routine: false };
@@ -36,7 +39,13 @@ const PHONE: Notifying = {
 };
 
 /** A model that answers each pass by its system prompt; counts what it was asked. */
-const model = (o: { fill?: string; scope?: string; name?: string; from?: string }) => {
+const model = (o: {
+  fill?: string;
+  scope?: string;
+  name?: string;
+  from?: string;
+  english?: Record<string, string>;
+}) => {
   const asked: string[] = [];
   const ask = async (prompt: string, system: string) => {
     if (system === SCOPE_SYSTEM) {
@@ -50,6 +59,11 @@ const model = (o: { fill?: string; scope?: string; name?: string; from?: string 
       // The copy sees the request alone too.
       expect(prompt).not.toContain('Chatter');
       return o.from ?? '';
+    }
+    if (system === ENGLISH_SYSTEM) {
+      asked.push('english');
+      const name = /^Name: (.*)$/m.exec(prompt)?.[1] ?? '';
+      return `English: ${o.english?.[name] ?? name}`;
     }
     if (system === NAME_SYSTEM) {
       asked.push('name');
@@ -183,7 +197,7 @@ describe('whose notifications, settled', () => {
   const settle = async (
     q: string,
     args: Record<string, unknown>,
-    o: { scope?: string; name?: string; from?: string },
+    o: { scope?: string; name?: string; from?: string; english?: Record<string, string> },
     phone: Notifying | null = PHONE,
   ) => {
     const m = model(o);
@@ -221,6 +235,29 @@ describe('whose notifications, settled', () => {
     for (const name of ['Zebra', 'NONE', '', 'Giraffe']) {
       const kept = await settle('no zebra pings', { do: 'clear', from: 'Zebra' }, { name });
       expect(kept.out).toEqual({ do: 'clear', from: 'Zebra' });
+    }
+  });
+  it('an app the request writes that is not on the phone is not swapped for one that is', async () => {
+    const call = { do: 'snooze', from: 'Zebra' };
+    const kept = await settle('quiet the zebra pings', call, { name: 'Postbox' });
+    expect(kept).toMatchObject({
+      out: { from: 'Zebra' },
+      how: 'named by the fill',
+      asked: ['name', 'english', 'english'],
+    });
+    // Its name in English is one of the phone's, though the list's reading found nothing.
+    const found = await settle('quiet the zebra pings', call, {
+      name: 'NONE',
+      english: { Zebra: 'Postbox' },
+    });
+    expect(found).toMatchObject({ out: { from: 'Postbox' }, asked: ['name', 'english'] });
+    // The same app in another language: one name in English, whichever of the two is translated.
+    for (const english of [{ Zebra: 'Postbox' }, { Zebra: 'Mails', Postbox: 'Mail' }] as Record<
+      string,
+      string
+    >[]) {
+      const same = await settle('quiet the zebra pings', call, { name: 'Postbox', english });
+      expect(same.out).toMatchObject({ from: 'Postbox' });
     }
   });
   it('all of them stands when no name is found and the copy says all, with no letter asked', async () => {
@@ -417,7 +454,7 @@ describe('the argument step', () => {
 describe('asked which, before any card', () => {
   it('asks for the marker and for a sentence in the slot', () => {
     expect(whichNotifications('missed', { do: 'snooze', from: ASK_WHICH }, 'q')).toBe(
-      'Which notifications should I snooze? Name an app or a person.',
+      'Which notifications should I snooze, and for how long? Name an app or a person, or say all.',
     );
     expect(
       whichNotifications(
@@ -461,5 +498,65 @@ describe('an app found by name, in any script', () => {
     expect(notificationsOf(threads, 'Zebra')).toEqual([]);
     expect(notificationsOf(threads, ASK_WHICH)).toEqual([]);
     expect(notificationsOf(threads, null)).toHaveLength(3);
+  });
+});
+
+describe('a call that looks like notifications put off', () => {
+  const q = 'Zzz qqq 12 vvv';
+  it('is a reminder or routine that says the request itself', () => {
+    expect(mayBeSnooze('reminder', { what: 'zzz qqq, 12 vvv' }, q)).toBe(true);
+    expect(mayBeSnooze('reminder', { what: 'vvv' }, q)).toBe(false);
+    expect(mayBeSnooze('routine', { do: 'add', instruction: q }, q)).toBe(true);
+    expect(mayBeSnooze('routine', { do: 'delete', instruction: q }, q)).toBe(false);
+    expect(mayBeSnooze('todo_list', { do: 'add', title: q }, q)).toBe(true);
+  });
+  it('is an alarm snoozed, with no time, or at an hour nobody said', () => {
+    expect(mayBeSnooze('alarm', { do: 'snooze' }, q)).toBe(true);
+    expect(mayBeSnooze('alarm', { do: 'set' }, q)).toBe(true);
+    expect(mayBeSnooze('alarm', { time: '10:12' }, q)).toBe(true);
+    expect(mayBeSnooze('alarm', { time: '19:00' }, 'zzz 7')).toBe(false);
+    expect(mayBeSnooze('alarm', { do: 'cancel' }, q)).toBe(false);
+    expect(mayBeSnooze('timer', { minutes: 12 }, q)).toBe(false);
+  });
+});
+
+describe('fillCall never sets up something else for a snooze', () => {
+  const run = (letter: string, missed: string) =>
+    fillCall('zzz qqq 12 vvv', 'reminder', {
+      ask: async (prompt, system) =>
+        system === NOTIFIED_SYSTEM
+          ? letter
+          : system.includes('missed') || prompt.includes('missed')
+            ? missed
+            : '{"what":"zzz qqq 12 vvv"}',
+    });
+  it('the notifications take the request when it reads as theirs', async () => {
+    const g = await run('A', '{"do":"snooze","from":"zzz","minutes":12}');
+    expect(g).toMatchObject({ tool: 'missed', args: { do: 'snooze', from: 'zzz', minutes: 12 } });
+  });
+  it('with no clear reading, or no usable call, the person is asked which and how long', async () => {
+    for (const g of [await run('', ''), await run('A', '{"none":true}')]) {
+      expect(g).toMatchObject({ tool: 'missed' });
+      expect(whichNotifications('missed', g!.args, 'zzz qqq 12 vvv')).toMatch(/for how long/);
+    }
+  });
+  it('a timer whose request names an app of the phone is read once more', async () => {
+    let asked = 0;
+    const timer = (q: string) =>
+      fillCall(q, 'timer', {
+        notifying: () => PHONE,
+        ask: async (_p, system) => {
+          if (system !== NOTIFIED_SYSTEM) return '{"minutes":12}';
+          asked++;
+          return 'C';
+        },
+      });
+    expect(await timer('zzz 12')).toMatchObject({ tool: 'timer' });
+    expect(asked).toBe(0);
+    expect(await timer('zzz Postbox 12')).toMatchObject({ tool: 'timer' });
+    expect(asked).toBe(1);
+  });
+  it('anything else keeps its call', async () => {
+    expect(await run('C', '')).toMatchObject({ tool: 'reminder' });
   });
 });

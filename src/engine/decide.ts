@@ -154,7 +154,7 @@ import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './p
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { TOOL_RISK } from './approval-logic';
-import { FROM_SYSTEM } from './notification-scope-logic';
+import { ENGLISH_SYSTEM, FROM_SYSTEM } from './notification-scope-logic';
 import {
   ACCESS_SYSTEM,
   STOP_SYSTEM,
@@ -226,6 +226,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   CALENDAR_ENTRY_SYSTEM,
   // On the way to the card of a clear or snooze, and of some settings (tools.ts).
   FROM_SYSTEM,
+  ENGLISH_SYSTEM,
   WHOSE_SYSTEM,
   STRAY_SYSTEM,
   ACCESS_SYSTEM,
@@ -1619,9 +1620,11 @@ export async function decideRequest(
   // hour against the notifications line as "it cannot" (texts and emails in their own apps), and
   // a question for my routines as not asked (decide bench, 22 Dec). A routine so takes as many
   // passes as before, and what is not one takes fewer than the check's sort again did.
+  let routineSaid: string | null = null;
   if (!follow && !r.several && r.decision.kind === 'do' && r.decision.tool === 'routine') {
     const tool = await routineKind(question, side).catch(() => null);
     if (tool && now.some((t) => t.name === tool)) {
+      routineSaid = tool;
       if (tool !== 'routine') {
         r.decision = { kind: 'do', tool };
         r.reply = `${r.reply} > ${tool}`;
@@ -2195,6 +2198,9 @@ export async function decideRequest(
   let lookedBack: Decision | null = null;
   if (
     !isNotified &&
+    // Its own letter for notifications put off: every alert put off for a quarter of an hour, in
+    // German, was then read as a forget and opened the delete of the last 15 minutes (probe, 23 Dec).
+    routineSaid !== 'missed' &&
     !follow &&
     !r.several &&
     !opts.part &&

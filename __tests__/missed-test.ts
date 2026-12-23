@@ -5,6 +5,7 @@ import {
   MISSED_LIMITS,
   missedFallback,
   missedPrompt,
+  noneText,
   NOTHING_MISSED,
   withCodes,
 } from '@/engine/missed-logic';
@@ -96,6 +97,14 @@ describe('clearing and snoozing notifications', () => {
   it('does not treat regex characters in a name as a pattern', () => {
     expect(matchNotifications(list, '.*')).toHaveLength(0);
     expect(matchNotifications(list, '(')).toHaveLength(0);
+  });
+  it('says none are waiting from there, what is, and that new ones still show', () => {
+    expect(noneText('snooze', 'Zebra', ['Mail', 'Mail', 'Chat'])).toBe(
+      'No notifications from Zebra are waiting, so there is nothing to snooze. Waiting now: Mail, Chat. New ones will still show.',
+    );
+    expect(noneText('clear', null, [])).toBe(
+      'No notifications are waiting, so there is nothing to clear.',
+    );
   });
   it('says plainly what was done', () => {
     expect(doneText('clear', 1, null, 0)).toBe(

@@ -61,7 +61,7 @@ import {
 } from '@/integrations/messages';
 import { iosCall, iosNavigate } from '@/integrations/ios-links';
 import { integrationsNative, messageThreads, nowPlaying } from '@/integrations/native';
-import { doneText, notificationsOf } from './missed-logic';
+import { doneText, noneText, notificationsOf } from './missed-logic';
 import { iphoneMedia, iphoneNowPlaying } from '@/integrations/media-apps';
 import { seekSeconds } from '@/integrations/media-apps-logic';
 import {
@@ -624,9 +624,11 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       if (!done)
         return {
           kind: 'reply',
-          text: intent.who
-            ? `No notifications from ${intent.who} to ${intent.do}.`
-            : 'No notifications to clear.',
+          text: noneText(
+            intent.do,
+            intent.who,
+            messageThreads(false).map((t) => t.app),
+          ),
         };
       return { kind: 'reply', text: doneText(intent.do, done, intent.who, intent.minutes) };
     }

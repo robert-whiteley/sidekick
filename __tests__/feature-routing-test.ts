@@ -29,6 +29,7 @@ jest.mock('@/engine/llm', () => ({
     if (system.startsWith('A phone assistant holds a draft')) return said('draft', mock.draft);
     if (system.includes('What does it ask for?')) return said('routine', mock.routine);
     if (system.startsWith('You check the choice')) return said('asked', mock.asked);
+    if (system.startsWith('You read requests to a phone')) return said('lookback', 'yes');
     if (system.startsWith('You read one message')) return said('look', 'B');
     if (system.startsWith('You tell whether')) return said('told', 'A');
     if (system.startsWith('You sort requests')) return said('sorter', mock.sorter);
@@ -139,6 +140,15 @@ describe('what a request sorted to routine sets up', () => {
     expect(parseRoutineKind('D')).toBeNull();
     expect(parseRoutineKind('routine')).toBeNull();
     expect(ROUTINE_SYSTEM.length).toBeLessThan(1100);
+  });
+});
+
+describe('notifications read as put off', () => {
+  it('are not read again as a stretch of time to forget', async () => {
+    Object.assign(mock, { sorter: 'routine', routine: 'B' });
+    const q = 'Alle Dinge für 15 Minuten wegtun';
+    expect(tool((await decideRequest(q, {})).decision)).toBe('missed');
+    expect(mockSeen).not.toContain('lookback');
   });
 });
 
