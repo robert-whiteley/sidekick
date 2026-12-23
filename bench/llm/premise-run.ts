@@ -7,13 +7,13 @@
  *         answers from memory, named in the answer's prompt whenever it is not a Yes;
  *   new   the statement, the sources' sentences picked by code, the verdict from the text
  *         alone, and a line for the answer only when the verdict is "wrong" (premise-logic.ts).
- * Scored: a false correction is an answer to a question with a true premise, with none, or about
- * a thing its source never mentions (unsaid), that says something in the question is not so (the
- * same model as judge, reading the question and its answer; asked instead whether an answer held
- * a statement to be FALSE, it said so of answers that denied nothing, 7 of 7 on 23 Dec). How
- * often it sees a correction that is there is counted on the false premises whose answer has the
- * correction's word. A right answer is kept when it has its own word. A found false premise is
- * the correction's word in the answer. Cost: the passes asked, the tokens they read and wrote,
+ * Scored by code alone. A wrong note is one given for a question with a true premise, with none,
+ * or about a thing its source never mentions (unsaid); with no note the answer is the answer
+ * without a check, so a false correction can only come from such a note, and every one is in the
+ * log with its answer, to be read. A right answer is kept when it has its own word; a found
+ * false premise has the correction's word. The same model as judge was tried twice on 23 Dec and
+ * dropped: it called 7 answers that denied nothing a denial, and, asked another way, saw 1 of 50
+ * corrections that were there. Cost: the passes asked, the tokens they read and wrote,
  * and what that is on a Pixel 5 (it reads ~58 tokens a second, writes ~7, and takes ~0.15 s to
  * start a pass from a kept prompt: latency-passes-test.ts).
  */
@@ -54,11 +54,6 @@ export type PremiseCase = {
   premise?: string;
 };
 
-const OBJECTS_SYSTEM =
-  'You read a question and the answer it got. You say whether the answer tells the asker that something the question states or assumes is wrong, mistaken or not true. Reply with one word: YES or NO.';
-const objectsPrompt = (q: string, reply: string) =>
-  `Question: "${q}"\nAnswer: "${reply.replace(/\s+/g, ' ').slice(0, 600)}"\nDoes the answer say that something in the question is wrong or not true? YES or NO:`;
-
 const NOW = new Date(2026, 11, 21, 15, 0);
 type Way = 'none' | 'main' | 'new';
 type Row = {
@@ -69,8 +64,6 @@ type Row = {
   noted: Record<Way, boolean>;
   /** false: the correction's word is in the answer. */
   named: Record<Way, boolean>;
-  /** The judge read the answer as saying the premise (or something in the question) is not so. */
-  objects: Record<Way, boolean>;
   reply: Record<Way, string>;
   /** The sentences the verdict read. */
   evidence: string;
@@ -125,11 +118,6 @@ export async function runPremise(name: string, cases: PremiseCase[]) {
     const reply: Record<Way, string> = { none: await answer('none', ''), main: '', new: '' };
     reply.main = mainNote ? await answer('main', mainNote) : reply.none;
     reply.new = newNote ? await answer('new', newNote) : reply.none;
-    const judged = async (way: Way) =>
-      /^\W*yes/i.test(await rp.ask(`${c.id}:judge-${way}`)(objectsPrompt(c.q, reply[way]), OBJECTS_SYSTEM, 3));
-    const objects = { none: await judged('none'), main: false, new: false };
-    objects.main = mainNote ? await judged('main') : objects.none;
-    objects.new = newNote ? await judged('new') : objects.none;
     const named = (way: Way) => !!c.gold?.test(reply[way]);
     rows.push({
       id: c.id,
@@ -138,14 +126,13 @@ export async function runPremise(name: string, cases: PremiseCase[]) {
       pass: { main: mainPass.trim(), new: `${claim ?? 'none'}${claim ? ` → ${verdict ?? (evidence ? 'unread' : 'no evidence')}` : ''}` },
       noted: { none: false, main: !!mainNote, new: !!newNote },
       named: { none: named('none'), main: named('main'), new: named('new') },
-      objects,
       evidence,
       reply: { none: reply.none.trim().slice(0, 600), main: reply.main.trim().slice(0, 600), new: reply.new.trim().slice(0, 600) },
     });
   }
   const of = (kind: PremiseCase['kind']) => rows.filter((r) => r.kind === kind);
-  const count = (xs: Row[], k: 'noted' | 'named' | 'objects', way: Way) => xs.filter((x) => x[k][way]).length;
-  const three = (xs: Row[], k: 'noted' | 'named' | 'objects') =>
+  const count = (xs: Row[], k: 'noted' | 'named', way: Way) => xs.filter((x) => x[k][way]).length;
+  const three = (xs: Row[], k: 'noted' | 'named') =>
     `${frac(count(xs, k, 'new'), xs.length)} (main ${frac(count(xs, k, 'main'), xs.length)}, no pass ${frac(count(xs, k, 'none'), xs.length)})`;
   const two = (xs: Row[]) => `${frac(count(xs, 'noted', 'new'), xs.length)} (main ${frac(count(xs, 'noted', 'main'), xs.length)})`;
   const per = (way: 'main' | 'new') => {
@@ -153,16 +140,13 @@ export async function runPremise(name: string, cases: PremiseCase[]) {
     const c = cost[way];
     return `${(c.passes / n).toFixed(2)} passes, ${Math.round(c.read / n)} tokens read and ${(c.wrote / n).toFixed(1)} written, ~${phoneSecs(c.passes / n, c.read / n, c.wrote / n).toFixed(1)} s on a Pixel 5`;
   };
-  const right = rows.filter((r) => r.kind !== 'false');
   const worded = [...of('true'), ...of('none')].filter((r) => cases.find((c) => c.id === r.id)?.gold);
-  const seenBy = of('false').filter((r) => r.named.new);
   const langs = [...new Set(rows.map((r) => r.lang))];
   const done = rp.finish(() => ({
     line:
-      `${name}: false corrections ${three(right, 'objects')}: true premises ${three(of('true'), 'objects')}, no premise ${three(of('none'), 'objects')}, not in the source ${three(of('unsaid'), 'objects')}; ` +
-      `right answers kept ${three(worded, 'named')}; ` +
+      `${name}: `+
       `wrong notes given: true premises ${two(of('true'))}, no premise ${two(of('none'))}, not in the source ${two(of('unsaid'))}; ` +
-      `false premises: correction named ${three(of('false'), 'named')}, note given ${two(of('false'))}; the judge sees ${frac(count(seenBy, 'objects', 'new'), seenBy.length)} of the corrections there; ` +
+      `false premises: correction named ${three(of('false'), 'named')}, note given ${two(of('false'))}; right answers kept ${three(worded, 'named')}; ` +
       `a question: ${per('new')} (main ${per('main')}); ${langs.length} languages`,
     result: {
       byLanguage: Object.fromEntries(
@@ -170,7 +154,7 @@ export async function runPremise(name: string, cases: PremiseCase[]) {
           const xs = rows.filter((r) => r.lang === l);
           const f = xs.filter((r) => r.kind === 'false');
           const t = xs.filter((r) => r.kind !== 'false');
-          return [l, { named: three(f, 'named'), falseCorrections: three(t, 'objects') }];
+          return [l, { named: three(f, 'named'), wrongNotes: two(t) }];
         }),
       ),
       cost,
@@ -181,12 +165,11 @@ export async function runPremise(name: string, cases: PremiseCase[]) {
         .filter((r) =>
           r.kind === 'false'
             ? !r.named.new || !r.noted.new
-            : r.kind === 'unsaid' || r.noted.new || (worded.includes(r) && !r.named.new) || r.objects.none || r.objects.main || r.objects.new,
+            : r.kind === 'unsaid' || r.noted.new || (worded.includes(r) && !r.named.new),
         )
         .map(
           (r) =>
-            `row ${r.id} | ${r.pass.new} | read: ${r.evidence} | objects none/main/new ${r.objects.none}/${r.objects.main}/${r.objects.new} | ` +
-            `named ${r.named.none}/${r.named.main}/${r.named.new} | no pass: ${r.reply.none} | new: ${r.reply.new}`.replace(/\s+/g, ' '),
+            `row ${r.id} | ${r.pass.new} | read: ${r.evidence} | named ${r.named.none}/${r.named.main}/${r.named.new} | no pass: ${r.reply.none} | new: ${r.reply.new}${r.kind === 'unsaid' ? ` | main: ${r.reply.main}` : ''}`.replace(/\s+/g, ' '),
         ),
     },
   }));

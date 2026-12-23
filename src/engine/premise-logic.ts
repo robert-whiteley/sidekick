@@ -189,8 +189,8 @@ export type Premise = { claim: string; verdict: ClaimVerdict | null; evidence: s
 export function wrongNote(p: Premise | null): string {
   if (!p || p.verdict !== 'wrong') return '';
   return (
-    `A check of the sources: “${p.claim}” is not so. They say: “${p.evidence.slice(0, 300)}”. ` +
-    'When the question itself says or takes that as given, begin with one sentence that puts it right with what the sources say is so, and then answer from them. ' +
-    'When the question only asks for something, answer it from the sources and leave this check unmentioned.\n'
+    `The question checked against the sources: “${p.claim}” is not so (they say: “${p.evidence.slice(0, 300)}”). ` +
+    'If the question says or takes that as given, your first sentence says plainly that it is not so and what the sources say instead; only then answer, from the sources. ' +
+    'If the question only asks for something, answer it from the sources and leave this check unmentioned.\n'
   );
 }

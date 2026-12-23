@@ -109,7 +109,7 @@ describe('the line for the answer', () => {
     const n = wrongNote({ ...p, verdict: 'wrong' });
     expect(n).toContain('“Cusco is the capital of Peru.”');
     expect(n).toContain('The capital of Peru is Lima.');
-    expect(n).toMatch(/begin with one sentence that puts it right/);
+    expect(n).toMatch(/your first sentence says plainly that it is not so/);
     expect(n).toMatch(/only asks for something, answer it .* leave this check unmentioned/);
   });
 
