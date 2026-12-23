@@ -2080,6 +2080,27 @@ flow_lookup_memory_cold() {
   sleep 240
   lookup_memory_log
 }
+# lookup_memory_window: the standings question six times, each with the search window it ends in opened and
+# closed again: the browser view beside the model (two jobs lost their emulator at such questions, 23 Dec).
+flow_lookup_memory_window() {
+  local i w end
+  online_on || return 1
+  for i in 1 2 3 4 5 6; do
+    w=$(grep -ac 'search window opened' "$LOGS/app.log")
+    ask 'Which team is top of the NBA standings right now?' || return 1
+    end=$((SECONDS + 60))
+    until [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ] || [ $SECONDS -ge $end ]; do sleep 2; done
+    if [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ]; then
+      sleep 25
+      note "lookup_memory_window: window $i was open"
+      home || return 1
+    else
+      note "lookup_memory_window: no window for question $i"
+    fi
+    sleep 15
+  done
+  lookup_memory_log
+}
 lookup_memory_log() {
   tail -45 "$LOGS/memory.txt" | sed 's/^/  mem: /'
   grep -aE '\[(decide|lookup|ask|start)\]|prefill|check prompt' "$LOGS/app.log" | tail -45 | cut -c1-200 | sed 's/^/  app: /'

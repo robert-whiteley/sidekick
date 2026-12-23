@@ -7,7 +7,7 @@ from an app that grew too large. In MB:
                                              and, when the emulator stopped answering, the last readings before it
 
 The app's size is what it holds itself (own), files it maps (the models; the phone can drop and read those again),
-and what was swapped out. The emulator has 8 GB: a phone with 6 GB closes a large app sooner than it does.
+and what was swapped out. web is the browser view's own programs, beside the app. The emulator has 8 GB: a phone with 6 GB closes a large app sooner than it does.
 """
 import re
 import subprocess
@@ -15,7 +15,7 @@ import sys
 import time
 
 READ = ('date "+%m-%d %H:%M:%S"; grep -E "^(MemAvailable|SwapFree):" /proc/meminfo; p=$(pidof {pkg} | cut -d" " -f1); '
-        '[ -z "$p" ] || {{ echo "pid $p"; grep -E "^(VmRSS|RssAnon|RssFile|RssShmem|VmSwap):" /proc/$p/status; }}')
+        '[ -z "$p" ] || {{ echo "pid $p"; grep -E "^(VmRSS|RssAnon|RssFile|RssShmem|VmSwap):" /proc/$p/status; }}; ps -A -o RSS,NAME | grep -E "sandboxed_process|webview_zygote" | while read r n; do echo "web $r"; done')
 DOING = re.compile(r'\[(llm|decide|ask|lookup|research|memory|task|start|setup|download|picture|embed\w*)\]|FATAL')
 
 
@@ -42,6 +42,7 @@ def line(host, text):
     if not when:
         return ' '.join(['--', *out, 'gone=1'])
     out += [f"left={mb(text, 'MemAvailable')}", f"swapleft={mb(text, 'SwapFree')}"]
+    out.append(f"web={sum(map(int, re.findall(r'^web (\d+)', text, re.M))) // 1024}")
     pid = re.search(r'^pid (\d+)', text, re.M)
     if pid and mb(text, 'VmRSS') is not None:
         own, files, swapped = (mb(text, n) or 0 for n in ('RssAnon', 'RssFile', 'VmSwap'))
@@ -104,6 +105,9 @@ def report(path, app_log):
                 print('    own at most: ' + x)
         print(f"  memory: least left in the emulator {min(r['left'] for r in sized if r['left'] is not None)} MB, "
               f"on the runner {min((r['runner'] for r in got if r['runner'] is not None), default='?')} MB")
+        web = max(sized, key=lambda r: r.get('web') or 0)
+        if web.get('web'):
+            print(f"  memory: the browser view's own programs at most {web['web']} MB at {web['when'][6:]}, beside an app of {web['app']} MB")
         pids = list(dict.fromkeys(r['pid'] for r in sized))
         if len(pids) > 1:
             print(f'  memory: the app was started {len(pids)} times (closed by a flow, by Android, or by a crash)')
