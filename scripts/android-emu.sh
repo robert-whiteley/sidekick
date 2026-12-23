@@ -2102,8 +2102,10 @@ flow_lookup_memory_window() {
   lookup_memory_log
 }
 lookup_memory_log() {
+  note "the phone's memory: $(A shell grep MemTotal /proc/meminfo | tr -s ' ')"
+  A logcat -d -v time SidekickLlm:I '*:S' 2>/dev/null | grep -a 'prefill' | tail -40 | cut -c1-170 | sed 's/^/  native: /'
   tail -45 "$LOGS/memory.txt" | sed 's/^/  mem: /'
-  grep -aE '\[(decide|lookup|ask|start)\]|prefill|check prompt' "$LOGS/app.log" | tail -45 | cut -c1-200 | sed 's/^/  app: /'
+  grep -aE '\[(decide|lookup|ask|start|web)\]|prefill|check prompt' "$LOGS/app.log" | tail -45 | cut -c1-200 | sed 's/^/  app: /'
 }
 
 # ---------- the video flows ----------
