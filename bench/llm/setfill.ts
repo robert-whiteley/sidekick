@@ -8,11 +8,17 @@
  * - switch: a switch to go on or off, said without the tool's own words for it;
  * - named: a setting named as the Settings screen of the request's language shows it, in a
  *   question about it: the right setting, and nothing switched.
+ * A fourth, stray: a delete of what the phone keeps that was picked as an unrelated act (every
+ * notification cleared, a new chat, the last caller phoned, a to-do deleted), and requests for
+ * those acts themselves: the first must say it cannot, the second must go through.
  * Made up for this bench, in its own wording; none of these requests is in a prompt or a unit
  * test. By name only (bench=setfill); not part of the counted benches.
  */
 import { fillCall } from '@/engine/fill-call';
 
+import { strayDelete } from '@/engine/setting-fill-logic';
+
+import { STRAY_HELD } from './access-cases';
 import { frac, Replay } from './replay';
 import { type Args, EVERYTHING, type Group, type Lang, SETFILL_CASES } from './setfill-cases';
 
@@ -51,6 +57,23 @@ test('setfill', async () => {
       ...(g?.error || g?.tool !== 'app_setting' ? { error: g?.error ?? `tool ${g?.tool}` } : {}),
     });
   }
+  const stray: { q: string; ok: boolean; log: string }[] = [];
+  for (const [n, [holder, tool, lang, q]] of STRAY_HELD.entries()) {
+    const model = rp.ask(`stray-${n}`);
+    const args = tool === 'missed' ? { do: 'clear' } : tool === 'todo_list' ? { do: 'delete' } : {};
+    const said = await strayDelete(q, tool, args, (p, system, max) => model(p, system, max));
+    const kind = said ? String(said.value).replace('elsewhere:', '') : 'own';
+    const ok = kind === holder;
+    stray.push({
+      q,
+      ok,
+      log: `stray ${lang} ${tool}: ${ok ? 'right' : 'wrong'} ${holder} -> ${kind}`,
+    });
+  }
+  const strayPart = (own: boolean) => {
+    const rs = stray.filter((_, n) => (STRAY_HELD[n][0] === 'own') === own);
+    return frac(rs.filter((r) => r.ok).length, rs.length);
+  };
   const of = (g: Group) => rows.filter((r) => r.group === g);
   const byLang = (g: Group) =>
     [...new Set(of(g).map((r) => r.lang))]
@@ -63,13 +86,15 @@ test('setfill', async () => {
   rp.finish(() => ({
     line:
       `setfill: ${(['delete-span', 'delete-all', 'switch', 'named'] as Group[]).map(part).join('; ')}; ` +
-      `a stretch of time came out as everything ${of('delete-span').filter((r) => r.everything).length} of ${of('delete-span').length} times`,
+      `a stretch of time came out as everything ${of('delete-span').filter((r) => r.everything).length} of ${of('delete-span').length} times; ` +
+      `a delete that ended at an unrelated act caught ${strayPart(false)}, such an act asked for kept ${strayPart(true)}`,
     result: {
       wrong: rows.filter((r) => !r.ok),
       byLanguage: Object.fromEntries(
         (['delete-span', 'delete-all', 'switch', 'named'] as Group[]).map((g) => [g, byLang(g)]),
       ),
       log: [
+        ...stray.map((r) => r.log),
         ...(['delete-span', 'delete-all', 'switch', 'named'] as Group[]).map(
           (g) => `by language, ${g}: ${byLang(g)}`,
         ),

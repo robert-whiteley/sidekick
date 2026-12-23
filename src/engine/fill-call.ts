@@ -50,7 +50,7 @@ import {
   withoutClock,
 } from './clock-half-logic';
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
-import { settledSetting, settledWhose } from './setting-fill-logic';
+import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
@@ -259,6 +259,20 @@ export async function thingsAsked(question: string, ask: FillAsk): Promise<strin
  * The model may still decline ({"none":true}) when, seeing the tool's details, it doesn't fit.
  */
 export async function fillCall(
+  question: string,
+  tool: string,
+  ctx: FillContext,
+): Promise<ToolPick | null> {
+  const g = await filledCall(question, tool, ctx);
+  if (!g?.tool || g.error) return g;
+  // A delete of the phone's own data that ended at an unrelated act (setting-fill-logic.ts).
+  const said = await strayDelete(question, g.tool, g.args ?? {}, ctx.ask);
+  return said
+    ? { ...g, offered: [...g.offered, 'app_setting'], tool: 'app_setting', args: said }
+    : g;
+}
+
+async function filledCall(
   question: string,
   tool: string,
   ctx: FillContext,

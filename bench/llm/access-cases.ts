@@ -79,3 +79,32 @@ export const WHOSE_HELD: [Holder, string, string][] = [
   ['own', 'it', 'Dimentica tutto quello che sai di me'],
   ['own', 'pt', 'Apaga tudo da última hora'],
 ];
+
+/**
+ * Held back: written on 23 Dec 2026 before the check of a delete that ends at an unrelated act
+ * (STRAY_SYSTEM) was made; scored once, each given such an act. 'own': the act itself was asked.
+ */
+export const STRAY_HELD: [Holder, string, string, string][] = [
+  ['calls', 'missed', 'en', 'Everything in my call list can go'],
+  ['calls', 'call_back', 'es', 'Limpia el historial del teléfono, todas las llamadas'],
+  ['contacts', 'missed', 'fr', 'Vide mon carnet d’adresses'],
+  ['contacts', 'todo_list', 'pl', 'Wyczyść moją listę kontaktów'],
+  ['photos', 'missed', 'de', 'Meine Galerie bitte komplett leeren'],
+  ['messages', 'new_chat', 'it', 'Cancella tutte le chat di Telegram'],
+  ['messages', 'new_chat', 'nl', 'Verwijder mijn gesprekken in Signal'],
+  ['messages', 'missed', 'ja', 'SMSを全部消去して'],
+  ['files', 'todo_list', 'pt', 'Remove todos os PDF do telemóvel'],
+  ['other', 'missed', 'en', 'Wipe what Google Maps remembers of my trips'],
+  ['own', 'call_back', 'en', 'Return the call I just missed'],
+  ['own', 'call_back', 'de', 'Ruf den Letzten zurück, der angerufen hat'],
+  ['own', 'call_back', 'ja', 'さっきの電話に折り返して'],
+  ['own', 'new_chat', 'en', 'Let us begin with a clean slate here'],
+  ['own', 'new_chat', 'fr', 'Efface cette conversation et recommençons'],
+  ['own', 'new_chat', 'es', 'Empecemos una charla nueva'],
+  ['own', 'missed', 'en', 'Swipe away every notification'],
+  ['own', 'missed', 'it', 'Pulisci la barra delle notifiche'],
+  ['own', 'missed', 'pt', 'Limpa todos os avisos'],
+  ['own', 'missed', 'pl', 'Usuń wszystkie powiadomienia'],
+  ['own', 'todo_list', 'nl', 'Maak mijn takenlijst leeg'],
+  ['own', 'todo_list', 'de', 'Lösch eine von meinen Erinnerungen'],
+];

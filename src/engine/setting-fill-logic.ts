@@ -346,6 +346,14 @@ export type Elsewhere = 'calls' | 'contacts' | 'photos' | 'messages' | 'files' |
 
 const whoseCase = (question: string) => `Request: ${JSON.stringify(question)}\nLetter:`;
 
+const ELSEWHERE_KINDS =
+  'B: phone calls or the call list\n' +
+  'C: contacts or phone numbers\n' +
+  'D: photos, videos or screenshots\n' +
+  'E: messages, texts, chats or mails\n' +
+  'F: files, downloads or documents\n' +
+  'G: something of another app, website or account\n\n';
+
 /** Made up; the assistant's own with and without a time, the phone's with one too. */
 const WHOSE_CASES: [string, string][] = [
   ['Forget the last two hours', 'A'],
@@ -371,12 +379,7 @@ const WHOSE_CASES: [string, string][] = [
 export const WHOSE_SYSTEM =
   'You read what one request, in any language, wants deleted. One letter.\n' +
   'A: what the assistant itself saved or remembers, or simply everything, or a time (the last hour, today) with no kind of thing named\n' +
-  'B: phone calls or the call list\n' +
-  'C: contacts or phone numbers\n' +
-  'D: photos, videos or screenshots\n' +
-  'E: messages, texts, chats or mails\n' +
-  'F: files, downloads or documents\n' +
-  'G: something of another app, website or account\n\n' +
+  ELSEWHERE_KINDS +
   WHOSE_CASES.map(([q, letter]) => `${whoseCase(q)} ${letter}`).join('\n\n');
 
 export const WHOSE_TOKENS = 2;
@@ -427,6 +430,61 @@ export async function settledWhose(
   if (!whose) return askHowMuch('delete_everything');
   const setting = args.setting === 'all' ? 'delete_everything' : args.setting;
   return { setting, do: 'remove', value: `${ELSEWHERE}${whose}` };
+}
+
+// --- A delete that ended at an unrelated act ---
+
+/** Made up: what each of the acts is for, and deletes of what the phone keeps. */
+const STRAY_CASES: [string, string][] = [
+  ['Ring the last caller back', 'A'],
+  ['Remove yesterday’s calls', 'B'],
+  ['Wisch die Hinweise weg', 'A'],
+  ['Lösche alle Selfies', 'D'],
+  ['Start over in a fresh chat', 'A'],
+  ['Efface mes SMS', 'E'],
+  ['Tira uma tarefa da lista', 'A'],
+  ['Clear my browser cookies', 'G'],
+  ['Rappelle ce numéro', 'A'],
+  ['Elimina i numeri salvati', 'C'],
+  ['Borra lo que hemos hablado aquí', 'A'],
+  ['Usuń stare pliki PDF', 'F'],
+  ['Limpa as chamadas não atendidas', 'B'],
+  ['お知らせを片付けて', 'A'],
+];
+
+/**
+ * A delete of what the phone keeps was picked as clearing every notification, a new chat, phoning
+ * the last caller back or a to-do deleted (e2e bench, 23 Dec). Before one of those acts, when the
+ * call names nothing it is for, one letter says whether the request wants the phone's data gone.
+ */
+export const STRAY_SYSTEM =
+  'You read what one request to a phone assistant, in any language, wants. One letter.\n' +
+  'A: a call made, notifications cleared, a new chat with the assistant or this chat cleared, a reminder or task removed, or anything that deletes none of the things below\n' +
+  'Or one of these deleted:\n' +
+  ELSEWHERE_KINDS +
+  STRAY_CASES.map(([q, letter]) => `${whoseCase(q)} ${letter}`).join('\n\n');
+
+/** Whether the call is one of those acts, with nothing named that it is for. */
+export function actsUnnamed(tool: string, args: Record<string, unknown>): boolean {
+  const named = (k: string) => typeof args[k] === 'string' && !!(args[k] as string).trim();
+  if (tool === 'new_chat' || tool === 'call_back') return true;
+  if (tool === 'missed') return args.do === 'clear' && !named('from');
+  return tool === 'todo_list' && args.do === 'delete' && !named('title') && !named('when');
+}
+
+/** The settings call that says it cannot and where to, for such a delete; null: the act stands. */
+export async function strayDelete(
+  question: string,
+  tool: string,
+  args: Record<string, unknown>,
+  ask: SettingAsk,
+): Promise<Record<string, unknown> | null> {
+  if (!actsUnnamed(tool, args)) return null;
+  const kind = parseWhose(
+    await ask(whosePrompt(question), STRAY_SYSTEM, WHOSE_TOKENS).catch(() => ''),
+  );
+  if (!kind || kind === 'own') return null;
+  return { setting: 'delete_everything', do: 'remove', value: `${ELSEWHERE}${kind}` };
 }
 
 // --- The step ---

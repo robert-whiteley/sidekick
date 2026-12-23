@@ -32,6 +32,8 @@ import { namesInEveryLanguage } from '@/i18n/names';
 import {
   ACCESS_SYSTEM,
   WHOSE_SYSTEM,
+  STRAY_SYSTEM,
+  actsUnnamed,
   DELETE_KIND_SYSTEM,
   DELETE_MINUTES_SYSTEM,
   deleteKindPrompt,
@@ -670,6 +672,43 @@ const settle = async (q: string, r: Replies) => {
   };
 };
 const EVERYTHING = '{"setting":"delete_everything"}';
+
+describe('a delete of the phone’s data that ended at an unrelated act', () => {
+  const run = async (tool: string, fill: string, letter: string) => {
+    let passes = 0;
+    const g = await fillCall('q', tool, {
+      now: NOW,
+      ask: async (_p, system) => {
+        if (system === STRAY_SYSTEM) {
+          passes++;
+          return letter;
+        }
+        return fill;
+      },
+    });
+    return { tool: g?.tool, value: g?.args?.value, passes };
+  };
+  it.each([
+    ['new_chat', ''],
+    ['call_back', ''],
+    ['todo_list', '{"do":"delete"}'],
+  ])('%s: said that it cannot, the act not run; asked for itself, it runs', async (tool, fill) => {
+    expect(await run(tool, fill, 'B')).toEqual({
+      tool: 'app_setting',
+      value: `${ELSEWHERE}calls`,
+      passes: 1,
+    });
+    for (const letter of ['A', '']) expect((await run(tool, fill, letter)).tool).toBe(tool);
+  });
+  it('only a clear of every notification is read, never a snooze, a summary or one app’s', () => {
+    expect(actsUnnamed('missed', { do: 'clear' })).toBe(true);
+    expect(actsUnnamed('missed', { do: 'clear', from: 'Signal' })).toBe(false);
+    expect(actsUnnamed('missed', { do: 'snooze' })).toBe(false);
+    expect(actsUnnamed('missed', { do: 'summary' })).toBe(false);
+    expect(actsUnnamed('todo_list', { do: 'delete', title: 'milk' })).toBe(false);
+    expect(actsUnnamed('alarm', {})).toBe(false);
+  });
+});
 
 describe('a delete of what Sidekick does not keep opens and changes nothing', () => {
   const HOUR_CALL = '{"setting":"delete_last_hour"}';

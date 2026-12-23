@@ -17,6 +17,7 @@ docs/BENCH.md). Use a build that has #655, #659 and #661. Capture the `ReactNati
 | S8  | **[DEVICE]** Note the wait for S4 beside a plain switch ("Stop looking things up online")                                   | one or two short passes more                                                                  |
 | S9  | **[DEVICE]** Ask to delete the call history, and to erase your photos, in two languages; then look at Settings, Connections | it says it cannot and in which app to do it; no DELETE sheet opens; every switch is as before |
 | S10 | **[DEVICE]** Turn online lookup off by request, wait half a minute, scroll the chat                                         | the question with one faint line under it, still there after the status line is gone          |
+| S11 | **[DEVICE]** Clear all notifications, start a new chat, call the last caller back, each by request                          | each happens as before (its card where it has one); never "I can’t delete"                    |
 
 ## Cannot do
 

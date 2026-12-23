@@ -38,6 +38,13 @@ written after the reading was made and before any was run; scored once, seen now
   fixed after), 4 of the 14 said where to. The rest went to another tool first (the calls shown, a
   number looked up, a new chat, once the card to clear all notifications): the sorter's. Of
   Sidekick's own, 1 of 4 reached the delete; the other 3 never got to this reading.
+- **An unrelated act.** Some of those deletes ended as the card to clear every notification, an
+  offer of a new chat, the last caller phoned or a to-do deleted. Before one of these, when the
+  call names nothing it is for, one letter says whether the request wants the phone's data gone;
+  then the reply says it cannot and where to. One pass more on those four only. Held back
+  (`STRAY_HELD`, 22 in eight languages, given such an act, scored once in `bench=setfill`): 10 of
+  10 deletes caught, 12 of 12 requests for the act itself kept. What is left is unhelpful and not
+  wrong: the calls listed, a contact not found, an answer in words.
 - **Still wrong.** Online search switched in free words mostly never gets to the setting: the sorter
   picks `research` or `lookup`, or the argument step another setting. None came out as the opposite.
 
