@@ -118,7 +118,7 @@ jobs:
               flows = m.group(1).split()
           video = ['video_live', 'video_walk', 'video_desk', 'video_keys', 'video_count', 'video_signs', 'video_files', 'video_more']
           h2h_parts = ['device-a', 'device-b', 'recall', 'camera', 'files', 'web-a', 'web-b', 'know', 'surface', 'create', 'reason-a', 'reason-b', 'offline', 'speed']
-          rows_groups = ['home', 'brands', 'care', 'risk', 'snooze', 'notices', 'alarms', 'dates', 'repeats', 'drafts', 'calendar', 'advice', 'events', 'search', 'people', 'forget', 'forecast', 'typed', 'more', 'safety', 'refusal', 'data', 'rest']
+          rows_groups = ['home', 'brands', 'care', 'risk', 'snooze', 'notices', 'alarms', 'dates', 'repeats', 'drafts', 'calendar', 'advice', 'events', 'search', 'people', 'forget', 'forecast', 'typed', 'more', 'safety', 'refusal', 'data', 'export', 'rest']
           if flows:
               vsel = video if 'video' in flows else [f for f in flows if f in video]
               hsel = h2h_parts if 'h2h' in flows else [f[4:] for f in flows if f.startswith('h2h:')]

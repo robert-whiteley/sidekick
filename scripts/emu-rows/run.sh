@@ -241,6 +241,38 @@ PY
       home >/dev/null
       ;;
     ringer) A shell dumpsys audio | tr -d '\r' | grep -m1 -i 'ringer mode' ;;
+    export) # what the newest Export everything folder holds, a line a thing
+      a=$(A shell 'ls -d /sdcard/Documents/Sidekick\ export* | tail -1' | tr -d '\r')
+      rm -rf "$LOGS/rows/export"
+      A pull "$a" "$LOGS/rows/export" >/dev/null 2>&1
+      python3 - "$LOGS/rows/export" <<'PY'
+import datetime, json, os, sys, zipfile
+flat = lambda x: ' '.join(str(x or '').split())[:300]
+for d, _, names in os.walk(sys.argv[1]):
+    for n in names:
+        p = os.path.join(d, n)
+        print('file', os.path.relpath(p, sys.argv[1]), os.path.getsize(p))
+        if not n.endswith('.zip'):
+            continue
+        z = zipfile.ZipFile(p)
+        for i in z.infolist():
+            if not i.filename.endswith('.json'):
+                print('photo', i.filename, i.file_size)
+                continue
+            j = json.loads(z.read(i))
+            print('holds', ', '.join(f'{k} {len(v)}' for k, v in j.items() if isinstance(v, list)))
+            for f in j.get('facts', []):
+                print('fact', f.get('status'), flat(f.get('text')))
+            for f in j.get('followups', []):
+                due = f.get('due_at')
+                due = datetime.datetime.fromtimestamp(due / 1000, datetime.timezone.utc).strftime('%-d %b %H:%M') if due else 'none'
+                print('followup', f.get('kind'), f.get('status'), flat(f.get('title')), 'due', due)
+            for m in j.get('moments', []):
+                print('moment', m.get('kind'), flat(m.get('text')))
+            for a in j.get('activity', []):
+                print('activity', a.get('tool'), flat(a.get('item')), flat(a.get('note')))
+PY
+      ;;
     files) A shell ls /sdcard/Download /sdcard/Documents | tr -d '\r' ;;
     *) h2h_read "$1" ;;
   esac

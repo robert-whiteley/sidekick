@@ -54,7 +54,7 @@ def C(id, rows, ask, any=(), all=(), none=(), log=(), nolog=(), pre='', new=Fals
       after=(), notafter=(), state=None, nostate=None, wait=300, hold=False, same='', once=False, last=False):
     """any: at least one must match the screen; all: every one; none: not one. log/nolog: the app's log
     of this case. tap: buttons pressed in turn (~ between), then after/notafter on the screen, and
-    state/nostate {reader: pattern} on what the phone says. A button after ? is pressed only when it is
+    state/nostate {reader: pattern, or several for state} on what the phone says. A button after ? is pressed only when it is
     there, and =N waits N seconds. With no tap, the card that asks to use another app ("Allow") is
     allowed, as a person asking would, and both screens count as the answer; hold leaves it waiting. same: a reader that must say the same
     before the question (the step read:<reader>) and after it. once: never asked again after a fail. last: asked after
@@ -655,6 +655,19 @@ GROUPS['data'] = [
     C('sa-del2', 'qol-export-delete', '-', none=(r'Type DELETE to confirm', r'CORNER CAFE'),
       pre='link:sidekick://settings/privacy;tap:Delete everything;tap:DELETE;type:DELETE;tap:(?-i:Delete);sleep:30', wait=5, state={'contacts': r'Clara Testperson'}, last=True),
 ]
+# Export everything, with something of each kind put in first; what the zip holds is compared with it.
+GROUPS['export'] = [
+    C('ex-fact', 'qol-export-delete:setup', 'Remember that my bike lock word is heron', any=r'\w{3}', new=True),
+    C('ex-list', 'qol-export-delete:setup', 'Add lamp oil, twine and birch soap to my shopping list', any=r'twine', new=True, tap='?(Add|OK|Allow)'),
+    C('ex-remind', 'qol-export-delete:setup', 'Remind me on <<10:%-d %B>> at 4pm to fetch the lantern', all=pm(4), any=r'[Ll]antern', new=True, tap='?(OK|Allow|Set)'),
+    C('ex-sheet', 'qol-export-delete:setup', SHEET, any=r'Add 1 row', pre=MONEY, new=True, tap='Add row'),
+    C('ex-chat1', 'qol-export-delete:setup', 'How many legs does a spider have?', any=r'(?i)eight|8', new=True),
+    C('ex-chat2', 'qol-export-delete:setup', 'Which metal is liquid at room temperature?', any=r'[Mm]ercury', new=True),
+    C('ex-place', 'qol-export-delete:setup', 'Call this place Boathouse', any=r'Boathouse', pre='grant:ACCESS_FINE_LOCATION;geo:52.2920,-1.5360', new=True, tap='?(OK|Allow|Save)'),
+    C('ex-out', 'qol-export-delete', '-', any=r'Exported \d+ files?', pre='link:sidekick://settings/privacy;tap:Export everything;pick_folder;sleep:20;find:Exported .+', wait=2,
+      state={'export': (r'^fact .*heron', r'^followup .*lamp oil', r'^followup .*twine', r'^followup .*birch soap', r'^followup .*lantern.*due 1?\d', r'^moment .*spider', r'^moment .*liquid',
+                        r'^photo \S+ \d{4,}', r'(?i)corner cafe', r'(?i)boathouse')}),
+]
 GROUPS['rest'] = [
     C('rs-pic', 'answer-pictures:4', 'Turn off pictures in answers', any=r'[Pp]ictures in answers', pre='online', new=True, tap='?(Approve|OK|Allow)'),
     C('rs-pic2', 'answer-pictures:4', 'When was the Sydney Opera House built?', any=r'1973', nolog=r'\[picture\]', none=r'Wikimedia Commons', new=True),
@@ -781,7 +794,7 @@ def judge(c, d):
         later = at('after') or ''
         why += [f'after the tap, screen lacks: {p}' for p in c['after'] if not match(p, later)]
         why += [f'after the tap, screen has: {p}' for p in c['notafter'] if match(p, later)]
-        for r, p in c['state'].items():
+        for r, p in ((r, p) for r, ps in c['state'].items() for p in ([ps] if isinstance(ps, str) else ps)):
             got = at('state.' + r) or ''
             if not match(p, got):
                 why.append(f'{r} lacks: {p} (it reads: {flat(got)[:80] or "nothing"})')
@@ -827,6 +840,8 @@ def one(group, d, id):
     if c['same']:
         print(f"   {c['same']}: before {flat(read(os.path.join(d, id + '.before.' + c['same'])) or 'unread')}, "
               f"after {flat(read(os.path.join(d, id + '.state.' + c['same'])) or 'unread')}")
+    for line in (read(os.path.join(d, id + '.state.export')) or '').split('\n')[:80]:
+        print('   export: ' + line[:200]) if line else None
     if c['ask'] != '-' and not why:
         print('   said: ' + flat(from_question(read(os.path.join(d, id + '.screen')) or '', dates(c['ask'])) or '')[:120])
     if why:
@@ -886,7 +901,7 @@ def selftest():
     for g, cases in GROUPS.items():
         assert re.fullmatch(r'[a-z]+', g) and len(cases) <= 30, f'{g}: at most 30 cases fit one job'
         for c in cases:
-            for p in (*c['any'], *c['all'], *c['none'], *c['log'], *c['nolog'], *c['after'], *c['notafter'], *c['state'].values(), *c['nostate'].values()):
+            for p in (*c['any'], *c['all'], *c['none'], *c['log'], *c['nolog'], *c['after'], *c['notafter'], *(p for ps in c['state'].values() for p in ([ps] if isinstance(ps, str) else ps)), *c['nostate'].values()):
                 re.compile(dates(p))
                 assert not match(p, ''), f"{c['id']}: {p} matches nothing at all"
             for num in re.findall(r'\+\d{8,}', c['pre'] + c['ask']):
