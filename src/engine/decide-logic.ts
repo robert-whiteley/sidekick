@@ -13,7 +13,7 @@ import { TOOLS, type ToolSpec } from './tools-logic';
 import { budgetText, isLongInput } from './long-input';
 import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
 import {
-  type AccessNeed,
+  type CareNeed,
   type CareNoteKind,
   isCareWord,
   SUPPORT_SORTER_LINE,
@@ -796,8 +796,8 @@ export type Decision =
       kind: 'answer';
       memory?: boolean;
       care?: CareNoteKind;
-      /** With the practical note: a need of the senses or body the message tells of (NEED_SYSTEM). */
-      need?: AccessNeed;
+      /** With the practical note: a need of the senses or body the message tells of (NEED_SYSTEM), or a dose. */
+      need?: CareNeed;
       /**
        * The request asks for something Sidekick can't do (the pick check's C, and no other tool
        * fits): this honest reply, from the tool's own limits (ToolSpec.limits), is the answer.
@@ -811,7 +811,7 @@ export type Decision =
       /** The second look's warning, or a note that shapes the answer (care-logic.ts). */
       care?: 'warn' | 'advice';
       /** With the practical note: a need of the senses or body the message tells of. */
-      need?: AccessNeed;
+      need?: CareNeed;
       /** A food's or medicine's label, or a recall: the open reference sources too. */
       product?: boolean;
     }
