@@ -10,6 +10,7 @@ import {
   SITUATION_SYSTEM,
   situationPrompt,
   type Situation,
+  worthAsking,
 } from '@/engine/situation-logic';
 
 const mock = { sorter: 'timer', letter: 'other', draft: 'A' };
@@ -161,6 +162,16 @@ test('only a word that was offered counts', () => {
   expect(situationPrompt('q', ['reading'])).not.toContain('email:');
   // Its prompt is read in ahead, never in front of an answer (llm.ts setKeptPromptsSource).
   expect(CHECK_PROMPTS).toContain(SITUATION_SYSTEM);
+});
+
+test('a voice’s name is never asked about after a tool that acts, nor the mailbox after the news', () => {
+  const act = { kind: 'do', tool: 'reminder' } as const;
+  expect(worthAsking(['name_voice', 'draft'], act, true)).toEqual(['draft']);
+  expect(worthAsking(['name_voice'], { kind: 'do', tool: 'remember' }, true)).toEqual([
+    'name_voice',
+  ]);
+  expect(worthAsking(['mailbox'], { kind: 'lookup', news: true }, true)).toEqual([]);
+  expect(worthAsking(['mailbox'], { kind: 'lookup' })).toEqual(['mailbox']);
 });
 
 test('no state of the app can make a request too long to sort', async () => {

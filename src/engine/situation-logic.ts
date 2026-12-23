@@ -204,12 +204,18 @@ export function worthAsking(there: readonly Situation[], d: Decision, follow = f
   if (d.kind === 'answer' && d.memory) return there.filter((s) => s === 'name_voice');
   if (d.kind === 'lookup' && !follow)
     there = there.filter((s) => s !== 'captions' && s !== 'name_voice');
+  // The day's news is outside the phone: never the mailbox.
+  if (d.kind === 'lookup' && d.news) there = there.filter((s) => s !== 'mailbox');
   const only: Partial<Record<Situation, ReadonlySet<string>>> = {
     mailbox: MAIL_PICKS,
     captions: CAPTION_PICKS,
     name_voice: VOICE_PICKS,
   };
-  return there.filter((s) => follow || d.kind !== 'do' || (only[s]?.has(d.tool) ?? true));
+  // A voice's name is told, so a reply that asks for something to be done ("remind me to …" after the
+  // notes) is never one.
+  return there.filter(
+    (s) => d.kind !== 'do' || (follow && s !== 'name_voice') || (only[s]?.has(d.tool) ?? true),
+  );
 }
 
 /**

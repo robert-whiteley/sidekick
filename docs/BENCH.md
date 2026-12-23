@@ -6259,7 +6259,8 @@ refusal filled as new words for the draft is not written into it.
 kept to the draft (not measured on main), 32 of 32
 other requests left alone, ten of them a no or a stop about something else, and none of 22 changes and
 yeses taken for a refusal. `SENDNOW_SET=held` holds wordings written before the check was built
-(refusal-held.ts).
+(refusal-held.ts), scored once: 74 of 75 kept to the draft, none sent, 16 of 16 others left alone. The one
+miss was answered in words.
 
 ### The set seen while building
 
