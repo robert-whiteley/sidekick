@@ -3,6 +3,7 @@ import { Directory, File } from 'expo-file-system';
 import { BackHandler, Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
+import { t } from '@/i18n';
 import { closeDb } from '@/memory/db';
 import { deleteEverything, exportEverything } from '@/memory/store';
 import { forgetConversation } from './assistant';
@@ -27,6 +28,12 @@ export function exportFolderName(now = new Date()): string {
 }
 
 export type ExportResult = { folder: string; files: number } | null;
+
+/** What the export did, in the app's language. */
+export const exportedText = (r: { folder: string; files: number }): string =>
+  r.files === 1
+    ? t('Exported 1 file to “{folder}”.', { folder: r.folder })
+    : t('Exported {n} files to “{folder}”.', { n: r.files, folder: r.folder });
 
 /**
  * Asks for a folder (the system picker), then writes into a new "Sidekick export <date>" folder

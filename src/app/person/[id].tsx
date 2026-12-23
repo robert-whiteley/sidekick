@@ -320,7 +320,8 @@ export default function PersonScreen() {
           {talks.map((talk) => (
             <View key={talk.from} style={styles.item}>
               <AppText variant="bodySmall" tone="muted">
-                {formatTime(talk.from)} · {t('{n} lines', { n: talk.lines.length })}
+                {formatTime(talk.from)} ·{' '}
+                {talk.lines.length === 1 ? t('1 line') : t('{n} lines', { n: talk.lines.length })}
               </AppText>
               {talk.lines.slice(-4).map((l) => (
                 <AppText key={l.id} numberOfLines={2}>

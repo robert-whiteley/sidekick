@@ -331,5 +331,11 @@ const REPEAT_REQUEST: Record<string, string> = {
  */
 export function reminderRequest(what: string, when: string, repeat?: string): string {
   const every = repeat ? REPEAT_REQUEST[repeat] : undefined;
+  // Its day and clock written by code: kept apart from the thing's own words.
+  if (
+    what.trim() &&
+    /(?:^| )at \d{1,2}:\d{2}(?:am|pm)$|^[A-Z][a-z]+day \d{1,2} [A-Z][a-z]+ \d{4}$/.test(when)
+  )
+    return `remind me [${`${every ?? ''} ${when}`.trim()}] to ${what}`.replace(/\s+/g, ' ').trim();
   return `remind me to ${what}${every ? ` ${every}` : ''} ${when}`.replace(/\s+/g, ' ').trim();
 }

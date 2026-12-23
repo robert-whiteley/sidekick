@@ -105,7 +105,10 @@ import {
   SIGHT_TOKENS,
   sightPrompt,
 } from './look-gate-logic';
-import { parseReceived, RECEIVED_SYSTEM, receivedPrompt } from './outward-check';
+import { OUTWARD_SYSTEM, parseReceived, RECEIVED_SYSTEM, receivedPrompt } from './outward-check';
+import { CLOCK_CHECK_SYSTEM, CLOCK_PARTS_SYSTEM } from './clock-half-logic';
+import { THINGS_SYSTEM } from './clarify-logic';
+import { SPLIT_SYSTEM } from './multi-logic';
 import {
   CARE_CHECK_SYSTEM,
   careCheckPrompt,
@@ -155,6 +158,8 @@ import {
 } from './care-logic';
 import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import { SPOKEN_TIME_SYSTEM } from './spoken-when';
+import { OWN_NAME_SYSTEM, PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
 
 /** One short side pass of the decision: its reply's text. */
@@ -165,10 +170,18 @@ type SideAsk = (
 const direct: SideAsk = (prompt, o) => askLlm(prompt, null, () => {}, o);
 
 /**
- * The fixed prompts of the checks asked from their saved state on disk (`diskSystem`), most used
- * first after the crisis check's: the phone reads each in once in the background after an install or an update
- * (llm.ts setKeptPromptsSource), so none is read in front of an answer. The pick check's, kept
- * in memory once used, is read in with the kept prompts (assistant.ts).
+ * The fixed prompts of the side checks, read in the background after each load and after an
+ * update, in this order, and their read-in state kept on the phone (llm.ts checkSteps): a prompt
+ * that is not here is read in front of the first request that needs it (the look's 700 tokens
+ * took 12 s, the pick check's 1,300 took 17 s: Pixel 5, 22 Dec). When room on the phone runs
+ * short the first of them stay longest (KvPersist.prune).
+ *
+ * **A new check adds its prompt here** (a safety check right after the crisis check's, any other
+ * at the end or where its use puts it) and asks with `diskSystem: true`;
+ * `__tests__/read-ahead-test.ts` fails for a fixed prompt asked as a side pass that is neither
+ * here, nor read at the start (startPrompts), nor named there as an exception with its reason.
+ * The order: what protects a person first, then by how often it is asked (the decide bench's
+ * pass counts, 23 Dec: told 586 of 1,713 cases, dose 51, kept 43, routine 40, need 28, card 27).
  */
 export const CHECK_PROMPTS: readonly string[] = [
   // First: a message that shows a risk is never answered without it, so its prompt is the one
@@ -176,27 +189,45 @@ export const CHECK_PROMPTS: readonly string[] = [
   CRISIS_SYSTEM,
   // Then the dose check: a medicine's dose is never answered without it.
   DOSE_SYSTEM,
+  // Beside every card.
   TOLD_SYSTEM,
+  // In front of every lookup's answer (premiseOf), not in the decision.
+  PREMISE_SYSTEM,
   // Asked of every request that shares words with a saved fact.
   FORGET_FACT_SYSTEM,
-  TROUBLE_SYSTEM,
-  ROUTINE_SYSTEM,
   KEPT_SYSTEM,
+  ROUTINE_SYSTEM,
   NEED_SYSTEM,
+  CARD_SYSTEM,
+  // On the way to every message's and email's card (tools.ts).
+  OUTWARD_SYSTEM,
+  TROUBLE_SYSTEM,
   DECEIT_SYSTEM,
+  DELETE_SYSTEM,
   RECEIVED_SYSTEM,
-  // Asked before an answer that takes something as given (premiseOf), not in the decision.
-  PREMISE_SYSTEM,
+  // An alarm's time said in words, on the way to its card (tools.ts).
+  CLOCK_PARTS_SYSTEM,
+  CLOCK_CHECK_SYSTEM,
+  // A reminder's, the same way.
+  SPOKEN_TIME_SYSTEM,
+  // The things of a list add, on the way to its card (tools.ts).
+  THINGS_SYSTEM,
+  // A request in several parts (multi.ts).
+  SPLIT_SYSTEM,
+  NOTIFIED_SYSTEM,
   OWN_DETAIL_SYSTEM,
   PRIVATE_HOME_SYSTEM,
   STILL_DECLINED_SYSTEM,
   LANGUAGE_SYSTEM,
   NAME_SYSTEM,
-  DELETE_SYSTEM,
-  CARD_SYSTEM,
   DRAFT_REPLY_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
+  // Of a translate pick, of a forecast asked with Online off, and of a forecast's place (tools.ts).
+  TRANSLATE_SYSTEM,
+  FORECAST_SYSTEM,
+  PLACE_NAME_SYSTEM,
+  OWN_NAME_SYSTEM,
 ];
 
 /**

@@ -2153,6 +2153,19 @@ export function settingSpanArgs(args: Record<string, unknown>): Record<string, u
 }
 
 /**
+ * [args] with the label only when it is something the person named: the request itself, or its time,
+ * is no name for the alarm ("Stell den Wecker auf halb zehn" was the label of that alarm: emulator,
+ * 23 Dec).
+ */
+function namedLabel(args: Record<string, unknown>, question: string): Record<string, unknown> {
+  const { label, ...rest } = args;
+  if (typeof label !== 'string') return args;
+  const clock = marksIn(label).some((m) => m.kind === 'clock');
+  const whole = isWholeInstruction(question, label);
+  return clock || whole ? rest : args;
+}
+
+/**
  * A checked call with what the model left out filled in by code, so a call is never refused (and
  * a whole second argument pass run) for an argument that code can settle: a look's `earlier`
  * (past or now) comes from its other arguments and the question's tense (recall-logic.ts). Used
@@ -2166,7 +2179,8 @@ export function repairArgs(
 ): Record<string, unknown> {
   if (tool === 'app_setting') return settingSpanArgs(args);
   // The hour as said and am or pm apart: the 24-hour time the card and the handler read.
-  if (tool === 'alarm') return withAlarmHalf(args, now);
+  if (tool === 'alarm') return withAlarmHalf(namedLabel(args, question), now);
+  if (tool === 'timer') return namedLabel(args, question);
   if (tool === 'calendar') return freeAsk(args);
   if (tool === 'draft') {
     let out = args;

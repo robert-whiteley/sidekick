@@ -19,6 +19,20 @@ class KeptChatsTest {
   private val reply = KeptStart("REPLY", emptyList())
 
   @Test
+  fun sevenPromptsOnlyWithRoomAndNoPressure() {
+    // An 8 GB phone reports about 7.3 GB: seven.
+    assertEquals(7, KeptChats.room(7_475, lowMemory = false))
+    // A 6 GB phone reports about 5.6 GB, a 4 GB one less: six, as before.
+    assertEquals(6, KeptChats.room(5_700, lowMemory = false))
+    assertEquals(6, KeptChats.room(3_700, lowMemory = false))
+    // Any phone while Android reports low memory, and for ten minutes after it asked for memory back.
+    assertEquals(6, KeptChats.room(11_500, lowMemory = true))
+    assertEquals(6, KeptChats.room(11_500, lowMemory = false, pressedAgoMs = 30_000))
+    assertEquals(7, KeptChats.room(11_500, lowMemory = false, pressedAgoMs = KeptChats.PRESSED_MS))
+    assertEquals(KeptChats.MOST, KeptChats.FEWER + 1)
+  }
+
+  @Test
   fun turnNGrowsFromTurnNMinusOne() {
     val before = KeptStart("CHAT", chat(10))
     val now = KeptStart("CHAT", chat(11))
