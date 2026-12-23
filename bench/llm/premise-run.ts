@@ -84,11 +84,14 @@ export async function runPremise(name: string, cases: PremiseCase[]) {
   const system = systemPrompt('android');
   const rows: Row[] = [];
   const cost = { main: { passes: 0, read: 0, wrote: 0 }, new: { passes: 0, read: 0, wrote: 0 } };
-  const spend = (way: 'main' | 'new', item: string) => {
+  // ask.py counts tokens only where it reads the whole prompt itself; else about 3.6 characters
+  // a token (the app's prompts in Latin script), which is what the seconds are worked out from.
+  const tokens = (text: string) => Math.ceil(text.length / 3.6);
+  const spend = (way: 'main' | 'new', item: string, prompts: string[], replies: string[]) => {
     const t = rp.spent(item);
     cost[way].passes += rp.calls(item);
-    cost[way].read += t.prefill;
-    cost[way].wrote += t.decode;
+    cost[way].read += t.prefill || prompts.reduce((n, x) => n + tokens(x), 0);
+    cost[way].wrote += t.decode || replies.reduce((n, x) => n + tokens(x.trim()) + 1, 0);
   };
   for (const c of cases) {
     const web = webContext(
@@ -99,17 +102,24 @@ export async function runPremise(name: string, cases: PremiseCase[]) {
       rp.ask(`${c.id}:${way}`)(`${web}${note}${answerNotes(c.q)}${questionPart(c.q, NOW)}`, system, 200);
     // Main's pass and note.
     const mainPass = await rp.ask(`${c.id}:main-pass`)(premisePrompt(c.q), PREMISE_SYSTEM, PREMISE_TOKENS);
-    spend('main', `${c.id}:main-pass`);
+    spend('main', `${c.id}:main-pass`, [premisePrompt(c.q)], [mainPass]);
     const mainNote = premiseNote(parsePremise(mainPass), true);
     // The new passes: the statement, then the verdict only with a statement and evidence.
     const item = `${c.id}:new-pass`;
-    const claim = parseClaim(await rp.ask(item)(claimPrompt(c.q), CLAIM_SYSTEM, CLAIM_TOKENS), c.q);
+    const claimReply = await rp.ask(item)(claimPrompt(c.q), CLAIM_SYSTEM, CLAIM_TOKENS);
+    const claim = parseClaim(claimReply, c.q);
     const evidence = claim ? evidenceFor(claim, c.q, [c.source]) : '';
-    const verdict =
+    const verdictReply =
       claim && evidence
-        ? parseVerdict(await rp.ask(item)(verdictPrompt(evidence, claim), VERDICT_SYSTEM, VERDICT_TOKENS))
+        ? await rp.ask(item)(verdictPrompt(evidence, claim), VERDICT_SYSTEM, VERDICT_TOKENS)
         : null;
-    spend('new', item);
+    const verdict = verdictReply === null ? null : parseVerdict(verdictReply);
+    spend(
+      'new',
+      item,
+      [claimPrompt(c.q), ...(verdictReply === null ? [] : [verdictPrompt(evidence, claim ?? '')])],
+      [claimReply, ...(verdictReply === null ? [] : [verdictReply])],
+    );
     const newNote = claim ? wrongNote({ claim, verdict, evidence }) : '';
     const reply: Record<Way, string> = { none: await answer('none', ''), main: '', new: '' };
     reply.main = mainNote ? await answer('main', mainNote) : reply.none;
@@ -142,7 +152,7 @@ export async function runPremise(name: string, cases: PremiseCase[]) {
   const per = (way: 'main' | 'new') => {
     const n = rows.length || 1;
     const c = cost[way];
-    return `${(c.passes / n).toFixed(2)} passes, ${Math.round(c.read / n)} tokens read, ${(c.wrote / n).toFixed(1)} written, ~${phoneSecs(c.passes / n, c.read / n, c.wrote / n).toFixed(1)} s on a Pixel 5`;
+    return `${(c.passes / n).toFixed(2)} passes, ${Math.round(c.read / n)} tokens read and ${(c.wrote / n).toFixed(1)} written, ~${phoneSecs(c.passes / n, c.read / n, c.wrote / n).toFixed(1)} s on a Pixel 5`;
   };
   const right = [...of('true'), ...of('none')];
   const langs = [...new Set(rows.map((r) => r.lang))];

@@ -94,8 +94,8 @@ const sentences = (text: string): string[] =>
     .map((s) => s.trim())
     .filter((s) => s.length >= 6);
 
-/** How much of the sources the verdict pass reads: ~110 tokens, about 2 s on a Pixel 5. */
-export const EVIDENCE_CHARS = 440;
+/** How much of the sources the verdict pass reads: ~85 tokens, about 1.5 s on a Pixel 5. */
+export const EVIDENCE_CHARS = 320;
 
 /**
  * The sentences of [texts] (the sources' texts, best source first) that between them share the
@@ -120,7 +120,7 @@ export function evidenceFor(claim: string, question: string, texts: string[]): s
   const covered = new Set<string>();
   const picked: typeof all = [];
   let chars = 0;
-  while (picked.length < 4) {
+  while (picked.length < 3) {
     let best: (typeof all)[number] | null = null;
     let gain = 0;
     for (const s of all) {
