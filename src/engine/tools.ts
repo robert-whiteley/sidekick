@@ -1627,7 +1627,9 @@ async function toolOutcome(
         if (ctx.routine) return null;
         return {
           kind: 'plan',
-          plan: await lazy.forget().forgetTool(str(a.fact), question, ctx.ask ?? defaultAsk),
+          plan: await lazy
+            .forget()
+            .forgetTool(str(a.fact), question, ctx.ask ?? defaultAsk, a.judged === true),
         };
       }
       if (ctx.offRecord)

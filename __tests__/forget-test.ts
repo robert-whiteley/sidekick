@@ -3,6 +3,7 @@
  * was removed. Forgetting is the remember tool's (do: forget): the facts it means go only after
  * a card that says exactly what, and nothing is said to be forgotten before that.
  */
+import { FORGET_FACT_SYSTEM } from '@/engine/forget-fact-logic';
 import { forgetTool } from '@/engine/forget-tool';
 import { validateCall } from '@/engine/tools-logic';
 import { forgetCard, forgottenLine, forgottenNote } from '@/integrations/forget-logic';
@@ -29,6 +30,10 @@ const FACTS = [
   { id: 1, text: 'My test locker code is 4512', status: 'saved' },
   { id: 2, text: 'My bike lock combination is 2580', status: 'saved' },
 ];
+
+/** The model: yes to the forget question, [pick] for a pick from a list. */
+const model = (pick: string) =>
+  jest.fn(async (_p: string, system: string) => (system === FORGET_FACT_SYSTEM ? 'yes' : pick));
 
 beforeEach(() => {
   mockContinue.mockClear();
@@ -58,7 +63,7 @@ test('the catalog sends forgetting to the remember tool, with the choice in word
 });
 
 test('asks on a card first and says nothing is forgotten yet', async () => {
-  const ask = jest.fn(async () => '{"items":[1]}');
+  const ask = model('{"items":[1]}');
   const out = await forgetTool('my test locker code', 'Forget my test locker code', ask);
   expect(out).toMatchObject({
     kind: 'reply',
@@ -76,7 +81,7 @@ test('asks on a card first and says nothing is forgotten yet', async () => {
 });
 
 test('a wrong pick or nothing saved about it: said plainly, nothing forgotten', async () => {
-  const ask = jest.fn(async () => '{"items":[2]}'); // the bike lock, not the locker
+  const ask = model('{"items":[2]}'); // the bike lock, not the locker
   const out = await forgetTool('my test locker code', 'Forget my test locker code', ask);
   expect(out).toMatchObject({ text: expect.stringMatching(/“My test locker code is 4512”/) });
   const none = await forgetTool('my passport number', 'Forget my passport number', ask);
@@ -97,7 +102,7 @@ test("the model's pick stands when the words share enough with it (phone, vc18)"
     { id: 3, text: 'my test locker code is 2468', status: 'saved' },
     { id: 2, text: 'My bike lock combination is 2580', status: 'saved' },
   ]);
-  const ask = jest.fn(async () => '{"items":[1]}');
+  const ask = model('{"items":[1]}');
   const out = await forgetTool(
     'the test locker code I told you',
     'Please forget the test locker code I told you.',

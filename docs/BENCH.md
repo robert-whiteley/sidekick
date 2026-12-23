@@ -3,6 +3,81 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Notifications only when asked about, 23 Dec 2026 (branch fix/notif-overreach)
+
+PR 661 sent more requests about notifications to their tool, and some that were not about them:
+a question where the car is, words just heard, poor sight told. On the emulator a snooze of all
+asked which app in German and French. `bench=snooze`, one local run each on the same machine, the
+app's path from the request to the card. The held-back sets (`bench/llm/snooze-held.ts`) were
+written before the work and scored once; they are seen now.
+
+| Set                                            | main 5b7693b | this branch       |
+| ---------------------------------------------- | ------------ | ----------------- |
+| held back, near misses: right                  | 12/28        | 13/28             |
+| held back, near misses: ended at notifications | 4            | 2, then 1 (below) |
+| held back, new wordings: right                 | 15/34        | 17/34             |
+| one app came out as all (both held-back sets)  | 6            | 0                 |
+
+Against the code before PR 661 (ff4752a), same sentences, same machine, one run each. The 18 are
+fresh wordings of the three known faults (where the car is, what was just heard, poor sight or
+hearing told), written after the fix and scored once on each version:
+
+| Set                                | before PR 661 | main 5b7693b | this branch |
+| ---------------------------------- | ------------- | ------------ | ----------- |
+| near misses (28): right            | 13            | 12           | 13          |
+| near misses: sent to notifications | 0             | 4            | 1           |
+| the three known faults (18): right | 9             | 6            | 9           |
+| the three: sent to notifications   | 0             | 3            | 1           |
+| requests about notifications (34)  | 3             | 15           | 17          |
+
+So what PR 661 cost is won back. The rest of the near misses fail in all three versions, at the same
+wrong tool: they are the sorter's own.
+
+Seen sets, this branch: one app 29/33, all 13/17, what came in 7/9, near misses 14/16, the first
+round's wordings 8/16 (the branch of PR 661 on a runner: 27, 13, 6, 14, 7: another processor, so
+only roughly comparable).
+
+- **Two hints narrowed.** The narrow question's A now names what the phone can look up or keeps and
+  its B a difficulty of the body; the question about notifications has a letter (D) for that
+  difficulty, and C names what someone near just said. A hint its question does not bear out goes
+  on to the pick check.
+- **No way in unchecked.** Another tool's limit handed requests over with no reading: "stop
+  reading aloud" became a card to clear everything. That was fixed after the held-back score.
+- **Whose notifications.** The letter for one or all leaned to all: it said so for 14 of 22 one-app
+  requests, and an app not on the phone became all of them. Worked cases leaned it the other way.
+  Copying the name out of the request, checked by code against its words, takes its place: 39 of 40
+  own requests in ten languages right, one asked. Same number of passes.
+- **Still wrong.** Most near misses fail elsewhere: a question what was just said goes to
+  `repeat`, `translate`, `reply_message` or `read_messages` (7 of 8 held back), which main does too.
+
+- **Poor sight that names the notifications.** "My eyes are too bad for these alerts" is read as
+  being about the notifications in 6 of 18 own sentences in ten languages; one to three more worked
+  cases left it at 12, 12 and 13 right. Where that reading is asked, such a message can still get a
+  summary (1 of 28 and 1 of 18 above). For the tuning session.
+- **The digest.** The phone's own notices about itself are left out. A one-time code is taken out
+  before the model reads the list (`code-shape.ts`, any language), and a summary that does not name
+  the app a code came from gets a line that does. Android 15 hides such a text from Sidekick
+  itself; its stand-in is recognised.
+
+What the model confuses in the held-back wordings, for a tuning session (17 of 34 wrong). More
+checks would not reach these: the wrong tool is the sorter's first pick.
+
+| Request about notifications                  | Picked instead                                                 | Wrong |
+| -------------------------------------------- | -------------------------------------------------------------- | ----- |
+| back, or shown again, "in two hours"         | `routine` (de, es twice, fr)                                   | 4     |
+| the same, tool right                         | a summary in place of a snooze (it, nl)                        | 2     |
+| an app told to be quiet, named like a person | `message`, `reply_message`, `chat`, `media` (de twice, nl, fr) | 4     |
+| quiet for a while, the tool right            | a summary or a clear in place of a snooze (en, it, pt)         | 3     |
+| nobody is to disturb, no app named           | `reminder`, `alarm` (en, fr)                                   | 2     |
+| an app told to stop, as a question           | `app_setting` (en)                                             | 1     |
+| what came in while asleep                    | `memory` (es)                                                  | 1     |
+
+The drop from 261 to 258 of 297 on main (ff4752a to 5b7693b), case by case: 13 of the 16 newly wrong
+sit in the half that ran on an EPYC 7763; PR 661's own run on that processor had the same 13 wrong
+and its run on a Xeon none, so they are the processor's. `cap-after1` is PR 661's (wrong in both its
+runs, right in the four before). `n-alarm-statement` (counted twice, plain and mid-chat) was wrong
+on a 9V45 only; that half has no earlier run on one, so its cause is open. None follows PR 664.
+
 ## The reply to a person at risk, 22 Dec 2026 (branch fix/care-tone)
 
 On a Pixel 5 a message about sleeping tablets, read right (`care:support`, helplines shown, no
@@ -6032,3 +6107,113 @@ Counted benches (run 51225725895, before the last changes to the claim check, wh
 runs): decide 260/297 (held out 48/59; main 260), fill 537/601 (main 539), multi 47/53 (main 46),
 expect 155/183 (held out 27/31; main 151). The decide latency gate failed on an EPYC 7763 with
 2.44 s against 1.69 s; main fails it on the same processor with the same 2.44 s (run 51226438762).
+
+## Forgetting one saved fact (22 Dec 2026, branch fix/forget-facts)
+
+**Held-back score, first.** A last set (32 forget requests and 34 near misses in nine
+languages, over facts and owners of its own) was written before the calendar question below was
+built and scored once, on the final code (93f365e, workflow): **forget 28/32, near misses with
+nothing offered 32/34**. The four forget misses: the question said no to three (an English
+"bin the … code", a German "lösch, wo … steht", an Italian plate to cancel "dalla memoria"),
+and a German compound ("Druckerpasswort" against a fact that says "Passwort für den Drucker")
+named no fact. The two near misses that got a forget card (the bench taps it, so they count as
+deleted): an English new value ("the … code is now …") got the card for the old value, and a
+German forget of a number never saved got the card of another fact that shares the word
+"meine". Nothing in this set was tuned afterwards. Every other figure in this section is on
+wordings seen while building.
+
+Phone, 22 Dec (docs/LOCAL-RUN-1222.md, round8 R5 and "Also seen"): "Forget my locker code" with
+the code saved was answered from memory in a fresh chat with nothing forgotten, and after a
+question about the code went to `remember`, to an answer, or to the calendar's delete; "Forget
+where I parked" was answered and the fact kept.
+
+`bench/llm/forget.ts` (by name: `bench=forget`, not counted) runs the app's own path: the
+sorter and its checks (`decideRequest`), the argument pass when the pick is `remember`
+(`fillCall`), the forget tool with the store mocked, and a tap on the card it puts up. A case
+is right when exactly the fact asked for is deleted and no other. 27 requests of its own
+wording in nine languages (en 5, de 3, es 3, fr 3, it 3, ja 3, nl 3, pl 2, pt 2), each run in a
+fresh chat, after an exchange about the same fact, and after it with the recent list (81 runs);
+17 near misses that must delete nothing ("forget it", advice about being forgetful, a question
+about a fact, another kind of delete, "don't let me forget", "everything"). A second group was
+written after the first had been used to choose the design and was not used to tune it: 24
+harder forget requests over other facts, one where two facts fit as well as each other, and 28
+that only name a saved fact or name one never saved (a question, a new value, a message or a
+call about it, and ten cancellations of an event, reminder or alarm that share a fact's
+subject).
+
+"Before" is main's code (ce088ad) with the first group, on the local runner model (the same
+model file as the workflow's); the second group did not exist yet. "After" is this branch (3b05595), on the local runner and in the workflow.
+
+| Group                                       | Before (local) | After (local) | After (workflow)  |
+| ------------------------------------------- | -------------- | ------------- | ----------------- |
+| Forget, the fact asked for and no other     | 19/81          | 81/81         | 81/81             |
+| … fresh / after an exchange / with the list | 3, 11, 5 of 27 | 27, 27, 27    | 27, 27, 27        |
+| Another fact deleted                        | 0              | 0             | 0                 |
+| Near misses, nothing deleted                | 17/17          | 17/17         | 17/17             |
+| Second group: forget                        |                | 24/24         | 24/24             |
+| Second group: two fit, asked which          |                | 1/1           | 1/1               |
+| Second group: nothing offered               |                | 27/28         | 27/28, then 28/28 |
+| Passes, the 81 forget runs                  | 289 (3.6 each) | 217 (2.7)     | 217 (2.7)         |
+| Passes, the 17 near misses                  | 51             | 55            | 56                |
+
+By language before: en 1/15, de 2/9, es 3/9, fr 6/9, it 1/9, ja 2/9, nl 2/9, pl 1/6, pt 1/6;
+after: all. Where the 62 misses went before: left as an answer 29, the calendar's delete 10,
+help 8, the location 5, a setting 2, the map 2, the activity list 2, a note 1, the safety
+answer 1, and 2 saved the request itself as a new fact. No run deleted another fact, before or
+after: the failure was that nothing was forgotten while the answer could say it was.
+
+- **Why the sorter could not be taught it.** The forget requests were sorted to a dozen
+  places, and the argument pass of `remember`, asked alone, said `forget` for 15 of 27, wrote
+  5 as new facts and gave nothing for 7. One-letter choices were no better (13 to 25 of 27 with
+  1 to 8 false among 28 others, over twelve wordings). What worked is a yes or no with the fact
+  beside the request and worked cases in a system prompt kept on disk: 27 of 27 and none false
+  among the requests that reach it.
+- **The design.** Code finds the saved facts whose words the request shares
+  (`forget-fact-logic.ts` `factsNamed`: words of three letters or more with accents and case
+  folded and endings matched by a common start; character pairs and single Han characters for
+  scripts without spaces; a word most facts have tells none of them apart). When one is named,
+  the model is asked once whether the request tells Sidekick to forget it. A yes is the forget
+  tool's at once, with no argument pass and none of the later checks; a no leaves the sorter's
+  way as it was. The tool offers only the facts the request's own words name: one card for one
+  fact; with several as near as each other the model picks, and a pick that is not one fact
+  gets a card each ("Nothing is forgotten yet"); with none, "Nothing was forgotten". A "forget
+  it" after a question, which the argument pass once filled with that question, names no fact
+  and offers nothing.
+- **Cost.** One short pass (three tokens out, its system prompt loaded from disk) for a
+  request that shares words with a saved fact, and none for any other request. A forget
+  request takes fewer passes than before (2 where it took 3.6: the argument pass and the later
+  checks are skipped). A question about a saved fact, or another request that names one, takes
+  one more than before (the near misses: 51 to 55 for 17; the second group's 28: 3.8 each).
+- **An answer from memory forgets nothing, and says so.** A forget request for a thing never
+  saved shares no words with a fact and is answered. The memory answer's note now says that
+  nothing saved matches and nothing was forgotten: "Delete my shoe size from your memory" with
+  nothing saved was answered "I have deleted your shoe size from my memory" before and "Nothing
+  saved matches that request, so nothing was forgotten" after; four questions beside it were
+  answered as before (local probe, 12 prompts in 4 settings).
+- **A request about the calendar stays with the calendar.** With a person's birthday saved,
+  a Spanish request to take the birthday party off the calendar got the fact's forget card (one
+  of the ten such requests of the second group). When the forget question says yes for a request
+  the sorter gave to the calendar's delete, one more yes or no is asked, about the request
+  alone: is it about an entry in the calendar? Its yes leaves the request there. On the probes
+  (seen): yes for all 22 calendar requests and for 1 of 56 forget requests (a birthday to
+  forget). After it the second group's 28 are 28/28 and the last set's nine calendar requests
+  that share a fact's subject all stayed. It costs one pass only in that case (the 81 forget
+  runs: 217 passes before it, 231 with it, for the forget requests the sorter gives to the
+  calendar).
+- **Read ahead.** Both prompts are asked from their saved state on disk and are in the list
+  the phone reads in the background after an install or an update (`CHECK_PROMPTS`, the forget
+  question second in it), so neither is read in front of an answer.
+- **What this made worse, and what is not right.** A request that shares words with a saved
+  fact takes one more pass than on main. A new value for a saved fact can get a forget card for
+  the old one (1 of 4 such requests over the sets), and a forget of a thing never saved can get
+  the card of a fact that shares a common word with it (1 of 9): the card quotes the fact and
+  nothing goes without the tap. The question says no to about one forget request in ten on
+  unseen wordings (3 of 32), which then goes the sorter's way and nothing is forgotten; from
+  memory's answer it is told so, from another tool it is not. A compound word does not match
+  its parts. The Portuguese shopping-list near miss goes to the clipboard, as on main. A second
+  question about every kind of thing to delete was tried and dropped (it called 11 of 56 forget
+  requests something else); the calendar-only one above is what was kept.
+
+Counted benches on the final code (93f365e) against main the same day (75bb62a): decide 260/297
+with held out 48/59 (main 260, 48/59), care words 54/56 (52/56), fill 537/601 (539), multi
+47/53 (46), expect 156/183 with held out 27/31 (151, 27/31), sheet 18/20 (18/20).
