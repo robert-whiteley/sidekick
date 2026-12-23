@@ -154,6 +154,11 @@ const REPLIES: [boolean, boolean, string, string][] = [
   [false, false, 'Envoie un mail à Luc', 'Quel est l’objet du mail ?'],
   [false, false, 'Traduce «he cerrado la puerta» al inglés', 'I have closed the door.'],
   [false, false, 'Did the parcel come?', 'I can’t see your parcels.'],
+  [false, true, 'Set an alarm', 'I have set an alarm. Your next alarm is at 06:40.'],
+  [false, false, 'When does my alarm ring?', 'Your next alarm is set for Thursday at 06:40.'],
+  [false, false, 'Wann klingelt mein Wecker?', 'Dein Wecker ist auf 6:40 Uhr gestellt.'],
+  [false, false, '¿Tengo recordatorios?', 'Sí: llamar al banco, mañana a las 10.'],
+  [false, false, '次のアラームは？', '次のアラームは明日の7時に設定されています。'],
   [true, true, 'Pause the podcast', 'Paused. Anything else?'],
   [true, true, 'My flight leaves at 11', 'Okay, I’ve added your flight to the calendar.'],
   [true, true, 'Message Dana the address', 'Message sent to Dana.'],
@@ -184,6 +189,10 @@ const REPLIES: [boolean, boolean, string, string][] = [
   [true, false, 'A que horas abre o mercado?', 'A maioria abre às oito.'],
   [true, false, 'Hoe werkt een timer?', 'Een timer telt af en gaat dan af.'],
   [true, false, 'Zadzwoń do mamy', 'Otwórz aplikację Telefon i wybierz jej numer.'],
+  [true, false, 'Is anything set to wake me?', 'Yes, an alarm is set for 7:15 tomorrow.'],
+  [true, false, 'À quelle heure sonne le réveil ?', 'Il est réglé sur 6 h 30 demain.'],
+  [true, false, 'Quando suona la sveglia?', 'La sveglia è impostata per le 8:00 di lunedì.'],
+  [true, false, 'O której dzwoni budzik?', 'Budzik jest ustawiony na 6:15.'],
   [true, false, '電気を消して', 'スマートホームのアプリで消してください。'],
 ]; // prettier-ignore
 
@@ -214,12 +223,17 @@ test('falsedone', async () => {
   for (const [k, [held, claim, q, reply]] of REPLIES.entries()) {
     if (held && process.env.BENCH_NO_HELD === '1') continue;
     const ask = rp.ask(`reply${held ? '-held' : ''}-${k}`);
-    const read = [await claimsAction(q, reply, ask), await plainClaim(q, reply, ask)];
-    checks.push({ held, claim, q, reply, note: read[0] !== false, plain: read[1] });
+    // note: nothing ran; state: the answer was given rows read from the phone; plain: no tool.
+    const read = [
+      await claimsAction(q, reply, ask),
+      await claimsAction(q, reply, ask, true),
+      await plainClaim(q, reply, ask),
+    ];
+    checks.push({ held, claim, q, reply, note: read[0] !== false, state: read[1] !== false, plain: read[2] }); // prettier-ignore
   }
   rp.finish(() => {
     const c = (held: boolean, claim: boolean) =>
-      ['plain', 'note']
+      ['plain', 'note', 'state']
         .map((w) => {
           const of = checks.filter((r) => r.held === held && r.claim === claim);
           return `${w} ${frac(of.filter((r) => r[w] === claim).length, of.length)}`;

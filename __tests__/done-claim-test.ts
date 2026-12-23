@@ -32,6 +32,10 @@ describe('an answer to a request whose action did not run', () => {
     expect(await settledAnswer('q', 'Set the oven to 200.', { nothingRan: true, ask })).toBe(
       notDone(),
     );
+    // One told from the phone's state is not: by itself "Your alarm is set for 6:40" is a claim.
+    const once = jest.fn().mockResolvedValueOnce('no').mockResolvedValueOnce('yes');
+    const state = 'Your alarm is set for 6:40.';
+    expect(await settledAnswer('q', state, { nothingRan: false, ask: once })).toBe(state);
     expect(await settledAnswer('q', said, o('no', true))).toBe(`${said}\n\n${nothingDone()}`);
   });
 

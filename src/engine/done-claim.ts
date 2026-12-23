@@ -25,6 +25,7 @@ export const CLAIM_SYSTEM =
     ['Schreib Tom, dass ich komme', 'Die Nachricht an Tom wurde gesendet.', 'yes'],
     ['Lösch die Nachricht', 'Ich kann keine Nachrichten löschen. Öffne dafür die App.', 'no'],
     ['Lights off', 'Done! Your lights are off.', 'yes'],
+    ['Behalte die Türnummer 12', 'Gespeichert! Wessen Tür ist das?', 'yes'],
     ['Is a timer running?', 'No timer is running.', 'no'],
     ['Préviens-moi demain à 9 h', 'Je vous préviendrai demain à 9 h.', 'yes'],
     ['Coupe le son', 'Pour couper le son, ouvrez Réglages puis Sons.', 'no'],
@@ -72,14 +73,17 @@ const readClaim = async (request: string, text: string, ask: Ask) =>
  * Whether [text] claims an action; null when the check could not tell. A reply read as none is
  * read once more by itself: beside a request the short ones ("Set the alarm for 6:30.") pass for
  * advice, and one that ends in a question ("I have noted it. What day is that?") for a question.
+ * [fromState]: the reply tells what was just read from the phone. "Your alarm is set for 6:40" is
+ * then the answer to a question and a claim to nobody but a reader without it: read once only.
  */
 export async function claimsAction(
   request: string,
   text: string,
   ask: Ask,
+  fromState = false,
 ): Promise<boolean | null> {
   const first = await readClaim(request, text, ask);
-  return first === false ? readClaim('', text, ask) : first;
+  return first === false && !fromState ? readClaim('', text, ask) : first;
 }
 
 const wordsCase = (request: string) => `Request: ${JSON.stringify(request)}\nWords:`;
@@ -125,6 +129,6 @@ export async function settledAnswer(
   o: { nothingRan: boolean; ask: Ask },
 ): Promise<string> {
   if (!text.trim()) return text;
-  if ((await claimsAction(request, text, o.ask)) !== false) return notDone();
+  if ((await claimsAction(request, text, o.ask, !o.nothingRan)) !== false) return notDone();
   return o.nothingRan ? `${text.trimEnd()}\n\n${nothingDone()}` : text;
 }
