@@ -700,6 +700,25 @@ describe('a delete of the phone’s data that ended at an unrelated act', () => 
     });
     for (const letter of ['A', '']) expect((await run(tool, fill, letter)).tool).toBe(tool);
   });
+  it('help it was moved to: said only when both readings agree on a delete', async () => {
+    const help = async (access: string, moved?: boolean) => {
+      let passes = 0;
+      const g = await fillCall('q', 'help', {
+        now: NOW,
+        ...(moved ? { moved } : {}),
+        ask: async (_p, system) => {
+          passes++;
+          if (system === STRAY_SYSTEM) return 'E';
+          if (system === ACCESS_SYSTEM) return access;
+          return '{"about":"features"}';
+        },
+      });
+      return [g?.tool, passes];
+    };
+    expect(await help('D', true)).toEqual(['app_setting', 3]);
+    expect(await help('C', true)).toEqual(['help', 3]);
+    expect(await help('D')).toEqual(['help', 1]);
+  });
   it('only a clear of every notification is read, never a snooze, a summary or one app’s', () => {
     expect(actsUnnamed('missed', { do: 'clear' })).toBe(true);
     expect(actsUnnamed('missed', { do: 'clear', from: 'Signal' })).toBe(false);
@@ -707,6 +726,9 @@ describe('a delete of the phone’s data that ended at an unrelated act', () => 
     expect(actsUnnamed('missed', { do: 'summary' })).toBe(false);
     expect(actsUnnamed('todo_list', { do: 'delete', title: 'milk' })).toBe(false);
     expect(actsUnnamed('alarm', {})).toBe(false);
+    // Help is read only when it was not the first pick.
+    expect(actsUnnamed('help', { about: 'settings' })).toBe(false);
+    expect(actsUnnamed('help', { about: 'settings' }, true)).toBe(true);
   });
 });
 

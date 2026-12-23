@@ -18,7 +18,7 @@ import { fillCall } from '@/engine/fill-call';
 
 import { strayDelete } from '@/engine/setting-fill-logic';
 
-import { STRAY_HELD } from './access-cases';
+import { MOVED_HELD, STRAY_HELD } from './access-cases';
 import { frac, Replay } from './replay';
 import { type Args, EVERYTHING, type Group, type Lang, SETFILL_CASES } from './setfill-cases';
 
@@ -57,21 +57,24 @@ test('setfill', async () => {
       ...(g?.error || g?.tool !== 'app_setting' ? { error: g?.error ?? `tool ${g?.tool}` } : {}),
     });
   }
-  const stray: { q: string; ok: boolean; log: string }[] = [];
-  for (const [n, [holder, tool, lang, q]] of STRAY_HELD.entries()) {
+  const stray: { q: string; ok: boolean; own: boolean; moved: boolean; log: string }[] = [];
+  for (const [n, [holder, tool, lang, q]] of [...STRAY_HELD, ...MOVED_HELD].entries()) {
+    const moved = n >= STRAY_HELD.length;
     const model = rp.ask(`stray-${n}`);
     const args = tool === 'missed' ? { do: 'clear' } : tool === 'todo_list' ? { do: 'delete' } : {};
-    const said = await strayDelete(q, tool, args, (p, system, max) => model(p, system, max));
+    const said = await strayDelete(q, tool, args, (p, system, max) => model(p, system, max), moved);
     const kind = said ? String(said.value).replace('elsewhere:', '') : 'own';
     const ok = kind === holder;
     stray.push({
       q,
       ok,
+      own: holder === 'own',
+      moved,
       log: `stray ${lang} ${tool}: ${ok ? 'right' : 'wrong'} ${holder} -> ${kind}`,
     });
   }
-  const strayPart = (own: boolean) => {
-    const rs = stray.filter((_, n) => (STRAY_HELD[n][0] === 'own') === own);
+  const strayPart = (own: boolean, moved: boolean) => {
+    const rs = stray.filter((r) => r.moved === moved && r.own === own);
     return frac(rs.filter((r) => r.ok).length, rs.length);
   };
   const of = (g: Group) => rows.filter((r) => r.group === g);
@@ -87,7 +90,8 @@ test('setfill', async () => {
     line:
       `setfill: ${(['delete-span', 'delete-all', 'switch', 'named'] as Group[]).map(part).join('; ')}; ` +
       `a stretch of time came out as everything ${of('delete-span').filter((r) => r.everything).length} of ${of('delete-span').length} times; ` +
-      `a delete that ended at an unrelated act caught ${strayPart(false)}, such an act asked for kept ${strayPart(true)}`,
+      `a delete that ended at an unrelated act caught ${strayPart(false, false)}, such an act asked for kept ${strayPart(true, false)}; ` +
+      `one moved to help caught ${strayPart(false, true)}, a question for help kept ${strayPart(true, true)}`,
     result: {
       wrong: rows.filter((r) => !r.ok),
       byLanguage: Object.fromEntries(

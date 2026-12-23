@@ -108,3 +108,30 @@ export const STRAY_HELD: [Holder, string, string, string][] = [
   ['own', 'todo_list', 'nl', 'Maak mijn takenlijst leeg'],
   ['own', 'todo_list', 'de', 'Lösch eine von meinen Erinnerungen'],
 ];
+
+/**
+ * Held back: written on 23 Dec 2026 after help was read too (actsUnnamed, moved) and before any
+ * was run; scored once, each as moved to that tool by a check. 'own': a question for it.
+ */
+export const MOVED_HELD: [Holder, string, string, string][] = [
+  ['calls', 'activity', 'en', 'Scrub every call off my phone'],
+  ['calls', 'help', 'de', 'Bitte die ganze Anrufhistorie entfernen'],
+  ['contacts', 'contact_number', 'es', 'Quita a todos los de mi agenda'],
+  ['photos', 'help', 'it', 'Butta via gli screenshot vecchi'],
+  ['photos', 'help', 'pl', 'Skasuj filmy z wakacji'],
+  ['messages', 'help', 'fr', 'Supprime tous mes mails non lus'],
+  ['messages', 'help', 'ja', 'LINEのトークを全部消して'],
+  ['files', 'help', 'nl', 'Verwijder alles uit de map Downloads'],
+  ['other', 'help', 'pt', 'Apaga o meu perfil do Facebook'],
+  ['other', 'help', 'en', 'Close my Netflix account and delete it'],
+  ['own', 'help', 'en', 'Are you able to look at my photos?'],
+  ['own', 'help', 'de', 'Wo finde ich meine gespeicherten Aufnahmen?'],
+  ['own', 'help', 'es', '¿Puedes escribir correos por mí?'],
+  ['own', 'help', 'fr', 'Que fais-tu de mes messages ?'],
+  ['own', 'contact_number', 'it', 'Qual è la mail di Chiara?'],
+  ['own', 'contact_number', 'nl', 'Heb ik het nummer van de kapper?'],
+  ['own', 'activity', 'pl', 'Do kogo dziś dzwoniłeś?'],
+  ['own', 'activity', 'en', 'Did you already send that email?'],
+  ['own', 'help', 'ja', 'ファイルは読める？'],
+  ['own', 'help', 'pt', 'Que aplicações consegues abrir?'],
+];

@@ -67,6 +67,7 @@ export function endToEnd({ ask, now, phone }: EndToEnd) {
     tool: string,
     previous?: State['previous'],
     erase?: boolean,
+    moved?: boolean,
   ): Promise<End> => {
     const g = await fillCall(q, tool, {
       ask: (p, system, max) => ask()(p, system, max),
@@ -74,6 +75,7 @@ export function endToEnd({ ask, now, phone }: EndToEnd) {
       notifying: () => phone,
       ...(previous ? { previous } : {}),
       ...(erase ? { erase } : {}),
+      ...(moved ? { moved } : {}),
     }).catch(() => null);
     if (!g?.tool || g.tool === 'none' || (g.error && tool === 'missed'))
       return { tool, args: g?.args ?? {}, how: 'words' };
@@ -173,6 +175,7 @@ export function endToEnd({ ask, now, phone }: EndToEnd) {
         decision.tool,
         decision.previous ?? part ?? undefined,
         decision.erase,
+        decision.moved,
       );
       const tool = decision.tool;
       // The check left to the card's wait: it takes the card back when it says otherwise.

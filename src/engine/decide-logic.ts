@@ -785,6 +785,11 @@ export type Decision =
       /** The delete pass said what Sidekick saved is to go: the settings call only deletes. */
       erase?: boolean;
       /**
+       * Not the sorter's pick: a check moved the request here from another one. A delete of what
+       * the phone keeps ends here so (setting-fill-logic.ts strayDelete).
+       */
+      moved?: boolean;
+      /**
        * A read of the phone's state or the body that the second look found unsafe, or about a
        * problem (decide.ts STATE_READS).
        */

@@ -6,6 +6,7 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
+import { TELLS } from './setting-fill-logic';
 import {
   parsePhotoPick,
   PHOTO_PICK_SYSTEM,
@@ -1801,7 +1802,7 @@ export async function decideRequest(
               ).catch(() => null)
             : null;
       if (other && (fits === true || fits === null)) {
-        r.decision = next;
+        r.decision = next.kind === 'do' && TELLS.has(next.tool) ? { ...next, moved: true } : next;
         r.reply = `${r.reply} > cannot > ${again.reply}`;
       } else {
         // Handed over by its limit and not about that: the first tool's "I can't" is no answer
@@ -1953,7 +1954,7 @@ export async function decideRequest(
       !isLongInput(question) &&
       now.some((t) => t.name === 'help')
     ) {
-      r.decision = { kind: 'do', tool: 'help' };
+      r.decision = { kind: 'do', tool: 'help', moved: true };
       r.reply = `${r.reply} > help`;
     } else if (difficulty && !isLongInput(question)) {
       r.decision = { ...r.decision, care: 'advice' };

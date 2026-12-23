@@ -40,6 +40,9 @@ import {
   settingNamedIn,
 } from './settings-registry';
 
+/** Tools that only tell something: a delete moved to one got made-up steps ("tap Camera"). */
+export const TELLS: ReadonlySet<string> = new Set(['help', 'activity', 'contact_number']);
+
 export type SettingAsk = (prompt: string, system: string, maxTokens: number) => Promise<string>;
 
 // --- How much a delete asks to delete ---
@@ -464,8 +467,12 @@ export const STRAY_SYSTEM =
   ELSEWHERE_KINDS +
   STRAY_CASES.map(([q, letter]) => `${whoseCase(q)} ${letter}`).join('\n\n');
 
-/** Whether the call is one of those acts, with nothing named that it is for. */
-export function actsUnnamed(tool: string, args: Record<string, unknown>): boolean {
+/**
+ * Whether the call is one of those acts, with nothing named that it is for, or only tells
+ * something and was not the first pick ([moved]): asked for itself, help takes no pass more.
+ */
+export function actsUnnamed(tool: string, args: Record<string, unknown>, moved = false): boolean {
+  if (moved && TELLS.has(tool)) return true;
   const named = (k: string) => typeof args[k] === 'string' && !!(args[k] as string).trim();
   if (tool === 'new_chat' || tool === 'call_back') return true;
   if (tool === 'missed') return args.do === 'clear' && !named('from');
@@ -478,12 +485,16 @@ export async function strayDelete(
   tool: string,
   args: Record<string, unknown>,
   ask: SettingAsk,
+  moved = false,
 ): Promise<Record<string, unknown> | null> {
-  if (!actsUnnamed(tool, args)) return null;
+  if (!actsUnnamed(tool, args, moved)) return null;
   const kind = parseWhose(
     await ask(whosePrompt(question), STRAY_SYSTEM, WHOSE_TOKENS).catch(() => ''),
   );
   if (!kind || kind === 'own') return null;
+  // A question that only names such a thing ("can you send emails?") had its letter in 5 of 18
+  // (probe, 23 Dec), and help is where questions belong: it must also read as a delete by itself.
+  if (TELLS.has(tool) && (await readAccess(question, ask)) !== 'remove') return null;
   return { setting: 'delete_everything', do: 'remove', value: `${ELSEWHERE}${kind}` };
 }
 

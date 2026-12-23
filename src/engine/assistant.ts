@@ -2868,6 +2868,7 @@ async function answerRequest(
               people,
               ...(decision.needed ? { sure: true } : {}),
               ...(decision.erase ? { erase: true } : {}),
+              ...(decision.moved ? { moved: true } : {}),
               onWhoAsked: () =>
                 console.log('[decide] the recipient is no contact: asked once more'),
               ...(draft.card ? { onArgs: draft.card.update } : {}),

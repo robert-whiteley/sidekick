@@ -164,6 +164,8 @@ export type FillContext = {
   sure?: boolean;
   /** The request was read as a delete (decide.ts): a settings call then only deletes. */
   erase?: boolean;
+  /** A check moved the request to this tool from another pick (Decision.moved). */
+  moved?: boolean;
   /**
    * The apps and people with notifications waiting and the installed apps, read when a clear or
    * snooze came back with no app (notification-scope-logic.ts); nothing known by default.
@@ -266,7 +268,7 @@ export async function fillCall(
   const g = await filledCall(question, tool, ctx);
   if (!g?.tool || g.error) return g;
   // A delete of the phone's own data that ended at an unrelated act (setting-fill-logic.ts).
-  const said = await strayDelete(question, g.tool, g.args ?? {}, ctx.ask);
+  const said = await strayDelete(question, g.tool, g.args ?? {}, ctx.ask, ctx.moved);
   return said
     ? { ...g, offered: [...g.offered, 'app_setting'], tool: 'app_setting', args: said }
     : g;
