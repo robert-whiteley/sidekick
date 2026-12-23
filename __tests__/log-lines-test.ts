@@ -375,6 +375,12 @@ const REVIEWED: Record<string, string[]> = {
   ],
   'src/video/player.ts': ['d.now() - t0', 'd.now() - f0', 'd.now() - a0'], // times, from an injected clock
   'src/engine/knowledge-packs.ts': ['p.id'], // wikipedia | dictionary: the pack's fixed name
+  'src/web/product.ts': [
+    'kind', // medicine | food | recall
+    'why', // none | unsaid | off | offline: the reason nothing was stated
+    'namedIn', // time the name pass took
+    "[...new Set(sources.map((s) => s.name))].join(', ')", // Wikipedia, openFDA …: the app's sources
+  ],
   'src/web/lookup.ts': [
     'tWords',
     'searchMs', // time the search took

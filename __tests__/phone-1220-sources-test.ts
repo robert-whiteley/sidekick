@@ -93,7 +93,6 @@ describe('a request word for the app is never the answer (LOOKUP, SEARCH)', () =
       undefined,
       {
         force: true,
-        product: true,
       },
     );
     expect(r.text).toBe('Up to four doses a day [1].');

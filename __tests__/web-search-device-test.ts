@@ -18,6 +18,8 @@ import { wikimedia, duckduckgoApi } from '@/web/rate-limit';
 let mockSorterWord = 'lookup';
 /** The search pass's line, or null for a pass that is late (as on the Pixel 5, ~5 s). */
 let mockQueryLine: string | null = null;
+/** The product pass's line (product-logic.ts): the kind and the name. */
+let mockProductLine = '';
 /** Every prompt the model was given. */
 const mockAnswerPrompts: string[] = [];
 
@@ -43,7 +45,8 @@ const mockAskLlm = jest.fn(
 jest.mock('@/engine/llm', () => ({
   askLlm: (p: string, i: string | null, t: (x: string) => void, o?: { system?: string }) =>
     mockAskLlm(p, i, t, o),
-  askLlmSide: async () => {
+  askLlmSide: async (_p: string, system: string) => {
+    if (/^You name the product/.test(system)) return mockProductLine;
     if (mockQueryLine == null) return new Promise(() => {});
     return mockQueryLine;
   },
@@ -303,10 +306,10 @@ const ask = async (q: string, word: string) => {
 const lastPrompt = () => mockAnswerPrompts.join('\n');
 
 describe('open sources from the real lookup path (feat-open-sources-1215 rows 1, 2, 4, 5)', () => {
-  it('a calorie question: the Open Food Facts record per 100 g is in the answer, first and whole, with Wikipedia read beside it', async () => {
-    mockWeb.unshift([/wikipedia\.org.*list=search/, WIKI_SEARCH('Nutella')]);
+  it('a calorie question: the Open Food Facts record per 100 g is in the answer, first and whole', async () => {
+    mockProductLine = 'FOOD: Nutella';
     const r = await ask('how many calories are in Nutella?', 'product');
-    expect(mockRequested.some((u) => OFF_SEARCH.test(u) && /search_terms=nutella&/.test(u))).toBe(
+    expect(mockRequested.some((u) => OFF_SEARCH.test(u) && /search_terms=Nutella&/.test(u))).toBe(
       true,
     );
     expect(lastPrompt()).toContain('Per 100 g: 539 kcal');
@@ -316,6 +319,7 @@ describe('open sources from the real lookup path (feat-open-sources-1215 rows 1,
   it('a medicine question the sorter calls product: the openFDA label is in the answer', async () => {
     mockWeb.unshift([FDA_LABEL, { status: 200, body: IBUPROFEN_LABEL }]);
     mockWeb.unshift([OFF_SEARCH, { status: 200, body: { products: [] } }]);
+    mockProductLine = 'MEDICINE: ibuprofen';
     const r = await ask('what are the side effects of ibuprofen?', 'product');
     expect(lastPrompt()).toContain('Advil (ibuprofen): US drug label');
     expect(lastPrompt()).toContain('Stop use and ask a doctor if');
@@ -341,7 +345,7 @@ describe('open sources from the real lookup path (feat-open-sources-1215 rows 1,
   });
 
   it('a recall question: US recalls from openFDA, even when the search pass reads it as news', async () => {
-    mockQueryLine = 'NEWS peanut butter recall 2026';
+    mockProductLine = 'RECALL: peanut butter';
     mockWeb.unshift([/api\.fda\.gov\/food\/enforcement/, { status: 200, body: PEANUT_RECALLS }]);
     const r = await ask('has peanut butter been recalled?', 'product');
     expect(lastPrompt()).toContain('US FDA enforcement reports');

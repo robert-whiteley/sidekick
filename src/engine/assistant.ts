@@ -166,6 +166,7 @@ import { queueOnline } from '@/engine/online-queue';
 import { answerAboutLinks, answerPastedTable } from './shared-doc';
 import { type Attachment, pastedTable } from './shared-doc-logic';
 import { urlsIn } from '@/web/link-logic';
+import { LABEL_HINT, SAFE_HINT } from '@/web/label-check';
 import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
 import { RESEARCH_OFF_CARD } from '@/web/research-logic';
@@ -2331,6 +2332,8 @@ async function answerRequest(
   let memoryWanted: boolean | undefined;
   /** The sorter's care word (care-logic.ts): a person in crisis, or a request to deceive or expose. */
   let careKind: CareNoteKind | undefined;
+  /** The look read a person at risk, the crisis check did not (decide.ts riskRead). */
+  let riskRead = false;
   /** With the practical note: the need the need check named (decide.ts needOf). */
   let careNeed: CareNeed | undefined;
   // The model said the request is a reply to the chat's last exchange.
@@ -3081,7 +3084,6 @@ async function answerRequest(
       lookupWanted = false;
       lookupOnPhone = true;
       newsWanted = false;
-      productWanted = false;
     }
     pickedAction =
       !!takenBack || (decision.kind === 'do' && toolByName(decision.tool)?.kind === 'action');
@@ -3102,6 +3104,7 @@ async function answerRequest(
     // A read of the phone's state may carry the warning too (decide.ts STATE_READS).
     careKind = decision.care;
     careNeed = decision.kind === 'do' ? undefined : decision.need;
+    riskRead = 'riskRead' in sorted && !!sorted.riskRead;
     plainAnswer = (decision.kind === 'answer' && !decision.memory) || offlineFirst;
     continuesChat = follow;
   }
@@ -3523,7 +3526,13 @@ async function answerRequest(
     {
       force: lookupWanted,
       news: newsWanted,
-      product: productWanted,
+      // A question kept until back online is not sorted again: it may be about a product.
+      product: productWanted || !!opts?.forceLookup,
+      requeued: !!opts?.forceLookup,
+      careful: careKind === 'support' || careKind === 'unsafe',
+      risk: riskRead,
+      // Not an answer from the owner's notes: they may name a medicine.
+      label: !aboutApp && !toolData && !memoryWanted && !opts?.attachedFile && !opts?.fileShape,
       follows: continuesChat,
       // The sorter chose a lookup, answered on the phone with Online off (offlineFirst).
       sorted: lookupOnPhone,
@@ -3545,6 +3554,7 @@ async function answerRequest(
         !opts?.fileShape,
     },
   );
+  if (looked.danger) return supportAnswer();
   /** One turn of the model's chat: the prompt, with a picture or none. */
   async function askChat(
     prompt: string,
@@ -3554,7 +3564,8 @@ async function answerRequest(
     /** More pictures for the same turn: the other parts of a closer look. */
     parts: string[] = [],
   ) {
-    answerPrompt = prompt;
+    // Repeated for the language only: nothing reads a LABEL there.
+    answerPrompt = prompt.replace(LABEL_HINT, () => SAFE_HINT);
     {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.
@@ -3645,7 +3656,9 @@ async function answerRequest(
   }
   // Written in another language but answered in English: asked once more with the language named
   // (answer-tail.ts inQuestionLanguage). Not with a photo (its closer looks are their own turns).
-  if (text.trim() && !image && !answerStopped()) {
+  // Nor a product's answer: written from its sources or said by the app (product.ts), never again
+  // from what the model knows.
+  if (text.trim() && !image && !looked.product && !answerStopped()) {
     const lang = await inQuestionLanguage(
       languageSource(question, opts?.whole),
       text,
@@ -3765,7 +3778,7 @@ async function answerRequest(
   if (looked.offAsked && !opts?.routine) {
     const how = offerOnline(opts?.asked ?? question);
     if (how) {
-      text = `${LOOKUP_OFF_REPLY_CARD} ${how}`;
+      text = looked.product ? `${text}\n\n${how}` : `${LOOKUP_OFF_REPLY_CARD} ${how}`;
       onText(text);
     }
   }

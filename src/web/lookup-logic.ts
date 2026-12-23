@@ -177,7 +177,7 @@ export function clipText(text: string, max = SOURCE_CHARS): string {
   return end >= max * 0.4 ? cut.slice(0, end + 1) : `${cut.replace(/\s+\S*$/, '')}…`;
 }
 
-const WIKI_LICENCE = 'CC BY-SA 4.0';
+export const WIKI_LICENCE = 'CC BY-SA 4.0';
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' ? (v as Json) : {});

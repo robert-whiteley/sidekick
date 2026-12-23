@@ -31,6 +31,9 @@ jobs:
         if: hashFiles('scripts/open-sources/smoke.ts') != ''
         with:
           node-version-file: .nvmrc
+      - name: Brand names (which page is really about the product)
+        if: hashFiles('scripts/open-sources/brands-smoke.ts') != ''
+        run: npx --yes tsx@4.19.2 scripts/open-sources/brands-smoke.ts
       - name: Places smoke (Overpass, ADR 19)
         if: hashFiles('scripts/open-sources/places-smoke.ts') != ''
         run: npx --yes tsx@4.19.2 scripts/open-sources/places-smoke.ts

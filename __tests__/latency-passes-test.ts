@@ -365,6 +365,8 @@ beforeEach(() => {
 // toolCard: sorter, arguments, then beside the card the narrow question whether anything is asked
 // to be done (f-021), which for a command stands in for the pick check (a tool whose line says what
 // it cannot do is checked too).
+// 23 Dec: the three limits to the first word of a plain answer are 0.6 s higher, for one more line
+// in its prompt (label-check.ts LABEL_HINT, about 35 tokens read with the question).
 const PASS_BUDGET = { plain: 3, followUp: 4, toolDraft: 1, toolCard: 3, web: 5 };
 
 describe('what stands between the request and its first visible output (Pixel 5 estimate)', () => {
@@ -390,7 +392,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
     expect(r.beforeFirst).toBeLessThanOrEqual(3);
-    expect(r.firstMs).toBeLessThanOrEqual(3000);
+    expect(r.firstMs).toBeLessThanOrEqual(3600);
   });
 
   test('an alarm: sorter, arguments, the card, and the check while it waits', async () => {
@@ -546,7 +548,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     startNewChat(0);
     const plain = await run('What is the tallest mountain in Scotland?', model('answer'));
     expect(plain.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    expect(plain.firstMs).toBeLessThanOrEqual(4000);
+    expect(plain.firstMs).toBeLessThanOrEqual(4600);
   });
 
   test('a question that follows an answer adds one short pass, the reply check', async () => {
@@ -554,7 +556,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     const r = await run('And who wrote Macbeth?', model('answer'));
     expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'care', 'answer']);
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    expect(r.firstMs).toBeLessThanOrEqual(4500);
+    expect(r.firstMs).toBeLessThanOrEqual(5100);
   });
 
   test('a web question: sorter, check, search words, then the answer streams', async () => {
@@ -573,10 +575,15 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(names.indexOf('premise')).toBe(
       names.findIndex((n) => n.startsWith('other:You write web')) + 1,
     );
-    expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.web);
+    // Nothing can be reached here, so nothing is found: only then (or with no article titled by
+    // what the question names) one more pass asks whether it names a medicine or a food
+    // (lookup.ts titledFor). An ordinary web question, whose article is found, has no such pass.
+    const product = names.filter((n) => n.startsWith('other:You name the product'));
+    expect(product.length).toBeLessThanOrEqual(1);
+    expect(r.beforeFirst - product.length).toBeLessThanOrEqual(PASS_BUDGET.web);
     // 9 s before the premise check; it adds about 1 s beyond the network wait here (a check that
     // the answer is told to make against the sources: phone comparison, 21 Dec, T35).
-    expect(r.firstMs).toBeLessThanOrEqual(10000);
+    expect(r.firstMs).toBeLessThanOrEqual(10000 + 4000 * product.length);
   });
 });
 

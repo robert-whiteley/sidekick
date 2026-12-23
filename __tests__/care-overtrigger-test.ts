@@ -102,6 +102,8 @@ describe('the crisis check after the sorter’s support', () => {
     mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'A', [CRISIS_SYSTEM]: 'B' };
     const r = await decideRequest('Welcher Monat kommt nach dem September?', {});
     expect(r.decision).toEqual({ kind: 'answer' });
+    // The product rule then states no amount of a medicine.
+    expect(r.riskRead).toBe(true);
     expect(r.reply).toMatch(/> not crisis$/);
   });
 

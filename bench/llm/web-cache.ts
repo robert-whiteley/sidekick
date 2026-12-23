@@ -126,7 +126,7 @@ export class WebCache {
   }
 
   private async fetchOnce(url: string, accept: string, limit?: number): Promise<Kept> {
-    const wiki = /wikipedia\.org|wikimedia\.org/.test(url);
+    const wiki = /wikipedia\.org|wikimedia\.org|wikidata\.org/.test(url);
     for (let attempt = 0; ; attempt++) {
       if (wiki) {
         // One Wikimedia request every 2.5 s, parallel ones queued in turn.
