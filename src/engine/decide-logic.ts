@@ -636,6 +636,25 @@ export function parseAsked(text: string): boolean | 'cannot' | null {
 /** The sorter's kept system prompt: the same in every state of the chat. */
 export const sorterSystem = (smartHome = false) => catalogSystem(keptTools(smartHome));
 
+/** The words a sorter prompt gives to choose from: the head of each of its lines "word: …". */
+export const sorterWordsOf = (system: string): string[] =>
+  [...system.matchAll(/^([a-z][a-z0-9_]*): /gm)].map((m) => m[1]);
+
+/**
+ * Whether the sorter prompt of an older version of the app ([old]) may sort in place of this
+ * version's ([now]) until that has been read in (llm.ts sorterStandIn). Only when nothing a
+ * word can mean has changed: the same words to choose from, in the same order (a word added,
+ * dropped or renamed could be read as another tool here), and the same lines, to the letter, for
+ * a person at risk (`support`) and for what is declined (`unsafe`): those are never read in an
+ * older version's wording. What may differ is how the other lines and the examples are worded.
+ */
+export function sorterCanStandIn(old: string, now: string): boolean {
+  const a = sorterWordsOf(old);
+  const b = sorterWordsOf(now);
+  if (!a.length || a.length !== b.length || a.some((w, i) => w !== b[i])) return false;
+  return old.includes(`\n${SUPPORT_SORTER_LINE}\n`) && old.includes(`\n${UNSAFE_SORTER_LINE}\n`);
+}
+
 /**
  * Tools that answer from somewhere else than an attached file: the camera, what the phone or
  * memory holds, or a sum typed in the request. Not offered while a file is attached, so a
