@@ -15,7 +15,7 @@ import {
   planDeleteEvents,
   changeOpenDraft,
   LEFT_WAITING,
-  toldToSend,
+  saidOfDraft,
   planIntent,
   planTelephony,
   readCalendar,
@@ -1080,17 +1080,19 @@ async function toolOutcome(
           .map((k) => [k, str(d[k]).trim()])
           .filter(([, v]) => v),
       );
+      if (d.do !== 'change' && d.do !== 'send') return intent({ type: 'cancelIt' });
+      if (d.do === 'change' && ctx.routine) return null;
+      // A refusal filled as a send or a change does neither (actions.ts saidOfDraft).
+      const said = await saidOfDraft(question);
+      if (said === 'not') return { kind: 'plan', plan: { kind: 'reply', text: LEFT_WAITING } };
       if (d.do === 'change') {
-        if (ctx.routine) return null;
         // The half of the day goes with a clock said, never alone.
         if (change.time && str(d.ampm).trim()) change.ampm = str(d.ampm).trim();
         // Said as a send, and the draft already says so: it is sent as it is.
         const plan = await changeOpenDraft(change, now, d.sent === true);
         if (plan) return { kind: 'plan', plan };
-      } else if (d.do !== 'send') return intent({ type: 'cancelIt' });
-      // A refusal filled as a send never sends (actions.ts toldToSend).
-      if (!(await toldToSend(question)))
-        return { kind: 'plan', plan: { kind: 'reply', text: LEFT_WAITING } };
+      }
+      if (said !== 'send') return { kind: 'plan', plan: { kind: 'reply', text: LEFT_WAITING } };
       return intent({ type: 'sendIt' });
     }
     case 'card': {

@@ -14,6 +14,7 @@
  *   and Google Tasks sync runs (when switched on).
  * Nothing is sent to anyone without a Send tap or "send it" on a visible draft.
  */
+import { type DraftWord, draftWord } from './draft-word';
 import { friendlyMessage } from './friendly-error';
 import { keptDraftChanged } from './draft-keep';
 import { Linking, PermissionsAndroid, Platform } from 'react-native';
@@ -103,9 +104,6 @@ import {
   READ_BACK_REPLY_MS,
   READ_BACK_TTL_MS,
   readBackText,
-  saysSendNow,
-  SEND_NOW_SYSTEM,
-  sendNowPrompt,
   retimed,
 } from './readback-logic';
 import { askLlm } from './llm';
@@ -1132,22 +1130,21 @@ export const LEFT_WAITING =
   'Not sent. The draft is still here: tap the button on it when you’re ready, or Cancel.';
 
 /**
- * Whether [said] tells the app to send the waiting draft now (SEND_NOW_SYSTEM). A second reading
- * before any send that was said and not tapped; a failed or unclear reading is a no.
+ * What [said] tells the app to do with the waiting draft (draft-word.ts), read before any send or
+ * change that was said and not tapped: only a clear send sends, and a refusal changes nothing.
  */
-export async function toldToSend(said: string): Promise<boolean> {
+export async function saidOfDraft(said: string): Promise<DraftWord | null> {
   const d = drafts.latestOpen();
-  if (!d) return true; // Nothing waits: nothing is sent, and the reply says so.
-  try {
-    const r = await askLlm(sendNowPrompt(readBackText(d), said), null, () => {}, {
-      system: SEND_NOW_SYSTEM,
-      maxTokens: 2,
+  if (!d) return 'send'; // Nothing waits: nothing is sent, and the reply says so.
+  return draftWord(readBackText(d), said, async (prompt, system, maxTokens) => {
+    const r = await askLlm(prompt, null, () => {}, {
+      system,
+      maxTokens,
       scratch: true,
+      diskSystem: true,
     });
-    return saysSendNow(r.text);
-  } catch {
-    return false;
-  }
+    return r.text;
+  });
 }
 
 async function confirmFromLlm(
@@ -1181,7 +1178,7 @@ export async function answerReadBack(
   const r = await confirmFromLlm(awaiting.text, heard, new Date(now));
   if (!r) return null;
   if (r.kind === 'yes') {
-    if (!(await toldToSend(heard))) return { kind: 'reply', text: LEFT_WAITING };
+    if ((await saidOfDraft(heard)) !== 'send') return { kind: 'reply', text: LEFT_WAITING };
     awaiting = null;
     const done = await runAction(id);
     return {
@@ -1194,6 +1191,8 @@ export async function answerReadBack(
     drafts.cancel(id);
     return { kind: 'reply', text: 'Cancelled.' };
   }
+  // A refusal read as new words for the draft: nothing of it is written in.
+  if ((await saidOfDraft(heard)) === 'not') return { kind: 'reply', text: LEFT_WAITING };
   const change: DraftChange | null =
     r.kind === 'to' ? { to: r.text } : r.kind === 'change' ? r.change : null;
   if (change) {

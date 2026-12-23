@@ -70,3 +70,8 @@ from a real chat. Delete the contact and any test event afterwards.
     "Wait" at once. Pass: the countdown stops and no event is added. Turn the setting back on.
 19. **[DEVICE: iPhone]** Steps 17 and 18. The iPhone writes the event through its own calendar API, so
     the Pixel does not prove it.
+20. **[DEVICE: Pixel 5]** Ask for a text to Testa Prova. With the draft waiting, type "Finalement non, ne
+    l'envoie pas". Then a new draft and "No, meglio non spedirlo", then a new one and "Nee, toch maar
+    niet". Pass each time: the draft is cancelled, or still waiting with its own words; no second draft
+    appears, and the refusal is not said back. Then, with a draft waiting, "Turn off my next alarm".
+    Pass: it is about the alarm, and the draft still waits.

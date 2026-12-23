@@ -31,6 +31,8 @@ import {
   parseForgetFact,
 } from './forget-fact-logic';
 import { isContextFull, tokensOf } from './conversation';
+import { draftWord } from './draft-word';
+import { SEND_NOW_SYSTEM } from './readback-logic';
 import { isMoneyConversion } from '@/web/currency-logic';
 import {
   askLlm,
@@ -192,6 +194,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   CARD_SYSTEM,
   SITUATION_SYSTEM,
   DRAFT_REPLY_SYSTEM,
+  SEND_NOW_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
 ];
@@ -335,6 +338,22 @@ export async function situationOf(
   });
   return parseSituation(text, there);
 }
+
+/** Tools that put a draft of their own in the chat. */
+const DRAFTING_TOOLS: ReadonlySet<string> = new Set([
+  'message',
+  'email',
+  'event',
+  'call',
+  'reply_message',
+]);
+
+/** Tools that only give words back, the message's own or said before. */
+const WORDS_BACK_TOOLS: ReadonlySet<string> = new Set(['translate', 'repeat', 'recap']);
+
+/** The draft's own reading (draft-word.ts), asked as the other checks are. */
+const draftAsk = (ask: SideAsk) => async (prompt: string, system: string, maxTokens: number) =>
+  (await ask(prompt, { system, pass: 'card', maxTokens, scratch: true, diskSystem: true })).text;
 
 /** Whether [question] is about the draft that waits (DRAFT_REPLY_SYSTEM); null: no clear letter. */
 export async function draftReply(
@@ -1098,6 +1117,25 @@ export async function decideRequest(
       };
     }
   }
+  // A draft waits and the message says no to it: its own tool, which cancels it or leaves it, before
+  // anything is sorted. Sorted first, a refusal the check below missed became a second draft with the
+  // refusal as its text, or was repeated back as the answer (emulator, 23 Dec). Two readings agree: it
+  // says no, and it is about the draft and not something else ("turn off my alarm").
+  let refused = false;
+  const toDraft = (reply: string): Decided => ({
+    decision: { kind: 'do', tool: 'draft' },
+    ms: Date.now() - t0,
+    reply: `${first}${reply}`,
+    follow,
+    several: false,
+    cold,
+    sorter,
+  });
+  if (opts.draftOpen && opts.draft && !opts.photo && !opts.file && !opts.part) {
+    refused = (await draftWord(opts.draft, question, draftAsk(side))) === 'not';
+    if (refused && (await draftReply(question, opts.draft, side).catch(() => null)) !== false)
+      return toDraft('draft refused');
+  }
   // A line heard with no name in the reply window: the model has just said whether it replies to
   // the last exchange. A reply is said to Sidekick, so it is sorted as any reply; only a line of
   // its own may turn out to be talk for someone else (ignore).
@@ -1105,6 +1143,9 @@ export async function decideRequest(
     follow ? opts.previous : undefined,
     follow && opts.heard?.reply ? undefined : opts.heard,
   );
+  // Read as a no, and sorted to a tool that would write a new draft: a refusal, never a new one.
+  if (refused && !r.several && r.decision.kind === 'do' && DRAFTING_TOOLS.has(r.decision.tool))
+    return toDraft(`${r.reply} > draft refused`);
   // Something of the app's own is going on: the model says whether the message is about it, after
   // the pick and never in its prompt. Its yes is the check of that pick too (askedForPick). For a
   // draft, anything but its yes and the request is handled as if no draft waited; the draft stays.
@@ -1128,8 +1169,11 @@ export async function decideRequest(
       } else if (
         said === 'draft' &&
         r.decision.kind === 'do' &&
+        !(refused && WORDS_BACK_TOOLS.has(r.decision.tool)) &&
         (await draftReply(question, opts.draft, side).catch(() => null)) !== true
       )
+        // (Read as a no to it before the sort, and picked for a tool that only gives words back: the
+        // draft's. "Don't send it" in French went to the translator, which said it back.)
         // Two opinions before a tool that acts gives way: what goes to the draft changes or sends it.
         r.reply = `${r.reply} > draft: no`;
       else about = said;

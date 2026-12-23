@@ -34,9 +34,9 @@ jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
 const mockRunCode = jest.fn();
 jest.mock('@/engine/sandbox', () => ({ runCode: (c: string) => mockRunCode(c) }));
 jest.mock('@/engine/interpreter', () => ({ openInterpreter: jest.fn(() => 'Interpreting') }));
-const mockTold = jest.fn(async (_said: string) => true);
+const mockTold = jest.fn(async (_said: string): Promise<string | null> => 'send');
 jest.mock('@/engine/actions', () => ({
-  toldToSend: (said: string) => mockTold(said),
+  saidOfDraft: (said: string) => mockTold(said),
   LEFT_WAITING: 'left waiting',
   planIntent: jest.fn(),
   contactNumber: jest.fn(async (n: string) => ({
@@ -664,7 +664,7 @@ describe('running a tool', () => {
   });
   it('the open draft: a refusal filled as a send is not sent', async () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
-    mockTold.mockResolvedValueOnce(false);
+    mockTold.mockResolvedValueOnce(null);
     const out = await runTool('draft', { do: 'send' }, 'x', quiet, NOW);
     expect(out).toMatchObject({ plan: { text: 'left waiting' } });
     expect(planIntent).not.toHaveBeenCalled();

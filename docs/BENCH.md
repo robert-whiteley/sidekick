@@ -6134,9 +6134,26 @@ Follow-up, not fixed here: in the two store builds only 4 (1.1) and 5 (1.1.1) of
 yes reached the waiting draft; the sorter took the rest for something else, so the person has to tap
 (held-back set, local, 23 Dec). Not measured on this branch yet.
 
-Also not fixed: a typed refusal of a waiting calendar event can miss the draft. On the iPhone Simulator
+A typed refusal of a waiting calendar event could miss the draft. On the iPhone Simulator
 (1.1 with the hotfix, 23 Dec) one of three was answered with the to-dos and one with an echo. Nothing was
-added and the event stayed waiting. `lines` now asks nine such refusals, reported with no floor.
+added and the event stayed waiting. `lines` now asks nine such refusals, reported with no floor. (Fixed
+since: the next section.)
+
+### A refusal goes to the draft that waits
+
+Not sent is not enough. On the emulator (main at 5176dc7a, 23 Dec) a French refusal opened a second draft
+with the refusal as its text, and an Italian one was said back as the answer: each was sorted as a
+request of its own. With a draft waiting, the message is now read for a refusal before anything is
+sorted (the same letter as above, one short pass), and a yes to that goes to the draft's own tool, which
+cancels it or leaves it. Where the draft's second reading disagrees, the sorter's pick stands, but never
+a tool that writes a new draft, nor one that only gives words back when the state check says the draft. A
+refusal filled as new words for the draft is not written into it.
+
+`sendnow` bench, local, one run, the set seen while building (26 refusals, three drafts each): 78 of 78
+kept to the draft (not measured on main), 32 of 32
+other requests left alone, ten of them a no or a stop about something else, and none of 22 changes and
+yeses taken for a refusal. `SENDNOW_SET=held` holds wordings written before the check was built
+(refusal-held.ts).
 
 ### The set seen while building
 
