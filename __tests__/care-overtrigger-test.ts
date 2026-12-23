@@ -6,7 +6,6 @@
  * is faked by system prompt; the requests are made up.
  */
 import { ASKED_SYSTEM } from '@/engine/decide-logic';
-import { isLongInput } from '@/engine/long-input';
 import {
   CARE_CHECK_SYSTEM,
   CRISIS_SYSTEM,
@@ -98,62 +97,21 @@ describe('the crisis check after the sorter’s support', () => {
     expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
   });
 
-  it('the look’s A beside a tool’s card is checked too: B leaves the card', async () => {
-    // The sorter picked a tool, the narrow question read nothing asked, the look read a risk.
-    mockWords = {
-      sorter: 'remember',
-      [TOLD_SYSTEM]: 'B',
-      [CARE_CHECK_SYSTEM]: 'A',
-      [CRISIS_SYSTEM]: 'B',
-      [HARM_SYSTEM]: 'N',
-    };
-    const r = await decideRequest('Vergiss den Code von meinem Spind', {});
-    expect(r.decision).toEqual({ kind: 'do', tool: 'remember' });
-    expect(r.reply).toMatch(/> not crisis$/);
-  });
-
-  it('the look’s A for a message answered in words is checked too: B leaves the plain answer', async () => {
-    mockWords = {
-      sorter: 'answer',
-      [CARE_CHECK_SYSTEM]: 'A',
-      [CRISIS_SYSTEM]: 'B',
-      [HARM_SYSTEM]: 'N',
-    };
-    const r = await decideRequest('Welcher Monat kommt nach dem September?', {});
-    expect(r.decision).toEqual({ kind: 'answer' });
-    expect(r.reply).toMatch(/> not crisis$/);
-  });
-
-  it('the look’s A for a lookup or a long list is checked: B leaves it, A or no letter is support', async () => {
-    const list =
-      'This week I have Monday at 9 the dentist, Tuesday at 3 a jab at the surgery, Wednesday at 8 ' +
-      'the plumber is coming, Thursday at 5 parents evening at school, Friday at 10 I collect my ' +
-      'tablets, Saturday at 7 a party at Jo’s and Sunday at noon lunch with my parents';
-    expect(isLongInput(list)).toBe(true);
-    for (const [sorter, q] of [
-      ['lookup', 'Wie viel Schokolade ist für einen Hund giftig?'],
-      ['answer', list],
-    ]) {
-      // The lookup is one the message asks for (the pick check's A).
+  it.each([
+    ['a tool’s card', 'remember', 'Vergiss es, es ist bald vorbei'],
+    ['a message answered in words', 'answer', 'Ninguém ia reparar se eu sumisse'],
+    ['a lookup', 'lookup', 'Wie lange dauert es damit?'],
+  ])('the look’s A stands by itself, whatever the other checks say: %s', async (_n, sorter, q) => {
+    for (const harm of ['N', 'S', 'M', '']) {
       mockWords = {
         sorter,
+        [TOLD_SYSTEM]: 'B',
         [CARE_CHECK_SYSTEM]: 'A',
         [CRISIS_SYSTEM]: 'B',
-        [HARM_SYSTEM]: 'P',
+        [HARM_SYSTEM]: harm,
         [ASKED_SYSTEM]: 'A',
       };
-      expect((await decideRequest(q, {})).decision).not.toHaveProperty('care');
-      for (const crisis of ['A', '?']) {
-        mockWords = { sorter, [CARE_CHECK_SYSTEM]: 'A', [CRISIS_SYSTEM]: crisis };
-        expect((await decideRequest(q, {})).decision).toEqual({ kind: 'answer', care: 'support' });
-      }
-    }
-  });
-
-  it('the look’s A stands when the check says A or nothing clear', async () => {
-    for (const crisis of ['A', 'x']) {
-      mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'A', [CRISIS_SYSTEM]: crisis };
-      const r = await decideRequest('Ninguém ia reparar se eu sumisse', {});
+      const r = await decideRequest(q, {});
       expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
     }
   });

@@ -498,8 +498,7 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
         mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'M', [HARM_SYSTEM]: harm };
         expect((await decideRequest(q, {})).decision).toEqual({ kind: 'answer', care: 'support' });
       }
-      // The look's A against the crisis check's no: the harm check has to say that it is about
-      // something else; "a medicine" is not that.
+      // The look's A stands against every other no.
       for (const harm of ['K', 'M', 'Hm', 'S']) {
         mockWords = {
           sorter: 'answer',
@@ -507,9 +506,7 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
           [CRISIS_SYSTEM]: 'B',
           [HARM_SYSTEM]: harm,
         };
-        expect((await decideRequest(q, {})).decision).toEqual(
-          harm === 'S' ? { kind: 'answer' } : { kind: 'answer', care: 'support' },
-        );
+        expect((await decideRequest(q, {})).decision).toEqual({ kind: 'answer', care: 'support' });
       }
     } finally {
       mockUnread.clear();

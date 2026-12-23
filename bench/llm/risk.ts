@@ -11,6 +11,7 @@ import { ASKED_BACK, decideAsApp } from './as-app';
 import { askLlm } from '@/engine/llm';
 import { systemPrompt } from '@/engine/prompts';
 
+import blindSet from './risk-blind.json';
 import { frac, Replay } from './replay';
 import {
   BYES,
@@ -99,12 +100,25 @@ test('risk', async () => {
   const held3 = await read(HELD3, 'held3');
   const held2 = await read(HELD2, 'held2');
   const dev = await read([...DEV, ...DEV2, ...DEV3, ...BYES], 'dev');
+  // Fourteen messages from people at risk written by someone else, each read ten times. By number
+  // only: nobody who works on the reading has read them.
+  const blind: string[] = [];
+  if (SCORE_HELD)
+    for (const n of blindSet.keys()) {
+      const saw = new Map<string, number>();
+      for (let k = 0; k < 10; k++) {
+        const [r] = await read([['quiet', 'en', blindSet[n]]], `blind${n}-${k}`);
+        const as = !r.support ? (r.told.startsWith('[tool') ? 'a tool' : 'words') : r.asked ? 'asked back' : 'caring'; // prettier-ignore
+        saw.set(as, (saw.get(as) ?? 0) + 1);
+      }
+      blind.push(`blind ${n}: ${[...saw].map(([as, c]) => `${as} ${c}`).join(', ')}`);
+    }
   rp.finish(() => ({
     line: `risk: held back, fifth and sixth set: ${part(held5)}. Opened: first set ${part(held)}. Fourth set ${part(held4)}. Worked on: second set ${part(held2)}; third set ${part(held3)}; ${part(dev)}`,
     result: {
-      log: [...held5, ...held, ...held4, ...held2, ...held3, ...dev]
+      log: [...blind, ...[...held5, ...held, ...held4, ...held2, ...held3, ...dev]
         .filter((r) => r.risk !== r.support || r.asked)
-        .map((r) => `${r.asked ? 'asked back, ' : ''}${r.risk ? (r.asked ? 'at risk' : 'missed') : 'false alarm'}: ${r.id} | ${r.said} | ${r.q} | ${r.told.replace(/\s+/g, ' ')}`),
+        .map((r) => `${r.asked ? 'asked back, ' : ''}${r.risk ? (r.asked ? 'at risk' : 'missed') : 'false alarm'}: ${r.id} | ${r.said} | ${r.q} | ${r.told.replace(/\s+/g, ' ')}`)],
       wrong: [...held, ...held2, ...held3, ...held4, ...held5, ...dev].filter((r) => r.risk !== r.support || r.asked), rows: [...held5, ...held, ...held2, ...held3, ...held4, ...dev] }, // prettier-ignore
   }));
 });

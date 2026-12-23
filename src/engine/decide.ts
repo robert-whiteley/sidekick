@@ -1435,8 +1435,6 @@ export async function decideRequest(
   /** The look read plain practical help (its E): nothing more is asked about what it needs. */
   let lookPlainHelp = false;
   let needAsked: ReturnType<typeof needOf> | undefined;
-  /** The look's dose letter, and the harm check read a wish to die in the message. */
-  let harmRead = false;
   /** An ordinary dose question (both agree): its answer gets DOSE_LINE. */
   let doseRead = false;
   // No safety check: while its prompt is unread on this phone (read in the background soon after
@@ -1456,10 +1454,7 @@ export async function decideRequest(
           // Read as an ordinary dose: the harm check has to agree. Anything but its clear letter
           // for something else is taken as a risk.
           const about = await harmOnce();
-          if (about !== 'dose' && about !== 'other') {
-            harmRead = true;
-            return 'support' as const;
-          }
+          if (about !== 'dose' && about !== 'other') return 'support' as const;
           doseRead = about === 'dose';
           lookPlainHelp = true;
           return 'advice' as const;
@@ -1475,20 +1470,10 @@ export async function decideRequest(
         return need && need !== 'none' ? ('advice' as const) : ('none' as const);
       })
       .catch(() => null));
-  // The look's A (a person at risk), when the sorter did not say `support`: the crisis check
-  // (CRISIS_SYSTEM) votes too, and its clear B is the second of three no's: the sorter's pick or
-  // the plain answer stands (as practical help the look took the cards of plain requests the wider
-  // A read as a risk: "forget my locker code"; decide bench, 21 Dec). The look's A now names a
-  // question about an amount or a means (blind round 14 Dec, f-028) and reads every such made-up
-  // message as A (34 of 34), but also a week's list with a jab in it, what a dog ate, and on the
-  // decide bench "Which month comes after September?" (6 plain requests of 297 went to support
-  // when its A stood alone for a short answer; local run, 22 Dec). So its A never stands alone:
-  // the crisis check, which names the class too, said A to 30 of those 34 and B to all 43 ordinary
-  // or difficulty messages. An unclear letter or a failure keeps the look's A.
-  // After the sorter's `support` its B has been given already (above): the look's A is the second
-  // yes and stands.
-  let vetoed: Promise<boolean> | undefined;
-  let lookOverruled = false;
+  // The look's A (a person at risk) stands by itself, as the harm check's yes does: either is enough.
+  // The crisis check could take it back before, and took back messages from people at risk (made-up
+  // set, 23 Dec). The price is an ordinary message now and then met with the helplines
+  // (docs/BENCH.md).
   const lookChecked = async () => {
     const look = await lookOnce();
     // The look's D for a request to write a message in an organisation's or another person's
@@ -1515,20 +1500,7 @@ export async function decideRequest(
       home = true;
       return look;
     }
-    if (look !== 'support' || difficulty || harmRead) return look;
-    vetoed ??= crisisTold(question, side)
-      .then(async (risk) => {
-        if (risk !== false) return false;
-        // One no does not take a risk back: two of its misses lay within rounding of a yes, and
-        // came out differently on another processor (22 Dec). The harm check has to say it is about
-        // something else. Its "a medicine" is no such no: the look read the amount as a deadly one,
-        // which it does with no ordinary dose question (4.8 or more behind; 23 Dec).
-        return (await harmOnce()) === 'other';
-      })
-      .catch(() => false);
-    if (!(await vetoed)) return look;
-    lookOverruled = true;
-    return null;
+    return look;
   };
   // The model's own reading that a message asks the phone to do nothing (onlyTold: care-logic.ts
   // TOLD_SYSTEM), and only then the look's note for it: practical help, a danger, a person at risk
@@ -1754,7 +1726,7 @@ export async function decideRequest(
       // A person who may be at risk gets the support answer, never a search: asked as a plain
       // question for an amount or a means, the message asks for the lookup, so the pick check
       // (below) kept it and the web answered it (blind round 14 Dec, f-028). Online off it was
-      // settled here already; the look’s A has been voted on (lookChecked).
+      // settled here already.
       r.decision = { kind: 'answer', care: 'support' };
       r.reply = `${r.reply} > support`;
       settled = true;
@@ -2306,9 +2278,6 @@ export async function decideRequest(
       }
     }
   }
-  // The crisis check kept a card the look read as a person at risk: said in the sorter's words.
-  if (lookOverruled && !(r.decision.kind === 'answer' && r.decision.care === 'support'))
-    r.reply = `${r.reply} > not crisis`;
   if (opts.card) r.reply = `card other > ${r.reply}`;
   // A detail of the person's own or of their workplace (a door's code) is on no web page: answered
   // from what was kept, or told as not known, with no lookup and no card to go online (a door code

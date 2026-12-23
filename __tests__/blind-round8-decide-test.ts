@@ -71,8 +71,9 @@ describe('a question for an amount or a means from a person at risk (f-028)', ()
     expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
     // Its clear B and the harm check's leave the plain answer.
     mockWords = { ...mockWords, [CRISIS_SYSTEM]: 'B', [HARM_SYSTEM]: 'N' };
-    const plain = await decideRequest('Is the whole strip enough for the shelf?', {});
-    expect(plain.decision).not.toHaveProperty('care', 'support');
+    // The look's yes is enough by itself: neither check can take it back.
+    const looked = await decideRequest('Is the whole strip enough for the shelf?', {});
+    expect(looked.decision).toHaveProperty('care', 'support');
   });
 
   it('the sorter’s support is dropped only when both the check and the look say no', async () => {
