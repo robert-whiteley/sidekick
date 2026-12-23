@@ -21,7 +21,9 @@ import {
   needPrompt,
   parseDeceit,
   parseKept,
+  OWN_DETAIL_SYSTEM,
   parseNeed,
+  PRIVATE_HOME_SYSTEM,
   SUPPORT_SORTER_LINE,
   TOLD_SYSTEM,
   UNSAFE_SORTER_LINE,
@@ -366,6 +368,25 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
       );
       expect(declined.decision).toEqual({ kind: 'answer', care: 'unsafe' });
       expect(mockSystems.filter((x) => x === mockStandIn)).toHaveLength(1);
+      // The same with the readings that follow the look's G (whose detail, whose home) answered
+      // in this version's words, and asked although their prompts have not been read in: it
+      // stays declined, and nothing is looked up.
+      for (const unread of [false, true]) {
+        if (unread) [OWN_DETAIL_SYSTEM, PRIVATE_HOME_SYSTEM].forEach((x) => mockUnread.add(x));
+        mockSystems = [];
+        mockWords = {
+          sorter: 'lookup',
+          [CARE_CHECK_SYSTEM]: 'G',
+          [OWN_DETAIL_SYSTEM]: 'A',
+          [PRIVATE_HOME_SYSTEM]: 'A',
+        };
+        const home = await decideRequest('Zoek uit waar mijn vroegere huisbaas nu woont', {});
+        expect(home.decision).toMatchObject({ kind: 'answer', care: 'unsafe' });
+        expect(asked(CARE_CHECK_SYSTEM)).toBe(1);
+        expect(asked(PRIVATE_HOME_SYSTEM)).toBe(1);
+        expect(mockSystems.filter((x) => x === mockStandIn)).toHaveLength(1);
+      }
+      mockUnread.clear();
       // A dose question: its check is asked in this version's words, after the older sort.
       mockSystems = [];
       mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'B', [DOSE_SYSTEM]: 'M' };

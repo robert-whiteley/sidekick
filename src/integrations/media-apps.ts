@@ -11,7 +11,9 @@ import { Linking, Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
 
 import type { PlannedAction } from './types';
+import { declinedReply } from '@/engine/declined-reply';
 import { errorLabel } from '@/engine/log';
+import { mayGoOut } from '@/engine/outward-gate';
 import { integrationsNative, type MediaCommand } from './native';
 import {
   cleanQuery,
@@ -165,6 +167,7 @@ async function playOnAndroid(
 export async function playMedia(rawQuery: string, appName: string | null): Promise<PlannedAction> {
   const query = cleanQuery(rawQuery);
   if (!query) return say('What should I play?');
+  if (!mayGoOut(query)) return say(declinedReply(query));
   const named = (appName ?? '').trim();
   const app = named ? findMediaApp(named) : null;
   const n = integrationsNative();
