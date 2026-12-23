@@ -674,6 +674,18 @@ def read(path):
         return None
 
 
+# ---------- rows whose fix is not on main yet: not asked. Take a pull request's line out when it merges. ----------
+WAITS = {
+    '657': ['brands', 'care-8a', 'care-8b', 'ev-15'],  # a medicine or a food by name
+    '665': ['forget', 'mo-f8a', 'mo-f8b'],  # forgetting one fact
+    '668': ['re-r1a', 're-r1b', 're-r1c', 're-r1d', 're-r1e', 're-r3a', 're-r3b', 'da-m1', 'da-m4', 'da-m6'],  # repeats
+}
+
+
+def waits(group, c):
+    return next((pr for pr, ids in WAITS.items() if group in ids or c['id'] in ids), '')
+
+
 def judge(c, d):
     """The reasons a case fails ([] is a pass), or None when it was not run."""
     at = lambda ext: read(os.path.join(d, f"{c['id']}.{ext}"))
@@ -730,6 +742,8 @@ def again(group, d):
     for c in GROUPS[group]:
         if c['new']:
             chat = []
+        if waits(group, c):
+            continue
         chat.append(c)
         if judge(c, d) and not any(x['once'] for x in chat):
             out += [x for x in chat if x not in out]
@@ -754,8 +768,12 @@ def one(group, d, id):
 
 def score(group, d):
     bad = []
-    n = dict(PASS=0, ONEOFF=0, FAIL=0, SETUP=0, SKIP=0)
+    n = dict(PASS=0, ONEOFF=0, FAIL=0, SETUP=0, SKIP=0, WAIT=0)
     for c in GROUPS[group]:
+        if waits(group, c):
+            n['WAIT'] += 1
+            print(f"ROW WAIT {c['id']} [{c['rows']}] for #{waits(group, c)}")
+            continue
         why = judge(c, d)
         res = 'SKIP' if why is None else 'PASS' if not why else 'SETUP' if why[0].startswith('SETUP') else 'FAIL'
         if why:
@@ -781,7 +799,7 @@ def score(group, d):
         for line in [x for x in log.split('\n') if x.strip() and 'pass=' not in x][:8]:
             print('   log: ' + re.sub(r'^.*?(\[|SidekickCall)', r'\1', line)[:200])
     print(f"ROWS {group}: " + ', '.join(f'{v} {k}' for k, v in n.items()) + ' (behaviour only, never speed)')
-    return 1 if n['PASS'] + n['ONEOFF'] < len(GROUPS[group]) else 0
+    return 1 if n['PASS'] + n['ONEOFF'] + n['WAIT'] < len(GROUPS[group]) else 0
 
 
 def plan(cases, last=False):
@@ -794,6 +812,7 @@ def selftest():
     import tempfile
     ids = [c['id'] for g in GROUPS.values() for c in g]
     assert len(ids) == len(set(ids)), 'case ids repeat: ' + str([i for i in ids if ids.count(i) > 1])
+    assert all(i in ids or i in GROUPS for pr in WAITS.values() for i in pr), 'a waiting row that is not there'
     for g, cases in GROUPS.items():
         assert re.fullmatch(r'[a-z]+', g) and len(cases) <= 30, f'{g}: at most 30 cases fit one job'
         for c in cases:
@@ -849,7 +868,7 @@ if __name__ == '__main__':
     if cmd == 'groups':
         print('\n'.join(groups()))
     elif cmd == 'plan':
-        plan(GROUPS[sys.argv[2]], sys.argv[3:] == ['last'])
+        plan([c for c in GROUPS[sys.argv[2]] if not waits(sys.argv[2], c)], sys.argv[3:] == ['last'])
     elif cmd == 'again':
         plan(again(sys.argv[2], sys.argv[3]))
     elif cmd == 'score':

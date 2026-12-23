@@ -70,6 +70,7 @@ jobs:
       groups: ${{ steps.groups.outputs.groups }}
       vgroups: ${{ steps.groups.outputs.vgroups }}
       release: ${{ steps.groups.outputs.release }}
+      jobs: ${{ steps.groups.outputs.jobs }}
       video: ${{ steps.groups.outputs.video }}
     steps:
       # A push run when this commit already has a run (a dispatch, or a push of the same commit to
@@ -141,6 +142,8 @@ jobs:
           vgroups = [{'name': f, 'flows': f, 'part': ''} for f in vsel]
           print('groups=' + json.dumps(groups))
           print('vgroups=' + json.dumps(vgroups))
+          # The rows jobs last hours: six at once leave the shared runners to the others.
+          print('jobs=' + ('6' if any('rows' in g for g in groups) else '20'))
           print('release=' + ('true' if groups else 'false'))
           print('video=' + ('true' if vgroups else 'false'))
           EOF
@@ -236,6 +239,7 @@ jobs:
     timeout-minutes: ${{ matrix.timeout || 60 }}
     strategy:
       fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.jobs || '20') }}
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.groups) }}
     env:
