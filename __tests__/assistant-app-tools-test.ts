@@ -67,6 +67,8 @@ jest.mock('@/engine/app-settings', () => ({
 jest.mock('@/engine/codes', () => ({ postCodeCards: jest.fn(), scanCodes: async () => [] }));
 jest.mock('@/engine/decide', () => ({
   decideRequest: (...a: unknown[]) => mockDecide(...a),
+  // Several things left in one message are read for a private person's home (outward-gate.ts).
+  privateHome: async () => null,
   // Each request here is about something seen (look-gate-test.ts has the others).
   aboutSight: async () => true,
 }));
