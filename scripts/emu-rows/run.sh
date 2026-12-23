@@ -156,6 +156,29 @@ rows_step() {
       has '^(Allow|ALLOW)$' && tap '^(Allow|ALLOW)$'
       sleep 10
       ;;
+    kept) # a text waiting to go and a place in the location history (src/engine/flows-bench.ts keptStep)
+      bench 'run=flows&only=kept'
+      wait_log '\[flows\] \{"step":"kept","ok":true' 120 || return 1
+      ;;
+    backup) flow_backup || return 1 ;; # an encrypted backup file, saved to Documents
+    restore) # the newest backup file, chosen in the system's file picker, over an emptied app
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/backup'" >/dev/null 2>&1
+      wait_for '^Backup and restore$' 60 || return 1
+      rows_find '^Restore from a file$' && tap '^Restore from a file$' || return 1
+      sleep 8
+      p=$(A shell 'ls -t /sdcard/Documents | grep -i "\.sidekick" | head -1' | tr -d '\r')
+      [ -n "$p" ] || { note 'no backup file in Documents'; return 1; }
+      has "^${p//./\\.}\$" || { tap '^Show roots$'; sleep 2; tap '^sdk_gphone.*|^Documents$'; sleep 3; tap '^Documents$'; sleep 3; }
+      tap "^${p//./\\.}\$" || { note "the picker does not show $p"; texts | head -40; return 1; }
+      rows_find '^Passphrase of this backup$' && tap '^Passphrase of this backup$' || return 1
+      type_text emulatorpassphrase1
+      keyboard_down
+      rows_find '^Restore this backup$' && tap '^Restore this backup$' || return 1
+      sleep 3
+      tap '(?-i:^Restore$)' || return 1
+      wait_log '\[backup\] restored: ' 240 || return 1
+      sleep 40 # it starts itself again
+      ;;
     pin_on) A shell locksettings set-pin 4321; sleep 2 ;;
     pin_off) A shell locksettings clear --old 4321; sleep 2 ;;
     pin) # the phone's own PIN prompt, which no app can read
@@ -267,6 +290,12 @@ for d, _, names in os.walk(sys.argv[1]):
                 due = f.get('due_at')
                 due = datetime.datetime.fromtimestamp(due / 1000, datetime.timezone.utc).strftime('%-d %b %H:%M') if due else 'none'
                 print('followup', f.get('kind'), f.get('status'), flat(f.get('title')), 'due', due)
+            for w in j.get('waitingToSend', []):
+                print('waiting', flat(json.dumps(w)))
+            print('track', len(j.get('locationTrack', [])))
+            for w in j.get('routines') or []:
+                print('routine', flat(json.dumps(w)))
+            print('settings', json.dumps(j.get('settings')))
             for m in j.get('moments', []):
                 print('moment', m.get('kind'), flat(m.get('text')))
             for a in j.get('activity', []):
@@ -305,7 +334,8 @@ rows_case() {
     q=${q/"${BASH_REMATCH[0]}"/$s}
   done
   echo "asked=$q" >>"$dir/$id.meta"
-  case $pre in keep*) ;; *) rows_dismiss ;; esac
+  # A card left waiting is declined only before a new chat: a follow-up is about that very card.
+  [ "$fresh" = 1 ] && case $pre in keep*) ;; *) rows_dismiss ;; esac
   [ "$fresh" = 1 ] && rows_tidy
   [ "$pre" = - ] || IFS=';' read -r -a st <<<"$pre"
   [ "$fresh" = 1 ] && { rows_fresh || ok=0; }
@@ -344,7 +374,15 @@ rows_case() {
   else
     echo 'came=notsent' >>"$dir/$id.meta"
   fi
+  # The app's own web page stands in front of the chat: it is kept, closed, and read after the chat.
+  t=''
+  if [ "$q" != - ] && tail -n +"$((l0 + 1))" "$LOGS/app.log" | grep -aq 'search window opened' && ! has '^More$'; then
+    shot "row-$id$sfx-window"
+    t=$(ftexts 2>/dev/null)
+    home >/dev/null 2>&1 || true
+  fi
   rows_capture "$dir/$id.screen" "$q"
+  [ -z "$t" ] || printf '=== the web page\n%s\n' "$t" >>"$dir/$id.screen"
   shot "row-$id$sfx"
   if [ "$taps" != - ] && [ "$taps" != '#pin' ]; then
     IFS='~' read -r -a st <<<"$taps"
