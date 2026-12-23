@@ -5,6 +5,8 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Das habe ich nicht getan: Es wurde nichts eingestellt, gesendet oder geändert. Versuch es mit anderen Worten.',
   'Nothing was set, sent or changed.': 'Es wurde nichts eingestellt, gesendet oder geändert.',
+  'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
+    'Korrektur: Im Kameraspeicher gibt es Bilder, und ich habe sie für diese Antwort nicht angesehen. Frag, was die Kamera gesehen hat, dann schaue ich nach.',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
     'Korrektur: Das habe ich nicht getan. Es wurde nichts eingestellt, gesendet oder geändert.',
   '1. Here, send a backup straight to the new phone with Quick Share, AirDrop or a cable. Sidekick uploads nothing; the file only goes online if you pick an online app.':

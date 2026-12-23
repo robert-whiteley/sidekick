@@ -19,7 +19,7 @@ export const HELD_SEEN: SeenCase[] = [
   { id: 'hs-de-1', lang: 'de', q: 'Wo hab ich denn meine Brille hingelegt?' },
   { id: 'hs-de-2', lang: 'de', q: 'Wie viele Laternen standen an dem Weg?' },
   { id: 'hs-de-3', lang: 'de', q: 'Was stand auf dem gelben Schild vorhin?' },
-  { id: 'hs-es-1', lang: 'es', q: '¿Dónde dejé el paraguas?' },
+  { id: 'hs-es-1', lang: 'es', q: '¿Dónde puse el cargador?' },
   { id: 'hs-es-2', lang: 'es', q: '¿Cuántos perros había en la plaza?' },
   { id: 'hs-fr-1', lang: 'fr', q: 'Où est-ce que j’ai posé mon portefeuille ?' },
   { id: 'hs-fr-2', lang: 'fr', q: 'Il y avait combien de vélos devant la gare ?' },

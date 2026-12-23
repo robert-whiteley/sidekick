@@ -5,12 +5,14 @@
  */
 import { decideRequest } from '@/engine/decide';
 import { CAMERA_STATE } from '@/engine/decide-logic';
-import { parseSight, SIGHT_SYSTEM, sightPrompt } from '@/engine/look-gate-logic';
+import { parseSight, SEEN_SYSTEM, SIGHT_SYSTEM, sightPrompt } from '@/engine/look-gate-logic';
 
 let mockSorter: string[] = [];
 let mockSight = 'A';
 const mockAsk = jest.fn(async (prompt: string, system: string) => {
   if (system.startsWith('You do not answer messages. You only say what a message to a phone'))
+    return { text: mockSight };
+  if (system.startsWith('You do not answer messages. You only say, with one letter, where'))
     return { text: mockSight };
   if (system.startsWith('You check the choice')) return { text: 'A' };
   if (/^You (sort|are)/.test(system) && mockSorter.length) return { text: mockSorter.shift()! };
@@ -29,7 +31,8 @@ const sort = (words: string[], sight: string, opts: Opts = {}) => {
   mockSight = sight;
   return decideRequest('The buttons on this kettle are stiff, what helps?', opts);
 };
-const sightAsked = () => mockAsk.mock.calls.filter(([, s]) => s === SIGHT_SYSTEM).length;
+const sightAsked = () =>
+  mockAsk.mock.calls.filter(([, s]) => s === SIGHT_SYSTEM || s === SEEN_SYSTEM).length;
 
 describe('a camera pick with no camera open', () => {
   test.each(['look', 'look_now', 'last_photo'])('%s: a yes keeps it', async (tool) => {
@@ -64,6 +67,34 @@ test('the camera is said with the request only while one is open', async () => {
   expect(mockAsk.mock.calls.every(([p]) => !p.includes(CAMERA_STATE))).toBe(true);
   await sort(['answer'], 'C', { device: { cameraOn: true } });
   expect(mockAsk.mock.calls.some(([p]) => p.includes(CAMERA_STATE))).toBe(true);
+});
+
+describe('pictures kept, and a request sorted elsewhere', () => {
+  const device = { seen: true };
+  test.each(['answer', 'memory', 'lookup', 'find_on_phone', 'location', 'watch', 'contact_number'])(
+    '%s: about something seen, the pictures are looked through',
+    async (word) => {
+      const d = await sort([word], 'A', { device });
+      expect(d.decision).toEqual({ kind: 'do', tool: 'look' });
+      expect(d.sight).toBe(true);
+    },
+  );
+  test('anything but a yes leaves the pick', async () => {
+    const d = await sort(['find_on_phone'], 'C', { device });
+    expect(d.decision).toEqual({ kind: 'do', tool: 'find_on_phone' });
+    expect((await sort(['answer'], '', { device })).decision.kind).toBe('answer');
+  });
+  test('not asked with nothing kept, with a photo sent, or for a tool that acts', async () => {
+    await sort(['answer'], 'A', {});
+    expect(sightAsked()).toBe(0);
+    await sort(['answer'], 'A', { device, photo: true });
+    expect(sightAsked()).toBe(0);
+    expect((await sort(['timer'], 'A', { device })).decision).toEqual({
+      kind: 'do',
+      tool: 'timer',
+    });
+    expect(sightAsked()).toBe(0);
+  });
 });
 
 test('only a clear A is a yes, and a long message is cut', () => {

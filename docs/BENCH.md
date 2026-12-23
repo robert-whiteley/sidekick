@@ -6319,3 +6319,29 @@ after: the failure was that nothing was forgotten while the answer could say it 
 Counted benches on the final code (93f365e) against main the same day (75bb62a): decide 260/297
 with held out 48/59 (main 260, 48/59), care words 54/56 (52/56), fill 537/601 (539), multi
 47/53 (46), expect 156/183 with held out 27/31 (151, 27/31), sheet 18/20 (18/20).
+
+## Questions about something seen, with pictures kept (`seen`)
+
+On the emulator (main, 23 Dec) "How many cars crossed the road?" was answered with "I do not have access
+to real-time traffic data" and "Where did I put my sunglasses?" opened the file picker, while the camera's
+memory held the pictures. The sight check stood only behind the sorter's camera picks: it kept others out
+and brought none in.
+
+- **The way in.** With pictures kept, a request sorted to a plain answer, memory, a lookup, or a tool for
+  finding things or places is asked one question of its own: is the answer in the pictures of the
+  person's own day, common knowledge, on the phone, or none of these? Only the first looks. It costs one
+  short pass (one letter, its prompt on disk), and none when no picture is kept.
+- **The way out.** An answer given without looking is read in the background. If it says the app cannot
+  see or has no access while pictures are kept, a line under it says that there are pictures and how to
+  ask for them.
+
+`seen` bench, local, one run each, the set seen while building:
+
+|                                                   | To the camera (17) | Kept out (14) | Denials caught (8) | Other answers left (8) |
+| ------------------------------------------------- | ------------------ | ------------- | ------------------ | ---------------------- |
+| The sight check's own prompt, asked the other way | 15                 | 7             | 3                  | 8                      |
+| A prompt of its own                               | 14                 | 12            | 8                  | 8                      |
+| With four more worked cases                       | 16                 | 14            | 8                  | 8                      |
+
+The one miss is a German question the sorter takes for a note. Held-back wordings: seen-held.ts
+(`SEEN_SET=held`), written before the fix.

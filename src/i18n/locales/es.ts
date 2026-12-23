@@ -5,6 +5,8 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'No lo he hecho: no se ha configurado, enviado ni cambiado nada. Prueba a decirlo de otra manera.',
   'Nothing was set, sent or changed.': 'No se ha configurado, enviado ni cambiado nada.',
+  'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
+    'Corrección: la memoria de la cámara tiene imágenes y no las he mirado para esta respuesta. Pregunta qué vio la cámara y las miraré.',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
     'Corrección: no lo he hecho. No se ha configurado, enviado ni cambiado nada.',
   '1. Here, send a backup straight to the new phone with Quick Share, AirDrop or a cable. Sidekick uploads nothing; the file only goes online if you pick an online app.':

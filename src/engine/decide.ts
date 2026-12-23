@@ -99,6 +99,9 @@ import { isListInput, isLongInput } from './long-input';
 import {
   KEPT_SIGHT_TOOLS,
   parseSight,
+  SEEN_MISSED,
+  SEEN_SYSTEM,
+  seenPrompt,
   SIGHT_SYSTEM,
   SIGHT_TOKENS,
   sightPrompt,
@@ -193,6 +196,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   SITUATION_SYSTEM,
   DRAFT_REPLY_SYSTEM,
   SIGHT_SYSTEM,
+  SEEN_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
 ];
 
@@ -264,6 +268,19 @@ export async function cardAnswer(
     diskSystem: true,
   });
   return parseCardAnswer(text);
+}
+
+/** Whether the answer to [question] is in the camera's kept pictures (SEEN_SYSTEM). */
+async function inPictures(question: string, ask: SideAsk): Promise<boolean> {
+  const { text } = await ask(seenPrompt(question), {
+    system: SEEN_SYSTEM,
+    pass: 'asked',
+    maxTokens: SIGHT_TOKENS,
+    scratch: true,
+    // Asked only while the camera's memory holds pictures: kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseSight(text);
 }
 
 /**
@@ -1170,6 +1187,30 @@ export async function decideRequest(
         reply: `${r.reply} > not seen${again ? ` > ${again.reply}` : ''}`,
         several: !!again?.several,
       };
+    }
+  }
+  // The other way round: the camera has kept pictures and the request went elsewhere. The model
+  // says whether the answer is in them, and its yes looks through them.
+  if (
+    opts.device?.seen &&
+    !sight &&
+    !r.several &&
+    !about &&
+    !opts.photo &&
+    !opts.file &&
+    !opts.card &&
+    !draftOpen &&
+    !saysAdvice(r.reply) &&
+    !(follow && opts.device.pictureChat) &&
+    now.some((t) => t.name === 'look') &&
+    (r.decision.kind === 'lookup' ||
+      (r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot) ||
+      (r.decision.kind === 'do' && !r.decision.args && SEEN_MISSED.has(r.decision.tool)))
+  ) {
+    sight = await inPictures(question, side).catch(() => false);
+    if (sight) {
+      r.decision = { kind: 'do', tool: 'look' };
+      r.reply = `${r.reply} > seen: look`;
     }
   }
   // The pick's draft card: put up now, unless the request names a saved fact, when it waits
