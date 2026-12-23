@@ -36,6 +36,9 @@ on:
       deep_only:
         description: 'deep bench only: the case ids to run, by prefix, commas between (empty: every case)'
         default: ''
+      no_held:
+        description: '1: leave out the held-back rows, for a run while tuning (benches that have them)'
+        default: ''
       no_phone_words:
         description: '1: as on a phone whose native module gives no words for tomorrow, the parts of the day or the units (jest/phone-engine.js)'
         default: ''
@@ -46,8 +49,9 @@ permissions:
   contents: read
 env:
   NO_PHONE_WORDS: ${{ inputs.no_phone_words }}
+  BENCH_NO_HELD: ${{ inputs.no_held }}
 concurrency:
-  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}-${{ inputs.no_phone_words }}
+  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}-${{ inputs.no_phone_words }}-${{ inputs.no_held }}
   cancel-in-progress: true
 jobs:
   plan:
