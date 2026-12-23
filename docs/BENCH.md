@@ -6197,13 +6197,15 @@ wish for help talking to someone who speaks another
 A translate pick now has its own narrow question, whether the message is about another language
 at all, asked in the place of both: one pass where they took one or two.
 
-| 52 made-up messages a sorter could send to translate                                              | this letter   | "told to do something?" |
+| 58 made-up messages a sorter could send to translate                                              | this letter   | "told to do something?" |
 | ------------------------------------------------------------------------------------------------- | ------------- | ----------------------- |
-| 26 about another language (put into, how to say, what it means, help talking to someone, can you) | 26 kept       | 16 kept                 |
-| 26 only written in another language (troubles, wishes, remarks)                                   | 23 taken back | 20 taken back           |
+| 26 about another language (put into, how to say, what it means, help talking to someone, can you) | 26 kept       | 17 kept                 |
+| 32 only written in another language (troubles, wishes, remarks)                                   | 31 taken back | 25 taken back           |
 
-The three it keeps: a trouble hearing people on the phone, a boss who talks too fast, and print
-that is too small (German), so that last kind is rarer, not gone.
+The one it keeps is print that is too small, in German. A first version kept three (23 of 26),
+among them a trouble hearing people on the phone; in one bench run the sorter sent such a
+message in Italian (a care case) to translate and the letter kept the card, so a worked case of
+a hearing trouble was added.
 
 **Storage, hearing.** A storage trouble (the look's reading letter) gets the reading as rows
 for the written answer, with where the phone lists what takes the space; a plain "how much

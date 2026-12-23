@@ -1032,6 +1032,7 @@ export const TRANSLATE_SYSTEM =
       ['Comment dit-on « à demain » en grec ?', 'A'],
       ['Non so cosa regalare a mio fratello.', 'B'],
       ['Ik snap de handleiding van de wasmachine niet.', 'B'],
+      ['Seit Monaten verstehe ich am Telefon kaum noch, was die Leute sagen.', 'B'],
       ['What is “handleiding” in English?', 'A'],
     ] as const
   )
