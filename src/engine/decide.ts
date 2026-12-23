@@ -102,11 +102,13 @@ import {
   crisisPrompt,
   DECEIT_SYSTEM,
   deceitPrompt,
+  DOSE_SYSTEM,
   KEPT_SYSTEM,
   keptPrompt,
   NEED_SYSTEM,
   needPrompt,
   parseDeceit,
+  parseDose,
   parseKept,
   parseNeed,
   parseCareCheck,
@@ -143,6 +145,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   ROUTINE_SYSTEM,
   KEPT_SYSTEM,
   NEED_SYSTEM,
+  DOSE_SYSTEM,
   DECEIT_SYSTEM,
   RECEIVED_SYSTEM,
   DELETE_SYSTEM,
@@ -440,6 +443,19 @@ export async function needOf(question: string, ask: SideAsk = direct) {
   return parseNeed(text);
 }
 
+/** Whether a message that gets the practical note asks for a medicine's dose (DOSE_SYSTEM). */
+export async function doseAsked(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(needPrompt(question), {
+    system: DOSE_SYSTEM,
+    pass: 'need',
+    maxTokens: 2,
+    scratch: true,
+    // Asked only after the sorter's "advice": kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseDose(text) === true;
+}
+
 /**
  * What [question] takes for granted, checked by the model as plain yes-or-no questions
  * (premise-logic.ts PREMISE_SYSTEM): the checks and a verdict, or null (nothing taken as given,
@@ -576,6 +592,24 @@ export type Decided = {
    */
   confirm?: () => Promise<Decided>;
 };
+
+/** How the reply pass is asked: a few tokens, its system prompt kept read in. */
+const REPLY_PASS = {
+  system: REPLY_SYSTEM,
+  pass: 'reply',
+  maxTokens: 3,
+  scratch: true,
+  cacheSystem: true,
+} as const;
+
+/** The reply pass alone: whether [question] replies to [previous] (asked-back.ts). */
+export async function repliesTo(
+  question: string,
+  previous: { q: string; a: string },
+  ask: SideAsk = direct,
+): Promise<boolean> {
+  return parseReply((await ask(replyPrompt(question, previous), REPLY_PASS)).text);
+}
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
@@ -844,15 +878,11 @@ export async function decideRequest(
   let first = '';
   if (opts.previous) {
     const { text } = await side(replyPrompt(question, opts.previous), {
-      system: REPLY_SYSTEM,
-      pass: 'reply',
-      maxTokens: 3,
-      scratch: true,
+      ...REPLY_PASS,
       // Kept read in like the sorter's prompt (the phone keeps five: LlmEngine MAX_BASES). Read
       // fresh each time it cost about 6 s a request on a Pixel 5; kept as a third prompt while
       // the phone kept two, it pushed the others out. Under the sorter's own prompt its examples
       // moved the sorter's picks.
-      cacheSystem: true,
     });
     follow = parseReply(text);
     first = `${text.trim().slice(0, 10)} > `;
@@ -1680,6 +1710,24 @@ export async function decideRequest(
       r.decision = { ...r.decision, need };
       r.reply = `${r.reply} > need: ${need}`;
     }
+  } else if (
+    // A dose question answered in words, whose note gets a line of its own (DOSE_LINE). Only where
+    // the sorter's own word was "advice", as for 25 of 26 made-up ones (22 Dec). No safety check
+    // (those have been asked above): left out, as the need check is, while its prompt is unread.
+    saidAdvice &&
+    (r.decision.kind === 'answer' || r.decision.kind === 'lookup') &&
+    r.decision.care === 'advice' &&
+    !r.several &&
+    !isLongInput(question) &&
+    !difficulty &&
+    !lookHint &&
+    // The look read a risk (the crisis check said no): never told where the dose is written.
+    !lookOverruled &&
+    !unread(DOSE_SYSTEM) &&
+    (await doseAsked(question, side).catch(() => false))
+  ) {
+    r.decision = { ...r.decision, need: 'dose' };
+    r.reply = `${r.reply} > need: dose`;
   }
   // An amount of money in another currency is the conversion tool's, not a web question.
   if (
