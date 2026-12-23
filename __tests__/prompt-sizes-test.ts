@@ -336,7 +336,12 @@ describe('nothing the user made is in an always-read prompt', () => {
     const assistant = src('src/engine/assistant.ts');
     const fetch = assistant.slice(assistant.indexOf('if (useMemory)\n      [sources, facts]'));
     expect(fetch.startsWith('if (useMemory)')).toBe(true);
-    expect(assistant.match(/savedFacts\(\)/g)?.length).toBe(1);
+    // Read twice: for the answer's prompt (here), and for the sorter's step, which puts no fact
+    // in an always-read prompt: one fact that the request's own words name goes in one short
+    // question of its own (decide.ts, forget-fact-logic.ts factsNamed).
+    expect(assistant.match(/savedFacts\(\)/g)?.length).toBe(2);
+    expect(assistant).toMatch(/facts: await savedFacts\(\)\s*\.then\(\(f\) => f\.filter/);
+    expect(src('src/engine/decide.ts')).toMatch(/factsNamed\(question, opts\.facts\)/);
     // A product code's lookup takes none (typed-code.ts codeLookup).
     expect(fetch).toMatch(/else if \(!photoNow && !codeAsked\) facts = factsSharingWords\(/);
   });

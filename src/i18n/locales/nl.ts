@@ -1,5 +1,12 @@
 /** Dutch. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
+  'No alarm is set.': 'Er staat geen wekker.',
+  'To set one, say the time.': 'Zeg een tijd om er een te zetten.',
+  'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
+    'Dat heb ik niet gedaan: er is niets ingesteld, verstuurd of gewijzigd. Probeer het anders te zeggen.',
+  'Nothing was set, sent or changed.': 'Er is niets ingesteld, verstuurd of gewijzigd.',
+  'Correction: I didn’t do that. Nothing was set, sent or changed.':
+    'Correctie: dat heb ik niet gedaan. Er is niets ingesteld, verstuurd of gewijzigd.',
   '1. Here, send a backup straight to the new phone with Quick Share, AirDrop or a cable. Sidekick uploads nothing; the file only goes online if you pick an online app.':
     '1. Stuur hier een back-up rechtstreeks naar de nieuwe telefoon met Quick Share, AirDrop of een kabel. Sidekick uploadt niets; het bestand gaat alleen online als je een online app kiest.',
   '2. On the new phone, install Sidekick and finish its set-up.':
@@ -1777,6 +1784,10 @@ const table: Record<string, string> = {
   'Pictures in answers': 'Afbeeldingen bij antwoorden',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     'Toont de afbeelding van het Wikipedia-artikel dat een antwoord gebruikte, met maker en licentie (online zoeken aan; uit bespaart data).',
+  'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
+    'Ik help niet om uit te zoeken waar een privépersoon woont, of om andere privégegevens van iemand te vinden. Ik heb er niet naar gezocht.',
+  '{name} is in your contacts, with no address saved.':
+    '{name} staat in je contacten, maar zonder opgeslagen adres.',
 };
 
 export default table;

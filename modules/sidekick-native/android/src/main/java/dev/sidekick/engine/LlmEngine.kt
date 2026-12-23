@@ -720,6 +720,40 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
   }
 
   /**
+   * Whether [system] (a side pass's prompt, no earlier turns) has its read-in state saved in a
+   * file for the model as loaded: a pass with it loads the file and does not read the prompt.
+   * False with no model loaded or on another backend than the CPU. Never waits for the engine's
+   * lock, never throws.
+   */
+  fun hasSavedState(system: String): Boolean =
+    runCatching { kvFile(system, emptyList(), KvPersist.Kind.SIDE)?.isFile == true }.getOrDefault(false)
+
+  /** The saved states kept longest when room runs short, by file name, the first longest. */
+  @Volatile private var savedFirst: List<String> = emptyList()
+
+  /**
+   * Names the prompts whose saved states are kept longest ([systems], the first longest: the
+   * sorter's, the risk check's, then what every answer asks; llm.ts). Any other state, a tool's
+   * argument prompt or a prompt of an older version of the app, goes before them. Never throws.
+   */
+  fun keepSavedFirst(systems: List<String>) {
+    savedFirst = runCatching { systems.mapNotNull { kvFile(it, emptyList(), KvPersist.Kind.SIDE)?.name } }.getOrDefault(emptyList())
+  }
+
+  /** Deletes the saved state of [system] (a prompt of an older version, no longer asked). Never throws. */
+  fun dropSavedState(system: String): Boolean =
+    runCatching {
+      val f = kvFile(system, emptyList(), KvPersist.Kind.SIDE) ?: return false
+      val was = f.isFile
+      KvPersist.discard(f)
+      was
+    }.getOrDefault(false)
+
+  /** What the saved states take on disk now, with or without a model loaded. */
+  fun savedStatesBytes(): Long =
+    runCatching { KvPersist.dirBytes(File(File(cacheDir).parentFile ?: return 0L, "kv-state")) }.getOrDefault(0L)
+
+  /**
    * [kvFile], its saved state checked against its note first: one that no longer matches is deleted,
    * said in the log, and the prompt is read in again (KvPersist.check). Numbers only.
    */
@@ -751,7 +785,9 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
       // Written now, or loaded and never sealed (a file from an older build): sealed as it is.
       if (file.isFile && (saved == "saved" || !KvPersist.note(file).isFile)) KvPersist.seal(file)
       KvPersist.touch(file)
-      val gone = KvPersist.prune(file.parentFile ?: return, keep = file)
+      val dir = file.parentFile ?: return
+      // As much as this phone has room for (KvPersist.budget), the prompts the JS named first.
+      val gone = KvPersist.prune(dir, keep = file, maxSideBytes = KvPersist.budget(dir.usableSpace, KvPersist.sideBytes(dir)), first = savedFirst)
       Log.i(
         TAG,
         "saved prompt memory: $what ${if (saved == "restored") "loaded" else saved} in $ms ms, ${file.length() / 1_000_000} MB" +

@@ -4,6 +4,7 @@ import { detectLanguage } from '@/engine/language-logic';
 import { askLlmAside, askLlmSide, cancelLlm, ensureLlm, undoLastTurn } from '@/engine/llm';
 import { isDictionarySource } from '@/engine/knowledge-packs-logic';
 import { onlineAllowed } from '@/engine/online-access';
+import { mayGoOut } from '@/engine/outward-gate';
 import { premiseNote, type Premise } from '@/engine/premise-logic';
 import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
@@ -871,6 +872,16 @@ export async function askWithLookup<T extends Asked>(
     product?: boolean;
   }
 > {
+  // A declined request is answered with no lookup of any kind, also when the model asks for one
+  // (outward-gate.ts).
+  if (!mayGoOut(question))
+    return {
+      ...(await ask(build(''), holdBack(onText, CONTROL_WORDS)).then((r) => ({
+        ...r,
+        text: withoutControlWords(r.text),
+      }))),
+      web: [],
+    };
   const asEarlier = typeof previous === 'string' ? { q: previous } : previous;
   /** The product pass's line, asked once per question: ahead of the rule in a general lookup. */
   let productLine: Promise<string | null> | undefined;

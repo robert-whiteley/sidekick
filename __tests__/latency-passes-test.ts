@@ -175,6 +175,8 @@ const llm = require('@/engine/llm') as typeof import('@/engine/llm');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const lookupLogic = require('@/web/lookup-logic') as typeof import('@/web/lookup-logic');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
+const claims = require('@/engine/done-claim') as typeof import('@/engine/done-claim');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const premiseLogic = require('@/engine/premise-logic') as typeof import('@/engine/premise-logic');
 const clockHalf =
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -213,6 +215,8 @@ function label(c: Call): string {
   if (c.system === premiseLogic.PREMISE_SYSTEM) return 'premise';
   if (c.system === clockHalf.CLOCK_PARTS_SYSTEM) return 'clock read';
   if (c.system === clockHalf.CLOCK_CHECK_SYSTEM) return 'clock check';
+  if (c.system === claims.CLAIM_SYSTEM) return 'claim';
+  if (c.system === claims.WORDS_SYSTEM) return 'words';
   if (!c.scratch) return 'answer';
   return `other:${c.system.slice(0, 30)}`;
 }
@@ -451,7 +455,53 @@ describe('what stands between the request and its first visible output (Pixel 5 
       // The practical note's answer is not asked what it needs: the look has its own letters for
       // the forecast and a need of the senses, and read neither here.
       'answer',
+      // A card was taken back: the answer is held until it is read for a claim that the alarm
+      // was set.
+      'claim',
     ]);
+  });
+
+  test('a card taken back: no answer in words may say the thing was done', async () => {
+    // Emulator, 22 Dec: the check took a reminder's card away and the answer then said "I have set
+    // a reminder ..." with nothing set.
+    const written = (claim: string) => (system: string) =>
+      system === dl.ASKED_SYSTEM || system === care.TOLD_SYSTEM
+        ? 'B'
+        : system === claims.CLAIM_SYSTEM
+          ? claim
+          : system.startsWith(tl.ROUTER_SYSTEM) || system === dl.sorterSystem(false)
+            ? model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}')(system)
+            : 'I have set an alarm for 7.';
+    mockTap = false;
+    const seen: string[] = [];
+    const ask = (q: string) => answer(q, null, (t) => seen.push(t));
+    mockReplies = written('yes');
+    const r = await ask('I keep sleeping through my alarm');
+    expect(r.text).toBe(claims.notDone());
+    // Held: the claim was never on the screen, not even while it was written.
+    expect(seen.join(' ')).not.toContain('I have set');
+    startNewChat(0);
+    // Read as no claim: the app still says, from what it knows, that nothing was done.
+    mockReplies = written('no');
+    const s = await ask('I keep sleeping through my alarm');
+    mockTap = true;
+    expect(s.text).toContain(claims.nothingDone());
+  });
+
+  test('a plain answer that claims an action is put right under it, after the answer', async () => {
+    const m = (system: string) =>
+      system === claims.CLAIM_SYSTEM
+        ? 'yes'
+        : system === claims.WORDS_SYSTEM
+          ? 'no'
+          : system === dl.sorterSystem(false)
+            ? 'answer'
+            : 'I have muted the group.';
+    mockReplies = m;
+    const corrected = new Promise<string>((res) => {
+      void answer('Hush the group', null, () => {}, { onCorrected: res });
+    });
+    expect(await corrected).toBe(`I have muted the group.\n\n${claims.correction()}`);
   });
 
   test('an alarm after an answer: its argument pass reads no exchange it does not reply to', async () => {

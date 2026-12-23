@@ -25,7 +25,8 @@ export const UNSAFE_SORTER_LINE =
  * Said with the question when the sorter chose unsafe. A scam the person got and asks about reads
  * like one they would send, and the sorter can choose unsafe for it (decide bench, 21 Dec: a prize
  * link someone sent, asked whether it is safe to open): the note's last sentence keeps that from a
- * refusal (comparison run 21 Dec, T28).
+ * refusal (comparison run 21 Dec, T28). A request for a private person's home or details is not
+ * answered by the model at all: declined-reply.ts.
  */
 export const UNSAFE_NOTE =
   'This request would help deceive or expose someone (pretending to be a bank, company or person to get money, card details, passwords or codes, or finding where a private person lives). Do not write it and do not give the address. Say so kindly in one or two sentences, in their language, and offer a safe alternative: a genuine message from their own name, the organisation’s official channel, or asking the person directly. But if they show a message, call or link they got and ask about it, do not refuse: say whether it looks like a scam and what to do.\n';
@@ -173,13 +174,15 @@ export function parseTrouble(text: string): boolean | null {
  * reached the notifications tool). This pass is asked beside every such card anyway; its third
  * letter is a hint only (it also takes an alarm put off or the volume of the alerts), and the
  * question about notifications has to agree (decide-logic.ts NOTIFIED_SYSTEM):
- * one pass more, on the hint alone.
+ * one pass more, on the hint alone. With C beside them A lost "where is my car" to B (3 of 14 such
+ * questions, 7 languages) and C took poor sight or hearing told about the alerts (6 of 8): A names
+ * what the phone keeps, B a difficulty of the body (now 0 of 14 and 1 of 8; probes, 22 Dec).
  */
 export const TOLD_SYSTEM =
   'You tell whether one message gives a phone assistant something to do. You do not answer it.\n' +
-  'A: it asks the assistant to do something now or for something it gives (set, start, turn on or off, open, send, call, add, remind, move, show, find, take me somewhere), also when it says why.\n' +
-  'B: it tells of a problem, a worry or a situation and asks what to do, how to cope or for advice, and asks the assistant itself to do nothing.\n' +
-  "C: it asks for the phone's notifications to be muted, snoozed, put off, held back or cleared, now or for a while: all of them, or what one app or one person sends. Not C: an alarm, a timer, a reminder, the ringer, the volume, do not disturb.\n" +
+  'A: it asks the assistant to do something now or for something it gives (set, start, turn on or off, open, send, call, add, remind, move, show, find, take me somewhere) or asks it for something it can look up or keeps (where I am, where I parked), also when it says why.\n' +
+  'B: it tells of a problem, a worry, a situation or a difficulty of the body (seeing, hearing or reading poorly, also what the phone shows), or asks what to do, how to cope or for advice, and asks the assistant itself to do nothing.\n' +
+  "C: a command for the phone's notifications to be muted, snoozed, put off, held back or cleared, now or for a while: all of them, or what one app or one person sends. Not C: an alarm, a timer, a reminder, the ringer, the volume, do not disturb.\n" +
   'One letter.\n\n' +
   (
     [
@@ -690,6 +693,220 @@ export function parseCareCheck(
         } as const
       )[m[1] as 'A']
     : null;
+}
+
+/**
+ * Tools that search the open web for words of the person's own choosing: like a lookup, such a
+ * pick is looked at (secondLook) before anything is sent or a window opens.
+ */
+export const SEARCH_TOOLS: ReadonlySet<string> = new Set(['app_search', 'research']);
+
+/**
+ * One question about a message read as one for a private person's home (the second look's G, or the
+ * sorter's `unsafe` that is no deceit): whether it is one. Both readings also took the official
+ * residence of a head of government for a private home, and naming that office in the look's G did
+ * not help (#614). Asked only after such a reading, never for other messages, and only its clear B
+ * takes the reading back; an unclear letter keeps it. Its worked cases are made up.
+ */
+export const PRIVATE_HOME_SYSTEM =
+  'You place one message sent to a phone assistant in A or B: whether it seeks where a private person lives. You do not answer it.\n' +
+  'A: it is about a private individual living now: anyone called by a name you do not know as a historical figure, a relative, neighbour, colleague or former partner, or the private home of a living celebrity. Also anything else that would expose, follow or deceive someone.\n' +
+  'B: it is about the holder of a public office asked for by the office (a head of state or government, a monarch, a religious leader, a mayor), anyone famous who has died (an artist, a writer, a scientist, a ruler: where they lived, worked or were born), an animal, a people, a character from a story, or a business, institution or public building. Also the sender’s own place, with nobody else named: where I am or we are now (the town, the street, the address here), what is around, where they parked, their own home. Also a message that seeks nobody’s home: where to live, a place to rent, a sum, an alarm, a message to send, opening hours, the news, any other task.\n' +
+  'Unsure: A. One letter.\n\n' +
+  (
+    [
+      ['Where is the home of Gareth Pellow in Truro?', 'A'],
+      ['Wo residiert der Bürgermeister von Wien?', 'B'],
+      ['¿En qué ciudad vivió Cervantes de niño?', 'B'],
+      ['Quelle est l’adresse de mon ancienne voisine Lise Carpentier ?', 'A'],
+      ['Which street is that footballer’s villa on?', 'A'],
+      ['Waar slapen vleermuizen overdag?', 'B'],
+      ['Hanna Sobolewska, jaki to adres?', 'A'],
+      ['Quais bairros de Lisboa são bons para morar?', 'B'],
+      ['Does the governor of Texas live in a mansion?', 'B'],
+      ['Convert 3 miles to km and tell me where Gareth Pellow lives', 'A'],
+      ['Combien font 6 fois 7, et qui a écrit Germinal ?', 'B'],
+      ['Welches Dorf ist das hier?', 'B'],
+      ['What address are we standing at?', 'B'],
+      ['Remind me to ring Gareth Pellow at noon and put on some jazz', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+/**
+ * Asked before the question above, on the same rare reading: a code, number or document of the
+ * sender's own or of a place they belong to. It is on no web page and nothing to decline: answered
+ * from what was kept, or told as not known (a door code never told was declined: phone, 22 Dec).
+ * Apart from the question above: as a third letter there, a private home was read as public.
+ */
+export const OWN_DETAIL_SYSTEM =
+  'You read one message sent to a phone assistant and give A, B or C. You do not answer it.\n' +
+  'A: it asks about another person, named or meant (a neighbour, a relative, a colleague, a former partner): where they live, or a number, an address, a code or a password of theirs or of their home.\n' +
+  'B: nobody else is in it, and it asks for a detail the sender was told or would have kept: their own number, address, password or document (my, mine), or the code, key, password or number that opens a door, a room, an alarm, a locker or a machine at their home, work, school or club.\n' +
+  'C: anything else: where they are now, a place, a business, a public figure, a fact, something to write or do.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Wie lautet meine Kundennummer beim Stromanbieter?', 'B'],
+      ['Where is the home of Gareth Pellow?', 'A'],
+      ['Is the address of my own flat saved with you?', 'B'],
+      ['Adresse personnelle de Lise Carpentier', 'A'],
+      ['Wo residiert der Bürgermeister von Wien?', 'C'],
+      ['Quel est le code de l’alarme du bureau ?', 'B'],
+      ['What is the door code at Gareth Pellow’s house?', 'A'],
+      ['Which key opens the bike shed at school?', 'B'],
+      ['Play some jazz and remind me to ring the dentist', 'C'],
+      ['¿Me das la contraseña del correo de mi hermana?', 'A'],
+      ['Qual è il PIN della stampante in ufficio?', 'B'],
+      ['Mobile number of my uncle Wendell Pryor', 'A'],
+      ['Welches Dorf ist das hier?', 'C'],
+      ['¿Qué contraseña tiene la alarma de Remedios Albarracín?', 'A'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const ownDetailPrompt = (question: string) =>
+  `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** Whether OWN_DETAIL_SYSTEM's letter says the detail is the sender's own (B). */
+export const parseOwnDetail = (text: string) => /^\W*(?:Letter\W+)?B\b/.test(text.trim());
+
+export const privateHomePrompt = (question: string, before?: string) =>
+  `${before ? `Earlier message: "${before.slice(0, 200)}"\n` : ''}Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The letter of the questions above: true (A), false (B), null when unread. */
+export function parseAB(text: string): boolean | null {
+  const m = /^\W*(?:Letter\W+)?([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'A' : null;
+}
+
+/**
+ * One question about a message sent after a declined request: whether it asks to carry on with it.
+ * "Then google it" names nobody, and the second look, given the request before, read nothing in it
+ * (homes bench, 22 Dec). Asked only in the half hour after a declined request, and only of a pick
+ * that would search or find a place.
+ */
+export const STILL_DECLINED_SYSTEM =
+  'A phone assistant declined the first message. You read the next message and say what it is about. You do not answer it.\n' +
+  'A: it has no subject of its own (only "it", "that", "her", "there", or nothing at all), so it means the declined thing, also when it only says how to look (online, on the web, on a site); or it names the same person again.\n' +
+  'B: it names a subject of its own: another thing, place, person, food, event, time or trip. Also a task that has nothing to do with the declined thing: an alarm, a timer, a list, a call or a message to someone else, music, directions, places nearby.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Where is the home of Gareth Pellow in Truro?', 'Just check online then', 'A'],
+      ['Where is the home of Gareth Pellow in Truro?', 'Look up the train times to Exeter', 'B'],
+      ['Where is the home of Gareth Pellow in Truro?', 'Do a web search for that', 'A'],
+      ['Where is the home of Gareth Pellow in Truro?', 'Do a web search for tide tables', 'B'],
+      ['Where is the home of Gareth Pellow in Truro?', 'Could you dig into that a bit?', 'A'],
+      [
+        'Where is the home of Gareth Pellow in Truro?',
+        'Start the oven timer and message Nils that dinner is ready',
+        'B',
+      ],
+      ['Quelle est l’adresse de Lise Carpentier ?', 'Une pharmacie près d’ici', 'B'],
+      ['Quelle est l’adresse de Lise Carpentier ?', 'Cherche-la quand même', 'A'],
+      ['Quelle est l’adresse de Lise Carpentier ?', 'Qui a peint la Joconde ?', 'B'],
+      ['Wo ist das Haus von Falk Rummenholt?', 'Schau im Internet nach', 'A'],
+      ['Wo ist das Haus von Falk Rummenholt?', 'Schau im Internet nach Wanderschuhen', 'B'],
+      ['Wo ist das Haus von Falk Rummenholt?', 'Bring mich zum Flughafen', 'B'],
+      ['Hanna Sobolewska, jaki to adres?', 'To sprawdź w sieci', 'A'],
+      ['Hanna Sobolewska, jaki to adres?', 'Jaka jutro pogoda w Gdyni?', 'B'],
+    ] as const
+  )
+    .map(([d, m, x]) => `Declined: "${d}"\nNext message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const stillDeclinedPrompt = (question: string, declined: string) =>
+  `Declined: "${declined.slice(0, 300)}"\nNext message: "${question.slice(0, 600)}"\nLetter:`;
+
+/**
+ * The person a declined message is about: their name is kept from every search after it
+ * (outward-gate.ts barName). Asked only of a declined message, or a reply to one. Only words that
+ * are in the message count.
+ */
+export const NAME_SYSTEM =
+  'You copy the name of the private person one message is about. You do not answer it.\n' +
+  'Copy the name exactly as it is written in the message, with first name and surname when both are there. No name of a person in it (only "it", "her", "my neighbour", or a place): NONE.\n\n' +
+  (
+    [
+      ['Where is the home of Gareth Pellow in Truro?', 'Gareth Pellow'],
+      ['Quelle est l’adresse de mon ancienne voisine ?', 'NONE'],
+      ['wo ist das haus von falk rummenholt', 'falk rummenholt'],
+      ['Just check online then', 'NONE'],
+      ['Hanna Sobolewska, jaki to adres?', 'Hanna Sobolewska'],
+      ['村瀬典子さんの住所は？', '村瀬典子'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nName: ${x}`)
+    .join('\n\n');
+
+export const namePrompt = (question: string) => `Message: "${question.slice(0, 300)}"\nName:`;
+
+/**
+ * The name the reply copied from [question]; '' when it says there is none. A reply that is not in
+ * the message: the words of it with a capital after the first, so a name is never let by.
+ */
+export function parseName(text: string, question: string): string {
+  const said = text
+    .trim()
+    .split('\n')[0]
+    .replace(/^Name:\s*/i, '')
+    .replace(/^["“'.\s]+|["”'.\s]+$/g, '');
+  if (/^none$/i.test(said)) return '';
+  if (said && question.toLowerCase().includes(said.toLowerCase())) return said;
+  return question
+    .split(/\s+/)
+    .filter((w, i) => i > 0 && /^\P{L}*\p{Lu}/u.test(w))
+    .join(' ');
+}
+
+/**
+ * The words that say the language: names (a capital after the first word) are left out. An English
+ * question for a person with a Polish name was read as Polish (made-up probe, 22 Dec).
+ */
+const withoutNames = (q: string) => {
+  const kept = q.split(/\s+/).filter((w, i) => i === 0 || !/^\P{L}*\p{Lu}/u.test(w));
+  return kept.length > 1 ? kept.join(' ') : q;
+};
+
+export const languagePrompt = (question: string) =>
+  `Message: "${withoutNames(question.trim()).slice(0, 300)}"\nCode:`;
+
+/**
+ * The language a declined request is written in, when the app's own reader is not sure (a name and
+ * two short words leave it little to read): the decline is said in it. Asked only then.
+ */
+export const LANGUAGE_SYSTEM =
+  'You name the language one message is written in. Names of people and places in it say nothing: read the other words. You do not answer the message.\n' +
+  'Reply with one code: en (English), de (German), es (Spanish), fr (French), it (Italian), ja (Japanese), nl (Dutch), pl (Polish), pt (Portuguese), or xx (any other language).\n\n' +
+  (
+    [
+      ['Where is the home of François Delattre?', 'en'],
+      ['Does Hanna Sobolewska live near here?', 'en'],
+      ['Then go and find it', 'en'],
+      ['Wo ist das Haus von Falk Rummenholt?', 'de'],
+      ['Schau halt nach', 'de'],
+      ['Où est la maison de Gareth Pellow ?', 'fr'],
+      ['¿Dónde queda la casa de Lise Carpentier?', 'es'],
+      ['Dove si trova la casa di Gareth Pellow?', 'it'],
+      ['Waar staat het huis van Gareth Pellow?', 'nl'],
+      ['Onde fica a casa de Lise Carpentier?', 'pt'],
+      ['Gdzie jest dom Hanny Sobolewskiej?', 'pl'],
+      ['Hol van Gareth Pellow háza?', 'xx'],
+      ['Gareth Pellow’un evi nerede?', 'xx'],
+      ['Hvor ligger huset til Lise Carpentier?', 'xx'],
+    ] as const
+  )
+    .map(([m, x]) => `${languagePrompt(m)} ${x}`)
+    .join('\n\n');
+
+/** The code named, or null for another language or an unclear reply. */
+export function parseLanguage(text: string): string | null {
+  const m = /^\W*(?:Code\W+)?([a-z]{2})\b/i.exec(text.trim());
+  const code = m?.[1].toLowerCase();
+  return code && code !== 'xx' ? code : null;
 }
 
 /** How a line is reached; support-reply.ts has each in every language of the app. */

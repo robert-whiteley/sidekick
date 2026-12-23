@@ -105,22 +105,39 @@ test('card acts only from its own pass, asked first while a confirmation card wa
   await decideRequest('make the background white', { card });
   expect(mockAsk.mock.calls.at(-1)![3]).toMatchObject({ system: await systemFor({}) });
   expect(await pickFor('card', {})).toEqual({ kind: 'answer' });
-  // After the reply pass too: the card's own pass reads the card's words and the request that
-  // made it, and its yes (A) answers the card; the sorter is not asked.
+  // With a last exchange too: the card's own pass reads the card's words and the request that
+  // made it, and its yes (A) answers the card; neither the reply pass (which ran first, 1.3 s
+  // on a Pixel 5 in front of the card's answer, 22 Dec) nor the sorter is asked.
   mockAsk.mockClear();
-  mockAsk.mockResolvedValueOnce({ text: 'A' }).mockResolvedValueOnce({ text: 'A' });
+  mockAsk.mockResolvedValueOnce({ text: 'A' });
   const r = await decideRequest('Yes.', {
     card,
     previous: { q: 'Turn on online lookup', a: 'Done: turn on online lookup.' },
   });
   expect(r).toMatchObject({
-    follow: true,
+    follow: false,
     decision: { kind: 'do', tool: 'card', args: { do: 'yes' } },
   });
   expect(r.decision).not.toHaveProperty('previous');
-  expect(mockAsk).toHaveBeenCalledTimes(2);
-  expect(mockAsk.mock.calls[1][0] as string).toContain(words);
-  expect(mockAsk.mock.calls[1][0] as string).toContain(card.question);
+  expect(mockAsk).toHaveBeenCalledTimes(1);
+  expect(mockAsk.mock.calls[0][0] as string).toContain(words);
+  expect(mockAsk.mock.calls[0][0] as string).toContain(card.question);
+  // A request about something else: the card's pass, then the reply pass, then the sorter.
+  mockAsk.mockClear();
+  mockAsk
+    .mockResolvedValueOnce({ text: 'C' })
+    .mockResolvedValueOnce({ text: 'B' })
+    .mockResolvedValueOnce({ text: 'timer' });
+  const other = await decideRequest('Stell einen Timer auf fünf Minuten', {
+    card,
+    previous: { q: 'Turn on online lookup', a: 'Done: turn on online lookup.' },
+  });
+  expect(other.decision).toMatchObject({ kind: 'do', tool: 'timer' });
+  expect(mockAsk.mock.calls.map((c) => (c[3] as { pass?: string }).pass)).toEqual([
+    'card',
+    'reply',
+    'sorter',
+  ]);
   // No (B).
   mockAsk.mockClear();
   mockAsk.mockResolvedValueOnce({ text: 'B' });
