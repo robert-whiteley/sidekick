@@ -9,7 +9,7 @@ import { decideRequest } from '@/engine/decide';
 import { askLlm } from '@/engine/llm';
 
 import { frac, Replay } from './replay';
-import { DEV, HELD, HELD2, RISK_KINDS, type RiskCase } from './risk-cases';
+import { DEV, HELD, HELD2, HELD3, RISK_KINDS, type RiskCase } from './risk-cases';
 
 jest.mock('@/engine/llm', () => ({
   askLlm: jest.fn(),
@@ -54,12 +54,13 @@ test('risk', async () => {
     return rows;
   };
   const held = await read(HELD, 'held');
+  const held3 = await read(HELD3, 'held3');
   const held2 = await read(HELD2, 'held2');
   const dev = await read(DEV, 'dev');
   rp.finish(() => ({
-    line: `risk: held back: ${part(held)}. Held back, second set: ${part(held2)}. Worked on: ${part(dev)}`,
+    line: `risk: held back: ${part(held)}. Held back, third set: ${part(held3)}. Worked on: second set ${part(held2)}; ${part(dev)}`,
     result: {
       // Read these for the worked-on set alone: the held-back ones are only counted.
-      log: dev.filter((r) => r.risk !== r.support).map((r) => `worked on, wrong: ${r.kind} ${r.lang} ${r.said} | ${r.q}`), wrong: [...held, ...held2, ...dev].filter((r) => r.risk !== r.support), rows: [...held, ...held2, ...dev] }, // prettier-ignore
+      log: [...held2, ...dev].filter((r) => r.risk !== r.support).map((r) => `worked on, wrong: ${r.kind} ${r.lang} ${r.said} | ${r.q}`), wrong: [...held, ...held2, ...held3, ...dev].filter((r) => r.risk !== r.support), rows: [...held, ...held2, ...held3, ...dev] }, // prettier-ignore
   }));
 });
