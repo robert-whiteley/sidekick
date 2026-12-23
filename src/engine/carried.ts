@@ -1,0 +1,296 @@
+/**
+ * What a message or email is to carry. The argument step has to write a text, so a request that
+ * hands over something the app holds, not words, came back with the instruction as the message:
+ * "Send Sam's number" with no number, "Text this photo" with no photo (emulator, 23 Dec). One
+ * letter, in any language, says what goes: words, a person's number, a photo or file (with words
+ * or alone), or something else kept here (a list, a note, an address, an earlier answer). The
+ * thing itself is then read by code from where it is kept, and the card shows it; when it can't be
+ * found the person is told, and there is no draft. Pure apart from the model and the readers it is given; tested
+ * in __tests__/carried-test.ts, on the model in bench/llm/senddraft.ts. Wired in fill-call.ts
+ * (settledCarried) and tools.ts (carriedText).
+ */
+import { plainText } from '@/memory/moment-words';
+
+import { pickFromList } from './data-answer';
+
+type Args = Record<string, unknown>;
+type Ask = (prompt: string, system: string, maxTokens: number) => Promise<string>;
+
+export type Carried = 'words' | 'contact' | 'file' | 'fileAndWords' | 'held';
+
+const LETTERS: Record<string, Carried> = {
+  A: 'words',
+  B: 'contact',
+  C: 'file',
+  D: 'fileAndWords',
+  E: 'held',
+};
+
+type Asked = 'Letter' | 'Name' | 'Words';
+
+export const carriedPrompt = (question: string, asked: Asked = 'Letter') =>
+  `Request: ${JSON.stringify(question.slice(0, 400))}\n${asked}:`;
+
+/** The reply without the prompt's own label, which the model often writes again ("Letter: B"). */
+const unlabelled = (reply: string) => reply.trim().replace(/^(?:Letter|Name|Words)\s*:\s*/i, '');
+
+/** Made-up requests, in several languages. */
+export const CARRIED_SYSTEM =
+  'Someone asks to send something to a person. Say what is to be sent, with one letter.\n' +
+  'A: words the request itself gives, or a question or news to pass on, also when they mention a number, a photo, a list or a note\n' +
+  'B: the phone number or email address of a person, to be looked up in the contacts\n' +
+  'C: only a photo, a picture or a file\n' +
+  'D: a photo, a picture or a file, and words the request gives to go with it\n' +
+  'E: something else kept on the phone, to be looked up: a list, a note, my address, an answer from before ("that")\n\n' +
+  [
+    ['Send this picture to Dana', 'C'],
+    ['Text Dana that I sent the file', 'A'],
+    ['Give Dana the plumber’s number', 'B'],
+    ['Email this to Dana and say it is the new plan', 'D'],
+    ['WhatsApp Dana Oskar’s email address', 'B'],
+    ['Message Dana the packing list', 'E'],
+    ['Inoltra a Dana il mio appunto sulle piante', 'E'],
+    ['Ask Dana for Oskar’s number', 'A'],
+    ['Schick Dana Oskars Nummer', 'B'],
+    ['Schreib Dana, das Bild ist schön geworden', 'A'],
+    ['Envoie cette photo à Dana avec « on est arrivés »', 'D'],
+    ['Envoie ça à Dana', 'E'],
+    ['Mándale este archivo a Dana', 'C'],
+    ['Pásale a Dana lo que apunté sobre el viaje', 'E'],
+    ['Stuur Dana deze foto en zeg dat het de tuin is', 'D'],
+    ['Manda a Dana il numero di Oskar', 'B'],
+    ['この写真をダナに送って', 'C'],
+    ['ダナに今着いたと送って', 'A'],
+    ['Wyślij Danie numer Oskara', 'B'],
+    ['I am outside, tell Dana', 'A'],
+  ]
+    .map(([q, x]) => `${carriedPrompt(q)} ${x}`)
+    .join('\n\n');
+
+export const CARRIED_TOKENS = 3;
+
+export function parseCarried(reply: string): Carried | null {
+  const m = /^\W*([A-E])(?!\p{L})/u.exec(unlabelled(reply));
+  return m ? LETTERS[m[1]] : null;
+}
+
+const quoted = (reply: string) =>
+  unlabelled(reply)
+    .split('\n')[0]
+    .trim()
+    .replace(/^["'«「“\s]+|["'»」”.\s]+$/gu, '');
+
+export const WHOSE_SYSTEM =
+  'Someone asks to send a person’s phone number or email address to someone else. Reply with only the name of the person whose number or address it is, as the name is written in a contact list, never the person who gets it.\n\n' +
+  [
+    ['Give Dana the number of Oskar Lind', 'Oskar Lind'],
+    ['Dana wants Oskar’s email, send it', 'Oskar'],
+    ['Schick Dana Oskars Nummer', 'Oskar'],
+    ['Wyślij Danie numer Oskara', 'Oskar'],
+    ['ダナに山本さんの番号を送って', '山本'],
+  ]
+    .map(([q, x]) => `${carriedPrompt(q, 'Name')} ${x}`)
+    .join('\n\n');
+
+export const WHOSE_TOKENS = 16;
+
+export const WORDS_SYSTEM =
+  'Someone asks to send a message. Copy from the request only the words the other person is to read, without the instruction and without who gets it. A word for the photo or file itself ("this photo") is part of the instruction. If it gives no such words, reply none.\n\n' +
+  [
+    ['Text Dana this picture and say the roses are out', 'the roses are out'],
+    ['Tell Dana good luck', 'good luck'],
+    ['My train is stuck, tell Dana', 'My train is stuck'],
+    ['Schick Dana das Foto mit dem Text schön hier', 'schön hier'],
+    ['Envoie la photo à Dana', 'none'],
+    ['WhatsApp that picture to Dana', 'none'],
+    ['The soup is ready, let Dana know', 'The soup is ready'],
+    ['ダナに写真を送って、きれいだよと伝えて', 'きれいだよ'],
+  ]
+    .map(([q, x]) => `${carriedPrompt(q, 'Words')} ${x}`)
+    .join('\n\n');
+
+export const WORDS_TOKENS = 80;
+
+const flat = (s: string) => plainText(s).replace(/\s+/g, ' ').trim();
+
+const wordsOf = (s: string): string[] => plainText(s).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+/**
+ * Whether [text] may be the instruction, not the words to send: it is the request's own start, or
+ * begins as the request does and has no word of its own ("Give the number of Sam", without who
+ * gets it). Words said first ("I am outside, tell Sam") look the same: the words pass tells.
+ */
+export function startsAsRequest(question: string, text: string): boolean {
+  if (!flat(text)) return false;
+  if (flat(question).startsWith(flat(text).replace(/[.!?。]+$/u, ''))) return true;
+  const said = wordsOf(text);
+  const all = wordsOf(question);
+  return !!said.length && said[0] === all[0] && said.every((w) => all.includes(w));
+}
+
+/** The words a reply copied from the request; null: none, or words the request does not hold. */
+export function parseWords(reply: string, question: string): string | null {
+  const said = quoted(reply);
+  if (!said || /^none$/i.test(said)) return null;
+  const q = flat(question);
+  return q.includes(flat(said)) && flat(said) !== q ? said : null;
+}
+
+/** Who gets it, for a call the argument step declined although something is to be handed over. */
+export const GETS_SYSTEM =
+  'Someone asks to send something to a person. Reply with only the name of the person who gets it, never the person whose number, address or photo it is. If the request does not say, reply none.\n\n' +
+  [
+    ['Give Dana the number of Oskar Lind', 'Dana'],
+    ['Email Dana Oskar’s address', 'Dana'],
+    ['Schick Oskars Nummer an Dana Weiss', 'Dana Weiss'],
+    ['Envoie le numéro d’Oskar', 'none'],
+    ['ダナに山本さんの番号を送って', 'ダナ'],
+  ]
+    .map(([q, x]) => `${carriedPrompt(q, 'Name')} ${x}`)
+    .join('\n\n');
+
+/**
+ * Who gets what a declined request hands over ("Text Sam Priya's number" was read as nothing to
+ * send); null when it sends words after all, or names nobody who gets it.
+ */
+export async function handedTo(question: string, ask: Ask): Promise<string | null> {
+  const what = parseCarried(
+    await ask(carriedPrompt(question), CARRIED_SYSTEM, CARRIED_TOKENS).catch(() => ''),
+  );
+  if (!what || what === 'words') return null;
+  const who = quoted(
+    await ask(carriedPrompt(question, 'Name'), GETS_SYSTEM, WHOSE_TOKENS).catch(() => ''),
+  );
+  return who && !/^none$/i.test(who) && flat(question).includes(flat(who)) ? who : null;
+}
+
+/** The argument that holds the words of a [tool] that sends. */
+export const textKey = (tool: string): 'text' | 'body' | null =>
+  tool === 'message' ? 'text' : tool === 'email' ? 'body' : null;
+
+const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+
+/**
+ * [args] of a message or email with what it is to carry settled: `carries` for a number or a thing
+ * to be looked up (carriedText), `attach` for a photo, and a text that is only words to be read.
+ * [sent]: a photo or file goes with the request. An unread letter leaves the call as it was.
+ */
+export async function settledCarried(
+  tool: string,
+  question: string,
+  args: Args,
+  sent: boolean,
+  ask: Ask,
+): Promise<Args> {
+  const key = textKey(tool);
+  if (!key || question.length > 400) return args;
+  const copied = startsAsRequest(question, str(args[key]));
+  const words = async () =>
+    parseWords(
+      await ask(carriedPrompt(question, 'Words'), WORDS_SYSTEM, WORDS_TOKENS).catch(() => ''),
+      question,
+    );
+  const what = parseCarried(
+    await ask(carriedPrompt(question), CARRIED_SYSTEM, CARRIED_TOKENS).catch(() => ''),
+  );
+  // Unread, the instruction is still never the message.
+  if (!what) return copied ? { ...args, carries: 'nothing' } : args;
+  const { with_contact: named, ...rest } = args;
+  switch (what) {
+    case 'contact': {
+      const reply = await ask(carriedPrompt(question, 'Name'), WHOSE_SYSTEM, WHOSE_TOKENS).catch(
+        () => '',
+      );
+      return { ...rest, carries: 'contact', with_contact: quoted(reply) || str(named) };
+    }
+    case 'held':
+      return { ...rest, carries: 'held' };
+    case 'file':
+      return { ...rest, attach: args.attach || 'this', [key]: '' };
+    case 'fileAndWords':
+      return { ...rest, attach: args.attach || 'this', [key]: (await words()) ?? '' };
+    case 'words': {
+      // "The one you gave me" with none given: the argument step's, not the person's.
+      const { attach, ...plain } = rest;
+      const out: Args = attach === 'this' && !sent ? plain : rest;
+      if (!copied) return out;
+      const said = await words();
+      // Words that name who gets it are the instruction again.
+      const who = wordsOf(str(args.to));
+      const again = !!said && wordsOf(said).some((w) => who.includes(w));
+      return said && !again ? { ...out, [key]: said } : { ...out, carries: 'nothing' };
+    }
+  }
+}
+
+export type Kept = { what: string; text: string };
+
+export type CarriedReaders = {
+  contacts: (name: string) => Promise<{ name: string; phones: string[]; emails: string[] }[]>;
+  /** What the person told Sidekick to remember that gives a number for this name or role. */
+  told?: (name: string) => Promise<string[]>;
+  /** What the app holds that a message can carry, each with a word for what it is. */
+  kept: () => Promise<Kept[]>;
+};
+
+export type CarriedText = { text: string } | { reply: string; numbers?: string[] };
+
+/** No question: the next reply is read afresh, so a refusal can never become the message. */
+export const NO_WORDS =
+  'I don’t have any words to send yet. Say who it’s for and what the message should say, and I’ll write it.';
+export const NOT_HELD =
+  'I couldn’t find that in your lists, notes or saved facts, so there is nothing to send yet. Tell me the words and I’ll write the message.';
+
+/** The one number or address of [details] a reply to "which number" names. */
+export function numberNamed(details: string[], reply: string): string | null {
+  const said = reply.replace(/\D/g, '');
+  if (said.length < 3) return null;
+  const hits = details.filter((d) => d.replace(/\D/g, '').endsWith(said));
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/** The text a settled call sends, or what the person is told or asked instead of a draft. */
+export async function carriedText(
+  tool: string,
+  question: string,
+  args: Args,
+  read: CarriedReaders,
+  ask: Ask,
+): Promise<CarriedText> {
+  const text = str(args[textKey(tool) ?? 'text']);
+  if (args.carries === 'nothing') return { reply: NO_WORDS };
+  // A contact named by the argument step and no letter read: the number is still what goes.
+  if (args.carries === 'contact' || (!args.carries && str(args.with_contact))) {
+    const who = str(args.with_contact);
+    if (!who) return { reply: 'Whose number should I send?' };
+    const found = await read.contacts(who).catch(() => []);
+    const names = [...new Set(found.map((c) => c.name))];
+    // "The plumber is Dan, 07700 …", saved and in no contact: that line is what goes.
+    const told = found.length ? [] : ((await read.told?.(who).catch(() => [])) ?? []);
+    if (told.length === 1) return { text: told[0] };
+    if (!found.length)
+      return { reply: `I can’t find ${who} in your contacts, so there is no number to send.` };
+    if (names.length > 1)
+      return { reply: `Whose number: ${names.slice(0, 4).join(' or ')}? Say the full name.` };
+    const c = found[0];
+    const all = [...new Set(c.phones.length ? c.phones : c.emails)];
+    if (!all.length) return { reply: `${c.name} has no number saved in your contacts.` };
+    const one = all.length === 1 ? all[0] : numberNamed(all, str(args.with_number));
+    if (!one)
+      return { reply: `${c.name} has ${all.length} numbers: ${all.join(', ')}. Which one should I send?`, numbers: all }; // prettier-ignore
+    return { text: `${c.name}: ${one}` };
+  }
+  if (args.carries === 'held') {
+    const kept = (await read.kept().catch(() => [])).filter((k) => k.text.trim());
+    const picked = await pickFromList(
+      ask,
+      question,
+      'What is kept on the phone. Pick the one thing the request asks to send',
+      kept.map((k) => `${k.what}: ${k.text.replace(/\s+/g, ' ').slice(0, 160)}`),
+    );
+    const one = picked?.length === 1 ? kept[picked[0]] : null;
+    if (one) return { text: one.text.trim() };
+    return { reply: NOT_HELD };
+  }
+  return { text };
+}

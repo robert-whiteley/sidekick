@@ -140,6 +140,17 @@ import {
 } from '@/memory/fact-extraction';
 import { countMoments, listSpeakers, replaceFacts, savedFacts, saveFact } from '@/memory/store';
 import { factsWithDetailFor } from './prompt-budget';
+import {
+  CARRIED_SYSTEM,
+  carriedText,
+  GETS_SYSTEM,
+  type Kept,
+  numberNamed,
+  WHOSE_SYSTEM,
+  WORDS_SYSTEM,
+} from './carried';
+import { pendingQuestions } from './pending-question';
+import { lastAnswerText } from './last-answer';
 import type { ResultCard } from './cards';
 import {
   calculateCard,
@@ -317,6 +328,10 @@ const defaultAsk = async (
       diskSystem:
         (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) ||
         system === OUTWARD_SYSTEM ||
+        system === CARRIED_SYSTEM ||
+        system === WHOSE_SYSTEM ||
+        system === WORDS_SYSTEM ||
+        system === GETS_SYSTEM ||
         system === THINGS_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
@@ -645,16 +660,30 @@ async function personFilter(raw: string, question: string): Promise<string | nul
   return n > 0 ? from : null;
 }
 
-/**
- * "Text Sam Priya's number": the contact the model named is looked up and the number (or the
- * email, with no number) goes after its words. Left as the model wrote it when nobody is found.
- */
-async function withSharedContact(text: string, who: string): Promise<string> {
-  if (!who) return text;
-  const c = await findContact(who).catch(() => null);
-  const detail = c?.phones[0] ?? c?.emails[0];
-  if (!detail || text.includes(detail)) return text;
-  return `${text.trim().replace(/[.:]$/, '')}: ${detail}`;
+/** What the app holds that a message can carry (carried.ts): the last answer, lists, notes, saved facts. */
+async function keptToSend(): Promise<Kept[]> {
+  const part = async (read: () => Promise<Kept[]>) => read().catch((): Kept[] => []);
+  const [lists, notes, facts] = await Promise.all([
+    part(async () =>
+      (await lazy.reminders().openLists()).map((l) => ({ what: l.name, text: l.items.join('\n') })),
+    ),
+    part(async () =>
+      (await lazy.notesStore().listNotes(20)).map((n) => ({ what: 'Note', text: n.text })),
+    ),
+    part(async () =>
+      (await savedFacts())
+        .filter((f) => f.status === 'saved')
+        .slice(0, 40)
+        .map((f) => ({ what: 'Saved fact', text: f.text })),
+    ),
+  ]);
+  const said = lastAnswerText().trim();
+  return [
+    ...(said ? [{ what: 'What Sidekick just answered ("that")', text: said }] : []),
+    ...lists,
+    ...notes,
+    ...facts,
+  ];
 }
 
 /**
@@ -841,7 +870,33 @@ async function toolOutcome(
         if ('refusal' in got) return { kind: 'reply', text: got.refusal, done: false };
         attachments = got.items;
       }
-      const text = await withSharedContact(str(a.text), str(a.with_contact));
+      // A number, a list, a note: read here, and the card shows it; not found, the person is told.
+      const got = await carriedText(
+        name,
+        question,
+        a,
+        {
+          contacts: findContacts,
+          kept: keptToSend,
+          told: async (who) =>
+            factsWithDetailFor(
+              (await savedFacts()).filter((f) => f.status === 'saved').map((f) => f.text),
+              who,
+            ),
+        },
+        ctx.ask ?? defaultAsk,
+      );
+      if ('reply' in got) {
+        if (got.numbers && !ctx.routine)
+          pendingQuestions.ask({
+            tool: name,
+            args: a,
+            arg: 'with_number',
+            answers: (reply) => !!numberNamed(got.numbers!, reply),
+          });
+        return { kind: 'reply', text: got.reply, done: false };
+      }
+      const text = got.text;
       const i: Intent =
         name === 'message'
           ? {
@@ -855,8 +910,7 @@ async function toolOutcome(
               type: 'email',
               name: str(a.to),
               subject: str(a.subject),
-              body:
-                name === 'email' ? await withSharedContact(str(a.body), str(a.with_contact)) : '',
+              body: text,
               ...(attachments ? { attachments } : {}),
             };
       const plan = await planIntent(i, now);

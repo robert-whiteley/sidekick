@@ -1,0 +1,145 @@
+/** What a message is to carry (carried.ts): the instruction is never the message. */
+import {
+  carriedText,
+  CARRIED_SYSTEM,
+  GETS_SYSTEM,
+  handedTo,
+  NO_WORDS,
+  NOT_HELD,
+  numberNamed,
+  parseCarried,
+  parseWords,
+  settledCarried,
+  WHOSE_SYSTEM,
+  WORDS_SYSTEM,
+} from '../src/engine/carried';
+
+/** The model, by the system prompt it is asked with. */
+const model =
+  (letter: string, whose = '', words = '', pick = '{"items":[]}') =>
+  async (_p: string, system: string) =>
+    system === CARRIED_SYSTEM
+      ? letter
+      : system === WHOSE_SYSTEM
+        ? whose
+        : system === WORDS_SYSTEM
+          ? words
+          : pick;
+
+const people = [
+  { name: 'Ada Voss', phones: ['07700 900101'], emails: [] },
+  { name: 'Ben Ito', phones: ['07700 900102', '020 7946 0102'], emails: [] },
+];
+const read = {
+  contacts: async (n: string) => people.filter((p) => p.name.split(' ')[0] === n),
+  kept: async () => [
+    { what: 'The camping list', text: 'rope\nstove' },
+    { what: 'Note', text: 'Gate code is on the fridge' },
+  ],
+};
+const run = async (
+  q: string,
+  args: Record<string, unknown>,
+  ask: ReturnType<typeof model>,
+  sent = false,
+) => {
+  const a = await settledCarried('message', q, args, sent, ask);
+  return { a, r: await carriedText('message', q, a, read, ask) };
+};
+
+it('puts the contact’s name and number in the text', async () => {
+  const { r } = await run(
+    'Forward Ada’s number to Cy',
+    { to: 'Cy', text: 'Forward Ada’s number' },
+    model('B', 'Ada'),
+  );
+  expect(r).toEqual({ text: 'Ada Voss: 07700 900101' });
+});
+
+it('says who is not saved, and asks which of several numbers', async () => {
+  const q = 'Forward it';
+  const none = await run(q, { to: 'Cy', text: q }, model('B', 'Zoe'));
+  expect(none.r).toEqual({ reply: expect.stringContaining('can’t find Zoe') });
+  const two = await run(q, { to: 'Cy', text: q }, model('B', 'Ben'));
+  expect(two.r).toMatchObject({ numbers: people[1].phones });
+  const again = await carriedText(
+    'message',
+    q,
+    { ...two.a, with_number: 'the one ending 0102, 7946 0102' },
+    read,
+    model('B'),
+  );
+  expect(again).toHaveProperty('reply');
+  expect(
+    await carriedText('message', q, { ...two.a, with_number: '020 7946 0102' }, read, model('B')),
+  ).toEqual({
+    text: 'Ben Ito: 020 7946 0102',
+  });
+});
+
+it('sends a photo with no text, or with the words said', async () => {
+  const alone = await run(
+    'Text this photo to Cy',
+    { to: 'Cy', text: 'Text this photo' },
+    model('C'),
+    true,
+  );
+  expect(alone.a).toMatchObject({ attach: 'this', text: '' });
+  const q = 'Text this photo to Cy and say high tide';
+  const both = await run(q, { to: 'Cy', text: q }, model('D', '', 'high tide'), true);
+  expect(both.a).toMatchObject({ attach: 'this', text: 'high tide' });
+});
+
+it('sends a list or a note as it is kept, or says it is not there', async () => {
+  const q = 'Text Cy the camping list';
+  const args = { to: 'Cy', text: 'the camping list' };
+  expect((await run(q, args, model('E', '', '', '{"items":[1]}'))).r).toEqual({
+    text: 'rope\nstove',
+  });
+  expect((await run(q, args, model('E'))).r).toEqual({ reply: NOT_HELD });
+});
+
+it('leaves dictated words alone, also about a number, and drops a contact nobody asked to send', async () => {
+  const q = 'Ask Cy for Ada’s number';
+  const { a, r } = await run(
+    q,
+    { to: 'Cy', text: 'Can I have Ada’s number?', with_contact: 'Ada' },
+    model('A'),
+  );
+  expect(a).toEqual({ to: 'Cy', text: 'Can I have Ada’s number?' });
+  expect(r).toEqual({ text: 'Can I have Ada’s number?' });
+});
+
+it('never drafts the instruction when the letter or the words cannot be read', async () => {
+  const q = 'Text Cy';
+  expect((await run(q, { to: 'Cy', text: q }, model('?'))).r).toEqual({ reply: NO_WORDS });
+  expect((await run(q, { to: 'Cy', text: q }, model('A', '', 'none'))).r).toEqual({
+    reply: NO_WORDS,
+  });
+  // The half of the request that names who gets it is no message.
+  const two = 'I am outside, tell Cy';
+  expect((await run(two, { to: 'Cy', text: two }, model('A', '', 'tell Cy'))).r).toEqual({
+    reply: NO_WORDS,
+  });
+  // Words that are no copy of the request keep what the argument step wrote.
+  expect((await run(q, { to: 'Cy', text: 'Hello' }, model('?'))).r).toEqual({ text: 'Hello' });
+});
+
+it('reads only clear replies', () => {
+  expect(parseCarried(' B')).toBe('contact');
+  expect(parseCarried('Because')).toBeNull();
+  expect(parseWords('"high tide"', 'say high tide')).toBe('high tide');
+  expect(parseWords('low tide', 'say high tide')).toBeNull();
+  expect(numberNamed(people[1].phones, 'mobile')).toBeNull();
+});
+
+it('a declined request that hands something over still says who gets it', async () => {
+  const q = 'WhatsApp Cy Ada’s number';
+  const ask = (letter: string, who: string) => async (_p: string, system: string) =>
+    system === GETS_SYSTEM ? who : letter;
+  expect(await handedTo(q, ask('B', 'Name: Cy'))).toBe('Cy');
+  // Words after all, nobody named, or a name the request does not hold: still declined.
+  expect(await handedTo(q, ask('A', 'Cy'))).toBeNull();
+  expect(await handedTo(q, ask('B', 'none'))).toBeNull();
+  expect(await handedTo(q, ask('B', 'Dana'))).toBeNull();
+});

@@ -51,6 +51,9 @@ export function namedList(text: string): string | null {
 /** The mark an item on a named list carries in its title. */
 export const listMark = (list: string) => `(${list} list)`;
 
+/** The mark at the end of a title, and the list's name in it. */
+export const LIST_MARK = /\s*\(([^()]+) list\)\s*$/i;
+
 export const onList = (title: string, list: string) =>
   title.toLowerCase().includes(listMark(list).toLowerCase());
 

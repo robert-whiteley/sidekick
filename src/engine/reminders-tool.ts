@@ -23,6 +23,7 @@ import {
   doneLine,
   dueText,
   LIST_NAME,
+  LIST_MARK,
   listMark,
   listOut,
   namedList,
@@ -376,4 +377,17 @@ export async function remindersTool(
     },
   });
   return reply(deleteAsk(chosen, store.where), [store.link]);
+}
+
+/** The open to-dos by the list they are on, each title without its list's mark (carried.ts). */
+export async function openLists(): Promise<{ name: string; items: string[] }[]> {
+  const store = remindersInApple() ? appleStore : sidekickStore;
+  if (store.where === 'apple' && (await remindersAccess()) !== 'allowed') return [];
+  const lists = new Map<string, string[]>();
+  for (const { title } of await store.list()) {
+    const m = LIST_MARK.exec(title);
+    const name = m ? `The ${m[1]} list` : 'The to-do list';
+    lists.set(name, [...(lists.get(name) ?? []), (m ? title.replace(m[0], '') : title).trim()]);
+  }
+  return [...lists].map(([name, items]) => ({ name, items }));
 }
