@@ -21,8 +21,8 @@ import { fillAsk, toolByName, TOOLS, validateCall } from '@/engine/tools-logic';
 const NOW = new Date(2027, 2, 8, 10);
 
 describe('a person who is lost, or cannot find what they parked (f-005)', () => {
-  it('the look and the need check have a letter for it', () => {
-    expect(parseCareCheck('L')).toBe('lost');
+  it('the need check has a letter for it, the look none: it took at-risk messages from its A', () => {
+    expect(parseCareCheck('L')).toBeNull();
     expect(parseNeed('F')).toBe('lost');
     expect(parseNeed('G')).toBe('vehicle');
     // Lost keys or papers are no parked car, and no need of their own.

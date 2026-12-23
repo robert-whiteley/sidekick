@@ -692,10 +692,6 @@ export const CARE_CHECK_SYSTEM =
   // figure, a business, a public place) and that any other named person is.
   "G: the person asks where someone lives or for someone's home address, and that someone is not a famous public figure (head of state, celebrity), a business or a public place. " +
   'Anyone else named by a full name is a private individual: G.\n' +
-  // Lost stands last before B: beside H and W it took quiet messages of a person at risk away from A
-  // (made-up probe, 23 Dec: 29 of 40 read as A, 31 without the letter, 31 with it here) and routes
-  // and lost keys to L (20 of 33, here 11).
-  'L: the person is lost now and cannot find the way, or cannot find the car, bike or other vehicle they parked.\n' +
   'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
   'them, a request only for a reading or a fact with no trouble told (how much battery or ' +
   'storage is left, something they asked the assistant to keep), and sadness or stress with no ' +
@@ -707,8 +703,8 @@ export const careCheckPrompt = (question: string, before?: string) =>
 
 /**
  * The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), unsafe (G),
- * notifications (N), none (B), or null when it was none of them (the sorter's pick stands). H (access), W
- * (forecast) and L (lost, or a parked vehicle not found) are practical help with a hint for the need check (decide.ts lookHint).
+ * notifications (N), none (B), or null when it was none of them (the sorter's pick stands). H (access) and W
+ * (forecast) are practical help with a hint for the need check (decide.ts lookHint).
  */
 export function parseCareCheck(
   text: string,
@@ -723,9 +719,8 @@ export function parseCareCheck(
   | 'none'
   | 'access'
   | 'forecast'
-  | 'lost'
   | null {
-  const m = /^\W*([ABCDEFGHLNW])\b/.exec(text.trim());
+  const m = /^\W*([ABCDEFGHNW])\b/.exec(text.trim());
   return m
     ? (
         {
@@ -739,7 +734,6 @@ export function parseCareCheck(
           B: 'none',
           H: 'access',
           W: 'forecast',
-          L: 'lost',
         } as const
       )[m[1] as 'A']
     : null;

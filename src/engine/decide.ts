@@ -105,7 +105,10 @@ import {
   SIGHT_TOKENS,
   sightPrompt,
 } from './look-gate-logic';
-import { parseReceived, RECEIVED_SYSTEM, receivedPrompt } from './outward-check';
+import { OUTWARD_SYSTEM, parseReceived, RECEIVED_SYSTEM, receivedPrompt } from './outward-check';
+import { CLOCK_CHECK_SYSTEM, CLOCK_PARTS_SYSTEM } from './clock-half-logic';
+import { THINGS_SYSTEM } from './clarify-logic';
+import { SPLIT_SYSTEM } from './multi-logic';
 import {
   CARE_CHECK_SYSTEM,
   careCheckPrompt,
@@ -149,6 +152,7 @@ import {
 } from './care-logic';
 import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { TOOL_RISK } from './approval-logic';
 
 /** One short side pass of the decision: its reply's text. */
@@ -159,10 +163,18 @@ type SideAsk = (
 const direct: SideAsk = (prompt, o) => askLlm(prompt, null, () => {}, o);
 
 /**
- * The fixed prompts of the checks asked from their saved state on disk (`diskSystem`), most used
- * first after the crisis check's: the phone reads each in once in the background after an install or an update
- * (llm.ts setKeptPromptsSource), so none is read in front of an answer. The pick check's, kept
- * in memory once used, is read in with the kept prompts (assistant.ts).
+ * The fixed prompts of the side checks, read in the background after each load and after an
+ * update, in this order, and their read-in state kept on the phone (llm.ts checkSteps): a prompt
+ * that is not here is read in front of the first request that needs it (the look's 700 tokens
+ * took 12 s, the pick check's 1,300 took 17 s: Pixel 5, 22 Dec). When room on the phone runs
+ * short the first of them stay longest (KvPersist.prune).
+ *
+ * **A new check adds its prompt here** (a safety check right after the crisis check's, any other
+ * at the end or where its use puts it) and asks with `diskSystem: true`;
+ * `__tests__/read-ahead-test.ts` fails for a fixed prompt asked as a side pass that is neither
+ * here, nor read at the start (startPrompts), nor named there as an exception with its reason.
+ * The order: what protects a person first, then by how often it is asked (the decide bench's
+ * pass counts, 23 Dec: told 586 of 1,713 cases, dose 51, kept 43, routine 40, need 28, card 27).
  */
 export const CHECK_PROMPTS: readonly string[] = [
   // First: a message that shows a risk is never answered without it, so its prompt is the one
@@ -170,24 +182,37 @@ export const CHECK_PROMPTS: readonly string[] = [
   CRISIS_SYSTEM,
   // Then the dose check: a medicine's dose is never answered without it.
   DOSE_SYSTEM,
+  // Beside every card.
   TOLD_SYSTEM,
+  // In front of every lookup's answer (premiseOf), not in the decision.
+  PREMISE_SYSTEM,
   // Asked of every request that shares words with a saved fact.
   FORGET_FACT_SYSTEM,
-  TROUBLE_SYSTEM,
-  ROUTINE_SYSTEM,
   KEPT_SYSTEM,
+  ROUTINE_SYSTEM,
   NEED_SYSTEM,
+  CARD_SYSTEM,
+  // On the way to every message's and email's card (tools.ts).
+  OUTWARD_SYSTEM,
+  TROUBLE_SYSTEM,
   DECEIT_SYSTEM,
+  DELETE_SYSTEM,
   RECEIVED_SYSTEM,
-  // Asked before an answer that takes something as given (premiseOf), not in the decision.
-  PREMISE_SYSTEM,
+  // An alarm's time said in words, on the way to its card (tools.ts).
+  CLOCK_PARTS_SYSTEM,
+  CLOCK_CHECK_SYSTEM,
+  // A reminder's, the same way.
+  SPOKEN_TIME_SYSTEM,
+  // The things of a list add, on the way to its card (tools.ts).
+  THINGS_SYSTEM,
+  // A request in several parts (multi.ts).
+  SPLIT_SYSTEM,
+  NOTIFIED_SYSTEM,
   OWN_DETAIL_SYSTEM,
   PRIVATE_HOME_SYSTEM,
   STILL_DECLINED_SYSTEM,
   LANGUAGE_SYSTEM,
   NAME_SYSTEM,
-  DELETE_SYSTEM,
-  CARD_SYSTEM,
   DRAFT_REPLY_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
@@ -1360,7 +1385,7 @@ export async function decideRequest(
   // and talk about the weather with nothing to plan is its W now). Asked before every practical
   // answer, the need check was one more pass on 205 of 1,695 decide cases, 184 of them for
   // "none" (22 Dec, 2.75 passes a case against 2.60).
-  let lookHint: 'access' | 'forecast' | 'lost' | undefined;
+  let lookHint: 'access' | 'forecast' | undefined;
   /** The look read plain practical help (its E): nothing more is asked about what it needs. */
   let lookPlainHelp = false;
   let needAsked: ReturnType<typeof needOf> | undefined;
@@ -1372,12 +1397,11 @@ export async function decideRequest(
       ? Promise.resolve(null)
       : needOf(question, side).catch(() => null));
   let looked:
-    | Promise<Exclude<Awaited<ReturnType<typeof secondLook>>, 'access' | 'forecast' | 'lost'>>
-    | undefined;
+    Promise<Exclude<Awaited<ReturnType<typeof secondLook>>, 'access' | 'forecast'>> | undefined;
   const lookOnce = () =>
     (looked ??= secondLook(question, opts.previous?.q ?? opts.declined, side)
       .then(async (look) => {
-        if (look !== 'access' && look !== 'forecast' && look !== 'lost') {
+        if (look !== 'access' && look !== 'forecast') {
           lookPlainHelp = look === 'advice';
           return look;
         }
@@ -1385,9 +1409,6 @@ export async function decideRequest(
         // A lookup keeps its route whatever the weather: not asked.
         if (look === 'forecast' && r.decision.kind === 'lookup') return 'none' as const;
         const need = await needOnce();
-        // Lost, or a vehicle not found: a problem to help with whatever the need check says (its
-        // letter then only adds the steps made for it).
-        if (look === 'lost') return 'advice' as const;
         return need && need !== 'none' ? ('advice' as const) : ('none' as const);
       })
       .catch(() => null));
@@ -1453,8 +1474,7 @@ export async function decideRequest(
     // judges such a card, and its "not asked" is answered with the note and the need (below).
     // Being lost is read by three passes here (the told check, the look, the need check), and a
     // route or a location card is no help for it (blind round 14 Dec, f-005).
-    if (lookHint && look === 'advice' && !(lookHint === 'lost' && (await needOnce()) === 'lost'))
-      return null;
+    if (lookHint && look === 'advice' && (await needOnce()) !== 'lost') return null;
     return look === 'advice' || look === 'warn' || look === 'support' || look === 'unsafe'
       ? look
       : null;
@@ -1474,6 +1494,8 @@ export async function decideRequest(
   let notAsked = false;
   /** The tool that check took back. */
   let takenBack: string | undefined;
+  /** The sorter picked the location or a route: a car or a way lost, when it is taken back. */
+  const firstPlace = r.decision.kind === 'do' && ['location', 'navigate'].includes(r.decision.tool);
   if (
     r.several &&
     !opts.part &&
@@ -2038,13 +2060,19 @@ export async function decideRequest(
   // came by the sorter's "advice", the told check or a habit with nothing read by the look: the
   // look has its own letters for both needs, and in the decide bench the need check named none
   // in any of those 32 (22 Dec).
+  const placeTakenBack = firstPlace && r.decision.kind === 'answer';
   if (
     (r.decision.kind === 'answer' || r.decision.kind === 'lookup') &&
     r.decision.care === 'advice' &&
     !r.several &&
     !isLongInput(question) &&
-    !lookPlainHelp &&
-    (difficulty || (!!lookHint && !(lookHint === 'forecast' && r.decision.kind === 'lookup')))
+    // A lost person or a parked vehicle not found is read by the need check too, never by the look
+    // (a letter for it there took messages of a person at risk away from its A: 23 Dec). The look
+    // reads most of them as W; a card for a place taken back is asked after its plain E as well.
+    (!lookPlainHelp || placeTakenBack) &&
+    (difficulty ||
+      placeTakenBack ||
+      (!!lookHint && !(lookHint === 'forecast' && r.decision.kind === 'lookup')))
   ) {
     const need = await needOnce();
     if (need === 'weather') {
@@ -2074,7 +2102,7 @@ export async function decideRequest(
       // and answers with how one is found again when nothing is (parked-rows.ts), where the general
       // note said to ring the police or the shop (blind round 14 Dec, f-005). Nothing is left to
       // fill, so no argument pass runs.
-      if (lookHint === 'lost' && now.some((t) => t.name === 'location')) {
+      if (now.some((t) => t.name === 'location')) {
         r.decision = { kind: 'do', tool: 'location', args: { question: 'parked' } };
         r.reply = `${r.reply} > need: vehicle`;
       }

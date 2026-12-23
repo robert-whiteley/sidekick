@@ -771,7 +771,12 @@ const spanLabel = (r: { from: number; to: number }) =>
 async function deleteRangeTool(a: Record<string, unknown>): Promise<string> {
   const r = rangeFromArgs(a);
   if (!r) return 'Say how far back, or from when to when.';
-  const label = typeof a.minutes === 'number' ? `the last ${a.minutes} minutes` : spanLabel(r);
+  const label =
+    typeof a.minutes === 'number'
+      ? a.minutes === 1
+        ? 'the last minute'
+        : `the last ${a.minutes} minutes`
+      : spanLabel(r);
   const l = await deleteLines({ kind: 'range', from: r.from, to: r.to, label });
   requestDelete({
     ...l,

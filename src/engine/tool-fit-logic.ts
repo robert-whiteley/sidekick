@@ -70,10 +70,15 @@ export function routeHomeRows(destination: string): string {
 
 export const ASK_ALARM_TIME = 'What time should the alarm ring?';
 
+/** A question for the next alarm the argument step left without its `do`. */
+export const asksNextAlarm = (question: string): boolean =>
+  /\b(when|what time|next)\b.*\balarm/i.test(question);
+
 export function fitCall(
   tool: string,
   args: Record<string, unknown>,
   tools: ToolSpec[] = TOOLS,
+  question = '',
 ): Fit {
   if (tool === 'navigate') {
     // The model's own marks (ToolSpec navigate): another person's home with no address said is
@@ -105,7 +110,9 @@ export function fitCall(
     const { time: _t, days: _d, label: _l, ...rest } = args;
     return { args: { ...rest, do: said } };
   }
-  // No operation and no time at all: the handler's own path decides (it may be a state question).
-  if (!op && !said) return { args };
+  // No operation and no time at all: a question for the next alarm is the handler's. Anything else
+  // had a card with no time on it and an OK that set nothing (a Dutch request for an alarm with no
+  // time, emulator, 23 Dec): the time is asked for before any card.
+  if (!op && !said && asksNextAlarm(question)) return { args };
   return { reply: ASK_ALARM_TIME };
 }

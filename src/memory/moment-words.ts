@@ -779,6 +779,12 @@ export function momentOf(
   return { day: days[0] ?? null, clock, half };
 }
 
+/** Whether [text] has a language's word for weeks, by the locale data's name of the unit. */
+export function namesWeeks(text: string): boolean {
+  const t = plainText(text);
+  return vocabulary().weeks.some((w) => found(t, w, true).length > 0);
+}
+
 /**
  * A length of time written as one number with its unit ("20 minutes", "2 Stunden", "3 jours",
  * "30分"), in minutes: the number in digits right before the unit's word, as the platform writes
