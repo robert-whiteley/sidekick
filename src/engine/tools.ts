@@ -66,6 +66,7 @@ import { SNOOZE_DEFAULT_MIN } from './missed-logic';
 import { type Notifying, whichNotifications } from './notification-scope-logic';
 import {
   type Control,
+  PANEL_NAMES,
   type PanelKind,
   RINGER_MODES,
   type RingerMode,
@@ -116,7 +117,12 @@ import {
   readUntil,
   splitWhen,
 } from '@/memory/followup-logic';
-import { phoneSettingByCode, settingEnd, settingEndRead } from '@/integrations/setting-end';
+import {
+  cannotEndNote,
+  phoneSettingByCode,
+  settingEnd,
+  settingEndRead,
+} from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
 import type { WebSource } from '@/web/lookup-logic';
 import {
@@ -620,7 +626,14 @@ export async function runTool(
   const gate =
     home && !STAND_IN.test(home)
       ? ({ ok: true, request: null } as const)
-      : await gateTool(name, a, ctx, toolByName(name)?.risk);
+      : await gateTool(
+          name,
+          a,
+          name === 'phone_setting' && !ctx.routine
+            ? { ...ctx, note: await endNote(a, question, now, ctx.ask ?? defaultAsk) }
+            : ctx,
+          toolByName(name)?.risk,
+        );
   if (!gate.ok) return { kind: 'reply', text: gate.text };
   // Tapped before the request was read: a declined one does not go out (assistant.ts).
   if (ctx.cleared && !(await ctx.cleared())) return null;
@@ -1833,6 +1846,23 @@ export async function settingControlAsked(
   if (askedEnd?.key !== key)
     askedEnd = { key, end: settingEndRead(question, now, ask).catch(() => null) };
   return withSettingEnd(c, await askedEnd.end, now);
+}
+
+/**
+ * For a switch only the person can flip (Wi-Fi, Bluetooth), asked for a while: that it will not
+ * go back by itself, on the card. The phone's panel covers the chat, so the same words in the
+ * reply were not seen (emulator, 23 Dec: the hour was dropped without a word).
+ */
+async function endNote(
+  a: Record<string, unknown>,
+  question: string,
+  now: Date,
+  ask: (prompt: string, system: string, maxTokens: number) => Promise<string>,
+): Promise<string | undefined> {
+  const c = await settingControlAsked(a, question, now, ask).catch(() => null);
+  if (c?.type !== 'panel' && c?.type !== 'bluetooth') return undefined;
+  const what = c.type === 'panel' ? PANEL_NAMES[c.kind] : 'Bluetooth';
+  return cannotEndNote(what, c.until ?? null).trim() || undefined;
 }
 
 function settingControlNow(a: Record<string, unknown>, question = '', now = new Date()): Control {

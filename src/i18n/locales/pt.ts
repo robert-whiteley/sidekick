@@ -1787,6 +1787,8 @@ const table: Record<string, string> = {
     'Não ajudo a descobrir onde mora uma pessoa física nem outros dados privados de alguém. Não pesquisei nada.',
   '{name} is in your contacts, with no address saved.':
     '{name} está nos seus contatos, mas sem endereço salvo.',
+  'Your phone hides what some notifications say from me ({apps}). Open the app to read them.':
+    'O telefone esconde-me o que dizem algumas notificações ({apps}). Abre a aplicação para as ler.',
 };
 
 export default table;

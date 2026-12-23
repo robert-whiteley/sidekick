@@ -3,6 +3,7 @@ import {
   namesAnEnd,
   phoneSettingByCode,
   settingEnd,
+  settingEndAsked,
 } from '../src/integrations/setting-end';
 
 // Monday 14 December 2026, 14:10 local.
@@ -70,5 +71,21 @@ describe('what is said when the change cannot be undone by Sidekick', () => {
   });
   it('says nothing without an end', () => {
     expect(cannotEndNote('Wi-Fi', null)).toBe('');
+  });
+});
+
+describe('an hour said with no number', () => {
+  const model = (letter: string) => async (p: string) =>
+    p.includes('The letter:') ? letter : '60';
+  it.each([
+    ['Mach das WLAN die nächste Stunde aus', 'B'],
+    // Read as a part of the day: hours named with no number are still a length.
+    ['Éteins le Bluetooth pour l’heure qui vient', 'C'],
+  ])('%s', async (q, letter) => {
+    expect(await settingEndAsked(q, now, model(letter))).toBe(now.getTime() + 3_600_000);
+  });
+
+  it('a part of the day with no hour named is not made a length', async () => {
+    expect(await settingEndAsked('Schalte das WLAN für den Abend aus', now, model('C'))).toBeNull();
   });
 });

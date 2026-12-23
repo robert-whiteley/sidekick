@@ -1796,6 +1796,8 @@ const table: Record<string, string> = {
     'Ik help niet om uit te zoeken waar een privépersoon woont, of om andere privégegevens van iemand te vinden. Ik heb er niet naar gezocht.',
   '{name} is in your contacts, with no address saved.':
     '{name} staat in je contacten, maar zonder opgeslagen adres.',
+  'Your phone hides what some notifications say from me ({apps}). Open the app to read them.':
+    'Je telefoon verbergt voor mij wat er in sommige meldingen staat ({apps}). Open de app om ze te lezen.',
 };
 
 export default table;

@@ -430,7 +430,8 @@ export type GateResult =
 export async function gateTool(
   tool: string,
   args: Record<string, unknown>,
-  ctx: { routine?: boolean; draftGroup?: string },
+  /** [note]: what the person should know before the tap, a last line on the card. */
+  ctx: { routine?: boolean; draftGroup?: string; note?: string },
   declared?: ToolRisk,
 ): Promise<GateResult> {
   const r = riskOf(tool, args, declared);
@@ -449,7 +450,10 @@ export async function gateTool(
     };
   const extra = await extraFor(tool, args);
   for (const a of extra.attachments ?? []) nameAttachment(a.uri);
-  const req = requestFor(tool, args, extra, declared);
+  const asked = requestFor(tool, args, extra, declared);
+  const req = ctx.note
+    ? { ...asked, content: [asked.content, ctx.note].filter(Boolean).join('\n') }
+    : asked;
   const d = await requestApproval(req, routine, Date.now(), ctx.draftGroup);
   if (d !== 'denied' && d !== 'expired') return { ok: true, request: req };
   return {

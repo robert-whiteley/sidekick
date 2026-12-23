@@ -152,11 +152,7 @@ object Routines {
           n.visibility,
           dev.sidekick.engine.integrations.NotificationFilter.ongoing(sbn.isOngoing, n.flags, n.category, n.extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0),
           n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
-          dev.sidekick.engine.integrations.NotificationFilter.ownDownload(
-            sbn.packageName,
-            n.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
-            dev.sidekick.engine.Downloads.ownTitles(ctx),
-          ),
+          dev.sidekick.engine.integrations.NotificationRules.ownDownload(ctx, sbn),
         )
       ) return
       val extras = n.extras ?: return

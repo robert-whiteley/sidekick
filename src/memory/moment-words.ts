@@ -687,6 +687,12 @@ export function mayNameTime(text: string, extra?: string[]): boolean {
   return [...v.hours, ...v.minutes].some((w) => found(t, w, true).length > 0);
 }
 
+/** Whether [text] has a word for hours or minutes, with or without a number beside it. */
+export function namesHours(text: string, extra?: string[]): boolean {
+  const v = vocabulary(extra);
+  return [...v.hours, ...v.minutes].some((w) => found(plainText(text), w, true).length > 0);
+}
+
 /**
  * Whether [text] has a word for a length of time (minutes, hours, days, weeks) as the platform
  * writes it after a number, with or without a number before it ("die letzten zehn Minuten",

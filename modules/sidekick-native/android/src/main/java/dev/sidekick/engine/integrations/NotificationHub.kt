@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.telecom.TelecomManager
 import androidx.core.app.NotificationCompat
 import dev.sidekick.engine.NotificationCapture
 import dev.sidekick.engine.SidekickNotificationListener
@@ -70,11 +71,7 @@ object NotificationHub {
         n.visibility,
         NotificationFilter.ongoing(sbn.isOngoing, n.flags, n.category, n.extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0),
         n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
-        dev.sidekick.engine.integrations.NotificationFilter.ownDownload(
-          sbn.packageName,
-          n.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
-          dev.sidekick.engine.Downloads.ownTitles(ctx),
-        ),
+        dev.sidekick.engine.integrations.NotificationRules.ownDownload(ctx, sbn),
       )
     }
   }
@@ -140,13 +137,23 @@ object NotificationHub {
       null
     }
 
+  /** The phone app in use, whose missed calls and voicemails are no messages. */
+  private fun dialer(ctx: Context): String? =
+    try {
+      ctx.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
+    } catch (e: Exception) {
+      null
+    }
+
   fun threads(ctx: Context, onlyMessages: Boolean): String {
     val hidden = hiddenText()
+    val dialer = dialer(ctx)
     val out = JSONArray()
     for (sbn in readableNotifications(ctx)) {
       val n = sbn.notification
       val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
-      val isMessage = style != null || n.category == Notification.CATEGORY_MESSAGE || sbn.packageName in MESSENGERS
+      val isMessage =
+        NotificationFilter.message(sbn.packageName, dialer, style != null, n.category, sbn.packageName in MESSENGERS)
       if (onlyMessages && !isMessage) continue
       val extras = n.extras ?: Bundle()
       val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""

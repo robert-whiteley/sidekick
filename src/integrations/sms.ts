@@ -177,7 +177,9 @@ function chatSource(
   const flat = (x: string) => x.replace(/\s+/g, ' ').trim();
   const bodies = new Set(texts.map((i) => flat(i.body)).filter(Boolean));
   const threads = readThreads().filter(
-    (t) => (!name || !looksLikeName(name) || threadIsFrom(t, name)) && !bodies.has(flat(t.text)),
+    (t) =>
+      t.hidden ||
+      ((!name || !looksLikeName(name) || threadIsFrom(t, name)) && !bodies.has(flat(t.text))),
   );
   return { text: describeThreads(threads, name), found: threads.length > 0 };
 }
@@ -247,7 +249,7 @@ function fallbackTexts(ask: Extract<TelephonyAsk, { type: 'texts' }>, why: strin
   const threads =
     native?.notificationAccess() && isOn('messages', 'read')
       ? readThreads().filter(
-          (t) => !ask.name || !looksLikeName(ask.name) || threadIsFrom(t, ask.name),
+          (t) => t.hidden || !ask.name || !looksLikeName(ask.name) || threadIsFrom(t, ask.name),
         )
       : [];
   const seen = threads.length ? describeThreads(threads, ask.name) : null;
