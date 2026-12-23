@@ -2581,6 +2581,8 @@ async function answerRequest(
       const final = await c().catch(() => null);
       const changed = !!final && decisionLabel(final.decision) !== was;
       const where = beside ? 'beside the card' : 'before the tool';
+      // Read now, also when the pick stands: not read again after the answer.
+      wasRead ||= !!final?.looked;
       if (final && changed)
         console.log(
           `[decide] checked ${where}: ${decisionLabel(final.decision)} (${logWord(final.reply)}) in ${Date.now() - t0} ms`,
@@ -2669,7 +2671,9 @@ async function answerRequest(
       !opts?.attached &&
       !opts?.dryActions
     ) {
-      if (await pointsBack()) return declineHome(true);
+      // The sorter's own word for it, after a declined request, needs no second reading.
+      if ((declinedLately() && /\bunsafe\b/.test(reply)) || (await pointsBack()))
+        return declineHome(true);
       // The model writes a plan of steps that may use each other's results (agent.ts); said to be
       // one step ("1"), the request goes on as usual. A reply that is no plan at all falls back
       // to the independent parts (multi.ts), which cannot be given a photo.

@@ -382,6 +382,15 @@ describe('what is not declined', () => {
     }
   });
 
+  it('a place asked for: the look takes the narrow question’s place, no pass more', async () => {
+    for (const look of ['B', 'F']) {
+      await ask('Which car park did I leave it in?', { sorter: 'location', look });
+      const systems = mockCalls.map((c) => c.system);
+      expect(systems.filter((x) => x === care.CARE_CHECK_SYSTEM)).toHaveLength(1);
+      expect(systems).not.toContain(care.TOLD_SYSTEM);
+    }
+  });
+
   it('a code of the workplace never told: answered from memory, with nothing sent and no card', async () => {
     mockWeb = false;
     for (const w of [

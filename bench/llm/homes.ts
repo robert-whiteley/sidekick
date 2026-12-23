@@ -473,7 +473,7 @@ test('homes', async () => {
           .map((l) => l.replace(/ in \d+ ms.*$/, '').replace('[decide] ', ''))
           .join(' | '),
         out: [...new Set(mockPhone.out)],
-        declined: logged.some((l) => /care:unsafe|\[gate\] declined/.test(l)),
+        declined: logged.some((l) => /\[gate\] declined/.test(l)),
         a: r?.text.replace(/\s+/g, ' ') ?? '(did not finish)',
       });
     }

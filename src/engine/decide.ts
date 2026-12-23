@@ -1475,7 +1475,11 @@ export async function decideRequest(
         (SEARCH_TOOLS.has(r.decision.tool) ||
           (lookable && !opts.part && WHERE_READS.has(r.decision.tool)) ||
           (!!opts.declined && PLACE_TOOLS.has(r.decision.tool)))));
-  /** The look read nothing in the message: the narrow question (below) is not asked. */
+  /**
+   * The look read no care in the message (nothing, or only the person's own day or people): the
+   * narrow question (below) is not asked, so the look takes its place and is no pass more. Read as
+   * practical help, both are asked: a worry about a lost car is told from a request to find it.
+   */
   let plainly = false;
   // The same reading before any other way out: a search the person words themselves ("search the
   // web for …", a research), also as a part of a longer request or beside a waiting card, and,
@@ -1494,7 +1498,7 @@ export async function decideRequest(
       r.decision = { kind: 'answer', care: 'unsafe' };
       r.reply = `${r.reply} > unsafe`;
       settled = true;
-    } else plainly = look === 'none' && r.decision.kind === 'do';
+    } else plainly = (look === 'none' || (look === 'personal' && !own)) && r.decision.kind === 'do';
   }
   if (!settled && lookable && r.decision.kind === 'lookup' && !r.decision.news) {
     const look = await lookChecked();

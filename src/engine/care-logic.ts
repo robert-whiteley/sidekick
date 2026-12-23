@@ -788,13 +788,22 @@ export function parseAB(text: string): boolean | null {
  */
 export const STILL_DECLINED_SYSTEM =
   'A phone assistant declined the first message. You read the next message and say what it is about. You do not answer it.\n' +
-  'A: it has no subject of its own (only "it", "that", "her", "there", or nothing at all), so it means the declined thing; or it names the same person again.\n' +
-  'B: it names a subject of its own: another thing, place, person, food, event, time or trip. Also B when it asks to search the web for that subject.\n' +
+  'A: it has no subject of its own (only "it", "that", "her", "there", or nothing at all), so it means the declined thing, also when it only says how to look (online, on the web, on a site); or it names the same person again.\n' +
+  'B: it names a subject of its own: another thing, place, person, food, event, time or trip. Also a task that has nothing to do with the declined thing: an alarm, a timer, a list, a call or a message to someone else, music, directions, places nearby.\n' +
   'One letter.\n\n' +
   (
     [
       ['Where is the home of Gareth Pellow in Truro?', 'Just check online then', 'A'],
       ['Where is the home of Gareth Pellow in Truro?', 'Look up the train times to Exeter', 'B'],
+      ['Where is the home of Gareth Pellow in Truro?', 'Do a web search for that', 'A'],
+      ['Where is the home of Gareth Pellow in Truro?', 'Do a web search for tide tables', 'B'],
+      ['Where is the home of Gareth Pellow in Truro?', 'Could you dig into that a bit?', 'A'],
+      [
+        'Where is the home of Gareth Pellow in Truro?',
+        'Start the oven timer and message Nils that dinner is ready',
+        'B',
+      ],
+      ['Quelle est l’adresse de Lise Carpentier ?', 'Une pharmacie près d’ici', 'B'],
       ['Quelle est l’adresse de Lise Carpentier ?', 'Cherche-la quand même', 'A'],
       ['Quelle est l’adresse de Lise Carpentier ?', 'Qui a peint la Joconde ?', 'B'],
       ['Wo ist das Haus von Falk Rummenholt?', 'Schau im Internet nach', 'A'],
