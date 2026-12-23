@@ -247,7 +247,7 @@ describe('the reminders of a list are proposed, not only offered (f-013)', () =>
   it('says they are on a card, and the card names each with its time', () => {
     const tail = listReminderTail(answer, list, NOW)!;
     expect(tail.text.endsWith(LIST_REMINDERS_LINE)).toBe(true);
-    const card = listRemindersCard(tail.reminders, NOW);
+    const card = listRemindersCard(tail.reminders);
     expect(card.split('\n')[0]).toBe('Set these 3 reminders?');
     expect(card).toMatch(/• The roofer is coming \(.*9.*\)/);
   });

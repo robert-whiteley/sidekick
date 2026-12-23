@@ -82,7 +82,7 @@ describe('the proposal card', () => {
         NOW,
       ),
     ).join('\n');
-    expect(lines).toMatch(/when: tomorrow at 9am \(every \w+day, first tomorrow .*9.*\)/);
+    expect(lines).toMatch(/when: tomorrow at 9am \(every week: \w+day; first \w+day, .*9:00.*\)/);
     expect(lines).toContain('repeat: weekly');
   });
   it('shows words it cannot read as written, with nothing made up beside them', () => {
