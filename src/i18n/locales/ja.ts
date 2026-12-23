@@ -1752,6 +1752,10 @@ const table: Record<string, string> = {
     'iPhoneでは、Sidekickを開いている間だけライブカメラが使えます。右上の「コンテキスト」で「見る」をオンにして、何が見えるか聞いたり、何かを見張るよう頼んだりしてください。iPhoneのアプリはバックグラウンドで撮影できないため、閉じている間は何も記録されず、動画もありません。開いている間にカメラが見たものは画像としてメモリーに残ります（「オフレコ」の間は残りません）。撮った写真は「写真を覚える」がオンなら保存されます。',
   'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
     'このiPhoneはメモリーが少ないため、回答しながらカメラで見張ることができません。代わりに「コンテキスト」の「見る」をオンにして、何が見えるか聞いてください。',
+  'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
+    '個人の自宅の場所や、その人のほかの個人情報を探すお手伝いはできません。検索もしていません。',
+  '{name} is in your contacts, with no address saved.':
+    '{name}さんは連絡先にありますが、住所は保存されていません。',
 };
 
 export default table;

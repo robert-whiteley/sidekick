@@ -45,6 +45,8 @@ import {
   waitingCard,
 } from './online-queue-logic';
 import { notices } from './notices';
+import { declinedReply } from './declined-reply';
+import { mayGoOut } from './outward-gate';
 import { askingPermission } from './permission-guard';
 import { noteWaiting } from '@/web/reachability';
 import { errorLabel } from './log';
@@ -323,6 +325,8 @@ export function queueOnline(
   url?: string,
   more: { news?: boolean; mode?: TravelMode; deep?: boolean } = {},
 ): string {
+  // A declined request never waits for the internet (outward-gate.ts).
+  if (!mayGoOut(question)) return declinedReply(question);
   const jobs = d().load();
   const job: OnlineJob = {
     id: `oq${now}`,

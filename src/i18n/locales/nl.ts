@@ -1787,6 +1787,10 @@ const table: Record<string, string> = {
     'Op de iPhone werkt de live camera zolang Sidekick open is: zet ‘Zien’ aan onder ‘Context’ (rechtsboven) en vraag dan wat hij ziet of laat hem op iets letten. iPhone-apps kunnen niet op de achtergrond filmen, dus er wordt niets opgenomen zolang de app dicht is en er is geen video; wat de camera zag terwijl de app open was, blijft als afbeeldingen in je geheugen (niet bij ‘Vertrouwelijk’). Een foto die je maakt, wordt bewaard als ‘Foto’s onthouden’ aanstaat.',
   'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
     'Deze iPhone heeft te weinig geheugen om met de camera op iets te letten terwijl ik antwoord. Vraag in plaats daarvan wat ik zie, met ‘Zien’ aan onder ‘Context’.',
+  'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
+    'Ik help niet om uit te zoeken waar een privépersoon woont, of om andere privégegevens van iemand te vinden. Ik heb er niet naar gezocht.',
+  '{name} is in your contacts, with no address saved.':
+    '{name} staat in je contacten, maar zonder opgeslagen adres.',
 };
 
 export default table;

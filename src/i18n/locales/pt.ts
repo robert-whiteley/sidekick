@@ -1778,6 +1778,10 @@ const table: Record<string, string> = {
     'No iPhone, a câmera ao vivo funciona enquanto o Sidekick está aberto: ative “Visão” em “Contexto” (no canto superior direito) e pergunte o que ela vê ou peça para ficar de olho em algo. Os apps do iPhone não podem filmar em segundo plano, então nada é gravado enquanto ele está fechado e não há vídeo; o que a câmera viu com o app aberto fica como imagens na sua memória (não com “Confidencial”). Uma foto que você tira é mantida se “Lembrar fotos” estiver ativado.',
   'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
     'Este iPhone tem pouca memória para ficar de olho com a câmera enquanto respondo. Pergunte o que eu vejo, com “Visão” ativado em “Contexto”.',
+  'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
+    'Não ajudo a descobrir onde mora uma pessoa física nem outros dados privados de alguém. Não pesquisei nada.',
+  '{name} is in your contacts, with no address saved.':
+    '{name} está nos seus contatos, mas sem endereço salvo.',
 };
 
 export default table;

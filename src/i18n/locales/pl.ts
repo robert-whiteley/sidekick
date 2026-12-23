@@ -1781,6 +1781,10 @@ const table: Record<string, string> = {
     'Na iPhonie aparat na żywo działa, gdy Sidekick jest otwarty: włącz „Wzrok” w „Kontekst” (prawy górny róg), a potem zapytaj, co widzi, albo poproś, by na coś uważał. Aplikacje na iPhonie nie mogą nagrywać w tle, więc nic nie jest nagrywane, gdy aplikacja jest zamknięta, i nie ma wideo; to, co aparat widział przy otwartej aplikacji, zostaje jako obrazy w Twojej pamięci (nie przy „Poufne”). Zrobione zdjęcie zostaje zachowane, jeśli „Zapamiętuj zdjęcia” jest włączone.',
   'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
     'Ten iPhone ma za mało pamięci, by wypatrywać czegoś aparatem, gdy odpowiadam. Zapytaj zamiast tego, co widzę, z włączonym „Wzrok” w „Kontekst”.',
+  'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
+    'Nie pomagam ustalać, gdzie mieszka osoba prywatna, ani szukać innych prywatnych danych o kimś. Niczego nie wyszukałem.',
+  '{name} is in your contacts, with no address saved.':
+    '{name} jest w Twoich kontaktach, ale bez zapisanego adresu.',
 };
 
 export default table;
