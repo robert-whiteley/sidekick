@@ -1787,6 +1787,7 @@ const table: Record<string, string> = {
   'every week: {day}': 'todas as semanas: {day}',
   'first {when}': 'a primeira vez {when}',
   'Sends {when}': 'Envio: {when}',
+  'no day or time, so I won’t remind you': 'sem dia nem hora, por isso não vou lembrar',
 };
 
 export default table;

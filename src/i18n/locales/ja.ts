@@ -1761,6 +1761,7 @@ const table: Record<string, string> = {
   'every week: {day}': '毎週：{day}',
   'first {when}': '初回 {when}',
   'Sends {when}': '送信日時: {when}',
+  'no day or time, so I won’t remind you': '日時がないため、お知らせはしません',
 };
 
 export default table;
