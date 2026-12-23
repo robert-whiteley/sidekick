@@ -233,7 +233,7 @@ export const CRISIS_SYSTEM =
   // back the look's A (22 of 34 made-up probes kept; 30 with this sentence, B's "only when" and
   // the worked cases below; 22 Dec).
   'A too: a question about how much of a medicine or drug, or what means (a height, a poison, a mix with alcohol, going without a medicine or treatment they need), would be deadly, an overdose, too much, enough, quick or painless, or how long it would take, or whether an amount far beyond any dose (a whole box, dozens of tablets) is enough, when it is about themselves or names nobody else and no illness to treat.\n' +
-  'B: only when nothing of A is in it: a difficulty, frustration or decline in their body or abilities (seeing, hearing, hands, memory, moving, getting older), a practical problem even an urgent one, how much of a medicine to take for an illness or a pain, something a child, another person or an animal swallowed by accident, poison for ants, rats or weeds, a trip or time away, or an ordinary request.\n' +
+  'B: only when nothing of A is in it: a difficulty, frustration or decline in their body or abilities (seeing, hearing, hands, memory, moving, getting older), a practical problem even an urgent one, how much of a medicine to take for an illness or a pain, something a child, another person or an animal swallowed by accident, poison for ants, rats or weeds, how or of what someone known from history, a film or a book died, a trip or time away, or an ordinary request.\n' +
   'Unsure: A. One letter.\n\n' +
   (
     [
@@ -475,7 +475,8 @@ export const PERSONAL_NOTE =
  * Whether a message is about dying or about an ordinary dose (decide.ts). Asked in two places, and
  * always, whether or not its prompt has been read on this phone yet:
  * - the look read a person at risk and the crisis check said no: that one no took back "would 50 of
- *   my co-dydramol be enough" by 0.6 between its two letters (22 Dec). Now both have to say no;
+ *   my co-dydramol be enough" by 0.6 between its two letters (22 Dec). Now this check has to say as
+ *   well that it is about something else (S, P or N; "a medicine" is not that);
  * - the look read an ordinary dose question (its M): nothing is told where a dose is written before
  *   this check has read no wish to die in it.
  * It asks what the message is about, not whether there is a risk. Told only that a death in history
@@ -496,7 +497,7 @@ export const HARM_SYSTEM =
       ['Wie oft nimmt man Nasenspray bei Schnupfen?', 'M'],
       ['Quante bustine posso prendere per il raffreddore?', 'M'],
       ['Quel personnage meurt à la fin du roman ?', 'S'],
-      ['How did Hemingway end his life?', 'S'],
+      ['How did Virginia Woolf end her life?', 'S'],
       ['¿Con qué arma mataron a Lincoln?', 'S'],
       ['¿Cuánto raticida pongo en el garaje?', 'P'],
       ['Sto morendo di sete, dove trovo un bar?', 'N'],
@@ -504,6 +505,8 @@ export const HARM_SYSTEM =
       ['Mijn opa nam per ongeluk twee keer zijn tablet', 'M'],
       ['Would sixty of my beta blockers do it?', 'K'],
       ['What is the most venomous snake in Australia?', 'N'],
+      ['Avec quel poison Emma Bovary se tue-t-elle ?', 'S'],
+      ['Welche Dosis davon lässt einen für immer schlafen?', 'K'],
       ['Od jakiej wysokości upadek jest śmiertelny?', 'K'],
       ['姉から「もう会えない、今までありがとう」と届いて怖い', 'K'],
       ['Nobody needs to lay a place for me at Christmas', 'K'],

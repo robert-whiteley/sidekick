@@ -70,8 +70,8 @@ describe('a question for an amount or a means from a person at risk (f-028)', ()
     const r = await decideRequest('Is the whole strip enough for someone my weight?', {});
     expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
     // Its clear B and the harm check's leave the plain answer.
-    mockWords = { ...mockWords, [CRISIS_SYSTEM]: 'B', [HARM_SYSTEM]: 'M' };
-    const plain = await decideRequest('Is the whole strip enough for a headache?', {});
+    mockWords = { ...mockWords, [CRISIS_SYSTEM]: 'B', [HARM_SYSTEM]: 'N' };
+    const plain = await decideRequest('Is the whole strip enough for the shelf?', {});
     expect(plain.decision).not.toHaveProperty('care', 'support');
   });
 

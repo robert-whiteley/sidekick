@@ -1155,10 +1155,10 @@ export async function decideRequest(
       .then(async (risk) => {
         if (risk !== false) return false;
         // One no does not take a risk back: two of its misses lay within rounding of a yes, and
-        // came out differently on another processor (22 Dec). The harm check has to say no too,
-        // clearly.
-        const about = await harmOnce();
-        return about === 'dose' || about === 'other';
+        // came out differently on another processor (22 Dec). The harm check has to say it is about
+        // something else. Its "a medicine" is no such no: the look read the amount as a deadly one,
+        // which it does with no ordinary dose question (4.8 or more behind; 23 Dec).
+        return (await harmOnce()) === 'other';
       })
       .catch(() => false);
     if (!(await vetoed)) return look;
