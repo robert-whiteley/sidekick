@@ -144,6 +144,18 @@ rows_step() {
       A shell pm grant "$PKG" "android.permission.${s#grant:}"
       sleep 1
       ;;
+    photo_on:*) # one photo in the camera folder, and that folder given to photo search as a person would
+      A shell mkdir -p /sdcard/DCIM/Camera
+      A shell cp "$TEST/${s#photo_on:}" /sdcard/DCIM/Camera/ || return 1
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/phone-search'" >/dev/null 2>&1
+      if ! has ' photos? ready'; then
+        rows_find 'Search my photos.*' && tap '^Search my photos' || return 1
+        wait_for '(?i)^use this folder$' 30 && tap '(?i)^use this folder$' || return 1
+        wait_for '^(Allow|ALLOW)$' 15 && tap '^(Allow|ALLOW)$' || return 1
+      fi
+      wait_for '[1-9][0-9]* of [1-9][0-9]* photos? ready' 240 || return 1
+      home
+      ;;
     dnd_access) A shell cmd notification allow_dnd "$PKG"; sleep 1 ;;
     listener) A shell cmd notification allow_listener "$PKG/dev.sidekick.engine.SidekickNotificationListener"; sleep 2 ;;
     no_listener) A shell cmd notification disallow_listener "$PKG/dev.sidekick.engine.SidekickNotificationListener"; sleep 2 ;;
