@@ -138,7 +138,7 @@ import { withDistances } from '@/memory/photo-dates';
 import { photoTextOrNull } from './photo-ocr';
 import { cutOffAnswer } from './cut-off';
 import { cameraPickAnswersChatPhoto, followsChatPhoto } from './chat-photo-follow';
-import { GETTING_READY, memoryStatus } from './progress';
+import { gettingReady as gettingReadyLine, memoryStatus } from './progress';
 import { parkedAnswerData } from './parked-data';
 import { parseLocationQuestion } from './location-logic';
 import { forgottenNote } from '@/integrations/forget-logic';
@@ -211,6 +211,7 @@ import {
   languageRead,
   nameIn,
   premiseOf,
+  sorterWaitMs,
   privateHome,
   seeksPrivateHome,
   stillDeclined,
@@ -276,7 +277,9 @@ import {
   lockSafe,
   type Decision,
   type Heard,
+  sorterCanStandIn,
   sorterLabel,
+  sorterSystem,
   usesMemory,
 } from './decide-logic';
 import { NOT_IN_ROUTINES, SPAN_TOOLS, toolByName } from './tools-logic';
@@ -659,6 +662,10 @@ afterRangeDeleted?.push((from, to) => {
 setKeptPromptsSource(
   () => startPrompts(!!getSettings().smartHome),
   () => [...CHECK_PROMPTS],
+  {
+    may: sorterCanStandIn,
+    ours: (system) => system === sorterSystem(false) || system === sorterSystem(true),
+  },
 );
 // Smart home switched on or off changes it (its line): read the new one in then, not at the next
 // question.
@@ -1625,6 +1632,15 @@ async function answerRequest(
   const stages = new AnswerStages();
   onText = trackAnswer(onText); // "repeat that"
   const status = opts?.onStatus ?? (() => {});
+  // The sorter's prompt is being read in (once after an install or an update, or soon after a
+  // start): every pass of this request waits behind that read, the ones before it is sorted too
+  // (the time words' pass), and the chat showed a bare "Thinking…" for all of it (Pixel 5,
+  // 22 Dec: a timer asked at once after a start, about 50 s). Said first, with about how long.
+  const waitAtStart =
+    opts?.routed || opts?.part || typeof sorterWaitMs !== 'function'
+      ? null
+      : sorterWaitMs(!!getSettings().smartHome);
+  if (waitAtStart != null) status(gettingReadyLine(waitAtStart));
   // The tool that ran for this request: its own name is what the recent list keeps for the
   // action, with the way back (undo-logic.ts), instead of a bare "result".
   let ranToolName: string | undefined;
@@ -2580,9 +2596,9 @@ async function answerRequest(
           // the card waits for a tap (below).
           defer: !opts?.routine && !opts?.dryActions,
           onPick: startDraft,
-          onGettingReady: () => {
+          onGettingReady: (leftMs) => {
             gettingReady = true;
-            status(GETTING_READY);
+            status(gettingReadyLine(leftMs));
           },
         }).catch((e: unknown) => {
           // Answered plainly instead; the cause is logged (phone, 14 Dec: "delete my to-do" got
@@ -2673,7 +2689,7 @@ async function answerRequest(
       wasRead ||= !!final.looked;
     };
     // Ready now: the line that said so gives way to the answer's own steps.
-    if (gettingReady) status('Thinking…');
+    if (gettingReady || waitAtStart != null) status('Thinking…');
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
     console.log(
       `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms${sorterLabel(sorter)}`,
@@ -3989,7 +4005,7 @@ async function answerRequest(
   }
 
   // Pictures are stored and none was looked at: an answer that says the app cannot see is read for
-  // it in the background, and put right under it (sight-claim.ts).
+  // it in the background, and the app's own words take its place (sight-claim.ts).
   if (
     opts?.onCorrected &&
     picturesStored &&
@@ -4011,10 +4027,8 @@ async function answerRequest(
     )
       .then(async (denies) => {
         if (!denies) return;
-        console.log(
-          '[ask] the answer said there are no pictures and there are: put right under it',
-        );
-        const to = `${said.trimEnd()}\n\n${picturesKept()}`;
+        console.log('[ask] the answer said there are no pictures and there are: put right');
+        const to = picturesKept();
         corrected(to);
         await chooseAnswerVersion({
           question,

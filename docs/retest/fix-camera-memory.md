@@ -2,7 +2,7 @@
 
 With pictures kept in the camera's memory, a question about something the person may have seen looks
 through them, wherever the sorter would have sent it. An answer that says the app cannot see, or has
-no access, while pictures are kept is put right under it.
+no access, while pictures are kept is replaced by the app's own words a moment later.
 
 Take the phone's lock first (`scripts/phone-lock.sh take <your-name>`).
 Log: `adb logcat -v time ReactNativeJS:I SidekickLlm:I '*:S'`. Keep the app's data.
@@ -18,6 +18,6 @@ The `[decide]` line ends in `seen: look` where the check moved a request; its st
 4. **[DEVICE: same]** Ask: where a named document is on the phone; where you are now; how many
    players a football team has; what somebody told you yesterday. Pass: none goes to the camera.
 5. **[DEVICE: same]** Delete the camera's pictures, then ask 1 again. Pass: it says what it does
-   without pictures; no line under it claims there are any.
+   without pictures; nothing claims there are any.
 6. **[DEVICE: same]** Note the time to the first word of a plain question with pictures kept and
    with none, three times each. Pass: about one short pass apart (`pass=asked`).

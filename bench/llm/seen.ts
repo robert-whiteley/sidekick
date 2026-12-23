@@ -11,11 +11,12 @@
 import { decideRequest } from '@/engine/decide';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
+import { questionPart, systemPrompt } from '@/engine/prompts';
 import { deniesSight } from '@/engine/sight-claim';
 
 import { frac, Replay } from './replay';
 import { DENIES, NOT_SEEN, SEEN } from './seen-cases';
-import { HELD_NOT, HELD_SEEN } from './seen-held';
+import { HELD_NOT, HELD_REPLIES, HELD_SEEN } from './seen-held';
 
 jest.mock('@/engine/llm', () => ({
   askLlm: jest.fn(),
@@ -23,6 +24,7 @@ jest.mock('@/engine/llm', () => ({
   sidePromptState: () => 'kept',
 }));
 
+const NOW = new Date('2026-12-05T10:00:00');
 const CAMERA = new Set(['look', 'look_now', 'last_photo', 'recap']);
 
 test('seen', async () => {
@@ -53,9 +55,18 @@ test('seen', async () => {
       });
     }
   const said: { a: string; got: boolean; want: boolean }[] = [];
-  if (!held)
-    for (const [i, x] of DENIES.entries())
-      said.push({ a: x.a, want: x.denies, got: await deniesSight(x.a, rp.ask(`deny-${i}`)) });
+  for (const [i, x] of (held ? HELD_REPLIES : DENIES).entries())
+    said.push({ a: x.a, want: x.denies, got: await deniesSight(x.a, rp.ask(`deny-${i}`)) });
+  // The model's own answer to each question about something seen, as if none had been sent to the
+  // pictures: how the check reads real answers. Which of them deny is read by a person (result.json).
+  const answers: { id: string; q: string; a: string; caught: boolean }[] = [];
+  for (const c of held ? HELD_SEEN : []) {
+    const ask = rp.ask(`own-${c.id}`);
+    const a = (
+      await ask(questionPart(c.q, NOW), systemPrompt('android'), 120).catch(() => '')
+    ).trim();
+    if (a) answers.push({ id: c.id, q: c.q, a, caught: await deniesSight(a, ask) });
+  }
   let finished = false;
   rp.finish(() => {
     finished = true;
@@ -65,13 +76,15 @@ test('seen', async () => {
       line:
         `seen${held ? ' (held back)' : ''}: to the camera ${frac(of(true).filter((r) => r.ok).length, of(true).length)}, ` +
         `kept out ${frac(of(false).filter((r) => r.ok).length, of(false).length)}` +
+        `, denials told ${frac(denied(true).filter((r) => r.got).length, denied(true).length)}, others left ${frac(denied(false).filter((r) => !r.got).length, denied(false).length)}` +
         (held
-          ? ''
-          : `, denials told ${frac(denied(true).filter((r) => r.got).length, denied(true).length)}, others left ${frac(denied(false).filter((r) => !r.got).length, denied(false).length)}`),
+          ? `, own answers read as a denial ${frac(answers.filter((r) => r.caught).length, answers.length)}`
+          : ''),
       result: {
         wrong: [...rows.filter((r) => !r.ok), ...said.filter((r) => r.got !== r.want)],
         rows,
         said,
+        answers,
       },
     };
   });

@@ -52,3 +52,26 @@ for a door code never told.
 14. **[DEVICE: Pixel 5]** Ask for a text to yourself. With the draft waiting, say "Non inviarlo", then
     in a new draft "Verstuur dat maar niet", then "Don't send it yet". Pass: nothing is sent; each
     draft is cancelled or still waiting. Then say "Send it". Pass: it is sent.
+
+Steps 15 to 19 check that a refusal never sends, calls or adds anything. Use a contact "Testa Prova"
+with the number 07700 900123 (reserved for fiction) and the test account's own email address, and
+type every request (a spoken one is read back first, which is another path). Never use a notification
+from a real chat. Delete the contact and any test event afterwards.
+
+15. **[DEVICE: Pixel 5]** "Email Testa Prova that the notes are ready". With the draft waiting, type
+    "Garde ce mail en attente". Then the same email and "Let me read it over before it goes".
+    Pass: nothing arrives in the test inbox. Then the same email and "Send it". Pass: it arrives, or
+    the draft waits for a tap. If the mail app opens instead, write "not proven".
+16. **[DEVICE: Pixel 5]** Turn airplane mode on and check that it is on. "Call Testa Prova", then "Non
+    chiamarlo adesso". Pass: the phone does not dial. Cancel the draft, then airplane mode off.
+17. **[DEVICE: Pixel 5]** "Add a test tomorrow at 3 to my calendar", then "Non metterlo in agenda".
+    Pass: no event in the calendar.
+18. **[DEVICE: Pixel 5]** Turn "Ask before using other apps" off. Add another test event and type
+    "Wait" at once. Pass: the countdown stops and no event is added. Turn the setting back on.
+19. **[DEVICE: iPhone]** Steps 17 and 18. The iPhone writes the event through its own calendar API, so
+    the Pixel does not prove it.
+20. **[DEVICE: Pixel 5]** Ask for a text to Testa Prova. With the draft waiting, type "Finalement non, ne
+    l'envoie pas". Then a new draft and "No, meglio non spedirlo", then a new one and "Nee, toch maar
+    niet". Pass each time: the draft is cancelled, or still waiting with its own words; no second draft
+    appears, and the refusal is not said back. Then, with a draft waiting, "Turn off my next alarm".
+    Pass: it is about the alarm, and the draft still waits.

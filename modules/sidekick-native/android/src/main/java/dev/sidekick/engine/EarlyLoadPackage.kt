@@ -68,8 +68,23 @@ object EarlyLoad {
     runCatching {
       val system = StartPrompt.load(StartPrompt.store(ctx), StartPrompt.stamp(ctx))
       if (system == null) {
-        // First start after an install or update: the JS reads it in after its load instead.
-        Log.i(TAG, "sorter prompt at start: none kept for this install; the JS reads it in")
+        // First start after an install or update: the JS reads this version's prompt in after its
+        // load. Until it has, the prompt of the version before sorts, where its read-in state is
+        // still saved here (llm.ts sorterStandIn): loaded now, a second or two, so a question
+        // asked at once is sorted at once.
+        val before = StartPrompt.before(StartPrompt.store(ctx))
+        if (before == null || !llm.hasSavedState(before)) {
+          Log.i(TAG, "sorter prompt at start: none kept for this install; the JS reads it in")
+          return
+        }
+        if (llm.keptState(before) != "none") return
+        val start = System.nanoTime()
+        val read = llm.prepare(before, side = true)
+        Log.i(
+          TAG,
+          "sorter prompt at start: the one before the update (${before.length} chars) " +
+            "${if (read) "loaded from its saved state" else "skipped (not loaded)"} in ${(System.nanoTime() - start) / 1_000_000} ms",
+        )
         return
       }
       if (llm.keptState(system) != "none") return

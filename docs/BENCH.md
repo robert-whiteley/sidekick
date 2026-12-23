@@ -3,6 +3,111 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## The first ask after an update, 22 Dec 2026 (branch perf/first-ask)
+
+On a Pixel 5 (22 Dec) the first ask after an install over an older build waited 51 s for the
+sorter's prompt to be read in (`base read chars=15110`), the card at 58 s. The prompt's read-in
+state is saved per prompt text and model file, so every update that rewords it reads it once
+more, and a read can't be cut short: started at the app's open, the first question waited behind
+it.
+
+- **The prompt of the version before sorts meanwhile.** Its text is still kept on the phone and
+  its state still saved, so it loads in a second or two (natively at the app's start, then by the
+  JS). Requests are sorted with it until this version's has been read in; every pick is checked
+  as always, and a word this version does not know is answered, not acted on.
+- **This version's prompt is read when nobody waits**: by a job after the update that runs with
+  the phone idle and the battery not low (it loads the model, reads every prompt, unloads), or in
+  the open app once no question has been asked for two minutes. Only then is it kept for the
+  next start.
+- **What still waits says how long**: "Getting ready, about 40 s…", from the prompt's size, this
+  phone's own reading speed and the time the read has run. A fresh install has no older prompt:
+  its prompts are read after the model's first load during setup, as before.
+- **A card's yes or no** is read by the card's pass before the reply pass, which it has no use
+  for (the reply pass ran first, 1.3 s in front of the card's 2.9 s).
+
+From the phone's rows for the round before (build 59f7444, 22 Dec):
+
+- **The saved states had no room.** The phone kept 16 side prompts' files, and the fixed prompts
+  alone are 16 (about 360 MB), so each tool's argument prompt saved after them pushed one out:
+  the crisis check's was read again for 6.9 s in front of a first word, an argument prompt for
+  10 s, while the note kept here still said "read". Now 40 files and 768 MB at most, least
+  recently used out; whether a check's prompt is saved is asked of the phone, so one pushed out
+  is read again in the background and a pass asked before that says it is getting ready.
+- **The room follows the free space** (23 Dec): the side prompts' states together take a quarter
+  of the free space plus what they already take, and never over 768 MB (`KvPersist.budget`): 1 GB
+  free with the 360 MB of fixed prompts leaves 340 MB, a full phone next to nothing. What goes
+  first is any state not named by this version (a tool's argument prompt, an older version's
+  prompt), least recently used first; of the named ones the last named, so the sorter's, the
+  risk check's and what every answer asks stay longest. A prompt whose state went is read again
+  when next asked (the line "Getting ready…"), never answered without. The folder is
+  `no_backup/kv-state` (not in the system's backup, nor the app's own). The older version's
+  sorter state (about 140 MB) is deleted once this version's has been read. The storage screen's
+  "models" figure now counts the folder.
+- **Which older sorter prompt may stand in** (23 Dec): only one with the same words to choose
+  from, in the same order, and the same `support` and `unsafe` lines to the letter
+  (`sorterCanStandIn`); a version that adds, drops or renames a tool reads its own prompt in
+  front of the first ask instead (about 50 s, with the line and its seconds). Only the sorter's
+  prompt ever stands in: the crisis check, the dose check and the look (which declines a private
+  person's address) are asked with this version's prompt, read first if unread.
+- **A timer asked at once after a start sat on a bare "Thinking…" for about 50 s**: the line was
+  only said once the request was sorted, and a pass before that waited behind the same read. It
+  is now said at the start of the request.
+- **The crisis check's prompt is read in right behind the sorter's**, before the look's, the reply pass's and the chat's start: a message from a person at risk asks the sorter and then that check (29 of 42 made-up risk messages in nine languages; the other 13 the look between them, fix/care-tone).
+- **Arguments** (a sum 12.4 s, an alarm 6 to 8 s): each tool's argument prompt is loaded from its
+  file (about 1.5 s), the request is read (about 100 tokens) and the arguments are written at
+  some 7 tokens a second. With room for the files none is read afresh after its first use; kept
+  in memory instead, a tool's prompt would push the sorter's or the chat's out of the six
+  places, and as part of the request it would be read every time (about 800 tokens, 10 s). The
+  writing is what is left.
+
+Looked at and left as they are:
+
+- **The reply pass in front of the sorter.** The sorter needs its answer (whether the last
+  exchange goes into the sorter's prompt), so it cannot run after; under the sorter's own prompt
+  its examples moved the sorter's picks (the note at the reply pass in `decide.ts`). No sign in
+  the message that code could read in every language says a message is no reply.
+- **The line for a received message on every practical answer** (229 characters, about 57
+  tokens). Two shorter wordings on twelve made-up messages in four languages: the one 30
+  characters shorter lost the warning on one of five scam-like messages; the one 53 characters
+  shorter kept all five but told a person with a parking ticket not to pay anyone. At most 13
+  tokens (about 0.2 s) for a warning less sure. It cannot move into the kept part: the chat's
+  kept prompt is every answer's, and at the head of the prompt the 2B model reads a note and
+  answers past it (`careNoteAt`).
+- **One short prompt shared by the letter checks.** Each check's instructions are its prompt;
+  shared, they would be read with every pass (170 to 560 tokens, 2 to 6 s) where a saved state
+  now loads in a second or two, and the same instructions in another place give other letters.
+  Keeping `told` or the card's prompt in memory (a copy in 150 ms where the file takes about
+  1.5 s) is the gain to look for, on a phone: the six places in memory are shared with the
+  chat's own start.
+
+The decide bench reads the same prompts and takes the same passes as on main (local, same
+replies: 262/297, 4,386 passes, with a card waiting 27/31 before and after).
+
+Workflow runs on the runner: main `ce088ad` (run 51133904254, decide) against the branch merged
+with it at `e3e2ef2` (run 51140375154). No prompt and no pass of the benches changes, and the
+decide run is the same case for case: 262/297 (held out 48/59), care words 52/56, warn look 5/9,
+round 9 25/31, with a card waiting 27/31, 4,432 passes on 1,713 cases (2.59 a case) on both.
+Fill 539/601, multi 45/53, expect 155/183 (held out 27/31), sheet 18/20.
+
+The final set, once, on the branch merged with main `544aaa9` (`7890f7d`, run 51252643693)
+against main at that commit (run 51258596757):
+
+| Bench                            | main `544aaa9`    | branch            |
+| -------------------------------- | ----------------- | ----------------- |
+| decide (held out)                | 260/297 (48/59)   | 260/297 (48/59)   |
+| care words / warn look / round 9 | 54/56, 5/9, 28/31 | 54/56, 5/9, 28/31 |
+| with a card waiting              | 27/31             | 27/31             |
+| passes on 1,713 cases            | 4,546 (2.65)      | 4,546 (2.65)      |
+| fill after the retry (first try) | 537/601 (539)     | 537/601 (530)     |
+| multi                            | 47/53             | 47/53             |
+| expect (held out)                | 152/183 (27/31)   | 152/183 (27/31)   |
+| sheet                            | 18/20             | 18/20             |
+
+The decide line is the same in every group and pass count. Fill's first try is 9 lower with the
+same count after the retry (new features 24/27 against 25/27, held-back features 19/23 against
+18/23); the branch changes no argument prompt, so this is taken as the runner's run-to-run
+spread, not shown to be. Main `58218ec` was merged after this run with no conflict and no rerun.
+
 ## Notifications only when asked about, 23 Dec 2026 (branch fix/notif-overreach)
 
 PR 661 sent more requests about notifications to their tool, and some that were not about them:
@@ -5118,7 +5223,8 @@ Three causes, none of them a skipped or disabled check:
   on 13 and 14 Dec: p50 0.7 to 1.3 s, p95 2.5 to 3.2 s), the replay clock's 1 s unchanged, and 300 s for index
   lag p95 (the index sustains 0.2 to 0.4 frames a second there, so a question that holds the CPU grows
   the lag to minutes; on the phone it must stay under 5 s). The table is a reading aid, as before:
-  the flows fail on the rig checks, an unanswered group and `VIDEO_FLOOR`.
+  the flows fail on the rig checks, a group with under half its answers read, and a group under its
+  floor (`FLOORS` in `scripts/video-fixtures/emu-score.py`).
 
 ## Receipts, mail and notification triggers, 14 Dec (branch claude/new-features-1214)
 
@@ -6134,9 +6240,26 @@ Follow-up, not fixed here: in the two store builds only 4 (1.1) and 5 (1.1.1) of
 yes reached the waiting draft; the sorter took the rest for something else, so the person has to tap
 (held-back set, local, 23 Dec). Not measured on this branch yet.
 
-Also not fixed: a typed refusal of a waiting calendar event can miss the draft. On the iPhone Simulator
+A typed refusal of a waiting calendar event could miss the draft. On the iPhone Simulator
 (1.1 with the hotfix, 23 Dec) one of three was answered with the to-dos and one with an echo. Nothing was
-added and the event stayed waiting. `lines` now asks nine such refusals, reported with no floor.
+added and the event stayed waiting. `lines` now asks nine such refusals, reported with no floor. (Fixed
+since: the next section.)
+
+### A refusal goes to the draft that waits
+
+Not sent is not enough. On the emulator (main at 5176dc7a, 23 Dec) a French refusal opened a second draft
+with the refusal as its text, and an Italian one was said back as the answer: each was sorted as a
+request of its own. With a draft waiting, the message is now read for a refusal before anything is
+sorted (the same letter as above, one short pass), and a yes to that goes to the draft's own tool, which
+cancels it or leaves it. Where the draft's second reading disagrees, the sorter's pick stands, but never
+a tool that writes a new draft, nor one that only gives words back when the state check says the draft. A
+refusal filled as new words for the draft is not written into it.
+
+`sendnow` bench, local, one run, the set seen while building (26 refusals, three drafts each): 78 of 78
+kept to the draft (not measured on main), 32 of 32
+other requests left alone, ten of them a no or a stop about something else, and none of 22 changes and
+yeses taken for a refusal. `SENDNOW_SET=held` holds wordings written before the check was built
+(refusal-held.ts).
 
 ### The set seen while building
 
@@ -6332,8 +6455,8 @@ and brought none in.
   person's own day, common knowledge, on the phone, or none of these? Only the first looks. It costs one
   short pass (one letter, its prompt on disk), and none when no picture is kept.
 - **The way out.** An answer given without looking is read in the background. If it says the app cannot
-  see or has no access while pictures are kept, a line under it says that there are pictures and how to
-  ask for them.
+  see or has no access while pictures are kept, the app's own words take its place: there are pictures,
+  and how to ask for them. The first wording is on the screen until the check is done.
 
 `seen` bench, local, one run each, the set seen while building:
 
@@ -6345,3 +6468,38 @@ and brought none in.
 
 The one miss is a German question the sorter takes for a note. Held-back wordings: seen-held.ts
 (`SEEN_SET=held`), written before the fix.
+
+## Floors for the scored emulator groups, 23 Dec (branch fix/emu-floors)
+
+A scored group (`chat_*`, `video_*`) passed whenever one screen was read, whatever was on it: `video_count`
+passed nine main runs with 0 of 9 right and `video_keys` eleven with 0 of 4. Now a group fails when under half
+of its answers were read or when fewer are right than its floor. A floor is the usual score (the middle of the
+15 main runs of 21 to 23 Dec) less one, and never 0. Button names, picture labels and clock times alone are no
+answer, and "I cannot determine when" no longer passes K2, K4, R1 or R10 for a word or a time label beside it.
+
+Those 15 runs scored again from the answers in their logs. An answer cut short in the log may score differently
+on the full text.
+
+| Group             | Right, 15 runs | Floor | Runs that would now fail                                                                              |
+| ----------------- | -------------- | ----- | ----------------------------------------------------------------------------------------------------- |
+| chat_phone        | 14 to 17 of 20 | 13    | none                                                                                                  |
+| chat_control      | 10 of 10       | 9     | none                                                                                                  |
+| chat_trust        | 13 to 15 of 21 | 14    | 1 (3630c9cc8: 13)                                                                                     |
+| chat_start        | 3 to 4 of 5    | 3     | none                                                                                                  |
+| chat_calendar     | 2 of 2         | 1     | none                                                                                                  |
+| chat_calendar_odd | 1 of 1         | 1     | none                                                                                                  |
+| chat_files        | 11 to 14 of 16 | 11    | none                                                                                                  |
+| video_live        | 2 to 6 of 6    | 3     | 1 (b51e41e60: 2)                                                                                      |
+| video_walk        | 0 to 3 of 8    | 1     | 2 (b51e41e60: 0; 9c1f0577f: 3 of 8 read)                                                              |
+| video_desk        | 1 to 2 of 7    | 1     | none                                                                                                  |
+| video_keys        | 0 to 1 of 4    | 1     | 14 (all but 9ff501823)                                                                                |
+| video_count       | 0 to 2 of 9    | 1     | 9 (d38986fa5, 7fe901a02, 66cbd0cba, 90ee14d90, 21617d0e1, 9c1f0577f, 3630c9cc8, b51e41e60, 75bb62a1c) |
+| video_signs       | 1 to 4 of 7    | 2     | 1 (66cbd0cba: 1)                                                                                      |
+| video_files       | 4 to 6 of 7    | 4     | none                                                                                                  |
+| video_more        | 3 to 5 of 7    | 3     | none                                                                                                  |
+
+`video_keys` and `video_count` are red on main until two faults in the app are fixed; that is meant, and a red
+main holds a release. (1) Questions about what the camera saw are answered from general knowledge, and the
+person is told that the app has no pictures or no access, while it holds them. (2) After an answer with two or
+more pictures, the chat shows nothing below the pictures, and its arrow to the latest message does not help.
+Do not lower a floor to make a group green.

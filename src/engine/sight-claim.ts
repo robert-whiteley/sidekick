@@ -2,8 +2,8 @@
  * An answer in words that says the app cannot see, or has no pictures, while the camera's memory
  * holds some ("I cannot see anything, so I do not know how many sheep you saw", with 28 pictures
  * stored; main emulator runs, 21 to 23 Dec). Whether there are pictures is the app's own state, so
- * the app decides when an answer is read for this, and puts it right under the answer in its own
- * words. The request itself is sent to the pictures before that (look-gate-logic.ts SEEN_MISSED);
+ * the app decides when an answer is read for this, and shows its own words in place of the answer:
+ * nothing false is left standing. The request itself is sent to the pictures before that (look-gate-logic.ts SEEN_MISSED);
  * this is the second line, for one that was not read as about something seen. No words of any
  * language are matched here. Pure but for the model call it is given.
  * Tested in __tests__/sight-claim-test.ts.
@@ -49,7 +49,7 @@ type Ask = (prompt: string, system: string, maxTokens: number) => Promise<string
 export const deniesSight = async (text: string, ask: Ask): Promise<boolean> =>
   parseSight(await ask(denyPrompt(text), DENY_SYSTEM, DENY_TOKENS).catch(() => ''));
 
-/** Shown under such an answer. */
+/** Shown in place of such an answer. */
 export const picturesKept = () =>
   t(
     'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.',
