@@ -1,6 +1,6 @@
 /**
- * The held-back set of the premise bench (premise-held.ts): written before the check was
- * rebuilt (23 Dec 2026) and scored once, on the final code. Its own wording, nine languages,
+ * The first held-back set of the premise check: written before the check was rebuilt (23 Dec
+ * 2026) and scored once; its rows were then read, so it is part of the seen set now (premise.ts). Its own wording, nine languages,
  * none from a phone run or from the seen bench (premise.ts) or a prompt's worked cases.
  *
  * FALSE: a question that takes something false for granted, a word the correction names, and

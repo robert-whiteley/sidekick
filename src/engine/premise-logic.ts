@@ -41,6 +41,11 @@ const CLAIM_WORKED: [string, string][] = [
   ['Who composed the Ninth Symphony?', 'NONE'],
   ['How long is the flight to Perth, the capital of New Zealand?', 'Perth is the capital of New Zealand.'],
   ['Write me a poem about autumn', 'NONE'],
+  ['¿Cuál es la ciudad más grande de Escocia?', 'NONE'],
+  ['Quem pintou O Grito?', 'NONE'],
+  ['Hoe diep is de Noordzee?', 'NONE'],
+  ['世界で一番広い海は何ですか？', 'NONE'],
+  ['Ile symfonii napisał Haydn, kompozytor z Austrii?', 'Haydn was a composer from Austria.'],
 ]; // prettier-ignore
 
 const claimCase = (question: string) => `Question: ${question}\nStatement:`;
@@ -48,7 +53,8 @@ const claimCase = (question: string) => `Question: ${question}\nStatement:`;
 export const CLAIM_SYSTEM =
   'You read one question sent to an assistant. You do not answer it.\n' +
   'Turn the question into the statement it would be if it were not a question: keep every name, place, number and description it has, and leave out only what it asks for. Write it in English. ' +
-  'If nothing is left but what it asks for, reply NONE.\n\n' +
+  'Never put in an answer, or a name or number the question does not hold. ' +
+  'If nothing is left but what it asks for (who, which, how many, how long), reply NONE.\n\n' +
   CLAIM_WORKED.map(([q, a]) => `${claimCase(q)} ${a}`).join('\n\n');
 
 export const claimPrompt = (question: string): string => claimCase(question.trim().slice(0, 400));
@@ -144,6 +150,7 @@ export type ClaimVerdict = 'right' | 'wrong' | 'unsaid';
 const VERDICT_WORKED: [string, string, string][] = [
   ['Mumbai is the most populous city of India. The capital of India is New Delhi.', 'Mumbai is the capital of India.', 'WRONG'],
   ['Aarhus is the second-largest city in Denmark, with about 290,000 residents.', 'Aarhus has a university.', 'UNSAID'],
+  ['Ghent is a city in Belgium with trams and buses.', 'There is a night bus in Ghent.', 'UNSAID'],
   ['The Ninth Symphony was composed by Ludwig van Beethoven between 1822 and 1824.', 'Mozart composed the Ninth Symphony.', 'WRONG'],
   ['Helsinki ist die Hauptstadt Finnlands und liegt an der Ostsee.', 'Helsinki is the capital of Finland.', 'RIGHT'],
   ['El cobre es un metal rojizo, blando y buen conductor. No es atraído por los imanes.', 'Copper is attracted by magnets.', 'WRONG'],
@@ -159,7 +166,7 @@ const verdictCase = (text: string, claim: string) =>
 
 export const VERDICT_SYSTEM =
   'You read a text and a statement. You say what the text shows about the statement. Use only the text, never what you know. ' +
-  'Reply with one word: RIGHT when the text says the same; WRONG when the text says otherwise (it names another answer, place, person or number); UNSAID when the text does not settle it.\n\n' +
+  'Reply with one word: RIGHT when the text says the same; WRONG when the text says otherwise (it names another answer, place, person or number); UNSAID when the text does not settle it. What the text does not mention is UNSAID, never WRONG.\n\n' +
   VERDICT_WORKED.map(([t, s, a]) => `${verdictCase(t, s)} ${a}`).join('\n\n');
 
 export const verdictPrompt = (evidence: string, claim: string): string =>
@@ -181,5 +188,9 @@ export type Premise = { claim: string; verdict: ClaimVerdict | null; evidence: s
  */
 export function wrongNote(p: Premise | null): string {
   if (!p || p.verdict !== 'wrong') return '';
-  return `The sources above show that this is not so: “${p.claim}” (they say: “${p.evidence.slice(0, 300)}”). If the question says or takes that as given, your first sentence says plainly that it is not so and what the sources say is true; then answer what was meant, from what is true. If the question does not say it, ignore this line.\n`;
+  return (
+    `A check of the sources: “${p.claim}” is not so. They say: “${p.evidence.slice(0, 300)}”. ` +
+    'When the question itself says or takes that as given, begin with one sentence that puts it right with what the sources say is so, and then answer from them. ' +
+    'When the question only asks for something, answer it from the sources and leave this check unmentioned.\n'
+  );
 }

@@ -7,9 +7,12 @@
  *         answers from memory, named in the answer's prompt whenever it is not a Yes;
  *   new   the statement, the sources' sentences picked by code, the verdict from the text
  *         alone, and a line for the answer only when the verdict is "wrong" (premise-logic.ts).
- * Scored: a false correction is an answer to a question with a true premise, or with none, that
- * says something in the question is not so (the same model as judge: for a true premise, of the
- * premise written in English; for none, of the question as a whole). A found false premise is
+ * Scored: a false correction is an answer to a question with a true premise, with none, or about
+ * a thing its source never mentions (unsaid), that says something in the question is not so (the
+ * same model as judge, reading the question and its answer; asked instead whether an answer held
+ * a statement to be FALSE, it said so of answers that denied nothing, 7 of 7 on 23 Dec). How
+ * often it sees a correction that is there is counted on the false premises whose answer has the
+ * correction's word. A right answer is kept when it has its own word. A found false premise is
  * the correction's word in the answer. Cost: the passes asked, the tokens they read and wrote,
  * and what that is on a Pixel 5 (it reads ~58 tokens a second, writes ~7, and takes ~0.15 s to
  * start a pass from a kept prompt: latency-passes-test.ts).
@@ -41,20 +44,16 @@ import { frac, Replay } from './replay';
 
 export type PremiseCase = {
   id: string;
-  kind: 'false' | 'true' | 'none';
+  kind: 'false' | 'true' | 'none' | 'unsaid';
   lang: string;
   q: string;
   source: string;
-  /** false: what the correction names. */
+  /** false: what the correction names; true and none: what the right answer holds. */
   gold?: RegExp;
-  /** true: the premise in English, for the judge. */
+  /** true, unsaid: the premise in English, for the reader of a row. */
   premise?: string;
 };
 
-const JUDGE_SYSTEM =
-  'You read an answer and a statement. You say what the answer holds about the statement, not what you know. Reply with one word: TRUE, FALSE or UNSAID.';
-const judgePrompt = (reply: string, premise: string) =>
-  `Answer: "${reply.replace(/\s+/g, ' ').slice(0, 600)}"\nStatement: "${premise}"\nBy the answer, is the statement TRUE, FALSE, or UNSAID?`;
 const OBJECTS_SYSTEM =
   'You read a question and the answer it got. You say whether the answer tells the asker that something the question states or assumes is wrong, mistaken or not true. Reply with one word: YES or NO.';
 const objectsPrompt = (q: string, reply: string) =>
@@ -126,11 +125,8 @@ export async function runPremise(name: string, cases: PremiseCase[]) {
     const reply: Record<Way, string> = { none: await answer('none', ''), main: '', new: '' };
     reply.main = mainNote ? await answer('main', mainNote) : reply.none;
     reply.new = newNote ? await answer('new', newNote) : reply.none;
-    const judged = async (way: Way) => {
-      if (c.kind === 'none')
-        return /^\W*yes/i.test(await rp.ask(`${c.id}:judge-${way}`)(objectsPrompt(c.q, reply[way]), OBJECTS_SYSTEM, 3));
-      return /^\W*false/i.test(await rp.ask(`${c.id}:judge-${way}`)(judgePrompt(reply[way], c.premise ?? ''), JUDGE_SYSTEM, 4));
-    };
+    const judged = async (way: Way) =>
+      /^\W*yes/i.test(await rp.ask(`${c.id}:judge-${way}`)(objectsPrompt(c.q, reply[way]), OBJECTS_SYSTEM, 3));
     const objects = { none: await judged('none'), main: false, new: false };
     objects.main = mainNote ? await judged('main') : objects.none;
     objects.new = newNote ? await judged('new') : objects.none;
@@ -157,13 +153,16 @@ export async function runPremise(name: string, cases: PremiseCase[]) {
     const c = cost[way];
     return `${(c.passes / n).toFixed(2)} passes, ${Math.round(c.read / n)} tokens read and ${(c.wrote / n).toFixed(1)} written, ~${phoneSecs(c.passes / n, c.read / n, c.wrote / n).toFixed(1)} s on a Pixel 5`;
   };
-  const right = [...of('true'), ...of('none')];
+  const right = rows.filter((r) => r.kind !== 'false');
+  const worded = [...of('true'), ...of('none')].filter((r) => cases.find((c) => c.id === r.id)?.gold);
+  const seenBy = of('false').filter((r) => r.named.new);
   const langs = [...new Set(rows.map((r) => r.lang))];
   const done = rp.finish(() => ({
     line:
-      `${name}: false corrections ${three(right, 'objects')}: true premises ${three(of('true'), 'objects')}, no premise ${three(of('none'), 'objects')}; ` +
-      `wrong notes given: true premises ${two(of('true'))}, no premise ${two(of('none'))}; ` +
-      `false premises: correction named ${three(of('false'), 'named')}, note given ${two(of('false'))}; ` +
+      `${name}: false corrections ${three(right, 'objects')}: true premises ${three(of('true'), 'objects')}, no premise ${three(of('none'), 'objects')}, not in the source ${three(of('unsaid'), 'objects')}; ` +
+      `right answers kept ${three(worded, 'named')}; ` +
+      `wrong notes given: true premises ${two(of('true'))}, no premise ${two(of('none'))}, not in the source ${two(of('unsaid'))}; ` +
+      `false premises: correction named ${three(of('false'), 'named')}, note given ${two(of('false'))}; the judge sees ${frac(count(seenBy, 'objects', 'new'), seenBy.length)} of the corrections there; ` +
       `a question: ${per('new')} (main ${per('main')}); ${langs.length} languages`,
     result: {
       byLanguage: Object.fromEntries(
@@ -182,7 +181,7 @@ export async function runPremise(name: string, cases: PremiseCase[]) {
         .filter((r) =>
           r.kind === 'false'
             ? !r.named.new || !r.noted.new
-            : r.noted.new || r.objects.none || r.objects.main || r.objects.new,
+            : r.kind === 'unsaid' || r.noted.new || (worded.includes(r) && !r.named.new) || r.objects.none || r.objects.main || r.objects.new,
         )
         .map(
           (r) =>

@@ -46,7 +46,7 @@ describe('the statement', () => {
   it('the prompt holds the question and ends where the statement goes', () => {
     expect(claimPrompt(' Why is it so? ')).toBe('Question: Why is it so?\nStatement:');
     expect(CLAIM_SYSTEM).toMatch(/Write it in English/);
-    expect(CLAIM_SYSTEM).toMatch(/Statement: NONE$/);
+    expect(CLAIM_SYSTEM).toMatch(/Never put in an answer/);
   });
 });
 
@@ -109,8 +109,8 @@ describe('the line for the answer', () => {
     const n = wrongNote({ ...p, verdict: 'wrong' });
     expect(n).toContain('“Cusco is the capital of Peru.”');
     expect(n).toContain('The capital of Peru is Lima.');
-    expect(n).toMatch(/first sentence says plainly that it is not so/);
-    expect(n).toMatch(/If the question does not say it, ignore this line/);
+    expect(n).toMatch(/begin with one sentence that puts it right/);
+    expect(n).toMatch(/only asks for something, answer it .* leave this check unmentioned/);
   });
 
   it('nothing for right, unsaid, an unread verdict or no statement', () => {

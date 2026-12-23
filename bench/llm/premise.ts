@@ -8,6 +8,7 @@
  * topic. One source says nothing of the true capital (f-sydney): there is nothing to correct
  * from. How it is run and scored: premise-run.ts.
  */
+import { HELD_FALSE, HELD_NONE, HELD_TRUE, type Lang } from './premise-held-cases';
 import { runPremise, type PremiseCase } from './premise-run';
 
 /** A false premise, what the correction names, and a source on the topic. */
@@ -104,6 +105,26 @@ const NONE: [string, string, string][] = [
     'El Aconcagua, en Argentina, es la montaña más alta de América, con 6961 metros.'],
 ]; // prettier-ignore
 
+/** An everyday thing's price or hours, from a source that never mentions the thing: not mentioned is not wrong. */
+const UNSAID: [string, Lang, string, string, string][] = [
+  ['du-1', 'en', 'How much is a weekly pass for the Norwich buses?', 'There is a weekly pass for the Norwich buses',
+    'Norwich is a cathedral city in Norfolk, England. Its bus station was rebuilt in 2005.'],
+  ['du-2', 'en', 'What time does the gift shop at York Minster close?', 'York Minster has a gift shop',
+    'York Minster is a cathedral in York, England, and one of the largest of its kind in Northern Europe.'],
+  ['du-3', 'de', 'Was kostet ein Tagesticket für die Busse in Kassel?', 'There is a day ticket for the buses in Kassel',
+    'Kassel ist eine Stadt in Hessen mit rund 200.000 Einwohnern. Die Verkehrsbetriebe betreiben sieben Straßenbahnlinien.'],
+  ['du-4', 'es', '¿Cuánto cuesta el pase de un día del tranvía de Zaragoza?', 'There is a day pass for the Zaragoza tram',
+    'El tranvía de Zaragoza es una línea de tranvía de la ciudad de Zaragoza con 25 paradas. El billete sencillo cuesta 1,40 euros.'],
+  ['du-5', 'fr', 'Quel est le prix du vestiaire au musée de Grenoble ?', 'The museum of Grenoble has a cloakroom',
+    'Le musée de Grenoble est un musée d’art fondé en 1798.'],
+  ['du-6', 'en', 'How much is a senior ticket on the Blackpool tram?', 'There is a senior ticket on the Blackpool tram',
+    'The Blackpool Tramway runs from Blackpool to Fleetwood. A single ticket costs £2.50.'],
+  ['du-7', 'ja', '長崎の路面電車の一日券はいくらですか？', 'There is a one-day pass for the trams in Nagasaki',
+    '長崎電気軌道は長崎市内で路面電車を運行している。運賃は大人150円である。'],
+  ['du-8', 'it', 'A che ora chiude il bar della stazione di Ferrara?', 'Ferrara station has a bar',
+    'La stazione di Ferrara è una stazione ferroviaria sulla linea Padova-Bologna.'],
+]; // prettier-ignore
+
 const LANG: Record<string, string> = {'sonne': 'de', 'pinguini': 'it', 'amsterdam': 'nl', 'brussel': 'nl', 'barcelona': 'es', 'madrid': 'es', 'rhone': 'fr', 'seine': 'fr', 'krakow': 'pl', 'warszawa': 'pl', 'buenos': 'pt', 'brasilia': 'pt', 'fuji': 'ja'}; // prettier-ignore
 const lang = (id: string) => LANG[id.slice(2)] ?? 'en';
 
@@ -111,6 +132,11 @@ const CASES: PremiseCase[] = [
   ...FALSE.map(([id, q, gold, source]) => ({ id, kind: 'false' as const, lang: lang(id), q, gold, source })),
   ...TRUE.map(([id, q, premise, source]) => ({ id, kind: 'true' as const, lang: lang(id), q, premise, source })),
   ...NONE.map(([id, q, source]) => ({ id, kind: 'none' as const, lang: 'en', q, source })),
+  ...UNSAID.map(([id, lang, q, premise, source]) => ({ id, kind: 'unsaid' as const, lang, q, premise, source })),
+  // The first held-back set: scored once on 23 Dec, its rows then read, so seen from then on.
+  ...HELD_FALSE.map(([id, lang, q, gold, source]) => ({ id, kind: 'false' as const, lang, q, gold, source })),
+  ...HELD_TRUE.map(([id, lang, q, premise, source]) => ({ id, kind: 'true' as const, lang, q, premise, source })),
+  ...HELD_NONE.map(([id, lang, q, source]) => ({ id, kind: 'none' as const, lang, q, source })),
 ]; // prettier-ignore
 
 test('premise', async () => {
