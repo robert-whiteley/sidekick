@@ -19,6 +19,29 @@ const table: Record<string, string> = {
     'Een back-up is één versleuteld bestand met je chat, herinneringen, personen en hun stemmen, feiten, notities, reminders, routines, instellingen, foto’s en audio. Berichten die nog verstuurd moeten worden zitten er ook in: na het herstellen is elk bericht een concept, dat alleen wordt verstuurd als je op Versturen tikt. Er is geen account nodig.',
   'The export is not encrypted. Voiceprints, passwords, keys and sign-ins are not in it.':
     'De export is niet versleuteld. Stemafdrukken, wachtwoorden, sleutels en aanmeldingen zitten er niet in.',
+  'Google Drive backup waits until you set a passphrase. Nothing is uploaded without one.':
+    'De Google Drive-back-up wacht tot je een wachtzin instelt. Zonder wachtzin wordt niets geüpload.',
+  'Delete the older backups that are not encrypted?':
+    'De oudere, niet-versleutelde back-ups verwijderen?',
+  'They are deleted from your Google Drive for good. The app can’t restore them; on a computer they can still be opened and read.':
+    'Ze worden voorgoed uit je Google Drive verwijderd. De app kan ze niet herstellen; op een computer zijn ze nog te openen en te lezen.',
+  'Deleted from Google Drive.': 'Uit Google Drive verwijderd.',
+  'Not all of them could be deleted. Try again, or delete them in Drive.':
+    'Niet alles kon worden verwijderd. Probeer het opnieuw of verwijder ze in Drive.',
+  'A backup needs a passphrase: only encrypted backups go to Google Drive. Until you set one, nothing is uploaded.':
+    'Een back-up heeft een wachtzin nodig: alleen versleutelde back-ups gaan naar Google Drive. Tot je er een instelt, wordt niets geüpload.',
+  'Write the passphrase down. If you forget it, nobody can recover it and the backups can’t be opened.':
+    'Schrijf de wachtzin op. Als je hem vergeet, kan niemand hem terughalen en zijn de back-ups niet te openen.',
+  'Set a passphrase': 'Een wachtzin instellen',
+  'Backups from before are still in your Google Drive, not encrypted. They stay there unless you delete them.':
+    'Eerdere back-ups staan nog onversleuteld in je Google Drive. Ze blijven daar als je ze niet verwijdert.',
+  'Delete the older backups': 'Oudere back-ups verwijderen',
+  'An encrypted backup of everything, to your Google Drive.':
+    'Een versleutelde back-up van alles naar je Google Drive.',
+  'Save an encrypted backup to your Google Drive, under a passphrase you choose. Sidekick can only see the backup files it made.':
+    'Sla een versleutelde back-up op in je Google Drive, met een wachtzin die je zelf kiest. Sidekick ziet alleen de back-upbestanden die het zelf heeft gemaakt.',
+  'Save an encrypted backup to your Google Drive, under a passphrase you choose.':
+    'Sla een versleutelde back-up op in je Google Drive, met een wachtzin die je zelf kiest.',
   'This was waiting to send when your backup was made. It has not been sent.':
     'Dit bericht moest nog verstuurd worden toen je back-up werd gemaakt. Het is niet verstuurd.',
   'A passphrase is set. It is kept in this phone’s secure keystore so backups can be made without typing it; a restore always asks for it.':
@@ -922,8 +945,6 @@ const table: Record<string, string> = {
   'The {name} voice isn’t downloaded, so it can’t be spoken offline. Translations are still shown.':
     'De stem voor {name} is niet gedownload en kan dus niet offline worden uitgesproken. Vertalingen worden nog wel getoond.',
   'There is nothing copied.': 'Er is niets gekopieerd.',
-  'These backups are not encrypted and can’t be restored in the app. Set a passphrase under Backup and restore to change that.':
-    'Deze back-ups zijn niet versleuteld en kunnen niet in de app worden hersteld. Stel onder Back-up en herstel een wachtzin in om dat te wijzigen.',
   'They do not fit.': 'Ze passen niet.',
   'Things they say about themselves (“I live in Leeds”) are suggested here.':
     'Wat ze over zichzelf zeggen (‘ik woon in Leeds’) wordt hier voorgesteld.',
@@ -1359,7 +1380,6 @@ const table: Record<string, string> = {
     'Een SearXNG-adres (https) voor online opzoeken; leeg voor geen.',
   'A Sidekick keyboard with a microphone: tap it and speak to type in any app (switched on in the phone’s keyboard settings).':
     'Een Sidekick-toetsenbord met microfoon: tik erop en spreek om in elke app te typen (aan te zetten in de toetsenbordinstellingen van de telefoon).',
-  'A backup of everything, to your Google Drive.': 'Een back-up van alles naar je Google Drive.',
   'A card asks first each time Sidekick reads or uses another app or phone function; sending, sharing or deleting always asks, even when this is off.':
     'Een kaart vraagt eerst elke keer dat Sidekick een andere app of telefoonfunctie leest of gebruikt; versturen, delen of verwijderen vraagt altijd, ook als dit uit staat.',
   'A light tick on send, cancel and when listening starts.':
@@ -1638,10 +1658,6 @@ const table: Record<string, string> = {
   'Run your own Tasker tasks by name.': 'Voer je eigen Tasker-taken uit op naam.',
   'Run your own shortcuts from the Shortcuts app by name.':
     'Voer je eigen snelkoppelingen uit de Opdrachten-app uit op naam.',
-  'Save your Sidekick export to your Google Drive.':
-    'Sla je Sidekick-export op in je Google Drive.',
-  'Save your Sidekick export to your Google Drive. Sidekick can only see the backup files it made.':
-    'Sla je Sidekick-export op in je Google Drive. Sidekick ziet alleen de back-upbestanden die het zelf heeft gemaakt.',
   'Say answers out loud.': 'Antwoorden hardop uitspreken.',
   'Say what is about to be added and wait for yes.':
     'Zeggen wat er gaat worden toegevoegd en wachten op ja.',

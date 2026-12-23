@@ -30,7 +30,7 @@ If the reviewer disagrees about Google features or weather, the fallback is to d
 
 - Personal info → Email address (the Google account used to sign in)
 - Messages → Emails (the approved email body, sent through Gmail)
-- Files and docs (the backup export, uploaded to the user's Drive)
+- Files and docs (the encrypted backup, uploaded to the user's Drive)
 - App activity → Other user-generated content (to-dos synced with Google Tasks)
 - Location → Approximate location (rounded, sent to MET Norway for a weather question)
 

@@ -2,11 +2,11 @@
 
 Google sign-in is optional and asks for one scope per feature, the first time that feature is turned on (incremental authorization; ADR 0008). Scopes (`src/integrations/google.ts`):
 
-| Scope                                        | Google's class              | Feature                                                               |
-| -------------------------------------------- | --------------------------- | --------------------------------------------------------------------- |
-| `https://www.googleapis.com/auth/gmail.send` | Sensitive                   | Send an email the user has approved                                   |
-| `https://www.googleapis.com/auth/tasks`      | Sensitive                   | Two-way sync of Sidekick to-dos with Google Tasks                     |
-| `https://www.googleapis.com/auth/drive.file` | Non-sensitive (recommended) | Back up the export file to Drive; Sidekick sees only files it created |
+| Scope                                        | Google's class              | Feature                                                                     |
+| -------------------------------------------- | --------------------------- | --------------------------------------------------------------------------- |
+| `https://www.googleapis.com/auth/gmail.send` | Sensitive                   | Send an email the user has approved                                         |
+| `https://www.googleapis.com/auth/tasks`      | Sensitive                   | Two-way sync of Sidekick to-dos with Google Tasks                           |
+| `https://www.googleapis.com/auth/drive.file` | Non-sensitive (recommended) | Save an encrypted backup file to Drive; Sidekick sees only files it created |
 
 No **restricted** scopes (`gmail.readonly`, `gmail.modify`, full `drive`), so there is **no paid security assessment** (CASA). Sensitive-scope verification is free. Until it is approved, the consent screen shows "Google hasn't verified this app", and only test users (up to 100) can sign in. Keep the Google features off in the store build's listing claims until then, or accept the warning for test users.
 
@@ -50,7 +50,7 @@ does not recognise this build.
 
 **tasks** — "Users can keep the to-dos Sidekick suggests (and they approve) in Google Tasks, and see tasks added elsewhere. Sidekick reads and writes the user's task lists for this two-way sync only when the user turns on the Google Tasks switch. Data goes directly between the phone and the Tasks API and is never sent to us."
 
-**drive.file** — "Users can back up their Sidekick export file to their own Google Drive. drive.file lets the app see only the backup files it created, not the rest of the user's Drive."
+**drive.file** — "Users can save an encrypted Sidekick backup file to their own Google Drive. drive.file lets the app see only the backup files it created, not the rest of the user's Drive."
 
 Limited Use statement (in the privacy policy already): "Sidekick's use of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements."
 

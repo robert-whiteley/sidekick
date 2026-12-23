@@ -1741,22 +1741,19 @@ export async function applyRetention(now = Date.now()) {
 
 /**
  * Everything as JSON + original photos in one zip; returns the file path. What is in it, and what
- * is not and why: kept-data.ts. [forDrive]: the smaller plain zip for Google Drive.
+ * is not and why: kept-data.ts.
  */
-export async function exportEverything(opts: { forDrive?: boolean } = {}): Promise<string> {
+export async function exportEverything(): Promise<string> {
   const db = await getDb();
   const filesDir = SidekickNative.getDeviceInfo().filesDir;
-  const { data, photos } = await collectExport(
-    {
-      rows: async (sql) => (await db.execute(sql)).rows as Record<string, unknown>[],
-      kv: (k) => SidekickNative.kvGet(k),
-      settings: getSettings(),
-      filesDir,
-      withScreen: getSettings().screenInBackup,
-      appsNotRead: opts.forDrive ? [] : appsNotRead(),
-    },
-    opts.forDrive,
-  );
+  const { data, photos } = await collectExport({
+    rows: async (sql) => (await db.execute(sql)).rows as Record<string, unknown>[],
+    kv: (k) => SidekickNative.kvGet(k),
+    settings: getSettings(),
+    filesDir,
+    withScreen: getSettings().screenInBackup,
+    appsNotRead: appsNotRead(),
+  });
   const dest = `${filesDir}/exports/sidekick-export-${Date.now()}.zip`;
   return SidekickNative.exportZip(JSON.stringify(data, null, 2), photos, dest);
 }

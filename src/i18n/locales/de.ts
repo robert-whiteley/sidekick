@@ -19,6 +19,29 @@ const table: Record<string, string> = {
     'Ein Backup ist eine verschlüsselte Datei mit deinem Chat, Erinnerungen, Personen und ihren Stimmen, Fakten, Notizen, Terminerinnerungen, Routinen, Einstellungen, Fotos und Audio. Nachrichten, die noch gesendet werden sollen, sind auch darin: Nach dem Wiederherstellen ist jede ein Entwurf und wird nur gesendet, wenn du auf Senden tippst. Es braucht kein Konto.',
   'The export is not encrypted. Voiceprints, passwords, keys and sign-ins are not in it.':
     'Der Export ist nicht verschlüsselt. Stimmabdrücke, Passwörter, Schlüssel und Anmeldungen sind nicht enthalten.',
+  'Google Drive backup waits until you set a passphrase. Nothing is uploaded without one.':
+    'Das Google-Drive-Backup wartet, bis du eine Passphrase festlegst. Ohne sie wird nichts hochgeladen.',
+  'Delete the older backups that are not encrypted?':
+    'Die älteren, nicht verschlüsselten Backups löschen?',
+  'They are deleted from your Google Drive for good. The app can’t restore them; on a computer they can still be opened and read.':
+    'Sie werden endgültig aus deinem Google Drive gelöscht. Die App kann sie nicht wiederherstellen; am Computer lassen sie sich noch öffnen und lesen.',
+  'Deleted from Google Drive.': 'Aus Google Drive gelöscht.',
+  'Not all of them could be deleted. Try again, or delete them in Drive.':
+    'Nicht alle konnten gelöscht werden. Versuche es noch einmal oder lösche sie in Drive.',
+  'A backup needs a passphrase: only encrypted backups go to Google Drive. Until you set one, nothing is uploaded.':
+    'Ein Backup braucht eine Passphrase: Nur verschlüsselte Backups gehen zu Google Drive. Bis du eine festlegst, wird nichts hochgeladen.',
+  'Write the passphrase down. If you forget it, nobody can recover it and the backups can’t be opened.':
+    'Schreib die Passphrase auf. Wenn du sie vergisst, kann niemand sie wiederherstellen und die Backups lassen sich nicht öffnen.',
+  'Set a passphrase': 'Passphrase festlegen',
+  'Backups from before are still in your Google Drive, not encrypted. They stay there unless you delete them.':
+    'Frühere Backups liegen noch unverschlüsselt in deinem Google Drive. Sie bleiben dort, wenn du sie nicht löschst.',
+  'Delete the older backups': 'Ältere Backups löschen',
+  'An encrypted backup of everything, to your Google Drive.':
+    'Ein verschlüsseltes Backup von allem auf dein Google Drive.',
+  'Save an encrypted backup to your Google Drive, under a passphrase you choose. Sidekick can only see the backup files it made.':
+    'Ein verschlüsseltes Backup in deinem Google Drive speichern, mit einer Passphrase, die du wählst. Sidekick sieht nur die Sicherungsdateien, die es selbst erstellt hat.',
+  'Save an encrypted backup to your Google Drive, under a passphrase you choose.':
+    'Ein verschlüsseltes Backup in deinem Google Drive speichern, mit einer Passphrase, die du wählst.',
   'This was waiting to send when your backup was made. It has not been sent.':
     'Diese Nachricht sollte noch gesendet werden, als dein Backup erstellt wurde. Sie wurde nicht gesendet.',
   'A passphrase is set. It is kept in this phone’s secure keystore so backups can be made without typing it; a restore always asks for it.':
@@ -918,8 +941,6 @@ const table: Record<string, string> = {
   'The {name} voice isn’t downloaded, so it can’t be spoken offline. Translations are still shown.':
     'Die Stimme für {name} ist nicht heruntergeladen und kann daher offline nicht gesprochen werden. Übersetzungen werden weiterhin angezeigt.',
   'There is nothing copied.': 'Es wurde nichts kopiert.',
-  'These backups are not encrypted and can’t be restored in the app. Set a passphrase under Backup and restore to change that.':
-    'Diese Backups sind nicht verschlüsselt und können in der App nicht wiederhergestellt werden. Lege unter „Backup und Wiederherstellung“ eine Passphrase fest, um das zu ändern.',
   'They do not fit.': 'Sie passen nicht.',
   'Things they say about themselves (“I live in Leeds”) are suggested here.':
     'Was die Person über sich sagt („Ich wohne in Leeds“), wird hier vorgeschlagen.',
@@ -1356,7 +1377,6 @@ const table: Record<string, string> = {
     'Eine SearXNG-Adresse (https) für Online-Suchen; leer für keine.',
   'A Sidekick keyboard with a microphone: tap it and speak to type in any app (switched on in the phone’s keyboard settings).':
     'Eine Sidekick-Tastatur mit Mikrofon: Tippe darauf und sprich, um in jeder App zu schreiben (in den Tastatureinstellungen des Handys aktivieren).',
-  'A backup of everything, to your Google Drive.': 'Ein Backup von allem auf dein Google Drive.',
   'A card asks first each time Sidekick reads or uses another app or phone function; sending, sharing or deleting always asks, even when this is off.':
     'Eine Karte fragt jedes Mal zuerst, wenn Sidekick eine andere App oder Telefonfunktion liest oder nutzt; Senden, Teilen oder Löschen fragt immer, auch wenn dies aus ist.',
   'A light tick on send, cancel and when listening starts.':
@@ -1641,10 +1661,6 @@ const table: Record<string, string> = {
   'Run your own Tasker tasks by name.': 'Deine eigenen Tasker-Aufgaben nach Namen ausführen.',
   'Run your own shortcuts from the Shortcuts app by name.':
     'Deine eigenen Kurzbefehle aus der Kurzbefehle-App nach Namen ausführen.',
-  'Save your Sidekick export to your Google Drive.':
-    'Deinen Sidekick-Export in deinem Google Drive speichern.',
-  'Save your Sidekick export to your Google Drive. Sidekick can only see the backup files it made.':
-    'Deinen Sidekick-Export in deinem Google Drive speichern. Sidekick sieht nur die Sicherungsdateien, die es selbst erstellt hat.',
   'Say answers out loud.': 'Antworten laut aussprechen.',
   'Say what is about to be added and wait for yes.':
     'Sagen, was hinzugefügt werden soll, und auf Ja warten.',

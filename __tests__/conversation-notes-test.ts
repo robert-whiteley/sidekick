@@ -15,7 +15,7 @@ import {
   splitConversations,
   withPeopleNow,
 } from '@/memory/conversation-note-logic';
-import { backupDue, backupName, nextSlot } from '../src/integrations/drive-backup';
+import { backupDue, nextSlot } from '../src/integrations/drive-backup';
 
 const MIN = 60_000;
 // Monday 23 November 2026, 10:00 local time.
@@ -171,7 +171,6 @@ describe('drive backup schedule', () => {
     expect(nextSlot(store)).toBe(0);
     m.set('driveBackup.nextSlot', '1');
     expect(nextSlot(store)).toBe(1);
-    expect(backupName(new Date(2026, 10, 5))).toBe('Sidekick backup 2026-11-05.zip');
   });
 });
 

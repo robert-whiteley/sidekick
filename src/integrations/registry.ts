@@ -292,7 +292,7 @@ export const INTEGRATIONS: Integration[] = [
     id: 'driveBackup',
     name: tx('Google Drive backup'),
     description: tx(
-      'Save your Sidekick export to your Google Drive. Sidekick can only see the backup files it made.',
+      'Save an encrypted backup to your Google Drive, under a passphrase you choose. Sidekick can only see the backup files it made.',
     ),
     switches: [{ id: 'backup', label: tx('Back up to Google Drive'), default: false }],
     androidOnly: true,
