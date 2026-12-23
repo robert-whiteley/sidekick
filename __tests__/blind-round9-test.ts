@@ -15,6 +15,7 @@ import {
   GOT_LINE,
   KEPT_SYSTEM,
   keptPrompt,
+  DOSE_SYSTEM,
   NEED_SYSTEM,
   needLine,
   needPrompt,
@@ -365,6 +366,27 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     expect(r.decision).toEqual({ kind: 'answer', care: 'advice' });
     expect(asked(NEED_SYSTEM)).toBe(0);
     expect(mockSystems.length).toBe(2);
+  });
+
+  it('a dose question gets its line after the sorter’s advice, never when the look read a risk', async () => {
+    const q = 'How much antihistamine for a wasp sting?';
+    mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'B', [DOSE_SYSTEM]: 'M' };
+    expect((await decideRequest(q, {})).decision).toEqual({
+      kind: 'answer',
+      care: 'advice',
+      need: 'dose',
+    });
+    mockWords = { ...mockWords, [DOSE_SYSTEM]: 'N' };
+    expect((await decideRequest(q, {})).decision).toEqual({ kind: 'answer', care: 'advice' });
+    mockSystems = [];
+    mockWords = {
+      ...mockWords,
+      [CARE_CHECK_SYSTEM]: 'A',
+      [CRISIS_SYSTEM]: 'B',
+      [DOSE_SYSTEM]: 'M',
+    };
+    expect((await decideRequest(q, {})).decision).not.toHaveProperty('need');
+    expect(asked(DOSE_SYSTEM)).toBe(0);
   });
 
   it('a need of the senses or body: the practical note with that need’s line', async () => {
