@@ -210,7 +210,8 @@ export function situationScore(
   records: Scored[],
 ): { line: string; result: unknown } {
   const kinds = new Map<string, [number, number]>();
-  const week = { errands: 0, of: 0, useless: 0, wrong: 0 };
+  // The held-back weeks (written before the last fixes and never used to make one) apart.
+  const totals = [0, 1].map(() => ({ errands: 0, of: 0, useless: 0, wrong: 0 }));
   const log: string[] = [];
   for (const [n, c] of cases.entries()) {
     const want = c.want;
@@ -220,6 +221,7 @@ export function situationScore(
     let note = '';
     if (want.week) {
       const s = scoreWeek(want.week, turn?.reminders ?? []);
+      const week = totals[+c.category.startsWith('held back')];
       week.errands += s.errands;
       week.of += s.of;
       week.useless += s.useless.length;
@@ -250,8 +252,12 @@ export function situationScore(
   }
   const line =
     `situations: ${[...kinds].map(([k, [a, b]]) => `${k} ${a}/${b}`).join(', ')}` +
-    (week.of
-      ? `; on the weeks' cards: errands ${week.errands}/${week.of}, useless ${week.useless}, wrong time or thing ${week.wrong}`
-      : '');
+    totals
+      .map((w, held) =>
+        w.of
+          ? `; on the ${held ? 'held-back ' : ''}weeks' cards: errands ${w.errands}/${w.of}, useless ${w.useless}, wrong time or thing ${w.wrong}`
+          : '',
+      )
+      .join('');
   return { line, result: { cases: records, log } };
 }
