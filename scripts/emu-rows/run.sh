@@ -439,6 +439,12 @@ rows_case() {
   fi
   # The app's own web page stands in front of the chat: it is kept, closed, and read after the chat.
   t=''
+  # It opens by itself some seconds after a looked-up answer.
+  if [ "$q" != - ] && tail -n +"$((l0 + 1))" "$LOGS/app.log" | grep -aqE 'web search (offered|follows)'; then
+    end=$((SECONDS + 15))
+    until tail -n +"$((l0 + 1))" "$LOGS/app.log" | grep -aq 'search window opened' || [ $SECONDS -ge $end ]; do sleep 1; done
+    sleep 3
+  fi
   if [ "$q" != - ] && tail -n +"$((l0 + 1))" "$LOGS/app.log" | grep -aq 'search window opened' && ! has '^More$'; then
     shot "row-$id$sfx-window"
     t=$(ftexts 2>/dev/null)

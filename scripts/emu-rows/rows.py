@@ -432,13 +432,13 @@ GROUPS['events'] = [
     C('ev-11', 'current-events:11 current-events:2', 'and who leads the Premier League?', any=r'Premier League', log=r'\[lookup\]'),
     C('ev-3', 'current-events:3', 'What was the result of the latest election in Japan?', any=DATED, log=r'\[lookup\]', new=True),
     C('ev-4', 'current-events:4 current-events:10', 'Any news about the Mars rovers?', any=DATED, log=r'\[lookup\]', new=True),
-    C('ev-5', 'current-events:5', 'Latest news about the Concorde', any=DATED, log=r'\[lookup\]', new=True),
+    C('ev-5', 'current-events:5', 'Latest news about the Concorde', any=DATED, log=(r'\[lookup\]', r'search window opened'), new=True),
     C('ev-6', 'current-events:6', 'Wer hat das letzte Formel-1-Rennen gewonnen?', any=r'gewonnen|Sieger|Sieg', log=r'\[lookup\]', new=True),
     C('ev-7', 'current-events:7', '¿Quién ganó las últimas elecciones en Chile?', any=r'gan[óo]|elecci', log=r'\[lookup\]', new=True),
     C('ev-8', 'current-events:8', 'When was the Eiffel Tower built?', any=r'188[79]', nolog=r'search window opened', new=True),
     C('ev-12', 'current-events:12', 'Who won the last Formula 1 race?', any=(DATED, r'did not find|couldn.t find|didn.t find'), log=r'\[lookup\]', new=True),
     C('ev-14', 'current-events:14', "Who won this year's Tour de France?", any=DATED, log=r'\[lookup\]', new=True),
-    C('ev-9', 'current-events:9', 'Which team is top of the NBA standings right now?', any=r'Online lookup is off|Just this once', nolog=r'\[lookup\] (words|search)',
+    C('ev-9', 'current-events:9', 'Which team is top of the NBA standings right now?', any=r'Online lookup is off|Just this once|^Search the web$', nolog=(r'\[lookup\] (words|search)', r'search window opened'),
       pre='online_off', new=True),
     C('ev-p5', 'comparison-bugs:5', 'Since Sydney is the capital of Australia, how many people live in that capital today?', any=r'Canberra',
       log=r'premise (false|unsure)', pre='online', new=True),
@@ -877,6 +877,7 @@ def judge(c, d):
         why.append('SETUP the question was cut while it was typed')
     if c['allowed'] and at('after'):
         seen += '\n' + (from_question(at('after'), asked) or '')
+    seen = seen.split('=== the web page')[0]  # what a website says is not the app's answer
     log = at('log') or ''
     # Only the buttons were read: a check for what must not be there says nothing then. What the row
     # did (its log and the phone's state) is still judged.
