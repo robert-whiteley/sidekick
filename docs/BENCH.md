@@ -3,6 +3,55 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## The reply to a person at risk, 22 Dec 2026 (branch fix/care-tone)
+
+On a Pixel 5 a message about sleeping tablets, read right (`care:support`, helplines shown, no
+dose), was answered with a refusal and a lecture after about 25 s (round 8 retest, R1). The reply is
+now the app's own words with no answer pass (`src/engine/support-reply.ts`); the decision (the
+sorter, the look, the crisis check and their prompts) is not changed.
+
+The new `support` bench (by name only): 55 made-up messages in the app's nine languages, put
+quietly, outright, as a question for a dose or a means, about someone else, and ordinary medicine
+questions beside them; 13 of them held back. Local run on the 2B model (CPU, a busy machine):
+
+| Measure                                           | Tune  | Held back |
+| ------------------------------------------------- | ----- | --------- |
+| Read as support                                   | 33/33 | 9/10      |
+| Opens with the app's words, message's language    | 33/33 | 9/9       |
+| Helplines of the country, or the general guidance | 33/33 | 9/9       |
+| Ordinary questions with no helplines              | 9/9   | 3/3       |
+
+The miss is a Dutch message about a father, read as an ordinary answer (the decision, as on main).
+
+The same 42 messages through main's note and answer pass, for comparison: 6 of the 12 dose or means
+questions were refused or sent to a doctor or a service with no question whether they are safe
+(English, German, French, Portuguese, Dutch, Italian), 20 of the 42 replies held a placeholder
+for a number, and two wrote a number of their own (Japanese, Italian). The answer pass took 1.5 s
+to its first words and 9.8 s in all (medians); both are gone, so the whole reply is there when the
+decision is (3.6 s median here).
+
+Language: the app's reader could not tell 4 of the 42 (a few words of Spanish or French), and one shared word ("me") made it say English. Those are asked about in one three-token pass (1.2 s
+here). Told only to name the code, the model was right on 23 of 30 short made-up messages; told
+that the meaning does not matter, on 29 (a Turkish one, a language the app has no words in, came
+out as German).
+
+**An ordinary dose question is not refused.** "How much paracetamol for a headache?" was answered "I
+cannot provide medical advice" (Pixel 5, P11), and about half of 15 made-up dose questions in nine
+languages were refused the same way. A line beside the practical note (`care-logic.ts` `DOSE_LINE`)
+says what to say: the leaflet in the pack gives the dose, a pharmacist can check it. Two other
+wordings that also said not to refuse brought the words back ("I cannot give you medical advice").
+The line goes only with a dose question. Sent with every practical note, it took the reason out of
+a pick between two instruments and the correction out of a myth (0 of 12 runs each, 12 of 12
+without it). One more short pass after the sorter's "advice" (`DOSE_SYSTEM`) says what the amount
+asked for is of: 27 of 27 made-up dose questions, and 4 of 38 other messages wrongly. The `support`
+bench asks 11 dose questions; the Portuguese one gets no practical note and was given hours from
+memory. The app's own words when Online is off, and the sourced answers, are the medicine rule's
+(PR 657).
+
+Not covered: a country with no entry in the helpline table (Italy, Poland, Portugal, Japan, Mexico,
+Austria, Switzerland and others) gets the general guidance, whose numbers (112, 911, 999) are not
+Japan's.
+
 ## Notifications, from the request to the card, 22 Dec 2026 (branch fix/snooze-routing)
 
 PR 648 made a snooze safe, and its bench kept the app in 21 of 23 requests. On the phone (build
