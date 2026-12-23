@@ -3,7 +3,8 @@
  * holds some ("I cannot see anything, so I do not know how many sheep you saw", with 28 pictures
  * stored; main emulator runs, 21 to 23 Dec). Whether there are pictures is the app's own state, so
  * the app decides when an answer is read for this, and shows its own words in place of the answer:
- * nothing false is left standing. The request itself is sent to the pictures before that (look-gate-logic.ts SEEN_MISSED);
+ * nothing false is left standing. It is read only for a question that was itself taken for one about
+ * something seen (Decided.askedSeen): any other answer is left as it is. The request itself is sent to the pictures before that (look-gate-logic.ts SEEN_MISSED);
  * this is the second line, for one that was not read as about something seen. No words of any
  * language are matched here. Pure but for the model call it is given.
  * Tested in __tests__/sight-claim-test.ts.

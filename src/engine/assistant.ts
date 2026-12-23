@@ -1791,6 +1791,8 @@ async function answerRequest(
   let sight: boolean | undefined;
   /** The camera's memory holds pictures (set before the sort). */
   let picturesStored = false;
+  /** The question was read as about something seen, and answered without the pictures. */
+  let askedSeen = false;
   const sightMeant = async () =>
     (continuesChat && !!chatPicture(offRecord)) ||
     (sight ??= await aboutSight(question).catch(() => false));
@@ -2620,6 +2622,7 @@ async function answerRequest(
     let own = !!sorted.own;
     wasRead = !!sorted.looked;
     if ('sight' in sorted && sorted.sight) sight = true;
+    if ('askedSeen' in sorted && sorted.askedSeen) askedSeen = true;
     continuesChat = follow;
     // A product code typed in the request is looked up, not scanned: the camera scanner is for a
     // code in front of the camera ("what's in barcode 3017624010701?" asked to point the camera:
@@ -4009,6 +4012,7 @@ async function answerRequest(
   if (
     opts?.onCorrected &&
     picturesStored &&
+    askedSeen &&
     !ranToolName &&
     !toolData &&
     !aboutApp &&

@@ -103,6 +103,7 @@ import { isListInput, isLongInput } from './long-input';
 import {
   KEPT_SIGHT_TOOLS,
   parseSight,
+  OWN_SYSTEM,
   SEEN_MISSED,
   SEEN_SYSTEM,
   seenPrompt,
@@ -207,6 +208,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   SEND_NOW_SYSTEM,
   SIGHT_SYSTEM,
   SEEN_SYSTEM,
+  OWN_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
 ];
 
@@ -292,10 +294,10 @@ export async function cardAnswer(
   return parseCardAnswer(text);
 }
 
-/** Whether the answer to [question] is in the camera's kept pictures (SEEN_SYSTEM). */
-async function inPictures(question: string, ask: SideAsk): Promise<boolean> {
+/** One reading of whether [question] is about something seen: SEEN_SYSTEM's, or OWN_SYSTEM's. */
+async function readSeen(question: string, system: string, ask: SideAsk): Promise<boolean> {
   const { text } = await ask(seenPrompt(question), {
-    system: SEEN_SYSTEM,
+    system,
     pass: 'asked',
     maxTokens: SIGHT_TOKENS,
     scratch: true,
@@ -811,6 +813,11 @@ export type Decided = {
   /** The model read the request as about something seen (aboutSight): a kept picture may be opened. */
   sight?: boolean;
   /**
+   * With pictures kept, a first reading took it for something seen (SEEN_SYSTEM). Without [sight]
+   * it was answered another way, and that answer must not say there are no pictures.
+   */
+  askedSeen?: boolean;
+  /**
    * With [defer]: the tool picked was not yet checked against the message (askedForPick). This
    * runs the decision again with that check, from the passes already asked (only the check and
    * what follows from it reach the model), so its result is the one decideRequest gives without
@@ -1244,6 +1251,8 @@ export async function decideRequest(
   // camera tool is taken (phone, 22 Dec: "the small writing on my phone is hard to read" opened
   // and described a picture from an hour before).
   let sight = false;
+  /** Read as about something seen, whether or not the pictures are then looked through. */
+  let askedSeen = false;
   if (
     !r.several &&
     r.decision.kind === 'do' &&
@@ -1270,7 +1279,7 @@ export async function decideRequest(
     }
   }
   // The other way round: the camera has kept pictures and the request went elsewhere. The model
-  // says whether the answer is in them, and its yes looks through them.
+  // says whether the answer is in them (look-gate-logic.ts).
   if (
     opts.device?.seen &&
     !sight &&
@@ -1287,7 +1296,13 @@ export async function decideRequest(
       (r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot) ||
       (r.decision.kind === 'do' && !r.decision.args && SEEN_MISSED.has(r.decision.tool)))
   ) {
-    sight = await inPictures(question, side).catch(() => false);
+    askedSeen = await readSeen(question, SEEN_SYSTEM, side).catch(() => false);
+    // An ordinary question must not open the pictures, so two more readings have to agree. Each is
+    // asked only after a yes: most requests cost one pass.
+    sight =
+      askedSeen &&
+      (await aboutSight(question, side).catch(() => false)) &&
+      (await readSeen(question, OWN_SYSTEM, side).catch(() => false));
     if (sight) {
       r.decision = { kind: 'do', tool: 'look' };
       r.reply = `${r.reply} > seen: look`;
@@ -2348,6 +2363,7 @@ export async function decideRequest(
     ...(own && !r.several ? { own: true } : {}),
     ...(apart === undefined ? {} : { apart }),
     ...(sight ? { sight } : {}),
+    ...(askedSeen ? { askedSeen } : {}),
     ...(deferred && memo
       ? {
           confirm: () =>

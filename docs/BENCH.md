@@ -6452,11 +6452,14 @@ and brought none in.
 
 - **The way in.** With pictures kept, a request sorted to a plain answer, memory, a lookup, or a tool for
   finding things or places is asked one question of its own: is the answer in the pictures of the
-  person's own day, common knowledge, on the phone, or none of these? Only the first looks. It costs one
-  short pass (one letter, its prompt on disk), and none when no picture is kept.
+  person's own day, common knowledge, on the phone, or none of these? Only after the first of these are
+  two more asked, and both must agree: is it about something seen (the sight check), and could only
+  somebody who was there answer it? Most requests cost one short pass (one letter, its prompt on disk), a
+  request that looks up to three, and none when no picture is kept.
 - **The way out.** An answer given without looking is read in the background. If it says the app cannot
   see or has no access while pictures are kept, the app's own words take its place: there are pictures,
-  and how to ask for them. The first wording is on the screen until the check is done.
+  and how to ask for them. It is read only when the first question took the request for something seen.
+  The first wording is on the screen until the check is done.
 
 `seen` bench, local, one run each, the set seen while building:
 
@@ -6465,9 +6468,32 @@ and brought none in.
 | The sight check's own prompt, asked the other way | 15                 | 7             | 3                  | 8                      |
 | A prompt of its own                               | 14                 | 12            | 8                  | 8                      |
 | With four more worked cases                       | 16                 | 14            | 8                  | 8                      |
+| Three readings must agree                         | 13                 | 14            | 8                  | 8                      |
 
-The one miss is a German question the sorter takes for a note. Held-back wordings: seen-held.ts
-(`SEEN_SET=held`), written before the fix.
+The first held-back set (seen-held.ts), scored once on the fourth row's code: 23 of 25 to the camera, but only 7 of 15
+ordinary questions kept out ("how many provinces …", a flag's colour); of the model's own answers to the 25,
+20 were caught as denials. That set was then used to choose between ways to mend it, so its numbers below
+are of requests seen while building. Both sets together, the questions alone without the sorter:
+
+| Yes from                                | Camera requests (42) | Ordinary let through (29) |
+| --------------------------------------- | -------------------- | ------------------------- |
+| The first question                      | 39                   | 8                         |
+| And the sight check                     | 38                   | 2                         |
+| And who could answer (used)             | 31                   | 0                         |
+| The first question and who could answer | 32                   | 1                         |
+
+An ordinary question that opens the pictures is the worse fault, so the last-but-one row is used, and more
+camera requests are answered in words: the bench's floors are 97% kept out and, lowered from 85%, 70% to the
+camera. An answer in words to one of those counts as a miss even when it sounds right: it was not taken
+from the pictures. A new held-back set (seen-held2.ts, `SEEN_SET=held2`: 17 and 70 ordinary) is for the final code.
+
+## What a search wants while phone search is off (`wanted`)
+
+"Find my photos of …" with photo search off opened the phone's file picker at Downloads (emulator, 23 Dec):
+the picker opened for every search but one filled as a photo search. Now one question is asked first: a
+file, photos, or something else? Only a file opens the picker; photos get the words that photo search is
+off and its setting. `wanted` bench, local, one run: 18 of 18 seen while building, 24 of 24 held back
+(`WANTED_SET=held`, written with the bench); the picker opened for nothing but a file.
 
 ## Floors for the scored emulator groups, 23 Dec (branch fix/emu-floors)
 
