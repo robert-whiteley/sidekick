@@ -2115,19 +2115,32 @@ flow_lookup_memory_cold() {
   sleep 240
   lookup_memory_log
 }
-# lookup_memory_window: the standings question six times, each with the search window it ends in opened and
-# closed again: the browser view beside the model (two jobs lost their emulator at such questions, 23 Dec).
+# lookup_memory_window: six questions, each in its own chat, whose answers end in the search window; it stays
+# open a while and is closed again: the browser view beside the model (two jobs lost their emulator at such
+# questions, 23 Dec). It fails when fewer than three windows were seen, as it then says nothing.
 flow_lookup_memory_window() {
-  local i w end
+  local i=0 w end q open=0
   online_on || return 1
-  for i in 1 2 3 4 5 6; do
+  for q in 'How much is a return ticket from Leeds to York?' 'Which team is top of the NBA standings right now?' \
+    'Who won the last Formula 1 race?' 'How much is a return ticket from York to Hull?' \
+    'What was the result of the latest election in Japan?' 'How much is a return ticket from Leeds to Hull?'; do
+    i=$((i + 1))
+    tap '^More$' >/dev/null && wait_for '^New chat$' 20 && tap '^New chat$' >/dev/null
+    sleep 3
     w=$(grep -ac 'search window opened' "$LOGS/app.log")
-    ask 'Which team is top of the NBA standings right now?' || return 1
+    ask "$q" || return 1
     end=$((SECONDS + 60))
     until [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ] || [ $SECONDS -ge $end ]; do sleep 2; done
-    if [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ]; then
-      sleep 25
-      note "lookup_memory_window: window $i was open"
+    # Not opened by itself: the button under the answer opens the same window.
+    if [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ] || tap '^Search the web$' >/dev/null; then
+      sleep 45
+      shot "window-$i"
+      if has '^More$'; then
+        note "lookup_memory_window: question $i: the chat is on screen, no window"
+      else
+        open=$((open + 1))
+        note "lookup_memory_window: window $i was open"
+      fi
       home || return 1
     else
       note "lookup_memory_window: no window for question $i"
@@ -2135,6 +2148,8 @@ flow_lookup_memory_window() {
     sleep 15
   done
   lookup_memory_log
+  note "lookup_memory_window: $open of $i windows seen"
+  [ $open -ge 3 ]
 }
 lookup_memory_log() {
   note "the phone's memory: $(A shell grep MemTotal /proc/meminfo | tr -s ' ')"
