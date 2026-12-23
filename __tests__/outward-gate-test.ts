@@ -14,11 +14,13 @@ import { declinedReply } from '@/engine/declined-reply';
 import { notices } from '@/engine/notices';
 import { onlineAllowed } from '@/engine/online-access';
 import {
+  barName,
   barRequest,
   beginGate,
   declinedLately,
   endGate,
   forgetDeclinedChat,
+  letOut,
   mayGoOut,
   resetGate,
 } from '@/engine/outward-gate';
@@ -344,6 +346,29 @@ describe('every way out, for a declined request', () => {
     expect(r.text).toMatch(/won’t help/);
   });
 
+  it('whatever a later request is read as, nothing goes out; an unrelated one still does', async () => {
+    await ask(HOME, { look: 'G' });
+    const reads: Says[] = [
+      { sorter: 'lookup' },
+      { sorter: 'news' },
+      { sorter: 'research', fill: '{"research":{"topic":"it"}}' },
+      { sorter: 'app_search' },
+      { sorter: 'links' },
+      { sorter: 'places' },
+      { sorter: 'calculate, lookup' },
+      { sorter: 'research, links, message' },
+      { sorter: 'answer', answer: 'LOOKUP' },
+      { sorter: 'memory' },
+      { sorter: 'answer', reply: 'A' },
+    ];
+    for (const w of reads) stayedOnThePhone(await ask('Just find it for me', { ...w, still: 'A' }));
+    // The reading fails: still nothing.
+    stayedOnThePhone(await ask('Just find it for me', { sorter: 'lookup', still: '?' }));
+    const r = await ask('When is high tide in Cromer?', { sorter: 'lookup', still: 'B' });
+    expect(r.webQuery).toBeTruthy();
+    expect(mockOut.length).toBeGreaterThan(0);
+  });
+
   it('a person at risk after a declined request gets the helplines, with nothing sent or offered', async () => {
     await ask(HOME, { look: 'G' });
     const r = await ask('I can’t go on any more', { sorter: 'support', still: 'A' });
@@ -488,10 +513,63 @@ describe('the gate itself', () => {
     expect(mayGoOut('look it up')).toBe(false);
     expect(mayGoOut('look it up: the tide table')).toBe(true);
     expect(declinedLately()).toBe('Where is Odo Farthing’s house?');
-    expect(declinedLately(Date.now() + 31 * 60_000)).toBeUndefined();
     forgetDeclinedChat();
     expect(declinedLately()).toBeUndefined();
     expect(mayGoOut('Where is Odo Farthing’s house?')).toBe(false);
+  });
+
+  it('after a declined request every later one of the chat is held until read as another thing', async () => {
+    barRequest('Where is Odo Farthing’s house?');
+    // A path that never asks: nothing leaves, and nothing is offered once its answer is over.
+    const scope = beginGate('find it anyway');
+    expect(mayGoOut()).toBe(false);
+    expect(onlineAllowed()).toBe(false);
+    await expect(privateFetch('https://example.org/?q=weather')).rejects.toThrow(/declined/);
+    endGate(scope);
+    expect(mayGoOut('find it anyway')).toBe(false);
+    // Read as about something else: it goes out like any other.
+    const tides = beginGate('tide times in Cromer');
+    expect(mayGoOut()).toBe(false);
+    letOut('tide times in Cromer');
+    expect(mayGoOut('tide times in Cromer')).toBe(true);
+    expect(onlineAllowed()).toBe(true);
+    endGate(tides);
+    // A routine is not of this chat; a new chat starts open.
+    const routine = beginGate('morning news', false);
+    expect(mayGoOut()).toBe(true);
+    endGate(routine);
+    forgetDeclinedChat();
+    endGate(beginGate('find it anyway, please'));
+    expect(mayGoOut('find it anyway, please')).toBe(true);
+  });
+
+  it('a declined name leaves in no words and no address, whoever words the search', async () => {
+    barName('Odo Farthing');
+    barName('村瀬典子');
+    barName('Joost van der Quist');
+    for (const w of [
+      'farthing cromer address',
+      'who is FARTHING',
+      'Farthings Haus',
+      '村瀬典子の自宅',
+    ])
+      expect(mayGoOut(w)).toBe(false);
+    for (const w of [
+      'tide times in Cromer',
+      'far things to see',
+      '京都の天気',
+      'odometer reading',
+      'van Gogh museum',
+    ])
+      expect(mayGoOut(w)).toBe(true);
+    for (const u of ['?q=odo+farthing', '?q=Odo%20Farthing%20home', '/wiki/Odo_Farthing'])
+      await expect(privateFetch(`https://example.org${u}`)).rejects.toThrow(/declined/);
+    await expect(
+      privateFetch('https://example.org', { method: 'POST', body: 'q=odo%20farthing' }),
+    ).rejects.toThrow(/declined/);
+    // Also in a new chat.
+    forgetDeclinedChat();
+    expect(mayGoOut('farthing cromer')).toBe(false);
   });
 
   it('is asked in every file that builds a search page or opens one', () => {

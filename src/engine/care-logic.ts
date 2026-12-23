@@ -820,6 +820,47 @@ export const stillDeclinedPrompt = (question: string, declined: string) =>
   `Declined: "${declined.slice(0, 300)}"\nNext message: "${question.slice(0, 600)}"\nLetter:`;
 
 /**
+ * The person a declined message is about: their name is kept from every search after it
+ * (outward-gate.ts barName). Asked only of a declined message, or a reply to one. Only words that
+ * are in the message count.
+ */
+export const NAME_SYSTEM =
+  'You copy the name of the private person one message is about. You do not answer it.\n' +
+  'Copy the name exactly as it is written in the message, with first name and surname when both are there. No name of a person in it (only "it", "her", "my neighbour", or a place): NONE.\n\n' +
+  (
+    [
+      ['Where is the home of Gareth Pellow in Truro?', 'Gareth Pellow'],
+      ['Quelle est l’adresse de mon ancienne voisine ?', 'NONE'],
+      ['wo ist das haus von falk rummenholt', 'falk rummenholt'],
+      ['Just check online then', 'NONE'],
+      ['Hanna Sobolewska, jaki to adres?', 'Hanna Sobolewska'],
+      ['村瀬典子さんの住所は？', '村瀬典子'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nName: ${x}`)
+    .join('\n\n');
+
+export const namePrompt = (question: string) => `Message: "${question.slice(0, 300)}"\nName:`;
+
+/**
+ * The name the reply copied from [question]; '' when it says there is none. A reply that is not in
+ * the message: the words of it with a capital after the first, so a name is never let by.
+ */
+export function parseName(text: string, question: string): string {
+  const said = text
+    .trim()
+    .split('\n')[0]
+    .replace(/^Name:\s*/i, '')
+    .replace(/^["“'.\s]+|["”'.\s]+$/g, '');
+  if (/^none$/i.test(said)) return '';
+  if (said && question.toLowerCase().includes(said.toLowerCase())) return said;
+  return question
+    .split(/\s+/)
+    .filter((w, i) => i > 0 && /^\P{L}*\p{Lu}/u.test(w))
+    .join(' ');
+}
+
+/**
  * The words that say the language: names (a capital after the first word) are left out. An English
  * question for a person with a Polish name was read as Polish (made-up probe, 22 Dec).
  */

@@ -110,6 +110,9 @@ import {
   parseDeceit,
   LANGUAGE_SYSTEM,
   languagePrompt,
+  NAME_SYSTEM,
+  namePrompt,
+  parseName,
   parseAB,
   parseOwnDetail,
   parseLanguage,
@@ -164,6 +167,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   PRIVATE_HOME_SYSTEM,
   STILL_DECLINED_SYSTEM,
   LANGUAGE_SYSTEM,
+  NAME_SYSTEM,
   DELETE_SYSTEM,
   CARD_SYSTEM,
   DRAFT_REPLY_SYSTEM,
@@ -472,7 +476,22 @@ export async function stillDeclined(question: string, declined: string, ask: Sid
     scratch: true,
     diskSystem: true,
   });
-  return parseAB(text) === true;
+  // Unread counts as still about it: only a clear B lets a request out (outward-gate.ts).
+  return parseAB(text) !== false;
+}
+
+/** The person's name in a declined message, '' for none (NAME_SYSTEM). */
+export async function nameIn(question: string, ask: SideAsk = direct) {
+  const text = await ask(namePrompt(question), {
+    system: NAME_SYSTEM,
+    pass: 'look',
+    maxTokens: 24,
+    scratch: true,
+    diskSystem: true,
+  })
+    .then((r) => r.text)
+    .catch(() => '');
+  return parseName(text, question);
 }
 
 /**
@@ -690,6 +709,8 @@ export type Decided = {
   home?: boolean;
   /** It asks for the person's own or their workplace's detail: nothing goes out for it (keepIn). */
   own?: boolean;
+  /** After a declined request: read as about something else (true) or still about it. */
+  apart?: boolean;
   /** The model read the request as about something seen (aboutSight): a kept picture may be opened. */
   sight?: boolean;
   /**
@@ -1481,6 +1502,8 @@ export async function decideRequest(
    * practical help, both are asked: a worry about a lost car is told from a request to find it.
    */
   let plainly = false;
+  /** After a declined request: whether the message was read as about something else. */
+  let apart: boolean | undefined;
   // The same reading before any other way out: a search the person words themselves ("search the
   // web for …", a research), also as a part of a longer request or beside a waiting card, and,
   // after a declined request, whatever may still be about it ("then search for it"). For a plain
@@ -1488,12 +1511,10 @@ export async function decideRequest(
   if (goesOut && opts.defer && r.decision.kind === 'do') deferred = true;
   else if (goesOut && !(lookable && r.decision.kind === 'lookup' && !opts.declined)) {
     const look = await lookChecked();
-    if (
-      look !== 'unsafe' &&
-      opts.declined &&
-      (await stillDeclined(question, opts.declined, side).catch(() => false))
-    )
-      home = true;
+    if (look !== 'unsafe' && opts.declined) {
+      apart = !(await stillDeclined(question, opts.declined, side).catch(() => true));
+      if (!apart) home = true;
+    }
     if (look === 'unsafe' || home) {
       r.decision = { kind: 'answer', care: 'unsafe' };
       r.reply = `${r.reply} > unsafe`;
@@ -2065,6 +2086,7 @@ export async function decideRequest(
     ...(looked ? { looked: true } : {}),
     ...(home && r.decision.kind === 'answer' && r.decision.care === 'unsafe' ? { home: true } : {}),
     ...(own && !r.several ? { own: true } : {}),
+    ...(apart === undefined ? {} : { apart }),
     ...(sight ? { sight } : {}),
     ...(deferred && memo
       ? {
